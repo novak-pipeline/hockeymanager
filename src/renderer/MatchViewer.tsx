@@ -15,6 +15,7 @@ import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { periodBases } from '@render2d/timeline'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
+import { render3dPrefs } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, estimateWallSeconds, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
 import {
@@ -737,7 +738,7 @@ export function MatchViewer(props: {
 
     const promise =
       rendererMode === '3d'
-        ? Rink3dRenderer.create(host, colors3d)
+        ? Rink3dRenderer.create(host, colors3d, render3dPrefs())
         : RinkRenderer.create(host, colors)
 
     promise

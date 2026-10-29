@@ -1,0 +1,45 @@
+/**
+ * Match graphics settings: the 3D renderer's player-facing options
+ * (Render3dOptions.artStyle / .mocap). Stored in localStorage beside the other
+ * match settings (hockeyMatch*); read when a watched game builds its 3D
+ * renderer, so a change applies from the next game.
+ */
+import { ART_STYLES, type ArtStyle } from '../../render3d/artStyle'
+
+const LS_ART_STYLE = 'hockeyMatchArtStyle'
+const LS_MOCAP = 'hockeyMatchMocap'
+
+/** The labels the player sees, in menu order. 'current' stays the default. */
+export const ART_STYLE_OPTIONS: ReadonlyArray<{ value: ArtStyle; label: string }> = [
+  { value: 'current', label: 'Classic' },
+  { value: 'cleanBroadcast', label: 'Clean Broadcast' },
+  { value: 'cartoony', label: 'Cartoon' },
+]
+
+export function readArtStyle(): ArtStyle {
+  try {
+    const v = localStorage.getItem(LS_ART_STYLE)
+    if (v && (ART_STYLES as readonly string[]).includes(v)) return v as ArtStyle
+  } catch { /* ignore */ }
+  return 'current'
+}
+export function writeArtStyle(v: ArtStyle): void {
+  try { localStorage.setItem(LS_ART_STYLE, v) } catch { /* ignore */ }
+}
+
+/** Video-mocap clips: experimental, off unless switched on. */
+export function readMocap(): boolean {
+  try { return localStorage.getItem(LS_MOCAP) === 'on' } catch { return false }
+}
+export function writeMocap(on: boolean): void {
+  try { localStorage.setItem(LS_MOCAP, on ? 'on' : 'off') } catch { /* ignore */ }
+}
+
+/** The options a watched game hands Rink3dRenderer.create (defaults left out). */
+export function render3dPrefs(): { artStyle?: ArtStyle; mocap?: boolean } {
+  const out: { artStyle?: ArtStyle; mocap?: boolean } = {}
+  const style = readArtStyle()
+  if (style !== 'current') out.artStyle = style
+  if (readMocap()) out.mocap = true
+  return out
+}
