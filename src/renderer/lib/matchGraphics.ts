@@ -9,7 +9,10 @@ import { ART_STYLES, type ArtStyle } from '../../render3d/artStyle'
 const LS_ART_STYLE = 'hockeyMatchArtStyle'
 const LS_MOCAP = 'hockeyMatchMocap'
 
-/** The labels the player sees, in menu order. 'current' stays the default. */
+/** The style a player gets until they pick one (owner decision 2026-10-29: Clean Broadcast). */
+export const DEFAULT_ART_STYLE: ArtStyle = 'cleanBroadcast'
+
+/** The labels the player sees, in menu order. */
 export const ART_STYLE_OPTIONS: ReadonlyArray<{ value: ArtStyle; label: string }> = [
   { value: 'current', label: 'Classic' },
   { value: 'cleanBroadcast', label: 'Clean Broadcast' },
@@ -21,7 +24,7 @@ export function readArtStyle(): ArtStyle {
     const v = localStorage.getItem(LS_ART_STYLE)
     if (v && (ART_STYLES as readonly string[]).includes(v)) return v as ArtStyle
   } catch { /* ignore */ }
-  return 'current'
+  return DEFAULT_ART_STYLE
 }
 export function writeArtStyle(v: ArtStyle): void {
   try { localStorage.setItem(LS_ART_STYLE, v) } catch { /* ignore */ }

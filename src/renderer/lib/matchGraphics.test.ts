@@ -18,10 +18,10 @@ describe('match graphics settings', () => {
   beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()) })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('defaults to Classic with mocap off, and passes no options', () => {
-    expect(readArtStyle()).toBe('current')
+  it('defaults to Clean Broadcast with mocap off', () => {
+    expect(readArtStyle()).toBe('cleanBroadcast')
     expect(readMocap()).toBe(false)
-    expect(render3dPrefs()).toEqual({})
+    expect(render3dPrefs()).toEqual({ artStyle: 'cleanBroadcast' })
   })
 
   it('labels every renderer style, Classic first', () => {
@@ -41,12 +41,12 @@ describe('match graphics settings', () => {
 
   it('ignores a stale or garbage stored value', () => {
     localStorage.setItem('hockeyMatchArtStyle', 'neon')
-    expect(readArtStyle()).toBe('current')
+    expect(readArtStyle()).toBe('cleanBroadcast')
   })
 
   it('falls back to defaults when storage throws', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } })
-    expect(readArtStyle()).toBe('current')
+    expect(readArtStyle()).toBe('cleanBroadcast')
     expect(readMocap()).toBe(false)
     expect(() => writeArtStyle('cleanBroadcast')).not.toThrow()
   })
