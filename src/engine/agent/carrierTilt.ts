@@ -89,10 +89,19 @@ export interface CarrierSituation {
   adv: number
 }
 
-/** How late it is for the score rows: nothing before the third, full by its last five minutes. */
+/**
+ * W3 S9, the all-game score effect (NHL: trailing teams take ~54-56% of the
+ * 5-on-5 attempts all game, more late; S5 left it even, 0.50, because the
+ * score rows only started in the third): the rows count `early` from the
+ * opening draw, ramping to full by the last five minutes of the third.
+ */
+export const SCORE_EFFECT = { early: 0.5 }
+
+/** How late it is for the score rows: SCORE_EFFECT.early before the third, full by its last five minutes. */
 export function lateness(progress: number): number {
   const p = progress > 1 ? 1 : progress
-  return p < 2 / 3 ? 0 : Math.min(1, (p - 2 / 3) / 0.25)
+  const e = SCORE_EFFECT.early
+  return p < 2 / 3 ? e : Math.min(1, e + (1 - e) * ((p - 2 / 3) / 0.25))
 }
 
 function blend(t: CarrierTilt, row: Partial<CarrierTilt>, k: number): void {

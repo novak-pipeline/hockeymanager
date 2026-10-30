@@ -623,3 +623,107 @@ Safety: the owner's saves were backed up and SHA1-verified unchanged (2 files), 
 - The overload and the diamond read poorly, and the drop pass is rare. Scripting the entry (first pass, then the routes) is plan work.
 - The aggressive presser rarely gets within stick reach before the puck moves: median closest gap 8.5 ft, against the passive kill's 11.
 - 'en' goals run ~0.3 a team-game, which is high. They come from late pulls and delayed-penalty pulls, not from S8.
+
+## S9 calibrate once, then the exit period (2026-10-30)
+
+### Rivalry heat in the engine (before the calibration)
+
+- **A live tracker.** Each game gets one `HeatTracker` (shared/heat.ts), carried across periods on `AgentGame.heat`. It is seeded with the heat the clubs bring in (`Ctx.heat`) and fed every event the agent engine emits, so it is pure and deterministic. All tunables are in `HEAT_PLAY` (physical.ts).
+- **Finishing checks.** A man finishes his check on somebody he has heat with more often: `decideHit` appetite × (1 + 1.5 × the pair heat above 0.1). One ordinary hit between two men (pair heat 0.06) changes nothing.
+- **Scrums after the whistle.** At a whistle (not a code answer, not a fight), the hottest pair on the ice can get into it. They must be at least 0.3 pair heat and within 30 ft of each other. The chance is 0.05 × `scrumOdds()`. A scrum is a dead-time tie-up: both men go at each other and get the `tieUp` act. 10% of scrums draw a roughing minor on the instigator (the more aggressive man) and 5% draw coincidental roughing minors. The roll uses its own hashed rng, so the main stream is untouched.
+- **The code.** The man who answers a hit prefers the hitter he already has heat with: +60 × the pair heat on his toughness, but only within 40 ft of the hitter, so nobody skates the length of the ice into a bout. A hot night makes an answer likelier: × min(1.3, the excess of `scrumOdds()` over an ordinary night's). Scheduled fights are unchanged.
+- **Fight rate.** 0.235 / 0.267 fights a game before (DB / coach) and 0.242 / 0.277 after (NHL 0.234, band 0.08-0.40). Code answers 0.19-0.22 → 0.21-0.26. Heat scrums 0.86-0.98 a game.
+
+### The breakaways (S5: ~2.9 a team-game): the rush defence
+
+- **Where they came from.** A diagnostic over 24 games looked at the possession start and every defender's role, job and depth at the moment of each breakaway. Most began in the neutral zone with both D already behind the carrier, in three ways:
+  - a D *marking* a man in the neutral zone was exempt from the D safety line, so another man of theirs got behind him;
+  - with the puck ours at the red line, nothing held the D goal-side, so a turnover there left a stretch man alone;
+  - a line changing on the fly with a man of theirs behind its deepest D.
+- **The fix** (`S9_DEV` in brain.ts):
+  - `markSafety`: outside his own zone, a marking D is held to the safety line too.
+  - `holdBack`: with the puck ours in the neutral zone, the D stay goal-side of every man of theirs who is deeper than the puck (gap 4 ft, 0.5 s read).
+  - `safeChange` (agentSim): no change on the fly while a man of theirs is behind our deepest D, until the shift is 20 s overdue.
+  - `rushLook`: outside his zone a D reads an attacker 3 s ahead instead of 2. Inside his zone it stays 2, because 3 there cost the aggressive kill its pressure (the S8 VT15 gate).
+- **Ablation** (96 coach games, two seed sets, before the rest of S9): `markSafety` carries most of it (off: 3.35 breakaways a team-game); `holdBack` and `safeChange` add about 0.25 each.
+- **The detector now matches the engine's read.** `carrierPlay.ts` breakaways also need nobody of theirs nearer the net than the carrier, measured by distance. A D level with him in the middle while he is wide has the angle. `brain.ts` has read breakaways this way since S5. The before and after numbers below both use this definition.
+- **Result** (480 games each): 2.78 → **1.68** (DB) and 3.08 → **1.96** (coach) breakaways a team-game. Breakaway goals went from 0.32 → 0.21 and 0.37 → 0.26. The net-attack share holds at 0.94.
+- **Still above the design estimate** (0.5-1.5): a loose detector, and real ones remain when a D gets walked one-on-one in the neutral zone.
+
+### Calibration (imported league, 480 games, seeds 7000-7479, both runs)
+
+The full table, with bands and band sources, is in [MATCH-SCORECARD.md](../MATCH-SCORECARD.md) (the hand-kept agent-engine section at the end). "Before" is the S8 head plus the heat merge, with every S9 part switched off by `TP_SET`. The headline:
+
+| | Before DB | After DB | Before coach | After coach | NHL band |
+|---|---|---|---|---|---|
+| goals / team-game | 3.19 | **3.02** | 3.13 | **3.22** | 2.70-3.43 |
+| 5v5 goals | 1.97 | 1.85 | 1.90 | 1.89 | ~1.7-2.3 (est.) |
+| shots / sh% | 31.3 / 10.2 | 30.2 / 10.0 | 31.8 / 9.85 | 31.1 / 10.3 | 26.4-33.6 / 9.0-11.4 |
+| PP% / PK% | 19.6 / 80.4 | 20.3 / 79.7 | 20.7 / 79.3 | 22.8 / 77.2 | 17-24 |
+| SH goals | 0.078 | 0.055 | 0.081 | 0.076 | 0.04-0.13 |
+| penalties | 4.05 | 3.97 | 4.15 | 4.21 | 2.97-4.46 |
+| hits / blocked share | 24.1 / .268 | 24.4 / .282 | 24.6 / .271 | 24.8 / .282 | 19.4-26.2 / .234-.334 |
+| giveaways / takeaways | **10.5 / 8.3** | 8.9 / 6.6 | **10.2 / 8.4** | 8.6 / 6.3 | 6.2-9.3 / 4.9-7.3 |
+| faceoff% true spread team / centre | .014 / .038 | .020 / .041 | .021 / .041 | .016 / .040 | ~.02 / ~.04 (est.) |
+| save% / goalie true spread | .909 / .012 | .909 / .004 | .909 / .012 | .906 / .011 | .895-.915 / ~.008 (est.) |
+| score effect (trailing share all game / 3rd) | **.500** / .523 | .535 / .552 | **.493** / .528 | .535 / .553 | .54-.56 |
+| rebound share | .055 | .051 | .053 | .050 | .035-.110 |
+| breakaways / team-game | **2.78** | **1.68** | **3.08** | **1.96** | design 0.5-1.5 |
+| fights / game | .235 | .242 | .267 | .277 | .08-.40 |
+
+**Scalars re-fit once**, each with what it compensates for:
+- `AGENT_TUNING.finishK` 0.9 → **0.97**. It compensates for the goals the rush defence and the all-game score effect took out: breakaway goals fell 0.1 a team-game, and the leading side protects from the opening draw. Without it, 96-game runs read 2.64-2.84 goals and sh% 8.7-9.3.
+- `AGENT_TUNING.stickFoulK` 1.3 → **1.2**. It compensates for the roughing minors the heat scrums and the code now call (+0.3 penalties a team-game).
+- `RUSH_PLAY.netK` 0.6 → **0.8**. It compensates for the rush defence. A breakaway that remains has a recovering D closer behind him, so on the generated-league gate he passed off or lost it more (net-attack 0.86-0.89 against the 0.9 bound). The imported runs read 0.94 before and after.
+- `interceptGiveaway` 0.15 → **0.05** (it was a literal) and `tieUpTakeaway` 0.5 → **0.3**. These are the scorer's bookkeeping shares, never fit against the agent engine. They change the logged giveaways and takeaways only: a run with the old and new values had the same goals, shots and hits.
+
+**Design change, not a compensation.** The score rows (`carrierTilt.ts SCORE_EFFECT.early` 0.5) now count half from the opening draw, ramping to full by the last five minutes of the third. Before, they started at the third, which left the all-game score effect even (0.50) against the NHL's 0.54-0.56. It now reads 0.535.
+
+### Bugs found and fixed on the way
+
+- **The tip (VT19, goal geometry gate).** A tipped shot flew straight from the shooter to the net. From a sharp angle it crossed the goal line outside the post: the stream judge found a tip from a pass at (76, 22) that went in 3.8 ft from centre. A tip is now two legs: shot to the tipper's stick, then off it at the same pace. There is a keyframe at the tip, and the outcome is still decided at the release.
+- **The fight approach (fight.test).** A man still skating away from the meeting spot at the whistle (25 ft/s the other way) needed more time than the plan gave him. He was 8 ft short a second after the grab. His stopping distance now counts in the approach time.
+- **A reel freeze** (MatchViewer `_cutTo`). In Full mode, a cut across a stoppage calls `seekFraction`, which renders synchronously. Its listener could ask for the same cut again when the seek landed a hair short of the target, still inside the skipped stoppage. That was an unbounded re-entrant cut, a stack overflow in `Bone.updateMatrixWorld`, and the playback froze 50 s into the exit period. Cuts are now one at a time, and a jump to where the viewer already is counts as no jump.
+- **VT2 on a whole period** (`viewerTruth.ts`): `Math.max(...ds)` over a 20-minute clip's samples overflowed the call stack. All the spread max/min calls there are now reductions.
+
+### Gates touched (owner please check)
+
+- **Carrier gate sample 8 → 14 games, bounds unchanged** (`CARRIER_GATE.games`). On 8 games the ping-pong share read 10.3% against its 10% bound, one case. 14 and 20 games read 9.5%, and the 480-game imported runs read 9.4-9.6% against 9.8-10.1% before S9. The rush defence also leaves fewer breakaways in the sample, so one case moved the net-attack share about 4 points.
+
+### The W3 exit period
+
+- **The rule (not picked by eye):** `goldenScenarios.ts EXIT_PERIOD`. It takes the second period of the first game in seed order (the reel search, seeds 1000+, user club at home) that has at least one goal in it and is 5-on-5 on at least 80% of its live frames. All candidates have quality 1, so the first seed keeps it. That was seed 1000, TOR v BOS: "P2: 2 goal(s), 5-on-5 on 89% of its frames".
+- **The clip:** `K:/Hockey Game/.cache/reel-s9/clips/agent-exitPeriod.webm` (472 MB, 1496 s wall, Full mode at the owner's settings).
+  - It is streamed to disk in 30 s chunks.
+  - It starts at the period's opening draw; the first period's highlight reel and intermission are skipped.
+  - It stops at the horn.
+  - A frozen playback now ends the clip loudly; that is how the freeze above was found.
+- **Reel S9:** `K:/Hockey Game/.cache/reel-s9/reel.html`, recorded with `npm run reel -- "--out=K:/Hockey Game/.cache/reel-s9" --pins=<the search's pins> --only=exitPeriod,breakaway,ppSetPlay,rivalryHeat` (labelled s9). Four clips:
+  - the exit period;
+  - a breakaway goal;
+  - a PP set play into a goal (11 OZ passes);
+  - a rematch's bad-blood card.
+
+### Detector sweep (VT1-VT22, reel S9 viewer results)
+
+| | breakaway | ppSetPlay | rivalryHeat | exitPeriod |
+|---|---|---|---|---|
+| green | VT1-VT6, VT8-VT10, VT12-VT14, VT16-VT21 | VT1-VT11, VT13, VT14, VT16, VT17, VT19, VT20 | VT1-VT4, VT8, VT9, VT12, VT14-VT18, VT20, VT21 | VT1-VT6, VT9, VT10, VT12, VT13, VT15-VT19, VT21 |
+| red | - | VT21 (1 skated through) | VT7 (1 faceoff off the dot), VT13 (1 case) | VT7 (1 of 7 faceoffs off the dot), VT8 (7 of 134 rig hand-overs), VT11 (1 of 3 hits), VT14 (1 far side), VT20 (3 over the cap: free puck 902 ft/s, carried 140) |
+| n/a | VT7, VT11, VT15, VT22 | VT12, VT15 (pp 1-3-1 / pk box read 1/1), VT18, VT22 | VT5, VT6, VT10, VT11, VT19, VT22 | VT22 |
+
+- **The exit period's judged window.** The probe keeps its last 30,000 drawn frames, so the viewer detectors judged about 4.5 live minutes of the period, the end of it, not all 20.
+- **VT20's 902 ft/s** is a drawn jump, not a puck speed. No sim puck goes faster than 95 ft/s free or 161 ft/s on a shot (480-game telemetry). Most likely it is a cut across a stoppage counted as live. Not run down here.
+- **The stream gates** (`agentSim.test`, generated league) are all green: VT3, VT7, VT8, VT11-VT21, the S5 carrier gate (14 games), the S6 puck gate and the S8 special-teams gate.
+
+Safety:
+- The owner's saves were backed up (scratchpad copy) and SHA1-verified unchanged (2 files), by the script on every run and by hand.
+- The app ran from this worktree's own `out/` with a node_modules junction, `HOCKEY_USER_DATA` on a scratch copy and `HOCKEY_OFFSCREEN=1`.
+- The owner's rig assets were copied in for the build and deleted afterwards along with `out/`. Nothing of them is committed.
+
+### Left for later
+
+- Breakaways (1.7-2.0 a team-game) are still above the design estimate. What is left is mostly a D walked one-on-one in the neutral zone (gap control, not the safety line).
+- Empty-net goals run about 0.3 a team-game, as S8 noted.
+- On the exit clip, VT8 rig hand-overs (7 of 134) and VT20's drawn jump need a dump of that clip to run down.
+- The probe's 30,000-frame window should grow, or roll its judges per segment, before a whole period can be judged end to end.

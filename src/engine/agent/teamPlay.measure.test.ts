@@ -21,13 +21,14 @@ import { framesFromStream, judgeTeamPlay, per60, SIM_GATES } from '@engine/analy
 import { judgeOffsideStream } from '@engine/analysis/offside'
 import { judgeActionFloor, judgeContacts } from '@engine/analysis/actions'
 import { AGENT_TUNING, GOALIE_READ, REBOUND, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { PUCK_PLAY, S6_DEV } from './brain'
+import { D_SAFETY, PUCK_PLAY, S6_DEV, S9_DEV } from './brain'
+import { HEAT_PLAY, HIT_TUNING } from './physical'
 import { S6_PHYS } from './physics'
 import { PK_PLAY, ST_TILT, S8_DEV } from './specialTeams'
 import { judgePuckPlayStream, puckPlayLine } from '@engine/analysis/puckPlay'
 import { DEKE, PP_LANE, PROGRESS, RUSH_PLAY, SCREEN, VAL } from './brain'
 import { DZ_GAP, MAN_COVER, S4_DEV } from './systems'
-import { IN_TIGHT, S5_DEV } from './carrierTilt'
+import { IN_TIGHT, S5_DEV, SCORE_EFFECT } from './carrierTilt'
 import { judgeGoalGeometry } from '@engine/analysis/goalGeometry'
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { judgeSystems, legibility, systemFramesFromStream, type SeqCase } from '@engine/analysis/systemPlay'
@@ -81,7 +82,7 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
   for (const kv of (process.env.TP_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ PROGRESS, RUSH_PLAY, IN_TIGHT, AGENT_TUNING, SCREEN, VAL, DEKE, REBOUND, GOALIE_READ, PUCK_PLAY, PK_PLAY, ST_TILT, PP_LANE } as Record<string, Record<string, number>>)[obj]
+    const tbl = ({ PROGRESS, RUSH_PLAY, IN_TIGHT, AGENT_TUNING, SCREEN, VAL, DEKE, REBOUND, GOALIE_READ, PUCK_PLAY, PK_PLAY, ST_TILT, PP_LANE, HEAT_PLAY, HIT_TUNING, D_SAFETY, SCORE_EFFECT, S9_DEV: S9_DEV as unknown as Record<string, number> } as Record<string, Record<string, number>>)[obj]
     if (tbl && key in tbl) tbl[key] = Number(v)
   }
   if (process.env.TP_SCREEN) SCREEN.minShotFt = Number(process.env.TP_SCREEN)
@@ -163,6 +164,13 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
   // W3 S6: the puck detectors and telemetry
   const pp = { liveMin: 0, overCap: 0, gained: 0, reboundFast: 0, skateThrough: 0, ignored: 0, intervals: 0 }
   const ppEx: string[] = []
+  // W3 S9: the whole calibration row set (fights, the heat scrums, blocks, giveaways/takeaways, faceoff and save% spread)
+  const s9 = { fights: 0, scrums: 0, code: 0, blocks: 0, give: 0, take: 0, pens: 0 }
+  const foTeam = new Map<string, { w: number; n: number }>()
+  const foC = new Map<string, { w: number; n: number }>()
+  const gk = new Map<string, { sv: number; ga: number }>()
+  const teamOf = new Map<string, string>()
+  for (const id of teams) for (const pid of data.teams.get(id)!.roster) teamOf.set(pid as string, id as string)
   const s6 = { races: 0, won: 0, sideWon: 0, gained: 0, overCap: 0, swept: 0, freezes: 0, saves: 0, overGlass: 0, icings: 0, contacts: {} as Record<string, number>, maxSpeed: {} as Record<string, number>, rebound: {} as Record<string, number> }
   for (let i = 0; i < games; i++) {
     const k = i + Number(process.env.TP_SEED0 ?? 7000) - 7000
@@ -173,6 +181,44 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
     const tmx = emptyAgentTelemetry()
     const out = agentSimGame(home, away, res, { seed: (process.env.TP_PAIR === 'band' ? 5000 + k : Number(process.env.TP_SEED0 ?? 7000) + i), agentTelemetry: tmx })
     {
+      s9.scrums += tmx.scrums
+      s9.code += tmx.codeAnswers
+      const goalieOf = (tid: string): string => (tid === (home.id as string) ? home : away).lines.goalies[0] as string
+      for (const e of out.stream) {
+        if (e.type === 'fight') s9.fights++
+        else if (e.type === 'blockedShot') s9.blocks++
+        else if (e.type === 'giveaway') s9.give++
+        else if (e.type === 'takeaway') s9.take++
+        else if (e.type === 'faceoff') {
+          const wt = teamOf.get(e.winner as string)
+          if (!wt) continue
+          const lt = wt === (home.id as string) ? (away.id as string) : (home.id as string)
+          for (const [k2, won] of [[wt, 1], [lt, 0]] as const) {
+            const r0 = foTeam.get(k2) ?? { w: 0, n: 0 }
+            r0.w += won
+            r0.n++
+            foTeam.set(k2, r0)
+          }
+          for (const [pid, won] of [[e.winner as string, 1], [e.loser as string | undefined, 0]] as const) {
+            if (!pid) continue
+            const r0 = foC.get(pid) ?? { w: 0, n: 0 }
+            r0.w += won
+            r0.n++
+            foC.set(pid, r0)
+          }
+        } else if (e.type === 'save') {
+          const r0 = gk.get(e.goalie as string) ?? { sv: 0, ga: 0 }
+          r0.sv++
+          gk.set(e.goalie as string, r0)
+        } else if (e.type === 'goal' && e.strength !== 'en') {
+          const st = teamOf.get(e.scorer as string)
+          if (!st) continue
+          const g = goalieOf(st === (home.id as string) ? (away.id as string) : (home.id as string))
+          const r0 = gk.get(g) ?? { sv: 0, ga: 0 }
+          r0.ga++
+          gk.set(g, r0)
+        }
+      }
       s6.races += tmx.puck.races
       s6.won += tmx.puck.raceWonPredicted
       s6.sideWon += tmx.puck.raceSideWon
@@ -280,6 +326,16 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
     if (i < 2) for (const c of [...r.aimless.slice(0, 2), ...r.doubles.slice(0, 2), ...r.farSide.slice(0, 2), ...r.ignored.slice(0, 2), ...r.camping.slice(0, 1)]) ex.push(`g${i} ${c.what}`)
   }
   const tg = games * 2
+  // spread: the observed SD of a rate across units, the binomial noise SD at their sample sizes, and the true spread under it
+  const spread = (rows: { k: number; n: number }[], minN: number): string => {
+    const r = rows.filter((x) => x.n >= minN)
+    if (r.length < 3) return 'n/a'
+    const ps = r.map((x) => x.k / x.n)
+    const m = ps.reduce((q, v) => q + v, 0) / ps.length
+    const sd = Math.sqrt(ps.reduce((q, v) => q + (v - m) ** 2, 0) / (ps.length - 1))
+    const noise = Math.sqrt(r.reduce((q, x) => q + (m * (1 - m)) / x.n, 0) / r.length)
+    return `mean ${m.toFixed(3)} sd ${sd.toFixed(4)} noise ${noise.toFixed(4)} true ${Math.sqrt(Math.max(0, sd * sd - noise * noise)).toFixed(4)} range ${Math.min(...ps).toFixed(3)}-${Math.max(...ps).toFixed(3)} (${r.length} units)`
+  }
   const lines = [
     `league: ${dbPath ? 'imported' : 'generated'} - ${games} games (seeds 7000-${7000 + games - 1})${process.env.TP_COACH ? ` - coach systems ${JSON.stringify(systems)}` : ''}`,
     `calibration/team-game: goals ${(goals / tg).toFixed(2)} shots ${(shots / tg).toFixed(1)} ppGoals ${(ppGoals / tg).toFixed(2)} shGoals ${(shGoals / tg).toFixed(2)} penalties ${(pens / tg).toFixed(2)} hits ${(hits / tg).toFixed(1)} sh% ${((goals / Math.max(1, shots)) * 100).toFixed(2)} PP% ${(pens ? (ppGoals / pens) * 100 : 0).toFixed(1)} rebound-share ${(rebounds / Math.max(1, shots)).toFixed(3)} blocked-share ${(blocked / Math.max(1, shots + blocked + missed)).toFixed(3)} at-save near-net atk ${(atkNear / Math.max(1, saves)).toFixed(2)} def ${(defNear / Math.max(1, saves)).toFixed(2)}`,
@@ -288,6 +344,9 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
     `VT12 action floor: ${floorShort} short in ${floorRuns} acts/shots/passes - contact pairs: ${contactApart} apart in ${contactPairs} (tie-ups ${(tieUpEvents / tg).toFixed(1)}/team-game)`,
     `goal geometry: ${geoBad} illegal in ${geoGoals} goals - faceoff dots: ${foWrong} off the right painted dot in ${foJudged} judged (${foUnjudged} unjudged)`,
     ...(['forecheck', 'D zone', 'breakouts', 'PP set-up', 'PP entry', 'PK shape', 'PK pressure'] as const).map((k, i) => { const l = legibility([sysFc, sysDz, sysBo, sysPp, sysPe, sysPk, sysPr][i]!); return `VT15 ${k}: ${l.matched}/${l.judged} family (${l.exact} exact) ${JSON.stringify(l.table)}` }),
+    `S9 per team-game: fights/game ${(s9.fights / games).toFixed(3)} code answers/game ${(s9.code / games).toFixed(3)} heat scrums/game ${(s9.scrums / games).toFixed(3)} blocks ${(s9.blocks / tg).toFixed(1)} giveaways ${(s9.give / tg).toFixed(1)} takeaways ${(s9.take / tg).toFixed(1)}`,
+    `S9 faceoff% by team: ${spread([...foTeam.values()].map((x) => ({ k: x.w, n: x.n })), 40)} | by centre (>=60 draws): ${spread([...foC.values()].map((x) => ({ k: x.w, n: x.n })), 60)}`,
+    `S9 save% by goalie (>=150 shots): ${spread([...gk.values()].map((x) => ({ k: x.sv, n: x.sv + x.ga })), 150)}`,
     specialTeamsLine(sumSpecialTeams(sts), tg),
     carrierPlayLine(sumCarrierPlay(cps), liveMin),
     puckPlayLine(pp),

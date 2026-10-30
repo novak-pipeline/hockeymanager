@@ -23,7 +23,7 @@
  */
 import { _electron } from 'playwright-core'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildReelHtml } from './viewer-truth-reel.mjs'
@@ -112,6 +112,8 @@ export const CHECKLIST = {
   // the replay package: the period's highlights before the intermission screen
   periodReel: ['Every goal of the period, first?', 'Then the best saves / hits / chances, each clip short?', 'Caption names the moment and the clock?', 'SKIP HIGHLIGHTS works, then the intermission?'],
   // rivalry heat: a rematch carrying the last meeting's bad blood
+  // the W3 exit (S9): one whole period, picked by rule (goldenScenarios EXIT_PERIOD)
+  exitPeriod: ['Would you show this period to a friend?', 'Do the teams play recognisable hockey (breakouts, rushes, forecheck, D-zone coverage) for the whole 20 minutes?', 'Anything that broke the spell (a glitch, a man standing, a weird change, a camera miss)? Note the clock.', 'Do the goals, whistles and line changes read like an NHL broadcast?'],
   rivalryHeat: ['BAD BLOOD card names the two men and what happened last time?', 'True to that first meeting (the hit / the fight / the call)?', 'Crowd louder than an ordinary night?', 'Would a hockey fan believe the line?'],
 }
 
@@ -161,7 +163,14 @@ try {
   })
   const errors = []
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  win.on('pageerror', (e) => {
+    // (a stack overflow's top frames are the recursion: keep the distinct frames, bottom ones included)
+    const st = e && e.stack ? String(e.stack).split('\n') : [String(e)]
+    const distinct = [...new Set(st.map((l) => l.trim().replace(/:\d+:\d+\)?$/, '')))]
+    errors.push(`pageerror: ${distinct.slice(0, 40).join(' <- ').slice(0, 3000)}`)
+  })
   await win.waitForSelector('.title-menu', { timeout: 60000 })
+  if (process.env.VT_DEBUG) await win.evaluate(() => { Error.stackTraceLimit = 400 })
   await win.evaluate((prefs) => { for (const [k, v] of Object.entries(prefs)) localStorage.setItem(k, v) }, OWNER_PREFS)
   await win.click('.title-item:has-text("Load career")')
   await win.waitForSelector('.savemgr', { timeout: 10000 })
@@ -225,14 +234,33 @@ try {
         if (mediaStream !== true) { console.log(`  ⚠ capture unavailable: ${mediaStream}`); mediaStream = 'off' }
       }
       const recording = RECORD && mediaStream === true
+      // the W3 exit period (S9): a whole period - a long clip, streamed to disk as it records
+      const isPeriod = sc.kind === 'exitPeriod'
+      const clipPath = join(OUT, 'clips', `${label}.webm`)
+      if (recording && isPeriod) {
+        mkdirSync(join(OUT, 'clips'), { recursive: true })
+        writeFileSync(clipPath, Buffer.alloc(0))
+      }
+      // the chunks recorded so far, appended to the clip file (a long clip never sits whole in the page)
+      const drainChunks = async () => {
+        const b64 = await win.evaluate(async () => {
+          const cs = window.__chunks.splice(0)
+          if (!cs.length) return ''
+          const buf = new Uint8Array(await new Blob(cs, { type: 'video/webm' }).arrayBuffer())
+          let s = ''
+          for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+          return btoa(s)
+        })
+        if (b64) appendFileSync(clipPath, Buffer.from(b64, 'base64'))
+      }
       if (recording) {
-        await win.evaluate(() => {
+        await win.evaluate((bps) => {
           window.__chunks = []
-          const rec = new MediaRecorder(window.__capture, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 6_000_000 })
+          const rec = new MediaRecorder(window.__capture, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: bps })
           rec.ondataavailable = (e) => { if (e.data.size) window.__chunks.push(e.data) }
           rec.start(1000)
           window.__rec = rec
-        })
+        }, isPeriod ? 2_500_000 : 6_000_000)
       }
       // play until the clip window is through (a goal also waits out the celebration + replay)
       // one still per clip at ~2 s in: evidence for the eye (bench rigs, framing)
@@ -243,7 +271,10 @@ try {
       const isGoal = sc.kind === 'goalReplay' || sc.kind === 'emptyNetLate'
       // the period reel runs past the horn: record until the intermission screen is up
       const isReel = sc.kind === 'periodReel'
-      const maxWall = 90_000
+      const maxWall = isPeriod ? 75 * 60_000 : 90_000
+      let lastDrain = Date.now()
+      const stall = { clock: -1, since: Date.now() }
+      let stalled = null
       let st
       let replaySeen = false
       for (;;) {
@@ -262,6 +293,23 @@ try {
           await win.screenshot({ path: join(OUT, 'stills', `${label}.png`) }).catch(() => {})
         }
         // a period break inside the clip window: on with the clip (the owner would press Continue)
+        if (recording && isPeriod && Date.now() - lastDrain > 30_000) {
+          lastDrain = Date.now()
+          await drainChunks()
+        }
+        if (isPeriod && process.env.VT_DEBUG && Date.now() - t0 > 0 && Math.floor((Date.now() - t0) / 5000) !== Math.floor((Date.now() - t0 - 250) / 5000)) console.log('   period state', JSON.stringify({ phase: st.phase, clock: st.clock, playing: st.playing, replay: st.replay }))
+        // the exit period: the jump to its opening draw passes the first period's horn, so the
+        // P1 highlight reel and intermission come up first - skip them, then record to the P2 horn
+        if (isPeriod && st.clock < sc.absT + 30) {
+          if (st.phase === 'intermission') { await win.evaluate(() => window.__viewerProbe.continueIntermission()); continue }
+          if (st.replay) { await win.click('text=SKIP HIGHLIGHTS', { timeout: 1000 }).catch(() => {}); continue }
+        }
+        if (isPeriod && (st.phase === 'intermission' || st.phase === 'postgame' || st.clock >= sc.clipTo)) break
+        // a playback that stops advancing (the clock frozen while 'playing') ends the clip, loudly
+        if (isPeriod) {
+          if (stall.clock !== st.clock) { stall.clock = st.clock; stall.since = Date.now() }
+          else if (st.playing && Date.now() - stall.since > 15_000) { console.log(`  ⚠ playback stalled at clock ${st.clock}: ${errors.slice(-5).join(' | ')}`); stalled = st.clock; break }
+        }
         if (st.phase === 'intermission' && st.clock < sc.clipTo && !isReel) { await win.evaluate(() => window.__viewerProbe.continueIntermission()); continue }
         // the reel handed over to the intermission: hold on it a moment (it is part of the flow), then done
         if (st.phase === 'intermission' && isReel) {
@@ -278,7 +326,14 @@ try {
       const wallS = (Date.now() - t0) / 1000
       if (process.env.VT_DEBUG) console.log('   end state', JSON.stringify(st))
       let clipFile = null
-      if (recording) {
+      if (recording && isPeriod) {
+        await win.evaluate(async () => {
+          const rec = window.__rec
+          await new Promise((r) => { rec.onstop = r; rec.stop() })
+        })
+        await drainChunks()
+        clipFile = `clips/${label}.webm`
+      } else if (recording) {
         const b64 = await win.evaluate(async () => {
           const rec = window.__rec
           await new Promise((r) => { rec.onstop = r; rec.stop() })
@@ -306,7 +361,7 @@ try {
         const st = window.__viewerProbe.state()
         return st.frames
       })
-      clips.push({ ...sc, label, clipFile, wallS, frames: fps, fingerprintOk: fpOk, opened, vt })
+      clips.push({ ...sc, label, clipFile, wallS, frames: fps, fingerprintOk: fpOk, opened, vt, ...(stalled !== null ? { stalledAt: stalled } : {}) })
       const reds = vt.filter((r) => r.status === 'red').map((r) => r.id)
       console.log(`  ● ${label.padEnd(26)} ${sc.homeAbbr} v ${sc.awayAbbr} seed ${sc.seed} @${sc.absT.toFixed(1)}  ${wallS.toFixed(1)} s wall, ${fps} frames${fpOk ? '' : ' (FINGERPRINT MISMATCH)'}  red: ${reds.join(' ') || '–'}`)
       await win.evaluate(() => window.__reel.close())

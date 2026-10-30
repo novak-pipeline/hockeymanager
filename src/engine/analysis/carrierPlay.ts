@@ -25,6 +25,8 @@ import { playAbsT } from '@domain/streamTime'
 export const PING = { returnS: 4, gainFt: 8, xgGain: 0.02 }
 export const BREAKAWAY = { minAdv: 0, maxStartAdv: 60, maxStartY: 30, minVIn: 10, clearFt: 8, holdFrames: 2, windowS: 8, feedS: 3, cornerY: 22, cornerAdv: 69, goalLine: 88 }
 export const ODD = { windowS: 5, trailFt: 20 }
+/** W3 S9: the breakaway also needs nobody nearer the net (by distance); `on: false` is the S5-S8 definition. */
+export const BREAKAWAY_NET_SIDE = { on: true }
 
 const HX = 100
 const HY = 42.5
@@ -241,7 +243,11 @@ export function judgeCarrierPlay(stream: GameStream): CarrierPlayReport {
     lastFrameAt = at
     if (!ep) {
       // open ice: from the red line to the top of the circles, nobody goal-side, going at the net
-      const alone = adv >= BREAKAWAY.minAdv && adv < BREAKAWAY.maxStartAdv && Math.abs(y) < BREAKAWAY.maxStartY && vIn > BREAKAWAY.minVIn && opps.every((s) => s.pos.x * HX * a < adv && Math.hypot((s.pos.x - me.pos.x) * HX, (s.pos.y - me.pos.y) * HY) >= BREAKAWAY.clearFt)
+      // (W3 S9: and nobody of theirs nearer the net than he is - a defender level with him in the
+      // middle while he is wide has the angle; by x alone that read as a breakaway. The engine's
+      // own read, brain.ts, has been by distance since S5.)
+      const dNet = Math.hypot(BREAKAWAY.goalLine + 1 - adv, y)
+      const alone = adv >= BREAKAWAY.minAdv && adv < BREAKAWAY.maxStartAdv && Math.abs(y) < BREAKAWAY.maxStartY && vIn > BREAKAWAY.minVIn && opps.every((s) => s.pos.x * HX * a < adv && Math.hypot((s.pos.x - me.pos.x) * HX, (s.pos.y - me.pos.y) * HY) >= BREAKAWAY.clearFt && (!BREAKAWAY_NET_SIDE.on || Math.hypot(BREAKAWAY.goalLine + 1 - s.pos.x * HX * a, s.pos.y * HY) >= dNet))
       if (alone) {
         cand = cand && cand.carrier === c ? { carrier: c, n: cand.n + 1 } : { carrier: c, n: 1 }
         if (cand.n >= BREAKAWAY.holdFrames && n5v5Like(e)) {

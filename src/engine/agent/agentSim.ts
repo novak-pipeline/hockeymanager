@@ -85,8 +85,9 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards } from './rink'
 import { S8_DEV } from './specialTeams'
-import { NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
-import { decideHit, resolveHit, type HitIntent } from './physical'
+import { S9_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
+import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { ACTION_FLOOR, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
@@ -122,7 +123,7 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 // ---------------------------------------------------------------------------
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
-  finishK: 0.9,
+  finishK: 0.97,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -135,7 +136,9 @@ export const AGENT_TUNING = {
   tieUpS: ACTION_FLOOR.contact.tieUp,
   spinV: 10,
   /** Share of won tie-ups the scorer logs as a takeaway. */
-  tieUpTakeaway: 0.5,
+  tieUpTakeaway: 0.3,
+  /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
+  interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
   missBase: 0.3,
   /** Poke-check success scale (takeaways). */
@@ -157,7 +160,7 @@ export const AGENT_TUNING = {
   // 1.6 → 1.3 (W3 S6): compensates for the S6 puck - more loose pucks played
   // at the feet and in races (at-feet chasers, the swept pickup, pucks dying on
   // bodies) put penalties at 4.71 a team-game, over the band (W3-LOG S6).
-  stickFoulK: 1.3,
+  stickFoulK: 1.2,
   /** Misc stoppages per second of live play ("other": net off, high stick…). */
   miscStopPerSec: 0.0028,
   /** The power play's finishing edge on the xG surface (was the const PP_SHOT_BOOST 1.12). */
@@ -186,6 +189,8 @@ export const AGENT_TUNING = {
 export const VAL_WINDUP = { near: ACTION_FLOOR.shot.windup.wrist, far: ACTION_FLOOR.shot.windup.slap } // the rows live in constraints.ts (W3 S2)
 const SHIFT_TARGET = 22
 const PENALTY_SECONDS = 120
+/** scrumOdds() on an ordinary night (team heat ~0.1 from the night's hits, no pair): the code's heat factor reads the excess over it. */
+const SCRUM_ODDS_ORDINARY = 1.12
 /**
  * Bench doors (ft) on the bench-side boards. Benches don't move between
  * periods: the home bench is on the home team's first-period defending half,
@@ -307,6 +312,9 @@ interface ShotPlan {
   miss?: 'post' | 'high' | 'wide' | undefined
   /** Release speed, ft/s (W3 S6: the rebound comes off the pads from it). */
   speed?: number
+  /** W3 S9: a tip - the stick it is redirected off, and after how many feet of travel. */
+  via?: XY | undefined
+  viaAt?: number
 }
 
 interface DelayedPenalty {
@@ -324,6 +332,8 @@ export interface AgentGame {
   stops: number
   /** The bench's changes (src/engine/shared/matchChanges.ts), applied at their stop points. */
   changes?: readonly MatchChange[] | undefined
+  /** Rivalry heat, live (shared/heat.ts): fed every event this engine emits, read by the hits, the code and the scrums. */
+  heat?: HeatTracker
 }
 
 export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: PeriodSpec, tm: AgentTelemetry | null, game: AgentGame = { playBase: 0, stops: 0 }): PeriodOutcome {
@@ -494,9 +504,19 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
 
   const pokeReady = new Map<Body, number>()
   const tries = (...bs: Body[]): Map<Body, number> => new Map(bs.map((b) => [b, now] as [Body, number]))
+  // Rivalry heat, live: one tracker a game (it carries across periods), seeded
+  // with the heat the clubs bring in (Ctx.heat) and fed every event we emit.
+  const heatT = (game.heat ??= (() => {
+    const sideOfId = new Map<string, 'home' | 'away'>()
+    for (const id of home.team.roster) sideOfId.set(id as string, 'home')
+    for (const id of away.team.roster) sideOfId.set(id as string, 'away')
+    return new HeatTracker({ sideOf: (pid) => sideOfId.get(pid) ?? null, carried: { team: ctx.heat ?? 0, pairs: [] } })
+  })())
+  const pairHeat = (a: Body, b: Body): number => heatT.pair(a.player.id as string, b.player.id as string)
   const ev = (e: GameEvent): void => {
     if (e.playT === undefined) e.playT = P() // in place: some events are completed after the push (a pass's releaseS)
     ctx.stream.push(e)
+    heatT.observe(e, e.playT)
   }
   const T = (): number => Math.round(clock * 100) / 100
   /**
@@ -907,6 +927,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (delayed) assessDelayed()
     // THE CODE: somebody answers for the dirty hit at this whistle.
     const answered = settleTheCode()
+    if (!answered && !boutDue && !bout) postWhistleScrum()
     if (boutDue) startBout()
     // Tired lines change at the whistle (after a fight: when the fighters are led off, endBout).
     for (const s of sides) {
@@ -1173,7 +1194,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // Scorers log an intercepted pass as a giveaway only some of the time
       // (the NHL's recorded giveaways are the egregious ones).
       if (!done) flight.passEv.interceptedBy = b.player.id
-      if (!done && flight.from && rng.chance(0.15)) {
+      if (!done && flight.from && rng.chance(AGENT_TUNING.interceptGiveaway)) {
         // Picked off: the passer gave it away.
         ev({ t: T(), period, type: 'giveaway', player: flight.from.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
         if (tm) tm.giveaways++
@@ -1623,7 +1644,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         fs.xA = (fs.xA ?? 0) + xg
       }
     }
-    const ang = Math.atan2(at.y - from.y, at.x - from.x)
+    // W3 S9: a tip is two legs - the shot to the tipper's stick, then off it to
+    // where it ends up (it flew straight from the shooter to the net before: a
+    // tip from a sharp angle crossed the goal line outside the post, VT19).
+    const tipVia = tipped && Math.hypot(shotFrom.x - from.x, shotFrom.y - from.y) > 1 ? { x: shotFrom.x, y: shotFrom.y } : null
+    const viaAt = tipVia ? Math.hypot(tipVia.x - from.x, tipVia.y - from.y) : 0
+    if (tipVia) travel = viaAt + Math.hypot(at.x - tipVia.x, at.y - tipVia.y)
+    const aim = tipVia ?? at
+    const ang = Math.atan2(aim.y - from.y, aim.x - from.x)
     puck.vx = Math.cos(ang) * speed
     puck.vy = Math.sin(ang) * speed
     puck.z = 0
@@ -1645,7 +1673,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       releaseAdv: puck.x * a,
       untouched: true,
       tried: tries(c),
-      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed }
+      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}) }
     }
   }
 
@@ -2041,7 +2069,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const shift = now - (lastShift.get(s) ?? 0)
         const avgE = s.skaters.reduce((q, b) => q + b.energy, 0) / Math.max(1, s.skaters.length)
         const safe = (w.control === s && puck.x * s.a > -10) || puck.x * s.a > BLUE_X
-        const due = shift > SHIFT_TARGET + 8 || (safe && (shift > SHIFT_TARGET || (shift > 30 && avgE < 0.55)))
+        // W3 S9 (S9_DEV.safeChange): nobody of theirs behind our deepest D - a man
+        // loose behind the change is a breakaway the moment the puck turns over
+        // (until the shift is badly overdue: then they go anyway).
+        let exposed = false
+        if (S9_DEV.safeChange && shift < SHIFT_TARGET + 20) {
+          let deepD = Infinity
+          for (const b of s.skaters) if (b.player.position === 'D' && !s.leaving.has(b)) deepD = Math.min(deepD, b.x * s.a)
+          for (const o of oppOf(s).skaters) if (o.x * s.a < deepD + 4) exposed = true
+        }
+        const due = !exposed && (shift > SHIFT_TARGET + 8 || (safe && (shift > SHIFT_TARGET || (shift > 30 && avgE < 0.55))))
         // Never start a change with the puck in your own zone.
         const ownZone = puck.x * s.a < -BLUE_X
         if (due && !ownZone && !changing.has(s) && flight?.kind !== 'shot') beginChange(s)
@@ -2190,7 +2227,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         for (const b of s.skaters) {
           if (s.leaving.has(b)) continue
           if (handsFull(b)) continue
-          const tgt = w.carrier === b ? null : decideHit(w, s, b, hitIntent, ctx.intensity ?? 0)
+          const tgt = w.carrier === b ? null : decideHit(w, s, b, hitIntent, ctx.intensity ?? 0, pairHeat)
           // Claims: the carrier is the presser's job. A man covering somebody
           // else does not leave him open to line up the carrier (W3 S1).
           const plan = s.plans.get(b)
@@ -2571,7 +2608,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const sp = flight.shot
         const step = Math.hypot(puck.vx, puck.vy) * DT
         sp.travelled += step
-        if (sp.travelled >= sp.travel) {
+        if (sp.via && sp.travelled >= (sp.viaAt ?? 0) && sp.travelled < sp.travel) {
+          // off the tipper's stick: redirected at the same pace (a keyframe at the tip)
+          const v = Math.hypot(puck.vx, puck.vy)
+          puck.x = sp.via.x
+          puck.y = sp.via.y
+          const tl = Math.max(Math.hypot(sp.at.x - puck.x, sp.at.y - puck.y), 1e-6)
+          puck.vx = ((sp.at.x - puck.x) / tl) * v
+          puck.vy = ((sp.at.y - puck.y) / tl) * v
+          sp.travelled = sp.viaAt ?? 0
+          sp.via = undefined
+          if (now > lastFrameT + 1e-6) emitFrame()
+        } else if (sp.travelled >= sp.travel) {
           puck.x = sp.at.x
           puck.y = sp.at.y
           resolveShot(flight)
@@ -2931,15 +2979,70 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     let best = -1
     for (const b of vs.skaters) {
       if (b === r.victim && !dirty) continue
-      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (b.player.role === 'enforcer' ? 40 : 0)
+      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (b.player.role === 'enforcer' ? 40 : 0) + (Math.hypot(b.x - r.hitter.x, b.y - r.hitter.y) < HEAT_PLAY.codeNearFt ? HEAT_PLAY.codePairK * pairHeat(b, r.hitter) : 0)
       if (tough > best) {
         best = tough
         ans = b
       }
     }
     if (!ans) return
-    const p = clamp((best / 160) * (dirty ? 0.3 : 0.1) * (1 + (ctx.intensity ?? 0) * 0.8), 0, 0.6)
+    // (a hot night makes an answer likelier: the heat over an ordinary night's, HEAT_PLAY.codeOdds at most)
+    const hot = Math.min(HEAT_PLAY.codeOdds, Math.max(1, heatT.scrumOdds(P()) - SCRUM_ODDS_ORDINARY + 1))
+    const p = clamp((best / 160) * (dirty ? 0.3 : 0.1) * (1 + (ctx.intensity ?? 0) * 0.8) * hot, 0, 0.6)
     if (rng.chance(p)) codeDue = { answerer: ans, hitter: r.hitter, side: vs }
+  }
+  /**
+   * Rivalry heat after the whistle (HEAT_PLAY): the hottest pair on the ice,
+   * if they are near each other when play stops, gets into it - a dead-time
+   * tie-up, sometimes a roughing minor (or coincidental minors). Its own rng,
+   * hashed from the moment and the two men: the game's main stream is untouched.
+   */
+  function postWhistleScrum(): void {
+    if (period > 3 && suddenDeath) return
+    let pick: { h: Body; a: Body; heat: number } | null = null
+    for (const hb of H.skaters) {
+      for (const ab of A.skaters) {
+        const ph = pairHeat(hb, ab)
+        if (ph < HEAT_PLAY.scrumPair || Math.hypot(hb.x - ab.x, hb.y - ab.y) > HEAT_PLAY.scrumFt) continue
+        if (!pick || ph > pick.heat) pick = { h: hb, a: ab, heat: ph }
+      }
+    }
+    if (!pick) return
+    const idHash = (id: string): number => { let h = 2166136261; for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 16777619); return h >>> 0 }
+    const srng = new Rng(deriveSeed(Math.round(P() * 100), idHash(pick.h.player.id as string), idHash(pick.a.player.id as string), 31))
+    if (!srng.chance(clamp(HEAT_PLAY.scrumK * heatT.scrumOdds(P()), 0, 0.6))) return
+    if (tm) tm.scrums++
+    // they go at each other and tie up (dead time: the clock is stopped)
+    const { h, a } = pick
+    const d = Math.max(0.1, Math.hypot(a.x - h.x, a.y - h.y))
+    const push = Math.min(8, d * 1.5)
+    h.vx += ((a.x - h.x) / d) * push
+    h.vy += ((a.y - h.y) / d) * push
+    a.vx -= ((a.x - h.x) / d) * push
+    a.vy -= ((a.y - h.y) / d) * push
+    setAct(h, 'tieUp', HEAT_PLAY.scrumS)
+    setAct(a, 'tieUp', HEAT_PLAY.scrumS)
+    const u = srng.float(0, 1)
+    if (u >= HEAT_PLAY.rough + HEAT_PLAY.offset) return
+    const absNow = absBase + clock
+    const aggr = (b: Body): number => r01(b.player.ratings.mental.aggression) + b.player.composites.penaltyProne / 100
+    const sit = (b: Body, drawn: Body): void => {
+      const s = sideOf(b)!
+      s.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: b.player.id })
+      stat(ctx, b.player.id).penaltyMinutes += 2
+      ev({ t: T(), period, type: 'penalty', player: b.player.id, infraction: 'roughing', minutes: 2, drawnBy: drawn.player.id })
+      if (tm) {
+        tm.penalties++
+        tm.infractions.roughing = (tm.infractions.roughing ?? 0) + 1
+      }
+    }
+    if (u < HEAT_PLAY.offset) {
+      sit(h, a)
+      sit(a, h)
+    } else {
+      const instigator = aggr(h) >= aggr(a) ? h : a
+      sit(instigator, instigator === h ? a : h)
+    }
   }
   function settleTheCode(): boolean {
     const c = codeDue
@@ -2970,7 +3073,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const d = boutDue!
     boutDue = null
     const spot = fightSpot(d.h, d.a, HALF_X, HALF_Y)
-    const gap = Math.max(Math.hypot(d.h.x - spot.x, d.h.y - spot.y), Math.hypot(d.a.x - spot.x, d.a.y - spot.y))
+    // (W3 S9: a man still skating away from the spot at the whistle has to stop first - his
+    // stopping distance at ~25 ft/s/s counts in the approach, or he is short of the grab)
+    const toSpot = (b: Body): number => {
+      const dd = Math.hypot(b.x - spot.x, b.y - spot.y)
+      const away = dd > 0.1 ? Math.max(0, (b.vx * (b.x - spot.x) + b.vy * (b.y - spot.y)) / dd) : 0
+      return dd + (away * away) / 25
+    }
+    const gap = Math.max(toSpot(d.h), toSpot(d.a))
     const plan = planFight(fighterOf(d.h.player, d.h.energy), fighterOf(d.a.player, d.a.energy), d.rng, approachSeconds(gap))
     bout = { plan, start: now, ang: Math.atan2(d.h.y - d.a.y, d.h.x - d.a.x), spot, h: d.h, a: d.a }
     // a fighter on his way to the bench for a change stays out: he has business first
