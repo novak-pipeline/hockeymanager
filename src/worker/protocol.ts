@@ -122,6 +122,9 @@ export type {
   WrappedYearbookView,
 } from '@engine/story/wrapped'
 import type { WrappedYear, WrappedYearbookView } from '@engine/story/wrapped'
+// The Office (docs/THE-OFFICE.md) — NEW view types, added alongside (additive).
+export type { OfficeView, OfficeItemView, OfficeChallengeView } from '@engine/career/views'
+import type { OfficeView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
 import type { TeamDynamicsView } from '@engine/career/views'
@@ -311,6 +314,11 @@ export type WorkerRequestBody =
   | { type: 'getYearbook' }
   /** The GM watched or skipped the pending sequence. */
   | { type: 'markWrappedSeen'; year: number }
+  /* ── The Office (additive; docs/THE-OFFICE.md) ── */
+  /** The GM's office: collectibles, slots, challenges, the room's state. */
+  | { type: 'getOffice' }
+  /** The GM looked at new arrivals (omit ids = all of them). Returns the office. */
+  | { type: 'markOfficeSeen'; itemIds?: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }
@@ -679,6 +687,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamLegends'; legends: TeamLegendsView }
   | { type: 'wrapped'; wrapped: WrappedYear | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
+  | { type: 'office'; office: OfficeView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
   | { type: 'feed'; feed: FeedView }
   | { type: 'beat'; beat: BeatView }

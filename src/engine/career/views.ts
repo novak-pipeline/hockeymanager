@@ -3234,6 +3234,65 @@ export interface CareerSnapshot {
   worldTotals?: Array<[string, unknown]>
   /** Per-player opinion timeline (rating/stars/knowledge over time). Optional. */
   opinionHistory?: Array<[string, import('@engine/career/opinionTracker').OpinionSnapshot[]]>
+  /** The Office (docs/THE-OFFICE.md): collectibles, challenges and the room's ledgers.
+   *  Optional/additive — an older save opens with an empty office. */
+  office?: import('./office').OfficeState
+}
+
+/* ────────────────────────── The Office (docs/THE-OFFICE.md) — additive ────────────────────────── */
+
+/** One collectible as the office draws it. Plaque/card text was written once, when it was earned. */
+export interface OfficeItemView {
+  id: string
+  kind: string
+  /** procedural model the renderer draws ('puck', 'cup', 'pennant', 'frame', …) */
+  model: string
+  year: number
+  seasonLabel: string
+  plaque: string
+  card: string
+  /** where it sits on the wall/desk/shelves, or null = in the archive binder */
+  slotId: string | null
+  /** earned since the GM last looked (the box on the desk) */
+  isNew: boolean
+  playerIds: string[]
+  challengeId?: string
+  sticker?: { verdict: 'won' | 'lost'; text: string; gold: boolean }
+  colors?: { primary: number; secondary: number }
+  /** short label for the renderer's engraving (a number, a year, an abbreviation) */
+  badge?: string
+}
+
+export interface OfficeChallengeView {
+  id: string
+  name: string
+  blurb: string
+  reward: string
+  done: boolean
+  year?: number
+  seasonLabel?: string
+  itemId?: string
+}
+
+export interface OfficeView {
+  gmName: string
+  clubName: string
+  clubColors?: { primary: number; secondary: number }
+  items: OfficeItemView[]
+  /** slotId → itemId */
+  slots: Record<string, string>
+  /** item ids not on the wall (overflow), newest first */
+  binder: string[]
+  challenges: OfficeChallengeView[]
+  challengesDone: number
+  evolution: { tier: 1 | 2 | 3; tierLabel: string; boxes: number; dynasty: boolean; seasons: number }
+  /** niche id ('00'…'23') → engraved category, for niches that hold something */
+  nameplates: Record<string, string>
+  /** the arena through the window: lit and full on a home game day */
+  gameDay: boolean
+  playoffs: boolean
+  /** the owner's letter sits unopened on the desk */
+  hotSeat: boolean
 }
 
 export interface SaveSlotInfo {

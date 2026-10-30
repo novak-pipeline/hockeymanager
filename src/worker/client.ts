@@ -294,6 +294,15 @@ export class SimClient {
     return this.send({ type: 'markWrappedSeen', year })
   }
 
+  /** The Office (docs/THE-OFFICE.md): collectibles, challenges, the room's state. */
+  getOffice(): Promise<WorkerResponse> {
+    return this.send({ type: 'getOffice' })
+  }
+
+  markOfficeSeen(itemIds?: string[]): Promise<WorkerResponse> {
+    return this.send(itemIds ? { type: 'markOfficeSeen', itemIds } : { type: 'markOfficeSeen' })
+  }
+
   getDevCamp(): Promise<WorkerResponse> {
     return this.send({ type: 'getDevCamp' })
   }

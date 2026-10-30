@@ -53,13 +53,25 @@ export function resetPhoneSeen(): void {
   try { localStorage.removeItem(SEEN_KEY) } catch { /* ignore */ }
 }
 
-function seenSet(): Set<string> {
+/** The calls already answered or declined (the office reads it to know whether the phone rings). */
+export function seenSet(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[])
   } catch {
     return new Set()
   }
 }
+const LOG_KEY = 'hockey.phone.log'
+
+/** The office's call log: the last ten calls taken or declined, newest first. */
+export interface CallLogEntry { id: string; callerName: string; callerRole: string; answered: boolean; at: number }
+export function readCallLog(): CallLogEntry[] {
+  try { return JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]') as CallLogEntry[] } catch { return [] }
+}
+function logCall(e: CallLogEntry): void {
+  try { localStorage.setItem(LOG_KEY, JSON.stringify([e, ...readCallLog().filter((x) => x.id !== e.id)].slice(0, 10))) } catch { /* ignore */ }
+}
+
 function markSeen(id: string): void {
   const s = seenSet()
   s.add(id)
@@ -115,7 +127,7 @@ function playPhoneRing(): () => void {
  * the processing overlay, a press conference): the call waits, it is not lost.
  * `onLive` tells the shell when a call is on screen, so a presser waits too.
  */
-export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolean) => void } = {}): JSX.Element | null {
+export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolean) => void; onDone?: (acted: boolean) => void } = {}): JSX.Element | null {
   const client = useClient()
   const nav = useNav()
   const atTradeDesk = nav.screen === 'trades' || nav.screen === 'deadlineDay'
@@ -224,10 +236,12 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     cancelDeferredSpeak()
     cancelSpeech()
     markSeen(live.id)
+    logCall({ id: live.id, callerName: live.callerName, callerRole: live.callerRole, answered, at: Date.now() })
     setAnswered(false)
     setDismissed((d) => [...d, live.id])
     quietUntil.current = Date.now() + COOLDOWN_MS
     if (act) nav.navigate(live.actionTarget)
+    props.onDone?.(act)
   }
 
   return (

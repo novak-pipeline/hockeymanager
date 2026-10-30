@@ -71,6 +71,8 @@ import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
+import { OfficeHub } from './components/OfficeHub'
+import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
 type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
@@ -354,6 +356,31 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   const [presserLive, setPresserLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
+  /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
+   * away. `officeMounted` keeps the room warm for a minute after it is closed (no reload on a quick
+   * return); `officePhone` releases the call overlay when the GM picks up in the office. */
+  const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
+  const [officeOpen, setOfficeOpen] = useState(false)
+  const [officeMounted, setOfficeMounted] = useState(false)
+  const [officePhone, setOfficePhone] = useState(false)
+  const officeTimer = useRef<number | null>(null)
+  useEffect(() => { void officeArtStatus().then(setOfficeStatus) }, [])
+  const openOffice = useCallback((): void => {
+    void officeArtStatus().then((st) => {
+      setOfficeStatus(st)
+      const note = officeUnavailableNote(st)
+      if (note) { toast(note, 'info'); return }
+      if (officeTimer.current !== null) { clearTimeout(officeTimer.current); officeTimer.current = null }
+      setOfficeMounted(true)
+      setOfficeOpen(true)
+    })
+  }, [])
+  const closeOffice = useCallback((): void => {
+    setOfficeOpen(false)
+    setOfficePhone(false)
+    if (officeTimer.current !== null) clearTimeout(officeTimer.current)
+    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 60_000)
+  }, [])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -728,6 +755,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       // (FM-style) even when a button/link happens to hold focus after a click.
       // preventDefault below stops the focused control from also activating.
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return
+      // In the office the desk is one click away; Continue lives at the desk.
+      if (officeOpen) return
       // Space sims the next day everywhere — EXCEPT on the inbox screen, where
       // it first steps through the unread mail (the inbox's own handler does
       // that and consumes the key). Once the inbox is all read, Space sims here.
@@ -738,7 +767,23 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [watched, actions, nav, dashboard?.unreadNews])
+  }, [watched, actions, nav, dashboard?.unreadNews, officeOpen])
+
+  // O opens (and closes) the office from any screen.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent): void {
+      if (e.key !== 'o' && e.key !== 'O') return
+      if (watched || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      const tag = t?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return
+      e.preventDefault()
+      if (officeOpen) closeOffice()
+      else openOffice()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [watched, officeOpen, openOffice, closeOffice])
 
   // Deadline day: when the engine holds the sim, walk the GM into the trade
   // office automatically — the draft-day pattern, once a season.
@@ -886,10 +931,16 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
                   engineVersion={props.engineVersion}
                   onSave={onSave}
                   onLoad={() => setSavesOpen(true)}
+                  onOffice={openOffice}
+                  officeNote={officeUnavailableNote(officeStatus)}
                 />
                 {nav.screen === 'dashboard' && <LeagueTicker />}
                 <CommandPalette />
-                <PhoneCallOverlay hold={overlayHold || presserLive} onLive={setPhoneLive} />
+                <PhoneCallOverlay
+                  hold={overlayHold || presserLive || (officeOpen && !officePhone)}
+                  onLive={setPhoneLive}
+                  onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
+                />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
                   * a named situation, and one click to send the PR director. */}
                 <PressConference hold={overlayHold || phoneLive} onLive={setPresserLive} />
@@ -926,6 +977,17 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </div>
         )}
         <PlayerActionMenu />
+        {officeMounted && !watched && (
+          <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
+            <OfficeHub
+              active={officeOpen}
+              dashboard={dashboard}
+              onClose={closeOffice}
+              onNavigate={navigate}
+              onTakeCall={() => setOfficePhone(true)}
+            />
+          </OfficeBoundary>
+        )}
         <ChoiceDialogHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
@@ -960,6 +1022,26 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     </NavContext.Provider>
     </UserTeamContext.Provider>
   )
+}
+
+/** The office must never take the game down with it: any render error drops back to the desk. */
+class OfficeBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  constructor(props: { onError: () => void; children: ReactNode }) {
+    super(props)
+    this.state = { failed: false }
+  }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  override componentDidCatch(): void {
+    this.props.onError()
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? null : this.props.children
+  }
 }
 
 /**

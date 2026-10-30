@@ -241,6 +241,13 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markWrappedSeen':
       must().markWrappedSeen(req.year)
       return { id: req.id, type: 'ok' }
+    case 'getOffice':
+      return { id: req.id, type: 'office', office: must().getOfficeView() }
+    case 'markOfficeSeen': {
+      const c = must()
+      c.markOfficeSeen(req.itemIds)
+      return { id: req.id, type: 'office', office: c.getOfficeView() }
+    }
     case 'getTeamDynamics':
       return { id: req.id, type: 'teamDynamics', dynamics: must().getTeamDynamics(req.teamId) }
     case 'getDevCamp':

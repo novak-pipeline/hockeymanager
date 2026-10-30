@@ -1,0 +1,74 @@
+/**
+ * The Office's baked art, read through the main-process bridge (src/main/officeArt.ts).
+ *
+ * The art is not shipped in git or the installer (npm run build:office makes it locally; an art pack
+ * can install it). When it is missing — or there is no bridge at all (the dev server in a plain
+ * browser) — the office is simply unavailable and the game stays on the normal UI.
+ *
+ * Files arrive as bytes and are turned into blob: URLs once per session (the renderer's CSP allows
+ * blob: for fetch and images), so re-entering the office does not re-read 30 MB from disk.
+ */
+import type { OfficeManifest } from '@render3d/office/officeViewer'
+
+interface OfficeBridge {
+  status(): Promise<{ available: boolean; bytes?: number }>
+  file(name: string): Promise<Uint8Array | null>
+}
+
+function bridge(): OfficeBridge | null {
+  return (window as unknown as { hockey?: { office?: OfficeBridge } }).hockey?.office ?? null
+}
+
+export interface OfficeArt {
+  manifest: OfficeManifest
+  glbUrl: string
+  envUrl: string
+  probeUrls: Record<string, string>
+}
+
+export type OfficeArtStatus = 'ready' | 'missing' | 'noBridge'
+
+/** Is the art installed? Cheap: one IPC round trip, no file read. */
+export async function officeArtStatus(): Promise<OfficeArtStatus> {
+  const b = bridge()
+  if (!b) return 'noBridge'
+  try { return (await b.status()).available ? 'ready' : 'missing' } catch { return 'missing' }
+}
+
+/** Why the Office button is disabled, or null when the office can open. */
+export function officeUnavailableNote(s: OfficeArtStatus | null): string | null {
+  if (s === 'ready' || s === null) return null
+  if (s === 'noBridge') return 'The office needs the desktop app.'
+  return 'The office art is not installed. Build it with `npm run build:office` (or install the art pack).'
+}
+
+let cached: Promise<OfficeArt | null> | null = null
+
+const toUrl = (bytes: Uint8Array, type: string): string =>
+  URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type }))
+
+/** Load (once per session) everything the viewer needs. Null when anything essential is missing. */
+export function loadOfficeArt(): Promise<OfficeArt | null> {
+  cached ??= (async () => {
+    const b = bridge()
+    if (!b) return null
+    const [mBytes, glb, env] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_env.hdr')])
+    if (!mBytes || !glb || !env) return null
+    const manifest = JSON.parse(new TextDecoder().decode(mBytes)) as OfficeManifest
+    const probeUrls: Record<string, string> = {}
+    await Promise.all(Object.keys(manifest.probes ?? {}).map(async (id) => {
+      if (!/^[a-z0-9_]{1,40}$/.test(id)) return
+      const bytes = await b.file(`probes/${id}.hdr`)
+      if (bytes) probeUrls[id] = toUrl(bytes, 'application/octet-stream')
+    }))
+    return {
+      manifest,
+      glbUrl: toUrl(glb, 'model/gltf-binary'),
+      envUrl: toUrl(env, 'application/octet-stream'),
+      probeUrls,
+    }
+  })().catch(() => null)
+  // a failed read may be fixed by building the art: let the next open try again
+  void cached.then((a) => { if (!a) cached = null })
+  return cached
+}
