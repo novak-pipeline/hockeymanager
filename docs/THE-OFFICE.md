@@ -11,6 +11,33 @@
 
 ---
 
+## Phase 1 — as built (2026-10-30)
+
+The owner's calls (delegated, final): warm walnut kept with a light material pass beside Clean
+Broadcast; art out of git; a loaded career opens at the desk with the office one click away (topbar
+**Office** button or **O**); the window stays at the end of the rink; additive views/protocol only;
+trophy names from league/mod data (`ModDatabase.rules.trophyNames` → `League.trophyNames`; the
+fictional DB uses its own names such as "Continental Cup", "Regular Season Shield").
+
+| Piece | Where |
+|---|---|
+| Local art build: fetch CC0 Poly Haven (public API, writes `$OFFICE_LAB/ASSETS.md`) → 2D art → Blender build → Cycles bake + 16 slot light probes → WebP GLB (28.6 MB) | `npm run build:office` (`scripts/blender/office/build.mjs`; `--from`, `--only bake\|export`, `--force`); output `$OFFICE_LAB/export` (default `K:/office-lab/export`) |
+| Art lookup + fallback | `src/main/officeArt.ts` (`$HOCKEY_OFFICE_ART` → `<userData>/office` → dev `$OFFICE_LAB/export`); missing art = Office button disabled with the reason, a failed load closes the office with a toast |
+| Collectibles (15 kinds), challenges (22), wall placement, evolution | `src/engine/career/office.ts` (+ `office.test.ts`, `office.career.test.ts`); hooks in `career.ts`; save field `CareerSnapshot.office` |
+| Plaque/card pools | `src/engine/story/officeCopy.ts` (facts-gated variants; the bare fallback only when no factual line fits) |
+| Views / protocol (additive) | `OfficeView`, `OfficeItemView`, `OfficeChallengeView`; `getOffice`, `markOfficeSeen` |
+| Hub UI | `src/renderer/components/OfficeHub.tsx` (hotspots, wall list, cards, challenges, binder, meeting doors, call log) |
+| Item kit + slot lighting | `src/render3d/office/officeItems.ts` (procedural models, engraved plates, paperwork drawn from the stored facts), per-slot PMREM probes + contact shadows in `officeViewer.ts` |
+| Real-app capture | `scripts/dev/office-harness/shoot-app.mjs` (+ `office.scratchSave.harness.test.ts` to make a scratch save) |
+
+Evolution in Phase 1: day-one moving boxes (gone after the first season), the wall/shelves/desk
+filling in, engraved niche nameplates once a niche holds something, overflow to the archive binder,
+a lit/full arena on a home game day and house lights down otherwise, a warmer grade in the playoffs,
+the door sidelight glowing when a meeting is waiting, a glass case on the Cup niche for a dynasty,
+and an office tier label (1–3). **Phase 2:** separate tier bakes (§4), a second (off-day) matte, the
+GM's name on the door, real portraits in the draft photos, the move-clubs packing flow, the desk-first
+"Put it up" placement choice, and the meeting room itself (Phase 3 rooms).
+
 ## 0. The prototype (what exists today)
 
 | Piece | Where |

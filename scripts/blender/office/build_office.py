@@ -6,8 +6,9 @@ Every object carries custom props:  bake = 'SHELL' | 'FURN' | 'PROPS' | ''  (lig
 import bpy, bmesh, math, json, os
 from mathutils import Vector, Matrix, Euler
 
-A = 'K:/office-lab/assets'
-G = 'K:/office-lab/gen'
+import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
+A = f'{LAB}/assets'
+G = f'{LAB}/gen'
 FT = 0.3048
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -213,13 +214,15 @@ def append_blend(path, name, loc, rot_z=0.0, pick=None, bake='PROPS'):
 
 # ------------------------------------------------------------------ materials
 T = f'{A}/textures'
-m_floor = textured('parquet', f'{T}/herringbone_parquet/herringbone_parquet_Diffuse_2k.jpg', 3.4,
-                   nor=f'{T}/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg', arm=f'{T}/herringbone_parquet/herringbone_parquet_arm_2k.jpg', coat=0.25)
-m_wall = textured('wall_paint', f'{G}/wall_paint.jpg', 3.2, nor=f'{T}/plastered_wall_04/plastered_wall_04_nor_gl_2k.jpg', rough=0.85, nrm_strength=0.35)
+# Material pass (2026-10-29): warm walnut kept, but calmer beside the Clean Broadcast rink — eased
+# diffuse contrast (make_textures.py), softer normals, a touch less lacquer.
+m_floor = textured('parquet', f'{G}/parquet_clean.jpg', 3.4,
+                   nor=f'{T}/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg', arm=f'{T}/herringbone_parquet/herringbone_parquet_arm_2k.jpg', coat=0.18, nrm_strength=0.6)
+m_wall = textured('wall_paint', f'{G}/wall_paint.jpg', 3.2, nor=f'{T}/plastered_wall_04/plastered_wall_04_nor_gl_2k.jpg', rough=0.88, nrm_strength=0.2)
 m_ceiling = flat('ceiling', (0.80, 0.78, 0.74), 0.9)
 m_walnut = textured('walnut', f'{G}/walnut_dark.jpg', 1.8,
-                    nor=f'{T}/walnut_veneer/walnut_veneer_nor_gl_2k.jpg', arm=f'{T}/walnut_veneer/walnut_veneer_arm_2k.jpg', coat=0.35)
-m_rug = textured('rug', f'{G}/rug_navy.jpg', 0.6, nor=f'{T}/wool_boucle/wool_boucle_nor_gl_1k.jpg', rough=0.95)
+                    nor=f'{T}/walnut_veneer/walnut_veneer_nor_gl_2k.jpg', arm=f'{T}/walnut_veneer/walnut_veneer_arm_2k.jpg', coat=0.3, nrm_strength=0.6)
+m_rug = textured('rug', f'{G}/rug_navy.jpg', 0.6, nor=f'{T}/wool_boucle/wool_boucle_nor_gl_1k.jpg', rough=0.95, nrm_strength=0.6)
 m_leather = textured('desk_pad', f'{T}/brown_leather/brown_leather_Diffuse_1k.jpg', 0.4,
                      nor=f'{T}/brown_leather/brown_leather_nor_gl_1k.jpg', arm=f'{T}/brown_leather/brown_leather_arm_1k.jpg')
 m_bronze = flat('dark_bronze', (0.035, 0.03, 0.026), 0.35, 1.0)
@@ -482,74 +485,40 @@ def frame(name, w, h, img, loc, rot, depth=0.025, border=0.028, mat_border=0.06,
     return parts
 
 NX = (UX0 + UX1) / 2 - 0.02  # niche depth centre
-face_w = (0, math.radians(90), math.radians(180))   # +Z faces -X (into the room)
-# r0c0: two pucks on stands + plaque
-def puck_stand(name, y, z, plaque=None):
-    box(f'{name}_base', (0.11, 0.11, 0.03), (NX, y, z + 0.015), m_walnut, bake='PROPS', bevel=0.004)
-    cyl(f'{name}_puck', 0.038, 0.0254, (NX, y, z + 0.03 + 0.045), m_rubber, rot=(0, math.radians(90), 0), bake='')
-    cyl(f'{name}_peg', 0.006, 0.03, (NX, y, z + 0.03 + 0.012), m_acrylic, bake='')
-    box(f'{name}_cube', (0.1, 0.1, 0.1), (NX, y, z + 0.03 + 0.05), m_acrylic, bake='', bevel=0.004)
-    if plaque:
-        pl = plane(f'{name}_plaque', 0.08, 0.02, (NX - 0.0565, y, z + 0.015), (math.radians(90), 0, math.radians(-90)), image_mat('plaque_goal', f'{G}/plaque_goal.png', 0.3, 0.8), bake='')
-n = niche(0, 0)
-puck_stand('Puck1', n[3] - 0.18, n[5], plaque=True)
-puck_stand('Puck2', n[3] + 0.18, n[5])
-# r0c1: framed photo leaning
-n = niche(0, 1)
-frame('Photo_ci', 0.42, 0.32, f'{G}/photo_centre_ice.png', (UX1 - 0.08, n[3], n[5] + 0.17), (math.radians(82), 0, math.radians(-90)))
-# r0c3: books + empty nameplate on r0c2
-n = niche(0, 3)
-# r1c0: gold loving cup
-n = niche(1, 0)
-gcup = lathe('Trophy_gold', [(0.0, 0.0), (0.075, 0.0), (0.075, 0.06), (0.06, 0.065), (0.06, 0.07), (0.035, 0.08), (0.018, 0.12), (0.016, 0.17), (0.03, 0.19),
-                             (0.07, 0.22), (0.095, 0.28), (0.1, 0.32), (0.104, 0.33), (0.096, 0.33), (0.09, 0.3), (0.0, 0.25)], m_gold, (NX, n[3], n[5]))
-for s in (-1, 1):
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.045, minor_radius=0.007, location=(NX, n[3] + s * 0.1, n[5] + 0.26), rotation=(0, 0, 0))
-    t = bpy.context.object; t.rotation_euler = (0, math.radians(90), 0); t.name = f'Trophy_gold_handle{s}'
-    t.data.materials.append(m_gold); tag(t, '')
-box('Trophy_gold_plinth', (0.17, 0.17, 0.05), (NX, n[3], n[5] + 0.025), m_plinth, bake='PROPS', bevel=0.004)
-gcup.location.z += 0.05
-for o in bpy.data.objects:
-    if o.name.startswith('Trophy_gold_handle'): o.location.z += 0.05
-# r1c1-2: the Cup replica (silver), centre piece
-n = niche(1, 1)
-cup_prof = [(0.0, 0.0), (0.15, 0.0), (0.15, 0.05), (0.142, 0.052), (0.142, 0.1), (0.134, 0.102), (0.134, 0.15), (0.126, 0.152), (0.126, 0.2),
-            (0.118, 0.202), (0.118, 0.25), (0.1, 0.255), (0.06, 0.27), (0.045, 0.3), (0.045, 0.34), (0.07, 0.35), (0.08, 0.37), (0.11, 0.39),
-            (0.125, 0.42), (0.128, 0.44), (0.12, 0.44), (0.11, 0.42), (0.0, 0.41)]
-lathe('Trophy_cup', cup_prof, m_silver, (NX - 0.02, n[3], n[5]), segs=64)
-plane('Trophy_cup_plate', 0.16, 0.035, (UX0 + 0.0, n[3], n[5] + 0.04), (math.radians(90), 0, math.radians(-90)), image_mat('plaque_goal', f'{G}/plaque_goal.png', 0.3, 0.8), bake='')
-# r2c0: framed b/w photo standing
-n = niche(2, 0)
-frame('Photo_bw', 0.4, 0.3, f'{G}/photo_faceoff_bw.png', (UX1 - 0.07, n[3], n[5] + 0.16), (math.radians(82), 0, math.radians(-90)), frame_mat=m_walnut)
-# r2c1-2: signed stick on acrylic pegs
-n = niche(2, 1)
-stick_y0 = n[3] - 0.78; SL = 1.5
-sz_ = n[5] + 0.2
-sm = image_mat('stick_sig', f'{G}/stick_sig.png', 0.35, coat=0.5)
-sh = box('Stick_shaft', (0.025, SL, 0.031), (NX - 0.02, stick_y0 + SL / 2, sz_), sm, bake='', bevel=0.004)
-# UV the shaft along its length so the signature reads
-me = sh.data
-uvl = me.uv_layers['UVMap']
-for poly in me.polygons:
-    for li in poly.loop_indices:
-        co = me.vertices[me.loops[li].vertex_index].co
-        uvl.data[li].uv = (1.0 - (co.y + SL / 2) / SL, (co.z + 0.0155) / 0.031 * 0.6 + 0.2 if abs(poly.normal.x) > 0.5 else 0.02)
-bl = box('Stick_blade', (0.012, 0.3, 0.075), (NX - 0.02, stick_y0 + SL + 0.13, sz_ - 0.03), m_graphite, bake='', bevel=0.004, rot=(math.radians(-12), 0, 0))
-box('Stick_tape', (0.028, 0.18, 0.034), (NX - 0.02, stick_y0 + SL + 0.0, sz_), m_graphite, bake='', bevel=0.004)
-box('Stick_knob', (0.028, 0.12, 0.034), (NX - 0.02, stick_y0 + 0.06, sz_), flat('tape_white', (0.85, 0.85, 0.82), 0.8), bake='', bevel=0.005)
-for y in (stick_y0 + 0.35, stick_y0 + SL - 0.25):
-    cyl(f'Stick_peg_{y:.2f}', 0.008, 0.06, (NX - 0.02, y, sz_ - 0.035), m_acrylic, bake='')
-    box(f'Stick_pegbase_{y:.2f}', (0.06, 0.04, 0.012), (NX - 0.02, y, n[5] + 0.006 + 0.23), m_acrylic, bake='', bevel=0.002)
-# nameplates in the empty niches — the wall fills up over a career
-for (r, k) in [(0, 2), (1, 3), (2, 3)]:
-    n = niche(r, k)
-    box(f'Nameplate_empty_{r}{k}', (0.004, 0.12, 0.028), (UX0 + 0.01, n[3], n[5] + 0.05), m_brass, bake='', bevel=0.001)
-    box(f'Nameplate_stand_{r}{k}', (0.06, 0.13, 0.012), (UX0 + 0.04, n[3], n[5] + 0.006), m_walnut, bake='PROPS', bevel=0.002)
+# The wall is EMPTY in the bake (Phase 1): every trophy, puck and frame is a collectible the career
+# earns, drawn at runtime into a slot and lit by that slot's baked light probe (bake_export.py).
+# What IS baked: the built-in, its LEDs, and a blank brass nameplate at the lip of every niche — the
+# "fills up" read on day one. The viewer engraves the plate once the niche holds something.
+for (r, k, span, cy, w, z0) in niches:
+    box(f'Nameplate_{r}{k}', (0.004, 0.13, 0.028), (UX0 + 0.012, cy, z0 + 0.03), m_brass, bake='', bevel=0.001)
+    box(f'Nameplate_stand_{r}{k}', (0.05, 0.14, 0.012), (UX0 + 0.034, cy, z0 + 0.006), m_walnut, bake='PROPS', bevel=0.002)
 
-# books in r0c3 (Poly Haven encyclopedia set)
-n = niche(0, 3)
-broot, bnew = import_gltf(f'{A}/models/book_encyclopedia_set_01/book_encyclopedia_set_01.gltf', 'Books_enc', (NX + 0.02, n[3] - 0.45, n[5]), rot_z=math.radians(90))
-broot.scale = (0.82, 0.82, 0.82)
+# ---- collectible slots + light probes (Blender coords, metres; yaw = direction the item faces, radians,
+# 0 = +X). Exported in the manifest; items are not in the bake, by design.
+SLOTS = []
+PROBES = {}
+FACE_W = math.pi        # trophy wall items face -X (into the room)
+FACE_E = 0.0            # door-wall items face +X
+def slot(sid, aff, pos, yaw, probe, size, mount='stand'):
+    SLOTS.append({'id': sid, 'affinity': aff, 'pos': [round(v, 4) for v in pos], 'yaw': round(yaw, 4), 'probe': probe,
+                  'size': [round(v, 4) for v in size], 'mount': mount})
+for (r, k, span, cy, w, z0) in niches:
+    pid = f'niche_{r}{k}'
+    PROBES[pid] = [NX - 0.02, cy, z0 + 0.2]
+    inner = w - 0.08
+    if r == 0:            # the puck rail: three stands per niche
+        for i, dy in enumerate((-0.3, 0.0, 0.3)):
+            slot(f'rail_{k}{i}', 'puck', (NX, cy + dy, z0), FACE_W, pid, (0.12, 0.12, 0.2))
+    elif span == 2 and r == 1:
+        slot('centre', 'centre', (NX - 0.02, cy, z0), FACE_W, pid, (0.6, inner, NH - 0.04))
+    elif span == 2:
+        slot('wide', 'wide', (UX1 - 0.06, cy, z0 + 0.02), FACE_W, pid, (0.08, inner, NH - 0.08), mount='lean')
+    elif r == 1:
+        for i, dy in enumerate((-0.24, 0.24)):
+            slot(f'trophy_{k}{i}', 'trophy', (NX, cy + dy, z0), FACE_W, pid, (0.3, 0.4, NH - 0.06))
+    else:
+        for i, dy in enumerate((-0.24, 0.24)):
+            slot(f'top_{k}{i}', 'top', (UX1 - 0.07, cy + dy, z0 + 0.01), FACE_W, pid, (0.06, 0.42, NH - 0.12), mount='lean')
 
 # ------------------------------------------------------------------ west wall: door, sidelight, plaque, credenza, pennant, photo
 DOOR_C = (DOOR_Y0 + DOOR_Y1) / 2
@@ -572,23 +541,22 @@ plane('Door_plaque', 0.3, 0.075, (-RX + 0.004, DOOR_Y1 + 0.3, 1.5), (math.radian
 # credenza (Poly Haven modern_wooden_cabinet), front facing +X
 croot, cnew = import_gltf(f'{A}/models/modern_wooden_cabinet/modern_wooden_cabinet.gltf', 'Credenza', (-RX + 0.27, 1.15, 0), rot_z=math.radians(90), bake='PROPS')
 CTOP = 0.68
-# photo + pennant above
+# photo above the credenza (decor). The pennant row, the wall frames and the credenza-top items are
+# collectible slots now (earned division titles, trade sheets, polaroids…), not baked props.
 frame('Wall_photo', 1.2, 0.8, f'{G}/photo_bowl.png', (-RX + 0.02, 1.72, 1.62), (math.radians(90), 0, math.radians(90)), depth=0.03, border=0.03, mat_border=0.07)
-pen_me = bpy.data.meshes.new('Pennant')
-PL, PHh = 1.05, 0.33
-pen_me.from_pydata([(0, -PHh / 2, 0), (PL, 0, 0), (0, PHh / 2, 0)], [], [(0, 1, 2)])
-uvl = pen_me.uv_layers.new(name='UVMap')
-for i, uv in enumerate([(0, 0), (1, 0.5), (0, 1)]): uvl.data[i].uv = uv
-pen = link(bpy.data.objects.new('Pennant', pen_me)); pen_me.materials.append(image_mat('pennant', f'{G}/pennant.png', 0.95))
-pen.location = (-RX + 0.006, -0.3, 1.66); pen.rotation_euler = (math.radians(90), 0, math.radians(90))
-tag(pen, 'FURN')
 # small items on the credenza
 sroot, snew = import_gltf(f'{A}/models/standing_picture_frame_02/standing_picture_frame_02.gltf', 'Cred_photo', (-RX + 0.3, 0.45, CTOP), rot_z=math.radians(-80))
 book2, bnew2 = import_gltf(f'{A}/models/book_encyclopedia_set_01/book_encyclopedia_set_01.gltf', 'Cred_books', (-RX + 0.22, 1.7, CTOP), rot_z=math.radians(-90))
 book2.scale = (0.75, 0.75, 0.75)
-lathe('Cred_puck_trophy_base', [(0, 0), (0.06, 0), (0.06, 0.02), (0.04, 0.03), (0.0, 0.03)], m_walnut, (-RX + 0.3, 1.0, CTOP), bake='PROPS')
-cyl('Cred_puck', 0.038, 0.0254, (-RX + 0.3, 1.0, CTOP + 0.075), m_rubber, rot=(0, math.radians(90), math.radians(10)), bake='')
-cyl('Cred_puck_peg', 0.006, 0.03, (-RX + 0.3, 1.0, CTOP + 0.045), m_acrylic, bake='')
+# west-wall slots: a pennant row high on the wall, two frames below it, three spots on the credenza top
+PROBES['wall_w'] = [-RX + 0.35, 0.15, 1.75]
+PROBES['credenza'] = [-RX + 0.32, 1.1, CTOP + 0.15]
+for i, y in enumerate((-0.45, -0.05, 0.35, 0.75)):
+    slot(f'pennant_{i}', 'pennant', (-RX + 0.012, y, 2.64), FACE_E, 'wall_w', (0.01, 0.3, 0.72), mount='hang')
+for i, y in enumerate((0.02, 0.52)):
+    slot(f'frame_{i}', 'frame', (-RX + 0.02, y, 1.42), FACE_E, 'wall_w', (0.02, 0.42, 0.52), mount='wall')
+for i, y in enumerate((0.85, 1.12, 1.4)):
+    slot(f'shelf_{i}', 'shelf', (-RX + 0.3, y, CTOP), FACE_E, 'credenza', (0.2, 0.24, 0.3))
 
 # ------------------------------------------------------------------ chairs, rug, plants, desk photo
 cr, cn = import_gltf(f'{A}/models/mid_century_lounge_chair/mid_century_lounge_chair.gltf', 'GM_chair', (DX - 0.25, DY - 0.88, 0), rot_z=math.radians(180 + 8))
@@ -651,7 +619,19 @@ HOTSPOTS = {
     'trophies': {'center': (3.3, 0.05, 1.8), 'size': (0.45, 4.5, 2.0)},
     'door':     {'center': (-3.5, -1.45, 1.15), 'size': (0.3, 1.5, 2.3)},
 }
-json.dump({'cams': CAMS, 'hotspots': HOTSPOTS}, open(f'{G}/office_cams.json', 'w'), indent=1)
+# desk: where new arrivals land (ring box, the owner's letter, a lineup card) — clear of the monitor,
+# keyboard, phone, mug and notepad. Floor: the day-one moving boxes (visible from the hero shot).
+PROBES['desk'] = [DX - 0.2, DY + 0.1, DZ + 0.18]
+slot('desk_0', 'desk', (DX - 0.86, DY + 0.18, DZ), 0.5 * math.pi + math.radians(-160), 'desk', (0.22, 0.3, 0.12), mount='flat')
+slot('desk_1', 'desk', (DX + 0.44, DY + 0.33, DZ), -0.5 * math.pi, 'desk', (0.16, 0.16, 0.1), mount='flat')
+PROBES['floor_e'] = [2.55, 0.65, 0.35]
+PROBES['floor_n'] = [1.3, 2.4, 0.35]
+slot('floor_0', 'floor', (2.62, 0.95, 0.0), FACE_W, 'floor_e', (0.5, 0.6, 0.45), mount='floor')
+slot('floor_1', 'floor', (2.6, 0.35, 0.0), FACE_W + 0.25, 'floor_e', (0.45, 0.5, 0.35), mount='floor')
+slot('floor_2', 'floor', (1.35, 2.45, 0.0), -0.5 * math.pi + 0.3, 'floor_n', (0.55, 0.45, 0.4), mount='floor')
+# the meeting-room door's sidelight glows from the viewer when someone is waiting
+PROBES['door'] = [-RX + 0.4, -1.25, 1.2]
+json.dump({'cams': CAMS, 'hotspots': HOTSPOTS, 'slots': SLOTS, 'probes': PROBES}, open(f'{G}/office_cams.json', 'w'), indent=1)
 
-bpy.ops.wm.save_as_mainfile(filepath='K:/office-lab/office.blend')
+bpy.ops.wm.save_as_mainfile(filepath=f'{LAB}/office.blend')
 print('built', len(bpy.data.objects), 'objects')

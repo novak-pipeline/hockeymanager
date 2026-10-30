@@ -33,6 +33,9 @@ export function TopNav(props: {
   engineVersion: string
   onSave: () => void
   onLoad: () => void
+  /** The Office (docs/THE-OFFICE.md): one click from any screen. Absent art = disabled, with why. */
+  onOffice?: () => void
+  officeNote?: string | null
 }): JSX.Element {
   const nav = useNav()
   const actions = useShellActions()
@@ -103,6 +106,18 @@ export function TopNav(props: {
 
         {/* Actions right cluster */}
         <div className="topnav-actions">
+          {props.onOffice && (
+            <button
+              className="topnav-util-btn"
+              onClick={props.onOffice}
+              disabled={props.busy || !!props.officeNote}
+              title={props.officeNote ?? 'Step into the office (O)'}
+              aria-label="Open the office"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <Icon size={14}><Icons.Home /></Icon> Office
+            </button>
+          )}
           <button
             className="topnav-util-btn"
             onClick={() => nav.goBack()}

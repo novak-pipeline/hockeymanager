@@ -2,7 +2,8 @@
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import random, math
 
-G = 'K:/office-lab/gen'
+import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
+G = f'{LAB}/gen'
 F = lambda n, s: ImageFont.truetype(f'C:/Windows/Fonts/{n}', s)
 BG0, BG1, BG2, BG3 = '#0b0d11', '#14171e', '#1d212b', '#262c38'
 TEXT, MUTED, LINE, VIOLET, AMBER = '#e8eaf0', '#828c9e', '#2c3340', '#8b5cf6', '#f59e0b'
@@ -116,7 +117,7 @@ print('ok')
 
 # ---- tinted tiling maps ----
 from PIL import ImageOps, ImageEnhance
-A = 'K:/office-lab/assets/textures'
+A = f'{LAB}/assets/textures'
 def tint(src, dst, col, sat=0.15, lift=0.0, contrast=1.0):
     im = Image.open(src).convert('RGB')
     g = ImageOps.grayscale(im)
@@ -127,6 +128,22 @@ def tint(src, dst, col, sat=0.15, lift=0.0, contrast=1.0):
     col_img = Image.merge('RGB', [px_g.point(lambda v, c=c: int(v * c / 255)) for c in col])
     out = Image.blend(col_img, im, sat)
     out.save(dst, quality=93)
-tint(f'{A}/plastered_wall_04/plastered_wall_04_Diffuse_2k.jpg', f'{G}/wall_paint.jpg', (236, 228, 214), sat=0.0, lift=0.55, contrast=0.6)
-tint(f'{A}/wool_boucle/wool_boucle_Diffuse_1k.jpg', f'{G}/rug_navy.jpg', (70, 84, 118), sat=0.08, lift=0.1, contrast=1.1)
+# Material pass (2026-10-29, owner call): the office stays warm walnut but sits beside the Clean
+# Broadcast rink, so the busiest maps are calmed — grain and weave kept, high-contrast detail eased.
+tint(f'{A}/plastered_wall_04/plastered_wall_04_Diffuse_2k.jpg', f'{G}/wall_paint.jpg', (236, 228, 214), sat=0.0, lift=0.58, contrast=0.48)
+tint(f'{A}/wool_boucle/wool_boucle_Diffuse_1k.jpg', f'{G}/rug_navy.jpg', (70, 84, 118), sat=0.06, lift=0.12, contrast=0.9)
 print('tints ok')
+
+
+def ease(src, dst, contrast, scale=1.0, sat=1.0):
+    im = Image.open(src).convert('RGB')
+    im = ImageEnhance.Contrast(im).enhance(contrast)
+    im = ImageEnhance.Color(im).enhance(sat)
+    if scale != 1.0:
+        im = im.point(lambda v: int(min(255, v * scale)))
+    im.save(dst, quality=93)
+
+
+ease(f'{A}/walnut_veneer/walnut_veneer_Diffuse_2k.jpg', f'{G}/walnut_dark.jpg', contrast=0.82, scale=0.62, sat=0.92)
+ease(f'{A}/herringbone_parquet/herringbone_parquet_Diffuse_2k.jpg', f'{G}/parquet_clean.jpg', contrast=0.72, sat=0.9)
+print('material pass ok')

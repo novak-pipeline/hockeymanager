@@ -3,7 +3,8 @@ Run with system python (PIL). 200x85 ft rink, 28 ft corners."""
 from PIL import Image, ImageDraw, ImageFilter
 import random, math, os
 
-os.makedirs('K:/office-lab/gen', exist_ok=True)
+LAB = os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
+os.makedirs(f'{LAB}/gen', exist_ok=True)
 FT = 0.3048
 L, W, R = 200 * FT, 85 * FT, 28 * FT
 PX = 70  # px per metre
@@ -85,5 +86,5 @@ mask = Image.new('L', (w, h), 0)
 ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=int(R * PX), fill=255)
 out = Image.new('RGB', (w, h), (250, 250, 250))
 out.paste(img.filter(ImageFilter.GaussianBlur(0.6)), (0, 0), mask)
-out.save('K:/office-lab/gen/ice.png')
+out.save(f'{LAB}/gen/ice.png')
 print('ice', w, h)

@@ -7,7 +7,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const s = a.replace(/^--/, ''); const i = s.indexOf('='); return i < 0 ? [s, '1'] : [s.slice(0, i), s.slice(i + 1)] }))
 const out = args.out || '.cache/office-prototype'
 const port = Number(args.port || 5181), W = Number(args.w || 1920), H = Number(args.h || 1080), fps = Number(args.fps || 30)
-const lookQ = (args.look || '').split(',').filter(Boolean).join('&')
+// --q=demo=1,boxes=2 passes extra harness query params (demo wall, day-one boxes, offday, door)
+const lookQ = [...(args.look || '').split(','), ...(args.q || '').split(',')].filter(Boolean).join('&')
 await mkdir(`${out}/frames`, { recursive: true })
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',

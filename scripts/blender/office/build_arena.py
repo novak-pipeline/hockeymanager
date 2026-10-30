@@ -9,7 +9,8 @@ from mathutils import Vector
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 SAMPLES = int(argv[argv.index('--samples') + 1]) if '--samples' in argv else 256
 PREVIEW = '--preview' in argv
-GEN = 'K:/office-lab/gen'
+import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
+GEN = f'{LAB}/gen'
 FT = 0.3048
 L, W, R = 200 * FT, 85 * FT, 28 * FT
 NAVY, GOLD = (0.0070, 0.0152, 0.0467), (0.745, 0.376, 0.019)  # linear
@@ -339,6 +340,6 @@ r.image_settings.file_format = 'PNG'
 r.filepath = f'{GEN}/arena_matte.png'
 bpy.ops.render.render(write_still=True)
 json.dump({'eye_arena': list(EYE), 'pitch_deg': PITCH, 'hfov_deg': HFOV, 'aspect': 2.0, 'display_pitch_deg': -6.0, 'display_hfov_deg': 100.0}, open(f'{GEN}/arena_matte.json', 'w'))
-bpy.ops.wm.save_as_mainfile(filepath='K:/office-lab/arena.blend')
+bpy.ops.wm.save_as_mainfile(filepath=f'{LAB}/arena.blend')
 from_img = bpy.data.images.load(f'{GEN}/arena_matte.png')
 print('done')

@@ -431,6 +431,13 @@ export interface ModRules {
    * passive but forbidden. Defaults to DEFAULT_SALARY_CAP.
    */
   salaryCap?: number
+  /**
+   * Real trophy and award names for this league (The Office plaques read them). Keys:
+   * 'championship', 'bestRecord', 'playoffMvp', and the engine's award ids ('Most Valuable
+   * Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Playmaker', 'Best Defenseman',
+   * 'Rookie of the Year', 'Best Goaltender'). Absent → the fictional DB's own names.
+   */
+  trophyNames?: Record<string, string>
 }
 
 export interface ModDatabase {
@@ -803,6 +810,15 @@ export function validateModDatabase(x: unknown): ModDatabase {
       if (typeof cap !== 'number' || !Number.isFinite(cap) || cap <= 0)
         fail(`ModDatabase.rules.salaryCap must be a positive number, got ${JSON.stringify(cap)}`)
       rules = { salaryCap: cap }
+    }
+    if (raw['trophyNames'] !== undefined) {
+      const tn = raw['trophyNames']
+      assertObject(tn, 'ModDatabase.rules.trophyNames')
+      const names: Record<string, string> = {}
+      for (const [k, v] of Object.entries(tn as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim() !== '') names[k] = v.trim()
+      }
+      rules = { ...(rules ?? {}), trophyNames: names }
     }
     if (rules === undefined) rules = {}
   }
@@ -1924,6 +1940,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   const league: League = {
     id: asLeagueId('lg0'),
     name: mod.meta.name,
+    ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
     conferences,
     divisions,
     teams: allTeamIds,

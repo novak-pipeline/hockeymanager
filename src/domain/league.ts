@@ -104,6 +104,13 @@ export interface Competition {
 export interface League {
   id: LeagueId
   name: string
+  /**
+   * Display names for the league's trophies and awards, keyed 'championship', 'bestRecord',
+   * 'playoffMvp' and the engine's award ids ('Most Valuable Player', 'Rookie of the Year', …).
+   * A real-roster mod supplies the real names (ModDatabase.rules.trophyNames); the fictional
+   * DB leaves it absent and gets its own names. Optional/additive. Used by The Office plaques.
+   */
+  trophyNames?: Record<string, string>
   conferences: Conference[]
   divisions: Division[]
   teams: TeamId[]

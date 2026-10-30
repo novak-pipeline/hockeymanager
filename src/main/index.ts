@@ -7,6 +7,7 @@ import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
 import { registerBoothIpc } from './booth'
 import { registerFeedModelIpc } from './feedModel'
+import { registerOfficeIpc } from './officeArt'
 
 const { autoUpdater } = electronUpdater
 
@@ -133,6 +134,7 @@ app.whenReady().then(() => {
   registerModIpc(ipcMain)
   registerBoothIpc(ipcMain)
   registerFeedModelIpc(ipcMain)
+  registerOfficeIpc(ipcMain)
   createWindow()
 
   // Self-update: only in packaged builds (dev never talks to the release feed).

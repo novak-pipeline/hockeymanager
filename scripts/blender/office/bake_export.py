@@ -11,7 +11,8 @@ argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def opt(k, d): return argv[argv.index(k) + 1] if k in argv else d
 SAMPLES = int(opt('--samples', '1024'))
 RS = float(opt('--res-scale', '1.0'))
-OUT = 'K:/office-lab/export'
+import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
+OUT = f'{LAB}/export'
 os.makedirs(OUT, exist_ok=True)
 GROUPS = {'SHELL': 4096, 'FURN': 4096, 'PROPS': 4096}
 import subprocess
@@ -30,7 +31,7 @@ vl = bpy.context.view_layer
 def deselect():
     for o in sc.objects: o.select_set(False)
 
-manifest = {'groups': {}, **json.load(open('K:/office-lab/gen/office_cams.json'))}
+manifest = {'groups': {}, **json.load(open(f'{LAB}/gen/office_cams.json'))}
 t0 = time.time()
 for G, res in GROUPS.items():
     res = int(res * RS)
@@ -90,7 +91,7 @@ for G, res in GROUPS.items():
     print(f'baked {G} {res}px in {time.time() - tb:.0f}s', flush=True)
     img.filepath_raw = f'{OUT}/lm_{G}_raw.exr'; img.file_format = 'OPEN_EXR'; img.save()
     if '--no-denoise' not in argv:
-        subprocess.run([bpy.app.binary_path, '-b', '--factory-startup', '-P', 'K:/office-lab/scripts/denoise_lm.py', '--',
+        subprocess.run([bpy.app.binary_path, '-b', '--factory-startup', '-P', _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'denoise_lm.py'), '--',
                         f'{OUT}/lm_{G}_raw.exr', f'{OUT}/lm_{G}.exr'], check=True, capture_output=True)
         dn = bpy.data.images.load(f'{OUT}/lm_{G}.exr')
         px = np.empty(res * res * 4, dtype=np.float32); dn.pixels.foreach_get(px)
@@ -130,6 +131,23 @@ sc.render.filepath = f'{OUT}/office_env.hdr'
 vs = sc.view_settings.view_transform
 sc.view_settings.view_transform = 'Standard'
 bpy.ops.render.render(write_still=True)
+
+# ---- per-slot light probes: collectibles are added after the bake, so each slot gets a small
+# equirect of the baked room seen from where the item will stand (niche LEDs, the dark niche back,
+# the window). The viewer PMREMs each one and uses it as that item's envMap — diffuse and reflection
+# both come from the right place, so a puck in a niche sits in the niche's light, not mid-room's.
+os.makedirs(f'{OUT}/probes', exist_ok=True)
+PR = int(opt('--probe-res', '128'))
+sc.render.resolution_x, sc.render.resolution_y = PR, PR // 2
+sc.cycles.samples = int(opt('--probe-samples', '192'))
+sc.cycles.use_denoising = True
+tp = time.time()
+for pid, p in manifest.get('probes', {}).items():
+    co.location = tuple(p)
+    sc.render.filepath = f'{OUT}/probes/{pid}.hdr'
+    bpy.ops.render.render(write_still=True)
+print(f'probes: {len(manifest.get("probes", {}))} in {time.time() - tp:.0f}s', flush=True)
+sc.cycles.use_denoising = False
 sc.view_settings.view_transform = vs
 bpy.data.objects.remove(co)
 
@@ -146,12 +164,11 @@ for G in manifest['groups']:
         lk.new(t.outputs['Color'], b.inputs['Emission Color'])
         b.inputs['Emission Strength'].default_value = 1.0
         m['lm'] = 1
-# drop lights + cameras from the export, keep cams in the manifest
-bpy.ops.wm.save_as_mainfile(filepath='K:/office-lab/office_baked.blend')
-for o in list(sc.objects):
-    if o.type in ('LIGHT', 'CAMERA'): bpy.data.objects.remove(o)
-bpy.ops.export_scene.gltf(filepath=f'{OUT}/office.glb', export_format='GLB', export_extras=True, export_lights=False,
-                          export_cameras=False, export_apply=True, export_yup=True, export_image_format='AUTO',
-                          export_texcoords=True, export_normals=True, export_animations=False)
+# keep cams in the manifest; the GLB export (lights/cameras dropped, WebP) is export_glb.py
+bpy.ops.wm.save_as_mainfile(filepath=f'{LAB}/office_baked.blend')
 json.dump(manifest, open(f'{OUT}/manifest.json', 'w'), indent=1)
-print(f'exported in {time.time() - t0:.0f}s', flush=True)
+import runpy
+sys.argv = [sys.argv[0], '--', '--webp-quality', opt('--webp-quality', '90')]
+runpy.run_path(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'export_glb.py'), run_name='__main__')
+print(f'baked + exported in {time.time() - t0:.0f}s', flush=True)
+print('BAKE OK', flush=True)

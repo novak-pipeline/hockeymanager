@@ -14,15 +14,33 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
+import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
+import { buildItem, cardboardBox, contactShadow, makeKit, plateTexture, type ItemSpec, type Kit } from './officeItems'
 
 export interface OfficeHotspotBox { center: Vec3; size: Vec3 }
+
+/** A collectible slot authored in Blender (build_office.py): Blender coords, yaw = facing (0 = +X). */
+export interface OfficeSlotDef {
+  id: string
+  affinity: string
+  pos: Vec3
+  yaw: number
+  probe: string
+  size: Vec3
+  mount: string
+}
 
 export interface OfficeManifest {
   cams: Record<OfficeShotName, OfficeShot>
   hotspots?: Partial<Record<Exclude<OfficeShotName, 'hero'>, OfficeHotspotBox>>
   groups?: Record<string, { scale: number }>
+  /** Phase 1 bake: collectible slots + their light probes (absent on the prototype bake). */
+  slots?: OfficeSlotDef[]
+  probes?: Record<string, Vec3>
 }
+
+/** One item to place: the renderer spec plus the slot it goes in. */
+export type PlacedItem = Omit<ItemSpec, 'mount' | 'size'> & { slotId: string }
 
 export interface OfficeLook {
   exposure: number
@@ -50,14 +68,16 @@ export interface OfficeViewerOptions {
   look?: Partial<OfficeLook>
   /** keep the drawing buffer for toDataURL captures */
   preserveDrawingBuffer?: boolean
+  /** per-slot light probes (equirect HDR urls by probe id) */
+  probeUrls?: Record<string, string>
 }
 
 const VignetteShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, amount: { value: 0.22 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, amount: { value: 0.22 }, tint: { value: new THREE.Vector3(1, 1, 1) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; uniform vec3 tint; varying vec2 vUv;
     void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - amount * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
-      gl_FragColor = vec4(c.rgb * v, c.a); }`,
+      gl_FragColor = vec4(c.rgb * v * tint, c.a); }`,
 }
 
 /**
@@ -101,6 +121,19 @@ export class OfficeViewer {
   private windowMats: THREE.MeshBasicMaterial[] = []
   private hotspotMeshes: THREE.Mesh[] = []
   private phoneLed: THREE.MeshStandardMaterial[] = []
+  private probeEnv = new Map<string, THREE.Texture>()
+  private slotDefs = new Map<string, OfficeSlotDef>()
+  private kit: Kit = makeKit()
+  private itemRoot = new THREE.Group()
+  private dressRoot = new THREE.Group()
+  private itemMeshes: THREE.Object3D[] = []
+  private screenMat: THREE.MeshStandardMaterial | null = null
+  private phoneScreenMat: THREE.MeshStandardMaterial | null = null
+  private sidelightMats: THREE.MeshStandardMaterial[] = []
+  private nameplateMeshes = new Map<string, THREE.Mesh>()
+  private plateOverlays = new THREE.Group()
+  private windowLevel = 1
+  private doorGlow = false
   /** a call is waiting: the handset LED blinks (on 0.6 s, off 0.6 s) */
   ringing = false
   private current: OfficeShot
@@ -152,11 +185,38 @@ export class OfficeViewer {
       mesh.material = Array.isArray(mesh.material) ? out : out[0]!
     })
     this.scene.add(gltf.scene)
+    gltf.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      const n = mesh.name || mesh.parent?.name || ''
+      const m = /^Nameplate_(\d\d)$/.exec(n)
+      if (m) this.nameplateMeshes.set(m[1]!, mesh)
+    })
+    for (const sl of this.opts.manifest.slots ?? []) this.slotDefs.set(sl.id, sl)
+    // per-slot light probes: a small equirect of the baked room from where the item will stand
+    const probes = this.opts.probeUrls ?? {}
+    if (Object.keys(probes).length) {
+      const pm = new THREE.PMREMGenerator(this.renderer)
+      const loader = new HDRLoader()
+      await Promise.all(Object.entries(probes).map(async ([id, url]) => {
+        try {
+          const t = await loader.loadAsync(url)
+          t.mapping = THREE.EquirectangularReflectionMapping
+          this.probeEnv.set(id, pm.fromEquirectangular(t).texture)
+          t.dispose()
+        } catch { /* a missing probe falls back to the room panorama */ }
+      }))
+      pm.dispose()
+    }
+    this.scene.add(this.itemRoot, this.dressRoot, this.plateOverlays)
     this.setLook({})
   }
 
   private adaptMaterial(m: THREE.MeshStandardMaterial, lmScale: number): THREE.Material {
     const name = m.name || ''
+    if (name === 'screen' || name.startsWith('screen.')) this.screenMat = m
+    if (name.startsWith('phone_screen')) this.phoneScreenMat = m
+    if (name.startsWith('sidelight_frost')) { m.userData.baseEmissive = m.emissiveIntensity; this.sidelightMats.push(m) }
     if (name.startsWith('arena_matte')) {
       const b = new THREE.MeshBasicMaterial({ map: m.emissiveMap, name, toneMapped: false })
       this.windowMats.push(b)
@@ -228,7 +288,7 @@ export class OfficeViewer {
     for (const { mat, scale } of this.lmMats) mat.lightMapIntensity = scale * Math.PI * this.look.bake
     this.scene.environmentIntensity = this.look.env
     lmSpecRef.value = this.look.specRef
-    for (const w of this.windowMats) w.color.setScalar(this.look.window)
+    this.applyWindow()
     if (this.bloom) this.bloom.strength = this.look.bloom
     if (this.vignette) this.vignette.uniforms.amount!.value = this.look.vignette
   }
@@ -273,6 +333,181 @@ export class OfficeViewer {
     return (hit?.object.userData.hotspot as OfficeShotName | undefined) ?? null
   }
 
+  /** Which collectible is under the pointer, by item id. */
+  pickItem(x: number, y: number): string | null {
+    const r = this.renderer.domElement.getBoundingClientRect()
+    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, this.camera)
+    const hit = ray.intersectObjects(this.itemMeshes, true)[0]
+    let o: THREE.Object3D | null = hit?.object ?? null
+    while (o && !o.userData.itemId) o = o.parent
+    return (o?.userData.itemId as string | undefined) ?? null
+  }
+
+  /** Screen position (CSS px, relative to the canvas) of a slot — for hover labels. */
+  slotScreenPos(slotId: string): { x: number; y: number } | null {
+    const sl = this.slotDefs.get(slotId)
+    if (!sl) return null
+    const p = new THREE.Vector3(...blenderToThree(sl.pos)).project(this.camera)
+    const r = this.renderer.domElement.getBoundingClientRect()
+    return { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height }
+  }
+
+  /** The Phase 1 bake carries slots; the prototype bake does not (items are then skipped). */
+  hasSlots(): boolean { return this.slotDefs.size > 0 }
+
+  private applyProbe(root: THREE.Object3D, probeId: string): void {
+    const env = this.probeEnv.get(probeId) ?? null
+    if (!env) return
+    root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+      if (!m) return
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        const sm = mat as THREE.MeshStandardMaterial
+        if (sm.isMeshStandardMaterial) { sm.envMap = env; sm.needsUpdate = true }
+      }
+    })
+  }
+
+  /** Put the career's collectibles on the wall, shelves and desk (replaces whatever was there). */
+  setItems(items: PlacedItem[]): void {
+    this.itemRoot.clear()
+    this.itemMeshes = []
+    for (const it of items) {
+      const sl = this.slotDefs.get(it.slotId)
+      if (!sl) continue
+      const g = buildItem({ ...it, mount: sl.mount, size: [sl.size[0], sl.size[1], sl.size[2]] }, this.kit)
+      const holder = new THREE.Group()
+      holder.add(g)
+      if (sl.mount === 'stand' || sl.mount === 'flat' || sl.mount === 'lean') {
+        holder.add(contactShadow(Math.min(0.3, sl.size[1] * 0.7), Math.min(0.2, sl.size[0] * 0.9 + 0.04), sl.mount === 'lean' ? 0.35 : 0.5))
+      }
+      holder.position.set(...blenderToThree(sl.pos))
+      holder.rotation.y = sl.yaw
+      holder.userData.itemId = it.id
+      this.applyProbe(holder, sl.probe)
+      this.itemRoot.add(holder)
+      this.itemMeshes.push(holder)
+    }
+  }
+
+  /** Day one: moving boxes on the floor (0–3). */
+  setBoxes(n: number): void {
+    for (const c of [...this.dressRoot.children]) if (c.userData.box) this.dressRoot.remove(c)
+    const floors = [...this.slotDefs.values()].filter((s) => s.affinity === 'floor').slice(0, n)
+    const labels = ['OFFICE', 'BOOKS', 'FRAMES']
+    floors.forEach((sl, i) => {
+      const b = cardboardBox(this.kit, sl.size[1], sl.size[0], sl.size[2], labels[i] ?? 'OFFICE')
+      b.add(contactShadow(sl.size[1] * 1.25, sl.size[0] * 1.25, 0.6))
+      b.position.set(...blenderToThree(sl.pos))
+      b.rotation.y = sl.yaw
+      b.userData.box = true
+      this.applyProbe(b, sl.probe)
+      this.dressRoot.add(b)
+    })
+  }
+
+  /** Dynasty: the centre niche gets a glass case. */
+  setDynasty(on: boolean): void {
+    for (const c of [...this.dressRoot.children]) if (c.userData.dynasty) this.dressRoot.remove(c)
+    const sl = this.slotDefs.get('centre')
+    if (!on || !sl) return
+    const g = new THREE.Group()
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.42), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.1, depthWrite: false, ior: 1.5 }))
+    glass.position.y = 0.27
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.46), this.kit.plinth)
+    base.position.y = 0.01
+    g.add(glass, base)
+    g.position.set(...blenderToThree(sl.pos))
+    g.userData.dynasty = true
+    this.applyProbe(g, sl.probe)
+    this.dressRoot.add(g)
+  }
+
+  /** Engrave the niche nameplates that hold something (niche id 'rk' → text). */
+  setNameplates(map: Record<string, string>): void {
+    this.plateOverlays.clear()
+    for (const [niche, text] of Object.entries(map)) {
+      const np = this.nameplateMeshes.get(niche)
+      if (!np) continue
+      np.updateWorldMatrix(true, false)
+      const box = new THREE.Box3().setFromObject(np)
+      const size = box.getSize(new THREE.Vector3())
+      const c = box.getCenter(new THREE.Vector3())
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(Math.max(size.x, size.z) * 0.98, size.y * 0.9),
+        new THREE.MeshStandardMaterial({ map: plateTexture(text, 512, 112), roughness: 0.35, metalness: 0.75 }),
+      )
+      // the trophy-wall plates face -X, into the room
+      plane.rotation.y = -Math.PI / 2
+      plane.position.set(box.min.x - 0.0008, c.y, c.z)
+      this.applyProbe(plane, `niche_${niche}`)
+      this.plateOverlays.add(plane)
+    }
+  }
+
+  /** The live monitor: a cheap render of the dashboard headline. */
+  setMonitor(lines: { title: string; sub: string; next: string; cont: string; record: string }): void {
+    if (!this.screenMat) return
+    const c = document.createElement('canvas')
+    c.width = 1600; c.height = 900
+    const g = c.getContext('2d')!
+    const F = 'Inter, "Segoe UI", sans-serif'
+    g.fillStyle = '#0b0d11'; g.fillRect(0, 0, 1600, 900)
+    g.fillStyle = '#14171e'; g.fillRect(0, 0, 220, 900); g.fillRect(220, 0, 1380, 72)
+    g.fillStyle = '#e8eaf0'; g.font = `600 30px ${F}`; g.fillText(lines.sub.slice(0, 48), 250, 46)
+    g.fillStyle = '#8b5cf6'; g.fillRect(1250, 14, 330, 46)
+    g.fillStyle = '#fff'; g.font = `700 26px ${F}`; g.fillText(lines.cont.slice(0, 22), 1270, 46)
+    const nav = ['Home', 'Inbox', 'Roster', 'Tactics', 'Schedule', 'Scouting', 'Transfers', 'Finances']
+    nav.forEach((s, i) => { g.fillStyle = i === 0 ? '#e8eaf0' : '#828c9e'; g.font = `26px ${F}`; g.fillText(s, 40, 140 + i * 56) })
+    g.fillStyle = '#1d212b'; g.fillRect(250, 100, 1320, 300); g.fillRect(250, 430, 640, 440); g.fillRect(920, 430, 650, 440)
+    g.fillStyle = '#e8eaf0'; g.font = `800 64px ${F}`; g.fillText(lines.title.slice(0, 34), 290, 210)
+    g.fillStyle = '#828c9e'; g.font = `34px ${F}`; g.fillText(lines.record.slice(0, 60), 290, 280)
+    g.fillStyle = '#828c9e'; g.font = `600 26px ${F}`; g.fillText('NEXT GAME', 950, 480)
+    g.fillStyle = '#e8eaf0'; g.font = `700 40px ${F}`; g.fillText(lines.next.slice(0, 26), 950, 545)
+    g.fillStyle = '#828c9e'; g.font = `600 26px ${F}`; g.fillText('INBOX', 280, 480)
+    for (let i = 0; i < 5; i++) { g.fillStyle = '#262c38'; g.fillRect(280, 510 + i * 66, 580, 50) }
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.flipY = false
+    this.screenMat.emissiveMap = t
+    this.screenMat.needsUpdate = true
+  }
+
+  /** The handset's display: who is calling, or the quiet-line state. */
+  setPhoneDisplay(top: string, bottom: string): void {
+    if (!this.phoneScreenMat) return
+    const c = document.createElement('canvas')
+    c.width = 480; c.height = 240
+    const g = c.getContext('2d')!
+    g.fillStyle = '#080c12'; g.fillRect(0, 0, 480, 240)
+    g.fillStyle = this.ringing ? '#f5aa3c' : '#ebf0fa'; g.font = '700 40px "Segoe UI", sans-serif'; g.fillText(top.slice(0, 20), 24, 70)
+    g.fillStyle = '#aab4c8'; g.font = '30px "Segoe UI", sans-serif'; g.fillText(bottom.slice(0, 26), 24, 140)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.flipY = false
+    this.phoneScreenMat.emissiveMap = t
+    this.phoneScreenMat.needsUpdate = true
+  }
+
+  /** Someone is waiting in the meeting room: the frosted sidelight glows. */
+  setDoorGlow(on: boolean): void { this.doorGlow = on }
+
+  /** The arena: lit and full on a game day (1), house lights down on an off day (< 1). */
+  setWindowLevel(level: number): void { this.windowLevel = level; this.applyWindow() }
+
+  private applyWindow(): void {
+    const off = this.windowLevel < 0.99
+    const k = this.look.window * this.windowLevel
+    for (const w of this.windowMats) w.color.setRGB(k * (off ? 0.86 : 1), k * (off ? 0.9 : 1), k)
+  }
+
+  /** Playoffs: the room goes a touch warmer. */
+  setWarmth(warm: boolean): void {
+    if (this.vignette) (this.vignette.uniforms.tint!.value as THREE.Vector3).set(warm ? 1.05 : 1, 1, warm ? 0.92 : 1)
+  }
+
   /** Advance glides and draw one frame. */
   frame(now = performance.now() / 1000): void {
     const g = this.glide
@@ -287,6 +522,10 @@ export class OfficeViewer {
       } else {
         this.applyShot(glideAt(g.from, g.to, t))
       }
+    }
+    for (const sm of this.sidelightMats) {
+      const base = Number(sm.userData.baseEmissive ?? 1)
+      sm.emissiveIntensity = this.doorGlow ? base * (2.6 + 0.6 * Math.sin(now * 2.2)) : base
     }
     for (const led of this.phoneLed) {
       const on = !this.ringing || Math.floor(now / 0.6) % 2 === 0
@@ -304,7 +543,21 @@ export class OfficeViewer {
   }
 
   dispose(): void {
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.geometry?.dispose()
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        const sm = mat as THREE.MeshStandardMaterial
+        sm.map?.dispose(); sm.lightMap?.dispose(); sm.emissiveMap?.dispose(); sm.normalMap?.dispose(); sm.roughnessMap?.dispose(); sm.metalnessMap?.dispose()
+        mat.dispose()
+      }
+    })
+    for (const t of this.probeEnv.values()) t.dispose()
+    ;(this.scene.environment as THREE.Texture | null)?.dispose()
+    this.composer?.dispose()
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
 }

@@ -3,7 +3,7 @@ import bpy, sys
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def opt(k, d):
     return argv[argv.index(k) + 1] if k in argv else d
-samples = int(opt('--samples', '64')); out = opt('--out', 'K:/office-lab/renders/wip')
+samples = int(opt('--samples', '64')); out = opt('--out', __import__('os').environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/') + '/renders/wip')
 cams = opt('--cams', 'hero,computer,phone,trophies,door').split(',')
 rx, ry = map(int, opt('--res', '1280x720').split('x'))
 sc = bpy.context.scene

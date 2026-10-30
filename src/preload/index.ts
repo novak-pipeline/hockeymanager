@@ -44,6 +44,11 @@ const api = {
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),
   },
+  /** The Office's baked art (read-only; see src/main/officeArt.ts). Absent art = normal UI. */
+  office: {
+    status: (): Promise<{ available: boolean; bytes?: number }> => ipcRenderer.invoke('office:status'),
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('office:file', name),
+  },
   /** The commentary booth's pre-recorded audio (read-only; see src/main/booth.ts). */
   booth: {
     manifest: (pair: string): Promise<unknown> => ipcRenderer.invoke('booth:manifest', pair),
