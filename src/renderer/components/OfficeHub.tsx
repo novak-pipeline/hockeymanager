@@ -180,9 +180,9 @@ export function OfficeHub(props: {
   useEffect(() => {
     if (!viewerProbeEnabled() || !ready) return
     const w = window as unknown as { __officeHub?: unknown }
-    w.__officeHub = { glide: (s: OfficeShotName) => glide(s), shot: () => viewerRef.current?.shotName ?? null, openCard: (id: string) => { const it = itemsById.get(id); if (it) setCard(it) }, panel: (p: Panel) => setPanel(p) }
+    w.__officeHub = { glide: (s: OfficeShotName) => glide(s), shot: () => viewerRef.current?.shotName ?? null, openCard: (id: string) => { const it = itemsById.get(id); if (it) setCard(it) }, panel: (p: Panel) => setPanel(p), visibility: () => viewerRef.current?.itemVisibility() ?? [], wall: () => (office?.items ?? []).filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).map((i) => ({ id: i.id, slot: i.slotId, model: i.model, plaque: i.plaque })) }
     return () => { delete w.__officeHub }
-  }, [ready, glide, itemsById])
+  }, [ready, glide, itemsById, office])
 
   const onClick = (e: React.MouseEvent): void => {
     const v = viewerRef.current
@@ -218,6 +218,8 @@ export function OfficeHub(props: {
   }, [props, card, panel, shot, glide])
 
   const markSeen = (): void => { void client.markOfficeSeen().then(() => refetchRef.current()) }
+  // the trophy wall proper (the built-in): pucks, honours, the top row, the centre and wide niches
+  const wallCount = (office?.items ?? []).filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).length
   const fresh = (office?.items ?? []).filter((i) => i.isNew).reverse()
   const go = (screen: ScreenId, params?: NavParams): void => { props.onClose(); props.onNavigate(screen, params) }
 
@@ -241,10 +243,10 @@ export function OfficeHub(props: {
           <div className="office-top">
             <div>
               <div className="office-title">{office.gmName}&apos;s office</div>
-              <div className="office-sub">{office.clubName} · {office.evolution.tierLabel} · {office.items.filter((i) => i.slotId).length} on the wall</div>
+              <div className="office-sub">{office.clubName} · {office.evolution.tierLabel} · {wallCount} on the trophy wall · {office.items.filter((i) => i.slotId).length - wallCount} around the room</div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              {shot === 'trophies' && <button className="office-btn" onClick={() => setPanel(panel === 'wall' ? 'none' : 'wall')}>On the wall ({office.items.filter((i) => i.slotId).length})</button>}
+              {shot === 'trophies' && <button className="office-btn" onClick={() => setPanel(panel === 'wall' ? 'none' : 'wall')}>On the wall ({wallCount})</button>}
               <button className="office-btn" onClick={() => setPanel(panel === 'challenges' ? 'none' : 'challenges')}>Challenges {office.challengesDone}/{office.challenges.length}</button>
               <button className="office-btn" onClick={() => setPanel(panel === 'binder' ? 'none' : 'binder')}>Archive binder ({office.binder.length})</button>
               <button className="office-btn office-btn-primary" onClick={() => void glide('computer')}>Back to the desk <kbd>Esc</kbd></button>
@@ -268,8 +270,8 @@ export function OfficeHub(props: {
           {panel === 'wall' && (
             <div className="office-panel office-panel-right">
               <div className="office-kicker">The wall</div>
-              {office.items.filter((i) => i.slotId && !i.slotId.startsWith('desk')).length === 0 && <div className="office-empty">Nothing up yet. The career puts things here: milestones, titles, the deals that mattered.</div>}
-              {office.items.filter((i) => i.slotId).sort((a, b) => b.year - a.year).map((i) => (
+              {wallCount === 0 && <div className="office-empty">Nothing up yet. The career puts things here: milestones, titles, the deals that mattered.</div>}
+              {office.items.filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).sort((a, b) => b.year - a.year).map((i) => (
                 <div key={i.id} className="office-row" onClick={() => setCard(i)}>
                   <span>{i.plaque}</span><span className="office-muted">{i.seasonLabel}</span>
                 </div>

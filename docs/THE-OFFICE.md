@@ -30,6 +30,12 @@ fictional DB uses its own names such as "Continental Cup", "Regular Season Shiel
 | Item kit + slot lighting | `src/render3d/office/officeItems.ts` (procedural models, engraved plates, paperwork drawn from the stored facts), per-slot PMREM probes + contact shadows in `officeViewer.ts` |
 | Real-app capture | `scripts/dev/office-harness/shoot-app.mjs` (+ `office.scratchSave.harness.test.ts` to make a scratch save) |
 
+Wall rules (fix 2026-10-30): no blank baked nameplates. A niche gets its engraved plate only when an
+item stands in it, and puck stands carry their own. The header counts the trophy wall ("N on the
+trophy wall · M around the room") separately from the desk, credenza and door wall. The shelf LEDs are
+one continuous strip per shelf. `shoot-app.mjs` checks that every wall item is on screen and
+unoccluded in the wall shot (`itemVisibility()`).
+
 Evolution in Phase 1: day-one moving boxes (gone after the first season), the wall/shelves/desk
 filling in, engraved niche nameplates once a niche holds something, overflow to the archive binder,
 a lit/full arena on a home game day and house lights down otherwise, a warmer grade in the playoffs,

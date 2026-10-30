@@ -75,7 +75,8 @@ export const OFFICE_SLOTS: ReadonlyArray<{ id: string; affinity: SlotAffinity }>
   ...['trophy_00', 'trophy_01', 'trophy_30', 'trophy_31'].map((id) => ({ id, affinity: 'trophy' as const })),
   ...['top_00', 'top_01', 'top_30', 'top_31'].map((id) => ({ id, affinity: 'top' as const })),
   { id: 'wide', affinity: 'wide' },
-  ...[0, 1, 2, 3].flatMap((k) => [1, 0, 2].map((i) => ({ id: `rail_${k}${i}`, affinity: 'puck' as const }))),
+  // the middle niches first: from the trophy-wall shot the end niches sit at the frame's edges
+  ...[1, 2, 0, 3].flatMap((k) => [1, 0, 2].map((i) => ({ id: `rail_${k}${i}`, affinity: 'puck' as const }))),
   ...[0, 1, 2, 3].map((i) => ({ id: `pennant_${i}`, affinity: 'pennant' as const })),
   ...[0, 1].map((i) => ({ id: `frame_${i}`, affinity: 'frame' as const })),
   ...[1, 0, 2].map((i) => ({ id: `shelf_${i}`, affinity: 'shelf' as const })),
@@ -232,11 +233,11 @@ export function seasonLabel(year: number): string {
 
 const MODEL_AFFINITY: Record<ItemModel, SlotAffinity[]> = {
   puck: ['puck', 'shelf'], puckGold: ['puck', 'shelf'], cup: ['centre', 'trophy'], trophy: ['trophy', 'top', 'shelf'],
-  shield: ['trophy', 'top', 'frame'], pennant: ['pennant', 'frame'], frame: ['frame', 'top', 'shelf'],
-  photo: ['frame', 'top', 'shelf'], polaroid: ['shelf', 'top', 'frame'], whiteboard: ['frame', 'top', 'shelf'],
+  shield: ['trophy', 'top', 'frame'], pennant: ['pennant', 'frame'], frame: ['frame', 'top', 'trophy', 'shelf'],
+  photo: ['frame', 'top', 'trophy', 'shelf'], polaroid: ['shelf', 'top', 'frame'], whiteboard: ['frame', 'top', 'trophy', 'shelf'],
   sweater: ['wide', 'frame', 'top'], stick: ['wide', 'top'], letter: ['desk', 'shelf', 'frame'], ringBox: ['desk', 'shelf'],
   mask: ['top', 'trophy', 'shelf'], phone: ['shelf', 'desk', 'top'], nameplates: ['shelf', 'top'], lineupCard: ['frame', 'shelf', 'desk'],
-  newspaper: ['frame', 'top', 'shelf'], blueprint: ['frame', 'top'], miniTrophy: ['trophy', 'top', 'shelf'], letterC: ['top', 'frame', 'shelf'],
+  newspaper: ['frame', 'top', 'trophy', 'shelf'], blueprint: ['frame', 'top', 'trophy'], miniTrophy: ['trophy', 'top', 'shelf'], letterC: ['top', 'frame', 'shelf'],
 }
 
 interface EarnArgs {
@@ -1150,7 +1151,8 @@ export function nameplates(s: OfficeState): Record<string, string> {
   const out: Record<string, string> = {}
   for (const slotId of Object.keys(s.slots)) {
     const n = nicheOfSlot(slotId)
-    if (n && NICHE_LABEL[n]) out[n] = NICHE_LABEL[n]!
+    // the puck rail's stands carry their own plates; a niche plate only sits under a filled niche
+    if (n && !n.startsWith('0') && NICHE_LABEL[n]) out[n] = NICHE_LABEL[n]!
   }
   return out
 }

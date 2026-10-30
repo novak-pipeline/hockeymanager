@@ -130,7 +130,6 @@ export class OfficeViewer {
   private screenMat: THREE.MeshStandardMaterial | null = null
   private phoneScreenMat: THREE.MeshStandardMaterial | null = null
   private sidelightMats: THREE.MeshStandardMaterial[] = []
-  private nameplateMeshes = new Map<string, THREE.Mesh>()
   private plateOverlays = new THREE.Group()
   private windowLevel = 1
   private doorGlow = false
@@ -185,12 +184,17 @@ export class OfficeViewer {
       mesh.material = Array.isArray(mesh.material) ? out : out[0]!
     })
     this.scene.add(gltf.scene)
+    // The shelf LED strips are 9 mm tall: from the desk they land on a single pixel row and stair-step
+    // into dashes along their slight slope. Draw them ~16 mm (top edge kept tight under the shelf) so
+    // the line stays solid at any window size.
     gltf.scene.traverse((o) => {
-      const mesh = o as THREE.Mesh
-      if (!mesh.isMesh) return
-      const n = mesh.name || mesh.parent?.name || ''
-      const m = /^Nameplate_(\d\d)$/.exec(n)
-      if (m) this.nameplateMeshes.set(m[1]!, mesh)
+      const m = o as THREE.Mesh
+      if (!m.isMesh || !/^ShelfLED_\d+$/.test(m.name)) return
+      m.scale.y *= 1.8
+      m.position.y -= 0.0036
+      // a taller strip blooms more: keep the glow to a soft line, not a haze across the niches
+      const mat = m.material as THREE.MeshStandardMaterial
+      if (mat.isMeshStandardMaterial && !mat.userData.ledDimmed) { mat.emissiveIntensity *= 0.35; mat.userData.ledDimmed = true }
     })
     for (const sl of this.opts.manifest.slots ?? []) this.slotDefs.set(sl.id, sl)
     // per-slot light probes: a small equirect of the baked room from where the item will stand
@@ -354,6 +358,42 @@ export class OfficeViewer {
     return { x: ((p.x + 1) / 2) * r.width, y: ((1 - p.y) / 2) * r.height }
   }
 
+  /**
+   * For each placed item: its on-screen box (CSS px) and whether it is actually seen from the current
+   * camera — the centre of its bounds projects inside the viewport, its box is at least `minPx` tall,
+   * and a ray from the eye to that centre hits the item before anything else in the room.
+   * DEV/QA: the capture script gates "every item on the wall is visible" on this.
+   */
+  itemVisibility(minPx = 12): Array<{ itemId: string; visible: boolean; x: number; y: number; w: number; h: number }> {
+    const r = this.renderer.domElement.getBoundingClientRect()
+    const out: Array<{ itemId: string; visible: boolean; x: number; y: number; w: number; h: number }> = []
+    const ray = new THREE.Raycaster()
+    this.scene.updateMatrixWorld(true)
+    for (const holder of this.itemMeshes) {
+      const box = new THREE.Box3().setFromObject(holder)
+      const c = box.getCenter(new THREE.Vector3())
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+      for (let i = 0; i < 8; i++) {
+        const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera)
+        const sx = ((p.x + 1) / 2) * r.width, sy = ((1 - p.y) / 2) * r.height
+        x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy)
+      }
+      const pc = c.clone().project(this.camera)
+      const onScreen = pc.z < 1 && Math.abs(pc.x) < 1 && Math.abs(pc.y) < 1
+      ray.set(this.camera.position, c.clone().sub(this.camera.position).normalize())
+      const hits = ray.intersectObjects(this.scene.children, true).filter((h) => {
+        const m = (h.object as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined
+        const mats = !m ? [] : Array.isArray(m) ? m : [m]
+        // glass, acrylic, the window and the hotspot pick volumes do not block the view
+        return (h.object as THREE.Mesh).isMesh && h.object.visible && mats.some((x) => x.visible && !x.transparent)
+      })
+      let o: THREE.Object3D | null = hits[0]?.object ?? null
+      while (o && o !== holder) o = o.parent
+      out.push({ itemId: String(holder.userData.itemId), visible: onScreen && y1 - y0 >= minPx && o === holder, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 })
+    }
+    return out
+  }
+
   /** The Phase 1 bake carries slots; the prototype bake does not (items are then skipped). */
   hasSlots(): boolean { return this.slotDefs.size > 0 }
 
@@ -425,25 +465,31 @@ export class OfficeViewer {
     this.dressRoot.add(g)
   }
 
-  /** Engrave the niche nameplates that hold something (niche id 'rk' → text). */
+  /** An engraved plate on a walnut stand at the lip of each FILLED niche (niche id 'rk' → text).
+   *  Nothing is drawn for an empty niche: a plaque only ever sits under an item. Placed from the
+   *  niche's light probe (build_office.py puts it at the niche centre, 0.2 m up, NX - 0.02 deep). */
   setNameplates(map: Record<string, string>): void {
     this.plateOverlays.clear()
+    const probes = this.opts.manifest.probes ?? {}
     for (const [niche, text] of Object.entries(map)) {
-      const np = this.nameplateMeshes.get(niche)
-      if (!np) continue
-      np.updateWorldMatrix(true, false)
-      const box = new THREE.Box3().setFromObject(np)
-      const size = box.getSize(new THREE.Vector3())
-      const c = box.getCenter(new THREE.Vector3())
-      const plane = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.max(size.x, size.z) * 0.98, size.y * 0.9),
+      const p = probes[`niche_${niche}`]
+      if (!p) continue
+      const g = new THREE.Group()
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.15), this.kit.walnut)
+      stand.position.set(0.0, 0.006, 0)
+      const plate = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.14, 0.03),
         new THREE.MeshStandardMaterial({ map: plateTexture(text, 512, 112), roughness: 0.35, metalness: 0.75 }),
       )
-      // the trophy-wall plates face -X, into the room
-      plane.rotation.y = -Math.PI / 2
-      plane.position.set(box.min.x - 0.0008, c.y, c.z)
-      this.applyProbe(plane, `niche_${niche}`)
-      this.plateOverlays.add(plane)
+      plate.rotation.y = Math.PI / 2 // faces +X locally; the group turns it into the room
+      plate.rotation.z = -0.35
+      plate.position.set(0.012, 0.024, 0)
+      g.add(stand, plate)
+      // Blender: plate front at UX0 + 0.034 = probe.x - 0.126, base z0 = probe.z - 0.2
+      g.position.set(...blenderToThree([p[0] - 0.126, p[1], p[2] - 0.2]))
+      g.rotation.y = Math.PI
+      this.applyProbe(g, `niche_${niche}`)
+      this.plateOverlays.add(g)
     }
   }
 
