@@ -36,6 +36,8 @@ import {
   readBoothPair, writeBoothPair, readCommentaryVolume, writeCommentaryVolume, type BoothPair,
 } from '../lib/commentaryAudio'
 import boothConfig from '../../render2d/broadcast/booth.config.json'
+import { ART_STYLE_OPTIONS, readArtStyle, readMocap, writeArtStyle, writeMocap } from '../lib/matchGraphics'
+import type { ArtStyle } from '../../render3d/artStyle'
 
 type KeyStatus = 'unknown' | 'present' | 'absent' | 'saving' | 'testing'
 
@@ -152,7 +154,8 @@ export function SettingsScreen(): JSX.Element {
         </div>
       </Panel>
 
-      {/* ── MATCH ENGINE ── */}
+      {/* ── MATCH GRAPHICS ── */}
+      <MatchGraphicsPanel />
 
       {/* ── PRESS PASS ── */}
       <Panel>
@@ -268,6 +271,40 @@ export function SettingsScreen(): JSX.Element {
       <CommentaryPanel />
       <VoicePanel />
     </section>
+  )
+}
+
+/** Match graphics: the 3D rink's look and the experimental mocap clips. Read
+ *  when a watched game builds its renderer, so a change lands next game. */
+function MatchGraphicsPanel(): JSX.Element {
+  const [style, setStyle] = useState<ArtStyle>(readArtStyle())
+  const [mocap, setMocap] = useState<boolean>(readMocap())
+  return (
+    <Panel title="Match Graphics">
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
+        3D view only. Changes apply from the next game you watch.
+      </div>
+      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>Art style</div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {ART_STYLE_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              className={`btn btn-sm${style === o.value ? ' btn-primary' : ''}`}
+              onClick={() => { writeArtStyle(o.value); setStyle(o.value) }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ToggleRow
+        label="Mocap animations (experimental)"
+        note="Skating and shooting clips captured from real footage."
+        value={mocap}
+        onChange={(v) => { writeMocap(v); setMocap(v) }}
+      />
+    </Panel>
   )
 }
 
