@@ -128,7 +128,19 @@ export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMi
  * speed toward our net, and the margin (s) by which a D must win a loose-puck
  * race above the safety line before he steps up for it.
  */
-export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1 }
+export const D_SAFETY = { look: 3, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1, holdGap: 4, holdLook: 0.5 }
+/**
+ * W3 S9, the rush defence (S5 found ~2.9 breakaways a team-game). `holdBack`:
+ * with the puck ours in the neutral zone, a defenceman still never lets a man
+ * of theirs behind him - goal-side of every man of theirs deeper than the puck
+ * (`D_SAFETY.holdGap` / `holdLook`), so a turnover at the red line is not a
+ * stretch man alone behind both D. `markSafety`: outside his own zone a
+ * defenceman marking a man (the neutral-zone rush defence) is held to the same
+ * line - goal-side of his man is not enough when another of theirs is deeper.
+ * `safeChange` (agentSim): a line does not start a change on the fly while a
+ * man of theirs is behind its deepest D.
+ */
+export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true }
 /** Shape tuning: where the breakout hands over to the neutral-zone lanes (x in the attack frame), and the target-smoothing time constant (s). */
 export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
 /**
@@ -1217,8 +1229,16 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
   // (Also while the puck is loose outside their zone — not a pass of ours in
   // flight, not a rebound they must keep in: a D does not leave the goal side for a
   // puck nobody has yet — the other team may get to it first.)
-  const guard = !shapeWithPuck || (loose && (D_SAFETY.looseGuard === 1 || (D_SAFETY.looseGuard === 2 && w.passTo === null && puck.x * a < BLUE_X)))
-  if (guard) {
+  const holdBack = S9_DEV.holdBack && weHaveIt && Math.abs(puck.x) < BLUE_X
+  const guard = !shapeWithPuck || (loose && (D_SAFETY.looseGuard === 1 || (D_SAFETY.looseGuard === 2 && w.passTo === null && puck.x * a < BLUE_X))) || holdBack
+  if (holdBack) {
+    for (const o of opp.skaters) {
+      const ox = o.x * a
+      if (ox >= puck.x * a) continue
+      const vIn = Math.min(0, o.vx * a)
+      safety = Math.min(safety, ox + vIn * D_SAFETY.holdLook - D_SAFETY.holdGap)
+    }
+  } else if (guard) {
     for (const o of opp.skaters) {
       const ox = o.x * a
       const vIn = Math.min(0, o.vx * a)
@@ -1909,7 +1929,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     // D never let a man behind them: when they have it (or it's loose off
     // their stick), a defenceman stays goal-side of their deepest attacker —
     // where that attacker WILL be, not where he is.
-    if (guard && b.player.position === 'D' && !mk && safety < Infinity) {
+    if (guard && b.player.position === 'D' && (!mk || (S9_DEV.markSafety && puck.x * a > -BLUE_X)) && safety < Infinity) {
       if (t.x * a > safety) {
         const back = t.x * a - safety
         t = { x: a * Math.max(safety, -84), y: t.y }

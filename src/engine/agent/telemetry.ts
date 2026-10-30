@@ -74,6 +74,8 @@ export interface AgentTelemetry {
   dbgLog: string[]
   /** Dirty/star hits answered at the next whistle (fight or roughing). */
   codeAnswers: number
+  /** Post-whistle scrums from rivalry heat (HEAT_PLAY). */
+  scrums: number
   /** Per-attempt diagnostics: distance, nearest defender, defenders in the house, seconds since the side won the puck. */
   shotLog: { dist: number; nearest: number; house: number; poss: number; sinceEntry: number; held: number; carried: number; src: string }[]
   /**
@@ -152,6 +154,7 @@ export function emptyAgentTelemetry(): AgentTelemetry {
     dbg: {},
     dbgLog: [],
     codeAnswers: 0,
+    scrums: 0,
     shotLog: [],
     puck: { contacts: {}, gained: 0, maxSpeed: {}, overCap: 0, races: 0, raceWonPredicted: 0, raceSideWon: 0, swept: 0 },
     noteAccel(acc, speed) {

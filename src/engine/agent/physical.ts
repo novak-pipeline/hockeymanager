@@ -49,6 +49,34 @@ export const HIT_TUNING = {
  */
 export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 11, pinHard: 0.25 }
 
+/**
+ * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
+ * - `hitPairK`: a man finishes his check on somebody he has heat with more
+ *   often - appetite × (1 + hitPairK × the pair's heat above `pairFloor`), so one
+ *   ordinary hit between two men (pair heat 0.06) changes nothing;
+ * - `scrumK` / `scrumPair` / `scrumFt` / `rough` / `offset`: at a whistle, the
+ *   hottest pair on the ice (at least `scrumPair`, within `scrumFt` of each
+ *   other) gets into it with chance scrumK × scrumOdds(); a scrum is a dead-time
+ *   tie-up, and a share of them draw a roughing minor (`rough`) or coincidental
+ *   roughing minors (`offset`);
+ * - `codePairK` / `codeOdds`: the code - the man who answers a hit prefers the
+ *   hitter he already has heat with, and a hot night makes an answer likelier
+ *   (× min(codeOdds, scrumOdds())).
+ */
+export const HEAT_PLAY = {
+  hitPairK: 1.5,
+  pairFloor: 0.1,
+  scrumK: 0.05,
+  scrumPair: 0.3,
+  scrumFt: 30,
+  rough: 0.1,
+  offset: 0.05,
+  /** The scrum's tie-up, s. */
+  scrumS: 1.2,
+  codePairK: 60,
+  codeOdds: 1.3
+}
+
 export interface HitIntent {
   target: Body
   until: number
@@ -105,7 +133,7 @@ export function hitAppetite(b: Body, side: Side, intensity: number): number {
  * Should `b` (on side `s`) line somebody up this think? Returns the target and
  * records the intent, or null. Keeps an existing intent alive.
  */
-export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitIntent>, intensity = 0): Body | null {
+export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitIntent>, intensity = 0, pairHeat?: (a: Body, b: Body) => number): Body | null {
   const cur = intents.get(b)
   if (cur) {
     if (w.t < cur.until && Math.hypot(cur.target.x - b.x, cur.target.y - b.y) < 22) return cur.target
@@ -144,7 +172,9 @@ export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitInte
   // The forecheck is where hits live (NHL: ~44% of hits are thrown in the
   // hitter's offensive zone): finish the D retrieving the puck.
   const zoneF = target.x * s.a > BLUE_X ? HIT_TUNING.forecheckK : target.x * s.a < -BLUE_X ? HIT_TUNING.ownZoneK : 1
-  const p = HIT_TUNING.intentK * hitAppetite(b, s, intensity) * boards * withPuck * dCorner * zoneF
+  // Bad blood: he finishes his check on a man he has heat with (HEAT_PLAY).
+  const bad = pairHeat ? 1 + HEAT_PLAY.hitPairK * Math.max(0, pairHeat(b, target) - HEAT_PLAY.pairFloor) : 1
+  const p = HIT_TUNING.intentK * hitAppetite(b, s, intensity) * boards * withPuck * dCorner * zoneF * bad
   if (!w.rng.chance(clamp(p, 0, 0.8))) return null
   intents.set(b, { target, until: w.t + 1.3 })
   return target

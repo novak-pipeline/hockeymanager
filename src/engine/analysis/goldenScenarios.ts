@@ -46,6 +46,7 @@ export type ScenarioKind =
   | 'fightDecision'
   | 'periodReel'
   | 'rivalryHeat'
+  | 'exitPeriod'
 
 export const SCENARIO_KINDS: readonly ScenarioKind[] = [
   'breakaway', 'twoOnOne', 'ozCycleShot', 'ppSetPlay', 'goalReplay',
@@ -54,6 +55,7 @@ export const SCENARIO_KINDS: readonly ScenarioKind[] = [
   'breakoutPlay', 'forecheckTurnover', 'nzRegroup', 'systemHome', 'systemAway',
   'trailingPush', 'rimAround', 'offGlass', 'looseRace', 'dumpInRace',
   'boardCheckNear', 'endToEndRush', 'pkClear', 'fightDown', 'fightDecision', 'periodReel', 'rivalryHeat',
+  'exitPeriod',
 ]
 
 /** Human label + how much game time to show around the moment (lead before, tail after).
@@ -104,7 +106,14 @@ export const SCENARIO_META: Record<ScenarioKind, { label: string; lead: number; 
   periodReel:      { label: 'First-period highlight reel',    lead: 10, tail: 0.5 },
   // rivalry heat: a rematch (pinned with the earlier meeting's seed) and its BAD BLOOD card
   rivalryHeat:     { label: 'Rematch: bad blood from the last meeting', lead: 24, tail: 14 },
+  // W3 S9, the W3 exit: one whole period, picked by a fixed rule (not by eye): the second
+  // period of the first game in seed order that has a goal in it and is 5-on-5 on at
+  // least EXIT_PERIOD.min5v5 of its live frames (all quality 1: the first seed keeps it)
+  exitPeriod:      { label: 'The W3 exit: a full 20-minute period', lead: 0, tail: 1199.5 },
 }
+
+/** The W3 exit period's selection rule (exitPeriod). */
+export const EXIT_PERIOD = { period: 2, min5v5: 0.8, minGoals: 1 }
 
 export interface ScenarioHit {
   kind: ScenarioKind
@@ -509,6 +518,23 @@ export function findScenarios(
       const fights = p1.filter((x) => x.ev.type === 'fight').length
       const bigHits = p1.filter((x) => x.ev.type === 'hit' && (x.ev.force ?? 0) >= 0.7).length
       if (goals > 0) push({ kind: 'periodReel', absT: end.abs, period: 1, side: 'home', note: `P1: ${goals} goal(s), ${fights} fight(s), ${bigHits} big hit(s)`, quality: 1 + Math.min(3, goals) * 0.3 + fights * 0.3 + Math.min(3, bigHits) * 0.1 })
+    }
+  }
+
+  // The W3 exit (S9): the whole second period, when it is a 5-on-5 period with a goal in it.
+  {
+    const P = EXIT_PERIOD.period
+    let live = 0
+    let even = 0
+    for (const ev of stream) {
+      if (ev.type !== 'frame' || ev.period !== P) continue
+      live++
+      if (ev.home.length === 5 && ev.away.length === 5) even++
+    }
+    const goals = evs.filter((x) => x.ev.period === P && x.ev.type === 'goal').length
+    const start = bases.get(P)
+    if (start !== undefined && live > 0 && even / live >= EXIT_PERIOD.min5v5 && goals >= EXIT_PERIOD.minGoals) {
+      out.push({ kind: 'exitPeriod', absT: start, period: P, side: 'home', note: `P${P}: ${goals} goal(s), 5-on-5 on ${((even / live) * 100).toFixed(0)}% of its frames`, quality: 1 })
     }
   }
 
