@@ -63,6 +63,20 @@ try {
   await shot(win, '02-office-hero')
   const glide = async (s, name, wait = 3200) => { await win.evaluate((x) => window.__officeHub.glide(x), s); await win.waitForTimeout(wait); await shot(win, name) }
   await glide('trophies', '03-office-trophy-wall')
+  // QA gate: every item counted on the trophy wall must actually be seen from the wall shot
+  {
+    const wall = await win.evaluate(() => window.__officeHub.wall())
+    const vis = await win.evaluate(() => window.__officeHub.visibility())
+    const byId = new Map(vis.map((v) => [v.itemId, v]))
+    let bad = 0
+    for (const it of wall) {
+      const v = byId.get(it.id)
+      const ok = !!v && v.visible
+      if (!ok) bad++
+      console.log(`${ok ? '  seen ' : '  HIDDEN'} ${it.slot.padEnd(10)} ${it.model.padEnd(11)} ${v ? `${Math.round(v.w)}x${Math.round(v.h)}px` : 'no mesh'}  ${it.plaque}`)
+    }
+    console.log(`wall items: ${wall.length}, visible: ${wall.length - bad}`)
+  }
   // the card for the first item on the wall
   await win.click('.office-btn:has-text("On the wall")'); await win.waitForTimeout(400)
   await shot(win, '03b-office-wall-list')

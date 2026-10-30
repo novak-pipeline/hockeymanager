@@ -457,11 +457,18 @@ for r in range(NR):
         y0 = col_y(k) - CW / 2; y1 = col_y(k + span - 1) + CW / 2
         z_top = row_z(r) + NH
         niches.append((r, k, span, (y0 + y1) / 2, y1 - y0, row_z(r)))
-        box(f'NicheLED_{r}_{k}', (0.012, y1 - y0 - 0.04, 0.006), (UX0 + 0.03, (y0 + y1) / 2, z_top - 0.004), m_led, bake='')
         al = bpy.data.lights.new(f'NicheLight_{r}_{k}', 'AREA'); al.shape = 'RECTANGLE'; al.size = 0.3; al.size_y = y1 - y0 - 0.06
         al.energy = 5.0 * span; al.color = (1.0, 0.78, 0.55)
         o = link(bpy.data.objects.new(al.name, al)); o.location = (UX0 + 0.12, (y0 + y1) / 2, z_top - 0.01)
         k += span
+
+# One continuous LED strip under each shelf's front edge, the full width of the unit, standing a few
+# millimetres proud of the dividers so it reads as one line (per-niche strips broke at every divider
+# and aliased at grazing angles from the desk). A thin aluminium channel carries it.
+for r in range(NR):
+    z_top = row_z(r) + NH
+    box(f'ShelfLED_{r}', (0.016, UY1 - UY0, 0.009), (UX0 + 0.004, (UY0 + UY1) / 2, z_top - 0.0045), m_led, bake='')
+    box(f'ShelfLED_channel_{r}', (0.02, UY1 - UY0, 0.003), (UX0 + 0.004, (UY0 + UY1) / 2, z_top - 0.0005), m_alu, bake='')
 
 def niche(r, k):
     return next(n for n in niches if n[0] == r and n[1] == k)
@@ -487,11 +494,8 @@ def frame(name, w, h, img, loc, rot, depth=0.025, border=0.028, mat_border=0.06,
 NX = (UX0 + UX1) / 2 - 0.02  # niche depth centre
 # The wall is EMPTY in the bake (Phase 1): every trophy, puck and frame is a collectible the career
 # earns, drawn at runtime into a slot and lit by that slot's baked light probe (bake_export.py).
-# What IS baked: the built-in, its LEDs, and a blank brass nameplate at the lip of every niche — the
-# "fills up" read on day one. The viewer engraves the plate once the niche holds something.
-for (r, k, span, cy, w, z0) in niches:
-    box(f'Nameplate_{r}{k}', (0.004, 0.13, 0.028), (UX0 + 0.012, cy, z0 + 0.03), m_brass, bake='', bevel=0.001)
-    box(f'Nameplate_stand_{r}{k}', (0.05, 0.14, 0.012), (UX0 + 0.034, cy, z0 + 0.006), m_walnut, bake='PROPS', bevel=0.002)
+# What IS baked: the built-in and its LEDs. No blank nameplates: a plaque only ever sits under an
+# item the career put there (the viewer draws a niche's engraved plate once the niche is filled).
 
 # ---- collectible slots + light probes (Blender coords, metres; yaw = direction the item faces, radians,
 # 0 = +X). Exported in the manifest; items are not in the bake, by design.
