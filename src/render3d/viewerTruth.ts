@@ -171,6 +171,10 @@ export function vt1Bodies(inp: VTInput): VTResult {
 }
 
 /* ── VT2 drawn vs sim divergence ─────────────────────────────────────────── */
+/** Max / min without spreading (a whole-period clip has more frames than the call stack takes, W3 S9). */
+const maxOf = (xs: readonly number[], d: number): number => xs.reduce((m, v) => (v > m ? v : m), d)
+const minOf = (xs: readonly number[], d: number): number => xs.reduce((m, v) => (v < m ? v : m), d)
+
 export function vt2Divergence(inp: VTInput): VTResult {
   const ds: number[] = []
   let inventedRigSec = 0
@@ -200,7 +204,7 @@ export function vt2Divergence(inp: VTInput): VTResult {
     id: 'VT2', name: 'Drawn vs sim divergence',
     status: ds.length === 0 ? 'n/a' : share <= 0.01 ? 'green' : 'red',
     rule: `drawn root within ${DIVERGE_FT} ft of the sim on ≥99% of rig-frames outside declared windows (goal sequence, replay)`,
-    value: `p50 ${f2(pct(ds, 0.5))} ft · p95 ${f2(pct(ds, 0.95))} · max ${f1(Math.max(0, ...ds))}; ${(share * 100).toFixed(1)}% > ${DIVERGE_FT} ft; invented bodies on screen ${f1(liveSec ? (inventedRigSec / liveSec) : 0)} rig-s per live s`,
+    value: `p50 ${f2(pct(ds, 0.5))} ft · p95 ${f2(pct(ds, 0.95))} · max ${f1(maxOf(ds, 0))}; ${(share * 100).toFixed(1)}% > ${DIVERGE_FT} ft; invented bodies on screen ${f1(liveSec ? (inventedRigSec / liveSec) : 0)} rig-s per live s`,
     evidence: ev,
   }
 }
@@ -331,8 +335,8 @@ export function vt5Replay(inp: VTInput): VTResult {
       continue
     }
     judged++
-    const lo = Math.min(...rep.map((f) => f.clock))
-    const hi = Math.max(...rep.map((f) => f.clock))
+    const lo = minOf(rep.map((f) => f.clock), Infinity)
+    const hi = maxOf(rep.map((f) => f.clock), -Infinity)
     const ok = lo <= g.goalAbsT - 2 && hi >= g.goalAbsT
     if (!ok) bad++
     ev.push(`${clk(g.goalAbsT)} goal at ${f1(g.goalAbsT)}: replay covered ${f1(lo)}–${f1(hi)} (${f1(hi - g.goalAbsT)} s vs the goal) ${ok ? 'OK' : 'ENDS BEFORE THE PUCK GOES IN'}`)
@@ -422,7 +426,7 @@ export function vt7Faceoffs(inp: VTInput): VTResult {
       const r = skaters(drop).find((q) => q.id === id && q.visible)
       return r ? Math.hypot(r.x - want.x, r.z - want.z) : NaN
     })
-    const worstCentre = centreOff.length ? Math.max(...centreOff.map((d) => (Number.isFinite(d) ? d : 99))) : 0
+    const worstCentre = centreOff.length ? maxOf(centreOff.map((d) => (Number.isFinite(d) ? d : 99)), -Infinity) : 0
     const inCircle = skaters(drop).filter((r) => r.visible && r.id !== null && Math.hypot(r.x - want.x, r.z - want.z) < 15).length
     const onDot = puckOff <= 2 && worstCentre <= 4
     if (!onDot) offDot++
@@ -765,7 +769,7 @@ export function vt11Hits(inp: VTInput): VTResult {
     id: 'VT11', name: 'Hits: visible contact, reaction with the push',
     status: judged === 0 ? 'n/a' : bad === 0 ? 'green' : 'red',
     rule: `at the hit the drawn hitter and target are ≤ 4.5 ft apart, their chests ≤ ${VT11.chestGapFt} ft apart and meeting ≤ ${VT11.meetFt} ft from the sim's contact point, and the target does not slide on against the push in the next 0.4 s (over the ice and toward the hitter both)`,
-    value: `${judged - bad}/${judged} hits read; chests at contact p50 ${f2(pct(gaps, 0.5))} ft apart, meeting p50 ${f2(pct(meets, 0.5))} / max ${f2(meets.length ? Math.max(...meets) : NaN)} ft off the contact (${chestJudged} judged)`,
+    value: `${judged - bad}/${judged} hits read; chests at contact p50 ${f2(pct(gaps, 0.5))} ft apart, meeting p50 ${f2(pct(meets, 0.5))} / max ${f2(meets.length ? maxOf(meets, -Infinity) : NaN)} ft off the contact (${chestJudged} judged)`,
     evidence: ev,
   }
 }

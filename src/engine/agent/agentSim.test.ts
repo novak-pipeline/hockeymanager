@@ -35,7 +35,11 @@ import type { PenaltyKillFormation, PowerPlayFormation, Team } from '@domain'
 const VT15_GATE = { forecheckFamily: 0.5, collapseLead: 0.12, pressureLead: 0.3 }
 
 /** W3 S5 carrier gate (design band; before/after in W3-LOG S5). */
-const CARRIER_GATE = { games: 8, pingShare: 0.1, netAttack: 0.9, corner: 0.12, caught: 0.33 }
+// W3 S9: games 8 -> 14, bounds unchanged (W3-LOG S9): on 8 games the ping-pong share read
+// 10.3% against its 10% bound (one case); 14 and 20 games read 9.5%, and the 480-game
+// imported runs 9.4-9.6% (pre-S9 9.8-10.1%). The S9 rush defence also leaves fewer
+// breakaways in the sample, so one case moved the net-attack share ~4 points.
+const CARRIER_GATE = { games: 14, pingShare: 0.1, netAttack: 0.9, corner: 0.12, caught: 0.33 }
 
 /**
  * W3 S8 special-teams gate (design band; before/after in W3-LOG S8): the PP

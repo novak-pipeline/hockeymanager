@@ -163,7 +163,14 @@ try {
   })
   const errors = []
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  win.on('pageerror', (e) => {
+    // (a stack overflow's top frames are the recursion: keep the distinct frames, bottom ones included)
+    const st = e && e.stack ? String(e.stack).split('\n') : [String(e)]
+    const distinct = [...new Set(st.map((l) => l.trim().replace(/:\d+:\d+\)?$/, '')))]
+    errors.push(`pageerror: ${distinct.slice(0, 40).join(' <- ').slice(0, 3000)}`)
+  })
   await win.waitForSelector('.title-menu', { timeout: 60000 })
+  if (process.env.VT_DEBUG) await win.evaluate(() => { Error.stackTraceLimit = 400 })
   await win.evaluate((prefs) => { for (const [k, v] of Object.entries(prefs)) localStorage.setItem(k, v) }, OWNER_PREFS)
   await win.click('.title-item:has-text("Load career")')
   await win.waitForSelector('.savemgr', { timeout: 10000 })
@@ -266,6 +273,8 @@ try {
       const isReel = sc.kind === 'periodReel'
       const maxWall = isPeriod ? 75 * 60_000 : 90_000
       let lastDrain = Date.now()
+      const stall = { clock: -1, since: Date.now() }
+      let stalled = null
       let st
       let replaySeen = false
       for (;;) {
@@ -288,8 +297,19 @@ try {
           lastDrain = Date.now()
           await drainChunks()
         }
-        // the exit period ends at its horn
+        if (isPeriod && process.env.VT_DEBUG && Date.now() - t0 > 0 && Math.floor((Date.now() - t0) / 5000) !== Math.floor((Date.now() - t0 - 250) / 5000)) console.log('   period state', JSON.stringify({ phase: st.phase, clock: st.clock, playing: st.playing, replay: st.replay }))
+        // the exit period: the jump to its opening draw passes the first period's horn, so the
+        // P1 highlight reel and intermission come up first - skip them, then record to the P2 horn
+        if (isPeriod && st.clock < sc.absT + 30) {
+          if (st.phase === 'intermission') { await win.evaluate(() => window.__viewerProbe.continueIntermission()); continue }
+          if (st.replay) { await win.click('text=SKIP HIGHLIGHTS', { timeout: 1000 }).catch(() => {}); continue }
+        }
         if (isPeriod && (st.phase === 'intermission' || st.phase === 'postgame' || st.clock >= sc.clipTo)) break
+        // a playback that stops advancing (the clock frozen while 'playing') ends the clip, loudly
+        if (isPeriod) {
+          if (stall.clock !== st.clock) { stall.clock = st.clock; stall.since = Date.now() }
+          else if (st.playing && Date.now() - stall.since > 15_000) { console.log(`  ⚠ playback stalled at clock ${st.clock}: ${errors.slice(-5).join(' | ')}`); stalled = st.clock; break }
+        }
         if (st.phase === 'intermission' && st.clock < sc.clipTo && !isReel) { await win.evaluate(() => window.__viewerProbe.continueIntermission()); continue }
         // the reel handed over to the intermission: hold on it a moment (it is part of the flow), then done
         if (st.phase === 'intermission' && isReel) {
@@ -341,7 +361,7 @@ try {
         const st = window.__viewerProbe.state()
         return st.frames
       })
-      clips.push({ ...sc, label, clipFile, wallS, frames: fps, fingerprintOk: fpOk, opened, vt })
+      clips.push({ ...sc, label, clipFile, wallS, frames: fps, fingerprintOk: fpOk, opened, vt, ...(stalled !== null ? { stalledAt: stalled } : {}) })
       const reds = vt.filter((r) => r.status === 'red').map((r) => r.id)
       console.log(`  ● ${label.padEnd(26)} ${sc.homeAbbr} v ${sc.awayAbbr} seed ${sc.seed} @${sc.absT.toFixed(1)}  ${wallS.toFixed(1)} s wall, ${fps} frames${fpOk ? '' : ' (FINGERPRINT MISMATCH)'}  red: ${reds.join(' ') || '–'}`)
       await win.evaluate(() => window.__reel.close())

@@ -109,7 +109,9 @@ export const SCENARIO_META: Record<ScenarioKind, { label: string; lead: number; 
   // W3 S9, the W3 exit: one whole period, picked by a fixed rule (not by eye): the second
   // period of the first game in seed order that has a goal in it and is 5-on-5 on at
   // least EXIT_PERIOD.min5v5 of its live frames (all quality 1: the first seed keeps it)
-  exitPeriod:      { label: 'The W3 exit: a full 20-minute period', lead: 0, tail: 1199.5 },
+  // (absT is the period's opening draw on the playback timeline; the clip runs to the horn - the
+  // recorder stops at the intermission - so the tail only has to outlast a period with its dead time)
+  exitPeriod:      { label: 'The W3 exit: a full 20-minute period', lead: 2, tail: 3600 },
 }
 
 /** The W3 exit period's selection rule (exitPeriod). */
@@ -532,7 +534,8 @@ export function findScenarios(
       if (ev.home.length === 5 && ev.away.length === 5) even++
     }
     const goals = evs.filter((x) => x.ev.period === P && x.ev.type === 'goal').length
-    const start = bases.get(P)
+    // the period's opening draw, on the playback timeline the viewer's clock runs on (playT: dead time included)
+    const start = evs.find((x) => x.ev.period === P && x.ev.type === 'faceoff')?.abs
     if (start !== undefined && live > 0 && even / live >= EXIT_PERIOD.min5v5 && goals >= EXIT_PERIOD.minGoals) {
       out.push({ kind: 'exitPeriod', absT: start, period: P, side: 'home', note: `P${P}: ${goals} goal(s), 5-on-5 on ${((even / live) * 100).toFixed(0)}% of its frames`, quality: 1 })
     }

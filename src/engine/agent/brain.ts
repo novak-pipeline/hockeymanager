@@ -128,7 +128,7 @@ export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMi
  * speed toward our net, and the margin (s) by which a D must win a loose-puck
  * race above the safety line before he steps up for it.
  */
-export const D_SAFETY = { look: 3, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1, holdGap: 4, holdLook: 0.5 }
+export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1, holdGap: 4, holdLook: 0.5, rushLook: 3 }
 /**
  * W3 S9, the rush defence (S5 found ~2.9 breakaways a team-game). `holdBack`:
  * with the puck ours in the neutral zone, a defenceman still never lets a man
@@ -138,9 +138,11 @@ export const D_SAFETY = { look: 3, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pin
  * defenceman marking a man (the neutral-zone rush defence) is held to the same
  * line - goal-side of his man is not enough when another of theirs is deeper.
  * `safeChange` (agentSim): a line does not start a change on the fly while a
- * man of theirs is behind its deepest D.
+ * man of theirs is behind its deepest D. `rushLook`: outside his own zone a
+ * D reads a man coming at him `D_SAFETY.rushLook` s ahead (3; `look` 2 stays
+ * in his zone, where the S8 kill's pressure lives).
  */
-export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true }
+export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true, rushLook: true }
 /** Shape tuning: where the breakout hands over to the neutral-zone lanes (x in the attack frame), and the target-smoothing time constant (s). */
 export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
 /**
@@ -171,7 +173,7 @@ export const PROGRESS = { gainFt: 10, valueGain: 0.08, openGainFt: 6, reliefPres
  * a chaser behind (not goal-side) and is worth `dekeK` more; inside `finishFt`
  * of the net on a breakaway he finishes (shoot or deke) rather than skating on.
  */
-export const RUSH_PLAY = { slotFt: 24, netK: 0.6, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
+export const RUSH_PLAY = { slotFt: 24, netK: 0.8, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
 // W3 S6: RUSH_PLAY.finishK = 0.43 / 0.35 keeps the S5 value of the finish on a
 // breakaway (shot, move, the carry toward the chance) while VAL.shoot 0.43 -> 0.35
 // trims the marginal in-zone shot: it compensates for that cut, so the S5
@@ -1239,10 +1241,12 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       safety = Math.min(safety, ox + vIn * D_SAFETY.holdLook - D_SAFETY.holdGap)
     }
   } else if (guard) {
+    // W3 S9: the longer read (rushLook) is the rush defence's, outside our zone; in it (the kill, D-zone coverage) the S8 read stands
+    const lookS = S9_DEV.rushLook && puck.x * a > -BLUE_X ? D_SAFETY.rushLook : D_SAFETY.look
     for (const o of opp.skaters) {
       const ox = o.x * a
       const vIn = Math.min(0, o.vx * a)
-      safety = Math.min(safety, ox + vIn * D_SAFETY.look - (D_SAFETY.gap - vIn * D_SAFETY.gapPerV))
+      safety = Math.min(safety, ox + vIn * lookS - (D_SAFETY.gap - vIn * D_SAFETY.gapPerV))
     }
     // A chip or rim coming up the ice: the D meet it from the goal side
     // (facing it), never chase it from behind with a winger on their heels.

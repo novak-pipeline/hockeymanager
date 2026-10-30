@@ -334,6 +334,8 @@ export function MatchViewer(props: {
   // Absolute game clock from last onUpdate
   const gameDurationRef    = useRef<number>(0)
   const lastAbsTRef        = useRef<number>(-1)
+  /** W3 S9: a cut (seekFraction) is in progress - its synchronous render must not start another. */
+  const cuttingRef         = useRef<boolean>(false)
   const viewRef            = useRef<MatchView | null>(null)
   const commentaryLinesRef = useRef<CommentaryLine[]>([])
   const lastCommentaryAbsT = useRef<number>(-1)
@@ -1052,7 +1054,9 @@ export function MatchViewer(props: {
       }
       // In extended/key modes, when we reach dead air between highlights we
       // DON'T play it — we fast-forward the clock and cut into the next one.
-      const jump = nextActiveJump(planRef.current, currentAbsT)
+      const jump0 = nextActiveJump(planRef.current, currentAbsT)
+      // (W3 S9: a jump to where we already are - the seek landed a hair short - is no jump: play on)
+      const jump = jump0 && jump0.jumpToAbsT - currentAbsT > 0.1 ? jump0 : null
       if (jump && pendingModeRef.current === 'full') {
         // Full mode: a stoppage is a CUT (the broadcast cuts to the dot), not
         // a fast-forward — live hockey is never shown above 1× (W2).
@@ -1180,7 +1184,17 @@ export function MatchViewer(props: {
     const r = rendererRef.current
     const dur = gameDurationRef.current
     if (!r || dur <= 0) return
-    r.seekFraction(toAbsT / dur)
+    // W3 S9 (the exit-period reel): seekFraction renders synchronously and its
+    // listener can ask for the same cut again (the seek lands a hair short of
+    // the target, still inside the skipped stoppage) - a re-entrant cut is a
+    // stack overflow that froze playback. One cut at a time.
+    if (cuttingRef.current) return
+    cuttingRef.current = true
+    try {
+      r.seekFraction(toAbsT / dur)
+    } finally {
+      cuttingRef.current = false
+    }
     r.setSpeed(currentSpeed(planRef.current, toAbsT) * nudgeRef.current)
     lastCommentaryAbsT.current = toAbsT
     lastAbsTRef.current = toAbsT

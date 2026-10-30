@@ -74,6 +74,8 @@ export const HEAT_PLAY = {
   /** The scrum's tie-up, s. */
   scrumS: 1.2,
   codePairK: 60,
+  /** ... only a man near enough to get to him (ft): one from the far end skates the length of the ice into the bout. */
+  codeNearFt: 40,
   codeOdds: 1.3
 }
 

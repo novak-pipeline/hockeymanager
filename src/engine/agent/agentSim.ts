@@ -312,6 +312,9 @@ interface ShotPlan {
   miss?: 'post' | 'high' | 'wide' | undefined
   /** Release speed, ft/s (W3 S6: the rebound comes off the pads from it). */
   speed?: number
+  /** W3 S9: a tip - the stick it is redirected off, and after how many feet of travel. */
+  via?: XY | undefined
+  viaAt?: number
 }
 
 interface DelayedPenalty {
@@ -1641,7 +1644,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         fs.xA = (fs.xA ?? 0) + xg
       }
     }
-    const ang = Math.atan2(at.y - from.y, at.x - from.x)
+    // W3 S9: a tip is two legs - the shot to the tipper's stick, then off it to
+    // where it ends up (it flew straight from the shooter to the net before: a
+    // tip from a sharp angle crossed the goal line outside the post, VT19).
+    const tipVia = tipped && Math.hypot(shotFrom.x - from.x, shotFrom.y - from.y) > 1 ? { x: shotFrom.x, y: shotFrom.y } : null
+    const viaAt = tipVia ? Math.hypot(tipVia.x - from.x, tipVia.y - from.y) : 0
+    if (tipVia) travel = viaAt + Math.hypot(at.x - tipVia.x, at.y - tipVia.y)
+    const aim = tipVia ?? at
+    const ang = Math.atan2(aim.y - from.y, aim.x - from.x)
     puck.vx = Math.cos(ang) * speed
     puck.vy = Math.sin(ang) * speed
     puck.z = 0
@@ -1663,7 +1673,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       releaseAdv: puck.x * a,
       untouched: true,
       tried: tries(c),
-      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed }
+      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}) }
     }
   }
 
@@ -2598,7 +2608,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const sp = flight.shot
         const step = Math.hypot(puck.vx, puck.vy) * DT
         sp.travelled += step
-        if (sp.travelled >= sp.travel) {
+        if (sp.via && sp.travelled >= (sp.viaAt ?? 0) && sp.travelled < sp.travel) {
+          // off the tipper's stick: redirected at the same pace (a keyframe at the tip)
+          const v = Math.hypot(puck.vx, puck.vy)
+          puck.x = sp.via.x
+          puck.y = sp.via.y
+          const tl = Math.max(Math.hypot(sp.at.x - puck.x, sp.at.y - puck.y), 1e-6)
+          puck.vx = ((sp.at.x - puck.x) / tl) * v
+          puck.vy = ((sp.at.y - puck.y) / tl) * v
+          sp.travelled = sp.viaAt ?? 0
+          sp.via = undefined
+          if (now > lastFrameT + 1e-6) emitFrame()
+        } else if (sp.travelled >= sp.travel) {
           puck.x = sp.at.x
           puck.y = sp.at.y
           resolveShot(flight)
@@ -2958,7 +2979,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     let best = -1
     for (const b of vs.skaters) {
       if (b === r.victim && !dirty) continue
-      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (b.player.role === 'enforcer' ? 40 : 0) + HEAT_PLAY.codePairK * pairHeat(b, r.hitter)
+      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (b.player.role === 'enforcer' ? 40 : 0) + (Math.hypot(b.x - r.hitter.x, b.y - r.hitter.y) < HEAT_PLAY.codeNearFt ? HEAT_PLAY.codePairK * pairHeat(b, r.hitter) : 0)
       if (tough > best) {
         best = tough
         ans = b
@@ -3052,7 +3073,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const d = boutDue!
     boutDue = null
     const spot = fightSpot(d.h, d.a, HALF_X, HALF_Y)
-    const gap = Math.max(Math.hypot(d.h.x - spot.x, d.h.y - spot.y), Math.hypot(d.a.x - spot.x, d.a.y - spot.y))
+    // (W3 S9: a man still skating away from the spot at the whistle has to stop first - his
+    // stopping distance at ~25 ft/s/s counts in the approach, or he is short of the grab)
+    const toSpot = (b: Body): number => {
+      const dd = Math.hypot(b.x - spot.x, b.y - spot.y)
+      const away = dd > 0.1 ? Math.max(0, (b.vx * (b.x - spot.x) + b.vy * (b.y - spot.y)) / dd) : 0
+      return dd + (away * away) / 25
+    }
+    const gap = Math.max(toSpot(d.h), toSpot(d.a))
     const plan = planFight(fighterOf(d.h.player, d.h.energy), fighterOf(d.a.player, d.a.energy), d.rng, approachSeconds(gap))
     bout = { plan, start: now, ang: Math.atan2(d.h.y - d.a.y, d.h.x - d.a.x), spot, h: d.h, a: d.a }
     // a fighter on his way to the bench for a change stays out: he has business first
