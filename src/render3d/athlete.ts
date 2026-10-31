@@ -34,6 +34,7 @@ import { ATLAS_GRID, ATLAS_REGIONS, atlasOffset } from './textures'
 import type { Kit } from './palette'
 import type { AthleteTemplate } from './gltfAthlete'
 import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput } from './gripState'
+import { StickMesh, stickLenFor, stickLook } from './stickMesh'
 
 export const BONE_NAMES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head',
@@ -404,17 +405,8 @@ function buildBody(slot: number, goalie: boolean): { geo: THREE.BufferGeometry; 
     const blade = new THREE.BoxGeometry(1.5, 0.3, 0.06)
     blade.translate(0.72, 0.15, 0)
     b.add({ geo: blade, role: 'stick', weights: only('stick_blade') })
-  } else {
-    const shaft = new THREE.BoxGeometry(0.09, RIG.stickLen, 0.07)
-    shaft.translate(0, RIG.stickLen / 2, 0)
-    const knob = new THREE.BoxGeometry(0.11, 0.3, 0.09)
-    knob.translate(0, RIG.stickLen - 0.15, 0)
-    b.add({ geo: shaft, role: 'stick', weights: only('stick') })
-    b.add({ geo: knob, role: 'tapeW', weights: only('stick') })
-    const blade = new THREE.BoxGeometry(1.0, 0.24, 0.05)
-    blade.translate(0.46, 0.12, 0)
-    b.add({ geo: blade, role: 'tape', weights: only('stick_blade') })
   }
+  // (a skater's stick is drawn by stickMesh.ts on the stick bone)
 
   return { geo: b.build(), roles: b.roles }
 }
@@ -622,6 +614,40 @@ export function bladeAnchor(mesh: THREE.SkinnedMesh): { bone: THREE.Bone; local:
   return hit ? { bone: mesh.skeleton.bones[hit.boneIndex]!, local: hit.local } : null
 }
 
+const hiddenStick = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, number>()
+
+/**
+ * Collapse the body mesh's own stick (verts skinned > 0.5 to `stick` /
+ * `stick_blade`) to a point, once per shared position buffer; returns the
+ * blade's azimuth about the shaft in the stick bone's rest frame (rad, from +X
+ * toward +Z; 0 when the blade isn't on the stick bone).
+ */
+function hideBodyStick(mesh: THREE.SkinnedMesh, blade: { bone: THREE.Bone; local: THREE.Vector3 } | null): number {
+  const geo = mesh.geometry
+  const P = geo.getAttribute('position')
+  const known = hiddenStick.get(P)
+  if (known !== undefined) return known
+  const phi = blade && blade.bone.name === 'stick' && Math.hypot(blade.local.x, blade.local.z) > 0.05 ? Math.atan2(blade.local.z, blade.local.x) : 0
+  const N = geo.getAttribute('normal')
+  const J = geo.getAttribute('skinIndex')
+  const W = geo.getAttribute('skinWeight')
+  const bones = mesh.skeleton.bones
+  const idx = new Set(bones.map((b, i) => (b.name === 'stick' || b.name === 'stick_blade' ? i : -1)).filter((i) => i >= 0))
+  if (P && J && W && idx.size) {
+    for (let i = 0; i < P.count; i++) {
+      let w = 0
+      for (let c = 0; c < 4; c++) if (idx.has(J.getComponent(i, c))) w += W.getComponent(i, c)
+      if (w <= 0.5) continue
+      P.setXYZ(i, 0, 0, 0)
+      N?.setXYZ(i, 0, 1, 0)
+    }
+    P.needsUpdate = true
+    if (N) N.needsUpdate = true
+  }
+  hiddenStick.set(P, phi)
+  return phi
+}
+
 export class AthleteRig {
   /** World placement (position, heading, bank). The skeleton hangs below. */
   readonly root = new THREE.Group()
@@ -701,6 +727,28 @@ export class AthleteRig {
     this.mesh.bind(new THREE.Skeleton(BONE_NAMES.map((n) => this.bones[n])))
     this.root.rotation.order = 'YXZ'
     this.blade = bladeAnchor(this.mesh)
+    if (!goalie) {
+      // The stick is drawn by stickMesh.ts: the body mesh's own stick (the owner
+      // rig's is 5.6 ft, ~1 px wide at broadcast, its blade on its heel) is
+      // collapsed out of the shared template buffers once; its blade's azimuth
+      // about the shaft is kept so the clips' stick twist still lands the blade.
+      const phi = hideBodyStick(this.mesh, this.blade)
+      const len = stickLenFor(slot)
+      this.stick = new StickMesh(stickLook(slot), len, phi)
+      this.bones.stick.add(this.stick.shaft, this.stick.blade)
+      this.dims = { ...this.dims, stickLen: len }
+    }
+  }
+
+  /** The drawn stick (skaters; stickMesh.ts). */
+  readonly stick: StickMesh | null = null
+  private readonly fwdTmp = new THREE.Vector3()
+
+  /** Lay the drawn blade flat on the ice and keep the shaft readable on screen (after every pose change). */
+  syncStick(camera: THREE.Camera | null, pxPerFtAt1: number): void {
+    if (!this.stick) return
+    this.fwdTmp.set(0, 0, 1).applyQuaternion(this.root.quaternion)
+    this.stick.sync(this.bones.stick, this.mirrorW > 0.5, this.fwdTmp, camera, pxPerFtAt1)
   }
 
   /**
@@ -714,6 +762,10 @@ export class AthleteRig {
   private readonly bladeTmp = new THREE.Vector3()
   /** The drawn blade's centre in world space (null if the rig has no stick). */
   bladeWorld(): THREE.Vector3 | null {
+    if (this.stick) {
+      this.bones.stick.updateWorldMatrix(true, false)
+      return this.stick.bladeCentre(this.bones.stick, this.mirrorW > 0.5, this.bladeTmp)
+    }
     if (!this.blade) return null
     this.blade.bone.updateWorldMatrix(true, false)
     return this.bladeTmp.copy(this.blade.local).applyMatrix4(this.blade.bone.matrixWorld)
@@ -923,49 +975,47 @@ export class AthleteRig {
       // cane): slide the blade out along the ice until the shaft is full length
       let full = this.dims.stickLen - 0.25
       if (pkW > 0) {
-        // W3 S4: the blade stays on the SIM's puck, close in front of him. A
-        // full-length shaft from the hip would slide it out to ~5.5 ft (the
-        // drawn puck sat 3 ft off the sim's), so the top hand comes up and in
-        // toward the chest (bisection: continuous) and chokes down the shaft
-        // a little before the blade is slid out for what is left.
-        full -= Math.max(CARRY_CHOKE_FT, full - CARRY_TIGHT_SHAFT_FT) * pkW
-        // (the tight carry: the top hand drawn back and up to his ribs on the
-        // top-hand side, the stick standing steep beside him)
-        const TH = { x: shR.x * 0.85, y: shR.y - 0.15, z: Math.max(0.4, shR.z - 1.0) }
-        const short = (k: number): boolean => len3(sub3(lerpV(top, TH, k), heel)) < full
-        if (short(0)) {
-          let lo = 0
-          let hi = 1
-          if (short(1)) lo = 1
-          else {
-            for (let it = 0; it < 12; it++) {
-              const m = (lo + hi) / 2
-              if (short(m)) lo = m
-              else hi = m
-            }
+        // The carry (owner, 2026-10-31: "one arm stretched far out in front,
+        // like a lance"): the blade stays on the puck (drawn ~3 ft ahead on
+        // the forehand side, gripFor), the top hand rides LOW at his top-hand
+        // hip, a little ahead - never drawn up and back to the ribs (that put
+        // the knob over his shoulder and the stick straight out ahead of him).
+        // The hand may slide up to 0.5 ft further back along the shaft toward
+        // the knob; what is left of the stick runs past the glove by the hip.
+        const TC = { x: shR.x * 0.85, y: Math.min(hipY - 0.45, shR.y - 1.3), z: Math.max(0.3, shR.z + 0.15) }
+        const at = (k: number): V3 => {
+          const t2 = lerpV(top, TC, k)
+          const dd = sub3(t2, heel)
+          const u = norm(dd)
+          // slide toward the knob while the arm reaches and the hand stays below his belt
+          let ext = Math.max(0, full - 0.15 - len3(dd))
+          for (let it = 0; it < 6 && ext > 0.02; it++) {
+            const p = add3(t2, scale3(u, ext))
+            if (len3(sub3(p, shR)) <= this.armReach * 0.96 && p.y <= hipY + 0.15) break
+            ext *= 0.6
           }
-          let k = (lo === 1 ? 1 : hi) * pkW
-          // both hands stay on the stick: the bottom hand must still reach the
-          // shaft from the drawn-back top hand, or the tight carry is a lance
-          // (VT17) - give up puck for two hands (the blade slides out after)
-          const twoHands = (kk2: number): boolean => {
-            const t2 = lerpV(top, TH, kk2)
-            const dd = sub3(t2, heel)
-            const L = Math.min(len3(dd), full)
-            return len3(sub3(add3(heel, scale3(norm(dd), L * 0.66)), shL)) <= reachL || len3(sub3(add3(heel, scale3(norm(dd), L * 0.82)), shL)) <= reachL
-          }
-          if (!twoHands(k)) {
-            let a0 = 0
-            let b0 = k
-            for (let it = 0; it < 10; it++) {
-              const m = (a0 + b0) / 2
-              if (twoHands(m)) a0 = m
-              else b0 = m
-            }
-            k = a0
-          }
-          top = lerpV(top, TH, k)
+          return add3(t2, scale3(u, ext * k))
         }
+        // both hands stay on the stick: back off toward the old grip until the bottom hand reaches the shaft
+        const twoHands = (k: number): boolean => {
+          const dd = sub3(at(k), heel)
+          const L = len3(dd)
+          return len3(sub3(add3(heel, scale3(norm(dd), L * 0.66)), shL)) <= reachL || len3(sub3(add3(heel, scale3(norm(dd), L * 0.82)), shL)) <= reachL
+        }
+        let k = pkW
+        if (!twoHands(k)) {
+          let a0 = 0
+          let b0 = k
+          for (let it = 0; it < 10; it++) {
+            const m = (a0 + b0) / 2
+            if (twoHands(m)) a0 = m
+            else b0 = m
+          }
+          k = a0
+        }
+        top = at(k)
+        // no slide-out: the blade stays on the puck; the knob runs on past the hand
+        full += (Math.min(full, len3(sub3(top, heel))) - full) * pkW
       }
       {
         const dd = sub3(top, heel)
@@ -993,7 +1043,8 @@ export class AthleteRig {
     }
 
     B.stick.position.set(heel.x, heel.y, heel.z)
-    B.stick.quaternion.setFromUnitVectors(UP, _v.set(shaftDir.x, shaftDir.y, shaftDir.z))
+    if (this.stick) stickQuat(B.stick.quaternion, shaftDir, bladeDir, this.stick.phi)
+    else B.stick.quaternion.setFromUnitVectors(UP, _v.set(shaftDir.x, shaftDir.y, shaftDir.z))
     B.stick_blade.position.set(heel.x, heel.y, heel.z)
     B.stick_blade.rotation.set(0, Math.atan2(-bladeDir.z, bladeDir.x), 0)
     if (overlay) {
@@ -1204,6 +1255,26 @@ export class AthleteRig {
     fore.quaternion.copy(Wu.invert().multiply(Wf))
     upper.updateMatrixWorld(true)
   }
+}
+
+const _sq = new THREE.Quaternion()
+const _sm = new THREE.Matrix4()
+const _sa = new THREE.Vector3()
+const _ss = new THREE.Vector3()
+const _sz = new THREE.Vector3()
+/**
+ * The stick bone's rotation for a code pose: +Y up the shaft, twisted about it
+ * so the blade's azimuth `phi` (stick-local) faces the blade direction the grip
+ * wants (root frame) - the drawn blade (stickMesh.ts) then lies along it.
+ */
+export function stickQuat(out: THREE.Quaternion, shaft: V3, bladeDir: V3, phi: number): THREE.Quaternion {
+  _ss.set(shaft.x, shaft.y, shaft.z).normalize()
+  _sa.set(bladeDir.x, bladeDir.y, bladeDir.z).addScaledVector(_ss, -(bladeDir.x * _ss.x + bladeDir.y * _ss.y + bladeDir.z * _ss.z))
+  if (_sa.lengthSq() < 1e-6) return out.setFromUnitVectors(UP, _ss)
+  _sa.normalize()
+  _sz.crossVectors(_sa, _ss)
+  out.setFromRotationMatrix(_sm.makeBasis(_sa, _ss, _sz))
+  return out.multiply(_sq.setFromAxisAngle(UP, phi))
 }
 
 /**

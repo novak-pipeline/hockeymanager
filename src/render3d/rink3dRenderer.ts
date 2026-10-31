@@ -34,6 +34,7 @@ import {
   cameraTargetFor,
   endzoneChooseEnd,
   puckCarriedOffset,
+  carryDraw,
   puckTrackStep,
   clampToRink,
   gameStepDt,
@@ -152,6 +153,27 @@ const PLAYER_FOLLOW_HL = 0.08
 const CARRY_REACH_FT = 6.5
 /** A swing's blade keeps the puck only while the sim's puck is within this of it (ft; W3 S4). */
 const SWING_HOLD_FT = 2.5
+/** A wind-up keeps the puck on the drawn blade while it is within this of the sim's puck (ft); beyond, it waits. */
+const WINDUP_HOLD_FT = 12
+/** A carried puck rides the drawn blade while within this of the sim's puck (ft; VT17's bound is 1). */
+const CARRY_SIM_FT = 0.8
+/** A pass is drawn onto its receiver's blade from this far out (ft). */
+const CATCH_FT = 7
+/** ... by at most this much (ft). */
+const CATCH_SIM_FT = 1
+/** A carrier opens his shoulders until his puck is this far to his forehand side (ft) ... */
+const CARRY_OPEN_FORE = 1.5
+/** ... by at most this yaw (rad) ... */
+const CARRY_OPEN_MAX = 0.4
+/** ... or this, to a puck beside or behind him. */
+const CARRY_TURN_MAX = 1.3
+/** A puck coming to a one-timer / tip / one-touch pass is drawn onto his blade over this last beat before contact (s) ... */
+const ARRIVE_S = 0.22
+/** ... when the sim's puck is within this of the blade (ft). */
+const ARRIVE_FT = 12
+function arriving(cue: { actorId: string; absT: number; kind: string } | null, actor: string | null, simCarrier: string | null, t: number, blade: { x: number; z: number }, px: number, pz: number): boolean {
+  return cue !== null && cue.actorId === actor && simCarrier !== actor && cue.absT - t <= ARRIVE_S && Math.hypot(blade.x - px, blade.z - pz) <= ARRIVE_FT
+}
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -2304,6 +2326,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return Math.hypot(w.x - this.puckMesh.position.x, w.z - this.puckMesh.position.z)
   }
 
+  /**
+   * VT23 (dev probe): the drawn puck vs the drawn blade of the man who has it,
+   * in screen px - while he carries it ('carry') and through his swing
+   * ('windup'; the detector judges the swing's last frame, the release).
+   */
+  private puckContact(project: (x: number, y: number, z: number) => { sx: number; sy: number; onScreen: boolean }): { contact?: { id: string; kind: 'carry' | 'windup'; px: number } } {
+    const wind = this.windupNow
+    const actor = wind ?? ((this.lastCarrier as string | null) ?? null)
+    if (actor === null) return {}
+    const p = this.allPoses().find((q) => q.playerId === actor && q.rig.visible && q.mode === 'play')
+    const bw = p?.rig.bladeWorld?.()
+    if (!p || !bw) return {}
+    const pm = this.puckMesh.position
+    const a = project(bw.x, bw.y, bw.z)
+    const b = project(pm.x, 0, pm.z)
+    if (!a.onScreen || !b.onScreen) return {}
+    return { contact: { id: actor, kind: wind !== null ? 'windup' : 'carry', px: Math.hypot(a.sx - b.sx, a.sy - b.sy) } }
+  }
   /** Dev/harness: every visible on-ice skater's grip this frame. */
   gripProbe(): Array<{ id: string | null; team: 'home' | 'away'; clips: string[] } & NonNullable<ReturnType<Rink3dRenderer['gripOf']>>> {
     const out: Array<{ id: string | null; team: 'home' | 'away'; clips: string[] } & NonNullable<ReturnType<Rink3dRenderer['gripOf']>>> = []
@@ -2394,6 +2434,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         return { bench, box }
       })(),
+      ...this.puckContact(project),
       ...(() => {
         // the sim's contact points of hits right at this clock (VT11: the drawn bodies meet there)
         const c = this.hits.filter((x) => Math.abs(x.t - this.clockPos) <= 0.25).map((x) => ({ t: x.t, by: x.by, on: x.on, x: x.x, z: x.z }))
@@ -2600,6 +2641,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.awayPoses) this.groundStick(p, dt)
     for (const p of this.homePoses) this.skateHeading(p, dt, simDt)
     for (const p of this.awayPoses) this.skateHeading(p, dt, simDt)
+    // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
+    {
+      const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
+      for (const p of this.allPoses()) if (p.rig.visible && !p.rig.goalie) p.rig.syncStick(this.camera, focal)
+    }
 
     // Carrier pose (resolved AFTER the slots updated their ids this frame)
     let carrierPose: PlayerPose | null = null
@@ -2618,17 +2664,65 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the choreography still holds): tracked as free, never faster than it
     let freeTarget = false
     const blade = carrierPose !== null ? this.bladePoint(carrierPose) : null
+    const arr = carrierPose !== null && blade !== null && arriving(this.choreo?.windupCue(absT) ?? null, carrierId, snap.carrier as string | null, absT, blade, puckWx, puckWz)
     // (a passer the choreography still holds in his swing while the SIM has
     // already given the puck to his receiver: the sim wins too - drawing it
     // on the passer's blade put a puck that never left the zone a few feet
     // outside it for a frame, which read as a fresh carried entry: VT18)
-    if (carrierPose !== null && snap.carrier !== null) {
+    if (carrierPose !== null && this.windupNow !== null && this.windupNow === carrierId && (carrierId === snap.carrier || (snap.carrier === null && this.puck.key === carrierId && !arr))) {
+      // (2026-10-31, "the puck doesn't even look like it's on their stick"):
+      // a shooter / passer in his swing who still HAS the puck in the sim
+      // keeps it on his drawn blade the whole wind-up, so it leaves from the
+      // blade at the release (the free puck then merges onto the sim's flight,
+      // puckTrackStep). Blade in the air (a slapper's backswing): it waits on
+      // the ice where it is.
+      const held = blade !== null && Math.hypot(blade.x - puckWx, blade.z - puckWz) <= WINDUP_HOLD_FT
+      pTargetX = held ? blade.x : this.puck.x
+      pTargetZ = held ? blade.z : this.puck.z
+      this.carrierWx = carrierPose.worldX.pos
+      this.carrierWz = carrierPose.worldZ.pos
+    } else if (arr && carrierPose !== null && blade) {
+      // a one-timer / tip: the puck is still coming to him. Over the last beat
+      // before his contact the drawn puck is drawn onto his blade (it arrives
+      // ON it, and leaves from it - never past his skates: "looks like they
+      // just kick it in"); the sim's flight is untouched.
+      const cue = this.choreo!.windupCue(absT)!
+      const u = Math.min(1, Math.max(0, 1 - (cue.absT - absT) / ARRIVE_S))
+      const k = u * u * (3 - 2 * u)
+      pTargetX = puckWx + (blade.x - puckWx) * k
+      pTargetZ = puckWz + (blade.z - puckWz) * k
+      this.carrierWx = carrierPose.worldX.pos
+      this.carrierWz = carrierPose.worldZ.pos
+    } else if (carrierPose !== null && snap.carrier !== null) {
       // W3 S4: a carried puck is drawn where the SIM has it, and the carry
       // bends the blade onto it (gripFor → athlete.ts). It used to ride the
       // drawn blade, ~5.5 ft out in front, 2.5-3.8 ft off the sim's puck: at
       // the blue line the screen showed a different entry from the sim's (VT18).
-      pTargetX = puckWx
-      pTargetZ = puckWz
+      // (2026-10-31) drawn a little off the sim's spot - to his forehand side
+      // and out, rocking side to side as he handles it - so the stick crosses
+      // his body to it instead of pointing straight out ahead (the lance)
+      const a = carrierPose.angle
+      const s = carrierPose.rig.rightHanded ? -1 : 1
+      const rx = puckWx - carrierPose.worldX.pos
+      const rz = puckWz - carrierPose.worldZ.pos
+      const lx = rx * Math.cos(a) - rz * Math.sin(a)
+      const lz = rx * Math.sin(a) + rz * Math.cos(a)
+      const o = carryDraw(snap.carrier as string, absT, s * lx, lz)
+      const ox = s * o.x - lx
+      const oz = o.z - lz
+      pTargetX = puckWx + ox * Math.cos(a) + oz * Math.sin(a)
+      pTargetZ = puckWz - ox * Math.sin(a) + oz * Math.cos(a)
+      // ... and it rides his DRAWN blade (bent to that spot, gripFor), as far
+      // as it can while staying inside VT17's 1 ft of the sim's: the puck
+      // never drifts off the stick while the blade catches up
+      if (blade) {
+        const bx = blade.x - puckWx
+        const bz = blade.z - puckWz
+        const bd = Math.hypot(bx, bz)
+        const lim = bd > CARRY_SIM_FT ? CARRY_SIM_FT / bd : 1
+        pTargetX = puckWx + bx * lim
+        pTargetZ = puckWz + bz * lim
+      }
       this.carrierWx = carrierPose.worldX.pos
       this.carrierWz = carrierPose.worldZ.pos
     } else if (carrierPose !== null && blade) {
@@ -2662,6 +2756,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else {
       pTargetX = normXtoWorld(snap.puck.x)
       pTargetZ = normYtoWorld(snap.puck.y)
+      // a pass arriving: drawn onto the receiver's blade as it comes in (it
+      // lands ON his stick, not at his skates); the sim's flight is untouched
+      const c = this.catchBlade(pTargetX, pTargetZ, absT)
+      if (c) {
+        // (never more than CATCH_SIM_FT off the sim's: the hand-off to his carry stays inside VT17's 1 ft)
+        let ox = (c.x - pTargetX) * c.k
+        let oz = (c.z - pTargetZ) * c.k
+        const ol = Math.hypot(ox, oz)
+        if (ol > CATCH_SIM_FT) {
+          ox *= CATCH_SIM_FT / ol
+          oz *= CATCH_SIM_FT / ol
+        }
+        pTargetX += ox
+        pTargetZ += oz
+      }
       this.carrierWx = pTargetX
       this.carrierWz = pTargetZ
     }
@@ -3119,6 +3228,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.velSmZ = emaStep(pose.velSmZ, vz / dt, dt, FACING_VEL_TAU)
       const smSpeed = Math.hypot(pose.velSmX, pose.velSmZ)
       let target = simAngle ?? facingTarget(Math.atan2(pose.velSmX, pose.velSmZ), smSpeed, Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos), pose.playerId !== null && pose.playerId === this.lastCarrier)
+      if (target !== null) target += this.carrierOpen(pose, target)
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
       const fo = pose.faceOverride
       if (fo && this.choreo && this.choreo.clock < fo.until) target = fo.angle
@@ -3251,10 +3361,65 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const a = pose.angle
       const x = dx * Math.cos(a) - dz * Math.sin(a)
       const z = dx * Math.sin(a) + dz * Math.cos(a)
-      if (Math.hypot(x, z) < CARRY_REACH_FT) puck = { x: pose.rig.rightHanded ? -x : x, z }
+      if (Math.hypot(x, z) < CARRY_REACH_FT) {
+        // drawn on the forehand side, a little further out, stickhandled (carryDraw)
+        puck = carryDraw(id, this.clockPos, pose.rig.rightHanded ? -x : x, z)
+      }
     }
-    if (pose.layer) pose.layer.puckHold = puck ? 1 : 0
+    // (a shooter / passer in his swing keeps the puck on his blade too: the
+    // stickhandle loop fading out under the swing must not throw his stick out
+    // in front of him at full weight - the lance on the wind-up)
+    if (pose.layer) pose.layer.puckHold = puck || (id !== null && id === this.windupNow) ? 1 : 0
     return { w: pose.gripW, incoming, armSwing: Math.sin(pose.stridePhase), bend, puck }
+  }
+
+  /**
+   * A loose puck closing on the blade of the man a pass is going to: his
+   * (on-ice) blade and how far to draw the puck onto it (0..1, by proximity:
+   * nothing at CATCH_FT, all of it at the blade).
+   */
+  private catchBlade(px: number, pz: number, t: number): { x: number; z: number; k: number } | null {
+    if (!this.choreo) return null
+    let best: { x: number; z: number; k: number } | null = null
+    for (const p of this.allPoses()) {
+      const id = p.playerId as string | null
+      if (id === null || !p.rig.visible || p.mode !== 'play' || p.rig.goalie) continue
+      if (this.choreo.incomingPass(id, t) === null) continue
+      const b = this.bladePoint(p)
+      if (!b) continue
+      const d = Math.hypot(b.x - px, b.z - pz)
+      if (d >= CATCH_FT) continue
+      const u = Math.min(1, (CATCH_FT - d) / (CATCH_FT - 2.5))
+      const k = u * u * (3 - 2 * u)
+      if (!best || k > best.k) best = { x: b.x, z: b.z, k }
+    }
+    return best
+  }
+
+  /**
+   * A carrier whose sim puck sits dead ahead or across on his backhand side
+   * opens his shoulders to it (a yaw toward his backhand, render only), so the
+   * puck - and his blade on it - is on his forehand side: with carryDraw's
+   * shift this keeps the stick across his body, never straight out (the lance).
+   * Returns the yaw to add (rad) to a facing target `a`.
+   */
+  private carrierOpen(pose: PlayerPose, a: number): number {
+    const id = pose.playerId as string | null
+    const snap = this.lastSnap
+    if (!snap || id === null || id !== (snap.carrier as string | null) || id === this.windupNow) return 0
+    const dx = normXtoWorld(snap.puck.x) - pose.worldX.pos
+    const dz = normYtoWorld(snap.puck.y) - pose.worldZ.pos
+    const x = (dx * Math.cos(a) - dz * Math.sin(a)) * (pose.rig.rightHanded ? -1 : 1)
+    const z = dx * Math.sin(a) + dz * Math.cos(a)
+    const d = Math.hypot(x, z)
+    if (d < 0.8 || d > CARRY_REACH_FT) return 0
+    // the bearing he wants it at (carryDraw moves it up to ~0.75 ft across on its own) vs where it is
+    const want = Math.asin(Math.min(1, Math.max(0, CARRY_OPEN_FORE - 0.75) / d))
+    const have = Math.atan2(x, z)
+    if (have >= want) return 0
+    // a puck beside or behind him (protecting it on the wall): he turns to it
+    const th = Math.min(z < 1.5 ? CARRY_TURN_MAX : CARRY_OPEN_MAX, want - have)
+    return pose.rig.rightHanded ? th : -th
   }
 
   private updateGoaliePose(
