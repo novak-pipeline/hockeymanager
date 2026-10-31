@@ -40,7 +40,7 @@ import type {
 } from '../render2d/broadcast/types'
 import { CommentaryScheduler } from '../render2d/broadcast/audioScheduler'
 import {
-  BoothAudio, isCommentaryEnabled, setCommentaryEnabled, readPresentation, writePresentation,
+  BoothAudio, readPresentation, writePresentation,
   readModPronunciations, type BoothLoadResult, type PresentationSetting,
 } from './lib/commentaryAudio'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
@@ -436,12 +436,13 @@ export function MatchViewer(props: {
   // ── Broadcast package ────────────────────────────────────────────────────────
   const client = useContext(SimContext)
   const [presentation, setPresentation] = useState<PresentationSetting>(readPresentation)
-  const [commentaryOn, setCommentaryOn] = useState<boolean>(isCommentaryEnabled)
+  /** The broadcast booth is removed from the game (owner, 2026-10-31); the code stays dormant. */
+  const commentaryOn = false
   const [bctx, setBctx] = useState<BroadcastContext>(() => props.broadcast ?? fallbackBroadcastContext(game))
   const [liveOverlays, setLiveOverlays] = useState<OverlayCue[]>([])
-  const [namesPending, setNamesPending] = useState<number>(0)
+  const [, setNamesPending] = useState<number>(0)
   /** The booth's load outcome ('unavailable' = no commentary audio installed). */
-  const [boothState, setBoothState] = useState<BoothLoadResult | null>(null)
+  const [, setBoothState] = useState<BoothLoadResult | null>(null)
   const [hostSize, setHostSize] = useState<{ w: number; h: number }>({ w: 900, h: 383 })
   const plan: BroadcastPlan = useMemo(
     () => directBroadcast(game.stream, bctx, { presentation }),
@@ -1570,11 +1571,6 @@ export function MatchViewer(props: {
     renderer3dRef.current?.setCamera(preset)
   }
 
-  function handleCommentaryToggle(): void {
-    const next = !commentaryOn
-    setCommentaryEnabled(next)
-    setCommentaryOn(next)
-  }
 
   function handlePresentation(p: PresentationSetting): void {
     writePresentation(p)
@@ -1790,13 +1786,6 @@ export function MatchViewer(props: {
             ))}
           </div>
 
-          {/* Broadcast booth commentary (pre-rendered; off by default) */}
-          <button className="btn btn-ghost" onClick={handleCommentaryToggle}
-            title={commentaryOn ? 'Mute the broadcast booth' : 'Turn on booth commentary (experimental)'}
-            style={commentaryOn ? modeActiveStyle : { opacity: 0.5 }}>
-            <Icon size={14}>{commentaryOn ? <Icons.Volume /> : <Icons.VolumeOff />}</Icon> Commentary
-          </button>
-
           {/* Match panel: live stats / ratings / feed beside the ice (F-6) */}
           <button className="btn btn-ghost" onClick={() => handlePanel(panel === 'closed' ? 'stats' : 'closed')}
             title={panel === 'closed' ? 'Show the match panel (stats, ratings, feed)' : 'Hide the match panel'}
@@ -1978,7 +1967,7 @@ export function MatchViewer(props: {
           <div style={tickerContainerStyle}>
             <div style={tickerHeaderStyle}>
               <span style={{ color: MUTED, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
-                Commentary
+                Play-by-play
               </span>
             </div>
             {feed}
@@ -2070,14 +2059,6 @@ export function MatchViewer(props: {
               title={periodReelOn ? 'Skip the highlights of each period at intermission' : 'Show the highlights of each period at intermission'}
               style={{ fontSize: 12, padding: '4px 10px', ...(periodReelOn ? speedActiveStyle : {}) }}
               onClick={handlePeriodReelToggle}>Period reel</button>
-            {commentaryOn && boothState?.status === 'unavailable' && (
-              <span style={{ color: MUTED, fontSize: 11 }} title="The booth's recorded lines aren't installed (docs/COMMENTARY-BOOTH.md). The ticker still carries the call.">
-                Booth: commentary audio not installed
-              </span>
-            )}
-            {commentaryOn && boothState?.status === 'ready' && namesPending > 0 && (
-              <span style={{ color: MUTED, fontSize: 11 }}>Booth: loading {namesPending} name clips…</span>
-            )}
           </div>
         </div>
       )}
