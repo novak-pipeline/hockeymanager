@@ -1435,6 +1435,9 @@ export interface DraftRankRowView {
    *  not hand you a ceiling grade. Star potential is your own department's product
    *  and is only shown where your staff has actually filed (C5). */
   analystRole?: string
+  /** The public book's "Shades of …" comparable: the closest established player
+   *  in the database by style (real names under a real-roster mod). Ranked rows only. */
+  comp?: { name: string; id: string }
 }
 
 /** A row on YOUR scouts' board — the consensus rank vs your staff's rank. */

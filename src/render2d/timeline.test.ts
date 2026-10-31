@@ -270,4 +270,38 @@ describe('displayClockAt (F-22: the shown clock stops at the whistle)', () => {
     const live = at(fo) + 0.5
     expect(tl.displayClockAt(live)).toEqual(tl.clockAt(live))
   })
+
+  it("holds a period's last frame to the horn: no blend into the next period's opening draw (W3 S9b, exit-period VT8 / VT20)", () => {
+    // red before: the last P2 frame blended into P3's opening frame, sliding the
+    // line toward the centre dot and handing the rigs to P3's men mid-ice
+    const fr = (period: number, t: number, playT: number, px: number, id: string): GameStream[number] => ({
+      type: 'frame', period, t, playT,
+      home: [{ player: id as PlayerId, pos: { x: px, y: 0.5 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -px, y: -0.5 } }],
+      homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+      puck: { x: px, y: 0.5 }, puckCarrier: id as PlayerId,
+    } as GameStream[number])
+    const stream = [fr(2, 1199.75, 1449.75, 0.8, 'h1'), fr(2, 1200, 1450, 0.8, 'h1'), fr(3, 0, 1450.25, 0, 'h9'), fr(3, 0.25, 1450.5, 0, 'h9')] as GameStream
+    const tl = new MatchTimeline(stream, (id) => (id as string).startsWith('h'))
+    const s = tl.sampleAt(1450.2)!
+    expect(s.homeIds?.[0]).toBe('h1')
+    expect(s.puck.x).toBeCloseTo(0.8, 6)
+    expect(s.home[0]!.x).toBeCloseTo(0.8, 6)
+    expect(tl.sampleAt(1450.3)!.homeIds?.[0]).toBe('h9')
+  })
+
+  it("a puck that leaves its carrier over a span is free from the span's start (W3 S9b, exit-period VT20: a 150 ft/s carried puck)", () => {
+    // a blocked shot (its event at the block) and a tipped shot (the event names
+    // the tipper) left the shooter the carrier to the span's midpoint
+    const fr = (t: number, px: number, carrier: string | null): GameStream[number] => ({
+      type: 'frame', period: 1, t, playT: t,
+      home: [{ player: 'h1' as PlayerId, pos: { x: 0.3, y: 0 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -0.3, y: 0 } }],
+      homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+      puck: { x: px, y: 0 }, puckCarrier: carrier as PlayerId | null,
+    } as GameStream[number])
+    const tl = new MatchTimeline([fr(10, 0.31, 'h1'), fr(10.25, 0.6, null)] as GameStream, (id) => (id as string).startsWith('h'))
+    expect(tl.sampleAt(10.05)!.carrier).toBeNull()
+    // a fumble at his feet (still in reach in the next frame) is still his to the midpoint
+    const tl2 = new MatchTimeline([fr(10, 0.31, 'h1'), fr(10.25, 0.33, null)] as GameStream, (id) => (id as string).startsWith('h'))
+    expect(tl2.sampleAt(10.05)!.carrier).toBe('h1')
+  })
 })

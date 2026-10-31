@@ -14,7 +14,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 
 /** The analyst board. "Move" only exists once there is a previous board. */
-function analystCols(showMove: boolean) {
+function analystCols(showMove: boolean, showOdds: boolean) {
   return sortColumns<DraftRankRowView>()([
     { key: 'rank', label: '#', value: (p) => p.rank, initialDir: 'asc' },
     ...(showMove
@@ -26,10 +26,15 @@ function analystCols(showMove: boolean) {
     { key: 'nation', label: 'Nation', value: (p) => p.nation, style: { textAlign: 'left' } },
     { key: 'league', label: 'League', value: (p) => p.leagueAbbr, style: { textAlign: 'left' } },
     { key: 'team', label: 'Team', value: (p) => p.teamName || p.teamAbbr, style: { textAlign: 'left' } },
-    { key: 'currentStars', label: 'Ability', value: (p) => p.currentStars, style: { textAlign: 'left' } },
-    { key: 'projection', label: 'Projection', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: "What the published board projects him as. A rank and a role is what a public service gives you — a ceiling GRADE is your own department's product, and lives on Your Scouts' Board." },
-    { key: 'pNHLer', label: 'NHLer', value: (p) => p.pNHLer ?? null, title: 'NHLe projection: chance of becoming a regular NHLer' },
-    { key: 'pStar', label: 'Star', value: (p) => p.pStar ?? null, title: 'NHLe projection: chance of becoming an impact/star player' },
+    { key: 'potentialStars', label: 'Potential', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: "The public book's read of his ceiling. Your own scouts' grade lives on Your Scouts' Board." },
+    { key: 'projection', label: 'Projection', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: 'The role the published board projects him into.' },
+    { key: 'comp', label: 'Shades of', value: (p) => p.comp?.name ?? null, style: { textAlign: 'left' }, title: 'The established player the book compares his game to.' },
+    ...(showOdds
+      ? [
+          { key: 'pNHLer', label: 'NHLer', value: (p: DraftRankRowView) => p.pNHLer ?? null, title: 'NHLe projection: chance of becoming a regular NHLer' } as const,
+          { key: 'pStar', label: 'Star', value: (p: DraftRankRowView) => p.pStar ?? null, title: 'NHLe projection: chance of becoming an impact/star player' } as const,
+        ]
+      : []),
   ])
 }
 
@@ -84,7 +89,9 @@ export function DraftRankingsScreen(): JSX.Element {
     : moveFilter === 'drops'
     ? allRows.filter((r) => (r.movement ?? 0) < 0).sort((a, b) => (a.movement ?? 0) - (b.movement ?? 0))
     : allRows), [allRows, moveFilter])
-  const analystColumns = useMemo(() => analystCols(data?.phase !== 'preliminary'), [data?.phase])
+  // The NHLe odds are the Data Analyst's product: no analyst on staff, no columns (never a column of dashes).
+  const showOdds = !!data?.rankings.some((r) => r.pNHLer !== undefined)
+  const analystColumns = useMemo(() => analystCols(data?.phase !== 'preliminary', showOdds), [data?.phase, showOdds])
   const analystSort = useTableSort(rows, analystColumns, { key: null })
   const radarSort = useTableSort(data?.radar ?? NO_RANK_ROWS, RADAR_COLS, { key: null })
 
@@ -202,10 +209,11 @@ export function DraftRankingsScreen(): JSX.Element {
                   <td className="muted">{p.nation}</td>
                   <td className="muted">{p.leagueAbbr}</td>
                   <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
-                  <td><Stars value={p.currentStars} /></td>
+                  <td><Stars value={p.potentialStars} potential /></td>
                   <td className="muted" style={{ fontSize: 11.5 }}>{p.analystRole ?? '—'}</td>
-                  <td style={{ textAlign: 'center' }}><Pct value={p.pNHLer} /></td>
-                  <td style={{ textAlign: 'center' }}><Pct value={p.pStar} accent /></td>
+                  <td style={{ fontSize: 12 }}>{p.comp ? <PlayerLink playerId={p.comp.id} name={p.comp.name} /> : <span className="muted">—</span>}</td>
+                  {showOdds && <td style={{ textAlign: 'center' }}><Pct value={p.pNHLer} /></td>}
+                  {showOdds && <td style={{ textAlign: 'center' }}><Pct value={p.pStar} accent /></td>}
                 </tr>
               ))}
             </tbody>

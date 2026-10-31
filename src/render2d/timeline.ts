@@ -310,6 +310,12 @@ export class MatchTimeline {
     const next = this.frames[i + 1]
     if (!next) return snapshotOf(a)
     const b = next.frame
+    // A period's last frame holds until the horn (W3 S9b, the exit period's
+    // VT8 / VT20 reds): blending it into the next period's opening frame slid
+    // the line on the ice toward the opening draw, handed the rigs to the next
+    // period's men mid-ice and drew the puck 94 ft in one frame - the two
+    // frames are different pieces of hockey with an intermission between.
+    if (b.period !== a.period) return snapshotOf(a)
     const frameAT = this.frames[i].absT
     const frameBT = next.absT
     const span = frameBT - frameAT
@@ -354,7 +360,7 @@ export class MatchTimeline {
       homeGoalie: blendOne(a.homeGoalie, b.homeGoalie, f, smooth ? prev!.homeGoalie : undefined, smooth ? after!.homeGoalie : undefined),
       awayGoalie: blendOne(a.awayGoalie, b.awayGoalie, f, smooth ? prev!.awayGoalie : undefined, smooth ? after!.awayGoalie : undefined),
       puck,
-      carrier: this.releasedBy(dom.puckCarrier, frameAT, absT) ? null : dom.puckCarrier,
+      carrier: this.releasedBy(dom.puckCarrier, frameAT, absT) || leftHim(a, b) ? null : dom.puckCarrier,
       homeIds: dom.home.map((s) => s.player),
       awayIds: dom.away.map((s) => s.player),
       homeGoalieId: dom.homeGoalie.player,
@@ -464,6 +470,24 @@ export class MatchTimeline {
     return { period, text: `${mm}:${ss.toString().padStart(2, '0')}` }
   }
 }
+
+/**
+ * The puck leaves its carrier over this span (W3 S9b, exit-period VT20): frame A
+ * has a carrier, frame B none, and in B the puck is out of his reach. The puck is
+ * drawn on the straight line from A's spot, so it is off his blade from A on, and
+ * he stops carrying it then. Before, the dominant-frame rule kept him the carrier
+ * to the span's midpoint when no release event named him - a blocked shot (its
+ * event sits at the block) or the shot a team-mate tipped (the event names the
+ * tipper) - and the detectors read a 150 ft/s "carried" puck.
+ */
+function leftHim(a: FrameEvent, b: FrameEvent): boolean {
+  if (a.puckCarrier === null || b.puckCarrier !== null) return false
+  const c = b.home.find((s) => s.player === a.puckCarrier) ?? b.away.find((s) => s.player === a.puckCarrier)
+  if (!c) return false
+  return Math.hypot((c.pos.x - b.puck.x) * 100, (c.pos.y - b.puck.y) * 42.5) > RELEASED_FT
+}
+/** Beyond stick reach of the man who had it (ft). */
+const RELEASED_FT = 6
 
 function snapshotOf(frame: FrameEvent): PosSnapshot {
   return {

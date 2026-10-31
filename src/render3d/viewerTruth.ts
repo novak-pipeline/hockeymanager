@@ -87,6 +87,15 @@ export interface VTInput {
   cues: readonly VTCue[]
   timers: readonly VTTimer[]
   goals: readonly VTGoal[]
+  /**
+   * W3 S9b (optional): the game clock along the playback timeline, [absT,
+   * period, period clock t] samples in absT order. The detectors label their
+   * evidence "P2 13:57" off absT as if every period were 1200 playback seconds;
+   * the agent engine's stoppages make a period longer on screen, so a whole
+   * period's evidence read a period and minutes off. With this map the labels
+   * are the real clock.
+   */
+  clockMap?: ReadonlyArray<readonly [number, number, number]>
 }
 
 export type VTStatus = 'red' | 'green' | 'n/a'
@@ -1082,7 +1091,7 @@ export function vt22Fights(inp: VTInput): VTResult {
 // (outsideFt: the sim keeps the puck's centre 0.3 ft inside the boards and the drawn puck
 // rides the kickplate; past 1 ft it is drawn through the boards)
 export const VT_PUCK = { stepS: 0.1, cornerR: 28, outsideFt: 1 } as const
-function puckPlayInput(inp: VTInput): { frames: PPFrame[]; events: PPEvent[]; outside: string[] } {
+export function puckPlayInput(inp: VTInput): { frames: PPFrame[]; events: PPEvent[]; outside: string[] } {
   const brk = seekBreaks(inp.frames)
   const frames: PPFrame[] = []
   const outside: string[] = []
@@ -1256,5 +1265,26 @@ export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Repl
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {
-  return DETECTORS.map((d) => d(inp))
+  const res = DETECTORS.map((d) => d(inp))
+  const map = inp.clockMap
+  if (!map || map.length === 0) return res
+  return res.map((r) => ({ ...r, evidence: r.evidence.map((e) => relabelClock(e, map)) }))
+}
+
+/** "P3 11:30" (the detectors' absT-as-1200-s label) → the real period and clock at that playback second. */
+export function relabelClock(text: string, map: ReadonlyArray<readonly [number, number, number]>): string {
+  return text.replace(/\bP(\d) (\d+):(\d{2})\b/g,(whole, p: string, m: string, sec: string) => {
+    const absT = (Number(p) - 1) * 1200 + 1200 - (Number(m) * 60 + Number(sec))
+    let lo = 0
+    let hi = map.length - 1
+    if (absT < map[0]![0]) return whole
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (map[mid]![0] <= absT) lo = mid
+      else hi = mid - 1
+    }
+    const [, per, t] = map[lo]!
+    const rem = Math.max(0, 1200 - t)
+    return `P${per} ${Math.floor(rem / 60)}:${String(Math.floor(rem % 60)).padStart(2, '0')}`
+  })
 }
