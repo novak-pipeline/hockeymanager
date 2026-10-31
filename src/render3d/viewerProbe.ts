@@ -114,6 +114,12 @@ export interface ProbeFrame {
   rigs: ProbeRig[]
   /** The sim's hit contacts within ±0.25 s of this clock (optional: older probes). */
   contacts?: ProbeContact[]
+  /**
+   * VT23 (optional: older probes): the drawn puck vs the drawn blade of the man
+   * who has it (the sim's carrier, or the shooter / passer in his swing), in
+   * screen px. 'windup' = mid-swing; the swing's last frame is the release.
+   */
+  contact?: { id: string; kind: 'carry' | 'windup'; px: number }
   viewer?: ProbeViewerState
 }
 

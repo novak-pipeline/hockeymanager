@@ -433,6 +433,33 @@ export function puckCarriedOffset(angle: number, side: 1 | -1 = 1): { dx: number
   }
 }
 
+/**
+ * Where a carried puck is DRAWN relative to the sim's (2026-10-31, the lance):
+ * the agent engine carries it ~2.3 ft dead ahead of the body, and a stick bent
+ * to it there pointed straight out in front of him. Drawn a little to his
+ * forehand side and out, rocking side to side (stickhandling, ~1.4 Hz), the
+ * stick crosses his body to it. Root frame, forehand side positive (ft); the
+ * whole offset stays inside VT17's 1 ft drawn-vs-sim bound.
+ */
+export const CARRY_DRAW = { sideMin: 1.15, ahead: 0.3, sway: 0.25, hz: 1.4, maxOff: 0.75 } as const
+/**
+ * The drawn carried puck in his root frame (authored left-handed: +x = his
+ * forehand side, +z = his front), from the sim's (same frame) at game time t.
+ */
+export function carryDraw(id: string, t: number, simX: number, simZ: number): { x: number; z: number } {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+  const ph = ((h >>> 0) % 628) / 100
+  const sway = CARRY_DRAW.sway * Math.sin(t * Math.PI * 2 * CARRY_DRAW.hz + ph)
+  let dx = Math.max(simX, CARRY_DRAW.sideMin) + sway - simX
+  let dz = CARRY_DRAW.ahead
+  const l = Math.hypot(dx, dz)
+  if (l > CARRY_DRAW.maxOff) {
+    dx *= CARRY_DRAW.maxOff / l
+    dz *= CARRY_DRAW.maxOff / l
+  }
+  return { x: simX + dx, z: simZ + dz }
+}
 // ── rendered puck tracking ───────────────────────────────────────────────────
 
 /**
@@ -470,6 +497,12 @@ export const PUCK_HANDOFF_HL = 0.05
 export const PUCK_HANDOFF_SNAP_FT = 12
 /** A free puck's drawn step may exceed its target's by at most this speed (ft/s) while a correction bleeds off. */
 export const PUCK_CATCHUP_FTS = 3
+/**
+ * ...and may bleed the correction off at up to this share of the target's own
+ * step (2026-10-31): a shot leaving the drawn blade merges onto the sim's
+ * flight within a few feet instead of flying the whole way parallel to it.
+ */
+export const PUCK_MERGE_FRAC = 0.25
 
 export function puckTrackStep(
   s: PuckTrack,
@@ -509,8 +542,36 @@ export function puckTrackStep(
     const dStep = Math.hypot(x - s.x, z - s.z)
     const cap = tStep + PUCK_CATCHUP_FTS * dt
     if (dStep > cap && Number.isFinite(cap)) {
-      x = s.x + ((x - s.x) / dStep) * cap
-      z = s.z + ((z - s.z) / dStep) * cap
+      // the correction bled this frame (old - new), split along / across the target's travel:
+      // along it only at the creep (never faster than the sim's puck), across it also at
+      // PUCK_MERGE_FRAC of the travel (a shot leaving the blade merges onto its flight)
+      const ux = tStep > 1e-9 ? (tx - ptx) / tStep : 0
+      const uz = tStep > 1e-9 ? (tz - ptz) / tStep : 0
+      const ox = key === s.key ? s.cx : s.x - tx
+      const oz = key === s.key ? s.cz : s.z - tz
+      const rx = ox - cx
+      const rz = oz - cz
+      let ra = rx * ux + rz * uz
+      let px = rx - ra * ux
+      let pz = rz - ra * uz
+      ra = Math.min(tStep, Math.max(ra, -PUCK_CATCHUP_FTS * dt))
+      const pAllow = PUCK_MERGE_FRAC * tStep + PUCK_CATCHUP_FTS * dt
+      const pl = Math.hypot(px, pz)
+      if (pl > pAllow) {
+        px *= pAllow / pl
+        pz *= pAllow / pl
+      }
+      // ... and the drawn step's length stays within the creep of the target's
+      const nx = ox - (ra * ux + px)
+      const nz = oz - (ra * uz + pz)
+      x = tx + nx
+      z = tz + nz
+      const d2 = Math.hypot(x - s.x, z - s.z)
+      const cap2 = Math.hypot(cap, PUCK_MERGE_FRAC * tStep)
+      if (d2 > cap2) {
+        x = s.x + ((x - s.x) / d2) * cap2
+        z = s.z + ((z - s.z) / d2) * cap2
+      }
       cx = x - tx
       cz = z - tz
     }

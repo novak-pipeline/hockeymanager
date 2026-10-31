@@ -17,12 +17,14 @@ describe('chooseGrip — the grip from what the sim says he is doing', () => {
     expect(chooseGrip(ctx({ receiving: true, speedFt: 25 }))).toBe('receive')
   })
   it('one hand only skating hard without the puck (sooner when chasing a loose puck), with hysteresis', () => {
-    expect(chooseGrip(ctx({ speedFt: 17 }))).toBe('relaxed')
-    expect(chooseGrip(ctx({ speedFt: 21 }))).toBe('oneHand')
-    expect(chooseGrip(ctx({ speedFt: 14, job: 'chase' }))).toBe('oneHand')
-    // eases out below 15 ft/s, not at the 19 ft/s it came in at
-    expect(chooseGrip(ctx({ speedFt: 17 }), 'oneHand')).toBe('oneHand')
-    expect(chooseGrip(ctx({ speedFt: 14 }), 'oneHand')).toBe('relaxed')
+    // (2026-10-31: mostly two hands - one hand only near top speed)
+    expect(chooseGrip(ctx({ speedFt: 20 }))).toBe('relaxed')
+    expect(chooseGrip(ctx({ speedFt: 24 }))).toBe('oneHand')
+    expect(chooseGrip(ctx({ speedFt: 14, job: 'chase' }))).toBe('relaxed')
+    expect(chooseGrip(ctx({ speedFt: 20, job: 'chase' }))).toBe('oneHand')
+    // eases out below 18 ft/s, not at the 22 ft/s it came in at
+    expect(chooseGrip(ctx({ speedFt: 20 }), 'oneHand')).toBe('oneHand')
+    expect(chooseGrip(ctx({ speedFt: 17 }), 'oneHand')).toBe('relaxed')
   })
   it('the ready stance for a D backing up against the rush and a man covering', () => {
     expect(chooseGrip(ctx({ backward: 0.9, speedFt: 12, defending: true }))).toBe('ready')
