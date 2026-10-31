@@ -49,6 +49,10 @@ const api = {
     status: (): Promise<{ available: boolean; bytes?: number }> => ipcRenderer.invoke('office:status'),
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('office:file', name),
   },
+  /** The arena art for watched games (read-only; see src/main/arenaArt.ts). Absent art = procedural arena. */
+  arena: {
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),
+  },
   /** The commentary booth's pre-recorded audio (read-only; see src/main/booth.ts). */
   booth: {
     manifest: (pair: string): Promise<unknown> => ipcRenderer.invoke('booth:manifest', pair),

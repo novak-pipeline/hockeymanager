@@ -7,11 +7,14 @@
  */
 
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage } from './textures'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
+import type { ArenaArt } from './arenaArt'
+import { ImpostorCrowd, type CrowdReact, type FanSeat } from './crowdImpostor'
 
 export const BOARD_H = 3.5
 export const GLASS_H = 6
@@ -133,6 +136,7 @@ export class Arena {
     }
     for (const m of this.accentMats) m.emissive.setHex(this.homeColor)
     this.jumboKey = ''
+    if (this.rafterBanners.length) this.paintRafters()
   }
   private jumboCanvas: HTMLCanvasElement | null = null
   private jumboTex: THREE.CanvasTexture | null = null
@@ -143,7 +147,21 @@ export class Arena {
   readonly blobTex: THREE.CanvasTexture
   private readonly envRT: THREE.WebGLRenderTarget
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, colors: { home: number; away: number }) {
+  /** The impostor crowd + seats (arena art present), else null: the procedural crowd. */
+  private impostors: ImpostorCrowd | null = null
+  private seats: { mesh: THREE.InstancedMesh; light: Float32Array } | null = null
+  private readonly rafters = new THREE.Group()
+  private rafterBanners: RafterBanner[] = []
+
+  /**
+   * @param art the arena art (npm run build:arena; arenaArt.ts) — the impostor crowd, seats,
+   *   CC0 bowl textures, rafter banners. null = today's procedural arena, unchanged.
+   */
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    colors: { home: number; away: number },
+    private readonly art: ArenaArt | null = null
+  ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.blobTex = srgb(new THREE.CanvasTexture(buildBlobCanvas())) as THREE.CanvasTexture
@@ -157,6 +175,12 @@ export class Arena {
     this.buildRig()
     this.buildJumbotron()
     this.group.add(this.ceiling)
+    this.group.add(this.rafters)
+  }
+
+  /** Is the arena art (impostor crowd, seats, banners) in use? */
+  get hasArt(): boolean {
+    return this.art !== null
   }
 
   setCeilingVisible(v: boolean): void {
@@ -698,7 +722,15 @@ uniform vec3 uNearCut;`)
       { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.5 },
       { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.34 },
     ]
-    const fans: Array<{ x: number; y: number; z: number; ry: number; light: number }> = []
+    const fans: FanSeat[] = []
+    /** Every seat, filled or not: the art path puts a real seat at each. */
+    const seatRows: FanSeat[] = []
+    const art = this.art
+    if (art?.concrete) {
+      // CC0 concrete (ambientCG) on the risers and treads, 8 ft a tile along the bowl
+      stepMat.map = art.concrete
+      stepMat.color.setHex(0x3a3e47)
+    }
     for (const t of tiers) {
       const prof: ProfilePoint[] = [{ o: t.o0 - 3, y: t.y0 - 1.2 }, { o: t.o0, y: t.y0 }]
       for (let r = 0; r < t.rows; r++) {
@@ -709,11 +741,13 @@ uniform vec3 uNearCut;`)
         const seats = stationsAlong(row, 2.15, rng() * 2)
         seats.forEach((s, i) => {
           if (i % 15 === 7) return // aisle
+          const seat = { x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) }
+          seatRows.push(seat)
           if (rng() < 0.06) return // empty seat
-          fans.push({ x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) })
+          fans.push(seat)
         })
       }
-      const stands = sweptMesh(prof, stepMat)
+      const stands = sweptMesh(prof, stepMat, 0, art?.concrete ? 8 : 1)
       this.group.add(stands)
     }
     // back wall of the lower bowl up to the ribbon
@@ -732,6 +766,13 @@ uniform vec3 uNearCut;`)
     const ribbonMat = new THREE.MeshBasicMaterial({ map: ribbonTex, side: THREE.DoubleSide, toneMapped: true, color: new THREE.Color(1.6, 1.6, 1.6) })
     this.group.add(sweptMesh([{ o: 70.8, y: 34 }, { o: 70.8, y: 37.4 }], ribbonMat, 0, 64))
 
+    if (art) this.buildArtCrowd(fans, seatRows, art)
+    else this.buildProceduralCrowd(fans, rng)
+    this.buildBowlShell()
+  }
+
+  /** Today's crowd (no arena art): low-poly figures, 3 instanced draws. */
+  private buildProceduralCrowd(fans: FanSeat[], rng: () => number): void {
     // crowd: 3 instanced draws (bodies, faces, hair/caps) sharing one motion shader
     // Tapered 6-sided torso (shoulders narrower than a box, rounded silhouette)
     // + low-poly head: ~44 tris a fan, reads as people rather than blocks.
@@ -809,7 +850,103 @@ uniform vec3 uNearCut;`)
     heads.frustumCulled = false
     hairs.frustumCulled = false
     this.group.add(bodies, heads, hairs)
+  }
 
+  /**
+   * Arena art: a real seat under every place (filled or not; standing fans leave it showing) and
+   * the impostor crowd (crowdImpostor.ts) — one draw for ~10k fans.
+   */
+  private buildArtCrowd(fans: FanSeat[], seatRows: FanSeat[], art: ArenaArt): void {
+    // seat: pan + back, set back from the fan's anchor so the figure is drawn in front of it
+    const pan = new THREE.BoxGeometry(1.55, 0.22, 0.95)
+    pan.translate(0, 1.38, -0.55)
+    const back = new THREE.BoxGeometry(1.6, 1.35, 0.16)
+    back.rotateX(-0.12)
+    back.translate(0, 2.1, -1.05)
+    const post = new THREE.BoxGeometry(0.3, 1.27, 0.5)
+    post.translate(0, 0.64, -0.7)
+    const geo = mergeGeometries([pan, back, post])!
+    const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
+    const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    const light = new Float32Array(seatRows.length)
+    seatRows.forEach((s, i) => {
+      q.setFromAxisAngle(up, s.ry)
+      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(1, 1, 1))
+      seats.setMatrixAt(i, m)
+      light[i] = s.light
+    })
+    this.seats = { mesh: seats, light }
+    this.paintSeats()
+    this.group.add(seats)
+    this.impostors = new ImpostorCrowd(fans, art, { home: this.homeColor, away: this.awayColor })
+    this.group.add(this.impostors.mesh)
+  }
+
+  /** Seats in a dark club-tinted plastic, darker up the bowl (they sit in the rig's spill like the fans). */
+  private paintSeats(): void {
+    if (!this.seats) return
+    const { mesh, light } = this.seats
+    const c = new THREE.Color()
+    const tint = new THREE.Color(this.homeColor)
+    for (let i = 0; i < mesh.count; i++) {
+      c.setHex(0x2a2e37).lerp(tint, 0.16).multiplyScalar(0.5 + light[i]! * 0.8)
+      mesh.setColorAt(i, c)
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  }
+
+  /**
+   * Rafter banners (arena art only): the home club's championships and retired numbers, hung
+   * above the far side's upper bowl, facing the gantry. An empty list takes them down.
+   */
+  setRafterBanners(banners: RafterBanner[]): void {
+    this.rafterBanners = banners
+    this.paintRafters()
+  }
+
+  private paintRafters(): void {
+    for (const c of [...this.rafters.children]) {
+      this.rafters.remove(c)
+      if (c instanceof THREE.Mesh) {
+        c.geometry.dispose()
+        const mt = c.material as THREE.MeshBasicMaterial
+        mt.map?.dispose()
+        mt.dispose()
+      }
+    }
+    if (!this.art || !this.rafterBanners.length) return
+    // two rows either side of the video board, over the far upper bowl, facing the gantry:
+    // the titles (newest first) to the left as the camera sees them, the numbers to the right
+    const kit = kitFor(this.homeColor, 'home')
+    const W = 11
+    const gap = 3
+    const geo = new THREE.PlaneGeometry(W, W * (416 / 256))
+    const titles = this.rafterBanners.filter((b) => b.kind === 'title').slice(0, 6)
+    const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 6)
+    const hang = (list: RafterBanner[], centreX: number): void => {
+      const span = list.length * W + (list.length - 1) * gap
+      list.forEach((b, i) => {
+        const tex = srgb(new THREE.CanvasTexture(buildRafterBannerCanvas(b, this.homeColor, kit.trim, this.homeLogo))) as THREE.CanvasTexture
+        tex.anisotropy = 4
+        const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.82, 0.82, 0.84), side: THREE.DoubleSide })
+        const mesh = new THREE.Mesh(geo.clone(), mat)
+        // the camera looks toward +z: screen-left is +x, so the list runs from +x to -x
+        mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), 76, RINK_HALF_W + 58)
+        mesh.rotation.set(0, Math.PI, 0)
+        this.rafters.add(mesh)
+      })
+    }
+    hang(titles, 46 + (titles.length * (W + gap)) / 2)
+    hang(numbers, -46 - (numbers.length * (W + gap)) / 2)
+    geo.dispose()
+    for (const c of this.rafters.children) c.updateMatrix()
+    this.rafters.updateMatrixWorld(true)
+  }
+
+  private buildBowlShell(): void {
     // roof
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(700, 500), new THREE.MeshBasicMaterial({ color: 0x030406 }))
     roof.rotation.x = Math.PI / 2
@@ -843,7 +980,13 @@ uniform vec3 uNearCut;`)
   private buildJumbotron(): void {
     const g = new THREE.Group()
     g.position.set(0, 62, 0)
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 }))
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 })
+    if (this.art?.metal) {
+      // CC0 metal plates (ambientCG) on the housing
+      shellMat.map = this.art.metal
+      shellMat.color.setHex(0x40444c)
+    }
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), shellMat)
     g.add(shell)
     const c = document.createElement('canvas')
     c.width = 512
@@ -901,12 +1044,22 @@ uniform vec3 uNearCut;`)
     this.updateJumbotron(s)
   }
 
+  /**
+   * Per-frame, the impostor crowd (arena art): the camera it turns to and how it reacts
+   * (which side scored, a big hit near the boards, the building's mood). No-op without the art.
+   */
+  updateCrowd(time: number, camera: THREE.Camera, react: CrowdReact): void {
+    this.impostors?.update(time, camera, react)
+  }
+
   /** Recolor team-dependent art when a new game loads. */
   setColors(colors: { home: number; away: number }): void {
     if (colors.home === this.homeColor && colors.away === this.awayColor) return
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.repaintClubArt()
+    this.impostors?.setColors(colors)
+    this.paintSeats()
     if (this.benchFans) {
       const hk = kitFor(colors.home, 'home')
       const ak = kitFor(colors.away, 'away')
@@ -923,7 +1076,8 @@ uniform vec3 uNearCut;`)
         o.geometry.dispose()
         const mats = Array.isArray(o.material) ? o.material : [o.material]
         for (const m of mats) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose()
+          // (the arena art's textures are shared by every game of the session: kept)
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.userData.shared) v.dispose()
           m.dispose()
         }
       }

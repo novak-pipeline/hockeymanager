@@ -1027,6 +1027,9 @@ export interface WatchedGame {
   playerNames: Record<string, string>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
   playerHands?: Record<string, 'L' | 'R'>
+  /** The home club's rafters (3D arena art): its championship years, newest first, and its retired
+   *  numbers. Additive; older saves / callers lack it (no banners hung). */
+  homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
   stream: GameStream
 }
 
@@ -11527,6 +11530,10 @@ export class Career {
       awayColors: { ...a.colors },
       playerNames,
       playerHands,
+      homeRafters: {
+        titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),
+        retired: (h.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
+      },
       stream,
     }
   }

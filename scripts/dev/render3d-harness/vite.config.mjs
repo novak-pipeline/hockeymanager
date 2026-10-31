@@ -28,5 +28,6 @@ export default defineConfig({
     },
   },
   assetsInclude: ['**/*.glb'],
-  server: { fs: { allow: [root] } },
+  // the arena art lives outside the repo ($ARENA_LAB/export, npm run build:arena)
+  server: { fs: { allow: [root, `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`] } },
 })
