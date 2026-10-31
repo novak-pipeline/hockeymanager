@@ -24,6 +24,7 @@
 import { _electron } from 'playwright-core'
 import { createHash } from 'node:crypto'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildReelHtml } from './viewer-truth-reel.mjs'
@@ -139,6 +140,22 @@ function fingerprintSaves() {
 }
 
 mkdirSync(OUT, { recursive: true })
+
+// ── the judge (W3 S9b): the detectors run HERE, in node, over every frame the clip drew ──
+// The page's probe keeps a bounded window (PROBE_FRAME_CAP, ~8 min at 60 fps), so a
+// whole period judged in the page saw only its last ~4.5 live minutes. Instead the
+// runner drains the probe every couple of seconds into <out>/probe/<label>.jsonl
+// (the page holds a few seconds of frames at most) and judges the whole file in a
+// child node with a big heap (viewer-truth-judge.mjs: a period drawn at 120 fps is ~175k frames, 2-3 GB
+// of JSON), with the same viewerTruth.ts bundled for node.
+function judgeSpool(spoolFile, meta) {
+  const metaFile = spoolFile.replace(/\.jsonl$/, '.meta.json')
+  const outFile = spoolFile.replace(/\.jsonl$/, '.vt.json')
+  writeFileSync(metaFile, JSON.stringify(meta))
+  execFileSync(process.execPath, ['--max-old-space-size=16384', join(root, 'scripts', 'dev', 'viewer-truth-judge.mjs'), spoolFile, metaFile, outFile], { stdio: 'inherit' })
+  return JSON.parse(readFileSync(outFile, 'utf8')).vt
+}
+
 const before = fingerprintSaves()
 console.log(`▶ real saves fingerprinted (${Object.keys(before).length} files)`)
 const userData = join(OUT, 'userdata')
@@ -222,6 +239,20 @@ try {
       // the camera springs settle for a beat before the clip counts
       await win.waitForTimeout(400)
       await win.evaluate(() => window.__viewerProbe.reset())
+      // every drawn frame of the clip, spooled to disk (judged whole at the end, in node)
+      const spoolFile = join(OUT, 'probe', `${label}.jsonl`)
+      mkdirSync(join(OUT, 'probe'), { recursive: true })
+      writeFileSync(spoolFile, '')
+      let spooled = 0
+      const spool = async () => {
+        const lines = await win.evaluate(() => window.__viewerProbe.drain().map((f) => JSON.stringify(f)))
+        if (!lines.length) return
+        appendFileSync(spoolFile, lines.join('\n') + '\n')
+        spooled += lines.length
+      }
+      let lastSpool = Date.now()
+      let periodOpen = false
+      let lastMeta = 0
       if (RECORD && !mediaStream) {
         // getDisplayMedia needs a user gesture: one real click, stream kept for the session
         await win.mouse.click(5, 5)
@@ -279,6 +310,9 @@ try {
       let replaySeen = false
       for (;;) {
         await win.waitForTimeout(250)
+        if (Date.now() - lastSpool > 2000) { lastSpool = Date.now(); await spool() }
+        // (and the detectors' other inputs, now and then: a page that dies mid-clip still leaves a judgeable spool)
+        if (Date.now() - lastMeta > 60_000) { lastMeta = Date.now(); writeFileSync(spoolFile.replace(/\.jsonl$/, '.meta.json'), JSON.stringify(await win.evaluate(() => window.__viewerProbe.meta()))) }
         st = await win.evaluate(() => window.__viewerProbe.state())
         if (st.replay) replaySeen = true
         // VT_MOMENT_STILLS=1: a burst of stills around the pinned moment (game clock), for the eye
@@ -303,6 +337,14 @@ try {
         if (isPeriod && st.clock < sc.absT + 30) {
           if (st.phase === 'intermission') { await win.evaluate(() => window.__viewerProbe.continueIntermission()); continue }
           if (st.replay) { await win.click('text=SKIP HIGHLIGHTS', { timeout: 1000 }).catch(() => {}); continue }
+        }
+        // (S9b) the judged period starts at its opening draw: the P1 highlight reel and the
+        // intermission skipped above are not part of it
+        if (isPeriod && !periodOpen && st.phase === 'playing' && !st.replay && st.clock >= sc.absT - 2) {
+          periodOpen = true
+          await win.evaluate(() => window.__viewerProbe.reset())
+          writeFileSync(spoolFile, '')
+          spooled = 0
         }
         if (isPeriod && (st.phase === 'intermission' || st.phase === 'postgame' || st.clock >= sc.clipTo)) break
         // a playback that stops advancing (the clock frozen while 'playing') ends the clip, loudly
@@ -347,20 +389,19 @@ try {
         clipFile = `clips/${label}.webm`
         writeFileSync(join(OUT, clipFile), Buffer.from(b64, 'base64'))
       }
-      const vt = await win.evaluate(() => window.__viewerProbe.report())
+      await spool()
+      const meta = await win.evaluate(() => window.__viewerProbe.meta())
+      const vt = judgeSpool(spoolFile, meta)
       if (process.env.VT_HITS) {
         // every hit of this game as the 3D renderer read it (kind/force/knockdown/pinned): to pin hits by kind
         const hits = await win.evaluate(() => window.__hits3d ?? null)
         writeFileSync(join(OUT, `hits-${label}.json`), JSON.stringify({ scenario: sc, hits }, null, 1))
       }
       if (process.env.VT_DUMP && String(process.env.VT_DUMP).split(',').includes(sc.kind)) {
-        const dump = await win.evaluate(() => ({ events: window.__viewerProbe.events(), frames: window.__viewerProbe.drain() }))
-        writeFileSync(join(OUT, `dump-${label}.json`), JSON.stringify(dump))
+        // (the frames are the spool, probe/<label>.jsonl, one ProbeFrame per line)
+        writeFileSync(join(OUT, `dump-${label}.json`), JSON.stringify({ ...meta, framesFile: `probe/${label}.jsonl` }))
       }
-      const fps = await win.evaluate(() => {
-        const st = window.__viewerProbe.state()
-        return st.frames
-      })
+      const fps = spooled
       clips.push({ ...sc, label, clipFile, wallS, frames: fps, fingerprintOk: fpOk, opened, vt, ...(stalled !== null ? { stalledAt: stalled } : {}) })
       const reds = vt.filter((r) => r.status === 'red').map((r) => r.id)
       console.log(`  ● ${label.padEnd(26)} ${sc.homeAbbr} v ${sc.awayAbbr} seed ${sc.seed} @${sc.absT.toFixed(1)}  ${wallS.toFixed(1)} s wall, ${fps} frames${fpOk ? '' : ' (FINGERPRINT MISMATCH)'}  red: ${reds.join(' ') || '–'}`)

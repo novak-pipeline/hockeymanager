@@ -385,7 +385,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Fallback sweater numbers, unique per team (setEventStream). */
   private readonly teamNumbers = new Map<string, number>()
   /** Every faceoff (drop time, set time, dot) — the linesman's schedule. */
-  private faceoffs: Array<{ t: number; set: number; x: number; z: number }> = []
+  private faceoffs: Array<{ t: number; set: number; x: number; z: number; deadFrom: number }> = []
   /** The linesman: a stick-less skater rig in stripes who drops the puck (null without authored athletes). */
   private linesman: PlayerPose | null = null
   /** The second linesman: he only comes out to break up a fight (fightChoreo.ts). */
@@ -463,7 +463,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private faceoffAround(t: number): (typeof this.faceoffs)[number] | null {
     for (const f of this.faceoffs) {
       if (f.t < t) continue
-      return t >= Math.min(f.set, f.t - FACEOFF_HOLD_MIN_S) ? f : null
+      // (never while the play before it is still live: W3 S9b, the exit period - a period's
+      // opening draw comes 1.75 s after the horn, so the 2.5 s hold put the puck in the
+      // linesman's hand at centre 0.75 s before the last period ended, 94 ft in a frame)
+      return t >= Math.max(Math.min(f.set, f.t - FACEOFF_HOLD_MIN_S), f.deadFrom) ? f : null
     }
     return null
   }
@@ -1638,7 +1641,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.faceoffs = cues
       .filter((c) => c.kind === 'faceoff')
-      .map((c) => ({ t: c.absT, set: c.setT ?? c.absT - FACEOFF_LEAD_S, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny) }))
+      .map((c) => ({ t: c.absT, set: c.setT ?? c.absT - FACEOFF_LEAD_S, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), deadFrom: this.camDead.find((w) => Math.abs(w.to - c.absT) < 1e-3)?.from ?? -Infinity }))
     this.linesmanDropped = -1
     this.choreo?.setCues(cues)
     this.setFights(extractFights(stream))

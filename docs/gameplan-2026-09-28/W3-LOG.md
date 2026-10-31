@@ -727,3 +727,146 @@ Safety:
 - Empty-net goals run about 0.3 a team-game, as S8 noted.
 - On the exit clip, VT8 rig hand-overs (7 of 134) and VT20's drawn jump need a dump of that clip to run down.
 - The probe's 30,000-frame window should grow, or roll its judges per segment, before a whole period can be judged end to end.
+
+## S9b cleanup: the whole period judged, the exit-period reds, empty-net goals (2026-10-31)
+
+### 1. The whole period is judged (coverage)
+
+- **Before:** the page's probe kept its last 30,000 drawn frames (`PROBE_FRAME_CAP`). The owner's display draws at ~120 fps, so the S9 detectors judged only the last ~4.5 live minutes of the exit period.
+- **Now:** the runner (`scripts/dev/viewer-truth.mjs`) drains the probe every 2 s into `<out>/probe/<label>.jsonl`, one drawn frame per line, so the page holds a few seconds of frames at most. At the end of the clip it judges the whole file in a child node with a 16 GB heap (new `scripts/dev/viewer-truth-judge.mjs`, which bundles `viewerTruth.ts` with esbuild). The detectors are the same code as in the page.
+  - The probe has a new `meta()` (`MatchViewer.tsx`): everything the detectors need except the frames. The runner writes it beside the spool every 60 s, so a clip whose page dies can still be judged.
+  - The exit period's judged window opens at its opening draw. The first period's highlight reel and the intermission, which the runner skips, are no longer in it.
+  - A spooled clip can be re-judged after a detector change without an app run: `node --max-old-space-size=16384 scripts/dev/viewer-truth-judge.mjs <label.jsonl> <label.meta.json> <out.json>`.
+  - A whole period is ~175k frames and 2-3 GB of JSON on disk under `.cache`.
+- **Evidence clocks:** the detectors labelled their evidence off absT as if every period were 1200 playback seconds. The agent engine's stoppages make a period ~1450 s on screen, so a whole period's evidence read a period and minutes off: the S9 "P3 11:30" was P2's last second. `VTInput.clockMap` (absT to period and clock, from the stream) now relabels the evidence (`relabelClock`). Test in `viewerTruth.test`.
+
+### 2. The exit-period reds: root causes
+
+The before run: S9's period (seed 1000 TOR v BOS P2, the S9 build), judged whole with the new runner (`.cache/vt-s9b-before`, 174,396 frames). The causes below were read off its spool and stream events (`.cache/s9b-ana`).
+
+- **VT20, 902-911 ft/s: a real drawn teleport, not a camera cut.** At P2's horn, the drawn puck jumped 94.9 ft to the centre dot in one frame, 0.75 s before the period ended, while the sim's puck was still live at (89.6, -28.6). Cause: the linesman's faceoff hold (`rink3dRenderer.faceoffAround`) starts at least `FACEOFF_HOLD_MIN_S` (2.5 s) before a drop. A period's opening draw comes 1.75 s after the horn, so the hold for P3's draw began during P2's live play. Fix: a faceoff's hold never starts before the dead time that ends in it (`deadFrom`, from the camera's dead windows, period ends included).
+- **VT8, the hand-overs at the horn (4 of the 11, all in the same frame).** The timeline blended P2's last frame into P3's opening frame. That slid the line toward the centre dot and handed the rigs to P3's men mid-ice. Fix (`timeline.sampleAt`): a period's last frame holds to the horn; frames are never blended across a period boundary. Test in `timeline.test` (red before the fix).
+- **VT8, the other 7: the engine's door.** A changing man was taken off the ice when he came within 8 ft of his bench door (`stepChanges`). The viewer judges a door by the same 8 ft, so every departure sat on that edge, and the drawn rig's 0.1-0.3 ft lag read as a man vanishing on the open ice: "vanished at (21.8, 32.8), 8.2 ft from his door". Fix: `DOOR_HANDOVER_FT` 8 -> **6** (below).
+- **VT20, the three "carried" pucks at 126-153 ft/s: the drawn carrier held past the release.** A shot left the stick and the drawn shooter stayed its carrier to the frame span's midpoint (`dom.puckCarrier`), because no release event named him: a blocked shot's event sits at the block, and a tipped shot's event names the tipper. The puck is drawn on the straight line from frame A, so it left his blade at A. Fix (`timeline.leftHim`): when frame A has a carrier, frame B has none, and the puck in B is out of his reach (`RELEASED_FT` 6), the puck is free from A on. Test in `timeline.test`.
+- **VT20 "sped up" (2), VT21 skate-throughs (14), VT11 (5 of 19 hits), VT14 (4 cases), VT15 (away D-zone 14/24): not run down.** The free puck that sped up 38 -> 89 ft/s had no stick within 7 ft at the keyframe; it looks like a sim contact landing mid-span, but that is not confirmed. The rest have no single cause yet.
+- **VT7, faceoffs not set: found, not fixed.** Every period-opening draw has all ten skaters 2.5 ft toward -y: the centres at (+-1.3, -2.5), the wingers at (+-3, 14) and (+-3, -19), so two wingers are inside the 15 ft circle. The stream has the same positions, so this is the engine's opening placement. A mid-period centre draw is symmetric. The S9 rivalryHeat red and the reel S9b one are this. Separately, an end-zone draw sometimes drops with a centre 5-9 ft off the dot after `FACEOFF_MAX_WAIT`. The cause was not found.
+
+### 3. Empty-net goals (S8/S9 open item)
+
+- **The NHL figure.** Counted from the local 2023-24 play-by-play sample (`.cache/nhl`, 64 games; no fetching):
+
+  | | NHL sample | agent before | agent after |
+  |---|---|---|---|
+  | EN goals / team-game | **0.17** | 0.30-0.33 | 0.19-0.23 |
+  | late pulls (trailing, third) / team-game | 0.48 | 0.37 | |
+  | EN goals per pull | 0.36 | ~1.0 | ~0.4 |
+  | EN goals per pulled minute | 0.39 | ~1.1 | ~0.7 |
+  | EN attempts per pulled minute | 0.82 | 3.8 | ~2.2 |
+  | blocked share of EN attempts | 0.21 | 0.49 | ~0.18 |
+
+  The task's 0.12-0.18 holds, and the sample reads 0.17. Pull timing is not the cause: the NHL pulls earlier (median 1:51 left, against the engine's ~1:18). The engine's leader fired at the empty net ~4.6 times as often a pulled minute and scored on ~1 goal a pull.
+- **Causes and fixes (diagnostic over 96 imported games per step; the harness was deleted after use):**
+  1. *The pull at a stoppage* (`agentSim.updatePull`). Any stoppage pulled the goalie. After an empty-net goal, the centre-ice draw went with the net still empty, and a won draw was a shot at it from the red line. Now a draw at centre or in his own half brings him back in for it, and he goes again once they have the puck in the offensive half, as NHL coaches do. This cut the most (0.35 -> 0.24).
+  2. *The empty-net shot read* (`brain.decideCarrier`). It was a flat 0.5 x on-target, with a 4 ft lane check and a 0.02 icing charge, and it outbid every other option from any range. It is now read on the shot model's own scale: the goal is worth `VAL.shoot`; the lane is read with the odds the sim blocks by (`laneOpen`); a failed attempt hands them the puck (posValue), off a block where he stands or, wide from our half, iced back to our end. Blocked attempts fell from ~49% to ~30%.
+  3. *The long shot's lane* (new `EN_LANE`, `enReach`, `EN_SHOT_SPEED`). Only at an empty net, the block model reads a man down the lane as stepping into the puck's path while it travels: after `reactS` 0.3 s, at `stepFtS` 8. The 5-on-5 block model reads the release snapshot, which is right for shots from inside the zone; a 100-180 ft attempt is the case it never saw. The read and the resolution use the same reach.
+  4. *The hurried empty-net shot* (`agentSim.shoot`). The empty-net miss now carries the same pressure term as every other shot, `(1 + pressure x 0.35)`. With a backchecker on his hip, a shot from the slot went in 95% of the time (NHL O-zone EN accuracy ~72%). 0.24 -> 0.21 on 96 games.
+  - Tried and dropped: (a) valuing a carry by the empty-net chance at its end made the leader skate in and score more (0.38); (b) charging a failed attempt at 4x (the NHL 6-on-5 to 5-on-5 scoring ratio) moved the shots from his own end to the red line, where they went in more (0.30).
+- **480 games:** 0.19 (DB) / 0.23 (coach) a team-game, from S9's 0.30 / 0.31. That is still a little above the sample's 0.17, and the coach run is above the 0.18 top. What is left is possession: the leader still gets ~3.7 clean touches a pulled minute and the six attackers do not pin him.
+
+### Scalars changed (each once)
+
+| Scalar | Before | After | Why |
+|---|---|---|---|
+| `DOOR_HANDOVER_FT` (agentSim, was the literal 8 in `stepChanges`) | 8 | **6** | The hand-over sat exactly on the viewer's 8 ft door edge (VT8, above). 6 puts it inside with 2 ft to spare. 5 was tried first: the generated-league S1 gate's coverage read 5.48 against its 5 (a changing man out of the play longer), and the fight gate's stream fell on a pair the approach plan could not bring together. 6 passes both. |
+| empty-net shot value (brain, the literal 0.5) | 0.5 x on-target x lane | **on-target x lane x `VAL.shoot`** (0.35) | One scale with every other shot read (above). |
+| empty-net icing charge (brain, the literal 0.02) | (1 - on-target) x 0.02 | **posValue of their possession** where the failed attempt leaves it | The cost of the failed attempt on the same scale (above). |
+| empty-net miss (agentSim) | 1 - on-target | **x (1 + pressure x 0.35)** | The miss model's existing pressure term, now also at the empty net (above). |
+
+New design values, behaviour rather than compensation: `EN_LANE` {reactS 0.3, stepFtS 8}, `EN_SHOT_SPEED` 100 (agentSim's wrister release speed), and the stoppage pull rule. In the renderer: `RELEASED_FT` 6 (stick reach), and the faceoff hold's `deadFrom`. No bound was widened. Nothing was re-fit for goals: `finishK` and the rest are unchanged.
+
+### Calibration (imported league, 480 games, seeds 7000-7479, five chunks of 96, both runs)
+
+"Before" is S9's final run, which is this branch's head engine (MATCH-SCORECARD agent section).
+
+| | Before DB | After DB | Before coach | After coach | NHL band |
+|---|---|---|---|---|---|
+| goals / team-game | 3.02 | **2.85** | 3.22 | **3.16** | 2.70-3.43 |
+| 5v5 goals | 1.85 | 1.74 | 1.89 | 1.91 | ~1.7-2.3 (est.) |
+| empty-net goals | 0.30 | **0.19** | 0.31 | **0.23** | NHL sample 0.17 (0.12-0.18) |
+| shots / sh% | 30.2 / 10.0 | 30.1 / 9.47 | 31.1 / 10.3 | 30.8 / 10.25 | 26.4-33.6 / 9.0-11.4 |
+| PP% / PK% | 20.3 / 79.7 | 20.3 / 79.7 | 22.8 / 77.2 | 22.4 / 77.6 | 17-24 |
+| PP opportunities | 3.38 | 3.42 | 3.50 | 3.50 | 2.5-3.7 |
+| SH goals | 0.055 | 0.07 | 0.076 | 0.10 | 0.04-0.13 |
+| penalties | 3.97 | 3.98 | 4.21 | 4.12 | 2.97-4.46 |
+| hits / blocked share | 24.4 / .282 | 24.8 / .277 | 24.8 / .282 | 24.6 / .275 | 19.4-26.2 / .234-.334 |
+| giveaways / takeaways | 8.9 / 6.6 | 9.0 / 6.6 | 8.6 / 6.3 | 8.6 / 6.5 | 6.2-9.3 / 4.9-7.3 |
+| faceoff% true spread team / centre | .020 / .041 | .019 / .042 | .016 / .040 | .024 / .044 | ~.02 / ~.04 (est.) |
+| save% / goalie true spread | .909 / .004 | .913 / .004 | .906 / .011 | .904 / .008 | .895-.915 / ~.008 (est.) |
+| score effect (trailing share all game / 3rd) | .535 / .552 | .545 / .560 | .535 / .553 | .535 / .550 | .54-.56 |
+| rebound share | .051 | .053 | .050 | .051 | .035-.110 |
+| breakaways / team-game | 1.68 | 1.84 | 1.96 | 2.16 | design 0.5-1.5 |
+| fights / game | .242 | .30 | .277 | .28 | .08-.40 |
+
+- Every banded row is in band in both runs.
+- Goals fell by the empty-net goals taken out (-0.11 / -0.08) plus, in the DB run, 0.11 at 5-on-5. 96-game DB chunks read 1.61-1.85 at 5-on-5 and 2.68-2.99 goals, so DB goals sit near the band's low end. A 96-game DB run with the door at 8 and the empty-net fixes in read 5v5 1.92, so the door is a likely part of the 5-on-5 drop.
+- **Worse:** breakaways rose ~10% (1.68 -> 1.84 DB, 1.96 -> 2.16 coach). They were already above the design estimate. A man changing walks 2 ft further to the door, which may leave a man of theirs behind a D more often (S9's `safeChange`). Not run down.
+
+### Detector sweep, whole period (VT1-VT22)
+
+The S9 build judged S9's period (seed 1000 TOR v BOS P2) whole. The S9b build's period is picked by the same rule (`EXIT_PERIOD`), and the changed engine plays a different game, so the rule picks seed 1001 TOR v BUF P2 ("4 goal(s), 5-on-5 on 97% of its frames"). Both columns are whole periods.
+
+| | S9 window (last ~4.5 min) | S9 build, whole P2 | S9b build, whole P2 |
+|---|---|---|---|
+| frames judged | 30,000 | 174,396 | 195,297 |
+| VT7 faceoffs set / off the dot | 6/7, 1 off | 14/23, 3 off | 15/27, 9 off |
+| **VT8 hand-overs** | 7 of 134 red | 11 of 465 red | **0 of 423 (green)** |
+| VT11 hits read | 2/3 | 14/19 | 17/20 |
+| VT14 doubles / far side | 0 / 1 | 1 / 3 | 2 / 2 |
+| VT15 | green | away D-zone 14/24 | away forecheck 2/5 |
+| VT18 missed offside | 0 | 0 in 57 entries | 1 in 66 |
+| **VT20 over the cap / sped up** | 3 / 0 (free 902 ft/s) | 4 / 2 (free 911) | **0** / 2 (free 101, carried 57) |
+| VT21 skated through / ignored | 0 / 0 | 14 / 0 | 20 / 1 |
+| green | VT1-6, 9, 10, 12, 13, 15-19, 21 | VT1-6, 9, 10, 12, 13, 16-19 | VT1-6, **8**, 9, 10, 12, 13, 16, 17, 19 |
+
+- VT8 and VT20's cap, the two the task named, are green on the whole period.
+- The other reds are the ones the 4.5-minute window never saw: over 20 minutes VT21 finds 14-20 skate-throughs and VT7 finds 9-12 faceoffs not set. That is the real size of those problems; S9's sweep under-read them.
+- The short clips (same build):
+  - breakaway: all green.
+  - ppSetPlay: VT2 red, two men drawn 51-66 ft from the sim in the dead time after the goal, outside the declared goal-sequence window; VT15 red, one 1-3-1 sequence read as an umbrella (n = 2).
+  - rivalryHeat: VT7 red, the period-opening draw, the 2.5 ft offset above.
+  - S9's VT21 (ppSetPlay) and VT13 (rivalryHeat) reds do not recur, but those are different clips now.
+
+### Reel S9b
+
+`K:/Hockey Game/.cache/reel-s9b/reel.html` (labelled s9b). The four clips match S9's: the exit period, a breakaway goal, a PP set play into a goal (6 OZ passes), and a rematch's bad-blood card.
+
+- Recorded with `npm run reel -- "--out=K:/Hockey Game/.cache/reel-s9b" --only=exitPeriod,breakaway,ppSetPlay,rivalryHeat`.
+- That run's page died at the exit period's horn, 24 minutes in ("Target page, context or browser has been closed"). Nothing was logged, and another agent's Electron app was running on the GPU at the time. The 3 short clips are from that run.
+- The exit period was re-recorded alone with the run's own pins (`.cache/reel-s9b-exit`, 1571 s wall) and merged into the reel page.
+- A replay of the horn through the period reel (`periodReel`, `.cache/vt-s9b-horn`) ran clean. The runner now writes the detectors' meta every 60 s, so a run that dies like that can still be judged.
+
+### Gates
+
+- tsc on a fresh cache: **177 web / 157 node** (gate ≤ 177 / ≤ 157).
+- Touched tests: `timeline.test` (+2 tests, both red before the fix), `viewerTruth.test` (+1), `agentSim.test` gates, `fight.test`, render2d/render3d suites.
+- Full suite (`npx vitest run --no-file-parallelism`): 3650 passed, 1 failed, 19 skipped. The failure was `agentSim.test` "scores only through the mouth", a 30 s timeout under load; it passes when rerun alone (28.6 s).
+
+Safety:
+- The owner's saves were backed up to the scratchpad twice. `slot-1.json` was SHA1-verified unchanged after every run.
+- `autosave.json` changed during the runs. The owner was playing; his own Electron app (`K:\Hockey Game`, `user-data-dir` `hockey-manager`) was running. The script found no isolated file matching it.
+- Every app run was from this worktree's own `out/` with a node_modules junction, `HOCKEY_USER_DATA` on a scratch dir and `HOCKEY_OFFSCREEN=1`.
+- No Electron of ours was left running.
+- The owner's rig assets were copied in for the build and deleted afterwards along with `out/`. Nothing of them is committed.
+
+### Left for later
+
+- **Empty-net goals** still read 0.19-0.23 (NHL sample 0.17). The leader gets clean possession ~3.7 times a pulled minute; the 6-on-5 attack does not pin him.
+- **VT7:** every period-opening draw is placed 2.5 ft toward -y, so two wingers are inside the circle. End-zone draws also drop unset after `FACEOFF_MAX_WAIT` (a centre up to 42 ft off). These are the biggest whole-period red.
+- **VT21:** 14-20 skate-throughs a period.
+- **VT20:** a free puck speeding up 38 -> 89 ft/s with no stick within 7 ft at the keyframe.
+- **VT11:** a hit man drawn sliding into the check.
+- **VT18:** one missed carried offside.
+- **ppSetPlay VT2:** men drawn 50-66 ft off the sim after a goal.
+- **Breakaways** rose ~10% with the door change (above).
+- **The fight gate's latent case:** a scheduled fight between two men 128 ft apart, one skating away at 26 ft/s. The approach plan's grab came 2.4 s before they met. It showed with the door at 5 and is out of the gate sample at 6; the pairing (no distance limit on a scheduled fight) is the cause.
+- **Spools:** a whole period at 120-250 fps is 2-3 GB a run under `.cache`; clear old ones by hand.
