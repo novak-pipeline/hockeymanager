@@ -29885,11 +29885,17 @@ export class Career {
     const ordered = analystRank([...board.values()].map((c) => c.input), phase)
     // Movement vs the previous phase's published board (▲ rose / ▼ slid).
     const prev = this.prevDraftBoard
+    // The "Shades of …" comp the public book prints beside each ranked kid. The
+    // pool is pre-filtered to established players once (buildPlayerComp's own
+    // gate) so 64 comps stay cheap.
+    const compPool = [...this.data.players.values()].filter((c) => c.age >= 24 && c.age <= 34 && ratedOverall(c) >= 70)
     const rankings: DraftRankRowView[] = ordered.slice(0, 64).map((id, i) => {
       const rank = i + 1
       const wasRanked = prev.get(id)
       const movement = wasRanked !== undefined ? wasRanked - rank : 0
-      return { rank, movement, ...board.get(id)!.row }
+      const cand = board.get(id)!
+      const comp = buildPlayerComp({ prospect: cand.player, pool: compPool, knowledge: 100 })
+      return { rank, movement, ...cand.row, ...(comp && comp.names[0] && comp.ids[0] ? { comp: { name: comp.names[0], id: comp.ids[0] } } : {}) }
     })
     // Radar: the U17s YOUR STAFF has actually watched (C5). This list used to be
     // every 14–16-year-old in the world sorted by projected ceiling — i.e. the
