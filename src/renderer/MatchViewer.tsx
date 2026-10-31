@@ -521,6 +521,15 @@ export function MatchViewer(props: {
       setStoryLT(b)
     } else {
       setBenchBeat(b)
+      // the 3D bench camera on the man the beat is about (the benched man, the
+      // captain rallying): taken at a stoppage only, declined when he is not
+      // on the bench to be framed (the card still runs)
+      if (b.playerId && b.side && !replayActiveRef.current) {
+        shotConsumerOf(rendererRef.current)?.requestShot({
+          channel: 'shot', id: `story:${b.id}`, clock: 'game', at: b.at,
+          holdMs: Math.min(3500, b.holdS * 1000), shot: 'benchReaction', side: b.side, playerId: b.playerId,
+        })
+      }
     }
     const set = b.channel === 'lowerThird' ? setStoryLT : setBenchBeat
     storyTimersRef.current.push(setTimeout(() => set((cur) => (cur && cur.id === b.id ? null : cur)), b.holdS * 1000))
@@ -1483,6 +1492,9 @@ export function MatchViewer(props: {
         ready: rendererRef.current !== null && gameDurationRef.current > 0,
       }),
       continueIntermission: (): void => probeCtlRef.current.continueFromIntermission(),
+      /** Contact sheet (scripts/dev/contact-sheet.mjs): hold the picture on a frame, then play on. */
+      pause: (): void => rendererRef.current?.pause(),
+      resume: (): void => rendererRef.current?.play(),
       dropPuck: (mode: PlaybackMode = 'full'): void => probeCtlRef.current.handleDropPuck(mode),
       skipPregame: (): void => probeCtlRef.current.skipPregame(),
       /** Cut to an absolute game second (as a scrub), keeping the score graphics honest. */

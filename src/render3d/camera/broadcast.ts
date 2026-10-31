@@ -62,6 +62,11 @@ export const BROADCAST_FRAMING = {
   /** Where the puck will be (the stream's next moments) is held inside this box when it can be. */
   aheadX: 0.7,
   aheadY: 0.75,
+  /** Around a shot, the shooter and the net are held inside this box (shotFrame.ts). */
+  keepX: 0.78,
+  keepY: 0.72,
+  /** A kept point past this widens the lens (before it reaches the keep box edge). */
+  keepZoomAt: 0.68,
   /** How far the aim moves from the sim's focus toward the puck 0.6 s ahead (0..1). */
   aimAhead: 0.5,
   /** Past this (at the drawn pose) the lens starts to widen. */
@@ -99,6 +104,11 @@ export interface BroadcastInput {
   ahead?: ReadonlyArray<{ x: number; y: number; z: number }>
   /** The play is dead: frame the next faceoff here (null = live). */
   dead: { x: number; z: number } | null
+  /**
+   * Points the frame must hold, ahead of everything but the puck now (world
+   * ft): around a shot, the shooter and the net he shoots at (shotFrame.ts).
+   */
+  keep?: ReadonlyArray<{ x: number; y: number; z: number }>
 }
 
 export interface BroadcastState {
@@ -217,16 +227,18 @@ export class BroadcastCamera {
         return [lo, hi]
       }
       const ahead = inp.ahead ?? []
-      const xs: Array<[number, number]> = ahead.map((q) => box('x', q, F.aheadX))
+      const keep = inp.keep ?? []
+      // a shot's shooter and net come first: they narrow the frame before the look-ahead does
+      const xs: Array<[number, number]> = [...keep.map((q) => box('x', q, F.keepX)), ...ahead.map((q) => box('x', q, F.aheadX))]
       if (inp.carrier) xs.push(box('x', { x: inp.carrier.x, y: 3, z: inp.carrier.z }, F.carrierX))
       const [xlo, xhi] = within(box('x', pk, F.puckX), xs)
       lx = Math.max(xlo, Math.min(xhi, lx))
       lx = Math.max(-R.lookClampX - 12, Math.min(R.lookClampX + 12, lx))
-      const [zlo, zhi] = within(box('z', pk, F.puckY), ahead.map((q) => box('z', q, F.aheadY)))
+      const [zlo, zhi] = within(box('z', pk, F.puckY), [...keep.map((q) => box('z', q, F.keepY)), ...ahead.map((q) => box('z', q, F.aheadY))])
       lz = Math.max(zlo, Math.min(zhi, lz))
       // auto-zoom: the play is outrunning the pan (judged where the camera is now)
       let over = 0
-      for (const [q, k] of [[pk, 1], ...ahead.map((q) => [q, F.aheadX / F.puckX] as const)] as Array<readonly [{ x: number; y: number; z: number }, number]>) {
+      for (const [q, k] of [[pk, 1], ...keep.map((q) => [q, F.keepZoomAt / F.zoomAt] as const), ...ahead.map((q) => [q, F.aheadX / F.puckX] as const)] as Array<readonly [{ x: number; y: number; z: number }, number]>) {
         const n = projectNdc(cur, inp.aspect, q.x, q.y, q.z)
         over = Math.max(over, n.front ? Math.max(Math.abs(n.x) / (F.zoomAt * k), Math.abs(n.y) / (F.zoomAt * 1.1 * k)) : 2)
       }
