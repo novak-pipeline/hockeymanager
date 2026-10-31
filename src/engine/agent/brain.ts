@@ -397,7 +397,7 @@ function rimSpeed(c: Body, at: XY, k: number): number {
  * shoot" (low-to-high to the point, the seam one-timer).
  */
 /** The share of shots from (x, y) at the net `a` attacks that get past the bodies in the lane, read with the sim's own block odds (bodies led `leadS` s). */
-export function laneOpen(opps: readonly Body[], x: number, y: number, a: number, leadS = 0): number {
+export function laneOpen(opps: readonly Body[], x: number, y: number, a: number, leadS = 0, enSpeed = 0): number {
   let lane = 1
   const nx = a * GOAL_X
   const L = Math.max(Math.hypot(nx - x, -y), 1)
@@ -406,7 +406,8 @@ export function laneOpen(opps: readonly Body[], x: number, y: number, a: number,
     const oy = o.y + o.vy * leadS
     const s1 = ((ox - x) * (nx - x) + (oy - y) * -y) / L
     if (s1 < 3 || s1 > L - 5) continue
-    const d = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
+    const d0 = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
+    const d = enSpeed > 0 ? Math.max(0, d0 - enReach(s1, enSpeed)) : d0
     lane *= 1 - blockChance(o, d, false)
   }
   return lane
@@ -516,6 +517,24 @@ export function dekeChance(c: Body, o: Body, goalie: boolean): number {
 
 /** Shot blocking: per-body chance scale for a body square in the lane. */
 export const SHOT_BLOCK = { base: 1.5 }
+/**
+ * W3 S9b, the long shot at an empty net: the puck takes ~1 s to get from the
+ * red line to the goal, and a man down the lane steps into its path while it
+ * travels - after a read (`reactS`), at `stepFtS`. A man `s1` ft down the lane
+ * of a shot at `speed` ft/s covers this much more of it (ft) than where he
+ * stood at the release. The 5-on-5 block model reads the release snapshot
+ * (calibrated on shots from inside the zone, where nobody has time to move);
+ * an empty-net attempt from 100-180 ft is the case it never saw. Before, a
+ * shot from his own end past four men who were not exactly on the line went
+ * through ~as often as from the slot: 1.65 neutral-zone attempts a pulled
+ * minute (NHL ~0.16), and ~1 empty-net goal a pull (NHL ~0.36).
+ */
+export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
+export function enReach(s1: number, speed: number): number {
+  return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
+}
+/** The pace the carrier expects of his empty-net attempt (ft/s, a wrister from range: agentSim's release speed). */
+export const EN_SHOT_SPEED = 100
 
 /** Chance a body `d` ft off the shot line (between shooter and net) blocks it. */
 export function blockChance(o: Body, d: number, slap: boolean): number {
@@ -606,20 +625,25 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const lineCap = (x: number): number => (offsideMate && x * a > capX ? a * capX : x)
 
   // --- Empty net: fire it from anywhere with a lane (mind the icing). ---
+  // W3 S9b: read on the shot model's own scale (shotValue): the goal is worth
+  // VAL.shoot, the lane is read with the odds the sim blocks it by (laneOpen),
+  // and a shot that does not go in - blocked, or wide (from our half an icing:
+  // the draw in our end against six) - hands them the puck where it ends up,
+  // their possession in our end. Before, a flat 0.5 x on-target with a 4 ft
+  // lane check and a 0.02 icing charge outbid every other option from any
+  // range: the leader fired at the empty net ~3.8 times a pulled minute
+  // (NHL ~0.8), half of it into bodies, ~1 empty-net goal a pull (NHL ~0.36).
   if (opp.pulled && adv > -60 && adv < GOAL_X - 1) {
     const nx0 = a * GOAL_X
     const dist = Math.hypot(nx0 - c.x, c.y)
-    let clear = 1
-    for (const o of opps) {
-      const L = Math.max(dist, 1)
-      const s1 = ((o.x - c.x) * (nx0 - c.x) + (o.y - c.y) * -c.y) / (L * L)
-      if (s1 < 0.03 || s1 > 1) continue
-      const d = Math.hypot(o.x - (c.x + (nx0 - c.x) * s1), o.y - c.y * (1 - s1))
-      if (d < 4) clear *= 0.35
-    }
+    const lane = laneOpen(opps, c.x, c.y, a, 0, EN_SHOT_SPEED)
     const onTarget = clamp(1.05 - dist / 180, 0.3, 0.95)
-    const icingRisk = adv < 0 && !me.shorthanded ? (1 - onTarget) * 0.02 : 0
-    opts.push({ ev: 0.5 * onTarget * clear - icingRisk, act: { kind: 'shoot' } })
+    const pIn = onTarget * lane
+    // where the failed attempt leaves them the puck: off a block where he
+    // stands; wide from our half it is iced back to our end
+    const iced = adv < 0 && !me.shorthanded
+    const lost = (1 - lane) * posValue(c.x, c.y, -a) + lane * (1 - onTarget) * (iced ? posValue(-a * (GOAL_X - 20), 0, -a) : posValue(nx0, 0, -a))
+    opts.push({ ev: pIn * VAL.shoot - lost, act: { kind: 'shoot' } })
   }
 
   // --- Shoot ---

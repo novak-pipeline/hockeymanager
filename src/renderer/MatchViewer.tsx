@@ -10,7 +10,7 @@ import { RinkRenderer } from '@render2d'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
 import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
-import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTTimer } from '@render3d/viewerTruth'
+import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { periodBases } from '@render2d/timeline'
 import type { WatchedGame } from '../worker/protocol'
@@ -1473,6 +1473,7 @@ export function MatchViewer(props: {
     if (!probe) return
     const homeIds = new Set(game.homePlayerIds)
     const events = probeEventsOf(game.stream)
+    const clockMap = probeClockMapOf(game.stream)
     const api = {
       reset: (): void => probe.reset(),
       drain: (): ProbeFrame[] => probe.drain(),
@@ -1498,14 +1499,20 @@ export function MatchViewer(props: {
         probeCtlRef.current.handleSeek(Math.max(0, Math.min(1, absT / dur)))
         rendererRef.current?.play()
       },
-      report: () => runViewerTruth({
-        frames: probe.frames, geometry: probe.geometry ?? FALLBACK_GEOMETRY, events, cues: probe.cues, timers: probe.timers,
+      report: () => runViewerTruth({ frames: probe.frames, ...meta() }),
+      /** Everything the detectors need except the frames (W3 S9b: a long clip spools its
+       *  frames to disk with drain() and is judged whole in node, viewer-truth.mjs). */
+      meta: () => meta(),
+    }
+    function meta(): Omit<VTInput, 'frames'> {
+      return {
+        geometry: probe!.geometry ?? FALLBACK_GEOMETRY, events, cues: probe!.cues, timers: probe!.timers, clockMap,
         // a detected score change → the stream goal it belongs to
-        goals: probe.goals.map((g) => {
+        goals: probe!.goals.map((g) => {
           const ev = [...events].reverse().find((e) => e.type === 'goal' && e.absT <= g.goalAbsT + 0.5)
           return ev ? { ...g, goalAbsT: ev.absT } : g
         }),
-      }),
+      }
     }
     ;(window as unknown as { __viewerProbe?: unknown }).__viewerProbe = api
     return () => {
@@ -2156,7 +2163,7 @@ interface ProbeStore {
   drain(): ProbeFrame[]
   reset(): void
 }
-/** ~8 minutes of 60 fps — a reel run resets between clips. */
+/** ~4 minutes at the owner's 120 fps - a reel run resets between clips, and drains every clip to disk as it plays (W3 S9b). */
 const PROBE_FRAME_CAP = 30000
 const FALLBACK_GEOMETRY: ProbeGeometry = { rinkHalfL: 100, rinkHalfW: 42.5, benchGates: { home: { x: -26, z: 41 }, away: { x: 26, z: 41 } } }
 function newProbeStore(): ProbeStore {
@@ -2179,6 +2186,20 @@ function newProbeStore(): ProbeStore {
     },
   }
   return st
+}
+/** The game clock along the playback timeline, one sample a playback second (VT evidence labels, W3 S9b). */
+function probeClockMapOf(stream: WatchedGame['stream']): Array<[number, number, number]> {
+  const bases = periodBases(stream)
+  const out: Array<[number, number, number]> = []
+  let last = -Infinity
+  for (const ev of stream) {
+    if (ev.type !== 'frame') continue
+    const at = playAbsT(ev, bases)
+    if (at - last < 1) continue
+    last = at
+    out.push([at, ev.period, ev.t])
+  }
+  return out
 }
 /** The stream's non-frame events on the viewer's absolute clock, positions in world feet. */
 function probeEventsOf(stream: WatchedGame['stream']): VTEvent[] {
