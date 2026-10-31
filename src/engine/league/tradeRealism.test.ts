@@ -35,7 +35,7 @@ describe('real-GM rules', () => {
         partnerTeam, partnerPlayers, rng: new Rng(seed),
       })
       expect(res.verdict).toBe('reject')
-      expect(res.message).toMatch(/best asset|quantity/i)
+      expect(res.message).toMatch(/best asset|quantity|build around|core|in his class/i)
     }
   })
 

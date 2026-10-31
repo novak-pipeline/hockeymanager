@@ -636,6 +636,12 @@ import {
   generateAiOffers,
   buyerProspects,
   pickValue,
+  shortfallWords,
+  judgePackages,
+  consolidatedValue,
+  clubRoleOf,
+  contractBurden,
+  BURDEN_BY_ROLE,
   playerValue,
   assetValueTier,
   rosterCapUsed,
@@ -648,6 +654,7 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
+import { agmTradeRead, lensLineFor, marketLineFor, type ReadReason } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -20188,12 +20195,6 @@ export class Career {
     const year = this.year
     const givePlayers = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
     const receivePlayers = proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id)))
-    const giveValue =
-      givePlayers.reduce((s, p) => s + playerValue(p), 0) +
-      this.pickByIds(proposal.givePickIds).reduce((s, p) => s + pickValue(p, { year }), 0)
-    const receiveValue =
-      receivePlayers.reduce((s, p) => s + playerValue(p), 0) +
-      this.pickByIds(proposal.receivePickIds).reduce((s, p) => s + pickValue(p, { year }), 0)
 
     // "Empty" means a side with NOTHING on it — not a side whose only piece is
     // a fringe asset. Now that the farm is tradeable (A4) a near-zero prospect is
@@ -20231,17 +20232,102 @@ export class Career {
       }
     }
 
-    const denom = Math.max(giveValue, receiveValue)
-    const rel = denom > 0 ? (receiveValue - giveValue) / denom : 0
-    const total = giveValue + receiveValue
+    // Packages are judged the way a GM adds them up — the best piece first, the
+    // rest steeply less (`consolidatedValue`) — so three spare parts never read
+    // as "fair" against one good player. Their men are valued off your scouts'
+    // read, never the hidden rating.
+    const fog = this.fogCtx()
+    const seen = (p: Player): number => {
+      const b = badge(p, fog)
+      const est = !!b.scouted && !b.scouted.exact
+      return describePlayerValue(p, est ? b.overall : undefined).value
+    }
+    const givePicks = this.pickByIds(proposal.givePickIds)
+    const receivePicks = this.pickByIds(proposal.receivePickIds)
+    const giveW = consolidatedValue([
+      ...givePlayers.map((p) => playerValue(p)),
+      ...givePicks.map((p) => pickValue(p, { year })),
+    ])
+    const receiveW = consolidatedValue([
+      ...receivePlayers.map(seen),
+      ...receivePicks.map((p) => pickValue(p, { year })),
+    ])
+    const denom = Math.max(giveW, receiveW)
+    const rel = denom > 0 ? (receiveW - giveW) / denom : 0
+    const total = Math.max(0, giveW) + Math.max(0, receiveW)
     const shares = total > 0
-      ? { giveShare: giveValue / total, receiveShare: receiveValue / total }
+      ? { giveShare: Math.max(0, giveW) / total, receiveShare: Math.max(0, receiveW) / total }
       : { giveShare: 0.5, receiveShare: 0.5 }
-    if (rel > 0.30) return { agmName, tone: 'love', line: 'If they say yes to this, we’re fleecing them. I’d send it before they think twice.', ...shares }
-    if (rel > 0.12) return { agmName, tone: 'good', line: 'Good value on our end. I like this one.', ...shares }
-    if (rel >= -0.12) return { agmName, tone: 'fair', line: 'Fair hockey trade — it comes down to whether he fits our room.', ...shares }
-    if (rel >= -0.30) return { agmName, tone: 'caution', line: 'We’d be paying a premium here. Defensible if you really want him, but don’t expect a bargain.', ...shares }
-    return { agmName, tone: 'lopsided', line: 'That’s a steep overpay, boss. I’d pull back before we regret it.', ...shares }
+    const tone: TradeAssessmentView['tone'] =
+      rel > 0.30 ? 'love' : rel > 0.12 ? 'good' : rel >= -0.12 ? 'fair' : rel >= -0.30 ? 'caution' : 'lopsided'
+
+    // The one hockey fact that decides it, read off the partner's own package
+    // judgement (the same one `evaluateProposal` answers with).
+    const partnerId = asTeamId(proposal.partnerTeamId)
+    const partner = this.data.teams.get(partnerId)
+    let reason: ReadReason | undefined
+    let target: string | undefined
+    let piece: string | undefined
+    if (partner) {
+      const farm = this.farmIdsIn(givePlayers, receivePlayers, partnerId)
+      const j = judgePackages({
+        give: { players: givePlayers, picks: givePicks },
+        receive: { players: receivePlayers, picks: receivePicks },
+        partnerTeam: partner,
+        partnerPlayers: this.data.players,
+        lens: this.tradeLensFor(partnerId, receivePlayers),
+        ctx: { year },
+        isFarm: (p) => farm.has(p.id as string),
+        partnerCapUsed: rosterCapUsed(partner, this.data.players),
+        outgoingSalary: receivePlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0),
+      })
+      target = j.bestOutPlayer?.name
+      const coreOut = j.bestOutRole === 'key' || j.bestOutRole === 'core'
+      const outgrown = j.bestOut >= 12 && j.bestIn < j.bestOut * (coreOut ? 0.66 : 0.62)
+      const userTeam = this.userTeam
+      const ourCore = givePlayers.find((p) => {
+        if (!userTeam.roster.includes(p.id)) return false
+        const r = clubRoleOf(p, userTeam, this.data.players)
+        return r === 'key' || r === 'core'
+      })
+      const dead = givePlayers.find((p) => userTeam.roster.includes(p.id) && contractBurden(p) >= 6 &&
+        BURDEN_BY_ROLE[clubRoleOf(p, partner, this.data.players, { arriving: true, leaving: receivePlayers })] >= 0.75)
+      if (outgrown && coreOut && target) reason = 'theirCore'
+      else if (outgrown && givePlayers.length + givePicks.length >= 2 && target) reason = 'quantity'
+      else if (dead) { reason = 'deadMoney'; piece = dead.name }
+      else if (j.noRoleArrivals.length > 0) { reason = 'noRole'; piece = j.noRoleArrivals[0]!.name }
+      else if (ourCore && tone !== 'lopsided') { reason = 'ourCore'; piece = ourCore.name }
+    }
+    const key = [...proposal.givePlayerIds, ...proposal.givePickIds, '>', ...proposal.receivePlayerIds, ...proposal.receivePickIds].join(',')
+    const line = agmTradeRead({
+      tone,
+      team: partner?.name ?? 'They',
+      ...(reason ? { reason } : {}),
+      ...(target ? { target } : {}),
+      ...(piece ? { piece } : {}),
+    }, key)
+    // A deal that wins on paper but cannot happen is not a green light: the
+    // colour follows the advice, not the arithmetic.
+    const shown: TradeAssessmentView['tone'] =
+      (reason === 'theirCore' || reason === 'quantity') && (tone === 'love' || tone === 'good') ? 'caution' : tone
+    return { agmName, tone: shown, line, ...shares }
+  }
+
+  /**
+   * The partner's lens exactly as `evaluateProposal` builds it — posture, GM
+   * philosophy, depth AFTER `leaving` have gone, cap room, the date — so every
+   * read the desk prints is the one the club decides with.
+   */
+  private tradeLensFor(partnerId: TeamId, leaving: Player[]): ClubLens {
+    const club = this.data.teams.get(partnerId)!
+    const posture = this.clubPostureFor(partnerId).posture
+    return {
+      philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), posture),
+      posture,
+      depth: clubDepthOf(club, this.data.players, leaving),
+      capSpace: club.finances.salaryCap - rosterCapUsed(club, this.data.players),
+      deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+    }
   }
 
   /**
@@ -20262,15 +20348,10 @@ export class Career {
     // still draws a no. Absent when there's no reachable partner club.
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partnerClub = this.data.teams.get(partnerId)
-    const lens: ClubLens | null = partnerClub
-      ? {
-          philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
-          posture: this.clubPostureFor(partnerId).posture,
-          depth: clubDepthOf(partnerClub, this.data.players),
-          capSpace: partnerClub.finances.salaryCap - rosterCapUsed(partnerClub, this.data.players),
-          deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
-        }
-      : null
+    // The SAME lens `evaluateProposal` uses (depth judged after his men leave),
+    // so "their book" is what the club actually decides on.
+    const leavingPartner = proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const lens: ClubLens | null = partnerClub ? this.tradeLensFor(partnerId, leavingPartner) : null
     const throughLens = (
       asset: TradeAsset,
       placement?: AssetPlacement,
@@ -20329,50 +20410,51 @@ export class Career {
     const receiveTotal = r1(receive.reduce((s, a) => s + a.value, 0))
     const net = r1(receiveTotal - giveTotal)
 
+    // The market read, in words. The packages are added up the way a GM adds
+    // them (best piece first, the rest steeply less) so a pile of spare parts
+    // never reads as even against one real player; the per-asset numbers and
+    // the subtotals above stay plain sums of the same values the AI weighs.
     let marketVerdict: TradeDraftView['marketVerdict'] = 'empty'
-    let marketLine = 'Add players or picks to both sides to see the balance.'
-    let marketPct: number | undefined
+    let marketLine = marketLineFor('empty', false, '')
+    const draftKey = [...proposal.givePlayerIds, ...proposal.givePickIds, '>', ...proposal.receivePlayerIds, ...proposal.receivePickIds].join(',')
     // A side is empty when nothing is ON it. A selected asset that happens to
     // grade at ~0 (a fringe prospect, a 7th-rounder) still gets a real read.
     if (give.length > 0 && receive.length > 0) {
-      const denom = Math.max(giveTotal, receiveTotal)
-      const rel = denom > 0 ? (receiveTotal - giveTotal) / denom : 0
-      if (Math.abs(rel) <= 0.1) {
-        marketVerdict = 'fair'
-        marketLine = 'Even value on paper.'
-      } else if (rel < 0) {
-        marketVerdict = 'overpay'
-        // Nothing of graded value coming back — a percentage would be Infinity,
-        // so say it in words instead.
-        marketPct = receiveTotal > 0 ? Math.round(((giveTotal - receiveTotal) / receiveTotal) * 100) : undefined
-        marketLine = marketPct !== undefined
-          ? `You're overpaying by ~${marketPct}% on paper.`
-          : 'You get nothing of value back on paper.'
-      } else {
-        marketVerdict = 'fleece'
-        marketPct = giveTotal > 0 ? Math.round(((receiveTotal - giveTotal) / giveTotal) * 100) : undefined
-        marketLine = marketPct !== undefined
-          ? `You come out ~${marketPct}% ahead on paper.`
-          : 'You give up nothing of value on paper.'
-      }
+      const giveW = consolidatedValue(give.map((a) => a.value))
+      const receiveW = consolidatedValue(receive.map((a) => a.value))
+      const denom = Math.max(giveW, receiveW)
+      const rel = denom > 0 ? (receiveW - giveW) / denom : 0
+      marketVerdict = Math.abs(rel) <= 0.1 ? 'fair' : rel < 0 ? 'overpay' : 'fleece'
+      marketLine = marketLineFor(marketVerdict, Math.abs(rel) > 0.3, draftKey)
     }
 
-    // A2: the same two packages on the PARTNER'S book. Where they diverge from
-    // the market totals, the two front offices genuinely disagree — and that
-    // disagreement, not a hidden fudge factor, is why an even deal gets a no.
-    const hasLens = lens !== null && give.every((a) => a.partnerValue !== undefined) &&
-      receive.every((a) => a.partnerValue !== undefined)
-    const partnerGiveTotal = hasLens ? r1(give.reduce((s, a) => s + (a.partnerValue ?? 0), 0)) : undefined
-    const partnerReceiveTotal = hasLens ? r1(receive.reduce((s, a) => s + (a.partnerValue ?? 0), 0)) : undefined
+    // A2: the same two packages on the PARTNER'S book — the very judgement
+    // `evaluateProposal` answers with (role fit, keep premium, consolidation,
+    // roster room). Where it diverges from the market, the two front offices
+    // genuinely disagree, and that is why a paper-even deal gets a no.
+    let partnerGiveTotal: number | undefined
+    let partnerReceiveTotal: number | undefined
     let lensLine: string | undefined
-    if (hasLens && partnerClub && giveTotal > 0 && partnerGiveTotal !== undefined) {
+    if (lens && partnerClub && give.length > 0 && receive.length > 0) {
+      const gp = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+      const farm = this.farmIdsIn(gp, leavingPartner, partnerId)
+      const j = judgePackages({
+        give: { players: gp, picks: this.pickByIds(proposal.givePickIds) },
+        receive: { players: leavingPartner, picks: this.pickByIds(proposal.receivePickIds) },
+        partnerTeam: partnerClub,
+        partnerPlayers: this.data.players,
+        lens,
+        ctx: { year },
+        isFarm: (p) => farm.has(p.id as string),
+        partnerCapUsed: rosterCapUsed(partnerClub, this.data.players),
+        outgoingSalary: leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0),
+      })
+      partnerGiveTotal = r1(j.gain)
+      partnerReceiveTotal = r1(j.loss)
       const POSTURE_WORD = { contend: 'chasing a Cup', retool: 'retooling on the fly', rebuild: 'rebuilding' } as const
       const stance = POSTURE_WORD[this.clubPostureFor(partnerId).posture]
-      const delta = (partnerGiveTotal - giveTotal) / giveTotal
-      lensLine =
-        Math.abs(delta) < 0.06
-          ? `${partnerClub.name} are ${stance} — they see your side about the way the market does.`
-          : `${partnerClub.name} are ${stance} — they price your side ~${Math.round(Math.abs(delta) * 100)}% ${delta > 0 ? 'above' : 'below'} the market.`
+      const marketGive = consolidatedValue(give.map((a) => a.value))
+      if (marketGive > 0) lensLine = lensLineFor(partnerClub.name, stance, (j.gain - marketGive) / marketGive)
     }
 
     // Reuse the assistant-GM read verbatim so the two panels never disagree.
@@ -20387,7 +20469,6 @@ export class Career {
       net,
       marketVerdict,
       marketLine,
-      ...(marketPct !== undefined ? { marketPct } : {}),
       ...(partnerGiveTotal !== undefined ? { partnerGiveTotal } : {}),
       ...(partnerReceiveTotal !== undefined ? { partnerReceiveTotal } : {}),
       ...(lensLine !== undefined ? { lensLine } : {}),
@@ -20472,7 +20553,7 @@ export class Career {
     const weekRng = this.rngFor(7015, this.year, Math.floor(this.currentDay / 7), Career.pidNum(partnerId as string))
     const misread = (weekRng.float(-1, 1) + weekRng.float(-1, 1)) * sigma
     const evaln = evaluateProposal({
-      give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds,
+      give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds, year: this.year,
       relationship: Math.max(0, Math.min(100, this.tableRelationship(partnerId as string) + misread)),
       philosophy: personaPhilosophy(gm, posture.posture),
       context: {
@@ -20538,7 +20619,7 @@ export class Career {
     }
     const rng = this.rngFor(7010, this.currentDay, stableKey)
     const evaln = evaluateProposal({
-      give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds,
+      give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds, year: this.year,
       relationship: this.tableRelationship(partnerId as string),
       philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
       context: {
@@ -20848,7 +20929,7 @@ export class Career {
       partnerPlayers: this.data.players,
       rng,
       waivedNtcIds,
-      nonRosterIds,
+      nonRosterIds, year: this.year,
       relationship: this.tableRelationship(partnerId as string),
       // Living World LW3: the partner's stance flows from his GM's persona +
       // the club's live posture, not a static hash.
@@ -20900,11 +20981,11 @@ export class Career {
           }),
         }
       }
-      // The shortfall figure stays the ENGINE's; only the delivery is authored.
-      // A blocker with no percentage in it (no-trade clause, cap, "nothing of
-      // substance") is a concrete fact the GM needs verbatim — leave it alone.
-      const pct = /(\d+)%/.exec(evaln.message)
-      if (!pct) return { verdict: 'reject', message: evaln.message, counter: null }
+      // The shortfall figure stays the ENGINE's; only the delivery is authored,
+      // and it is said in pick currency ("a 2nd-round pick short"), never as a
+      // percentage. A blocker with no value gap (no-trade clause, cap, "nothing
+      // of substance") is a concrete fact the GM needs verbatim — leave it alone.
+      if (evaln.counterAskValue <= 0) return { verdict: 'reject', message: evaln.message, counter: null }
       return {
         verdict: 'reject',
         counter: null,
@@ -20915,7 +20996,7 @@ export class Career {
             beat: 'shortfall', partnerId, thread: advanced.thread,
             moved: advanced.moved, gap: advanced.gap, chasingCore: core,
           }),
-          slots: this.talkSlots(partnerId, { target: chasedName, short: `${pct[1]}%` }),
+          slots: this.talkSlots(partnerId, { target: chasedName, short: shortfallWords(evaln.counterAskValue) }),
           seedKey: tKey,
         }),
       }
@@ -20945,7 +21026,6 @@ export class Career {
           }),
         }
       }
-      const shortPct = Math.max(1, Math.round((evaln.counterAskValue / Math.max(1, targetValue)) * 100))
       return {
         verdict: 'reject',
         counter: null,
@@ -20956,7 +21036,7 @@ export class Career {
             beat: 'shortfall', partnerId, thread: advanced.thread,
             moved: advanced.moved, gap: advanced.gap, chasingCore: core,
           }),
-          slots: this.talkSlots(partnerId, { target: chasedName, short: `${shortPct}%` }),
+          slots: this.talkSlots(partnerId, { target: chasedName, short: shortfallWords(evaln.counterAskValue) }),
           seedKey: tKey,
         }),
       }
@@ -21138,10 +21218,6 @@ export class Career {
         : null
       if (escalated) this.storeThread(escalated.thread)
       const atWalk = escalated ? threadStage(escalated.thread) === 'walk' : false
-      const shortPct = Math.max(
-        1,
-        Math.round((pt.counterAskValue / Math.max(1, this.packageValue(receive.players.map((p) => p.id), receive.picks))) * 100),
-      )
       const line = this.sayTrade({
         beat: atWalk ? 'walk' : 'shortfall',
         partnerId,
@@ -21153,7 +21229,7 @@ export class Career {
           gap: escalated?.gap ?? pt.gapBand,
           chasingCore: core,
         }),
-        slots: this.talkSlots(partnerId, { target: chased, short: `${shortPct}%` }),
+        slots: this.talkSlots(partnerId, { target: chased, short: shortfallWords(pt.counterAskValue) }),
         seedKey: pt.threadKey ?? (partnerId as string),
       })
       if (atWalk && escalated) {
@@ -22219,8 +22295,8 @@ export class Career {
   /* ────────────────────────── the league market (two-phase) ────────────────────────── */
 
   /** AI-to-AI deals in TALKS: agreed in principle, not yet announced. The hook a
-   *  media/insider layer reads (see getLeagueTalks). Transient: a save loaded
-   *  mid-talks simply lets them lapse. */
+   *  media/insider layer reads (see getLeagueTalks). Saved with the market
+   *  clock (snapshot `leagueMarket`), so a reloaded career trades identically. */
   private pendingLeagueDeals: Array<{
     id: string
     deal: LeagueDeal
@@ -30537,6 +30613,14 @@ export class Career {
     }
   }
 
+  /** Potential (ceiling) stars for a trade list. Anyone in YOUR organisation —
+   *  NHL roster, the farm, or rights you hold — reads exactly: your staff know
+   *  their own players. Everyone else is your scouts' read of his ceiling. */
+  private tradeCeilingStars(p: Player): number {
+    const ours = this.orgHolds(p.id, this.userTeamId)
+    return overallToStars(ours ? agedPotential(p) : this.scoutedCeilingOf(p))
+  }
+
   private tradeSide(teamId: TeamId, playerIds: PlayerId[], picks: DraftPick[]): TradeSideView {
     const team = this.data.teams.get(teamId)!
     return {
@@ -30550,6 +30634,7 @@ export class Career {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
           value: Math.round(playerValue(p) * 10) / 10,
+          potentialStars: this.tradeCeilingStars(p),
         }
       }),
       picks: picks.map((p) => this.pickAsset(p)),
@@ -30732,6 +30817,7 @@ export class Career {
           tradeValue: Math.round(value * 10) / 10,
           valueEstimated: estimated,
           valueDrivers: drivers,
+          potentialStars: this.tradeCeilingStars(p),
           assetClass,
           ...(clubAbbr !== undefined ? { clubAbbr } : {}),
         }
@@ -32036,6 +32122,7 @@ export class Career {
             tradeValue: Math.round(value * 10) / 10,
             valueEstimated: estimated,
             fitsNeed: myNeeds.has(groupOf(p.position)),
+            potentialStars: this.tradeCeilingStars(p),
           }
         })
       })(),
@@ -32414,6 +32501,12 @@ export class Career {
       wrapped: structuredClone(this.wrapped),
       ...(this.officeState ? { office: structuredClone(this.officeState) } : {}),
       gmPersonas: structuredClone(this.gmPersonas),
+      leagueMarket: {
+        clock: this.marketClock,
+        dealCounter: this.leagueDealCounter,
+        pending: structuredClone(this.pendingLeagueDeals),
+        fizzled: structuredClone(this.lastFizzledTalks),
+      },
       boardMeetingYear: this.boardMeetingYear,
       devCampPending: this.devCampPending,
       ...(this.stagedNews.length > 0 ? { stagedNews: this.stagedNews } : {}),
@@ -32649,6 +32742,12 @@ export class Career {
       ? normalizeWrapped(snapshot.wrapped)
       : { ...emptyWrapped(), cursor: career.chronicle.counter }
     career.gmPersonas = snapshot.gmPersonas ? structuredClone(snapshot.gmPersonas) : []
+    if (snapshot.leagueMarket) {
+      career.marketClock = snapshot.leagueMarket.clock
+      career.leagueDealCounter = snapshot.leagueMarket.dealCounter
+      career.pendingLeagueDeals = structuredClone(snapshot.leagueMarket.pending)
+      career.lastFizzledTalks = structuredClone(snapshot.leagueMarket.fizzled)
+    }
     // Old saves: no pending meeting (they're mid-flow) rather than surprising one.
     career.boardMeetingYear = snapshot.boardMeetingYear ?? null
     career.devCampPending = snapshot.devCampPending ?? false

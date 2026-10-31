@@ -3,7 +3,7 @@ import type { AhlSquadView, DashboardView, SquadView } from '../../worker/protoc
 import type { SquadRowView, ArchetypeInfo } from '../../engine/career/views'
 import type { SquadStatus } from '../../domain/player'
 import { PlayerLink } from '../components/NavContext'
-import { OverallStars, StarsLegend } from '../components/Stars'
+import { OverallStars, PotentialStars, StarsLegend } from '../components/Stars'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
@@ -494,7 +494,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                         <SortTh label="Role" sortKey="line" {...sharedSortProps} title="Depth role / assigned line" />
                         {colView === 'general' && (
                           <>
-                            <SortTh label="OVR" sortKey="overall" {...sharedSortProps} align="right" title="Ability, as your staff grade him (5 stars = elite)" />
+                            <SortTh label="OVR · POT" sortKey="overall" {...sharedSortProps} align="right" title="Ability (solid stars) and potential (outlined), as your staff grade him (5 stars = elite)" />
                             <SortTh label="Cond" sortKey="condition" {...sharedSortProps} title="Condition — how fresh he is right now" />
                             <SortTh label="Mor" sortKey="morale" {...sharedSortProps} title="Morale — how happy he is at the club" />
                             <th title="Recent form trend">Form</th>
@@ -584,7 +584,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             </td>
                             {colView === 'general' && (
                               <>
-                                <td className="num"><OverallStars value={row.overall} /></td>
+                                <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} />{row.potentialStars !== undefined && <span style={{ marginLeft: 4 }}><PotentialStars stars={row.potentialStars} /></span>}</td>
                                 <td><CondBar value={row.condition} /></td>
                                 <td style={{ color: moraleColor(row.morale), fontWeight: 600, fontSize: 12 }}>{moraleWord(row.morale)}</td>
                                 <td style={{ textAlign: 'center' }}><FormArrow value={row.form} /></td>
@@ -725,7 +725,7 @@ function AhlSquadPanel({
                 <AhlSortTh label="Name" k="name" cur={sortKey} asc={sortAsc} onSort={onSort} />
                 <AhlSortTh label="Age" k="age" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Pos</th>
-                <AhlSortTh label="Ability" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="Ability · Pot." k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Inj</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
@@ -766,7 +766,7 @@ function AhlSquadPanel({
                         </td>
                         <td className="num muted">{row.age}</td>
                         <td className="muted">{row.position}</td>
-                        <td className="num"><OverallStars value={row.overall} /></td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} />{row.potentialStars !== undefined && <span style={{ marginLeft: 4 }}><PotentialStars stars={row.potentialStars} /></span>}</td>
                         <td><CondBar value={row.condition} /></td>
                         <td><InjuryBadge row={row} /></td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}>

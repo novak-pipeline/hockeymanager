@@ -2465,8 +2465,11 @@ describe('Career — GM career', () => {
     // Offered at the term he asks for (capped at the 7-year UFA ceiling): the
     // read under test is the money, not a veteran balking at a long term.
     data.teams.get(userId)!.finances.salaryCap = 400_000_000
-    const term = Math.min(7, askTerms(p, (career as unknown as { year: number }).year).years)
-    const r = career.signFreeAgent(faId, 20_000_000, term)
+    const asked = askTerms(p, (career as unknown as { year: number }).year)
+    const term = Math.min(7, asked.years)
+    // "A big overpay" relative to HIS ask (the pool head differs as the league
+    // world drifts), not a fixed dollar figure that may sit under it.
+    const r = career.signFreeAgent(faId, Math.max(20_000_000, Math.round(asked.salary * 1.6)), term)
     expect(r.signed).toBe(true)
     expect(data.teams.get(userId)!.roster.includes(asPlayerId(faId))).toBe(true)
   })
@@ -3025,7 +3028,9 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
     expect(overpay.net).toBeCloseTo(overpay.receiveTotal - overpay.giveTotal, 1)
     // My best for their worst is a clear overpay on paper.
     expect(overpay.marketVerdict).toBe('overpay')
-    expect(overpay.marketPct).toBeGreaterThan(0)
+    // Said in words, never as a percentage (owner rule 2026-10-31).
+    expect(overpay.marketPct).toBeUndefined()
+    expect(overpay.marketLine).not.toMatch(/%/)
 
     // A lowball (my worst for their best) reads as user-favourable on paper and
     // the partner would NOT accept it.

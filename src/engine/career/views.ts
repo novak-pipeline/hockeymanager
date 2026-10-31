@@ -695,6 +695,8 @@ export interface DashboardView {
 
 export interface SquadRowView extends PlayerBadge {
   role: string
+  /** Ceiling as 0–5 stars — exact, these are your own players. Additive. */
+  potentialStars?: number
   handedness: 'L' | 'R'
   /** Positions the player can fill, natural first, e.g. "C, LW, RW" or "LD, RD". */
   positions: string
@@ -1632,6 +1634,9 @@ export interface TradeValued {
   valueEstimated?: boolean
   /** Human-readable factors behind `tradeValue`, for the builder's hover. */
   valueDrivers?: ValueDriver[]
+  /** Ceiling as 0–5 stars (half steps): exact for your own organisation, your
+   *  scouts' read for anyone else. Additive (2026-10-31). */
+  potentialStars?: number
 }
 
 export interface TradeSideView {
@@ -2962,6 +2967,24 @@ export interface CareerSnapshot {
   wrapped?: import('@engine/story/wrapped').WrappedState
   /** Named AI GM personas per club (Living World LW2). Optional/additive. */
   gmPersonas?: Array<[string, GmPersona]>
+  /** The AI-AI trade market's clock and the deals in talks, so a reloaded save
+   *  keeps the same league trades (the market RNG is seeded by the clock).
+   *  Optional/additive — absent = a fresh market (the old behaviour). */
+  leagueMarket?: {
+    clock: number
+    dealCounter: number
+    pending: Array<{
+      id: string
+      deal: import('@engine/league/aiMarket').LeagueDeal
+      openedTick: number
+      closeTick: number
+      openedDay: number
+      year: number
+      window: import('@engine/league/aiMarket').MarketWindow
+      willClose: boolean
+    }>
+    fizzled: Array<{ id: string; year: number; deal: import('@engine/league/aiMarket').LeagueDeal }>
+  }
   /** GM reputation state (anti-cheese). Optional/additive — absent = a fresh name. */
   gmReputation?: import('./gmReputation').GmReputationState
   /** Hockey soul state (the code, named lines, Conn Smythe race, Cup summer,
@@ -4003,6 +4026,8 @@ export interface TradeRumorView {
   valueEstimated?: boolean
   /** True when his position is one the user's own club is thin at. */
   fitsNeed?: boolean
+  /** Ceiling stars (your scouts' read; exact for your own men). Additive. */
+  potentialStars?: number
 }
 
 export interface CombineRowView {
