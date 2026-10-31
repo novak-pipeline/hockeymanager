@@ -391,3 +391,43 @@ export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): 
   if (logo) for (let k = 0; k < 4; k++) drawLogo(ctx, logo, 40 + k * 250, 16, 190, 128)
   return c
 }
+
+/** One rafter banner (arena art): a championship or a retired number, from the club's own history. */
+export type RafterBanner = { kind: 'title'; year: number } | { kind: 'number'; number: number; name: string }
+
+/**
+ * A rafter banner, portrait: the club colour field, a white border, the home crest when there is
+ * one. Title banners read CHAMPIONS over the year; retired numbers carry the number
+ * and the man's surname. Only the sim's own records go up — never an invented honour.
+ */
+export function buildRafterBannerCanvas(b: RafterBanner, color: number, trim: number, logo?: LogoImage | null): HTMLCanvasElement {
+  const [c, ctx] = canvas(256, 416)
+  ctx.fillStyle = css(color)
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.strokeStyle = '#f4f4f2'
+  ctx.lineWidth = 10
+  ctx.strokeRect(12, 12, c.width - 24, c.height - 24)
+  ctx.fillStyle = css(trim)
+  ctx.fillRect(12, c.height - 64, c.width - 24, 10)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#f4f4f2'
+  if (b.kind === 'title') {
+    if (logo) drawLogo(ctx, logo, 58, 40, 140, 120)
+    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText('CHAMPIONS', 128, logo ? 200 : 140)
+    // the year as the History screen gives it
+    ctx.font = 'bold 64px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText(String(b.year), 128, logo ? 268 : 220)
+  } else {
+    ctx.font = 'bold 150px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText(String(b.number), 128, 170)
+    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
+    const name = b.name.toUpperCase()
+    const w = ctx.measureText(name).width
+    if (w > 200) ctx.setTransform(200 / w, 0, 0, 1, 128 * (1 - 200 / w), 0)
+    ctx.fillText(name, 128, 300)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+  }
+  return c
+}

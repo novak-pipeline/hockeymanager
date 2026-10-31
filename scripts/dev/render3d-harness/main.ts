@@ -31,6 +31,22 @@ const labels: Record<string, { lastName: string; handedness: 'L' | 'R' }> = {}
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness }
 
 const colors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
+// gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
+if (q.get('arena') !== '0') {
+  const lab = q.get('lab') ?? 'K:/arena-lab'
+  const hw = window as unknown as { hockey?: Record<string, unknown> }
+  hw.hockey = {
+    ...(hw.hockey ?? {}),
+    arena: {
+      file: async (name: string) => {
+        if (!/^[a-z_]{1,24}\.(json|png|jpg)$/.test(name)) return null
+        const r = await fetch(`/@fs/${lab}/export/${name}`)
+        return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+      },
+    },
+  }
+}
 // ?old=1 mounts the pre-upgrade renderer (scripts/dev/render3d-harness/old-*.ts,
 // extracted from git, untracked) for A/B screenshots + perf.
 // The path is a variable so Vite's import analysis skips it: the old-*.ts files are

@@ -762,6 +762,17 @@ export function MatchViewer(props: {
           void Promise.all([teamLogoUrl(game.homeName), teamLogoUrl(game.awayName)]).then(([home, away]) => {
             if (!disposed && (home || away)) void r.setTeamLogos({ home: home ?? null, away: away ?? null })
           })
+          // the home club's own history in the rafters (shown only with the arena art)
+          const rafters = game.homeRafters
+          if (rafters) {
+            r.setRafterBanners([
+              ...rafters.titles.map((year) => ({ kind: 'title' as const, year })),
+              ...rafters.retired
+                .slice()
+                .sort((a, b) => a.number - b.number)
+                .map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
+            ])
+          }
           r.setCamera(camPreset)
         } else {
           renderer3dRef.current = null

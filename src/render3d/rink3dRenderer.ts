@@ -92,6 +92,8 @@ import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, type CameraCutConsumer, type CameraCutRequest } from './camera/cuts'
 import type { CamPose } from './camera/project'
+import { loadArenaArt, type ArenaArt } from './arenaArt'
+import type { RafterBanner } from './textures'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
 // Only the carrier and the players near the puck get a name — like FM — at a
@@ -324,6 +326,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private keyLight!: THREE.DirectionalLight
   private readonly rimLights: THREE.DirectionalLight[] = []
   private arena!: Arena
+  /** Arena art (npm run build:arena) for the Clean Broadcast style; null = the procedural arena. */
+  private arenaArt: ArenaArt | null = null
   private batch!: AthleteBatch
   private atlasCanvas!: HTMLCanvasElement
   private atlasTex!: THREE.CanvasTexture
@@ -373,6 +377,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private lastEvaluatedClock = -1
   private activeCues: ActiveCue[] = []
   private sinceGoal = Infinity
+  /** Which side scored the last goal (the impostor crowd: whose fans stand). */
+  private goalSide: 'home' | 'away' = 'home'
+  /** A big hit the crowd reacts to (arena art): where, how hard; decays on game time. */
+  private crowdHit = { x: 0, z: 0, strength: 0 }
   private celebration: { elapsed: number; x: number; z: number } | null = null
   /**
    * The post-goal TV sequence (broadcast camera, when no director shot is
@@ -451,6 +459,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness)
     const b = nearestBoards(h.x, h.z)
     if (b.dist < 5 && (h.pinned || h.cue.hitKind === 'boards')) this.arena.flexGlass(h.x, h.z, h.pinned ? h.hardness : 0.5 * h.hardness)
+    // the building notices a big one: the fans nearest it come up out of their seats
+    const big = h.knockdown || h.pinned ? Math.max(0.7, h.hardness) : h.hardness
+    if (big > 0.45) this.crowdReactHit(h.x, h.z, big)
+  }
+
+  /** A hit the crowd reacts to (arena art): the strongest recent one wins, then it fades. */
+  private crowdReactHit(x: number, z: number, strength: number): void {
+    if (strength < this.crowdHit.strength) return
+    this.crowdHit = { x, z, strength: Math.min(1, strength) }
   }
 
   /** The drawn chest (world x/z) — where a check's shoulders meet (VT11). */
@@ -609,6 +626,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
 
+    // the arena art (impostor crowd, seats, CC0 textures, banners): Clean Broadcast first
+    if (o.artStyle === 'cleanBroadcast') inst.arenaArt = await loadArenaArt()
+
     inst.camera.aspect = w / h
     inst.camera.updateProjectionMatrix()
 
@@ -692,7 +712,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.background = new THREE.Color(0x05070a)
     this.scene.fog = new THREE.Fog(0x05070a, 240, 560)
 
-    this.arena = new Arena(this.renderer, this.colors)
+    this.arena = new Arena(this.renderer, this.colors, this.arenaArt)
     this.scene.add(this.arena.group)
     // the arena never moves: bake its matrices once
     this.arena.group.updateMatrixWorld(true)
@@ -1400,6 +1420,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.celebration = null
     this.goalSeq = null
     this.sinceGoal = Infinity
+    this.crowdHit.strength = 0
 
     this.choreo?.reset()
     this.fightStager?.reset()
@@ -1466,6 +1487,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.celebration = null
     this.goalSeq = null
     this.sinceGoal = Infinity
+    this.crowdHit.strength = 0
     for (const p of this.allPoses()) {
       p.butterflyTimer = p.armsTimer = p.staggerTimer = 0
       p.shotTimer = -1
@@ -2145,14 +2167,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.playing) this.sinceGoal += dt
     const goalFlash = this.sinceGoal < 3.5 ? 3.5 - this.sinceGoal : 0
     this.arena.updateFlex(this.playing ? dt * Math.min(this.speed, 4) : 0)
+    const roar = crowdExcitement(this.sinceGoal)
+    const mood = Math.max(this.moment && performance.now() < this.moment.until ? this.moment.crowd : 0, this.crowdHeat * 0.45)
     this.arena.update(this.wallTime, {
       homeScore: score.home,
       awayScore: score.away,
       period: clock.period,
       clock: clock.text,
-      excite: Math.max(crowdExcitement(this.sinceGoal), this.moment && performance.now() < this.moment.until ? this.moment.crowd : 0, this.crowdHeat * 0.45),
+      excite: Math.max(roar, mood),
       goalFlash,
     })
+    if (this.arena.hasArt) {
+      // a big hit holds the fans up for about a second and a half, then they sit
+      if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
+      this.arena.updateCrowd(this.wallTime, this.camera, {
+        homeCheer: this.goalSide === 'home' ? roar : 0,
+        awayCheer: this.goalSide === 'away' ? roar : 0,
+        excite: mood,
+        hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
+      })
+    }
+  }
+
+  /**
+   * Rafter banners from the home club's own history (arena art only; no art = nothing hung):
+   * its championships, newest first, then its retired numbers. Not part of the MatchRenderer
+   * contract — MatchViewer calls it on the 3D renderer.
+   */
+  setRafterBanners(banners: RafterBanner[]): void {
+    this.arena.setRafterBanners(banners)
   }
 
   // ── Render frame ──────────────────────────────────────────────────────────
@@ -2981,13 +3024,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const netX = Math.sign(gx || 1) * NET_X
       this.celebration = { elapsed: 0, x: gx + (netX - gx) * 0.35, z: gz * 0.6 }
       const scorer = this.allPoses().find((p) => p.playerId === cue.actorId)
-      if (scorer) this.goalSeq = { t: 0, at: cue.absT, scorer: cue.actorId, side: this.homePoses.includes(scorer) ? 'home' : 'away', phase: 'hold' }
+      if (scorer) this.goalSide = this.homePoses.includes(scorer) || scorer === this.homeGoaliePose ? 'home' : 'away'
+      if (scorer) this.goalSeq ={ t: 0, at: cue.absT, scorer: cue.actorId, side: this.homePoses.includes(scorer) ? 'home' : 'away', phase: 'hold' }
     } else if (this.choreo) {
       // authored clips (shots, saves, hits) are started by the choreographer
     } else if (cue.kind === 'save') {
       this.setGoalieEffect(cue.actorId, cue.nx, 0.55)
     } else if (cue.kind === 'hit') {
       this.setPoseEffect(cue.actorId, 'stagger', 0.5)
+      this.crowdReactHit(normXtoWorld(cue.nx), normYtoWorld(cue.ny), 0.5)
     } else if (cue.kind === 'shot') {
       this.setPoseEffect(cue.actorId, 'shot', 0)
     }

@@ -39,7 +39,7 @@ async function open(style) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.goto(`http://localhost:${port}/?hud=0&engine=agent&seed=${seed}&model=${model}&style=${style}&w=${W}&h=${H}`)
+  await page.goto(`http://localhost:${port}/?hud=0&engine=agent&seed=${seed}&model=${model}&style=${style}&arena=${opt('arena', '1')}&w=${W}&h=${H}`)
   await page.waitForFunction(() => '__r3d' in window, null, { timeout: 90000 })
   await page.waitForTimeout(800)
   if (errors.length) console.log(style, 'errors', errors.slice(0, 4).join('\n'))
