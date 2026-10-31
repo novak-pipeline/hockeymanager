@@ -51,6 +51,8 @@ const PINS = flag('pins', null)
 const ONLY = flag('only', null) // comma list of scenario kinds
 // A/B for the 3D hit physics (src/render3d/hitPhysics.ts): --hit-physics=off measures the clip-only baseline
 const HIT_PHYSICS = String(flag('hit-physics', 'on'))
+// A/B for the director + bench fix (3D-JANK-RUBRIC lines 6-7): --director=off draws the old empty benches and shot framing
+const DIRECTOR = String(flag('director', 'on'))
 // The reel's name (its scores export as reel-<name>-scores.json): --reel=<name>,
 // else read off the output folder (.cache/reel-s3 → "s3"). It was a fixed
 // 'v0', so the S2 reel exported as "v0" unless the flag was passed (W3 S3).
@@ -68,6 +70,7 @@ const OWNER_PREFS = {
   'hockey.broadcast.presentation': 'compact',
   hockeyWatchMode: 'rink',
   'hockey.dev.hitPhysics': HIT_PHYSICS,
+  'hockey.dev.director': DIRECTOR,
 }
 
 /* ── per-kind reel checklist (ROOT-CAUSES §2.2) ───────────────────────────── */

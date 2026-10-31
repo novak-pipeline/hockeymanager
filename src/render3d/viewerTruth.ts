@@ -20,6 +20,7 @@ import { PUCK_SPEED } from '@engine/agent/constraints'
 import { BROADCAST_LIMITS } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { nearBoardsPoint } from './camera/nearBoards'
+import { LONG_SHOT_FT, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
 
 /** A non-frame stream event on the absolute clock, positions in world feet. */
 export interface VTEvent {
@@ -1156,7 +1157,111 @@ export function vt21LoosePuck(inp: VTInput): VTResult {
   }
 }
 
-export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights] as const
+// ── VT24–VT27: the director and the bench (owner 2026-10-31: "cutting to the
+// bench shows nobody. weird angles for shots"; docs/3D-JANK-RUBRIC.md lines 6–7)
+
+/** The shots that cut to a bench (renderer probe `shot`). */
+const BENCH_SHOTS = new Set(['benchReaction', 'coachCloseup', 'goal:bench'])
+export const VT_DIRECTOR = { shotPreS: SHOT_PRE_S, shotPostS: SHOT_POST_S, releaseWithinS: 0.1, behindFt: 5 } as const
+const camPose = (f: ProbeFrame): { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number } | null =>
+  f.cam.lx === undefined || f.cam.ly === undefined || f.cam.lz === undefined ? null : { px: f.cam.x, py: f.cam.y, pz: f.cam.z, lx: f.cam.lx, ly: f.cam.ly, lz: f.cam.lz, fov: f.cam.fov }
+const liveGame = (f: ProbeFrame): boolean => isLive(f) && !inReplay(f) && !f.dead && f.cam.preset === 'broadcast'
+const releases = (inp: VTInput): VTEvent[] => inp.events.filter((e) => (e.type === 'shot' || e.type === 'missedShot') && e.actor)
+
+/** VT24: a cut to a bench shows the people there (never an empty bench). */
+export function vt24BenchCut(inp: VTInput): VTResult {
+  const fs = inp.frames.filter((f) => f.shot !== undefined && f.shot !== null && BENCH_SHOTS.has(f.shot))
+  const empty = fs.filter((f) => (f.offIce?.bench ?? 0) === 0)
+  const shots = new Set(fs.map((f) => `${f.shot}@${Math.round(f.clock)}`))
+  return {
+    id: 'VT24', name: 'Bench cuts show people',
+    status: fs.length === 0 ? 'n/a' : empty.length === 0 ? 'green' : 'red',
+    rule: 'every frame of a bench shot (the goal bench, a bench reaction, the coach close-up) has at least one bench figure on screen',
+    value: `${empty.length} empty of ${fs.length} bench-shot frames (${shots.size} shots); fewest people on screen ${fs.length ? minOf(fs.map((f) => f.offIce?.bench ?? 0), 0) : '–'}`,
+    evidence: empty.slice(0, 5).map((f) => `${clk(f.clock)} ${f.shot}: nobody on the bench on screen`),
+  }
+}
+
+/** VT25: no live cut close to a shot release. */
+export function vt25ShotCuts(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  const rel = releases(inp).map((e) => e.absT)
+  const brk = seekBreaks(inp.frames)
+  const bad: string[] = []
+  let cuts = 0
+  inp.frames.forEach((f, i) => {
+    if (i === 0 || brk[i] || !liveGame(f)) return
+    const p = inp.frames[i - 1]!
+    const changed = (f.shot ?? null) !== (p.shot ?? null)
+    if (!f.cam.cut && !changed) return
+    cuts++
+    const near = rel.find((t) => f.clock >= t - R.shotPreS && f.clock <= t + R.shotPostS)
+    if (near !== undefined) bad.push(`${clk(f.clock)} a cut ${f2(f.clock - near)} s from the release at ${clk(near)}${changed ? ` (${p.shot ?? 'game'} → ${f.shot ?? 'game'})` : ''}`)
+  })
+  return {
+    id: 'VT25', name: 'No live cut near a shot',
+    status: rel.length === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `in live play no cut (a hard camera cut or a director's shot change) from ${R.shotPreS} s before a release to ${R.shotPostS} s after it`,
+    value: `${bad.length} cuts near ${rel.length} releases (${cuts} live cuts in all)`,
+    evidence: bad.slice(0, 5),
+  }
+}
+
+/** VT26: at a release the live camera shows the shooter and the net. */
+export function vt26ShotFraming(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  const fr = inp.frames
+  let n = 0
+  let long = 0
+  const bad: string[] = []
+  let k = 0
+  for (const e of [...releases(inp)].sort((a, b) => a.absT - b.absT)) {
+    while (k < fr.length && fr[k]!.clock < e.absT) k++
+    const f = fr[k]
+    if (!f || f.clock - e.absT > R.releaseWithinS || !liveGame(f) || f.shot) continue
+    // a long shot (an empty-netter from his own end) cannot hold both: the shooter is the rule there
+    const far = e.x !== undefined && Math.abs(e.x - (e.netX ?? 89)) > LONG_SHOT_FT
+    if (far) long++
+    const pose = camPose(f)
+    if (!pose) continue
+    n++
+    const aspect = f.w / Math.max(1, f.h)
+    const net = projectNdc(pose, aspect, e.netX ?? 89, 2, 0)
+    const netOk = far || (net.front && Math.abs(net.x) <= 1 && Math.abs(net.y) <= 1)
+    const sh = f.rigs.find((r) => r.id === e.actor && r.visible)
+    const shOk = !sh || sh.onScreen
+    if (!netOk || !shOk) bad.push(`${clk(e.absT)} ${e.actor}: ${!netOk ? `net off screen (ndc ${f2(net.x)}, ${f2(net.y)})` : ''}${!netOk && !shOk ? ', ' : ''}${!shOk ? 'shooter off screen' : ''}`)
+  }
+  return {
+    id: 'VT26', name: 'Shooter and net in frame at the release',
+    status: n === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `on the first drawn frame at each release (live, the game camera, within ${R.releaseWithinS} s) the net aimed at and the drawn shooter are both on screen (a shot from over ${LONG_SHOT_FT} ft out: the shooter)`,
+    value: `${bad.length} of ${n} releases miss the net or the shooter (${long} long shots: shooter only)`,
+    evidence: bad.slice(0, 6),
+  }
+}
+
+/** VT27: live play stays on the broadcast side (never across the 180° line). */
+export function vt27LineCross(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  let n = 0
+  const bad: ProbeFrame[] = []
+  for (const f of inp.frames) {
+    if (!liveGame(f) || f.shot || f.cam.lz === undefined) continue
+    n++
+    // the broadcast side is −z: the lens stands nearer the camera side than what it looks at
+    if (f.cam.z > f.cam.lz - R.behindFt) bad.push(f)
+  }
+  return {
+    id: 'VT27', name: 'Live play from the broadcast side (180° line)',
+    status: n === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `in live play on the game camera the lens is on the broadcast side (camera z < look z − ${R.behindFt} ft): never a reverse angle`,
+    value: `${bad.length} of ${n} live frames across the line`,
+    evidence: bad.slice(0, 4).map((f) => `${clk(f.clock)} camera z ${f1(f.cam.z)} vs look z ${f1(f.cam.lz ?? NaN)} (${f.cam.preset})`),
+  }
+}
+
+export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross] as const
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {

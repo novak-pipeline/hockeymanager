@@ -114,6 +114,10 @@ export interface ProbeFrame {
   rigs: ProbeRig[]
   /** The sim's hit contacts within ±0.25 s of this clock (optional: older probes). */
   contacts?: ProbeContact[]
+  /** The director's shot on screen ('benchReaction', 'coachCloseup', 'cut:penalty', 'goal:bench'…); null = the game camera (optional: older probes). */
+  shot?: string | null
+  /** The people off the ice drawn ON SCREEN this frame (benchPeople.ts): on the benches, in the boxes (optional: older probes). */
+  offIce?: { bench: number; box: number }
   viewer?: ProbeViewerState
 }
 

@@ -88,6 +88,8 @@ import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/lab
 import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/broadcast/types'
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { puckAhead } from './camera/ahead'
+import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchSpots, boxedAt, boxSpot, type BenchSpot } from './benchPeople'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, type CameraCutConsumer, type CameraCutRequest } from './camera/cuts'
@@ -247,6 +249,27 @@ const AWAY_SKATER_SLOT0 = SKATER_RIGS_PER_TEAM + 1
 const AWAY_G_SLOT = AWAY_SKATER_SLOT0 + SKATER_RIGS_PER_TEAM
 // the linesman: a spare atlas cell, white / black stripes, black breezers + socks
 const OFFICIAL_SLOT = AWAY_G_SLOT + 1
+/**
+ * The people off the ice (benchPeople.ts) draw from their OWN kit atlas (a
+ * second 6x6): per team 16 skater figures, the backup goalie and the coach.
+ */
+const BENCH_SKATERS_PER_TEAM = 16
+const BENCH_SLOT0 = { home: 0, away: 18 } as const
+/** The coach's suit (no number): charcoal, a hair-dark "helmet", skin "gloves". */
+const COACH_KIT: Kit = { jersey: 0x24272e, trim: 0x24272e, trim2: 0x24272e, number: 0x24272e, numberOutline: 0x24272e, pants: 0x1b1d22, helmet: 0x2a2018, gloves: 0xc99a7c, socks: 0x15171a }
+
+interface BenchFig {
+  rig: AthleteRig
+  layer: ActionLayer | null
+  team: 'home' | 'away'
+  /** The man drawn here (a coach / an unnamed backup: a fixed key). */
+  id: string | null
+  spot: BenchSpot | null
+  /** What the pose was last built for (re-posed only when it changes). */
+  posed: string
+  /** Someone is drawn here (the rig itself is also culled when off camera). */
+  shown: boolean
+}
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
 /** He waits along the far boards (the benches are on +Z). */
 const LINESMAN_BOARDS_Z = 38
@@ -392,6 +415,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private camDead: DeadWindow[] = []
   /** Fallback sweater numbers, unique per team (setEventStream). */
   private readonly teamNumbers = new Map<string, number>()
+  /** DEV A/B (viewer-truth --director=off, probe builds only): no bench people, no shot coverage - the old director. */
+  private readonly directorFix = !(viewerProbeEnabled() && safeLocal('hockey.dev.director') === 'off')
+  /** Every shot release (absolute s, the net, the shooter): the live camera holds both around it. */
+  private shotMarks: ShotMark[] = []
+  /** The people off the ice (benchPeople.ts): null without authored athletes. */
+  private bench: Record<'home' | 'away', { skaters: BenchFig[]; goalie: BenchFig | null; coach: BenchFig | null }> | null = null
+  private benchAtlas: HTMLCanvasElement | null = null
+  private benchAtlasTex: THREE.CanvasTexture | null = null
+  private benchUp: AtlasUploader | null = null
+  private benchOwnerAtlas: HTMLCanvasElement | null = null
+  private benchOwnerAtlasTex: THREE.CanvasTexture | null = null
+  private benchOwnerUp: AtlasUploader | null = null
+  private benchDirty = false
+  /** Each side's dressed skaters and goalies (every man the stream puts on the ice). */
+  private dressed: Record<'home' | 'away', { skaters: string[]; goalies: string[] }> = { home: { skaters: [], goalies: [] }, away: { skaters: [], goalies: [] } }
+  private benchPens: Array<{ t: number; id: string; minutes: number; side: 'home' | 'away' }> = []
+  private benchGoals: Array<{ t: number; side: 'home' | 'away' }> = []
   /** Every faceoff (drop time, set time, dot) — the linesman's schedule. */
   private faceoffs: Array<{ t: number; set: number; x: number; z: number; deadFrom: number }> = []
   /** The linesman: a stick-less skater rig in stripes who drops the puck (null without authored athletes). */
@@ -656,7 +696,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Render one full frame (reflection, shadows, post) with every rig shown — builds every program up front. */
   private prewarm(): void {
-    const rigs = this.allPoses().map((p) => [p.rig, p.rig.visible] as const)
+    const rigs = [...this.allPoses().map((p) => p.rig), ...this.benchFigs().map((f) => f.rig)].map((r) => [r, r.visible] as const)
     for (const [r] of rigs) r.visible = true
     // no frustum culling for the warm-up: an object the camera (or the mirrored
     // reflection camera) doesn't see now would compile its variant mid-game —
@@ -731,6 +771,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.buildPuck()
     this.buildAthletes()
     this.batch.group.traverse((o) => o.layers.enable(REFLECT_LAYER))
+    for (const f of this.benchFigs()) f.rig.root.traverse((o) => o.layers.disable(REFLECT_LAYER))
     this.puckMesh.layers.enable(REFLECT_LAYER)
     // lights must be on the reflection layer or the mirrored pass is unlit
     this.scene.traverse((o) => {
@@ -1050,6 +1091,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const t = role === 'goalie' && T.goalie ? T.goalie : T.skater
           const m = gearMaterial(t.gearD, t.gearN, 0xffffff)
           m.userData.team = team
+          m.userData.role = role
           gear[`${team}:${role}`] = m
           this.ownerGearMats.push(m)
         }
@@ -1162,6 +1204,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       )
     }
 
+    if (this.assets && this.directorFix) this.buildBench(rigs, own, ownClips?.skater ?? blenderClips.skater ?? this.assets.skater.clips)
+
     this.batch = new AthleteBatch(rigs, material)
     this.batch.applyColors()
     this.scene.add(this.batch.group)
@@ -1178,6 +1222,209 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.blobs.frustumCulled = false
     this.blobs.renderOrder = 1
     this.scene.add(this.blobs)
+  }
+
+  /**
+   * The people off the ice (benchPeople.ts): their own kit atlas, the same
+   * athlete builders, one held clip frame each (seated / at the boards).
+   */
+  private buildBench(rigs: AthleteRig[], own: OwnerAssets | null, clips: Map<string, BakedClip> | null): void {
+    if (!clips || !clips.has('bench_standup') || !this.assets) return
+    const assets = this.assets
+    this.benchAtlas = buildAtlasCanvas()
+    this.benchAtlasTex = new THREE.CanvasTexture(this.benchAtlas)
+    this.benchAtlasTex.colorSpace = THREE.SRGBColorSpace
+    this.benchAtlasTex.anisotropy = 4
+    this.benchUp = new AtlasUploader(this.renderer, this.benchAtlasTex, this.benchAtlas)
+    const mat = athleteMaterial(this.benchAtlasTex)
+    let ownerMats: ((team: 'home' | 'away', goalie: boolean) => THREE.Material[]) | null = null
+    if (own && this.ownerTex) {
+      // half the on-ice resolution: they are small in the picture
+      const c = document.createElement('canvas')
+      c.width = c.height = ATLAS_GRID * 256
+      c.getContext('2d', { willReadFrequently: true })
+      this.benchOwnerAtlas = c
+      this.benchOwnerAtlasTex = new THREE.CanvasTexture(c)
+      this.benchOwnerAtlasTex.colorSpace = THREE.SRGBColorSpace
+      this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
+      const T = this.ownerTex
+      const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
+      const gear = (team: 'home' | 'away', goalie: boolean): THREE.Material =>
+        this.ownerGearMats.find((m) => m.userData.team === team && m.userData.role === (goalie ? 'goalie' : 'skater')) ?? this.ownerGearMats.find((m) => m.userData.team === team)!
+      const visor = visorMaterial()
+      ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear(team, goalie), visor]
+    }
+    const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
+      const ownT = own ? (goalie ? own.goalie : own.skater) : null
+      const template = ownT ?? (goalie ? assets.goalie : assets.skater)
+      const rig = new AthleteRig(goalie, slot, ownT && ownerMats ? ownerMats(team, goalie) : mat, template)
+      rig.kit = coach ? COACH_KIT : team === 'home' ? this.homeKit : this.awayKit
+      rig.visible = false
+      // they never move: no shadow (behind the boards)
+      rig.mesh.castShadow = false
+      rigs.push(rig)
+      return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false }
+    }
+    const side = (team: 'home' | 'away') => {
+      const s0 = BENCH_SLOT0[team]
+      return {
+        skaters: Array.from({ length: BENCH_SKATERS_PER_TEAM }, (_, i) => mk(team, false, s0 + i)),
+        goalie: mk(team, true, s0 + BENCH_SKATERS_PER_TEAM),
+        coach: mk(team, false, s0 + BENCH_SKATERS_PER_TEAM + 1, true),
+      }
+    }
+    this.bench = { home: side('home'), away: side('away') }
+  }
+
+  /** Every bench figure (both teams). */
+  private benchFigs(): BenchFig[] {
+    if (!this.bench) return []
+    const out: BenchFig[] = []
+    for (const t of ['home', 'away'] as const) {
+      const b = this.bench[t]
+      out.push(...b.skaters)
+      if (b.goalie) out.push(b.goalie)
+      if (b.coach) out.push(b.coach)
+    }
+    return out
+  }
+
+  /** Paint a bench figure's sweater (team kit + number; null = the coach's plain suit). */
+  private paintBench(f: BenchFig, num: number | null): void {
+    const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
+    const goalie = f.rig.goalie
+    if (this.ownerPainter && this.benchOwnerAtlas && this.owner && (!goalie || this.owner.goalie)) {
+      if (num === null) this.ownerPainter.paintOfficial(this.benchOwnerAtlas, f.rig.slot, kit, 0)
+      else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '')
+      this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
+    } else if (this.benchAtlas) {
+      if (num === null) paintOfficialSlot(this.benchAtlas, f.rig.slot, kit)
+      else paintJerseySlot(this.benchAtlas, f.rig.slot, kit, num, goalie, this.art?.spec.numberScale ?? 1)
+      this.benchUp?.mark(slotRect(this.benchAtlas, f.rig.slot))
+    }
+    this.benchDirty = true
+  }
+
+  /** Hold one bench figure in its spot's pose (a clip frame, posed once; then its matrices are frozen). */
+  private poseBench(f: BenchFig, spot: BenchSpot): void {
+    const r = f.rig
+    r.visible = true
+    r.root.traverse((o) => { o.matrixAutoUpdate = true })
+    const L = f.layer
+    if (L) {
+      L.clear()
+      L.play('bench_standup', { at: spot.pose === 'seated' ? 0 : (L.span('bench_standup') ?? 0), speed: 0, fadeless: true })
+    }
+    const overlay: PoseOverlay | null = L
+      ? { body: (B) => L.blendBody(B), stick: (B) => L.blendStick(B), arms: (B) => L.blendArms(B), grip: () => L.gripWeights() }
+      : null
+    r.mirrorW = 0
+    // standing at the boards (and the coach): no stick - a carried one would go through the dasher
+    const stick = spot.pose === 'seated' ? 1 : 1e-4
+    r.bones.stick.scale.setScalar(stick)
+    r.bones.stick_blade.scale.setScalar(stick)
+    r.apply(spot.x, spot.z, spot.heading, r.goalie ? goaliePose(0) : skaterPose(0, 0, 0), { mode: 'carry' }, overlay, null)
+    r.root.position.y = spot.y
+    r.root.updateMatrixWorld(true)
+    r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
+    r.root.updateMatrixWorld(true)
+    // the bones never move until the next re-pose: upload them once, then skip the per-frame skeleton update
+    const sk = r.mesh.skeleton as THREE.Skeleton & { __frozen?: () => void }
+    if (sk.__frozen) sk.update = sk.__frozen
+    const real = sk.update
+    sk.__frozen = real
+    real.call(sk)
+    sk.update = () => {}
+  }
+
+  private placeBench(f: BenchFig, id: string | null, spot: BenchSpot | null, num: number | null): void {
+    if (id === null || spot === null) {
+      f.id = null
+      f.spot = null
+      f.posed = ''
+      f.shown = false
+      f.rig.visible = false
+      return
+    }
+    if (f.id !== id) {
+      f.id = id
+      this.paintBench(f, num)
+    }
+    const key = `${id}|${spot.x}|${spot.z}|${spot.pose}`
+    if (f.posed !== key) {
+      f.spot = spot
+      f.posed = key
+      this.poseBench(f, spot)
+    }
+    f.shown = true
+  }
+
+  /**
+   * Draw only the bench figures the camera sees (a held pose costs a draw and
+   * a bone upload per frame, whether it is on screen or not).
+   */
+  private readonly benchFrustum = new THREE.Frustum()
+  private readonly benchSphere = new THREE.Sphere()
+  private readonly benchMat = new THREE.Matrix4()
+  private cullBench(): void {
+    if (!this.bench) return
+    this.camera.updateMatrixWorld()
+    this.benchFrustum.setFromProjectionMatrix(this.benchMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse))
+    for (const f of this.benchFigs()) {
+      if (!f.shown || !f.spot) {
+        f.rig.visible = false
+        continue
+      }
+      this.benchSphere.center.set(f.spot.x, f.spot.y + 3, f.spot.z)
+      this.benchSphere.radius = 4.5
+      f.rig.visible = this.benchFrustum.intersectsSphere(this.benchSphere)
+    }
+  }
+
+  /**
+   * Who is off the ice now, and where: the bench (the dressed skaters not drawn
+   * on the ice), the box (a penalised man), the backup goalie, the coach.
+   */
+  private updateBench(absT: number, snap: PosSnapshot): void {
+    if (!this.bench) return
+    const onIce = new Set<string>()
+    for (const p of this.allPoses()) if (p.playerId !== null && p.rig.visible && p.mode !== 'idle') onIce.add(p.playerId as string)
+    for (const id of [...(snap.homeIds ?? []), ...(snap.awayIds ?? [])]) if (id) onIce.add(id as string)
+    for (const id of [snap.homeGoalieId, snap.awayGoalieId]) if (id) onIce.add(id as string)
+    const boxed = boxedAt(this.benchPens, this.benchGoals, absT, onIce)
+    for (const team of ['home', 'away'] as const) {
+      const b = this.bench[team]
+      const inBox = boxed.filter((x) => x.side === team).map((x) => x.id)
+      const off = this.dressed[team].skaters.filter((id) => !onIce.has(id))
+      const next = assignBench(b.skaters.map((f) => f.id), off)
+      const spots = benchSpots(team)
+      let boxK = 0
+      next.forEach((id, i) => {
+        const spot = id === null ? null : inBox.includes(id) ? boxSpot(team, boxK++) : (spots[i] ?? null)
+        this.placeBench(b.skaters[i]!, id, spot, id === null ? null : this.numberOf(id))
+      })
+      // the backup: the dressed goalie not in net (an unnamed one when only one dressed)
+      if (b.goalie) {
+        const g = this.dressed[team].goalies.find((id) => !onIce.has(id)) ?? `backup:${team}`
+        this.placeBench(b.goalie, g, benchGoalieSpot(team), this.numberOf(g))
+      }
+      if (b.coach) this.placeBench(b.coach, `coach:${team}`, benchCoachSpot(team), null)
+    }
+  }
+
+  /** A sweater number, as the on-ice rigs paint it (an unnamed backup takes a free goalie number). */
+  private numberOf(id: string): number {
+    if (id.startsWith('backup:')) {
+      const team = id.slice(7) as 'home' | 'away'
+      const used = new Set([...this.dressed[team].skaters, ...this.dressed[team].goalies].map((x) => this.labels[x]?.number ?? this.teamNumbers.get(x)))
+      return [31, 35, 30, 1, 33, 29].find((n) => !used.has(n)) ?? 31
+    }
+    return this.labels[id]?.number ?? this.teamNumbers.get(id) ?? jerseyNumber(id)
+  }
+
+  /** The bench figure (on the bench or in the box) of one man, when he is drawn there. */
+  private benchFigOf(id: string): BenchFig | null {
+    return this.benchFigs().find((f) => f.id === id && f.shown) ?? null
   }
 
   private allPoses(): PlayerPose[] {
@@ -1412,6 +1659,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.setKits(colors)
       this.arena.setColors(colors)
       for (const p of this.allPoses()) p.rig.kit = p.team === 'home' ? this.homeKit : this.awayKit
+      for (const f of this.benchFigs()) if (f.rig.kit !== COACH_KIT) f.rig.kit = f.team === 'home' ? this.homeKit : this.awayKit
       this.batch.applyColors()
     }
     if (labels) this.labels = labels
@@ -1440,6 +1688,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       p.shotTimer = -1
       this.paintSlot(p)
     }
+
+    for (const f of this.benchFigs()) this.placeBench(f, null, null, null)
 
     // Goal lights off (they live for the renderer's lifetime — re-adding
     // lights would change the light set and recompile every material)
@@ -1607,6 +1857,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.dispose()
     this.atlasTex.dispose()
     this.ownerAtlasTex?.dispose()
+    this.benchAtlasTex?.dispose()
+    this.benchOwnerAtlasTex?.dispose()
     for (const t of [this.ownerTex?.skater, this.ownerTex?.goalie]) if (t) for (const x of Object.values(t)) x.dispose()
     this.labelCanvas.remove()
     this.scene.traverse((obj) => {
@@ -1626,6 +1878,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   setEventStream(stream: GameStream): void {
     this.cues = extractCues(stream)
+    this.shotMarks = stream.flatMap((e) =>
+      e.type === 'shot' || e.type === 'missedShot' ? [{ t: playAbsT(e), net: (e.target.x < 0 ? -1 : 1) as 1 | -1, by: e.shooter as string }] : [],
+    )
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's
     // offsideCall clip — 23 men on 99 numbers collide more often than not).
@@ -1640,6 +1895,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         used.add(n)
         this.teamNumbers.set(id, n)
       }
+    }
+    // the people off the ice (benchPeople.ts): each side's dressed men, its penalties, the goals
+    {
+      const side = new Map<string, 'home' | 'away'>()
+      const sk = { home: new Set<string>(), away: new Set<string>() }
+      const gk = { home: new Set<string>(), away: new Set<string>() }
+      for (const e of stream) {
+        if (e.type !== 'frame') continue
+        for (const t of ['home', 'away'] as const) {
+          for (const x of e[t]) { sk[t].add(x.player as string); side.set(x.player as string, t) }
+          gk[t].add(e[`${t}Goalie`].player as string)
+          side.set(e[`${t}Goalie`].player as string, t)
+        }
+      }
+      for (const t of ['home', 'away'] as const) {
+        for (const g of gk[t]) sk[t].delete(g)
+        this.dressed[t] = { skaters: [...sk[t]].sort(), goalies: [...gk[t]] }
+      }
+      this.benchPens = stream.flatMap((e) => {
+        if (e.type !== 'penalty') return []
+        const sd = side.get(e.player as string)
+        return sd ? [{ t: playAbsT(e), id: e.player as string, minutes: e.minutes, side: sd }] : []
+      })
+      this.benchGoals = stream.flatMap((e) => {
+        if (e.type !== 'goal') return []
+        const sd = side.get(e.scorer as string)
+        return sd ? [{ t: playAbsT(e), side: sd }] : []
+      })
+      for (const f of this.benchFigs()) this.placeBench(f, null, null, null)
     }
     // stoppages (goal / whistle) and the faceoffs that end them: during the dead
     // time the game camera frames the NEXT faceoff, not the dead puck in the net
@@ -1705,8 +1989,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (cue.shot === 'goalReplay') return false
     // the man sent off, followed to the box (a cut, so at the stoppage)
     if (cue.shot === 'penaltyBox') return cue.playerId ? this.requestCut({ kind: 'penalty', players: [cue.playerId], holdMs: cue.holdMs }) : false
-    // never a cut mid-play: in-game shots only while the play is dead
-    if (cue.clock === 'game' && !this.stoppageFor(CUT_END_BEFORE_DROP_S + 0.3)) return false
+    // never a cut mid-play: in-game shots only while the play is dead (and never over a replay)
+    if (cue.clock === 'game' && (!this.stoppageFor(CUT_END_BEFORE_DROP_S + 0.3) || this.replayCam)) return false
     if (!this.shotTarget(cue)) return false
     this.shot = { cue, until: performance.now() + cue.holdMs }
     this.snapCameraSprings()
@@ -1720,7 +2004,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * nobody to frame. The cut-away ends before the next drop.
    */
   requestCut(req: CameraCutRequest): boolean {
-    if (req.kind !== 'faceoff' && !req.at && !(req.players ?? []).some((id) => this.posesOf([id]).length > 0)) return false
+    if (req.kind !== 'faceoff' && !req.at && !(req.players ?? []).some((id) => this.posesOf([id]).length > 0 || (req.kind === 'penalty' && this.benchFigOf(id) !== null))) return false
     if (this.stoppageFor(CUT_END_BEFORE_DROP_S + 0.3)) {
       this.takeCut(req)
       return true
@@ -1755,8 +2039,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!at && req.kind === 'faceoff') at = this.deadAt(this.clockPos) ?? { x: 0, z: 0 }
     if (!at) {
       const ps = this.posesOf(req.players ?? [])
-      if (!ps.length) return null
-      at = { x: ps.reduce((a, q) => a + q.worldX.pos, 0) / ps.length, z: ps.reduce((a, q) => a + q.worldZ.pos, 0) / ps.length }
+      if (!ps.length) {
+        // seated in the box already (benchPeople.ts): frame him there
+        const f = req.kind === 'penalty' ? (req.players ?? []).map((id) => this.benchFigOf(id)).find((x) => x?.spot && x.spot.z < 0) : null
+        if (!f?.spot) return null
+        at = { x: f.spot.x, z: f.spot.z }
+      } else at = { x: ps.reduce((a, q) => a + q.worldX.pos, 0) / ps.length, z: ps.reduce((a, q) => a + q.worldZ.pos, 0) / ps.length }
     }
     return closeUpPose(req.kind, at.x, at.z)
   }
@@ -1831,11 +2119,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { px: gx - ge * 26, py: 7, pz: gz - 12, lx: gx, ly: 2.2, lz: gz, fov: 26 }
       }
       case 'benchReaction':
-      case 'coachCloseup': {
-        const bx = BENCH_GATE[side].x
-        const coach = cue.shot === 'coachCloseup'
-        return { px: bx + (coach ? 4 : 0), py: coach ? 6.5 : 7, pz: RINK_HALF_W - 22, lx: bx, ly: coach ? 5.8 : 4.6, lz: RINK_HALF_W + (coach ? 6.5 : 4.9), fov: coach ? 14 : 24 }
-      }
+      case 'coachCloseup':
+        return this.benchShot(cue.shot === 'coachCloseup' ? 'coach' : 'bench', side, cue.playerId)
       case 'crowd':
         return { px: this.playFocusX * 0.3, py: 10, pz: -4, lx: this.playFocusX * 0.3 + (side === 'home' ? -18 : 18), ly: 22, lz: RINK_HALF_W + 40, fov: 30 }
       case 'jumbotron':
@@ -1855,6 +2140,49 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       default:
         return null
     }
+  }
+
+  /**
+   * A bench shot (owner: "cutting to the bench shows nobody"): from the ice in
+   * front of the bench, a little above the dasher, on the people who are there.
+   * With a player it frames HIM (the benched man, the captain rallying) and is
+   * declined when he is not on the bench; the coach shot frames the coach. No
+   * people drawn there = no shot (the host keeps the game camera).
+   */
+  private benchShot(kind: 'bench' | 'coach', side: 'home' | 'away', playerId?: string): { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number } | null {
+    if (!this.directorFix) {
+      // DEV A/B baseline (--director=off): the old fixed bench angle, people or not
+      const bx = BENCH_GATE[side].x
+      const coach = kind === 'coach'
+      return { px: bx + (coach ? 4 : 0), py: coach ? 6.5 : 7, pz: RINK_HALF_W - 22, lx: bx, ly: coach ? 5.8 : 4.6, lz: RINK_HALF_W + (coach ? 6.5 : 4.9), fov: coach ? 14 : 24 }
+    }
+    const b = this.bench?.[side]
+    if (!b) return null
+    const head = (f: BenchFig): { x: number; y: number; z: number } => {
+      const sp = f.spot!
+      return { x: sp.x, y: sp.y + (sp.pose === 'seated' ? 4.4 : 5.6), z: sp.z }
+    }
+    const at = (h: { x: number; y: number; z: number }, back: number, up: number, fov: number) => {
+      const toward = Math.sign(h.x) === 0 ? 0 : -Math.sign(h.x)
+      return { px: h.x + toward * 3, py: h.y + up, pz: h.z - back, lx: h.x, ly: h.y - 0.4, lz: h.z, fov }
+    }
+    if (kind === 'coach') {
+      const c = b.coach
+      if (!c || !c.shown || !c.spot) return null
+      return at(head(c), 26, 4.5, 13)
+    }
+    if (playerId) {
+      const f = this.benchFigOf(playerId)
+      // he must be on THIS bench (not on the ice, not in the box)
+      if (!f || f.team !== side || !f.spot || f.spot.z < 0) return null
+      return at(head(f), 24, 5, 15)
+    }
+    const on = b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0)
+    if (on.length === 0) return null
+    // the middle of the bench's people (the busiest stretch, not the empty end)
+    const xs = on.map((f) => f.spot!.x).sort((a, c) => a - c)
+    const mid = xs[Math.floor(xs.length / 2)]!
+    return at({ x: mid, y: 5.0, z: 46.2 }, 28, 9, 23)
   }
 
   /** Camera for the current post-goal phase (null = the normal game camera). */
@@ -2053,6 +2381,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       goalSeq: this.goalSeq ? this.goalSeq.phase : null,
       goalSeqT: this.goalSeq ? this.goalSeq.t : null,
       rigs,
+      shot: this.replayCam ? null : this.shot ? (this.shot.cut ? `cut:${this.shot.cut.kind}` : this.shot.cue.shot) : this.goalSeq && this.goalSeq.phase !== 'hold' && this.goalSeq.phase !== 'done' && this.goalSeqTarget() ? `goal:${this.goalSeq.phase}` : null,
+      offIce: (() => {
+        let bench = 0
+        let box = 0
+        for (const f of this.benchFigs()) {
+          if (!f.rig.visible || !f.spot) continue
+          const q = project(f.spot.x, f.spot.y + (f.spot.pose === 'seated' ? 4.2 : 5.4), f.spot.z)
+          if (!q.onScreen) continue
+          if (f.spot.z < 0) box++
+          else bench++
+        }
+        return { bench, box }
+      })(),
       ...(() => {
         // the sim's contact points of hits right at this clock (VT11: the drawn bodies meet there)
         const c = this.hits.filter((x) => Math.abs(x.t - this.clockPos) <= 0.25).map((x) => ({ t: x.t, by: x.by, on: x.on, x: x.x, z: x.z }))
@@ -2099,6 +2440,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.atlasUp?.flush()
       this.atlasDirty = false
     }
+    if (this.benchDirty) {
+      this.benchUp?.flush()
+      this.benchOwnerUp?.flush()
+      this.benchDirty = false
+    }
     if (this.ownerAtlasDirty) {
       this.ownerAtlasUp?.flush()
       this.ownerAtlasDirty = false
@@ -2108,6 +2454,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // one world-matrix pass per frame (not one per render call: reflection,
     // shadow and main passes each used to re-traverse the whole scene)
     this.scene.updateMatrixWorld()
+    this.cullBench()
     if (this.quality < 2) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
     this.composer.render(dt)
@@ -2245,6 +2592,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     this.updateLinesman(absT, dt, simDt, puckWx, puckWz)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
+    this.updateBench(absT, snap)
 
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
     // owner clips), which puts a carried puck visibly off the blade
@@ -3267,7 +3615,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ? { x: normXtoWorld(snap.focus.x), z: normYtoWorld(snap.focus.y) }
       : fallbackFocus(puck, { x: this.puckVelSmX, z: this.puckVelSmZ })
     const ahead = dead || !this.timeline ? [] : puckAhead(this.timeline, this.camDead, this.clockPos)
-    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null }
+    // around a release: the shooter and the net he shoots at stay in frame (shotFrame.ts)
+    const keep: Array<{ x: number; y: number; z: number }> = []
+    const sw = dead || !this.directorFix ? null : shotWindowAt(this.shotMarks, this.clockPos)
+    if (sw) {
+      const sp = this.allPoses().find((q) => q.playerId === sw.by && q.rig.visible && q.mode !== 'idle')
+      const net = netPoint(sw.net)
+      if (!sp || Math.abs(sp.worldX.pos - net.x) <= LONG_SHOT_FT) keep.push(net)
+      if (sp) keep.push({ x: sp.worldX.pos, y: 3, z: sp.worldZ.pos })
+    }
+    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}) }
   }
 
   /** Put the camera at `p` (a pose the camera behaviours chose). */
