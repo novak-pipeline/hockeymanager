@@ -654,7 +654,7 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmTradeRead, lensLineFor, marketLineFor, type ReadReason } from '@engine/league/tradeRead'
+import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadReason } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -20461,6 +20461,22 @@ export class Career {
     const agm = this.assessTrade(proposal)
     const { partnerVerdict, partnerLine } = this.partnerDraftVerdict(proposal, give.length > 0, receive.length > 0)
 
+    // THE HEADLINE is what the deal is worth to THIS partner — the shared
+    // judgePackages() book — never the raw market sum: a package the market
+    // likes and Buffalo won't take must not be headlined "in your favour". The
+    // AGM's projected answer caps it, so the headline and "They'd reject" can
+    // never disagree.
+    let deskVerdict: DeskVerdict = 'empty'
+    let headline = marketLine
+    let marketNote: string | undefined
+    if (partnerClub && partnerGiveTotal !== undefined && partnerReceiveTotal !== undefined && give.length > 0 && receive.length > 0) {
+      deskVerdict = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, partnerVerdict)
+      headline = deskLineFor(deskVerdict, partnerClub.name, draftKey)
+      const short = deskVerdict === 'wellShort' || deskVerdict === 'short' || deskVerdict === 'close'
+      if (short && marketVerdict === 'fleece') marketNote = `The market sees more in your side than ${partnerClub.name} do.`
+      else if (deskVerdict === 'overpay' && marketVerdict !== 'overpay') marketNote = `On the market it looks closer than that. ${partnerClub.name} just like your side more.`
+    }
+
     return {
       give,
       receive,
@@ -20469,6 +20485,9 @@ export class Career {
       net,
       marketVerdict,
       marketLine,
+      deskVerdict,
+      headline,
+      ...(marketNote ? { marketNote } : {}),
       ...(partnerGiveTotal !== undefined ? { partnerGiveTotal } : {}),
       ...(partnerReceiveTotal !== undefined ? { partnerReceiveTotal } : {}),
       ...(lensLine !== undefined ? { lensLine } : {}),

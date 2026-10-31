@@ -20,7 +20,7 @@ import {
   playerValue,
   shortfallWords,
 } from './trades'
-import { agmTradeRead, lensLineFor, marketLineFor, type ReadReason, type ReadTone } from './tradeRead'
+import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type ReadReason, type ReadTone } from './tradeRead'
 import { makePick, makePlayer, makeTeam } from './trades.test.fixtures'
 
 /** An NHL-shaped club: 13 F, 7 D (one a young core piece), 2 G, ~22 bodies. */
@@ -180,6 +180,23 @@ describe('ACCEPT: fair NHL-style trades still go through', () => {
   })
 })
 
+
+describe('desk headline follows the partner, not the market', () => {
+  it('a projected no is never headlined fair, close or overpaying', () => {
+    for (const get of [5, 10, 20, 40, 80]) for (const give of [10, 20, 40]) {
+      for (const pv of ['reject', 'blocked'] as const) {
+        expect(['wellShort', 'short']).toContain(deskVerdictFor(get, give, pv))
+      }
+      expect(['wellShort', 'short', 'close']).toContain(deskVerdictFor(get, give, 'counter'))
+      expect(['fair', 'overpay']).toContain(deskVerdictFor(get, give, 'accept'))
+    }
+  })
+  it('the headline words never carry a percentage', () => {
+    for (const v of ['wellShort', 'short', 'close', 'fair', 'overpay', 'empty'] as const) {
+      for (let k = 0; k < 6; k++) expect(deskLineFor(v, 'Buffalo Sabres', `k${k}`)).not.toMatch(/%|\{/)
+    }
+  })
+})
 
 describe('package consolidation', () => {
   it('values the best piece in full and the rest steeply less', () => {

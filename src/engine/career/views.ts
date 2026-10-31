@@ -1802,8 +1802,17 @@ export interface TradeDraftView {
   marketVerdict: 'fair' | 'overpay' | 'fleece' | 'empty'
   /** Plain line, e.g. "Even value on paper." / "You're overpaying by ~24%." */
   marketLine: string
-  /** Magnitude of the imbalance as a percent (present for overpay/fleece). */
+  /** Magnitude of the imbalance as a percent (present for overpay/fleece).
+   *  No longer emitted (owner rule 2026-10-31: no percentages on the desk). */
   marketPct?: number
+  /** The desk HEADLINE state: what the deal is worth to THIS partner on its
+   *  own book, capped by the projected answer (a 'reject' is never better than
+   *  'short'). Additive 2026-10-31. */
+  deskVerdict?: 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'empty'
+  /** The headline in words, e.g. "Short of what Buffalo Sabres would want." */
+  headline?: string
+  /** Optional muted market-only note, only when it adds information. */
+  marketNote?: string
   /** Your assistant GM's one-line take + tone (mirrors the trade desk read). */
   agmName: string
   agmLine: string

@@ -67,7 +67,7 @@ const VERDICT: Record<ReadTone, ContentVariant[]> = {
   ],
   lopsided: [
     { id: 'agm.v.lop1', text: 'That is a steep overpay. I would pull back before we regret it.' },
-    { id: 'agm.v.lop2', text: 'We are giving them the better player and more besides. I would not send that.' },
+    { id: 'agm.v.lop2', text: 'We are giving them the better end of this by a long way. I would not send that.' },
     { id: 'agm.v.lop3', text: 'Too much, boss. Nobody would ask us for all of that.' },
     { id: 'agm.v.lop4', text: 'They would take this before you hung up. That should tell you something.' },
   ],
@@ -159,6 +159,63 @@ const MARKET: Record<Exclude<MarketVerdict, 'empty'>, Record<'mild' | 'wide', Co
 export function marketLineFor(verdict: MarketVerdict, wide: boolean, key: string): string {
   if (verdict === 'empty') return 'Add players or picks to both sides to see the balance.'
   return renderStable(MARKET[verdict][wide ? 'wide' : 'mild'], {}, `${key}#m`, {})
+}
+
+/**
+ * The deal desk's headline: what the package is worth to THIS partner on its
+ * own book (judgePackages gain vs loss), capped by the projected answer so the
+ * two never disagree. From the user's chair: short of their price, close, fair,
+ * or paying over.
+ */
+export type DeskVerdict = 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'empty'
+
+export function deskVerdictFor(
+  theyGet: number,
+  theyGive: number,
+  partnerVerdict: 'accept' | 'counter' | 'reject' | 'blocked' | 'empty',
+): DeskVerdict {
+  // Nothing of value coming back from them (or a contract they are glad to
+  // shed) reads as an overpay on the book — still capped by the answer below.
+  const r = theyGive <= 0 ? (theyGet > 0 ? Infinity : 0) : theyGet / theyGive
+  let v: DeskVerdict = r >= 1.3 ? 'overpay' : r >= 1.0 ? 'fair' : r >= 0.88 ? 'close' : r >= 0.7 ? 'short' : 'wellShort'
+  // The projected answer is the cap: a no is never better than "short", a
+  // counter never better than "close", a yes never worse than "fair".
+  if (partnerVerdict === 'reject' || partnerVerdict === 'blocked') {
+    if (v === 'overpay' || v === 'fair' || v === 'close') v = 'short'
+  } else if (partnerVerdict === 'counter') {
+    if (v === 'overpay' || v === 'fair') v = 'close'
+  } else if (partnerVerdict === 'accept') {
+    if (v === 'close' || v === 'short' || v === 'wellShort') v = 'fair'
+  }
+  return v
+}
+
+const DESK: Record<Exclude<DeskVerdict, 'empty'>, ContentVariant[]> = {
+  wellShort: [
+    { id: 'dk.ws1', text: 'Well short of what {team} would want.' },
+    { id: 'dk.ws2', text: 'Nowhere near the price {team} would want.' },
+  ],
+  short: [
+    { id: 'dk.s1', text: 'Short of what {team} would want.' },
+    { id: 'dk.s2', text: 'Not enough for {team} yet.' },
+  ],
+  close: [
+    { id: 'dk.c1', text: 'Close. {team} would likely come back with a counter.' },
+    { id: 'dk.c2', text: 'Near the price {team} would want. Expect them to ask for a little more.' },
+  ],
+  fair: [
+    { id: 'dk.f1', text: 'A fair price for {team}.' },
+    { id: 'dk.f2', text: 'About what {team} would want for it.' },
+  ],
+  overpay: [
+    { id: 'dk.o1', text: 'You\'re paying {team} more than they would ask.' },
+    { id: 'dk.o2', text: 'An overpay. {team} would take this in a heartbeat.' },
+  ],
+}
+
+export function deskLineFor(v: DeskVerdict, team: string, key: string): string {
+  if (v === 'empty') return marketLineFor('empty', false, key)
+  return renderStable(DESK[v], {}, `${key}#d`, { team })
 }
 
 /** How the partner's book differs from the market, in words. */

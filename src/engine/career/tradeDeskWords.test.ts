@@ -18,8 +18,15 @@ describe('the trade desk speaks in words, not percentages', () => {
     const mine = [...tv.myPlayers].filter((p) => !p.noTradeClause && (p.assetClass ?? 'nhl') === 'nhl')
       .sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))
     const lines: string[] = []
+    let rejects = 0
     const collect = (d: TradeDraftView): void => {
-      lines.push(d.marketLine, d.agmLine, d.partnerLine, d.lensLine ?? '', d.callsLine ?? '')
+      lines.push(d.marketLine, d.agmLine, d.partnerLine, d.lensLine ?? '', d.callsLine ?? '', d.headline ?? '', d.marketNote ?? '')
+      // A deal they'd reject is never headlined favourably.
+      if (d.partnerVerdict === 'reject' || d.partnerVerdict === 'blocked') {
+        rejects++
+        expect(['wellShort', 'short']).toContain(d.deskVerdict)
+        expect(d.headline ?? '').not.toMatch(/fair|favour|overpay|paying/i)
+      }
       for (const a of [...d.give, ...d.receive]) {
         for (const dr of [...a.drivers, ...(a.partnerDrivers ?? [])]) lines.push(dr.label)
       }
@@ -42,6 +49,7 @@ describe('the trade desk speaks in words, not percentages', () => {
       }
     }
     expect(n).toBeGreaterThan(10)
+    expect(rejects).toBeGreaterThan(0)
     for (const l of lines) expect(l, l).not.toMatch(/%/)
   })
 })

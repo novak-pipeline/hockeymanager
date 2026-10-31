@@ -1239,11 +1239,11 @@ const INTEREST_TONE: Record<TradeInterestView['lean'], { color: string; label: s
 /** A two-sided value gauge: how the package's value splits between what you give
  *  up (left) and what you get back (right). A rough read of who's winning the
  *  deal on paper — the AGM's line above says what to make of it. */
-function ValueBalance({ give }: { give: number; receive: number }): JSX.Element {
+function ValueBalance({ give, color }: { give: number; receive: number; color?: string }): JSX.Element {
   const givePct = Math.round(give * 100)
   const receivePct = 100 - givePct
   // Green when we're getting the better of it, amber/red when we're overpaying.
-  const rColor = receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)'
+  const rColor = color ?? (receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)')
   return (
     <div style={{ marginTop: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)', marginBottom: 2 }}>
@@ -1256,6 +1256,16 @@ function ValueBalance({ give }: { give: number; receive: number }): JSX.Element 
       </div>
     </div>
   )
+}
+
+/** Headline tone per desk verdict — from the user's chair: short is red, a
+ *  counter amber, a fair deal green, an overpay amber (it works, it costs). */
+const DESK_TONE: Record<Exclude<NonNullable<TradeDraftView['deskVerdict']>, 'empty'>, { color: string; chip: string; title: string }> = {
+  wellShort: { color: 'var(--danger)', chip: 'WELL SHORT', title: 'Well short of what they would take' },
+  short: { color: 'var(--danger)', chip: 'SHORT', title: 'Not enough for them yet' },
+  close: { color: 'var(--amber, #f59e0b)', chip: 'CLOSE', title: 'Near their price: expect a counter' },
+  fair: { color: 'var(--success)', chip: 'FAIR', title: 'About their price' },
+  overpay: { color: 'var(--amber, #f59e0b)', chip: 'OVERPAYING', title: 'More than they would ask' },
 }
 
 const MARKET_TONE: Record<TradeDraftView['marketVerdict'], string> = {
@@ -1358,18 +1368,26 @@ function DealDeskPanel(props: {
             <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} />
           </div>
 
-          <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: MARKET_TONE[draft.marketVerdict] }}>{draft.marketLine}</span>
-            <span
-              style={{ fontSize: 11, fontWeight: 700, color: MARKET_TONE[draft.marketVerdict] }}
-              title={draft.marketVerdict === 'fair' ? 'Neither side clearly wins this on paper' : draft.marketVerdict === 'fleece'
-                ? 'On paper you come out of this ahead'
-                : 'On paper you are giving up the better of it'}
-            >
-              {draft.marketVerdict === 'fair' ? 'EVEN' : draft.marketVerdict === 'fleece' ? 'IN YOUR FAVOUR' : 'AGAINST YOU'}
-            </span>
-          </div>
-          {total > 0 && <ValueBalance give={giveW / total} receive={receiveW / total} />}
+          {/* THE HEADLINE is the partner's book (judgePackages), capped by the
+              projected answer: a deal they'd reject is never headlined green. */}
+          {(() => {
+            const dv = draft.deskVerdict && draft.deskVerdict !== 'empty' ? draft.deskVerdict : null
+            const tone = dv ? DESK_TONE[dv] : { color: MARKET_TONE[draft.marketVerdict], chip: draft.marketVerdict === 'fair' ? 'EVEN' : draft.marketVerdict === 'fleece' ? 'IN YOUR FAVOUR' : 'AGAINST YOU', title: 'The market read: no partner book available' }
+            return (
+              <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: tone.color }}>{draft.headline ?? draft.marketLine}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: tone.color }} title={tone.title}>{tone.chip}</span>
+              </div>
+            )
+          })()}
+          {draft.marketNote && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{draft.marketNote}</div>}
+          {draft.partnerGiveTotal !== undefined && draft.partnerReceiveTotal !== undefined && draft.deskVerdict && draft.deskVerdict !== 'empty'
+            ? (() => {
+                const g = Math.max(0, draft.partnerGiveTotal)
+                const r = Math.max(0, draft.partnerReceiveTotal)
+                return g + r > 0 ? <ValueBalance give={g / (g + r)} receive={r / (g + r)} color={DESK_TONE[draft.deskVerdict].color} /> : null
+              })()
+            : total > 0 && <ValueBalance give={giveW / total} receive={receiveW / total} />}
 
           {/* A2: the same deal on the partner's book. A market-even package can
               still be a loser to a club whose posture prices your side down —
