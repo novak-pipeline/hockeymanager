@@ -2666,7 +2666,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       cam: {
         x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, fov: this.camera.fov, preset: this.camPreset,
         lx: this.camLook.x, ly: this.camLook.y, lz: this.camLook.z, nearCut: this.bcamActive ? this.bcam.nearCut : 0, cut: this.camCutFrame,
-        keep: this.bcamActive ? this.lastKeep : 0, width: this.bcam.s.width.pos, tlx: this.bcam.lastTarget?.lx, tw: this.bcam.lastTarget?.width,
+        keep: this.bcamActive ? this.lastKeep : 0, width: this.bcam.s.width.pos, ...(this.bcam.lastTarget ? { tlx: this.bcam.lastTarget.lx, tw: this.bcam.lastTarget.width } : {}),
       },
       puck: { x: pm.x, y: pm.y, z: pm.z, sx: pp.sx, sy: pp.sy, onScreen: pp.onScreen, simX: snap ? normXtoWorld(snap.puck.x) : NaN, simZ: snap ? normYtoWorld(snap.puck.y) : NaN },
       carrier: (snap?.carrier as string | null | undefined) ?? null,
