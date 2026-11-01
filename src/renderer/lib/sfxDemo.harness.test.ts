@@ -109,5 +109,5 @@ describe.skipIf(!RUN)('sfx demo plan', () => {
     }
     expect(hits.length).toBeGreaterThan(60)
     console.log(`sfx demo: ${hits.length} hits in ${dur} s from ${start.toFixed(0)} s (home goal at +${goal ? (goal.at - start).toFixed(1) : '-'} s)`)
-  })
+  }, 300_000) // sims up to a dozen games to find a home goal
 })

@@ -277,15 +277,26 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
 interface SkaterState { x: number; y: number; t: number; v: number; v2: number; v3: number; head: number; nextStride: number; cool: number }
 
 /** Per-skater speed/heading from consecutive frames → stops, crossovers, strides. */
+/** At most this many skate cues in any clock second (a rink full of strides is a wash, not a mix). */
+const SKATE_PER_S = 7
+
 export class SkateTracker {
   private s = new Map<string, SkaterState>()
-  private windowStart = 0
-  private inWindow = 0
+  /** Skate cues per clock second, by each cue's own time. */
+  private perSecond = new Map<number, number>()
+
+  private room(at: number): boolean {
+    return (this.perSecond.get(Math.floor(at)) ?? 0) < SKATE_PER_S
+  }
+  private take(at: number): void {
+    const k = Math.floor(at)
+    this.perSecond.set(k, (this.perSecond.get(k) ?? 0) + 1)
+    if (this.perSecond.size > 8) this.perSecond.delete(this.perSecond.keys().next().value!)
+  }
 
   frame(fr: FrameEvent, t: number, push: (c: PlannedCue) => void): void {
     const px = fr.puck.x * 100
     const py = fr.puck.y * 42.5
-    if (t - this.windowStart >= 1) { this.windowStart = t; this.inWindow = 0 }
     for (const sk of [...fr.home, ...fr.away]) {
       const x = sk.pos.x * 100
       const y = sk.pos.y * 42.5
@@ -302,29 +313,31 @@ export class SkateTracker {
       const nearPuck = Math.hypot(x - px, y - py) < 40
       const nx = sk.pos.x
       const ny = sk.pos.y
-      // a skate cue is one of at most 7 a second (a rink full of strides is a wash, not a mix)
-      const room = this.inWindow < 7
       // frames come every ~0.25 s, so a stop shows as the speed shed over the last three of them
       const was = Math.max(prev.v, prev.v2, prev.v3)
       // the motion happened somewhere in the last frame gap: place the cue inside it, so the
       // skates never tick on the frames' 0.25 s grid
       const inGap = (salt: number): number => t - dt * 0.8 * hash01(t * 7.1 + x * 0.37 + salt)
-      if (room && t >= prev.cool && was > 16 && v < 0.6 * was && v < 9) {
-        push({ at: inGap(1), key: 'skate_stop', gain: 0.55 + 0.45 * clamp((was - 16) / 10, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
+      const atStop = inGap(1)
+      const atCross = inGap(2)
+      if (this.room(atStop) && t >= prev.cool && was > 16 && v < 0.6 * was && v < 9) {
+        this.take(atStop)
+        push({ at: atStop, key: 'skate_stop', gain: 0.55 + 0.45 * clamp((was - 16) / 10, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
         prev.cool = t + 1.2
-        this.inWindow++
-      } else if (room && nearPuck && t >= prev.cool && v > 13 && prev.v > 13 && turn / dt > 0.95) {
-        push({ at: inGap(2), key: 'skate_cross', gain: 0.4 + 0.3 * clamp((v - 14) / 10, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
+      } else if (this.room(atCross) && nearPuck && t >= prev.cool && v > 13 && prev.v > 13 && turn / dt > 0.95) {
+        this.take(atCross)
+        push({ at: atCross, key: 'skate_cross', gain: 0.4 + 0.3 * clamp((v - 14) / 10, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
         prev.cool = t + 0.7
-        this.inWindow++
       } else if (nearPuck && v > 12) {
         // strides at their own cadence (faster skater, quicker strides), placed between frames
-        const period = clamp(7.5 / v, 0.28, 0.6)
+        const period = clamp(8.5 / v, 0.3, 0.65)
         if (prev.nextStride < prev.t) prev.nextStride = prev.t + period * hash01(t + x)
-        while (this.inWindow < 7 && prev.nextStride <= t) {
-          push({ at: prev.nextStride, key: 'skate_stride', gain: 0.3 + 0.35 * clamp((v - 12) / 14, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
+        while (prev.nextStride <= t) {
+          if (this.room(prev.nextStride)) {
+            this.take(prev.nextStride)
+            push({ at: prev.nextStride, key: 'skate_stride', gain: 0.3 + 0.35 * clamp((v - 12) / 14, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
+          }
           prev.nextStride += period * (0.85 + 0.3 * hash01(prev.nextStride * 3 + x))
-          this.inWindow++
         }
       }
       prev.x = x; prev.y = y; prev.t = t; prev.v3 = prev.v2; prev.v2 = prev.v; prev.v = v; prev.head = head

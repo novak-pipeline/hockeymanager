@@ -48,8 +48,8 @@ describe('match sfx plan', () => {
     expect(skates.length).toBeGreaterThan(200)
     const perSec = new Map<number, number>()
     for (const c of skates) perSec.set(Math.floor(c.at), (perSec.get(Math.floor(c.at)) ?? 0) + 1)
-    // 7 per frame-second window; a cue sits inside its frame gap, so a clock second can see a few more
-    expect(Math.max(...perSec.values())).toBeLessThanOrEqual(12)
+    // at most 7 in any clock second (SKATE_PER_S)
+    expect(Math.max(...perSec.values())).toBeLessThanOrEqual(7)
     expect(skates.length / (plan.cues[plan.cues.length - 1]!.at / 60)).toBeLessThan(240) // < 4 a second on average
     const kinds = new Set(skates.map((c) => c.key))
     expect(kinds).toEqual(new Set<SfxKey>(['skate_stride', 'skate_stop', 'skate_cross']))
