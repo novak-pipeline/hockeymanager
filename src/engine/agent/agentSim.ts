@@ -85,7 +85,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards } from './rink'
 import { S8_DEV } from './specialTeams'
-import { S9_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { S9_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -202,6 +202,18 @@ const BENCH_GATE = { x: 22, y: 41 }
  *  builds them — they were on the near side here, so every change the sim
  *  made happened at boards the picture had no bench on (W2). */
 const INTO_ICE = -Math.sign(BENCH_GATE.y)
+/**
+ * How close to his bench door a changing man must skate before he is off and
+ * his replacement comes over the boards (ft). W3 S9b (exit period VT8, 7 of
+ * 134 hand-overs red, all of them here): it was 8, exactly the edge of the
+ * 8 ft the viewer judges a door by, so the man went off ~9.5 ft out from the
+ * boards and the drawn rig's lag (0.1-0.3 ft) read as a man vanishing on the
+ * open ice. At 6 the hand-over sits inside the door with 2 ft to spare. (5 was
+ * tried: the longer walk to the boards left a changing man out of the play
+ * longer - the S1 coverage gate read 5.5 against its 5 - and the fight gate's
+ * stream shifted onto a pair the planned approach could not bring together.)
+ */
+const DOOR_HANDOVER_FT = 6
 const GOAL_CELEBRATION_S = 4
 const FACEOFF_MIN_WAIT = 1.5
 const FACEOFF_MAX_WAIT = 12
@@ -678,7 +690,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           ch.swaps.splice(i, 1)
           continue
         }
-        if (dg > 8) {
+        if (dg > DOOR_HANDOVER_FT) {
           cmds.set(b, { tx: gate.x, ty: gate.y, speed: b.caps.top * 0.88, arrive: false, urgency: 0.9 })
           continue
         }
@@ -890,8 +902,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return
     }
     // The goalie goes when it's safe: his team has the puck in the offensive
-    // half, or play is stopped (then he's already at the bench for the draw).
-    if (!t.pulled && ((w.control === s && puck.x * s.a > 0) || pending !== null)) t.pulled = true
+    // half, or play is stopped for a draw in the offensive half (then he's
+    // already at the bench for it).
+    // W3 S9b: a draw at centre or in his own half brings him back in for it,
+    // as NHL coaches do - he goes again once they have it in the offensive
+    // half. Before, ANY stoppage pulled him: after an empty-net goal the
+    // centre-ice draw went with the net still empty, and a won draw was a shot
+    // from the red line at it (sim ~1 empty-net goal a pull, NHL ~0.36).
+    if (pending !== null) {
+      t.pulled = pending.dot.x * s.a > 0
+      return
+    }
+    if (!t.pulled && w.control === s && puck.x * s.a > 0) t.pulled = true
   }
 
   // -------------------------------------------------------------------------
@@ -1484,7 +1506,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     for (const o of opp.skaters) {
       const s1 = (o.x - from.x) * ux + (o.y - from.y) * uy
       if (s1 < 3 || s1 > L - 5) continue
-      const d = Math.abs(-(o.x - from.x) * uy + (o.y - from.y) * ux)
+      const d0 = Math.abs(-(o.x - from.x) * uy + (o.y - from.y) * ux)
+      // (at an empty net, a man down the lane steps into a long shot's path while it travels: W3 S9b)
+      const d = opp.pulled ? Math.max(0, d0 - enReach(s1, speed)) : d0
       const pB = blockChance(o, d, slap)
       if (pB > 0 && rng.chance(pB)) {
         blocker = o
@@ -1541,7 +1565,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // the net at impossible angle"): from on or behind the goal line, or so
       // flat to it that no straight line reaches the mouth, the puck cannot be
       // on goal - it goes along the line or off the side of the net.
-      const miss = !geo.onNet || (opp.pulled ? rng.chance(1 - clamp(1.05 - dist / 180, 0.3, 0.95)) : rng.chance(pMiss))
+      // (W3 S9b: a man on him hurries it at an empty net too - the same pressure
+      // term as every other shot; the empty net never asked, so a shot from the
+      // slot with a backchecker on his hip went in 95% of the time, NHL ~72%)
+      const miss = !geo.onNet || (opp.pulled ? rng.chance(clamp((1 - clamp(1.05 - dist / 180, 0.3, 0.95)) * (1 + pressure * 0.35), 0, 0.95)) : rng.chance(pMiss))
       if (tm) tm.unblocked++
       if (miss) {
         outcome = 'miss'

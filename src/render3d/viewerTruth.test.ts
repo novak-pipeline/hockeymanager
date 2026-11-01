@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
-import { runViewerTruth, vt3Shots, vt13Aimless, vt14Coverage, vt15Systems, vt17Grip, vt18Offside, vt1Bodies, vt11Hits, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, type VTInput } from './viewerTruth'
+import { relabelClock, runViewerTruth, vt3Shots, vt13Aimless, vt14Coverage, vt15Systems, vt17Grip, vt18Offside, vt1Bodies, vt11Hits, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, type VTInput } from './viewerTruth'
 
 const GEO: ProbeGeometry = { rinkHalfL: 100, rinkHalfW: 42.5, benchGates: { home: { x: -26, z: 41 }, away: { x: 26, z: 41 } } }
 
@@ -263,7 +263,17 @@ describe('viewer-truth detectors', () => {
 
   it('runs every detector and reports n/a with nothing to judge', () => {
     const res = runViewerTruth(input([]))
-    expect(res.map((r) => r.id)).toEqual(['VT1', 'VT2', 'VT3', 'VT4', 'VT5', 'VT6', 'VT7', 'VT8', 'VT9', 'VT10', 'VT11', 'VT12', 'VT13', 'VT14', 'VT15', 'VT16', 'VT17', 'VT18', 'VT19', 'VT20', 'VT21', 'VT22'])
+    expect(res.map((r) => r.id)).toEqual(['VT1', 'VT2', 'VT3', 'VT4', 'VT5', 'VT6', 'VT7', 'VT8', 'VT9', 'VT10', 'VT11', 'VT12', 'VT13', 'VT14', 'VT15', 'VT16', 'VT17', 'VT18', 'VT19', 'VT20', 'VT21', 'VT22', 'VT23', 'VT24', 'VT25', 'VT26', 'VT27'])
     expect(res.every((r) => r.status === 'n/a')).toBe(true)
+  })
+})
+
+describe('evidence clock labels (W3 S9b)', () => {
+  it('reads the real period clock off the stream map, not absT as 1200 s periods', () => {
+    // P2 starts at playback 1432 s (P1 ran long with its stoppages); the playback second
+    // 2909 is P2's last second, which the bare label called "P3 11:30"
+    const map: Array<[number, number, number]> = [[1432, 2, 0], [2000, 2, 480], [2909, 2, 1199]]
+    expect(relabelClock('P3 11:30 puck moved 94.9 ft', map)).toBe('P2 0:01 puck moved 94.9 ft')
+    expect(relabelClock('no clock here', map)).toBe('no clock here')
   })
 })

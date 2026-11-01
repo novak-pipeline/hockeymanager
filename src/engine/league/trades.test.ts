@@ -366,12 +366,12 @@ describe('evaluateProposal', () => {
     const { partnerTeam, partnerPlayers } = partnerFixture()
     for (let seed = 1; seed <= 20; seed++) {
       // Perri curve, pick-only (so the club's lens multipliers cancel on both
-      // sides and the ratio is pure Perri): gain = r1+r2+r7 ≈ 53.3;
-      // loss = r1+r1 ≈ 55.8 → ratio ≈ 0.955.
+      // sides), both packages consolidated: gain = r1 + 0.75·r1 + 0.5·(0.32·r7)
+      // ≈ 50.2; loss = r1 + 0.9·r1 ≈ 53.0 → ratio ≈ 0.947.
       // Counter zone: ratio in [threshold-0.15, threshold) = worst case
-      // [0.88, 0.99) … [0.92, 1.07). 0.955 sits inside for every seed.
+      // [0.84, 0.99) … [0.92, 1.07). 0.947 sits inside for every seed.
       const result = evaluateProposal({
-        give: { players: [], picks: [makePick(2026, 1, 'u'), makePick(2026, 2, 'u'), makePick(2026, 7, 'u')] },
+        give: { players: [], picks: [makePick(2026, 1, 'u'), makePick(2026, 1, 'u2'), makePick(2026, 7, 'u')] },
         receive: { players: [], picks: [makePick(2026, 1, 'pt'), makePick(2026, 1, 'pt')] },
         partnerTeam,
         partnerPlayers,
@@ -379,7 +379,9 @@ describe('evaluateProposal', () => {
       })
       expect(result.verdict).toBe('counter')
       expect(result.counterAskValue).toBeGreaterThan(0)
-      expect(result.message).toMatch(/%/)
+      // Said in pick currency, never as a percentage.
+      expect(result.message).not.toMatch(/%/)
+      expect(result.message).toMatch(/pick|prospect|player/)
     }
   })
 
@@ -395,7 +397,8 @@ describe('evaluateProposal', () => {
       })
       expect(result.verdict).toBe('reject')
       expect(result.counterAskValue).toBeGreaterThan(0)
-      expect(result.message).toMatch(/%/)
+      expect(result.message).not.toMatch(/%/)
+      expect(result.message).toMatch(/pick|prospect|player/)
     }
   })
 

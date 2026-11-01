@@ -408,3 +408,5 @@ Design values introduced in S9 (these are behaviour, not compensations):
 - `HEAT_PLAY`.
 
 All are described in the W3-LOG S9 section.
+
+**S9b (empty-net goals, the row marked open above).** The NHL figure, counted from the local 2023-24 play-by-play sample (`.cache/nhl`, 64 games): 0.17 empty-net goals a team-game, 0.36 a late pull (61 pulls in the third by a trailing team), 0.82 empty-net attempts and 0.39 empty-net goals a pulled minute. The agent engine read ~1 empty-net goal a pull. After the S9b fixes (the pull at a stoppage, the empty-net shot read and its lane, the hurried empty-net shot; W3-LOG S9b), 480 games each: **0.19 (DB) / 0.23 (coach)** a team-game, from 0.30 / 0.31. Still a little above the sample's 0.17. Goals a team-game moved to 2.85 / 3.16 (band 2.70-3.43).

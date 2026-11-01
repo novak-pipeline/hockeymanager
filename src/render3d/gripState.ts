@@ -50,7 +50,7 @@ export interface GripContext {
 }
 
 /** Speeds (ft/s) for the one-handed skate: in above `on`, back to two hands below `off`. */
-export const ONE_HAND_SPEED = { on: 19, off: 15, chaseOn: 13 } as const
+export const ONE_HAND_SPEED = { on: 22, off: 18, chaseOn: 19 } as const
 
 const DEFENSIVE_JOBS = new Set(['mark', 'lane', 'twoOnOne'])
 const jobKind = (job?: string): string => (job ? job.split(':')[0]! : '')

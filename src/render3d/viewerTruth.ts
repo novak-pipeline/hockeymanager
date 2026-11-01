@@ -20,6 +20,7 @@ import { PUCK_SPEED } from '@engine/agent/constraints'
 import { BROADCAST_LIMITS } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { nearBoardsPoint } from './camera/nearBoards'
+import { LONG_SHOT_FT, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
 
 /** A non-frame stream event on the absolute clock, positions in world feet. */
 export interface VTEvent {
@@ -86,6 +87,15 @@ export interface VTInput {
   cues: readonly VTCue[]
   timers: readonly VTTimer[]
   goals: readonly VTGoal[]
+  /**
+   * W3 S9b (optional): the game clock along the playback timeline, [absT,
+   * period, period clock t] samples in absT order. The detectors label their
+   * evidence "P2 13:57" off absT as if every period were 1200 playback seconds;
+   * the agent engine's stoppages make a period longer on screen, so a whole
+   * period's evidence read a period and minutes off. With this map the labels
+   * are the real clock.
+   */
+  clockMap?: ReadonlyArray<readonly [number, number, number]>
 }
 
 export type VTStatus = 'red' | 'green' | 'n/a'
@@ -961,7 +971,7 @@ export function vt17Grip(inp: VTInput): VTResult {
   return {
     id: 'VT17', name: 'Stick grip: no lance, the carried puck on a blade on the ice',
     status: all === 0 ? 'n/a' : red ? 'red' : 'green',
-    rule: `outside action clips (shot, pass, deke, poke, the draw, checks and hit reactions, celebrations): the lance pose (bottom hand > 0.5 ft off the shaft, top hand 2–5.2 ft high, the stick straight out in front: blade ≥ 2.5 ft ahead of the hand and ≥ 1.5× as far ahead as to the side) on ≤ ${VT17.carrierLance * 100}% of carrier frames and ≤ ${VT17.allLance * 100}% of all skater frames; the carrier's blade > ${VT17.bladeOffFt} ft off the ice on ≤ ${VT17.carrierBladeOff * 100}% of his frames; the carried puck drawn within ${VT17.puckSimFt} ft of the sim's on ≥ ${VT17.puckSimShare * 100}% of carried frames, and the carrier's blade within ${VT17.bladeGapFt} ft of it on ≥ ${VT17.bladeGapShare * 100}% of his frames`,
+    rule: `outside action clips (shot, pass, deke, poke, the draw, checks and hit reactions, celebrations): the lance pose (top hand 2–5.2 ft high, blade ≥ 2.5 ft ahead of it, and either the bottom hand > 0.5 ft off the shaft with the blade ≥ 1.5× as far ahead as to the side, or - in two hands - the blade < 0.5 ft to his forehand side of his centre line: straight out ahead) on ≤ ${VT17.carrierLance * 100}% of carrier frames and ≤ ${VT17.allLance * 100}% of all skater frames; the carrier's blade > ${VT17.bladeOffFt} ft off the ice on ≤ ${VT17.carrierBladeOff * 100}% of his frames; the carried puck drawn within ${VT17.puckSimFt} ft of the sim's on ≥ ${VT17.puckSimShare * 100}% of carried frames, and the carrier's blade within ${VT17.bladeGapFt} ft of it on ≥ ${VT17.bladeGapShare * 100}% of his frames`,
     value: `carrier ${carrier} fr: lance ${(s(carrierLance, carrier) * 100).toFixed(1)}%, blade off ice ${(s(carrierOff, carrier) * 100).toFixed(1)}%; all skaters ${all} fr: lance ${(s(allLance, all) * 100).toFixed(1)}%; carried puck vs sim p50 ${f2(pct(puckD, 0.5))} ft, ${(s(carried - puckOff, carried) * 100).toFixed(1)}% within ${VT17.puckSimFt} ft; blade on the puck ${gapped ? (s(gapped - gapOff, gapped) * 100).toFixed(1) : '-'}% within ${VT17.bladeGapFt} ft`,
     evidence: ev,
   }
@@ -1002,6 +1012,59 @@ export function vt12ActionFloor(inp: VTInput): VTResult {
     status: judged === 0 ? 'n/a' : bad === 0 ? 'green' : 'red',
     rule: 'every shot the sim wound up is drawn winding up (puck on the blade, the set) for at least the row for its shot type in constraints.ts, in game time',
     value: `${judged - bad}/${judged} wind-ups drawn in full; median ${f2(pct(drawn, 0.5))} game-s`,
+    evidence: ev,
+  }
+}
+
+/* ── VT23 puck on the blade: carried, and leaving from it ───────────────── */
+/**
+ * The owner, 2026-10-31: "the puck doesnt even look like its on their stick for
+ * a lot of the shots, and still sometimes looks like they just kick it in".
+ * Judged on SCREEN (px scaled to a 1080-line frame) at the broadcast camera:
+ * the drawn puck to the drawn blade of the man who has it while he carries it,
+ * and on the last frame of each shot / pass swing (the release).
+ */
+export const VT23 = { px1080: 14, carryShare: 0.9, releaseShare: 0.9, reachFt: 6.5 } as const
+export function vt23PuckOnBlade(inp: VTInput): VTResult {
+  let carry = 0
+  let carryOff = 0
+  let rel = 0
+  let relOff = 0
+  const ev: string[] = []
+  const fr = inp.frames
+  for (let i = 0; i < fr.length; i++) {
+    const f = fr[i]!
+    const c = f.contact
+    if (!c || !isLive(f) || f.dead || inReplay(f) || f.cam.preset !== 'broadcast' || f.cam.cut) continue
+    const px = (c.px * 1080) / (f.h || 1080)
+    if (c.kind === 'carry') {
+      if (f.carrier !== c.id) continue
+      // the sim's own puck out of his reach (chipped ahead and chased, a poke
+      // the sim still credits him with): nothing a blade can be on - not judged
+      const me = f.rigs.find((r) => r.id === c.id)
+      if (me && me.simX !== null && me.simZ !== null && Number.isFinite(f.puck.simX) && Math.hypot(me.simX - f.puck.simX, me.simZ - f.puck.simZ) > VT23.reachFt) continue
+      carry++
+      if (px > VT23.px1080) {
+        carryOff++
+        if (ev.length < 5 && carryOff % 40 === 1) ev.push(`${clk(f.clock)} ${c.id}: carried puck ${px.toFixed(0)} px off his blade`)
+      }
+    } else {
+      const n = fr[i + 1]
+      if (n && n.contact?.kind === 'windup' && n.contact.id === c.id) continue
+      rel++
+      if (px > VT23.px1080) {
+        relOff++
+        if (ev.length < 5) ev.push(`${clk(f.clock)} ${c.id}: release ${px.toFixed(0)} px off his blade`)
+      }
+    }
+  }
+  const s = (a: number, b: number) => (b ? a / b : 0)
+  const red = (carry > 0 && 1 - s(carryOff, carry) < VT23.carryShare) || (rel > 0 && 1 - s(relOff, rel) < VT23.releaseShare)
+  return {
+    id: 'VT23', name: 'Puck on the blade: carried on it, released from it',
+    status: carry + rel === 0 ? 'n/a' : red ? 'red' : 'green',
+    rule: `at the broadcast camera (px on a 1080-line frame), the drawn puck within ${VT23.px1080} px of the drawn blade of the man who has it on ≥ ${VT23.carryShare * 100}% of carried frames (the sim's puck within ${VT23.reachFt} ft of him) and on ≥ ${VT23.releaseShare * 100}% of shot / pass releases (the swing's last frame)`,
+    value: `carried ${carry} fr: ${(s(carry - carryOff, carry) * 100).toFixed(1)}% on the blade; releases ${rel}: ${(s(rel - relOff, rel) * 100).toFixed(1)}% from the blade`,
     evidence: ev,
   }
 }
@@ -1081,7 +1144,7 @@ export function vt22Fights(inp: VTInput): VTResult {
 // (outsideFt: the sim keeps the puck's centre 0.3 ft inside the boards and the drawn puck
 // rides the kickplate; past 1 ft it is drawn through the boards)
 export const VT_PUCK = { stepS: 0.1, cornerR: 28, outsideFt: 1 } as const
-function puckPlayInput(inp: VTInput): { frames: PPFrame[]; events: PPEvent[]; outside: string[] } {
+export function puckPlayInput(inp: VTInput): { frames: PPFrame[]; events: PPEvent[]; outside: string[] } {
   const brk = seekBreaks(inp.frames)
   const frames: PPFrame[] = []
   const outside: string[] = []
@@ -1147,9 +1210,134 @@ export function vt21LoosePuck(inp: VTInput): VTResult {
   }
 }
 
-export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights] as const
+// ── VT24–VT27: the director and the bench (owner 2026-10-31: "cutting to the
+// bench shows nobody. weird angles for shots"; docs/3D-JANK-RUBRIC.md lines 6–7)
+
+/** The shots that cut to a bench (renderer probe `shot`). */
+const BENCH_SHOTS = new Set(['benchReaction', 'coachCloseup', 'goal:bench'])
+export const VT_DIRECTOR = { shotPreS: SHOT_PRE_S, shotPostS: SHOT_POST_S, releaseWithinS: 0.1, behindFt: 5 } as const
+const camPose = (f: ProbeFrame): { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number } | null =>
+  f.cam.lx === undefined || f.cam.ly === undefined || f.cam.lz === undefined ? null : { px: f.cam.x, py: f.cam.y, pz: f.cam.z, lx: f.cam.lx, ly: f.cam.ly, lz: f.cam.lz, fov: f.cam.fov }
+const liveGame = (f: ProbeFrame): boolean => isLive(f) && !inReplay(f) && !f.dead && f.cam.preset === 'broadcast'
+const releases = (inp: VTInput): VTEvent[] => inp.events.filter((e) => (e.type === 'shot' || e.type === 'missedShot') && e.actor)
+
+/** VT24: a cut to a bench shows the people there (never an empty bench). */
+export function vt24BenchCut(inp: VTInput): VTResult {
+  const fs = inp.frames.filter((f) => f.shot !== undefined && f.shot !== null && BENCH_SHOTS.has(f.shot))
+  const empty = fs.filter((f) => (f.offIce?.bench ?? 0) === 0)
+  const shots = new Set(fs.map((f) => `${f.shot}@${Math.round(f.clock)}`))
+  return {
+    id: 'VT24', name: 'Bench cuts show people',
+    status: fs.length === 0 ? 'n/a' : empty.length === 0 ? 'green' : 'red',
+    rule: 'every frame of a bench shot (the goal bench, a bench reaction, the coach close-up) has at least one bench figure on screen',
+    value: `${empty.length} empty of ${fs.length} bench-shot frames (${shots.size} shots); fewest people on screen ${fs.length ? minOf(fs.map((f) => f.offIce?.bench ?? 0), 0) : '–'}`,
+    evidence: empty.slice(0, 5).map((f) => `${clk(f.clock)} ${f.shot}: nobody on the bench on screen`),
+  }
+}
+
+/** VT25: no live cut close to a shot release. */
+export function vt25ShotCuts(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  const rel = releases(inp).map((e) => e.absT)
+  const brk = seekBreaks(inp.frames)
+  const bad: string[] = []
+  let cuts = 0
+  inp.frames.forEach((f, i) => {
+    if (i === 0 || brk[i] || !liveGame(f)) return
+    const p = inp.frames[i - 1]!
+    const changed = (f.shot ?? null) !== (p.shot ?? null)
+    if (!f.cam.cut && !changed) return
+    cuts++
+    const near = rel.find((t) => f.clock >= t - R.shotPreS && f.clock <= t + R.shotPostS)
+    if (near !== undefined) bad.push(`${clk(f.clock)} a cut ${f2(f.clock - near)} s from the release at ${clk(near)}${changed ? ` (${p.shot ?? 'game'} → ${f.shot ?? 'game'})` : ''}`)
+  })
+  return {
+    id: 'VT25', name: 'No live cut near a shot',
+    status: rel.length === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `in live play no cut (a hard camera cut or a director's shot change) from ${R.shotPreS} s before a release to ${R.shotPostS} s after it`,
+    value: `${bad.length} cuts near ${rel.length} releases (${cuts} live cuts in all)`,
+    evidence: bad.slice(0, 5),
+  }
+}
+
+/** VT26: at a release the live camera shows the shooter and the net. */
+export function vt26ShotFraming(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  const fr = inp.frames
+  let n = 0
+  let long = 0
+  const bad: string[] = []
+  let k = 0
+  for (const e of [...releases(inp)].sort((a, b) => a.absT - b.absT)) {
+    while (k < fr.length && fr[k]!.clock < e.absT) k++
+    const f = fr[k]
+    if (!f || f.clock - e.absT > R.releaseWithinS || !liveGame(f) || f.shot) continue
+    // a long shot (an empty-netter from his own end) cannot hold both: the shooter is the rule there
+    const far = e.x !== undefined && Math.abs(e.x - (e.netX ?? 89)) > LONG_SHOT_FT
+    if (far) long++
+    const pose = camPose(f)
+    if (!pose) continue
+    n++
+    const aspect = f.w / Math.max(1, f.h)
+    const net = projectNdc(pose, aspect, e.netX ?? 89, 2, 0)
+    const netOk = far || (net.front && Math.abs(net.x) <= 1 && Math.abs(net.y) <= 1)
+    const sh = f.rigs.find((r) => r.id === e.actor && r.visible)
+    const shOk = !sh || sh.onScreen
+    if (!netOk || !shOk) bad.push(`${clk(e.absT)} ${e.actor}: ${!netOk ? `net off screen (ndc ${f2(net.x)}, ${f2(net.y)})` : ''}${!netOk && !shOk ? ', ' : ''}${!shOk ? 'shooter off screen' : ''}`)
+  }
+  return {
+    id: 'VT26', name: 'Shooter and net in frame at the release',
+    status: n === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `on the first drawn frame at each release (live, the game camera, within ${R.releaseWithinS} s) the net aimed at and the drawn shooter are both on screen (a shot from over ${LONG_SHOT_FT} ft out: the shooter)`,
+    value: `${bad.length} of ${n} releases miss the net or the shooter (${long} long shots: shooter only)`,
+    evidence: bad.slice(0, 6),
+  }
+}
+
+/** VT27: live play stays on the broadcast side (never across the 180° line). */
+export function vt27LineCross(inp: VTInput): VTResult {
+  const R = VT_DIRECTOR
+  let n = 0
+  const bad: ProbeFrame[] = []
+  for (const f of inp.frames) {
+    if (!liveGame(f) || f.shot || f.cam.lz === undefined) continue
+    n++
+    // the broadcast side is −z: the lens stands nearer the camera side than what it looks at
+    if (f.cam.z > f.cam.lz - R.behindFt) bad.push(f)
+  }
+  return {
+    id: 'VT27', name: 'Live play from the broadcast side (180° line)',
+    status: n === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
+    rule: `in live play on the game camera the lens is on the broadcast side (camera z < look z − ${R.behindFt} ft): never a reverse angle`,
+    value: `${bad.length} of ${n} live frames across the line`,
+    evidence: bad.slice(0, 4).map((f) => `${clk(f.clock)} camera z ${f1(f.cam.z)} vs look z ${f1(f.cam.lz ?? NaN)} (${f.cam.preset})`),
+  }
+}
+
+export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross] as const
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {
-  return DETECTORS.map((d) => d(inp))
+  const res = DETECTORS.map((d) => d(inp))
+  const map = inp.clockMap
+  if (!map || map.length === 0) return res
+  return res.map((r) => ({ ...r, evidence: r.evidence.map((e) => relabelClock(e, map)) }))
+}
+
+/** "P3 11:30" (the detectors' absT-as-1200-s label) → the real period and clock at that playback second. */
+export function relabelClock(text: string, map: ReadonlyArray<readonly [number, number, number]>): string {
+  return text.replace(/\bP(\d) (\d+):(\d{2})\b/g,(whole, p: string, m: string, sec: string) => {
+    const absT = (Number(p) - 1) * 1200 + 1200 - (Number(m) * 60 + Number(sec))
+    let lo = 0
+    let hi = map.length - 1
+    if (absT < map[0]![0]) return whole
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (map[mid]![0] <= absT) lo = mid
+      else hi = mid - 1
+    }
+    const [, per, t] = map[lo]!
+    const rem = Math.max(0, 1200 - t)
+    return `P${per} ${Math.floor(rem / 60)}:${String(Math.floor(rem % 60)).padStart(2, '0')}`
+  })
 }

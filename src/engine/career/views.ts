@@ -695,6 +695,8 @@ export interface DashboardView {
 
 export interface SquadRowView extends PlayerBadge {
   role: string
+  /** Ceiling as 0–5 stars — exact, these are your own players. Additive. */
+  potentialStars?: number
   handedness: 'L' | 'R'
   /** Positions the player can fill, natural first, e.g. "C, LW, RW" or "LD, RD". */
   positions: string
@@ -1635,6 +1637,9 @@ export interface TradeValued {
   valueEstimated?: boolean
   /** Human-readable factors behind `tradeValue`, for the builder's hover. */
   valueDrivers?: ValueDriver[]
+  /** Ceiling as 0–5 stars (half steps): exact for your own organisation, your
+   *  scouts' read for anyone else. Additive (2026-10-31). */
+  potentialStars?: number
 }
 
 export interface TradeSideView {
@@ -1800,8 +1805,17 @@ export interface TradeDraftView {
   marketVerdict: 'fair' | 'overpay' | 'fleece' | 'empty'
   /** Plain line, e.g. "Even value on paper." / "You're overpaying by ~24%." */
   marketLine: string
-  /** Magnitude of the imbalance as a percent (present for overpay/fleece). */
+  /** Magnitude of the imbalance as a percent (present for overpay/fleece).
+   *  No longer emitted (owner rule 2026-10-31: no percentages on the desk). */
   marketPct?: number
+  /** The desk HEADLINE state: what the deal is worth to THIS partner on its
+   *  own book, capped by the projected answer (a 'reject' is never better than
+   *  'short'). Additive 2026-10-31. */
+  deskVerdict?: 'wellShort' | 'short' | 'close' | 'fair' | 'overpay' | 'empty'
+  /** The headline in words, e.g. "Short of what Buffalo Sabres would want." */
+  headline?: string
+  /** Optional muted market-only note, only when it adds information. */
+  marketNote?: string
   /** Your assistant GM's one-line take + tone (mirrors the trade desk read). */
   agmName: string
   agmLine: string
@@ -2965,6 +2979,24 @@ export interface CareerSnapshot {
   wrapped?: import('@engine/story/wrapped').WrappedState
   /** Named AI GM personas per club (Living World LW2). Optional/additive. */
   gmPersonas?: Array<[string, GmPersona]>
+  /** The AI-AI trade market's clock and the deals in talks, so a reloaded save
+   *  keeps the same league trades (the market RNG is seeded by the clock).
+   *  Optional/additive — absent = a fresh market (the old behaviour). */
+  leagueMarket?: {
+    clock: number
+    dealCounter: number
+    pending: Array<{
+      id: string
+      deal: import('@engine/league/aiMarket').LeagueDeal
+      openedTick: number
+      closeTick: number
+      openedDay: number
+      year: number
+      window: import('@engine/league/aiMarket').MarketWindow
+      willClose: boolean
+    }>
+    fizzled: Array<{ id: string; year: number; deal: import('@engine/league/aiMarket').LeagueDeal }>
+  }
   /** GM reputation state (anti-cheese). Optional/additive — absent = a fresh name. */
   gmReputation?: import('./gmReputation').GmReputationState
   /** Hockey soul state (the code, named lines, Conn Smythe race, Cup summer,
@@ -4006,6 +4038,8 @@ export interface TradeRumorView {
   valueEstimated?: boolean
   /** True when his position is one the user's own club is thin at. */
   fitsNeed?: boolean
+  /** Ceiling stars (your scouts' read; exact for your own men). Additive. */
+  potentialStars?: number
 }
 
 export interface CombineRowView {
