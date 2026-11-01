@@ -11,12 +11,12 @@ import type {
   TradePartnerView,
   TradeRumorView,
 } from '../../engine/career/views'
-import { assetValueTier } from '../../engine/league/trades'
+import { assetValueTier, consolidatedValue } from '../../engine/league/trades'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { PlayerFace } from '../components/PlayerFace'
 import { TeamCrest } from '../components/Crest'
-import { OverallStars } from '../components/Stars'
+import { OverallStars, PotentialStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -136,6 +136,8 @@ function PlayerChip(props: {
   /** Trade value on the shared asset-value scale (same currency as pick value). */
   value?: number | undefined
   badge?: PlayerBadge | undefined
+  /** Ceiling stars (outlined), shown beside the ability stars. */
+  potentialStars?: number | undefined
 }): JSX.Element {
   return (
     <div
@@ -153,6 +155,7 @@ function PlayerChip(props: {
     >
       <PlayerLink playerId={props.playerId} name={props.name} />
       {props.badge && <OvrLabel badge={props.badge} />}
+      {props.potentialStars !== undefined && <PotentialStars stars={props.potentialStars} />}
       <span style={{ color: 'var(--muted)' }}>
         {fmtMoney(props.salary)} / {props.yearsRemaining}yr
       </span>
@@ -362,6 +365,23 @@ function TradeAssetBrowser(props: {
   )
 }
 
+/** Current + potential stars for a trade-list player. Own players carry no
+ *  `scouted` block (nothing is fogged), so they read as exact stars. */
+function TradeStars(props: { p: PlayerBadge & { potentialStars?: number }; size?: number }): JSX.Element {
+  const { p } = props
+  const size = props.size ?? 11
+  const unknown = p.scouted !== undefined && p.scouted.knowledge <= 0
+  return (
+    <span className="row" style={{ display: 'inline-flex', gap: 4, marginLeft: 6, alignItems: 'center', verticalAlign: 'middle' }}
+      title="Ability (solid) and potential (outlined)">
+      {p.scouted && !p.scouted.exact
+        ? <OverallStars value={p.overall} lo={p.scouted.overallLo} hi={p.scouted.overallHi} size={size} {...(unknown ? { unknown } : {})} />
+        : <OverallStars value={p.overall} size={size} />}
+      {p.potentialStars !== undefined && <PotentialStars stars={p.potentialStars} size={size} {...(unknown ? { unknown } : {})} />}
+    </span>
+  )
+}
+
 /** One player in the browser: click to put him in (or take him out of) the deal. */
 function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolean; showRead: boolean; onToggle: () => void }): JSX.Element {
   const { p, selected, compact } = props
@@ -397,13 +417,9 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
             {p.position} · {p.age}
           </span>
           <FarmTag row={p} />
-          {props.showRead && p.scouted && !compact && (
-            <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>
-              {p.scouted.exact
-                ? <OverallStars value={p.overall} />
-                : <OverallStars value={p.overall} lo={p.scouted.overallLo} hi={p.scouted.overallHi} />}
-            </span>
-          )}
+          {/* Ability (solid) + ceiling (outlined) on BOTH lists: your own men
+              read exactly, the other club's through your scouts. */}
+          <TradeStars p={p} size={compact ? 10 : 11} />
         </span>
       </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -425,7 +441,7 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
 // ─── trade side summary (receive / give) ──────────────────────────────────────
 
 function TradeSideChips(props: {
-  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number }>
+  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number; potentialStars?: number }>
   picks: PickAssetView[]
   label: string
   labelColor?: string
@@ -455,6 +471,7 @@ function TradeSideChips(props: {
             noTradeClause={p.noTradeClause}
             value={p.value}
             badge={p}
+            potentialStars={p.potentialStars}
           />
         ))}
         {props.picks.map((pk) => (
@@ -1222,23 +1239,33 @@ const INTEREST_TONE: Record<TradeInterestView['lean'], { color: string; label: s
 /** A two-sided value gauge: how the package's value splits between what you give
  *  up (left) and what you get back (right). A rough read of who's winning the
  *  deal on paper — the AGM's line above says what to make of it. */
-function ValueBalance({ give }: { give: number; receive: number }): JSX.Element {
+function ValueBalance({ give, color }: { give: number; receive: number; color?: string }): JSX.Element {
   const givePct = Math.round(give * 100)
   const receivePct = 100 - givePct
   // Green when we're getting the better of it, amber/red when we're overpaying.
-  const rColor = receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)'
+  const rColor = color ?? (receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)')
   return (
     <div style={{ marginTop: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)', marginBottom: 2 }}>
-        <span>You give · {givePct}%</span>
-        <span>You get · {receivePct}%</span>
+        <span>You give</span>
+        <span>You get</span>
       </div>
-      <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--bg0)' }} title={`Value split — you give ${givePct}%, you receive ${receivePct}%`}>
+      <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--bg0)' }} title="How the value splits, added up the way a GM adds up a package">
         <div style={{ width: `${givePct}%`, background: 'rgba(255,255,255,0.18)' }} />
         <div style={{ width: `${receivePct}%`, background: rColor }} />
       </div>
     </div>
   )
+}
+
+/** Headline tone per desk verdict — from the user's chair: short is red, a
+ *  counter amber, a fair deal green, an overpay amber (it works, it costs). */
+const DESK_TONE: Record<Exclude<NonNullable<TradeDraftView['deskVerdict']>, 'empty'>, { color: string; chip: string; title: string }> = {
+  wellShort: { color: 'var(--danger)', chip: 'WELL SHORT', title: 'Well short of what they would take' },
+  short: { color: 'var(--danger)', chip: 'SHORT', title: 'Not enough for them yet' },
+  close: { color: 'var(--amber, #f59e0b)', chip: 'CLOSE', title: 'Near their price: expect a counter' },
+  fair: { color: 'var(--success)', chip: 'FAIR', title: 'About their price' },
+  overpay: { color: 'var(--amber, #f59e0b)', chip: 'OVERPAYING', title: 'More than they would ask' },
 }
 
 const MARKET_TONE: Record<TradeDraftView['marketVerdict'], string> = {
@@ -1326,7 +1353,11 @@ function DealDeskPanel(props: {
   onGauge: () => void
 }): JSX.Element {
   const { draft, interest } = props
-  const total = draft ? draft.giveTotal + draft.receiveTotal : 0
+  // The bar splits the packages the way a GM adds them up (best piece first),
+  // the same consolidation the AGM read and the AI use.
+  const giveW = draft ? Math.max(0, consolidatedValue(draft.give.map((a) => a.value))) : 0
+  const receiveW = draft ? Math.max(0, consolidatedValue(draft.receive.map((a) => a.value))) : 0
+  const total = giveW + receiveW
   return (
     <Panel title="Deal balance">
       {draft && (
@@ -1337,18 +1368,26 @@ function DealDeskPanel(props: {
             <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} />
           </div>
 
-          <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: MARKET_TONE[draft.marketVerdict] }}>{draft.marketLine}</span>
-            <span
-              style={{ fontSize: 11, fontWeight: 700, color: draft.net >= 0 ? 'var(--success)' : 'var(--danger)' }}
-              title={draft.net >= 0
-                ? 'On paper you come out of this ahead'
-                : 'On paper you are giving up the better of it'}
-            >
-              {draft.net >= 0 ? 'IN YOUR FAVOUR' : 'AGAINST YOU'}
-            </span>
-          </div>
-          {total > 0 && <ValueBalance give={draft.giveTotal / total} receive={draft.receiveTotal / total} />}
+          {/* THE HEADLINE is the partner's book (judgePackages), capped by the
+              projected answer: a deal they'd reject is never headlined green. */}
+          {(() => {
+            const dv = draft.deskVerdict && draft.deskVerdict !== 'empty' ? draft.deskVerdict : null
+            const tone = dv ? DESK_TONE[dv] : { color: MARKET_TONE[draft.marketVerdict], chip: draft.marketVerdict === 'fair' ? 'EVEN' : draft.marketVerdict === 'fleece' ? 'IN YOUR FAVOUR' : 'AGAINST YOU', title: 'The market read: no partner book available' }
+            return (
+              <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: tone.color }}>{draft.headline ?? draft.marketLine}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: tone.color }} title={tone.title}>{tone.chip}</span>
+              </div>
+            )
+          })()}
+          {draft.marketNote && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{draft.marketNote}</div>}
+          {draft.partnerGiveTotal !== undefined && draft.partnerReceiveTotal !== undefined && draft.deskVerdict && draft.deskVerdict !== 'empty'
+            ? (() => {
+                const g = Math.max(0, draft.partnerGiveTotal)
+                const r = Math.max(0, draft.partnerReceiveTotal)
+                return g + r > 0 ? <ValueBalance give={g / (g + r)} receive={r / (g + r)} color={DESK_TONE[draft.deskVerdict].color} /> : null
+              })()
+            : total > 0 && <ValueBalance give={giveW / total} receive={receiveW / total} />}
 
           {/* A2: the same deal on the partner's book. A market-even package can
               still be a loser to a club whose posture prices your side down —
@@ -1539,6 +1578,7 @@ function BlockCard(props: {
               ? <OverallStars value={r.overall} lo={r.scouted.overallLo} hi={r.scouted.overallHi} />
               : <OverallStars value={r.overall} />
           )}
+          {r.potentialStars !== undefined && <PotentialStars stars={r.potentialStars} />}
           {isYours && (
             <span className="chip chip-warn" style={{ fontSize: 9 }} title="The league thinks you are shopping him">
               YOUR PLAYER

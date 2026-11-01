@@ -35,6 +35,7 @@ import {
   MAX_RETAIN_PCT,
   MAX_RETAIN_SLOTS,
   HEADLINE_MIN_VALUE,
+  LATE_PICK_GAP,
   MIN_SHOP_VALUE,
   perriPickValue,
   pickValue,
@@ -154,6 +155,16 @@ function weightedPick<T>(rng: Rng, items: T[], weight: (t: T) => number): T | un
 }
 
 /**
+ * Two AI GMs a throw-in apart close the deal: one of them adds the late pick.
+ * (A 'counter' asking for no more than a fraction of a late-round pick is a yes
+ * between clubs; the user, by contrast, is always shown the ask and decides
+ * himself.) The fraction is tuned on the volume probe so the league's
+ * in-season trade count stays NHL-like under the stricter package judgement.
+ */
+const closes = (e: { verdict: string; counterAskValue: number }): boolean =>
+  e.verdict === 'accept' || (e.verdict === 'counter' && e.counterAskValue <= LATE_PICK_GAP * 0.25)
+
+/**
  * Both front offices must say yes on their OWN book. `aGives` / `bGives` are
  * what each club sends. Aggression is the overpay: an aggressive GM's
  * threshold sits lower (the evaluator's relationship dial, ±0.1).
@@ -188,7 +199,7 @@ function bothAccept(args: {
     context: { posture: b.posture, deadlineProximity },
     nonRosterIds: farmIds,
   })
-  if (forB.verdict !== 'accept') { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
+  if (!closes(forB)) { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
   const forA = evaluateProposal({
     give: { players: bGives.players, picks: bGives.picks },
     receive: { players: aGives.players, picks: aGives.picks },
@@ -200,8 +211,8 @@ function bothAccept(args: {
     context: { posture: a.posture, deadlineProximity },
     nonRosterIds: farmIds,
   })
-  if (forA.verdict !== 'accept') args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
-  return forA.verdict === 'accept'
+  if (!closes(forA)) args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
+  return closes(forA)
 }
 
 /* ───────────────────────── the generator ───────────────────────── */

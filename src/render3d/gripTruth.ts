@@ -29,6 +29,8 @@ export interface GripSample {
   bladeSide: number
   /** Height of the blade's low edge above the ice (ft). */
   bladeY: number
+  /** How far the blade sits to his FOREHAND side of his centre line (ft; < 0 = across on the backhand side). Optional: older samples. */
+  bladeFore?: number
 }
 
 /** The thresholds the lance test uses (documented in VT17's rule). */
@@ -42,6 +44,15 @@ export const LANCE = {
   bladeAheadFt: 2.5,
   /** … and the stick pointing straight ahead: ahead ≥ this × to the side (within ~34° of his heading). */
   straightRatio: 1.5,
+  /**
+   * 2026-10-31 (the owner, at broadcast distance: "one arm stretched far out in
+   * front, like a lance"): the same stick held in TWO hands reads the same at
+   * broadcast distance - the bottom hand on the shaft is a few pixels from the
+   * top arm's line. So a stick straight out ahead is the lance too, however many
+   * hands are on it: the blade at least `bladeAheadFt` out in front of the top
+   * hand and less than this far to his forehand side of his centre line.
+   */
+  foreMinFt: 0.5,
 } as const
 /** A blade low edge higher than this is off the ice (3 in). */
 export const BLADE_OFF_ICE_FT = 0.25
@@ -50,7 +61,12 @@ export const isOneHanded = (s: GripSample): boolean => s.bottomOff > LANCE.offSh
 
 /** The lance pose: one hand, the stick thrust straight out in front from the hip-to-chest band. */
 export function isLance(s: GripSample): boolean {
-  return isOneHanded(s) && s.topY >= LANCE.topYMin && s.topY <= LANCE.topYMax && s.bladeAhead >= LANCE.bladeAheadFt && s.bladeAhead >= LANCE.straightRatio * s.bladeSide
+  const out = s.topY >= LANCE.topYMin && s.topY <= LANCE.topYMax && s.bladeAhead >= LANCE.bladeAheadFt
+  if (!out) return false
+  // one hand, the stick thrust straight out in front (S1) ...
+  if (isOneHanded(s) && s.bladeAhead >= LANCE.straightRatio * s.bladeSide) return true
+  // ... or held in two, straight out ahead of him, not across to his forehand side
+  return s.bladeFore !== undefined && s.bladeFore < LANCE.foreMinFt
 }
 
 const _a = new THREE.Vector3()
@@ -89,5 +105,6 @@ export function measureGrip(rig: AthleteRig): GripSample | null {
     bladeAhead: blade.z - top.z,
     bladeSide: Math.abs(blade.x - top.x),
     bladeY: bw ? bw.y : heel.y,
+    bladeFore: blade.x * rig.bladeSide,
   }
 }

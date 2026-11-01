@@ -971,7 +971,7 @@ export function vt17Grip(inp: VTInput): VTResult {
   return {
     id: 'VT17', name: 'Stick grip: no lance, the carried puck on a blade on the ice',
     status: all === 0 ? 'n/a' : red ? 'red' : 'green',
-    rule: `outside action clips (shot, pass, deke, poke, the draw, checks and hit reactions, celebrations): the lance pose (bottom hand > 0.5 ft off the shaft, top hand 2–5.2 ft high, the stick straight out in front: blade ≥ 2.5 ft ahead of the hand and ≥ 1.5× as far ahead as to the side) on ≤ ${VT17.carrierLance * 100}% of carrier frames and ≤ ${VT17.allLance * 100}% of all skater frames; the carrier's blade > ${VT17.bladeOffFt} ft off the ice on ≤ ${VT17.carrierBladeOff * 100}% of his frames; the carried puck drawn within ${VT17.puckSimFt} ft of the sim's on ≥ ${VT17.puckSimShare * 100}% of carried frames, and the carrier's blade within ${VT17.bladeGapFt} ft of it on ≥ ${VT17.bladeGapShare * 100}% of his frames`,
+    rule: `outside action clips (shot, pass, deke, poke, the draw, checks and hit reactions, celebrations): the lance pose (top hand 2–5.2 ft high, blade ≥ 2.5 ft ahead of it, and either the bottom hand > 0.5 ft off the shaft with the blade ≥ 1.5× as far ahead as to the side, or - in two hands - the blade < 0.5 ft to his forehand side of his centre line: straight out ahead) on ≤ ${VT17.carrierLance * 100}% of carrier frames and ≤ ${VT17.allLance * 100}% of all skater frames; the carrier's blade > ${VT17.bladeOffFt} ft off the ice on ≤ ${VT17.carrierBladeOff * 100}% of his frames; the carried puck drawn within ${VT17.puckSimFt} ft of the sim's on ≥ ${VT17.puckSimShare * 100}% of carried frames, and the carrier's blade within ${VT17.bladeGapFt} ft of it on ≥ ${VT17.bladeGapShare * 100}% of his frames`,
     value: `carrier ${carrier} fr: lance ${(s(carrierLance, carrier) * 100).toFixed(1)}%, blade off ice ${(s(carrierOff, carrier) * 100).toFixed(1)}%; all skaters ${all} fr: lance ${(s(allLance, all) * 100).toFixed(1)}%; carried puck vs sim p50 ${f2(pct(puckD, 0.5))} ft, ${(s(carried - puckOff, carried) * 100).toFixed(1)}% within ${VT17.puckSimFt} ft; blade on the puck ${gapped ? (s(gapped - gapOff, gapped) * 100).toFixed(1) : '-'}% within ${VT17.bladeGapFt} ft`,
     evidence: ev,
   }
@@ -1012,6 +1012,59 @@ export function vt12ActionFloor(inp: VTInput): VTResult {
     status: judged === 0 ? 'n/a' : bad === 0 ? 'green' : 'red',
     rule: 'every shot the sim wound up is drawn winding up (puck on the blade, the set) for at least the row for its shot type in constraints.ts, in game time',
     value: `${judged - bad}/${judged} wind-ups drawn in full; median ${f2(pct(drawn, 0.5))} game-s`,
+    evidence: ev,
+  }
+}
+
+/* ── VT23 puck on the blade: carried, and leaving from it ───────────────── */
+/**
+ * The owner, 2026-10-31: "the puck doesnt even look like its on their stick for
+ * a lot of the shots, and still sometimes looks like they just kick it in".
+ * Judged on SCREEN (px scaled to a 1080-line frame) at the broadcast camera:
+ * the drawn puck to the drawn blade of the man who has it while he carries it,
+ * and on the last frame of each shot / pass swing (the release).
+ */
+export const VT23 = { px1080: 14, carryShare: 0.9, releaseShare: 0.9, reachFt: 6.5 } as const
+export function vt23PuckOnBlade(inp: VTInput): VTResult {
+  let carry = 0
+  let carryOff = 0
+  let rel = 0
+  let relOff = 0
+  const ev: string[] = []
+  const fr = inp.frames
+  for (let i = 0; i < fr.length; i++) {
+    const f = fr[i]!
+    const c = f.contact
+    if (!c || !isLive(f) || f.dead || inReplay(f) || f.cam.preset !== 'broadcast' || f.cam.cut) continue
+    const px = (c.px * 1080) / (f.h || 1080)
+    if (c.kind === 'carry') {
+      if (f.carrier !== c.id) continue
+      // the sim's own puck out of his reach (chipped ahead and chased, a poke
+      // the sim still credits him with): nothing a blade can be on - not judged
+      const me = f.rigs.find((r) => r.id === c.id)
+      if (me && me.simX !== null && me.simZ !== null && Number.isFinite(f.puck.simX) && Math.hypot(me.simX - f.puck.simX, me.simZ - f.puck.simZ) > VT23.reachFt) continue
+      carry++
+      if (px > VT23.px1080) {
+        carryOff++
+        if (ev.length < 5 && carryOff % 40 === 1) ev.push(`${clk(f.clock)} ${c.id}: carried puck ${px.toFixed(0)} px off his blade`)
+      }
+    } else {
+      const n = fr[i + 1]
+      if (n && n.contact?.kind === 'windup' && n.contact.id === c.id) continue
+      rel++
+      if (px > VT23.px1080) {
+        relOff++
+        if (ev.length < 5) ev.push(`${clk(f.clock)} ${c.id}: release ${px.toFixed(0)} px off his blade`)
+      }
+    }
+  }
+  const s = (a: number, b: number) => (b ? a / b : 0)
+  const red = (carry > 0 && 1 - s(carryOff, carry) < VT23.carryShare) || (rel > 0 && 1 - s(relOff, rel) < VT23.releaseShare)
+  return {
+    id: 'VT23', name: 'Puck on the blade: carried on it, released from it',
+    status: carry + rel === 0 ? 'n/a' : red ? 'red' : 'green',
+    rule: `at the broadcast camera (px on a 1080-line frame), the drawn puck within ${VT23.px1080} px of the drawn blade of the man who has it on ≥ ${VT23.carryShare * 100}% of carried frames (the sim's puck within ${VT23.reachFt} ft of him) and on ≥ ${VT23.releaseShare * 100}% of shot / pass releases (the swing's last frame)`,
+    value: `carried ${carry} fr: ${(s(carry - carryOff, carry) * 100).toFixed(1)}% on the blade; releases ${rel}: ${(s(rel - relOff, rel) * 100).toFixed(1)}% from the blade`,
     evidence: ev,
   }
 }
@@ -1263,7 +1316,7 @@ export function vt27LineCross(inp: VTInput): VTResult {
   }
 }
 
-export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross] as const
+export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross] as const
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {

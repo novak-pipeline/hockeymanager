@@ -25,7 +25,7 @@ const SLOTS: TalkSlots = {
   package: 'Braden Ruiz and a first',
   need: 'blue line',
   team: 'Nashville',
-  short: '27%',
+  short: 'a 2nd-round pick',
 }
 
 const BEATS: TalkBeat[] = [

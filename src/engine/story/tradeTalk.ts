@@ -60,8 +60,9 @@ export interface TalkSlots {
   /** The hole he is trying to fill ("blue line"). */
   need: string
   team: string
-  /** How far short the package is, as the ENGINE measured it ("27%"). The
-   *  number is never the dialogue layer's to invent — only to wrap. */
+  /** How far short the package is, as the ENGINE measured it, in pick
+   *  currency ("a 2nd-round pick" — `shortfallWords`). The size is never the
+   *  dialogue layer's to invent — only to wrap. */
   short: string
 }
 
@@ -760,38 +761,39 @@ const LAPSE: ContentVariant[] = [
 ]
 
 /**
- * The on-the-spot no to a package that is nowhere near. The shortfall figure is
- * the engine's (evaluateProposal), passed straight through as {short} — this
- * layer only decides how a man delivers it.
+ * The on-the-spot no to a package that is nowhere near. The shortfall is the
+ * engine's (evaluateProposal's counter ask), translated into the pick currency
+ * a GM talks in ("a 2nd-round pick", "a 1st and a real prospect") and passed
+ * through as {short}. Never a percentage: nobody on a phone says "24% short".
  */
 const SHORTFALL: ContentVariant[] = [
   {
     id: 'tt.sf.plain',
-    text: "That's not close. You're a good {short} light of what I'd need back, and I'd rather say so now than in three days.",
+    text: "That's not close. You're {short} light of what I'd need back, and I'd rather say so now than in three days.",
   },
   {
     id: 'tt.sf.plain2',
-    text: "No. And not a soft no, I'm afraid — you're {short} short, which isn't a rounding error.",
+    text: "No. And not a soft no, I'm afraid. You're {short} short, and that isn't a rounding error.",
   },
   {
     id: 'tt.sf.plain3',
-    text: "I'll save you the wait. {short} under, near enough, and I haven't got a way to talk myself into it.",
+    text: "I'll save you the wait. Add {short} and we can talk. As it stands I haven't got a way to say yes.",
   },
   {
     id: 'tt.sf.plain4',
-    text: "You're about {short} away. Come back when you've closed most of that and I'll take it seriously.",
+    text: "You're about {short} away. Come back when you've found most of that and I'll take it seriously.",
   },
   {
     id: 'tt.sf.plain5',
-    text: "I ran it while you were talking. {short} short. That's not a starting point, it's a different conversation.",
+    text: "I ran it while you were talking. It's {short} short. That's not a starting point, it's a different conversation.",
   },
   {
     id: 'tt.sf.plain6',
-    text: "That one doesn't get near me — {short} off the mark. Have another go if you like.",
+    text: "That one doesn't get near me. The gap is {short}, give or take. Have another go if you like.",
   },
   {
     id: 'tt.sf.plain7',
-    text: "No. My people put it {short} light and my people are usually kind about these things.",
+    text: "No. My people have it {short} light, and my people are usually kind about these things.",
   },
   {
     id: 'tt.sf.shark',
@@ -801,7 +803,7 @@ const SHORTFALL: ContentVariant[] = [
   {
     id: 'tt.sf.shark2',
     conditions: { persona: 'shark' },
-    text: "{short} under. I'd be embarrassed to take that into my own building, never mind sign it.",
+    text: "Put {short} on top and I'll listen. Without it I'd be embarrassed to take that into my own building.",
   },
   {
     id: 'tt.sf.stone',
@@ -811,7 +813,7 @@ const SHORTFALL: ContentVariant[] = [
   {
     id: 'tt.sf.stone2',
     conditions: { persona: 'stone' },
-    text: "I'll pass, quietly. {short} is a long way to make up and I'm not in a hurry to try.",
+    text: "I'll pass, quietly. You'd need to find {short} more, and I'm not in a hurry.",
   },
   {
     id: 'tt.sf.straight',
@@ -836,22 +838,22 @@ const SHORTFALL: ContentVariant[] = [
   {
     id: 'tt.sf.deadline',
     conditions: { deadline: true },
-    text: "No time to be polite about it: {short} short. If you're serious, be serious in the next hour.",
+    text: "No time to be polite about it: you're {short} short. If you're serious, be serious in the next hour.",
   },
   {
     id: 'tt.sf.core',
     conditions: { chasingCore: true },
-    text: "For my best player? That's {short} short of the conversation, let alone the deal.",
+    text: "For my best player? You're {short} short of the conversation, let alone the deal.",
   },
   {
     id: 'tt.sf.frosty',
     conditions: { rapport: 'frosty' },
-    text: "{short} short. I'd ask if you were serious, but I think I know the answer.",
+    text: "You're {short} short. I'd ask if you were serious, but I think I know the answer.",
   },
   {
     id: 'tt.sf.warm',
     conditions: { rapport: 'warm' },
-    text: "I'll be honest with you because you've earned that — it's {short} short and I can't get there. Try me again with more.",
+    text: "I'll be honest with you because you've earned that. It's {short} short and I can't get there. Try me again with more.",
   },
 ]
 
