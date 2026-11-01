@@ -173,10 +173,14 @@ export function deskVerdictFor(
   theyGet: number,
   theyGive: number,
   partnerVerdict: 'accept' | 'counter' | 'reject' | 'blocked' | 'empty',
+  /** Your AGM's misjudgement of their book, as a ratio multiplier (1 = exact).
+   *  The desk is your staff's read, not the other club's price list: near a
+   *  boundary the state can land a step either side of the truth. */
+  misread = 1,
 ): DeskVerdict {
   // Nothing of value coming back from them (or a contract they are glad to
   // shed) reads as an overpay on the book — still capped by the answer below.
-  const r = theyGive <= 0 ? (theyGet > 0 ? Infinity : 0) : theyGet / theyGive
+  const r = (theyGive <= 0 ? (theyGet > 0 ? Infinity : 0) : theyGet / theyGive) * misread
   let v: DeskVerdict = r >= 1.3 ? 'overpay' : r >= 1.0 ? 'fair' : r >= 0.88 ? 'close' : r >= 0.7 ? 'short' : 'wellShort'
   // The projected answer is the cap: a no is never better than "short", a
   // counter never better than "close", a yes never worse than "fair".

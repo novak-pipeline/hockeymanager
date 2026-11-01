@@ -20470,7 +20470,7 @@ export class Career {
     let headline = marketLine
     let marketNote: string | undefined
     if (partnerClub && partnerGiveTotal !== undefined && partnerReceiveTotal !== undefined && give.length > 0 && receive.length > 0) {
-      deskVerdict = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, partnerVerdict)
+      deskVerdict = deskVerdictFor(partnerGiveTotal, partnerReceiveTotal, partnerVerdict, this.deskMisread(partnerId, draftKey))
       headline = deskLineFor(deskVerdict, partnerClub.name, draftKey)
       const short = deskVerdict === 'wellShort' || deskVerdict === 'short' || deskVerdict === 'close'
       if (short && marketVerdict === 'fleece') marketNote = `The market sees more in your side than ${partnerClub.name} do.`
@@ -20501,6 +20501,21 @@ export class Career {
         return c ? { callsLine: c.line, callsNear: c.near } : {}
       })(),
     }
+  }
+
+  /**
+   * Your AGM's misjudgement of the partner's book for THIS package, as a ratio
+   * multiplier. The desk headline is your staff's read, not the other club's
+   * exact price, so it cannot be used as a solver ("too easy to solve"). Stable
+   * for the week and the package (re-clicking never re-rolls it); a sharper AGM
+   * (staff `judgment`) misreads less: ~±4% at the top, ~±16% at the bottom
+   * (the sum of two uniforms, so most reads sit nearer the truth).
+   */
+  private deskMisread(partnerId: TeamId, packageKey: string): number {
+    const judgment = Math.max(0, Math.min(100, this.getTeamStaff(this.userTeamId as string).assistantGM?.judgment ?? 50))
+    const spread = 0.04 + 0.12 * (1 - judgment / 100)
+    const rng = this.rngFor(7016, this.year, Math.floor(this.currentDay / 7), Career.pidNum(partnerId as string), Career.keyNum(packageKey))
+    return 1 + ((rng.float(-1, 1) + rng.float(-1, 1)) / 2) * spread
   }
 
   /** GM reputation, telegraphed: how many times you have called this club this
