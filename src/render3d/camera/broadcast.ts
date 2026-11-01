@@ -258,9 +258,13 @@ export class BroadcastCamera {
     this.cut = true
   }
 
+  /** The frame the last step aimed for (probe / debugging). */
+  lastTarget: { lx: number; lz: number; width: number; boom: number } | null = null
+
   step(inp: BroadcastInput): CamPose {
     this.cut = false
     const t = this.target(inp)
+    this.lastTarget = t
     if (inp.dead && Math.hypot(t.lx - this.s.lx.pos, t.lz - this.s.lz.pos) > STOPPAGE_CUT_FT) {
       // a stoppage: the director cuts to the next faceoff (never in live play)
       this.snap(inp)

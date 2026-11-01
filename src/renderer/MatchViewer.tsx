@@ -527,7 +527,7 @@ export function MatchViewer(props: {
       // on the bench to be framed (the card still runs)
       if (b.playerId && b.side && !replayActiveRef.current) {
         shotConsumerOf(rendererRef.current)?.requestShot({
-          channel: 'shot', id: `story:${b.id}`, clock: 'game', at: b.at,
+          channel: 'shot', id: `story:${b.kind}:${b.id}`, clock: 'game', at: b.at,
           holdMs: Math.min(3500, b.holdS * 1000), shot: 'benchReaction', side: b.side, playerId: b.playerId,
         })
       }
@@ -1486,6 +1486,8 @@ export function MatchViewer(props: {
     const api = {
       reset: (): void => probe.reset(),
       drain: (): ProbeFrame[] => probe.drain(),
+      /** The frames so far, not drained (contact sheet debugging). */
+      peek: (): readonly ProbeFrame[] => probe.frames,
       events: (): VTEvent[] => events,
       state: () => ({
         ...probeViewerRef.current(), clock: lastAbsTRef.current, duration: gameDurationRef.current,
@@ -1497,6 +1499,8 @@ export function MatchViewer(props: {
       /** Contact sheet (scripts/dev/contact-sheet.mjs): hold the picture on a frame, then play on. */
       pause: (): void => rendererRef.current?.pause(),
       resume: (): void => rendererRef.current?.play(),
+      /** Contact sheet: hold the 3D camera on one bench (null = back to the director). */
+      benchCam: (side: 'home' | 'away' | null, playerId?: string): boolean => renderer3dRef.current?.debugBench(side, playerId) ?? false,
       dropPuck: (mode: PlaybackMode = 'full'): void => probeCtlRef.current.handleDropPuck(mode),
       skipPregame: (): void => probeCtlRef.current.skipPregame(),
       /** Cut to an absolute game second (as a scrub), keeping the score graphics honest. */

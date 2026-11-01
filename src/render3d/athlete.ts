@@ -628,6 +628,8 @@ export class AthleteRig {
   readonly bones = {} as Record<BoneName, THREE.Bone>
   readonly mesh: THREE.SkinnedMesh
   kit: Kit | null = null
+  /** The visor's tint (vertex colour): dark smoked by default; the bench figures read clear (benchPeople.ts). */
+  visorColor = 0x1a2128
   readonly skin: number
   readonly stickColor: number
   private readonly roles: Role[]
@@ -741,7 +743,7 @@ export class AthleteRig {
         case 'pants': hex = kit ? kit.pants : 0x222222; break
         case 'helmet': hex = kit ? kit.helmet : 0x222222; break
         case 'gloves': hex = kit ? kit.gloves : 0x222222; break
-        case 'visor': hex = 0x1a2128; break
+        case 'visor': hex = this.visorColor; break
         case 'skin': hex = this.skin; break
         case 'boot': hex = 0x15171a; break
         case 'steel': hex = 0xc9ced6; break
