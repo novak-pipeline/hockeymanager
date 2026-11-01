@@ -53,6 +53,10 @@ const api = {
   arena: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),
   },
+  /** The recorded match sounds (read-only; see src/main/sfxArt.ts). Absent = procedural sounds. */
+  sfx: {
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('sfx:file', name),
+  },
   /** The commentary booth's pre-recorded audio (read-only; see src/main/booth.ts). */
   booth: {
     manifest: (pair: string): Promise<unknown> => ipcRenderer.invoke('booth:manifest', pair),

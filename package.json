@@ -29,6 +29,7 @@
     "build:athletes": "node scripts/blender/build.mjs",
     "build:office": "node scripts/blender/office/build.mjs",
     "build:arena": "node scripts/blender/arena/build.mjs",
+    "build:sfx": "node scripts/sfx/build.mjs",
     "import:owner-assets": "node scripts/blender/import_owner.mjs",
     "autopilot": "AP_RUN=1 npx vitest run src/engine/career/autopilot/run.harness.test.ts --no-file-parallelism",
     "autopilot:watch": "node scripts/dev/autopilot-watch.mjs",
