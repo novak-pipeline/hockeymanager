@@ -191,6 +191,24 @@ describe('desk headline follows the partner, not the market', () => {
       expect(['fair', 'overpay']).toContain(deskVerdictFor(get, give, 'accept'))
     }
   })
+  it('the AGM misread can move the state a step near a boundary, never across the caps', () => {
+    // Exact book: 10.2 for 10 → 'fair'. A pessimistic read lands it 'close';
+    // an optimistic read of 9.6 for 10 ('close') lands it 'fair'.
+    expect(deskVerdictFor(10.2, 10, 'empty')).toBe('fair')
+    expect(deskVerdictFor(10.2, 10, 'empty', 0.95)).toBe('close')
+    expect(deskVerdictFor(9.6, 10, 'empty')).toBe('close')
+    expect(deskVerdictFor(9.6, 10, 'empty', 1.05)).toBe('fair')
+    let differed = 0
+    for (let get = 5; get <= 16; get += 0.25) for (const m of [0.84, 0.92, 0.96, 1.04, 1.08, 1.16]) {
+      if (deskVerdictFor(get, 10, 'empty', m) !== deskVerdictFor(get, 10, 'empty')) differed++
+      // The hard caps hold whatever the read.
+      for (const pv of ['reject', 'blocked'] as const) expect(['wellShort', 'short']).toContain(deskVerdictFor(get, 10, pv, m))
+      expect(['fair', 'overpay']).toContain(deskVerdictFor(get, 10, 'accept', m))
+      expect(['wellShort', 'short', 'close']).toContain(deskVerdictFor(get, 10, 'counter', m))
+    }
+    expect(differed).toBeGreaterThan(0)
+  })
+
   it('the headline words never carry a percentage', () => {
     for (const v of ['wellShort', 'short', 'close', 'fair', 'overpay', 'empty'] as const) {
       for (let k = 0; k < 6; k++) expect(deskLineFor(v, 'Buffalo Sabres', `k${k}`)).not.toMatch(/%|\{/)
