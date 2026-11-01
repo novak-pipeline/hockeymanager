@@ -43,7 +43,12 @@ describe('the trade desk speaks in words, not percentages', () => {
       ]
       for (const pk of packages) {
         const proposal = { partnerTeamId: partner.teamId, givePlayerIds: pk.give, givePickIds: tv.myPicks.slice(0, 1).map((p) => p.id), receivePlayerIds: pk.recv, receivePickIds: [] }
-        collect(c.evaluateTradeDraft(proposal))
+        const d = c.evaluateTradeDraft(proposal)
+        collect(d)
+        // The AGM's misread is stable for the week: re-asking never re-rolls it.
+        const again = c.evaluateTradeDraft(proposal)
+        expect(again.deskVerdict).toBe(d.deskVerdict)
+        expect(again.headline).toBe(d.headline)
         lines.push(c.assessTrade(proposal).line)
         n++
       }
