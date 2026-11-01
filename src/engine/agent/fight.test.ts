@@ -12,6 +12,7 @@ import { Rng } from '@engine/shared/rng'
 import { rollFightPlan } from '@engine/shared/fights'
 import { agentSimGame } from './agentSim'
 import { fightMoraleDeltas, fighterOf, planFight, type Fighter } from './fight'
+import { HEAT_PLAY } from './physical'
 
 const data = generateLeague({ seed: 99 })
 const resolve = (id: PlayerId): Player => data.players.get(id)!
@@ -115,6 +116,15 @@ describe('fights in the agent engine', () => {
       // a whistle right before it
       const prev = g.stream.slice(Math.max(0, i - 3), i).find((e) => e.type === 'whistle')
       expect(prev).toBeDefined()
+      // W3 S10: a scheduled bout pairs two men near enough to get to each other
+      // (the code answer's reach) - one pair was 128 ft apart, one skating away
+      if (f.cause === 'boilover') {
+        const wi = g.stream.indexOf(prev!)
+        const fr0 = g.stream.slice(0, wi).reverse().find((e): e is FrameEvent => e.type === 'frame')!
+        const h0 = fr0.home.find((s) => s.player === f.home)
+        const a0 = fr0.away.find((s) => s.player === f.away)
+        if (h0 && a0) expect(Math.hypot((h0.pos.x - a0.pos.x) * 100, (h0.pos.y - a0.pos.y) * 42.5), `seed ${sd}: fighters apart at the whistle`).toBeLessThanOrEqual(HEAT_PLAY.codeNearFt + 1)
+      }
       // the two majors, at the box time, on the same (stopped) period clock
       const pens = g.stream.slice(i).filter((e): e is Extract<GameEvent, { type: 'penalty' }> => e.type === 'penalty' && e.infraction === 'fighting' && (e.player === f.home || e.player === f.away))
       expect(pens.length).toBeGreaterThanOrEqual(2)

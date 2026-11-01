@@ -143,6 +143,14 @@ export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pin
  * in his zone, where the S8 kill's pressure lives).
  */
 export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true, rushLook: true }
+/**
+ * W3 S10, the rush defence's second pass (breakaways 1.84 / 2.16 a team-game
+ * after S9b). `changeGuard` (agentSim): an overdue line does not start a change
+ * while they carry the puck at it in its own half (until the safeChange cut-off).
+ * `dStays` (agentSim stepChanges): a D heading for the door turns back when
+ * their carrier comes at our net with nobody of ours goal-side of him.
+ */
+export const S10_DEV = { changeGuard: true, dStays: true }
 /** Shape tuning: where the breakout hands over to the neutral-zone lanes (x in the attack frame), and the target-smoothing time constant (s). */
 export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
 /**

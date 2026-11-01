@@ -21,7 +21,7 @@ import { judgeActionFloor, judgeContacts } from '@engine/analysis/actions'
 import { ACTION_FLOOR, PUCK_SPEED, PUCK_SURFACE } from './constraints'
 import { goalPath, shotGeometry } from './agentSim'
 import { DOT_EZ_X, DOT_NZ_X, DOT_Y } from './rink'
-import { DRAWN_DOTS, judgeFaceoffDots } from '@engine/analysis/faceoffRule'
+import { DRAWN_DOTS, judgeFaceoffDots, judgeFaceoffSet } from '@engine/analysis/faceoffRule'
 import { judgeGoalGeometry } from '@engine/analysis/goalGeometry'
 import { streamPeriodBases } from '@domain'
 import { judgeSystems, legibility, systemFramesFromStream, type SeqCase } from '@engine/analysis/systemPlay'
@@ -48,6 +48,9 @@ const CARRIER_GATE = { games: 14, pingShare: 0.1, netAttack: 0.9, corner: 0.12, 
  * stream's PP% is a power play's, not a 5-on-5's.
  */
 const S8_GATE = { ppFamily: 0.55, overloadLead: 0.12, boxShare: 0.6, diamondLead: 0.15, pressureLead: 0.15, ppPct: [0.12, 0.32] as const }
+
+/** W3 S10 faceoff-set gate (design: an unset drop is the rare stuck man, 1 in 100 at most; before/after in W3-LOG S10). */
+const S10_GATE = { unsetShare: 0.01 }
 
 /** W3 S6 puck gate (design band; before/after in W3-LOG S6). */
 const S6_GATE = { games: 6, reboundFast: 2, gainedPer60: 1.5, throughPer60: 5, ignoredPer60: 1, raceWon: 0.45 }
@@ -277,8 +280,16 @@ describe('agent engine', () => {
     const wrong: string[] = []
     let judged = 0
     const kinds: Record<string, number> = {}
+    // W3 S10 (VT7): and SET at the drop - centres on the dot, nobody else in the
+    // circle (before S10 on these 4 games: every opening draw and ~1 in 4
+    // end-zone draws unset; see W3-LOG S10)
+    const unset: string[] = []
+    let setJudged = 0
     for (let i = 0; i < 4; i++) {
       const out = agentSimGame(team(i), team(i + 2), resolve, { seed: 1100 + i })
+      const fs = judgeFaceoffSet(out.stream)
+      setJudged += fs.judged
+      for (const u of fs.unset) unset.push(`g${i} ${u}`)
       const r = judgeFaceoffDots(out.stream, { endX: DOT_EZ_X, neutralX: DOT_NZ_X, y: DOT_Y })
       judged += r.judged.length
       for (const j of r.judged) kinds[j.expected.kind] = (kinds[j.expected.kind] ?? 0) + 1
@@ -290,6 +301,8 @@ describe('agent engine', () => {
     expect(kinds['end'] ?? 0).toBeGreaterThan(50)
     expect(kinds['neutral'] ?? 0).toBeGreaterThan(10)
     expect(wrong).toEqual([])
+    expect(setJudged).toBeGreaterThan(150)
+    expect(unset.length / setJudged, unset.slice(0, 6).join('\n')).toBeLessThan(S10_GATE.unsetShare)
   }, 120000)
 
   it('scores only through the mouth: no goal from behind the goal line or at no angle (W3 S3, owner reel S2 breakaway)', () => {

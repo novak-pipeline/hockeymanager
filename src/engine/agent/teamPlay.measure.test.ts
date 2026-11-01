@@ -20,8 +20,8 @@ import { loadModDatabase, validateModDatabase } from '@data'
 import { framesFromStream, judgeTeamPlay, per60, SIM_GATES } from '@engine/analysis/teamPlay'
 import { judgeOffsideStream } from '@engine/analysis/offside'
 import { judgeActionFloor, judgeContacts } from '@engine/analysis/actions'
-import { AGENT_TUNING, GOALIE_READ, REBOUND, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { D_SAFETY, PUCK_PLAY, S6_DEV, S9_DEV } from './brain'
+import { AGENT_TUNING, GOALIE_READ, REBOUND, T10, agentSimGame, emptyAgentTelemetry } from './agentSim'
+import { D_SAFETY, PUCK_PLAY, S6_DEV, S9_DEV, S10_DEV } from './brain'
 import { HEAT_PLAY, HIT_TUNING } from './physical'
 import { S6_PHYS } from './physics'
 import { PK_PLAY, ST_TILT, S8_DEV } from './specialTeams'
@@ -82,7 +82,7 @@ it.skipIf(!process.env.TP_MEASURE)('team-play + calibration measurement', () => 
   for (const kv of (process.env.TP_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ PROGRESS, RUSH_PLAY, IN_TIGHT, AGENT_TUNING, SCREEN, VAL, DEKE, REBOUND, GOALIE_READ, PUCK_PLAY, PK_PLAY, ST_TILT, PP_LANE, HEAT_PLAY, HIT_TUNING, D_SAFETY, SCORE_EFFECT, S9_DEV: S9_DEV as unknown as Record<string, number> } as Record<string, Record<string, number>>)[obj]
+    const tbl = ({ PROGRESS, RUSH_PLAY, IN_TIGHT, AGENT_TUNING, SCREEN, VAL, DEKE, REBOUND, GOALIE_READ, PUCK_PLAY, PK_PLAY, ST_TILT, PP_LANE, HEAT_PLAY, HIT_TUNING, D_SAFETY, SCORE_EFFECT, T10: T10 as unknown as Record<string, number>, S9_DEV: S9_DEV as unknown as Record<string, number>, S10_DEV: S10_DEV as unknown as Record<string, number> } as Record<string, Record<string, number>>)[obj]
     if (tbl && key in tbl) tbl[key] = Number(v)
   }
   if (process.env.TP_SCREEN) SCREEN.minShotFt = Number(process.env.TP_SCREEN)

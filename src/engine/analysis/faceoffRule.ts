@@ -154,3 +154,34 @@ const fmt = (t: number): string => {
   const r = Math.max(0, 1200 - t)
   return `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, '0')}`
 }
+
+/**
+ * W3 S10: the draw is SET at the drop (VT7's rule on the sim stream): on the
+ * last frame before each faceoff, both centres within `centreFt` of the dot
+ * and nobody else inside its circle. Before S10 every period's opening draw
+ * had two wingers inside it (the whole line slid 2.5 ft at the set), and an
+ * end-zone draw could go down with a centre 7-42 ft away when the linesman's
+ * 12 s ran out.
+ */
+export const FACEOFF_SET_RULE = { centreFt: 4, circleFt: 15, maxInCircle: 2 } as const
+export function judgeFaceoffSet(stream: GameStream): { judged: number; unset: string[] } {
+  const R = FACEOFF_SET_RULE
+  let prev: Extract<GameStream[number], { type: 'frame' }> | null = null
+  let judged = 0
+  const unset: string[] = []
+  for (const e of stream) {
+    if (e.type === 'frame') {
+      prev = e
+      continue
+    }
+    if (e.type !== 'faceoff' || !prev) continue
+    judged++
+    const dot = { x: e.pos.x * 100, y: e.pos.y * 42.5 }
+    const sk = [...prev.home, ...prev.away].map((s) => ({ id: s.player as string, d: Math.hypot(s.pos.x * 100 - dot.x, s.pos.y * 42.5 - dot.y) }))
+    const centres = [e.winner as string, e.loser as string | undefined].filter((id): id is string => !!id).map((id) => sk.find((s) => s.id === id)?.d ?? Infinity)
+    const inCircle = sk.filter((s) => s.d < R.circleFt).length
+    const worst = Math.max(0, ...centres)
+    if (worst > R.centreFt || inCircle > R.maxInCircle) unset.push(`P${e.period} ${fmt(e.t)} draw at (${dot.x.toFixed(0)}, ${dot.y.toFixed(0)}): centres ${centres.map((d) => d.toFixed(1)).join(' / ')} ft off the dot, ${inCircle} inside the circle`)
+  }
+  return { judged, unset }
+}
