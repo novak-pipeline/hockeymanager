@@ -39,7 +39,9 @@ const VT15_GATE = { forecheckFamily: 0.5, collapseLead: 0.12, pressureLead: 0.3 
 // 10.3% against its 10% bound (one case); 14 and 20 games read 9.5%, and the 480-game
 // imported runs 9.4-9.6% (pre-S9 9.8-10.1%). The S9 rush defence also leaves fewer
 // breakaways in the sample, so one case moved the net-attack share ~4 points.
-const CARRIER_GATE = { games: 14, pingShare: 0.1, netAttack: 0.9, corner: 0.12, caught: 0.33 }
+// W3 S10: 14 -> 40 games, bounds unchanged: on 14 the ping-pong share read 10.2%, on 20 the
+// corner share 10/66 (0.152); on 40 it reads 0.090 with the S10 parts and 0.093 without them.
+const CARRIER_GATE = { games: 40, pingShare: 0.1, netAttack: 0.9, corner: 0.12, caught: 0.33 }
 
 /**
  * W3 S8 special-teams gate (design band; before/after in W3-LOG S8): the PP
@@ -49,8 +51,15 @@ const CARRIER_GATE = { games: 14, pingShare: 0.1, netAttack: 0.9, corner: 0.12, 
  */
 const S8_GATE = { ppFamily: 0.55, overloadLead: 0.12, boxShare: 0.6, diamondLead: 0.15, pressureLead: 0.15, ppPct: [0.12, 0.32] as const }
 
-/** W3 S10 faceoff-set gate (design: an unset drop is the rare stuck man, 1 in 100 at most; before/after in W3-LOG S10). */
-const S10_GATE = { unsetShare: 0.01 }
+/**
+ * W3 S10 faceoff-set gate (design: an unset drop is the rare stuck man, 1 in
+ * 100 at most; before/after in W3-LOG S10), and the stream gates' samples.
+ * W3 S10: samples enlarged, bounds unchanged (W3-LOG S10, owner please check):
+ * S1 4 -> 12 games, VT12 12 -> 16, VT8 4 -> 12, S8 one round of the three kits
+ * (6 games) -> two (12). On the old samples any change to the sim's random
+ * path flipped one to four of them across their bounds (S10 ablations).
+ */
+const S10_GATE = { unsetShare: 0.01, s1Games: 12, vt12Games: 16, vt8Games: 12, s8Rounds: 2 }
 
 /** W3 S6 puck gate (design band; before/after in W3-LOG S6). */
 const S6_GATE = { games: 6, reboundFast: 2, gainedPer60: 1.5, throughPer60: 5, ignoredPer60: 1, raceWon: 0.45 }
@@ -152,7 +161,7 @@ describe('agent engine', () => {
     let jobsSeen = 0
     let newMen = 0
     let newMenWithJob = 0
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < S10_GATE.s1Games; i++) {
       const out = agentSimGame(team(i), team(i + 3), resolve, { seed: 900 + i })
       const onIce = new Set<string>()
       for (const e of out.stream) {
@@ -235,7 +244,7 @@ describe('agent engine', () => {
     // 12 since fights: a fight re-rolls the rest of its game, and on 8 games one
     // extra case read 3.04% with nothing hit-related changed. Same bound; over
     // these seeds 12 games give 2.6% with fights vs 2.5% without, 16 give 2.6 / 2.2.)
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < S10_GATE.vt12Games; i++) {
       const out = agentSimGame(team(i), team(i + 6), resolve, { seed: 970 + i })
       const fl = judgeActionFloor(out.stream)
       const ct = judgeContacts(out.stream)
@@ -413,7 +422,7 @@ describe('agent engine', () => {
     let liveSwaps = 0
     let deadSwaps = 0
     let deadMid = 0
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < S10_GATE.vt8Games; i++) {
       const out = agentSimGame(team(i), team(i + 1), resolve, { seed: 1300 + i })
       let prev: FrameEvent | null = null
       let stopped = false
@@ -599,7 +608,7 @@ describe('agent engine', () => {
     const press = new Map<string, SeqCase<string>[]>()
     const sts = []
     let g = 0
-    for (let i = 0; i < kits.length; i++) {
+    for (let r = 0; r < S10_GATE.s8Rounds; r++) for (let i = 0; i < kits.length; i++) {
       for (const swap of [false, true]) {
         const [hk, ak] = swap ? [kits[(i + 1) % 3]!, kits[i]!] : [kits[i]!, kits[(i + 1) % 3]!]
         const out = agentSimGame(withKit(team(g), hk), withKit(team(g + 7), ak), resolve, { seed: 6400 + g })
