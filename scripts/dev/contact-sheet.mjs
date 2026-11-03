@@ -153,6 +153,10 @@ try {
         await win.waitForTimeout(120)
         const c = await clock()
         await snap(g.name, `${g.name} ${off >= 0 ? '+' : ''}${off.toFixed(1)}s @${c.toFixed(2)} (${g.kind})`)
+        if (process.env.CS_BCAM && g.name.startsWith('shot') && off === 0) {
+          const d = await win.evaluate(() => { const b = window.__bcam; if (!b) return null; const t = b.cam.target(b.inp); return { inp: b.inp, s: { lx: b.cam.s.lx.pos, lz: b.cam.s.lz.pos, w: b.cam.s.width.pos, boom: b.cam.s.boom.pos }, t } })
+          console.log(`   bcam ${g.name}: ${JSON.stringify(d)}`)
+        }
         await win.evaluate(() => window.__viewerProbe.resume())
       }
     } else {
@@ -168,6 +172,16 @@ try {
         await win.waitForTimeout(Math.max(0, t0 + ms - Date.now()))
         const st = await win.evaluate(() => window.__viewerProbe.state())
         await snap(g.name, `${g.name} +${(ms / 1000).toFixed(1)}s wall @${st.clock.toFixed(1)}${st.replay ? ' REPLAY' : ''}`)
+        // both benches right after the goal (one celebrating, one slumped): a held dev camera
+        if (g.kind === 'goal' && ms === 2300) {
+          for (const side of ['home', 'away']) {
+            if (await win.evaluate((s) => window.__viewerProbe.benchCam?.(s) ?? false, side)) {
+              await win.waitForTimeout(150)
+              await snap(g.name, `${g.name} ${side} bench (dev camera) @${(await clock()).toFixed(1)}`)
+            }
+          }
+          await win.evaluate(() => window.__viewerProbe.benchCam?.(null))
+        }
       }
       // let any replay end before the next group
       for (let n = 0; n < 80; n++) {
@@ -177,31 +191,58 @@ try {
       }
     }
   }
+  // the drawn camera around each picked shot (look point, lens, cuts), for the eye and for debugging
+  const camDump = await win.evaluate((ts) => {
+    const fs = window.__viewerProbe.peek?.() ?? []
+    return ts.map((t) => ({ t, rows: fs.filter((f) => f.clock >= t - 1.6 && f.clock <= t + 0.3).filter((_, i) => i % 3 === 0).map((f) => ({ c: +f.clock.toFixed(2), x: +f.cam.x.toFixed(1), lx: +(f.cam.lx ?? 0).toFixed(1), lz: +(f.cam.lz ?? 0).toFixed(1), fov: +f.cam.fov.toFixed(1), keep: f.cam.keep, w: +(f.cam.width ?? 0).toFixed(1), tlx: +(f.cam.tlx ?? 0).toFixed(1), tw: +(f.cam.tw ?? 0).toFixed(1), px: +f.puck.x.toFixed(1), cut: !!f.cam.cut, dead: f.dead, shot: f.shot ?? null })) }))
+  }, groups.filter((g) => g.name.startsWith('shot')).map((g) => g.t))
+  writeFileSync(join(OUT, 'cam-shots.json'), JSON.stringify(camDump, null, 1))
+  // the camera / bench detectors over everything played so far (the frames are drained below)
+  const vt = await win.evaluate(() => window.__viewerProbe.report().filter((r) => ['VT24', 'VT25', 'VT26', 'VT27'].includes(r.id)))
+  writeFileSync(join(OUT, 'vt.json'), JSON.stringify(vt, null, 1))
+  for (const r of vt) console.log(`  ${r.status.toUpperCase().padEnd(5)} ${r.id} ${r.name}: ${r.value}${r.evidence.length ? ` | ${r.evidence.slice(0, 3).join(' | ')}` : ''}`)
   // ── a line change on screen: the first drawn frame of a man hopping the far boards, from what was played so far ──
   const lastShot = () => win.evaluate(() => { const fs = window.__viewerProbe.drain(); const f = fs[fs.length - 1]; return f ? `${f.shot ?? 'game'} bench ${f.offIce?.bench ?? '-'} box ${f.offIce?.box ?? '-'}` : '' })
   const hop = await win.evaluate(() => {
     const f = window.__viewerProbe.drain().find((x) => x.playing && !x.dead && !x.viewer?.replay && x.rigs.some((r) => r.visible && (r.mode === 'arriving' || r.mode === 'departing') && r.onScreen && r.z > 36))
-    return f ? f.clock : null
+    const r = f?.rigs.find((q) => q.visible && (q.mode === 'arriving' || q.mode === 'departing') && q.z > 36)
+    return f && r ? { t: f.clock, team: r.team } : null
   })
   if (hop !== null) {
-    await jump(hop - 4)
-    for (const off of [-0.4, 0, 0.5]) {
-      for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= hop + off - 0.012) break; await win.waitForTimeout(4) }
+    await jump(hop.t - 4)
+    for (const off of [-0.8, -0.4, 0, 0.5, 1.0]) {
+      for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= hop.t + off - 0.012) break; await win.waitForTimeout(4) }
       await win.evaluate(() => window.__viewerProbe.pause())
       await win.waitForTimeout(120)
       await snap('change-door', `line change at the door ${off >= 0 ? '+' : ''}${off.toFixed(1)}s @${(await clock()).toFixed(2)}`)
+      // the same moment on the bench: the man walks between the door and his seat (no pop)
+      if (await win.evaluate((t) => window.__viewerProbe.benchCam?.(t) ?? false, hop.team)) {
+        await win.waitForTimeout(150)
+        await snap('change-bench', `line change on the ${hop.team} bench (dev camera) ${off >= 0 ? '+' : ''}${off.toFixed(1)}s`)
+        await win.evaluate(() => window.__viewerProbe.benchCam?.(null))
+      }
       await win.evaluate(() => window.__viewerProbe.resume())
     }
   }
   // ── story bench beats (the bench camera on the man the beat is about; taken at a stoppage only) ──
-  const beats = await win.evaluate(() => (window.__story?.plan().beats ?? []).filter((b) => b.channel === 'bench' && b.playerId).map((b) => ({ at: b.at, kind: b.kind, playerId: b.playerId })))
-  for (const b of beats.slice(0, 3)) {
+  const beats = await win.evaluate(() => (window.__story?.plan().beats ?? []).filter((b) => b.channel === 'bench' && b.playerId).map((b) => ({ at: b.at, kind: b.kind, playerId: b.playerId, side: b.side })))
+  const pick = [...beats.filter((b) => b.kind === 'benched').slice(0, 1), ...beats.filter((b) => b.kind === 'captainRally').slice(0, 1), ...beats.filter((b) => b.kind !== 'benched' && b.kind !== 'captainRally').slice(0, 1)]
+  for (const b of pick) {
     await jump(b.at - 4)
     for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= b.at + 0.2) break; await win.waitForTimeout(10) }
     for (const ms of [300, 1500]) {
       await win.waitForTimeout(ms === 300 ? 300 : 1200)
       await snap('story', `story ${b.kind} ${b.playerId} +${(ms / 1000).toFixed(1)}s [${await lastShot()}]`)
     }
+    // the man himself, acting it on the bench (a held dev camera on him, wherever the director is)
+    for (const ms of [0, 700]) {
+      if (ms) await win.waitForTimeout(ms)
+      if (await win.evaluate((x) => window.__viewerProbe.benchCam?.(x.side, x.playerId) ?? false, b)) {
+        await win.waitForTimeout(120)
+        await snap('story', `story ${b.kind} ${b.playerId} on the bench (dev camera) @${(await clock()).toFixed(1)}`)
+      }
+    }
+    await win.evaluate(() => window.__viewerProbe.benchCam?.(null))
   }
   const frames = await win.evaluate(() => window.__viewerProbe.drain().length)
   console.log(`▶ ${shots.length} stills (${frames} probe frames)`)

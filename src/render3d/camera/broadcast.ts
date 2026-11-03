@@ -67,6 +67,8 @@ export const BROADCAST_FRAMING = {
   keepY: 0.72,
   /** A kept point past this widens the lens (before it reaches the keep box edge). */
   keepZoomAt: 0.68,
+  /** The share of the frame's width the shooter-to-net span may fill. */
+  keepSpan: 0.7,
   /** How far the aim moves from the sim's focus toward the puck 0.6 s ahead (0..1). */
   aimAhead: 0.5,
   /** Past this (at the drawn pose) the lens starts to widen. */
@@ -192,12 +194,24 @@ export class BroadcastCamera {
     const F = BROADCAST_FRAMING
     // live: the sim's focus, pulled toward where the stream says the puck will be
     const fut = inp.ahead && inp.ahead.length ? inp.ahead[Math.min(2, inp.ahead.length - 1)]! : null
-    const aim = inp.dead ?? (fut ? { x: inp.focus.x + (fut.x - inp.focus.x) * F.aimAhead, z: inp.focus.z + (fut.z - inp.focus.z) * F.aimAhead } : inp.focus)
+    let aim = inp.dead ?? (fut ? { x: inp.focus.x + (fut.x - inp.focus.x) * F.aimAhead, z: inp.focus.z + (fut.z - inp.focus.z) * F.aimAhead } : inp.focus)
+    // around a shot (shotFrame.ts): aim between the shooter, the puck and the net, and open the
+    // lens to hold all of them - set from the play itself, not from where the camera happens to be
+    // (judged at the lagging pose, a tilt toward the far boards dropped the net out of the rules)
+    const keep = inp.dead ? [] : (inp.keep ?? [])
+    let keepWidth = 0
+    if (keep.length) {
+      const kx = [...keep.map((q) => q.x), inp.puck.x]
+      const lo = Math.min(...kx)
+      const hi = Math.max(...kx)
+      aim = { x: (lo + hi) / 2, z: aim.z }
+      keepWidth = (hi - lo) / F.keepSpan + 10
+    }
     const dOf = (p: { x: number; z: number }): number => nearBoardsPoint(p.x, p.z, 100, 42.5)?.d ?? Infinity
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
     let lx = Math.max(-R.lookClampX, Math.min(R.lookClampX, aim.x))
-    const width0 = baseWidth(lx)
+    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx), keepWidth))
     const boomNow = this.s.boom.pos
     const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
     let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
@@ -227,7 +241,6 @@ export class BroadcastCamera {
         return [lo, hi]
       }
       const ahead = inp.ahead ?? []
-      const keep = inp.keep ?? []
       // a shot's shooter and net come first: they narrow the frame before the look-ahead does
       const xs: Array<[number, number]> = [...keep.map((q) => box('x', q, F.keepX)), ...ahead.map((q) => box('x', q, F.aheadX))]
       if (inp.carrier) xs.push(box('x', { x: inp.carrier.x, y: 3, z: inp.carrier.z }, F.carrierX))
@@ -258,9 +271,13 @@ export class BroadcastCamera {
     this.cut = true
   }
 
+  /** The frame the last step aimed for (probe / debugging). */
+  lastTarget: { lx: number; lz: number; width: number; boom: number } | null = null
+
   step(inp: BroadcastInput): CamPose {
     this.cut = false
     const t = this.target(inp)
+    this.lastTarget = t
     if (inp.dead && Math.hypot(t.lx - this.s.lx.pos, t.lz - this.s.lz.pos) > STOPPAGE_CUT_FT) {
       // a stoppage: the director cuts to the next faceoff (never in live play)
       this.snap(inp)
