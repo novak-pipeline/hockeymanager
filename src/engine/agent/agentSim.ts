@@ -2082,12 +2082,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   /** A hit landed this substep: a keyframe at the contact follows (VT11). */
   let hitKey = false
   /**
-   * W3 S10 (VT23): the frame-visible carrier (the stream's puckCarrier) changed
-   * since the last frame - a keyframe follows. A hand-off, a take-away, a
-   * release or a reception settling on the blade lands between two 4 Hz
-   * frames, and the picture interpolated the puck straight from where it was
-   * to the next man's blade while the drawn carrier switched at the span's
-   * midpoint: the puck ran past the man drawn carrying it.
+   * W3 S10 (VT23): a man takes the puck on his blade (the stream's
+   * puckCarrier becomes him) - a keyframe follows. A hand-off, a take-away or
+   * a reception settling on the blade lands between two 4 Hz frames, and the
+   * picture interpolated the puck straight from where it was to his blade
+   * while the drawn carrier switched at the span's midpoint: the puck ran past
+   * the man drawn carrying it. (Releases are not keyed: with a key at every
+   * release too, VT3 read 10 of 28 shots with a one-frame drawn flight.)
    */
   let frameCarrier: Body | null = null
   const visibleCarrier = (): Body | null => (deadAt === null && !pending && w.carrier && recv !== w.carrier ? w.carrier : null)
@@ -2674,7 +2675,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // frames, and the picture interpolated straight from the bodies' approach
       // to their recoil, so the two men were drawn feet apart at the moment
       // of contact and the man hit seemed to slide on into the hitter.
-      if (hitKey || visibleCarrier() !== frameCarrier) {
+      if (hitKey || (visibleCarrier() !== null && visibleCarrier() !== frameCarrier)) {
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
