@@ -895,7 +895,7 @@ Safety:
 - **Breakaways (S9b: 1.84 / 2.16 a team-game).** A diagnostic over 24 imported games classified each breakaway start. None came from a deke. About a third had a change under way on the defending side. In ~55% the defending side's on-puck D was beaten wide. Two changes, `S10_DEV` (brain.ts):
   - `changeGuard`: an overdue line does not start a change while they carry the puck at it in its own half (until the S9 `safeChange` cut-off, shift +20 s).
   - `dStays`: a D heading for the door turns back when their carrier comes at our net with nobody of ours goal-side of him.
-  - 96-game A/B on the same seeds: 1.76 → 1.63 (DB), 2.18 → 2.06 (coach).
+  - 96-game A/B on the same seeds: 1.76 → 1.63 (DB), 2.18 → 2.06 (coach). **Dropped in the follow-up below** (they raised far-side coverage).
   - Tried and dropped (no gain, or worse, on the same seeds):
     - the beaten last D racing the inside lane instead of the hip: 1.58 → 1.90 (24 games);
     - the containing D matching a rushing carrier's speed: 1.59 → 1.69 (96 games).
@@ -911,7 +911,7 @@ Safety:
 | `FACEOFF_CIRCLE_R` | 15, + 0.5 clearance | NHL circle radius. A man set at 15.0 settled 0.1-0.4 ft into it in the hold. |
 | `FACEOFF_SHUFFLE` | { ft 4, urgency 0.9 } | Past the 0.85 deadband, so he stops ON his spot. The 0.45 approach is unchanged. |
 | `RECV_CLEAR_FT` | `PUCK_BODY.skateR` + 0.5 | The glide's clearance from the receiver's centre. |
-| `S10_DEV` | { changeGuard, dStays } | Behaviour switches, not compensations. |
+| `S10_DEV` | { glide, foSet, foWait, netRoute, openStill, fightNear } (changeGuard / dStays dropped, see the follow-up) | Switches for the fixes, not compensations. |
 
 - Nothing was re-fit, and no bound was widened.
 - `FACEOFF_MAX_WAIT` (12) is unchanged; only its start moved.
@@ -963,23 +963,71 @@ Safety:
 - VT23 stays red. The hand-off keyframes did not reach 90% on the drawn picture: 88.5% with release keys, 88.9% without. Its worst evidence is at the horn (P2 19:59, a puck 110 px off a blade).
 - VT11, VT15, VT18 and the one VT16 case are the same kinds as S9b's and were not in scope.
 
-### Gates (OPEN: owner or coordinator decision needed)
+### S10 follow-up: the gate reds (coordinator decision: run down far-side first, then enlarge samples, bounds unchanged)
+
+**1. The far-side coverage rise: changeGuard / dStays, dropped.** Each fix now has an `S10_DEV` switch (brain.ts: glide, foSet, foWait, netRoute, openStill, fightNear). The bisect below ran 384 imported games per variant on the same seeds (7000-7383).
+
+| Variant | doubles | far side | ignored | coverage / 60 | breakaways / team-game |
+|---|---|---|---|---|---|
+| all S10 off | 1.72 | 3.24 | 0.29 | 5.24 | 1.85 |
+| all on (with changeGuard / dStays) | 1.65 | 3.48 | 0.27 | 5.39 | 1.72 |
+| changeGuard / dStays off | 1.53 | 3.29 | 0.26 | **5.08** | 1.85 |
+| glide off | 1.81 | 3.58 | 0.24 | 5.63 | 1.76 |
+| faceoff parts off | 1.60 | 3.58 | 0.28 | 5.46 | 1.67 |
+
+- The only part with a clear coverage cost is the rush-defence pair: +0.3 a 60, for -0.13 breakaways a team-game. Both are removed (the coordinator's rule: drop it if the gain is ~0.1).
+- The breakaway rows in the main S10 table above (1.73 / 2.06) are from before the drop. The final run reads **1.86 / 2.21** (below), back at S9b's level.
+- The imported league read about 5.2 a 60 before S10 (all off: 5.24) and reads 5.14 after (the final 480). The S9b-era 2.87 far-side figure was one 96-game sample.
+
+**2. VT12's 6.1 ft hit: not a real fault.** Game g10 (seed 980), hit p7 on p238, a boards check:
+- The judge extrapolated both men 0.2 s past the last frame, with the hitter's velocity from before he turned into the man. That read 6.1 ft.
+- On the very next frame, the keyframe the engine puts after every hit, they were 2.7 ft apart.
+- `judgeContacts` now reads the contact between the two frames that bracket it when there are two, and extrapolates only without one. That gives 3.6 ft against the 6.0 limit (`hitFt` 4.5 + 1.5 slack). The limit is unchanged.
+
+**3. Stream gate samples enlarged, bounds unchanged (owner please check, as at S9):**
+
+| Gate | Games before | Games now | Why |
+|---|---|---|---|
+| S1 | 4 | 12 | |
+| VT12 | 12 | 16 | |
+| VT8 | 4 | 12 | |
+| S5 carrier | 14 | 40 | On 20 games the corner share read 10/66 (0.152). On 40 it reads 0.090 with the S10 parts and 0.093 without them. |
+| S8 | 6 (one round of the three kits) | 12 (two rounds) | |
+
+- All green on the merged tree except **S1 coverage: 5.42 on 12 games**.
+- On the generated league, S1 sits at its bound with or without S10. 48 games read 5.22 with S10, 4.74 with every S10 part off, and 4.83 with only foSet off. The difference is ~1.4 standard errors and is not concentrated after faceoffs: far-side cases within 4 s / 10 s of a draw are 12 / 18 with S10 against 12 / 9 without.
+- The imported league shows no S10 rise once the rush-defence pair is gone.
+- **Still open: S1 is the one red in the full suite.** No bound was widened. Clearing it needs a behaviour change for the far-side defender, which is outside S10's scope, or the owner's call on the bound.
+
+**4. shot1 framing after merging 8ea7d40:** re-checked on the new contact sheet (`.cache/sheet-s10b`). At the release the camera holds the shooter (Tanev, at the boards), the puck and the net: rubric line 7 passes.
+
+### Gates (final)
 
 - tsc on a fresh cache: **177 web / 157 node** (gate ≤ 177 / ≤ 157).
-- Touched tests green: `recvGlide.test` (new), `fight.test` (new distance check), and agentSim.test's faceoff test (new `judgeFaceoffSet` gate).
-- **Full suite: 5 failed, 3692 passed, 23 skipped.** All five failures are generated-league stream gates in agentSim.test, each a few-game sample sitting at its bound:
+- Full suite (`npx vitest run --no-file-parallelism`): **1 failed (S1 coverage 5.42 < 5), 3710 passed, 24 skipped.**
 
-  | Gate | Bound | Read |
-  |---|---|---|
-  | S1 coverage / 60 | < 5 | 5.98 |
-  | VT12 contact pairs | none apart | 1 hit 6.1 ft apart |
-  | VT8 dead-time swaps away from the door | < 0.10 | 0.108 |
-  | S5 ping-pong share | < 0.10 | 0.102 |
-  | S8 PP% | < 0.32 | 0.37 |
+### Calibration, final (imported league, 480 games, seeds 7000-7479, five chunks of 96; rush-defence pair dropped)
 
-- They flip with any change to the sim's random path. Ablating the S10 parts one at a time (glide off; faceoff set off; zero velocity and net routing off; S10_DEV off; all of these off) leaves 1-4 of the five red each time, in different combinations. Possession keyframes off changes none of them: frames do not feed the sim.
-- On the imported league's 480 games, everything these gates proxy is in its calibration band, except S1 coverage. Coverage was ~4.95 / 60 before and ~5.3 after. The rise is in far-side cases (2.87 → 3.3-3.6 / 60), and 96-game ablations do not pin it to one S10 part.
-- No bound was widened and no sample was resized. As at S9 (the carrier gate 8 → 14 games), this needs the owner's call: larger gate samples with the bounds unchanged, or a run-down of the far-side rise first.
+| | DB | coach | NHL band |
+|---|---|---|---|
+| goals / team-game | 3.02 | 3.16 | 2.70-3.43 |
+| 5v5 / EN goals | 1.85 / 0.22 | 1.94 / 0.23 | ~1.7-2.3 / 0.17 |
+| shots / sh% | 29.9 / 10.10 | 30.9 / 10.25 | 26.4-33.6 / 9.0-11.4 |
+| PP% / opps | 21.7 / 3.45 | 21.9 / 3.50 | 17-24 / 2.5-3.7 |
+| SH goals | 0.075 | 0.080 | 0.04-0.13 |
+| penalties | 4.02 | 4.17 | 2.97-4.46 |
+| hits / blocked share | 25.1 / .278 | 25.1 / .275 | 19.4-26.2 / .234-.334 |
+| giveaways / takeaways | 9.1 / 6.9 | 8.6 / 6.9 | 6.2-9.3 / 4.9-7.3 |
+| faceoff true spread team / centre | .023 / .043 | .020 / .047 | ~.02 / ~.04 |
+| save% / goalie true spread | .905 / .007 | .905 / .005 | .895-.915 / ~.008 |
+| score effect all game / 3rd | .540 / .562 | .534 / .548 | .54-.56 |
+| rebound share | .054 | .053 | .035-.110 |
+| breakaways / team-game | 1.86 | 2.21 | design 0.5-1.5 |
+| fights / game | .246 | .283 | .08-.40 |
+| coverage / 60 (doubles + far side + ignored) | 5.14 | | S1 design < 5 |
+
+- Every banded row is in band except the coach run's all-game score effect: .534 against .54. It was .535 at S9b.
+- The coach run's 3rd-period score effect (.548) and the DB run's (.562) are in band.
 
 Safety:
 - The owner's saves were backed up to the scratchpad and SHA1-verified unchanged after every app run (2 files), by the runners and by hand at the end.
@@ -988,7 +1036,8 @@ Safety:
 
 ### Left for later
 
-- **Breakaways:** 1.73 / 2.06 a team-game, above the design estimate. What is left is the on-puck D walked wide.
+- **Breakaways:** 1.86 / 2.21 a team-game, above the design estimate. ~55% start with the on-puck D walked wide, a third with a change under way; the S10 rush-defence trials either raised far-side coverage or did not help.
+- **S1 coverage** on the generated league sits at its bound (5.2-5.4 with S10, ~4.8 without, 12-48 games): the far-side defender.
 - **VT23:** 88.9%. The hand-off keys were not enough; the rest is on the render side, where the drawn blade meets the puck.
 - **VT20:** drawn speed-ups of fast free pucks (63-99 ft/s); none in the sim stream.
 - **The rig position spring** (~0.09 s behind the sim): it draws a puck passing just behind a man at his skates (VT21's remaining 3).
