@@ -15,6 +15,9 @@ import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { periodBases } from '@render2d/timeline'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
+import { planGameSfx } from './lib/sfxPlan'
+import { MatchSoundscape } from './lib/matchSoundscape'
+import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
 import { render3dPrefs } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, estimateWallSeconds, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
@@ -512,6 +515,22 @@ export function MatchViewer(props: {
   }, [game, bctx])
   const gameHeatRef = useRef<GameHeat>(gameHeat)
   gameHeatRef.current = gameHeat
+
+  // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
+  const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
+  const soundscapeRef = useRef<MatchSoundscape | null>(null)
+  useEffect(() => {
+    soundscapeRef.current = new MatchSoundscape(sfxPlan, (t) => gameHeatAt(gameHeatRef.current, t), sfx)
+    sfx.setPrefs(readMatchAudio())
+    void sfx.loadRecorded() // the recorded set when built (npm run build:sfx); else procedural
+    const onPrefs = (): void => sfx.setPrefs(readMatchAudio())
+    window.addEventListener(MATCH_AUDIO_EVENT, onPrefs)
+    return () => {
+      window.removeEventListener(MATCH_AUDIO_EVENT, onPrefs)
+      soundscapeRef.current = null
+      sfx.stopCrowd()
+    }
+  }, [sfxPlan])
   const showBroadcastRef = useRef(true)
 
   /** Put one story beat up for its hold (one per channel; a new one replaces it). */
@@ -961,34 +980,26 @@ export function MatchViewer(props: {
       }
     }
 
-    // ── SFX cue map + stoppage chip ───────────────────────────────────────────
-    // One walk of the events that actually crossed this frame — the cursor keeps
-    // its place, so this is a couple of iterations rather than a 20k-event scan.
+    // ── SFX cue map (the sound plan) + stoppage chip ─────────────────────────
+    // The soundscape fires the planned cues crossed in continuous live play only
+    // (a seek / fast-forward / replay passes them silently) and sets the crowd's
+    // level from heat, score and clock. Stoppage chips still read the cursor.
+    soundscapeRef.current?.update(
+      currentAbsT, performance.now() / 1000, v,
+      !replayActiveRef.current && !ffActiveRef.current, renderer3dRef.current !== null,
+    )
     let crossedWhistle: StoppageReason | undefined
     for (const { ev } of cursorRef.current?.advance(currentAbsT) ?? []) {
-      switch (ev.type) {
-        case 'pass':         sfx.pass();                          break
-        case 'shot':         sfx.shot(ev.danger);                 break
-        case 'save':         sfx.save();                          break
-        case 'faceoff':      sfx.puckDrop();                      break
-        case 'whistle':      sfx.whistle(); crossedWhistle = ev.reason ?? 'other'; break
-        case 'periodEnd':    sfx.whistle();                       break
-        case 'goal':         /* handled in score-change path */   break
-      }
-
-      // Crowd reaction
-      if (ev.type === 'shot' && ev.danger >= 0.6) sfx.crowd(0.55)
-      if (ev.type === 'goal') sfx.crowd(1.0)
+      if (ev.type === 'whistle') crossedWhistle = ev.reason ?? 'other'
     }
 
-    // ── The crowd's mood follows the night's heat ─────────────────────────────
+    // ── The crowd's mood follows the night's heat (the 3D stands) ─────────────
     if (!replayActiveRef.current) {
       const h = gameHeatAt(gameHeatRef.current, currentAbsT)
       const bucket = Math.round(h * 20) / 20
       if (bucket !== crowdHeatRef.current) {
         crowdHeatRef.current = bucket
         renderer3dRef.current?.setCrowdHeat(bucket)
-        if (bucket >= 0.2) sfx.crowd(0.12 + 0.4 * bucket)
       }
     }
 
@@ -1004,9 +1015,7 @@ export function MatchViewer(props: {
         const scorerName = game.playerNames[goalEv.scorer] ?? goalEv.scorer
         const bannerText = `GOAL — ${scorerName}!`
 
-        // SFX + crowd
-        sfx.goalHorn()
-        sfx.crowd(1.0)
+        // The horn + roar (home goals) or the groan (away) are in the sound plan.
 
         // The spoken goal call is the booth's (a priority-3 director cue at the
         // goal's absT, fired above) — it barges in so "GOAL" lands on the goal.
@@ -1394,7 +1403,7 @@ export function MatchViewer(props: {
   function handleDropPuck(mode: PlaybackMode): void {
     // User gesture — unlock the AudioContexts
     sfx.resume()
-    sfx.crowd(0.15)
+    sfx.startCrowd(0.3)
     boothRef.current?.resume()
     pendingModeRef.current = mode
 

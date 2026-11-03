@@ -32,6 +32,7 @@ import {
   isAutoplayEnabled, setAutoplayEnabled,
 } from '../lib/speak'
 import { ART_STYLE_OPTIONS, readArtStyle, readMocap, writeArtStyle, writeMocap } from '../lib/matchGraphics'
+import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import type { ArtStyle } from '../../render3d/artStyle'
 
 type KeyStatus = 'unknown' | 'present' | 'absent' | 'saving' | 'testing'
@@ -151,6 +152,7 @@ export function SettingsScreen(): JSX.Element {
 
       {/* ── MATCH GRAPHICS ── */}
       <MatchGraphicsPanel />
+      <MatchAudioPanel />
 
       {/* ── PRESS PASS ── */}
       <Panel>
@@ -298,6 +300,43 @@ function MatchGraphicsPanel(): JSX.Element {
         value={mocap}
         onChange={(v) => { writeMocap(v); setMocap(v) }}
       />
+    </Panel>
+  )
+}
+
+/** Match audio: master, effects and crowd volume for watched games. A watched game listens
+ *  for changes, so the sliders move the live mix. */
+function MatchAudioPanel(): JSX.Element {
+  const [p, setP] = useState<MatchAudioPrefs>(readMatchAudio())
+  const rows: Array<{ key: keyof MatchAudioPrefs; label: string; note: string }> = [
+    { key: 'master', label: 'Master', note: 'Everything you hear in a watched game.' },
+    { key: 'effects', label: 'Effects', note: 'Skates, sticks, shots, saves, boards, whistles, horns.' },
+    { key: 'crowd', label: 'Crowd', note: 'The building: its murmur, roars, groans, boos and the organ.' },
+  ]
+  function set(key: keyof MatchAudioPrefs, v: number): void {
+    const next = { ...p, [key]: v }
+    setP(next)
+    writeMatchAudio(next)
+  }
+  return (
+    <Panel title="Match Audio">
+      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+        {rows.map((r) => (
+          <label key={r.key} className="stack" style={{ gap: 4 }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>{r.label}</span>
+              <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(p[r.key] * 100)}%</span>
+            </div>
+            <input
+              type="range" min={0} max={100} step={1}
+              value={Math.round(p[r.key] * 100)}
+              onChange={(e) => set(r.key, Number(e.target.value) / 100)}
+              aria-label={`${r.label} volume`}
+            />
+            <span className="muted small">{r.note}</span>
+          </label>
+        ))}
+      </div>
     </Panel>
   )
 }
