@@ -107,7 +107,6 @@ function segDist(ax: number, ay: number, bx: number, by: number): number {
   return Math.hypot(ax + dx * t, ay + dy * t)
 }
 
-export const T10 = { foWait: true, foSet: true, shuffle: true, glide: true }
 export const FRAME_DT = 0.25
 const SUBSTEPS = 5
 const DT = FRAME_DT / SUBSTEPS
@@ -1138,7 +1137,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // the glide deadband (PHYS.glideDeadband) let every man coast to a stop
           // ~1.7 ft short of it, so a winger short of his hash mark stood inside
           // the circle and the centre 3 ft off the dot.
-          urgency: T10.shuffle && d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
+          urgency: d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
           faceX: p.dot.x,
           faceY: p.dot.y
         })
@@ -1169,8 +1168,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // the centre square to his own spot (the dot); everyone else on his
           // and outside the circle (rule 76.4: a winger 3.5 ft short of the
           // hash marks stood inside it)
-          if (q && Math.hypot(q.x - b.x, q.y - b.y) > (b === tk && T10.foSet ? FACEOFF_SET_FT.centre : FACEOFF_SET_FT.other)) set = false
-          if (T10.foSet && b !== tk && Math.hypot(p.dot.x - b.x, p.dot.y - b.y) < FACEOFF_CIRCLE_R + 0.5) set = false
+          if (q && Math.hypot(q.x - b.x, q.y - b.y) > (b === tk ? FACEOFF_SET_FT.centre : FACEOFF_SET_FT.other)) set = false
+          if (b !== tk && Math.hypot(p.dot.x - b.x, p.dot.y - b.y) < FACEOFF_CIRCLE_R + 0.5) set = false
           // ...and stopped there (VT7: < 3 ft/s). W2 reverted this check because the
           // running clock paid for the wait in live play; the clock now stops at
           // the whistle, so the linesman waits for a real set (W3 S3).
@@ -1179,7 +1178,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
     const patience = linedAt === null ? 0 : now - linedAt
-    if (!set && (T10.foWait ? ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT : (waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT)))) {
+    if (!set && ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT) {
       foSetAt = null
       return false
     }
@@ -2721,7 +2720,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // puck taken from behind a man skating 22 ft/s gained on him at 8 ft/s
           // and took 0.6 s to cross his skates); and it comes round his body
           // to the blade, never through his skates.
-          if (recvGlide(c, bp, puck, DT, T10.glide)) recv = null
+          if (recvGlide(c, bp, puck, DT)) recv = null
         } else recv = null
         if (recv !== c) {
           puck.x = bp.x
