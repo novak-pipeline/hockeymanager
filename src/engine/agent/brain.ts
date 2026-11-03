@@ -144,13 +144,14 @@ export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pin
  */
 export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true, rushLook: true }
 /**
- * W3 S10, the rush defence's second pass (breakaways 1.84 / 2.16 a team-game
- * after S9b). `changeGuard` (agentSim): an overdue line does not start a change
- * while they carry the puck at it in its own half (until the safeChange cut-off).
- * `dStays` (agentSim stepChanges): a D heading for the door turns back when
- * their carrier comes at our net with nobody of ours goal-side of him.
+ * W3 S10 switches (W3-LOG S10), all on: `glide` the receive glide moves with
+ * the receiver and comes round him; `foSet` / `foWait` / `netRoute` /
+ * `openStill` the faceoff set; `fightNear` the scheduled fight's pairing
+ * distance. (The S10 rush-defence trials, a change guard and a D who turns
+ * back from the door, were dropped: -0.13 breakaways a team-game for +0.3
+ * far-side coverage cases a 60, 384 games each way.)
  */
-export const S10_DEV = { changeGuard: true, dStays: true }
+export const S10_DEV = { glide: true, foSet: true, foWait: true, netRoute: true, openStill: true, fightNear: true }
 /** Shape tuning: where the breakout hands over to the neutral-zone lanes (x in the attack frame), and the target-smoothing time constant (s). */
 export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
 /**

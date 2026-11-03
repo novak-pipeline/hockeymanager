@@ -736,12 +736,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // door stays on and plays (a change is abandoned, not completed into
         // an odd-man rush against).
         const oppS = oppOf(s)
-        // W3 S10 (S10_DEV.dStays): a D is the last line - he turns back from
-        // anywhere short of the door when their carrier is coming at our net
-        // with nobody of ours between him and it but the goalie.
-        const dStays = S10_DEV.dStays && b.player.position === 'D' && dg > DOOR_HANDOVER_FT + 4 && w.control === oppS && w.carrier !== null &&
-          w.carrier.vx * s.a < -8 && !s.skaters.some((q) => q !== b && !s.leaving.has(q) && (q.x - w.carrier!.x) * s.a < 0)
-        if (sw.inId !== null && (dStays || (dg > 30 && w.control === oppS && w.carrier && (w.carrier.x - b.x) * s.a > -10 && w.carrier.vx * s.a < -8))) {
+        if (sw.inId !== null && dg > 30 && w.control === oppS && w.carrier && (w.carrier.x - b.x) * s.a > -10 && w.carrier.vx * s.a < -8) {
           ch.swaps.splice(i, 1)
           continue
         }
@@ -1115,7 +1110,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // not into the back of the cage (two men stood pinned there 20 s and the
         // centre-ice draw went down with its centre 94 ft away).
         const gx = Math.sign(b.x) * GOAL_X
-        if (Math.abs(b.x) > GOAL_X - 1 && Math.abs(b.y) < NET_HALF_W + 7 && (Math.abs(tx) < GOAL_X - 1 || Math.sign(tx) !== Math.sign(b.x))) {
+        if (S10_DEV.netRoute && Math.abs(b.x) > GOAL_X - 1 && Math.abs(b.y) < NET_HALF_W + 7 && (Math.abs(tx) < GOAL_X - 1 || Math.sign(tx) !== Math.sign(b.x))) {
           const sy = Math.abs(b.y) > 0.5 ? Math.sign(b.y) : Math.sign(ty || 1)
           // behind the cage: out to its side; beside it: up past the post (a
           // spot across the crease is reached from in front of the goal line)
@@ -1137,7 +1132,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // the glide deadband (PHYS.glideDeadband) let every man coast to a stop
           // ~1.7 ft short of it, so a winger short of his hash mark stood inside
           // the circle and the centre 3 ft off the dot.
-          urgency: d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
+          urgency: S10_DEV.foSet && d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
           faceX: p.dot.x,
           faceY: p.dot.y
         })
@@ -1168,8 +1163,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // the centre square to his own spot (the dot); everyone else on his
           // and outside the circle (rule 76.4: a winger 3.5 ft short of the
           // hash marks stood inside it)
-          if (q && Math.hypot(q.x - b.x, q.y - b.y) > (b === tk ? FACEOFF_SET_FT.centre : FACEOFF_SET_FT.other)) set = false
-          if (b !== tk && Math.hypot(p.dot.x - b.x, p.dot.y - b.y) < FACEOFF_CIRCLE_R + 0.5) set = false
+          if (q && Math.hypot(q.x - b.x, q.y - b.y) > (b === tk && S10_DEV.foSet ? FACEOFF_SET_FT.centre : FACEOFF_SET_FT.other)) set = false
+          if (S10_DEV.foSet && b !== tk && Math.hypot(p.dot.x - b.x, p.dot.y - b.y) < FACEOFF_CIRCLE_R + 0.5) set = false
           // ...and stopped there (VT7: < 3 ft/s). W2 reverted this check because the
           // running clock paid for the wait in live play; the clock now stops at
           // the whistle, so the linesman waits for a real set (W3 S3).
@@ -1178,7 +1173,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
     const patience = linedAt === null ? 0 : now - linedAt
-    if (!set && ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT) {
+    if (!set && (S10_DEV.foWait ? ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT : waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT))) {
       foSetAt = null
       return false
     }
@@ -2069,8 +2064,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // carries its hop over the boards (vy 6 ft/s into the ice, bindSide): put
       // on his spot with it, every man slid 2.5 ft toward -y before the set, and
       // two wingers stood inside the circle at every period's opening draw.
-      b.vx = 0
-      b.vy = 0
+      if (S10_DEV.openStill) {
+        b.vx = 0
+        b.vy = 0
+      }
     })
     s.goalie.x = -s.a * (GOAL_X - 1.5)
     s.goalie.y = 0
@@ -2211,12 +2208,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           for (const b of s.skaters) if (b.player.position === 'D' && !s.leaving.has(b)) deepD = Math.min(deepD, b.x * s.a)
           for (const o of oppOf(s).skaters) if (o.x * s.a < deepD + 4) exposed = true
         }
-        // W3 S10: an overdue line still does not turn for the bench while they
-        // carry the puck at us in our half (a third of the breakaways left
-        // after S9 began with a change under way and the carrier coming), until
-        // the shift is badly overdue (the safeChange cut-off).
-        const coming = S10_DEV.changeGuard && shift < SHIFT_TARGET + 20 && w.control === oppOf(s) && puck.x * s.a < 0
-        const due = !exposed && ((shift > SHIFT_TARGET + 8 && !coming) || (safe && (shift > SHIFT_TARGET || (shift > 30 && avgE < 0.55))))
+        const due = !exposed && (shift > SHIFT_TARGET + 8 || (safe && (shift > SHIFT_TARGET || (shift > 30 && avgE < 0.55))))
         // Never start a change with the puck in your own zone.
         const ownZone = puck.x * s.a < -BLUE_X
         if (due && !ownZone && !changing.has(s) && flight?.kind !== 'shot') beginChange(s)
@@ -2233,7 +2225,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const fw = (b: Body): number => 1 + b.player.composites.penaltyProne + (b.player.fighting ?? 0) * 0.5
       const pairs: [Body, Body][] = []
       if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !H.shorthanded && !A.shorthanded) {
-        for (const h of H.skaters) for (const a of A.skaters) if (Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
+        for (const h of H.skaters) for (const a of A.skaters) if (!S10_DEV.fightNear || Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
       }
       if (fp && pairs.length > 0) {
         fp.next++
@@ -2721,7 +2713,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // puck taken from behind a man skating 22 ft/s gained on him at 8 ft/s
           // and took 0.6 s to cross his skates); and it comes round his body
           // to the blade, never through his skates.
-          if (recvGlide(c, bp, puck, DT)) recv = null
+          if (recvGlide(c, bp, puck, DT, S10_DEV.glide)) recv = null
         } else recv = null
         if (recv !== c) {
           puck.x = bp.x
