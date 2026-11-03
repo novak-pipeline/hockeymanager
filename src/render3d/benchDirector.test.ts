@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
 import { vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, type VTInput } from './viewerTruth'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchSpots, boxedAt, BENCH_CX } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchWalkS, boxedAt, seatVariants, BENCH_CX } from './benchPeople'
 import { BroadcastCamera, type BroadcastInput } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { netPoint, shotWindowAt, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
@@ -82,6 +82,37 @@ describe('bench people', () => {
     expect(boxedAt(pens, [], 230, new Set())).toEqual([])
     expect(boxedAt(pens, [{ t: 140, side: 'away' }], 150, new Set())).toEqual([])
     expect(boxedAt(pens, [], 150, new Set(['p']))).toEqual([])
+  })
+})
+
+describe('bench looks (no clones)', () => {
+  it('never seats two neighbours in the same variant', () => {
+    const seats = Array.from({ length: 12 }, (_, i) => ({ x: i * 2.3, id: `p${i * 7}` }))
+    const v = seatVariants(seats)
+    for (let i = 1; i < seats.length; i++) expect(v.get(seats[i]!.id)).not.toBe(v.get(seats[i - 1]!.id))
+    expect(new Set(v.values()).size).toBeGreaterThan(1)
+  })
+
+  it('stands them up for a goal for, heads down for one against, acts a story beat', () => {
+    const calm = benchLook('seated', 0, 'calm', 'p1', 0.3, 0)
+    expect(calm.standing).toBe(false)
+    const up = benchLook('seated', 0, 'celebrate', 'p1', 0.3, 1)
+    expect(up.standing).toBe(true)
+    expect(up.clip).not.toBe('bench_standup')
+    const down = benchLook('seated', 0, 'slump', 'p1', 0.3, 1)
+    expect(down.headPitch).toBeGreaterThan(0.4)
+    expect(benchLook('seated', 0, 'calm', 'p1', 0, 1, 'slam').clip).toBe('shot_slap')
+    expect(benchLook('seated', 0, 'calm', 'p1', 0, 1, 'rally').standing).toBe(true)
+    // at the boards a celebration never holds a stick down through the dasher
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const l = benchLook('standing', 0, 'celebrate', id, 0, 1)
+      if (l.clip === 'celly_fistpump') expect(l.stick).toBe('none')
+    }
+  })
+
+  it('walks a man between the door and his seat (no pop)', () => {
+    expect(benchWalkS(-22, 45, -27, 47.5)).toBeGreaterThan(0.3)
+    expect(benchWalkS(-22, 45, -40, 47.5)).toBeLessThanOrEqual(1.8)
   })
 })
 

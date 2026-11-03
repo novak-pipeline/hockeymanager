@@ -1215,7 +1215,7 @@ export function vt21LoosePuck(inp: VTInput): VTResult {
 
 /** The shots that cut to a bench (renderer probe `shot`). */
 const BENCH_SHOTS = new Set(['benchReaction', 'coachCloseup', 'goal:bench'])
-export const VT_DIRECTOR = { shotPreS: SHOT_PRE_S, shotPostS: SHOT_POST_S, releaseWithinS: 0.1, behindFt: 5 } as const
+export const VT_DIRECTOR = { shotPreS: SHOT_PRE_S, shotPostS: SHOT_POST_S, releaseWithinS: 0.1, behindFt: 5, netNdc: 0.9 } as const
 const camPose = (f: ProbeFrame): { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number } | null =>
   f.cam.lx === undefined || f.cam.ly === undefined || f.cam.lz === undefined ? null : { px: f.cam.x, py: f.cam.y, pz: f.cam.z, lx: f.cam.lx, ly: f.cam.ly, lz: f.cam.lz, fov: f.cam.fov }
 const liveGame = (f: ProbeFrame): boolean => isLive(f) && !inReplay(f) && !f.dead && f.cam.preset === 'broadcast'
@@ -1266,6 +1266,7 @@ export function vt26ShotFraming(inp: VTInput): VTResult {
   const fr = inp.frames
   let n = 0
   let long = 0
+  let worst = 0
   const bad: string[] = []
   let k = 0
   for (const e of [...releases(inp)].sort((a, b) => a.absT - b.absT)) {
@@ -1280,7 +1281,8 @@ export function vt26ShotFraming(inp: VTInput): VTResult {
     n++
     const aspect = f.w / Math.max(1, f.h)
     const net = projectNdc(pose, aspect, e.netX ?? 89, 2, 0)
-    const netOk = far || (net.front && Math.abs(net.x) <= 1 && Math.abs(net.y) <= 1)
+    const netOk = far || (net.front && Math.abs(net.x) <= R.netNdc && Math.abs(net.y) <= R.netNdc)
+    if (!far && net.front) worst = Math.max(worst, Math.abs(net.x), Math.abs(net.y))
     const sh = f.rigs.find((r) => r.id === e.actor && r.visible)
     const shOk = !sh || sh.onScreen
     if (!netOk || !shOk) bad.push(`${clk(e.absT)} ${e.actor}: ${!netOk ? `net off screen (ndc ${f2(net.x)}, ${f2(net.y)})` : ''}${!netOk && !shOk ? ', ' : ''}${!shOk ? 'shooter off screen' : ''}`)
@@ -1288,8 +1290,8 @@ export function vt26ShotFraming(inp: VTInput): VTResult {
   return {
     id: 'VT26', name: 'Shooter and net in frame at the release',
     status: n === 0 ? 'n/a' : bad.length === 0 ? 'green' : 'red',
-    rule: `on the first drawn frame at each release (live, the game camera, within ${R.releaseWithinS} s) the net aimed at and the drawn shooter are both on screen (a shot from over ${LONG_SHOT_FT} ft out: the shooter)`,
-    value: `${bad.length} of ${n} releases miss the net or the shooter (${long} long shots: shooter only)`,
+    rule: `on the first drawn frame at each release (live, the game camera, within ${R.releaseWithinS} s) the net aimed at (its mouth inside ${R.netNdc} of the frame edge) and the drawn shooter are both on screen (a shot from over ${LONG_SHOT_FT} ft out: the shooter)`,
+    value: `${bad.length} of ${n} releases miss the net or the shooter (${long} long shots: shooter only); the net at worst ${f2(worst)} of the half-frame`,
     evidence: bad.slice(0, 6),
   }
 }

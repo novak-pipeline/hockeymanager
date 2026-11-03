@@ -103,6 +103,12 @@ export interface ProbeFrame {
     nearCut?: number
     /** W3 S7: the camera hard-cut on this frame (a director's cut, a seek, a snap). */
     cut?: boolean
+    /** Shot coverage points the live camera held (shotFrame.ts) and its lens width (ft). */
+    keep?: number
+    width?: number
+    /** The look x and lens width the camera is working toward. */
+    tlx?: number
+    tw?: number
   }
   puck: { x: number; y: number; z: number; sx: number; sy: number; onScreen: boolean; simX: number; simZ: number }
   carrier: string | null

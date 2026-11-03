@@ -117,3 +117,120 @@ export function boxedAt(
   }
   return out
 }
+
+// ── How each man sits (owner, 2026-10-31: "16 identical clones") ────────────
+
+/** A stable per-man number 0..1 (the same man always looks the same way). */
+export function benchHash(id: string): number {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return ((h >>> 0) % 10007) / 10007
+}
+
+/** Seated variants: upright, leaning forward (elbows on knees), sitting back. */
+export const SEAT_VARIANTS = 3
+
+/**
+ * One variant per seated man, picked from his hash, never the same as the man
+ * sitting next to him (the seats in x order).
+ */
+export function seatVariants(seats: ReadonlyArray<{ x: number; id: string }>): Map<string, number> {
+  const out = new Map<string, number>()
+  let prev = -1
+  for (const s of [...seats].sort((a, b) => a.x - b.x)) {
+    let v = Math.floor(benchHash(s.id) * SEAT_VARIANTS) % SEAT_VARIANTS
+    if (v === prev) v = (v + 1) % SEAT_VARIANTS
+    out.set(s.id, v)
+    prev = v
+  }
+  return out
+}
+
+export type BenchMood = 'calm' | 'celebrate' | 'slump'
+/** A story beat acted on the bench: the benched man slams his stick, the captain talks to the bench. */
+export type BenchAct = 'slam' | 'rally' | 'stand'
+
+/** One held body look: a clip frame, then a few bone turns on top. */
+export interface BenchLook {
+  clip: string
+  /** Clip time (s). */
+  at: number
+  /** Root height over the spot's floor. */
+  dy: number
+  /** Extra forward pitch of the spine (rad; − = sitting back). */
+  lean: number
+  /** Extra turn of the whole body off the spot's heading (rad, + = to his left). */
+  yaw: number
+  /** Head turn (rad, + = to his left) and nod (rad, + = down). */
+  headYaw: number
+  headPitch: number
+  /** The stick: in his hands, put away, or leaning on the boards in front of him. */
+  stick: 'held' | 'none' | 'rest'
+  /** On his feet (where his head is, for the camera). */
+  standing: boolean
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+
+/**
+ * How a man looks this moment.
+ *  - calm: his seat variant (or leaning on the dasher at the boards), the head on the play;
+ *  - celebrate (his team just scored): on his feet, arms up / fist pump / stick up, moving;
+ *  - slump (they just conceded): forward, head down;
+ *  - an act (a story beat on him): the benched man stands and slams his stick, then sits and
+ *    stews; the captain stands and talks it round the bench.
+ * `lookYaw`: the turn from his facing to the play (rad, + = to his left); `t`: s into the mood / act.
+ */
+export function benchLook(
+  pose: BenchPoseKind, variant: number, mood: BenchMood, id: string, lookYaw: number, t: number, act: BenchAct | null = null,
+): BenchLook {
+  const h = benchHash(id)
+  const watch = clamp(lookYaw, -1.1, 1.1) * 0.75
+  const sway = (h - 0.5) * 0.5
+  // seated men turn a little to one side (talking, watching): a shoulder and its number face the camera
+  const seatTurn = (h - 0.5) * 1.1
+  if (act === 'slam') {
+    if (t < 0.5) return { clip: 'bench_standup', at: 0.33 + t * 2, dy: 0, lean: 0, yaw: 0, headYaw: 0, headPitch: 0.2, stick: 'held', standing: true }
+    if (t < 1.6) return { clip: 'shot_slap', at: clamp(t - 0.5, 0, 1.1), dy: 0, lean: 0.1, yaw: 0.3, headYaw: 0, headPitch: 0.3, stick: 'held', standing: true }
+    return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.55, yaw: 0, headYaw: 0.1, headPitch: 0.55, stick: 'held', standing: false }
+  }
+  if (act === 'rally') {
+    return { clip: 'salute', at: 0.45 + 0.1 * Math.sin(t * 3.1), dy: 0, lean: 0.05, yaw: 0, headYaw: 0.7 * Math.sin(t * 1.7), headPitch: -0.05, stick: 'held', standing: true }
+  }
+  if (act === 'stand') return { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.1, yaw: 0, headYaw: watch, headPitch: 0, stick: 'none', standing: true }
+  if (mood === 'celebrate' && pose !== 'coach') {
+    // at the boards: arms up, or a fist pump with the stick put down (a held one would go through the dasher)
+    if (pose === 'standing') {
+      const w0 = Math.sin(t * (5.5 + h * 2) + h * 6.28)
+      return h < 0.5
+        ? { clip: 'celly_armsup', at: 0.55 + 0.25 * w0, dy: 0, lean: 0, yaw: sway, headYaw: watch * 0.5, headPitch: -0.15, stick: 'held', standing: true }
+        : { clip: 'celly_fistpump', at: 0.42 + 0.12 * w0, dy: 0, lean: 0, yaw: sway, headYaw: watch * 0.5, headPitch: -0.1, stick: 'none', standing: true }
+    }
+    const k = Math.floor(h * 3)
+    const w = Math.sin(t * (5.5 + h * 2) + h * 6.28)
+    if (k === 0) return { clip: 'celly_armsup', at: 0.55 + 0.25 * w, dy: 0, lean: 0, yaw: sway, headYaw: watch * 0.5, headPitch: -0.15, stick: 'held', standing: true }
+    if (k === 1) return { clip: 'celly_fistpump', at: 0.42 + 0.12 * w, dy: 0, lean: 0, yaw: sway, headYaw: watch * 0.5, headPitch: -0.1, stick: 'held', standing: true }
+    return { clip: 'salute', at: 0.75 + 0.18 * w, dy: 0, lean: 0.05, yaw: sway, headYaw: watch, headPitch: 0, stick: 'held', standing: true }
+  }
+  if (pose === 'coach') {
+    const up = mood === 'celebrate'
+    return { clip: up ? 'celly_fistpump' : 'bench_standup', at: up ? 0.2 : 1.33, dy: 0, lean: mood === 'slump' ? 0.25 : 0.05, yaw: 0, headYaw: watch, headPitch: mood === 'slump' ? 0.45 : 0.05, stick: 'none', standing: true }
+  }
+  if (pose === 'standing') {
+    // leaning on the dasher, turned to follow the play down the ice
+    // side-on to the bench camera: his shoulder and back numbers show
+    const turn = mood === 'slump' ? (h - 0.5) * 0.6 : Math.sign(lookYaw || h - 0.5) * clamp(Math.abs(lookYaw) * 0.7, 0.65, 1.3)
+    return { clip: 'bench_standup', at: 1.33, dy: 0, lean: mood === 'slump' ? 0.6 : 0.38, yaw: turn, headYaw: watch * 0.6, headPitch: mood === 'slump' ? 0.55 : 0.05, stick: 'none', standing: true }
+  }
+  if (mood === 'slump') return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.5 + h * 0.15, yaw: sway * 0.5, headYaw: sway, headPitch: 0.6, stick: h < 0.5 ? 'held' : 'rest', standing: false }
+  const v = variant % SEAT_VARIANTS
+  if (v === 1) return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.45, yaw: seatTurn * 0.6, headYaw: watch, headPitch: -0.3, stick: 'held', standing: false }
+  if (v === 2) return { clip: 'bench_standup', at: 0, dy: 0, lean: -0.2, yaw: seatTurn, headYaw: watch, headPitch: -0.05, stick: 'rest', standing: false }
+  return { clip: 'bench_standup', at: 0, dy: 0, lean: 0, yaw: seatTurn * 0.8, headYaw: watch, headPitch: 0.05, stick: h > 0.6 ? 'rest' : 'held', standing: false }
+}
+
+/** Walking between the door and his seat (s): nobody pops on or off the bench. */
+export const BENCH_WALK_FT_S = 9
+export function benchWalkS(fromX: number, fromZ: number, toX: number, toZ: number): number {
+  return clamp(Math.hypot(toX - fromX, toZ - fromZ) / BENCH_WALK_FT_S, 0.35, 1.8)
+}

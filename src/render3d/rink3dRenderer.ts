@@ -82,7 +82,7 @@ import { HitPhysics } from './hitPhysics'
 import { nearestBoards } from './rinkShape'
 import { FightStager, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { kitFor, type Kit } from './palette'
-import { ATLAS_GRID, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot } from './textures'
+import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
 import { approach, assignRigs, capStep, type RigMode } from './lineChange'
 import { layoutLabels, type LabelRequest, type PlacedLabel } from '@render2d/labelLayout'
@@ -90,7 +90,8 @@ import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/bro
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { puckAhead } from './camera/ahead'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchSpots, boxedAt, boxSpot, type BenchSpot } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchWalkS, boxedAt, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, type CameraCutConsumer, type CameraCutRequest } from './camera/cuts'
@@ -291,6 +292,16 @@ interface BenchFig {
   posed: string
   /** Someone is drawn here (the rig itself is also culled when off camera). */
   shown: boolean
+  /** Where he is drawn now (his spot, or on his way between the door and it). */
+  pos: { x: number; z: number }
+  /** Walking between the door and his seat (absolute game s). */
+  walk: { fx: number; fz: number; tx: number; tz: number; t0: number; dur: number } | null
+  /** A story beat acted on him (absolute game s). */
+  act: { kind: BenchAct; t0: number; until: number } | null
+  /** The look he is held in, and where his head is (the camera frames it). */
+  look: BenchLook | null
+  headAt: { x: number; y: number; z: number } | null
+  posedWall: number
 }
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
 /** He waits along the far boards (the benches are on +Z). */
@@ -441,6 +452,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly directorFix = !(viewerProbeEnabled() && safeLocal('hockey.dev.director') === 'off')
   /** Every shot release (absolute s, the net, the shooter): the live camera holds both around it. */
   private shotMarks: ShotMark[] = []
+  /** How many shot-coverage points the live camera held last frame (probe). */
+  private lastKeep = 0
   /** The people off the ice (benchPeople.ts): null without authored athletes. */
   private bench: Record<'home' | 'away', { skaters: BenchFig[]; goalie: BenchFig | null; coach: BenchFig | null }> | null = null
   private benchAtlas: HTMLCanvasElement | null = null
@@ -1285,7 +1298,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // they never move: no shadow (behind the boards)
       rig.mesh.castShadow = false
       rigs.push(rig)
-      return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false }
+      // a clear visor at bench distance (the dark smoked one read as a mask)
+      rig.visorColor = new THREE.Color(rig.skin).lerp(new THREE.Color(0xdfe9f0), 0.12).getHex()
+      return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
     }
     const side = (team: 'home' | 'away') => {
       const s0 = BENCH_SLOT0[team]
@@ -1296,6 +1311,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.bench = { home: side('home'), away: side('away') }
+    this.buildBenchProps()
   }
 
   /** Every bench figure (both teams). */
@@ -1321,33 +1337,86 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
     } else if (this.benchAtlas) {
       if (num === null) paintOfficialSlot(this.benchAtlas, f.rig.slot, kit)
-      else paintJerseySlot(this.benchAtlas, f.rig.slot, kit, num, goalie, this.art?.spec.numberScale ?? 1)
+      // a size up: the numbers have to read across the ice on a bench shot
+      else {
+        paintJerseySlot(this.benchAtlas, f.rig.slot, kit, num, goalie, (this.art?.spec.numberScale ?? 1) * 1.3)
+        // big shoulder numbers: on a bench shot the men face the camera, so the
+        // sides of the sweater are what shows (the back number never does)
+        const ctx = this.benchAtlas.getContext('2d')!
+        const S = this.benchAtlas.width / ATLAS_GRID
+        const ox = (f.rig.slot % ATLAS_GRID) * S
+        const oy = Math.floor(f.rig.slot / ATLAS_GRID) * S
+        const [t0, t1] = ATLAS_REGIONS.torso
+        const tH = (t1 - t0) * S
+        const px = Math.round(tH * 0.24)
+        ctx.save()
+        ctx.font = `900 ${px}px "Arial Black", Impact, sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.lineJoin = 'round'
+        ctx.lineWidth = Math.max(2, px * 0.14)
+        for (const u of [0.25, 0.75]) {
+          const yy = oy + (1 - (t0 + 0.8 * (t1 - t0))) * S
+          ctx.strokeStyle = `#${kit.numberOutline.toString(16).padStart(6, '0')}`
+          ctx.strokeText(String(num), ox + S * u, yy, S * 0.2)
+          ctx.fillStyle = `#${kit.number.toString(16).padStart(6, '0')}`
+          ctx.fillText(String(num), ox + S * u, yy, S * 0.2)
+        }
+        // ...and the upper-arm numbers (as NHL sleeves have): the arm tube's
+        // circumference spans the cell's width but its length only a strip, so
+        // the digits are drawn stretched across and short, all the way round
+        const [s0, s1] = ATLAS_REGIONS.sleeve
+        const vMid = s0 + 0.74 * (s1 - s0)
+        const hPx = Math.max(6, (s1 - s0) * S * 0.26)
+        ctx.font = `900 ${Math.round(hPx)}px "Arial Black", Impact, sans-serif`
+        ctx.lineWidth = Math.max(1, hPx * 0.12)
+        for (const u of [0.125, 0.375, 0.625, 0.875]) {
+          ctx.save()
+          ctx.translate(ox + S * u, oy + (1 - vMid) * S)
+          ctx.scale(4.2, 1)
+          ctx.strokeStyle = `#${kit.numberOutline.toString(16).padStart(6, '0')}`
+          ctx.strokeText(String(num), 0, 0, (S * 0.22) / 4.2)
+          ctx.fillStyle = `#${kit.number.toString(16).padStart(6, '0')}`
+          ctx.fillText(String(num), 0, 0, (S * 0.22) / 4.2)
+          ctx.restore()
+        }
+        ctx.restore()
+      }
       this.benchUp?.mark(slotRect(this.benchAtlas, f.rig.slot))
     }
     this.benchDirty = true
   }
 
-  /** Hold one bench figure in its spot's pose (a clip frame, posed once; then its matrices are frozen). */
-  private poseBench(f: BenchFig, spot: BenchSpot): void {
+  /** Hold one bench figure in a look (a clip frame + a few bone turns), then freeze its matrices and bones. */
+  private poseBench(f: BenchFig, spot: BenchSpot, look: BenchLook, x: number, z: number, heading: number): void {
     const r = f.rig
-    r.visible = true
     r.root.traverse((o) => { o.matrixAutoUpdate = true })
     const L = f.layer
     if (L) {
       L.clear()
-      L.play('bench_standup', { at: spot.pose === 'seated' ? 0 : (L.span('bench_standup') ?? 0), speed: 0, fadeless: true })
+      const clip = L.has(look.clip) ? look.clip : 'bench_standup'
+      const span = L.span(clip) ?? 0
+      L.play(clip, { at: Math.max(0, Math.min(span, clip === look.clip ? look.at : look.standing ? span : 0)), speed: 0, fadeless: true })
     }
     const overlay: PoseOverlay | null = L
       ? { body: (B) => L.blendBody(B), stick: (B) => L.blendStick(B), arms: (B) => L.blendArms(B), grip: () => L.gripWeights() }
       : null
     r.mirrorW = 0
-    // standing at the boards (and the coach): no stick - a carried one would go through the dasher
-    const stick = spot.pose === 'seated' ? 1 : 1e-4
+    const stick = look.stick === 'held' ? 1 : 1e-4
     r.bones.stick.scale.setScalar(stick)
     r.bones.stick_blade.scale.setScalar(stick)
-    r.apply(spot.x, spot.z, spot.heading, r.goalie ? goaliePose(0) : skaterPose(0, 0, 0), { mode: 'carry' }, overlay, null)
-    r.root.position.y = spot.y
+    r.apply(x, z, heading, r.goalie ? goaliePose(0) : skaterPose(0, 0, 0), { mode: 'carry' }, overlay, null)
+    r.root.position.y = spot.y + look.dy
     r.root.updateMatrixWorld(true)
+    // the turns on top of the clip frame: lean (about his side axis), head turn (world up), nod
+    const B = r.bones
+    const side = this.benchV.set(Math.cos(heading), 0, -Math.sin(heading))
+    if (look.lean) this.turnBone(B.spine, side, look.lean, r)
+    if (look.headYaw) {
+      this.turnBone(B.neck, this.benchUp3, look.headYaw * 0.45, r)
+      this.turnBone(B.head, this.benchUp3, look.headYaw * 0.55, r)
+    }
+    if (look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch, r)
     r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
     r.root.updateMatrixWorld(true)
     // the bones never move until the next re-pose: upload them once, then skip the per-frame skeleton update
@@ -1357,6 +1426,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     sk.__frozen = real
     real.call(sk)
     sk.update = () => {}
+    f.posedWall = performance.now()
+  }
+
+  private readonly benchV = new THREE.Vector3()
+  private readonly benchUp3 = new THREE.Vector3(0, 1, 0)
+  private readonly benchQ = new THREE.Quaternion()
+  private readonly benchQP = new THREE.Quaternion()
+  /** Turn one bone about a WORLD axis (its parent's frame taken out), then refresh the world matrices below the root. */
+  private turnBone(bone: THREE.Bone, axis: THREE.Vector3, angle: number, r: AthleteRig): void {
+    if (!bone.parent) return
+    bone.parent.getWorldQuaternion(this.benchQP)
+    this.benchQ.setFromAxisAngle(axis, angle)
+    // local' = P⁻¹ · Q · P · local
+    const m = this.benchQP.clone().invert().multiply(this.benchQ).multiply(this.benchQP)
+    bone.quaternion.premultiply(m)
+    r.root.updateMatrixWorld(true)
   }
 
   private placeBench(f: BenchFig, id: string | null, spot: BenchSpot | null, num: number | null): void {
@@ -1365,20 +1450,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       f.spot = null
       f.posed = ''
       f.shown = false
+      f.walk = null
+      f.act = null
       f.rig.visible = false
       return
     }
     if (f.id !== id) {
       f.id = id
+      f.act = null
       this.paintBench(f, num)
     }
-    const key = `${id}|${spot.x}|${spot.z}|${spot.pose}`
-    if (f.posed !== key) {
+    if (f.spot !== spot) {
       f.spot = spot
-      f.posed = key
-      this.poseBench(f, spot)
+      f.posed = ''
     }
     f.shown = true
+  }
+
+  /** Where the man who just came off steps down, or the man going on waits (behind his door). */
+  private benchDoor(team: 'home' | 'away', f: BenchFig): { x: number; z: number } {
+    const g = BENCH_GATE[team]
+    return { x: g.x + ((f.rig.slot % 3) - 1) * 1.6, z: BENCH_Z - 0.6 }
   }
 
   /**
@@ -1397,41 +1489,189 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         f.rig.visible = false
         continue
       }
-      this.benchSphere.center.set(f.spot.x, f.spot.y + 3, f.spot.z)
+      this.benchSphere.center.set(f.pos.x, f.spot.y + 3, f.pos.z)
       this.benchSphere.radius = 4.5
       f.rig.visible = this.benchFrustum.intersectsSphere(this.benchSphere)
     }
   }
 
   /**
-   * Who is off the ice now, and where: the bench (the dressed skaters not drawn
-   * on the ice), the box (a penalised man), the backup goalie, the coach.
+   * Who is off the ice now, where, and how he looks: the bench (the dressed
+   * skaters not drawn on the ice, each in his own seated / leaning look, the
+   * head on the play), the box, the backup goalie, the coach. A goal for: on
+   * their feet; against: heads down. A man coming off walks from the door to
+   * his seat; a man about to go on walks to the door (no pop).
    */
-  private updateBench(absT: number, snap: PosSnapshot): void {
+  private benchLastT = -1
+  private updateBench(absT: number, snap: PosSnapshot, dt: number): void {
     if (!this.bench) return
     const onIce = new Set<string>()
     for (const p of this.allPoses()) if (p.playerId !== null && p.rig.visible && p.mode !== 'idle') onIce.add(p.playerId as string)
     for (const id of [...(snap.homeIds ?? []), ...(snap.awayIds ?? [])]) if (id) onIce.add(id as string)
     for (const id of [snap.homeGoalieId, snap.awayGoalieId]) if (id) onIce.add(id as string)
+    // a seek / a replay jump: everyone straight to his seat (no walks)
+    // (a paused frame is not a seek: the clock holds still)
+    const live = this.benchLastT >= 0 && Math.abs(absT - this.benchLastT) < 1
+    void dt
+    this.benchLastT = absT
+    // who goes on in the next moments (the stream is known ahead): he gets up and walks to the door
+    const soon = new Set<string>()
+    if (live && this.timeline) {
+      const s2 = this.timeline.sampleAt(absT + 1.2)
+      for (const id of [...(s2?.homeIds ?? []), ...(s2?.awayIds ?? [])]) if (id && !onIce.has(id as string)) soon.add(id as string)
+    }
     const boxed = boxedAt(this.benchPens, this.benchGoals, absT, onIce)
+    const now = performance.now()
     for (const team of ['home', 'away'] as const) {
       const b = this.bench[team]
       const inBox = boxed.filter((x) => x.side === team).map((x) => x.id)
       const off = this.dressed[team].skaters.filter((id) => !onIce.has(id))
-      const next = assignBench(b.skaters.map((f) => f.id), off)
+      const before = b.skaters.map((f) => f.id)
+      const next = assignBench(before, off)
       const spots = benchSpots(team)
       let boxK = 0
       next.forEach((id, i) => {
+        const f = b.skaters[i]!
         const spot = id === null ? null : inBox.includes(id) ? boxSpot(team, boxK++) : (spots[i] ?? null)
-        this.placeBench(b.skaters[i]!, id, spot, id === null ? null : this.numberOf(id))
+        const fresh = id !== null && before[i] !== id
+        this.placeBench(f, id, spot, id === null ? null : this.numberOf(id))
+        if (!f.spot) return
+        if (fresh) {
+          f.pos = { x: f.spot.x, z: f.spot.z }
+          f.walk = null
+          // just off the ice: down from the door and along to his seat
+          if (live && f.spot.z > 0) {
+            const d = this.benchDoor(team, f)
+            f.walk = { fx: d.x, fz: d.z, tx: f.spot.x, tz: f.spot.z, t0: absT, dur: benchWalkS(d.x, d.z, f.spot.x, f.spot.z) }
+            f.pos = { x: d.x, z: d.z }
+          }
+        }
+        // going on soon: up and to the door
+        if (live && id !== null && soon.has(id) && f.spot.z > 0 && !f.walk && Math.hypot(f.pos.x - f.spot.x, f.pos.z - f.spot.z) < 0.1) {
+          const d = this.benchDoor(team, f)
+          f.walk = { fx: f.pos.x, fz: f.pos.z, tx: d.x, tz: d.z, t0: absT, dur: Math.min(1.1, benchWalkS(f.pos.x, f.pos.z, d.x, d.z)) }
+        }
+        if (!live && f.walk) {
+          f.walk = null
+          f.pos = { x: f.spot.x, z: f.spot.z }
+        }
       })
       // the backup: the dressed goalie not in net (an unnamed one when only one dressed)
       if (b.goalie) {
         const g = this.dressed[team].goalies.find((id) => !onIce.has(id)) ?? `backup:${team}`
         this.placeBench(b.goalie, g, benchGoalieSpot(team), this.numberOf(g))
+        if (b.goalie.spot) b.goalie.pos = { x: b.goalie.spot.x, z: b.goalie.spot.z }
       }
-      if (b.coach) this.placeBench(b.coach, `coach:${team}`, benchCoachSpot(team), null)
+      if (b.coach) {
+        this.placeBench(b.coach, `coach:${team}`, benchCoachSpot(team), null)
+        if (b.coach.spot) b.coach.pos = { x: b.coach.spot.x, z: b.coach.spot.z }
+      }
+      // the bench's mood: a goal for (on their feet), against (heads down)
+      let mood: BenchMood = 'calm'
+      let moodT = 0
+      for (const g of this.benchGoals) {
+        if (absT < g.t || absT > g.t + (g.side === team ? 9 : 12)) continue
+        mood = g.side === team ? 'celebrate' : 'slump'
+        moodT = absT - g.t
+      }
+      const seated = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'seated' && f.spot.z > 0 && f.id)
+      const variants = seatVariants(seated.map((f) => ({ x: f.spot!.x, id: f.id! })))
+      for (const f of [...b.skaters, b.goalie, b.coach]) {
+        if (!f || !f.shown || !f.spot || !f.id) continue
+        // walking: on his feet, facing the way he goes
+        let x = f.pos.x
+        let z = f.pos.z
+        let walking = false
+        let heading = f.spot.heading
+        if (f.walk) {
+          const w = f.walk
+          const u = Math.max(0, Math.min(1, (absT - w.t0) / w.dur))
+          const k = u * u * (3 - 2 * u)
+          x = w.fx + (w.tx - w.fx) * k
+          z = w.fz + (w.tz - w.fz) * k
+          heading = Math.atan2(w.tx - w.fx, w.tz - w.fz)
+          walking = true
+          if (u >= 1) {
+            // at his seat: sit; at the door: wait there until he is on the ice
+            f.walk = Math.hypot(w.tx - f.spot.x, w.tz - f.spot.z) < 0.1 ? null : w
+            walking = f.walk !== null
+            heading = walking ? Math.PI : f.spot.heading
+          }
+          f.pos = { x, z }
+        }
+        const lookYaw = wrapAngle(Math.atan2(this.puck.x - x, this.puck.z - z) - heading)
+        const act = f.act && absT >= f.act.t0 && absT <= f.act.until ? f.act : null
+        if (f.act && !act && absT > f.act.until) f.act = null
+        const look: BenchLook = walking
+          ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true }
+          : benchLook(f.spot.pose, variants.get(f.id) ?? 0, f.spot.z < 0 ? (mood === 'slump' ? 'slump' : 'calm') : mood, f.id, lookYaw, act ? absT - act.t0 : moodT, act?.kind ?? null)
+        // on his feet at a seat: a stride out from the bench (not inside it)
+        if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = f.spot.z - 1.0
+        f.look = look
+        heading += look.yaw
+        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(1)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}`
+        if (key === f.posed) continue
+        const structural = f.posed === '' || f.posed.split('|')[0] !== look.clip || f.posed.split('|')[6] !== look.stick || walking
+        const moving = mood !== 'calm' || act !== null
+        // the head follows the play a few times a second, and only on screen
+        if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 66 : 250))) continue
+        f.posed = key
+        f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
+        this.poseBench(f, f.spot, look, x, z, heading)
+      }
     }
+    this.placeRestSticks()
+  }
+
+  /** The sticks put away: leaning on the boards in front of their man (one instanced draw). */
+  private restSticks: THREE.InstancedMesh | null = null
+  private placeRestSticks(): void {
+    const m = this.restSticks
+    if (!m || !this.bench) return
+    const mat = this.benchMat
+    const q = this.benchQ
+    let n = 0
+    for (const team of ['home', 'away'] as const) {
+      const standX = this.bench[team].skaters.filter((f) => f.shown && f.spot?.pose === 'standing').map((f) => f.pos.x)
+      for (const f of this.bench[team].skaters) {
+        if (!f.shown || !f.spot || f.spot.z < 0 || f.walk || f.look?.stick !== 'rest' || !f.id || n >= m.count) continue
+        const sx = f.pos.x + (benchHash(f.id) < 0.5 ? 0.7 : -0.7)
+        if (standX.some((x) => Math.abs(x - sx) < 1.5)) continue
+        // the blade on the bench floor, the shaft against the dasher
+        q.setFromEuler(new THREE.Euler(-0.19, 0, (benchHash(f.id) - 0.5) * 0.25))
+        mat.compose(this.benchV.set(sx, BENCH_FLOOR_Y, BENCH_STAND_Z - 0.4), q, this.benchScale)
+        m.setMatrixAt(n++, mat)
+      }
+    }
+    m.count = n
+    m.instanceMatrix.needsUpdate = true
+  }
+  private readonly benchScale = new THREE.Vector3(1, 1, 1)
+
+  /** Water bottles on the dasher ledge in front of each bench (static). */
+  private buildBenchProps(): void {
+    const shaft = new THREE.BoxGeometry(0.09, 5.1, 0.07)
+    shaft.translate(0, 2.65, 0)
+    const blade = new THREE.BoxGeometry(0.06, 0.25, 0.85)
+    blade.translate(0, 0.14, 0.42)
+    const stick = mergeGeometries([shaft, blade])!
+    this.restSticks = new THREE.InstancedMesh(stick, new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.6 }), 40)
+    this.restSticks.count = 0
+    this.restSticks.frustumCulled = false
+    this.scene.add(this.restSticks)
+    const bottle = new THREE.CylinderGeometry(0.13, 0.15, 0.85, 10)
+    bottle.translate(0, 0.43, 0)
+    const xs = [-12.5, -8.3, -1.8, 9.2, 12.2]
+    const bottles = new THREE.InstancedMesh(bottle, new THREE.MeshStandardMaterial({ color: 0xdfe8ee, roughness: 0.25, metalness: 0.05 }), xs.length * 2)
+    let n = 0
+    for (const team of ['home', 'away'] as const) {
+      const s = team === 'home' ? 1 : -1
+      for (const o of xs) {
+        this.benchMat.makeTranslation(BENCH_CX[team] + o * s, 3.62, RINK_HALF_W + 0.58)
+        bottles.setMatrixAt(n++, this.benchMat)
+      }
+    }
+    this.scene.add(bottles)
   }
 
   /** A sweater number, as the on-ice rigs paint it (an unnamed backup takes a free goalie number). */
@@ -1712,6 +1952,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     for (const f of this.benchFigs()) this.placeBench(f, null, null, null)
+    this.benchLastT = -1
 
     // Goal lights off (they live for the renderer's lifetime — re-adding
     // lights would change the light set and recompile every material)
@@ -2011,6 +2252,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (cue.shot === 'goalReplay') return false
     // the man sent off, followed to the box (a cut, so at the stoppage)
     if (cue.shot === 'penaltyBox') return cue.playerId ? this.requestCut({ kind: 'penalty', players: [cue.playerId], holdMs: cue.holdMs }) : false
+    // a story beat on the bench: the man acts it on the bench whether or not the camera may cut to him (the benched man slams his stick, the captain talks)
+    if (cue.shot === 'benchReaction' && cue.playerId && cue.id.startsWith('story:')) {
+      const f = this.benchFigOf(cue.playerId)
+      const kind = cue.id.split(':')[1] ?? ''
+      if (f) f.act = { kind: kind === 'benched' ? 'slam' : kind === 'captainRally' ? 'rally' : 'stand', t0: this.clockPos, until: this.clockPos + cue.holdMs / 1000 + 1 }
+    }
     // never a cut mid-play: in-game shots only while the play is dead (and never over a replay)
     if (cue.clock === 'game' && (!this.stoppageFor(CUT_END_BEFORE_DROP_S + 0.3) || this.replayCam)) return false
     if (!this.shotTarget(cue)) return false
@@ -2180,18 +2427,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const b = this.bench?.[side]
     if (!b) return null
-    const head = (f: BenchFig): { x: number; y: number; z: number } => {
-      const sp = f.spot!
-      return { x: sp.x, y: sp.y + (sp.pose === 'seated' ? 4.4 : 5.6), z: sp.z }
-    }
-    const at = (h: { x: number; y: number; z: number }, back: number, up: number, fov: number) => {
+    const head = (f: BenchFig): { x: number; y: number; z: number } => f.headAt ?? { x: f.pos.x, y: f.spot!.y + 4.4, z: f.pos.z }
+    // from the centre-ice side of the bench: the shoulder numbers and the faces both read
+    const at = (h: { x: number; y: number; z: number }, back: number, up: number, fov: number, side = 13) => {
       const toward = Math.sign(h.x) === 0 ? 0 : -Math.sign(h.x)
-      return { px: h.x + toward * 3, py: h.y + up, pz: h.z - back, lx: h.x, ly: h.y - 0.4, lz: h.z, fov }
+      return { px: h.x + toward * side, py: h.y + up, pz: h.z - back, lx: h.x, ly: h.y - 0.4, lz: h.z, fov }
     }
     if (kind === 'coach') {
       const c = b.coach
       if (!c || !c.shown || !c.spot) return null
-      return at(head(c), 26, 4.5, 13)
+      return at(head(c), 26, 4.5, 13, 5)
     }
     if (playerId) {
       const f = this.benchFigOf(playerId)
@@ -2202,7 +2447,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const on = b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0)
     if (on.length === 0) return null
     // the middle of the bench's people (the busiest stretch, not the empty end)
-    const xs = on.map((f) => f.spot!.x).sort((a, c) => a - c)
+    const xs = on.map((f) => f.pos.x).sort((a, c) => a - c)
     const mid = xs[Math.floor(xs.length / 2)]!
     return at({ x: mid, y: 5.0, z: 46.2 }, 28, 9, 23)
   }
@@ -2255,6 +2500,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(logos.home !== undefined ? { home } : {}),
       ...(logos.away !== undefined ? { away } : {}),
     })
+  }
+
+  /** Dev harness only (the contact sheet): hold the camera on one bench's group shot; null = off. */
+  debugBench(side: 'home' | 'away' | null, playerId?: string): boolean {
+    const t = side ? this.benchShot('bench', side, playerId) : null
+    this.debugCam = t
+    return t !== null
   }
 
   /** Dev harness only: pin the camera to a fixed pose (null = normal presets). */
@@ -2414,6 +2666,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       cam: {
         x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z, fov: this.camera.fov, preset: this.camPreset,
         lx: this.camLook.x, ly: this.camLook.y, lz: this.camLook.z, nearCut: this.bcamActive ? this.bcam.nearCut : 0, cut: this.camCutFrame,
+        keep: this.bcamActive ? this.lastKeep : 0, width: this.bcam.s.width.pos, ...(this.bcam.lastTarget ? { tlx: this.bcam.lastTarget.lx, tw: this.bcam.lastTarget.width } : {}),
       },
       puck: { x: pm.x, y: pm.y, z: pm.z, sx: pp.sx, sy: pp.sy, onScreen: pp.onScreen, simX: snap ? normXtoWorld(snap.puck.x) : NaN, simZ: snap ? normYtoWorld(snap.puck.y) : NaN },
       carrier: (snap?.carrier as string | null | undefined) ?? null,
@@ -2427,7 +2680,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         let box = 0
         for (const f of this.benchFigs()) {
           if (!f.rig.visible || !f.spot) continue
-          const q = project(f.spot.x, f.spot.y + (f.spot.pose === 'seated' ? 4.2 : 5.4), f.spot.z)
+          const hd = f.headAt ?? { x: f.pos.x, y: f.spot.y + 4.2, z: f.pos.z }
+          const q = project(hd.x, hd.y, hd.z)
           if (!q.onScreen) continue
           if (f.spot.z < 0) box++
           else bench++
@@ -2633,7 +2887,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     this.updateLinesman(absT, dt, simDt, puckWx, puckWz)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
-    this.updateBench(absT, snap)
+    this.updateBench(absT, snap, dt)
 
     // Sticks on the ice: skating poses float the blade (up to ~0.6 ft on the
     // owner clips), which puts a carried puck visibly off the blade
@@ -3693,7 +3947,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // rules, limited pan/tilt/lens/boom. It draws its own pose; the springs
     // only shadow it (so a shot or the goal sequence starts from here).
     if (this.camPreset === 'broadcast' && !this.shot && !(this.goalSeq && this.goalSeqTarget())) {
-      let pose = this.bcam.step(this.broadcastInput(gameDt))
+      const bin = this.broadcastInput(gameDt)
+      if (this.probeSink) (window as unknown as { __bcam?: unknown }).__bcam = { cam: this.bcam, inp: bin }
+      let pose = this.bcam.step(bin)
       if (this.bcam.cut) this.camCutFrame = true
       // the old goal push-in (no goal sequence running: presentation off)
       if (this.celebration && !this.goalSeq) {
@@ -3789,6 +4045,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (!sp || Math.abs(sp.worldX.pos - net.x) <= LONG_SHOT_FT) keep.push(net)
       if (sp) keep.push({ x: sp.worldX.pos, y: 3, z: sp.worldZ.pos })
     }
+    this.lastKeep = keep.length
     return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}) }
   }
 

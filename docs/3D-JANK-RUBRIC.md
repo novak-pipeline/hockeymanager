@@ -29,6 +29,7 @@ they come in.
 8. **Teleport or snap:** the puck or a player jumps between consecutive frames.
 9. **Clipping:** a player through the boards, the net or another player; a stick through a body.
 10. **Dead air:** a player skating aimlessly or frozen while play is live.
+11. **Bench clones:** the bench reads as copies of one man: neighbours in the same pose, every stick held the same way, the visor reading as a black mask, no numbers anywhere, or no reaction to a goal (for: on their feet; against: heads down) ("16 identical clones", coordinator review 2026-10-31).
 
 ## How to judge
 - Render the sheet as one or two grid PNGs with each frame labelled (clip, time, frame kind).
