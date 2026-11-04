@@ -997,37 +997,77 @@ Safety:
 - All green on the merged tree except **S1 coverage: 5.42 on 12 games**.
 - On the generated league, S1 sits at its bound with or without S10. 48 games read 5.22 with S10, 4.74 with every S10 part off, and 4.83 with only foSet off. The difference is ~1.4 standard errors and is not concentrated after faceoffs: far-side cases within 4 s / 10 s of a draw are 12 / 18 with S10 against 12 / 9 without.
 - The imported league shows no S10 rise once the rush-defence pair is gone.
-- **Still open: S1 is the one red in the full suite.** No bound was widened. Clearing it needs a behaviour change for the far-side defender, which is outside S10's scope, or the owner's call on the bound.
+- (Superseded by follow-up 2 below: the coordinator kept the bound, and the far-side defender got a behaviour fix.)
 
 **4. shot1 framing after merging 8ea7d40:** re-checked on the new contact sheet (`.cache/sheet-s10b`). At the release the camera holds the shooter (Tanev, at the boards), the puck and the net: rubric line 7 passes.
+
+### S10 follow-up 2: S1 back under its bound (coordinator decision: the bound stays; nothing merges red)
+
+**The per-part bisect on the generated league (the S1 gate's league).** Seeds 900-995, 96 games per variant, S1 coverage per 60 live min:
+
+| Variant | doubles | far side | ignored | coverage |
+|---|---|---|---|---|
+| all S10 off | 1.33 | 3.30 | 0.32 | 4.94 |
+| all on | 1.68 | 3.57 | 0.19 | 5.44 |
+| glide off | 1.53 | 3.49 | 0.27 | 5.28 |
+| foSet off | 1.58 | 3.07 | 0.24 | **4.89** |
+| foWait off | 1.64 | 3.29 | 0.30 | 5.23 |
+| netRoute off | 1.66 | 3.53 | 0.27 | 5.46 |
+| openStill off | 1.60 | 3.42 | 0.34 | 5.36 |
+
+- One standard error is ±0.22-0.24 per 60.
+- `foSet` (the faceoff set) carries most of the rise, about +0.5. But its extra far-side cases are not after the draws: they are spread over play (more than 8 s from the drop), with the same mix of jobs as the rest.
+- Even with every S10 part off the reading is 4.94, at the bound. No side effect of one part could be named and fixed, so the far-side defender got the behaviour fix (`S10_DEV.weakLane`, brain.ts `thinkSide`).
+
+**The weak-side lane hold.** It applies when:
+- we are defending at even strength in our half;
+- the puck is on the strong side (|y| > 10);
+- a man's target is wider than the dots on the far side.
+
+He then holds the far lane at `DOT_Y` (the faceoff dots, 22 ft, an existing constant). He stays wide only for a man of theirs within `WEAK_LANE.coverFt` of him: 25 ft, the coverage read's own "a man to cover" distance, and the one new constant. A man out on the boards skates in at `PLAN.supportUrgency`. The kill is exempt, because its box and diamond are the S8 system's own shapes. Exempting it brought the S8 pressure-lead gate back.
+
+| Generated league, 96 games | coverage / 60 |
+|---|---|
+| first cut (any man of theirs out wide on that side counts) | 4.83 |
+| cover read within 30 ft of his spot | 4.55 |
+| final (25 ft from him, urgency, kill exempt, `netK` 1.0) | **4.47** |
+| 12-game gate | green |
+
+**The side effect, and the one scalar it moved: `RUSH_PLAY.netK` 0.8 → 1.0.**
+- With the weak-side man in the lane, a breakaway lost the puck more often. On 96 generated games (seeds 1200-1295) the net-attack share fell from 0.947 to 0.912, and the 40-game S5 gate read 0.897 against its 0.9 bound.
+- Exempting breakaways from the lane hold did not help (0.903), so the losses are not that man cutting across.
+- `netK` 1.0 reads 0.918, and 1.2 reads 0.932 but raised breakaways. 1.0 was chosen, and all 16 agentSim.test gates are green. This is the same compensation S9 made (0.6 → 0.8).
+- Tried and dropped: a stick tip calling a delayed offside. The judge's missed delayed-offside touches went from ~1 to 10-20 per 96 games, because the judge and the engine disagree on who propelled the puck. Reverted.
 
 ### Gates (final)
 
 - tsc on a fresh cache: **177 web / 157 node** (gate ≤ 177 / ≤ 157).
-- Full suite (`npx vitest run --no-file-parallelism`): **1 failed (S1 coverage 5.42 < 5), 3710 passed, 24 skipped.**
+- Full suite (`npx vitest run --no-file-parallelism`): **3711 passed, 24 skipped, 0 failed.**
 
-### Calibration, final (imported league, 480 games, seeds 7000-7479, five chunks of 96; rush-defence pair dropped)
+### Calibration, final (imported league, 480 games, seeds 7000-7479, five chunks of 96)
 
 | | DB | coach | NHL band |
 |---|---|---|---|
-| goals / team-game | 3.02 | 3.16 | 2.70-3.43 |
-| 5v5 / EN goals | 1.85 / 0.22 | 1.94 / 0.23 | ~1.7-2.3 / 0.17 |
-| shots / sh% | 29.9 / 10.10 | 30.9 / 10.25 | 26.4-33.6 / 9.0-11.4 |
-| PP% / opps | 21.7 / 3.45 | 21.9 / 3.50 | 17-24 / 2.5-3.7 |
-| SH goals | 0.075 | 0.080 | 0.04-0.13 |
-| penalties | 4.02 | 4.17 | 2.97-4.46 |
-| hits / blocked share | 25.1 / .278 | 25.1 / .275 | 19.4-26.2 / .234-.334 |
-| giveaways / takeaways | 9.1 / 6.9 | 8.6 / 6.9 | 6.2-9.3 / 4.9-7.3 |
-| faceoff true spread team / centre | .023 / .043 | .020 / .047 | ~.02 / ~.04 |
-| save% / goalie true spread | .905 / .007 | .905 / .005 | .895-.915 / ~.008 |
-| score effect all game / 3rd | .540 / .562 | .534 / .548 | .54-.56 |
-| rebound share | .054 | .053 | .035-.110 |
-| breakaways / team-game | 1.86 | 2.21 | design 0.5-1.5 |
-| fights / game | .246 | .283 | .08-.40 |
-| coverage / 60 (doubles + far side + ignored) | 5.14 | | S1 design < 5 |
+| goals / team-game | 2.98 | 3.10 | 2.70-3.43 |
+| 5v5 / EN goals | 1.85 / 0.18 | 2.00 / 0.23 | ~1.7-2.3 / 0.17 |
+| shots / sh% | 29.8 / 9.99 | 30.6 / 10.13 | 26.4-33.6 / 9.0-11.4 |
+| PP% / opps | 21.0 / 3.45 | 20.0 / 3.35 | 17-24 / 2.5-3.7 |
+| SH goals | 0.078 | 0.084 | 0.04-0.13 |
+| penalties | 4.04 | 4.00 | 2.97-4.46 |
+| hits / blocked share | 25.1 / .274 | 25.0 / .280 | 19.4-26.2 / .234-.334 |
+| giveaways / takeaways | 9.1 / 7.0 | 8.7 / 6.9 | 6.2-9.3 / 4.9-7.3 |
+| faceoff true spread team / centre | .019 / .043 | .024 / .038 | ~.02 / ~.04 |
+| save% / goalie true spread | .906 / .005 | .906 / .014 | .895-.915 / ~.008 |
+| score effect all game / 3rd | **.533** / .544 | **.529** / .545 | .54-.56 |
+| rebound share | .051 | .050 | .035-.110 |
+| breakaways / team-game | 1.95 | 2.18 | design 0.5-1.5 |
+| fights / game | .304 | .304 | .08-.40 |
+| coverage / 60 (doubles + far side + ignored) | 4.71 | | S1 design < 5 |
+| missed offsides / 96 games | 0-3 | | (S9b ~1) |
 
-- Every banded row is in band except the coach run's all-game score effect: .534 against .54. It was .535 at S9b.
-- The coach run's 3rd-period score effect (.548) and the DB run's (.562) are in band.
+- Every banded row is in band except the all-game score effect in both runs: .533 / .529 against .54. The third-period rows are in band.
+- At S9b the coach run's all-game row was already below the band (.535). The weak-side lane runs read .528-.537 against .534-.546 without it, so it likely costs ~0.005-0.01 there. Not run down.
+- Breakaways: 1.95 / 2.18 against 1.84 / 2.16 at S9b. `netK` 1.0 has the carrier drive more.
 
 Safety:
 - The owner's saves were backed up to the scratchpad and SHA1-verified unchanged after every app run (2 files), by the runners and by hand at the end.
@@ -1036,8 +1076,9 @@ Safety:
 
 ### Left for later
 
-- **Breakaways:** 1.86 / 2.21 a team-game, above the design estimate. ~55% start with the on-puck D walked wide, a third with a change under way; the S10 rush-defence trials either raised far-side coverage or did not help.
-- **S1 coverage** on the generated league sits at its bound (5.2-5.4 with S10, ~4.8 without, 12-48 games): the far-side defender.
+- **Breakaways:** 1.95 / 2.18 a team-game, above the design estimate. ~55% start with the on-puck D walked wide, and a third with a change under way. The S10 rush-defence trials either raised far-side coverage or did not help.
+- **Score effect, all game:** .533 / .529, just under the .54 band. The weak-side lane probably costs ~0.005-0.01.
+- **Delayed-offside stick tips** go uncalled. The fix needs the judge and the engine to agree on who propelled the puck.
 - **VT23:** 88.9%. The hand-off keys were not enough; the rest is on the render side, where the drawn blade meets the puck.
 - **VT20:** drawn speed-ups of fast free pucks (63-99 ft/s); none in the sim stream.
 - **The rig position spring** (~0.09 s behind the sim): it draws a puck passing just behind a man at his skates (VT21's remaining 3).
