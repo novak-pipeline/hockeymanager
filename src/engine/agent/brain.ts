@@ -186,9 +186,10 @@ export const PROGRESS = { gainFt: 10, valueGain: 0.08, openGainFt: 6, reliefPres
  * of the net on a breakaway he finishes (shoot or deke) rather than skating on.
  */
 export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
-// W3 S10: RUSH_PLAY.netK 0.8 -> 1.2 compensates for the weak-side lane (S10_DEV.weakLane):
+// W3 S10: RUSH_PLAY.netK 0.8 -> 1.0 compensates for the weak-side lane (S10_DEV.weakLane):
 // a breakaway now has a man of theirs nearer the middle, and the carrier lost it more
-// (generated league, 96 games: net-attack 0.947 -> 0.912; 1.0 -> 0.918, 1.2 -> 0.932).
+// (generated league, 96 games: net-attack 0.947 -> 0.912; netK 1.0 -> 0.918, 1.2 -> 0.932
+// but more breakaways). W3-LOG S10 follow-up 2.
 // W3 S6: RUSH_PLAY.finishK = 0.43 / 0.35 keeps the S5 value of the finish on a
 // breakaway (shot, move, the carry toward the chance) while VAL.shoot 0.43 -> 0.35
 // trims the marginal in-zone shot: it compensates for that cut, so the S5
