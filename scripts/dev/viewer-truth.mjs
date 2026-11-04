@@ -33,7 +33,7 @@ import { readFlag, strayArgs, unCaret } from './cliFlags.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 // `--k=v`, `--k v` and npm's `npm_config_k` (a flag npm ate without `--`):
 // see cliFlags.mjs; npm's cmd caret escaping undone first (unCaret: the real S3 bug).
-const BOOL_FLAGS = new Set(['record'])
+const BOOL_FLAGS = new Set(['record', 'audio'])
 const ARGV = unCaret(process.argv)
 const flag = (k, d) => readFlag(ARGV, process.env, k, d, BOOL_FLAGS)
 {
@@ -45,6 +45,9 @@ const flag = (k, d) => readFlag(ARGV, process.env, k, d, BOOL_FLAGS)
 }
 const ENGINES = String(flag('engines', 'agent')).split(',').filter(Boolean)
 const RECORD = flag('record', false) === true
+// --audio: the clip also carries the match audio, tapped off the page's own Web Audio mix (the
+// speakers stay muted: the tap is a MediaStream inside the page, not a system loopback)
+const AUDIO = flag('audio', false) === true
 const OUT = String(flag('out', join(root, '.cache', 'viewer-truth')))
 const SEEDS = Number(flag('seeds', 12))
 const PINS = flag('pins', null)
@@ -191,6 +194,22 @@ try {
   })
   await win.waitForSelector('.title-menu', { timeout: 60000 })
   if (process.env.VT_DEBUG) await win.evaluate(() => { Error.stackTraceLimit = 400 })
+  if (AUDIO) {
+    // every AudioContext that reaches its speakers also feeds a MediaStream tap (the match mix ends in its limiter)
+    await win.evaluate(() => {
+      const connect = AudioNode.prototype.connect
+      window.__audioTaps = []
+      AudioNode.prototype.connect = function (dest, ...rest) {
+        const out = connect.call(this, dest, ...rest)
+        if (dest instanceof AudioDestinationNode) {
+          const ctx = this.context
+          if (!ctx.__tap) { ctx.__tap = ctx.createMediaStreamDestination(); window.__audioTaps.push({ ctx, tap: ctx.__tap, from: this.constructor.name }) }
+          connect.call(this, ctx.__tap)
+        }
+        return out
+      }
+    })
+  }
   await win.evaluate((prefs) => { for (const [k, v] of Object.entries(prefs)) localStorage.setItem(k, v) }, OWNER_PREFS)
   await win.click('.title-item:has-text("Load career")')
   await win.waitForSelector('.savemgr', { timeout: 10000 })
@@ -239,6 +258,9 @@ try {
         if (st0.phase === 'intermission') await win.evaluate(() => window.__viewerProbe.continueIntermission())
         else if (st0.playing && Math.abs(st0.clock - sc.clipFrom) < 5) break
       }
+      // a recorded period holds the picture until the recorder runs (its opening draw is on the clip)
+      const holdForRecorder = RECORD && sc.kind === 'exitPeriod'
+      if (holdForRecorder) await win.evaluate((t) => { window.__viewerProbe.jumpTo(t); window.__viewerProbe.pause() }, sc.clipFrom)
       // the camera springs settle for a beat before the clip counts
       await win.waitForTimeout(400)
       await win.evaluate(() => window.__viewerProbe.reset())
@@ -290,12 +312,22 @@ try {
       if (recording) {
         await win.evaluate((bps) => {
           window.__chunks = []
-          const rec = new MediaRecorder(window.__capture, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: bps })
+          // --audio: the match mix (the context whose limiter feeds the speakers), live
+          const taps = (window.__audioTaps ?? []).filter((t) => t.ctx.state !== 'closed')
+          const tap = taps.filter((t) => t.from === 'DynamicsCompressorNode').pop() ?? taps.pop()
+          const stream = tap ? new MediaStream([...window.__capture.getVideoTracks(), ...tap.tap.stream.getAudioTracks()]) : window.__capture
+          window.__recAudio = tap ? `${tap.from} ${tap.ctx.state} ${tap.ctx.sampleRate}` : 'none'
+          const rec = new MediaRecorder(stream, { mimeType: tap ? 'video/webm;codecs=vp9,opus' : 'video/webm;codecs=vp9', videoBitsPerSecond: bps, ...(tap ? { audioBitsPerSecond: 192_000 } : {}) })
           rec.ondataavailable = (e) => { if (e.data.size) window.__chunks.push(e.data) }
           rec.start(1000)
           window.__rec = rec
         }, isPeriod ? 2_500_000 : 6_000_000)
+        if (AUDIO) console.log(`  ▶ audio: ${await win.evaluate(() => window.__recAudio)}`)
       }
+      if (holdForRecorder) { await win.waitForTimeout(500); await win.evaluate(() => window.__viewerProbe.resume()) }
+      // the clip's wall time → game clock (to cut a reel out of a long clip by its events)
+      const recT0 = Date.now()
+      const clockLog = []
       // play until the clip window is through (a goal also waits out the celebration + replay)
       // one still per clip at ~2 s in: evidence for the eye (bench rigs, framing)
       const shotAt = Date.now() + 2000
@@ -317,6 +349,7 @@ try {
         // (and the detectors' other inputs, now and then: a page that dies mid-clip still leaves a judgeable spool)
         if (Date.now() - lastMeta > 60_000) { lastMeta = Date.now(); writeFileSync(spoolFile.replace(/\.jsonl$/, '.meta.json'), JSON.stringify(await win.evaluate(() => window.__viewerProbe.meta()))) }
         st = await win.evaluate(() => window.__viewerProbe.state())
+        if (recording) clockLog.push({ w: (Date.now() - recT0) / 1000, clock: st.clock, phase: st.phase, replay: st.replay, playing: st.playing })
         if (st.replay) replaySeen = true
         // VT_MOMENT_STILLS=1: a burst of stills around the pinned moment (game clock), for the eye
         if (process.env.VT_MOMENT_STILLS && momentStills.length && st.clock >= sc.absT + momentStills[0]) {
@@ -392,6 +425,7 @@ try {
         clipFile = `clips/${label}.webm`
         writeFileSync(join(OUT, clipFile), Buffer.from(b64, 'base64'))
       }
+      if (recording) writeFileSync(join(OUT, 'clips', `${label}.clock.json`), JSON.stringify(clockLog))
       await spool()
       const meta = await win.evaluate(() => window.__viewerProbe.meta())
       const vt = judgeSpool(spoolFile, meta)
