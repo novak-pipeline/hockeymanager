@@ -29,7 +29,7 @@ import type { DekeKind, XY } from '@domain'
 import { shotXg } from '@engine/full/fullSim'
 import type { Body, MoveCmd } from './physics'
 import { speedOf } from './physics'
-import { BLUE_X, GOAL_X, boardsClamp, distToBoards } from './rink'
+import { BLUE_X, DOT_Y, GOAL_X, boardsClamp, distToBoards } from './rink'
 import {
   BREAKOUT,
   CYCLE,
@@ -143,6 +143,18 @@ export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pin
  * in his zone, where the S8 kill's pressure lives).
  */
 export const S9_DEV = { holdBack: true, markSafety: true, safeChange: true, rushLook: true }
+/**
+ * W3 S10 switches (W3-LOG S10), all on: `glide` the receive glide moves with
+ * the receiver and comes round him; `foSet` / `foWait` / `netRoute` /
+ * `openStill` the faceoff set; `fightNear` the scheduled fight's pairing
+ * distance; `weakLane` the weak-side man holds the far lane (thinkSide).
+ * (The S10 rush-defence trials, a change guard and a D who turns
+ * back from the door, were dropped: -0.13 breakaways a team-game for +0.3
+ * far-side coverage cases a 60, 384 games each way.)
+ */
+export const S10_DEV = { glide: true, foSet: true, foWait: true, netRoute: true, openStill: true, fightNear: true, weakLane: true }
+/** W3 S10: the weak-side man stays out wide only for a man of theirs this near him (ft: the VT14 coverage read's own "a man to cover" distance); else he holds the far lane at the dots. */
+export const WEAK_LANE = { coverFt: 25 }
 /** Shape tuning: where the breakout hands over to the neutral-zone lanes (x in the attack frame), and the target-smoothing time constant (s). */
 export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
 /**
@@ -173,7 +185,11 @@ export const PROGRESS = { gainFt: 10, valueGain: 0.08, openGainFt: 6, reliefPres
  * a chaser behind (not goal-side) and is worth `dekeK` more; inside `finishFt`
  * of the net on a breakaway he finishes (shoot or deke) rather than skating on.
  */
-export const RUSH_PLAY = { slotFt: 24, netK: 0.8, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
+export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
+// W3 S10: RUSH_PLAY.netK 0.8 -> 1.0 compensates for the weak-side lane (S10_DEV.weakLane):
+// a breakaway now has a man of theirs nearer the middle, and the carrier lost it more
+// (generated league, 96 games: net-attack 0.947 -> 0.912; netK 1.0 -> 0.918, 1.2 -> 0.932
+// but more breakaways). W3-LOG S10 follow-up 2.
 // W3 S6: RUSH_PLAY.finishK = 0.43 / 0.35 keeps the S5 value of the finish on a
 // breakaway (shot, move, the carry toward the chance) while VAL.shoot 0.43 -> 0.35
 // trims the marginal in-zone shot: it compensates for that cut, so the S5
@@ -1963,6 +1979,20 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         t = { x: a * Math.max(safety, -84), y: t.y }
         if (back > 8) urgency = Math.max(urgency, 0.95)
       }
+    }
+    // W3 S10 (S10_DEV.weakLane, VT14 far side): defending in our half with
+    // the puck on the strong side, the weak-side man holds the far lane - no
+    // wider than the faceoff dots (DOT_Y) - unless a man of theirs out there
+    // is near enough to be his (WEAK_LANE.coverFt). On the boards he was out
+    // of the play: nobody to take, too far to help on a pass across or a man
+    // at the far post.
+    // (Not on the kill: the box / diamond is the PK system's own shape, S8.)
+    if (S10_DEV.weakLane && !shapeWithPuck && !me.shorthanded && puck.x * a < 0 && t.x * a < 0 && Math.abs(puck.y) > 10 &&
+      Math.abs(t.y) > DOT_Y && Math.sign(t.y) !== Math.sign(puck.y) &&
+      !opp.skaters.some((o) => Math.abs(o.y) > DOT_Y && Math.sign(o.y) === Math.sign(t.y) && Math.hypot(o.x - b.x, o.y - b.y) < WEAK_LANE.coverFt)) {
+      t = { x: t.x, y: Math.sign(t.y) * DOT_Y }
+      // (out on the boards now: he skates in with intent, not a glide)
+      if (Math.abs(b.y) > DOT_Y + 3) urgency = Math.max(urgency, PLAN.supportUrgency)
     }
     // Caught up ice when they have it: BACKCHECK — sprint back goal-side.
     let backcheck = false

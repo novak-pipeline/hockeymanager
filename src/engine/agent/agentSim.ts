@@ -73,6 +73,7 @@ import {
   makeBody,
   puckBounce,
   puckOffBodies,
+  PUCK_BODY,
   resolveBodies,
   speedOf,
   stepBody,
@@ -85,7 +86,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards } from './rink'
 import { S8_DEV } from './specialTeams'
-import { S9_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -112,6 +113,43 @@ const DT = FRAME_DT / SUBSTEPS
 /** A received puck farther than this from the blade glides on (ft); at speed (ft/s, floor). */
 const RECV_SNAP = 1.0
 const RECV_SPEED = 30
+/**
+ * W3 S10 (VT21): a received puck slides to the blade round the receiver, never
+ * through his skates: its path keeps this far (ft) from his centre (the skate
+ * circle, PUCK_BODY.skateR, plus half a foot).
+ */
+const RECV_CLEAR_FT = PUCK_BODY.skateR + 0.5
+/** Where a received puck at `p` heads next on its way to the blade `bp`: the blade, or first the side of him it is on. */
+function recvWaypoint(c: Body, bp: { x: number; y: number }, p: { x: number; y: number }): { x: number; y: number } {
+  if (segDist(p.x - c.x, p.y - c.y, bp.x - c.x, bp.y - c.y) >= RECV_CLEAR_FT) return bp
+  const rx = p.x - c.x
+  const ry = p.y - c.y
+  const side = c.hx * ry - c.hy * rx < 0 ? -1 : 1
+  return { x: c.x - c.hy * side * (RECV_CLEAR_FT + 0.3) + c.hx * 0.5, y: c.y + c.hx * side * (RECV_CLEAR_FT + 0.3) + c.hy * 0.5 }
+}
+/**
+ * One substep of a received puck sliding onto the blade `bp` (W3 S10): it moves
+ * with the receiver and closes on the blade at its arrival pace (never slower
+ * than RECV_SPEED), round his body (recvWaypoint). True once it is on the blade.
+ */
+export function recvGlide(c: Body, bp: { x: number; y: number }, puck: Puck, dt: number, relative = true): boolean {
+  if (relative) {
+    puck.x += c.vx * dt
+    puck.y += c.vy * dt
+  }
+  const way = relative ? recvWaypoint(c, bp, puck) : bp
+  const dx = way.x - puck.x
+  const dy = way.y - puck.y
+  const d = Math.hypot(dx, dy)
+  const step = Math.max(RECV_SPEED, Math.hypot(puck.vx - c.vx, puck.vy - c.vy)) * dt
+  if (way === bp && d <= step + RECV_SNAP * 0.5) return true
+  if (d > 1e-6) {
+    const k = Math.min(1, step / d)
+    puck.x += dx * k
+    puck.y += dy * k
+  }
+  return false
+}
 /** A puck just won can't be taken straight back for this long (s). */
 const SETTLE_S = 0.2
 /** A knocked-down / pinned man is in the picture at least this long (s): the fall and the get-up. */
@@ -217,6 +255,16 @@ const DOOR_HANDOVER_FT = 6
 const GOAL_CELEBRATION_S = 4
 const FACEOFF_MIN_WAIT = 1.5
 const FACEOFF_MAX_WAIT = 12
+/**
+ * W3 S10 (VT7): how near his faceoff spot a man must stand to be set (ft). The
+ * centre's spot is 1.3 ft off the dot, so 2.5 keeps him inside VT7's 4 ft;
+ * everyone else keeps the old 3.5 and must also be outside the circle.
+ */
+const FACEOFF_SET_FT = { centre: 2.5, other: 3.5 }
+/** W3 S10 (VT7): inside this of his faceoff spot (ft) a man shuffles onto it at this urgency (past the 0.85 glide deadband: he stops ON it). */
+const FACEOFF_SHUFFLE = { ft: 4, urgency: 0.9 }
+/** The faceoff circle's radius (ft, NHL rule 1.8); a man set outside it keeps half a foot clear (he settles a few tenths in the hold). */
+const FACEOFF_CIRCLE_R = 15
 /** Seconds between everyone being set and the drop (the linesman squares the centres up). */
 const FACEOFF_HOLD: [number, number] = ACTION_FLOOR.faceoff.hold
 /** Seconds a defender needs between two real stick checks. */
@@ -435,6 +483,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let ended = false
   let deadAt: XY | null = null
   let foSetAt = null as number | null
+  /** W3 S10: when the lineup's last change was done (the linesman's patience runs from here). */
+  let linedAt = null as number | null
   let foHold = 0
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
   let celebration = null as { scorer: Body; side: Side; until: number } | null
@@ -1054,15 +1104,35 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           return
         }
         const spot = spots.get(b) ?? { x: b.x, y: b.y }
-        const tx = spot.x
-        const ty = spot.y
+        let tx = spot.x
+        let ty = spot.y
+        // W3 S10 (VT7): from behind the net he goes round the post to his spot,
+        // not into the back of the cage (two men stood pinned there 20 s and the
+        // centre-ice draw went down with its centre 94 ft away).
+        const gx = Math.sign(b.x) * GOAL_X
+        if (S10_DEV.netRoute && Math.abs(b.x) > GOAL_X - 1 && Math.abs(b.y) < NET_HALF_W + 7 && (Math.abs(tx) < GOAL_X - 1 || Math.sign(tx) !== Math.sign(b.x))) {
+          const sy = Math.abs(b.y) > 0.5 ? Math.sign(b.y) : Math.sign(ty || 1)
+          // behind the cage: out to its side; beside it: up past the post (a
+          // spot across the crease is reached from in front of the goal line)
+          if (Math.abs(b.y) < NET_HALF_W + 5.5) {
+            tx = gx + Math.sign(gx) * 1.5
+            ty = sy * (NET_HALF_W + 6)
+          } else if (Math.sign(ty) !== sy || Math.abs(ty) < NET_HALF_W + 5) {
+            tx = gx - Math.sign(gx) * 4
+            ty = sy * (NET_HALF_W + 6)
+          }
+        }
         const d = Math.hypot(tx - b.x, ty - b.y)
         cmds.set(b, {
           tx,
           ty,
           speed: clamp(8 + d * 0.4, 8, b.caps.top * 0.8),
           arrive: true,
-          urgency: 0.45,
+          // W3 S10 (VT7): the last few feet are shuffled onto the spot. At 0.45
+          // the glide deadband (PHYS.glideDeadband) let every man coast to a stop
+          // ~1.7 ft short of it, so a winger short of his hash mark stood inside
+          // the circle and the centre 3 ft off the dot.
+          urgency: S10_DEV.foSet && d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
           faceX: p.dot.x,
           faceY: p.dot.y
         })
@@ -1076,13 +1146,25 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const hC = H.skaters[takerIdxOf(H.sim.unit)]
     const aC = A.skaters[takerIdxOf(A.sim.unit)]
     // Everybody set before the drop (the linesman waits for them).
-    let set = waited >= FACEOFF_MIN_WAIT && !!hC && !!aC && deferredDeploy.size === 0 && changing.size === 0
+    const lined = deferredDeploy.size === 0 && changing.size === 0
+    // W3 S10 (VT7): the linesman's patience runs from when the last change is
+    // done, not from the whistle. A man who comes over the boards 6-8 s into the
+    // lineup and has 100 ft to skate was still 7-42 ft off the dot when the
+    // 12 s ran out, and the puck went down on an empty circle.
+    if (!lined) linedAt = null
+    else if (linedAt === null) linedAt = now
+    let set = waited >= FACEOFF_MIN_WAIT && !!hC && !!aC && lined
     if (set) {
       for (const s of sides) {
         const spots = faceoffSpots(s, p.dot)
+        const tk = s.skaters[takerIdxOf(s.sim.unit)]
         for (const b of s.skaters) {
           const q = spots.get(b)
-          if (q && Math.hypot(q.x - b.x, q.y - b.y) > 3.5) set = false
+          // the centre square to his own spot (the dot); everyone else on his
+          // and outside the circle (rule 76.4: a winger 3.5 ft short of the
+          // hash marks stood inside it)
+          if (q && Math.hypot(q.x - b.x, q.y - b.y) > (b === tk && S10_DEV.foSet ? FACEOFF_SET_FT.centre : FACEOFF_SET_FT.other)) set = false
+          if (S10_DEV.foSet && b !== tk && Math.hypot(p.dot.x - b.x, p.dot.y - b.y) < FACEOFF_CIRCLE_R + 0.5) set = false
           // ...and stopped there (VT7: < 3 ft/s). W2 reverted this check because the
           // running clock paid for the wait in live play; the clock now stops at
           // the whistle, so the linesman waits for a real set (W3 S3).
@@ -1090,7 +1172,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
     }
-    if (!set && (waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT))) {
+    const patience = linedAt === null ? 0 : now - linedAt
+    if (!set && (S10_DEV.foWait ? ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT : waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT))) {
       foSetAt = null
       return false
     }
@@ -1113,6 +1196,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const winner = homeWins ? hC : aC
     deadAt = null
     pending = null
+    linedAt = null
     puck.x = p.dot.x
     puck.y = p.dot.y
     puck.z = 0
@@ -1976,6 +2060,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       b.y = sp.y
       b.hx = s.a
       b.hy = 0
+      // W3 S10 (VT7): placed standing still. A body made at the bench door
+      // carries its hop over the boards (vy 6 ft/s into the ice, bindSide): put
+      // on his spot with it, every man slid 2.5 ft toward -y before the set, and
+      // two wingers stood inside the circle at every period's opening draw.
+      if (S10_DEV.openStill) {
+        b.vx = 0
+        b.vy = 0
+      }
     })
     s.goalie.x = -s.a * (GOAL_X - 1.5)
     s.goalie.y = 0
@@ -1986,6 +2078,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let lastFrameT = -1
   /** A hit landed this substep: a keyframe at the contact follows (VT11). */
   let hitKey = false
+  /**
+   * W3 S10 (VT23): a man takes the puck on his blade (the stream's
+   * puckCarrier becomes him) - a keyframe follows. A hand-off, a take-away or
+   * a reception settling on the blade lands between two 4 Hz frames, and the
+   * picture interpolated the puck straight from where it was to his blade
+   * while the drawn carrier switched at the span's midpoint: the puck ran past
+   * the man drawn carrying it. (Releases are not keyed: with a key at every
+   * release too, VT3 read 10 of 28 shots with a one-frame drawn flight.)
+   */
+  let frameCarrier: Body | null = null
+  const visibleCarrier = (): Body | null => (deadAt === null && !pending && w.carrier && recv !== w.carrier ? w.carrier : null)
 
   // -------------------------------------------------------------------------
   // Dekes and shot release
@@ -2115,15 +2218,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // Tonight's scheduled fight / injury (hash-derived plans, shared with the director engine).
     if (!pending && !celebration) {
       const fp = ctx.fights
+      // W3 S10: only two men near enough to get to each other (HEAT_PLAY.codeNearFt,
+      // the code answer's reach) - a pair 128 ft apart, one skating away, met
+      // 2.4 s after the approach plan's grab. No pair that close yet: the fight
+      // waits for one (the same rule the code answer keeps).
+      const fw = (b: Body): number => 1 + b.player.composites.penaltyProne + (b.player.fighting ?? 0) * 0.5
+      const pairs: [Body, Body][] = []
       if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !H.shorthanded && !A.shorthanded) {
+        for (const h of H.skaters) for (const a of A.skaters) if (!S10_DEV.fightNear || Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
+      }
+      if (fp && pairs.length > 0) {
         fp.next++
-        const pick = (s: Side): Body | null => {
-          const bs = s.skaters
-          if (bs.length === 0) return null
-          return bs[weightedIndex(fp.rng, bs.map((b) => 1 + b.player.composites.penaltyProne + (b.player.fighting ?? 0) * 0.5))]
-        }
-        const hF = pick(H)
-        const aF = pick(A)
+        const [hF, aF] = pairs[weightedIndex(fp.rng, pairs.map(([h, a]) => fw(h) * fw(a)))]!
         if (hF && aF) {
           // The whistle, then the fight plays out at the stoppage (startBout / endBout).
           boutDue = { h: hF, a: aF, cause: 'boilover', rng: fp.rng }
@@ -2561,7 +2667,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // frames, and the picture interpolated straight from the bodies' approach
       // to their recoil, so the two men were drawn feet apart at the moment
       // of contact and the man hit seemed to slide on into the hitter.
-      if (hitKey) {
+      if (hitKey || (visibleCarrier() !== null && visibleCarrier() !== frameCarrier)) {
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
@@ -2602,15 +2708,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (recv === c) {
           // Still arriving: it slides onto the blade at its own pace (never
           // slower than a soft pass), then sits there.
-          const dx = bp.x - puck.x
-          const dy = bp.y - puck.y
-          const d = Math.hypot(dx, dy)
-          const step = Math.max(RECV_SPEED, Math.hypot(puck.vx - c.vx, puck.vy - c.vy)) * DT
-          if (d <= step + RECV_SNAP * 0.5) recv = null
-          else {
-            puck.x += (dx / d) * step
-            puck.y += (dy / d) * step
-          }
+          // W3 S10 (VT21): the slide is his - the puck moves with him and
+          // closes on the blade at that pace (it closed in the rink frame, so a
+          // puck taken from behind a man skating 22 ft/s gained on him at 8 ft/s
+          // and took 0.6 s to cross his skates); and it comes round his body
+          // to the blade, never through his skates.
+          if (recvGlide(c, bp, puck, DT, S10_DEV.glide)) recv = null
         } else recv = null
         if (recv !== c) {
           puck.x = bp.x
@@ -2854,6 +2957,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     })
     bodyTouch = null
     lastFrameT = now
+    frameCarrier = visibleCarrier()
     if (tm) tm.frames++
   }
 

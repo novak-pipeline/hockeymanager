@@ -210,8 +210,13 @@ export function judgeContacts(stream: GameStream): ContactReport {
   for (const e of stream) {
     if (e.type === 'hit') {
       const t = playAbsT(e, base)
-      const a = at(t, e.by as string)
-      const b = at(t, e.on as string)
+      // W3 S10: between the frames that bracket the contact when there are two
+      // (the engine keys a frame on the substep after every hit, VT11), else
+      // extrapolated from the last frame. Extrapolating 0.2 s past a frame read
+      // a boards check whose men were 2.7 ft apart on the very next frame as
+      // 6.1 ft apart: the hitter's velocity from before he turned into the man.
+      const a = lerp(t, e.by as string) ?? at(t, e.by as string)
+      const b = lerp(t, e.on as string) ?? at(t, e.on as string)
       if (!a || !b) continue
       rep.hits++
       const d = Math.hypot(a.x - b.x, a.y - b.y)
