@@ -114,6 +114,7 @@ export interface PowerPlayWindow {
    * through the fight while the clock stood at 1:13).
    */
   fromClock?: number
+  /** The penalty's own end on the game clock (a PP goal closes the window early through `toAbsT` only). */
   toClock?: number
 }
 
@@ -170,10 +171,11 @@ export function powerPlayWindows(stream: GameStream, isHome: (id: string) => boo
       const at = playAbsT(ev)
       const clock = gameClockOf(ev)
       const side = isHome(ev.scorer) ? 'home' : 'away'
-      const open = out.find((w) => w.side === side && w.fromClock <= clock && w.toClock > clock && w.toClock - w.fromClock <= 120)
+      const open = out.find((w) => w.side === side && !goalClosed.has(w) && w.fromClock <= clock && w.toClock > clock && w.toClock - w.fromClock <= 120)
       if (open) {
+        // (closed here; toClock stays the penalty's own end: the badge counts down
+        // the penalty, never the time to a goal still to come)
         open.toAbsT = at
-        open.toClock = clock
         goalClosed.add(open)
       }
     } else if (ev.type === 'periodEnd' || ev.type === 'gameEnd') {

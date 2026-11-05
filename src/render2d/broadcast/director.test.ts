@@ -239,6 +239,13 @@ describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 
     expect(ppSecondsLeft(w!, map, 125)).toBe(70)
     expect(ppSecondsLeft(w!, map, 140)).toBe(60)
   })
+  it('counts down the penalty, not the time to a power-play goal still to come', () => {
+    const g: GameStream = [...s.filter((e) => e.type !== 'frame' || (e.playT ?? 0) <= 160),
+      { type: 'goal', period: 1, t: 120, playT: 150, scorer: 'a1', assists: [], strength: 'pp', pos: P } as unknown as GameEvent]
+    const [pw] = powerPlayWindows(g, isHome)
+    expect(pw!.toAbsT).toBe(150)
+    expect(ppSecondsLeft(pw!, streamClockMap(g), 101)).toBe(70) // 2:00 from t 50, the clock at 100
+  })
   it('closes when the game clock has run two minutes, not two minutes of playback', () => {
     expect(w!.toClock).toBe(170)
     expect(w!.toAbsT).toBe(200)
