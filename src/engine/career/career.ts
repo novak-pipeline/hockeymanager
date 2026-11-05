@@ -912,6 +912,8 @@ import {
   type OwnerRequestView,
   type PickAssetView,
   type PlayerProfileView,
+  type PlayerGameLogEntry,
+  type PlayerActionFacts,
   type PlayoffBracketView,
   type PracticeView,
   type RivalriesView,
@@ -1207,6 +1209,8 @@ const ELC_MAX_SALARY = 950_000
 const ELC_MAX_TERM = 3
 /** Rolling per-game ratings window (last N games stored). */
 const RATINGS_WINDOW = 10
+/** Games kept per player for the profile's Recent Form chart. */
+const GAME_LOG_WINDOW = 15
 /** Seconds in a regulation period — mirrors quickSim's PERIOD_SECONDS. Used only
  *  to turn a stream event's ABSOLUTE `t` into time within its period for prose. */
 const PERIOD_SECONDS_NHL = 1200
@@ -1645,6 +1649,9 @@ export class Career {
    * (newest at end, capped at RATINGS_WINDOW).
    */
   private readonly playerRatings = new Map<string, number[]>()
+  /** Per-player recent game log this season (newest at end, capped at
+   *  GAME_LOG_WINDOW) — the profile's Recent Form chart. */
+  private readonly playerGameLog = new Map<string, PlayerGameLogEntry[]>()
   /**
    * Cumulative season match-rating accumulator (sum + games), from game one of the
    * current season — the true season "Avr". Unlike playerRatings (a rolling 10-game
@@ -8500,7 +8507,7 @@ export class Career {
    * into the per-player stat totals (both the current game's playerStats map
    * and the career totals). Also computes and stores per-game ratings.
    */
-  private creditPhysicalStats(res: GameOutcome): void {
+  private creditPhysicalStats(res: GameOutcome, game?: { gameId: string; day: number; playoff?: boolean }): void {
     // Accumulate physical events into a per-player delta for THIS game
     const gameCounts = new Map<string, { hits: number; blocks: number; takes: number; gives: number }>()
     const ensureEntry = (pid: string) => {
@@ -8560,7 +8567,41 @@ export class Career {
       acc.sum += rating
       acc.n += 1
       this.seasonRatingTotals.set(pid_str, acc)
+      if (game) this.logPlayerGame(pid, s, rating, res, game)
     }
+  }
+
+  /** Append one game to a player's Recent Form log (bounded). */
+  private logPlayerGame(
+    pid: PlayerId, s: GamePlayerStat, rating: number, res: GameOutcome,
+    game: { gameId: string; day: number; playoff?: boolean },
+  ): void {
+    const homeRoster = this.data.teams.get(res.homeTeamId)?.roster ?? []
+    const home = homeRoster.includes(pid)
+    const oppId = home ? res.awayTeamId : res.homeTeamId
+    const entry: PlayerGameLogEntry = {
+      gameId: game.gameId,
+      date: dayToDateISO(this.year, game.day),
+      opponentId: oppId as string,
+      opponentAbbr: this.data.teams.get(oppId)?.abbreviation ?? (oppId as string),
+      home,
+      gf: home ? res.homeGoals : res.awayGoals,
+      ga: home ? res.awayGoals : res.homeGoals,
+      goals: s.goals,
+      assists: s.assists,
+      plusMinus: s.plusMinus,
+      toi: s.toi,
+      saves: s.saves,
+      shotsAgainst: s.shotsAgainst,
+      goalsAgainst: s.goalsAgainst,
+      rating: Math.round(rating * 100) / 100,
+      ...(game.playoff ? { playoff: true } : {}),
+    }
+    const key = pid as string
+    const log = this.playerGameLog.get(key) ?? []
+    log.push(entry)
+    if (log.length > GAME_LOG_WINDOW) log.shift()
+    this.playerGameLog.set(key, log)
   }
 
   /** One player's game rating for tonight — the exact rating the rolling
@@ -8648,7 +8689,7 @@ export class Career {
     }
     // Accumulate physical events into stats and compute per-game ratings
     // before merging into totals (so totals pick up the physical counts too).
-    this.creditPhysicalStats(res)
+    this.creditPhysicalStats(res, { gameId: game.id as string, day: game.day })
     // Rivalry heat: tonight's run-ins carry into the next meeting (before the
     // totals merge, so "top scorer" means before tonight).
     this.recordGameHeat(res, game.day)
@@ -11823,7 +11864,7 @@ export class Career {
         awayGoals: res.awayGoals,
         decidedBy: res.decidedBy,
       }
-      this.creditPhysicalStats(res)
+      this.creditPhysicalStats(res, { gameId: `${g.seriesId}-g${g.gameNumber}`, day, playoff: true })
       this.recordGameHeat(res, day)
       applySeriesResult(po, g.seriesId, result)
       beatOutcomes.push(res)
@@ -14860,6 +14901,7 @@ export class Career {
     this.playoffBerthAnnounced = null
     /* ── plumbing module rollover ── */
     this.playerRatings.clear()
+    this.playerGameLog.clear()
     this.seasonRatingTotals.clear()
     this.hireableStaff = []
     this.coachMarket = null // fresh slate of available coaches each offseason
@@ -25360,7 +25402,86 @@ export class Career {
       }
     }
 
+    profile.actionFacts = this.playerActionFacts(pid, profile)
+    const gameLog = this.playerGameLog.get(pid as string)
+    if (gameLog && gameLog.length > 0) {
+      const onFile = new Set(this.boxScoreHistory.map(([id]) => id))
+      profile.recentGames = gameLog.map((e) => (onFile.has(e.gameId) ? { ...e, hasBoxScore: true } : { ...e }))
+    }
+
     return profile
+  }
+
+  /** The facts the profile's Actions menu gates on — the engine's own windows,
+   *  read from the same rules the actions enforce. */
+  private playerActionFacts(pid: PlayerId, profile: PlayerProfileView): PlayerActionFacts {
+    const p = this.data.players.get(pid)
+    const onNhlRoster = this.userTeam.roster.includes(pid)
+    const aff = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+    const onFarm = aff?.roster.includes(pid) ?? false
+    const freeAgent = profile.teamId === null && this.faPool.some((f) => f === pid)
+    let tradePartnerId: string | undefined
+    if (profile.teamId && !onNhlRoster && !onFarm) {
+      const holder = this.data.teams.get(profile.teamId as TeamId)
+      const nhl = holder?.tier === 'ahl' && holder.parentTeamId ? this.data.teams.get(holder.parentTeamId) : holder
+      if (nhl && nhl.id !== this.userTeamId && this.data.league.teams.includes(nhl.id)) tradePartnerId = nhl.id as string
+    }
+    const tradingOpen = this.tradingOpen()
+    let tradeClosedReason: string | undefined
+    if (!tradingOpen) {
+      tradeClosedReason = this.phase === 'playoffs'
+        ? 'Trades are frozen through the playoffs'
+        : this.currentDay > this.deadlineDay
+          ? 'The trade deadline has passed'
+          : 'Holiday roster freeze: no trades until Dec 28'
+    }
+    const contractTalks = this.negotiationKindFor(pid as string)
+    let contractTalksReason: string | undefined
+    if (contractTalks === null) {
+      if (onNhlRoster || onFarm) {
+        const el = this.extensionEligibilityFor(pid as string)
+        contractTalksReason = el.eligible ? undefined : el.reason
+      } else if (this.phase === 'playoffs' && this.faPool.some((f) => f === pid)) {
+        contractTalksReason = 'Free agents can sign once the playoffs end'
+      }
+    }
+    const os = this.offseason
+    let buyoutOpen = false
+    let buyoutClosedReason: string | undefined
+    let buyoutDeadCapPerYear: number | undefined
+    let buyoutDeadCapYears: number | undefined
+    if (onNhlRoster && p) {
+      if (this.phase !== 'offseason' || !os || (os.stage !== 'resign' && os.stage !== 'freeAgency')) {
+        buyoutClosedReason = 'Buyouts open in the summer, before free agency ends'
+      } else if (p.contract.yearsRemaining < 1) {
+        buyoutClosedReason = 'His deal is expiring. Let him walk for free'
+      } else {
+        buyoutOpen = true
+        const factor = p.age >= 26 ? 2 / 3 : 1 / 3
+        buyoutDeadCapYears = p.contract.yearsRemaining * 2
+        buyoutDeadCapPerYear = Math.round((p.contract.salary * p.contract.yearsRemaining * factor) / buyoutDeadCapYears)
+      }
+    }
+    const focus = this.practiceState.perPlayerFocus.find(([id]) => id === (pid as string))?.[1]
+    const shortlisted = (this.scouting.shortlist ?? []).includes(pid as string) || this.faShortlist.has(pid as string)
+    return {
+      phase: this.phase,
+      tradingOpen,
+      ...(tradeClosedReason !== undefined ? { tradeClosedReason } : {}),
+      onNhlRoster,
+      onFarm,
+      freeAgent,
+      ...(tradePartnerId !== undefined ? { tradePartnerId } : {}),
+      draftProspect: profile.honours.nhlDraftEligible && !profile.honours.nhlDrafted && !profile.isOwn,
+      contractTalks,
+      ...(contractTalksReason !== undefined ? { contractTalksReason } : {}),
+      needsWaivers: p ? this.requiresWaivers(p) : false,
+      buyoutOpen,
+      ...(buyoutClosedReason !== undefined ? { buyoutClosedReason } : {}),
+      ...(buyoutDeadCapPerYear !== undefined ? { buyoutDeadCapPerYear, buyoutDeadCapYears } : {}),
+      ...(focus !== undefined ? { trainingFocus: focus } : {}),
+      shortlisted,
+    }
   }
 
   /** League label + the set of team ids that make up the player's league
@@ -32657,6 +32778,7 @@ export class Career {
         ? [...this.teamStaffMap.entries()].map(([k, v]) => [k, structuredClone(v)] as [string, TeamStaff])
         : undefined,
       playerRatings: [...this.playerRatings.entries()].map(([k, v]) => [k, [...v]] as [string, number[]]),
+      playerGameLog: [...this.playerGameLog.entries()].map(([k, v]) => [k, v.map((e) => ({ ...e }))] as [string, PlayerGameLogEntry[]]),
       seasonRatingTotals: [...this.seasonRatingTotals.entries()].map(([k, v]) => [k, { ...v }] as [string, { sum: number; n: number }]),
       practiceState: structuredClone(this.practiceState),
       hireableStaff: [...this.hireableStaff],
@@ -32959,6 +33081,11 @@ export class Career {
     if (snapshot.playerRatings) {
       for (const [k, v] of snapshot.playerRatings) {
         career.playerRatings.set(k, [...v])
+      }
+    }
+    if (snapshot.playerGameLog) {
+      for (const [k, v] of snapshot.playerGameLog) {
+        career.playerGameLog.set(k, v.map((e) => ({ ...e })))
       }
     }
     if (snapshot.seasonRatingTotals) {
