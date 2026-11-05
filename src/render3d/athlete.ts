@@ -513,9 +513,18 @@ export const TORSO = { topUp: 0.5, maxLean: (48 * Math.PI) / 180, headDown: (14 
  * top-hand hip (`lift` above the hip joints, `fwd` ahead of them, at `side` of
  * the shoulder's x), the stick held at the knob so the shaft runs forward and
  * down at a real lie, never steeper than `maxShaft` rad to the ice (the cane);
- * the hand never further back than `back` behind the hip joints.
+ * the hand never further back than `back` behind the hip joints; whatever
+ * moves it after, the shaft never stands steeper than `caneMax` (the cane).
  */
-export const TOP_HAND = { lift: 0.25, fwd: 0.45, side: 0.85, back: 0.1, maxShaft: (55 * Math.PI) / 180, minUnderHip: 0.6 } as const
+export const TOP_HAND = { lift: 0.25, fwd: 0.45, side: 0.85, back: 0.1, maxShaft: (55 * Math.PI) / 180, minUnderHip: 0.6, caneMax: (62 * Math.PI) / 180 } as const
+
+/**
+ * The lance guard (VT17): a two-handed blade less than `foreFt` out to his
+ * forehand side (fully at `foreFt` − 0.5 and across) brings the top hand
+ * forward to `aheadFt` behind it, so the stick never runs straight out ahead
+ * of him from the hip (the lance test: ≥ 2.5 ft ahead and < 0.5 ft across).
+ */
+export const LANCE_GUARD = { foreFt: 0.95, aheadFt: 2.0 } as const
 
 /** Segment lengths the pose / IK maths uses (the owner's rig keeps its own proportions). */
 export interface RigDims {
@@ -1068,7 +1077,10 @@ export class AthleteRig {
       const pk = t < 0 && grip?.puck ? grip.puck : null
       // (not while the bottom hand is letting go: a one-handed stick reaching
       // for the puck out in front is the lance, VT17)
-      const pkW = pk ? (gw ? gw.carry * Math.max(0, 1 - 2.5 * gw.oneHand) : 1) : 0
+      // (the hold is the renderer's eased puck weight, not the carry grip's
+      // share: the blade gets to a puck he has just taken before the grip blend
+      // is through, and a won draw puts it on the blade under the faceoff grip)
+      const pkW = pk ? (grip?.puckW ?? (gw ? gw.carry : 1)) * (gw ? Math.max(0, 1 - 2.5 * gw.oneHand) : 1) : 0
       if (pk && pkW > 0) mid = { x: mid.x + (pk.x - mid.x) * pkW, y: mid.y, z: mid.z + (pk.z - mid.z) * pkW }
       if (t >= 0) {
         // the code swing (no clip): always two hands
@@ -1101,6 +1113,8 @@ export class AthleteRig {
       const TO = { x: shR.x - 0.2, y: hipY - 0.05, z: shR.z + 0.15 }
       const lerpV = (a: V3, b: V3, k: number): V3 => add3(a, scale3(sub3(b, a), k))
       let full = this.dims.stickLen - 0.25
+      const guardU = Math.min(1, Math.max(0, (LANCE_GUARD.foreFt - mid.x) / 0.5))
+      const guardK = guardU * guardU * (3 - 2 * guardU)
       const T2 = ((): V3 => {
         const y = hipC.y + TOP_HAND.lift - 0.35 * low
         const px = shR.x * TOP_HAND.side
@@ -1121,15 +1135,16 @@ export class AthleteRig {
           tx = heel.x + (tx - heel.x) * k
           tz = zMin
         }
-        // a puck dead ahead (not out on his forehand side): from the hip the
+        // a blade dead ahead (not out on his forehand side): from the hip the
         // stick would run straight out along his centre line 3+ ft past the
         // hand - the lance read at broadcast distance (VT17). The top hand comes
-        // forward with it, eased by how far across the puck is.
-        if (pkW > 0) {
-          const u = Math.min(1, Math.max(0, (0.95 - mid.x) / 0.5))
-          const k = u * u * (3 - 2 * u) * pkW
-          const zWant = mid.z - 2.3
-          if (k > 0 && tz < zWant) tz += (zWant - tz) * k
+        // forward with it, eased by how far across the blade is. Every
+        // two-handed grip, not only a carrier's on the puck: with the top hand
+        // at the hip (the posture pass) a won draw, a reception or a puck just
+        // lost put the blade 3-4 ft straight out ahead of it (2026-11-05).
+        {
+          const zWant = mid.z - LANCE_GUARD.aheadFt
+          if (guardK > 0 && tz < zWant) tz += (zWant - tz) * guardK
         }
         // never steeper than a real lie: the hand drops (down to just under his hip)
         const hz = Math.hypot(tx - heel.x, tz - heel.z)
@@ -1162,6 +1177,25 @@ export class AthleteRig {
           }
           p = lerpV(p, T3, hi)
         }
+        // never a cane (VT28, rubric line 12): a blade in close - a puck at his
+        // feet, or the lance guard's hand brought forward over it - stood the
+        // shaft past 70°. The hand drops (to just under his hip), then goes back
+        // toward his hip until the shaft lies at most TOP_HAND.caneMax.
+        {
+          const tanC = Math.tan(TOP_HAND.caneMax)
+          let hx = p.x - heel.x
+          let hz = p.z - heel.z
+          let hd = Math.hypot(hx, hz)
+          const yLo = Math.min(p.y, hipC.y - TOP_HAND.minUnderHip)
+          if (p.y - heel.y > hd * tanC) p = { ...p, y: Math.max(yLo, heel.y + hd * tanC) }
+          const need = (p.y - heel.y) / tanC
+          if (hd < need) {
+            if (hd < 1e-3) { hx = -0.3; hz = -1; hd = Math.hypot(hx, hz) }
+            // (never further behind his hip than it already is)
+            const nz = Math.max(heel.z + (hz / hd) * need, Math.min(p.z, hipC.z - TOP_HAND.back))
+            p = { x: heel.x + (hx / hd) * need, y: p.y, z: nz }
+          }
+        }
         return p
       })()
       let top = lerpV(T2, TO, oh)
@@ -1174,7 +1208,8 @@ export class AthleteRig {
         const hl = Math.hypot(hx, hz)
         if (len3(dd) < full && hl > 1e-3 && full > Math.abs(dd.y)) {
           // (at most half a foot further out: the blade stays 1.5-2.5 ft ahead of his skates)
-          const want = Math.min(hl + 0.5, Math.sqrt(full * full - dd.y * dd.y))
+          // (none under the lance guard: it would carry the blade back out ahead of the hand)
+          const want = Math.min(hl + 0.5 * (1 - guardK), Math.sqrt(full * full - dd.y * dd.y))
           heel = { x: top.x + (hx / hl) * want, y: heel.y, z: top.z + (hz / hl) * want }
         }
       }

@@ -59,7 +59,7 @@ import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type Pos
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
-import { blendGrip, chooseGrip, gripBend, type GripInput, type GripState, type GripWeights } from './gripState'
+import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
 import { withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle } from './artStyle'
@@ -95,7 +95,7 @@ import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, bench
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import type { CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
@@ -244,6 +244,12 @@ const DEPART_TIMEOUT_S = 2.2  // a departing player is off the ice by this (a ch
 const DEPART_WALK_MAX_S = 10
 /** How fast the fight close-up's lens follows the pair turning (s): slow, it never swings on a punch. */
 const FIGHT_AXIS_TAU_S = 1.2
+/** The fight lens's move round its arc / back / up when a man comes too near it (wall s; FIGHT_CLEAR). */
+const FIGHT_LENS_TAU_S = 0.5
+/** How far ahead the fight lens looks at a skater's path for its clearance (s). */
+const FIGHT_LENS_LOOKAHEAD_S = 0.7
+/** The drawn puck's track key once a goal is in (a dead puck finishes its path into the net; puckTrackStep's free-puck speed cap is for live play). */
+const GOAL_PUCK_KEY = '#goal'
 /**
  * The release lead (VT30): from `pre` s before a shot until `post` after it the
  * shooter's drawn root is led so his blade sits on the puck's start; full from
@@ -410,6 +416,9 @@ interface PlayerPose {
   gripTarget?: GripState | null
   /** Game seconds a different read-of-play grip has been asked for (the dwell). */
   gripPend?: number
+  /** The blade's hold on the carried puck (0..1, PUCK_HOLD_TAU) and the last puck spot it held (root frame). */
+  puckW?: number
+  puckLast?: { x: number; z: number } | null
 }
 
 interface ActiveCue {
@@ -2440,7 +2449,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The fight close-up's eased line between the two men and the side it shoots from (cutTarget). */
-  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number } | null = null
+  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number } | null = null
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
@@ -2494,8 +2503,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const c = this.fightCam!
         const mx = (ax + pb.worldX.pos) / 2
         const mz = (az + pb.worldZ.pos) / 2
-        const r = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side)
-        c.side = r.side
+        // everyone else on the ice keeps clear of the lens (owner reel 2026-11b #81: a
+        // helmet filled the corner): the lens it wants, then eased there (never a jump)
+        const bodies: Array<{ x: number; z: number }> = []
+        for (const q of [...this.allPoses(), ...(this.linesman ? [this.linesman] : []), ...(this.linesman2 ? [this.linesman2] : [])]) {
+          if (q === pa || q === pb || !q.rig.visible || q.mode === 'idle') continue
+          bodies.push({ x: q.worldX.pos, z: q.worldZ.pos })
+          // ... and where he is skating to (the camera's springs lag its target by about this long)
+          bodies.push({ x: q.worldX.pos + q.vx * FIGHT_LENS_LOOKAHEAD_S, z: q.worldZ.pos + q.vz * FIGHT_LENS_LOOKAHEAD_S })
+        }
+        const want = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { bodies, ...(c.want ? { prefer: c.want } : {}) })
+        c.side = want.side
+        c.want = want.lens
+        if (!c.lens) c.lens = { ...want.lens }
+        else {
+          const k = 1 - Math.exp(-Math.max(0, now - (c.lensWall ?? now)) / FIGHT_LENS_TAU_S)
+          c.lens.arc += (want.lens.arc - c.lens.arc) * k
+          c.lens.back += (want.lens.back - c.lens.back) * k
+          c.lens.lift += (want.lens.lift - c.lens.lift) * k
+        }
+        c.lensWall = now
+        const r = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { at: c.lens })
         return r.pose
       }
     }
@@ -3318,7 +3346,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     // The drawn puck TRACKS the stream (loose) or the blade (carried); only a
     // carried↔loose handoff blends, over a few frames (math.ts puckTrackStep).
-    this.puck = puckTrackStep(this.puck, pTargetX, pTargetZ, freeTarget ? '' : (carrierPose?.playerId ?? ''), dt)
+    // A goal (VT19, owner reel 2026-11b goal 2): a shot that left the drawn blade
+    // behind the sim's puck flies on parallel to it, held to the sim's speed (VT20),
+    // and was still ~2 ft out in front of the goal line when the goal went in -
+    // then crept on at 3 ft/s and was never drawn crossing the line. From the goal
+    // on (a dead puck: no speed rule) it finishes its path into the net.
+    const tkey = freeTarget ? '' : (carrierPose?.playerId ?? '')
+    this.puck = puckTrackStep(this.puck, pTargetX, pTargetZ, tkey === '' && this.goalSeq !== null ? GOAL_PUCK_KEY : tkey, dt)
     // ...and never outside the boards (W3 S8, VT20: the handoff correction
     // carried a puck the sim held 0.3 ft inside the corner 1 ft out through it)
     {
@@ -3938,11 +3972,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         puck = carryDraw(id, this.clockPos, pose.rig.rightHanded ? -x : x, z)
       }
     }
+    // The blade's hold on the puck eases on game time (PUCK_HOLD_TAU): in fast on
+    // a reception or a won draw (it lagged the grip blend's 0.3 s, off the puck:
+    // VT23), and out over a beat when he loses it - the blade used to jump in one
+    // frame from the puck to the carry spot 4 ft out, straight ahead of him (the
+    // lance, VT17, 2026-11-05).
+    const want = puck ? 1 : 0
+    if (dt === 0) pose.puckW = want
+    else if (simDt > 0) {
+      const cur = pose.puckW ?? 0
+      const k = 1 - Math.exp(-simDt / (want > cur ? PUCK_HOLD_TAU.in : PUCK_HOLD_TAU.out))
+      pose.puckW = cur + (want - cur) * k
+      if (pose.puckW < 0.01) pose.puckW = 0
+    }
+    if (puck) pose.puckLast = puck
+    else if ((pose.puckW ?? 0) > 0 && pose.puckLast) puck = pose.puckLast
+    else pose.puckLast = null
+    const puckW = puck ? pose.puckW ?? 0 : 0
     // (a shooter / passer in his swing keeps the puck on his blade too: the
     // stickhandle loop fading out under the swing must not throw his stick out
     // in front of him at full weight - the lance on the wind-up)
+    // (the loop's own stick stays out while the blade holds a puck, the one he
+    // is letting go of included: at its full weight it swept the stick across
+    // and out ahead of him the frame he lost the puck)
     if (pose.layer) pose.layer.puckHold = puck || (id !== null && id === this.windupNow) ? 1 : 0
-    return { w: pose.gripW, incoming, armSwing: Math.sin(pose.stridePhase), bend, free, puck }
+    return { w: pose.gripW, incoming, armSwing: Math.sin(pose.stridePhase), bend, free, puck, puckW }
   }
 
   /**
