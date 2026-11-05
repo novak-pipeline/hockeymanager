@@ -25005,7 +25005,9 @@ export class Career {
     const pid = asPlayerId(playerId)
     // Apply fog for players not on user's own roster
     const isOwnPlayer = this.userTeam.roster.includes(pid)
-    const fog = isOwnPlayer ? undefined : this.fogCtx()
+    // The whole organisation is known to the staff: the farm and every prospect whose rights we hold.
+    const isOwnOrg = isOwnPlayer || this.yourProspectIds().has(pid as string)
+    const fog = isOwnOrg ? undefined : this.fogCtx()
 
     // Find which team this player is on to pull locker room
     let playerTeamId: TeamId | undefined
@@ -25032,10 +25034,15 @@ export class Career {
     const paceGp = paceGpMap.get(pid) ?? 0
     const paceTot = paceTotals.get(pid)
     const observedPace = paceGp > 0 ? ((paceTot?.goals ?? 0) + (paceTot?.assists ?? 0)) / paceGp : undefined
+    const rightsId = playerForLeague?.rightsTeamId
+    const rightsClub = rightsId ? this.data.teams.get(rightsId) : undefined
     const profile = buildPlayerProfile(this.ctx(), pid, fog, mindsetCtx, userScouts, {
       factor: nhleFactorByAbbrev(leagueAbbrev),
       name: leagueAbbrev,
     }, observedPace)
+    if (rightsClub && (rightsClub.tier ?? 'nhl') === 'nhl') {
+      profile.rightsTeam = { id: rightsId as string, name: rightsClub.name, isYours: rightsId === this.userTeamId }
+    }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
     // shown as badges on the History tab, plus pre-career honours imported from the
@@ -29154,12 +29161,16 @@ export class Career {
         generalists.push(s)
       }
     }
-    // Utility briefs first (one each), then the rest scout the draft class.
+    // Utility briefs first, then the rest scout the draft class. Our own
+    // organisation (roster, farm, prospects whose rights we hold) gets roughly one
+    // scout per 40 players, at least two and never more than a quarter of the
+    // generalists, so a big department doesn't leave 190 players on two scouts.
+    const orgSize = this.yourProspectIds().size
+    const ownScouts = Math.max(2, Math.min(Math.round(orgSize / 40), Math.floor(generalists.length / 4)))
     const utility: Array<{ target: ScoutTarget; focus: ScoutFocus }> = [
       { target: { kind: 'nextOpponent' }, focus: 'all' },
       { target: { kind: 'freeAgents' }, focus: 'senior' },
-      { target: { kind: 'ownProspects' }, focus: 'all' },
-      { target: { kind: 'ownProspects' }, focus: 'all' },
+      ...Array.from({ length: ownScouts }, () => ({ target: { kind: 'ownProspects' } as ScoutTarget, focus: 'all' as ScoutFocus })),
     ]
     generalists.forEach((s, i) => {
       const brief = i < utility.length ? utility[i]! : { target: { kind: 'draftClass' as const }, focus: 'youth' as ScoutFocus }
