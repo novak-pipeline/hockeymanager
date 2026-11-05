@@ -2921,7 +2921,11 @@ export class Career {
     if (!this.historyLabelResolved) {
       this.historyLabel = detectHistoryLeagueLabel(
         this.data.players.values(),
-        [...this.data.teams.values()].map((t) => t.name),
+        // OUR league's clubs only. Matching against every club in the world
+        // let a college/junior label win the overlap count once enough
+        // generated amateurs carried histories (seen after ~10 seasons: the
+        // label flipped to the NCAA and every imported NHL career vanished).
+        this.data.league.teams.map((id) => this.data.teams.get(id)?.name).filter((n): n is string => !!n),
       )
       this.historyLabelResolved = true
     }
@@ -25764,6 +25768,13 @@ export class Career {
     const facts = this.gatherClubFacts()
     const names = new Map(this.nhlClubRefs().map((c) => [c.id, c.name] as const))
     const changes = evaluateClubStatus(this.clubStatus, facts, names, this.year)
+    // A record-book placeholder for a man the save actually knows is a
+    // duplicate: the real player's record wins (heals saves written while the
+    // history label could misfire — see historyLeagueLabel).
+    {
+      const live = new Set(this.clubStatus.records.filter((r) => !r.historical).map((r) => `${r.teamId}|${r.name}`))
+      this.clubStatus.records = this.clubStatus.records.filter((r) => !r.historical || !live.has(`${r.teamId}|${r.name}`))
+    }
     // Where each tiered man stands today: departed records get their exit.
     const cur = this.currentClubIndex()
     const seen = new Map(this.clubStatus.lastSeen)

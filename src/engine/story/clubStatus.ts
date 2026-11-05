@@ -24,7 +24,7 @@
  */
 import type { Player } from '@domain/player'
 import type { AwardRecord, ImportedClubRecord } from './records'
-import { plural, possessive } from './prose'
+import { aOrAn, plural, possessive } from './prose'
 
 /* ─────────────────────────────── tiers ─────────────────────────────── */
 
@@ -664,14 +664,16 @@ function surname(name: string): string {
   return parts[parts.length - 1] ?? name
 }
 
+const fmtN = (n: number): string => n.toLocaleString('en-US')
+
 function statLine(r: ClubStatusRecord): string {
   return r.position === 'G'
-    ? `${r.wins} wins and ${plural(r.shutouts, 'shutout')} in ${plural(r.games, 'game')}`
-    : `${r.goals} goals and ${r.points} points in ${plural(r.games, 'game')}`
+    ? `${fmtN(r.wins)} wins and ${plural(r.shutouts, 'shutout')} in ${fmtN(r.games)} ${r.games === 1 ? 'game' : 'games'}`
+    : `${fmtN(r.goals)} goals and ${fmtN(r.points)} points in ${fmtN(r.games)} ${r.games === 1 ? 'game' : 'games'}`
 }
 
 /** His story, unless it is only his stat line (the body already prints that). */
-function storyBesideStats(r: ClubStatusRecord): string {
+export function storyBesideStats(r: Pick<ClubStatusRecord, 'story' | 'points' | 'wins' | 'firstYear'>): string {
   const statOnly = r.story.startsWith(`${r.points} points,`) || r.story.startsWith(cap(plural(r.wins, 'win')))
   return statOnly ? (r.firstYear > 0 ? `In the lineup here since ${r.firstYear}.` : '') : r.story
 }
@@ -692,8 +694,8 @@ export function tierNews(r: ClubStatusRecord, teamName: string, ownClub: boolean
   if (r.tier === 'legend') {
     const headline = pick([
       `${r.name} takes his place among the ${teamName} greats`,
-      `${sn} is a ${teamName} legend`,
-      `A ${teamName} legend: ${r.name}`,
+      `${sn} is ${aOrAn(teamName)} ${teamName} legend`,
+      `${aOrAn(teamName) === 'an' ? 'An' : 'A'} ${teamName} legend: ${r.name}`,
       `${r.name}, franchise great`,
     ], key)
     const body = pick([
@@ -705,7 +707,7 @@ export function tierNews(r: ClubStatusRecord, teamName: string, ownClub: boolean
   }
   if (r.tier === 'icon') {
     const headline = pick([
-      `${r.name} is now a ${teamName} icon`,
+      `${r.name} is now ${aOrAn(teamName)} ${teamName} icon`,
       `${sn} has become a fixture of the ${teamName}`,
       `${possessive(teamName)} icon: ${r.name}`,
       `${r.name} joins the club's icons`,
@@ -780,7 +782,7 @@ export function homecomingNews(r: ClubStatusRecord, teamName: string, yearsAway:
   const sn = surname(r.name)
   const headline = pick([
     `${r.name} comes home to the ${teamName}`,
-    `${sn} is back in a ${teamName} sweater`,
+    `${sn} is back in ${aOrAn(teamName)} ${teamName} sweater`,
     `Welcome back, ${sn}`,
   ], key)
   const away = yearsAway <= 0 ? 'the same year he left' : yearsAway === 1 ? 'a year after he left' : `${yearsAway} years after he left`

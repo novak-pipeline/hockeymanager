@@ -10,6 +10,7 @@ import type { ImportedClubRecord, SeasonArchive } from '@engine/story/records'
 import {
   CLUB_TIER_LABEL,
   CLUB_TIER_RANK,
+  storyBesideStats,
   type ClubSeasonRow,
   type ClubStatusRecord,
   type ClubTier,
@@ -85,7 +86,7 @@ export function cardFromRecord(r: ClubStatusRecord, current: boolean, tier: Club
     wins: r.wins,
     shutouts: r.shutouts,
     headline: r.historical ? historicalHeadline(r) : cardHeadline(r),
-    story: r.story,
+    story: r.historical ? r.story : storyBesideStats(r),
     current,
     captainYears: r.captainYears,
     cupYears: [...r.cupYears],

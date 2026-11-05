@@ -113,7 +113,7 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
                   <div
                     key={r.number}
                     className="ci-banner"
-                    style={{ background: primary, color: secondary, borderColor: secondary }}
+                    style={club.colors ? crestStyle(club.colors.primary, club.colors.secondary) : { background: primary, color: '#fff', borderColor: secondary }}
                     title={r.year ? `${r.player} · raised ${r.year}` : r.player}
                   >
                     <div className="ci-banner-num">{r.number}</div>
