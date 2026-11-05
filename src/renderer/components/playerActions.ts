@@ -1,0 +1,239 @@
+/**
+ * One list of player actions, shared by the right-click player menu and the
+ * Actions button on the player profile. Pure: it reads the profile view (and
+ * the engine's `actionFacts`) and says which moves apply to this man today,
+ * which are shut and why. The React side (PlayerActionList) runs them.
+ *
+ * Gating mirrors the engine's own rules (the facts come from the same checks
+ * the worker enforces), so the menu never offers a move the sim would refuse
+ * without saying why first.
+ */
+import type { PlayerProfileView } from '../../worker/protocol'
+import type { SquadStatus, TradeStatus } from '../../domain/player'
+
+export type PlayerActionGroup = 'view' | 'contract' | 'trade' | 'roster' | 'scouting'
+export type PlayerSubmenu = 'squad' | 'trade' | 'focus' | 'meeting' | 'scout'
+
+export type PlayerActionId =
+  | 'viewProfile'
+  | 'viewContract'
+  | 'compare'
+  | 'contract'
+  | 'buyout'
+  | 'shopTrade'
+  | 'makeOffer'
+  | 'tradeStatus'
+  | 'askNtcWaive'
+  | 'recall'
+  | 'sendDown'
+  | 'squadRole'
+  | 'captain'
+  | 'alternate'
+  | 'trainingFocus'
+  | 'watch'
+  | 'shortlist'
+  | 'scout'
+  | 'interview'
+  | 'meeting'
+
+export interface PlayerAction {
+  id: PlayerActionId
+  label: string
+  group: PlayerActionGroup
+  /** Set when the move is shut today: the item shows disabled with this as its tooltip. */
+  disabledReason?: string
+  /** Tooltip for an enabled item. */
+  hint?: string
+  /** Current setting, shown as a small badge (role, trade status, focus). */
+  value?: string
+  /** Opens a submenu instead of acting. */
+  submenu?: PlayerSubmenu
+  /** Cannot be undone, or can cost him: confirm first. */
+  destructive?: boolean
+}
+
+/** The slice of the profile the actions read. */
+export type PlayerActionSubject = Pick<
+  PlayerProfileView,
+  | 'playerId'
+  | 'name'
+  | 'position'
+  | 'teamId'
+  | 'isOwn'
+  | 'watched'
+  | 'captaincy'
+  | 'squadStatus'
+  | 'squadStatusLabel'
+  | 'tradeStatus'
+  | 'hasNtc'
+  | 'ntcWaived'
+  | 'interview'
+  | 'interviewScheduled'
+  | 'actionFacts'
+  | 'profileContract'
+>
+
+export interface PlayerActionHost {
+  /** Rendered on the player's own profile (tabs and compare are on hand). */
+  onProfile: boolean
+}
+
+export const SQUAD_OPTIONS: { value: SquadStatus; label: string; hint: string }[] = [
+  { value: 'keyPlayer',   label: 'Key Player',     hint: 'Franchise piece. Star minutes every night' },
+  { value: 'coreStarter', label: 'Core Starter',   hint: 'Top-six forward or top-four D, every night' },
+  { value: 'rotation',    label: 'Rotation',       hint: 'Depth. Dresses most nights in a smaller role' },
+  { value: 'topProspect', label: 'Hot Prospect',   hint: 'Protected future piece on a fast track' },
+  { value: 'prospect',    label: 'Young Prospect', hint: 'Still developing. The AHL is fine' },
+  { value: 'surplus',     label: 'Surplus',        hint: 'No promise. Free to move on' },
+]
+
+export const TRADE_OPTIONS: { value: TradeStatus; label: string }[] = [
+  { value: 'untouchable', label: 'Untouchable' },
+  { value: 'available',   label: 'Available' },
+  { value: 'listed',      label: 'On the block' },
+]
+
+export const FOCUS_OPTIONS: { value: string; label: string; goalie?: boolean; skater?: boolean }[] = [
+  { value: 'balanced',    label: 'Balanced' },
+  { value: 'offense',     label: 'Offence', skater: true },
+  { value: 'defense',     label: 'Defence', skater: true },
+  { value: 'skating',     label: 'Skating', skater: true },
+  { value: 'physical',    label: 'Physical' },
+  { value: 'goaltending', label: 'Goaltending', goalie: true },
+  { value: 'recovery',    label: 'Recovery' },
+]
+
+export const MEETING_TOPICS: { id: string; label: string }[] = [
+  { id: 'form',        label: 'His recent form' },
+  { id: 'iceTime',     label: 'His ice time' },
+  { id: 'role',        label: 'His best role' },
+  { id: 'development', label: 'His development' },
+  { id: 'tradeValue',  label: 'His trade value' },
+]
+
+export function tradeStatusLabel(s: TradeStatus | undefined): string | undefined {
+  return s ? TRADE_OPTIONS.find((o) => o.value === s)?.label : undefined
+}
+
+export function focusLabel(f: string | undefined): string | undefined {
+  return f ? FOCUS_OPTIONS.find((o) => o.value === f)?.label : undefined
+}
+
+function fmtShortDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+/** Every player move that applies here, in menu order. Moves that don't apply
+ *  to this kind of player are left out; moves that apply but are shut today
+ *  carry a `disabledReason`. */
+export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHost): PlayerAction[] {
+  const f = p.actionFacts
+  const out: PlayerAction[] = []
+  const inOrg = f ? f.onNhlRoster || f.onFarm : p.isOwn
+  const isGoalie = p.position === 'G'
+
+  /* ── view ── */
+  if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
+  if (host.onProfile && p.profileContract && !p.profileContract.amateur) {
+    out.push({ id: 'viewContract', label: 'View contract', group: 'view' })
+  }
+  if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
+
+  /* ── contract ── */
+  if (f) {
+    if (f.contractTalks === 'resign') {
+      out.push({ id: 'contract', label: 'Re-sign talks…', group: 'contract' })
+    } else if (f.contractTalks === 'extension') {
+      out.push({ id: 'contract', label: 'Talk extension…', group: 'contract' })
+    } else if (f.contractTalks === 'freeAgent') {
+      out.push({ id: 'contract', label: 'Offer a contract…', group: 'contract' })
+    } else if (inOrg) {
+      out.push({
+        id: 'contract', label: 'Talk extension…', group: 'contract',
+        disabledReason: f.contractTalksReason ?? 'Not eligible for an extension yet',
+      })
+    } else if (f.freeAgent) {
+      out.push({
+        id: 'contract', label: 'Offer a contract…', group: 'contract',
+        disabledReason: f.contractTalksReason ?? 'He is not taking offers right now',
+      })
+    }
+    if (f.onNhlRoster && f.phase === 'offseason') {
+      out.push({
+        id: 'buyout', label: 'Buy out…', group: 'contract', destructive: true,
+        ...(f.buyoutOpen ? {} : { disabledReason: f.buyoutClosedReason ?? 'Buyout window closed' }),
+      })
+    }
+  }
+
+  /* ── trade ── */
+  if (f && inOrg) {
+    out.push({
+      id: 'shopTrade', label: 'Trade him…', group: 'trade',
+      hint: 'Opens the trade builder with him on your side',
+      ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
+    })
+  }
+  if (p.isOwn) {
+    const v = tradeStatusLabel(p.tradeStatus)
+    out.push({ id: 'tradeStatus', label: 'Trade status', group: 'trade', submenu: 'trade', ...(v ? { value: v } : {}) })
+  }
+  if (p.isOwn && p.hasNtc && !p.ntcWaived) {
+    out.push({ id: 'askNtcWaive', label: 'Ask agent to waive NTC', group: 'trade' })
+  }
+  if (f?.tradePartnerId) {
+    out.push({
+      id: 'makeOffer', label: 'Make an offer…', group: 'trade',
+      hint: 'Opens the trade builder with him asked for',
+      ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
+    })
+  }
+
+  /* ── roster ── */
+  if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to NHL', group: 'roster' })
+  if (f?.onNhlRoster) {
+    out.push(f.needsWaivers
+      ? { id: 'sendDown', label: 'Waive to AHL…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
+      : { id: 'sendDown', label: 'Send to AHL', group: 'roster', hint: 'Waiver-exempt' })
+  }
+  if (p.isOwn) {
+    out.push({
+      id: 'squadRole', label: 'Squad role', group: 'roster', submenu: 'squad',
+      ...(p.squadStatusLabel ? { value: p.squadStatusLabel } : {}),
+    })
+  }
+  if (f?.onNhlRoster && !isGoalie) {
+    if (p.captaincy === 'C') {
+      out.push({ id: 'captain', label: 'Take the C off him', group: 'roster' })
+    } else {
+      out.push({ id: 'captain', label: 'Name him captain', group: 'roster' })
+      out.push({ id: 'alternate', label: p.captaincy === 'A' ? 'Take the A off him' : 'Give him an A', group: 'roster' })
+    }
+  }
+  if (p.isOwn) {
+    const v = focusLabel(f?.trainingFocus)
+    out.push({ id: 'trainingFocus', label: 'Training focus', group: 'roster', submenu: 'focus', value: v ?? 'Team plan' })
+  }
+
+  /* ── scouting / people ── */
+  out.push({ id: 'watch', label: p.watched ? 'Stop watching' : 'Watch him', group: 'scouting',
+    hint: 'Watched players get the front of every scout\'s day' })
+  if (!p.isOwn) {
+    out.push({ id: 'shortlist', label: f?.shortlisted ? 'Remove from shortlist' : 'Add to shortlist', group: 'scouting' })
+    out.push({ id: 'scout', label: 'Send a scout', group: 'scouting', submenu: 'scout' })
+  }
+  if (p.interview) {
+    const exhausted = p.interview.available.length === 0
+    out.push({
+      id: 'interview', label: 'Request interview', group: 'scouting',
+      hint: 'A sit-down in four days. The report lands in your inbox',
+      ...(p.interviewScheduled
+        ? { disabledReason: `Booked for ${fmtShortDate(p.interviewScheduled)}` }
+        : exhausted ? { disabledReason: 'Your staff have already asked him everything' } : {}),
+    })
+  }
+  if (p.isOwn) out.push({ id: 'meeting', label: 'Raise at staff meeting', group: 'scouting', submenu: 'meeting' })
+
+  return out
+}

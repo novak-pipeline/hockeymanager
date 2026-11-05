@@ -1103,6 +1103,80 @@ export interface PlayerProfileView extends PlayerBadge {
    */
   leadershipRating?: number
   captaincy?: 'C' | 'A' | null
+  /**
+   * The facts the player Actions menu gates on (who holds him, the calendar,
+   * the engine's own windows). The menu never guesses a rule the engine
+   * enforces; it reads it here. Additive, optional: absent = gate conservatively.
+   */
+  actionFacts?: PlayerActionFacts
+  /**
+   * His last games this season, oldest first (up to 15). Feeds the profile's
+   * Recent Form chart. Absent before his first game of the season.
+   */
+  recentGames?: PlayerGameLogEntry[]
+}
+
+/** One game in a player's recent-form log. */
+export interface PlayerGameLogEntry {
+  gameId: string
+  /** ISO date of the game. */
+  date: string
+  opponentId: string
+  opponentAbbr: string
+  home: boolean
+  /** His club's goals / the opponent's goals. */
+  gf: number
+  ga: number
+  goals: number
+  assists: number
+  plusMinus: number
+  /** Seconds. */
+  toi: number
+  /** Goalie lines (0 for skaters). */
+  saves: number
+  shotsAgainst: number
+  goalsAgainst: number
+  /** The EHM-style 0–10 match rating the sim gave him for this game. */
+  rating: number
+  playoff?: boolean
+  /** True while the box score is still on file (user-club games only). */
+  hasBoxScore?: boolean
+}
+
+/** Facts the player Actions menu gates on (see PlayerProfileView.actionFacts). */
+export interface PlayerActionFacts {
+  phase: 'regularSeason' | 'playoffs' | 'offseason'
+  /** Trades can be proposed today. */
+  tradingOpen: boolean
+  /** Why not, when they can't ("The trade deadline has passed"). */
+  tradeClosedReason?: string
+  /** On the user's NHL roster. */
+  onNhlRoster: boolean
+  /** On the user's AHL affiliate. */
+  onFarm: boolean
+  /** Club-less, in the free-agent pool. */
+  freeAgent: boolean
+  /** Another NHL club that holds him (directly or on its AHL affiliate): the
+   *  partner a trade offer for him goes to. Absent for own / unattached men. */
+  tradePartnerId?: string
+  /** Draft-eligible and not yet drafted. */
+  draftProspect: boolean
+  /** Which contract talks the engine would open today, or null. */
+  contractTalks: 'resign' | 'freeAgent' | 'extension' | null
+  /** Why talks can't open, when they can't. */
+  contractTalksReason?: string
+  /** Sending him down runs him through waivers. */
+  needsWaivers: boolean
+  /** Buyout window open for him today. */
+  buyoutOpen: boolean
+  buyoutClosedReason?: string
+  /** Dead cap per season if bought out, and for how many seasons. */
+  buyoutDeadCapPerYear?: number
+  buyoutDeadCapYears?: number
+  /** His individual practice focus (own org), absent = team default. */
+  trainingFocus?: string
+  /** On the GM's scouting shortlist. */
+  shortlisted?: boolean
 }
 
 /** A notable retiree recorded in a club's legends registry. */
@@ -3233,6 +3307,8 @@ export interface CareerSnapshot {
    * [playerId, number[]][] — JSON-safe entry array.
    */
   playerRatings?: Array<[string, number[]]>
+  /** Per-player recent game log (last up to 15 this season). Optional. */
+  playerGameLog?: Array<[string, PlayerGameLogEntry[]]>
   /** Cumulative season match-rating accumulator (true season Avr). JSON-safe. */
   seasonRatingTotals?: Array<[string, { sum: number; n: number }]>
   /**
