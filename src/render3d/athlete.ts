@@ -995,6 +995,16 @@ export class AthleteRig {
           tx = heel.x + (tx - heel.x) * k
           tz = zMin
         }
+        // a puck dead ahead (not out on his forehand side): from the hip the
+        // stick would run straight out along his centre line 3+ ft past the
+        // hand - the lance read at broadcast distance (VT17). The top hand comes
+        // forward with it, eased by how far across the puck is.
+        if (pkW > 0) {
+          const u = Math.min(1, Math.max(0, (0.95 - mid.x) / 0.5))
+          const k = u * u * (3 - 2 * u) * pkW
+          const zWant = mid.z - 2.3
+          if (k > 0 && tz < zWant) tz += (zWant - tz) * k
+        }
         // never steeper than a real lie: the hand drops (down to just under his hip)
         const hz = Math.hypot(tx - heel.x, tz - heel.z)
         const yMax = heel.y + hz * Math.tan(TOP_HAND.maxShaft)
