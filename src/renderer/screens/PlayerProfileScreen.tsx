@@ -43,7 +43,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { overallToStars } from '../../engine/ratings/composites'
 import { toast, bumpRefresh } from '../components/store'
 import { PlayerFace } from '../components/PlayerFace'
-import { ClubStatusBadge } from '../components/ClubStatusBadge'
+import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { RadarChart } from '../components/RadarChart'
 import { ThemeScope } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -1086,6 +1086,14 @@ function TabProfile({
           )}
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
+          {d.clubStatus?.map((c) => (
+            <div key={c.teamId} className="pp-band-row small" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              <ClubStatusBadge tier={c.tier} note={c.story} />
+              <span title={c.story}>{CLUB_TIER_UI[c.tier].label}</span>
+              <span className="muted">·</span>
+              <TeamLink teamId={c.teamId} name={c.teamName} />
+            </div>
+          ))}
           {d.honours.intlApps > 0 && (
             <div className="pp-band-row muted small">{d.honours.intlApps} caps / {d.honours.intlGoals} goals</div>
           )}
@@ -1187,24 +1195,6 @@ function TabProfile({
           </div>
         )}
 
-        {/* Club standing — earned at a club and kept (fan favourite → legend) */}
-        {d.clubStatus && d.clubStatus.length > 0 && (
-          <div className="pp-clubstanding">
-            <span className="pp-band-label" style={{ alignSelf: 'center', marginRight: 4 }}>Club Standing</span>
-            <div className="pp-clubstanding-list">
-              {d.clubStatus.map((c) => (
-                <div key={c.teamId} className="pp-clubstanding-item">
-                  <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <ClubStatusBadge tier={c.tier} variant="pill" />
-                    <TeamLink teamId={c.teamId} name={c.teamName} />
-                    {c.years && <span className="muted small">{c.years}</span>}
-                  </div>
-                  <div className="muted small" style={{ marginTop: 3, lineHeight: 1.45 }}>{c.story}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Injury notice (full width, above body) */}
