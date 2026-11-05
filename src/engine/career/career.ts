@@ -20429,19 +20429,28 @@ export class Career {
 
   /** Slide: under-age, too few big-club games, and the year comes back. */
   private applyEntryLevelSlides(): void {
+    const ours: Player[] = []
     for (const p of this.data.players.values()) {
       if (p.retiredYear !== undefined || !p.contract.entryLevel) continue
-      if (p.contract.yearsRemaining <= 0 && !p.contract.payYears) continue
       const games = this.gp.get(p.id) ?? 0
       if (!deadSeasonSlides(p.contract, games)) continue
       applySlide(p.contract)
       this.telemetry.season(this.year).prospects.slides++
-      if ((p.rightsTeamId as string | undefined) === (this.userTeamId as string)) {
-        this.pushNews('contract', `${p.name}'s deal slides`,
-          `${games === 0 ? 'No games' : `Only ${games} game${games === 1 ? '' : 's'}`} with the big club, so ${p.name}'s entry-level deal doesn't burn a year. ` +
-          `He has ${p.contract.yearsRemaining === 1 ? 'one year' : `${p.contract.yearsRemaining} years`} left on it.`,
-          { playerId: p.id as string, teamId: this.userTeamId as string })
-      }
+      if ((p.rightsTeamId as string | undefined) === (this.userTeamId as string)) ours.push(p)
+    }
+    const only = ours[0]
+    if (ours.length === 1 && only) {
+      const games = this.gp.get(only.id) ?? 0
+      const left = only.contract.yearsRemaining
+      this.pushNews('contract', `${only.name}'s deal slides`,
+        `${games === 0 ? 'No games' : `Only ${games} game${games === 1 ? '' : 's'}`} with the big club, so ${only.name}'s entry-level deal doesn't burn a year. ` +
+        `He has ${left === 1 ? 'one year' : `${left} years`} left on it.`,
+        { playerId: only.id as string, teamId: this.userTeamId as string })
+    } else if (ours.length > 1) {
+      // One mail for the summer. A row of identical notes tells the GM nothing.
+      this.pushNews('contract', `${ours.length} entry-level deals slide`,
+        `Too few big-club games for ${prosaicList(ours.map((p) => p.name))}, so none of those deals burn a year.`,
+        { teamId: this.userTeamId as string })
     }
   }
 
@@ -20483,15 +20492,16 @@ export class Career {
     tele.bonusEarned += earned
     const over = bonusOverage({ capUsed: this.userCapUsed() + this.userDeadCap, ceiling: this.userTeam.finances.salaryCap, earned })
     tele.bonusOverage += over
-    const who = earners.map((e) => `${e.name} ($${(e.amount / 1e6).toFixed(2)}M)`).join(', ')
+    const pay = (n: number): string => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1e3)}K`)
+    const who = prosaicList(earners.map((e) => `${e.name} (${pay(e.amount)})`))
     if (over > 0) {
       this.deadCapSchedule.push({ year: this.year + 1, amount: over })
       this.pushNews('contract', 'Bonus money spills onto next year\'s cap',
-        `Performance bonuses came in at $${(earned / 1e6).toFixed(2)}M: ${who}. $${(over / 1e6).toFixed(2)}M of it didn't fit under the ceiling and counts against next season.`,
+        `Performance bonuses came in at ${pay(earned)}: ${who}. ${pay(over)} of it didn't fit under the ceiling and counts against next season.`,
         { teamId: this.userTeamId as string })
     } else {
       this.pushNews('contract', 'Performance bonuses paid',
-        `Bonuses came in at $${(earned / 1e6).toFixed(2)}M: ${who}. It all fit under the ceiling.`,
+        `Bonuses came in at ${pay(earned)}: ${who}. It all fit under the ceiling.`,
         { teamId: this.userTeamId as string })
     }
   }

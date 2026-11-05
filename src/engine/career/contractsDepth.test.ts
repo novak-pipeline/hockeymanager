@@ -8,7 +8,7 @@ import { generateLeague } from '@data/generate'
 import { buildCompetitions, type RawCompetition } from '@data/leagueWorld'
 import { asPlayerId, type Player, type TeamId } from '@domain'
 import { shapedStructure } from '@engine/league/contractStructure'
-import { elcCeiling } from '@engine/league/entryLevel'
+import { elcCeiling, standardEntryLevel } from '@engine/league/entryLevel'
 import { Career } from './career'
 
 const SEED = 4242
@@ -244,6 +244,22 @@ describe('rights run out', () => {
     const mail = career.getInbox().items.filter((n) => n.playerId === (p.id as string) && n.category === 'contract')
     expect(mail).toHaveLength(1)
     expect(mail[0]!.body).toContain(String(p.rightsDeadlineYear))
+  })
+})
+
+describe('the slide mail', () => {
+  it('a summer of slides is one note, not a row of them', () => {
+    const { career, user, home } = world()
+    for (const p of home.OHL.slice(0, 3)) {
+      rights(p, user, 2025)
+      p.age = 18
+      p.contract = standardEntryLevel(p, 2027)
+      p.contract.yearsRemaining -= 1
+    }
+    c(career).applyEntryLevelSlides()
+    const mail = career.getInbox().items.filter((n) => n.headline.includes('slide'))
+    expect(mail).toHaveLength(1)
+    expect(mail[0]!.body).toContain(home.OHL[2]!.name)
   })
 })
 
