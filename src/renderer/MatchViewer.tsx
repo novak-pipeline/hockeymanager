@@ -1510,6 +1510,8 @@ export function MatchViewer(props: {
       resume: (): void => rendererRef.current?.play(),
       /** Contact sheet: hold the 3D camera on one bench (null = back to the director). */
       benchCam: (side: 'home' | 'away' | null, playerId?: string): boolean => renderer3dRef.current?.debugBench(side, playerId) ?? false,
+      /** Which athletes the 3D view drew ('owner/clip', 'blender/hybrid', 'procedural'; null = 2D). */
+      athletes: (): string | null => renderer3dRef.current?.debugInfo().athletes ?? null,
       dropPuck: (mode: PlaybackMode = 'full'): void => probeCtlRef.current.handleDropPuck(mode),
       skipPregame: (): void => probeCtlRef.current.skipPregame(),
       /** Cut to an absolute game second (as a scrub), keeping the score graphics honest. */

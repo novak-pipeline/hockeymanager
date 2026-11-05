@@ -1316,7 +1316,117 @@ export function vt27LineCross(inp: VTInput): VTResult {
   }
 }
 
-export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross] as const
+/* ── VT28 posture, stick and arms (rubric lines 12 and 14) ─────────────────── */
+// The owner, 2026-11-04: "the way they hold the stick and hunch over still
+// looks bad" (folded ~90° at the waist, head by the knees, the stick hanging
+// vertical by the skates like a cane, hands up by the helmet with no stick),
+// and "arms / stick bending in ways they shouldnt". Judged on the drawn bones
+// (postureTruth.ts), live play only, carriers and everyone else apart. The
+// stance and the stick are judged outside action clips (a shot, a pass, a
+// check, a celebration own the body) and outside the faceoff stance; the arms
+// and the stick's rigidity on EVERY live frame, swings included.
+export const VT28 = {
+  // stance (target torso 25-45°, head up, knees bent ~100-120° with the hips above them)
+  torso: [18, 52] as const, torsoShare: 0.85, foldDeg: 60, foldShare: 0.02,
+  headDownDeg: 40, headShare: 0.02,
+  knee: [85, 145] as const, kneeShare: 0.85, seatedFt: 0.3, seatedShare: 0.01,
+  // stick (target shaft 35-55° to the ice, blade 1.5-2.5 ft ahead, top hand at the hip)
+  shaft: [25, 62] as const, shaftShare: 0.8, caneDeg: 72, caneShare: 0.02,
+  // (the carrier's blade is on the SIM's puck - VT17/VT23 - which the sim carries ~4-4.5 ft out\r
+  // ahead of the drawn skates: reported, not bounded here; the rest hold the blade where we put it)\r
+  ahead: [1.0, 4.2] as const, aheadShare: 0.85,
+  topHipFt: 1.2, topHipShare: 0.02, noStickShare: 0.01,
+  // arms (line 14): no backward elbow, no candy-wrapper twist, wrists in range, both palms on a two-handed shaft, a rigid stick
+  elbowBackShare: 0.01, twistDeg: 110, twistShare: 0.01, wristDeg: 75, wristShare: 0.02,
+  palmFt: 0.17, palmTopShare: 0.97, palmLowShare: 0.9, stickStretchFt: 0.02, stretchShare: 0.001,
+} as const
+export function vt28Posture(inp: VTInput): VTResult {
+  type Acc = { n: number; torsoIn: number; fold: number; head: number; kneeIn: number; seated: number; shaftIn: number; cane: number; aheadIn: number; topHigh: number; noStick: number }
+  const acc = (): Acc => ({ n: 0, torsoIn: 0, fold: 0, head: 0, kneeIn: 0, seated: 0, shaftIn: 0, cane: 0, aheadIn: 0, topHigh: 0, noStick: 0 })
+  const g = { carrier: acc(), other: acc() }
+  let arms = 0
+  let back = 0
+  let twist = 0
+  let wrist = 0
+  let two = 0
+  let palmTopOff = 0
+  let palmLowOff = 0
+  // the drawn stick between consecutive frames of one man (a rig handed to another man brings its own stick)
+  const lastLen = new Map<string, number>()
+  let lenPairs = 0
+  let stretched = 0
+  const torsos: number[] = []
+  const shafts: number[] = []
+  const aheads: number[] = []
+  const ev: string[] = []
+  const note = (f: ProbeFrame, r: ProbeRig, what: string) => {
+    if (ev.length < 8 && !ev.some((e) => e.startsWith(`${clk(f.clock)} ${r.id}`))) ev.push(`${clk(f.clock)} ${r.id}: ${what} [grip ${r.grip?.state ?? '-'}${r.grip?.carrying ? ', with the puck' : ''}]`)
+  }
+  const inb = (x: number, [a, b]: readonly [number, number]) => x >= a && x <= b
+  for (const f of inp.frames) {
+    if (!isLive(f) || f.dead || inReplay(f) || f.goalSeq !== null) continue
+    for (const r of skaters(f)) {
+      const p = r.posture
+      if (!p || !r.visible || !r.onScreen || r.mode !== 'play' || !r.id) continue
+      // arms + the stick's rigidity: every live frame
+      arms++
+      if (p.elbowBack) { back++; note(f, r, 'an elbow bent backward') }
+      if (p.twist > VT28.twistDeg) { twist++; note(f, r, `forearm twisted ${p.twist}°`) }
+      if (p.wrist > VT28.wristDeg) { wrist++; note(f, r, `wrist bent ${p.wrist}°`) }
+      const pl = lastLen.get(r.id)
+      if (pl !== undefined) {
+        lenPairs++
+        if (Math.abs(pl - p.stickLen) > VT28.stickStretchFt) stretched++
+      }
+      lastLen.set(r.id, p.stickLen)
+      const g2 = r.grip
+      if (!g2 || g2.swing || p.busy || g2.state === 'faceoff') continue
+      if (g2.state !== 'oneHand' && !g2.oneHand) {
+        two++
+        if (p.palmTop > VT28.palmFt) palmTopOff++
+        if (p.palmLow > VT28.palmFt) palmLowOff++
+      }
+      // the stance and the stick
+      const a = g2.carrying ? g.carrier : g.other
+      a.n++
+      torsos.push(p.torso)
+      shafts.push(p.shaft)
+      if (inb(p.torso, VT28.torso)) a.torsoIn++
+      if (p.torso > VT28.foldDeg) { a.fold++; note(f, r, `folded ${p.torso}° at the waist`) }
+      if (p.head > VT28.headDownDeg) { a.head++; note(f, r, `head down ${p.head}°`) }
+      if (inb(p.kneeAvg, VT28.knee)) a.kneeIn++
+      if (p.hok < VT28.seatedFt) { a.seated++; note(f, r, `hips ${p.hok} ft over the knees (seated)`) }
+      if (inb(p.shaft, VT28.shaft)) a.shaftIn++
+      if (p.shaft > VT28.caneDeg) { a.cane++; note(f, r, `cane stick (shaft ${p.shaft}° to the ice)`) }
+      if (inb(p.ahead, VT28.ahead)) a.aheadIn++
+      if (g2.carrying) aheads.push(p.ahead)
+      if (p.topHip > VT28.topHipFt) { a.topHigh++; note(f, r, `top hand ${p.topHip} ft above his hips`) }
+      if (p.noStick) { a.noStick++; note(f, r, 'no stick in hand') }
+    }
+  }
+  const s = (x: number, n: number) => (n ? x / n : 0)
+  const redOf = (a: Acc, carrier: boolean): boolean =>
+    a.n > 0 && (
+      s(a.torsoIn, a.n) < VT28.torsoShare || s(a.fold, a.n) > VT28.foldShare || s(a.head, a.n) > VT28.headShare ||
+      s(a.kneeIn, a.n) < VT28.kneeShare || s(a.seated, a.n) > VT28.seatedShare ||
+      s(a.shaftIn, a.n) < VT28.shaftShare || s(a.cane, a.n) > VT28.caneShare ||
+      (!carrier && s(a.aheadIn, a.n) < VT28.aheadShare) || s(a.topHigh, a.n) > VT28.topHipShare || s(a.noStick, a.n) > VT28.noStickShare
+    )
+  const armsRed = arms > 0 && (s(back, arms) > VT28.elbowBackShare || s(twist, arms) > VT28.twistShare || s(wrist, arms) > VT28.wristShare || s(stretched, lenPairs) > VT28.stretchShare ||
+    (two > 0 && (1 - s(palmTopOff, two) < VT28.palmTopShare || 1 - s(palmLowOff, two) < VT28.palmLowShare)))
+  const red = redOf(g.carrier, true) || redOf(g.other, false) || armsRed
+  const pc = (x: number, n: number) => `${(s(x, n) * 100).toFixed(1)}%`
+  const line = (k: string, a: Acc) => `${k} ${a.n} fr: torso in band ${pc(a.torsoIn, a.n)}, folded ${pc(a.fold, a.n)}, head down ${pc(a.head, a.n)}, knees in band ${pc(a.kneeIn, a.n)}, seated ${pc(a.seated, a.n)}, shaft in band ${pc(a.shaftIn, a.n)}, cane ${pc(a.cane, a.n)}, blade ahead in band ${pc(a.aheadIn, a.n)}, top hand high ${pc(a.topHigh, a.n)}, no stick ${pc(a.noStick, a.n)}`
+  return {
+    id: 'VT28', name: 'Posture, stick and arms: no hunch, no cane, no broken arm',
+    status: arms === 0 ? 'n/a' : red ? 'red' : 'green',
+    rule: `live play, skaters on screen, outside action clips, full-body clips and the faceoff stance, carriers and the rest apart: torso ${VT28.torso[0]}-${VT28.torso[1]}° from vertical on ≥ ${VT28.torsoShare * 100}% (folded past ${VT28.foldDeg}° ≤ ${VT28.foldShare * 100}%), face > ${VT28.headDownDeg}° down ≤ ${VT28.headShare * 100}%, mean knee ${VT28.knee[0]}-${VT28.knee[1]}° on ≥ ${VT28.kneeShare * 100}%, hips < ${VT28.seatedFt} ft over the knees ≤ ${VT28.seatedShare * 100}%, shaft ${VT28.shaft[0]}-${VT28.shaft[1]}° to the ice on ≥ ${VT28.shaftShare * 100}% (steeper than ${VT28.caneDeg}° ≤ ${VT28.caneShare * 100}%), a non-carrier's blade ${VT28.ahead[0]}-${VT28.ahead[1]} ft ahead of his skates on ≥ ${VT28.aheadShare * 100}% (a carrier's is on the sim's puck: VT17/VT23), top hand > ${VT28.topHipFt} ft above the hips ≤ ${VT28.topHipShare * 100}%, no stick in hand ≤ ${VT28.noStickShare * 100}%; on every live frame: an elbow bent backward ≤ ${VT28.elbowBackShare * 100}%, forearm twist > ${VT28.twistDeg}° ≤ ${VT28.twistShare * 100}%, wrist > ${VT28.wristDeg}° ≤ ${VT28.wristShare * 100}%, in a two-handed grip the top palm within ${VT28.palmFt} ft of the shaft on ≥ ${VT28.palmTopShare * 100}% and the bottom on ≥ ${VT28.palmLowShare * 100}%, and a man's drawn stick changing length by > ${VT28.stickStretchFt} ft between frames on ≤ ${VT28.stretchShare * 100}% (a rig handed to another man)`,
+    value: `${line('carriers', g.carrier)}; ${line('others', g.other)}; torso p50 ${f1(pct(torsos, 0.5))}° p90 ${f1(pct(torsos, 0.9))}°, shaft p50 ${f1(pct(shafts, 0.5))}° p90 ${f1(pct(shafts, 0.9))}°, carrier's blade ahead p10/p50/p90 ${f2(pct(aheads, 0.1))}/${f2(pct(aheads, 0.5))}/${f2(pct(aheads, 0.9))} ft; arms ${arms} fr: elbow back ${pc(back, arms)}, twist ${pc(twist, arms)}, wrist ${pc(wrist, arms)}; two-handed ${two} fr: top palm on ${pc(two - palmTopOff, two)}, bottom palm on ${pc(two - palmLowOff, two)}; stick length jumps ${pc(stretched, lenPairs)}`,
+    evidence: ev,
+  }
+}
+
+export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, vt28Posture] as const
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {

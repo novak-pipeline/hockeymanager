@@ -36,9 +36,14 @@ export const SHAFT_D_FT = 0.068
 /** The shaft is never drawn thinner than this many screen pixels (widened at distance), nor widened past MAX. */
 export const SHAFT_MIN_PX = 2.4
 export const SHAFT_MAX_WIDEN = 2.6
-/** Heel angle between the shaft and the blade (rad): a real lie is ~135 deg; the solve stays in this band. */
-export const HEEL_ANGLE_MIN = (100 * Math.PI) / 180
-export const HEEL_ANGLE_MAX = (160 * Math.PI) / 180
+/**
+ * Heel angle between the shaft and the blade (rad): a real lie is ~135 deg; the solve stays in this band.
+ * (2026-11-04, rubric line 14 "stick bending in ways they shouldnt": 100-160 let the blade swing a
+ * visible 60 deg against the shaft frame to frame; the shaft now holds a real 35-55 deg lie, so the band
+ * is a real stick's, ~125-150, and outside it the blade tips rather than the stick bending.)
+ */
+export const HEEL_ANGLE_MIN = (124 * Math.PI) / 180
+export const HEEL_ANGLE_MAX = (150 * Math.PI) / 180
 
 export interface StickLook {
   shaft: number

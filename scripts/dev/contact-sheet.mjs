@@ -64,6 +64,7 @@ const app = await _electron.launch({
   env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_VIEWER_PROBE: '1', HOCKEY_OFFSCREEN: '1' },
 })
 const shots = []
+let ATHLETES = 'unknown'
 let failed = false
 try {
   const win = await app.firstWindow()
@@ -82,6 +83,9 @@ try {
   await win.evaluate(() => { if (window.__viewerProbe.state().phase === 'pregame') window.__viewerProbe.skipPregame() })
   await win.waitForFunction(() => window.__viewerProbe.state().phase === 'playing', null, { timeout: 15000 })
   const events = await win.evaluate(() => window.__viewerProbe.events())
+  // which athletes the 3D view draws (the owner's imported rig, the Blender fallback, or procedural)
+  ATHLETES = await win.evaluate(() => window.__viewerProbe.athletes?.() ?? 'unknown')
+  console.log(`▶ athletes: ${ATHLETES}`)
 
   // ── pick the moments ──
   const P1 = (e) => e.absT > 30 && e.absT < 3550
@@ -128,7 +132,13 @@ try {
       return best
     })
     await win.screenshot({ path: file, ...(clip && clip.width > 100 ? { clip } : {}) })
-    shots.push({ file, label })
+    // the skaters on screen this frame (VT28 posture, screen position) for close crops
+    const rigs = await win.evaluate(() => {
+      const fs = window.__viewerProbe.peek?.() ?? []
+      const f = fs[fs.length - 1]
+      return f ? { w: f.w, h: f.h, rigs: f.rigs.filter((r) => r.visible && r.onScreen && !r.goalie && r.mode === 'play').map((r) => ({ id: r.id, team: r.team, sx: r.sx, sy: r.sy, carrying: !!r.grip?.carrying, state: r.grip?.state ?? null, swing: !!r.grip?.swing, posture: r.posture ?? null })) } : null
+    })
+    shots.push({ file, label, athletes: ATHLETES, ...(rigs ? { view: { w: rigs.w, h: rigs.h }, rigs: rigs.rigs } : {}) })
   }
   const jump = async (t) => {
     for (let k = 0; k < 4; k++) {
