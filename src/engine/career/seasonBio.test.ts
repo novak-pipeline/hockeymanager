@@ -57,6 +57,21 @@ describe('buildSeasonBio', () => {
     expect(s).toMatch(/internationally/)
   })
 
+  it('cites his junior tournaments line by line when it has them (the U18 / WJC evidence)', () => {
+    const s = buildSeasonBio({
+      ...base, intlApps: 2, nation: 'Sweden',
+      tournaments: [
+        { label: '2025 Summer U18 Cup', nation: 'Sweden', gp: 5, g: 1, a: 3 },
+        { label: '2026 U18 Worlds', nation: 'Sweden', gp: 7, g: 0, a: 0 },
+      ],
+    })!
+    expect(s).toContain('At the 2025 Summer U18 Cup he had 1 goal and 4 points in 5 games for Sweden.')
+    expect(s).toContain('For Sweden at the 2026 U18 Worlds, he was held off the scoresheet in 7 games.')
+    expect(s).not.toMatch(/internationally|international stage/)
+    const g = buildSeasonBio({ ...base, position: 'G', gamesPlayed: 30, tournaments: [{ label: '2026 World Juniors', nation: 'Finland', gp: 5, g: 0, a: 0, sv: 139, sa: 150 }] })!
+    expect(g).toContain('At the 2026 World Juniors he stopped .927 of the shots he faced in 5 games for Finland.')
+  })
+
   it('keeps goalie bios about workload', () => {
     const s = buildSeasonBio({ ...base, position: 'G', goals: 0, assists: 0, gamesPlayed: 30 })!
     expect(s).toContain('appeared in 30 games')

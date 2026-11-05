@@ -93,6 +93,9 @@ export interface SeasonSpanArgs {
   wjcDay?: number
   /** Opponents of the two preseason games, when known. */
   preseasonOpponents?: string[]
+  /** The spring and summer international events (U18 Worlds, World
+   *  Championship, Summer U18 Cup), already dated (intlCalendar.ts). */
+  intlSpans?: Array<{ id: string; label: string; startISO: string; endISO: string }>
 }
 
 /**
@@ -122,6 +125,7 @@ export function seasonSpans(a: SeasonSpanArgs): CalendarSpan[] {
       const s = dayToDateISO(y, a.seniorEvent.startDay)
       out.push({ id: `senior-${y}`, kind: 'international', label: `${a.seniorEvent.label} break`, startISO: s, endISO: addDays(s, a.seniorEvent.days - 1) })
     }
+    for (const sp of a.intlSpans ?? []) out.push({ ...sp, kind: 'international' })
   }
   const days = [...a.matchDays].sort((p, q) => p - q)
   if (days.length > 0) {
