@@ -41,6 +41,8 @@ they come in.
     - **Arms:** an elbow or wrist bending backward or past its natural range, a forearm twisting like rubber, or a hand detaching from the stick.
     - **Stick:** the shaft visibly bends, kinks or stretches. It is a rigid shaft except for a brief flex on a slap shot.
 
+15. **Shot from nowhere:** ("some shots where teh puck isnt near the player who shoots and it goes into the net", 2026-11-04). At the release frame of a shot, and above all a goal, the puck is not at the shooter's blade: it leaves from empty ice, or the shooter is drawn feet away from it. Tips and deflections must show the deflecting stick at the puck.
+
 ## How to judge
 - Render the sheet as one or two grid PNGs with each frame labelled (clip, time, frame kind).
 - Look at the sheet yourself (read the image). Write a pass or fail per line, giving frame IDs for every fail.
