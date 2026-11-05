@@ -37,6 +37,40 @@ function subject(over: Partial<PlayerActionSubject> = {}): PlayerActionSubject {
 const ids = (s: PlayerActionSubject, onProfile = true): string[] => buildPlayerActions(s, { onProfile }).map((a) => a.id)
 const get = (s: PlayerActionSubject, id: string) => buildPlayerActions(s, { onProfile: true }).find((a) => a.id === id)
 
+describe('entry-level action', () => {
+  const elc = (o: Partial<NonNullable<PlayerActionFacts['entryLevel']>> = {}): NonNullable<PlayerActionFacts['entryLevel']> =>
+    ({ open: true, rightsHeld: true, signed: false, leftUnsigned: false, ...o })
+
+  it('offers a prospect we hold the deal, and the AGM route', () => {
+    const s = subject({ isOwn: true, actionFacts: facts({ contractTalks: 'entryLevel', entryLevel: elc() }) })
+    expect(get(s, 'contract')?.label).toBe('Offer entry-level contract…')
+    expect(get(s, 'contract')?.disabledReason).toBeUndefined()
+    expect(get(s, 'elcLeave')?.label).toBe('Tell the AGM to leave him')
+  })
+
+  it('shows why it is shut', () => {
+    const s = subject({ isOwn: true, actionFacts: facts({ entryLevel: elc({ open: false, reason: 'Under contract in Europe until the summer' }) }) })
+    expect(get(s, 'contract')?.disabledReason).toBe('Under contract in Europe until the summer')
+  })
+
+  it('stops asking once he has signed', () => {
+    const s = subject({ isOwn: true, actionFacts: facts({ entryLevel: elc({ open: false, signed: true, reason: 'Already signed to his entry-level deal' }) }) })
+    expect(get(s, 'contract')?.disabledReason).toContain('Already signed')
+    expect(get(s, 'elcLeave')).toBeUndefined()
+  })
+
+  it('a free man gets the deal with no rights route', () => {
+    const s = subject({ actionFacts: facts({ entryLevel: elc({ rightsHeld: false }) }) })
+    expect(get(s, 'contract')?.label).toBe('Offer entry-level contract…')
+    expect(get(s, 'elcLeave')).toBeUndefined()
+  })
+
+  it('a no-move clause shuts the send-down', () => {
+    const s = subject({ isOwn: true, actionFacts: facts({ onNhlRoster: true, noMove: true }) })
+    expect(get(s, 'sendDown')?.disabledReason).toBe('He holds a no-move clause')
+  })
+})
+
 describe('buildPlayerActions gating', () => {
   it('own NHL skater gets the GM moves, not the scouting ones', () => {
     const s = subject({ isOwn: true, actionFacts: facts({ onNhlRoster: true }) })

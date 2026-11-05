@@ -29,6 +29,41 @@ export interface Contract {
    *  retained-salary trade — the rostering team only counts salary minus this.
    *  Optional/additive; absent = nothing retained. (#157) */
   retainedByOthers?: number
+  /**
+   * Year-by-year pay, oldest season first. `salary` above stays the cap hit
+   * (the AAV) everywhere; this is what he is actually paid. Absent = a flat
+   * deal, derived on demand (every pre-structure contract and every AI deal).
+   * The season in force is read from the END of the list by `yearsRemaining`,
+   * so a slide (which adds a year back) needs no bookkeeping here.
+   */
+  payYears?: ContractPayYear[]
+  /** What a two-way deal pays while he is in the minors. Absent = not stated. */
+  minorSalary?: number
+  /** Present only on a real entry-level deal; never inferred for older saves. */
+  entryLevel?: EntryLevelTerms
+  /** Modified no-trade: the clubs he can refuse. Every other club is open.
+   *  Absent on a modified clause = the old blanket consent rule. */
+  noTradeList?: string[]
+  /** His age the day he signed. Drives the veteran retirement charge. */
+  signedAge?: number
+}
+
+/** One season of a structured deal. */
+export interface ContractPayYear {
+  /** Base salary paid that season. */
+  salary: number
+  /** Signing bonus paid that season. Owed in full whatever happens to him. */
+  bonus: number
+}
+
+/** The parts of a first pro contract that a normal deal does not have. */
+export interface EntryLevelTerms {
+  /** Age at signing: it set the term and decides whether the deal can slide. */
+  signedAge: number
+  /** Most he can earn in performance bonuses in a season. Off the cap until earned. */
+  perfBonusMax: number
+  /** Seasons the deal has already slid. */
+  slidesUsed: number
 }
 
 export type InjuryKind = 'upperBody' | 'lowerBody' | 'concussion' | 'illness'
@@ -260,6 +295,17 @@ export interface Player {
    * and offer sheets. Absent for undrafted players / free agents with no holder.
    */
   rightsTeamId?: TeamId
+  /**
+   * The draft year in which unsigned rights run out (the June of that year).
+   * Stamped lazily from where he plays; a save that predates the rule is given
+   * a full year's grace instead of a wave of overnight lapses. Absent = not
+   * stamped yet, or no rights to lapse.
+   */
+  rightsDeadlineYear?: number
+  /** He let his rights run out on a club once and is eligible to be redrafted. */
+  draftReentry?: boolean
+  /** Who he used to belong to, for the profile: rights that lapsed unsigned. */
+  lapsedRights?: { club: string; year: number; draftYear?: number; draftRound?: number; draftOverall?: number }
 
   /**
    * #188: the GM's declared role for this player — an EHM-style squad status. It

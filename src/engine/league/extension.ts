@@ -24,6 +24,7 @@
  * negotiation session, and the moment the deal actually starts paying.
  */
 
+import type { ContractPayYear } from '@domain'
 import type { Player } from '@domain'
 
 /* ────────────────────────── constants ────────────────────────── */
@@ -55,6 +56,10 @@ export interface PendingExtension {
   clause: 'none' | 'modified' | 'full'
   signingBonusPct: number
   noTradeClause: boolean
+  /** Year-by-year pay, when the deal was structured. */
+  payYears?: ContractPayYear[]
+  /** Modified no-trade: the clubs he named. */
+  noTradeList?: string[]
 }
 
 /**

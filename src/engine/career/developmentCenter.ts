@@ -39,6 +39,14 @@ export interface DevelopmentRow {
   /** #174: the prospect's individual development focus (a GM directive that
    *  biases his growth). Absent = under the club/team default. */
   focus?: import('@engine/league/practice').PracticeFocus
+  /** Unsigned: when his rights run out, in words. */
+  rightsLine?: string
+  /** His rights run out at the coming deadline. */
+  rightsFinal?: boolean
+  /** A first contract can be offered to him today. */
+  signable?: boolean
+  /** Why it can't, when it can't. */
+  signReason?: string
 }
 
 /** One recommended roster move from the "ask the coach to set the roster" advice. */

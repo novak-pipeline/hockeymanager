@@ -36,6 +36,29 @@ export interface SeasonTelemetry {
   floorSignings: number
   /** AI moves that were written up as news with the GM's reasoning. */
   aiMoveStories: number
+  /** First contracts. Counted the summer they happen, across the whole league. */
+  prospects: {
+    signed: number
+    /** Of those, by the GM himself at the table or by his AGM. */
+    signedUser: number
+    holdouts: number
+    returning: number
+    lapsed: number
+    lapsedToDraft: number
+    lapsedToMarket: number
+    /** Lapsed because the club did not think he was worth a contract. */
+    clubPassed: number
+    slides: number
+    /** Performance bonuses earned on the GM's books, and what spilled over. */
+    bonusEarned: number
+    bonusOverage: number
+    /** Old rights on veterans abroad that simply came off the list. */
+    staleRights: number
+    /** Deadline calls stopped by the contract limit alone. */
+    limitBlocked: number
+    /** Signed and lapsed by draft round, for the sign-rate curve. */
+    byRound: Record<number, { signed: number; lapsed: number }>
+  }
 }
 
 export function emptySeasonTelemetry(year: number): SeasonTelemetry {
@@ -47,6 +70,11 @@ export function emptySeasonTelemetry(year: number): SeasonTelemetry {
     offerSheets: { aiAi: 0, aiAiWalked: 0, atUser: 0 },
     floorSignings: 0,
     aiMoveStories: 0,
+    prospects: {
+      signed: 0, signedUser: 0, holdouts: 0, returning: 0, lapsed: 0, lapsedToDraft: 0,
+      lapsedToMarket: 0, clubPassed: 0, slides: 0, bonusEarned: 0, bonusOverage: 0,
+      staleRights: 0, limitBlocked: 0, byRound: {},
+    },
   }
 }
 

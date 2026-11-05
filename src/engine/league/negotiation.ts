@@ -21,10 +21,13 @@
  * priorities are hash-derived (no rng draw — recompute identically forever);
  * per-round wiggle flows through the caller's seeded Rng.
  */
-import type { Player } from '@domain'
+import type { ContractPayYear, Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
-import { askTerms, contractStatus, termPriceMultiplier, termSecurityScore } from './contracts'
+import { askTerms, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
+import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
+import { entryLevelAsk, type ProspectStance } from './entryLevel'
+import { elcOpeningLine, elcRoundLine, type OfferBand, type ValueKey } from './contractProse'
 
 /* ────────────────────────────── offer shape ────────────────────────────── */
 
@@ -40,6 +43,30 @@ export interface ContractOffer {
   /** Trade protection: modified = partial no-trade list, full = NMC. */
   clause: ClauseLevel
   twoWay: boolean
+  /** Year-by-year pay. When present it is the deal: salary, years and bonus
+   *  percent above are read back from it ({@link normalizeOffer}). */
+  payYears?: ContractPayYear[]
+  /** Modified no-trade: how many clubs he may refuse. */
+  noTradeListSize?: number
+  /** Entry-level: the most he can earn in performance bonuses in a season. */
+  perfBonus?: number
+  /** Two-way: what he is paid in the minors. */
+  minorSalary?: number
+}
+
+/** A structured offer's headline numbers, read back from its pay table so a
+ *  client can never send a cap hit that disagrees with the money. */
+export function normalizeOffer(offer: ContractOffer): ContractOffer {
+  const y = offer.payYears
+  if (!y || y.length === 0) return offer
+  const total = totalPay(y)
+  const bonus = y.reduce((s, r) => s + r.bonus, 0)
+  return {
+    ...offer,
+    salary: aavOf(y),
+    years: y.length,
+    signingBonusPct: total > 0 ? Math.round((bonus / total) * 100) : 0,
+  }
 }
 
 export const defaultOffer = (salary: number, years: number): ContractOffer => ({
@@ -175,7 +202,7 @@ export function findComparables(player: Player, pool: Comparable[]): Comparable[
 
 /* ───────────────────────────── the session ─────────────────────────────── */
 
-export type NegotiationKind = 'resign' | 'freeAgent' | 'extension'
+export type NegotiationKind = 'resign' | 'freeAgent' | 'extension' | 'entryLevel'
 export type NegotiationStatus = 'open' | 'signed' | 'paused' | 'walked'
 export type RoundVerdict = 'accept' | 'close' | 'reject' | 'walk'
 
@@ -206,6 +233,8 @@ export interface NegotiationState {
    *  he says it; once said it is priced into every round AND becomes a promise
    *  the lineup card has to keep. Optional/additive for save compatibility. */
   rolePitch?: RolePitch
+  /** Entry-level talks: where his camp stands this year. */
+  elcStance?: ProspectStance
   /** FA day (freeAgent kind) or offseason press count after which paused
    *  talks can be reopened. */
   pausedUntil?: number
@@ -223,8 +252,9 @@ export function faAskDecay(faDaysUnsigned: number): number {
 /** Clause expectations scale with stature: stars want full protection. */
 function expectedClause(player: Player): ClauseLevel {
   const ovr = ratedOverall(player)
-  if (player.age >= 27 && ovr >= 84) return 'full'
-  if (player.age >= 26 && ovr >= 76) return 'modified'
+  if (!clauseEligible(player)) return 'none'
+  if (ovr >= 84) return 'full'
+  if (ovr >= 76) return 'modified'
   return 'none'
 }
 
@@ -247,14 +277,15 @@ export function openNegotiation(args: {
   // continuity); heat from rival bidding raises any ask. Rapport shaves (or
   // adds) up to 5% on the open — 0 at neutral, so this is inert without history.
   const kindMult = kind === 'resign' || kind === 'extension' ? 0.97 : 1.0
-  const salary = Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000
+  // Never below the league minimum: the ask has to be a deal he can legally sign.
+  const salary = Math.max(leagueMinSalary(), Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000)
 
   const ask: ContractOffer = {
     salary,
     years: base.years,
     signingBonusPct: w.money > 0.32 && ratedOverall(player) >= 78 ? 20 : 0,
     clause: expectedClause(player),
-    twoWay: false,
+    twoWay: salary < twoWayCeiling(),
   }
   return {
     playerId: player.id,
@@ -270,9 +301,61 @@ export function openNegotiation(args: {
   }
 }
 
+/** A first contract: the term is fixed by his age, the ask by his standing. */
+export function openEntryLevelNegotiation(args: {
+  player: Player
+  year: number
+  stance: ProspectStance
+  rapportTilt?: number
+}): NegotiationState {
+  const { player, year, stance, rapportTilt = 0 } = args
+  const a = entryLevelAsk(player, stance === 'holdout')
+  const agent = agentFor(player)
+  const ask: ContractOffer = {
+    salary: a.salary,
+    years: a.years,
+    signingBonusPct: a.signingBonusPct,
+    clause: 'none',
+    twoWay: true,
+    perfBonus: a.perfBonus,
+    minorSalary: a.minorSalary,
+  }
+  return {
+    playerId: player.id,
+    kind: 'entryLevel',
+    year,
+    ask,
+    openingAsk: { ...ask },
+    // Kids want this done. These camps stay at the table a long time.
+    patience: Math.max(30, Math.min(100, Math.round(70 + agent.patient * 25 + rapportTilt * 18))),
+    rounds: [],
+    status: 'open',
+    revealedHints: [],
+    elcStance: stance,
+  }
+}
+
 /* ─────────────────────────── offer valuation ───────────────────────────── */
 
 const clauseRank: Record<ClauseLevel, number> = { none: 0, modified: 1, full: 2 }
+
+/** A limited list counts for less than a long one; ten clubs is par. */
+function clauseStrength(o: ContractOffer): number {
+  if (o.clause !== 'modified') return clauseRank[o.clause]
+  return 0.6 + 0.04 * (o.noTradeListSize ?? 10)
+}
+
+/** A first contract's worth to the kid signing it. Meeting the ask is 1.0. The
+ *  term is fixed, so it is all in the money and how it is paid. */
+function entryLevelValue(offer: ContractOffer, ask: ContractOffer): number {
+  const r = (o: number, a: number): number => (a <= 0 ? 1 + Math.min(0.15, o > 0 ? 0.1 : 0) : Math.min(1.15, o / a))
+  return (
+    0.72 * r(offer.salary, ask.salary) +
+    0.07 * r(offer.signingBonusPct, ask.signingBonusPct) +
+    0.15 * r(offer.perfBonus ?? 0, ask.perfBonus ?? 0) +
+    0.06 * r(offer.minorSalary ?? 0, ask.minorSalary ?? 0)
+  )
+}
 
 /**
  * What this offer is worth to THIS player, as a fraction of his ask (~1.0 =
@@ -286,6 +369,7 @@ const clauseRank: Record<ClauseLevel, number> = { none: 0, modified: 1, full: 2 
  */
 export function offerValue(player: Player, offer: ContractOffer, ask: ContractOffer): number {
   const w = priorityWeights(player)
+  if (ask.perfBonus !== undefined) return entryLevelValue(offer, ask)
   const ratio = (o: number, a: number): number => (a <= 0 ? 1 : Math.min(1.35, o / a))
 
   // Money and term carry the decision, tilted by his weights. Meeting the
@@ -300,15 +384,22 @@ export function offerValue(player: Player, offer: ContractOffer, ask: ContractOf
 
   // Clause protection, measured against what he asked for: short of the ask
   // costs a clause-hungry veteran real points; exceeding it adds goodwill.
-  const clauseGap = clauseRank[offer.clause] - clauseRank[ask.clause]
+  const clauseGap = clauseStrength(offer) - clauseStrength(ask)
   value += Math.max(-2, Math.min(1, clauseGap)) * (0.03 + w.clauses * 0.12)
 
   // Signing bonus above/below the asked structure (guaranteed money = respect).
   const bonusGap = Math.min(offer.signingBonusPct, 30) - Math.min(ask.signingBonusPct, 30)
   value += (bonusGap / 30) * (0.01 + w.money * 0.05)
 
+  // Money up front is safer money. A camp that cares about dollars pays for it
+  // in AAV; the same lean backwards is money he may never see. Capped small: the
+  // price a club pays for it is at the buyout and the retirement, not here.
+  if (offer.payYears) value += frontLoadIndex(offer.payYears) * (0.008 + w.money * 0.05)
+
   // A two-way offer to an established player is an insult.
-  if (offer.twoWay && ratedOverall(player) >= 60) value -= 0.15
+  if (offer.twoWay && !ask.twoWay && ratedOverall(player) >= 60) value -= 0.15
+  // A man who expected two-way money and gets a one-way knows what that means.
+  if (!offer.twoWay && ask.twoWay) value += 0.01
 
   return value
 }
@@ -339,6 +430,9 @@ export interface RoundContext {
   /** E1: what the GM has told this camp the player's ROLE will be. A promise
    *  of real minutes is worth money at the table — see rolePitchValue. */
   rolePitch?: RolePitch | undefined
+  /** What your club itself is worth to him: a contender to a man chasing a
+   *  ring, staying put to a man who wants roots. A few points of his ask. */
+  clubFit?: number
 }
 
 /* ────────────────────── the role pitch (E1) ────────────────────── */
@@ -353,7 +447,7 @@ export interface RoundContext {
  * pitch is priced, and (in the career layer) it becomes a PROMISE the lineup
  * card has to honour.
  */
-export type RolePitch = 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none'
+export type RolePitch = 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path'
 
 export const ROLE_PITCH_LABEL: Record<RolePitch, string> = {
   star: 'The man we build around',
@@ -362,6 +456,7 @@ export const ROLE_PITCH_LABEL: Record<RolePitch, string> = {
   specialist: 'A defined job — special teams, hard minutes',
   depth: 'Depth. You compete for a spot.',
   none: 'No promises about deployment',
+  path: 'A real shot at the roster at camp',
 }
 
 /**
@@ -373,10 +468,10 @@ export const ROLE_PITCH_LABEL: Record<RolePitch, string> = {
  * to a 62 and to an 88.
  */
 export function rolePitchValue(pitch: RolePitch, overall: number): number {
-  if (pitch === 'none') return 0
+  if (pitch === 'none' || pitch === 'path') return 0
   // What role his ability alone entitles him to, on the same 0–4 ladder.
   const earned = overall >= 84 ? 4 : overall >= 76 ? 3 : overall >= 69 ? 2 : overall >= 63 ? 1 : 0
-  const offered: Record<Exclude<RolePitch, 'none'>, number> = {
+  const offered: Record<Exclude<RolePitch, 'none' | 'path'>, number> = {
     star: 4, topSix: 3, middleSix: 2, specialist: 1, depth: 0,
   }
   const gap = offered[pitch] - earned
@@ -389,6 +484,7 @@ export function rolePitchValue(pitch: RolePitch, overall: number): number {
 /** The agent's one-line reaction to being told the role. */
 export function rolePitchLine(pitch: RolePitch, overall: number, playerLast: string): string {
   const v = rolePitchValue(pitch, overall)
+  if (pitch === 'path') return `"That's what he needed to hear. ${playerLast} will be there early."`
   if (pitch === 'none') return `"You won't commit to a role. Fine — then we're only talking about money."`
   if (v >= 0.09) return `"Now that is worth something to him. ${playerLast} has never been asked to be that."`
   if (v > 0) return `"He likes the sound of that. It doesn't sign the contract, but it moves us."`
@@ -410,12 +506,13 @@ export function evaluateRound(
   offer: ContractOffer,
   ctx: RoundContext
 ): { round: NegotiationRound; status: NegotiationStatus; ask: ContractOffer; patience: number; revealedHints: number[] } {
+  if (state.kind === 'entryLevel') return evaluateEntryLevelRound(state, player, offer, ctx)
   const agent = agentFor(player)
   const tilt = ctx.rapportTilt ?? 0
   // E1: the role you have promised him is part of the offer, whether or not it
   // is written on the paper.
   const roleWorth = ctx.rolePitch ? rolePitchValue(ctx.rolePitch, ratedOverall(player)) : 0
-  const value = offerValue(player, offer, state.ask) + roleWorth
+  const value = offerValue(player, offer, state.ask) + roleWorth + (ctx.clubFit ?? 0)
   const threshold = acceptThreshold(player, state.kind, ctx.rng)
   const lines: string[] = []
   const revealed = [...state.revealedHints]
@@ -540,12 +637,136 @@ export function evaluateRound(
   return { round, status: 'open', ask, patience, revealedHints: revealed }
 }
 
+/** One round on a first contract. Same shape as {@link evaluateRound}; the camp
+ *  is kinder, and a kid who wants a road to the roster won't sign without one. */
+function evaluateEntryLevelRound(
+  state: NegotiationState,
+  player: Player,
+  offer: ContractOffer,
+  ctx: RoundContext,
+): { round: NegotiationRound; status: NegotiationStatus; ask: ContractOffer; patience: number; revealedHints: number[] } {
+  const agent = agentFor(player)
+  const last = player.name.split(' ').slice(-1)[0] ?? player.name
+  const key = `${player.id}-${state.year}`
+  const roundNo = state.rounds.length
+  const value = offerValue(player, offer, state.ask)
+  const needsPath = state.elcStance === 'wantsPath' && ctx.rolePitch !== 'path'
+  const threshold = 0.985 + ctx.rng.float(-0.01, 0.01)
+  const askLine = fmtM(state.ask.salary)
+
+  if (value >= threshold && !needsPath) {
+    const round: NegotiationRound = {
+      offer, verdict: 'accept', agentLines: [elcRoundLine('accept', key, roundNo, { last, ask: askLine })],
+      askAfter: { ...state.ask }, patienceAfter: state.patience,
+    }
+    return { round, status: 'signed', ask: state.ask, patience: state.patience, revealedHints: state.revealedHints }
+  }
+  if (value >= threshold) {
+    const patience = Math.max(1, state.patience - 4)
+    const round: NegotiationRound = {
+      offer, verdict: 'close', agentLines: [elcRoundLine('path', key, roundNo, { last, ask: askLine })],
+      askAfter: { ...state.ask }, patienceAfter: patience,
+    }
+    return { round, status: 'open', ask: state.ask, patience, revealedHints: state.revealedHints }
+  }
+  if (value < 0.88) {
+    const burn = Math.max(4, Math.round(14 + agent.combative * 10 - agent.patient * 6))
+    const patience = Math.max(0, state.patience - burn)
+    const ended = patience <= 0
+    const round: NegotiationRound = {
+      offer, verdict: ended ? 'walk' : 'reject',
+      agentLines: [ended
+        ? `"We're done for this year. ${last} will play out the season and we'll see where we are."`
+        : elcRoundLine('low', key, roundNo, { last, ask: askLine })],
+      askAfter: { ...state.ask }, patienceAfter: patience,
+    }
+    return { round, status: ended ? 'paused' : 'open', ask: state.ask, patience, revealedHints: state.revealedHints }
+  }
+  // Close: the camp gives ground, unless it is a holdout.
+  const give = state.elcStance === 'holdout' ? 0.1 : 0.45
+  const salary = Math.round((state.ask.salary - Math.max(0, state.ask.salary - offer.salary) * give) / 5_000) * 5_000
+  const ask: ContractOffer = { ...state.ask, salary }
+  const patience = Math.max(1, state.patience - Math.round(3 + agent.combative * 4))
+  const round: NegotiationRound = {
+    offer, verdict: 'close', agentLines: [elcRoundLine('close', key, roundNo, { last, ask: fmtM(salary) })],
+    askAfter: ask, patienceAfter: patience,
+  }
+  return { round, status: 'open', ask, patience, revealedHints: state.revealedHints }
+}
+
+/* ───────────────────────── reading an offer, live ───────────────────────── */
+
+/**
+ * Where an offer lands, as a band the screen can word. Reads the same scale the
+ * round uses but with a little per-camp fuzz, so the screen tells you the
+ * neighbourhood and not the exact dollar he breaks at.
+ */
+export function offerBand(args: { player: Player; state: NegotiationState; offer: ContractOffer; rolePitch?: RolePitch | undefined; clubFit?: number }): OfferBand {
+  const { player, state, offer, clubFit = 0 } = args
+  const pitch = args.rolePitch ?? state.rolePitch
+  const entry = state.kind === 'entryLevel'
+  const roleWorth = pitch && !entry ? rolePitchValue(pitch, ratedOverall(player)) : 0
+  const value = offerValue(player, offer, state.ask) + roleWorth + (entry ? 0 : clubFit)
+  const fuzz = (stable01(`${player.id}:${state.year}`, 401) - 0.5) * 0.012
+  const bar = entry
+    ? 0.995
+    : 0.985 + (player.personality.ambition - 10.5) * 0.003 - (player.personality.loyalty - 10.5) * 0.003 -
+      (state.kind === 'resign' || state.kind === 'extension' ? 0.015 : 0)
+  if (entry && state.elcStance === 'wantsPath' && pitch !== 'path' && value >= bar) return 'close'
+  const v = value + fuzz
+  if (v >= Math.min(1.01, bar)) return 'yes'
+  if (v >= (entry ? 0.93 : 0.9)) return 'close'
+  if (v >= (entry ? 0.88 : 0.82)) return 'short'
+  return 'far'
+}
+
+/** How much each thing counts with him, by weight. */
+export function valueWeights(player: Player): Record<ValueKey, number> {
+  const w = priorityWeights(player)
+  const pers = player.personality
+  const raw: Record<ValueKey, number> = {
+    money: w.money,
+    term: w.term,
+    role: player.age <= 27 ? 0.24 + (pers.ambition - 10.5) * 0.008 : 0.1,
+    winning: 0.1 + (player.age >= 30 ? 0.2 : 0) + ((pers.ambition - 10.5) / 19) * 0.12,
+    home: w.loyalty + w.clauses,
+  }
+  return raw
+}
+
+/** The order he'd put them in, top first. */
+export function valuesInOrder(player: Player): ValueKey[] {
+  const w = valueWeights(player)
+  return (Object.keys(w) as ValueKey[]).sort((a, b) => w[b] - w[a] || a.localeCompare(b))
+}
+
+/**
+ * What your club is worth to him before the money: a contender to a man who
+ * wants a ring, the place he already is to a man who wants roots. −0.03…+0.03
+ * of his ask at the extremes. `strength` is 1 for the best roster, 0 the worst.
+ */
+export function clubFitValue(player: Player, strength: number, sameClub: boolean): number {
+  const w = valueWeights(player)
+  const win = (strength - 0.5) * 2 * Math.min(0.03, w.winning * 0.08)
+  const home = sameClub ? Math.min(0.015, w.home * 0.03) : 0
+  return win + home
+}
+
 /* ─────────────────────── opening pleasantries (UI) ─────────────────────── */
 
 /** The agent's opening statement when a session begins. */
 export function openingLines(player: Player, state: NegotiationState, ctx: { comparables: Comparable[] }): string[] {
   const agent = agentFor(player)
   const lines: string[] = []
+  if (state.kind === 'entryLevel') {
+    const last = player.name.split(' ').slice(-1)[0] ?? player.name
+    const yrs = state.ask.years
+    const askLine = `We're at ${fmtM(state.ask.salary)} on ${yrs === 1 ? 'one year' : `${yrs} years`}.`
+    const slot = player.draftOverall
+    const slotLine = slot !== undefined ? `kids picked around ${slot} sign` : `a kid with his upside signs`
+    lines.push(elcOpeningLine({ stance: state.elcStance ?? 'ready', key: `${player.id}-${state.year}`, last, askLine, slotLine }))
+    return lines
+  }
   const status = contractStatus(player)
   const intro =
     state.kind === 'resign'

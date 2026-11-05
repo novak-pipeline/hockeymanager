@@ -132,8 +132,8 @@ export type { FeedView, FeedAuthor } from '@engine/career/views'
 import type { FeedView } from '@engine/career/views'
 export type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, TrainingCampState, OffseasonNeedsView } from '@engine/career/views'
 import type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, OffseasonNeedsView, DevCampChoice } from '@engine/career/views'
-export type { NegotiationView, NegotiationRoundView, ContractOffer, ClauseLevel } from '@engine/career/views'
-import type { NegotiationView, ContractOffer } from '@engine/career/views'
+export type { NegotiationView, NegotiationRoundView, NegotiationOfferRead, ContractDetailView, ProspectRightsView, ContractOffer, ClauseLevel } from '@engine/career/views'
+import type { NegotiationView, NegotiationOfferRead, ContractOffer } from '@engine/career/views'
 // Renderer screens already import these from the protocol barrel, but they were
 // never re-exported here — so those imports silently failed to resolve and the
 // screens lost their view typing. Purely ADDITIVE re-exports (no existing shape
@@ -350,7 +350,13 @@ export type WorkerRequestBody =
   | { type: 'startNegotiation'; playerId: string }
   | { type: 'submitNegotiationOffer'; playerId: string; offer: ContractOffer }
   /** E1: tell his camp what role he'll have here — priced at the table. */
-  | { type: 'setNegotiationRole'; playerId: string; pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' }
+  | { type: 'setNegotiationRole'; playerId: string; pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path' }
+  /** The live read on an offer that hasn't been tabled. */
+  | { type: 'readNegotiationOffer'; playerId: string; offer: ContractOffer }
+  /** "Let the AGM handle it": he closes at the camp's current number. */
+  | { type: 'delegateNegotiation'; playerId: string }
+  /** Tell the AGM to leave a prospect unsigned, or put him back on the list. */
+  | { type: 'setProspectLeftUnsigned'; playerId: string; left: boolean }
   | { type: 'getFaHub' }
   | { type: 'toggleFaShortlist'; playerId: string }
   | { type: 'askFaAgent'; playerId: string }
@@ -692,6 +698,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'feed'; feed: FeedView }
   | { type: 'beat'; beat: BeatView }
   | { type: 'negotiation'; negotiation: NegotiationView | null; signed?: boolean; message?: string }
+  | { type: 'negotiationOfferRead'; read: NegotiationOfferRead }
   | { type: 'faHub'; faHub: FaHubView }
   | { type: 'devCamp'; devCamp: DevCampView | null }
   | { type: 'devCampInvites'; invites: DevCampInvitesView }

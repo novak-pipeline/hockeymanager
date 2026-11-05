@@ -375,13 +375,25 @@ export class SimClient {
     return this.send({ type: 'startNegotiation', playerId })
   }
 
+  readNegotiationOffer(playerId: string, offer: ContractOffer): Promise<WorkerResponse> {
+    return this.send({ type: 'readNegotiationOffer', playerId, offer })
+  }
+
+  delegateNegotiation(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'delegateNegotiation', playerId })
+  }
+
+  setProspectLeftUnsigned(playerId: string, left: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setProspectLeftUnsigned', playerId, left })
+  }
+
   submitNegotiationOffer(playerId: string, offer: ContractOffer): Promise<WorkerResponse> {
     return this.send({ type: 'submitNegotiationOffer', playerId, offer })
   }
 
   setNegotiationRole(
     playerId: string,
-    pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none',
+    pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path',
   ): Promise<WorkerResponse> {
     return this.send({ type: 'setNegotiationRole', playerId, pitch })
   }

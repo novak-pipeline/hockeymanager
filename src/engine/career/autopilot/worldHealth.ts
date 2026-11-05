@@ -261,6 +261,17 @@ export function renderWorldSummary(records: WorldSeasonRecord[], s: WorldHealthS
   L.push(`| offer sheets / season | AI-AI ${s.offerSheets.aiAi} (walked ${s.offerSheets.aiAiWalked}), at user ${s.offerSheets.atUser} | ~0–1 | |`)
   L.push(`| user Cups | ${s.userCups} | — | |`)
   L.push('')
+  L.push('')
+  L.push('### First contracts')
+  L.push('| season | signed | (by you) | lapsed | to draft | to market | holdouts | returning | club passed | limit blocked | stale rights | slides | by round signed/lapsed |')
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+  for (const r of records) {
+    const f = r.telemetry?.prospects
+    if (!f) continue
+    const rounds = Object.entries(f.byRound).map(([k, v]) => `R${k} ${v.signed}/${v.lapsed}`).join(' ')
+    L.push(`| ${r.year} | ${f.signed} | ${f.signedUser} | ${f.lapsed} | ${f.lapsedToDraft} | ${f.lapsedToMarket} | ${f.holdouts} | ${f.returning} | ${f.clubPassed} | ${f.limitBlocked} | ${f.staleRights} | ${f.slides} | ${rounds} |`)
+  }
+  L.push('')
   L.push('| season | champion | Pres. | SD | max/min pts | AI payroll med (min–max) | <floor | trades AI/user | postures c/r/r | top-200 talent |')
   L.push('|---|---|---|---|---|---|---|---|---|---|')
   for (const r of records) {
