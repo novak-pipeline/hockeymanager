@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent, GameStream } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
-import { directBroadcast, powerPlayWindows, BoothPicker, elapsedLabel, openForWatchMode, KEY_OPEN_MS } from './director'
+import { directBroadcast, powerPlayWindows, ppSecondsLeft, streamClockMap, BoothPicker, elapsedLabel, openForWatchMode, KEY_OPEN_MS } from './director'
 import { linesFor } from './commentaryLibrary'
 import type { CommentaryCue, MomentCue, OverlayCue, PresentationCue } from './types'
 
@@ -222,3 +222,26 @@ describe('3D hand-off tables', () => {
     expect(p[0]).toEqual(p[p.length - 1])
   })
 })
+
+describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 -> 1:50 through the fight)', () => {
+  // an agent stream: playback (playT) runs on through a 30 s stoppage while the period clock (t) stands
+  const fr = (playT: number, t: number): GameEvent => ({ type: 'frame', period: 1, t, playT } as unknown as GameEvent)
+  const s: GameStream = []
+  for (let a = 0; a <= 100; a += 1) s.push(fr(a, a))
+  s.push({ type: 'penalty', period: 1, t: 50, playT: 50, player: 'h2', infraction: 'tripping', minutes: 2 } as unknown as GameEvent)
+  for (let a = 101; a <= 130; a += 1) s.push(fr(a, 100)) // the stoppage: the clock holds at t 100
+  for (let a = 131; a <= 300; a += 1) s.push(fr(a, a - 30))
+  const isHome = (id: string): boolean => id.startsWith('h')
+  const [w] = powerPlayWindows(s, isHome)
+  const map = streamClockMap(s)
+  it('holds still while the clock is stopped', () => {
+    expect(ppSecondsLeft(w!, map, 101)).toBe(70)
+    expect(ppSecondsLeft(w!, map, 125)).toBe(70)
+    expect(ppSecondsLeft(w!, map, 140)).toBe(60)
+  })
+  it('closes when the game clock has run two minutes, not two minutes of playback', () => {
+    expect(w!.toClock).toBe(170)
+    expect(w!.toAbsT).toBe(200)
+  })
+})
+

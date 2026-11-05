@@ -37,7 +37,7 @@ import { Icons } from './components/icons'
 import { Icon } from './components/primitives'
 import { SimContext } from './hooks/useSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
-import { directBroadcast, openForWatchMode, powerPlayWindows } from '../render2d/broadcast/director'
+import { directBroadcast, openForWatchMode, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
 } from '../render2d/broadcast/types'
@@ -573,6 +573,8 @@ export function MatchViewer(props: {
     const homeIds = new Set(game.homePlayerIds)
     return powerPlayWindows(game.stream, (id) => homeIds.has(id))
   }, [game])
+  // playback second → game clock: the PP badge runs on the game clock (it held still through a stoppage)
+  const ppClockMap = useMemo(() => streamClockMap(game.stream), [game])
 
   // The match-day fold: one pass over the stream (positions from tonight's
   // broadcast context when it has arrived), folded on demand to any clock.
@@ -1718,6 +1720,10 @@ export function MatchViewer(props: {
   // Scorebug power-play strip, from the stream's own penalties.
   const absNow = view ? view.progress * gameDurationRef.current : 0
   const ppNow = ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
+  const ppLabel = (w: NonNullable<typeof ppNow>, at: number): string => {
+    const left = ppSecondsLeft(w, ppClockMap, at)
+    return left === null ? ppRemaining(w.toAbsT, at) : ppRemaining(left, 0)
+  }
   const showBroadcast = presentation !== 'off'
   showBroadcastRef.current = showBroadcast
 
@@ -1876,7 +1882,7 @@ export function MatchViewer(props: {
             <div className="bc-layer">
               {phase === 'playing' && !ffClock && (
                 <Scorebug ctx={bctx} view={shownView} pp={replayActive ? null : ppNow}
-                  ppRemaining={ppNow ? ppRemaining(ppNow.toAbsT, absNow) : null} replay={replayActive}
+                  ppRemaining={ppNow ? ppLabel(ppNow, absNow) : null} replay={replayActive}
                   sog={liveStats ? { home: liveStats.home.shots, away: liveStats.away.shots } : null} />
               )}
               {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}

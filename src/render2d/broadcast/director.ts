@@ -105,7 +105,42 @@ export interface PowerPlayWindow {
   offenderId: string
   infraction: string
   fromAbsT: number
+  /** Playback second the window closes: when the GAME clock has run its length (or the PP goal). */
   toAbsT: number
+  /**
+   * The window on the game clock (s since the opening draw, (period − 1) × 1200
+   * + the period's elapsed t): it only runs while the clock does, so the badge
+   * holds through a stoppage (owner reel 2026-11b: it counted down 1:58 → 1:50
+   * through the fight while the clock stood at 1:13).
+   */
+  fromClock?: number
+  toClock?: number
+}
+
+/** Game-clock seconds since the opening draw for an event (agent streams: `t` stops at every whistle). */
+export function gameClockOf(ev: { period: number; t: number }): number {
+  return (ev.period - 1) * 1200 + ev.t
+}
+
+/** The stream's playback second → game clock map (frames), for `gameClockAt`. */
+export type StreamClockMap = ReadonlyArray<readonly [absT: number, clock: number]>
+export function streamClockMap(stream: GameStream): StreamClockMap {
+  const out: Array<readonly [number, number]> = []
+  for (const ev of stream) if (ev.type === 'frame') out.push([playAbsT(ev), gameClockOf(ev)] as const)
+  out.sort((a, b) => a[0] - b[0])
+  return out
+}
+/** The game clock at playback second `absT` (the last frame at or before it; null with no frames). */
+export function gameClockAt(map: StreamClockMap, absT: number): number | null {
+  let lo = 0
+  let hi = map.length - 1
+  if (hi < 0 || map[0]![0] > absT) return null
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (map[mid]![0] <= absT) lo = mid
+    else hi = mid - 1
+  }
+  return map[lo]![1]
 }
 
 /**
@@ -115,28 +150,57 @@ export interface PowerPlayWindow {
  * strip — it is derived from events, never guessed.
  */
 export function powerPlayWindows(stream: GameStream, isHome: (id: string) => boolean): PowerPlayWindow[] {
-  const out: PowerPlayWindow[] = []
+  const out: Array<PowerPlayWindow & { fromClock: number; toClock: number }> = []
+  const goalClosed = new Set<PowerPlayWindow>()
   for (const ev of stream) {
     if (ev.type === 'penalty') {
       if (ev.infraction === 'fighting') continue
       const at = playAbsT(ev)
+      const clock = gameClockOf(ev)
       out.push({
         side: isHome(ev.player) ? 'away' : 'home',
         offenderId: ev.player,
         infraction: ev.infraction,
         fromAbsT: at,
         toAbsT: at + ev.minutes * 60,
+        fromClock: clock,
+        toClock: clock + ev.minutes * 60,
       })
     } else if (ev.type === 'goal' && ev.strength === 'pp') {
       const at = playAbsT(ev)
+      const clock = gameClockOf(ev)
       const side = isHome(ev.scorer) ? 'home' : 'away'
-      const open = out.find((w) => w.side === side && w.fromAbsT <= at && w.toAbsT > at && w.toAbsT - w.fromAbsT <= 120)
-      if (open) open.toAbsT = at
+      const open = out.find((w) => w.side === side && w.fromClock <= clock && w.toClock > clock && w.toClock - w.fromClock <= 120)
+      if (open) {
+        open.toAbsT = at
+        open.toClock = clock
+        goalClosed.add(open)
+      }
     } else if (ev.type === 'periodEnd' || ev.type === 'gameEnd') {
       // Penalties carry over periods in hockey; nothing to do.
     }
   }
+  // The window runs on the game clock: it closes on the first frame the clock
+  // reaches its end (an agent stream's whistles stop the clock while playback
+  // runs on, so `at + 120 s` of playback closed it early, mid-power-play).
+  const clocks = streamClockMap(stream)
+  for (const w of out) {
+    if (goalClosed.has(w)) continue
+    const hit = clocks.find(([a, c]) => a >= w.fromAbsT && c >= w.toClock)
+    if (hit) w.toAbsT = hit[0]
+  }
   return out
+}
+
+/**
+ * The power play's time left at playback second `absT`, on the game clock
+ * (null: no clock there, fall back to playback time). Holds through a stoppage.
+ */
+export function ppSecondsLeft(w: PowerPlayWindow, map: StreamClockMap, absT: number): number | null {
+  if (w.toClock === undefined) return null
+  const c = gameClockAt(map, absT)
+  if (c === null) return null
+  return Math.max(0, w.toClock - c)
 }
 
 /* ─────────────────────────── the director ─────────────────────────── */
