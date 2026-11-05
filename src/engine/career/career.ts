@@ -16079,7 +16079,7 @@ export class Career {
           // is then unable to ice a legal lineup at all.
           if (dest === org && org.roster.length >= MAX_ROSTER_SIZE) dest = ahl
           if (!dest) { stay.push(pid); continue }
-          if (!signed) this.signProspectForClub(org, p, dest === org ? `on ${org.name}` : `to ${dest.name}`)
+          if (!signed) this.signProspectForClub(org, p, `to ${dest.name}`)
           dest.roster.push(pid)
           if (dest === org) touchedNhl.add(org.id)
           else touchedAhl.add(dest.id)

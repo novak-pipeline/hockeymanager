@@ -114,7 +114,6 @@ describe('rights clock', () => {
   it('a depth pick who holds out does not get met, a first-rounder does', () => {
     expect(clubMeetsStance(kid(19, { draftOverall: 2, draftRound: 1 }), 'holdout')).toBe(true)
     const late = kid(19, { draftOverall: 215, draftRound: 7 })
-    late.potential = 40
     expect(clubMeetsStance(late, 'returning')).toBe(false)
   })
 })

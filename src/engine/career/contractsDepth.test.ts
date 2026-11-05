@@ -135,6 +135,22 @@ describe('signing moves him the right way', () => {
   })
 })
 
+describe('the contract limit counts league deals', () => {
+  it('a minor-league-only deal on the farm does not count; a league deal does', () => {
+    const { career, user, data } = world()
+    const nhl = data.teams.get(user)!
+    const farm = data.teams.get(nhl.affiliateId!)
+    if (!farm) return
+    const before = c(career).orgContractCount(user)
+    const cheap = [...data.players.values()].find((p) => !nhl.roster.includes(p.id) && !farm.roster.includes(p.id))!
+    cheap.contract = { salary: 200_000, yearsRemaining: 2, expiryYear: 2030, noTradeClause: false, twoWay: true }
+    farm.roster.push(cheap.id)
+    expect(c(career).orgContractCount(user)).toBe(before)
+    cheap.contract.salary = 900_000
+    expect(c(career).orgContractCount(user)).toBe(before + 1)
+  })
+})
+
 describe('rights run out', () => {
   it('the AGM closes the routine ones on the GM\'s side of the deadline', () => {
     const { career, user, home } = world()
@@ -167,7 +183,7 @@ describe('rights run out', () => {
     p.rightsDeadlineYear = 2027
     const team = c(career).amateurHomeOf(p).team
     for (const g of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
-      if (g) for (const k of Object.keys(g)) (g as Record<string, number>)[k] = 70
+      if (g) for (const k of Object.keys(g)) (g as unknown as Record<string, number>)[k] = 70
     }
     career.setProspectLeftUnsigned(p.id as string, true)
     c(career).resolveRightsDeadlines(2027)
@@ -186,6 +202,28 @@ describe('rights run out', () => {
     expect(signed + lapsed).toBe(all.length)
     expect(signed).toBeGreaterThan(0)
     expect(lapsed).toBeGreaterThan(0)
+  })
+
+  it('a veteran abroad just comes off the list, no mail, his draft record intact', () => {
+    const { career, user, home } = world()
+    const p = rights(home.SHL[0]!, user, 2012)
+    p.age = 32
+    p.rightsDeadlineYear = 2027
+    c(career).resolveRightsDeadlines(2027)
+    expect(p.rightsTeamId).toBeUndefined()
+    expect(p.draftYear).toBe(2012)
+    expect(p.lapsedRights).toBeUndefined()
+    expect(career.getInbox().items.some((n) => n.playerId === (p.id as string))).toBe(false)
+  })
+
+  it('past draft age a lapsed man can be offered a first contract by anyone', () => {
+    const { career, rival, home } = world()
+    const p = rights(home.OHL[0]!, rival, 2024)
+    p.age = 22
+    p.rightsDeadlineYear = 2027
+    c(career).lapseRights(p, c(career).data.teams.get(rival), c(career).amateurHomeOf(p), 2027)
+    expect(p.lapsedRights?.club).toBeTruthy()
+    expect(c(career).isFirstContract(p)).toBe(true)
   })
 
   it('never touches a man with time left on the clock', () => {
