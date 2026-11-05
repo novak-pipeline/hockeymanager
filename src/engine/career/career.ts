@@ -11613,7 +11613,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(inj.playerId))
       if (!p) continue
       this.pushIntlNews(finalDay, 'injury', `${p.name} injured at the ${eventLabel}`,
-        `${p.name} got hurt playing for ${inj.nation} and is expected to miss about ${inj.games} games on his return.`,
+        `${p.name} got hurt playing for ${inj.nation} and is expected to miss ${inj.games === 1 ? 'a game' : `about ${inj.games} games`} when he gets back.`,
         { playerId: p.id as string, salience: 60 })
     }
 

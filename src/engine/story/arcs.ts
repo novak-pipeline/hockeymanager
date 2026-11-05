@@ -569,7 +569,7 @@ const CINDERELLA_POOL: ContentVariant[] = [
     text2: `The preseason consensus had them {expected}. They are {rank}.` },
   { id: 'arc.cin.d', text: `{name} {gap} places ahead of schedule`,
     text2: `{name} are {rank}, well clear of a projected {expected}.` },
-  { id: 'arc.cin.e', text: `Surprise package: {name}`,
+  { id: 'arc.cin.e', text: `Nobody saw {name} coming`,
     text2: `{name} were supposed to be {expected}. They are {rank}, and nobody around the league is laughing.` },
   { id: 'arc.cin.f', text: `{name} keep proving the projections wrong`,
     text2: `{rank} in the standings, {gap} places better than forecast.` },
