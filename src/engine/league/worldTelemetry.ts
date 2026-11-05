@@ -52,6 +52,8 @@ export interface SeasonTelemetry {
     /** Performance bonuses earned on the GM's books, and what spilled over. */
     bonusEarned: number
     bonusOverage: number
+    /** Old rights on veterans abroad that simply came off the list. */
+    staleRights: number
     /** Deadline calls stopped by the contract limit alone. */
     limitBlocked: number
     /** Signed and lapsed by draft round, for the sign-rate curve. */
@@ -71,7 +73,7 @@ export function emptySeasonTelemetry(year: number): SeasonTelemetry {
     prospects: {
       signed: 0, signedUser: 0, holdouts: 0, returning: 0, lapsed: 0, lapsedToDraft: 0,
       lapsedToMarket: 0, clubPassed: 0, slides: 0, bonusEarned: 0, bonusOverage: 0,
-      limitBlocked: 0, byRound: {},
+      staleRights: 0, limitBlocked: 0, byRound: {},
     },
   }
 }

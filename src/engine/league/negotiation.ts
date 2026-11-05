@@ -24,7 +24,7 @@
 import type { ContractPayYear, Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
-import { askTerms, clauseEligible, contractStatus, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
+import { askTerms, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
 import { elcOpeningLine, elcRoundLine, type OfferBand, type ValueKey } from './contractProse'
@@ -277,7 +277,8 @@ export function openNegotiation(args: {
   // continuity); heat from rival bidding raises any ask. Rapport shaves (or
   // adds) up to 5% on the open — 0 at neutral, so this is inert without history.
   const kindMult = kind === 'resign' || kind === 'extension' ? 0.97 : 1.0
-  const salary = Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000
+  // Never below the league minimum: the ask has to be a deal he can legally sign.
+  const salary = Math.max(leagueMinSalary(), Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000)
 
   const ask: ContractOffer = {
     salary,

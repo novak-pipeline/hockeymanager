@@ -1123,7 +1123,7 @@ function TabProfile({
                 {d.profileContract && (
                   <>
                     <div className="pp-band-row"><strong>{fmtMoney(d.profileContract.salary)}</strong><span className="muted small"> /yr</span></div>
-                    <div className="pp-band-row muted small">until {d.profileContract.expiryYear}</div>
+                    <div className="pp-band-row muted small">{d.profileContract.detail ? `through ${d.profileContract.detail.years[d.profileContract.detail.years.length - 1]?.season}` : `until ${d.profileContract.expiryYear}`}</div>
                     <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
                       {d.profileContract.noTradeClause && <span className="chip chip-warn" style={{ fontSize: 9 }}>NTC</span>}
                       {d.profileContract.twoWay && <span className="chip" style={{ fontSize: 9 }}>2-way</span>}
@@ -1661,7 +1661,9 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
           <InfoRow label="Buried cap hit (minors)" value={fmtMoney(pc.buriedCapHit)} />
         )}
         <InfoRow label="Years remaining" value={yearsRem} />
-        <InfoRow label="Expiry year" value={expiryYear} />
+        {pc?.detail
+          ? <InfoRow label="Final season" value={pc.detail.years[pc.detail.years.length - 1]?.season} />
+          : <InfoRow label="Expiry year" value={expiryYear} />}
         <InfoRow label="FA status" value={pc?.freeAgentStatus ?? (c ? 'Under contract' : null)} />
         {pc?.rightsStatus && pc.freeAgentStatus === null && (
           <InfoRow label="Rights status" value={pc.rightsStatus === 'UFA' ? 'UFA at expiry' : `${pc.rightsStatus} (rights held)`} />

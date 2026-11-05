@@ -19450,16 +19450,24 @@ export class Career {
     return null
   }
 
-  /** Contracts an organization holds: the big roster, the farm, and any prospect
-   *  under a signed entry-level deal still playing in junior. An unsigned draft
-   *  pick is not a contract, whatever his club back home is paying him. */
+  /** Contracts an organization holds: the big roster, league deals on the farm,
+   *  and any prospect under a signed entry-level deal still playing in junior.
+   *  A minor-league-only deal doesn't count (the farm club's own vets are paid
+   *  below the league minimum), and an unsigned pick isn't a contract, whatever
+   *  his club back home pays him. */
   private orgContractCount(teamId: TeamId): number {
     const team = this.data.teams.get(teamId)
     if (!team) return 0
     const ids = new Set<string>()
-    for (const pid of team.roster) ids.add(pid as string)
+    // In summer an expired deal is off the list, whether or not he's still around.
+    const live = (c: Player['contract'] | undefined): boolean => !!c && (this.phase !== 'offseason' || c.yearsRemaining > 0)
+    for (const pid of team.roster) if (live(this.data.players.get(pid)?.contract)) ids.add(pid as string)
     if (team.affiliateId) {
-      for (const pid of this.data.teams.get(team.affiliateId)?.roster ?? []) ids.add(pid as string)
+      const floor = leagueMinSalary()
+      for (const pid of this.data.teams.get(team.affiliateId)?.roster ?? []) {
+        const c = this.data.players.get(pid)?.contract
+        if (c && live(c) && (c.entryLevel || c.salary >= floor)) ids.add(pid as string)
+      }
     }
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) === (teamId as string) && this.signedEntryLevel(p)) {
@@ -20314,6 +20322,7 @@ export class Career {
       if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > draftYear) continue
       const org = this.data.teams.get(p.rightsTeamId)
       if (!org) { delete p.rightsTeamId; continue }
+      if (!elcEligibleAge(p.age)) { this.lapseRights(p, org, home, draftYear); continue }
       const stance = this.prospectStanceFor(p, home)
       const ours = (org.id as string) === (this.userTeamId as string)
       const passed = ours && this.elcPass.has(id)
@@ -20338,6 +20347,15 @@ export class Career {
 
   private lapseRights(p: Player, org: Team, home: { team: Team }, draftYear: number): void {
     const tele = this.telemetry.season(this.year).prospects
+    this.elcPass.delete(p.id as string)
+    // A veteran abroad whose rights were never going to be used. He just comes
+    // off the list; his draft record is history and stays.
+    if (!elcEligibleAge(p.age)) {
+      delete p.rightsTeamId
+      delete p.rightsDeadlineYear
+      tele.staleRights++
+      return
+    }
     tele.lapsed++
     const row = (tele.byRound[p.draftRound ?? 0] ??= { signed: 0, lapsed: 0 })
     row.lapsed++
@@ -20349,19 +20367,19 @@ export class Career {
     }
     delete p.rightsTeamId
     delete p.rightsDeadlineYear
-    delete p.draftYear
-    delete p.draftRound
-    delete p.draftOverall
-    delete p.draftClub
-    p.nhlDrafted = false
-    this.elcPass.delete(p.id as string)
     let after: string
     if (p.age <= 20) {
+      // Back in the pool: the old selection is off his record until he's taken again.
+      delete p.draftYear
+      delete p.draftRound
+      delete p.draftOverall
+      delete p.draftClub
+      p.nhlDrafted = false
       p.draftReentry = true
       p.nhlDraftEligible = true
       tele.lapsedToDraft++
       after = `At ${p.age} he goes back into this year's draft.`
-    } else if (ratedOverall(p) >= LAPSED_MARKET_BAR && elcEligibleAge(p.age)) {
+    } else if (ratedOverall(p) >= LAPSED_MARKET_BAR) {
       home.team.roster = home.team.roster.filter((id) => id !== p.id)
       repairLines(home.team, this.data.players)
       p.contract.yearsRemaining = 0
@@ -20386,7 +20404,7 @@ export class Career {
     for (const [id, home] of this.amateurHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
-      if (this.signedEntryLevel(p)) continue
+      if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
       const deadline = p.rightsDeadlineYear
       if (deadline === undefined || deadline > cycle) continue
       const stamp = `${id}:${deadline}:${stage}`
@@ -20543,10 +20561,8 @@ export class Career {
       return { applies: true, open: true, rightsHeld: false, stance: 'ready' }
     }
     if (p.rightsTeamId && !ours) return none
-    if (!ours && (this.isEntryDraftEligible(p) || p.nhlDrafted || p.age < 18)) return none
-    if (!this.isFirstContract(p)) {
-      return ours ? shut(p.age >= 25 ? 'Too old for an entry-level deal. He signs a standard contract' : 'He has a pro past and signs a standard contract') : none
-    }
+    if (!ours && (this.isEntryDraftEligible(p) || (p.nhlDrafted && !p.lapsedRights) || p.age < 18)) return none
+    if (!this.isFirstContract(p)) return none
     if (this.phase === 'playoffs') return shut('Rosters are frozen through the playoffs')
     if (this.orgContractCount(this.userTeamId) >= ORG_CONTRACT_LIMIT) return shut(`You're at the ${ORG_CONTRACT_LIMIT}-contract limit`)
     if (this.phase === 'regularSeason' && !this.offseason) {
@@ -20567,8 +20583,11 @@ export class Career {
   private signableAbroad(playerId: string): boolean {
     if (this.phase !== 'offseason') return false
     const p = this.data.players.get(asPlayerId(playerId))
-    if (!p || p.rightsTeamId || p.nhlDrafted || p.retiredYear !== undefined) return false
-    if (p.age < 25) return false
+    if (!p || p.retiredYear !== undefined || p.age < 25) return false
+    const free = !p.rightsTeamId && !p.nhlDrafted
+    if (!free && (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) return false
+    // Signed on for more than the coming season, his club isn't letting him go.
+    if (p.contract.yearsRemaining > 1) return false
     const home = this.amateurHomeOf(p)
     return !!home && home.path === 'europe'
   }
@@ -20826,14 +20845,22 @@ export class Career {
       .map(({ near: _near, ...r }) => r)
   }
 
-  /** His last full line, the way a fan reads it. */
+  /** His last full line, the way a fan reads it. Imported men carry theirs in
+   *  the career history; once he has played here it's in his season stats. */
   private lastLineOf(p: Player): string {
     const s = [...p.stats].reverse().find((x) => (x.league ?? 'nhl') === 'nhl' && x.gamesPlayed > 0)
-    if (!s) return 'No big-club line yet'
-    if (p.position === 'G') return `${s.gamesPlayed} GP`
-    const g = s.ev.goals + s.pp.goals + s.pk.goals
-    const a = s.ev.assists + s.pp.assists + s.pk.assists
-    return `${s.gamesPlayed} GP, ${g}G ${a}A`
+    if (s) {
+      if (p.position === 'G') return `${s.gamesPlayed} GP`
+      return `${s.gamesPlayed} GP, ${s.ev.goals + s.pp.goals + s.pk.goals}G ${s.ev.assists + s.pp.assists + s.pk.assists}A`
+    }
+    const h = [...(p.careerHistory ?? [])].sort((a, b) => a.year - b.year).reverse().find((x) => x.gamesPlayed > 0)
+    if (!h) return 'No line to go on yet'
+    if (p.position === 'G') {
+      const shots = h.saves + h.goalsAgainst
+      const sv = shots > 0 ? (h.saves / shots).toFixed(3).replace(/^0/, '') : '.000'
+      return `${h.gamesPlayed} GP, ${sv}`
+    }
+    return `${h.gamesPlayed} GP, ${h.goals}G ${h.assists}A`
   }
 
   /** The books for the next five seasons, before this deal. */
@@ -21019,8 +21046,8 @@ export class Career {
           : p.age >= 26 ? `Two-thirds of what's left, spread over twice the term.` : `One-third of what's left at his age, spread over twice the term.`,
       },
       expiry: restricted
-        ? `Restricted when it ends in ${c.expiryYear}. ${toFree === 0 ? '' : `${toFree === 1 ? 'One year' : `${toFree} years`} from unrestricted after that.`}`.trim()
-        : `Unrestricted when it ends in ${c.expiryYear}.`,
+        ? `Restricted when it ends in ${first + left.length}. ${toFree === 0 ? '' : `${toFree === 1 ? 'One year' : `${toFree} years`} from unrestricted after that.`}`.trim()
+        : `Unrestricted when it ends in ${first + left.length}.`,
       ...(e ? {
         entryLevel: {
           perfBonusMax: e.perfBonusMax,
@@ -30534,6 +30561,15 @@ export class Career {
     const annotate = (r: DevelopmentRow): void => { const f = focusOf.get(r.playerId); if (f) r.focus = f }
     view.rows.forEach(annotate)
     view.systemElsewhere.forEach(annotate)
+    for (const r of view.systemElsewhere) {
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      const rights = p ? this.prospectRightsFor(p) : null
+      if (!rights) continue
+      r.rightsLine = rights.deadlineYear !== undefined ? `June ${rights.deadlineYear}` : 'Held'
+      r.rightsFinal = rights.finalYear
+      if (rights.signable !== undefined) r.signable = rights.signable
+      if (rights.reason) r.signReason = rights.reason
+    }
     return view
   }
 

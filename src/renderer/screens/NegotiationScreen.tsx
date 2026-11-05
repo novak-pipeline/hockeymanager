@@ -366,7 +366,7 @@ export function NegotiationScreen(): JSX.Element {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 'var(--sp-3)', alignItems: 'start' }}>
           {/* ── the conversation ── */}
-          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0, gridTemplateColumns: 'minmax(0, 1fr)' }}>
             <div style={{ ...CARD }}>
               <div style={{ ...LABEL, marginBottom: 6 }}>{view.agentName} opens</div>
               {view.openingLines.map((l, i) => (
@@ -419,7 +419,7 @@ export function NegotiationScreen(): JSX.Element {
                     <button
                       key={o.key}
                       className={`btn ${view.rolePitch === o.key ? 'btn-primary' : 'btn-ghost'}`}
-                      style={{ textAlign: 'left', fontSize: 12, padding: '6px 10px', lineHeight: 1.4 }}
+                      style={{ display: 'block', width: '100%', textAlign: 'left', whiteSpace: 'normal', fontSize: 12, padding: '6px 10px', lineHeight: 1.4 }}
                       disabled={busy}
                       title={o.effect}
                       onClick={() => void promiseRole(o.key)}
@@ -434,7 +434,7 @@ export function NegotiationScreen(): JSX.Element {
           </div>
 
           {/* ── the offer ── */}
-          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0, gridTemplateColumns: 'minmax(0, 1fr)' }}>
             {!done && (
               <div style={{ ...CARD }}>
                 <div className="row-between" style={{ marginBottom: 8 }}>
@@ -634,7 +634,7 @@ export function NegotiationScreen(): JSX.Element {
           </div>
 
           {/* ── where it lands ── */}
-          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0, gridTemplateColumns: 'minmax(0, 1fr)' }}>
             <div style={{ ...CARD }}>
               <div className="row-between" style={{ marginBottom: 4 }}>
                 <span style={LABEL}>His demand</span>
@@ -712,7 +712,7 @@ export function NegotiationScreen(): JSX.Element {
                   </div>
                 ))}
               </div>
-            ) : view.comparables.length > 0 && (
+            ) : !elc && view.comparables.length > 0 && (
               <div style={{ ...CARD }}>
                 <div style={{ ...LABEL, marginBottom: 6 }}>Comparable deals</div>
                 {view.comparables.map((c, i) => (

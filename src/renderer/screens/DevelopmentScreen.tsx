@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react'
 import { PotentialStars, StarRating } from '../components/Stars'
 import type { DevelopmentCenterView, DevelopmentRow } from '../../worker/protocol'
 import type { PracticeFocus } from '../../engine/league/practice'
-import { PlayerLink } from '../components/NavContext'
+import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { ProgressTable } from '../components/ProgressTable'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
@@ -78,6 +78,7 @@ function tierColor(tier: DevelopmentRow['tier']): string {
 
 export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element {
   const client = useClient()
+  const nav = useNav()
   // User-club scoped; teamId accepted for future per-team use.
   void props.teamId
   const { data, loading, error, refetch } = useScreenData<DevelopmentCenterView>(
@@ -214,14 +215,16 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
       {tab === 'system' && (
       <Panel title="In Your System — rights held, playing elsewhere">
         <div className="muted small" style={{ marginBottom: 8 }}>
-          Players whose NHL rights your club holds but who skate outside your NHL/AHL rosters — juniors,
-          college, or Europe. They join the farm as they turn pro.
+          Players whose rights your club holds but who skate outside your own rosters: junior, college or
+          Europe. Sign them before the date runs out, or leave the routine ones to your AGM.
         </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <SortHeaders columns={prospectCols_system} sortKey={systemSort.sortKey} dir={systemSort.dir} onSort={systemSort.sortBy} />
+                <th>Rights run out</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -240,10 +243,21 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                   <td><Stars value={r.potentialStars} /></td>
                   <td style={{ color: tierColor(r.tier), fontWeight: 600, fontSize: 12 }}>{r.projection}</td>
                   <td className="small muted">{r.note}</td>
+                  <td className="small" style={r.rightsFinal ? { color: 'var(--warning, #e08a3c)', fontWeight: 600 } : undefined}>{r.rightsLine ?? 'Signed'}</td>
+                  <td>
+                    {r.rightsLine && (
+                      <button
+                        type="button" className="btn btn-sm" disabled={!r.signable} title={r.signReason}
+                        onClick={() => nav.navigate('negotiation', { playerId: r.playerId })}
+                      >
+                        Offer deal
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
               {d.systemElsewhere.length === 0 && (
-                <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your NHL/AHL rosters yet — they'll appear here as you draft.</td></tr>
+                <tr><td colSpan={10} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your NHL/AHL rosters yet — they'll appear here as you draft.</td></tr>
               )}
             </tbody>
           </table>
