@@ -313,6 +313,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().submitNegotiationOffer(req.playerId, req.offer)
       return { id: req.id, type: 'negotiation', negotiation: res.view, signed: res.signed, message: res.message }
     }
+    case 'readNegotiationOffer':
+      return { id: req.id, type: 'negotiationOfferRead', read: must().readNegotiationOffer(req.playerId, req.offer) }
+    case 'delegateNegotiation': {
+      const res = must().delegateNegotiation(req.playerId)
+      return { id: req.id, type: 'negotiation', negotiation: res.view, signed: res.signed, message: res.message }
+    }
+    case 'setProspectLeftUnsigned': {
+      const res = must().setProspectLeftUnsigned(req.playerId, req.left)
+      return { id: req.id, type: 'ok', note: res.message }
+    }
     case 'setNegotiationRole': {
       const res = must().setNegotiationRole(req.playerId, req.pitch)
       return { id: req.id, type: 'negotiation', negotiation: res.view, signed: false, message: res.message }

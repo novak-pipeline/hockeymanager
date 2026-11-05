@@ -116,6 +116,7 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
       case 'viewContract': onClose(); props.onViewContract?.(); return
       case 'compare': onClose(); props.onCompare?.(); return
       case 'contract': return go('negotiation', { playerId: id })
+      case 'elcLeave': return run(() => client.setProspectLeftUnsigned(id, !f?.entryLevel?.leftUnsigned))
       case 'shopTrade': return go('trades', { playerId: id })
       case 'makeOffer': return go('trades', { playerId: id, ...(f?.tradePartnerId ? { teamId: f.tradePartnerId } : {}) })
       case 'buyout': {

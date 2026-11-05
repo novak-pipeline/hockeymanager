@@ -1,0 +1,203 @@
+/**
+ * Contract structure — what a deal actually pays, year by year.
+ *
+ * `Contract.salary` is the cap hit (the AAV) and every cap sum in the game reads
+ * it. This module owns the layer beneath: the per-season pay, the rules a
+ * structure has to obey, and what the structure costs when the deal ends early.
+ *
+ * Structure is a real lever, in both directions:
+ *  - front-loaded money and signing bonus are worth more to the player
+ *    (negotiation.ts prices it), so a club can buy a lower AAV with them;
+ *  - signing bonus is owed in full in a buyout, and a deal that paid out ahead
+ *    of its cap charge comes back onto the books if he retires on it.
+ *
+ * The exploits this closes: buying a man out cheap after front-loading him
+ * ({@link buyoutCost} never prices below the AAV), hiding money in a retirement
+ * year ({@link retirementRecapture}), and a one-dollar tail year
+ * ({@link validateStructure}). AI clubs sign flat deals, so none of it touches
+ * them. Pure and JSON-safe.
+ */
+import type { Contract, ContractPayYear } from '@domain'
+
+/** A year's pay may move from the first year's by at most this share of it. */
+export const MAX_YEAR_STEP = 0.35
+/** The leanest year has to pay at least this share of the richest year. */
+export const MIN_YEAR_RATIO = 0.5
+/** Signing bonus may be at most this share of a deal's total money. */
+export const MAX_BONUS_SHARE = 0.3
+/** Age at signing from which a retirement leaves the whole deal on the books. */
+export const VETERAN_DEAL_AGE = 35
+
+export type StructureShape = 'flat' | 'front' | 'back'
+
+const to25k = (n: number): number => Math.round(n / 25_000) * 25_000
+
+export const yearTotal = (y: ContractPayYear): number => y.salary + y.bonus
+
+export function totalPay(years: ContractPayYear[]): number {
+  return years.reduce((s, y) => s + yearTotal(y), 0)
+}
+
+/** The AAV of a structure: the only number the cap ever sees. */
+export function aavOf(years: ContractPayYear[]): number {
+  return years.length === 0 ? 0 : Math.round(totalPay(years) / years.length)
+}
+
+/** A flat deal: same pay every year, `bonusPct` of it as signing bonus. */
+export function flatStructure(aav: number, years: number, bonusPct = 0): ContractPayYear[] {
+  const bonus = to25k((aav * bonusPct) / 100)
+  return Array.from({ length: Math.max(0, years) }, () => ({ salary: aav - bonus, bonus }))
+}
+
+/**
+ * The same total money as a flat deal at `aav`, leaned to the front or the back
+ * by as much as the rules allow. The last year absorbs the rounding, so the
+ * structure's AAV is exactly `aav`.
+ */
+export function shapedStructure(aav: number, years: number, shape: StructureShape, bonusPct = 0): ContractPayYear[] {
+  if (shape === 'flat' || years < 2) return flatStructure(aav, years, bonusPct)
+  const lean = shape === 'front' ? 1 : -1
+  // A straight line through the AAV. ±14% is the widest lean that stays inside
+  // the step rule when the deal starts low (a back-loaded first year is small).
+  const totals = Array.from({ length: years }, (_, i) => {
+    const t = (i / (years - 1)) * 2 - 1 // -1 … +1
+    return to25k(aav * (1 - lean * t * 0.14))
+  })
+  const target = aav * years
+  totals[years - 1] = totals[years - 1]! + (target - totals.reduce((s, v) => s + v, 0))
+  return totals.map((total) => {
+    const bonus = to25k((total * bonusPct) / 100)
+    return { salary: total - bonus, bonus }
+  })
+}
+
+/** Every season of the deal as written, flat when it was never structured. */
+export function payYearsOf(c: Pick<Contract, 'salary' | 'yearsRemaining' | 'payYears' | 'signingBonusPct'>): ContractPayYear[] {
+  if (c.payYears && c.payYears.length > 0) return c.payYears
+  return flatStructure(c.salary, Math.max(0, c.yearsRemaining), c.signingBonusPct ?? 0)
+}
+
+/** The seasons still to be paid, the one in force first. */
+export function remainingPayYears(c: Pick<Contract, 'salary' | 'yearsRemaining' | 'payYears' | 'signingBonusPct'>): ContractPayYear[] {
+  const all = payYearsOf(c)
+  const n = Math.max(0, Math.min(all.length, c.yearsRemaining))
+  return n === 0 ? [] : all.slice(all.length - n)
+}
+
+/** What he is paid in the season in force (or the next, in summer). */
+export function currentYearPay(c: Pick<Contract, 'salary' | 'yearsRemaining' | 'payYears' | 'signingBonusPct'>): number {
+  const y = remainingPayYears(c)[0]
+  return y ? yearTotal(y) : 0
+}
+
+export type StructureProblem = 'empty' | 'tooSteep' | 'tailTooThin' | 'bonusTooBig' | 'negative'
+
+export interface StructureCheck {
+  ok: boolean
+  problems: Array<{ code: StructureProblem; message: string }>
+}
+
+/** Can this deal be registered? The screen shows these lines before you table it. */
+export function validateStructure(years: ContractPayYear[]): StructureCheck {
+  const problems: StructureCheck['problems'] = []
+  if (years.length === 0) return { ok: false, problems: [{ code: 'empty', message: 'A contract needs at least one season.' }] }
+  if (years.some((y) => y.salary < 0 || y.bonus < 0)) {
+    problems.push({ code: 'negative', message: 'Pay cannot go below zero in any season.' })
+  }
+  const totals = years.map(yearTotal)
+  const first = totals[0]!
+  const hi = Math.max(...totals)
+  const lo = Math.min(...totals)
+  if (years.length > 1 && totals.some((t) => Math.abs(t - first) > first * MAX_YEAR_STEP + 1)) {
+    problems.push({ code: 'tooSteep', message: `No season can pay more than ${Math.round(MAX_YEAR_STEP * 100)}% above or below the first.` })
+  }
+  if (years.length > 1 && lo < hi * MIN_YEAR_RATIO - 1) {
+    problems.push({ code: 'tailTooThin', message: `The leanest season has to pay at least half of the richest.` })
+  }
+  const bonus = years.reduce((s, y) => s + y.bonus, 0)
+  const total = totalPay(years)
+  if (total > 0 && bonus > total * MAX_BONUS_SHARE + 1) {
+    problems.push({ code: 'bonusTooBig', message: `Signing bonus can be at most ${Math.round(MAX_BONUS_SHARE * 100)}% of the deal.` })
+  }
+  return { ok: problems.length === 0, problems }
+}
+
+/** The lean of a structure in one word, for the screen. */
+export function shapeOf(years: ContractPayYear[]): StructureShape {
+  if (years.length < 2) return 'flat'
+  const totals = years.map(yearTotal)
+  const half = Math.floor(totals.length / 2)
+  const early = totals.slice(0, half).reduce((s, v) => s + v, 0) / Math.max(1, half)
+  const late = totals.slice(totals.length - half).reduce((s, v) => s + v, 0) / Math.max(1, half)
+  const gap = (early - late) / Math.max(1, (early + late) / 2)
+  return gap > 0.04 ? 'front' : gap < -0.04 ? 'back' : 'flat'
+}
+
+/** How far the money leans early, −1 (all late) … +1 (all early). 0 for flat. */
+export function frontLoadIndex(years: ContractPayYear[]): number {
+  if (years.length < 2) return 0
+  const totals = years.map(yearTotal)
+  const n = totals.length
+  const mean = totals.reduce((s, v) => s + v, 0) / n
+  if (mean <= 0) return 0
+  // Slope of pay against time, normalised to the steepest legal line.
+  let cov = 0
+  let varT = 0
+  for (let i = 0; i < n; i++) {
+    const t = i - (n - 1) / 2
+    cov += t * (totals[i]! - mean)
+    varT += t * t
+  }
+  const slope = -(cov / varT) * (n - 1) // total drop first→last, in dollars
+  return Math.max(-1, Math.min(1, slope / (mean * MAX_YEAR_STEP))) + 0
+}
+
+export interface BuyoutCost {
+  /** Everything the buyout puts on the books. */
+  total: number
+  perYear: number
+  /** Seasons the charge is spread across. */
+  years: number
+  /** Signing bonus still owed inside `total`, which the buyout never discounts. */
+  bonusOwed: number
+}
+
+/**
+ * The buyout. Two-thirds of what is left (one-third under 26), spread over
+ * twice the term; future signing bonus is owed in full.
+ *
+ * A front-loaded deal has less cash left than its cap hit says. Priced on cash
+ * alone that would be a cheap way out, so the discounted part is taken on the
+ * greater of the remaining base pay and the remaining cap charge: leaning the
+ * money forward never buys a cheaper exit.
+ */
+export function buyoutCost(c: Pick<Contract, 'salary' | 'yearsRemaining' | 'payYears' | 'signingBonusPct'>, age: number): BuyoutCost {
+  const left = remainingPayYears(c)
+  const years = left.length
+  if (years === 0) return { total: 0, perYear: 0, years: 0, bonusOwed: 0 }
+  const factor = age >= 26 ? 2 / 3 : 1 / 3
+  const bonusOwed = left.reduce((s, y) => s + y.bonus, 0)
+  const base = left.reduce((s, y) => s + y.salary, 0)
+  const capLeftExBonus = Math.max(0, c.salary * years - bonusOwed)
+  const total = Math.round(Math.max(base, capLeftExBonus) * factor + bonusOwed)
+  const spread = years * 2
+  return { total, perYear: Math.round(total / spread), years: spread, bonusOwed }
+}
+
+/**
+ * What comes back onto the books if he retires with years left. Normally that is
+ * the money already paid over and above what the cap has charged. On a deal
+ * signed at {@link VETERAN_DEAL_AGE} or older it is the whole remaining cap
+ * charge: a veteran's deal cannot be made to disappear by retiring on it.
+ * Returns the total, for the caller to spread across the seasons that were left.
+ */
+export function retirementRecapture(c: Contract): number {
+  const left = remainingPayYears(c)
+  if (left.length === 0) return 0
+  if ((c.signedAge ?? 0) >= VETERAN_DEAL_AGE) return c.salary * left.length
+  if (!c.payYears || c.payYears.length === 0) return 0
+  const all = c.payYears
+  const played = all.slice(0, Math.max(0, all.length - left.length))
+  const paid = played.reduce((s, y) => s + yearTotal(y), 0)
+  return Math.max(0, paid - c.salary * played.length)
+}

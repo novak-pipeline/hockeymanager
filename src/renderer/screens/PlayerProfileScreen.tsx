@@ -15,7 +15,7 @@
  */
 import { to20 } from '../../engine/career/profileAttributes'
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import type { PlayerProfileView, CompareRadarView } from '../../worker/protocol'
+import type { PlayerProfileView, CompareRadarView, ContractDetailView } from '../../worker/protocol'
 import type {
   SkaterSeasonLine,
   GoalieSeasonLine,
@@ -1106,7 +1106,10 @@ function TabProfile({
             ? (
               <>
                 {d.teamName && <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>}
-                <div className="pp-band-row"><span className="chip" style={{ fontSize: 10 }}>Amateur</span></div>
+                <div className="pp-band-row">
+                  <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : 'Amateur'}</span>
+                  {d.profileContract?.prospectRights?.finalYear && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Rights end June {d.profileContract.prospectRights.deadlineYear}</span>}
+                </div>
                 {d.rightsTeam
                   ? <div className="pp-band-row small">NHL rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
                   : <div className="pp-band-row muted small">No NHL club holds his rights</div>}
@@ -1559,19 +1562,76 @@ function ExtensionPanel(
   )
 }
 
+/** Every season left on the deal, what it pays, and what ending it would cost. */
+function ContractBreakdown({ detail }: { detail: ContractDetailView }): JSX.Element {
+  const showBonus = detail.years.some((y) => y.bonus > 0)
+  const showMinor = detail.years.some((y) => y.minorSalary !== undefined)
+  return (
+    <Panel title="Year by year">
+      <table className="data-table" style={{ width: '100%', fontSize: 12.5 }}>
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>Season</th>
+            <th style={{ textAlign: 'right' }}>Base</th>
+            {showBonus && <th style={{ textAlign: 'right' }}>Bonus</th>}
+            <th style={{ textAlign: 'right' }}>Paid</th>
+            <th style={{ textAlign: 'right' }}>Cap hit</th>
+            {showMinor && <th style={{ textAlign: 'right' }}>Minors</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {detail.years.map((y) => (
+            <tr key={y.season}>
+              <td>{y.season}</td>
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.salary)}</td>
+              {showBonus && <td style={{ textAlign: 'right' }}>{y.bonus > 0 ? fmtMoney(y.bonus) : '–'}</td>}
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.total)}</td>
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.capHit)}</td>
+              {showMinor && <td style={{ textAlign: 'right' }}>{y.minorSalary !== undefined ? fmtMoney(y.minorSalary) : '–'}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ marginTop: 'var(--sp-2)' }}>
+        <InfoRow label="Still to be paid" value={fmtMoney(detail.totalLeft)} />
+        {detail.shape !== 'flat' && <InfoRow label="Structure" value={detail.shape === 'front' ? 'Front-loaded' : 'Back-loaded'} />}
+        <InfoRow label="At expiry" value={detail.expiry} />
+        <InfoRow label="Pay in the minors" value={detail.twoWayLine} />
+        {detail.clause && <InfoRow label="Clause" value={detail.clause} />}
+        {detail.noTradeClubs && detail.noTradeClubs.length > 0 && <InfoRow label="Clubs he can refuse" value={detail.noTradeClubs.join(', ')} />}
+        {detail.entryLevel && detail.entryLevel.perfBonusMax > 0 && (
+          <InfoRow
+            label="Performance bonuses"
+            value={`Up to ${fmtMoney(detail.entryLevel.perfBonusMax)} a season, a quarter each for ${detail.entryLevel.perfTests.join(', ')}`}
+          />
+        )}
+        {detail.entryLevel && <InfoRow label="Slide" value={detail.entryLevel.slideLine} />}
+        <InfoRow
+          label="Buyout today"
+          value={`${fmtMoney(detail.buyout.perYear)} a season for ${detail.buyout.years} seasons (${fmtMoney(detail.buyout.total)} in all)`}
+        />
+      </div>
+      <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>{detail.buyout.note}</p>
+    </Panel>
+  )
+}
+
 function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
   const pc = d.profileContract
   const c = d.contract
 
-  if (pc?.amateur) {
+  if (pc?.amateur && !pc.detail) {
+    const r = pc.prospectRights
     return (
       <Panel title="Contract Details">
-        <InfoRow label="Status" value="Amateur — no pro contract" />
+        <InfoRow label="Status" value="Amateur, unsigned" />
         {d.teamName && <InfoRow label="Plays for" value={d.teamName} />}
-        <InfoRow label="NHL rights" value="Held by your club (draft rights)" />
+        <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`June ${r.deadlineYear}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
-          Junior/college/European players don&apos;t carry an NHL contract. He&apos;ll sign an
-          entry-level deal if and when he turns pro.
+          {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}
+          {r?.agmLine ? ` ${r.agmLine}` : ''}
         </p>
       </Panel>
     )
@@ -1609,6 +1669,8 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="No-trade clause" value={(pc?.noTradeClause ?? c?.noTradeClause) ? 'Yes' : null} />
         <InfoRow label="Two-way contract" value={(pc?.twoWay ?? c?.twoWay) ? 'Yes' : null} />
       </Panel>
+
+      {pc?.detail && <ContractBreakdown detail={pc.detail} />}
 
       {pc && (pc.extension || pc.extensionStatus) && <ExtensionPanel pc={pc} playerId={d.playerId} />}
 

@@ -858,6 +858,45 @@ export interface ProfileContractView extends ContractView {
   /** The league's cap ceiling THIS season, so the profile's cap-usage read tracks
    *  cap growth instead of quoting a frozen number. */
   salaryCap?: number
+  /** Year-by-year breakdown of a signed deal. */
+  detail?: ContractDetailView
+  /** The amateur side: whose rights, how long, can you sign him. */
+  prospectRights?: ProspectRightsView
+}
+
+/** Every remaining season of a deal and what ending it would cost. */
+export interface ContractDetailView {
+  years: Array<{ season: string; salary: number; bonus: number; total: number; capHit: number; minorSalary?: number }>
+  totalLeft: number
+  shape: 'flat' | 'front' | 'back'
+  clause?: string
+  noTradeClubs?: string[]
+  twoWayLine: string
+  buyout: { total: number; perYear: number; years: number; note: string }
+  expiry: string
+  entryLevel?: { perfBonusMax: number; perfTests: string[]; slideLine: string }
+}
+
+/** A draft pick who hasn't signed. */
+export interface ProspectRightsView {
+  where: string
+  club: string
+  deadlineYear?: number
+  finalYear: boolean
+  line: string
+  signable?: boolean
+  reason?: string
+  agmLine?: string
+}
+
+/** The live read on an offer that hasn't been tabled. */
+export interface NegotiationOfferRead {
+  band: 'yes' | 'close' | 'short' | 'far'
+  read: string
+  /** Rule breaches. The offer can't be tabled while any stand. */
+  problems: string[]
+  salary: number
+  years: number
 }
 
 /** EHM-style position proficiency for one position. */
@@ -1162,7 +1201,11 @@ export interface PlayerActionFacts {
   /** Draft-eligible and not yet drafted. */
   draftProspect: boolean
   /** Which contract talks the engine would open today, or null. */
-  contractTalks: 'resign' | 'freeAgent' | 'extension' | null
+  contractTalks: 'resign' | 'freeAgent' | 'extension' | 'entryLevel' | null
+  /** A first contract applies to him: can it be offered today, and if not why. */
+  entryLevel?: { open: boolean; reason?: string; rightsHeld: boolean; signed: boolean; leftUnsigned: boolean }
+  /** Holds a no-move clause: he can't be sent down. */
+  noMove?: boolean
   /** Why talks can't open, when they can't. */
   contractTalksReason?: string
   /** Sending him down runs him through waivers. */
@@ -2286,7 +2329,7 @@ export interface NegotiationRoundView {
 /** A live negotiation session — the NegotiationScreen's whole world. */
 export interface NegotiationView {
   player: PlayerBadge
-  kind: 'resign' | 'freeAgent' | 'extension'
+  kind: 'resign' | 'freeAgent' | 'extension' | 'entryLevel'
   status: 'open' | 'signed' | 'paused' | 'walked'
   /** ELC / RFA / UFA. */
   rightsLabel: string
@@ -2330,10 +2373,65 @@ export interface NegotiationView {
   /** E2: cap room NEXT season, which is the money an extension actually spends. */
   nextSeasonCapRoom?: number
   /** E1: the role you have told his camp he'll have here, if you've said it. */
-  rolePitch?: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none'
+  rolePitch?: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path'
+  /** Restricted, unrestricted or first contract, in a word. */
+  statusLine?: string
+  /** What that means for him, in a sentence. */
+  statusDetail?: string
+  yearsToUfa?: number
+  arbitrationRights?: boolean
+  /** What he cares about, most first. */
+  values?: Array<{ key: string; label: string; weight: string }>
+  /** Your read on his agent, in words. */
+  agentRead?: string
+  /** Comparable deals: real men in this save. */
+  market?: Array<{
+    name: string
+    playerId: string
+    teamAbbr: string
+    position: string
+    age: number
+    capHit: number
+    years: number
+    line: string
+    vsAsk: 'above' | 'level' | 'below'
+  }>
+  /** Your books for five seasons, before this deal. */
+  capOutlook?: Array<{ season: string; ceiling: number; committed: number; deadCap: number; players: number }>
+  /** First row of capOutlook this deal lands on (an extension starts next year). */
+  capStartsAt?: number
+  /** "Let the AGM handle it." */
+  delegate?: { available: boolean; note: string }
+  askPerfBonus?: number
+  askMinorSalary?: number
+  askTwoWay?: boolean
+  /** What the rules allow on this deal, so the builder can't draw a dead control. */
+  limits?: {
+    minSalary: number
+    maxSalary: number
+    maxYears: number
+    maxBonusPct: number
+    clauseAllowed: boolean
+    clauseReason?: string
+    twoWayCeiling: number
+  }
+  /** First contracts only: the rules, in plain sentences. */
+  entryLevel?: {
+    term: number
+    termNote: string
+    ceiling: number
+    perfCeiling: number
+    minorFloor: number
+    minorCeiling: number
+    stanceNote: string
+    slideNote: string
+    burnNote?: string
+    rightsNote: string
+    reportsTo: string
+  }
   /** E1: the roles you can offer, with what each is worth at this table. */
   roleOptions?: Array<{
-    key: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none'
+    key: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path'
     label: string
     /** Plain read of the trade: "worth real money to him" / "he'll price it up". */
     effect: string
@@ -3204,6 +3302,12 @@ export interface CareerSnapshot {
   scoutDigestShown?: string[]
   /** DEPTH 2: free agents the GM is tracking. Optional/additive. */
   faShortlist?: string[]
+  /** Prospects the GM told the AGM to leave unsigned. Optional/additive. */
+  elcPass?: string[]
+  /** Rights mail already sent. Optional/additive. */
+  elcWarned?: string[]
+  /** Roster shots promised at the table, to be judged. Optional/additive. */
+  campPromises?: Array<{ playerId: string; year: number }>
   /** The three async pending queues (#167 FA offers, #183 offer sheets, #184
    *  trades). They were already written and read by the snapshot code but never
    *  declared here, so the type claimed a save carried less than it does — the

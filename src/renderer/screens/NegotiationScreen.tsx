@@ -1,16 +1,20 @@
 /**
- * The negotiation room (DEPTH 1) — a stateful, multi-round contract table.
+ * The negotiation room — a stateful, multi-round contract table.
  *
  * Left: the conversation — the agent's opening position, then every round of
- * offer → response, prose with real content (comparables from actual league
- * contracts, barter moves generated from the player's hidden priorities).
- * Right: the offer builder (salary / years / signing bonus / trade clause),
- * live comparables, what you've learned about his priorities, and the mood.
+ * offer → response. Middle: the offer, year by year, with every term the rules
+ * allow on this kind of deal and nothing else. Right: where the offer lands
+ * (his demand, the agent's read, the live read in words), what it does to your
+ * books for five seasons, and real comparable deals in this save.
+ *
+ * The screen never decides anything. The live read and the rule checks come from
+ * the engine (`readNegotiationOffer`), so what it says is what the table does.
  *
  * Artwork slot: assets/scenes/negotiation-room.png (CSS fallback otherwise).
  */
-import { useCallback, useEffect, useState } from 'react'
-import type { ContractOffer, NegotiationView } from '../../worker/protocol'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ContractOffer, NegotiationOfferRead, NegotiationView } from '../../worker/protocol'
+import type { ContractPayYear } from '../../domain/player'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { useNav } from '../components/NavContext'
@@ -22,8 +26,7 @@ import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { feedModelBridge, getFeedWriterEnabled } from '../lib/feedModel'
 import { buildOfferPrompt, parseOffer, describeOffer } from '../../engine/story/offerParse'
-
-const LEAGUE_MIN_SALARY = 750_000
+import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
 
 const CARD: React.CSSProperties = {
   background: 'rgba(10,12,18,0.88)',
@@ -33,11 +36,13 @@ const CARD: React.CSSProperties = {
   padding: '10px 14px',
 }
 
+const LABEL: React.CSSProperties = { fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }
+
 const TEMP_META: Record<NegotiationView['temperature'], { label: string; color: string }> = {
-  warm: { label: 'Warm — talks are constructive', color: 'var(--success, #4caf7d)' },
-  guarded: { label: 'Guarded — he is listening', color: 'var(--accent2, #d8b34c)' },
-  testy: { label: 'Testy — patience is thinning', color: '#e08a3c' },
-  hostile: { label: 'Hostile — one bad number from done', color: 'var(--danger, #e05555)' },
+  warm: { label: 'Warm: talks are constructive', color: 'var(--success, #4caf7d)' },
+  guarded: { label: 'Guarded: he is listening', color: 'var(--accent2, #d8b34c)' },
+  testy: { label: 'Testy: patience is thinning', color: '#e08a3c' },
+  hostile: { label: 'Hostile: one bad number from done', color: 'var(--danger, #e05555)' },
 }
 
 /** Colour for the persistent GM↔agent standing badge. */
@@ -56,6 +61,30 @@ const VERDICT_CHIP: Record<string, { label: string; color: string }> = {
   walk: { label: 'TALKS OFF', color: 'var(--danger, #e05555)' },
 }
 
+const BAND_COLOR: Record<NegotiationOfferRead['band'], string> = {
+  yes: 'var(--success, #4caf7d)',
+  close: 'var(--accent2, #d8b34c)',
+  short: '#e08a3c',
+  far: 'var(--danger, #e05555)',
+}
+
+const KIND_LABEL: Record<NegotiationView['kind'], string> = {
+  resign: 're-signing', extension: 'extension', freeAgent: 'free agent', entryLevel: 'entry-level',
+}
+
+/** A dollar field shown in millions, because nobody reads seven digits. */
+function MoneyField(props: { value: number; onChange: (dollars: number) => void; step?: number; width?: number; disabled?: boolean; label?: string }): JSX.Element {
+  const { value, onChange, step = 0.05, width = 86, disabled, label } = props
+  return (
+    <input
+      className="input" type="number" step={step} min={0} disabled={disabled} aria-label={label}
+      value={Number((value / 1e6).toFixed(3))}
+      onChange={(e) => onChange(Math.round((parseFloat(e.target.value) || 0) * 40) * 25_000)}
+      style={{ width, padding: '3px 6px', fontSize: 12.5, textAlign: 'right' }}
+    />
+  )
+}
+
 export function NegotiationScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
@@ -67,10 +96,16 @@ export function NegotiationScreen(): JSX.Element {
   const [note, setNote] = useState<string | null>(null)
 
   // The offer on the table (builder state).
-  const [salary, setSalary] = useState(0)
+  const [pay, setPay] = useState<ContractPayYear[]>([])
+  const [salary, setSalary] = useState(0) // entry-level cap hit
   const [years, setYears] = useState(3)
   const [bonusPct, setBonusPct] = useState(0)
   const [clause, setClause] = useState<'none' | 'modified' | 'full'>('none')
+  const [listSize, setListSize] = useState(10)
+  const [twoWay, setTwoWay] = useState(false)
+  const [minorSalary, setMinorSalary] = useState(0)
+  const [perfBonus, setPerfBonus] = useState(0)
+  const [read, setRead] = useState<NegotiationOfferRead | null>(null)
 
   // Freeform "draft an offer in your own words" (local AI). The model only fills
   // the builder below; the engine evaluates and the GM confirms by tabling it.
@@ -90,6 +125,9 @@ export function NegotiationScreen(): JSX.Element {
     return () => { live = false }
   }, [])
 
+  const elc = view?.kind === 'entryLevel'
+  const aav = elc ? salary : aavOf(pay)
+
   async function draftFromWords(): Promise<void> {
     const text = draftText.trim()
     if (!text || drafting || !view) return
@@ -108,27 +146,33 @@ export function NegotiationScreen(): JSX.Element {
     // Ceiling = cap room, plus the salary being replaced when re-signing your own.
     const maxSalary = view.capSpace + (view.kind === 'resign' ? view.currentSalary : 0)
     const offer = r.ok
-      ? parseOffer(r.text, { minSalary: LEAGUE_MIN_SALARY, maxSalary, minYears: 1, maxYears: 8 })
+      ? parseOffer(r.text, { minSalary: view.limits?.minSalary ?? 750_000, maxSalary, minYears: 1, maxYears: view.limits?.maxYears ?? 8 })
       : null
     if (!offer) {
-      toast('Could not read those terms — set them below, or rephrase.', 'info')
+      toast('Could not read those terms. Set them below, or rephrase.', 'info')
       return
     }
-    setSalary(offer.salary)
+    setPay(shapedStructure(offer.salary, offer.years, 'flat', offer.signingBonusPct))
     setYears(offer.years)
     setBonusPct(offer.signingBonusPct)
-    setClause(offer.clause)
+    setClause(view.limits?.clauseAllowed === false ? 'none' : offer.clause)
     setDraftEcho(describeOffer(offer))
   }
 
-  const seedBuilder = useCallback((v: NegotiationView, keepUserNumbers: boolean) => {
-    if (!keepUserNumbers) {
-      // Open ~8% under the ask — a starting position, not a surrender.
-      setSalary(Math.round((v.askSalary * 0.92) / 25_000) * 25_000)
-      setYears(v.askYears)
-      setBonusPct(0)
-      setClause('none')
-    }
+  const seedBuilder = useCallback((v: NegotiationView) => {
+    // Open ~8% under the ask: a starting position, not a surrender. A first
+    // contract opens at his ask less a sliver; the range is too small to haggle.
+    const entry = v.kind === 'entryLevel'
+    const open = entry ? v.askSalary : Math.round((v.askSalary * 0.92) / 25_000) * 25_000
+    setYears(v.askYears)
+    setBonusPct(entry ? v.askBonusPct : 0)
+    setClause('none')
+    setListSize(10)
+    setTwoWay(v.askTwoWay ?? false)
+    setMinorSalary(v.askMinorSalary ?? Math.round((open * 0.2) / 5_000) * 5_000)
+    setPerfBonus(v.askPerfBonus ?? 0)
+    setSalary(open)
+    setPay(shapedStructure(open, v.askYears, 'flat', 0))
   }, [])
 
   useEffect(() => {
@@ -139,7 +183,7 @@ export function NegotiationScreen(): JSX.Element {
       setLoading(false)
       if (r.type === 'negotiation' && r.negotiation) {
         setView(r.negotiation)
-        seedBuilder(r.negotiation, false)
+        seedBuilder(r.negotiation)
       } else if (r.type === 'error') {
         setNote(r.message)
       }
@@ -147,17 +191,64 @@ export function NegotiationScreen(): JSX.Element {
     return () => { alive = false }
   }, [client, playerId, seedBuilder])
 
+  const offer = useMemo<ContractOffer | null>(() => {
+    if (!view) return null
+    if (elc) {
+      return { salary, years, signingBonusPct: bonusPct, clause: 'none', twoWay: true, perfBonus, minorSalary }
+    }
+    return {
+      salary: aav, years: pay.length, signingBonusPct: bonusPct, clause, twoWay,
+      payYears: pay,
+      ...(clause === 'modified' ? { noTradeListSize: listSize } : {}),
+      ...(twoWay ? { minorSalary } : {}),
+    }
+  }, [view, elc, salary, years, bonusPct, perfBonus, minorSalary, aav, pay, clause, twoWay, listSize])
+
+  // The live read: the engine's word on this offer, a beat after the last edit.
+  const open = view?.status === 'open'
+  useEffect(() => {
+    if (!playerId || !offer || !open) return
+    let alive = true
+    const t = setTimeout(() => {
+      void client.readNegotiationOffer(playerId, offer).then((r) => {
+        if (alive && r.type === 'negotiationOfferRead') setRead(r.read)
+      })
+    }, 160)
+    return () => { alive = false; clearTimeout(t) }
+  }, [client, playerId, offer, open, view?.rounds.length, view?.rolePitch])
+
+  /** Reshape from the top-level dials. Editing a cell by hand is the other way in. */
+  function reshape(nextAav: number, nextYears: number, shape: StructureShape, nextBonus: number): void {
+    setYears(nextYears)
+    setBonusPct(nextBonus)
+    setPay(shapedStructure(nextAav, nextYears, shape, nextBonus))
+  }
+
+  function editYear(i: number, part: keyof ContractPayYear, dollars: number): void {
+    setPay((rows) => rows.map((r, k) => (k === i ? { ...r, [part]: dollars } : r)))
+  }
+
   async function tableOffer(): Promise<void> {
+    if (!playerId || !view || busy || !offer) return
+    setBusy(true)
+    const r = await client.submitNegotiationOffer(playerId, offer)
+    setBusy(false)
+    if (r.type === 'error') { toast(r.message, 'error'); return }
+    if (r.type === 'negotiation') {
+      if (r.negotiation) setView(r.negotiation)
+      if (r.message) setNote(r.message)
+      if (r.signed) {
+        toast(r.message ?? 'Signed.', 'success')
+        bumpRefresh()
+      }
+    }
+  }
+
+  /** The routine ones are the AGM's if you want them to be. */
+  async function delegate(): Promise<void> {
     if (!playerId || !view || busy) return
     setBusy(true)
-    const offer: ContractOffer = {
-      salary,
-      years,
-      signingBonusPct: bonusPct,
-      clause,
-      twoWay: false,
-    }
-    const r = await client.submitNegotiationOffer(playerId, offer)
+    const r = await client.delegateNegotiation(playerId)
     setBusy(false)
     if (r.type === 'error') { toast(r.message, 'error'); return }
     if (r.type === 'negotiation') {
@@ -195,6 +286,12 @@ export function NegotiationScreen(): JSX.Element {
 
   const temp = TEMP_META[view.temperature]
   const done = view.status !== 'open'
+  const limits = view.limits
+  const shape = shapeOf(pay)
+  const replacing = view.kind === 'resign' ? view.currentSalary : 0
+  const problems = read?.problems ?? []
+  const startsAt = view.capStartsAt ?? 0
+  const dealYears = elc ? years : pay.length
 
   return (
     <section style={{ height: '100%' }}>
@@ -204,12 +301,12 @@ export function NegotiationScreen(): JSX.Element {
           <div className="row" style={{ gap: 12, alignItems: 'center' }}>
             <PlayerFace faceId={view.player.faceId} name={view.player.name} size={54} />
             <div>
-              <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--muted)' }}>
-                Contract talks · {view.kind === 'resign' ? 're-signing' : view.kind === 'extension' ? 'extension' : 'free agent'} · {view.rightsLabel}
+              <div style={LABEL}>
+                Contract talks · {KIND_LABEL[view.kind]}{view.statusLine ? ` · ${view.statusLine}` : ` · ${view.rightsLabel}`}
               </div>
               <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 800 }}>{view.player.name}</h2>
               <div className="muted" style={{ fontSize: 12 }}>
-                {view.player.position} · {view.player.age} · currently {view.currentSalary > 0 ? `${fmtMoney(view.currentSalary)}` : 'unsigned'} · rep&apos;d by <b>{view.agentName}</b> <span style={{ fontStyle: 'italic' }}>({view.agentStyle})</span>
+                {view.player.position} · {view.player.age}{view.kind !== 'entryLevel' ? ` · currently ${view.currentSalary > 0 ? fmtMoney(view.currentSalary) : 'unsigned'}` : ''} · rep&apos;d by <b>{view.agentName}</b> <span style={{ fontStyle: 'italic' }}>({view.agentStyle})</span>
               </div>
               {view.agentStanding && (view.agentStanding !== 'Neutral' || (view.agentDeals ?? 0) > 0) && (
                 <div style={{ fontSize: 11.5, marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -235,6 +332,28 @@ export function NegotiationScreen(): JSX.Element {
           <button className="btn btn-ghost" onClick={() => nav.goBack()}>← Leave the room</button>
         </div>
 
+        {/* his status and what he values, stated plainly */}
+        {(view.statusDetail || view.values) && (
+          <div style={{ ...CARD, marginBottom: 'var(--sp-3)', display: 'flex', gap: 'var(--sp-4)', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+              <div style={LABEL}>His status</div>
+              <div style={{ fontSize: 13, marginTop: 3, lineHeight: 1.45 }}><b>{view.statusLine}.</b> {view.statusDetail}</div>
+            </div>
+            {view.values && (
+              <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+                <div style={LABEL}>What he values</div>
+                <div className="row" style={{ gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+                  {view.values.map((v) => (
+                    <span key={v.key} className={`chip${v.weight === 'Comes first' ? ' chip-accent' : ''}`} style={{ fontSize: 11 }} title={v.weight}>
+                      {v.label}{v.weight === 'Comes first' ? ' · first' : v.weight === 'Least' ? ' · least' : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* E2: an extension spends NEXT season's cap, so say so before he offers. */}
         {view.kind === 'extension' && view.extensionNote && (
           <div className="notice notice-info" style={{ marginBottom: 'var(--sp-3)' }}>
@@ -245,13 +364,11 @@ export function NegotiationScreen(): JSX.Element {
           </div>
         )}
 
-        <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(330px, 1fr))', gap: 'var(--sp-3)', alignItems: 'start' }}>
           {/* ── the conversation ── */}
-          <div className="stack" style={{ flex: '1 1 520px', gap: 'var(--sp-2)', minWidth: 0 }}>
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
             <div style={{ ...CARD }}>
-              <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                {view.agentName} opens
-              </div>
+              <div style={{ ...LABEL, marginBottom: 6 }}>{view.agentName} opens</div>
               {view.openingLines.map((l, i) => (
                 <p key={i} style={{ margin: '4px 0', fontSize: 13.5, lineHeight: 1.55 }}>{l}</p>
               ))}
@@ -262,10 +379,10 @@ export function NegotiationScreen(): JSX.Element {
               return (
                 <div key={i} style={{ ...CARD }}>
                   <div className="row-between" style={{ marginBottom: 6 }}>
-                    <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>
-                      Round {i + 1} — you offered {fmtMoney(r.offerSalary)} × {r.offerYears}
+                    <div style={LABEL}>
+                      Round {i + 1}: you offered {fmtMoney(r.offerSalary)} × {r.offerYears}
                       {r.offerBonusPct > 0 ? `, ${r.offerBonusPct}% signing bonus` : ''}
-                      {r.offerClause !== 'none' ? `, ${r.offerClause === 'full' ? 'no-move' : 'mod. no-trade'}` : ''}
+                      {r.offerClause !== 'none' ? `, ${r.offerClause === 'full' ? 'no-move' : 'limited no-trade'}` : ''}
                     </div>
                     <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: chip.color }}>{chip.label}</span>
                   </div>
@@ -287,33 +404,15 @@ export function NegotiationScreen(): JSX.Element {
                 </b>
               </div>
             )}
-          </div>
-
-          {/* ── the offer builder + intel ── */}
-          <div className="stack" style={{ flex: '0 0 340px', gap: 'var(--sp-2)' }}>
-            <div style={{ ...CARD }}>
-              <div className="row-between" style={{ marginBottom: 4 }}>
-                <span style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>Their position</span>
-                <span style={{ fontSize: 11, color: temp.color, fontWeight: 700 }}>{temp.label}</span>
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 800 }}>
-                {fmtMoney(view.askSalary)} × {view.askYears} yrs
-              </div>
-              <div className="muted" style={{ fontSize: 11.5 }}>
-                {view.askBonusPct > 0 ? `${view.askBonusPct}% as signing bonus · ` : ''}
-                {view.askClause === 'full' ? 'wants full no-move protection' : view.askClause === 'modified' ? 'wants a modified no-trade' : 'no clause demands'}
-              </div>
-            </div>
 
             {/* ── E1: the role conversation, held BEFORE he signs ── */}
             {!done && view.roleOptions && view.roleOptions.length > 0 && (
               <div style={{ ...CARD }}>
-                <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                  What is he here to do?
-                </div>
+                <div style={{ ...LABEL, marginBottom: 6 }}>What is he here to do?</div>
                 <div className="muted" style={{ fontSize: 11.5, marginBottom: 8, lineHeight: 1.5 }}>
-                  Players sign for less to be the guy. Say it and it is priced into every round — and it becomes a
-                  promise the lineup card has to keep.
+                  {elc
+                    ? 'Kids sign for a road to the big club. Say it and his camp will hold you to it.'
+                    : 'Players sign for less to be the guy. Say it and it is priced into every round, and it becomes a promise the lineup card has to keep.'}
                 </div>
                 <div className="stack" style={{ gap: 4 }}>
                   {view.roleOptions.map((o) => (
@@ -332,17 +431,25 @@ export function NegotiationScreen(): JSX.Element {
                 </div>
               </div>
             )}
+          </div>
 
+          {/* ── the offer ── */}
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
             {!done && (
               <div style={{ ...CARD }}>
-                <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>Your offer</div>
+                <div className="row-between" style={{ marginBottom: 8 }}>
+                  <span style={LABEL}>Your offer</span>
+                  <span style={{ fontSize: 15, fontWeight: 800 }}>
+                    {fmtMoney(aav)} <span className="muted" style={{ fontSize: 11, fontWeight: 500 }}>cap hit × {dealYears}</span>
+                  </span>
+                </div>
                 <div className="stack" style={{ gap: 8 }}>
                   {canDraft && (
                     <div className="stack" style={{ gap: 4, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
                       <input
                         className="input"
                         value={draftText}
-                        placeholder="Say your terms — “five years, AAV around 6.5, modified no-trade”"
+                        placeholder="Say your terms: “five years, AAV around 6.5, limited no-trade”"
                         disabled={drafting}
                         onChange={(e) => { setDraftText(e.target.value); setDraftEcho(null) }}
                         onKeyDown={(e) => { if (e.key === 'Enter') void draftFromWords() }}
@@ -352,84 +459,267 @@ export function NegotiationScreen(): JSX.Element {
                         <button className="btn btn-sm" disabled={drafting || !draftText.trim()} onClick={() => void draftFromWords()}>
                           {drafting ? 'Drafting…' : <><Icon size={14}><Icons.Signing /></Icon> Draft from my words</>}
                         </button>
-                        {draftEcho && <span className="muted" style={{ fontSize: 11.5 }}>Parsed: <b>{draftEcho}</b> — review &amp; table below.</span>}
+                        {draftEcho && <span className="muted" style={{ fontSize: 11.5 }}>Parsed: <b>{draftEcho}</b>. Review and table below.</span>}
                       </div>
                     </div>
                   )}
-                  <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
-                    <span>Salary (AAV)</span>
-                    <input
-                      className="input" type="number" min={750_000} step={100_000} value={salary}
-                      onChange={(e) => setSalary(parseInt(e.target.value, 10) || 0)}
-                      style={{ width: 130, padding: '4px 8px', fontSize: 13 }}
-                    />
-                  </label>
-                  <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
-                    <span>Years</span>
-                    <input
-                      className="input" type="number" min={1} max={8} value={years}
-                      onChange={(e) => setYears(Math.min(8, Math.max(1, parseInt(e.target.value, 10) || 1)))}
-                      style={{ width: 70, padding: '4px 8px', fontSize: 13 }}
-                    />
-                  </label>
-                  <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
-                    <span>Signing bonus</span>
-                    <select
-                      className="input" value={bonusPct}
-                      onChange={(e) => setBonusPct(parseInt(e.target.value, 10))}
-                      style={{ width: 90, padding: '4px 8px', fontSize: 13 }}
-                    >
-                      {[0, 10, 20, 30].map((b) => <option key={b} value={b}>{b}%</option>)}
-                    </select>
-                  </label>
-                  <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
-                    <span>Trade clause</span>
-                    <div className="row" style={{ gap: 4 }}>
-                      {(['none', 'modified', 'full'] as const).map((c) => (
-                        <button
-                          key={c}
-                          className={`chip${clause === c ? ' chip-accent' : ''}`}
-                          style={{ cursor: 'pointer', border: 'none', fontSize: 10.5 }}
-                          onClick={() => setClause(c)}
+
+                  {elc && view.entryLevel ? (
+                    <>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Cap hit <span className="muted">(tops out at {fmtMoney(view.entryLevel.ceiling)})</span></span>
+                        <MoneyField value={salary} onChange={setSalary} step={0.025} label="Cap hit" />
+                      </label>
+                      <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Term</span>
+                        <b>{years === 1 ? '1 year' : `${years} years`}</b>
+                      </div>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Signing bonus</span>
+                        <select className="input" value={bonusPct} onChange={(e) => setBonusPct(parseInt(e.target.value, 10))} style={{ width: 90, padding: '3px 6px', fontSize: 12.5 }}>
+                          {[0, 5, limits?.maxBonusPct ?? 10].map((b) => <option key={b} value={b}>{b}%</option>)}
+                        </select>
+                      </label>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Performance bonuses <span className="muted">(up to {fmtMoney(view.entryLevel.perfCeiling)})</span></span>
+                        <MoneyField value={perfBonus} onChange={setPerfBonus} label="Performance bonuses" />
+                      </label>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Minor-league pay <span className="muted">({fmtMoney(view.entryLevel.minorFloor)} to {fmtMoney(view.entryLevel.minorCeiling)})</span></span>
+                        <MoneyField value={minorSalary} onChange={setMinorSalary} step={0.005} label="Minor-league pay" />
+                      </label>
+                      <div className="muted" style={{ fontSize: 11.5, lineHeight: 1.5 }}>
+                        {view.entryLevel.termNote} {view.entryLevel.slideNote} {view.entryLevel.burnNote ?? ''} {view.entryLevel.reportsTo} {view.entryLevel.rightsNote}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Cap hit (AAV)</span>
+                        <MoneyField value={aav} onChange={(v) => reshape(v, pay.length, shape, bonusPct)} label="Cap hit" />
+                      </label>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Years</span>
+                        <input
+                          className="input" type="number" min={1} max={limits?.maxYears ?? 8} value={pay.length}
+                          onChange={(e) => reshape(aav, Math.min(limits?.maxYears ?? 8, Math.max(1, parseInt(e.target.value, 10) || 1)), shape, bonusPct)}
+                          style={{ width: 70, padding: '3px 6px', fontSize: 12.5 }}
+                        />
+                      </label>
+                      <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Structure</span>
+                        <div className="row" style={{ gap: 4 }}>
+                          {(['flat', 'front', 'back'] as const).map((sh) => (
+                            <button
+                              key={sh}
+                              className={`chip${shape === sh ? ' chip-accent' : ''}`}
+                              style={{ cursor: 'pointer', border: 'none', fontSize: 10.5 }}
+                              disabled={pay.length < 2}
+                              onClick={() => reshape(aav, pay.length, sh, bonusPct)}
+                            >
+                              {sh === 'flat' ? 'Flat' : sh === 'front' ? 'Front-loaded' : 'Back-loaded'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                        <span>Signing bonus</span>
+                        <select
+                          className="input" value={[0, 10, 20, 30].includes(bonusPct) ? bonusPct : 0}
+                          onChange={(e) => reshape(aav, pay.length, shape, parseInt(e.target.value, 10))}
+                          style={{ width: 90, padding: '3px 6px', fontSize: 12.5 }}
                         >
-                          {c === 'none' ? 'None' : c === 'modified' ? 'Mod. NTC' : 'NMC'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="muted" style={{ fontSize: 11 }}>
-                    Cap space: <b style={{ color: salary > view.capSpace + (view.kind === 'resign' ? view.currentSalary : 0) ? 'var(--danger, #e05555)' : 'inherit' }}>{fmtMoney(view.capSpace)}</b>
-                    {' · '}total value {fmtMoney(salary * years)}
-                  </div>
-                  <button className="btn btn-primary" disabled={busy || salary <= 0} onClick={() => void tableOffer()}>
+                          {[0, 10, 20, 30].map((b) => <option key={b} value={b}>{b}%</option>)}
+                        </select>
+                      </label>
+
+                      <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+                        <thead>
+                          <tr className="muted" style={{ fontSize: 10.5, textAlign: 'right' }}>
+                            <th style={{ textAlign: 'left', fontWeight: 500 }}>Season</th>
+                            <th style={{ fontWeight: 500 }}>Base $M</th>
+                            <th style={{ fontWeight: 500 }}>Bonus $M</th>
+                            <th style={{ fontWeight: 500 }}>Paid</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {pay.map((y, i) => (
+                            <tr key={i}>
+                              <td style={{ padding: '2px 0' }}>{view.capOutlook?.[i + startsAt]?.season ?? `Year ${i + 1}`}</td>
+                              <td style={{ textAlign: 'right' }}><MoneyField value={y.salary} onChange={(v) => editYear(i, 'salary', v)} width={74} label={`Year ${i + 1} base`} /></td>
+                              <td style={{ textAlign: 'right' }}><MoneyField value={y.bonus} onChange={(v) => editYear(i, 'bonus', v)} width={74} label={`Year ${i + 1} bonus`} /></td>
+                              <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(y.salary + y.bonus)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+
+                      {aav < (limits?.twoWayCeiling ?? 0) && (
+                        <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                          <span title="A two-way deal pays less in the minors and keeps him off waivers.">Deal type</span>
+                          <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+                            {([false, true] as const).map((tw) => (
+                              <button
+                                key={String(tw)}
+                                className={`chip${twoWay === tw ? ' chip-accent' : ''}`}
+                                style={{ cursor: 'pointer', border: 'none', fontSize: 10.5 }}
+                                onClick={() => setTwoWay(tw)}
+                              >
+                                {tw ? 'Two-way' : 'One-way'}
+                              </button>
+                            ))}
+                            {twoWay && <MoneyField value={minorSalary} onChange={setMinorSalary} step={0.025} width={70} label="Minor-league pay" />}
+                          </div>
+                        </div>
+                      )}
+
+                      {limits?.clauseAllowed ? (
+                        <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
+                          <span>Trade clause</span>
+                          <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+                            {(['none', 'modified', 'full'] as const).map((c) => (
+                              <button
+                                key={c}
+                                className={`chip${clause === c ? ' chip-accent' : ''}`}
+                                style={{ cursor: 'pointer', border: 'none', fontSize: 10.5 }}
+                                title={c === 'full' ? 'No trade and no send-down without his say-so' : c === 'modified' ? 'He can refuse a move to the clubs on his list' : undefined}
+                                onClick={() => setClause(c)}
+                              >
+                                {c === 'none' ? 'None' : c === 'modified' ? 'Limited list' : 'No-move'}
+                              </button>
+                            ))}
+                            {clause === 'modified' && (
+                              <select className="input" aria-label="Clubs on his list" value={listSize} onChange={(e) => setListSize(parseInt(e.target.value, 10))} style={{ width: 62, padding: '2px 4px', fontSize: 12 }}>
+                                {[5, 10, 15].map((n) => <option key={n} value={n}>{n}</option>)}
+                              </select>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        limits?.clauseReason && <div className="muted" style={{ fontSize: 11.5 }}>{limits.clauseReason}</div>
+                      )}
+                    </>
+                  )}
+
+                  {problems.map((p) => (
+                    <div key={p} style={{ fontSize: 11.5, color: 'var(--danger, #e05555)' }}>{p}</div>
+                  ))}
+                  <button className="btn btn-primary" disabled={busy || aav <= 0 || problems.length > 0} onClick={() => void tableOffer()}>
                     {busy ? 'They are talking it over…' : 'Table the offer'}
                   </button>
+                  {view.delegate && (
+                    <button
+                      className="btn btn-ghost" style={{ fontSize: 12 }}
+                      disabled={busy || !view.delegate.available}
+                      title={view.delegate.note}
+                      onClick={() => void delegate()}
+                    >
+                      Let the AGM handle it
+                    </button>
+                  )}
+                  {view.delegate && <div className="muted" style={{ fontSize: 11 }}>{view.delegate.note}</div>}
                   {note && !done && <div className="muted" style={{ fontSize: 11.5 }}>{note}</div>}
                 </div>
               </div>
             )}
 
-            {view.comparables.length > 0 && (
+            {view.revealedHints.length > 0 && (
               <div style={{ ...CARD }}>
-                <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                  The market (real deals)
-                </div>
-                {view.comparables.map((c, i) => (
-                  <div key={i} className="row-between" style={{ fontSize: 12, padding: '3px 0', borderBottom: i < view.comparables.length - 1 ? '1px solid rgba(255,255,255,0.08)' : 'none' }}>
-                    <span>{c.name} <span className="muted">({c.teamAbbr}, {c.age})</span></span>
-                    <span style={{ fontWeight: 700 }}>{fmtMoney(c.salary)} × {c.years}</span>
-                  </div>
+                <div style={{ ...LABEL, marginBottom: 6 }}>What you&apos;ve learned</div>
+                {view.revealedHints.map((h, i) => (
+                  <p key={i} style={{ margin: '3px 0', fontSize: 12, lineHeight: 1.45 }}>• {h}</p>
                 ))}
               </div>
             )}
+          </div>
 
-            {view.revealedHints.length > 0 && (
-              <div style={{ ...CARD }}>
-                <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                  What you&apos;ve learned
+          {/* ── where it lands ── */}
+          <div className="stack" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
+            <div style={{ ...CARD }}>
+              <div className="row-between" style={{ marginBottom: 4 }}>
+                <span style={LABEL}>His demand</span>
+                <span style={{ fontSize: 11, color: temp.color, fontWeight: 700 }}>{temp.label}</span>
+              </div>
+              <div style={{ fontSize: 18, fontWeight: 800 }}>
+                {fmtMoney(view.askSalary)} × {view.askYears} {view.askYears === 1 ? 'yr' : 'yrs'}
+              </div>
+              <div className="muted" style={{ fontSize: 11.5 }}>
+                {view.askBonusPct > 0 ? `${view.askBonusPct}% as signing bonus · ` : ''}
+                {view.askPerfBonus ? `${fmtMoney(view.askPerfBonus)} in performance bonuses · ` : ''}
+                {view.askClause === 'full' ? 'wants full no-move protection' : view.askClause === 'modified' ? 'wants a no-trade list' : 'no clause demands'}
+              </div>
+              {view.entryLevel && <div style={{ fontSize: 12, marginTop: 6 }}>{view.entryLevel.stanceNote}</div>}
+              {view.agentRead && <p style={{ fontSize: 12.5, lineHeight: 1.5, margin: '8px 0 0' }}>{view.agentRead}</p>}
+              {!done && read && (
+                <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                  <div style={{ ...LABEL, marginBottom: 2 }}>On this offer</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: BAND_COLOR[read.band] }}>{read.read}</div>
                 </div>
-                {view.revealedHints.map((h, i) => (
-                  <p key={i} style={{ margin: '3px 0', fontSize: 12, lineHeight: 1.45 }}>• {h}</p>
+              )}
+            </div>
+
+            {view.capOutlook && (
+              <div style={{ ...CARD }}>
+                <div style={{ ...LABEL, marginBottom: 6 }}>Your books with this deal</div>
+                <table style={{ width: '100%', fontSize: 11.5, borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr className="muted" style={{ fontSize: 10.5, textAlign: 'right' }}>
+                      <th style={{ textAlign: 'left', fontWeight: 500 }}>Season</th>
+                      <th style={{ fontWeight: 500 }}>Ceiling</th>
+                      <th style={{ fontWeight: 500 }}>Committed</th>
+                      <th style={{ fontWeight: 500 }}>This deal</th>
+                      <th style={{ fontWeight: 500 }}>Room</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.capOutlook.map((r, i) => {
+                      const onThis = !elc && i >= startsAt && i < startsAt + dealYears
+                      const hit = onThis ? aav : 0
+                      const committed = r.committed + r.deadCap
+                      const room = r.ceiling - committed - hit
+                      return (
+                        <tr key={r.season}>
+                          <td style={{ padding: '2px 0' }}>{r.season}</td>
+                          <td style={{ textAlign: 'right' }}>{fmtMoney(r.ceiling)}</td>
+                          <td style={{ textAlign: 'right' }} title={r.deadCap > 0 ? `Includes ${fmtMoney(r.deadCap)} of dead cap` : undefined}>{fmtMoney(committed)}</td>
+                          <td style={{ textAlign: 'right' }}>{hit > 0 ? fmtMoney(hit) : '–'}</td>
+                          <td style={{ textAlign: 'right', fontWeight: 700, color: room < 0 ? 'var(--danger, #e05555)' : 'inherit' }}>{fmtMoney(room)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                  {elc
+                    ? 'A first contract only reaches the cap when he reaches the big roster.'
+                    : `Later ceilings are projections. ${replacing > 0 ? `His ${fmtMoney(replacing)} comes off this season's books.` : ''}`}
+                </div>
+              </div>
+            )}
+
+            {(view.market?.length ?? 0) > 0 ? (
+              <div style={{ ...CARD }}>
+                <div style={{ ...LABEL, marginBottom: 6 }}>Comparable deals</div>
+                {view.market!.map((c, i) => (
+                  <div key={c.playerId} style={{ fontSize: 12, padding: '3px 0', borderBottom: i < view.market!.length - 1 ? '1px solid rgba(255,255,255,0.08)' : 'none' }}>
+                    <div className="row-between">
+                      <span>{c.name} <span className="muted">({c.position}, {c.age}, {c.teamAbbr})</span></span>
+                      <span style={{ fontWeight: 700 }}>{fmtMoney(c.capHit)} × {c.years}</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      {c.line} · {c.vsAsk === 'above' ? 'earns more than the ask' : c.vsAsk === 'below' ? 'earns less than the ask' : 'in line with the ask'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : view.comparables.length > 0 && (
+              <div style={{ ...CARD }}>
+                <div style={{ ...LABEL, marginBottom: 6 }}>Comparable deals</div>
+                {view.comparables.map((c, i) => (
+                  <div key={i} className="row-between" style={{ fontSize: 12, padding: '3px 0' }}>
+                    <span>{c.name} <span className="muted">({c.teamAbbr}, {c.age})</span></span>
+                    <span style={{ fontWeight: 700 }}>{fmtMoney(c.salary)} × {c.years}</span>
+                  </div>
                 ))}
               </div>
             )}

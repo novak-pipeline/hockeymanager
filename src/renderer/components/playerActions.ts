@@ -19,6 +19,7 @@ export type PlayerActionId =
   | 'viewContract'
   | 'compare'
   | 'contract'
+  | 'elcLeave'
   | 'buyout'
   | 'shopTrade'
   | 'makeOffer'
@@ -135,14 +136,28 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
 
   /* ── view ── */
   if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
-  if (host.onProfile && p.profileContract && !p.profileContract.amateur) {
+  if (host.onProfile && p.profileContract && (!p.profileContract.amateur || p.profileContract.detail || p.profileContract.prospectRights)) {
     out.push({ id: 'viewContract', label: 'View contract', group: 'view' })
   }
   if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
 
   /* ── contract ── */
   if (f) {
-    if (f.contractTalks === 'resign') {
+    if (f.entryLevel && f.contractTalks !== 'resign') {
+      out.push({
+        id: 'contract', label: 'Offer entry-level contract…', group: 'contract',
+        ...(f.entryLevel.open ? {} : { disabledReason: f.entryLevel.reason ?? 'He is not taking offers right now' }),
+      })
+      if (f.entryLevel.rightsHeld && !f.entryLevel.signed) {
+        out.push({
+          id: 'elcLeave', group: 'contract',
+          label: f.entryLevel.leftUnsigned ? 'Have the AGM sign him' : 'Tell the AGM to leave him',
+          hint: f.entryLevel.leftUnsigned
+            ? 'Your AGM closes the standard deal before his rights run out'
+            : 'Your AGM stops calling. His rights run out if you don\'t sign him',
+        })
+      }
+    } else if (f.contractTalks === 'resign') {
       out.push({ id: 'contract', label: 'Re-sign talks…', group: 'contract' })
     } else if (f.contractTalks === 'extension') {
       out.push({ id: 'contract', label: 'Talk extension…', group: 'contract' })
@@ -193,7 +208,9 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   /* ── roster ── */
   if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to NHL', group: 'roster' })
   if (f?.onNhlRoster) {
-    out.push(f.needsWaivers
+    out.push(f.noMove
+      ? { id: 'sendDown', label: 'Send to AHL', group: 'roster', disabledReason: 'He holds a no-move clause' }
+      : f.needsWaivers
       ? { id: 'sendDown', label: 'Waive to AHL…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
       : { id: 'sendDown', label: 'Send to AHL', group: 'roster', hint: 'Waiver-exempt' })
   }

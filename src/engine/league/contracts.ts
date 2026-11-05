@@ -40,6 +40,9 @@ export const leagueMinSalary = (): number => indexed(LEAGUE_MIN_SALARY)
 export const entryLevelSalary = (): number => indexed(900_000)
 /** Contracts below this are two-way deals (minor-league assignable). */
 const TWO_WAY_THRESHOLD = 1_100_000
+/** Above this AAV a deal is one-way: no club sends real money to the minors on
+ *  a two-way, and a two-way dodges waivers. */
+export const twoWayCeiling = (): number => indexed(TWO_WAY_THRESHOLD)
 // No-trade protection is only earned on a real top-of-roster commitment.
 const NTC_MIN_SALARY = 4_500_000
 const NTC_MIN_YEARS = 3
@@ -125,6 +128,22 @@ const roundTo25k = (salary: number): number => Math.round(salary / 25_000) * 25_
  *  are exempt. (Simplified from the NHL's age+games formula.) */
 export function requiresWaivers(player: Player): boolean {
   return player.contract.twoWay === false && player.age >= 25
+}
+
+/** No-trade protection is earned: he has to be free to sign anywhere, by age or
+ *  service, when the deal starts. */
+export function clauseEligible(player: Player): boolean {
+  return player.age >= 27 || player.stats.length >= 7
+}
+
+/** Seasons until he is unrestricted, on age or service, whichever comes first. */
+export function yearsToUnrestricted(player: Player): number {
+  return Math.max(0, Math.min(27 - player.age, 7 - player.stats.length))
+}
+
+/** Restricted men with this much pro service can take the club to a hearing. */
+export function arbitrationEligible(player: Player): boolean {
+  return contractStatus(player) !== 'UFA' && player.age >= 23
 }
 
 export function contractStatus(player: Player): 'ELC' | 'RFA' | 'UFA' {
@@ -338,7 +357,8 @@ export function signPlayer(args: {
     yearsRemaining: years,
     expiryYear: year + years,
     noTradeClause: ntcWorthy || keepsExisting,
-    twoWay: salary < indexed(TWO_WAY_THRESHOLD)
+    twoWay: salary < indexed(TWO_WAY_THRESHOLD),
+    ...(player.age >= 35 ? { signedAge: player.age } : {}),
   }
   if (!onRoster) team.roster.push(player.id)
   team.finances.capUsed = prospective
