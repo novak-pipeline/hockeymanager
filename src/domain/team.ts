@@ -131,8 +131,9 @@ export interface Team {
   arena?: string
   /** Home arena capacity from the source DB (display-only). */
   arenaCapacity?: number
-  /** Retired jersey numbers from the source DB (display-only). */
-  retiredNumbers?: Array<{ number: number; player: string }>
+  /** Retired jersey numbers: from the source DB, plus numbers the club retires
+   *  in-save for its legends (those carry playerId + the ceremony year). */
+  retiredNumbers?: Array<{ number: number; player: string; playerId?: string; year?: number }>
   /**
    * #189: the club captain (wears the C). GM-set on the user's team; AI clubs
    * auto-appoint their highest-leadership veteran. Absent = no captain named yet.

@@ -12,7 +12,6 @@ import type { BeatView } from '../../worker/protocol'
 import { overallToStars } from '../../engine/ratings/composites'
 import type {
   AgmReportView,
-  ClubInfoView,
   PracticePlanView,
   PracticeView,
   SquadView,
@@ -23,8 +22,7 @@ import type { AgmRankedPlayerView, SquadRowView } from '../../engine/career/view
 import { PlayerLink, useNav } from '../components/NavContext'
 import type { ScreenId } from '../components/NavContext'
 import { OverallStars, PotentialStars } from '../components/Stars'
-import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
-import { fmtMoney } from '../components/format'
+import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useUserTeamId } from '../components/UserTeamContext'
 import { TeamHeader } from '../components/TeamHeader'
@@ -38,6 +36,7 @@ import { SquadPlannerScreen } from './SquadPlannerScreen'
 import { TacticsScreen } from './TacticsScreen'
 import { FinancesScreen } from './FinancesScreen'
 import { HistoryScreen } from './HistoryScreen'
+import { ClubInfoPage } from './ClubInfoPage'
 import { ScheduleScreen } from './ScheduleScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { useShellActions } from '../components/ActionsContext'
@@ -961,185 +960,15 @@ function PracticeTab(): JSX.Element {
 }
 
 /* ══════════════════════════════════════════════════════════════
-   TEAM INFO TAB — club facts
+   TEAM INFO TAB — the club page (ClubInfoPage), own club and others
    ══════════════════════════════════════════════════════════════ */
 
 function TeamInfoTab(): JSX.Element {
-  const client = useClient()
-  const nav = useNav()
-  const { data: club, loading, error } = useScreenData<ClubInfoView>(
-    () => client.getClubInfo(),
-    (r) => (r.type === 'clubInfo' ? r.clubInfo : null)
-  )
-  const { data: finances } = useScreenData(
-    () => client.getFinances(),
-    (r) => (r.type === 'finances' ? r.finances : null)
-  )
-
-  const ordinal = (n: number): string => {
-    if (n <= 0) return '—'
-    const s = ['th', 'st', 'nd', 'rd']
-    const v = n % 100
-    return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]!)
-  }
-  // Never surface the raw mandate enum ("developYouth") — map to a readable
-  // label, falling back to de-camelCasing any unknown code.
-  const humanizeMandate = (m: string): string => {
-    const LABELS: Record<string, string> = {
-      cupOrBust: 'Win the Cup', contend: 'Contend', makePlayoffs: 'Make the playoffs',
-      competeRespectably: 'Compete respectably', developYouth: 'Develop the youth',
-      rebuild: 'Rebuild', cutCosts: 'Cut costs',
-    }
-    return LABELS[m] ?? m.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
-  }
-
-  return (
-    <section className="stack">
-      <ScreenHeader title="Club Info" />
-      <ScreenStateNotices
-        loading={loading && !club}
-        error={error}
-        empty={!loading && !error && !club}
-        emptyText="No club data."
-      />
-      {club && (
-        <>
-          <Panel title={club.name}>
-            <div className="list">
-              <div className="row-between small"><span className="muted">City</span><strong>{club.city}</strong></div>
-              <div className="row-between small"><span className="muted">Conference</span><strong>{club.conferenceName}</strong></div>
-              <div className="row-between small"><span className="muted">Division</span><strong>{club.divisionName}</strong></div>
-              <div className="row-between small"><span className="muted">League position</span><strong>{ordinal(club.leagueRank)}</strong></div>
-              <div className="row-between small"><span className="muted">Division position</span><strong>{ordinal(club.divisionRank)}</strong></div>
-              <div className="row-between small">
-                <span className="muted">Record</span>
-                <strong>{club.record.wins}–{club.record.losses}–{club.record.overtimeLosses} · {club.record.points} pts</strong>
-              </div>
-            </div>
-          </Panel>
-
-          {(club.arena || (club.retiredNumbers && club.retiredNumbers.length > 0)) && (
-            <Panel title="Arena & Honours">
-              {club.arena && (
-                <div className="row-between small"><span className="muted">Home arena</span><strong>{club.arena}</strong></div>
-              )}
-              {club.arenaCapacity !== undefined && club.arenaCapacity > 0 && (
-                <div className="row-between small"><span className="muted">Capacity</span><strong>{club.arenaCapacity.toLocaleString()}</strong></div>
-              )}
-              {club.retiredNumbers && club.retiredNumbers.length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <div className="pp-band-label">Retired numbers</div>
-                  <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                    {club.retiredNumbers.slice().sort((a, b) => a.number - b.number).map((r) => (
-                      <span key={r.number} className="chip" style={{ fontSize: 11 }} title={r.player}>
-                        #{r.number} {r.player}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </Panel>
-          )}
-
-          <Panel title="Vision & Objectives">
-            <div className="list">
-              <div className="row-between small"><span className="muted">Board mandate</span><strong>{humanizeMandate(club.mandate)}</strong></div>
-              <p className="small muted" style={{ margin: '4px 0' }}>{club.mandateText}</p>
-              <div className="row-between small"><span className="muted">Target finish</span><strong>{ordinal(club.targetRank)}</strong></div>
-              <div className="row-between small"><span className="muted">Board confidence</span><strong>{club.confidenceLabel}</strong></div>
-            </div>
-          </Panel>
-
-          <Panel title="Affiliate">
-            {club.affiliate ? (
-              <button
-                className="row-between small"
-                style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                onClick={() => nav.navigate('squad', { teamId: club.affiliate!.teamId })}
-              >
-                <span className="muted">AHL affiliate</span>
-                <strong style={{ color: 'var(--violet, #8b5cf6)' }}>{club.affiliate.name} ({club.affiliate.abbreviation}) ›</strong>
-              </button>
-            ) : (
-              <p className="small muted">No affiliate club.</p>
-            )}
-          </Panel>
-
-          {club.rivals.length > 0 && (
-            <Panel title="Rivals">
-              <div className="list">
-                {club.rivals.map((r) => (
-                  <div key={r.teamId} className="row-between small">
-                    <span className="muted">{r.abbreviation}</span>
-                    <span className="chip" style={{ fontSize: 10 }}>{r.label}</span>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          )}
-        </>
-      )}
-      {finances && (
-        <Panel title="Finances">
-          <div className="list">
-            <div className="row-between small">
-              <span className="muted">Salary cap</span>
-              <strong>{fmtMoney(finances.salaryCap)}</strong>
-            </div>
-            <div className="row-between small">
-              <span className="muted">Cap used</span>
-              <strong>{fmtMoney(finances.capUsed)}</strong>
-            </div>
-            <div className="row-between small">
-              <span className="muted">Cap space</span>
-              <strong style={{ color: finances.capSpace < 0 ? 'var(--danger)' : 'var(--success)' }}>
-                {fmtMoney(finances.capSpace)}
-              </strong>
-            </div>
-          </div>
-        </Panel>
-      )}
-    </section>
-  )
+  return <ClubInfoPage />
 }
 
-/* ══════════════════════════════════════════════════════════════
-   TEAM INFO (READ-ONLY) — for browsing other teams
-   ══════════════════════════════════════════════════════════════ */
-
 function TeamInfoTabReadOnly(props: { teamId: string }): JSX.Element {
-  const client = useClient()
-  const { data, loading, error } = useScreenData<SquadView>(
-    () => client.getTeamSquad(props.teamId),
-    (r) => (r.type === 'squad' ? r.squad : null)
-  )
-
-  return (
-    <section className="stack">
-      <ScreenHeader title="Team Info" />
-      <ScreenStateNotices
-        loading={loading && !data}
-        error={error}
-        empty={!loading && !error && !data}
-        emptyText="No team data."
-      />
-      {data && (
-        <Panel title={data.teamName}>
-          <div className="list">
-            <div className="row-between small">
-              <span className="muted">Roster players</span>
-              <strong>{data.rosterCount}</strong>
-            </div>
-            <div className="row-between small">
-              <span className="muted">Dressed players</span>
-              <strong>{data.dressedCount}</strong>
-            </div>
-          </div>
-        </Panel>
-      )}
-      <FromTheBeat teamId={props.teamId} />
-    </section>
-  )
+  return <ClubInfoPage teamId={props.teamId} footer={<FromTheBeat teamId={props.teamId} />} />
 }
 
 /** Another club's beat outlet, as you browse the club (docs/MEDIA-BEAT.md):

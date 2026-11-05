@@ -68,6 +68,22 @@ describe.skipIf(!process.env.AP_RUN)('autopilot — Cup campaign', () => {
       console.log(renderWorldSummary(trace.world, trace.worldSummary))
     }
 
+    // AP_SAVE=<path>: write the finished career as a save (plain JSON; the app
+    // sniffs gzip vs JSON) so a UI check can load a long-history world.
+    if (process.env.AP_SAVE) {
+      writeFileSync(process.env.AP_SAVE, JSON.stringify(career.exportSnapshot('autopilot', new Date(0).toISOString())))
+    }
+
+    // Club status census: earned legends / icons / fan favourites per club.
+    {
+      const census = career.clubStatusCensus()
+      const lines = census.map((c) => `${c.abbr}\tL ${c.legend}\tI ${c.icon}\tFF ${c.fanFavourite}\thist ${c.historical}\t#ret ${c.numbersRetired}\t${c.names.join('; ')}`)
+      const med = (xs: number[]): number => { const a = [...xs].sort((x, y) => x - y); return a[Math.floor(a.length / 2)] ?? 0 }
+      const head = `club status after ${trace.meta.seasonsPlayed} seasons: median legends ${med(census.map((c) => c.legend))}, icons ${med(census.map((c) => c.icon))}, fan favourites ${med(census.map((c) => c.fanFavourite))}; totals L ${census.reduce((s, c) => s + c.legend, 0)} I ${census.reduce((s, c) => s + c.icon, 0)} FF ${census.reduce((s, c) => s + c.fanFavourite, 0)} hist ${census.reduce((s, c) => s + c.historical, 0)} numbers ${census.reduce((s, c) => s + c.numbersRetired, 0)}`
+      writeFileSync(join(OUT_DIR, `club-status${OUT_TAG}.txt`), [head, ...lines].join('\n'))
+      console.log(head)
+    }
+
     // Print the headline to stdout so the run is legible in the terminal.
     console.log(`\n=== AUTOPILOT: ${trace.meta.userTeamName} · ${trace.meta.leagueName} (${source}) ===`)
     console.log(`seasons played: ${trace.meta.seasonsPlayed}/${SEASONS} · Cups: ${trace.summary.cups} · best finish: ${trace.summary.bestFinish}`)
