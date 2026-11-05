@@ -246,7 +246,7 @@ const FIGHT_AXIS_TAU_S = 1.2
  * shooter's drawn root is led so his blade sits on the puck's start; full from
  * `hold` before to `after` after, at most `maxFt` off the sim, on a quicker spring.
  */
-const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 4.5, followHL: 0.035, touchFt: 2.5 } as const
+const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 5.5, followHL: 0.035, touchFt: 3.5 } as const
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
@@ -1104,7 +1104,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.allPoses()) {
       if (!p.labelOn || !p.labelText || !p.rig.visible) continue
       // only men on the ice: a man at the bench or hopping the boards has no plate (W3 S4)
-      if (p.mode === 'arriving' || !plateOnIce(p.worldZ.pos, RINK_HALF_W)) continue
+      // (his DRAWN z: a hit's physics push can carry him past the line the spring has him inside)
+      if (p.mode === 'arriving' || !plateOnIce(p.worldZ.pos + (this.hitPhys?.offsetOf(p.rig).z ?? 0), RINK_HALF_W)) continue
       const d = Math.hypot(p.worldX.pos - this.puck.x, p.worldZ.pos - this.puck.z)
       if (p === carrier) cands.push({ p, pri: 100 })
       else if (!p.rig.goalie && d < LABEL_NEAR_FT) cands.push({ p, pri: 50 - d })

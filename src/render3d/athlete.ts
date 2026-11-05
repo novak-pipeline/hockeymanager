@@ -694,7 +694,7 @@ function visorGeometry(body: THREE.BufferGeometry, roles: readonly Role[]): THRE
 
 /** Clear polycarbonate: a faint cool tint, the face through it, a sharp glint off the lights. */
 export function visorGlassMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
+  return new THREE.MeshStandardMaterial({ color: 0xcfe2ee, transparent: true, opacity: 0.24, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
 }
 
 export class AthleteRig {
