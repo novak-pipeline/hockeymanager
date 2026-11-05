@@ -160,7 +160,7 @@ const COMPACT = {
 } as const
 
 /** Moment kinds a pregame story card should NOT repeat (they get a ceremony). */
-const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut'])
+const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut', 'jerseyRetirement'])
 
 export function directBroadcast(
   stream: GameStream,
@@ -260,6 +260,14 @@ export function directBroadcast(
       shot(pregame, 'pregame', t, L.banner, 'jumbotron', { side: 'home' })
       moment(pregame, 'pregame', t, L.banner, 'bannerRaising', banner, `Banner raising — ${ctx.homeName}, champions`)
       say(pregame, 'pregame', t + 300, 'moment.banner', 'banner', { priority: 2, maxLatencyMs: 2500 })
+      t += L.banner
+    }
+
+    // Number retirement: the honoured man is retired, so the crowd and the
+    // video board carry it (MOMENT_STAGING.jerseyRetirement casts nobody).
+    for (const j of ctx.storylines.filter((s) => s.kind === 'jerseyRetirement').slice(0, 1)) {
+      shot(pregame, 'pregame', t, L.banner, 'jumbotron', { side: 'home' })
+      moment(pregame, 'pregame', t, L.banner, 'jerseyRetirement', j, j.detail)
       t += L.banner
     }
 

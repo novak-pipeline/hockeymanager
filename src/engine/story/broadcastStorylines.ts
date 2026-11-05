@@ -33,8 +33,8 @@ export type StorylineKind =
   | 'bannerNight'
   /** First game back from a long injury layoff. */
   | 'injuryReturn'
-  /** A number going to the rafters tonight. Wired end-to-end; NOTHING produces it
-   *  yet (the sim never retires numbers in-save) — documented, not faked. */
+  /** A number going to the rafters tonight: the home opener after the club
+   *  retired a legend's number in-save (clubStatus.ts). */
   | 'jerseyRetirement'
 
 export type BroadcastSide = 'home' | 'away'
@@ -177,6 +177,9 @@ export interface StorylineFacts {
   homeOpener: boolean
   /** Name of the championship season, e.g. 2026, for the banner card. */
   championshipYear?: number
+  /** Numbers the home club retired since last season, raised tonight (home
+   *  opener only). The honoured men are retired, so they are not on the ice. */
+  jerseyRetirements?: Array<{ playerId: string; name: string; number: number }>
   players: PlayerStoryFacts[]
 }
 
@@ -218,6 +221,20 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
       detail: `${f.homeName} raise the ${f.championshipYear ?? ''} championship banner`.replace('  ', ' '),
       priority: 100,
     })
+  }
+
+  // Jersey retirement: the home opener after the club retired a number.
+  if (!f.playoff && f.homeOpener) {
+    for (const j of f.jerseyRetirements ?? []) {
+      out.push({
+        id: `jersey:${j.playerId}`,
+        kind: 'jerseyRetirement',
+        side: 'home',
+        title: 'NUMBER RETIREMENT',
+        detail: `No. ${j.number} goes to the rafters for ${j.name}`,
+        priority: 95,
+      })
+    }
   }
 
   for (const p of f.players) {

@@ -37,6 +37,7 @@ export type { TeamLeadersView, LeaderChip, TeamLeadersEntry } from '@engine/leag
 export type { TeamPracticeState, PracticeFocus } from '@engine/league/practice'
 import type { ArcsState } from '@engine/story/arcs'
 import type { ChronicleState } from '@engine/story/chronicle'
+import type { ClubStatusState } from '@engine/story/clubStatus'
 import type { GmPersona } from '@engine/league/gmPersona'
 import type { SeasonReviewFacts, MeetingSpeaker } from '@engine/career/boardMeeting'
 import type {
@@ -724,6 +725,8 @@ export interface SquadRowView extends PlayerBadge {
   squadStatus?: import('@domain/player').SquadStatus
   /** #188: the GM's trade posture, when set (untouchable / available / listed). */
   tradeStatus?: import('@domain/player').TradeStatus
+  /** His earned (or live Key Player) standing at THIS club, when he has one. */
+  clubStatus?: ClubTierView
 }
 
 export interface SquadView {
@@ -900,6 +903,8 @@ export interface PlayerProfileView extends PlayerBadge {
    *  plus trophies won during this career (with a year). Shown as trophy badges
    *  on the History tab. Absent when none. */
   awards?: Array<{ award: string; year?: number }>
+  /** His standing at every club where he earned one (current club first). */
+  clubStatus?: PlayerClubStatusView[]
 
   /**
    * A1: the career told as prose — FM-style, updating as the career happens,
@@ -3151,6 +3156,9 @@ export interface CareerSnapshot {
   dataAnalyst?: { id: string; name: string; role: string; rating: number; judgment: number; specialty?: string; demeanor?: string } | null
   /** [teamId, ClubLegend[]][] — per-club legends registry. Optional/additive. */
   legends?: Array<[string, ClubLegend[]]>
+  /** Club status (fan favourites / icons / legends), club-season log, number
+   *  retirements. Optional/additive: an old save rebuilds it from history on load. */
+  clubStatus?: ClubStatusState
   /** Staff-meeting agenda items. Optional/additive. */
   agenda?: AgendaItem[]
   agendaCounter?: number
@@ -4332,6 +4340,55 @@ export interface BoardView {
   fanMoodLabel: string
   /** Benches changed elsewhere in the league this season (E3 carousel). */
   benchChanges: number
+  /** Club Vision depth: identity, objectives with progress, the long plan,
+   *  the confidence trend. Optional/additive. */
+  vision?: ClubVisionView
+}
+
+/** One objective the board has set, with where the club stands on it today. */
+export interface VisionObjectiveView {
+  key: string
+  label: string
+  /** The plain-English bar ("Finish 8th or better"). */
+  target: string
+  /** Where the club is now ("11th today"). */
+  current: string
+  /** 0..1 toward the bar, when it can be measured. */
+  progress?: number
+  status: 'ahead' | 'onTrack' | 'behind' | 'atRisk' | 'info'
+  /** True when the season review actually judges it; false = the board watches it. */
+  judged: boolean
+  horizon: 'season' | 'longTerm'
+  detail?: string
+}
+
+export interface ClubVisionView {
+  ownerName: string
+  ownerFaceId?: string
+  /** What this club stands for, each backed by a sim fact. */
+  identity: Array<{ key: string; label: string; detail: string }>
+  objectives: VisionObjectiveView[]
+  /** The 3-5 year plan, one step per horizon. */
+  plan: Array<{ year: number; label: string; detail: string }>
+  /** Board confidence samples, oldest first. */
+  confidenceTrend: number[]
+  /** Change since the start of this season's samples (absent with < 2). */
+  confidenceDelta?: number
+  /** The user's completed seasons at this club, newest first. */
+  history: Array<{ year: number; rank: number; playoff: string; confidence?: number }>
+  direction: 'compete' | 'retool' | 'rebuild'
+  /** Organisation facts the plan is built on. */
+  facts: {
+    coreAge: number
+    prospects: number
+    homegrownOnRoster: number
+    rosterSize: number
+    payroll: number
+    budget: number
+    salaryCap: number
+    committedNextSeason: number
+    fanInterest: number
+  }
 }
 
 /* ────────────────────────── club info view ────────────────────────── */
@@ -4363,8 +4420,119 @@ export interface ClubInfoView {
   /** Home arena (from the source DB). */
   arena?: string
   arenaCapacity?: number
-  /** Retired jersey numbers (from the source DB). */
-  retiredNumbers?: Array<{ number: number; player: string }>
+  /** Retired jersey numbers (from the source DB, plus numbers retired in-save). */
+  retiredNumbers?: Array<{ number: number; player: string; playerId?: string; year?: number }>
+  /* ── Club Info depth (all optional/additive) ── */
+  /** True when this is the GM's own club (vision fields are his board's). */
+  isUser?: boolean
+  colors?: { primary: number; secondary: number }
+  /** Legends and icons, all time (current and former), best first. */
+  wall?: ClubStatusCardView[]
+  /** Men on the books today with a standing: favourites, key players, icons. */
+  current?: ClubStatusCardView[]
+  /** Former fan favourites (no longer here). */
+  formerFavourites?: ClubStatusCardView[]
+  honours?: ClubHonoursView
+  clubRecords?: {
+    career: ClubRecordRowView[]
+    singleSeason: ClubRecordRowView[]
+    longestServing: ClubRecordRowView[]
+  }
+  recentSeasons?: ClubSeasonView[]
+  captains?: Array<{ playerId?: string; name: string; from: number; to: number }>
+  rivalsDetail?: ClubRivalView[]
+  staffHeadline?: {
+    gm?: { name: string; faceId?: string }
+    coach?: { name: string; faceId?: string }
+    owner?: { name: string; faceId?: string }
+  }
+  finance?: { payroll: number; salaryCap: number; budget: number; fanInterest?: number; fanLabel?: string }
+}
+
+export type ClubTierView = 'fanFavourite' | 'keyPlayer' | 'icon' | 'legend'
+
+export interface ClubStatusCardView {
+  playerId: string
+  name: string
+  position: string
+  faceId?: string
+  tier: ClubTierView
+  tierLabel: string
+  /** "2025–2034" (or "2031–" while he is still here). */
+  years: string
+  seasons: number
+  games: number
+  goals: number
+  assists: number
+  points: number
+  wins: number
+  shutouts: number
+  /** Terse stat line, "804 PTS · 12 SEASONS". */
+  headline: string
+  story: string
+  current: boolean
+  captainYears: number
+  cupYears: number[]
+  homegrown: boolean
+  /** A franchise great from the imported record book (no profile to open). */
+  historical?: boolean
+  numberRetired?: number
+  /** How he left: "Traded 2031", "Retired 2034". */
+  departed?: string
+  earnedYear?: number
+}
+
+/** A player's standing at one club, for his profile. */
+export interface PlayerClubStatusView {
+  teamId: string
+  teamName: string
+  abbreviation: string
+  tier: ClubTierView
+  tierLabel: string
+  story: string
+  years: string
+  earnedYear?: number
+}
+
+export interface ClubHonoursView {
+  cups: number[]
+  /** Final appearances (conference titles), Cups included. */
+  finals: number[]
+  presidents: number[]
+  divisions: number[]
+}
+
+export interface ClubRecordRowView {
+  label: string
+  value: string
+  name: string
+  playerId?: string
+  year?: number
+}
+
+export interface ClubSeasonView {
+  year: number
+  rank: number
+  divRank: number
+  points: number
+  record: string
+  playoff: 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion'
+  playoffLabel: string
+  captainName?: string
+}
+
+export interface ClubRivalView {
+  teamId: string
+  name: string
+  abbreviation: string
+  label: string
+  intensity: number
+  meetings: number
+  /** All-time head to head from this club's side (games + playoff series). */
+  wins: number
+  losses: number
+  seriesWon: number
+  seriesLost: number
 }
 
 /* ────────────────────────── rivalries view ────────────────────────── */

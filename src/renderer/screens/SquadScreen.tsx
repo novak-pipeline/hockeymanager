@@ -11,6 +11,7 @@ import { Icons } from '../components/icons'
 import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
+import { ClubStatusBadge } from '../components/ClubStatusBadge'
 import { useUiStore, toast } from '../components/store'
 
 type ScreenTab = 'nhl' | 'ahl'
@@ -553,6 +554,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                   <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
                                     <PlayerLink playerId={row.playerId} name={row.name} />
+                                    {row.clubStatus && <ClubStatusBadge tier={row.clubStatus} />}
                                     {row.squadStatus && (
                                       <span className="chip" title={SQUAD_STATUS_UI[row.squadStatus].hint}
                                         style={{ marginLeft: 2, fontSize: 9, background: SQUAD_STATUS_UI[row.squadStatus].bg, color: SQUAD_STATUS_UI[row.squadStatus].fg, borderColor: 'transparent' }}>
