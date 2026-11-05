@@ -31,7 +31,7 @@ import { toast } from './store'
 type Panel = 'none' | 'wall' | 'door' | 'calls' | 'challenges' | 'binder'
 
 const HINT: Record<OfficeShotName, string> = {
-  hero: 'The computer, the phone, the trophy wall or the door',
+  hero: 'The computer, the phone, the trophy wall or the door · drag to look around, scroll to zoom',
   computer: 'Back to the desk',
   phone: 'The phone',
   trophies: 'Hover an item for its plaque, click to read it',
@@ -184,8 +184,19 @@ export function OfficeHub(props: {
     return () => { delete w.__officeHub }
   }, [ready, glide, itemsById, office])
 
+  // drag to look around, scroll to zoom; a drag is not a click
+  const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const onDown = (e: React.MouseEvent): void => { if (e.button === 0) dragRef.current = { x: e.clientX, y: e.clientY, moved: false } }
+  const onWheel = (e: React.WheelEvent): void => {
+    const v = viewerRef.current
+    if (!v || busyRef.current) return
+    v.zoomBy(e.deltaY > 0 ? 1.08 : 1 / 1.08)
+  }
   const onClick = (e: React.MouseEvent): void => {
     const v = viewerRef.current
+    const drag = dragRef.current
+    dragRef.current = null
+    if (drag?.moved) return
     if (!v || busyRef.current) return
     const itemId = v.pickItem(e.clientX, e.clientY)
     if (itemId && shot !== 'hero') { const it = itemsById.get(itemId); if (it) { setCard(it); return } }
@@ -197,6 +208,11 @@ export function OfficeHub(props: {
   const onMove = (e: React.MouseEvent): void => {
     const v = viewerRef.current
     if (!v || busyRef.current) return
+    const drag = dragRef.current
+    if (drag && (e.buttons & 1)) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true
+      if (drag.moved) { v.lookBy(e.movementX * 0.004, e.movementY * 0.004); setHover(null); setHotHover(null); return }
+    }
     const itemId = v.pickItem(e.clientX, e.clientY)
     const it = itemId ? itemsById.get(itemId) : undefined
     setHover(it && shot !== 'hero' ? { item: it, x: e.clientX, y: e.clientY } : null)
@@ -236,7 +252,7 @@ export function OfficeHub(props: {
   return (
     <div style={{ ...ROOT, opacity: props.active && !fading ? 1 : 0, pointerEvents: props.active ? 'auto' : 'none', visibility: props.active ? 'visible' : 'hidden' }} aria-label="The office" data-office-shot={shot}>
       <style>{CSS}</style>
-      <div ref={hostRef} style={{ position: 'absolute', inset: 0, cursor: hotHover || hover ? 'pointer' : 'default' }} onClick={onClick} onMouseMove={onMove} />
+      <div ref={hostRef} style={{ position: 'absolute', inset: 0, cursor: hotHover || hover ? 'pointer' : 'grab' }} onMouseDown={onDown} onClick={onClick} onMouseMove={onMove} onWheel={onWheel} />
       {!ready && <div style={LOADING}>Opening the office…</div>}
       {ready && office && (
         <>
