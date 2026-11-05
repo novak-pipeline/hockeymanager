@@ -22,8 +22,8 @@ import { CLIPS, envelope, maskWeight, isArmBone, type ClipMask, type ClipMeta } 
 
 type Bones = Record<string, THREE.Bone>
 
-/** How much of the stickhandle loop's stick a carrier on the sim's puck gives up (W3 S4). */
-export const STICKHANDLE_HOLD = 0.8
+/** How much of the stickhandle loop's stick a carrier on the sim's puck gives up (W3 S4; 0.8 left the blade ~0.7 ft off the puck, VT23 - 2026-11-05: 0.95). */
+export const STICKHANDLE_HOLD = 0.95
 
 const _q = new THREE.Quaternion()
 const _v = new THREE.Vector3()

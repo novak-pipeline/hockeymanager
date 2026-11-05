@@ -368,6 +368,9 @@ export function PeriodSummary({ ctx, s }: { ctx: BroadcastContext; s: PeriodDeta
 
 /* ─────────────────────────── on-ice tag ─────────────────────────── */
 
+/** A tag's man moving this share of the frame in one frame is a camera cut: the tag snaps to him. */
+export const TAG_CUT_FRAC = 0.12
+
 /**
  * World-anchored player tag. Position is read from the projector every frame
  * and eased (critically damped) toward the target, then clamped inside the
@@ -383,6 +386,7 @@ export function PlayerTag(props: {
 }): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
   const pos = useRef<{ x: number; y: number } | null>(null)
+  const lastTarget = useRef<{ x: number; y: number } | null>(null)
   const { ctx, cue, projector, bounds } = props
   const p = ctx.players[cue.playerId]
   const side = p?.side ?? 'home'
@@ -394,8 +398,15 @@ export function PlayerTag(props: {
       const target = projector?.projectPlayer(cue.playerId) ?? props.fallback ?? null
       const el = ref.current
       if (target && el) {
-        const cur = pos.current ?? target
-        const k = pos.current ? 0.18 : 1
+        // a camera cut moves every head across the frame in one frame: the tag
+        // goes with its man at once (owner reel 2026-11b, 0:45.9: after the cut to
+        // the scorer close-up the "2ND ASSIST" chip slid across the frame over
+        // the scorer on its way to Maccelli, and read as his tag)
+        const last = lastTarget.current
+        const cut = !!last && Math.hypot(target.x - last.x, target.y - last.y) > TAG_CUT_FRAC * Math.max(bounds.w, bounds.h)
+        lastTarget.current = target
+        const cur = pos.current && !cut ? pos.current : target
+        const k = pos.current && !cut ? 0.18 : 1
         const next = { x: cur.x + (target.x - cur.x) * k, y: cur.y + (target.y - cur.y) * k }
         pos.current = next
         const w = el.offsetWidth
@@ -408,6 +419,8 @@ export function PlayerTag(props: {
         el.style.opacity = '1'
       } else if (el && !target) {
         el.style.opacity = '0'
+        lastTarget.current = null
+        pos.current = null
       }
       raf = requestAnimationFrame(step)
     }

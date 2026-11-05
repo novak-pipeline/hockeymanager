@@ -251,6 +251,8 @@ try {
       await win.waitForFunction(() => ['pregame', 'playing'].includes(window.__viewerProbe.state().phase), null, { timeout: 15000 })
       await win.evaluate(() => { if (window.__viewerProbe.state().phase === 'pregame') window.__viewerProbe.skipPregame() })
       await win.waitForFunction(() => window.__viewerProbe.state().phase === 'playing', null, { timeout: 15000 })
+      // which athletes the 3D view draws: owner/clip (the owner's rig), blender/... (the fallback) or procedural
+      console.log(`  ▶ athletes: ${await win.evaluate(() => window.__viewerProbe.athletes?.() ?? 'unknown')}  opened: ${opened}`)
       for (let k = 0; k < 3; k++) {
         await win.evaluate((t) => { window.__viewerProbe.jumpTo(t) }, sc.clipFrom)
         await win.waitForTimeout(250)

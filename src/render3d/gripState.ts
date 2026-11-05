@@ -128,7 +128,20 @@ export interface GripInput {
    * blade on it: the sim's puck wins, the drawn blade bends to it.
    */
   puck?: { x: number; z: number } | null
+  /**
+   * 0..1: how much the blade holds `puck` (eased by the renderer on game time:
+   * in fast when the puck comes to him, out over a beat when it leaves, so the
+   * blade never jumps off a puck he just lost). Absent = the carry grip's share.
+   */
+  puckW?: number
 }
+
+/**
+ * The puck hold's ease (game s): the blade gets to a puck he has just taken
+ * well inside the grip blend (GRIP_TAU_S), and lets go of one he has lost over
+ * about the same beat instead of in one frame.
+ */
+export const PUCK_HOLD_TAU = { in: 0.04, out: 0.06 } as const
 
 /**
  * The torso lean each grip asks for (rad from vertical; a target, see

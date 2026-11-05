@@ -21,7 +21,7 @@ import { readFlag, unCaret } from './cliFlags.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ARGV = unCaret(process.argv)
-const flag = (k, d) => readFlag(ARGV, process.env, k, d, new Set(['quick']))
+const flag = (k, d) => readFlag(ARGV, process.env, k, d, new Set(['quick', 'opening']))
 const OUT = String(flag('out', join(root, '.cache', 'contact-sheet')))
 const HOME = String(flag('home', 't7'))
 const AWAY = String(flag('away', 't0'))
@@ -106,6 +106,8 @@ try {
   const groups = []
   const live = (name, t, offs, kind) => groups.push({ name, t, offs, kind, live: true })
   live('establishing', 31, [0], 'wide')
+  // --opening: the opening draw and the first carries after it (owner reel 2026-11b #80: the lance after the draw)
+  if (flag('opening', false) === true) live('opening', 0, [0.6, 1.2, 1.5, 1.8, 2.4, 3.2, 4.4, 5.6, 7], 'opening draw')
   live('change', change, [-1, 0, 1], 'line change')
   for (const [i, p] of pickPasses.entries()) live(`pass${i + 1}`, p.absT, [0, 0.6], 'pass release / reception')
   live('carry', pickPasses[0] ? pickPasses[0].absT - 1.5 : 200, [0, 0.5], 'carrier mid-stride')
@@ -164,7 +166,7 @@ try {
   const closeUps = [{ t: Number(flag('closeups', 100)), who: fight ? [fight.actor, fight.target] : [] }]
   for (const g of groups) {
     if (g.live) {
-      await jump(g.t + Math.min(...g.offs) - 4)
+      await jump(Math.max(0, g.t + Math.min(...g.offs) - 4))
       for (const off of g.offs) {
         const target = g.t + off
         for (let n = 0; n < 2000; n++) {

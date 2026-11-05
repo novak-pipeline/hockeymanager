@@ -75,17 +75,48 @@ function insideRink(x: number, z: number, margin: number): boolean {
 export const FIGHT_SHOT = { back: 22, minBack: 13, y: 6.2, ly: 4.4, fov: 26, margin: 2.5 } as const
 
 /**
+ * The fight close-up's clearance (owner reel 2026-11b #81: a skater's helmet
+ * filled a corner of the frame - the lens stood among the men around the
+ * fight): no body within `ft` of the lens, measured to the man's whole height
+ * (ice to the top of his helmet, `topY`). A lens with a man too close slides
+ * round its arc (`arcs`, deg off the side-on line, the nearest first), backs
+ * off (`backs`, ft past FIGHT_SHOT.back) or rises (`lifts`, ft). The lens it
+ * already stands at is kept down to `ft` − `hold` (it never hunts).
+ */
+export const FIGHT_CLEAR = { ft: 9, hold: 1, topY: 6.3, arcs: [0, 12, -12, 24, -24, 36, -36], backs: [0, 4, 8], lifts: [0, 2.5, 5] } as const
+
+/** Where the fight lens stands relative to the side-on line: round its arc (deg), backed off and raised (ft). */
+export interface FightLens { arc: number; back: number; lift: number }
+
+/** The lens's distance to the nearest body (ft; Infinity with none), to his whole height (ice to helmet). */
+export function lensClearance(px: number, py: number, pz: number, bodies: ReadonlyArray<{ x: number; z: number }>): number {
+  let best = Infinity
+  const dy = Math.max(0, py - FIGHT_CLEAR.topY)
+  for (const b of bodies) best = Math.min(best, Math.hypot(b.x - px, b.z - pz, dy))
+  return best
+}
+
+type FightPose = { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }
+
+/**
  * The fight close-up (owner reel 2026-11: the camera sat behind Domi and hid
  * Zadorov): side-on to the pair, the lens on the perpendicular through the
  * midpoint of the line between the two men, so both are in profile and neither
  * stands in front of the other. Of the two sides it takes the broadcast side
  * (−z), or `keep` (the side it was already on: it never swings round mid-fight),
  * unless that side is in the boards; a pair too near the boards on both sides
- * is shot from closer in. Returns the pose and the side taken (+1 / −1).
+ * is shot from closer in.
+ *
+ * `opts.bodies` (everyone else on the ice: skaters, goalies, linesmen) keeps
+ * the lens FIGHT_CLEAR.ft clear of them: it slides round its arc, backs off or
+ * rises (`opts.prefer`, the lens it stood at last, is kept while it is still
+ * clear, so it never hunts). `opts.at` stands the lens exactly there (an eased
+ * lens on its way between two). Returns the pose, the side (+1 / −1) and the lens.
  */
 export function fightCloseUpPose(
   ax: number, az: number, bx: number, bz: number, keep?: 1 | -1,
-): { pose: { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }; side: 1 | -1 } {
+  opts: { bodies?: ReadonlyArray<{ x: number; z: number }>; prefer?: FightLens; at?: FightLens } = {},
+): { pose: FightPose; side: 1 | -1; lens: FightLens } {
   const mx = (ax + bx) / 2
   const mz = (az + bz) / 2
   let ux = bx - ax
@@ -99,19 +130,64 @@ export function fightCloseUpPose(
   const broadcast: 1 | -1 = 1
   const order: Array<1 | -1> = keep ? [keep, (-keep) as 1 | -1] : [broadcast, -broadcast as 1 | -1]
   const S = FIGHT_SHOT
-  for (let back = S.back; back >= S.minBack; back -= 1.5) {
+  // the lens `back` ft off the pair, `arc` deg round from the side-on line, `lift` ft up (null: in the boards)
+  const lensAt = (side: 1 | -1, back: number, arc: number, lift: number): FightPose | null => {
+    const a = (arc * Math.PI) / 180
+    const dx = (nx * Math.cos(a) - nz * Math.sin(a)) * side
+    const dz = (nx * Math.sin(a) + nz * Math.cos(a)) * side
+    const px = mx + dx * back
+    const pz = mz + dz * back
+    if (!insideRink(px, pz, S.margin)) return null
+    // closer in, a little wider (further out, a little tighter): the pair keeps its size on screen
+    const fov = S.fov * Math.min(1.35, S.back / back)
+    return { px, py: S.y + lift, pz, lx: mx, ly: S.ly, lz: mz, fov }
+  }
+  // (a side-on lens in the boards comes in closer, as before)
+  const nearer: number[] = []
+  for (let back = S.back - 1.5; back >= S.minBack; back -= 1.5) nearer.push(back)
+  if (opts.at) {
+    const L = opts.at
     for (const side of order) {
-      const px = mx + nx * side * back
-      const pz = mz + nz * side * back
-      if (insideRink(px, pz, S.margin)) {
-        // closer in, a little wider: the pair keeps its size on screen
-        const fov = S.fov * Math.min(1.35, S.back / back)
-        return { pose: { px, py: S.y, pz, lx: mx, ly: S.ly, lz: mz, fov }, side }
+      for (const back of [S.back + L.back, ...nearer.filter((b) => b < S.back + L.back)]) {
+        const pose = lensAt(side, back, L.arc, L.lift)
+        if (pose) return { pose, side, lens: { arc: L.arc, back: back - S.back, lift: L.lift } }
       }
     }
+  } else {
+    const bodies = opts.bodies ?? []
+    let best: { pose: FightPose; side: 1 | -1; lens: FightLens; c: number } | null = null
+    /** Stand the lens there; true when it is clear of everyone. */
+    const tryLens = (side: 1 | -1, back: number, arc: number, lift: number, need: number = FIGHT_CLEAR.ft): boolean => {
+      const pose = lensAt(side, back, arc, lift)
+      if (!pose) return false
+      const c = lensClearance(pose.px, pose.py, pose.pz, bodies)
+      const cand = { pose, side, lens: { arc, back: back - S.back, lift }, c }
+      if (c >= need) {
+        best = cand
+        return true
+      }
+      if (!best || c > best.c) best = cand
+      return false
+    }
+    const P = opts.prefer
+    if (P && keep && tryLens(keep, S.back + P.back, P.arc, P.lift, FIGHT_CLEAR.ft - FIGHT_CLEAR.hold)) return best!
+    best = null
+    const prefArc = P?.arc ?? 0
+    const arcs = [...FIGHT_CLEAR.arcs].sort((a, b) => Math.abs(a - prefArc) - Math.abs(b - prefArc))
+    const backs = [...FIGHT_CLEAR.backs.map((b) => S.back + b), ...nearer]
+    for (const side of order) {
+      for (const lift of FIGHT_CLEAR.lifts) {
+        for (const back of backs) {
+          for (const arc of arcs) if (tryLens(side, back, arc, lift)) return best!
+        }
+      }
+      // the side it is on has no clear lens: the least crowded one there (it never swings round mid-fight)
+      if (keep && best) break
+    }
+    if (best) return best
   }
   const side = order[0]!
   const px = mx + nx * side * S.minBack
   const pz = mz + nz * side * S.minBack
-  return { pose: { px: Math.max(-95, Math.min(95, px)), py: S.y, pz: Math.max(-40, Math.min(40, pz)), lx: mx, ly: S.ly, lz: mz, fov: S.fov * 1.35 }, side }
+  return { pose: { px: Math.max(-95, Math.min(95, px)), py: S.y, pz: Math.max(-40, Math.min(40, pz)), lx: mx, ly: S.ly, lz: mz, fov: S.fov * 1.35 }, side, lens: { arc: 0, back: S.minBack - S.back, lift: 0 } }
 }
