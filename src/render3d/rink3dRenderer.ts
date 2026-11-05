@@ -56,8 +56,9 @@ import {
 import { advanceStridePhase, skaterPose, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { Arena, NET_X, REFLECT_LAYER } from './arena'
 import { AthleteBatch, AthleteRig, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
-import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeRig, type ProbeSink } from './viewerProbe'
+import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
+import { measurePosture } from './postureTruth'
 import { blendGrip, chooseGrip, gripBend, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
 import { withMocapClips } from './animCatalog'
@@ -2764,6 +2765,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return { sample, lance: isLance(sample), oneHand: isOneHanded(sample), carrying, swing, state: p.rig.gripState ?? 'n/a', speedFt: Math.hypot(p.vx, p.vz) }
   }
 
+  /** VT28 (dev probe): how one drawn skater stands, holds his stick and bends his arms (postureTruth.ts). */
+  private postureOf(p: PlayerPose): { posture?: ProbePosture } {
+    const s = measurePosture(p.rig)
+    if (!s) return {}
+    const r0 = (x: number) => Math.round(x)
+    const r2 = (x: number) => Math.round(x * 100) / 100
+    const busy = (p.layer?.bodyBusy() ?? 0) > 0.5 || !!p.layer?.playing.some((n) => n.startsWith('fight_'))
+    return {
+      posture: {
+        torso: r0(s.torso), head: r0(s.head), knee: r0(s.knee), kneeAvg: r0(s.kneeAvg), hok: r2(s.hipOverKnee), shaft: r0(s.shaft), ahead: r2(s.bladeAhead), bladeY: r2(s.bladeY), topHip: r2(s.topOverHip),
+        noStick: s.noStick, elbowBack: s.elbowBack, wrist: r0(s.wrist), twist: r0(s.twist), palmTop: r2(s.palmOffTop), palmLow: r2(s.palmOffLow), stickLen: r2(s.stickLen), busy,
+      },
+    }
+  }
+
   /** Dev/harness: the drawn blade's centre to the drawn puck, over the ice (ft; W3 S4 VT17). */
   private bladeGap(p: PlayerPose): number {
     const w = p.rig.bladeWorld?.()
@@ -2902,6 +2918,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         simX: sp ? sp.x : null, simZ: sp ? sp.z : null, boneW,
         label: this.labelRects.some((l) => l.key === `${p.team}:${rig.slot}`),
         ...(grip ? { grip: { lance: grip.lance, oneHand: grip.oneHand, bladeY: grip.sample.bladeY, carrying: grip.carrying, swing: grip.swing, state: grip.state, ...(grip.carrying ? { puckGap: this.bladeGap(p) } : {}) } } : {}),
+        ...(grip ? this.postureOf(p) : {}),
       })
     }
     const pm = this.puckMesh.position
@@ -3903,7 +3920,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       incoming = { x: pose.rig.rightHanded ? -x : x, z: (dx * Math.sin(a) + dz * Math.cos(a)) / l }
     }
     // an action clip owns the torso (a shot's wind-up, a check): the grip's waist bend yields to it
-    const bend = gripBend(pose.gripW) * (1 - Math.min(1, pose.layer?.armsWeight() ?? 0))
+    const free = 1 - Math.min(1, pose.layer?.armsWeight() ?? 0)
+    const bend = gripBend(pose.gripW) * free
     // W3 S4: the carrier's blade goes to the SIM's puck (it is drawn there,
     // renderAt): in his root frame, authored left-handed. Out of reach (a rig
     // still catching up after a seek or a hop) the carry keeps its own spot.
@@ -3924,7 +3942,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // stickhandle loop fading out under the swing must not throw his stick out
     // in front of him at full weight - the lance on the wind-up)
     if (pose.layer) pose.layer.puckHold = puck || (id !== null && id === this.windupNow) ? 1 : 0
-    return { w: pose.gripW, incoming, armSwing: Math.sin(pose.stridePhase), bend, puck }
+    return { w: pose.gripW, incoming, armSwing: Math.sin(pose.stridePhase), bend, free, puck }
   }
 
   /**

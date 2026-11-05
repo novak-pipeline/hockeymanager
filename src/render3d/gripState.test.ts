@@ -52,9 +52,13 @@ describe('blendGrip — transitions never pop', () => {
   it('a seek (dt 0) snaps', () => {
     expect(blendGrip(oneHot('relaxed'), 'oneHand', 0).oneHand).toBe(1)
   })
-  it('bends at the waist for the two-handed grips only', () => {
-    expect(gripBend(oneHot('carry'))).toBeGreaterThan(0.3)
-    expect(gripBend(oneHot('oneHand'))).toBe(0)
+  it('asks for a skater\'s torso lean (25-45°), deepest with the puck; the faceoff stance is the clip\'s', () => {
+    for (const s of ['carry', 'relaxed', 'ready', 'receive', 'oneHand'] as const) {
+      expect(gripBend(oneHot(s))).toBeGreaterThanOrEqual((25 * Math.PI) / 180)
+      expect(gripBend(oneHot(s))).toBeLessThanOrEqual((45 * Math.PI) / 180)
+    }
+    expect(gripBend(oneHot('carry'))).toBeGreaterThan(gripBend(oneHot('relaxed')))
+    expect(gripBend(oneHot('faceoff'))).toBe(0)
   })
   it('squares the blade to the incoming puck, toe out to the forehand', () => {
     const d = squareBladeDir({ x: 0, z: 1 })

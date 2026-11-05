@@ -112,11 +112,16 @@ export interface GripInput {
   incoming?: { x: number; z: number } | null
   armSwing?: number
   /**
-   * Extra forward bend at the waist (rad) for the two-handed grips: a man with
-   * the puck, reading a pass or playing the lane gets down over his stick, which
-   * is what lets the bottom hand reach a third of the way down the shaft.
+   * The torso lean (rad from vertical, hips → neck) the two-handed grips ask
+   * for: a man with the puck, reading a pass or playing the lane gets down over
+   * his stick, which is what lets the bottom hand reach a third of the way down
+   * the shaft. A TARGET, not an extra bend: only the shortfall from the body's
+   * own lean is added (athlete.ts settleTorso; adding it on top of the skating
+   * lean folded him to ~60°, the owner's "hunch", 2026-11-04).
    */
   bend?: number
+  /** 0..1: how free the torso and head are of an action clip (1 = skating; the head is lifted up the ice by this much). */
+  free?: number
   /**
    * W3 S4: the carrier's puck where the SIM has it, on the ice in his root
    * frame (authored left-handed, like `incoming`). The carry grip puts the
@@ -125,8 +130,12 @@ export interface GripInput {
   puck?: { x: number; z: number } | null
 }
 
-/** The waist bend each grip asks for (rad), before an action clip takes the torso. */
-export const GRIP_BEND: Record<GripState, number> = { carry: 0.5, receive: 0.45, ready: 0.5, relaxed: 0.3, oneHand: 0, faceoff: 0 }
+/**
+ * The torso lean each grip asks for (rad from vertical; a target, see
+ * GripInput.bend), before an action clip takes the torso: 25-45° is a skater
+ * (rubric line 12); a carrier is down over his stick at the top of it.
+ */
+export const GRIP_BEND: Record<GripState, number> = { carry: 0.78, receive: 0.72, ready: 0.72, relaxed: 0.63, oneHand: 0.55, faceoff: 0 }
 
 export function gripBend(w: GripWeights): number {
   let b = 0
@@ -152,12 +161,13 @@ const n2 = (x: number, z: number): Vec3 => {
 /** Blade spots per grip (the carry matches math.puckCarriedOffset / CARRY_BLADE). */
 export const GRIP_GEOM: Record<GripState, GripGeom> = {
   carry: { blade: { x: 1.0, y: 0.02, z: 4.1 }, bladeDir: n2(1, 0.28) },
-  relaxed: { blade: { x: 0.9, y: 0.02, z: 3.6 }, bladeDir: n2(1, 0.28) },
+  // (2026-11-04, rubric line 12: the blade 1.5-2.5 ft ahead of the skates; it rode 4-6 ft out)
+  relaxed: { blade: { x: 1.1, y: 0.02, z: 2.9 }, bladeDir: n2(1, 0.28) },
   // across the body: the shaft runs from the top hand at his hip out to the forehand side, blade low
   oneHand: { blade: { x: 3.0, y: 0.18, z: 2.0 }, bladeDir: n2(1, 0.4) },
   // wide in the passing lane, blade flat and open
-  ready: { blade: { x: 1.9, y: 0.02, z: 3.6 }, bladeDir: n2(1, 0.15) },
-  receive: { blade: { x: 1.2, y: 0.02, z: 3.4 }, bladeDir: n2(1, 0.28) },
+  ready: { blade: { x: 1.9, y: 0.02, z: 3.0 }, bladeDir: n2(1, 0.15) },
+  receive: { blade: { x: 1.2, y: 0.02, z: 3.0 }, bladeDir: n2(1, 0.28) },
   faceoff: { blade: { x: 0.5, y: 0.02, z: 3.0 }, bladeDir: n2(1, 0.1) },
 }
 

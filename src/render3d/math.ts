@@ -441,7 +441,9 @@ export function puckCarriedOffset(angle: number, side: 1 | -1 = 1): { dx: number
  * stick crosses his body to it. Root frame, forehand side positive (ft); the
  * whole offset stays inside VT17's 1 ft drawn-vs-sim bound.
  */
-export const CARRY_DRAW = { sideMin: 1.15, ahead: 0.3, sway: 0.25, hz: 1.4, maxOff: 0.75 } as const
+// (2026-11-04, rubric line 12: a little further out - ahead 0.3 -> 0.55, maxOff 0.75 -> 0.9 ft,
+// still inside VT17's 1 ft drawn-vs-sim bound - so the shaft from the hip reaches it at a real lie)
+export const CARRY_DRAW = { sideMin: 1.15, ahead: 0.55, sway: 0.25, hz: 1.4, maxOff: 0.9 } as const
 /**
  * The drawn carried puck in his root frame (authored left-handed: +x = his
  * forehand side, +z = his front), from the sim's (same frame) at game time t.

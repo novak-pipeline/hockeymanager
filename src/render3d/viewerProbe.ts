@@ -43,6 +43,37 @@ export interface ProbeRig {
   label?: boolean
   /** The drawn chest, world feet (optional: older probes) — where a check's bodies meet (VT11). */
   chest?: { x: number; z: number }
+  /**
+   * VT28 (optional: older probes): how the drawn skater stands, holds the stick
+   * and bends his arms (postureTruth.ts; degrees and feet, rounded): torso lean
+   * from vertical, face below the horizontal, the bent knee and the mean knee,
+   * hips above the knees, shaft to the ice, blade ahead of the skates and off
+   * the ice, the top hand above the hips, no stick in hand; the arms (an elbow
+   * bent backward, the worst wrist bend and forearm twist, each palm off the
+   * shaft, the drawn stick's length). `busy` = a full-body clip (a fight, a
+   * celebration, a stop) owns him.
+   */
+  posture?: ProbePosture
+}
+
+export interface ProbePosture {
+  torso: number
+  head: number
+  knee: number
+  kneeAvg: number
+  hok: number
+  shaft: number
+  ahead: number
+  bladeY: number
+  topHip: number
+  noStick: boolean
+  elbowBack: boolean
+  wrist: number
+  twist: number
+  palmTop: number
+  palmLow: number
+  stickLen: number
+  busy: boolean
 }
 
 /** A sim hit contact near this frame's clock (world feet, absolute t). */
