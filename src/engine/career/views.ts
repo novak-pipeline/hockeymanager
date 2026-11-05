@@ -934,6 +934,8 @@ export interface PlayerProfileView extends PlayerBadge {
   honours: PlayerHonoursView
   /** Extended contract block; null when player is a free agent. */
   profileContract: ProfileContractView | null
+  /** The NHL club holding his signing rights (drafted or imported), when he's an amateur. Optional/additive. */
+  rightsTeam?: { id: string; name: string; isYours: boolean }
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
