@@ -872,7 +872,9 @@ function TabProfile({
               <>
                 {d.teamName && <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>}
                 <div className="pp-band-row"><span className="chip" style={{ fontSize: 10 }}>Amateur</span></div>
-                <div className="pp-band-row muted small">No pro contract — NHL rights held</div>
+                {d.rightsTeam
+                  ? <div className="pp-band-row small">NHL rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
+                  : <div className="pp-band-row muted small">No NHL club holds his rights</div>}
               </>
             )
             : (

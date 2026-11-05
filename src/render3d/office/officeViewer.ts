@@ -19,6 +19,13 @@ import { buildItem, cardboardBox, contactShadow, makeKit, plateTexture, type Ite
 
 export interface OfficeHotspotBox { center: Vec3; size: Vec3 }
 
+const WORLD_UP = new THREE.Vector3(0, 1, 0)
+/** How far the head turns from a composed shot: about 75 degrees either way, 30 up or down. */
+const HEAD_YAW_MAX = 1.3
+const HEAD_PITCH_MAX = 0.52
+/** Scroll zoom: down to 45% of the shot's field of view. */
+const ZOOM_MIN = 0.45
+
 /** A collectible slot authored in Blender (build_office.py): Blender coords, yaw = facing (0 = +X). */
 export interface OfficeSlotDef {
   id: string
@@ -136,8 +143,10 @@ export class OfficeViewer {
   /** a call is waiting: the handset LED blinks (on 0.6 s, off 0.6 s) */
   ringing = false
   private current: OfficeShot
-  private glide: { from: OfficeShot; to: OfficeShot; name: OfficeShotName; t0: number; dur: number; done: () => void } | null = null
+  private glide: { from: OfficeShot; to: OfficeShot; name: OfficeShotName; t0: number; dur: number; done: () => void; head0: { yaw: number; pitch: number; zoom: number } } | null = null
   shotName: OfficeShotName = 'hero'
+  /** Free look: a head turn (radians) and lens zoom on top of the composed shot; a glide eases it home. */
+  private head = { yaw: 0, pitch: 0, zoom: 1 }
 
   private constructor(readonly host: HTMLElement, private opts: OfficeViewerOptions) {
     this.look = { ...DEFAULT_LOOK, ...opts.look }
@@ -299,9 +308,26 @@ export class OfficeViewer {
 
   private applyShot(s: OfficeShot): void {
     this.camera.position.set(...s.pos)
-    this.camera.fov = verticalFov(s.fov, this.camera.aspect)
+    this.camera.fov = verticalFov(s.fov * this.head.zoom, this.camera.aspect)
     this.camera.updateProjectionMatrix()
     this.camera.lookAt(new THREE.Vector3(...s.target))
+    if (this.head.yaw !== 0) this.camera.rotateOnWorldAxis(WORLD_UP, this.head.yaw)
+    if (this.head.pitch !== 0) this.camera.rotateX(this.head.pitch)
+  }
+
+  /** Turn the head from the current shot (drag to look around); clamped so the room stays composed. */
+  lookBy(dYaw: number, dPitch: number): void {
+    if (this.glide) return
+    this.head.yaw = Math.max(-HEAD_YAW_MAX, Math.min(HEAD_YAW_MAX, this.head.yaw + dYaw))
+    this.head.pitch = Math.max(-HEAD_PITCH_MAX, Math.min(HEAD_PITCH_MAX, this.head.pitch + dPitch))
+    this.applyShot(this.current)
+  }
+
+  /** Narrow or widen the lens (scroll to zoom); 1 = the shot as composed. */
+  zoomBy(factor: number): void {
+    if (this.glide) return
+    this.head.zoom = Math.max(ZOOM_MIN, Math.min(1, this.head.zoom * factor))
+    this.applyShot(this.current)
   }
 
   /** Jump straight to a shot (no glide). */
@@ -317,7 +343,7 @@ export class OfficeViewer {
     const to = this.shots[name]
     const from = this.current
     return new Promise((done) => {
-      this.glide = { from, to, name, t0: now, dur: glideDuration(from, to), done }
+      this.glide = { from, to, name, t0: now, dur: glideDuration(from, to), done, head0: { ...this.head } }
     })
   }
 
@@ -559,6 +585,10 @@ export class OfficeViewer {
     const g = this.glide
     if (g) {
       const t = (now - g.t0) / g.dur
+      // the head comes back to centre over the first half of the glide
+      const k = Math.max(0, 1 - Math.min(1, t * 2))
+      const ease = k * k * (3 - 2 * k)
+      this.head = { yaw: g.head0.yaw * ease, pitch: g.head0.pitch * ease, zoom: 1 + (g.head0.zoom - 1) * ease }
       if (t >= 1) {
         this.current = g.to
         this.shotName = g.name

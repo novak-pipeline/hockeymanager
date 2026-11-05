@@ -25040,7 +25040,9 @@ export class Career {
     const pid = asPlayerId(playerId)
     // Apply fog for players not on user's own roster
     const isOwnPlayer = this.userTeam.roster.includes(pid)
-    const fog = isOwnPlayer ? undefined : this.fogCtx()
+    // The whole organisation is known to the staff: the farm and every prospect whose rights we hold.
+    const isOwnOrg = isOwnPlayer || this.yourProspectIds().has(pid as string)
+    const fog = isOwnOrg ? undefined : this.fogCtx()
 
     // Find which team this player is on to pull locker room
     let playerTeamId: TeamId | undefined
@@ -25067,10 +25069,15 @@ export class Career {
     const paceGp = paceGpMap.get(pid) ?? 0
     const paceTot = paceTotals.get(pid)
     const observedPace = paceGp > 0 ? ((paceTot?.goals ?? 0) + (paceTot?.assists ?? 0)) / paceGp : undefined
+    const rightsId = playerForLeague?.rightsTeamId
+    const rightsClub = rightsId ? this.data.teams.get(rightsId) : undefined
     const profile = buildPlayerProfile(this.ctx(), pid, fog, mindsetCtx, userScouts, {
       factor: nhleFactorByAbbrev(leagueAbbrev),
       name: leagueAbbrev,
     }, observedPace)
+    if (rightsClub && (rightsClub.tier ?? 'nhl') === 'nhl') {
+      profile.rightsTeam = { id: rightsId as string, name: rightsClub.name, isYours: rightsId === this.userTeamId }
+    }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
     // shown as badges on the History tab, plus pre-career honours imported from the
