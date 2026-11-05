@@ -787,7 +787,7 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'getBoard':
       return { id: req.id, type: 'board', board: must().getBoard() }
     case 'getClubInfo':
-      return { id: req.id, type: 'clubInfo', clubInfo: must().getClubInfo() }
+      return { id: req.id, type: 'clubInfo', clubInfo: must().getClubInfo(req.teamId) }
     case 'getRivalries':
       return { id: req.id, type: 'rivalries', rivalries: must().getRivalries() }
     case 'getLeagueStats':

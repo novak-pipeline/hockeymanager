@@ -545,8 +545,8 @@ export class SimClient {
     return this.send({ type: 'hireCoach', coachId })
   }
 
-  getClubInfo(): Promise<WorkerResponse> {
-    return this.send({ type: 'getClubInfo' })
+  getClubInfo(teamId?: string): Promise<WorkerResponse> {
+    return this.send(teamId !== undefined ? { type: 'getClubInfo', teamId } : { type: 'getClubInfo' })
   }
 
   getLeagueStatTable(teamId?: string): Promise<WorkerResponse> {

@@ -594,7 +594,7 @@ export type WorkerRequestBody =
   /* ── franchise drama + League hub (Wave 4) ── */
   /** Owner/board mandate, confidence, patience, hot-seat status. */
   | { type: 'getBoard' }
-  | { type: 'getClubInfo' }
+  | { type: 'getClubInfo'; teamId?: string }
   /** All current rivalries sorted by intensity. */
   | { type: 'getRivalries' }
   /** Team special-teams table (PP% / PK%). */
