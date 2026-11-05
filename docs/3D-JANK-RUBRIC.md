@@ -34,6 +34,13 @@ they come in.
     - **Posture:** a skater folded near 90° at the waist with his head down by his knees, or squatting as if seated. A skater's torso leans about 25–45° from vertical, his head is up and looking up-ice, and his knees bend without the hips dropping below them.
     - **Stick:** the stick hangs vertically by the skates like a cane, or the hands are up at the helmet with no stick in view. The shaft reaches forward and down at roughly 35–55° to the ice, the blade lies flat about 1.5–2.5 ft ahead of the skates, the top hand sits near the front of the hip, and the bottom hand is about a third to halfway down the shaft.
 
+13. **Bench packed / coach in gear:** ("the benches look a bit too packed, the coach shouldnt have a helmet should have a suit", 2026-11-04)
+    - **Bench:** shoulder-to-shoulder with no gaps, or more men than a real bench holds. A real bench is spaced, with gaps where men stand at the door or lean on the boards.
+    - **Coaches:** they stand behind the bench in a suit (jacket, shirt, tie or open collar, dress trousers), bare-headed, never in a helmet or hockey gear.
+14. **Bent limbs / bent stick:** ("still some weird issues with arms / stick bending in ways they shouldnt", 2026-11-04)
+    - **Arms:** an elbow or wrist bending backward or past its natural range, a forearm twisting like rubber, or a hand detaching from the stick.
+    - **Stick:** the shaft visibly bends, kinks or stretches. It is a rigid shaft except for a brief flex on a slap shot.
+
 ## How to judge
 - Render the sheet as one or two grid PNGs with each frame labelled (clip, time, frame kind).
 - Look at the sheet yourself (read the image). Write a pass or fail per line, giving frame IDs for every fail.
