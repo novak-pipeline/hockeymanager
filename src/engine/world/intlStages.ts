@@ -28,6 +28,16 @@ export const INTL_LENGTH_DAYS: Record<IntlEventKind, number> = {
   worldJuniors: 10, // Dec 26 → Jan 5
   olympics: 16,
   nationsCup: 9,
+  u18Worlds: 10, // Apr 23 → May 3
+  worldChampionship: 16, // May 15 → May 31
+  u18Summer: 5, // Aug 4 → Aug 9
+}
+
+/** The bracket a finished record was played to (from its kind and field). */
+export function intlFormat(kind: IntlEventKind, nations: number): 'groupsToQuarters' | 'groupsToSemis' | 'roundRobinFinal' {
+  if (kind === 'nationsCup' || nations < 8) return 'roundRobinFinal'
+  if (kind === 'u18Summer') return 'groupsToSemis'
+  return 'groupsToQuarters'
 }
 
 function list(xs: readonly string[]): string {
@@ -64,20 +74,55 @@ export function intlStageBeats(args: {
     : ''
   beats.push({
     day: startDay,
-    headline: `The ${eventLabel} ${kind === 'nationsCup' ? 'opens' : 'open'}`,
+    headline: `The ${eventLabel} ${kind === 'worldJuniors' || kind === 'olympics' || kind === 'u18Worlds' ? 'open' : 'opens'}`,
     body: `${nations} nations, ${len + 1} days, one gold medal.${yourLine}`,
   })
 
-  if (kind === 'nationsCup') {
-    // Round robin, then the top two meet in the final.
+  const format = intlFormat(kind, nations)
+  if (format === 'roundRobinFinal') {
+    // Round robin, then the top two meet in the final (and, outside the
+    // Nations Cup, the next two play for bronze).
     if (s.length >= 2) {
-      beats.push({
-        day: startDay + len - 1,
-        headline: `${s[0]} and ${s[1]} meet for the Nations Cup`,
-        body: `The round robin is done. ${s[0]} and ${s[1]} play the final tomorrow; ` +
-          `${list(s.slice(2))} ${s.length - 2 === 1 ? 'is' : 'are'} out.`,
-      })
+      if (kind === 'nationsCup') {
+        beats.push({
+          day: startDay + len - 1,
+          headline: `${s[0]} and ${s[1]} meet for the Nations Cup`,
+          body: `The round robin is done. ${s[0]} and ${s[1]} play the final tomorrow; ` +
+            `${list(s.slice(2))} ${s.length - 2 === 1 ? 'is' : 'are'} out.`,
+        })
+      } else {
+        const inFinal = yoursIn([s[0]!, s[1]!], yours)
+        beats.push({
+          day: startDay + len - 1,
+          headline: `${s[0]} and ${s[1]} play for gold`,
+          body: `The round robin is done. ${s[0]} and ${s[1]} meet in the final tomorrow` +
+            (s.length >= 4 ? `; ${s[2]} and ${s[3]} play for bronze.` : '.') +
+            (inFinal ? ` In the final for you: ${inFinal}.` : ''),
+        })
+      }
     }
+    return beats
+  }
+
+  if (format === 'groupsToSemis') {
+    const sf = s.slice(0, 4)
+    const out = s.slice(4)
+    const alive = yoursIn(sf, yours)
+    const gone = yoursIn(out, yours)
+    beats.push({
+      day: startDay + Math.round(len * 0.6),
+      headline: `${eventLabel}: ${list(sf)} reach the semi-finals`,
+      body: `The group stage is over.${out.length > 0 ? ` ${list(out)} ${out.length === 1 ? 'goes' : 'go'} home.` : ''}` +
+        (alive ? ` Still playing for you: ${alive}.` : '') +
+        (gone ? ` Heading home: ${gone}.` : ''),
+    })
+    const inFinal = yoursIn([s[0]!, s[1]!], yours)
+    beats.push({
+      day: startDay + len - 1,
+      headline: `${s[0]} and ${s[1]} play for gold`,
+      body: `${s[0]} and ${s[1]} won their semi-finals and meet in the final tomorrow. ${s[2]} and ${s[3]} play for bronze.` +
+        (inFinal ? ` In the final for you: ${inFinal}.` : ''),
+    })
     return beats
   }
 

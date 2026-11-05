@@ -2906,6 +2906,16 @@ export interface CareerSnapshot {
     injured: Array<{ playerId: string; nation: string; games: number }>
     beats: import('@engine/world/intlStages').IntlBeat[]
   }
+  /** International squads named and waiting for their opening day. Optional/additive. */
+  intlNamed?: Array<{
+    kind: import('@domain').IntlEventKind
+    year: number
+    selectionDay: number
+    eventLabel: string
+    rosters: Array<[string, string[]]>
+    squads: Array<[string, import('@domain').IntlSquadEntry[]]>
+    declined: import('@domain').IntlDecline[]
+  }>
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
   /** Veteran→rookie mentorships (menteeId → mentorId). Additive; absent → none. */
