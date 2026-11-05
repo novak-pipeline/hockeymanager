@@ -501,7 +501,7 @@ const lineStat = (l: IntlPlayerLine): string =>
 /** Played tournaments, newest first: results, or each nation's named squad. */
 function TournamentResultsPanel({ history }: { history: WorldHistoryView | null }): JSX.Element | null {
   const [sel, setSel] = useState(0)
-  const [view, setView] = useState<'results' | 'teams'>('results')
+  const [view, setView] = useState<'results' | 'stats' | 'teams'>('results')
   const events = history?.international ?? []
   if (events.length === 0) return null
   const e: IntlEventView = events[Math.min(sel, events.length - 1)]!
@@ -541,16 +541,18 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
         </div>
       )}
       <div className="row" style={{ gap: 6, marginBottom: 12 }}>
-        {(['results', 'teams'] as const).map((v) => (
+        {(['results', 'stats', 'teams'] as const).map((v) => (
           <button
             key={v}
             onClick={() => setView(v)}
             className={view === v ? 'chip chip-violet' : 'chip'}
             style={{ cursor: 'pointer' }}
-          >{v === 'results' ? 'Results' : 'Teams'}</button>
+          >{v === 'results' ? 'Results' : v === 'stats' ? 'Stats' : 'Teams'}</button>
         ))}
       </div>
-      {view === 'teams' ? (
+      {view === 'stats' ? (
+        <TournamentStatsView key={`${e.kind}-${e.year}`} event={e} />
+      ) : view === 'teams' ? (
         e.teams ? <TeamsView key={`${e.kind}-${e.year}`} teams={e.teams} declined={e.declined ?? []} /> : <div className="muted small">The squads for this tournament are no longer on file.</div>
       ) : (
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 'var(--sp-4)', alignItems: 'start' }}>
@@ -609,6 +611,266 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
       </div>
       )}
     </Panel>
+  )
+}
+
+/* ───────────────────────── tournament stats ───────────────────────── */
+
+interface StatRow {
+  playerId: string
+  name: string
+  nation: string
+  position: string
+  club: string
+  isYours: boolean
+  gp: number
+  g: number
+  a: number
+  sv: number
+  sa: number
+}
+
+type SkaterSort = 'p' | 'g' | 'a' | 'gp' | 'name' | 'nation'
+type GoalieSort = 'svp' | 'gaa' | 'sa' | 'gp' | 'name'
+
+const svPct = (r: { sv: number; sa: number }): number => (r.sa > 0 ? r.sv / r.sa : 0)
+const fmtSv = (v: number): string => v.toFixed(3).replace(/^0/, '')
+
+/** Every player who dressed: from the named squads (with club, age, yours),
+ *  else the scoring leaders and award lines on older records. */
+function statRows(e: IntlEventView): StatRow[] {
+  const rows = new Map<string, StatRow>()
+  for (const t of e.teams ?? []) {
+    for (const p of t.players) {
+      if (!p.line || p.line.gp <= 0) continue
+      rows.set(p.playerId, {
+        playerId: p.playerId, name: p.name, nation: t.nation, position: p.position, club: p.club,
+        isYours: p.isYours, gp: p.line.gp, g: p.line.g, a: p.line.a, sv: p.line.sv ?? 0, sa: p.line.sa ?? 0,
+      })
+    }
+  }
+  if (rows.size === 0) {
+    const yours = new Set(e.yours.map((l) => l.playerId))
+    for (const l of [...e.leaders, ...e.allStars, ...e.yours, e.mvp, e.topScorer, e.bestGoalie]) {
+      if (!l || rows.has(l.playerId) || l.gp <= 0) continue
+      rows.set(l.playerId, {
+        playerId: l.playerId, name: l.name, nation: l.nation, position: l.position, club: '',
+        isYours: yours.has(l.playerId), gp: l.gp, g: l.g, a: l.a, sv: l.sv ?? 0, sa: l.sa ?? 0,
+      })
+    }
+  }
+  return [...rows.values()]
+}
+
+function SortHead({ label, active, onClick, left }: { label: string; active: boolean; onClick: () => void; left?: boolean }): JSX.Element {
+  return (
+    <th
+      onClick={onClick}
+      style={{ cursor: 'pointer', textAlign: left ? 'left' : 'center', color: active ? 'var(--accent, inherit)' : undefined, userSelect: 'none' }}
+    >{label}{active ? ' ▾' : ''}</th>
+  )
+}
+
+const yoursStyle = { background: 'var(--accent-soft, rgba(120,120,255,0.12))', boxShadow: 'inset 2px 0 0 var(--accent, var(--violet-h))' }
+
+/** The tournament's numbers: every skater (sortable, by position), every
+ *  goalie, and each nation's goals for and against. */
+function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
+  const [sSort, setSSort] = useState<SkaterSort>('p')
+  const [gSort, setGSort] = useState<GoalieSort>('svp')
+  const [pos, setPos] = useState<'all' | 'F' | 'D'>('all')
+  const [nation, setNation] = useState<string>('all')
+  const [showAll, setShowAll] = useState(false)
+  const [showAllG, setShowAllG] = useState(false)
+  const rows = statRows(event)
+  if (rows.length === 0) return <div className="muted small">No player stats are on file for this tournament.</div>
+  const fromSquads = (event.teams?.length ?? 0) > 0
+
+  const skaters = rows
+    .filter((r) => r.position !== 'G')
+    .filter((r) => pos === 'all' || (pos === 'D' ? r.position === 'D' : r.position !== 'D'))
+    .filter((r) => nation === 'all' || r.nation === nation)
+  const sk = (r: StatRow): number | string =>
+    sSort === 'p' ? r.g + r.a : sSort === 'g' ? r.g : sSort === 'a' ? r.a : sSort === 'gp' ? r.gp : sSort === 'name' ? r.name : r.nation
+  skaters.sort((x, y) => {
+    const a = sk(x), b = sk(y)
+    if (typeof a === 'string' || typeof b === 'string') return String(a).localeCompare(String(b))
+    return b - a || (y.g + y.a) - (x.g + x.a) || y.g - x.g || x.gp - y.gp || x.name.localeCompare(y.name)
+  })
+  const shownSkaters = showAll ? skaters : skaters.slice(0, 25)
+
+  const goalies = rows.filter((r) => r.position === 'G' && r.sa > 0).filter((r) => nation === 'all' || r.nation === nation)
+  const gaa = (r: StatRow): number => (r.gp > 0 ? (r.sa - r.sv) / r.gp : 0)
+  // Rate stats rank the men who played a real share first (2 games at .980 is not the best goalie).
+  const minGp = Math.max(2, Math.ceil(Math.max(0, ...goalies.map((r) => r.gp)) * 0.4))
+  const qual = (r: StatRow): number => (r.gp >= minGp ? 0 : 1)
+  goalies.sort((x, y) => {
+    if (gSort === 'name') return x.name.localeCompare(y.name)
+    if (gSort === 'sa') return y.sa - x.sa
+    if (gSort === 'gp') return y.gp - x.gp || svPct(y) - svPct(x)
+    if (gSort === 'gaa') return qual(x) - qual(y) || gaa(x) - gaa(y) || y.gp - x.gp
+    return qual(x) - qual(y) || svPct(y) - svPct(x) || y.gp - x.gp
+  })
+  const rateSort = gSort === 'svp' || gSort === 'gaa'
+  const shownGoalies = showAllG ? goalies : goalies.slice(0, 10)
+
+  // Nations: goals for = its skaters' goals; against = shots its goalies faced minus saves.
+  const placeOf = new Map((event.teams ?? []).map((t) => [t.nation, t.place]))
+  const order = event.standings.length > 0 ? event.standings : [...new Set(rows.map((r) => r.nation))]
+  const nations = order.map((n, i) => {
+    const mine = rows.filter((r) => r.nation === n)
+    const gf = mine.filter((r) => r.position !== 'G').reduce((s, r) => s + r.g, 0)
+    const ga = mine.filter((r) => r.position === 'G').reduce((s, r) => s + (r.sa - r.sv), 0)
+    const sa = mine.filter((r) => r.position === 'G').reduce((s, r) => s + r.sa, 0)
+    const top = mine.filter((r) => r.position !== 'G').sort((x, y) => (y.g + y.a) - (x.g + x.a) || y.g - x.g)[0]
+    return { nation: n, place: placeOf.get(n) ?? i + 1, gf, ga, sa, top }
+  })
+
+  return (
+    <div className="stack" style={{ gap: 'var(--sp-4)' }}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {(['all', 'F', 'D'] as const).map((p) => (
+          <button key={p} onClick={() => setPos(p)} className={pos === p ? 'chip chip-violet' : 'chip'} style={{ cursor: 'pointer' }}>
+            {p === 'all' ? 'All skaters' : p === 'F' ? 'Forwards' : 'Defence'}
+          </button>
+        ))}
+        <select value={nation} onChange={(ev) => setNation(ev.target.value)} style={{ marginLeft: 8 }}>
+          <option value="all">All nations</option>
+          {order.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        {!fromSquads && <span className="muted small" style={{ marginLeft: 8 }}>Only the leaders' lines are on file for this tournament.</span>}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', gap: 'var(--sp-4)', alignItems: 'start' }}>
+        <div>
+          <div className="muted small" style={{ marginBottom: 4 }}>Skaters ({skaters.length})</div>
+          <table className="data-table" style={{ width: '100%' }}>
+            <thead>
+              <tr>
+                <th style={{ width: 28 }}>#</th>
+                <SortHead label="Player" left active={sSort === 'name'} onClick={() => setSSort('name')} />
+                <SortHead label="Nation" left active={sSort === 'nation'} onClick={() => setSSort('nation')} />
+                <th>Pos</th>
+                {fromSquads && <th style={{ textAlign: 'left' }}>Club</th>}
+                <SortHead label="GP" active={sSort === 'gp'} onClick={() => setSSort('gp')} />
+                <SortHead label="G" active={sSort === 'g'} onClick={() => setSSort('g')} />
+                <SortHead label="A" active={sSort === 'a'} onClick={() => setSSort('a')} />
+                <SortHead label="P" active={sSort === 'p'} onClick={() => setSSort('p')} />
+                <th>P/GP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownSkaters.map((r, i) => (
+                <tr key={r.playerId} style={r.isYours ? yoursStyle : undefined}>
+                  <td className="muted" style={{ textAlign: 'center' }}>{i + 1}</td>
+                  <td style={{ fontWeight: r.isYours ? 700 : 400 }}>
+                    <PlayerLink playerId={r.playerId} name={r.name} />
+                    {r.isYours && <span className="chip chip-violet" style={{ marginLeft: 6, fontSize: 9 }}>YOURS</span>}
+                  </td>
+                  <td className="muted">{r.nation}</td>
+                  <td style={{ textAlign: 'center' }}>{r.position}</td>
+                  {fromSquads && <td className="muted">{r.club || '—'}</td>}
+                  <td style={{ textAlign: 'center' }}>{r.gp}</td>
+                  <td style={{ textAlign: 'center' }}>{r.g}</td>
+                  <td style={{ textAlign: 'center' }}>{r.a}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.g + r.a}</td>
+                  <td className="muted" style={{ textAlign: 'center' }}>{((r.g + r.a) / r.gp).toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {skaters.length > 25 && (
+            <button className="chip" style={{ cursor: 'pointer', marginTop: 6 }} onClick={() => setShowAll(!showAll)}>
+              {showAll ? 'Show top 25' : `Show all ${skaters.length}`}
+            </button>
+          )}
+        </div>
+
+        <div className="stack" style={{ gap: 'var(--sp-4)' }}>
+          <div>
+            <div className="muted small" style={{ marginBottom: 4 }}>Goaltenders ({goalies.length})</div>
+            {goalies.length === 0 ? <div className="muted small">No goalie lines on file.</div> : (
+              <table className="data-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <SortHead label="Goalie" left active={gSort === 'name'} onClick={() => setGSort('name')} />
+                    <th style={{ textAlign: 'left' }}>Nation</th>
+                    <SortHead label="GP" active={gSort === 'gp'} onClick={() => setGSort('gp')} />
+                    <SortHead label="SA" active={gSort === 'sa'} onClick={() => setGSort('sa')} />
+                    <th>GA</th>
+                    <SortHead label="GAA" active={gSort === 'gaa'} onClick={() => setGSort('gaa')} />
+                    <SortHead label="SV%" active={gSort === 'svp'} onClick={() => setGSort('svp')} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownGoalies.map((r, i) => (
+                    <tr
+                      key={r.playerId}
+                      style={{
+                        ...(r.isYours ? yoursStyle : {}),
+                        ...(rateSort && i > 0 && qual(r) === 1 && qual(shownGoalies[i - 1]!) === 0 ? { borderTop: '2px solid var(--line)' } : {}),
+                        ...(rateSort && qual(r) === 1 ? { opacity: 0.6 } : {}),
+                      }}
+                      title={rateSort && qual(r) === 1 ? `Under ${minGp} games: ranked after the regulars` : undefined}
+                    >
+                      <td style={{ fontWeight: r.isYours ? 700 : 400 }}><PlayerLink playerId={r.playerId} name={r.name} /></td>
+                      <td className="muted">{r.nation}</td>
+                      <td style={{ textAlign: 'center' }}>{r.gp}</td>
+                      <td style={{ textAlign: 'center' }}>{r.sa}</td>
+                      <td style={{ textAlign: 'center' }}>{r.sa - r.sv}</td>
+                      <td style={{ textAlign: 'center' }}>{gaa(r).toFixed(2)}</td>
+                      <td style={{ textAlign: 'center', fontWeight: 700 }}>{fmtSv(svPct(r))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {goalies.length > 10 && (
+              <button className="chip" style={{ cursor: 'pointer', marginTop: 6 }} onClick={() => setShowAllG(!showAllG)}>
+                {showAllG ? 'Show top 10' : `Show all ${goalies.length}`}
+              </button>
+            )}
+            {rateSort && goalies.some((r) => qual(r) === 1) && (
+              <div className="muted small" style={{ marginTop: 4 }}>SV% and GAA rank goalies with {minGp}+ games first.</div>
+            )}
+          </div>
+
+          {fromSquads && (
+            <div>
+              <div className="muted small" style={{ marginBottom: 4 }}>Nations</div>
+              <table className="data-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: 28 }}>Pl</th>
+                    <th style={{ textAlign: 'left' }}>Nation</th>
+                    <th>GF</th>
+                    <th>GA</th>
+                    <th>+/-</th>
+                    <th>SV%</th>
+                    <th style={{ textAlign: 'left' }}>Leading scorer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nations.map((n) => (
+                    <tr key={n.nation}>
+                      <td className="muted" style={{ textAlign: 'center' }}>{n.place}</td>
+                      <td style={{ fontWeight: 700 }}>{n.nation}</td>
+                      <td style={{ textAlign: 'center' }}>{n.gf}</td>
+                      <td style={{ textAlign: 'center' }}>{n.ga}</td>
+                      <td style={{ textAlign: 'center' }}>{n.gf - n.ga > 0 ? `+${n.gf - n.ga}` : n.gf - n.ga}</td>
+                      <td style={{ textAlign: 'center' }}>{n.sa > 0 ? fmtSv(1 - n.ga / n.sa) : '—'}</td>
+                      <td className="small">
+                        {n.top ? <><PlayerLink playerId={n.top.playerId} name={n.top.name} /> <span className="muted">{n.top.g + n.top.a}P</span></> : <span className="muted">—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
