@@ -1080,6 +1080,10 @@ export interface WatchedGame {
   playerNames: Record<string, string>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
   playerHands?: Record<string, 'L' | 'R'>
+  /** Each player's sweater number (Player.jerseyNumber) — the 3D rigs and bench figures wear it.
+   *  Additive; absent on older callers, and a player with no number is simply missing (the
+   *  renderer falls back to a stand-in number). */
+  playerNumbers?: Record<string, number>
   /** The home club's rafters (3D arena art): its championship years, newest first, and its retired
    *  numbers. Additive; older saves / callers lack it (no banners hung). */
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
@@ -11595,10 +11599,12 @@ export class Career {
     const a = this.data.teams.get(away)!
     const playerNames: Record<string, string> = {}
     const playerHands: Record<string, 'L' | 'R'> = {}
+    const playerNumbers: Record<string, number> = {}
     for (const id of [...h.roster, ...a.roster]) {
       const p = this.resolve(id)
       playerNames[id as string] = p.name
       playerHands[id as string] = p.handedness
+      if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
       homeName: h.name,
@@ -11611,6 +11617,7 @@ export class Career {
       awayColors: { ...a.colors },
       playerNames,
       playerHands,
+      playerNumbers,
       homeRafters: {
         titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),
         retired: (h.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),

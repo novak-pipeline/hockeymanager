@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
-import { relabelClock, runViewerTruth, vt3Shots, vt13Aimless, vt14Coverage, vt15Systems, vt17Grip, vt18Offside, vt1Bodies, vt11Hits, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, type VTInput } from './viewerTruth'
+import { relabelClock, runViewerTruth, vt3Shots, vt13Aimless, vt14Coverage, vt15Systems, vt17Grip, vt18Offside, vt1Bodies, vt11Hits, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt29FightersSeen, vt30ReleaseAtBlade, type VTInput } from './viewerTruth'
 
 const GEO: ProbeGeometry = { rinkHalfL: 100, rinkHalfW: 42.5, benchGates: { home: { x: -26, z: 41 }, away: { x: 26, z: 41 } } }
 
@@ -261,9 +261,42 @@ describe('viewer-truth detectors', () => {
     expect(vt21LoosePuck(input(played)).status).toBe('green')
   })
 
+  it('VT29 wants both fighters heads on screen and unhidden from the grab to the separation', () => {
+    const fight = { type: 'fight', absT: 100, actor: 'h1', target: 'a1', fightGrab: 101, fightSep: 104 } as unknown as VTInput['events'][number]
+    const heads = (hidden: boolean) => [
+      { id: 'h1', sx: 760, sy: 400, onScreen: true, occludedBy: null },
+      { id: 'a1', sx: 840, sy: 400, onScreen: true, occludedBy: hidden ? 'h1' : null },
+    ]
+    // the lens behind one man: the other hidden for the punches
+    const behind = Array.from({ length: 150 }, (_, i) => frame(i, [], { fightHeads: heads(i > 40 && i < 120) }))
+    expect(vt29FightersSeen(input(behind, { events: [fight] })).status).toBe('red')
+    // side-on: both seen throughout (frames outside the grab..separation are not judged)
+    const side = Array.from({ length: 150 }, (_, i) => frame(i, [], { fightHeads: heads(i < 20) }))
+    const r = vt29FightersSeen(input(side, { events: [fight] }))
+    expect(r.status).toBe('green')
+    // and a head off the frame counts as not seen
+    const off = Array.from({ length: 150 }, (_, i) => frame(i, [], { fightHeads: [{ id: 'h1', sx: 10, sy: 400, onScreen: true, occludedBy: null }, heads(false)[1]!] }))
+    expect(vt29FightersSeen(input(off, { events: [fight] })).status).toBe('red')
+    expect(vt29FightersSeen(input([], { events: [fight] })).status).toBe('n/a')
+  })
+
+  it('VT30 wants every shot to leave from the shooter\'s drawn blade, and every goal', () => {
+    const shot = (t: number, type = 'shot') => ({ type, absT: t, actor: 'h1', x: 50, z: 10 }) as unknown as VTInput['events'][number]
+    const at = (bx: number) => (i: number) => frame(i, [rig('home', 'h1', 48, 10)], { blades: [{ id: 'h1', x: bx, z: 10 }] })
+    // frame i is at clock 100 + i/30: a release at 101 is frame 30
+    const ok = Array.from({ length: 60 }, (_, i) => at(49.4)(i))
+    expect(vt30ReleaseAtBlade(input(ok, { events: [shot(101), { type: 'goal', absT: 101.2, actor: 'h1', scorer: 'h1' } as VTInput['events'][number]] })).status).toBe('green')
+    // the puck starts 3 ft off his blade, and it goes in: red
+    const off = Array.from({ length: 60 }, (_, i) => at(47)(i))
+    const r = vt30ReleaseAtBlade(input(off, { events: [shot(101), { type: 'goal', absT: 101.2, actor: 'h1', scorer: 'h1' } as VTInput['events'][number]] }))
+    expect(r.status).toBe('red')
+    expect(r.evidence[0]).toContain('GOAL')
+    expect(vt30ReleaseAtBlade(input([], { events: [shot(101)] })).status).toBe('n/a')
+  })
+
   it('runs every detector and reports n/a with nothing to judge', () => {
     const res = runViewerTruth(input([]))
-    expect(res.map((r) => r.id)).toEqual(['VT1', 'VT2', 'VT3', 'VT4', 'VT5', 'VT6', 'VT7', 'VT8', 'VT9', 'VT10', 'VT11', 'VT12', 'VT13', 'VT14', 'VT15', 'VT16', 'VT17', 'VT18', 'VT19', 'VT20', 'VT21', 'VT22', 'VT23', 'VT24', 'VT25', 'VT26', 'VT27'])
+    expect(res.map((r) => r.id)).toEqual(['VT1', 'VT2', 'VT3', 'VT4', 'VT5', 'VT6', 'VT7', 'VT8', 'VT9', 'VT10', 'VT11', 'VT12', 'VT13', 'VT14', 'VT15', 'VT16', 'VT17', 'VT18', 'VT19', 'VT20', 'VT21', 'VT22', 'VT23', 'VT24', 'VT25', 'VT26', 'VT27', 'VT29', 'VT30'])
     expect(res.every((r) => r.status === 'n/a')).toBe(true)
   })
 })

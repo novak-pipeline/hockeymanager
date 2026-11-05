@@ -812,14 +812,17 @@ export function MatchViewer(props: {
           viewRef.current = v
           _onUpdate(v)
         })
-        // Build player labels: last name + jersey number (number not in WatchedGame yet, omit)
+        // Build player labels: last name, sweater number and handedness (both additive on
+        // the watched game: absent on older callers; a man with no number gets the
+        // renderer's stand-in)
         const playerLabels: PlayerLabels = {}
-        // handedness: additive on the watched game (absent on older saves)
         const hands = game.playerHands
+        const numbers = game.playerNumbers
         for (const [id, fullName] of Object.entries(game.playerNames)) {
           const parts = fullName.trim().split(/\s+/)
           const hand = hands?.[id]
-          playerLabels[id] = { lastName: parts[parts.length - 1] ?? fullName, ...(hand ? { handedness: hand } : {}) }
+          const num = numbers?.[id]
+          playerLabels[id] = { lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
@@ -1510,6 +1513,10 @@ export function MatchViewer(props: {
       resume: (): void => rendererRef.current?.play(),
       /** Contact sheet: hold the 3D camera on one bench (null = back to the director). */
       benchCam: (side: 'home' | 'away' | null, playerId?: string): boolean => renderer3dRef.current?.debugBench(side, playerId) ?? false,
+      /** Contact sheet: a held close-up that follows its subject (a face, a sweater number, a stick at the puck, a coach, a bench). */
+      /** Which athletes the 3D view drew: 'owner/...' (the owner's own rig), 'blender/...' or 'procedural'. */
+      athletes: (): string => renderer3dRef.current?.debugInfo().athletes ?? 'none',
+      closeUp: (kind: 'face' | 'back' | 'side' | 'coach' | 'benchWide' | null, who?: string): boolean => renderer3dRef.current?.debugCloseUp(kind, who) ?? false,
       dropPuck: (mode: PlaybackMode = 'full'): void => probeCtlRef.current.handleDropPuck(mode),
       skipPregame: (): void => probeCtlRef.current.skipPregame(),
       /** Cut to an absolute game second (as a scrub), keeping the score graphics honest. */

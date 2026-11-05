@@ -4,6 +4,28 @@ import type { GameStream, Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { MatchTimeline, absTime } from './timeline'
 
+describe('a stoppage change (owner reel 2026-11, VT8)', () => {
+  it('hands the ice to the new men at the whistle, not at the half-way mark between frames', () => {
+    const frame = (t: number, home: string) => ({
+      type: 'frame' as const, period: 1, t,
+      home: [{ player: home, pos: { x: home === 'p1' ? 0.86 : -0.2, y: 0.4 } }],
+      away: [{ player: 'p2', pos: { x: 0.5, y: 0 } }],
+      homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
+      awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+      puck: { x: 0, y: 0 }, puckCarrier: null,
+    })
+    const mine = (id: unknown): boolean => id === 'p1' || id === 'p3' || id === 'g1'
+    // the whistle at 28.15, the change in the next frame (28.25): a sample past the midpoint but
+    // before the whistle (28.13) still has the old man on - he goes only once the play is dead
+    const tl = new MatchTimeline([frame(28, 'p1'), { type: 'whistle' as const, period: 1, t: 28.15, pos: { x: 0, y: 0 } }, frame(28.25, 'p3')] as unknown as GameStream, mine as never)
+    expect(tl.sampleAt(28.13)!.homeIds).toEqual(['p1'])
+    expect(tl.sampleAt(28.16)!.homeIds).toEqual(['p3'])
+    // no stoppage between the frames: the half-way mark, as before
+    const tl2 = new MatchTimeline([frame(28, 'p1'), frame(28.25, 'p3')] as unknown as GameStream, mine as never)
+    expect(tl2.sampleAt(28.13)!.homeIds).toEqual(['p3'])
+  })
+})
+
 function buildTimeline(seed: number) {
   const data = generateLeague({ seed })
   const resolve = (id: PlayerId): Player => data.players.get(id)!
