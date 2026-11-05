@@ -431,3 +431,83 @@ export function buildRafterBannerCanvas(b: RafterBanner, color: number, trim: nu
   }
   return c
 }
+
+/**
+ * A coach's suit on the sweater's atlas cell (owner, 2026-11: "should have a
+ * suit"): a dark jacket over the torso and sleeves, the shirt's white V and a
+ * tie down the front (u = 0 / 1, where the crest goes), lapel edges, white
+ * cuffs at the wrists, dark trousers over the sock band.
+ */
+export function paintSuitSlot(atlas: HTMLCanvasElement, slot: number, jacket: number, tie: number): void {
+  const ctx = atlas.getContext('2d')!
+  const S = atlas.width / ATLAS_GRID
+  const ox = (slot % ATLAS_GRID) * S
+  const oy = Math.floor(slot / ATLAS_GRID) * S
+  const y = (v: number) => oy + (1 - v) * S
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(ox, oy, S, S)
+  ctx.clip()
+  ctx.fillStyle = css(jacket)
+  ctx.fillRect(ox, oy, S, S)
+  // (the white band stays white: the skin, hair and shoes sample it under their vertex colours)
+  const [w0, w1] = ATLAS_REGIONS.white
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(ox, y(w1), S, (w1 - w0) * S)
+  const [t0, t1] = ATLAS_REGIONS.torso
+  const tH = (t1 - t0) * S
+  const top = y(t1 - 0.04 * (t1 - t0))
+  const vBot = y(t0 + 0.5 * (t1 - t0))
+  // the front wraps the seam: draw it at both edges of the cell
+  for (const cx of [ox, ox + S]) {
+    const half = S * 0.06
+    // shirt V
+    ctx.fillStyle = '#eef0f2'
+    ctx.beginPath()
+    ctx.moveTo(cx - half, top)
+    ctx.lineTo(cx + half, top)
+    ctx.lineTo(cx, vBot)
+    ctx.closePath()
+    ctx.fill()
+    // lapels: a lighter edge along the V
+    ctx.strokeStyle = css(mixHex(jacket, 0xffffff, 0.18))
+    ctx.lineWidth = Math.max(2, S * 0.012)
+    ctx.beginPath()
+    ctx.moveTo(cx - half * 1.25, top)
+    ctx.lineTo(cx, vBot + tH * 0.02)
+    ctx.lineTo(cx + half * 1.25, top)
+    ctx.stroke()
+    // tie
+    ctx.fillStyle = css(tie)
+    ctx.beginPath()
+    ctx.moveTo(cx - S * 0.012, top)
+    ctx.lineTo(cx + S * 0.012, top)
+    ctx.lineTo(cx + S * 0.02, vBot - tH * 0.02)
+    ctx.lineTo(cx, vBot + tH * 0.015)
+    ctx.lineTo(cx - S * 0.02, vBot - tH * 0.02)
+    ctx.closePath()
+    ctx.fill()
+    // buttons below the V
+    ctx.fillStyle = css(mixHex(jacket, 0x000000, 0.4))
+    for (const k of [0.08, 0.16]) {
+      ctx.beginPath()
+      ctx.arc(cx, vBot + tH * k, Math.max(1.5, S * 0.008), 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  // white cuffs at the wrists (sleeve band, 0 = wrist)
+  const [s0, s1] = ATLAS_REGIONS.sleeve
+  ctx.fillStyle = '#e9ebee'
+  ctx.fillRect(ox, y(s0 + 0.06 * (s1 - s0)), S, (0.06 * (s1 - s0)) * S)
+  // trousers over the socks
+  const [k0, k1] = ATLAS_REGIONS.sock
+  ctx.fillStyle = css(mixHex(jacket, 0x000000, 0.15))
+  ctx.fillRect(ox, y(k1), S, (k1 - k0) * S)
+  ctx.restore()
+}
+
+/** Mix two 0xRRGGBB colours (k = 0: a, 1: b). */
+function mixHex(a: number, b: number, k: number): number {
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k)
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0)
+}

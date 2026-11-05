@@ -130,6 +130,14 @@ export interface ProbeFrame {
    * screen px. 'windup' = mid-swing; the swing's last frame is the release.
    */
   contact?: { id: string; kind: 'carry' | 'windup'; px: number }
+  /**
+   * VT29 (optional: older probes): during a fight, each fighter's drawn head (the
+   * helmet's centre) on screen, and the nearest man whose body stands between the
+   * lens and it (null = nobody: the head is seen).
+   */
+  fightHeads?: Array<{ id: string; sx: number; sy: number; onScreen: boolean; occludedBy: string | null }>
+  /** VT30 (optional: older probes): each shooter's drawn blade (world ft) within half a second of his release. */
+  blades?: Array<{ id: string; x: number; z: number }>
   viewer?: ProbeViewerState
 }
 

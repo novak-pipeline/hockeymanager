@@ -139,8 +139,11 @@ export function loadRecordedSfx(ctx: BaseAudioContext): Promise<Map<SfxKey, Audi
 
 /** Recorded mix levels per sound (linear, before the cue's own gain): the broadcast balance. */
 export const SOUND_LEVEL: Partial<Record<SfxKey, number>> = {
-  skate_stride: 0.6, skate_stop: 0.8, skate_cross: 0.65,
-  stick_handle: 0.65, stick_pass: 0.85, stick_receive: 0.7,
+  // skates and stick taps sit a step hotter than a broadcast's "texture" level: at 0.6 the
+  // quiet strides fell under the crowd beds and read as wash, not as a man skating (owner reel
+  // review 2026-11-04; demo: stride median 5.1 -> 7.8 LU over the crowd, goal jump 13.0 -> 11.8 LU)
+  skate_stride: 0.72, skate_stop: 0.85, skate_cross: 0.75,
+  stick_handle: 0.75, stick_pass: 0.85, stick_receive: 0.78,
   shot_wrist: 0.85, shot_slap: 1.0,
   save_pad: 0.85, save_glove: 0.8, save_blocker: 0.85,
   post: 0.95, boards_puck: 0.9, glass_puck: 0.8, boards_body: 1.0, glass_body: 1.0,

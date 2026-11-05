@@ -256,5 +256,6 @@ export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): TH
 }
 
 export function visorMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: 0x9fb2c4, transparent: true, opacity: 0.3, roughness: 0.06, metalness: 0.3, depthWrite: false })
+  // clear polycarbonate (owner, 2026-11): a faint cool tint and a sharp glint, the face through it
+  return new THREE.MeshStandardMaterial({ color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
 }

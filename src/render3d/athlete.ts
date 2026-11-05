@@ -648,6 +648,55 @@ function hideBodyStick(mesh: THREE.SkinnedMesh, blade: { bone: THREE.Bone; local
   return phi
 }
 
+/**
+ * The visor's triangles (non-indexed body geometry, one role per vertex) as a
+ * geometry of their own (glassVisor), and those triangles collapsed out of the
+ * body once. Shared template buffers are shared here too: cached per position
+ * buffer, so every rig on one template gets the same visor geometry.
+ */
+const visorGeoCache = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, THREE.BufferGeometry | null>()
+function visorGeometry(body: THREE.BufferGeometry, roles: readonly Role[]): THREE.BufferGeometry | null {
+  const P = body.getAttribute('position') as THREE.BufferAttribute
+  if (visorGeoCache.has(P)) return visorGeoCache.get(P)!
+  if (body.index) { visorGeoCache.set(P, null); return null }
+  const N = body.getAttribute('normal') as THREE.BufferAttribute | undefined
+  const J = body.getAttribute('skinIndex') as THREE.BufferAttribute
+  const W = body.getAttribute('skinWeight') as THREE.BufferAttribute
+  const tris: number[] = []
+  for (let t = 0; t + 2 < P.count; t += 3) if (roles[t] === 'visor' && roles[t + 1] === 'visor' && roles[t + 2] === 'visor') tris.push(t)
+  if (!tris.length) { visorGeoCache.set(P, null); return null }
+  const n = tris.length * 3
+  const pos = new Float32Array(n * 3)
+  const nor = new Float32Array(n * 3)
+  const ji = new Float32Array(n * 4)
+  const wi = new Float32Array(n * 4)
+  let k = 0
+  for (const t of tris) {
+    for (let v = t; v < t + 3; v++, k++) {
+      pos.set([P.getX(v), P.getY(v), P.getZ(v)], k * 3)
+      nor.set(N ? [N.getX(v), N.getY(v), N.getZ(v)] : [0, 0, 1], k * 3)
+      ji.set([J.getX(v), J.getY(v), J.getZ(v), J.getW(v)], k * 4)
+      wi.set([W.getX(v), W.getY(v), W.getZ(v), W.getW(v)], k * 4)
+    }
+  }
+  // the opaque body loses them (no tinted shell under the glass)
+  for (const t of tris) for (let v = t; v < t + 3; v++) { P.setXYZ(v, 0, 0, 0); N?.setXYZ(v, 0, 1, 0) }
+  P.needsUpdate = true
+  if (N) N.needsUpdate = true
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ji, 4))
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(wi, 4))
+  visorGeoCache.set(P, g)
+  return g
+}
+
+/** Clear polycarbonate: a faint cool tint, the face through it, a sharp glint off the lights. */
+export function visorGlassMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
+}
+
 export class AthleteRig {
   /** World placement (position, heading, bank). The skeleton hangs below. */
   readonly root = new THREE.Group()
@@ -780,6 +829,83 @@ export class AthleteRig {
     this.root.visible = v
   }
 
+  /** Per-role colours that win over the kit (a coach in a suit: bare hands, hair, shoes). */
+  roleOverride: Partial<Record<Role, number>> | null = null
+
+  /** The clear visor (glassVisor): its own skinned mesh on this rig's skeleton. */
+  visorMesh: THREE.SkinnedMesh | null = null
+
+  /**
+   * A clear polycarbonate visor (owner, 2026-11: "their visors have their skin
+   * colors"): the visor's triangles are drawn by their own skinned mesh in a
+   * glass material, and taken out of the opaque body. Authored / procedural
+   * bodies only (an owner body has its own visor material group).
+   */
+  glassVisor(material: THREE.Material): void {
+    if (!this.roles.length || this.visorMesh) return
+    const geo = visorGeometry(this.mesh.geometry, this.roles)
+    if (!geo) return
+    const m = new THREE.SkinnedMesh(geo, material)
+    m.name = 'visor'
+    m.frustumCulled = false
+    m.castShadow = false
+    m.renderOrder = 2
+    m.boundingSphere = this.mesh.boundingSphere
+    m.boundingBox = this.mesh.boundingBox
+    this.root.add(m)
+    m.bind(this.mesh.skeleton, this.mesh.bindMatrix)
+    this.visorMesh = m
+  }
+
+  /**
+   * A coach (owner, 2026-11: "the coach shouldnt have a helmet should have a
+   * suit"): this rig's own copy of the body with the helmet pulled in to a
+   * hair line, the visor, skate steel and stick gone, the gloves down to bare
+   * hands; the jacket, shirt and tie are painted on the sweater (textures.ts
+   * paintSuitSlot). Authored / procedural bodies only.
+   */
+  suitUp(hair: number): void {
+    if (!this.roles.length) return
+    const g = this.mesh.geometry
+    const P = (g.getAttribute('position') as THREE.BufferAttribute).clone()
+    const N = (g.getAttribute('normal') as THREE.BufferAttribute | undefined)?.clone()
+    g.setAttribute('position', P)
+    if (N) g.setAttribute('normal', N)
+    const centre = (pred: (i: number) => boolean): THREE.Vector3 | null => {
+      const c = new THREE.Vector3()
+      let n = 0
+      for (let i = 0; i < P.count; i++) if (pred(i)) { c.x += P.getX(i); c.y += P.getY(i); c.z += P.getZ(i); n++ }
+      return n ? c.multiplyScalar(1 / n) : null
+    }
+    const role = (i: number): Role => this.roles[i] ?? 'jersey'
+    const helmet = centre((i) => role(i) === 'helmet')
+    const handL = centre((i) => role(i) === 'gloves' && P.getX(i) > 0)
+    const handR = centre((i) => role(i) === 'gloves' && P.getX(i) <= 0)
+    const pull = (i: number, c: THREE.Vector3, k: number, dy = 0): void => {
+      P.setXYZ(i, c.x + (P.getX(i) - c.x) * k, c.y + (P.getY(i) - c.y) * k + dy, c.z + (P.getZ(i) - c.z) * k)
+    }
+    for (let i = 0; i < P.count; i++) {
+      const r = role(i)
+      if (r === 'visor' || r === 'steel' || r === 'stick' || r === 'tape' || r === 'tapeW') {
+        P.setXYZ(i, 0, 0, 0)
+        N?.setXYZ(i, 0, 1, 0)
+      } else if (r === 'helmet' && helmet) {
+        // pulled in to the skull, and its lower edge (the ear guards, the brim) taken
+        // up to the hairline so the ears and the forehead show
+        pull(i, helmet, 0.86, -0.04)
+        const floor = helmet.y - 0.06
+        if (P.getY(i) < floor) P.setY(i, floor + (P.getY(i) - floor) * 0.3)
+      }
+      else if (r === 'gloves') {
+        const c = P.getX(i) > 0 ? handL : handR
+        if (c) pull(i, c, 0.5)
+      }
+    }
+    P.needsUpdate = true
+    if (N) N.needsUpdate = true
+    this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
+  }
+
   /** Write the kit into the vertex colours. */
   recolor(): void {
     const kit = this.kit
@@ -807,7 +933,7 @@ export class AthleteRig {
         case 'cage': hex = 0x2a2d33; break
         case 'mask': hex = kit ? new THREE.Color(kit.helmet).lerp(new THREE.Color(0xffffff), 0.35).getHex() : 0xffffff; break
       }
-      c.setHex(hex)
+      c.setHex(this.roleOverride?.[role] ?? hex)
       col.setXYZ(i, c.r, c.g, c.b)
     }
     col.needsUpdate = true

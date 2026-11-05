@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
 import { vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, type VTInput } from './viewerTruth'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchWalkS, boxedAt, seatVariants, BENCH_CX } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
 import { BroadcastCamera, type BroadcastInput } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { netPoint, shotWindowAt, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
@@ -98,7 +98,8 @@ describe('bench looks (no clones)', () => {
     expect(calm.standing).toBe(false)
     const up = benchLook('seated', 0, 'celebrate', 'p1', 0.3, 1)
     expect(up.standing).toBe(true)
-    expect(up.clip).not.toBe('bench_standup')
+    // (owner reel 2026-11) a celebration is an arm look held near its extreme, not the arms-up clip mid-swing
+    expect((up.arms ?? []).length).toBeGreaterThan(0)
     const down = benchLook('seated', 0, 'slump', 'p1', 0.3, 1)
     expect(down.headPitch).toBeGreaterThan(0.4)
     expect(benchLook('seated', 0, 'calm', 'p1', 0, 1, 'slam').clip).toBe('shot_slap')
@@ -108,6 +109,22 @@ describe('bench looks (no clones)', () => {
       const l = benchLook('standing', 0, 'celebrate', id, 0, 1)
       if (l.clip === 'celly_fistpump') expect(l.stick).toBe('none')
     }
+  })
+
+  it('gives neighbours different celebrations and dejected looks, four and three of them', () => {
+    const men = Array.from({ length: 13 }, (_, i) => ({ x: i * 2.7, id: `m${i}` }))
+    const c = benchVariety(men, CELLYS, '#celly')
+    const d = benchVariety(men, DEJECTEDS, '#down')
+    for (let i = 1; i < men.length; i++) {
+      expect(c.get(`m${i}`)).not.toBe(c.get(`m${i - 1}`))
+      expect(d.get(`m${i}`)).not.toBe(d.get(`m${i - 1}`))
+    }
+    expect(new Set(c.values()).size).toBeGreaterThanOrEqual(3)
+    const kinds = CELLYS.map((k) => benchLook('seated', 0, 'celebrate', 'p1', 0, 1, null, { celly: k }))
+    expect(new Set(kinds.map((l) => JSON.stringify(l.arms))).size).toBe(4)
+    // the fist bump reaches out over the boards; the coach never wears a stick
+    expect(benchLook('standing', 0, 'celebrate', 'p1', 0, 1, null, { bump: true }).arms?.length).toBeGreaterThan(0)
+    for (const m of ['calm', 'celebrate', 'slump'] as const) expect(benchLook('coach', 0, m, 'coach:home', 0, 3).stick).toBe('none')
   })
 
   it('walks a man between the door and his seat (no pop)', () => {
