@@ -7,8 +7,11 @@
  */
 import { useState } from 'react'
 import type { BoardView, OwnerRequestView, ClubDirectionView } from '../../worker/protocol'
+import type { ClubVisionView, VisionObjectiveView } from '../../engine/career/views'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
-import { Icon } from '../components/primitives'
+import { Icon, Sparkline } from '../components/primitives'
+import '../components/clubPages.css'
+import { PlayerFace } from '../components/PlayerFace'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
@@ -120,7 +123,7 @@ export function BoardScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Owner / Board" />
+      <ScreenHeader title="Club Vision" />
 
       <ScreenStateNotices
         loading={loading && !data}
@@ -130,6 +133,8 @@ export function BoardScreen(): JSX.Element {
       />
 
       {owner.data && <OwnerDeskPanel request={owner.data} onDone={owner.refetch} />}
+      {data?.vision && !data.fired && <VisionHero board={data} vision={data.vision} />}
+      {data?.vision && !data.fired && <VisionPlanPanel vision={data.vision} />}
       {dir.data && <ClubDirectionPanel dir={dir.data} onDone={dir.refetch} />}
       {data && <BoardBody board={data} />}
     </section>
@@ -258,8 +263,8 @@ function BoardBody(props: { board: BoardView }): JSX.Element {
         }}
       >
         {/* Mandate card */}
-        <Panel title="Season Mandate">
-          <div style={{ marginBottom: 'var(--sp-3)' }}>
+        <Panel title={board.vision ? 'Target vs today' : 'Season Mandate'}>
+          {!board.vision && <div style={{ marginBottom: 'var(--sp-3)' }}>
             <span
               className="chip chip-violet"
               style={{ fontSize: 12, marginBottom: 'var(--sp-2)', display: 'inline-block' }}
@@ -277,7 +282,7 @@ function BoardBody(props: { board: BoardView }): JSX.Element {
             >
               "{board.mandateText}"
             </div>
-          </div>
+          </div>}
 
           {/* Target vs current rank */}
           <div
@@ -368,8 +373,130 @@ function BoardBody(props: { board: BoardView }): JSX.Element {
 
       <JobSecurityPanel board={board} />
 
-      {/* ── What matters this season ── */}
-      <MandateGuidance board={board} />
+      {/* ── What matters this season (only without the vision objectives) ── */}
+      {!board.vision && <MandateGuidance board={board} />}
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Club Vision — the owner's identity for the club, the objectives with
+   where the club stands today, the long plan, the confidence trend.
+   ════════════════════════════════════════════════════════════════ */
+
+const STATUS_UI: Record<VisionObjectiveView['status'], { label: string; color: string }> = {
+  ahead: { label: 'Ahead', color: 'var(--green)' },
+  onTrack: { label: 'On track', color: 'var(--cyan)' },
+  behind: { label: 'Behind', color: 'var(--amber)' },
+  atRisk: { label: 'At risk', color: 'var(--red)' },
+  info: { label: 'Not started', color: 'var(--muted)' },
+}
+
+function VisionHero(props: { board: BoardView; vision: ClubVisionView }): JSX.Element {
+  const { board, vision } = props
+  return (
+    <div className="cv-hero">
+      <div className="cv-owner">
+        <PlayerFace faceId={vision.ownerFaceId} name={vision.ownerName} size={64} />
+        <div>
+          <div className="cv-eyebrow">Ownership · {vision.ownerName}</div>
+          <div className="cv-mandate">{formatMandate(board.mandate)}</div>
+          <div className="cv-quote">"{board.mandateText}"</div>
+        </div>
+      </div>
+      {vision.identity.length > 0 && (
+        <div className="cv-identity">
+          <div className="cv-eyebrow">What this club stands for</div>
+          <div className="cv-identity-list">
+            {vision.identity.map((t) => (
+              <div key={t.key} className="cv-trait">
+                <div className="cv-trait-label">{t.label}</div>
+                <div className="cv-trait-detail">{t.detail}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ObjectiveRow({ o }: { o: VisionObjectiveView }): JSX.Element {
+  const ui = STATUS_UI[o.status]
+  return (
+    <div className="cv-obj">
+      <div className="cv-obj-head">
+        <span className="cv-obj-label">{o.label}</span>
+        <span className={`cv-tag ${o.judged ? 'cv-tag-judged' : ''}`} title={o.judged ? 'The season review judges this.' : 'The board watches this; it does not decide the review.'}>
+          {o.judged ? 'Judged' : 'Watched'}
+        </span>
+        <span className="cv-status" style={{ color: ui.color, borderColor: ui.color }}>{ui.label}</span>
+      </div>
+      <div className="cv-obj-line">
+        <span className="muted">{o.target}</span>
+        <span className="cv-obj-now">{o.current}</span>
+      </div>
+      {o.progress !== undefined && (
+        <div className="cv-bar"><div style={{ width: `${Math.round(Math.max(0.02, Math.min(1, o.progress)) * 100)}%`, background: ui.color }} /></div>
+      )}
+    </div>
+  )
+}
+
+function VisionPlanPanel({ vision }: { vision: ClubVisionView }): JSX.Element {
+  const season = vision.objectives.filter((o) => o.horizon === 'season')
+  const longTerm = vision.objectives.filter((o) => o.horizon === 'longTerm')
+  const trend = vision.confidenceTrend
+  const delta = vision.confidenceDelta
+  return (
+    <div className="cv-grid">
+      <Panel title="Objectives">
+        <div className="cv-obj-group">This season</div>
+        {season.map((o) => <ObjectiveRow key={o.key} o={o} />)}
+        {longTerm.length > 0 && <div className="cv-obj-group">The long term</div>}
+        {longTerm.map((o) => <ObjectiveRow key={o.key} o={o} />)}
+      </Panel>
+      <div className="stack">
+        <Panel title="The plan">
+          <div className="cv-plan">
+            {vision.plan.map((p, i) => (
+              <div key={p.year} className="cv-step">
+                <div className="cv-step-year">{i === 0 ? `${p.year} · now` : p.year}</div>
+                <div className="cv-step-label">{p.label}</div>
+                <div className="cv-step-detail">{p.detail}</div>
+              </div>
+            ))}
+          </div>
+          <div className="cv-facts">
+            <span>Core age <strong>{vision.facts.coreAge.toFixed(1)}</strong></span>
+            <span>Prospects U23 <strong>{vision.facts.prospects}</strong></span>
+            <span>Drafted here <strong>{vision.facts.homegrownOnRoster}/{vision.facts.rosterSize}</strong></span>
+          </div>
+        </Panel>
+        {trend.length >= 2 && (
+          <Panel title="Board confidence">
+            <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'center' }}>
+              <Sparkline data={trend} width={220} height={44} fill color={confidenceColor(trend[trend.length - 1]!)} />
+              <div>
+                <div style={{ fontSize: 22, fontWeight: 800, color: confidenceColor(trend[trend.length - 1]!) }}>{trend[trend.length - 1]}</div>
+                {delta !== undefined && (
+                  <div className="muted small">{delta > 0 ? `+${delta}` : delta === 0 ? 'flat' : delta} this season</div>
+                )}
+              </div>
+            </div>
+          </Panel>
+        )}
+        {vision.history.length > 0 && (
+          <Panel title="Your seasons here">
+            {vision.history.map((h) => (
+              <div key={h.year} className="row-between small" style={{ padding: '3px 0' }}>
+                <span><strong>{h.year}</strong> <span className="muted">· {ordinal(h.rank)} · {h.playoff}</span></span>
+                {h.confidence !== undefined && <span className="muted">board {h.confidence}</span>}
+              </div>
+            ))}
+          </Panel>
+        )}
+      </div>
     </div>
   )
 }

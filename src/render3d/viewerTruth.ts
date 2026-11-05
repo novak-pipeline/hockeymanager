@@ -1136,6 +1136,103 @@ export function vt22Fights(inp: VTInput): VTResult {
   }
 }
 
+/* ── VT29 both fighters seen (owner reel 2026-11) ────────────────────────── */
+// The fight close-up sat behind Domi and hid Zadorov for the punches. From the
+// grab until the linesmen part them, both men's heads are on screen (inside a
+// small margin) and no other body stands between the lens and either helmet.
+export const VT_FIGHT_SEEN = { marginPx: 0.03, okShare: 0.95 } as const
+export function vt29FightersSeen(inp: VTInput): VTResult {
+  let judged = 0
+  let bad = 0
+  let off = 0
+  let hid = 0
+  const ev: string[] = []
+  for (const e of inp.events) {
+    if (e.type !== 'fight' || e.fightGrab === undefined || e.fightSep === undefined) continue
+    for (const f of inp.frames) {
+      if (inReplay(f) || !f.fightHeads || f.clock < e.fightGrab || f.clock > e.fightSep) continue
+      judged++
+      const mx = f.w * VT_FIGHT_SEEN.marginPx
+      const my = f.h * VT_FIGHT_SEEN.marginPx
+      const outs = f.fightHeads.filter((h) => !h.onScreen || h.sx < mx || h.sx > f.w - mx || h.sy < my || h.sy > f.h - my)
+      const hidden = f.fightHeads.filter((h) => h.occludedBy !== null)
+      if (outs.length || hidden.length) {
+        bad++
+        if (outs.length) off++
+        if (hidden.length) hid++
+        if (ev.length < 5) ev.push(`${clk(f.clock)} ${[...outs.map((h) => `${h.id}'s head off screen`), ...hidden.map((h) => `${h.id}'s head hidden behind ${h.occludedBy}`)].join('; ')} (${f.shot ?? f.cam.preset})`)
+      }
+    }
+  }
+  return {
+    id: 'VT29', name: 'Fights: both fighters seen',
+    status: judged === 0 ? 'n/a' : (judged - bad) / judged >= VT_FIGHT_SEEN.okShare ? 'green' : 'red',
+    rule: `from the grab until the linesmen part them, both fighters' heads are on screen (${VT_FIGHT_SEEN.marginPx * 100}% margins) and no other body stands between the lens and either helmet on ≥ ${VT_FIGHT_SEEN.okShare * 100}% of frames`,
+    value: `${judged - bad}/${judged} frames both seen (${off} with a head off screen, ${hid} with a head hidden)`,
+    evidence: ev,
+  }
+}
+
+/* ── VT30 the shot leaves the shooter's blade (owner, 2026-11) ───────────── */
+// "Some shots where the puck isnt near the player who shoots and it goes into
+// the net." At every release (shot, missed shot; the goals are the shots that
+// went in) the puck's start (the sim's `from`, where the drawn flight begins)
+// is measured against the shooter's DRAWN blade on the drawn frame nearest the
+// release, and against his SIM body (the stream's own reach). Bound: the drawn
+// blade within 1.5 ft on >= 95% of releases and on every goal.
+export const VT_RELEASE = { bladeFt: 1.5, okShare: 0.95, simReachFt: 5.5, nearS: 0.05 } as const
+export function vt30ReleaseAtBlade(inp: VTInput): VTResult {
+  const goals = new Set<number>()
+  // a goal is the shot just before it by its scorer (within 3 s)
+  const shots = inp.events.filter((e) => (e.type === 'shot' || e.type === 'missedShot') && e.actor && e.x !== undefined && e.z !== undefined)
+  for (const g of inp.events) {
+    if (g.type !== 'goal') continue
+    const k = shots.reduce((best, e, i) => (e.absT <= g.absT + 1e-6 && g.absT - e.absT < 3 && e.type === 'shot' ? i : best), -1)
+    if (k >= 0) goals.add(k)
+  }
+  let judged = 0
+  let bad = 0
+  let goalsJudged = 0
+  let goalsBad = 0
+  let simFar = 0
+  const ds: number[] = []
+  const sims: number[] = []
+  const ev: string[] = []
+  const frames = inp.frames.filter((f) => isLive(f) && !inReplay(f) && f.blades)
+  let fi = 0
+  shots.forEach((e, k) => {
+    while (fi < frames.length && frames[fi]!.clock < e.absT - VT_RELEASE.nearS) fi++
+    let f: ProbeFrame | null = null
+    for (let j = fi; j < frames.length && frames[j]!.clock <= e.absT + VT_RELEASE.nearS; j++) {
+      if (!f || Math.abs(frames[j]!.clock - e.absT) < Math.abs(f.clock - e.absT)) f = frames[j]!
+    }
+    if (!f) return
+    const b = f.blades!.find((x) => x.id === e.actor)
+    if (!b) return
+    judged++
+    const d = Math.hypot(b.x - e.x!, b.z - e.z!)
+    ds.push(d)
+    const rig = f.rigs.find((r) => r.id === e.actor)
+    const sd = rig && rig.simX !== null && rig.simZ !== null ? Math.hypot(rig.simX - e.x!, rig.simZ - e.z!) : null
+    if (sd !== null) { sims.push(sd); if (sd > VT_RELEASE.simReachFt) simFar++ }
+    const isGoal = goals.has(k)
+    if (isGoal) goalsJudged++
+    if (d > VT_RELEASE.bladeFt) {
+      bad++
+      if (isGoal) goalsBad++
+      if (ev.length < 6) ev.push(`${clk(e.absT)} ${isGoal ? 'GOAL ' : ''}${e.type} ${e.actor}${e.shotType ? ` (${e.shotType})` : ''}: the puck leaves ${f1(d)} ft from his drawn blade${sd !== null ? ` (${f1(sd)} ft from his sim body)` : ''}`)
+    }
+  })
+  const q = (xs: number[], f: number): number => { const s2 = [...xs].sort((a, b) => a - b); return s2[Math.min(s2.length - 1, Math.floor(f * s2.length))] ?? NaN }
+  return {
+    id: 'VT30', name: 'The shot leaves the shooter\'s blade',
+    status: judged === 0 ? 'n/a' : (judged - bad) / judged >= VT_RELEASE.okShare && goalsBad === 0 ? 'green' : 'red',
+    rule: `at every release the puck's start is within ${VT_RELEASE.bladeFt} ft of the shooter's drawn blade on >= ${VT_RELEASE.okShare * 100}% of shots and on every goal (the sim's own: within ${VT_RELEASE.simReachFt} ft of his body)`,
+    value: `${judged - bad}/${judged} releases at the blade (goals ${goalsJudged - goalsBad}/${goalsJudged}); drawn median ${f1(q(ds, 0.5))} p90 ${f1(q(ds, 0.9))} max ${f1(ds.length ? Math.max(...ds) : NaN)} ft; sim body median ${f1(q(sims, 0.5))} p90 ${f1(q(sims, 0.9))} ft, ${simFar} past reach`,
+    evidence: ev,
+  }
+}
+
 /* ── W3 S6: VT20 puck speed and continuity, VT21 the loose puck is played ── */
 // Owner: "puck is zipping around too fast", "skate through the puck",
 // "players ignoring a puck right in front of them". The rules live in
@@ -1426,7 +1523,7 @@ export function vt28Posture(inp: VTInput): VTResult {
   }
 }
 
-export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, vt28Posture] as const
+export const DETECTORS = [vt1Bodies, vt2Divergence, vt3Shots, vt4Motion, vt5Replay, vt6Clocks, vt7Faceoffs, vt8Changes, vt9Framing, vt10Commentary, vt11Hits, vt12ActionFloor, vt13Aimless, vt14Coverage, vt15Systems, vt16Camping, vt17Grip, vt18Offside, vt19GoalGeometry, vt20PuckSpeed, vt21LoosePuck, vt22Fights, vt23PuckOnBlade, vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, vt28Posture, vt29FightersSeen, vt30ReleaseAtBlade] as const
 
 
 export function runViewerTruth(inp: VTInput): VTResult[] {

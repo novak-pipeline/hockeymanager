@@ -352,11 +352,17 @@ export class MatchTimeline {
       ? (absT < stoppageT ? { ...a.puck } : { ...b.puck })
       : lerpXY(a.puck, b.puck, f)
 
-    // For player IDs use the dominant frame (same side-selection as carrier/blendOne)
-    const dom = f < 0.5 ? a : b
+    // For player IDs use the dominant frame (same side-selection as carrier/blendOne).
+    // Across a stoppage the side is chosen by the stoppage, not the half-way mark
+    // (owner reel 2026-11, VT8: a stoppage change at the penalty whistle took four
+    // men off the ice in the last live frames before the whistle, so the renderer
+    // read them as gone in live play and dropped them mid-ice instead of walking
+    // them to the bench in the dead time).
+    const useB = stoppageT !== null ? absT >= stoppageT : f >= 0.5
+    const dom = useB ? b : a
     return {
-      home: blend(a.home, b.home, f, smooth ? prev!.home : undefined, smooth ? after!.home : undefined),
-      away: blend(a.away, b.away, f, smooth ? prev!.away : undefined, smooth ? after!.away : undefined),
+      home: blend(a.home, b.home, f, smooth ? prev!.home : undefined, smooth ? after!.home : undefined, useB),
+      away: blend(a.away, b.away, f, smooth ? prev!.away : undefined, smooth ? after!.away : undefined, useB),
       homeGoalie: blendOne(a.homeGoalie, b.homeGoalie, f, smooth ? prev!.homeGoalie : undefined, smooth ? after!.homeGoalie : undefined),
       awayGoalie: blendOne(a.awayGoalie, b.awayGoalie, f, smooth ? prev!.awayGoalie : undefined, smooth ? after!.awayGoalie : undefined),
       puck,
@@ -551,8 +557,8 @@ type Slot = { player: PlayerId; pos: XY }
  * reshuffled the slots between two frames (W2, VT2: a man drawn mid-ice while
  * the sim had him at the bench door).
  */
-function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[]): XY[] {
-  const dom = f < 0.5 ? a : b
+function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[], useB = f >= 0.5): XY[] {
+  const dom = useB ? b : a
   const find = (xs: Slot[] | undefined, id: Slot['player']): Slot | undefined => xs?.find((x) => x.player === id)
   return dom.map((ds) => {
     const as = find(a, ds.player)

@@ -25,8 +25,30 @@ export interface SeasonBioArgs {
   /** Senior international appearances (proxy for "represented his country"). */
   intlApps?: number
   nation?: string
+  /** This draft year's junior tournaments he played (World Juniors, U18
+   *  Worlds, Summer U18 Cup), oldest first — the scouts' tournament evidence. */
+  tournaments?: Array<{ label: string; nation: string; gp: number; g: number; a: number; sv?: number; sa?: number }>
   /** True once the season is in the books (final ranking / offseason). */
   final: boolean
+}
+
+/** "At the 2026 U18 Worlds he had 4 goals and 9 points in 7 games for Sweden." */
+function tournamentSentence(t: NonNullable<SeasonBioArgs['tournaments']>[number], isG: boolean, i: number): string {
+  const games = `${t.gp} game${t.gp === 1 ? '' : 's'}`
+  if (isG) {
+    if (!t.sa) return `He dressed for ${t.nation} at the ${t.label} (${games}).`
+    const sv = ((t.sv ?? 0) / t.sa).toFixed(3).replace(/^0/, '')
+    return i % 2 === 0
+      ? `At the ${t.label} he stopped ${sv} of the shots he faced in ${games} for ${t.nation}.`
+      : `He posted a ${sv} save percentage in ${games} for ${t.nation} at the ${t.label}.`
+  }
+  const pts = t.g + t.a
+  const line = pts === 0
+    ? `was held off the scoresheet in ${games}`
+    : `had ${t.g} goal${t.g === 1 ? '' : 's'} and ${pts} point${pts === 1 ? '' : 's'} in ${games}`
+  return i % 2 === 0
+    ? `At the ${t.label} he ${line} for ${t.nation}.`
+    : `For ${t.nation} at the ${t.label}, he ${line}.`
 }
 
 function ordinal(n: number): string {
@@ -70,8 +92,11 @@ export function buildSeasonBio(a: SeasonBioArgs): string | null {
     }
   }
 
-  // Junior-eligible international flag.
-  if ((a.intlApps ?? 0) > 0 && a.age <= 20 && a.nation) {
+  // The junior tournaments themselves, when we have the lines; else the flag.
+  const ts = (a.tournaments ?? []).filter((t) => t.gp > 0).slice(-2)
+  if (ts.length > 0) {
+    ts.forEach((t, i) => sentences.push(tournamentSentence(t, isG, i)))
+  } else if ((a.intlApps ?? 0) > 0 && a.age <= 20 && a.nation) {
     sentences.push(past
       ? `He also represented ${a.nation} on the international stage.`
       : `He has also featured for ${a.nation} internationally.`)

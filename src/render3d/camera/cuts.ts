@@ -61,3 +61,57 @@ export function closeUpPose(kind: CutKind, x: number, z: number): { px: number; 
   const px = Math.max(-95, Math.min(95, x + toward * S.side))
   return { px, py: S.y, pz, lx: x, ly: S.ly, lz: z, fov: S.fov }
 }
+
+/** Inside the boards (rounded rectangle 200 × 85 ft, 28 ft corners) with `margin` ft to spare. */
+function insideRink(x: number, z: number, margin: number): boolean {
+  const r = 28
+  const qx = Math.abs(x) - (100 - r)
+  const qz = Math.abs(z) - (42.5 - r)
+  const out = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r
+  return out <= -margin
+}
+
+/** The fight close-up's lens: how far off the pair, its height and its lens. */
+export const FIGHT_SHOT = { back: 22, minBack: 13, y: 6.2, ly: 4.4, fov: 26, margin: 2.5 } as const
+
+/**
+ * The fight close-up (owner reel 2026-11: the camera sat behind Domi and hid
+ * Zadorov): side-on to the pair, the lens on the perpendicular through the
+ * midpoint of the line between the two men, so both are in profile and neither
+ * stands in front of the other. Of the two sides it takes the broadcast side
+ * (−z), or `keep` (the side it was already on: it never swings round mid-fight),
+ * unless that side is in the boards; a pair too near the boards on both sides
+ * is shot from closer in. Returns the pose and the side taken (+1 / −1).
+ */
+export function fightCloseUpPose(
+  ax: number, az: number, bx: number, bz: number, keep?: 1 | -1,
+): { pose: { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }; side: 1 | -1 } {
+  const mx = (ax + bx) / 2
+  const mz = (az + bz) / 2
+  let ux = bx - ax
+  let uz = bz - az
+  const d = Math.hypot(ux, uz)
+  if (d < 1e-3) { ux = 1; uz = 0 } else { ux /= d; uz /= d }
+  // the perpendicular, signed so +1 looks from the broadcast side (−z)
+  let nx = uz
+  let nz = -ux
+  if (nz > 0 || (nz === 0 && nx > 0)) { nx = -nx; nz = -nz }
+  const broadcast: 1 | -1 = 1
+  const order: Array<1 | -1> = keep ? [keep, (-keep) as 1 | -1] : [broadcast, -broadcast as 1 | -1]
+  const S = FIGHT_SHOT
+  for (let back = S.back; back >= S.minBack; back -= 1.5) {
+    for (const side of order) {
+      const px = mx + nx * side * back
+      const pz = mz + nz * side * back
+      if (insideRink(px, pz, S.margin)) {
+        // closer in, a little wider: the pair keeps its size on screen
+        const fov = S.fov * Math.min(1.35, S.back / back)
+        return { pose: { px, py: S.y, pz, lx: mx, ly: S.ly, lz: mz, fov }, side }
+      }
+    }
+  }
+  const side = order[0]!
+  const px = mx + nx * side * S.minBack
+  const pz = mz + nz * side * S.minBack
+  return { pose: { px: Math.max(-95, Math.min(95, px)), py: S.y, pz: Math.max(-40, Math.min(40, pz)), lx: mx, ly: S.ly, lz: mz, fov: S.fov * 1.35 }, side }
+}

@@ -329,13 +329,14 @@ export class SkateTracker {
         push({ at: atCross, key: 'skate_cross', gain: 0.4 + 0.3 * clamp((v - 14) / 10, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
         prev.cool = t + 0.7
       } else if (nearPuck && v > 12) {
-        // strides at their own cadence (faster skater, quicker strides), placed between frames
+        // strides at their own cadence (faster skater, quicker strides), placed between frames;
+        // the floor is 0.42 so a cruising stride still clears the crowd bed (reel review 2026-11-04)
         const period = clamp(8.5 / v, 0.3, 0.65)
         if (prev.nextStride < prev.t) prev.nextStride = prev.t + period * hash01(t + x)
         while (prev.nextStride <= t) {
           if (this.room(prev.nextStride)) {
             this.take(prev.nextStride)
-            push({ at: prev.nextStride, key: 'skate_stride', gain: 0.3 + 0.35 * clamp((v - 12) / 14, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
+            push({ at: prev.nextStride, key: 'skate_stride', gain: 0.42 + 0.28 * clamp((v - 12) / 14, 0, 1), x: nx, y: ny, bus: 'fx', src: 'frame' })
           }
           prev.nextStride += period * (0.85 + 0.3 * hash01(prev.nextStride * 3 + x))
         }

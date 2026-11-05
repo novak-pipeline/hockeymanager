@@ -21,7 +21,7 @@ import { readFlag, unCaret } from './cliFlags.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ARGV = unCaret(process.argv)
-const flag = (k, d) => readFlag(ARGV, process.env, k, d, new Set())
+const flag = (k, d) => readFlag(ARGV, process.env, k, d, new Set(['quick']))
 const OUT = String(flag('out', join(root, '.cache', 'contact-sheet')))
 const HOME = String(flag('home', 't7'))
 const AWAY = String(flag('away', 't0'))
@@ -99,7 +99,8 @@ try {
   const pickPasses = [passes[Math.floor(passes.length * 0.3)], passes[Math.floor(passes.length * 0.6)]].filter(Boolean)
   const hit = events.find((e) => e.type === 'hit' && P1(e) && !nearGoal(e.absT))
   const faceoff = events.filter((e) => e.type === 'faceoff' && P1(e))[3]
-  const penalty = events.find((e) => e.type === 'penalty' && P1(e))
+  // (the first penalty of the game, the owner reel's P1 19:33 one included)
+  const penalty = events.find((e) => e.type === 'penalty' && e.absT > 5 && e.absT < 3550)
   // a line change on the fly: the frame where a sim id set changes mid-play is hard to see from here; the pinned scenario time
   const change = Number(flag('change', 41))
   const groups = []
@@ -116,7 +117,18 @@ try {
     groups.push({ name: `goal${i + 1}`, t: g.absT, rel: rel?.absT ?? g.absT - 0.4, live: false, kind: 'goal' })
   }
   if (penalty) groups.push({ name: 'penalty', t: penalty.absT, live: false, kind: 'penalty box' })
+  // (owner reel 2026-11) the penalty whistle: the men changing at the stoppage skate off, nobody vanishes
+  if (penalty) live('penaltyWhistle', penalty.absT, [-0.3, 0.05, 0.5, 1.2, 2.2, 3.4], 'stoppage change at the penalty whistle')
+  // the fight: the grab, the punches, the knockdown, the linesmen in (the close-up frames both men side-on)
+  const fight = events.find((e) => e.type === 'fight' && e.fightGrab !== undefined && e.fightSep !== undefined)
+  if (fight) {
+    const g = fight.fightGrab - fight.absT
+    const sep = fight.fightSep - fight.absT
+    live('fight', fight.absT, [g - 0.6, g + 0.3, g + (sep - g) * 0.35, g + (sep - g) * 0.6, g + (sep - g) * 0.85, sep - 0.1, sep + 0.6], `fight ${fight.actor} v ${fight.target}`)
+  }
   groups.sort((a, b) => a.t - b.t)
+  // --quick: the first goal and the close-ups only (a fallback-athlete check)
+  if (flag('quick', false) === true) groups.splice(0, groups.length, ...groups.filter((g) => g.name === 'goal1'))
   console.log(`▶ ${groups.length} groups: ${groups.map((g) => `${g.name}@${g.t.toFixed(1)}`).join(' ')}`)
 
   const clock = () => win.evaluate(() => window.__viewerProbe.state().clock)
@@ -149,6 +161,7 @@ try {
       if (Math.abs(st.clock - t) < 4) return
     }
   }
+  const closeUps = [{ t: Number(flag('closeups', 100)), who: fight ? [fight.actor, fight.target] : [] }]
   for (const g of groups) {
     if (g.live) {
       await jump(g.t + Math.min(...g.offs) - 4)
@@ -173,7 +186,21 @@ try {
       await jump(Math.min(g.rel ?? g.t, g.t) - 5)
       if (g.rel !== undefined) {
         for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= g.rel - 0.012) break; await win.waitForTimeout(c < g.rel - 0.5 ? 60 : 4) }
+        // held on the release frame: the broadcast picture, then the crop
+        await win.evaluate(() => window.__viewerProbe.pause())
+        await win.waitForTimeout(120)
         await snap(g.name, `${g.name} release @${(await clock()).toFixed(2)}`)
+        // the release crop: side-on at the shooter's stick and the puck (VT30), held, then back
+        const shooter = [...events].reverse().find((e) => (e.type === 'shot' || e.type === 'missedShot') && Math.abs(e.absT - g.rel) < 0.01)?.actor
+        if (!shooter) await win.evaluate(() => window.__viewerProbe.resume())
+        if (shooter) {
+          if (await win.evaluate((id) => window.__viewerProbe.closeUp?.('side', id) ?? false, shooter)) {
+            await win.waitForTimeout(150)
+            await snap(g.name, `${g.name} release crop: ${shooter}'s stick at the puck (dev camera) @${(await clock()).toFixed(2)}`)
+          }
+          await win.evaluate(() => window.__viewerProbe.closeUp?.(null))
+          await win.evaluate(() => window.__viewerProbe.resume())
+        }
       }
       for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= g.t - 0.01) break; await win.waitForTimeout(4) }
       await snap(g.name, `${g.name} ${g.kind === 'goal' ? 'crossing' : 'call'} @${(await clock()).toFixed(2)}`)
@@ -183,7 +210,7 @@ try {
         const st = await win.evaluate(() => window.__viewerProbe.state())
         await snap(g.name, `${g.name} +${(ms / 1000).toFixed(1)}s wall @${st.clock.toFixed(1)}${st.replay ? ' REPLAY' : ''}`)
         // both benches right after the goal (one celebrating, one slumped): a held dev camera
-        if (g.kind === 'goal' && ms === 2300) {
+        if (g.kind === 'goal' && (ms === 2300 || ms === 4300 || ms === 5400)) {
           for (const side of ['home', 'away']) {
             if (await win.evaluate((s) => window.__viewerProbe.benchCam?.(s) ?? false, side)) {
               await win.waitForTimeout(150)
@@ -200,6 +227,33 @@ try {
         await win.waitForTimeout(250)
       }
     }
+  }
+  // ── close-ups (owner reel 2026-11): sweater numbers, the visor, the bench wide, the coach in his suit ──
+  for (const cu of closeUps) {
+    await jump(cu.t - 3)
+    for (let n = 0; n < 2000; n++) { const c = await clock(); if (c >= cu.t) break; await win.waitForTimeout(20) }
+    await win.evaluate(() => window.__viewerProbe.pause())
+    // anyone on the ice: the fighters first (Domi's real number on his back), else the first drawn skaters
+    const onIce = await win.evaluate(() => (window.__viewerProbe.peek?.() ?? []).slice(-1)[0]?.rigs.filter((r) => r.visible && !r.goalie && r.mode === 'play' && r.id).map((r) => r.id) ?? [])
+    const who = [...cu.who.filter((x) => onIce.includes(x)), ...onIce.filter((x) => !cu.who.includes(x))].slice(0, 3)
+    for (const id of who) {
+      for (const kind of ['back', 'face']) {
+        if (await win.evaluate((a) => window.__viewerProbe.closeUp?.(a.kind, a.id) ?? false, { kind, id })) {
+          await win.waitForTimeout(200)
+          await snap('closeup', `${kind === 'back' ? 'sweater number' : 'visor'} close-up ${id} (dev camera)`)
+        }
+      }
+    }
+    for (const side of ['home', 'away']) {
+      for (const kind of ['benchWide', 'coach']) {
+        if (await win.evaluate((a) => window.__viewerProbe.closeUp?.(a.kind, a.side) ?? false, { kind, side })) {
+          await win.waitForTimeout(200)
+          await snap('bench', `${side} ${kind === 'benchWide' ? 'bench wide' : 'coach close-up'} (dev camera)`)
+        }
+      }
+    }
+    await win.evaluate(() => window.__viewerProbe.closeUp?.(null))
+    await win.evaluate(() => window.__viewerProbe.resume())
   }
   // the drawn camera around each picked shot (look point, lens, cuts), for the eye and for debugging
   const camDump = await win.evaluate((ts) => {
