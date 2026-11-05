@@ -202,7 +202,8 @@ export function ppSecondsLeft(w: PowerPlayWindow, map: StreamClockMap, absT: num
   if (w.toClock === undefined) return null
   const c = gameClockAt(map, absT)
   if (c === null) return null
-  return Math.max(0, w.toClock - c)
+  // (never more than the penalty itself: the last frame before the call is a tick earlier)
+  return Math.max(0, Math.min(w.toClock - c, w.toClock - (w.fromClock ?? -Infinity)))
 }
 
 /* ─────────────────────────── the director ─────────────────────────── */
