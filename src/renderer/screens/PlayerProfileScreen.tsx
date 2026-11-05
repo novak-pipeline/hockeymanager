@@ -16,7 +16,6 @@
 import { to20 } from '../../engine/career/profileAttributes'
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { PlayerProfileView, CompareRadarView } from '../../worker/protocol'
-import type { SquadStatus, TradeStatus } from '../../domain/player'
 import type {
   SkaterSeasonLine,
   GoalieSeasonLine,
@@ -47,6 +46,13 @@ import { PlayerFace } from '../components/PlayerFace'
 import { RadarChart } from '../components/RadarChart'
 import { ThemeScope } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { RecentFormCard } from '../components/RecentFormCard'
+import { readRecentForm } from '../components/recentForm'
+import { balanceColumns, type LayoutCard } from '../components/profileLayout'
+import { PlayerActionsDropdown } from '../components/PlayerActionList'
+import { tradeStatusLabel } from '../components/playerActions'
+
+type ProfileCard = LayoutCard<ReactNode>
 
 /* ── Scout this player: send a scout straight from the profile ───────────────── */
 /** Playtest #23: add the player to the scouting shortlist straight from his
@@ -587,47 +593,53 @@ function clarityLabel(clarity: MindsetView['clarity']): string {
   return 'Staff sense'
 }
 
-function MindsetPanel({ mindset }: { mindset: MindsetView }): JSX.Element {
-  const toneColor = mindsetToneColor(mindset.tone)
+function MindsetPanel({ mindset, learned, interviewDate }: {
+  mindset: MindsetView | undefined
+  learned: InterviewView['answers']
+  interviewDate?: string
+}): JSX.Element {
+  const toneColor = mindset ? mindsetToneColor(mindset.tone) : 'var(--muted)'
   return (
     <Panel title="Mindset">
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-        {/* Tone badge + clarity label */}
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-          <span
-            style={{
-              display: 'inline-block',
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: toneColor,
-              flexShrink: 0,
-            }}
-          />
-          <span style={{ fontSize: 12, fontWeight: 700, color: toneColor }}>
-            {mindsetToneLabel(mindset.tone)}
-          </span>
-          <span className="muted small">·</span>
-          <span className="muted small">{clarityLabel(mindset.clarity)}</span>
-        </div>
-
-        {/* Thought lines */}
-        <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-          {mindset.lines.map((line, i) => (
-            <div
-              key={i}
-              style={{
-                fontSize: 13,
-                lineHeight: 1.55,
-                paddingLeft: 12,
-                borderLeft: `2px solid ${i === 0 ? toneColor : 'var(--line)'}`,
-                color: i === 0 ? 'var(--text)' : 'var(--muted)',
-              }}
-            >
-              {line}
+        {mindset && (
+          <>
+            <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
+              <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: toneColor, flexShrink: 0 }} />
+              <span style={{ fontSize: 12, fontWeight: 700, color: toneColor }}>{mindsetToneLabel(mindset.tone)}</span>
+              <span className="muted small">·</span>
+              <span className="muted small">{clarityLabel(mindset.clarity)}</span>
             </div>
-          ))}
-        </div>
+            <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+              {mindset.lines.map((line, i) => (
+                <div
+                  key={i}
+                  style={{
+                    fontSize: 13, lineHeight: 1.55, paddingLeft: 12,
+                    borderLeft: `2px solid ${i === 0 ? toneColor : 'var(--line)'}`,
+                    color: i === 0 ? 'var(--text)' : 'var(--muted)',
+                  }}
+                >
+                  {line}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {(learned.length > 0 || interviewDate) && (
+          <div style={mindset ? { borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-2)' } : undefined}>
+            <div className="stat-label" style={{ marginBottom: 5 }}>
+              From interviews{interviewDate ? ` · next sit-down ${new Date(interviewDate + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}
+            </div>
+            {learned.length > 0 && (
+              <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                {learned.map((a) => (
+                  <span key={a.questionId} className="chip" style={{ fontSize: 10 }} title={`${a.prompt}: ${a.answer}`}>{a.reveal}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </Panel>
   )
@@ -715,6 +727,7 @@ function CompareControl({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
           <label className="muted small" style={{ whiteSpace: 'nowrap' }}>Compare vs:</label>
           <select
+            id="pp-compare-select"
             className="select"
             value={selected}
             onChange={handleChange}
@@ -808,15 +821,22 @@ function TabProfile({
   d,
   client,
   squadRows,
-  onChanged,
 }: {
   d: PlayerProfileView
   client: ReturnType<typeof useClient>
   squadRows: Array<{ playerId: string; name: string; position: string }>
-  onChanged: () => void
 }): JSX.Element {
   const [compareResult, setCompareResult] = useState<CompareRadarView | null>(null)
   const [comparing, setComparing] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [bodyW, setBodyW] = useState(1100)
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => { if (el.clientWidth > 0) setBodyW(el.clientWidth) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const handleCompare = useCallback(
     async (playerId: string | null): Promise<void> => {
@@ -833,6 +853,212 @@ function TabProfile({
   )
 
   const isGoalie = d.position === 'G'
+
+  /* ── body cards: node + rough height (px) + the columns it may live in ── */
+  const L = 0, M = 1, R = 2
+  const cards: ProfileCard[] = []
+  const maxAttrRows = Math.max(0, ...d.attributeGroups.map((g) => g.attributes.length))
+
+  cards.push({ key: 'position', cols: [L], est: 250, node: (
+    <Panel title="Position">
+      <PositionRink positions={d.positions} />
+      <div className="pp-pos-list">
+        {d.positions.map((pp) => (
+          <div key={pp.pos} className="pp-pos-row">
+            <span className="pp-pos-tag">{pp.pos}</span>
+            <span className="pp-pos-level" style={{ color: POS_LEVEL_COLOR[pp.level] }}>{pp.level}</span>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  ) })
+
+  cards.push({ key: 'role', cols: [L], est: d.archetype ? 150 : 90, node: (
+    <Panel title="Role & Duty">
+      <div className="pp-role-row">
+        <StarRating stars={5} size={11} />
+        <span className="pp-role-name">{d.position}{d.role ? ` · ${playerRoleLabel(d.role)}` : ''}</span>
+      </div>
+      {d.archetype && (
+        <>
+          <div className="pp-role-row" style={{ marginTop: 6 }}>
+            <span style={{ fontWeight: 700, color: 'var(--violet-h)', fontSize: 12 }}>{d.archetype.label}</span>
+          </div>
+          {d.archetype.descriptors.length > 0 && (
+            <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+              {d.archetype.descriptors.map((desc) => (
+                <span key={desc} className="chip" style={{ fontSize: 10 }}>{desc}</span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
+  ) })
+
+  if (d.deployment) {
+    cards.push({ key: 'deployment', cols: [L], est: 90 + d.deployment.suitability.length * 24 + 50, node: (
+      <Panel title="Deployment">
+        <div className="stack" style={{ gap: 5 }}>
+          {d.deployment.suitability.map((s) => (
+            <div key={s.key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="small muted">{s.label}</span>
+              <StarRating stars={s.stars} size={12} />
+            </div>
+          ))}
+        </div>
+        <div className="small" style={{ marginTop: 8, lineHeight: 1.4 }}>{d.deployment.usageNote}</div>
+      </Panel>
+    ) })
+  }
+
+  if (d.systemFit) {
+    const sc = d.systemFit.score
+    const color = sc >= 80 ? 'var(--success)' : sc >= 66 ? 'var(--green)' : sc >= 50 ? 'var(--accent2, var(--violet-h))' : 'var(--danger)'
+    cards.push({ key: 'fit', cols: [L, R], est: 130, node: (
+      <Panel title="System Fit">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 46 }}>
+            <span className="mono" style={{ fontSize: 18, fontWeight: 800, color }}>{sc}</span>
+            <span className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Fit</span>
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color }}>{d.systemFit.label} · {d.systemFit.styleLabel}</div>
+            <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
+          </div>
+        </div>
+      </Panel>
+    ) })
+  }
+
+  const statusCard: ProfileCard = { key: 'status', cols: [L, M], est: 120, node: (
+    <Panel title="Status">
+      <div className="pp-vitals">
+        <div className="pp-vital">
+          <ConditionHeart value={d.condition} size={20} />
+          <div className="stat-label">Condition</div>
+        </div>
+        <div className="pp-vital">
+          <div style={{ fontSize: 13, fontWeight: 700, color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
+          <div className="stat-label">Morale</div>
+        </div>
+        <div className="pp-vital">
+          <div style={{ fontSize: 15, fontWeight: 700, color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
+            {d.form > 0 ? `+${d.form}` : d.form}
+          </div>
+          <div className="stat-label">Form</div>
+        </div>
+      </div>
+    </Panel>
+  ) }
+
+  // Attribute groups wrap onto a second row when the column is too narrow to
+  // give each group a readable width (goalies carry five groups).
+  // How many attribute groups fit side by side in the middle column (mirrors the
+  // .pp-body / .pp-attr-grid CSS), so the height estimate knows when they wrap.
+  const wide = window.innerWidth > 1500
+  const midW = wide ? (bodyW - 24) * 1.45 / 3.17 : (bodyW - 24 - 220) * 1.45 / 2.45
+  const gapX = wide ? 16 : 10
+  const perRow = Math.max(1, Math.floor((midW - 34 + gapX) / (106 + gapX)))
+  const attrRows = Math.ceil(d.attributeGroups.length / perRow)
+  cards.push({ key: 'attributes', cols: [M], est: 110 + maxAttrRows * 23 * attrRows + 80, node: (
+    <Panel title="Attributes">
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
+        Rated 1–20 (20 = elite). Values marked <span style={{ opacity: 0.7 }}>*</span> are scout estimates. Hover for the range.
+      </div>
+      <div className="pp-attr-grid">
+        {d.attributeGroups.map((group) => (
+          <div key={group.name}>
+            <div className="pp-attr-head">{group.name}</div>
+            {group.attributes.map((a) => {
+              const v20 = to20(a.value)
+              const band = a.masked && a.lo !== undefined && a.hi !== undefined
+                ? `Estimate. Scouts peg him ${to20(a.lo)}–${to20(a.hi)}`
+                : undefined
+              return (
+                <div key={a.label} className="pp-attr-row">
+                  <span className="pp-attr-name">{a.label}</span>
+                  <span className="pp-attr-val" title={band} style={{ color: a.masked ? 'var(--muted)' : attrColor20(v20) }}>
+                    {v20}{a.masked ? '*' : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="pp-meta-grid">
+        <div><span className="pp-band-label">Preferred Hand</span><span>{d.handedness === 'L' ? 'Left' : 'Right'}</span></div>
+        {d.bio.heightCm !== undefined && <div><span className="pp-band-label">Height</span><span>{d.bio.heightCm} cm</span></div>}
+        {d.bio.weightKg !== undefined && <div><span className="pp-band-label">Weight</span><span>{d.bio.weightKg} kg</span></div>}
+        <div><span className="pp-band-label">Personality</span><span>{d.personalityType?.label ?? '—'}</span></div>
+      </div>
+    </Panel>
+  ) })
+
+  const cur = d.seasons[0]
+  const formRef = isGoalie ? cur?.goalie?.savePct : d.avgRating
+  if (readRecentForm(d.recentGames, isGoalie, formRef)) {
+    // Sits last in its column: its chart grows into any height the column has spare.
+    cards.push({ key: 'form', cols: [M, R], est: 290, sinkToBottom: true, node: (
+      <RecentFormCard games={d.recentGames} isGoalie={isGoalie} seasonRef={formRef} />
+    ) })
+  }
+
+  cards.push(statusCard)
+
+  cards.push({ key: 'season', cols: [M, L], est: 150, node: (
+    <Panel title={`This Season${cur ? ` · ${cur.year}` : ''}`}>
+      <ThisSeasonStrip season={cur} isGoalie={isGoalie} />
+    </Panel>
+  ) })
+
+  const pros = d.scoutVerdict?.pros ?? []
+  const cons = d.scoutVerdict?.cons ?? []
+  if (pros.length + cons.length > 0) {
+    cards.push({ key: 'proscons', cols: [R], est: 70 + Math.max(pros.length, cons.length) * 22, node: (
+      <Panel>
+        <div className="pp-proscons">
+          <div>
+            <div className="pp-pros-head">Pros</div>
+            {pros.length > 0
+              ? pros.map((p) => <div key={p} className="pp-pro"><Icon size={14} color="var(--green)"><Icons.Tick /></Icon> {p}</div>)
+              : <div className="muted small" style={{ padding: '4px 0' }}>Nothing stands out yet</div>}
+          </div>
+          <div>
+            <div className="pp-cons-head">Cons</div>
+            {cons.length > 0
+              ? cons.map((c) => <div key={c} className="pp-con"><Icon size={14} color="var(--red)"><Icons.Close /></Icon> {c}</div>)
+              : <div className="muted small" style={{ padding: '4px 0' }}>No red flags yet</div>}
+          </div>
+        </div>
+      </Panel>
+    ) })
+  }
+
+  cards.push({ key: 'ratings', cols: [R], est: compareResult ? 680 : 560, node: (
+    <CompareControl
+      currentId={d.playerId}
+      currentName={d.name}
+      currentRadar={d.radar}
+      onCompare={(id) => { void handleCompare(id) }}
+      compareResult={compareResult}
+      comparing={comparing}
+      squadRows={squadRows}
+    />
+  ) })
+
+  const learned = d.interview?.answers ?? []
+  if (d.mindset || learned.length > 0) {
+    cards.push({ key: 'mindset', cols: [R, M], est: 80 + (d.mindset?.lines.length ?? 0) * 46 + (learned.length > 0 ? 60 : 0), node: (
+      <MindsetPanel mindset={d.mindset} learned={learned} {...(d.interviewScheduled !== undefined ? { interviewDate: d.interviewScheduled } : {})} />
+    ) })
+  }
+  if (d.moodFactors && d.moodFactors.length > 0) {
+    cards.push({ key: 'mood', cols: [R, M], est: 90 + d.moodFactors.length * 34, node: <MoodFactorsPanel factors={d.moodFactors} /> })
+  }
+
+  const columns = balanceColumns(cards)
 
   return (
     <div className="stack">
@@ -968,191 +1194,18 @@ function TabProfile({
         </Notice>
       )}
 
-      {/* ════ MAIN BODY: positions | attributes | pros·cons ════ */}
-      <div className="pp-body">
-
-        {/* ── LEFT: positions + role & duty + vitals ── */}
-        <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-          <Panel title="Position">
-            <PositionRink positions={d.positions} />
-            <div className="pp-pos-list">
-              {d.positions.map((pp) => (
-                <div key={pp.pos} className="pp-pos-row">
-                  <span className="pp-pos-tag">{pp.pos}</span>
-                  <span className="pp-pos-level" style={{ color: POS_LEVEL_COLOR[pp.level] }}>{pp.level}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title="Role & Duty">
-            <div className="pp-role-row">
-              <StarRating stars={5} size={11} />
-              <span className="pp-role-name">{d.position}{d.role ? ` · ${playerRoleLabel(d.role)}` : ''}</span>
-            </div>
-            {d.archetype && (
-              <>
-                <div className="pp-role-row" style={{ marginTop: 6 }}>
-                  <span style={{ fontWeight: 700, color: 'var(--violet-h)', fontSize: 12 }}>{d.archetype.label}</span>
-                </div>
-                {d.archetype.descriptors.length > 0 && (
-                  <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                    {d.archetype.descriptors.map((desc) => (
-                      <span key={desc} className="chip" style={{ fontSize: 10 }}>{desc}</span>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </Panel>
-
-          {d.deployment && (
-            <Panel title="Deployment">
-              <div className="stack" style={{ gap: 5 }}>
-                {d.deployment.suitability.map((s) => (
-                  <div key={s.key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span className="small muted">{s.label}</span>
-                    <StarRating stars={s.stars} size={12} />
-                  </div>
-                ))}
-              </div>
-              <div className="small" style={{ marginTop: 8, lineHeight: 1.4 }}>{d.deployment.usageNote}</div>
-            </Panel>
-          )}
-
-          <Panel title="Status">
-            <div className="pp-vitals">
-              <div className="pp-vital">
-                <ConditionHeart value={d.condition} size={20} />
-                <div className="stat-label">Condition</div>
-              </div>
-              <div className="pp-vital">
-                <div style={{ fontSize: 13, fontWeight: 700, color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
-                <div className="stat-label">Morale</div>
-              </div>
-              <div className="pp-vital">
-                <div style={{ fontSize: 15, fontWeight: 700, color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
-                  {d.form > 0 ? `+${d.form}` : d.form}
-                </div>
-                <div className="stat-label">Form</div>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title={`This Season — ${d.seasons[0]?.year ?? ''}`}>
-            <ThisSeasonStrip season={d.seasons[0]} isGoalie={isGoalie} />
-          </Panel>
-        </div>
-
-        {/* ── CENTER: attributes (3 cols) + meta ── */}
-        <Panel title="Attributes">
-          <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-            Rated 1–20 (20 = elite). Values marked <span style={{ opacity: 0.7 }}>*</span> are scout estimates — hover for the range.
+      {/* ════ MAIN BODY: three balanced columns ════
+          Left: where and how he plays (position, role, deployment, fit, status).
+          Middle: what he is (attributes) and what he's doing (form, season).
+          Right: the staff read (pros/cons, ratings, mindset).
+          Cards that can live in two columns go to whichever is shorter, and
+          the last card in each column stretches, so the columns end level. */}
+      <div className="pp-body" ref={bodyRef}>
+        {columns.map((col, ci) => (
+          <div key={ci} className="pp-col">
+            {col.map((c) => <div key={c.key} className="pp-card">{c.node}</div>)}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${d.attributeGroups.length}, 1fr)`, gap: 'var(--sp-4)' }}>
-            {d.attributeGroups.map((group) => (
-              <div key={group.name}>
-                <div className="pp-attr-head">{group.name}</div>
-                {group.attributes.map((a) => {
-                  const v20 = to20(a.value)
-                  // Always show the scout's best estimate once scouted at all;
-                  // an uncertain read is muted (and carries the lo–hi range on hover).
-                  const band = a.masked && a.lo !== undefined && a.hi !== undefined
-                    ? `Estimate — scouts peg him ${to20(a.lo)}–${to20(a.hi)}`
-                    : undefined
-                  return (
-                    <div key={a.label} className="pp-attr-row">
-                      <span className="pp-attr-name">{a.label}</span>
-                      <span
-                        className="pp-attr-val"
-                        title={band}
-                        style={{ color: a.masked ? 'var(--muted)' : attrColor20(v20) }}
-                      >
-                        {v20}{a.masked ? '*' : ''}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
-
-          {/* meta grid: hand / height / weight / personality / traits */}
-          <div className="pp-meta-grid">
-            <div><span className="pp-band-label">Preferred Hand</span><span>{d.handedness === 'L' ? 'Left' : 'Right'}</span></div>
-            {d.bio.heightCm !== undefined && <div><span className="pp-band-label">Height</span><span>{d.bio.heightCm} cm</span></div>}
-            {d.bio.weightKg !== undefined && <div><span className="pp-band-label">Weight</span><span>{d.bio.weightKg} kg</span></div>}
-            <div><span className="pp-band-label">Personality</span><span>{d.personalityType?.label ?? '—'}</span></div>
-          </div>
-        </Panel>
-
-        {/* ── RIGHT: evaluation — pros/cons, radar, fit, mindset ── */}
-        <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-          <Panel>
-            <div className="pp-proscons">
-              <div>
-                <div className="pp-pros-head">Pros</div>
-                {d.scoutVerdict && d.scoutVerdict.pros.length > 0
-                  ? d.scoutVerdict.pros.map((p) => <div key={p} className="pp-pro"><Icon size={14} color="var(--green)"><Icons.Tick /></Icon> {p}</div>)
-                  : <div className="muted small" style={{ padding: '4px 0' }}>—</div>}
-              </div>
-              <div>
-                <div className="pp-cons-head">Cons</div>
-                {d.scoutVerdict && d.scoutVerdict.cons.length > 0
-                  ? d.scoutVerdict.cons.map((c) => <div key={c} className="pp-con"><Icon size={14} color="var(--red)"><Icons.Close /></Icon> {c}</div>)
-                  : <div className="muted small" style={{ padding: '4px 0' }}>—</div>}
-              </div>
-            </div>
-          </Panel>
-
-          <CompareControl
-            currentId={d.playerId}
-            currentName={d.name}
-            currentRadar={d.radar}
-            onCompare={(id) => { void handleCompare(id) }}
-            compareResult={compareResult}
-            comparing={comparing}
-            squadRows={squadRows}
-          />
-
-          {d.systemFit && (() => {
-            const s = d.systemFit.score
-            const color = s >= 80 ? 'var(--success)' : s >= 66 ? 'var(--green)' : s >= 50 ? 'var(--accent2, var(--violet-h))' : 'var(--danger)'
-            return (
-              <Panel title="System Fit">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 46 }}>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 800, color }}>{s}</span>
-                    <span className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Fit</span>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color }}>{d.systemFit.label} · {d.systemFit.styleLabel}</div>
-                    <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
-                  </div>
-                </div>
-              </Panel>
-            )
-          })()}
-
-          {d.mindset && <MindsetPanel mindset={d.mindset} />}
-          {d.moodFactors && d.moodFactors.length > 0 && <MoodFactorsPanel factors={d.moodFactors} />}
-
-          {/* Interview as a scheduled GM action */}
-          {d.interview && (
-            <InterviewPanel
-              interview={d.interview}
-              {...(d.interviewScheduled !== undefined ? { scheduledDate: d.interviewScheduled } : {})}
-              playerId={d.playerId}
-              playerName={d.name}
-              client={client}
-              onChanged={onChanged}
-            />
-          )}
-
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <MarkForMeeting playerId={d.playerId} client={client} />
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   )
@@ -2255,49 +2308,93 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
     <section className="stack">
       {/* ── Page header ── */}
       <ScreenHeader title={d.name}>
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-          {d.captaincy && (
-            <span className="chip" title={d.captaincy === 'C' ? 'Team Captain' : 'Alternate Captain'}
-              style={{ fontWeight: 800, background: 'var(--violet-dim)', color: 'var(--violet-h)', borderColor: 'transparent' }}>
-              {d.captaincy}
-            </span>
-          )}
+        <div className="pp-hbar">
+          {/* Badge slot: letters and club-status badges sit here, left of the controls. */}
+          <span className="pp-hbadges">
+            {d.captaincy && (
+              <span className="chip chip-violet" title={d.captaincy === 'C' ? 'Team captain' : 'Alternate captain'} style={{ fontWeight: 800 }}>
+                {d.captaincy}
+              </span>
+            )}
+          </span>
+
           {/* C1: the only way onto the watch list is a GM putting him there. */}
           <button
-            className="btn btn-ghost btn-sm"
-            style={{ color: d.watched ? 'var(--accent, #f5b301)' : 'var(--muted)', fontWeight: 700 }}
+            type="button"
+            className={`btn btn-sm pp-hctl pp-watch${d.watched ? ' is-on' : ''}`}
+            aria-pressed={d.watched}
             title={d.watched
-              ? 'On your watch list — your scouts prioritise him. Click to stop watching.'
-              : 'Add to your watch list — your scouts will give him the front of their day whatever their brief says'}
+              ? 'On your watch list. Your scouts put him first. Click to stop watching'
+              : 'Add to your watch list. Your scouts will put him first, whatever their brief'}
             onClick={() => {
               void client.toggleWatchPlayer(d.playerId).then((r) => {
                 if (r.type === 'error') toast(r.message, 'error')
                 else { bumpRefresh(); refetch() }
               })
             }}
-          >{d.watched ? <><Icon size={14}><Icons.Watch /></Icon> Watching</> : <><Icon size={14}><Icons.Watch /></Icon> Watch</>}</button>
-          <PlayerRoleControl d={d} client={client} onChanged={refetch} />
-          {hasPrevNext && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => nav.navigate('player', { playerId: prevId! })}
-              title="Previous player on roster"
-              aria-label="Previous player"
+          ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>
+
+          {d.isOwn && (
+            <PlayerActionsDropdown
+              className="btn btn-sm pp-hctl pp-pill"
+              subject={d} onProfile initialSub="squad" onChanged={refetch}
+              title="Set his squad role"
             >
-              <Icon size={14}><Icons.ChevronLeft /></Icon>
-            </button>
+              <span className="pp-pill-k">Role</span>
+              <span className="pp-pill-v">{d.squadStatusLabel ?? 'Unassigned'}</span>
+              <Icon size={14}><Icons.ChevronDown /></Icon>
+            </PlayerActionsDropdown>
           )}
-          {hasPrevNext && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => nav.navigate('player', { playerId: nextId! })}
-              title="Next player on roster"
-              aria-label="Next player"
+          {d.isOwn && (
+            <PlayerActionsDropdown
+              className="btn btn-sm pp-hctl pp-pill"
+              subject={d} onProfile initialSub="trade" onChanged={refetch}
+              title="Set his trade status"
             >
-              <Icon size={14}><Icons.ChevronRight /></Icon>
-            </button>
+              <span className="pp-pill-k">Trade</span>
+              <span className="pp-pill-v">{tradeStatusLabel(d.tradeStatus) ?? 'Default'}</span>
+              <Icon size={14}><Icons.ChevronDown /></Icon>
+            </PlayerActionsDropdown>
           )}
-          <button className="btn btn-ghost small" onClick={() => nav.navigate('squad')}>← Squad</button>
+
+          <PlayerActionsDropdown
+            className="btn btn-sm btn-primary pp-hctl pp-actions"
+            subject={d} onProfile onChanged={refetch}
+            onViewContract={() => setActiveTab('contract')}
+            onCompare={() => {
+              setActiveTab('profile')
+              window.setTimeout(() => {
+                const el = document.getElementById('pp-compare-select')
+                el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                el?.focus()
+              }, 60)
+            }}
+            title="Everything you can do with this player"
+          >
+            Actions <Icon size={14}><Icons.ChevronDown /></Icon>
+          </PlayerActionsDropdown>
+
+          <div className="pp-hnav" role="group" aria-label="Player navigation">
+            {hasPrevNext && (
+              <button type="button" className="btn btn-ghost btn-sm pp-hctl pp-hnav-icon"
+                onClick={() => nav.navigate('player', { playerId: prevId! })}
+                title="Previous player on the roster" aria-label="Previous player">
+                <Icon size={14}><Icons.ChevronLeft /></Icon>
+              </button>
+            )}
+            {hasPrevNext && (
+              <button type="button" className="btn btn-ghost btn-sm pp-hctl pp-hnav-icon"
+                onClick={() => nav.navigate('player', { playerId: nextId! })}
+                title="Next player on the roster" aria-label="Next player">
+                <Icon size={14}><Icons.ChevronRight /></Icon>
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm pp-hctl"
+              onClick={() => nav.navigate('squad', d.teamId ? { teamId: d.teamId } : undefined)}
+              title={d.teamName ? `Back to the ${d.teamName} roster` : 'Back to your roster'}>
+              <Icon size={14}><Icons.ChevronLeft /></Icon>Roster
+            </button>
+          </div>
         </div>
       </ScreenHeader>
 
@@ -2319,7 +2416,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
       {/* ── Tab content ── */}
       {activeTab === 'profile' && (
-        <TabProfile d={d} client={client} squadRows={squadRows} onChanged={refetch} />
+        <TabProfile d={d} client={client} squadRows={squadRows} />
       )}
       {activeTab === 'positions' && <TabPositions d={d} />}
       {activeTab === 'information' && <TabInformation d={d} />}

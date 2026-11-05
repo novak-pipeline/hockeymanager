@@ -25485,7 +25485,7 @@ export class Career {
       needsWaivers: p ? this.requiresWaivers(p) : false,
       buyoutOpen,
       ...(buyoutClosedReason !== undefined ? { buyoutClosedReason } : {}),
-      ...(buyoutDeadCapPerYear !== undefined ? { buyoutDeadCapPerYear, buyoutDeadCapYears } : {}),
+      ...(buyoutDeadCapPerYear !== undefined && buyoutDeadCapYears !== undefined ? { buyoutDeadCapPerYear, buyoutDeadCapYears } : {}),
       ...(focus !== undefined ? { trainingFocus: focus } : {}),
       shortlisted,
     }

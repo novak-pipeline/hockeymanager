@@ -319,11 +319,11 @@ function Item(props: {
       title={props.title}
       onClick={() => { if (!disabled && !props.busy) props.onClick() }}
     >
-      {props.icon && <Icon size={12}>{props.icon}</Icon>}
+      {props.icon && <Icon size={14}>{props.icon}</Icon>}
       {props.checked !== undefined && <span className="pa-radio" aria-hidden="true">{props.checked ? '●' : '○'}</span>}
       <span className="pa-label">{props.children}</span>
       {props.value && <span className="pa-value">{props.value}</span>}
-      {props.submenu && <span className="pa-caret" aria-hidden="true"><Icon size={11}><Icons.ChevronRight /></Icon></span>}
+      {props.submenu && <span className="pa-caret" aria-hidden="true"><Icon size={14}><Icons.ChevronRight /></Icon></span>}
     </button>
   )
 }

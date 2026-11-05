@@ -71,9 +71,8 @@ export function readRecentForm(
     else if (ref - avg >= RATING_SWING) trend = 'cold'
     const g = recent.reduce((a, x) => a + x.goals, 0)
     const pts = recent.reduce((a, x) => a + x.goals + x.assists, 0)
-    line = pts === 0
-      ? `No points in his last ${n}`
-      : `${pts} pt${pts === 1 ? '' : 's'} in his last ${n}${g > 0 ? ` (${g} G)` : ''}`
+    const pointsText = pts === 0 ? 'no points' : `${pts} pt${pts === 1 ? '' : 's'}${g > 0 ? ` (${g} G)` : ''}`
+    line = `Rated ${avg.toFixed(1)} over his last ${n}, ${pointsText}`
   }
   return { points, reference: seasonRef, trend, line }
 }

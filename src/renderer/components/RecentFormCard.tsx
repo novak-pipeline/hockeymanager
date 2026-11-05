@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PlayerGameLogEntry } from '../../engine/career/views'
 import { useNav } from './NavContext'
 import { Panel } from './ui'
@@ -12,8 +12,9 @@ import { readRecentForm, svPctText, type FormTrend } from './recentForm'
  * a 3-game rolling mean. Hover a game for the line, click it for the box
  * score when it is still on file. Hidden under three games (no empty cards).
  */
-const W = 560
-const H = 150
+const W_DEFAULT = 560
+const H_MIN = 150
+const H_MAX = 300
 const PAD_L = 34
 const PAD_R = 10
 const PAD_T = 12
@@ -35,8 +36,8 @@ function gameLine(g: PlayerGameLogEntry, isGoalie: boolean): string {
   if (isGoalie) {
     return `${head} · ${g.saves}/${g.shotsAgainst} saves (${svPctText(g.shotsAgainst > 0 ? g.saves / g.shotsAgainst : 0)}) · ${fmtToi(g.toi)}`
   }
-  const pm = g.plusMinus > 0 ? `+${g.plusMinus}` : `${g.plusMinus}`
-  return `${head} · ${g.goals}-${g.assists}-${g.goals + g.assists} · ${pm} · ${fmtToi(g.toi)} · rated ${g.rating.toFixed(1)}`
+  const pm = g.plusMinus > 0 ? `+${g.plusMinus}` : g.plusMinus < 0 ? `${g.plusMinus}` : '±0'
+  return `${head} · ${g.goals}G ${g.assists}A · ${pm} · ${fmtToi(g.toi)} · rated ${g.rating.toFixed(1)}`
 }
 
 export function RecentFormCard(props: {
@@ -48,6 +49,23 @@ export function RecentFormCard(props: {
 }): JSX.Element | null {
   const nav = useNav()
   const [hover, setHover] = useState<number | null>(null)
+  // Draw at the real pixel width so markers and labels keep their size at any column width.
+  const box = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(W_DEFAULT)
+  const [H, setH] = useState(H_MIN)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    // The plot fills whatever height its card is given: a stretched last card in
+    // a column grows the chart instead of leaving a blank band under it.
+    const ro = new ResizeObserver(() => {
+      const w = Math.round(el.clientWidth)
+      if (w > 0) setW(w)
+      setH(Math.max(H_MIN, Math.min(H_MAX, Math.round(el.clientHeight))))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const read = readRecentForm(props.games, props.isGoalie, props.seasonRef)
   if (!read) return null
   const { points, reference } = read
@@ -64,12 +82,15 @@ export function RecentFormCard(props: {
   const y = (v: number): number => PAD_T + (1 - (v - lo) / (hi - lo)) * (H - PAD_T - PAD_B)
   const path = (key: 'value' | 'rolling'): string =>
     points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(' ')
-  const fmtAxis = (v: number): string => (isG ? svPctText(v) : v.toFixed(1))
+  // Opponent labels need ~40px each; thin them out (keeping the latest game) when tight.
+  const step = n > 1 ? (W - PAD_L - PAD_R) / (n - 1) : W
+  const labelEvery = step >= 40 ? 1 : step >= 20 ? 2 : 3
+  const fmtAxis =(v: number): string => (isG ? svPctText(v) : v.toFixed(1))
   const ts = TREND_STYLE[read.trend]
   const shown = hover !== null ? points[hover] : points[n - 1]
 
   return (
-    <Panel title="Recent Form" {...(props.className ? { className: props.className } : {})}>
+    <Panel title="Recent Form" className={props.className ? `pp-form ${props.className}` : 'pp-form'}>
       <div className="pp-form-head">
         <span className="pp-form-trend" style={{ color: ts.color, borderColor: ts.color }}>{ts.label}</span>
         <span className="small">{read.line}</span>
@@ -78,7 +99,8 @@ export function RecentFormCard(props: {
           {reference !== undefined && <> · <span className="pp-form-key-ref">—</span> season {fmtAxis(reference)}</>}
         </span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="pp-form-chart" role="img"
+      <div ref={box} className="pp-form-plot">
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="pp-form-chart" role="img"
         aria-label={`${isG ? 'Save percentage' : 'Match rating'} over his last ${n} games. ${ts.label}. ${read.line}.`}
         onMouseLeave={() => setHover(null)}>
         {/* axis labels */}
@@ -106,7 +128,9 @@ export function RecentFormCard(props: {
               {scored && g.goals > 1 && (
                 <text x={x(i)} y={y(p.value) - 9} textAnchor="middle" className="pp-form-goals">{g.goals}G</text>
               )}
-              <text x={x(i)} y={H - 6} textAnchor="middle" className="pp-form-axis">{g.home ? '' : '@'}{g.opponentAbbr}</text>
+              {(labelEvery === 1 || (n - 1 - i) % labelEvery === 0 || hover === i) && (
+                <text x={x(i)} y={H - 6} textAnchor="middle" className="pp-form-axis">{g.home ? '' : '@'}{g.opponentAbbr}</text>
+              )}
               {/* generous hit area */}
               <rect
                 x={x(i) - (W - PAD_L - PAD_R) / Math.max(1, n - 1) / 2} y={0}
@@ -122,6 +146,7 @@ export function RecentFormCard(props: {
           )
         })}
       </svg>
+      </div>
       {shown && (
         <div className="pp-form-detail small">
           {gameLine(shown.game, isG)}
