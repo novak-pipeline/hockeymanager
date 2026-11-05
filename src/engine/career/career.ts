@@ -29154,12 +29154,16 @@ export class Career {
         generalists.push(s)
       }
     }
-    // Utility briefs first (one each), then the rest scout the draft class.
+    // Utility briefs first, then the rest scout the draft class. Our own
+    // organisation (roster, farm, prospects whose rights we hold) gets roughly one
+    // scout per 40 players, at least two and never more than a quarter of the
+    // generalists, so a big department doesn't leave 190 players on two scouts.
+    const orgSize = this.yourProspectIds().size
+    const ownScouts = Math.max(2, Math.min(Math.round(orgSize / 40), Math.floor(generalists.length / 4)))
     const utility: Array<{ target: ScoutTarget; focus: ScoutFocus }> = [
       { target: { kind: 'nextOpponent' }, focus: 'all' },
       { target: { kind: 'freeAgents' }, focus: 'senior' },
-      { target: { kind: 'ownProspects' }, focus: 'all' },
-      { target: { kind: 'ownProspects' }, focus: 'all' },
+      ...Array.from({ length: ownScouts }, () => ({ target: { kind: 'ownProspects' } as ScoutTarget, focus: 'all' as ScoutFocus })),
     ]
     generalists.forEach((s, i) => {
       const brief = i < utility.length ? utility[i]! : { target: { kind: 'draftClass' as const }, focus: 'youth' as ScoutFocus }
