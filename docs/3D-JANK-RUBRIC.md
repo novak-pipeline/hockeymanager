@@ -30,6 +30,9 @@ they come in.
 9. **Clipping:** a player through the boards, the net or another player; a stick through a body.
 10. **Dead air:** a player skating aimlessly or frozen while play is live.
 11. **Bench clones:** the bench reads as copies of one man: neighbours in the same pose, every stick held the same way, the visor reading as a black mask, no numbers anywhere, or no reaction to a goal (for: on their feet; against: heads down) ("16 identical clones", coordinator review 2026-10-31).
+12. **Hunch / cane stick:** ("the way they hold the stick and hunch over still looks bad", 2026-11-04)
+    - **Posture:** a skater folded near 90° at the waist with his head down by his knees, or squatting as if seated. A skater's torso leans about 25–45° from vertical, his head is up and looking up-ice, and his knees bend without the hips dropping below them.
+    - **Stick:** the stick hangs vertically by the skates like a cane, or the hands are up at the helmet with no stick in view. The shaft reaches forward and down at roughly 35–55° to the ice, the blade lies flat about 1.5–2.5 ft ahead of the skates, the top hand sits near the front of the hip, and the bottom hand is about a third to halfway down the shaft.
 
 ## How to judge
 - Render the sheet as one or two grid PNGs with each frame labelled (clip, time, frame kind).
