@@ -17,7 +17,7 @@ import { useUiStore, toast } from '../components/store'
 type ScreenTab = 'nhl' | 'ahl'
 type PosFilter = 'ALL' | 'F' | 'D' | 'G'
 type SortKey =
-  | 'name' | 'age' | 'pos' | 'overall' | 'line'
+  | 'name' | 'age' | 'pos' | 'overall' | 'potential' | 'line'
   | 'condition' | 'morale' | 'form'
   | 'salary' | 'years'
   | 'gp' | 'g' | 'a' | 'pts' | 'plusMinus' | 'pim' | 'toi'
@@ -63,6 +63,7 @@ function sortRows(rows: SquadRowView[], key: SortKey, asc: boolean): SquadRowVie
       case 'age':        av = a.age; bv = b.age; break
       case 'pos':        return asc ? a.position.localeCompare(b.position) : b.position.localeCompare(a.position)
       case 'overall':    av = a.overall; bv = b.overall; break
+      case 'potential':  av = a.potentialStars ?? -1; bv = b.potentialStars ?? -1; break
       case 'line':       return asc ? a.lineLabel.localeCompare(b.lineLabel) : b.lineLabel.localeCompare(a.lineLabel)
       case 'condition':  av = a.condition; bv = b.condition; break
       case 'morale':     av = a.morale; bv = b.morale; break
@@ -495,7 +496,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                         <SortTh label="Role" sortKey="line" {...sharedSortProps} title="Depth role / assigned line" />
                         {colView === 'general' && (
                           <>
-                            <SortTh label="OVR · POT" sortKey="overall" {...sharedSortProps} align="right" title="Ability (solid stars) and potential (outlined), as your staff grade him (5 stars = elite)" />
+                            <SortTh label="OVR" sortKey="overall" {...sharedSortProps} align="right" title="Current ability, as your staff grade him (5 stars = elite)" />
+                            <SortTh label="POT" sortKey="potential" {...sharedSortProps} align="right" title="Potential: how good your staff think he can become (5 stars = elite)" />
                             <SortTh label="Cond" sortKey="condition" {...sharedSortProps} title="Condition — how fresh he is right now" />
                             <SortTh label="Mor" sortKey="morale" {...sharedSortProps} title="Morale — how happy he is at the club" />
                             <th title="Recent form trend">Form</th>
@@ -586,7 +588,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             </td>
                             {colView === 'general' && (
                               <>
-                                <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} />{row.potentialStars !== undefined && <span style={{ marginLeft: 4 }}><PotentialStars stars={row.potentialStars} /></span>}</td>
+                                <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} /></td>
+                                <td className="num" style={{ whiteSpace: 'nowrap' }}>{row.potentialStars !== undefined ? <PotentialStars stars={row.potentialStars} /> : <span className="muted">—</span>}</td>
                                 <td><CondBar value={row.condition} /></td>
                                 <td style={{ color: moraleColor(row.morale), fontWeight: 600, fontSize: 12 }}>{moraleWord(row.morale)}</td>
                                 <td style={{ textAlign: 'center' }}><FormArrow value={row.form} /></td>
@@ -632,7 +635,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                       })}
                       {filtered.length === 0 && (
                         <tr>
-                          <td colSpan={18} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
+                          <td colSpan={19} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
                             No players match.
                           </td>
                         </tr>
@@ -674,7 +677,7 @@ function AhlSquadPanel({
 }): JSX.Element {
   // Playtest #21: the AHL table couldn't sort at all. Sort WITHIN each position
   // group (F/D/G) so the grouping stays but each section is orderable.
-  type AhlSort = 'name' | 'age' | 'overall' | 'condition' | 'salary' | 'gp'
+  type AhlSort = 'name' | 'age' | 'overall' | 'potential' | 'condition' | 'salary' | 'gp'
   const [sortKey, setSortKey] = useState<AhlSort | null>(null)
   const [sortAsc, setSortAsc] = useState(false)
   const onSort = (k: AhlSort): void => {
@@ -688,6 +691,7 @@ function AhlSquadPanel({
         case 'name': return r.name.toLowerCase()
         case 'age': return r.age
         case 'overall': return r.overall
+        case 'potential': return r.potentialStars ?? -1
         case 'condition': return r.condition
         case 'salary': return r.contract.salary
         case 'gp': return r.skater?.gamesPlayed ?? r.goalie?.gamesPlayed ?? 0
@@ -727,7 +731,8 @@ function AhlSquadPanel({
                 <AhlSortTh label="Name" k="name" cur={sortKey} asc={sortAsc} onSort={onSort} />
                 <AhlSortTh label="Age" k="age" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Pos</th>
-                <AhlSortTh label="Ability · Pot." k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="OVR" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="POT" k="potential" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Inj</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
@@ -738,7 +743,7 @@ function AhlSquadPanel({
             <tbody>
               {data.rows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
+                  <td colSpan={10} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
                     No players on AHL roster.
                   </td>
                 </tr>
@@ -752,7 +757,7 @@ function AhlSquadPanel({
                   <Fragment key={`grp-${label}`}>
                     <tr style={{ background: 'var(--bg2)' }}>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', padding: '6px 8px' }}
                       >
                         {label}
@@ -768,7 +773,8 @@ function AhlSquadPanel({
                         </td>
                         <td className="num muted">{row.age}</td>
                         <td className="muted">{row.position}</td>
-                        <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} />{row.potentialStars !== undefined && <span style={{ marginLeft: 4 }}><PotentialStars stars={row.potentialStars} /></span>}</td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} /></td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}>{row.potentialStars !== undefined ? <PotentialStars stars={row.potentialStars} /> : <span className="muted">—</span>}</td>
                         <td><CondBar value={row.condition} /></td>
                         <td><InjuryBadge row={row} /></td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}>
