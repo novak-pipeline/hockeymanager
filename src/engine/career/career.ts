@@ -799,6 +799,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
+import { FARM_TARGETS, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS } from '@engine/league/coachProfile'
 import {
   addKnowledge,
@@ -13920,6 +13921,10 @@ export class Career {
         // age out in junior forever. AI clubs sign theirs here; the GM's kids
         // report only if he has signed them.
         this.graduateProspects()
+        // Farm clubs sign their own veterans from whoever the market passed on,
+        // so every organization has bodies to recall when injuries come.
+        this.stockFarmClubs()
+        this.warnThinUserFarm()
         // Development gate: sort each club's NHL roster vs its AHL affiliate by
         // ability so the best players are up and the rest develop down. AI clubs
         // apply it automatically; the user's club gets a SUGGESTION (he keeps
@@ -18025,6 +18030,50 @@ export class Career {
     let guard = 0
     while ((this.trainingCamp.campDay ?? 8) < 8 && guard++ < 16) this.advanceTrainingCampDay()
     return this.submitTrainingCamp([])
+  }
+
+  /** The GM's farm is his to fill: say so when it can't dress a team. */
+  private warnThinUserFarm(): void {
+    const farm = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+    if (!farm) return
+    const count = (test: (p: Player) => boolean): number =>
+      farm.roster.reduce((n, id) => { const p = this.data.players.get(id); return p && test(p) ? n + 1 : n }, 0)
+    const short = [
+      { need: FARM_TARGETS.F, have: count((p) => p.position !== 'G' && p.position !== 'D'), label: 'forwards' },
+      { need: FARM_TARGETS.D, have: count((p) => p.position === 'D'), label: 'defencemen' },
+      { need: FARM_TARGETS.G, have: count((p) => p.position === 'G'), label: 'goalies' },
+    ].filter((g) => g.have < g.need)
+    if (short.length === 0) return
+    const list = short.map((g) => `${g.have} ${g.label} (a lineup needs ${g.need})`).join(', ')
+    this.pushNews('contract', `${farm.name} are short of bodies`,
+      `${farm.name} open the season with ${list}. Other clubs' farm teams fill up on cheap veterans at this time of year, but ours waits on you. If injuries hit, a thin farm leaves you nobody to call up.`,
+      { teamId: this.userTeamId as string })
+  }
+
+  /** See farmDepth.ts. Only men on no roster anywhere, with no club holding rights. */
+  private stockFarmClubs(): void {
+    // Nothing signs for the GM's organisation unless he does it, the farm included.
+    // His farm gets a warning instead (warnThinUserFarm).
+    const farms = this.data.league.teams
+      .filter((id) => id !== this.userTeamId)
+      .map((id) => this.data.teams.get(id)?.affiliateId)
+      .map((id) => (id ? this.data.teams.get(id) : undefined))
+      .filter((t): t is Team => !!t)
+    const rostered = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+    const signed = stockFarms({
+      farms,
+      players: this.data.players,
+      pool: this.faPool.filter((id) => !rostered.has(id as string) && !this.data.players.get(id)?.rightsTeamId),
+      seasonYear: this.year + 1,
+    })
+    if (signed.length === 0) return
+    const gone = new Set(signed.map((s) => s.playerId as string))
+    this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    for (const t of new Set(signed.map((s) => s.teamId))) {
+      const team = this.data.teams.get(t)
+      if (team) repairLines(team, this.data.players)
+    }
   }
 
   private reassignFarmSystems(): void {
