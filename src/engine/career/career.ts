@@ -35271,6 +35271,7 @@ export class Career {
       coachTenure: [...this.coachTenure.entries()],
       midSeasonCoachFirings: this.midSeasonCoachFirings,
       pendingExtensions: this.pendingExtensions.map((e) => ({ ...e })),
+      faPool: this.faPool.map((id) => id as string),
       extensionDiscounts: this.extensionDiscounts.map((d) => ({ ...d })),
       clubBeats: {
         told: [...this.clubBeatsTold],
@@ -35786,6 +35787,24 @@ export class Career {
         // Crosby entirely). reconcileOrphans below settles who retires.
         return !!p && p.retiredYear === undefined
       })
+      // Old saves: this summer's class is on file and names the farm-club men
+      // `league.players` leaves out, so they don't vanish from the market.
+      const listed = new Set(career.faPool.map((id) => id as string))
+      for (const raw of career.offseason.faClassOrder ?? []) {
+        const id = asPlayerId(raw)
+        const p = career.data.players.get(id)
+        if (!p || listed.has(raw) || rostered.has(raw)) continue
+        if (p.retiredYear !== undefined || p.rightsTeamId) continue
+        career.faPool.push(id)
+      }
+    }
+    // The market as it was saved, when the save carries it.
+    if (snapshot.faPool) {
+      const rostered = new Set<string>()
+      for (const t of career.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+      career.faPool = snapshot.faPool
+        .filter((id) => !rostered.has(id) && career.data.players.get(asPlayerId(id))?.retiredYear === undefined && career.data.players.has(asPlayerId(id)))
+        .map((id) => asPlayerId(id))
     }
     // Ensure every staff scout is deployable (adds any not yet in the roster).
     career.syncScoutRoster()

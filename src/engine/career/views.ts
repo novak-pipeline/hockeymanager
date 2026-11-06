@@ -3154,6 +3154,9 @@ export interface CareerSnapshot {
   midSeasonCoachFirings?: number
   /** In-season extensions signed but not yet started (E2). Optional/additive. */
   pendingExtensions?: PendingExtension[]
+  /** The free-agent market as it stood. Without it a load rebuilt the list from
+   *  `league.players`, which leaves out men who came up through a farm club. Optional/additive. */
+  faPool?: string[]
   /** Live early-signing concessions from authored scenes (E2). Optional/additive. */
   extensionDiscounts?: ExtensionDiscount[]
   /** Farm/prospect beats already told + the cadence counters (E1). Optional/additive. */
