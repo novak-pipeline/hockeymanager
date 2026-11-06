@@ -682,6 +682,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'warRoom', warRoom: must().getWarRoom() }
     case 'getDeadlineDay':
       return { id: req.id, type: 'deadlineDay', deadlineDay: must().getDeadlineDay() }
+    case 'deadlineAdvance': {
+      const c = must()
+      c.advanceDeadlineClock(req.to)
+      return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
+    }
+    case 'deadlineWatch': {
+      const c = must()
+      c.setDeadlineWatch(req.playerId, req.on)
+      return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
+    }
     case 'getSeasonReview':
       return { id: req.id, type: 'boardMeeting', scene: must().getSeasonReview() }
     case 'submitSeasonReview': {

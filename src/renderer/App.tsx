@@ -689,6 +689,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
         lastGateRouteRef.current = null
         sceneLedgerRef.current.markShown(decision.gate.key)
         rollRef.current = 0
+        // Deadline day has an inside: Continue walks the clock one block, and
+        // only the press after the buzzer moves the calendar.
+        if (decision.gate.key === 'deadline' && fresh?.deadlineClock && !fresh.deadlineClock.closed) {
+          await run(() => client.deadlineAdvance('block'))
+          if (navScreenRef.current !== 'deadlineDay') navigate('deadlineDay')
+          return
+        }
         advanceWithOverlay({ inRoom: true, before: fresh })
         return
       default:
@@ -722,6 +729,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
             continuingRef.current = false
           }
         })()
+      },
+      deadlineAdvance: (to) => {
+        void run(() => client.deadlineAdvance(to))
       },
       advanceDays: (days: number) => {
         void run(() => client.advance(days))

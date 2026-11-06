@@ -1,19 +1,20 @@
 /**
  * Deadline Day — the tentpole hub, staged while the sim is held on deadline day.
  *
- * Distinct from every other screen: a red countdown header, your posture + cap,
- * and three live panels read straight off the market —
- *   • YOUR PHONE — concrete offers rival GMs have tabled for your players right
- *     now (accept / counter / decline in place);
- *   • THE BLOCK — the league-wide "who's being shopped" board with asking prices;
- *   • THE WIRE — a live feed of AI-vs-AI deals as they land through the day.
+ * Distinct from every other screen: the clock runs across the top, from 8:00 AM
+ * to the 3:00 PM buzzer, and moves only when the GM moves it. Under it:
+ *   • YOUR PHONE: concrete offers rival GMs have tabled for your players;
+ *   • THE WIRE: deals, calls and warnings as they land, stamped by the clock;
+ *   • YOUR BLOCK: put a name out without leaving the desk;
+ *   • THE BLOCK: the league-wide board with asking prices. Flag a man and your
+ *     AGM warns you before a rival can take him.
  *
  * Everything here is real: the offers are acceptable {@link TradeOfferView}s, the
- * block is every selling club's movable veterans, and the wire is the actual
- * transaction ledger. When you continue, the window closes.
+ * block is every selling club's movable veterans, and the wire is the day's
+ * actual log.
  */
 import { useState } from 'react'
-import type { DeadlineDayView, ShoppedPlayerView, TradeOfferView } from '../../engine/career/views'
+import type { DeadlineClockView, DeadlineDayView, DeadlineFeedItemView, DeadlineShopRowView, DeadlineWarningView, ShoppedPlayerView, TradeOfferView } from '../../engine/career/views'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -98,8 +99,8 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
 
 // ─── the block: one shopped player row ──────────────────────────────────────────
 
-function ShoppedRow(props: { p: ShoppedPlayerView }): JSX.Element {
-  const { p } = props
+function ShoppedRow(props: { p: ShoppedPlayerView; live: boolean; onWatch: (on: boolean) => void; onCall: () => void }): JSX.Element {
+  const { p, live } = props
   return (
     <tr>
       <td>
@@ -119,6 +120,140 @@ function ShoppedRow(props: { p: ShoppedPlayerView }): JSX.Element {
       </td>
       <td className="small">{p.asking}</td>
       <td className="num muted small">{p.value.toFixed(0)}</td>
+      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+        {live && (
+          <>
+            <button
+              className={p.watching ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost'}
+              onClick={() => props.onWatch(!p.watching)}
+              title={p.watching ? 'You are on him. Your AGM warns you before he goes.' : 'Stay on him. Your AGM warns you before he goes.'}
+            >
+              {p.watching ? 'On him' : 'Watch'}
+            </button>{' '}
+            <button className="btn btn-sm" onClick={props.onCall} title="Open the trade builder with him asked for">Call →</button>
+          </>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+// ─── the clock ──────────────────────────────────────────────────────────────────
+
+function ClockBand(props: { clock: DeadlineClockView; warnings: DeadlineWarningView[]; onMove: (playerId: string, teamId: string) => void }): JSX.Element {
+  const { clock, warnings } = props
+  const actions = useShellActions()
+  const busy = actions.busy
+  return (
+    <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg0)', paddingBottom: 'var(--sp-3)' }}>
+      <div
+        role="timer"
+        aria-label={`Deadline clock: ${clock.label}, ${clock.leftLabel}`}
+        style={{ background: '#150b0e', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
+      >
+        <div style={{ minWidth: 176 }}>
+          <div style={{ fontSize: 30, fontWeight: 900, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger, #e05555)' }}>{clock.leftLabel}</div>
+        </div>
+
+        <div style={{ flex: 1, minWidth: 300 }}>
+          <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginBottom: 7 }}>
+            <div style={{ width: `${clock.progress * 100}%`, height: '100%', background: 'var(--danger, #e05555)' }} />
+          </div>
+          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+            {clock.stops.map((s) => (
+              <button
+                key={s.minute}
+                className="btn btn-sm btn-ghost"
+                disabled={busy || s.passed || clock.closed}
+                onClick={() => actions.deadlineAdvance(s.minute)}
+                title={`Jump to ${s.label}`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+          {clock.closed ? (
+            <button className="btn btn-primary" onClick={actions.continueGame} disabled={busy}>Continue</button>
+          ) : (
+            <>
+              <button className="btn btn-primary" onClick={() => actions.deadlineAdvance('block')} disabled={busy}>To {clock.nextLabel}</button>
+              <button className="btn" onClick={() => actions.deadlineAdvance('buzzer')} disabled={busy} title="Run the clock out. It stops if a rival closes on a man you are on.">
+                Sim to the buzzer
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {clock.stoppedFor === 'lastCall' && (
+        <div style={{ ...BAND_ROW, borderColor: 'rgba(214,160,86,0.6)' }}>Clock stopped at {clock.label}. You still have offers on your desk.</div>
+      )}
+      {warnings.map((w) => (
+        <div key={w.playerId} style={{ ...BAND_ROW, borderColor: 'rgba(224,85,85,0.7)' }}>
+          <PlayerFace faceId={w.faceId} name={w.name} size={34} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800 }}>
+              <PlayerLink playerId={w.playerId} name={w.name} /> <span className="muted small">{w.teamAbbr} → {w.rivalAbbr}</span>
+            </div>
+            <div style={{ fontSize: 12.5 }}>{w.line}</div>
+          </div>
+          <button className="btn btn-sm btn-primary" onClick={() => props.onMove(w.playerId, w.teamId)}>Make your move →</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ─── the wire: one line ─────────────────────────────────────────────────────────
+
+const WIRE_COLOR: Record<string, string> = {
+  deal: 'var(--accent, #d6a056)',
+  you: 'var(--success)',
+  warning: 'var(--danger, #e05555)',
+  snipe: 'var(--danger, #e05555)',
+  offer: 'var(--info, #6aa7e0)',
+  desk: 'var(--muted)',
+  bell: 'var(--danger, #e05555)',
+}
+
+function WireLine(props: { f: DeadlineFeedItemView }): JSX.Element {
+  const { f } = props
+  return (
+    <div style={{ background: CARD_BG, border: PANEL_BORDER, borderLeft: `3px solid ${WIRE_COLOR[f.kind ?? 'desk']}`, borderRadius: 8, padding: '7px 11px', fontSize: 12.5, lineHeight: 1.45, opacity: f.kind ? 1 : 0.7 }}>
+      <span className="muted small" style={{ float: 'right', marginLeft: 8, fontVariantNumeric: 'tabular-nums' }}>{f.when}</span>
+      {f.text}
+      {f.note && <div style={{ fontStyle: 'italic', color: 'var(--muted)', marginTop: 2 }}>{f.note}</div>}
+    </div>
+  )
+}
+
+// ─── your block: put a name out from here ───────────────────────────────────────
+
+function ShopRow(props: { p: DeadlineShopRowView; live: boolean; onShop: () => void }): JSX.Element {
+  const { p, live } = props
+  return (
+    <tr>
+      <td>
+        <PlayerLink playerId={p.playerId} name={p.name} />
+        <span className="muted small"> {p.position} · {p.age}</span>
+      </td>
+      <td className="small">
+        {p.rental
+          ? <span className="chip chip-warn" style={{ fontSize: 10 }}>rental</span>
+          : <span className="muted">{p.yearsRemaining}yr · {fmtMoney(p.salary)}</span>}
+      </td>
+      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }} className="small">
+        {p.offers > 0 && <span className="badge" style={{ marginRight: 6 }}>{p.offers}</span>}
+        {p.noTrade
+          ? <span className="muted" title="He holds a no-trade clause. Get it waived before you shop him.">NTC</span>
+          : p.shopped
+            ? <span className="muted">Out since {p.shoppedAt}</span>
+            : live && <button className="btn btn-sm" onClick={props.onShop}>Shop</button>}
+      </td>
     </tr>
   )
 }
@@ -133,23 +268,45 @@ export function DeadlineDayScreen(): JSX.Element {
   )
   const shoppedSort = useTableSort(dd?.shopped ?? NO_SHOPPED, SHOPPED_COLS, { key: null })
 
-  if (loading) return <Notice kind="info">The phones are lighting up…</Notice>
+  // A refetch keeps the desk on screen: every tick of the clock comes through here.
+  if (loading && !dd) return <Notice kind="info">The phones are lighting up…</Notice>
   if (!dd) {
     return (
       <section className="stack">
-        <Notice kind="info">The deadline desk is dark — it only opens on deadline day.</Notice>
+        <Notice kind="info">The deadline desk is dark. It only opens on deadline day.</Notice>
       </section>
     )
   }
 
+  const clock = dd.clock
+  const live = !!clock && !clock.closed
+
+  async function shop(playerId: string): Promise<void> {
+    const r = await client.shopPlayer(playerId)
+    if (r.type === 'error') toast(r.message, 'error')
+    else if (r.type === 'shopResult') toast(r.message, r.count > 0 ? 'success' : 'info')
+    refetch()
+  }
+
+  async function watch(playerId: string, on: boolean): Promise<void> {
+    const r = await client.deadlineWatch(playerId, on)
+    if (r.type === 'error') toast(r.message, 'error')
+    refetch()
+  }
+
+  function callAbout(playerId: string, teamId: string): void {
+    nav.navigate('trades', { playerId, teamId })
+  }
+
   return (
-    <section style={{ height: '100%' }}>
+    <section style={{ minHeight: '100%' }}>
+      {clock && <ClockBand clock={clock} warnings={dd.warnings ?? []} onMove={callAbout} />}
       <Backdrop scene="war-room">
         {/* urgency header */}
         <div style={{ marginBottom: 'var(--sp-3)' }}>
           <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--danger, #e05555)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--red)', display: 'inline-block', flexShrink: 0 }} />
-            Trade Deadline · Live — the window closes when you continue
+            {clock?.closed ? 'Trade Deadline · Window shut' : 'Trade Deadline · Live'}
           </div>
           <h2 style={{ margin: '2px 0 0', fontSize: 24, fontWeight: 900 }}>Deadline Day</h2>
         </div>
@@ -165,15 +322,15 @@ export function DeadlineDayScreen(): JSX.Element {
           </div>
         </div>
 
-        {/* three live panels */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,0.9fr)', gap: 'var(--sp-3)', maxWidth: 1040, marginBottom: 'var(--sp-3)' }}>
+        {/* phone + wire */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'var(--sp-3)', maxWidth: 1240, marginBottom: 'var(--sp-3)' }}>
           {/* YOUR PHONE */}
           <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Phone /></Icon> Your phone — offers on the desk {dd.incoming.length > 0 && <span className="badge">{dd.incoming.length}</span>}</div>
+            <div style={SECTION_LABEL}><Icon size={14}><Icons.Phone /></Icon> Your phone: offers on the desk {dd.incoming.length > 0 && <span className="badge">{dd.incoming.length}</span>}</div>
             <div className="muted small" style={{ marginBottom: 6, fontStyle: 'italic' }}>{dd.agmName} is fielding the calls.</div>
-            <div className="stack" style={{ gap: 8 }}>
+            <div className="stack" style={{ gap: 8, maxHeight: 380, overflowY: 'auto' }}>
               {dd.incoming.length === 0 ? (
-                <div style={{ ...EMPTY_BOX }}>No calls for your players yet. Shop someone in the trade office to drum up interest.</div>
+                <div style={{ ...EMPTY_BOX }}>{live ? 'No calls on the desk. Put a name out and the clubs call back as the clock runs.' : 'The desk is clear.'}</div>
               ) : (
                 dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={refetch} />)
               )}
@@ -182,60 +339,86 @@ export function DeadlineDayScreen(): JSX.Element {
 
           {/* THE WIRE */}
           <div>
-            <div style={SECTION_LABEL}><Icon size={14}><Icons.Broadcast /></Icon> The wire — deals around the league</div>
-            <div className="stack" style={{ gap: 6, maxHeight: 360, overflowY: 'auto' }}>
+            <div style={SECTION_LABEL}><Icon size={14}><Icons.Broadcast /></Icon> The wire{clock ? `: ${clock.dealsLeague + clock.dealsYou} deal${clock.dealsLeague + clock.dealsYou === 1 ? '' : 's'} today` : ''}</div>
+            <div className="stack" style={{ gap: 6, maxHeight: 400, overflowY: 'auto' }}>
               {dd.feed.length === 0 ? (
-                <div style={EMPTY_BOX}>Quiet so far. The first deals of the day are coming.</div>
+                <div style={EMPTY_BOX}>Nothing on the wire yet.</div>
               ) : (
-                dd.feed.map((f, i) => (
-                  <div key={i} style={{ background: CARD_BG, border: PANEL_BORDER, borderRadius: 8, padding: '7px 11px', fontSize: 12.5, lineHeight: 1.45 }}>
-                    <span className="muted small" style={{ float: 'right', marginLeft: 8 }}>{f.when}</span>
-                    <span style={{ color: 'var(--accent, #d6a056)' }}>◆</span> {f.text}
-                  </div>
-                ))
+                dd.feed.map((f, i) => <WireLine key={`${f.when}-${i}-${f.text}`} f={f} />)
               )}
             </div>
           </div>
         </div>
 
-        {/* THE BLOCK */}
-        <div style={{ maxWidth: 1040, marginBottom: 'var(--sp-3)' }}>
-          <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> The block — who's being shopped, league-wide</div>
-          {dd.shopped.length === 0 ? (
-            <div style={EMPTY_BOX}>No sellers have put names out yet.</div>
-          ) : (
-            <div className="table-wrap" style={{ background: CARD_BG, backdropFilter: 'blur(6px)', borderRadius: 8 }}>
-              <table className="table">
-                <thead>
-                  <tr><SortHeaders columns={SHOPPED_COLS} sortKey={shoppedSort.sortKey} dir={shoppedSort.dir} onSort={shoppedSort.sortBy} /></tr>
-                </thead>
-                <tbody>
-                  {shoppedSort.sorted.map((p) => <ShoppedRow key={p.playerId} p={p} />)}
-                </tbody>
-              </table>
-            </div>
-          )}
+        {/* blocks: yours and theirs */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.75fr) minmax(0,1.25fr)', gap: 'var(--sp-3)', maxWidth: 1240, marginBottom: 'var(--sp-3)' }}>
+          <div>
+            <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> Your block: put a name out</div>
+            {dd.myBlock && dd.myBlock.length > 0 ? (
+              <div className="table-wrap" style={{ background: CARD_BG, backdropFilter: 'blur(6px)', borderRadius: 8, maxHeight: 420, overflowY: 'auto' }}>
+                <table className="table">
+                  <tbody>
+                    {dd.myBlock.map((p) => <ShopRow key={p.playerId} p={p} live={live} onShop={() => void shop(p.playerId)} />)}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={EMPTY_BOX}>Nobody on the roster to shop.</div>
+            )}
+          </div>
+
+          <div>
+            <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> The block: who's being shopped, league-wide</div>
+            {dd.shopped.length === 0 ? (
+              <div style={EMPTY_BOX}>No sellers have put names out yet.</div>
+            ) : (
+              <div className="table-wrap" style={{ background: CARD_BG, backdropFilter: 'blur(6px)', borderRadius: 8, maxHeight: 420, overflowY: 'auto' }}>
+                <table className="table">
+                  <thead>
+                    <tr><SortHeaders columns={SHOPPED_COLS} sortKey={shoppedSort.sortKey} dir={shoppedSort.dir} onSort={shoppedSort.sortBy} /><th /></tr>
+                  </thead>
+                  <tbody>
+                    {shoppedSort.sorted.map((p) => (
+                      <ShoppedRow
+                        key={p.playerId}
+                        p={p}
+                        live={live}
+                        onWatch={(on) => void watch(p.playerId, on)}
+                        onCall={() => { void watch(p.playerId, true).finally(() => callAbout(p.playerId, p.teamId)) }}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="row" style={{ gap: 'var(--sp-3)' }}>
-          <button className="btn btn-primary" onClick={() => nav.navigate('trades')}>Open the trade office →</button>
-          {/* A7 escape (bar B2.2): the hard gate needs one click that actually
-              SPENDS it. This used to just navigate away, leaving the hold armed
-              and the next Continue bouncing the GM back here. */}
-          <button
-            className="btn btn-ghost"
-            onClick={actions.continueGame}
-            disabled={actions.busy}
-            title="Let the deadline pass — the roster you have is the roster you ride"
-          >
-            Stand pat — let the deadline pass
-          </button>
+          <button className="btn" onClick={() => nav.navigate('trades')} disabled={clock?.closed}>Open the trade office →</button>
+          {/* The hard gate always has a way out. With a clock, the band above
+              does the moving; this only shows if a view arrives without one. */}
+          {!clock && (
+            <button
+              className="btn btn-ghost"
+              onClick={actions.continueGame}
+              disabled={actions.busy}
+              title="Let the deadline pass. The roster you have is the roster you ride."
+            >
+              Stand pat, let the deadline pass
+            </button>
+          )}
         </div>
       </Backdrop>
     </section>
   )
 }
 
+const BAND_ROW: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 10, marginTop: 6,
+  background: '#21101a', border: '1px solid', borderRadius: 8,
+  padding: '7px 12px', fontSize: 12.5,
+}
 const SECTION_LABEL: React.CSSProperties = {
   fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase',
   color: 'var(--accent, #d6a056)', marginBottom: 6, fontWeight: 700,

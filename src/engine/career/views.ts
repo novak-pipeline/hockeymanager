@@ -10,6 +10,8 @@
  * integer match days.
  */
 import type { CallupNote, EmergencyCallup } from './callups'
+import type { DeadlineClockState, DeadlineWireKind } from './deadlineClock'
+import type { StoredTradeOffer } from '@engine/league/trades'
 import type {
   DraftPick,
   GameResult,
@@ -627,6 +629,8 @@ export interface DashboardView {
   reviewPending?: boolean
   /** True while the sim is held on deadline day (last chance to trade). */
   deadlinePending?: boolean
+  /** The clock, while deadline day is held. Additive. */
+  deadlineClock?: { label: string; leftLabel: string; closed: boolean }
   /** Bar B2.2: the club plays next and cannot dress a legal lineup, so the sim
    *  is held. The message names the hole; the Squad screen carries the one-click
    *  way out ("let the AGM sign emergency cover"). Optional/additive. */
@@ -1892,6 +1896,8 @@ export interface TradesView {
   /** Trades are frozen outside the regular season (and after the deadline day, if set). */
   deadlineDay: number | null
   tradingOpen: boolean
+  /** Deadline day is on: the way back to the desk. Additive. */
+  deadlineLive?: { label: string; leftLabel: string }
   /** User team's current cap space. */
   myCapSpace: number
 }
@@ -1995,6 +2001,8 @@ export interface ShoppedPlayerView extends PlayerBadge {
   value: number
   /** Plain-English asking price ("a 1st-round pick and a mid-round pick"). */
   asking: string
+  /** The GM has flagged him: he cannot go without a warning. */
+  watching?: boolean
 }
 
 /** One completed AI-vs-AI (or user) deal on the live deadline wire. */
@@ -2007,6 +2015,60 @@ export interface DeadlineFeedItemView {
   when: string
   /** True for a marquee move (a genuine roster piece changed hands). */
   accent: boolean
+  /** Deadline clock: what kind of line this is. Absent for earlier days. */
+  kind?: DeadlineWireKind
+  /** Deadline clock: the minute it landed, since midnight. */
+  minute?: number
+  /** The AGM's aside. */
+  note?: string
+}
+
+/** The deadline clock as the screens read it. */
+export interface DeadlineClockView {
+  /** Minutes since midnight. */
+  minute: number
+  /** "2:30 PM". */
+  label: string
+  /** "30m to the buzzer" / "Window shut". */
+  leftLabel: string
+  closed: boolean
+  /** 0 at 8:00, 1 at the buzzer. */
+  progress: number
+  /** The next stop ("3:00 PM"), or null once shut. */
+  nextLabel: string | null
+  /** Stops the GM can jump to. */
+  stops: Array<{ minute: number; label: string; passed: boolean }>
+  /** Why the last jump stopped short. */
+  stoppedFor: 'warning' | 'lastCall' | null
+  dealsLeague: number
+  dealsYou: number
+}
+
+/** A rival closing on a man the GM is engaged on. */
+export interface DeadlineWarningView extends PlayerBadge {
+  /** His club now. */
+  teamId: string
+  teamAbbr: string
+  /** Where he is headed. */
+  rivalAbbr: string
+  /** The earliest it can land ("1:30 PM"). */
+  byLabel: string
+  /** The AGM's words. */
+  line: string
+}
+
+/** One of the GM's own players, as a shopping-list row. */
+export interface DeadlineShopRowView extends PlayerBadge {
+  salary: number
+  yearsRemaining: number
+  rental: boolean
+  /** An unwaived no-trade clause: he cannot be shopped. */
+  noTrade: boolean
+  shopped: boolean
+  /** When the name went out ("10:30 AM"). */
+  shoppedAt?: string
+  /** Offers on the desk for him now. */
+  offers: number
 }
 
 /**
@@ -2034,6 +2096,12 @@ export interface DeadlineDayView {
   shopped: ShoppedPlayerView[]
   /** Live wire of deals done today / recently, newest first. */
   feed: DeadlineFeedItemView[]
+  /** The clock. Additive. */
+  clock?: DeadlineClockView
+  /** Rivals closing on men the GM is on. Additive. */
+  warnings?: DeadlineWarningView[]
+  /** His own roster to shop from. Additive. */
+  myBlock?: DeadlineShopRowView[]
 }
 
 /* ────────────────────────── draft / offseason / finances ────────────────────────── */
@@ -3263,6 +3331,10 @@ export interface CareerSnapshot {
   /** Deadline-day hold state. Optional/additive. */
   deadlineHold?: boolean
   deadlineHoldDone?: boolean
+  /** The inside of deadline day, so a save at 1:30 reloads at 1:30. Optional/additive. */
+  deadlineClock?: DeadlineClockState | null
+  /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
+  deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Buyout dead-cap charge on next season's books (M2). Optional/additive. */
   userDeadCap?: number
   /** Full buyout dead-cap tail (2× term): season → dead-cap slice. Optional/additive. */

@@ -13,6 +13,7 @@ import { isBreakingNews } from '@domain'
 import { appendFileSync } from 'node:fs'
 import { ADVICE_TO_SIGN } from '@engine/league/entryLevel'
 import { Career } from '../career'
+import { DEADLINE_LAST_MIN } from '../deadlineClock'
 import { auditSeason, type DayText, type FlavourReport } from './flavorAudit'
 import { diagnose, type Diagnosis, type NeedGroup } from './teamDiagnosis'
 import type { CareerPhase } from '../views'
@@ -1218,7 +1219,13 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       clearMeetings(ctx, dash)
       clearInteractions(ctx)
       maintainRoster(ctx)
-      if (dash.deadlinePending) doDeadline(ctx)
+      if (dash.deadlinePending) {
+        doDeadline(ctx)
+        // Work the day: run the clock to the last half-hour, answer what came
+        // in, and the step below carries it over the buzzer.
+        guarded(ctx, 'advanceDeadlineClock', () => ctx.career.advanceDeadlineClock(DEADLINE_LAST_MIN, { force: true }))
+        reviewIncoming(ctx)
+      }
       else if (dash.day % 14 === 0) { reviewIncoming(ctx); tryTradeUpgrade(ctx, false) }
     } else if (phase === 'offseason') {
       const stage = guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())?.stage

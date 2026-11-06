@@ -11,6 +11,8 @@ export interface ShellActions {
   busy: boolean
   /** Smart continue to the next meaningful stop. */
   continueGame: () => void
+  /** Move the deadline clock: one block, the buzzer, or a clock minute. */
+  deadlineAdvance: (to: 'block' | 'buzzer' | number) => void
   advanceDays: (days: number) => void
   toNextGame: () => void
   /**
