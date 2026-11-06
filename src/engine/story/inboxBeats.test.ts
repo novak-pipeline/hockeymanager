@@ -19,6 +19,12 @@ import {
   INCOMING_OFFER_POOL,
   AGM_PASS_POOL,
   UFA_SIGNING_POOL,
+  CALLUP_CAP_POOL,
+  CALLUP_DOWN_POOL,
+  CALLUP_HEAD_POOL,
+  CALLUP_STAYS_POOL,
+  CALLUP_UP_POOL,
+  OUT_OF_BODIES_POOL,
   injuryBand,
   injuryNoun,
   moneyWords,
@@ -46,6 +52,12 @@ const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['OFFER_TABLED', OFFER_TABLED_POOL, ['name', 'namePoss', 'years', 'term', 'aav', 'total', 'agent']],
   ['INCOMING_OFFER', INCOMING_OFFER_POOL, ['club', 'target', 'theirs']],
   ['AGM_PASS', AGM_PASS_POOL, ['agm', 'club', 'clubPoss', 'n', 'clubs']],
+  ['CALLUP_UP', CALLUP_UP_POOL, ['up', 'for', 'forPoss', 'farm', 'pos', 'agm']],
+  ['CALLUP_DOWN', CALLUP_DOWN_POOL, ['down', 'back', 'farm']],
+  ['CALLUP_STAYS', CALLUP_STAYS_POOL, ['name', 'back']],
+  ['CALLUP_CAP', CALLUP_CAP_POOL, ['over']],
+  ['CALLUP_HEAD', CALLUP_HEAD_POOL, ['up', 'for', 'down', 'farm', 'summary', 'agm']],
+  ['OUT_OF_BODIES', OUT_OF_BODIES_POOL, ['names', 'pos', 'farm', 'agm', 'verb']],
 ]
 
 describe('inbox beat pools — integrity', () => {

@@ -9,6 +9,7 @@
  * whole app agrees. This is presentation only — the engine still runs on
  * integer match days.
  */
+import type { CallupNote, EmergencyCallup } from './callups'
 import type {
   DraftPick,
   GameResult,
@@ -630,6 +631,9 @@ export interface DashboardView {
    *  is held. The message names the hole; the Squad screen carries the one-click
    *  way out ("let the AGM sign emergency cover"). Optional/additive. */
   lineupShortfall?: string
+  /** Playoffs: the same hole, which does not hold the calendar there. The club
+   *  plays short and the Squad screen still offers the way out. Optional/additive. */
+  lineupWarning?: string
   /** Playtest A6: how many standing inbound offers are waiting on a yes or a no.
    *  Non-zero holds Continue on the trade desk and flags the topbar. Additive. */
   tradeOffersPending?: number
@@ -3457,6 +3461,12 @@ export interface CareerSnapshot {
   lineSetups?: Array<{ name: string; lines: Lines }>
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
+  /** Injury call-ups still up with the big club. Optional (back-compat). */
+  emergencyCallups?: Array<[string, EmergencyCallup]>
+  /** The AGM's open call-up note, still taking lines. Optional (back-compat). */
+  callupNote?: CallupNote
+  /** Positions the GM has been told are empty. Optional (back-compat). */
+  outOfBodies?: string
   /**
    * Coach hiring market — available head coaches with profiles. Optional for
    * backward compat; regenerated deterministically when absent.
