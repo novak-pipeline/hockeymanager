@@ -3290,6 +3290,8 @@ export interface CareerSnapshot {
     ebugYear: number
     cupTraditionsDone: boolean
   }
+  /** Draft report cards and their re-grades. Optional/additive; absent = no history. */
+  draftGrades?: import('./draftGrades').DraftGradeLedger
   /** Scout track record: each draft's calls on file. Optional/additive. */
   draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */
@@ -4097,6 +4099,30 @@ export interface HistoryView {
   legends: LegendRecord[]
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
   franchises: FranchiseHistoryView[]
+  /** Draft report cards and their re-grades, newest class first. Optional/additive. */
+  draftGrades?: DraftClassHistoryView[]
+}
+
+/** One graded draft class for the History screen. */
+export interface DraftClassHistoryView {
+  year: number
+  /** True when the grades ran off the writer's own list, not a published board. */
+  ownList: boolean
+  writer: string
+  clubs: Array<{
+    teamId: string
+    abbr: string
+    name: string
+    isUser: boolean
+    letter: string
+    picks: number
+    firstPick: { playerId: string; name: string; overall: number } | null
+    steal: { playerId: string; name: string } | null
+    reach: { playerId: string; name: string } | null
+    /** Letters from the re-grades that have run so far. */
+    regrades: Array<{ years: number; letter: string }>
+  }>
+  pieces: Array<{ kind: string; years: number; headline: string; body: string; byline: string }>
 }
 
 /** One NHL club's all-time championship record for the History screen. */
