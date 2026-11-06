@@ -19,7 +19,8 @@ import {
   canRetain,
   clubDepthOf,
   clubPickValue,
-  clubPlayerValue,
+  arrivalValue,
+  keepValue,
   defaultPostureFor,
   type ClubLens,
   describePickValue,
@@ -554,6 +555,14 @@ function leagueFixture(): {
     G_BASE.forEach((v, i) =>
       roster.push(makePlayer(`${spec.id}g${i}`, v + spec.g, { position: 'G', salary: salaryFor(v + spec.g) }))
     )
+    // Real depth behind them: a club down to six forwards can never spare one,
+    // and a bidder's own book says so before it offers a man (evaluateProposal).
+    for (let i = 0; i < 6; i++) {
+      roster.push(makePlayer(`${spec.id}x${i}`, 57 + spec.f, { position: 'W', salary: salaryFor(57 + spec.f) }))
+    }
+    for (let i = 0; i < 2; i++) {
+      roster.push(makePlayer(`${spec.id}y${i}`, 58 + spec.d, { position: 'D', salary: salaryFor(58 + spec.d) }))
+    }
     for (const p of roster) players.set(p.id, p)
     teams.set(asTeamId(spec.id), makeTeam(spec.id, roster))
     for (const year of [2026, 2027]) {
@@ -651,11 +660,11 @@ describe('generateAiOffers', () => {
         deadlineProximity: 0,
       }
       const giveValue = offer.userGivesPlayerIds.reduce(
-        (s, id) => s + clubPlayerValue(players.get(id)!, lens),
+        (s, id) => s + arrivalValue(players.get(id)!, partner, players, lens),
         0
       )
       const receiveValue =
-        offer.userReceivesPlayerIds.reduce((s, id) => s + clubPlayerValue(players.get(id)!, lens), 0) +
+        offer.userReceivesPlayerIds.reduce((s, id) => s + keepValue(players.get(id)!, partner, players, lens), 0) +
         offer.userReceivesPicks.reduce(
           (s, p) =>
             s + clubPickValue(p, lens, { year: 2026, teamStrengthRank: ranks.get(p.originalTeamId)! }),

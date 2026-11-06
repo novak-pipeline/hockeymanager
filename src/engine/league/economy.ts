@@ -26,6 +26,7 @@ import type { Player } from '@domain'
 let currentIndex = 1
 let currentCeiling = 0
 let currentTalentShift = 0
+let currentPayTolerance = 1.15
 let askModifier: ((p: Player) => number) | null = null
 
 /**
@@ -41,6 +42,23 @@ export function talentShift(): number {
 
 export function setTalentShift(shift: number): void {
   currentTalentShift = Number.isFinite(shift) ? Math.max(-4, Math.min(20, shift)) : 0
+}
+
+/**
+ * THE PAY TOLERANCE. How far above the fair curve a contract can sit and still
+ * read as ordinary market noise. 15% where the league pays to the curve. The
+ * generated world opens with payrolls scaled up by roster tier, so a club's best
+ * men all sit well above it; calling a whole league's top lines bad contracts
+ * would be a fact about the generator, not about any deal. The Career installs
+ * the league's own pay ratio at the top of the payroll, which falls toward the floor
+ * as deals turn over at market.
+ */
+export function payTolerance(): number {
+  return currentPayTolerance
+}
+
+export function setPayTolerance(ratio: number): void {
+  currentPayTolerance = Number.isFinite(ratio) ? Math.max(1.15, Math.min(3, ratio)) : 1.15
 }
 
 /** Today's ceiling as a multiple of the ceiling the league opened with. */

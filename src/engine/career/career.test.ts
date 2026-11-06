@@ -2954,7 +2954,8 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
     career.advance(6)
 
     const partner = career.getTrades().partners[0]
-    const myBest = [...career.getTrades().myPlayers].sort((a, b) => b.overall - a.overall)[0]
+    // Best by value: his top-rated man can be a bad contract, and shedding one is no overpay.
+    const myBest = [...career.getTrades().myPlayers].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
     const myWorst = [...career.getTrades().myPlayers].sort((a, b) => a.overall - b.overall)[0]
     const theirBest = [...partner.players].sort((a, b) => b.overall - a.overall)[0]
     const theirWorst = [...partner.players].sort((a, b) => a.overall - b.overall)[0]
@@ -3020,10 +3021,10 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
 
     const trades = career.getTrades()
     const partner = trades.partners[0]
-    const myBest = [...trades.myPlayers].sort((a, b) => b.overall - a.overall)[0]
+    const myBest = [...trades.myPlayers].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
     const myWorst = [...trades.myPlayers].sort((a, b) => a.overall - b.overall)[0]
     const theirWorst = [...partner.players].sort((a, b) => a.overall - b.overall)[0]
-    const theirBest = [...partner.players].sort((a, b) => b.overall - a.overall)[0]
+    const theirBest = [...partner.players].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
 
     // getTrades already attaches a per-player value; the draft must agree with it.
     const overpay = career.evaluateTradeDraft({
