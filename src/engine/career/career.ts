@@ -806,7 +806,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
-import { FARM_TARGETS, stockFarms } from '@engine/league/farmDepth'
+import { FARM_RATING_BAR, FARM_TARGETS, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS } from '@engine/league/coachProfile'
 import {
   addKnowledge,
@@ -1345,11 +1345,9 @@ const ROSTER_HARD_CAP = 23
 const ORG_CONTRACT_LIMIT = 50
 /** The fewest bodies an organisation can open a season with, NHL and farm counted. */
 const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
-/** The roster an AI farm signs back up to each summer: a team that can dress. */
-const FARM_TARGET: Record<PosGroup, number> = { F: 12, D: 7, G: 2 }
-/** A farm signing asks for no more than this multiple of the league minimum. */
-const FARM_ASK_CEILING = 1.5
-const FARM_MAX_AGE = 35
+/** Days a call-up stays up at the least. A club doesn't fly a kid in for a game
+ *  and straight back out: a day-to-day knock would otherwise bounce him weekly. */
+const CALLUP_MIN_STAY = 6
 /** Match days a call-up note stays open to further moves. */
 const CALLUP_NOTE_WINDOW = 7
 /** Over the inbox's high-priority bar, under the BREAKING one. */
@@ -9952,10 +9950,9 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
   }
 
-  /** Free agents a farm can sign on a minimum two-way deal, best first. The market
-   *  keeps everyone who went unsigned, so it is deep at this level all year. */
+  /** Free agents below the NHL market's interest, best first: the men the farms
+   *  sign from at camp, still there when injuries outrun a farm in-season. */
   private farmMarket(grp: PosGroup): Player[] {
-    const bar = indexed(EMERGENCY_MIN_SALARY) * FARM_ASK_CEILING
     const held = new Set<string>()
     for (const t of this.data.teams.values()) for (const id of t.roster) held.add(id as string)
     if (this.trainingCamp && !this.trainingCamp.resolved) {
@@ -9965,19 +9962,8 @@ export class Career {
       .map((id) => this.data.players.get(id))
       .filter((p): p is Player =>
         !!p && p.retiredYear === undefined && p.injuryStatus === null && groupOf(p) === grp &&
-        p.age <= FARM_MAX_AGE && p.rightsTeamId === undefined && !held.has(p.id as string) &&
-        askTerms(p, this.year).salary <= bar)
+        ratedOverall(p) < FARM_RATING_BAR && p.rightsTeamId === undefined && !held.has(p.id as string))
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
-  }
-
-  private twoWayDeal(p: Player, years: number): void {
-    p.contract = {
-      salary: Math.max(indexed(EMERGENCY_MIN_SALARY), askTerms(p, this.year).salary),
-      yearsRemaining: years,
-      expiryYear: this.year + years,
-      noTradeClause: false,
-      twoWay: true,
-    }
   }
 
   /** The fallback for a bare farm, AI clubs only: the best body the market has at
@@ -9988,7 +9974,13 @@ export class Career {
     const cand = this.farmMarket(grp)[0]
     if (!cand) return false
     const forMan = this.manCoveredFor(nhl, grp)
-    this.twoWayDeal(cand, 1)
+    cand.contract = {
+      salary: indexed(EMERGENCY_MIN_SALARY),
+      yearsRemaining: 1,
+      expiryYear: this.year + 1,
+      noTradeClause: false,
+      twoWay: true,
+    }
     nhl.roster.push(cand.id)
     this.faPool = this.faPool.filter((f) => f !== cand.id)
     this.lockerArrival(nhl.id, cand.id)
@@ -10005,44 +9997,6 @@ export class Career {
       summary: `${nhl.abbreviation} sign ${cand.position} ${cand.name} to a one-year two-way deal.`,
     }).ledger
     return true
-  }
-
-  /**
-   * Keep every AI farm able to feed its club. Nothing else restocks an AI
-   * affiliate: its contracts run out into the market and the median farm went
-   * 38 → 19 → 13 → 9 men over four seasons, until every double-shift in the
-   * league was a club whose whole organisation had nobody left. The market those
-   * men land in stays deep, so each summer the farm signs back up to a dressable
-   * roster, the bodies spread evenly across the league. The GM's farm is his.
-   */
-  private stockAiFarms(): void {
-    for (const grp of ['G', 'D', 'F'] as const) {
-      const market = this.farmMarket(grp)
-      let next = 0
-      const hungry = this.data.league.teams
-        .filter((id) => id !== this.userTeamId)
-        .map((id) => this.data.teams.get(id))
-        .filter((t): t is Team => !!t?.affiliateId)
-      for (let signed = true; signed && next < market.length;) {
-        signed = false
-        for (const nhl of hungry) {
-          const ahl = this.data.teams.get(nhl.affiliateId as TeamId)
-          const cand = market[next]
-          if (!ahl || !cand) continue
-          const have = ahl.roster.reduce((n, id) => {
-            const p = this.data.players.get(id)
-            return p && groupOf(p) === grp ? n + 1 : n
-          }, 0)
-          if (have >= FARM_TARGET[grp] || this.orgContractCount(nhl.id) >= ORG_CONTRACT_LIMIT) continue
-          next++
-          this.twoWayDeal(cand, cand.age <= 25 ? 2 : 1)
-          ahl.roster.push(cand.id)
-          signed = true
-        }
-      }
-      const gone = new Set(market.slice(0, next).map((p) => p.id as string))
-      this.faPool = this.faPool.filter((id) => !gone.has(id as string))
-    }
   }
 
   /**
@@ -10090,6 +10044,7 @@ export class Career {
         .sort(weakestFirst)
       for (const p of extras) {
         if (!canLeave(p)) continue
+        if (this.currentDay - (this.emergencyCallups.get(p.id as string)?.day ?? 0) < CALLUP_MIN_STAY) continue
         if (gmBoard && dressed.has(p.id as string)) continue
         if (this.requiresWaivers(p)) {
           if (isUser) this.noteWaiverStay(p)
@@ -10098,15 +10053,16 @@ export class Career {
         send(p)
       }
 
-      const surplus = (needsWaivers: boolean): Player | undefined =>
+      const surplus = (needsWaivers: boolean, scratchesOnly = true): Player | undefined =>
         healthyMen()
-          .filter((p) => !dressed.has(p.id as string) && canLeave(p) && this.requiresWaivers(p) === needsWaivers)
+          .filter((p) => (!scratchesOnly || !dressed.has(p.id as string)) && canLeave(p) && this.requiresWaivers(p) === needsWaivers)
           .sort(weakestFirst)[0]
       if (isUser) {
-        // Up to the legal maximum the roster is the GM's. Past it a scratch who
-        // needs no waivers goes down, and the note says so. Veterans stay his call.
+        // Up to the legal maximum the roster is the GM's. Past it a man who needs
+        // no waivers goes down, a scratch before anyone dressed (and 'fillGaps'
+        // keeps his board), and the note says so. Veterans stay his call.
         while (healthyMen().length > MAX_ROSTER_SIZE) {
-          const p = surplus(false)
+          const p = surplus(false) ?? (gmBoard ? undefined : surplus(false, false))
           if (!p) break
           send(p)
         }
@@ -15876,7 +15832,6 @@ export class Career {
     }
     this.emergencyCallups.clear()
     this.callupNote = null
-    this.stockAiFarms()
     for (const team of this.data.teams.values()) repairLines(team, this.data.players)
     // Re-balance rosters across NHL/AHL pairs for the new season.
     this.assignRosters()

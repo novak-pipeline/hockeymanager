@@ -210,6 +210,7 @@ describe('when the regular returns', () => {
       r.c.prepareTeamsForDay()
       expect(doubled(r.ai)).toBe(0)
       for (const p of out) p.injuryStatus = null
+      r.c.currentDay += 7
       r.c.prepareTeamsForDay()
     }
     expect(r.ai.roster.length).toBeLessThanOrEqual(Math.max(size, 23))
@@ -277,34 +278,6 @@ describe('a bare farm', () => {
     expect(doubled(r.ai)).toBe(0)
   })
 
-  it('each summer every AI farm signs back up to a dressable roster, and the GM\'s farm is left alone', () => {
-    const r = rig()
-    const market: Player[] = []
-    for (const id of r.data.league.teams) {
-      if (id === r.user.id) continue
-      const farm = r.data.teams.get(r.data.teams.get(id)!.affiliateId as TeamId)!
-      for (const p of men(r, farm).slice(6)) {
-        farm.roster = farm.roster.filter((x) => x !== p.id)
-        p.age = Math.min(p.age, 30)
-        p.injuryStatus = null
-        delete p.rightsTeamId
-        p.composites = { ...p.composites }
-        market.push(p)
-      }
-    }
-    r.c.faPool = market.map((p) => p.id)
-    const userFarm = [...r.userFarm.roster]
-    const before = men(r, r.aiFarm).length
-    r.c.stockAiFarms()
-    expect(r.userFarm.roster).toEqual(userFarm)
-    expect(men(r, r.aiFarm).length).toBeGreaterThanOrEqual(before)
-    const signed = market.filter((p) => !r.c.faPool.includes(p.id))
-    for (const p of signed) expect(p.contract.twoWay).toBe(true)
-    const rostered = new Map<string, number>()
-    for (const t of r.data.teams.values()) for (const id of t.roster) rostered.set(id as string, (rostered.get(id as string) ?? 0) + 1)
-    for (const p of signed) expect(rostered.get(p.id as string)).toBe(1)
-  })
-
   it('the user\'s club signs nobody: the man doubles, and the GM gets one mail with a link', () => {
     const r = rig()
     emptyFarm(r, r.userFarm, 'D')
@@ -341,6 +314,10 @@ describe('the user\'s club', () => {
     expect(first[0]!.body).toContain(out[out.length - 1]!.name)
     expect(first[0]!.body).not.toMatch(/[{}]|undefined/)
     for (const p of out) p.injuryStatus = null
+    // A club doesn't fly a kid in for one game: he sits out the week first.
+    r.c.prepareTeamsForDay()
+    expect(r.user.roster).toContain(up)
+    r.c.currentDay += 6
     r.c.prepareTeamsForDay()
     expect(r.user.roster).not.toContain(up)
     expect(r.userFarm.roster).toContain(up)
@@ -401,6 +378,7 @@ describe('the user\'s club', () => {
     up.age = 31
     up.contract = { ...up.contract, twoWay: false }
     for (const p of out) p.injuryStatus = null
+    r.c.currentDay += 7
     r.c.prepareTeamsForDay()
     r.c.prepareTeamsForDay()
     expect(r.user.roster).toContain(up.id)
@@ -424,6 +402,7 @@ describe('the user\'s club', () => {
     expect(r.user.lines.defensePairs[1]![1]).toBe(before.defensePairs[1]![1])
     expect(r.user.lines.defensePairs[2]).toEqual(before.defensePairs[2])
     victim.injuryStatus = null
+    r.c.currentDay += 7
     r.c.prepareTeamsForDay()
     expect(r.user.roster).toContain(up)
     expect(r.user.lines.defensePairs[1]![0]).toBe(up)

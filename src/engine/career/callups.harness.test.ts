@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Lineup-hole harness: how often does a skater occupy two lineup slots at puck
  * drop, and why? Sims a full season and playoffs on the real mod DB (vanilla
  * league when the DB is absent) and counts, per club-game, for AI clubs and the
@@ -215,7 +215,7 @@ describe.skipIf(!process.env.CU_RUN)('lineup holes: double-shifts at puck drop',
         const t = data.teams.get(userId)!
         const ahl = t.affiliateId ? data.teams.get(t.affiliateId) : undefined
         const live = c.userSeasonLive ? c.userSeasonLive() : true
-        const key = `${c.phase}${live ? '' : ' (club out of it, board left alone)'}: farm healthy F${ahl ? Math.min(1, healthy(ahl.roster, 'F')) : 0} D${ahl ? Math.min(1, healthy(ahl.roster, 'D')) : 0}, big club F${Math.min(12, healthy(t.roster, 'F'))} D${Math.min(6, healthy(t.roster, 'D'))}`
+        const key = `${c.phase}${live ? '' : ' (camp or out of the playoffs: board left alone)'}: farm healthy F${ahl ? Math.min(1, healthy(ahl.roster, 'F')) : 0} D${ahl ? Math.min(1, healthy(ahl.roster, 'D')) : 0}, big club F${Math.min(12, healthy(t.roster, 'F'))} D${Math.min(6, healthy(t.roster, 'D'))}`
         postDay.why[key] = (postDay.why[key] ?? 0) + 1
       }
       if (v.issues.some((s: string) => s.includes('is injured'))) postDay.injuredOnLines++
