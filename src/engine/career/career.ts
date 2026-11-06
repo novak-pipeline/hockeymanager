@@ -31,6 +31,7 @@ import {
   type NewsItem,
   type ProspectOfferRef,
   type GameEvent,
+  type DraftState,
   type OffseasonState,
   type Player,
   type PlayerId,
@@ -190,6 +191,11 @@ import { WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks, raceNumbe
 import { buildNeeds, leagueBenchmark, clubWouldMove, type DepthEntry, type NeedsCandidate, type NeedGroup } from '@engine/career/offseasonNeeds'
 import { buildOppositionReport } from '@engine/career/oppositionReport'
 import { buildDraftClassArticle } from '@engine/career/draftClassArticle'
+import {
+  DRAFT_GRADE_CLASSES_KEPT, REGRADE_YEARS, draftPosGroup, gradeDraftClass, regradeClass,
+  type DraftBoardKind, type DraftClassRecord, type DraftClubFacts, type DraftGradeLedger, type DraftPosGroup, type GradedPick, type PickOutcome,
+} from '@engine/career/draftGrades'
+import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, writeReportCard, writeReview, type DraftDesk } from '@engine/story/draftGradeWriter'
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
@@ -1058,6 +1064,7 @@ import {
   type DraftAdviceView,
   type ProspectRowView,
   type FinanceView,
+  type DraftClassHistoryView,
   type HistoryView,
   type InboxView,
   type ClubLegend,
@@ -13195,6 +13202,9 @@ export class Career {
       `The ${draftYear} entry draft is open`,
       `${cls?.prospects.length ?? 0} prospects are on the board across ${DRAFT_ROUNDS} rounds.`
     )
+    this.fileDraftMorning(os)
+    // Another class on the podium is the hook for looking back at the old ones.
+    this.publishDraftRegrades()
     // Fire draft preview report (once per season).
     for (const kind of checkDraftStage(this.pressScheduleState)) {
       this.queueScheduledReport(kind as Parameters<typeof this.queueScheduledReport>[0])
@@ -13881,6 +13891,7 @@ export class Career {
         // offseason resume. Returning false halts advance() / step() cleanly.
         if (os.draft && os.draft.selections.length < os.draft.order.length) return false
         this.pushDraftRecap()
+        this.publishDraftGrades()
         // SEASON WRAPPED: the draft closes the league year — Cup, awards,
         // retirements and the first-overall pick are all settled now, and
         // nothing has rolled over yet. Build the year's Wrapped here.
@@ -14701,31 +14712,19 @@ export class Career {
     return this.offseason?.stage === 'preseason' && !this.captainsSetupComplete()
   }
 
-  /** Drop a post-draft recap into the inbox: your haul, with the best value
-   *  (slid furthest past the consensus board) and any notable reach called out. */
+  /** Drop a post-draft recap into the inbox: your haul and who still needs a
+   *  deal. The verdict on it is the press's job (publishDraftGrades). */
   private pushDraftRecap(): void {
     const os = this.offseason
     if (!os?.draft) return
     const d = os.draft
-    const cls = this.data.league.draftClasses.find((c) => c.year === d.year)
-    const rankOf = new Map(cls?.prospects.map((p) => [p.playerId as string, p.rank]) ?? [])
     const mine = d.selections.filter((s) => s.teamId === this.userTeamId)
     if (mine.length === 0) return
-    const picks = mine.map((s) => {
+    const haul = mine.map((s) => {
       const p = this.resolve(s.playerId)
-      const cons = rankOf.get(s.playerId as string) ?? s.overallPick
-      return { name: p.name, pos: p.position, overall: s.overallPick, cons, delta: s.overallPick - cons }
-    })
-    const haul = picks.map((p) => `#${p.overall} ${p.name} (${p.pos})`).join(', ')
+      return `#${s.overallPick} ${p.name} (${p.position})`
+    }).join(', ')
     const lines = [`Your haul: ${haul}.`]
-    const steal = [...picks].sort((a, b) => b.delta - a.delta)[0]
-    if (steal && steal.delta >= 6) {
-      lines.push(`Best value: ${steal.name} slid to #${steal.overall} with the consensus board on him at #${steal.cons}.`)
-    }
-    const reach = [...picks].sort((a, b) => a.delta - b.delta)[0]
-    if (reach && reach.delta <= -10 && reach !== steal) {
-      lines.push(`A swing: we went early on ${reach.name} (#${reach.overall}; board #${reach.cons}) — our scouts liked him more than the room.`)
-    }
     // Nobody signs at the podium. Say who's waiting on the GM, and open the offer.
     const unsigned = mine.map((s) => this.resolve(s.playerId)).filter((p) => this.isUnsignedPick(p))
     const offers: ProspectOfferRef[] = []
@@ -14744,6 +14743,280 @@ export class Career {
       playerId: mine[0].playerId as string,
       ...(offers.length > 0 ? { offers } : {}),
     })
+  }
+
+  /* ────────────────────────── DRAFT GRADES ────────────────────────── */
+
+  /** Every graded class, its letters and the pieces written about it. */
+  private draftGrades: DraftGradeLedger = { classes: [] }
+
+  /**
+   * The public order of a class, as a writer would have it on draft morning.
+   * The analyst board where the league publishes one. Where it doesn't, the same
+   * read built off the class itself: public perception of the man, never the
+   * class's own order, which sits close to the hidden truth.
+   */
+  private publicDraftBoard(draftYear: number): { ranks: Map<string, number>; kind: DraftBoardKind } {
+    const cls = this.data.league.draftClasses.find((c) => c.year === draftYear)
+    const prospects = cls?.prospects ?? []
+    const depth = this.data.league.teams.length * DRAFT_ROUNDS
+    const board = this.analystRankMap('final')
+    const covered = prospects.filter((p) => board.has(p.playerId as string))
+    if (prospects.length > 0 && covered.length >= prospects.length * 0.6) {
+      const ranks = new Map<string, number>()
+      for (const p of covered) {
+        const rank = board.get(p.playerId as string)!
+        if (rank <= depth) ranks.set(p.playerId as string, rank)
+      }
+      return { ranks, kind: 'analyst' }
+    }
+    const inputs: RankInput[] = []
+    for (const pr of prospects) {
+      const p = this.data.players.get(pr.playerId)
+      if (!p) continue
+      const id = p.id as string
+      // Half the analysts' spread: their misread shrinks on a loud season, and a
+      // world with no feeder stat lines has none to quiet it.
+      const misread = (analystEdge(id) * 6 + hashSigned(`${id}:consensus`) * 13) * 0.5
+      inputs.push({ id, ceiling: perceivedCeiling(agedPotential(p), p.age, misread), current: ratedOverall(p), position: p.position, eligibility: 'eligible' })
+    }
+    const ranks = new Map<string, number>()
+    analystRank(inputs, 'final').forEach((id, i) => ranks.set(id, i + 1))
+    return { ranks, kind: 'proxy' }
+  }
+
+  /** What the GM's staff had on file by draft morning, best read first. Only men
+   *  a scout actually saw, and only what the scouts believed, right or wrong. */
+  private scoutReadsFor(draftYear: number): NonNullable<DraftState['scoutReads']> {
+    const cls = this.data.league.draftClasses.find((c) => c.year === draftYear)
+    const scouts = this.userScoutStaff()
+    const history = new Map((this.scouting.scoutHistory ?? []).map(([sid, pids]) => [sid, new Set(pids)] as const))
+    const reads: Array<{ ceiling: number; read: NonNullable<DraftState['scoutReads']>[number] }> = []
+    for (const pr of cls?.prospects ?? []) {
+      const id = pr.playerId as string
+      const p = this.data.players.get(pr.playerId)
+      const knowledge = knowledgeOf(this.scouting, id)
+      if (!p || knowledge < SCOUT_SEEN_THRESHOLD) continue
+      const ceiling = this.scoutedCeilingWith(p, knowledge, accuracyOf(this.scouting, id))
+      const watcher = scouts.filter((s) => history.get(s.id)?.has(id)).sort((a, b) => (b.judgment ?? 0) - (a.judgment ?? 0))[0]
+      const bar = p.position === 'G' ? 78 : draftPosGroup(p.position) === 'D' ? 74 : 76
+      reads.push({
+        ceiling,
+        read: { playerId: id, name: p.name, scoutName: watcher?.name ?? null, role: ceilingRoleShort(ceiling, p.position), high: ceiling >= bar },
+      })
+    }
+    return reads.sort((a, b) => b.ceiling - a.ceiling).slice(0, 60).map((r) => r.read)
+  }
+
+  /** File the public board and the scouts' reads before the first name is
+   *  called: a drafted man leaves the board, so it can't be read afterwards. */
+  private fileDraftMorning(os: OffseasonState): void {
+    const d = os.draft
+    if (!d || d.publicBoard) return
+    const { ranks, kind } = this.publicDraftBoard(d.year)
+    d.publicBoard = [...ranks.entries()]
+    d.publicBoardKind = kind
+    d.scoutReads = this.scoutReadsFor(d.year)
+  }
+
+  /** The position group a club's pro roster is shortest at, if any is short. */
+  private clubThinGroup(team: Team): DraftPosGroup | null {
+    const quality: Record<DraftPosGroup, number> = { C: 0, W: 0, D: 0, G: 0 }
+    for (const id of team.roster) {
+      const p = this.data.players.get(id)
+      if (p && ratedOverall(p) >= 68) quality[draftPosGroup(p.position)]++
+    }
+    const target: Record<DraftPosGroup, number> = { C: 3, W: 5, D: 5, G: 2 }
+    let thin: DraftPosGroup | null = null
+    let short = 0
+    for (const g of ['C', 'D', 'G', 'W'] as const) {
+      if (target[g] - quality[g] > short) { short = target[g] - quality[g]; thin = g }
+    }
+    return thin
+  }
+
+  private draftDesk(key: string): DraftDesk {
+    return { seasonYear: this.year, day: this.newsDayOverride ?? this.currentDay, ledger: this.contentLedger, key: `draftGrades|${this.seed}|${key}` }
+  }
+
+  /** A columnist's Feed post about a piece. */
+  private postDraftGradeTeaser(text: string, teamId?: string): void {
+    if (!text || this.feedTextUsedThisSeason(text)) return
+    const day = this.newsDayOverride ?? this.currentDay
+    this.feedPosts.unshift({
+      id: `fp${this.feedCounter++}`, day, year: this.year,
+      ...(this.phase === 'offseason' ? { dateISO: this.beatDateISO(day) } : {}),
+      category: 'draft', headline: `@${FEED_AUTHORS.analyst!.handle}`, body: text, read: true,
+      ...(teamId ? { teamId } : {}),
+      channel: 'feed', authorId: 'analyst', salience: 60,
+      engagement: { likes: 300 + (stableSeed(text) % 1200), reposts: 30 + (stableSeed(`${text}|r`) % 160) },
+    })
+    if (this.feedPosts.length > 400) this.feedPosts.length = 400
+  }
+
+  /**
+   * The morning after: a columnist grades all the clubs and the beat writer
+   * covers the GM's class. A public opinion, built from the board and the
+   * rosters, never from what a prospect will really become.
+   */
+  private publishDraftGrades(): void {
+    const d = this.offseason?.draft
+    if (!d || d.selections.length === 0) return
+    if (this.draftGrades.classes.some((c) => c.year === d.year)) return
+    // A save from before draft morning was filed: the league's board has lost
+    // the men already taken, so the class is read the way a generated one is.
+    const filed = d.publicBoard ? { ranks: new Map(d.publicBoard), kind: d.publicBoardKind ?? 'analyst' } : null
+    const { ranks, kind } = filed ?? this.publicDraftBoard(d.year)
+    const clubInfo = this.worldClubInfoByPid()
+    const picksOf = new Map<string, GradedPick[]>()
+    for (const s of d.selections) {
+      const p = this.resolve(s.playerId)
+      const id = s.playerId as string
+      const from = clubInfo.get(id)?.leagueAbbr
+      const list = picksOf.get(s.teamId as string) ?? []
+      list.push({
+        playerId: id, name: p.name, pos: p.position, overall: s.overallPick,
+        round: d.order[s.overallPick - 1]?.round ?? 1, rank: ranks.get(id) ?? null,
+        ...(from && !isProLeagueAbbrev(from) ? { from } : {}),
+      })
+      picksOf.set(s.teamId as string, list)
+    }
+    const facts: DraftClubFacts[] = []
+    for (const tid of this.data.league.teams) {
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      facts.push({
+        teamId: tid as string, abbr: team.abbreviation, name: team.name, nick: clubNickname(this.castTeam(tid)!),
+        picks: picksOf.get(tid as string) ?? [], thin: this.clubThinGroup(team),
+      })
+    }
+    const graded = gradeDraftClass(facts)
+    const columnist = FEED_AUTHORS.analyst!
+    const byline = `${columnist.name} — ${columnist.outlet}`
+    const record: DraftClassRecord = {
+      year: d.year, boardKind: kind, userTeamId: this.userTeamId as string, writer: columnist.name, byline,
+      clubs: graded.clubs,
+      storylines: { stealId: graded.stealId, reachId: graded.reachId, argued: graded.argued },
+      scoutReads: d.scoutReads ?? [], regrades: [], pieces: [],
+    }
+    const cardInput = { year: d.year, boardKind: kind, clubs: graded.clubs, stealId: graded.stealId, reachId: graded.reachId, argued: graded.argued }
+    const card = writeReportCard(cardInput, this.draftDesk(`card|${d.year}`))
+    this.pushNews('draft', card.headline, card.body, { press: { byline, kind: 'draft grades' }, salience: 56 })
+    record.pieces.push({ kind: 'card', years: 0, headline: card.headline, body: card.body, byline })
+    this.postDraftGradeTeaser(writeCardTeaser(cardInput, columnist.name, this.draftDesk(`cardFeed|${d.year}`)))
+
+    const mine = graded.clubs.find((c) => c.teamId === (this.userTeamId as string))
+    if (mine && this.boardState.firedAtYear === null) {
+      const unsigned = mine.picks.map((p) => this.resolve(asPlayerId(p.playerId))).filter((p) => this.isUnsignedPick(p))
+      const soonest = Math.min(...unsigned.map((p) => p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER))
+      const piece = writeOwnPiece({
+        year: d.year, boardKind: kind, club: mine, writer: columnist.name,
+        place: graded.clubs.filter((c) => c.letter !== 'INC').indexOf(mine) + 1,
+        clubs: graded.clubs.filter((c) => c.letter !== 'INC').length,
+        unsigned: unsigned.map((p) => p.name),
+        ...(soonest < Number.MAX_SAFE_INTEGER ? { rightsTo: rightsDeadlineDate(soonest) } : {}),
+      }, this.draftDesk(`own|${d.year}`))
+      const outlet = this.outletFor(this.userTeamId)
+      const beatByline = outlet ? `${outlet.writer.name} — ${outlet.outlet}` : byline
+      const lead = mine.picks[0]?.playerId
+      if (outlet) {
+        const day = this.newsDayOverride ?? this.currentDay
+        this.publishBeat({
+          id: '', teamId: this.userTeamId as string, kind: 'feature', year: this.year, day, dateISO: this.beatDateISO(day),
+          headline: piece.headline, dek: piece.dek, body: piece.paragraphs, act: 'draft',
+          ...(piece.lines.length > 0 ? { sections: [{ title: 'The class', lines: piece.lines }] } : {}),
+          ...(lead ? { playerIds: [lead] } : {}),
+        })
+      }
+      this.pushNews('draft', piece.headline, piece.body, {
+        teamId: this.userTeamId as string, ...(lead ? { playerId: lead } : {}),
+        press: { byline: beatByline, kind: 'draft grade' }, salience: 58,
+      })
+      record.pieces.push({ kind: 'own', years: 0, headline: piece.headline, body: piece.body, byline: beatByline })
+    }
+    this.draftGrades.classes.push(record)
+    if (this.draftGrades.classes.length > DRAFT_GRADE_CLASSES_KEPT) {
+      this.draftGrades.classes = this.draftGrades.classes.slice(-DRAFT_GRADE_CLASSES_KEPT)
+    }
+  }
+
+  /** What became of a drafted man, from the record: league games, points, wins,
+   *  the level he has reached and where he is now. */
+  private draftOutcome(pid: string): PickOutcome {
+    const p = this.data.players.get(asPlayerId(pid))
+    if (!p) return { playerId: pid, gp: 0, pts: 0, wins: 0, rating: 0, role: '', status: 'gone' }
+    const c = this.careerTotalsOf(p.id)
+    const wins = this.goalieCareerOf(p).wins
+    const rating = ratedOverall(p)
+    const tid = this.teamOf(p.id)
+    const team = tid ? this.data.teams.get(tid) : undefined
+    const status: PickOutcome['status'] = p.retiredYear !== undefined ? 'retired'
+      : p.lapsedRights ? 'lapsed'
+        : this.isUnsignedPick(p) ? 'unsigned'
+          : team?.tier === 'ahl' ? 'farm'
+            : team?.tier === 'world' ? 'amateur'
+              : team ? 'league' : 'gone'
+    return {
+      playerId: pid, gp: c.gamesPlayed, pts: c.points, wins, rating, role: ceilingRoleShort(rating, p.position), status,
+      ...(team ? { clubAbbr: team.abbreviation } : {}),
+    }
+  }
+
+  /** Three and five years on, the same writer marks his own card, and the
+   *  assistant GM takes the file to the GM's own class. */
+  private publishDraftRegrades(): void {
+    const draftYear = this.year + 1
+    for (const record of this.draftGrades.classes) {
+      const years = draftYear - record.year
+      if (!(REGRADE_YEARS as readonly number[]).includes(years)) continue
+      if (record.regrades.some((r) => r.years === years)) continue
+      const outcomes = this.withTeamIndex(() => {
+        const out = new Map<string, PickOutcome>()
+        for (const c of record.clubs) for (const p of c.picks) out.set(p.playerId, this.draftOutcome(p.playerId))
+        return out
+      })
+      const regrade = regradeClass(record, outcomes, years)
+      record.regrades.push({ years, clubs: regrade.clubs.map((c) => ({ teamId: c.teamId, letter: c.letter, bestId: c.bestId })) })
+      const piece = writeRegrade({ record, regrade, outcomes }, this.draftDesk(`regrade|${record.year}|${years}`))
+      this.pushNews('draft', piece.headline, piece.body, { press: { byline: record.byline, kind: 'draft regrade' }, salience: 56 })
+      record.pieces.push({ kind: 'regrade', years, headline: piece.headline, body: piece.body, byline: record.byline })
+      this.postDraftGradeTeaser(writeRegradeTeaser(
+        { year: record.year, years, writer: record.writer, clubs: record.clubs.length, hook: piece.hook },
+        this.draftDesk(`regradeFeed|${record.year}|${years}`),
+      ))
+      if (record.userTeamId !== (this.userTeamId as string) || this.boardState.firedAtYear !== null) continue
+      const review = writeReview({ record, regrade, outcomes, teamId: record.userTeamId }, this.draftDesk(`review|${record.year}|${years}`))
+      if (!review) continue
+      const agm = this.getTeamStaff(this.userTeamId as string).assistantGM?.name ?? 'Your assistant GM'
+      const reviewByline = `${agm} — Assistant GM`
+      this.pushNews('draft', review.headline, review.body, {
+        teamId: this.userTeamId as string, press: { byline: reviewByline, kind: 'draft review' }, salience: 56,
+      })
+      record.pieces.push({ kind: 'review', years, headline: review.headline, body: review.body, byline: reviewByline })
+    }
+  }
+
+  /** The classes on file for the History screen, newest first. */
+  private draftGradeHistory(): DraftClassHistoryView[] {
+    return [...this.draftGrades.classes].reverse().map((r) => ({
+      year: r.year,
+      ownList: r.boardKind === 'proxy',
+      writer: r.writer,
+      clubs: r.clubs.map((c) => {
+        const named = (id: string | null): { playerId: string; name: string } | null => {
+          const p = id ? c.picks.find((x) => x.playerId === id) : undefined
+          return p ? { playerId: p.playerId, name: p.name } : null
+        }
+        const first = c.picks[0]
+        return {
+          teamId: c.teamId, abbr: c.abbr, name: c.name, isUser: c.teamId === r.userTeamId, letter: c.letter, picks: c.picks.length,
+          firstPick: first ? { playerId: first.playerId, name: first.name, overall: first.overall } : null,
+          steal: named(c.stealId), reach: named(c.reachId),
+          regrades: r.regrades.map((g) => ({ years: g.years, letter: g.clubs.find((x) => x.teamId === c.teamId)?.letter ?? 'INC' })),
+        }
+      }),
+      pieces: r.pieces.map((p) => ({ ...p })),
+    }))
   }
 
   /* ────────────────────────── SEASON WRAPPED ────────────────────────── */
@@ -36621,6 +36894,7 @@ export class Career {
       legends: [...r.retiredLegends],
       franchises: this.buildFranchiseHistory(),
       hall: this.buildHallView(),
+      draftGrades: this.draftGradeHistory(),
     }
   }
 
@@ -37148,6 +37422,7 @@ export class Career {
         cupTraditionsDone: this.cupTraditionsDone,
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
+      ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       mentorships: [...this.mentorships.entries()],
       clubDirection: this.clubDirection,
       fanInterest: this.fanInterest,
@@ -37379,6 +37654,7 @@ export class Career {
       career.cupTraditionsDone = hs?.cupTraditionsDone ?? false
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
+    career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }
     career.mentorships = new Map(snapshot.mentorships ?? [])
     career.clubDirection = snapshot.clubDirection ?? 'compete'
     career.fanInterest = snapshot.fanInterest ?? 60

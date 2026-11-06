@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
-import type { FranchiseHistoryView, HallBallotRow, HallMemberView, HallView } from '@engine/career/views'
+import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView } from '@engine/career/views'
 import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
-import { PlayerLink } from '../components/NavContext'
+import { PlayerLink, TeamLink } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -35,7 +35,7 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
 import { useClient, useScreenData } from '../hooks/useSim'
 
 /* ── tab ids ── */
-type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises'
+type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts'
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'records', label: 'Records' },
@@ -44,6 +44,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'legends', label: 'Legends' },
   { id: 'hall',    label: 'The Hall' },
   { id: 'franchises', label: 'Franchises' },
+  { id: 'drafts', label: 'Draft Grades' },
 ]
 
 /* ── gold accent helpers ── */
@@ -132,6 +133,7 @@ export function HistoryScreen(): JSX.Element {
           {tab === 'legends' && <LegendsTab legends={data.legends} />}
           {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
           {tab === 'franchises' && <FranchisesTab franchises={data.franchises ?? []} />}
+          {tab === 'drafts' && <DraftGradesTab classes={data.draftGrades ?? []} />}
         </>
       )}
     </section>
@@ -897,6 +899,106 @@ function LegendStat(props: { label: string; value: number; gold: boolean }): JSX
 }
 
 /** Banner rafters: every club's championship pedigree, most titles first. */
+/* ═══════════════════════════════════════════════════════════════
+   DRAFT GRADES TAB
+   ═══════════════════════════════════════════════════════════════ */
+
+const PIECE_LABEL: Record<string, string> = { card: 'League report card', own: 'Your class', regrade: 'Regrade', review: 'Front-office review' }
+
+function gradeColor(letter: string): string {
+  if (letter === 'INC') return 'var(--muted)'
+  if (letter.startsWith('A')) return 'var(--success)'
+  if (letter.startsWith('B')) return 'var(--text)'
+  if (letter.startsWith('C')) return 'var(--amber)'
+  return 'var(--danger)'
+}
+
+function DraftGradesTab(props: { classes: DraftClassHistoryView[] }): JSX.Element {
+  const { classes } = props
+  const [year, setYear] = useState<number | null>(null)
+  const [openPiece, setOpenPiece] = useState<number | null>(null)
+  const cls = classes.find((c) => c.year === year) ?? classes[0]
+  if (!cls) return <Notice kind="info">No draft has been graded yet. The first report card runs the morning after your first draft.</Notice>
+  const horizons = cls.clubs[0]?.regrades.map((r) => r.years) ?? []
+  const piece = openPiece !== null ? cls.pieces[openPiece] : undefined
+
+  return (
+    <div className="stack">
+      {classes.length > 1 && (
+        <div className="tabs">
+          {classes.map((c) => (
+            <button
+              key={c.year}
+              className={`tab${c.year === cls.year ? ' active' : ''}`}
+              onClick={() => { setYear(c.year); setOpenPiece(null) }}
+            >
+              {c.year}
+            </button>
+          ))}
+        </div>
+      )}
+      <Panel title={`${cls.year} draft report card`}>
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          Graded by {cls.writer} the morning after{cls.ownList ? ', off his own list: this league publishes no consensus board' : ', against the consensus board'}.
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Club</th>
+                <th className="num">Grade</th>
+                {horizons.map((y) => <th key={y} className="num">{y} yrs</th>)}
+                <th className="num">Picks</th>
+                <th>First pick</th>
+                <th>Steal</th>
+                <th>Reach</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cls.clubs.map((c) => (
+                <tr key={c.teamId} style={c.isUser ? { background: 'rgba(var(--accent-rgb),0.12)' } : undefined}>
+                  <td><TeamLink teamId={c.teamId} name={c.name} /></td>
+                  <td className="num" style={{ fontWeight: 700, color: gradeColor(c.letter) }}>{c.letter}</td>
+                  {c.regrades.map((r) => (
+                    <td key={r.years} className="num" style={{ fontWeight: 700, color: gradeColor(r.letter) }}>{r.letter}</td>
+                  ))}
+                  <td className="num">{c.picks}</td>
+                  <td>{c.firstPick ? <>#{c.firstPick.overall} <PlayerLink playerId={c.firstPick.playerId} name={c.firstPick.name} /></> : <span className="muted">None</span>}</td>
+                  <td>{c.steal ? <PlayerLink playerId={c.steal.playerId} name={c.steal.name} /> : <span className="muted">None</span>}</td>
+                  <td>{c.reach ? <PlayerLink playerId={c.reach.playerId} name={c.reach.name} /> : <span className="muted">None</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="The pieces">
+        <div className="stack" style={{ gap: 6 }}>
+          {cls.pieces.map((p, i) => (
+            <button
+              key={`${p.kind}-${p.years}`}
+              className={`btn${openPiece === i ? ' btn-primary' : ''}`}
+              style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+              onClick={() => setOpenPiece(openPiece === i ? null : i)}
+            >
+              {p.years > 0 ? `${p.years} years on · ` : ''}{PIECE_LABEL[p.kind] ?? p.kind}: {p.headline}
+            </button>
+          ))}
+        </div>
+        {piece && (
+          <div style={{ marginTop: 12, maxWidth: 760 }}>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{piece.headline}</div>
+            <div className="muted small" style={{ marginBottom: 10 }}>{piece.byline}</div>
+            {piece.body.split('\n').filter((l) => l.trim().length > 0).map((line, i) => (
+              <p key={i} style={{ margin: '0 0 8px', lineHeight: 1.5 }}>{line}</p>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  )
+}
+
 function FranchisesTab(props: { franchises: FranchiseHistoryView[] }): JSX.Element {
   const { franchises } = props
   if (franchises.length === 0) {

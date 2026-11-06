@@ -29,6 +29,24 @@ export interface DraftState {
   order: DraftPick[]
   /** Selections made so far; parallel prefix of `order`. */
   selections: DraftSelection[]
+  /** The public board on draft morning, for grading: the class's men and their
+   *  ranks, men off the board left out. Filed before the first pick because a
+   *  drafted man leaves the board. Optional: absent on saves from before it. */
+  publicBoard?: Array<[string, number]>
+  /** 'analyst' = a published board; 'proxy' = built from public reads because
+   *  the league publishes none. */
+  publicBoardKind?: 'analyst' | 'proxy'
+  /** What the GM's own scouts had said by draft morning. Optional. */
+  scoutReads?: DraftScoutReadRef[]
+}
+
+/** The GM's scouts' read on a prospect, as it stood on draft morning. */
+export interface DraftScoutReadRef {
+  playerId: string
+  name: string
+  scoutName: string | null
+  role: string
+  high: boolean
 }
 
 /** Offseason proceeds through these stages in order. */
