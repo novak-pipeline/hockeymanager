@@ -73,26 +73,6 @@
 .st-flow .foot .flash { color: #f2c14e; animation: st-flash 0.9s ease-in-out infinite alternate; }
 @keyframes st-flash { from { opacity: 1; } to { opacity: 0.5; } }
 
-/* ── big-chance banner (top centre, over a chance pulled into the cut) ── */
-.st-chance {
-  position: absolute;
-  left: 50%;
-  top: 54px;
-  transform: translateX(-50%);
-  z-index: 2;
-  width: min(460px, 80%);
-  padding: 8px 14px 9px;
-  border-radius: 10px;
-  background: rgba(12, 16, 26, 0.96);
-  border: 1px solid rgba(242, 193, 78, 0.5);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 4px 0 0 var(--st-team, #f2c14e);
-  color: #f4f6fb;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
-}
-.st-chance .k { font-size: 10px; font-weight: 900; letter-spacing: 0.22em; color: #f2c14e; }
-.st-chance .d { font-size: 15px; margin-top: 4px; }
-.st-chance .d .clk { color: rgba(230, 236, 250, 0.6); font-size: 12px; margin-left: 6px; }
-
 /* Story lower-thirds fade in like the director's cards. */
 .st-in { position: absolute; inset: 0; animation: st-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes st-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }

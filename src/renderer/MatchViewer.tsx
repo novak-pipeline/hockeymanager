@@ -48,7 +48,7 @@ import {
 } from './lib/commentaryAudio'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, Scorebug } from './components/broadcast/BroadcastOverlays'
-import { BenchCam, BigChanceAlert, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
+import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
@@ -482,7 +482,6 @@ export function MatchViewer(props: {
   const crowdHeatRef = useRef<number>(-1)
   const [storyLT, setStoryLT] = useState<LiveBeat | null>(null)
   const [benchBeat, setBenchBeat] = useState<LiveBeat | null>(null)
-  const [chanceBanner, setChanceBanner] = useState<BigChance | null>(null)
   const storyOnRef = useRef(storyOn)
   storyOnRef.current = storyOn
   const chancePullsRef = useRef(chancePulls)
@@ -559,7 +558,6 @@ export function MatchViewer(props: {
     storyTimersRef.current = []
     setStoryLT(null)
     setBenchBeat(null)
-    setChanceBanner(null)
   }, [])
   useEffect(() => clearStory, [clearStory])
   const firedCuesRef = useRef<Set<string>>(new Set())
@@ -1085,7 +1083,6 @@ export function MatchViewer(props: {
     } else if (!replayActiveRef.current && !ffActiveRef.current) {
       if (pullUntilRef.current > -Infinity) {
         pullUntilRef.current = -Infinity
-        setChanceBanner(null)
       }
       // In extended/key modes, when we reach dead air between highlights we
       // DON'T play it — we fast-forward the clock and cut into the next one.
@@ -1130,7 +1127,7 @@ export function MatchViewer(props: {
     }
 
     // A big chance the cut would skip: with the setting on, the fast-forward
-    // stops short of it and plays it at 1× under a BIG CHANCE banner, then
+    // stops short of it and plays it at 1× with no caption (naming it would spoil it), then
     // carries on to the next highlight (no button — play just advances).
     if (chancePullsRef.current && pulledRef.current.size < CHANCE_PULLS_MAX) {
       const segs = planRef.current
@@ -1141,7 +1138,6 @@ export function MatchViewer(props: {
       if (best) {
         pulledRef.current.add(best.absT)
         pullUntilRef.current = best.absT + CHANCE_TAIL_S
-        setChanceBanner(best)
         const startAt = best.absT - CHANCE_LEAD_S
         if (startAt <= fromAbsT + 0.5) {
           rendererRef.current?.setSpeed(nudgeRef.current)
@@ -1749,7 +1745,7 @@ export function MatchViewer(props: {
   const flowShots = useMemo(() => (liveBucket < 0 ? [] : shotsUpTo(flow, liveBucket)), [flow, liveBucket])
   const flowMomentum = liveBucket < 0 ? 0 : momentumAt(flow, liveAbsT)
   const flowFlash = useMemo(
-    () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket + 2)[0] ?? null),
+    () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket)[0] ?? null),
     [flow, liveBucket],
   )
   const milestoneUp = liveOverlays.some((c) => c.data.kind === 'milestone')
@@ -1900,9 +1896,6 @@ export function MatchViewer(props: {
               )}
               {storyOn && phase === 'playing' && benchBeat && !ffClock && (
                 <div className="st-in" key={benchBeat.id}><BenchCam ctx={bctx} beat={benchBeat} /></div>
-              )}
-              {phase === 'playing' && chanceBanner && !ffClock && (
-                <BigChanceAlert ctx={bctx} chance={chanceBanner} />
               )}
             </div>
           )}

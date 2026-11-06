@@ -6,8 +6,6 @@
  *    package's story card so it reads as the same network).
  *  - BenchCam: a bench-camera vignette from the GM's own bench.
  *  - FlowStrip: the compact momentum bar and live shot map.
- *  - BigChanceAlert: in the condensed modes, a chance the cut skipped, with a
- *    button to go and watch it.
  *
  * Read-only: nothing here changes the game.
  */
@@ -113,25 +111,6 @@ export function FlowStrip(props: {
         <span style={{ color: awayInk }}>{count('away')} SOG</span>
         {props.flash ? <span className="flash">BIG CHANCE · {props.flash.label.toUpperCase()}</span> : <span className="muted">shots</span>}
         <span style={{ color: homeInk }}>{count('home')} SOG</span>
-      </div>
-    </div>
-  )
-}
-
-/* ─────────────────────────── big-chance alert ─────────────────────────── */
-
-/** The banner over a big chance the condensed cut would have skipped and the
- *  viewer is now watching (a setting, never a button: play just advances). */
-export function BigChanceAlert(props: { ctx: BroadcastContext; chance: BigChance }): JSX.Element {
-  const { ctx, chance } = props
-  const p = ctx.players[chance.playerId]
-  const abbr = chance.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr
-  const color = ink(chance.side === 'home' ? ctx.homeColors : ctx.awayColors)
-  return (
-    <div className="st-chance" style={{ '--st-team': color } as CSSProperties} role="status">
-      <div className="k">BIG CHANCE</div>
-      <div className="d">
-        <b>{chance.label}</b> · {abbr}{p ? ` · ${p.name}` : ''}
       </div>
     </div>
   )
