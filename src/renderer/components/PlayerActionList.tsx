@@ -294,9 +294,12 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
     )
   } else if (sub === 'staffJob') {
     body = (p.retiree?.roles ?? []).map((r) => (
-      <Item key={r.role} busy={busy} disabledReason={r.shutReason}
-        title={r.shutReason ?? (r.replaces !== undefined ? `Replaces ${r.replaces}` : undefined)}
-        onClick={() => void offerJob(r)}>{r.label}</Item>
+      <div key={r.role} role="none">
+        <Item busy={busy} disabledReason={r.shutReason}
+          title={r.shutReason ?? (r.replaces !== undefined ? `Replaces ${r.replaces}` : undefined)}
+          onClick={() => void offerJob(r)}>{r.label}</Item>
+        {r.shutReason && <div className="pa-reason" aria-hidden="true">{r.shutReason}</div>}
+      </div>
     ))
   } else if (sub === 'meeting') {
     body = MEETING_TOPICS.map((t) => (
