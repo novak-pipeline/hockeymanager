@@ -786,6 +786,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
+import { stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS } from '@engine/league/coachProfile'
 import {
   addKnowledge,
@@ -13863,6 +13864,9 @@ export class Career {
         // so a club actually reaps its draft picks instead of leaving them to
         // age out in junior forever.
         this.graduateProspects()
+        // Farm clubs sign their own veterans from whoever the market passed on,
+        // so every organization has bodies to recall when injuries come.
+        this.stockFarmClubs()
         // Development gate: sort each club's NHL roster vs its AHL affiliate by
         // ability so the best players are up and the rest develop down. AI clubs
         // apply it automatically; the user's club gets a SUGGESTION (he keeps
@@ -17943,6 +17947,29 @@ export class Career {
     let guard = 0
     while ((this.trainingCamp.campDay ?? 8) < 8 && guard++ < 16) this.advanceTrainingCampDay()
     return this.submitTrainingCamp([])
+  }
+
+  /** See farmDepth.ts. Only men on no roster anywhere, with no club holding rights. */
+  private stockFarmClubs(): void {
+    const farms = this.data.league.teams
+      .map((id) => this.data.teams.get(id)?.affiliateId)
+      .map((id) => (id ? this.data.teams.get(id) : undefined))
+      .filter((t): t is Team => !!t)
+    const rostered = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+    const signed = stockFarms({
+      farms,
+      players: this.data.players,
+      pool: this.faPool.filter((id) => !rostered.has(id as string) && !this.data.players.get(id)?.rightsTeamId),
+      seasonYear: this.year + 1,
+    })
+    if (signed.length === 0) return
+    const gone = new Set(signed.map((s) => s.playerId as string))
+    this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    for (const t of new Set(signed.map((s) => s.teamId))) {
+      const team = this.data.teams.get(t)
+      if (team) repairLines(team, this.data.players)
+    }
   }
 
   private reassignFarmSystems(): void {
