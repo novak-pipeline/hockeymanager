@@ -26,7 +26,7 @@ import {
   type Position,
   type RawAttributes,
 } from '@domain'
-import { computeComposites, invalidatePotentialRating, overall } from '@engine/ratings/composites'
+import { computeComposites, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import type { Rng } from '@engine/shared/rng'
 
@@ -191,6 +191,7 @@ export function tickInSeasonDevelopment(args: {
       const bias = args.attributeBias ? args.attributeBias(id) : undefined
       microGrowth(p.ratings, p.potential, rate, rng, bias)
       p.composites = computeComposites(p.ratings, p.role, p.position)
+      moveRatingAnchor(p, beforeOvr)
       // The per-season budget gates future passes once exceeded, so a long
       // season can't over-develop even though a single pass may overshoot.
       const delta = overall(p.composites, p.position) - beforeOvr
@@ -210,6 +211,7 @@ export function tickInSeasonDevelopment(args: {
       const declRate = 0.16 * (perfRatio < 0.8 ? 1.3 : 1.0) * (gp < 20 ? 1.15 : 1.0)
       microDecline(p.ratings, seasonAge, declRate, rng)
       p.composites = computeComposites(p.ratings, p.role, p.position)
+      moveRatingAnchor(p, beforeOvr)
       const afterOvr = overall(p.composites, p.position)
       const delta = afterOvr - beforeOvr
       if (delta !== 0) {
