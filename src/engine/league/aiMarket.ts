@@ -625,6 +625,14 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
 
 /* ── cap dump: a capped-out club pays a sweetener to shed a contract ── */
 
+/** A club pays to shed a contract only when the man is no longer an asset. Under 30, anyone the
+ *  market would shop for value is off the list; from 30 the bar is higher, since an ageing deal
+ *  is what dumps are for. A player above the bar moves in a trade for value or stays put. Nobody
+ *  hands over a 1st to give away a prime-age scorer, however rich his deal. */
+export function isDumpable(p: Player): boolean {
+  return playerValue(p) < (p.age < 30 ? MIN_SHOP_VALUE : MIN_SHOP_VALUE * 3)
+}
+
 function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number): LeagueDeal | null {
   const { clubs, players, rng, busy } = args
   // Who must dump? A disciplined GM clears room early (≥95% of the cap); a
@@ -642,6 +650,7 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     .filter((p): p is Player => movable(p, busy))
     .filter((p) => p.contract.salary >= cap * 0.025 && p.contract.yearsRemaining >= 1)
     .filter((p) => p.position !== 'G' || groupCount(dumper.team, players, 'G') >= 3)
+    .filter(isDumpable)
     .map((p) => ({ p, over: p.contract.salary - fairSalaryFor(ratedOverall(p)) }))
     .filter((x) => x.over > 0)
     .sort((x, y) => y.over - x.over)
