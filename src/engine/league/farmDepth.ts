@@ -47,8 +47,11 @@ export function stockFarms(args: {
   players: Map<PlayerId, Player>
   pool: PlayerId[]
   seasonYear: number
+  /** What to fill to, when not a full lineup (a replacement for a man going up). */
+  targets?: Readonly<Record<Group, number>>
 }): Array<{ teamId: Team['id']; playerId: PlayerId }> {
   const { farms, players, pool, seasonYear } = args
+  const targets = args.targets ?? FARM_TARGETS
   const signed: Array<{ teamId: Team['id']; playerId: PlayerId }> = []
   const salary = Math.round(leagueMinSalary() * FARM_WAGE_SHARE)
 
@@ -62,7 +65,7 @@ export function stockFarms(args: {
     for (const player of candidates) {
       const thinnest = farms
         .map((team) => ({ team, have: countGroup(team, players, group) }))
-        .filter((f) => f.have < FARM_TARGETS[group])
+        .filter((f) => f.have < targets[group])
         .sort((a, b) => a.have - b.have || (a.team.id < b.team.id ? -1 : 1))[0]
       if (!thinnest) break
       player.contract = {
