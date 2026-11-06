@@ -116,7 +116,8 @@ export function TrainingCampScreen(): JSX.Element {
   useEffect(() => {
     if (!camp) return
     const init: Record<string, Place> = {}
-    for (const d of camp.decisions) init[d.playerId] = d.coachPlan
+    // A tryout starts at "release" whatever the coach thinks: signing him is a click.
+    for (const d of camp.decisions) init[d.playerId] = d.tryout ? 'ahl' : d.coachPlan
     setPlacements(init)
   }, [camp])
 
@@ -359,8 +360,9 @@ function BattleCard(props: {
   const winners = b.contenders.filter((c) => c.winning)
   const losers = b.contenders.filter((c) => !c.winning)
   const cutScore = winners.length > 0 && losers.length > 0 ? (winners[winners.length - 1]!.score + losers[0]!.score) / 2 : null
-  const picked = b.contenders.filter((c) => (placements[c.playerId] ?? (c.winning ? 'nhl' : 'ahl')) === 'nhl').length
-  const exposed = b.contenders.filter((c) => c.current === 'nhl' && c.waiverRequired && (placements[c.playerId] ?? (c.winning ? 'nhl' : 'ahl')) === 'ahl')
+  const placeOf = (c: (typeof b.contenders)[number]): Place => placements[c.playerId] ?? (c.winning && !c.tryout ? 'nhl' : 'ahl')
+  const picked = b.contenders.filter((c) => placeOf(c) === 'nhl').length
+  const exposed = b.contenders.filter((c) => c.current === 'nhl' && c.waiverRequired && placeOf(c) === 'ahl')
 
   return (
     <div style={{ ...CARD, padding: '12px 14px' }}>
@@ -388,7 +390,7 @@ function BattleCard(props: {
             cutPct={cutScore !== null ? pct(cutScore) : null}
             played={played}
             atCutDay={atCutDay}
-            place={placements[c.playerId] ?? (c.winning ? 'nhl' : 'ahl')}
+            place={placeOf(c)}
             setPlace={(p) => props.setPlace(c.playerId, p)}
             looked={props.look.includes(c.playerId)}
             onLook={() => props.onLook(c.playerId)}
@@ -509,7 +511,7 @@ function OpeningNight({ camp, placements }: { camp: NonNullable<TrainingCampView
     const n = { F: camp.nhlNow?.F ?? 0, D: camp.nhlNow?.D ?? 0, G: camp.nhlNow?.G ?? 0 }
     for (const d of camp.decisions) {
       const grp = d.position === 'G' ? 'G' : d.position === 'D' ? 'D' : 'F'
-      const want = placements[d.playerId] ?? d.coachPlan
+      const want = placements[d.playerId] ?? (d.tryout ? 'ahl' : d.coachPlan)
       if (d.tryout) { if (want === 'nhl') n[grp]++; continue }
       if (want === 'nhl' && d.current === 'ahl') n[grp]++
       if (want === 'ahl' && d.current === 'nhl') n[grp]--
@@ -539,7 +541,7 @@ function OtherCalls(props: { decisions: Decision[]; atCutDay: boolean; placement
       <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 8 }}>Clear calls · outside the battles</div>
       <div className="stack" style={{ gap: 8 }}>
         {props.decisions.map((d) => {
-          const want = props.placements[d.playerId] ?? d.coachPlan
+          const want = props.placements[d.playerId] ?? (d.tryout ? 'ahl' : d.coachPlan)
           return (
             <div key={d.playerId} className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
               <PlayerFace faceId={d.faceId} name={d.name} size={26} />

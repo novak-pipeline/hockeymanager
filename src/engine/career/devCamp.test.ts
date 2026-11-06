@@ -34,21 +34,16 @@ describe('dev camp — the pure half', () => {
     expect(citeWeek(top, [line({ g: 2, sog: 5 })], 'F')).toBe('finished 1st of 24 in the skating test; he scored twice in the first scrimmage')
   })
 
-  it('readiness and the calls: the CHL rule, the staff recommendation, tryouts, signed men', () => {
+  it('readiness, and camp offers no contract call: only the CHL rule is left to say', () => {
     expect(readinessOf({ ovr: 70, age: 19, nhlBar: 70, ahlBar: 60 })).toBe('nhl')
     expect(readinessOf({ ovr: 59, age: 19, nhlBar: 70, ahlBar: 60 })).toBe('ahl')
     expect(readinessOf({ ovr: 50, age: 18, nhlBar: 70, ahlBar: 60 })).toBe('junior')
-    // A CHL 18-year-old ready for pro hockey cannot go to the AHL: sign and return.
-    const chl = choicesFor({ status: 'amateur', readiness: 'ahl', grade: 'B', age: 18, chlJunior: true })
-    expect(chl.options).not.toContain('signAhl')
-    expect(chl.recommended).toBe('signReturn')
-    expect(chl.blocked).toMatch(/CHL player under 20/)
-    // A European 20-year-old ready for the AHL: bring him over.
-    expect(choicesFor({ status: 'amateur', readiness: 'ahl', grade: 'B', age: 20, chlJunior: false }).recommended).toBe('signAhl')
-    // A raw kid goes back unsigned.
-    expect(choicesFor({ status: 'amateur', readiness: 'junior', grade: 'B', age: 18, chlJunior: false }).recommended).toBe('returnUnsigned')
-    expect(choicesFor({ status: 'tryout', readiness: 'ahl', grade: 'A', age: 21, chlJunior: false })).toMatchObject({ options: ['signElc', 'release'], recommended: 'signElc' })
-    expect(choicesFor({ status: 'signed', readiness: 'ahl', grade: 'A', age: 21, chlJunior: false }).options).toHaveLength(0)
+    // A CHL 18-year-old can't go to the AHL, and the GM hears it before the offer.
+    expect(choicesFor({ status: 'amateur', age: 18, chlJunior: true }).blocked).toMatch(/CHL player under 20/)
+    expect(choicesFor({ status: 'amateur', age: 20, chlJunior: false }).blocked).toBeUndefined()
+    for (const status of ['amateur', 'tryout', 'signed'] as const) {
+      expect(choicesFor({ status, age: 20, chlJunior: false })).toMatchObject({ options: [], recommended: null })
+    }
   })
 })
 
@@ -135,7 +130,7 @@ describe('dev camp — the career camp', () => {
     expect(now.length).toBe(Math.min(3, staff.length + 1))
   }, 60_000)
 
-  it('a tryout the GM signs gets an entry-level deal and reports to the farm', () => {
+  it('camp signs no tryout: the offer is the only way, and it reports him to the farm', () => {
     const c = summerCamp(515)
     const inv = c.getDevCampInvites()
     const tryout = inv.available.find((p) => !p.org)
@@ -144,13 +139,27 @@ describe('dev camp — the career camp', () => {
     c.advanceOffseason(); c.advanceOffseason()
     const me = c.getDevCamp()!.invitees.find((p) => p.playerId === tryout.playerId)!
     expect(me.status).toBe('tryout')
-    expect(me.options).toEqual(['signElc', 'release'])
-    expect(c.setDevCampChoice(tryout.playerId, 'signElc').ok).toBe(true)
-    expect(c.setDevCampChoice(tryout.playerId, 'signAhl').ok).toBe(false) // not a call for a tryout
+    expect(me.options).toEqual([])
+    expect(me.contract?.line).toBeTruthy()
+    expect(c.setDevCampChoice(tryout.playerId, 'signElc').ok).toBe(false)
+    expect(me.contract?.open).toBe(true)
+    c.startNegotiation(tryout.playerId)
+    expect(c.delegateNegotiation(tryout.playerId).signed).toBe(true)
     c.advanceOffseason()
     const ci = c as unknown as { userTeam: { affiliateId: string }; data: { teams: Map<string, { roster: string[] }>; players: Map<string, Player> } }
     expect(ci.data.teams.get(ci.userTeam.affiliateId)!.roster).toContain(tryout.playerId)
-    expect(ci.data.players.get(tryout.playerId)!.contract.yearsRemaining).toBe(3)
+    expect(ci.data.players.get(tryout.playerId)!.contract.yearsRemaining).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('a tryout the GM leaves alone goes back to the market', () => {
+    const c = summerCamp(515)
+    const tryout = c.getDevCampInvites().available.find((p) => !p.org)
+    if (!tryout) return
+    c.toggleDevCampInvite(tryout.playerId)
+    c.advanceOffseason(); c.advanceOffseason(); c.advanceOffseason()
+    const ci = c as unknown as { userTeam: { affiliateId: string }; faPool: string[]; data: { teams: Map<string, { roster: string[] }> } }
+    expect(ci.data.teams.get(ci.userTeam.affiliateId)!.roster).not.toContain(tryout.playerId)
+    expect(ci.faPool).toContain(tryout.playerId)
   }, 60_000)
 })
 
@@ -158,7 +167,7 @@ describe('dev camp — the career camp', () => {
 // the imported DB when it is present (DEVCAMP_MOD_DB, or mods/ in this checkout).
 const MOD_DB = process.env.DEVCAMP_MOD_DB ?? join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
 describe.skipIf(!existsSync(MOD_DB))('dev camp — amateurs whose rights you hold (imported world)', () => {
-  it('signing and assigning to the AHL is a real move; the CHL rule holds', () => {
+  it('camp gives advice and the offer screen makes the move; the CHL rule holds', () => {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
     const data = loadModDatabase(db, { seed: 2029 })
     const c = new Career(data, 2029, data.league.teams[3]!)
@@ -169,11 +178,14 @@ describe.skipIf(!existsSync(MOD_DB))('dev camp — amateurs whose rights you hol
     expect(amateurs.length).toBeGreaterThan(0)
     for (const a of amateurs) {
       expect(a.club).toBeDefined()
-      if (/\((OHL|WHL|QMJHL)\)$/.test(a.club!) && a.age < 20) expect(a.options).not.toContain('signAhl')
+      expect(a.options).toEqual([])
+      expect(a.contract?.line).toBeTruthy()
+      if (/\((OHL|WHL|QMJHL)\)$/.test(a.club!) && a.age < 20) expect(a.blocked).toMatch(/CHL player under 20/)
     }
-    const target = amateurs.find((p) => (p.options ?? []).includes('signAhl'))
+    const target = amateurs.find((p) => p.contract?.open && !p.blocked)
     if (!target) return
-    expect(c.setDevCampChoice(target.playerId, 'signAhl').ok).toBe(true)
+    c.startNegotiation(target.playerId)
+    if (!c.delegateNegotiation(target.playerId).signed) return // a holdout the AGM won't pay
     c.advanceOffseason()
     const ci = c as unknown as { userTeam: { affiliateId: string }; data: { teams: Map<string, { roster: string[]; tier?: string }> } }
     expect(ci.data.teams.get(ci.userTeam.affiliateId)!.roster).toContain(target.playerId)

@@ -239,14 +239,14 @@ describe('the writing', () => {
         expect(t).not.toMatch(slot)
         expect(t).not.toMatch(banned)
       }
-      const m = rightsWarning(`k${i}`, { name: 'Sam Poulin', deadline: '2029', where: 'junior', club: 'Barrie', pos: 'C', age: '19', tail: 'Your call.' })
+      const m = rightsWarning(`k${i}`, { name: 'Sam Poulin', date: 'May 1, 2029', where: 'junior', club: 'Barrie', pos: 'C', age: '19', tail: 'Your call.' })
       expect(`${m.headline} ${m.body}`).not.toMatch(slot)
       expect(`${m.headline} ${m.body}`).not.toMatch(banned)
     }
   })
 
   it('rotates, so a list of kids does not read as one sentence', () => {
-    const lines = new Set(Array.from({ length: 40 }, (_, i) => rightsWarning(`p${i}`, { name: 'X', deadline: '2029', where: 'college', club: 'Y', pos: 'C', age: '20', tail: '' }).body.slice(0, 12)))
+    const lines = new Set(Array.from({ length: 40 }, (_, i) => rightsWarning(`p${i}`, { name: 'X', date: 'May 1, 2029', where: 'college', club: 'Y', pos: 'C', age: '20', tail: '' }).body.slice(0, 12)))
     expect(lines.size).toBeGreaterThanOrEqual(4)
   })
 })

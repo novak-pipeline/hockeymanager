@@ -43,10 +43,20 @@ export interface DevelopmentRow {
   rightsLine?: string
   /** His rights run out at the coming deadline. */
   rightsFinal?: boolean
+  /** The deadline year, for sorting. */
+  rightsYear?: number
   /** A first contract can be offered to him today. */
   signable?: boolean
   /** Why it can't, when it can't. */
   signReason?: string
+  /** Where he sits in the system, 1 = top of the list. */
+  orgRank?: number
+  /** The staff's call on an unsigned man: the key, a label and the sentence. */
+  advice?: import('@engine/league/entryLevel').ProspectAdvice
+  adviceLabel?: string
+  adviceLine?: string
+  /** The GM has told the AGM to close him. */
+  agmSigns?: boolean
 }
 
 /** One recommended roster move from the "ask the coach to set the roster" advice. */

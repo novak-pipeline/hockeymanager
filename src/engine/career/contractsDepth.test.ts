@@ -152,10 +152,13 @@ describe('the contract limit counts league deals', () => {
 })
 
 describe('rights run out', () => {
-  it('the AGM closes the routine ones on the GM\'s side of the deadline', () => {
+  it('the AGM closes the men the GM handed him, and only those', () => {
     const { career, user, home } = world()
     const six = home.OHL.slice(0, 6)
-    for (const p of six) { rights(p, user, 2020, 1); p.rightsDeadlineYear = 2027 }
+    for (const p of six) {
+      rights(p, user, 2020, 1); p.rightsDeadlineYear = 2027
+      expect(career.setProspectLeftUnsigned(p.id as string, false).ok).toBe(true)
+    }
     c(career).resolveRightsDeadlines(2027)
     const signed = six.filter((p) => p.contract.entryLevel)
     expect(signed.length).toBeGreaterThan(six.length / 2)
@@ -360,19 +363,20 @@ describe('saves', () => {
     career.startNegotiation(p.id as string)
     career.delegateNegotiation(p.id as string)
     const other = home.OHL.find((x) => x.id !== p.id)!
-    career.setProspectLeftUnsigned(other.id as string, true)
+    career.setProspectLeftUnsigned(other.id as string, false)
     const back = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-11-05T00:00:00.000Z'))))
     const q = c(back).data.players.get(p.id)
     expect(q.contract.entryLevel).toEqual(p.contract.entryLevel)
     expect(q.contract.payYears).toEqual(p.contract.payYears)
-    expect(c(back).elcPass.has(other.id as string)).toBe(true)
+    expect(c(back).elcAgmSigns.has(other.id as string)).toBe(true)
   })
 
   it('an old save loads: no flags invented, no money lost, a season of grace on the clock', () => {
     const { career, user, home } = world()
     const prospect = rights(home.OHL[0]!, user, 2019) // long past the clock
     const snap = JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-11-05T00:00:00.000Z')))
-    delete snap.elcPass
+    delete snap.elcAgmSigns
+    delete snap.gmSignsRule
     delete snap.elcWarned
     delete snap.campPromises
     const players = snap.leagueData.players as Array<[string, any]> | Record<string, any>

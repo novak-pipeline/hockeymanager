@@ -296,7 +296,7 @@ export interface Player {
    */
   rightsTeamId?: TeamId
   /**
-   * The draft year in which unsigned rights run out (the June of that year).
+   * The draft year in which unsigned rights run out (the day that season closes).
    * Stamped lazily from where he plays; a save that predates the rule is given
    * a full year's grace instead of a wave of overnight lapses. Absent = not
    * stamped yet, or no rights to lapse.

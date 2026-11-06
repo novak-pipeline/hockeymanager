@@ -15,6 +15,14 @@ export type NewsCategory =
   | 'playoffs'
   | 'scouting'
 
+/** A prospect a mail is advising on: the inbox puts the way to his offer under it. */
+export interface ProspectOfferRef {
+  playerId: string
+  name: string
+  /** The call in a few words, with the date when there is one. */
+  note: string
+}
+
 export interface NewsItem {
   /** Unique within a career, e.g. "n42". */
   id: string
@@ -74,6 +82,12 @@ export interface NewsItem {
    * prose. Additive/optional for save compat.
    */
   prospects?: DigestProspectRef[]
+  /**
+   * Present on staff advice about unsigned prospects (camp report, rights
+   * warnings): the men named, as structured refs the inbox renders with a link
+   * to each offer. Additive/optional for save compat.
+   */
+  offers?: ProspectOfferRef[]
   /**
    * A8 — how far this beat is allowed to travel.
    *

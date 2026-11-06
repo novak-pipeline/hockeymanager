@@ -1991,6 +1991,9 @@ describe('Career — wider-world quick-sim', () => {
     p.composites = computeComposites(p.ratings, p.role, p.position)
 
     const career = new Career(data, 208, userId)
+    // The GM signs him: nobody else will.
+    career.startNegotiation(pid as string)
+    expect(career.delegateNegotiation(pid as string).signed).toBe(true)
     while (career.getDashboard().phase === 'regularSeason') career.step()
     while (career.getDashboard().phase === 'playoffs') career.step()
     let g = 0
@@ -2583,6 +2586,10 @@ describe('Career — offer sheets', () => {
     for (let i = 0; i < 6 && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason() // awards → draft (PHASE 0: staged dated beats)
     career.autoDraft()
     career.advanceOffseason() // draft → resign
+    // Only a man the GM has qualified can draw a sheet. The first wave lands the
+    // morning after he has had the chance to tender.
+    for (const r of career.getOffseason()!.expiring) if (r.rights === 'RFA') career.tenderQualifyingOffer(r.playerId)
+    for (let i = 0; i < 6 && (career.getOffseason()!.resignDay ?? 0) < 1; i++) career.advanceOffseason()
 
     const off = career.getOffseason()!
     expect(off.offerSheets && off.offerSheets.length).toBeGreaterThan(0)

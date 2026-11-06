@@ -29,6 +29,7 @@ import {
   type GameStream,
   type NewsCategory,
   type NewsItem,
+  type ProspectOfferRef,
   type GameEvent,
   type OffseasonState,
   type Player,
@@ -675,6 +676,7 @@ import {
   applySlide,
   BONUS_CUSHION_SHARE,
   bonusOverage,
+  ADVICE_TO_SIGN,
   clubMeetsStance,
   clubWantsToSign,
   deadSeasonSlides,
@@ -685,31 +687,42 @@ import {
   elcMinorFloor,
   elcPerfBonusCeiling,
   elcTermForAge,
+  entryLevelAsk,
   entryLevelContract,
   pathForLeague,
   perfBonusEarned,
   perfBonusTests,
+  prospectAdvice,
   prospectStance,
   rightsDeadline,
+  rightsDeadlineDate,
   SLIDE_GAMES,
   slidesAllowed,
   standardEntryLevel,
+  type ProspectAdvice,
   type ProspectPath,
   type ProspectStance,
   type SeasonLine as BonusSeasonLine,
 } from '@engine/league/entryLevel'
 import {
+  ADVICE_LABEL,
+  adviceLine,
   agentReadLine,
   agmSignedBody,
   aiProspectSignedBody,
+  campContractsIntro,
   offerReadLine,
   prospectRefusedBody,
   prospectSignedBody,
   returningPlan,
   returningReason,
+  rightsClockLine,
+  rightsDigest,
   rightsLapsedBody,
   rightsWarning,
+  tryoutAdvice,
   VALUE_LABEL,
+  type RightsWarnStage,
 } from '@engine/league/contractProse'
 import {
   agentFor,
@@ -1322,6 +1335,10 @@ const ROSTER_HARD_CAP = 23
 /** Max Standard Player Contracts an organization may hold at once (NHL + AHL +
  *  signed junior prospects). The real NHL's 50-contract reserve-list limit. */
 const ORG_CONTRACT_LIMIT = 50
+/** The fewest bodies an organisation can open a season with, NHL and farm counted. */
+const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
+/** How far through the season the last-month rights mail goes out. */
+const RIGHTS_FINAL_MONTH = 0.85
 /** League minimum, the price of an emergency one-year deal (see
  *  {@link Career.signEmergencyCover}). */
 const EMERGENCY_MIN_SALARY = 750_000
@@ -1503,11 +1520,14 @@ export class Career {
   /** DEPTH 1: live contract-negotiation sessions, keyed by playerId. Sessions
    *  are per-offseason; stale ones are dropped when eligibility lapses. */
   private negotiations = new Map<string, NegotiationState>()
-  /** Prospects the GM told the AGM to leave unsigned. Everyone else's routine
-   *  first deal is the AGM's to close before the rights run out. */
-  private elcPass = new Set<string>()
+  /** Prospects the GM has told the AGM to close, one man at a time. Empty unless
+   *  he clicked it: no contract on his club is signed by default. */
+  private elcAgmSigns = new Set<string>()
   /** Rights mail already sent, by `playerId:deadline:stage`. */
   private elcWarned = new Set<string>()
+  /** The season the last-month rights check has run. Not saved: the stamps in
+   *  {@link elcWarned} are what stop a repeat. */
+  private rightsFinalYear = -1
   /** "A real shot at the roster": promised at the table, judged a season on. */
   private campPromises: Array<{ playerId: string; year: number }> = []
   /** DEPTH 2: free agents the GM is tracking — shortlisted names get loss
@@ -2586,6 +2606,7 @@ export class Career {
       prospects?: DigestProspectRef[]
       reach?: 'ambient' | 'ownClub'
       digest?: true
+      offers?: ProspectOfferRef[]
     } = {}
   ): NewsItem {
     // Off the match-day clock (summer stages, camp week, the preseason board
@@ -2615,6 +2636,7 @@ export class Career {
       ...(refs.prospects !== undefined ? { prospects: refs.prospects } : {}),
       ...(refs.reach !== undefined ? { reach: refs.reach } : {}),
       ...(refs.digest ? { digest: true as const } : {}),
+      ...(refs.offers !== undefined ? { offers: refs.offers } : {}),
     }
     this.news.unshift(item)
     if (this.news.length > NEWS_LIMIT) this.news.length = NEWS_LIMIT
@@ -9894,20 +9916,21 @@ export class Career {
   }
 
   /**
-   * Last-resort depth signings for the GM's own club, run as free agency closes.
+   * The one standing exception to "nobody signs but the GM", run as free agency
+   * closes, and only because the season cannot open without a legal roster.
    *
    * AI clubs are filled by {@link aiFreeAgencyDay}, which deliberately skips the
-   * user's team — his roster is his business. But the season cannot open with an
-   * illegal one, and a summer of retirements and departures can leave a hole the
-   * GM never noticed. Rather than hard-stopping on the first game day with free
-   * agents still on the board, the AGM signs the cheapest bodies that close the
-   * gap and puts a note in the mail. It no-ops whenever the GM has done his job.
+   * user's team — his roster is his business. A summer of retirements and
+   * departures can still leave the org under 12 F / 6 D / 2 G with the market
+   * about to close. He is warned on July 1 ({@link warnShortRoster}); if the hole
+   * is still there the AGM signs the cheapest bodies to the legal minimum and not
+   * one man past it, and says so in the mail. No-op whenever the GM has done his job.
    */
   private backfillUserRoster(): void {
     const grpOf = (p: Player): 'F' | 'D' | 'G' =>
       p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
-    // One body past the legal minimum, so a single injury is not an instant crisis.
-    const NEED: Record<'F' | 'D' | 'G', number> = { F: 13, D: 7, G: 3 }
+    // The legal minimum. A spare body past it is the GM's call, not the AGM's.
+    const NEED = LEGAL_ORG_MINIMUM
     // Mirrors MAX_ROSTER_SIZE in contracts.ts, which signPlayer enforces by throw.
     const SIGNABLE_ROSTER_MAX = 26
     const nhl = this.userTeam
@@ -9957,12 +9980,38 @@ export class Career {
     nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
     this.pushNews(
       'contract',
-      `We were short — ${signed.length} depth deal${signed.length > 1 ? 's' : ''} done`,
-      `Free agency closed with holes in the organisation, so we filled them before camp: ` +
+      `We couldn't ice a team: ${signed.length} forced deal${signed.length > 1 ? 's' : ''}`,
+      `Free agency closed with the organisation short of a legal roster, so ${this.agmFirstName()} signed the fewest bodies it took: ` +
       `${signed.map((p) => `${p.name} (${p.position}, ${p.age})`).join(', ')}. ` +
-      `All one-year deals at the going rate — replace them whenever you like.`,
+      `One year each at the going rate. These are the only contracts anyone signs without you, and only so the season can start. Replace them whenever you like.`,
       { teamId: nhl.id as string },
     )
+  }
+
+  /** The org's bodies by position against the legal minimum: what is missing. */
+  private orgRosterHoles(): Array<{ grp: 'F' | 'D' | 'G'; short: number }> {
+    const ahl = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+    const have = { F: 0, D: 0, G: 0 }
+    for (const id of [...this.userTeam.roster, ...(ahl?.roster ?? [])]) {
+      const p = this.data.players.get(id)
+      if (p) have[p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F']++
+    }
+    return (['G', 'D', 'F'] as const)
+      .map((grp) => ({ grp, short: LEGAL_ORG_MINIMUM[grp] - have[grp] }))
+      .filter((h) => h.short > 0)
+  }
+
+  /** July 1: if the GM is short of a legal roster, he hears it while the market
+   *  is open and the choice of who to sign is still his. */
+  private warnShortRoster(): void {
+    const holes = this.orgRosterHoles()
+    if (holes.length === 0) return
+    const words = { F: 'forward', D: 'defenceman', G: 'goalie' } as const
+    const need = holes.map((h) => `${h.short} ${words[h.grp]}${h.short > 1 ? (h.grp === 'D' ? '' : 's') : ''}`.replace('defenceman', h.short > 1 ? 'defencemen' : 'defenceman'))
+    this.pushNews('contract', `Short of a legal roster: ${prosaicList(need)}`,
+      `Counting the farm, the organisation can't ice a team. We need ${prosaicList(need)}. The market's open and those deals are yours to make. ` +
+      `If the window closes with the hole still there, ${this.agmFirstName()} will sign the cheapest bodies it takes to start the season, one year each, and nobody past that.`,
+      { teamId: this.userTeamId as string })
   }
 
   /** If the user's club cannot ice a legal lineup (12 healthy F / 6 D / 2 G)
@@ -10110,6 +10159,10 @@ export class Career {
   private finishDay(day: number, played: Set<PlayerId>, outcomes: GameOutcome[]): void {
     const dayRng = this.rngFor(7001, day)
     if (day === this.deadlineDay) this.warnExpiringRights('late')
+    if (this.phase === 'regularSeason' && this.rightsFinalYear !== this.year && this.seasonFraction() >= RIGHTS_FINAL_MONTH) {
+      this.rightsFinalYear = this.year
+      this.warnExpiringRights('final')
+    }
     const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
     // A cleared injury on your club: note the return, and flag if he'll be
     // shaking off rust for a few games (a long layoff carries match rust).
@@ -12007,7 +12060,6 @@ export class Career {
     this.resignPatience.clear()
     this.qualifyingOffers.clear()
     this.openQualifyingOffers()
-    this.generateOfferSheets()
     // Stock the open market from day one — the FA desk should never be empty
     // when the user arrives at July 1.
     this.stockFreeAgentMarket()
@@ -12634,6 +12686,8 @@ export class Career {
   private enterOffseason(): void {
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'awards', draft: null, faDay: 0 }
+    // Talks reopen today, and this is the last day they can.
+    this.warnExpiringRights('last')
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
     // The summer's spending is managed against NEXT season's cap — advance the
@@ -13294,7 +13348,7 @@ export class Career {
         /* ── draft class ── */
         const cDraftClass = this.newsCounter
         const draftYear = this.year + 1
-        // Rights that run out this June run out before the class is set, so a
+        // Rights that run out this spring run out before the class is set, so a
         // kid who lapsed young can go back in it.
         this.resolveRightsDeadlines(draftYear)
         const classCount = Math.max(
@@ -13455,7 +13509,6 @@ export class Career {
         this.resignPatience.clear()
         this.qualifyingOffers.clear()
         this.openQualifyingOffers()
-        this.generateOfferSheets()
         this.aiOfferSheets()
         const ai = aiResignDay({
           teams: this.data.teams,
@@ -13583,6 +13636,7 @@ export class Career {
         // July 1: the market is already stocked (stocked when resign opened);
         // a light top-up plus the expiries make it a full frenzy. Announce it.
         this.stockFreeAgentMarket()
+        this.warnShortRoster()
         {
           const poolNames = this.faPool
             .slice(0, 6)
@@ -13835,8 +13889,8 @@ export class Career {
           for (const c of [...this.arbitrationCases]) this.walkAwayArbitration(c.playerId) // cap-blocked leftovers walk
           this.enforceAiCapFloor()
           this.runWorldFreeAgency()
-          // Nobody fills the GM's own roster but the GM — except when he has left
-          // it illegal and the market is about to close behind him.
+          // Nobody fills the GM's own roster but the GM. The one exception is a
+          // roster the season can't legally open with, and he was warned July 1.
           this.backfillUserRoster()
           // The window's shut; unresolved standing offers lapse. Any offer sheet
           // still pending gets its final verdict now rather than vanishing.
@@ -13861,7 +13915,8 @@ export class Career {
         // Graduate rights-held junior/college prospects who have turned pro
         // (aged out of junior) into their org's farm BEFORE the farm sort runs,
         // so a club actually reaps its draft picks instead of leaving them to
-        // age out in junior forever.
+        // age out in junior forever. AI clubs sign theirs here; the GM's kids
+        // report only if he has signed them.
         this.graduateProspects()
         // Development gate: sort each club's NHL roster vs its AHL affiliate by
         // ability so the best players are up and the rest develop down. AI clubs
@@ -14232,6 +14287,14 @@ export class Career {
     const reach = [...picks].sort((a, b) => a.delta - b.delta)[0]
     if (reach && reach.delta <= -10 && reach !== steal) {
       lines.push(`A swing: we went early on ${reach.name} (#${reach.overall}; board #${reach.cons}) — our scouts liked him more than the room.`)
+    }
+    // A prospect with no junior or college club to go back to (a database with
+    // no amateur leagues) has nowhere to sit on rights alone, so the pick itself
+    // is the deal. It is the one first contract the GM doesn't table, so say so.
+    const atPodium = mine.map((s) => this.resolve(s.playerId)).filter((p) => !this.isAmateurWorldPlayer(p.id) && !!p.contract.entryLevel)
+    if (atPodium.length > 0) {
+      this.telemetry.season(this.year).prospects.signedUserDraft += atPodium.length
+      lines.push(`With no amateur league in this database to send them back to, ${prosaicList(atPodium.map((p) => p.name))} signed standard entry-level deals when you picked them.`)
     }
     this.pushNews('draft', `${d.year} Draft recap — ${this.userTeam.abbreviation}`, lines.join(' '), {
       playerId: mine[0].playerId as string,
@@ -16056,13 +16119,17 @@ export class Career {
             ? p.age >= 20 || nhlReady || path !== 'junior'
             : p.age >= holdToAge || nhlReady || readyToCross
           if (!reports) { stay.push(pid); continue }
-          // Unsigned: the club (the AGM, for the GM's own) has to want him and
-          // get him to the table. If not, he plays out another year.
+          // Unsigned: an AI club has to want him and get him to the table. On
+          // the GM's own club only the man he told the AGM to close can sign
+          // here. Anyone else plays out another year with the rights intact.
+          let stance: ProspectStance = 'ready'
           if (!signed) {
             const home = { team: wt, leagueKey: cKey, path }
-            const stance = this.prospectStanceFor(p, home)
-            const passed = (org.id as string) === (this.userTeamId as string) && this.elcPass.has(p.id as string)
-            if (passed || !this.clubWillSign(p, org, stance)) {
+            stance = this.prospectStanceFor(p, home)
+            const goes = (org.id as string) === (this.userTeamId as string)
+              ? this.elcAgmSigns.has(p.id as string) && this.agmWillClose(p, stance)
+              : this.clubWillSign(p, org, stance)
+            if (!goes) {
               if (stance === 'returning' || stance === 'holdout') this.telemetry.season(this.year).prospects[stance === 'holdout' ? 'holdouts' : 'returning']++
               stay.push(pid)
               continue
@@ -16079,7 +16146,7 @@ export class Career {
           // is then unable to ice a legal lineup at all.
           if (dest === org && org.roster.length >= MAX_ROSTER_SIZE) dest = ahl
           if (!dest) { stay.push(pid); continue }
-          if (!signed) this.signProspectForClub(org, p, `to ${dest.name}`)
+          if (!signed) this.signProspectForClub(org, p, `to ${dest.name}`, stance)
           dest.roster.push(pid)
           if (dest === org) touchedNhl.add(org.id)
           else touchedAhl.add(dest.id)
@@ -16459,6 +16526,13 @@ export class Career {
             ...(a.choices.recommended ? { recommended: a.choices.recommended } : {}),
             ...(a.choice ? { choice: a.choice } : {}),
             ...(a.choices.blocked ? { blocked: a.choices.blocked } : {}),
+            ...(day >= 3 ? (() => {
+              const call = this.devCamperCall(a, this.orgProspectRanks())
+              if (!call) return {}
+              const gate = this.entryLevelGate(p.id as string)
+              const open = this.negotiationKindFor(p.id as string) !== null
+              return { contract: { line: call.line.slice(call.line.indexOf(': ') + 2), open, ...(!open && gate.reason ? { reason: gate.reason } : {}) } }
+            })() : {}),
             focusSuggested: a.focusSuggested,
             ...(focusPlan.has(p.id as string) ? { focus: focusPlan.get(p.id as string)! } : {}),
           } : {}),
@@ -16519,9 +16593,22 @@ export class Career {
       })
     }
 
-    // The calls land (the GM's, or — delegated — the staff's).
+    // The week lands. Nobody signs here: the staff advise and the GM acts.
+    const assessList = this.devCampAssessments()
+    const assessOf = new Map(assessList.map((x) => [x.p.id as string, x] as const))
     const calls = this.applyDevCamp()
-    const assessOf = new Map(this.devCampAssessments().map((x) => [x.p.id as string, x] as const))
+    const ranks = this.orgProspectRanks()
+    const contractLines: string[] = []
+    const offers: ProspectOfferRef[] = []
+    const covered = new Set<string>()
+    const bestFirst = [...assessList].sort((x, y) => (ranks.get(x.p.id as string) ?? 999) - (ranks.get(y.p.id as string) ?? 999))
+    for (const a of bestFirst) {
+      const row = this.devCamperCall(a, ranks)
+      if (!row) continue
+      contractLines.push(row.line)
+      offers.push(row.offer)
+      covered.add(a.p.id as string)
+    }
     const lines: string[] = []
     for (const p of invitees) {
       const a = assessOf.get(p.id as string)
@@ -16550,10 +16637,50 @@ export class Career {
       `Development camp wrapped this week: ${invitees.length} of the organisation's young players on the ice, ` +
       `this year's draft class included.` +
       `${standout ? ` The staff named ${standout.player.name} the camp standout. He ${standout.reason}.` : ''}` +
-      (calls.length > 0 ? `\n\nThe calls:\n\n• ${calls.join('\n• ')}` : '') +
-      `\n\nThe reads:\n\n• ${lines.slice(0, 40).join('\n• ')}`,
-      { teamId: this.userTeamId as string, ...(standoutId ? { playerId: standoutId } : {}) }
+      (contractLines.length > 0
+        ? `\n\n${campContractsIntro(`${this.year}`, contractLines.length)}\n\n• ${contractLines.join('\n• ')}`
+        : '') +
+      `\n\nThe reads:\n\n• ${lines.slice(0, 40).join('\n• ')}` +
+      (calls.length > 0 ? `\n\nAfter camp:\n\n• ${calls.join('\n• ')}` : ''),
+      {
+        teamId: this.userTeamId as string,
+        ...(standoutId ? { playerId: standoutId } : {}),
+        ...(offers.length > 0 ? { offers } : {}),
+      }
     )
+    // Anyone on the clock who wasn't at camp still hears about it this summer.
+    this.warnExpiringRights('summer', covered)
+  }
+
+  /** One camper's contract line for the report, and his way to the offer. Null
+   *  for a man already under contract: there is nothing for the GM to do. */
+  private devCamperCall(
+    a: ReturnType<Career['devCampAssessments']>[number],
+    ranks: Map<string, number>,
+  ): { line: string; offer: ProspectOfferRef } | null {
+    const p = a.p
+    const id = p.id as string
+    const tag = (extra?: string): string => {
+      const rank = ranks.get(id)
+      const bits = [rank !== undefined ? `No. ${rank} in the system` : null, extra ?? null].filter(Boolean)
+      return bits.length > 0 ? `${p.name} (${bits.join(', ')})` : p.name
+    }
+    if (a.status === 'tryout') {
+      const worth = a.grade === 'A' && a.readiness !== 'junior'
+      return {
+        line: `${p.name} (tryout): ${tryoutAdvice(`${id}-${this.year}`, worth)}`,
+        offer: { playerId: id, name: p.name, note: worth ? 'Tryout: worth an offer' : 'Tryout' },
+      }
+    }
+    if (a.status !== 'amateur') return null
+    const home = this.amateurHomeOf(p)
+    if (!home) return null
+    const call = this.prospectCallFor(p, home)
+    if (!call) return null
+    return {
+      line: `${tag(home.team.name)}: ${call.line}`,
+      offer: { playerId: id, name: p.name, note: `${ADVICE_LABEL[call.advice]} · rights to ${call.date}` },
+    }
   }
 
   /* ─────────────── Development camp 2.0 ─────────────── */
@@ -16567,6 +16694,8 @@ export class Career {
     const lg = (club?.leagueAbbr ?? '').toUpperCase()
     const chlJunior = ['OHL', 'WHL', 'QMJHL', 'LHJMQ'].some((k) => lg.includes(k))
     if (inOrg) return { status: 'signed', chlJunior }
+    // Signed and back with his junior club: under contract all the same.
+    if (this.signedEntryLevel(p)) return { status: 'signed', ...(club ? { club: `${club.club} (${club.leagueAbbr})` } : {}), chlJunior }
     if (this.faPool.some((f) => (f as string) === id)) return { status: 'tryout', chlJunior }
     return { status: 'amateur', ...(club ? { club: `${club.club} (${club.leagueAbbr})` } : {}), chlJunior }
   }
@@ -16721,7 +16850,7 @@ export class Career {
       const grade = gradeOf(showing)
       const evidence = citeWeek(dr, ls, grp)
       const readiness = readinessOf({ ovr: ratedOverall(p), age: p.age, nhlBar: this.orgNhlBarDev(grp), ahlBar: this.orgAhlBar(grp) })
-      const choices = choicesFor({ status: camper.status, readiness, grade, age: p.age, chlJunior: camper.chlJunior })
+      const choices = choicesFor({ status: camper.status, age: p.age, chlJunior: camper.chlJunior })
       const mine = chosen.get(id)
       const choice = mine && choices.options.includes(mine) ? mine : choices.recommended
       return {
@@ -16778,72 +16907,21 @@ export class Career {
     return { ok: true }
   }
 
-  /** Close camp: the calls land. Signings and assignments are real roster and
-   *  contract moves; the week's showing and each call move morale; the summer
-   *  programmes become the players' development focus; watching them closes
-   *  some fog. Whoever made the calls — the GM or, delegated, the staff. */
+  /** Close camp: the week's showing moves morale, the summer programmes become
+   *  the players' development focus, and watching them closes some fog. Camp
+   *  signs nobody. An unsigned kid goes back where he came from with the rights
+   *  intact, and a tryout goes back to the market, unless the GM has made him an
+   *  offer. A kid he signed is placed by how he signed him: see commitEntryLevel. */
   private applyDevCamp(): string[] {
     const assess = this.devCampAssessments()
     const notes: string[] = []
-    const affiliate = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
-    const elc = (p: Player): Player['contract'] => standardEntryLevel(p, this.year + 1)
     for (const a of assess) {
       const p = a.p
       const pid = p.id as string
       // The week itself.
       if (a.grade === 'A') p.morale = Math.min(100, p.morale + 4)
       else if (a.grade === 'C') p.morale = Math.max(0, p.morale - 2)
-      switch (a.choice) {
-        case 'signAhl': {
-          if (!affiliate) break
-          for (const t of this.data.teams.values()) {
-            if (t.tier === 'world' && t.roster.includes(p.id)) { t.roster = t.roster.filter((x) => x !== p.id); repairLines(t, this.data.players) }
-          }
-          p.contract = elc(p)
-          delete p.rightsDeadlineYear
-          this.telemetry.season(this.year).prospects.signed++
-          affiliate.roster.push(p.id)
-          repairLines(affiliate, this.data.players)
-          this.lockerArrival(affiliate.id, p.id)
-          p.morale = Math.min(100, p.morale + 5)
-          notes.push(`${p.name} signs his entry-level deal and turns pro with ${affiliate.name}.`)
-          break
-        }
-        case 'signReturn':
-          p.contract = elc(p)
-          delete p.rightsDeadlineYear
-          this.telemetry.season(this.year).prospects.signed++
-          p.morale = Math.min(100, p.morale + 3)
-          notes.push(`${p.name} signs his entry-level deal and goes back to ${a.club ?? 'his club'} for another year. The deal slides.`)
-          break
-        case 'returnUnsigned':
-          if (a.readiness !== 'junior' && p.age >= 19) {
-            p.morale = Math.max(0, p.morale - 4)
-            notes.push(`${p.name} goes back to ${a.club ?? 'his club'} unsigned — he wanted to turn pro, and knows he was ready.`)
-          } else {
-            notes.push(`${p.name} goes back to ${a.club ?? 'his club'}; you keep his rights.`)
-          }
-          break
-        case 'signElc': {
-          if (!affiliate || !this.faPool.some((f) => (f as string) === pid)) break
-          try {
-            signPlayer({ team: affiliate, player: p, salary: indexed(900_000), years: 3, year: this.year, players: this.data.players })
-            p.contract = elcEligibleAge(p.age) ? elc(p) : { ...p.contract, twoWay: true }
-            this.faPool = this.faPool.filter((f) => (f as string) !== pid)
-            this.lockerArrival(affiliate.id, p.id)
-            p.morale = Math.min(100, p.morale + 5)
-            notes.push(`${p.name} earns an entry-level deal out of his camp tryout — he reports to ${affiliate.name}.`)
-          } catch {
-            notes.push(`${p.name} would have signed, but the farm roster is full.`)
-          }
-          break
-        }
-        case 'release':
-          notes.push(`${p.name}'s tryout ends; he goes back to the open market.`)
-          break
-        default:
-          break
-      }
+      if (a.status === 'tryout') notes.push(`${p.name}'s tryout ends. He's back on the open market unless you make him an offer.`)
       // Watching him for a week teaches the staff something.
       const entry = this.scouting.knowledge.find(([id]) => id === pid)
       if (entry) entry[1] = Math.min(100, entry[1] + 4)
@@ -17107,11 +17185,13 @@ export class Career {
     type Move = { d: TrainingCampState['decisions'][number]; want: 'nhl' | 'ahl'; reason?: string }
     let queue: Move[] = []
     for (const d of ordered) {
-      const want = placements.find((pl) => pl.playerId === d.playerId)?.place ?? d.coachPlan
-      // PTO invitees: 'nhl' signs him to a league-minimum deal, anything else
-      // ends the tryout and returns him to the open market.
+      const mine = placements.find((pl) => pl.playerId === d.playerId)?.place
+      const want = mine ?? d.coachPlan
+      // PTO invitees: the GM's own 'nhl' signs him to a league-minimum deal.
+      // The coach can recommend it, but he doesn't sign anyone: left alone, or
+      // run by the coach, the tryout ends and he returns to the open market.
       if (d.tryout) {
-        if (want === 'nhl') queue.push({ d, want })
+        if (mine === 'nhl') queue.push({ d, want: 'nhl' })
         else notes.push(`${d.name}'s tryout ends without a contract — he returns to the open market.`)
         continue
       }
@@ -18829,32 +18909,29 @@ export class Career {
     return out
   }
 
-  /** §B2: open the qualifying-offer decision for every expiring RFA. Players
-   *  the AGM would obviously keep are tendered by default (no footgun for a GM
-   *  who never opens the screen); the bubble ones are left OPEN, so choosing to
-   *  tender — or to walk away and free the spot — is a real decision. */
+  /** Would the AGM qualify him? Advice for the GM: a tender is a contract he can
+   *  simply accept, so nobody tenders one but the GM. */
+  private agmWouldTender(p: Player): boolean {
+    return ratedOverall(p) >= 55
+  }
+
+  /** §B2: open the qualifying-offer decision for every expiring RFA. Every one
+   *  starts undecided. The AGM says who he'd tender and who he'd let go, and the
+   *  GM makes the call; a man still undecided at the deadline walks unqualified. */
   private openQualifyingOffers(announce = true): void {
     const rfas = this.expiringRfas()
-    if (rfas.length === 0) return
-    const auto: string[] = []
-    for (const id of rfas) {
-      const p = this.resolve(id)
-      if (ratedOverall(p) >= 55) {
-        this.qualifyingOffers.set(id as string, 'tendered')
-        auto.push(`${p.name} ($${(qualifyingOffer(p) / 1e6).toFixed(2)}M)`)
-      }
-    }
-    const open = rfas.filter((id) => !this.qualifyingOffers.has(id as string))
-    if (!announce) return
+    if (rfas.length === 0 || !announce) return
+    const agm = this.agmFirstName()
+    const money = (p: Player): string => `${p.name} ($${(qualifyingOffer(p) / 1e6).toFixed(2)}M)`
+    const players = rfas.map((id) => this.resolve(id))
+    const keep = players.filter((p) => this.agmWouldTender(p))
+    const drop = players.filter((p) => !this.agmWouldTender(p))
     const body =
-      (auto.length > 0
-        ? `Tendered on your behalf: ${auto.join(', ')}. `
-        : '') +
-      (open.length > 0
-        ? `Undecided — tender or walk away before July 1: ${open.map((id) => this.resolve(id).name).join(', ')}. `
-        : '') +
+      (keep.length > 0 ? `${agm} would tender ${prosaicList(keep.map(money))}. ` : '') +
+      (drop.length > 0 ? `He'd let ${prosaicList(drop.map((p) => p.name))} go. ` : '') +
+      `Nothing is tendered until you do it, and the deadline is July 1. ` +
       `A qualifying offer keeps his restricted rights: he can accept it as a one-year deal, file for arbitration, ` +
-      `or be offer-sheeted by a rival. Decline to tender and he simply becomes an unrestricted free agent — for nothing.`
+      `or be offer-sheeted by a rival. No tender and he's an unrestricted free agent, for nothing.`
     this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {})
   }
 
@@ -18872,7 +18949,7 @@ export class Career {
     const lines = open.map((id) => {
       const p = this.resolve(id)
       const ask = askTerms(p, this.year)
-      return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M — his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}`
+      return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M, his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}. ${this.agmWouldTender(p) ? 'The AGM would tender.' : 'The AGM would let him go.'}`
     })
     this.pushNews('contract', `QO deadline tonight: ${open.length} RFA${open.length === 1 ? '' : 's'} still undecided`,
       `Tender or walk. A qualifying offer keeps his rights — he can take it, file for arbitration, or draw an offer sheet you can match. ` +
@@ -18984,6 +19061,9 @@ export class Career {
     this.resolveResignOffers(day)
     this.resolveQualifyingOffers(day)
     this.lapseOfferSheets(day)
+    // Only a man the GM has qualified can draw a sheet, so the first wave lands
+    // the morning after he has had the chance to tender.
+    if (day === 1) this.generateOfferSheets()
     if (day === 2) this.generateOfferSheets(true)
   }
 
@@ -20220,7 +20300,7 @@ export class Career {
     return p.lapsedRights !== undefined || this.isAmateurWorldPlayer(p.id)
   }
 
-  /** The June the next rights deadline falls in. */
+  /** The year the next rights deadline falls in. */
   private nextDeadlineYear(): number {
     const os = this.offseason
     const resolved = this.phase === 'offseason' && os?.stage !== 'awards'
@@ -20270,9 +20350,29 @@ export class Career {
     )
   }
 
-  /** Write the standard deal. He stays with his amateur club until camp sorts him. */
-  private signProspectForClub(org: Team, p: Player, where: string): void {
-    p.contract = standardEntryLevel(p, this.year + 1)
+  /** The GM has told the AGM to close this man. His camp's stance still stands:
+   *  no offer moves a kid who isn't signing, and the AGM won't go to the top of
+   *  the scale for a depth pick. Whether he's worth a contract was the GM's call. */
+  private agmWillClose(p: Player, stance: ProspectStance): boolean {
+    return (
+      elcEligibleAge(p.age) &&
+      stance !== 'returning' &&
+      (stance !== 'holdout' || clubMeetsStance(p, 'holdout')) &&
+      this.orgContractCount(this.userTeamId) < ORG_CONTRACT_LIMIT
+    )
+  }
+
+  /** Write the deal. An AI club writes the standard one; the GM's AGM, working
+   *  on the GM's instruction, gives the camp what it stands on: a holdout gets
+   *  his number and a kid who wanted a path gets the promise. He stays with his
+   *  amateur club until camp sorts him. */
+  private signProspectForClub(org: Team, p: Player, where: string, stance: ProspectStance): void {
+    const ours = (org.id as string) === (this.userTeamId as string)
+    const ask = entryLevelAsk(p, ours && stance === 'holdout')
+    p.contract = entryLevelContract({
+      age: p.age, year: this.year + 1, salary: ask.salary, signingBonusPct: ask.signingBonusPct,
+      perfBonus: ask.perfBonus, minorSalary: ask.minorSalary, years: ask.years,
+    })
     delete p.rightsDeadlineYear
     const tele = this.telemetry.season(this.year).prospects
     tele.signed++
@@ -20281,8 +20381,11 @@ export class Career {
     const c = p.contract
     const term = c.yearsRemaining === 1 ? 'one year' : `${c.yearsRemaining} years`
     const money = `$${(c.salary / 1e6).toFixed(3)}M`
-    if ((org.id as string) === (this.userTeamId as string)) {
+    if (ours) {
       tele.signedUser++
+      tele.signedUserAgm++
+      this.elcAgmSigns.delete(p.id as string)
+      if (stance === 'wantsPath') this.campPromises.push({ playerId: p.id as string, year: this.phase === 'offseason' ? this.year + 1 : this.year })
       this.pushNews('contract', `${p.name} signs his first contract`, agmSignedBody(`${p.id as string}-${this.year}`, {
         agm: this.agmFirstName(), name: p.name, term, money, where,
       }), { playerId: p.id as string, teamId: this.userTeamId as string })
@@ -20309,9 +20412,10 @@ export class Career {
   }
 
   /**
-   * June: every unsigned pick whose time is up. The club signs him if it wants
-   * him and his camp will sign, the AGM deciding for the GM's own (unless told
-   * to leave him); otherwise the rights lapse.
+   * The day after the season closes: every unsigned pick whose time is up. An AI
+   * club signs him if it wants him and his camp will sign. On the GM's own club
+   * nobody signs unless the GM told the AGM to close that man; the rest lapse,
+   * after the warnings, and the world carries on.
    */
   private resolveRightsDeadlines(draftYear: number): void {
     this.stampRightsDeadlines()
@@ -20325,14 +20429,15 @@ export class Career {
       if (!elcEligibleAge(p.age)) { this.lapseRights(p, org, home, draftYear); continue }
       const stance = this.prospectStanceFor(p, home)
       const ours = (org.id as string) === (this.userTeamId as string)
-      const passed = ours && this.elcPass.has(id)
-      if (!passed && this.clubWillSign(p, org, stance)) {
-        this.signProspectForClub(org, p, this.reportLine(p, org, home))
+      const signs = ours ? this.elcAgmSigns.has(id) && this.agmWillClose(p, stance) : this.clubWillSign(p, org, stance)
+      if (signs) {
+        this.signProspectForClub(org, p, this.reportLine(p, org, home), stance)
         continue
       }
       if (stance === 'returning') tele.returning++
       else if (stance === 'holdout') tele.holdouts++
-      else if (!passed && this.orgContractCount(org.id) >= ORG_CONTRACT_LIMIT) tele.limitBlocked++
+      else if (!ours && this.orgContractCount(org.id) >= ORG_CONTRACT_LIMIT) tele.limitBlocked++
+      else if (ours) tele.lapsedUserUnsigned++
       else tele.clubPassed++
       this.lapseRights(p, org, home, draftYear)
     }
@@ -20347,7 +20452,7 @@ export class Career {
 
   private lapseRights(p: Player, org: Team, home: { team: Team }, draftYear: number): void {
     const tele = this.telemetry.season(this.year).prospects
-    this.elcPass.delete(p.id as string)
+    this.elcAgmSigns.delete(p.id as string)
     // A veteran abroad whose rights were never going to be used. He just comes
     // off the list; his draft record is history and stays.
     if (!elcEligibleAge(p.age)) {
@@ -20396,11 +20501,81 @@ export class Career {
     }
   }
 
-  /** Mail the GM once at camp and once late in the season about each man in his
-   *  last year, saying plainly what the AGM will do if the GM does nothing. */
-  private warnExpiringRights(stage: 'camp' | 'late'): void {
+  /** Every man in the GM's system, best first, by what his screens show him: the
+   *  stars, then where he went in the draft. Rank 1 is the top of the list. */
+  private orgProspectRanks(): Map<string, number> {
+    const pool = new Map<string, Player>()
+    for (const id of this.ownOrgIds()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (p && p.age <= 23) pool.set(id, p)
+    }
+    for (const id of this.amateurHomes().keys()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string)) pool.set(id, p)
+    }
+    const sorted = [...pool.values()].sort((a, b) =>
+      potentialStars(b) - potentialStars(a) ||
+      overallToStars(ratedOverall(b)) - overallToStars(ratedOverall(a)) ||
+      (a.draftOverall ?? 999) - (b.draftOverall ?? 999) ||
+      (a.id < b.id ? -1 : 1))
+    return new Map(sorted.map((p, i) => [p.id as string, i + 1]))
+  }
+
+  /** What the staff say about a man whose rights the GM holds: advice and the
+   *  clock, never a signing. Null if there is no first contract to talk about. */
+  private prospectCallFor(p: Player, home: { path: ProspectPath; team: Team }): {
+    advice: ProspectAdvice
+    adviceSentence: string
+    line: string
+    date: string
+    finalYear: boolean
+  } | null {
+    if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) return null
+    this.stampRightsDeadlineFor(p, home)
+    const deadline = p.rightsDeadlineYear
+    if (deadline === undefined) return null
+    const id = p.id as string
+    const cycle = this.nextDeadlineYear()
+    const finalYear = deadline <= cycle
+    const stance = this.prospectStanceFor(p, home)
+    const grp = this.posGroup(p.position)
+    const readiness = readinessOf({ ovr: ratedOverall(p), age: p.age, nhlBar: this.orgNhlBarDev(grp), ahlBar: this.orgAhlBar(grp) })
+    const advice = prospectAdvice({
+      stance,
+      worthContract: clubWantsToSign(p, cycle),
+      meetsHoldout: clubMeetsStance(p, 'holdout'),
+      finalYear,
+      proReady: readiness !== 'junior',
+    })
+    const key = `${id}-${cycle}`
+    const date = rightsDeadlineDate(deadline)
+    const adviceSentence = adviceLine(key, advice, { club: home.team.name, plan: returningPlan(home.path, home.team.name) })
+    const landing = ADVICE_TO_SIGN.has(advice) ? ` He'd go ${this.reportLine(p, this.userTeam, home)}.` : ''
+    const years = deadline - cycle + 1
+    const left = `${['zero', 'one', 'two', 'three', 'four', 'five'][years] ?? years} year${years === 1 ? '' : 's'}`
+    return {
+      advice, adviceSentence, date, finalYear,
+      line: `${adviceSentence}${landing} ${rightsClockLine(key, { date, left, finalYear })}`,
+    }
+  }
+
+  /** What is hanging over a man in his last year, in the AGM's words. */
+  private rightsTail(p: Player, home: { path: ProspectPath; team: Team }, adviceSentence: string, date: string): string {
+    const agm = this.agmFirstName()
+    if (!this.elcAgmSigns.has(p.id as string)) return adviceSentence
+    return this.agmWillClose(p, this.prospectStanceFor(p, home))
+      ? `You told ${agm} to close him, and he will before ${date}.`
+      : `You told ${agm} to close him, but his camp won't sign at a number he'll pay.`
+  }
+
+  /** Rights in their last year, told to the GM at each turn of the year: the
+   *  summer, training camp, the trade deadline, the last month and the day itself.
+   *  Each warning names the man, where he sits in the system and the date, with
+   *  the way to the offer on the mail. `covered` men were just named elsewhere. */
+  private warnExpiringRights(stage: RightsWarnStage, covered: ReadonlySet<string> = new Set()): void {
     this.stampRightsDeadlines()
     const cycle = this.nextDeadlineYear()
+    const due: Array<{ p: Player; home: { path: ProspectPath; team: Team }; deadline: number }> = []
     for (const [id, home] of this.amateurHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
@@ -20410,21 +20585,53 @@ export class Career {
       const stamp = `${id}:${deadline}:${stage}`
       if (this.elcWarned.has(stamp)) continue
       this.elcWarned.add(stamp)
-      const stance = this.prospectStanceFor(p, home)
-      const agm = this.agmFirstName()
-      const tail = this.elcPass.has(id)
-        ? `You've told ${agm} to leave him.`
-        : stance === 'returning'
-          ? `His camp says he won't sign. ${agm} has stopped calling.`
-          : this.clubWillSign(p, this.userTeam, stance)
-            ? `${agm} will close the standard deal before then unless you want to do it yourself.`
-            : `${agm} doesn't see a contract in him. It's your call.`
-      const mail = rightsWarning(`${id}-${deadline}-${stage}`, {
-        name: p.name, deadline: String(deadline), where: home.path, club: home.team.name,
-        pos: p.position, age: String(p.age), tail,
-      })
-      this.pushNews('contract', mail.headline, mail.body, { playerId: id, teamId: this.userTeamId as string })
+      if (!covered.has(id)) due.push({ p, home, deadline })
     }
+    if (due.length === 0) return
+    const ranks = this.orgProspectRanks()
+    const rows = due
+      .map(({ p, home, deadline }) => {
+        const call = this.prospectCallFor(p, home)
+        return call ? { p, home, deadline, call, rank: ranks.get(p.id as string) } : null
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+    if (rows.length === 0) return
+    const offers: ProspectOfferRef[] = rows.map((r) => ({
+      playerId: r.p.id as string, name: r.p.name, note: `${ADVICE_LABEL[r.call.advice]} · rights to ${r.call.date}`,
+    }))
+    const only = rows.length === 1 ? rows[0] : undefined
+    if (only) {
+      const { p, home, deadline, call, rank } = only
+      const rankLine = rank !== undefined ? `He's No. ${rank} in your system. ` : ''
+      const mail = rightsWarning(`${p.id as string}-${deadline}-${stage}`, {
+        name: p.name, date: call.date, where: home.path, club: home.team.name,
+        pos: p.position, age: String(p.age), tail: `${rankLine}${this.rightsTail(p, home, call.adviceSentence, call.date)}`,
+      })
+      this.pushNews('contract', mail.headline, mail.body, { playerId: p.id as string, teamId: this.userTeamId as string, offers })
+      return
+    }
+    const date = rows[0]!.call.date
+    const { headline, lead } = rightsDigest(`${cycle}-${stage}`, stage, { count: String(rows.length), date })
+    const list = rows.map((r) =>
+      `${r.p.name} (${r.rank !== undefined ? `No. ${r.rank} in the system, ` : ''}${r.home.team.name}): ${this.rightsTail(r.p, r.home, r.call.adviceSentence, r.call.date)} His rights run out on ${r.call.date}.`)
+    this.pushNews('contract', headline, `${lead}\n\n• ${list.join('\n• ')}`, { teamId: this.userTeamId as string, offers })
+  }
+
+  /** How many rights lapse if the GM presses on from today, the day they run out. */
+  private rightsLapsingToday(): number {
+    if (this.phase !== 'offseason' || this.offseason?.stage !== 'awards' || (this.offseason.summerBeat ?? 0) > 0) return 0
+    const cycle = this.nextDeadlineYear()
+    let n = 0
+    for (const [id, home] of this.amateurHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
+      if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > cycle) continue
+      if (this.elcAgmSigns.has(id) && this.agmWillClose(p, this.prospectStanceFor(p, home))) continue
+      n++
+    }
+    return n
   }
 
   /** Slide: under-age, too few big-club games, and the year comes back. */
@@ -20602,20 +20809,21 @@ export class Career {
     return !!home && home.path === 'europe'
   }
 
-  /** Keep or lift the GM's "leave him" on a prospect. */
+  /** The AGM route, one prospect at a time. `left` is the default: he stays on
+   *  the GM's desk. False is the deliberate call that tells the AGM to close him. */
   setProspectLeftUnsigned(playerId: string, left: boolean): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) {
       return { ok: false, message: 'You do not hold his rights.' }
     }
-    if (left) this.elcPass.add(playerId)
-    else this.elcPass.delete(playerId)
+    if (left) this.elcAgmSigns.delete(playerId)
+    else this.elcAgmSigns.add(playerId)
     const agm = this.agmFirstName()
     return {
       ok: true,
       message: left
-        ? `${agm} will leave ${p.name} alone. His rights run out if you don't sign him.`
-        : `${agm} has ${p.name} back on his list.`,
+        ? `${p.name} stays on your desk. Nobody signs him unless you do, and his rights run out if you don't.`
+        : `${agm} will close ${p.name} on the standard terms before his rights run out, if his camp will sign.`,
     }
   }
 
@@ -20716,11 +20924,12 @@ export class Career {
     })
     player.rightsTeamId = this.userTeamId
     delete player.rightsDeadlineYear
-    this.elcPass.delete(playerId)
+    this.elcAgmSigns.delete(playerId)
     this.faPool = this.faPool.filter((f) => (f as string) !== playerId)
     const tele = this.telemetry.season(this.year).prospects
     tele.signed++
     tele.signedUser++
+    tele.signedUserAction++
     if (state.rolePitch === 'path') this.campPromises.push({ playerId, year: this.phase === 'offseason' ? this.year + 1 : this.year })
 
     // Where he goes. A teenager on a junior ticket goes back; everyone else
@@ -20972,7 +21181,7 @@ export class Career {
         : `He's too old to slide. Every season counts.`,
       ...(burn && slides === 0 ? { burnNote: 'Signed now, this season counts as the first year of the deal.' } : {}),
       rightsNote: deadline !== undefined
-        ? `Your rights run out in June ${deadline}.`
+        ? `Your rights run out on ${rightsDeadlineDate(deadline)}.`
         : `No club holds his rights.`,
       reportsTo: home && home.path === 'junior' && player.age < 20
         ? `He goes back to ${home.team.name} after signing.`
@@ -21087,18 +21296,16 @@ export class Career {
       ...(deadline !== undefined ? { deadlineYear: deadline } : {}),
       finalYear: deadline !== undefined && deadline <= this.nextDeadlineYear(),
       line: deadline !== undefined
-        ? `Rights held to June ${deadline}, on the ${where} clock.`
+        ? `Rights held to ${rightsDeadlineDate(deadline)}, on the ${where} clock.`
         : `Rights held.`,
       ...(gate ? { signable: gate.open } : {}),
       ...(gate?.reason ? { reason: gate.reason } : {}),
       ...(ours && stance ? {
-        agmLine: this.elcPass.has(p.id as string)
-          ? `You've told ${agm} to leave him.`
-          : stance === 'returning'
-            ? `His camp says he isn't signing this year.`
-            : this.clubWillSign(p, this.userTeam, stance)
-              ? `${agm} will close the standard deal before the deadline if you don't.`
-              : `${agm} doesn't see a contract in him.`,
+        agmLine: this.elcAgmSigns.has(p.id as string)
+          ? this.agmWillClose(p, stance)
+            ? `You told ${agm} to close him before the deadline.`
+            : `You told ${agm} to close him, but his camp won't sign at a number he'll pay.`
+          : `${this.prospectCallFor(p, home)?.adviceSentence ?? ''} Nobody signs him unless you do.`.trim(),
       } : {}),
     }
   }
@@ -21112,7 +21319,7 @@ export class Career {
     if (this.elcWarned.has(stamp)) return
     this.elcWarned.add(stamp)
     this.pushNews('contract', `${p.name} won't sign this year`, prospectRefusedBody(stamp, {
-      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), deadline: String(deadline),
+      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), date: rightsDeadlineDate(deadline),
     }), { playerId: p.id as string, teamId: this.userTeamId as string })
   }
 
@@ -26467,7 +26674,9 @@ export class Career {
       const stage = this.offseason?.stage ?? 'awards'
       const beat = this.offseason?.summerBeat ?? 0
       const labels: Record<string, string> = {
-        awards: ['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'][Math.min(3, beat)]!,
+        awards: this.rightsLapsingToday() > 0
+          ? `Continue — rights lapse on ${this.rightsLapsingToday()} unsigned prospect${this.rightsLapsingToday() === 1 ? '' : 's'}`
+          : ['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'][Math.min(3, beat)]!,
         // The draft-night press opens development camp when the org has kids
         // to skate, else the re-signing window — never July 1.
         draft: this.devCampInvitees().invitees.length > 0 ? 'Continue to development camp' : 'Continue — re-signing window',
@@ -27124,7 +27333,7 @@ export class Career {
           ...(gate.reason !== undefined ? { reason: gate.reason } : {}),
           rightsHeld: gate.rightsHeld,
           signed: !!p && this.signedEntryLevel(p),
-          leftUnsigned: this.elcPass.has(pid as string),
+          leftUnsigned: !this.elcAgmSigns.has(pid as string),
         },
       } : {}),
       ...(p?.contract.clause === 'full' && !p.ntcWaived ? { noMove: true } : {}),
@@ -30571,14 +30780,26 @@ export class Career {
     const annotate = (r: DevelopmentRow): void => { const f = focusOf.get(r.playerId); if (f) r.focus = f }
     view.rows.forEach(annotate)
     view.systemElsewhere.forEach(annotate)
+    const ranks = this.orgProspectRanks()
     for (const r of view.systemElsewhere) {
       const p = this.data.players.get(asPlayerId(r.playerId))
       const rights = p ? this.prospectRightsFor(p) : null
-      if (!rights) continue
-      r.rightsLine = rights.deadlineYear !== undefined ? `June ${rights.deadlineYear}` : 'Held'
+      const rank = ranks.get(r.playerId)
+      if (rank !== undefined) r.orgRank = rank
+      if (!p || !rights) continue
+      r.rightsLine = rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear) : 'Held'
+      if (rights.deadlineYear !== undefined) r.rightsYear = rights.deadlineYear
       r.rightsFinal = rights.finalYear
       if (rights.signable !== undefined) r.signable = rights.signable
       if (rights.reason) r.signReason = rights.reason
+      r.agmSigns = this.elcAgmSigns.has(r.playerId)
+      const home = this.amateurHomeOf(p)
+      const call = home ? this.prospectCallFor(p, home) : null
+      if (call) {
+        r.advice = call.advice
+        r.adviceLabel = ADVICE_LABEL[call.advice]
+        r.adviceLine = call.adviceSentence
+      }
     }
     return view
   }
@@ -33447,6 +33668,7 @@ export class Career {
               ? {
                   qualifyingOffer: qualifyingOffer(p),
                   qoStatus: this.qualifyingOffers.get(pid) ?? 'open',
+                  qoAdvice: this.agmWouldTender(p) ? 'tender' as const : 'walk' as const,
                 }
               : {}),
             priceByYears,
@@ -35012,7 +35234,8 @@ export class Career {
       negotiations: [...this.negotiations.entries()].map(
         ([k, v]) => [k, structuredClone(v)] as [string, NegotiationState]
       ),
-      elcPass: [...this.elcPass],
+      elcAgmSigns: [...this.elcAgmSigns],
+      gmSignsRule: true,
       elcWarned: [...this.elcWarned],
       campPromises: this.campPromises.map((c) => ({ ...c })),
       agentRapport: structuredClone(this.agentRapport),
@@ -35256,7 +35479,9 @@ export class Career {
         snapshot.negotiations.map(([k, v]) => [k, structuredClone(v)])
       )
     }
-    career.elcPass = new Set(snapshot.elcPass ?? [])
+    // `elcPass` on an old save was the opposite list ("leave him"). It is dropped:
+    // being off that list was the default, never a choice to have the AGM sign.
+    career.elcAgmSigns = new Set(snapshot.elcAgmSigns ?? [])
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)
@@ -35470,10 +35695,6 @@ export class Career {
           career.resignStatus.set(id, 'pending')
         }
       }
-      // A save written before qualifying offers existed carries none. Seeding
-      // the defaults here (silently — the news already happened in that save's
-      // timeline) keeps its RFAs from all silently walking at July 1.
-      if (career.qualifyingOffers.size === 0) career.openQualifyingOffers(false)
     }
     if (career.phase === 'offseason' && career.offseason?.stage === 'freeAgency') {
       const rostered = new Set<string>()
@@ -35513,6 +35734,38 @@ export class Career {
     // its history, and a current one refreshes each story line to today's copy.
     // Tiers only ever rise, and nothing is announced.
     career.evaluateClubStatusNow(true)
+    if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     return career
+  }
+
+  /**
+   * An older save ran the old defaults, where the AGM closed first contracts and
+   * tendered qualifying offers on his own. None of that was the GM's choice, so
+   * none of it carries over: the AGM's list starts empty, a tender he may never
+   * have seen is undecided again, and the rights mail starts over, because what
+   * the old mail promised is no longer true. One note says what changed.
+   */
+  private migrateToGmSigns(): void {
+    this.elcAgmSigns.clear()
+    this.elcWarned.clear()
+    const hadTenders = [...this.qualifyingOffers.values()].includes('tendered')
+    for (const [id, v] of this.qualifyingOffers) if (v === 'tendered') this.qualifyingOffers.delete(id)
+    if (this.offseason?.stage === 'resign' && (hadTenders || this.qualifyingOffers.size === 0)) this.openQualifyingOffers()
+    let unsigned = 0
+    let soonest = Number.MAX_SAFE_INTEGER
+    for (const [id, home] of this.amateurHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
+      this.stampRightsDeadlineFor(p, home)
+      unsigned++
+      soonest = Math.min(soonest, p.rightsDeadlineYear ?? soonest)
+    }
+    if (unsigned === 0) return
+    this.pushNews('contract', `${this.agmFirstName()} is leaving first contracts to you`,
+      `From here on nobody in the system signs unless you sign him. ${unsigned === 1 ? 'One prospect is' : `${unsigned} prospects are`} unsigned` +
+      `${soonest < Number.MAX_SAFE_INTEGER ? `, and the first rights run out on ${rightsDeadlineDate(soonest)}` : ''}. ` +
+      `They're all under In Your System in the Development Center. If you want the AGM to close a man, tell him from that player's Actions menu.`,
+      { teamId: this.userTeamId as string })
   }
 }

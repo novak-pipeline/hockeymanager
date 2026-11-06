@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isBreakingNews, type NewsCategory } from '@domain'
-import type { InboxView, NewsItem } from '../../worker/protocol'
+import type { DevelopmentCenterView, InboxView, NewsItem } from '../../worker/protocol'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
 import { PlayerFace } from '../components/PlayerFace'
@@ -944,6 +944,8 @@ function ReadingPane(props: {
             ))}
           </div>
 
+          {item.offers && item.offers.length > 0 && <ProspectOfferList offers={item.offers} />}
+
           {/* Footer actions */}
           {(item.playerId || item.teamId) && (
             <div
@@ -979,6 +981,52 @@ function ReadingPane(props: {
  * Shows the coach photo (or placeholder), the quote in large quotation marks,
  * and the attribution line "— {speaker}, Head Coach".
  */
+/**
+ * The way to act on staff advice: each man the mail names, his state today (a
+ * mail is read long after it's written, and he may have signed or lapsed since)
+ * and his offer, with the whole list one click away.
+ */
+function ProspectOfferList({ offers }: { offers: NonNullable<NewsItem['offers']> }): JSX.Element {
+  const client = useClient()
+  const nav = useNav()
+  const { data } = useScreenData<DevelopmentCenterView>(
+    () => client.getDevelopment(),
+    (r) => (r.type === 'development' ? r.development : null),
+  )
+  const live = new Map((data?.systemElsewhere ?? []).map((r) => [r.playerId, r]))
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-3)' }}>
+      <div className="stack" style={{ gap: 6 }}>
+        {offers.map((o) => {
+          const row = live.get(o.playerId)
+          const signed = !!row && !row.rightsLine
+          const shut = !!row && row.signable === false
+          return (
+            <div key={o.playerId} className="row" style={{ gap: 8, alignItems: 'center', fontSize: 12 }}>
+              <PlayerLink playerId={o.playerId} name={o.name} />
+              <span className="muted" style={{ flex: 1, minWidth: 0 }}>{signed ? 'Under contract' : row?.signReason ?? o.note}</span>
+              {!signed && (
+                <button
+                  type="button" className="btn btn-sm" disabled={shut} title={row?.signReason}
+                  onClick={() => nav.navigate('negotiation', { playerId: o.playerId })}
+                >
+                  Open offer
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 'var(--sp-2)' }}
+        onClick={() => nav.navigate('teamDevelopment', { tab: 'system' })}
+      >
+        Every unsigned prospect
+      </button>
+    </div>
+  )
+}
+
 function CoachQuotePane(props: {
   item: NewsItem
   navigate: ReturnType<typeof useNav>['navigate']
