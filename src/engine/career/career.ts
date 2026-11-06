@@ -13409,6 +13409,7 @@ export class Career {
           nonPlayoffTeamIds: nonPlayoffWorstFirst,
           rng: this.rngFor(8010),
           year: draftYear,
+          nameOf: (id) => this.data.teams.get(id)?.name ?? (id as string),
         })
         this.tentpoles.lotteryDone = true
         this.pushSeeds(lottery.newsSeeds)
