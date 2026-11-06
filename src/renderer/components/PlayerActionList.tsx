@@ -45,6 +45,7 @@ const GROUP_LABEL: Record<PlayerActionGroup, string> = {
   trade: 'Trade',
   roster: 'Roster',
   scouting: 'Staff & scouting',
+  staff: 'Staff',
 }
 
 const SUB_TITLE: Record<PlayerSubmenu, string> = {
@@ -53,6 +54,7 @@ const SUB_TITLE: Record<PlayerSubmenu, string> = {
   focus: 'Training focus',
   meeting: 'Raise at staff meeting',
   scout: 'Send a scout',
+  staffJob: 'Offer a staff job',
 }
 
 export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
@@ -104,6 +106,27 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
   function go(screen: Parameters<typeof nav.navigate>[0], params: Parameters<typeof nav.navigate>[1]): void {
     onClose()
     nav.navigate(screen, params)
+  }
+
+  /** Hire him through the same staff routes the Job Market uses. A job with a
+   *  man in it asks first: the GM is the only one who changes his staff. */
+  async function offerJob(role: NonNullable<PlayerActionSubject['retiree']>['roles'][number]): Promise<void> {
+    if (busy) return
+    if (role.replaces !== undefined) {
+      onClose()
+      const ok = await askChoice({
+        title: `Hire ${p.name} as ${role.label.toLowerCase()}?`,
+        body: `${role.replaces} loses the job.`,
+        confirmLabel: 'Hire him', cancelLabel: 'Keep the staff as it is',
+      })
+      if (!ok) return
+    }
+    const res = await client.hireRetiree(p.playerId, role.role)
+    if (res.type === 'coachHireResult') {
+      toast(res.message, res.ok ? 'success' : 'error')
+      if (res.ok) { bumpRefresh(); props.onChanged?.() }
+    } else if (res.type === 'error') toast(res.message, 'error')
+    onClose()
   }
 
   async function act(a: PlayerAction): Promise<void> {
@@ -269,6 +292,15 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
           onClick={() => void run(() => client.setPlayerFocusDrill(p.playerId, null), `${p.name} back on the team plan`)}>Team plan</Item>
       </>
     )
+  } else if (sub === 'staffJob') {
+    body = (p.retiree?.roles ?? []).map((r) => (
+      <div key={r.role} role="none">
+        <Item busy={busy} disabledReason={r.shutReason}
+          title={r.shutReason ?? (r.replaces !== undefined ? `Replaces ${r.replaces}` : undefined)}
+          onClick={() => void offerJob(r)}>{r.label}</Item>
+        {r.shutReason && <div className="pa-reason" aria-hidden="true">{r.shutReason}</div>}
+      </div>
+    ))
   } else if (sub === 'meeting') {
     body = MEETING_TOPICS.map((t) => (
       <Item key={t.id} busy={busy}

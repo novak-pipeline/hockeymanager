@@ -11,8 +11,8 @@
 import type { PlayerProfileView } from '../../worker/protocol'
 import type { SquadStatus, TradeStatus } from '../../domain/player'
 
-export type PlayerActionGroup = 'view' | 'contract' | 'trade' | 'roster' | 'scouting'
-export type PlayerSubmenu = 'squad' | 'trade' | 'focus' | 'meeting' | 'scout'
+export type PlayerActionGroup = 'view' | 'contract' | 'trade' | 'roster' | 'scouting' | 'staff'
+export type PlayerSubmenu = 'squad' | 'trade' | 'focus' | 'meeting' | 'scout' | 'staffJob'
 
 export type PlayerActionId =
   | 'viewProfile'
@@ -36,6 +36,7 @@ export type PlayerActionId =
   | 'scout'
   | 'interview'
   | 'meeting'
+  | 'staffJob'
 
 export interface PlayerAction {
   id: PlayerActionId
@@ -73,6 +74,7 @@ export type PlayerActionSubject = Pick<
   | 'interviewScheduled'
   | 'actionFacts'
   | 'profileContract'
+  | 'retiree'
 >
 
 export interface PlayerActionHost {
@@ -134,6 +136,22 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   const out: PlayerAction[] = []
   const inOrg = f ? f.onNhlRoster || f.onFarm : p.isOwn
   const isGoalie = p.position === 'G'
+
+  /* ── a retired man: he has no contract or roster spot, only staff routes ── */
+  if (p.retiree) {
+    const r = p.retiree
+    if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
+    if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
+    if (r.status === 'open' && r.roles.length > 0) {
+      out.push({ id: 'staffJob', label: 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
+    } else {
+      out.push({
+        id: 'staffJob', label: 'Offer a staff job', group: 'staff',
+        disabledReason: r.onYourStaff ? 'He is on your staff' : r.job ? `He works as ${r.job}` : 'He is done with the game',
+      })
+    }
+    return out
+  }
 
   /* ── view ── */
   if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })

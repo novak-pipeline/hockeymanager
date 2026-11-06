@@ -94,6 +94,18 @@ describe.skipIf(!process.env.AP_RUN)('autopilot — Cup campaign', () => {
       console.log(head)
     }
 
+    // The Hall and the retired: every class with its dates, who took what job.
+    {
+      const h = career.hallCensus()
+      const lines = [
+        `hall after ${trace.meta.seasonsPlayed} seasons: ${h.members} members, ${h.ballot} on the next ballot`,
+        ...h.classes.map((c) => `  class of ${c.year}: vote ${c.voteISO}, induction ${c.inductionISO}, ${c.inducted ? 'inducted' : 'pending'}: ${c.entries.map((e) => `${e.name} [${e.category}${e.yearsOnBallot > 0 ? `, ${e.yearsOnBallot}y wait` : ''}] (${e.line})`).join('; ') || 'nobody'}${c.leftWaiting.length > 0 ? ` | waiting: ${c.leftWaiting.join(', ')}` : ''}`),
+        `retirees: ${h.retired} with a real career, plans ${JSON.stringify(h.tracks)}, on staffs ${JSON.stringify(h.employed)}, on the user's staff ${h.userStaffRetirees}`,
+      ]
+      writeFileSync(join(OUT_DIR, `hall${OUT_TAG}.txt`), lines.join('\n'))
+      console.log(lines.join('\n'))
+    }
+
     // Print the headline to stdout so the run is legible in the terminal.
     console.log(`\n=== AUTOPILOT: ${trace.meta.userTeamName} · ${trace.meta.leagueName} (${source}) ===`)
     console.log(`seasons played: ${trace.meta.seasonsPlayed}/${SEASONS} · Cups: ${trace.summary.cups} · best finish: ${trace.summary.bestFinish}`)

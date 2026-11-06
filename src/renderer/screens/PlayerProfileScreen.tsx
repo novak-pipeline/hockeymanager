@@ -861,6 +861,19 @@ function TabProfile({
   const cards: ProfileCard[] = []
   const maxAttrRows = Math.max(0, ...d.attributeGroups.map((g) => g.attributes.length))
 
+  if (d.retiree) {
+    const r = d.retiree
+    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170, node: (
+      <Panel title="After hockey">
+        <div style={{ fontWeight: 700 }}>{r.status === 'hired' ? r.job : r.wants}</div>
+        {r.status !== 'hired' && <p className="small" style={{ margin: '4px 0 0' }}>{r.reason}</p>}
+        <InfoRow label="Last season" value={r.lastSeason} />
+        <InfoRow label="Last club" value={r.lastClub} />
+        {r.hallStatus && <InfoRow label="The Hall" value={r.hallStatus} />}
+      </Panel>
+    ) })
+  }
+
   cards.push({ key: 'position', cols: [L], est: 250, node: (
     <Panel title="Position">
       <PositionRink positions={d.positions} />
@@ -1125,7 +1138,7 @@ function TabProfile({
               <>
                 {d.teamName
                   ? <div className="pp-band-row">Contracted to <strong>{d.teamName}</strong></div>
-                  : <div className="pp-band-row"><span className="chip chip-warn">Free agent</span></div>}
+                  : <div className="pp-band-row"><span className="chip chip-warn">{d.retiree ? 'Retired' : 'Free agent'}</span></div>}
                 {d.profileContract && (
                   <>
                     <div className="pp-band-row"><strong>{fmtMoney(d.profileContract.salary)}</strong><span className="muted small"> /yr</span></div>
@@ -1151,8 +1164,10 @@ function TabProfile({
 
         {/* Coach summary */}
         <div className="pp-band-col">
-          <div className="pp-band-label">Coach Summary</div>
-          {d.scoutVerdict ? (
+          <div className="pp-band-label">{d.retiree ? 'After hockey' : 'Coach Summary'}</div>
+          {d.retiree ? (
+            <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.retiree.status === 'hired' ? d.retiree.job : d.retiree.wants}</div>
+          ) : d.scoutVerdict ? (
             <>
               <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.scoutVerdict.recommendation}</div>
               <div className="pp-band-row muted small">
@@ -2406,8 +2421,10 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
             )}
           </span>
 
+          {d.retiree && <span className="chip" title={`Last season ${d.retiree.lastSeason}`}>Retired</span>}
+
           {/* C1: the only way onto the watch list is a GM putting him there. */}
-          <button
+          {!d.retiree && <button
             type="button"
             className={`btn btn-sm pp-hctl pp-watch${d.watched ? ' is-on' : ''}`}
             aria-pressed={d.watched}
@@ -2420,7 +2437,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
                 else { bumpRefresh(); refetch() }
               })
             }}
-          ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>
+          ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>}
 
           {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown
@@ -2491,7 +2508,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
       {/* ── Tabs ── */}
       <div className="tabs">
-        {TABS.map((tab) => (
+        {TABS.filter((tab) => !d.retiree || (tab.id !== 'contract' && tab.id !== 'scout')).map((tab) => (
           <button
             key={tab.id}
             className={`tab${activeTab === tab.id ? ' active' : ''}`}

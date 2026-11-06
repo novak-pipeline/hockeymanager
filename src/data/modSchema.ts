@@ -883,7 +883,19 @@ function validateHistory(raw: unknown): import('@engine/story/records').Imported
         }))
         .filter((x) => x.competition && x.year > 0)
     : []
-  return { clubRecords, competitionHistory }
+  const HALL_CATEGORIES = new Set(['player', 'builder', 'official'])
+  const hallOfFame = Array.isArray(r['hallOfFame'])
+    ? (r['hallOfFame'] as unknown[])
+        .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+        .filter((x) => HALL_CATEGORIES.has(str(x['category'])) && str(x['name']) !== '' && num(x['year']) > 0)
+        .map((x) => ({
+          name: str(x['name']),
+          year: num(x['year']),
+          category: str(x['category']) as import('@engine/story/hall').HallCategory,
+          ...(str(x['position']) !== '' ? { position: str(x['position']) } : {}),
+        }))
+    : []
+  return { clubRecords, competitionHistory, ...(hallOfFame.length > 0 ? { hallOfFame } : {}) }
 }
 
 /** Lenient team parse for wider-world competitions: validates players and
