@@ -391,6 +391,9 @@ export function processExpiries(args: {
   teams: Map<TeamId, Team>
   players: Map<PlayerId, Player>
   year: number
+  /** Men whose lapsed paper is not a deal ending: an unsigned draft pick keeps
+   *  playing for his amateur club with his rights intact. */
+  keep?: (player: Player, team: Team) => boolean
 }): { expired: Array<{ playerId: PlayerId; teamId: TeamId }> } {
   const { teams, players } = args
   const expired: Array<{ playerId: PlayerId; teamId: TeamId }> = []
@@ -398,7 +401,7 @@ export function processExpiries(args: {
     const keep: PlayerId[] = []
     for (const id of team.roster) {
       const p = players.get(id)
-      if (p && p.contract.yearsRemaining <= 0) {
+      if (p && p.contract.yearsRemaining <= 0 && !args.keep?.(p, team)) {
         expired.push({ playerId: id, teamId: team.id })
       } else {
         keep.push(id)

@@ -1106,14 +1106,19 @@ function TabProfile({
           {d.profileContract?.amateur
             ? (
               <>
-                {d.teamName && <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>}
+                {d.teamName
+                  ? <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>
+                  : d.unsignedPick && <div className="pp-band-row"><strong>Unattached</strong></div>}
                 <div className="pp-band-row">
-                  <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : 'Amateur'}</span>
-                  {d.profileContract?.prospectRights?.finalYear && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Rights end June {d.profileContract.prospectRights.deadlineYear}</span>}
+                  <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : d.unsignedPick ? 'Unsigned draft pick' : 'Amateur'}</span>
+                  {d.profileContract?.prospectRights?.finalYear && d.profileContract.prospectRights.deadlineYear !== undefined && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Final year</span>}
                 </div>
                 {d.rightsTeam
                   ? <div className="pp-band-row small">NHL rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
                   : <div className="pp-band-row muted small">No NHL club holds his rights</div>}
+                {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
+                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear)}</div>
+                )}
               </>
             )
             : (
@@ -1633,8 +1638,8 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
     const r = pc.prospectRights
     return (
       <Panel title="Contract Details">
-        <InfoRow label="Status" value="Amateur, unsigned" />
-        {d.teamName && <InfoRow label="Plays for" value={d.teamName} />}
+        <InfoRow label="Status" value={d.unsignedPick ? 'Unsigned draft pick' : 'Amateur, unsigned'} />
+        <InfoRow label="Plays for" value={d.teamName ?? 'Unattached'} />
         <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
         {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear)}${r.finalYear ? ' (final year)' : ''}`} />}
         {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
@@ -2417,7 +2422,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
             }}
           ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>
 
-          {d.isOwn && (
+          {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown
               className="btn btn-sm pp-hctl pp-pill"
               subject={d} onProfile initialSub="squad" onChanged={refetch}
@@ -2428,7 +2433,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
               <Icon size={14}><Icons.ChevronDown /></Icon>
             </PlayerActionsDropdown>
           )}
-          {d.isOwn && (
+          {d.isOwn && !d.unsignedPick && (
             <PlayerActionsDropdown
               className="btn btn-sm pp-hctl pp-pill"
               subject={d} onProfile initialSub="trade" onChanged={refetch}

@@ -242,9 +242,10 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
       {tab === 'system' && (
       <Panel title="In Your System — rights held, playing elsewhere">
         <div className="muted small" style={{ marginBottom: 8 }}>
-          Players whose rights your club holds but who skate outside your own rosters: junior, college or
-          Europe. Nobody here signs unless you sign him. An unsigned man keeps playing where he is until the
-          date runs out, and then the rights are gone. Tell the AGM to close a man and he will, one at a time.
+          Players whose rights your club holds but who skate outside your own rosters: junior, college,
+          Europe, or unattached with no club at all. Nobody here signs unless you sign him. Unsigned, a man stays
+          where he is until the date runs out, and then the rights are gone. Tell the AGM to close a man and he
+          will, one at a time.
         </div>
         <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
           {([
