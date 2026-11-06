@@ -16,6 +16,7 @@
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
 import { pickStable } from './prose'
+import { HALL_WAIT_SEASONS, hallFromImport, type HallState, type ImportedHallMember } from './hall'
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -71,6 +72,14 @@ export interface LegendRecord {
   /** Goalie career wins (NHL). Optional/additive. */
   careerWins?: number
   careerShutouts?: number
+  /** His best single season, for the Hall's read on peak. Optional/additive. */
+  peakPoints?: number
+  peakWins?: number
+  /** Cups from before the save (the in-save ones are in `awards`). Optional/additive. */
+  importedCups?: number
+  /** A name off the imported record book, not a man the Hall can vote on: he is
+   *  a member already, or still playing. Optional/additive. */
+  hallIneligible?: true
 }
 
 export interface RecordsState {
@@ -97,6 +106,9 @@ export interface RecordsState {
    * Format: "<playerId>:<stat>:<year>"
    */
   emittedPaceKeys: string[]
+  /** The Hall: members, classes, the waiting list of builders. Optional/additive;
+   *  an old save builds it from `retiredLegends` on load (see ensureHall). */
+  hall?: HallState
 }
 
 /** Return a fresh, empty RecordsState suitable for a new career. */
@@ -218,7 +230,9 @@ export function seedRecordsHistory(args: SeedHistoryArgs): RecordsState {
       careerPoints,
       careerGoals,
       careerGames: games,
-      hallOfFame: careerPoints >= HOF_POINTS_THRESHOLD, // the true greats
+      // The true greats, once they are through the wait. A recent retiree is a
+      // candidate for the committee, not a member.
+      hallOfFame: careerPoints >= HOF_POINTS_THRESHOLD && retiredYear + HALL_WAIT_SEASONS < currentYear,
     })
   }
 
@@ -267,6 +281,9 @@ export interface ImportedCompetitionSeason {
 export interface ImportedHistory {
   clubRecords: ImportedClubRecord[]
   competitionHistory: ImportedCompetitionSeason[]
+  /** The league's real Hall, supplied by the mod. Optional; with it the Hall's
+   *  roll is this list and not a points threshold. */
+  hallOfFame?: ImportedHallMember[]
 }
 
 /** Which record book a raw EHM record `type` string feeds. */
@@ -304,6 +321,8 @@ export function seedRecordsFromHistory(args: {
   history: ImportedHistory
   teams: SeedTeamRef[]
   currentYear: number
+  /** Names on a roster today. The record book can list a man still playing. */
+  activeNames?: ReadonlySet<string>
 }): RecordsState {
   const { history, teams, currentYear } = args
   const state = emptyRecords()
@@ -372,8 +391,11 @@ export function seedRecordsFromHistory(args: {
   /* ── retired legends from the real career-points board (populates the HoF) ── */
   const careerGoalsByName = new Map(state.career.goals.map((e) => [e.playerName, e.value] as const))
   const careerGamesByName = new Map(state.career.gamesPlayed.map((e) => [e.playerName, e.value] as const))
+  const realHall = history.hallOfFame && history.hallOfFame.length > 0 ? history.hallOfFame : null
+  const hallNames = new Set(realHall?.map((m) => m.name))
   for (const e of state.career.points) {
     if (e.value < LEGEND_POINTS_THRESHOLD) continue
+    if (args.activeNames?.has(e.playerName)) continue // still playing: not retired, not a legend yet
     state.retiredLegends.push({
       playerId: histId(e.playerName, 'legend'),
       name: e.playerName,
@@ -381,9 +403,12 @@ export function seedRecordsFromHistory(args: {
       careerPoints: e.value,
       careerGoals: careerGoalsByName.get(e.playerName) ?? Math.round(e.value * 0.4),
       careerGames: careerGamesByName.get(e.playerName) ?? 0,
-      hallOfFame: e.value >= HOF_POINTS_THRESHOLD,
+      hallOfFame: realHall ? hallNames.has(e.playerName) : e.value >= HOF_POINTS_THRESHOLD,
+      // The real list decides these men: the committee never votes on them.
+      ...(realHall ? { hallIneligible: true as const } : {}),
     })
   }
+  if (realHall) state.hall = hallFromImport(realHall)
 
   return state
 }
@@ -427,48 +452,14 @@ const TOP_N = 10
 const SAVE_PCT_MIN_SHOTS = 600
 /** Bar to be remembered as a retired legend (appears on the Legends screen). */
 const LEGEND_POINTS_THRESHOLD = 400
-/** Higher bar to actually be enshrined in the Hall of Fame. Only the elite of
- *  the notable retirees get a plaque; record-holders qualify regardless. */
+/** A seeded past only: the points bar for the fabricated pre-save Hall. A live
+ *  career is judged by the committee (see hall.ts), never by this. */
 const HOF_POINTS_THRESHOLD = 900
-const HOF_WAIT_SEASONS = 3
-/** Goaltenders are judged on wins: ~200 NHL wins is a long, notable career;
- *  350 is Hall territory (modern HOF goalies sit at roughly 350–550). */
+/** Goaltenders are judged on wins: ~200 NHL wins is a long, notable career. */
 const GOALIE_LEGEND_WINS = 200
 const GOALIE_LEGEND_GAMES = 450
-const GOALIE_HOF_WINS = 350
-/** Defencemen score less: a notable career is ~300 points, the Hall ~600
- *  (or ~450 with Norris-calibre recognition). */
+/** Defencemen score less: a notable career is ~300 points. */
 const DEFENCE_LEGEND_POINTS = 300
-const DEFENCE_HOF_POINTS = 600
-
-/**
- * Position-aware Hall of Fame bar. The old bar was 900 points for everyone, so
- * no goalie and no defensive defenceman could ever be enshrined. Major awards
- * and Cups lower the numbers bar, as they do for the real selection committee.
- */
-export function hallOfFameWorthy(
-  legend: Pick<LegendRecord, 'position' | 'careerPoints' | 'careerWins'>,
-  awards: string[],
-): boolean {
-  const count = (name: string): number => awards.filter((a) => a === name).length
-  const cups = count('Stanley Cup')
-  const mvps = count('Most Valuable Player')
-  if (mvps >= 2) return true
-  if (legend.position === 'G') {
-    const wins = legend.careerWins ?? 0
-    const vezinas = count('Best Goaltender')
-    return wins >= GOALIE_HOF_WINS ||
-      (wins >= 250 && (vezinas >= 1 || cups >= 2 || mvps >= 1)) ||
-      (wins >= 200 && vezinas >= 2)
-  }
-  if (legend.position === 'D') {
-    const norris = count('Best Defenseman')
-    return legend.careerPoints >= DEFENCE_HOF_POINTS ||
-      (legend.careerPoints >= 450 && (norris >= 1 || cups >= 2)) ||
-      norris >= 2
-  }
-  return legend.careerPoints >= HOF_POINTS_THRESHOLD || (legend.careerPoints >= 700 && (mvps >= 1 || cups >= 3))
-}
 
 function insertSorted(
   board: RecordEntry[],
@@ -912,6 +903,10 @@ export interface RetirementEntry {
   position?: string
   careerWins?: number
   careerShutouts?: number
+  /** Optional: his peak and his pre-save Cups, for the Hall's read. */
+  peakPoints?: number
+  peakWins?: number
+  importedCups?: number
 }
 
 /** Retirement headlines by the size of the career. {name} {gp} {goals} {pts} */
@@ -976,6 +971,9 @@ export function registerRetirements(args: RegisterRetirementsArgs): RegisterReti
       hallOfFame: false,
       ...(r.position !== undefined ? { position: r.position } : {}),
       ...(isGoalie ? { careerWins: r.careerWins ?? 0, careerShutouts: r.careerShutouts ?? 0 } : {}),
+      ...(r.peakPoints !== undefined ? { peakPoints: r.peakPoints } : {}),
+      ...(r.peakWins !== undefined ? { peakWins: r.peakWins } : {}),
+      ...(r.importedCups ? { importedCups: r.importedCups } : {}),
     }
     state.retiredLegends.push(legend)
 
@@ -1017,65 +1015,4 @@ export function registerRetirements(args: RegisterRetirementsArgs): RegisterReti
   }
 
   return { newsSeeds }
-}
-
-/* ────────────────────────── inductHallOfFame ────────────────────────── */
-
-/**
- * Called once per season (offseason). Inducts players who retired exactly
- * HOF_WAIT_SEASONS ago (3 seasons) and are still not inducted. Returns news
- * seeds with career retrospective bodies.
- */
-export function inductHallOfFame(state: RecordsState, year: number): NewsSeed[] {
-  const newsSeeds: NewsSeed[] = []
-  const inductionClass = year - HOF_WAIT_SEASONS
-
-  for (const legend of state.retiredLegends) {
-    if (legend.hallOfFame) continue
-    if (legend.retiredYear !== inductionClass) continue
-
-    // Build the retrospective (also used to decide eligibility — a record-holder
-    // is enshrined even below the raw points bar).
-    const awardsForPlayer = state.awards.filter((a) => a.playerId === legend.playerId)
-    const recordsHeld: string[] = []
-
-    if (state.career.points[0]?.playerId === legend.playerId)
-      recordsHeld.push('all-time career points leader')
-    if (state.career.goals[0]?.playerId === legend.playerId)
-      recordsHeld.push('all-time career goals leader')
-    if (state.singleSeason.points[0]?.playerId === legend.playerId)
-      recordsHeld.push(`single-season points record (${state.singleSeason.points[0].value})`)
-    if (state.singleSeason.goals[0]?.playerId === legend.playerId)
-      recordsHeld.push(`single-season goals record (${state.singleSeason.goals[0].value})`)
-
-    // Only the ELITE get a plaque — a notable career alone (400+ pts) makes the
-    // Legends screen, but the Hall needs a truly great résumé or a record.
-    const hofWorthy = hallOfFameWorthy(legend, awardsForPlayer.map((a) => a.award)) || recordsHeld.length > 0
-    if (!hofWorthy) continue
-
-    legend.hallOfFame = true
-
-    const awardPart =
-      awardsForPlayer.length > 0
-        ? ` Awards include: ${awardsForPlayer.map((a) => `${a.award} (${a.year})`).join(', ')}.`
-        : ''
-
-    const recordPart =
-      recordsHeld.length > 0 ? ` ${legend.name} holds: ${recordsHeld.join('; ')}.` : ''
-
-    newsSeeds.push({
-      category: 'award',
-      headline: `${legend.name} inducted into the Hall of Fame`,
-      body:
-        `${legend.name} is inducted into the Hall of Fame, ${HOF_WAIT_SEASONS} seasons after ` +
-        `retiring in ${legend.retiredYear}. Career: ${legend.careerGames} GP, ` +
-        (legend.position === 'G'
-          ? `${legend.careerWins ?? 0} W, ${legend.careerShutouts ?? 0} SO.`
-          : `${legend.careerGoals} G, ${legend.careerPoints} PTS.`) +
-        `${awardPart}${recordPart}`,
-      playerId: legend.playerId,
-    })
-  }
-
-  return newsSeeds
 }

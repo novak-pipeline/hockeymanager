@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   archiveSeason,
   emptyRecords,
-  inductHallOfFame,
   recordWatch,
   registerRetirements,
   seedRecordsHistory,
   type RecordsState,
   type SeasonLine,
 } from './records'
+import { hallBallot, hallEligibleYear } from './hall'
 
 describe('seedRecordsHistory', () => {
   const teams = Array.from({ length: 16 }, (_, i) => ({
@@ -680,133 +680,10 @@ describe('registerRetirements', () => {
   })
 })
 
-/* ────────────────────────── inductHallOfFame ────────────────────────── */
-
-describe('inductHallOfFame', () => {
-  it('inducts a legend exactly 3 seasons after retirement', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 480, careerAssists: 560, careerPoints: 1040, careerGames: 1300 }],
-      year: 2010,
-    })
-    // No induction in 2011 or 2012
-    expect(inductHallOfFame(state, 2011)).toHaveLength(0)
-    expect(inductHallOfFame(state, 2012)).toHaveLength(0)
-    // Inducted in 2013 (2010 + 3)
-    const seeds = inductHallOfFame(state, 2013)
-    expect(seeds).toHaveLength(1)
-    expect(seeds[0]!.category).toBe('award')
-    expect(seeds[0]!.headline).toMatch(/Hall of Fame/)
-    expect(seeds[0]!.playerId).toBe('p1')
-  })
-
-  it('sets hallOfFame = true after induction', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 480, careerAssists: 560, careerPoints: 1040, careerGames: 1300 }],
-      year: 2010,
-    })
-    inductHallOfFame(state, 2013)
-    expect(state.retiredLegends[0]!.hallOfFame).toBe(true)
-  })
-
-  it('does not re-induct an already inducted legend', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 200, careerAssists: 210, careerPoints: 410, careerGames: 900 }],
-      year: 2010,
-    })
-    inductHallOfFame(state, 2013)
-    const second = inductHallOfFame(state, 2013)
-    expect(second).toHaveLength(0)
-  })
-
-  it('induction body mentions career stats and retirement year', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 420, careerAssists: 610, careerPoints: 1030, careerGames: 1180 }],
-      year: 2010,
-    })
-    const seeds = inductHallOfFame(state, 2013)
-    const body = seeds[0]!.body
-    expect(body).toMatch(/1180 GP/)
-    expect(body).toMatch(/420 G/)
-    expect(body).toMatch(/1030 PTS/)
-    expect(body).toMatch(/2010/)  // retired year
-  })
-
-  it('induction body mentions awards when present', () => {
-    const state = emptyRecords()
-    state.awards.push({ year: 2008, award: 'MVP', playerId: 'p1', playerName: 'Legend', teamAbbr: 'TST', value: '100 PTS' })
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 480, careerAssists: 560, careerPoints: 1040, careerGames: 1300 }],
-      year: 2010,
-    })
-    const seeds = inductHallOfFame(state, 2013)
-    expect(seeds[0]!.body).toMatch(/MVP/)
-  })
-
-  it('induction body mentions all-time records when held', () => {
-    const state = emptyRecords()
-    // Make p1 the all-time career points leader
-    state.career.points.push({ value: 900, playerId: 'p1', playerName: 'Legend', teamAbbr: 'TST', year: 2008 })
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Legend', careerGoals: 200, careerAssists: 210, careerPoints: 410, careerGames: 900 }],
-      year: 2010,
-    })
-    const seeds = inductHallOfFame(state, 2013)
-    expect(seeds[0]!.body).toMatch(/career points leader/)
-  })
-
-  it('does NOT enshrine a merely-notable retiree — only the elite make the Hall', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      // A solid career (makes the Legends screen) but well below the HoF bar.
-      retirees: [{ playerId: 'p1', name: 'Solid Pro', careerGoals: 210, careerAssists: 260, careerPoints: 470, careerGames: 940 }],
-      year: 2010,
-    })
-    expect(state.retiredLegends).toHaveLength(1) // remembered as a legend...
-    expect(inductHallOfFame(state, 2013)).toHaveLength(0) // ...but not enshrined
-    expect(state.retiredLegends[0]!.hallOfFame).toBe(false)
-  })
-
-  it('enshrines a below-bar career if it holds an all-time record', () => {
-    const state = emptyRecords()
-    state.career.points.push({ value: 500, playerId: 'p1', playerName: 'Record Holder', teamAbbr: 'TST', year: 2008 })
-    registerRetirements({
-      state,
-      retirees: [{ playerId: 'p1', name: 'Record Holder', careerGoals: 210, careerAssists: 290, careerPoints: 500, careerGames: 900 }],
-      year: 2010,
-    })
-    expect(inductHallOfFame(state, 2013)).toHaveLength(1)
-  })
-
-  it('handles multiple legends retiring in the same year', () => {
-    const state = emptyRecords()
-    registerRetirements({
-      state,
-      retirees: [
-        { playerId: 'p1', name: 'Legend1', careerGoals: 470, careerAssists: 560, careerPoints: 1030, careerGames: 1250 },
-        { playerId: 'p2', name: 'Legend2', careerGoals: 430, careerAssists: 590, careerPoints: 1020, careerGames: 1280 },
-      ],
-      year: 2010,
-    })
-    const seeds = inductHallOfFame(state, 2013)
-    expect(seeds).toHaveLength(2)
-  })
-})
-
 /* ────────────────────────── full multi-season integration ────────────────────────── */
 
 describe('multi-season integration', () => {
-  it('10-season career arc: records accumulate, pace fires, HoF inducts', () => {
+  it('10-season career arc: records accumulate, pace fires, the Hall ballot opens', () => {
     const state = emptyRecords()
 
     // Sim 10 seasons with a dominant player p1 and a goalie g1
@@ -840,33 +717,9 @@ describe('multi-season integration', () => {
     })
     expect(state.retiredLegends).toHaveLength(1)
 
-    // HoF in 2014 (2011 + 3)
-    expect(inductHallOfFame(state, 2013)).toHaveLength(0)
-    const hof = inductHallOfFame(state, 2014)
-    expect(hof).toHaveLength(1)
-    expect(state.retiredLegends[0]!.hallOfFame).toBe(true)
-  })
-})
-
-describe('Hall of Fame is position-aware (World Renewal)', () => {
-  it('admits a long-career goalie on wins, and a defenceman below the 900-point bar', async () => {
-    const { emptyRecords, registerRetirements, inductHallOfFame, hallOfFameWorthy } = await import('./records')
-    const s = emptyRecords()
-    registerRetirements({
-      state: s,
-      year: 2030,
-      retirees: [
-        { playerId: 'g1', name: 'Goalie One', careerGoals: 0, careerAssists: 12, careerPoints: 12, careerGames: 780, position: 'G', careerWins: 402, careerShutouts: 55 },
-        { playerId: 'd1', name: 'Dman One', careerGoals: 150, careerAssists: 480, careerPoints: 630, careerGames: 1200, position: 'D' },
-        { playerId: 'g2', name: 'Backup Two', careerGoals: 0, careerAssists: 2, careerPoints: 2, careerGames: 150, position: 'G', careerWins: 60, careerShutouts: 4 },
-      ],
-    })
-    expect(s.retiredLegends.map((l) => l.playerId).sort()).toEqual(['d1', 'g1'])
-    const seeds = inductHallOfFame(s, 2033)
-    expect(seeds.map((x) => x.playerId).sort()).toEqual(['d1', 'g1'])
-    expect(seeds.find((x) => x.playerId === 'g1')!.body).toContain('402 W')
-    expect(hallOfFameWorthy({ position: 'G', careerPoints: 0, careerWins: 260 }, ['Best Goaltender'])).toBe(true)
-    expect(hallOfFameWorthy({ position: 'G', careerPoints: 0, careerWins: 260 }, [])).toBe(false)
-    expect(hallOfFameWorthy({ position: 'C', careerPoints: 800 }, [])).toBe(false)
+    // Retired after the 2011 season: three years out, first vote in June 2015.
+    expect(hallEligibleYear(2011)).toBe(2015)
+    expect(hallBallot(state, 2014, 1)).toHaveLength(0)
+    expect(hallBallot(state, 2015, 1).map((b) => b.candidate.id)).toEqual(['p1'])
   })
 })

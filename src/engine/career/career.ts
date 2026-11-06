@@ -364,7 +364,6 @@ import type {
 import {
   archiveSeason,
   emptyRecords,
-  inductHallOfFame,
   recordWatch,
   registerRetirements,
   RECORD_BOOK_MIN_ENTRIES,
@@ -373,6 +372,35 @@ import {
   type RecordsState,
   type SeasonLine,
 } from '@engine/story/records'
+import {
+  ensureHall,
+  hallBallot,
+  hallCandidateOf,
+  hallEligibleYear,
+  hallInductionISO,
+  hallLine,
+  hallScore,
+  hallStatusLine,
+  hallTieMail,
+  holdHallInduction,
+  holdHallVote,
+  pendingHallClass,
+  HALL_BALLOT_FLOOR,
+  type HallBuilder,
+  type HallCandidate,
+  type HallClass,
+  type HallMember,
+  type HallTie,
+} from '@engine/story/hall'
+import {
+  medianDrive,
+  retireePlan,
+  RETIREE_MAX_AGE,
+  RETIREE_MIN_GAMES,
+  RETIREE_ROLE_LABEL,
+  type RetireePlan,
+  type RetireeRole,
+} from '@engine/league/retireeJobs'
 import {
   canClaimFirstGoal,
   DEBUT_PLAUSIBLE_MAX_AGE,
@@ -1052,6 +1080,12 @@ import {
   type GMProfileView,
   type GMJobMarketView,
   type GMRelationshipsView,
+  type HallBallotRow,
+  type HallMemberView,
+  type HallView,
+  type RetireeMarketRow,
+  type RetireeMarketView,
+  type RetireeProfileView,
   type MentorshipView,
   type ClubDirectionView,
   type FanbaseView,
@@ -1862,7 +1896,6 @@ export class Career {
    * Retired players eligible for staff hire.
    * Populated by processRetirements — cleared each season rollover.
    */
-  private hireableStaff: string[] = []
   /**
    * Per-team full staff complements (NHL-tier teams only).
    * Keyed by TeamId string; built at career construction, persisted in snapshots.
@@ -1963,6 +1996,7 @@ export class Career {
             history: this.data.importedHistory,
             teams: seedTeams,
             currentYear: this.year,
+            activeNames: new Set([...this.data.players.values()].map((p) => p.name)),
           })
         } else {
           const histRng = new Rng(deriveSeed(seed, 9500))
@@ -10484,6 +10518,8 @@ export class Career {
 
   private finishDay(day: number, played: Set<PlayerId>, outcomes: GameOutcome[]): void {
     const dayRng = this.rngFor(7001, day)
+    const hallClass = this.phase === 'regularSeason' ? pendingHallClass(this.recordsState) : null
+    if (hallClass && dayToDateISO(this.year, day) >= hallClass.inductionISO) this.hallInduct(hallClass)
     if (day === this.deadlineDay) this.warnExpiringRights('late')
     if (this.phase === 'regularSeason' && this.rightsFinalYear !== this.year && this.seasonFraction() >= RIGHTS_FINAL_MONTH) {
       this.rightsFinalYear = this.year
@@ -12202,10 +12238,25 @@ export class Career {
   }
 
   /** Position + goalie line for a retirement entry (Hall of Fame is position-aware). */
-  private retireeExtras(p: Player): { position: string; careerWins?: number; careerShutouts?: number } {
-    if (p.position !== 'G') return { position: p.position }
+  private retireeExtras(p: Player): { position: string; careerWins?: number; careerShutouts?: number; peakPoints: number; peakWins: number; importedCups?: number } {
+    // His best year, for the Hall: the imported career and the seasons played here.
+    let peakPoints = 0
+    let peakWins = 0
+    const label = this.historyLeagueLabel()
+    for (const h of p.careerHistory ?? []) {
+      if (h.league !== label) continue
+      peakPoints = Math.max(peakPoints, h.goals + h.assists)
+      peakWins = Math.max(peakWins, h.wins)
+    }
+    for (const s of p.stats) {
+      if (s.league === 'ahl') continue
+      peakPoints = Math.max(peakPoints, s.ev.goals + s.pp.goals + s.pk.goals + s.ev.assists + s.pp.assists + s.pk.assists)
+      peakWins = Math.max(peakWins, s.wins ?? 0)
+    }
+    const peak = { peakPoints, peakWins, ...(p.stanleyCups ? { importedCups: p.stanleyCups } : {}) }
+    if (p.position !== 'G') return { position: p.position, ...peak }
     const g = this.goalieCareerOf(p)
-    return { position: 'G', careerWins: g.wins, careerShutouts: g.shutouts }
+    return { position: 'G', careerWins: g.wins, careerShutouts: g.shutouts, ...peak }
   }
 
   /** Quick-sim the wider world's (other leagues') games scheduled on `day`.
@@ -13618,41 +13669,8 @@ export class Career {
           if (club) this.clubStatus.retiredFrom.push([id as string, club])
         }
 
-        /* ── add notable retirees to hireable pool; auto-fill empty staff slot ── */
-        const retiredIds = retired.retired.map((id) => id as string)
-        // Add to hireable pool (for UI to display)
-        this.hireableStaff = retiredIds.slice(0, 10)
-        // Auto-fill: if the user team has no AGM yet, promote the most notable retiree
-        if (!this.staff) {
-          this.staff = generateStaff({ rng: new Rng(deriveSeed(this.seed, 9200)) })
-        } else if (retiredIds.length > 0) {
-          // Occasionally (1 in 3 seasons) auto-convert a notable retiree to staff
-          if (rng.next() < 0.33) {
-            const candidateId = retiredIds[0]
-            const candidate = this.data.players.get(asPlayerId(candidateId))
-            if (candidate) {
-              const newStaff = hireRetiredPlayer({
-                player: candidate,
-                role: rng.next() < 0.5 ? 'headCoach' : 'assistantGM',
-                rng: new Rng(deriveSeed(this.seed, 9201, this.year)),
-              })
-              if (newStaff.role === 'headCoach') {
-                this.staff.headCoach = newStaff
-              } else {
-                this.staff.assistantGM = newStaff
-              }
-              const roleLabel = newStaff.role === 'headCoach' ? 'Head Coach' : 'Assistant GM'
-              const userTeamName = this.data.teams.get(this.userTeamId)?.name ?? 'the club'
-              this.updateLegendStatus(candidateId, `${roleLabel}, ${userTeamName}`)
-              this.pushNews(
-                'league',
-                `${newStaff.name} joins coaching staff`,
-                `The retired ${candidate.name} transitions to ${newStaff.role === 'headCoach' ? 'head coach' : 'assistant GM'}.`,
-                { playerId: candidateId }
-              )
-            }
-          }
-        }
+        // A retiree's next job is his own business and the hiring club's: the GM
+        // offers from the profile or the Job Market, AI clubs hire on July 1.
         this.pushSeeds(
           registerRetirements({
             state: this.recordsState,
@@ -13675,7 +13693,6 @@ export class Career {
         for (const id of retired.retired) {
           this.lockerDeparture(rosterTeamOf.get(id as string) ?? null, id)
         }
-        this.pushSeeds(inductHallOfFame(this.recordsState, this.year))
         this.chargeRetiredContracts(retired.retired, rosterTeamOf)
 
         /* ── draft class ── */
@@ -13805,7 +13822,7 @@ export class Career {
           return this.openEntryDraft(os)
         }
         // Records, the worlds and the tournament read out with the combine;
-        // development, retirements and the Hall with the trophies.
+        // development and retirements with the trophies.
         this.stageNewsSince(cRecords, 1, cDev)
         this.stageNewsSince(cDev, 2, cDraftClass)
         this.stageNewsSince(cCombine, 1)
@@ -13878,6 +13895,7 @@ export class Career {
         if (rDay < RESIGN_WINDOW_DAYS) {
           os.resignDay = rDay + 1
           this.tickResignWindow(os.resignDay)
+          if (os.resignDay === Career.HALL_VOTE_RESIGN_DAY) this.hallVoteIfDue()
           // Offseason 3.0: June 30 is the QO deadline — its own dated beat.
           if (os.resignDay === RESIGN_WINDOW_DAYS - 1) this.qoDeadlineBeat()
           return true
@@ -14027,7 +14045,9 @@ export class Career {
         // The June window is shut; its bookkeeping doesn't follow you into July.
         this.resignPatience.clear()
         this.qualifyingOffers.clear()
+        this.hallVoteIfDue() // no-op once held: a summer that skipped the window still votes
         os.stage = 'freeAgency'
+        this.aiRetireeHires()
         os.faDay = 0
         // The class as it stands at the open, richest ask first: the top of it
         // decides on July 1 itself (the frenzy), the rest over the week.
@@ -15926,7 +15946,6 @@ export class Career {
     this.playerRatings.clear()
     this.playerGameLog.clear()
     this.seasonRatingTotals.clear()
-    this.hireableStaff = []
     this.coachMarket = null // fresh slate of available coaches each offseason
     // Keep practiceState team focus across seasons (intentional persistence)
     // Season-scoped arcs close at year's end. A career milestone chase genuinely
@@ -22171,6 +22190,7 @@ export class Career {
     // whenever the roster isn't frozen (offseason, or regular season). Re-sign
     // talks with your own expiring RFAs are the offseason resign stage.
     const os = this.offseason
+    if (this.data.players.get(asPlayerId(playerId))?.retiredYear !== undefined) return null // staff routes only
     if (os?.stage === 'resign' && this.resignStatus.get(asPlayerId(playerId)) === 'pending') return 'resign'
     if (this.entryLevelGate(playerId).open) return 'entryLevel'
     if (this.phase !== 'playoffs' && this.faPool.some((f) => (f as string) === playerId)) return 'freeAgent'
@@ -28126,6 +28146,8 @@ export class Career {
     }
 
     profile.actionFacts = this.playerActionFacts(pid, profile)
+    const subject = this.data.players.get(pid)
+    if (subject?.retiredYear !== undefined) profile.retiree = this.retireeProfileOf(subject)
     const gameLog = this.playerGameLog.get(pid as string)
     if (gameLog && gameLog.length > 0) {
       const onFile = new Set(this.boxScoreHistory.map(([id]) => id))
@@ -28495,6 +28517,7 @@ export class Career {
       moments,
       currentClubOf: this.currentClubIndex(),
       importedRecords: this.clubStatus.importedRecords ?? [],
+      hallMembers: new Set((this.recordsState.hall?.members ?? []).flatMap((m) => (m.playerId !== undefined ? [m.playerId] : []))),
     })
   }
 
@@ -29363,10 +29386,14 @@ export class Career {
     const benchNames = new Set(this.data.league.teams.map((t) => this.getTeamStaff(t as string).headCoach.name))
     let replacement = generateTeamStaff(rng).headCoach
     for (let i = 0; i < 12 && benchNames.has(replacement.name); i++) replacement = generateTeamStaff(rng).headCoach
+    // In the summer a club can go to a former player the room would answer to.
+    replacement = (window === 'offseason' ? this.retireeForBench(f.teamId, rng) : null) ?? replacement
     replacement.id = `bench-${f.teamId}-${this.year}-${salt}`
-    replacement.profile = buildCoachProfile(replacement, rng)
+    replacement.profile ??= buildCoachProfile(replacement, rng)
+    this.noteBuilderExit('coach', f.teamId, `builder-${f.coachId}`, f.coachName, this.coachTenure.get(f.teamId) ?? 0)
     ts.headCoach = replacement
     this.coachTenure.set(f.teamId, 0)
+    if (replacement.formerPlayerId !== undefined) this.updateLegendStatus(replacement.formerPlayerId, `Head Coach, ${team.name}`)
     // The new man's system takes hold immediately — that is the point of the change.
     const roster = team.roster.map((id) => this.resolve(id))
     team.tactics = profileToTactics(replacement.profile, roster, team.tactics)
@@ -30305,6 +30332,543 @@ export class Career {
     return true
   }
 
+  /* ────────────────────── retired men: what they do next ────────────────────── */
+
+  private static readonly RETIREE_NS = 9450
+  /** The most former players the league's AI clubs take on in one summer. */
+  private static readonly RETIREE_AI_HIRES = 10
+  /** Seasons after retiring that a man is still a name a club would call. */
+  private static readonly RETIREE_MARKET_YEARS = 10
+  private static readonly ASSISTANT_COACH_CAP = 8
+  private static readonly AI_SCOUT_CAP = 14
+  /** The league's median drive, read once so a man's answer never changes. */
+  private retireeBaseline: number | null = null
+
+  private retireeDriveBaseline(): number {
+    if (this.retireeBaseline === null) {
+      const all: Player['personality'][] = []
+      for (const tid of this.data.league.teams) {
+        for (const id of this.data.teams.get(tid)?.roster ?? []) {
+          const p = this.data.players.get(id)
+          if (p) all.push(p.personality)
+        }
+      }
+      this.retireeBaseline = medianDrive(all)
+    }
+    return this.retireeBaseline
+  }
+
+  private captainYearsOf(pid: string): number {
+    let n = 0
+    for (const rows of this.clubSeasonMap().values()) for (const r of rows) if (r.captainId === pid) n++
+    return n
+  }
+
+  /** What he wants to do now, from who he was. The same answer every time. */
+  private retireePlanOf(p: Player, captainYears?: number): RetireePlan {
+    const c = this.careerTotalsOf(p.id)
+    const clubs = new Set<string>()
+    for (const s of p.stats) if (s.teamId !== 'FA' && s.league !== 'ahl') clubs.add(s.teamId as string)
+    for (const h of p.careerHistory ?? []) clubs.add(h.club)
+    return retireePlan({
+      playerId: p.id as string,
+      name: p.name,
+      position: p.position,
+      age: p.age,
+      personality: p.personality,
+      ...(p.leadership !== undefined ? { leadership: p.leadership } : {}),
+      hockeySense: (p.ratings.mental.anticipation + p.ratings.mental.vision) / 2,
+      careerGames: c.gamesPlayed,
+      careerPoints: c.points,
+      clubs: Math.max(1, clubs.size),
+      captainYears: captainYears ?? this.captainYearsOf(p.id as string),
+    }, this.retireeDriveBaseline())
+  }
+
+  /** Every former player on a staff anywhere, read off the staffs themselves. */
+  private retireeJobIndex(): Map<string, { teamId: string; role: StaffMember['role'] }> {
+    const jobs = new Map<string, { teamId: string; role: StaffMember['role'] }>()
+    for (const [teamId, ts] of this.teamStaffMap) {
+      const note = (m: StaffMember): void => {
+        if (m.formerPlayerId !== undefined) jobs.set(m.formerPlayerId, { teamId, role: m.role })
+      }
+      note(ts.headCoach); note(ts.assistantGM)
+      ts.assistantCoaches.forEach(note); ts.scouts.forEach(note)
+    }
+    return jobs
+  }
+
+  /** Retired men a club could still call: recent, with a real career, not too old. */
+  private retiredMen(maxYears: number): Player[] {
+    const out: Player[] = []
+    for (const p of this.data.players.values()) {
+      if (p.retiredYear === undefined || this.year - p.retiredYear > maxYears) continue
+      if (p.age > RETIREE_MAX_AGE) continue
+      if (this.careerTotalsOf(p.id).gamesPlayed < RETIREE_MIN_GAMES) continue
+      out.push(p)
+    }
+    return out
+  }
+
+  /** A retiree as a staff member. Same man, same quality whoever asks. */
+  private retireeAsStaff(p: Player, role: RetireeRole): StaffMember {
+    const member = hireRetiredPlayer({
+      player: p,
+      role,
+      rng: new Rng(deriveSeed(this.seed, Career.RETIREE_NS, Career.pidNum(p.id as string))),
+    })
+    if (role === 'headCoach') member.profile = buildCoachProfile(member, new Rng(deriveSeed(this.seed, Career.COACH_PROFILE_NS, Career.pidNum(p.id as string))))
+    return member
+  }
+
+  private static roleWords(role: StaffMember['role']): string {
+    return role === 'headCoach' ? 'head coach' : role === 'assistantCoach' ? 'assistant coach'
+      : role === 'assistantGM' ? 'assistant GM' : 'scout'
+  }
+
+  /** Who a hire would displace on the GM's own staff, if anyone. */
+  private retireeSeatNote(role: RetireeRole): { replaces?: string; shutReason?: string } {
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    if (role === 'headCoach') return { replaces: ts.headCoach.name }
+    if (role === 'assistantGM') return { replaces: ts.assistantGM.name }
+    if (role === 'assistantCoach') {
+      if (ts.assistantCoaches.length < Career.ASSISTANT_COACH_CAP) return {}
+      const weakest = [...ts.assistantCoaches].sort((a, b) => a.rating - b.rating)[0]
+      return weakest ? { replaces: weakest.name } : {}
+    }
+    return this.userScoutStaff().length >= this.maxScouts()
+      ? { shutReason: `Your scouting department is full (${this.maxScouts()} scouts). Release one first.` }
+      : {}
+  }
+
+  /** The profile's "After hockey" read on a retired man. */
+  private retireeProfileOf(p: Player): RetireeProfileView {
+    const job = this.retireeJobIndex().get(p.id as string)
+    const plan = this.retireePlanOf(p)
+    const lastClubId = this.clubStatus.retiredFrom.find(([id]) => id === (p.id as string))?.[1]
+    const lastClub = lastClubId ? this.data.teams.get(asTeamId(lastClubId))?.name : undefined
+    const base = {
+      lastSeason: seasonLabel(p.retiredYear ?? this.year),
+      ...(lastClub !== undefined ? { lastClub } : {}),
+      wants: plan.wants,
+      reason: plan.reason,
+    }
+    const hall = hallStatusLine(this.recordsState, p.id as string, this.nextHallVoteYear(), this.seed)
+    const withHall = hall !== null ? { hallStatus: hall } : {}
+    if (job) {
+      const team = this.data.teams.get(asTeamId(job.teamId))
+      return {
+        ...base, ...withHall,
+        status: 'hired',
+        job: `${Career.roleWords(job.role)[0]!.toUpperCase()}${Career.roleWords(job.role).slice(1)}, ${team?.name ?? 'a club'}`,
+        onYourStaff: job.teamId === (this.userTeamId as string),
+        roles: [],
+      }
+    }
+    if (plan.track === 'out' || p.age > RETIREE_MAX_AGE) {
+      return { ...base, ...withHall, status: 'out', onYourStaff: false, roles: [] }
+    }
+    return {
+      ...base, ...withHall,
+      status: 'open',
+      onYourStaff: false,
+      roles: plan.roles.map((role) => ({ role, label: RETIREE_ROLE_LABEL[role], ...this.retireeSeatNote(role) })),
+    }
+  }
+
+  /** Retired men looking for work, for the Job Market. */
+  getRetireeMarket(): RetireeMarketView {
+    const jobs = this.retireeJobIndex()
+    const ownOrg = new Set(this.clubStatus.retiredFrom.filter(([, c]) => c === (this.userTeamId as string)).map(([id]) => id))
+    const rows: RetireeMarketRow[] = []
+    for (const p of this.retiredMen(Career.RETIREE_MARKET_YEARS)) {
+      if (jobs.has(p.id as string)) continue
+      const plan = this.retireePlanOf(p)
+      if (plan.track === 'out') continue
+      const c = this.careerTotalsOf(p.id)
+      const lastClubId = this.clubStatus.retiredFrom.find(([id]) => id === (p.id as string))?.[1]
+      const lastClub = lastClubId ? this.data.teams.get(asTeamId(lastClubId))?.name : undefined
+      rows.push({
+        playerId: p.id as string,
+        name: p.name,
+        ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        position: p.position,
+        age: p.age,
+        lastSeason: seasonLabel(p.retiredYear!),
+        ...(lastClub !== undefined ? { lastClub } : {}),
+        careerGames: c.gamesPlayed,
+        wants: plan.wants,
+        reason: plan.reason,
+        playedForYou: ownOrg.has(p.id as string),
+        roles: plan.roles.map((role) => ({
+          role,
+          label: RETIREE_ROLE_LABEL[role],
+          rating: this.retireeAsStaff(p, role).rating,
+          ...this.retireeSeatNote(role),
+        })),
+      })
+    }
+    rows.sort((a, b) => Number(b.playedForYou) - Number(a.playedForYou) || (b.roles[0]?.rating ?? 0) - (a.roles[0]?.rating ?? 0) || b.careerGames - a.careerGames)
+    return { rows: rows.slice(0, 40) }
+  }
+
+  /** The GM offers a retired man a job. Only this, and AI clubs in the summer,
+   *  ever puts a former player on a staff. */
+  hireRetiree(playerId: string, role: RetireeRole): { ok: boolean; message: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || p.retiredYear === undefined) return { ok: false, message: 'He is not retired.' }
+    if (p.age > RETIREE_MAX_AGE) return { ok: false, message: `${p.name} is past wanting a job in hockey.` }
+    if (this.retireeJobIndex().has(playerId)) return { ok: false, message: `${p.name} already has a job in the game.` }
+    const plan = this.retireePlanOf(p)
+    if (plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
+    if (!plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
+    const seat = this.retireeSeatNote(role)
+    if (seat.shutReason) return { ok: false, message: seat.shutReason }
+
+    const team = this.userTeam
+    const ts = this.getTeamStaff(this.userTeamId as string)
+    const member = this.retireeAsStaff(p, role)
+    if (role === 'headCoach') {
+      this.installUserHeadCoach(member)
+      this.updateLegendStatus(playerId, `Head Coach, ${team.name}`)
+      return { ok: true, message: `${p.name} hired as head coach.` }
+    }
+    if (role === 'assistantGM') ts.assistantGM = member
+    else if (role === 'scout') {
+      this.userScoutStaff().push(member)
+      this.syncScoutRoster()
+    } else {
+      if (seat.replaces !== undefined) ts.assistantCoaches = ts.assistantCoaches.filter((m) => m.name !== seat.replaces)
+      ts.assistantCoaches.push(member)
+    }
+    const words = Career.roleWords(role)
+    this.pushNews('contract', `${team.name} hire ${p.name} as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`,
+      seat.replaces !== undefined
+        ? `${p.name} takes over from ${seat.replaces}. His last season as a player was ${seasonLabel(p.retiredYear)}.`
+        : `${p.name} joins the staff. His last season as a player was ${seasonLabel(p.retiredYear)}.`,
+      { teamId: this.userTeamId as string, playerId })
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'signing',
+      teamIds: [this.userTeamId as string],
+      summary: `${team.abbreviation} hire ${p.name} as ${words}.`,
+    }).ledger
+    this.updateLegendStatus(playerId, `${words[0]!.toUpperCase()}${words.slice(1)}, ${team.name}`)
+    return { ok: true, message: `${p.name} hired as ${words}.` }
+  }
+
+  /** The NHL clubs a man played for, the last one first, the GM's own left out:
+   *  no AI summer ever touches the user's staff. */
+  private aiClubsOf(p: Player): string[] {
+    const out: string[] = []
+    const add = (id: string | undefined): void => {
+      if (id === undefined || id === (this.userTeamId as string) || out.includes(id)) return
+      if (this.data.league.teams.includes(asTeamId(id))) out.push(id)
+    }
+    add(this.clubStatus.retiredFrom.find(([id]) => id === (p.id as string))?.[1])
+    for (const s of [...p.stats].reverse()) add(this.nhlClubFor(s.teamId as string) ?? undefined)
+    return out
+  }
+
+  /** The summer's AI hires: former players take jobs around the league, a man's
+   *  old clubs calling first. Runs on July 1, off the GM's own staff entirely. */
+  private aiRetireeHires(): void {
+    const rng = this.rngFor(Career.RETIREE_NS, 1)
+    const jobs = this.retireeJobIndex()
+    const aiTeams = this.data.league.teams.map((t) => t as string).filter((t) => t !== (this.userTeamId as string))
+    if (aiTeams.length === 0) return
+    const open = this.retiredMen(6)
+      .filter((p) => !jobs.has(p.id as string))
+      .map((p) => ({ p, plan: this.retireePlanOf(p) }))
+      .filter((x) => x.plan.track !== 'out')
+      .sort((a, b) => this.careerTotalsOf(b.p.id).gamesPlayed - this.careerTotalsOf(a.p.id).gamesPlayed)
+    let hired = 0
+    for (const { p, plan } of open) {
+      if (hired >= Career.RETIREE_AI_HIRES) break
+      if (rng.next() > 0.45) continue
+      // Head-coach jobs open through the carousel; the summer hires everyone else.
+      const role = plan.roles.find((r) => r !== 'headCoach')
+      if (!role) continue
+      const clubs = this.aiClubsOf(p)
+      const clubId = clubs[0] ?? aiTeams[rng.int(aiTeams.length)]!
+      const ts = this.getTeamStaff(clubId)
+      const member = this.retireeAsStaff(p, role)
+      if (role === 'assistantGM') {
+        if (member.rating < ts.assistantGM.rating - 5) continue
+        ts.assistantGM = member
+      } else {
+        const list = role === 'scout' ? ts.scouts : ts.assistantCoaches
+        const cap = role === 'scout' ? Career.AI_SCOUT_CAP : Career.ASSISTANT_COACH_CAP
+        if (list.length >= cap) {
+          const weakest = list.reduce((a, b) => (b.rating < a.rating ? b : a))
+          list.splice(list.indexOf(weakest), 1)
+        }
+        list.push(member)
+      }
+      hired++
+      const team = this.data.teams.get(asTeamId(clubId))
+      if (!team) continue
+      const words = Career.roleWords(role)
+      const played = clubs[0] === clubId ? `, back with a club he played for` : ''
+      this.pushNews('contract', `${team.name} hire ${p.name} as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`,
+        `${p.name} takes a job with the ${team.name}${played}. His last season as a player was ${seasonLabel(p.retiredYear!)}.`,
+        { teamId: clubId, playerId: p.id as string, digest: true })
+      this.updateLegendStatus(p.id as string, `${words[0]!.toUpperCase()}${words.slice(1)}, ${team.name}`)
+    }
+  }
+
+  /** A retired man ready for an AI bench, if a club wants one. The old club first. */
+  private retireeForBench(teamId: string, rng: Rng): StaffMember | null {
+    if (rng.next() > 0.35) return null
+    const jobs = this.retireeJobIndex()
+    const ready = this.retiredMen(Career.RETIREE_MARKET_YEARS)
+      .filter((p) => !jobs.has(p.id as string) && this.retireePlanOf(p).roles.includes('headCoach'))
+    if (ready.length === 0) return null
+    const pick = ready.find((p) => this.aiClubsOf(p).includes(teamId)) ??
+      [...ready].sort((a, b) => this.careerTotalsOf(b.id).gamesPlayed - this.careerTotalsOf(a.id).gamesPlayed)[0]!
+    return this.retireeAsStaff(pick, 'headCoach')
+  }
+
+  /* ────────────────────── the Hall ────────────────────── */
+
+  /** The selection committee meets on this day of the June re-signing window. */
+  private static readonly HALL_VOTE_RESIGN_DAY = 1
+  /** Seasons in the chair before a man's departure is worth the committee's file. */
+  private static readonly BUILDER_MIN_SEASONS = 6
+
+  /** The calendar year of the next vote. */
+  private nextHallVoteYear(): number {
+    const y = this.year + 1
+    return this.recordsState.hall?.classes.some((c) => c.year === y) ? y + 1 : y
+  }
+
+  private cupsBetween(teamId: string, fromYear: number, toYear: number): number {
+    return this.recordsState.seasons.filter((s) => s.championTeamId === teamId && s.year >= fromYear && s.year <= toYear).length
+  }
+
+  /** A long tenure ends: the committee keeps his file. */
+  private noteBuilderExit(kind: 'coach' | 'gm', teamId: string, id: string, name: string, seasons: number): void {
+    if (seasons < Career.BUILDER_MIN_SEASONS) return
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!team) return
+    const hall = ensureHall(this.recordsState)
+    if (hall.builders.some((b) => b.id === id)) return
+    hall.builders.push({ id, name, kind, club: team.name, seasons, cups: this.cupsBetween(teamId, this.year - seasons + 1, this.year), lastYear: this.year })
+  }
+
+  /** Departed men on file plus the ones still in the chair: builders can go in
+   *  while they are active. */
+  private hallBuilderPool(): HallBuilder[] {
+    const pool = [...ensureHall(this.recordsState).builders]
+    for (const tid of this.data.league.teams) {
+      const teamId = tid as string
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      const coach = this.getTeamStaff(teamId).headCoach
+      const tenure = this.coachTenure.get(teamId) ?? 0
+      if (tenure >= Career.BUILDER_MIN_SEASONS) {
+        pool.push({ id: `builder-${coach.id}`, name: coach.name, kind: 'coach', club: team.name, seasons: tenure, cups: this.cupsBetween(teamId, this.year - tenure + 1, this.year) })
+      }
+      const gm = teamId === (this.userTeamId as string) ? null : this.gmPersonas.find(([id]) => id === teamId)?.[1]
+      if (gm && gm.dismissedYear === undefined) {
+        const seasons = this.year - gm.sinceYear + 1 + ((gm.generation ?? 0) > 0 ? 0 : Career.ORIGINAL_GM_PRIOR_SEASONS)
+        if (seasons >= Career.BUILDER_MIN_SEASONS) {
+          pool.push({ id: `builder-gm-${teamId}-${gm.name}`, name: gm.name, kind: 'gm', club: team.name, seasons, cups: this.cupsBetween(teamId, gm.sinceYear, this.year) })
+        }
+      }
+    }
+    const me = this.gmStateInternal
+    const stint = me?.stints[me.stints.length - 1]
+    if (me && stint && me.seasons >= Career.BUILDER_MIN_SEASONS) {
+      pool.push({ id: 'builder-gm-user', name: me.name, kind: 'gm', club: stint.teamName, seasons: me.seasons, cups: me.cupWins })
+    }
+    return pool
+  }
+
+  /** Late June: the selection committee meets. Once a year, whatever path the
+   *  summer took to get here. */
+  private hallVoteIfDue(): void {
+    const stale = pendingHallClass(this.recordsState)
+    if (stale && stale.year <= this.year) this.hallInduct(stale)
+    const voteYear = this.year + 1
+    const voteISO = resignDateISO(voteYear, Career.HALL_VOTE_RESIGN_DAY)
+    const { cls, seeds } = holdHallVote(this.recordsState, {
+      voteYear, voteISO, inductionISO: hallInductionISO(voteYear), builders: this.hallBuilderPool(), seed: this.seed,
+    })
+    if (!cls) return
+    for (const s of seeds) {
+      this.pushNews(s.category, s.headline, s.body, {
+        ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
+        salience: cls.entries.length > 0 ? 62 : 40,
+      }).dateISO = voteISO
+    }
+    for (const t of this.hallTies(cls)) {
+      const m = hallTieMail(t, 'vote', cls.year, voteISO)
+      this.pushNews('award', m.headline, m.body, {
+        ...(t.entry.playerId !== undefined ? { playerId: t.entry.playerId } : {}),
+        teamId: this.userTeamId as string, reach: 'ownClub', salience: 70,
+      }).dateISO = voteISO
+    }
+  }
+
+  /** Who in this class meant something to the GM: a man of his club, or one who
+   *  played for him anywhere. */
+  private hallTies(cls: HallClass): HallTie[] {
+    const gm = this.gmStateInternal
+    const stints = gm?.stints ?? [{ teamId: this.userTeamId as string, fromYear: this.year, toYear: null }]
+    const clubIds = new Set<string>([this.userTeamId as string, ...stints.map((s) => s.teamId)])
+    const facts = this.gatherClubFacts()
+    const out: HallTie[] = []
+    for (const entry of cls.entries) {
+      if (entry.category === 'builder') {
+        if (entry.club === this.userTeam.name && entry.id !== 'builder-gm-user') out.push({ entry, clubName: entry.club, seasons: 0, underGm: 0 })
+        continue
+      }
+      const p = this.data.players.get(asPlayerId(entry.id))
+      if (!p) continue
+      let best: HallTie | null = null
+      for (const clubId of clubIds) {
+        const f = facts.get(clubId)?.find((x) => x.playerId === entry.id && !x.historical)
+        if (!f || f.seasons === 0) continue
+        const underGm = p.stats.filter((s) => s.teamId === clubId && s.gamesPlayed > 0 &&
+          stints.some((st) => st.teamId === clubId && s.season >= st.fromYear && s.season <= (st.toYear ?? this.year))).length
+        const clubName = this.data.teams.get(asTeamId(clubId))?.name ?? 'club'
+        const tie: HallTie = {
+          entry, clubName, seasons: f.seasons, underGm: Math.min(underGm, f.seasons),
+          clubLine: f.position === 'G' ? `${f.games} GP, ${f.wins} W` : `${f.games} GP, ${f.points} PTS`,
+        }
+        // His own club first, then whichever club he gave this GM the most.
+        if (!best || clubId === (this.userTeamId as string) || tie.underGm > best.underGm) best = tie
+      }
+      if (best) out.push(best)
+    }
+    return out
+  }
+
+  /** Induction night. */
+  private hallInduct(cls: HallClass): void {
+    const ties = this.hallTies(cls)
+    const seeds = holdHallInduction(this.recordsState, cls)
+    if (seeds.length === 0) return
+    for (const s of seeds) {
+      this.pushNews(s.category, s.headline, s.body, {
+        ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
+        salience: 66,
+      }).dateISO = cls.inductionISO
+    }
+    for (const t of ties) {
+      const m = hallTieMail(t, 'induction', cls.year, cls.inductionISO)
+      this.pushNews('award', m.headline, m.body, {
+        ...(t.entry.playerId !== undefined ? { playerId: t.entry.playerId } : {}),
+        teamId: this.userTeamId as string, reach: 'ownClub', salience: 72,
+      }).dateISO = cls.inductionISO
+    }
+    for (const e of cls.entries) {
+      if (e.playerId === undefined) continue
+      // The club's "where are they now" line, unless he is working in the game.
+      for (const list of this.legends.values()) {
+        const row = list.find((l) => l.playerId === e.playerId)
+        if (row?.status === 'Retired') row.status = `In the Hall, class of ${cls.year}`
+      }
+      chronicleEvent(this.chronicle, {
+        year: this.year, day: this.currentDay, kind: 'award',
+        teamIds: [], playerIds: [e.playerId],
+        headline: `${e.name} inducted into the Hall, class of ${cls.year}`,
+        userInvolved: false,
+      })
+    }
+    // A plaque counts at the clubs he played for.
+    this.evaluateClubStatusNow(false)
+  }
+
+  /** The Hall as the History screen shows it. */
+  private buildHallView(): HallView {
+    const hall = ensureHall(this.recordsState)
+    const voteYear = this.nextHallVoteYear()
+    const staffJob = new Map<string, string>()
+    for (const [teamId, ts] of this.teamStaffMap) {
+      const club = this.data.teams.get(asTeamId(teamId))?.name ?? ''
+      const note = (m: StaffMember): void => { staffJob.set(m.name, `${Career.roleWords(m.role)}, ${club}`) }
+      note(ts.headCoach); note(ts.assistantGM)
+      ts.assistantCoaches.forEach(note); ts.scouts.forEach(note)
+    }
+    const known = (id: string | undefined): string | undefined =>
+      id !== undefined && this.data.players.has(asPlayerId(id)) ? id : undefined
+    const row = (c: HallCandidate, eligibleYear: number, yearsOnBallot: number): HallBallotRow => {
+      const pid = known(c.id)
+      return {
+        name: c.name,
+        ...(pid !== undefined ? { playerId: pid } : {}),
+        position: c.position,
+        lastSeason: seasonLabel(c.retiredYear),
+        eligibleYear,
+        yearsOnBallot,
+        line: hallLine(c),
+      }
+    }
+    const ballot = hallBallot(this.recordsState, voteYear, this.seed)
+    const waiting = this.recordsState.retiredLegends
+      .filter((l) => !l.hallOfFame && !l.hallIneligible && hallEligibleYear(l.retiredYear) > voteYear)
+      .map((l) => ({ c: hallCandidateOf(this.recordsState, l), l }))
+      .map((x) => ({ ...x, score: hallScore(x.c) }))
+      .filter((x) => x.score >= HALL_BALLOT_FLOOR)
+      .sort((a, b) => b.score - a.score)
+    const pending = pendingHallClass(this.recordsState)
+    const memberKnown = (m: HallMember): HallMemberView => {
+      const pid = known(m.playerId)
+      const now = m.category !== 'official' ? staffJob.get(m.name) : undefined
+      return {
+        id: m.id, name: m.name, category: m.category, classYear: m.classYear,
+        ...(pid !== undefined ? { playerId: pid } : {}),
+        ...(m.position !== undefined ? { position: m.position } : {}),
+        ...(m.line !== undefined ? { line: m.line } : {}),
+        ...(m.yearsOnBallot !== undefined ? { yearsOnBallot: m.yearsOnBallot } : {}),
+        ...(now !== undefined ? { nowWith: now } : {}),
+      }
+    }
+    return {
+      members: hall.members.map(memberKnown).sort((a, b) => b.classYear - a.classYear || a.name.localeCompare(b.name)),
+      pendingClass: pending && pending.entries.length > 0
+        ? {
+            year: pending.year,
+            voteISO: pending.voteISO,
+            inductionISO: pending.inductionISO,
+            entries: pending.entries.map((e) => ({
+              name: e.name,
+              ...(known(e.playerId) !== undefined ? { playerId: e.playerId! } : {}),
+              category: e.category,
+              line: e.line,
+              yearsOnBallot: e.yearsOnBallot,
+            })),
+          }
+        : null,
+      nextVoteISO: resignDateISO(voteYear, Career.HALL_VOTE_RESIGN_DAY),
+      nextInductionISO: pending ? pending.inductionISO : hallInductionISO(voteYear),
+      ballot: ballot.slice(0, 12).map((b) => row(b.candidate, b.eligibleYear, b.yearsOnBallot)),
+      waiting: waiting.slice(0, 12).map((x) => row(x.c, hallEligibleYear(x.l.retiredYear), 0)),
+      classes: hall.classes.map((c) => ({ year: c.year, players: c.entries.filter((e) => e.category === 'player').length, builders: c.entries.filter((e) => e.category === 'builder').length })),
+    }
+  }
+
+  /** Harness read: every class with its dates, and what retired men did next. */
+  hallCensus(): { classes: HallClass[]; members: number; ballot: number; retired: number; tracks: Record<string, number>; employed: Record<string, number>; userStaffRetirees: number } {
+    const hall = ensureHall(this.recordsState)
+    const jobs = this.retireeJobIndex()
+    const tracks: Record<string, number> = {}
+    const employed: Record<string, number> = {}
+    let retired = 0
+    for (const p of this.retiredMen(99)) {
+      retired++
+      const t = this.retireePlanOf(p).track
+      tracks[t] = (tracks[t] ?? 0) + 1
+    }
+    let userStaffRetirees = 0
+    for (const j of jobs.values()) {
+      employed[j.role] = (employed[j.role] ?? 0) + 1
+      if (j.teamId === (this.userTeamId as string)) userStaffRetirees++
+    }
+    return { classes: hall.classes, members: hall.members.length, ballot: hallBallot(this.recordsState, this.nextHallVoteYear(), this.seed).length, retired, tracks, employed, userStaffRetirees }
+  }
+
   /* ────────────────────── coach hiring market ────────────────────── */
 
   /** Lazily build the available-coach pool for the current season. Deterministic. */
@@ -30373,14 +30937,21 @@ export class Career {
     const idx = market.findIndex((e) => e.coach.id === coachId)
     if (idx < 0) return { ok: false, message: 'That coach is no longer available.' }
     const entry = market[idx]!
-    const team = this.data.teams.get(this.userTeamId)
-    if (!team) return { ok: false, message: 'No team.' }
+    if (!this.data.teams.get(this.userTeamId)) return { ok: false, message: 'No team.' }
+    market.splice(idx, 1)
+    this.installUserHeadCoach(entry.coach)
+    return { ok: true, message: `${entry.coach.name} hired as head coach.` }
+  }
 
+  /** Put a new head coach behind the GM's bench: staff, system, news, ledger. */
+  private installUserHeadCoach(coach: StaffMember): void {
+    const team = this.userTeam
     const ts = this.getTeamStaff(this.userTeamId as string)
     const outgoing = ts.headCoach.name
-    ts.headCoach = entry.coach
+    this.noteBuilderExit('coach', this.userTeamId as string, `builder-${ts.headCoach.id}`, outgoing, this.coachTenure.get(this.userTeamId as string) ?? 0)
+    ts.headCoach = coach
     if (!ts.headCoach.profile) ts.headCoach.profile = buildCoachProfile(ts.headCoach)
-    market.splice(idx, 1)
+    this.coachTenure.set(this.userTeamId as string, 0)
 
     const roster = team.roster.map((id) => this.resolve(id))
     team.tactics = profileToTactics(ts.headCoach.profile, roster, team.tactics)
@@ -30389,8 +30960,8 @@ export class Career {
 
     this.pushNews(
       'contract',
-      `${team.name} hire ${entry.coach.name} as head coach`,
-      `${entry.coach.name} takes over from ${outgoing}, bringing a ${ts.headCoach.profile.meta.label.toLowerCase()} approach.`,
+      `${team.name} hire ${coach.name} as head coach`,
+      `${coach.name} takes over from ${outgoing}, bringing a ${ts.headCoach.profile.meta.label.toLowerCase()} approach.`,
       { teamId: this.userTeamId as string }
     )
     const tx = recordTransaction(this.transactionLedger, {
@@ -30398,10 +30969,9 @@ export class Career {
       year: this.year,
       kind: 'signing',
       teamIds: [this.userTeamId as string],
-      summary: `${team.abbreviation} hire ${entry.coach.name} as head coach.`,
+      summary: `${team.abbreviation} hire ${coach.name} as head coach.`,
     })
     this.transactionLedger = tx.ledger
-    return { ok: true, message: `${entry.coach.name} hired as head coach.` }
   }
 
   /**
@@ -30414,6 +30984,7 @@ export class Career {
     const ts = this.getTeamStaff(this.userTeamId as string)
     const outgoing = ts.headCoach.name
     const outgoingId = ts.headCoach.id
+    const outgoingTenure = this.coachTenure.get(this.userTeamId as string) ?? 0
 
     // Caretaker: a modest interim coach, deterministically generated.
     const rng = new Rng(deriveSeed(this.seed, Career.COACH_MARKET_NS, this.year * 100 + 9000 + this.currentDay))
@@ -30452,6 +31023,8 @@ export class Career {
       userInvolved: true,
     })
     this.mediaOnCoachFired(outgoingId, outgoing)
+    this.noteBuilderExit('coach', this.userTeamId as string, `builder-${outgoingId}`, outgoing, outgoingTenure)
+    this.coachTenure.set(this.userTeamId as string, 0)
     return { ok: true, message: `${outgoing} fired. ${caretaker.name} is interim head coach — hire a replacement from the market.` }
   }
 
@@ -30583,6 +31156,8 @@ export class Career {
     const team = this.data.teams.get(asTeamId(d.teamId))
     if (!team) return
     const persona = this.gmPersonaFor(asTeamId(d.teamId))
+    this.noteBuilderExit('gm', d.teamId, `builder-gm-${d.teamId}-${persona.name}`, persona.name,
+      this.year - persona.sinceYear + 1 + ((persona.generation ?? 0) > 0 ? 0 : Career.ORIGINAL_GM_PRIOR_SEASONS))
     persona.dismissedYear = this.year
     this.pushNews('league', d.headline, d.body, { teamId: d.teamId, salience: 64 })
     chronicleEvent(this.chronicle, {
@@ -32984,6 +33559,7 @@ export class Career {
                 // The windows themselves (dev camp, the July market, camp)
                 // are spans; these mark the days that decide something.
                 { dateISO: faDateISO(y, 1), label: 'Free Agency Opens' },
+                { dateISO: resignDateISO(y, Career.HALL_VOTE_RESIGN_DAY), label: 'Hall vote' },
                 { dateISO: resignDateISO(y, RESIGN_WINDOW_DAYS - 1), label: 'QO deadline' },
                 { dateISO: faDateISO(y, ARB_HEARING_DAY), label: 'Arbitration hearings' },
                 { dateISO: campDateISO(y, 1), label: 'Training Camp Opens' },
@@ -33013,6 +33589,9 @@ export class Career {
               }
               // Staff meetings are event-triggered now (PHASE 0) — there is no
               // fixed date to mark.
+              const hallClass = pendingHallClass(this.recordsState)
+              if (hallClass) out.push({ dateISO: hallClass.inductionISO, label: 'Hall induction' })
+              out.push({ dateISO: resignDateISO(this.year + 1, Career.HALL_VOTE_RESIGN_DAY), label: 'Hall vote' })
               return out
             })(),
           }),
@@ -35507,6 +36086,7 @@ export class Career {
       awards: r.awards.filter((a) => a.scope === undefined),
       legends: [...r.retiredLegends],
       franchises: this.buildFranchiseHistory(),
+      hall: this.buildHallView(),
     }
   }
 
@@ -36193,7 +36773,7 @@ export class Career {
       playerGameLog: [...this.playerGameLog.entries()].map(([k, v]) => [k, v.map((e) => ({ ...e }))] as [string, PlayerGameLogEntry[]]),
       seasonRatingTotals: [...this.seasonRatingTotals.entries()].map(([k, v]) => [k, { ...v }] as [string, { sum: number; n: number }]),
       practiceState: structuredClone(this.practiceState),
-      hireableStaff: [...this.hireableStaff],
+      ...(this.retireeBaseline !== null ? { retireeBaseline: this.retireeBaseline } : {}),
       lineManagementMode: this.lineManagementMode,
       ...(this.emergencyCallups.size > 0 ? { emergencyCallups: [...this.emergencyCallups] } : {}),
       ...(this.callupNote ? { callupNote: this.callupNote } : {}),
@@ -36351,6 +36931,14 @@ export class Career {
     career.arbitrationCases = (snapshot.arbitrationCases ?? []).map((c) => ({ ...c }))
     career.boxScoreHistory = snapshot.boxScoreHistory ? structuredClone(snapshot.boxScoreHistory) : []
     career.recordsState = snapshot.records ? structuredClone(snapshot.records) : emptyRecords()
+    // An old save keeps every man it inducted; the Hall is built around them.
+    ensureHall(career.recordsState)
+    for (const l of career.recordsState.retiredLegends) {
+      const man = career.data.players.get(asPlayerId(l.playerId))
+      if (man && l.position === undefined) l.position = man.position
+      if (man && l.peakPoints === undefined) Object.assign(l, career.retireeExtras(man), { position: l.position })
+    }
+    if (snapshot.retireeBaseline !== undefined) career.retireeBaseline = snapshot.retireeBaseline
     career.tentpoles = snapshot.tentpoles
       ? structuredClone(snapshot.tentpoles)
       : createInitialTentpolesState()
@@ -36516,9 +37104,6 @@ export class Career {
     }
     if (snapshot.practiceState) {
       career.practiceState = structuredClone(snapshot.practiceState)
-    }
-    if (snapshot.hireableStaff) {
-      career.hireableStaff = [...snapshot.hireableStaff]
     }
     if (snapshot.lineSetups) {
       career.lineSetups = structuredClone(snapshot.lineSetups) as typeof career.lineSetups

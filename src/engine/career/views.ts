@@ -1161,6 +1161,8 @@ export interface PlayerProfileView extends PlayerBadge {
    * enforces; it reads it here. Additive, optional: absent = gate conservatively.
    */
   actionFacts?: PlayerActionFacts
+  /** Set on a retired man only: what he wants now, and any job he holds. Additive. */
+  retiree?: RetireeProfileView
   /**
    * His last games this season, oldest first (up to 15). Feeds the profile's
    * Recent Form chart. Absent before his first game of the season.
@@ -3457,6 +3459,8 @@ export interface CareerSnapshot {
    * Optional for backward compat.
    */
   hireableStaff?: string[]
+  /** The league's median drive, read once, so a retiree's answer never changes. Additive. */
+  retireeBaseline?: number
   /** Saved named line-board presets for the user club. Optional (back-compat). */
   lineSetups?: Array<{ name: string; lines: Lines }>
   /** How the user's lines are managed each matchday. Optional (back-compat). */
@@ -4025,6 +4029,89 @@ export interface HistoryView {
   legends: LegendRecord[]
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
   franchises: FranchiseHistoryView[]
+  /** The Hall: its members, the class waiting for November, the ballot. Additive. */
+  hall?: HallView
+}
+
+export interface HallMemberView {
+  id: string
+  name: string
+  category: 'player' | 'builder' | 'official'
+  classYear: number
+  /** Set when the save holds a record of the man. Others show by name and year. */
+  playerId?: string
+  position?: string
+  line?: string
+  yearsOnBallot?: number
+  /** Where he works today, when a staff in the game has him. */
+  nowWith?: string
+}
+
+export interface HallBallotRow {
+  name: string
+  playerId?: string
+  position: string
+  lastSeason: string
+  eligibleYear: number
+  yearsOnBallot: number
+  line: string
+}
+
+export interface HallView {
+  members: HallMemberView[]
+  /** Elected in June, going in this November. */
+  pendingClass: {
+    year: number
+    voteISO: string
+    inductionISO: string
+    entries: Array<{ name: string; playerId?: string; category: 'player' | 'builder'; line: string; yearsOnBallot: number }>
+  } | null
+  nextVoteISO: string
+  nextInductionISO: string
+  /** Who the committee can name at its next meeting, strongest case first. */
+  ballot: HallBallotRow[]
+  /** Men with a case, still serving the wait. */
+  waiting: HallBallotRow[]
+  classes: Array<{ year: number; players: number; builders: number }>
+}
+
+/** A retired man's next chapter, for his profile. */
+export interface RetireeProfileView {
+  /** "2030-31". */
+  lastSeason: string
+  lastClub?: string
+  /** "Wants to coach". */
+  wants: string
+  reason: string
+  status: 'open' | 'out' | 'hired'
+  /** "Assistant coach, Boston". Set when status is 'hired'. */
+  job?: string
+  onYourStaff: boolean
+  /** The jobs he would take from you, empty unless status is 'open'. */
+  roles: Array<{ role: RetireeRoleId; label: string; replaces?: string; shutReason?: string }>
+  /** Where he stands with the Hall. Absent for a man it never considers. */
+  hallStatus?: string
+}
+
+export type RetireeRoleId = 'headCoach' | 'assistantCoach' | 'assistantGM' | 'scout'
+
+export interface RetireeMarketRow {
+  playerId: string
+  name: string
+  faceId?: string
+  position: string
+  age: number
+  lastSeason: string
+  lastClub?: string
+  careerGames: number
+  wants: string
+  reason: string
+  playedForYou: boolean
+  roles: Array<{ role: RetireeRoleId; label: string; rating: number; replaces?: string; shutReason?: string }>
+}
+
+export interface RetireeMarketView {
+  rows: RetireeMarketRow[]
 }
 
 /** One NHL club's all-time championship record for the History screen. */

@@ -37,6 +37,35 @@ function subject(over: Partial<PlayerActionSubject> = {}): PlayerActionSubject {
 const ids = (s: PlayerActionSubject, onProfile = true): string[] => buildPlayerActions(s, { onProfile }).map((a) => a.id)
 const get = (s: PlayerActionSubject, id: string) => buildPlayerActions(s, { onProfile: true }).find((a) => a.id === id)
 
+describe('a retired man', () => {
+  const open = (over: Partial<NonNullable<PlayerActionSubject['retiree']>> = {}): NonNullable<PlayerActionSubject['retiree']> => ({
+    lastSeason: '2030-31', wants: 'Wants to coach', reason: 'He wants to coach.',
+    status: 'open', onYourStaff: false,
+    roles: [{ role: 'assistantCoach', label: 'Assistant coach' }],
+    ...over,
+  })
+
+  it('shows staff routes and nothing else', () => {
+    const s = subject({ teamId: null, retiree: open(), actionFacts: facts({ freeAgent: true, contractTalks: 'freeAgent', tradePartnerId: 't9' }) })
+    expect(ids(s)).toEqual(['compare', 'staffJob'])
+    expect(ids(s, false)).toEqual(['viewProfile', 'staffJob'])
+    expect(get(s, 'staffJob')?.submenu).toBe('staffJob')
+    expect(get(s, 'staffJob')?.disabledReason).toBeUndefined()
+  })
+
+  it('says so when he is done with the game', () => {
+    const s = subject({ teamId: null, retiree: open({ status: 'out', roles: [] }) })
+    expect(get(s, 'staffJob')?.disabledReason).toBe('He is done with the game')
+  })
+
+  it('says where he works when someone has hired him', () => {
+    const elsewhere = subject({ teamId: null, retiree: open({ status: 'hired', job: 'Scout, Test City', roles: [] }) })
+    expect(get(elsewhere, 'staffJob')?.disabledReason).toBe('He works as Scout, Test City')
+    const mine = subject({ teamId: null, retiree: open({ status: 'hired', job: 'Scout, Test City', onYourStaff: true, roles: [] }) })
+    expect(get(mine, 'staffJob')?.disabledReason).toBe('He is on your staff')
+  })
+})
+
 describe('an unsigned draft pick', () => {
   it('gets the offer and none of the NHL-roster dials', () => {
     const list = ids(subject({

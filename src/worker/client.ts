@@ -5,6 +5,7 @@ import type {
   PressTone,
   TeamPracticeState,
   PracticeFocus,
+  RetireeRoleId,
   TradeProposal,
   WorkerRequest,
   WorkerRequestBody,
@@ -543,6 +544,14 @@ export class SimClient {
 
   delegateScoutMeeting(): Promise<WorkerResponse> {
     return this.send({ type: 'delegateScoutMeeting' })
+  }
+
+  getRetireeMarket(): Promise<WorkerResponse> {
+    return this.send({ type: 'getRetireeMarket' })
+  }
+
+  hireRetiree(playerId: string, role: RetireeRoleId): Promise<WorkerResponse> {
+    return this.send({ type: 'hireRetiree', playerId, role })
   }
 
   getCoachMarket(): Promise<WorkerResponse> {

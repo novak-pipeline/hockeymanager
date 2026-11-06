@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
-import type { FranchiseHistoryView } from '@engine/career/views'
+import type { FranchiseHistoryView, HallBallotRow, HallMemberView, HallView } from '@engine/career/views'
 import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
 import { PlayerLink } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
@@ -35,13 +35,14 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
 import { useClient, useScreenData } from '../hooks/useSim'
 
 /* ── tab ids ── */
-type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'franchises'
+type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises'
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'records', label: 'Records' },
   { id: 'seasons', label: 'Seasons' },
   { id: 'awards',  label: 'Awards' },
   { id: 'legends', label: 'Legends' },
+  { id: 'hall',    label: 'The Hall' },
   { id: 'franchises', label: 'Franchises' },
 ]
 
@@ -129,6 +130,7 @@ export function HistoryScreen(): JSX.Element {
           {tab === 'seasons' && <SeasonsTab seasons={data.seasons} />}
           {tab === 'awards'  && <AwardsTab awards={data.awards} />}
           {tab === 'legends' && <LegendsTab legends={data.legends} />}
+          {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
           {tab === 'franchises' && <FranchisesTab franchises={data.franchises ?? []} />}
         </>
       )}
@@ -578,6 +580,153 @@ function AwardBoard(props: { awardName: string; entries: AwardRecord[] }): JSX.E
    LEGENDS TAB
    ═══════════════════════════════════════════════════════════════ */
 
+const HALL_CATEGORY_LABEL: Record<HallMemberView['category'], string> = {
+  player: 'Player', builder: 'Builder', official: 'On-ice official',
+}
+
+function hallDate(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+const HALL_MEMBER_COLS = sortColumns<HallMemberView>()([
+  { key: 'year', label: 'Class', value: (m) => m.classYear, style: { width: 64 } },
+  { key: 'name', label: 'Name', value: (m) => m.name },
+  { key: 'category', label: 'Category', value: (m) => HALL_CATEGORY_LABEL[m.category] },
+  { key: 'position', label: 'Pos', value: (m) => m.position ?? null },
+  { key: 'line', label: 'Career' },
+  { key: 'now', label: 'Today', value: (m) => m.nowWith ?? null },
+])
+
+function HallName(props: { playerId?: string | undefined; name: string }): JSX.Element {
+  return props.playerId !== undefined
+    ? <PlayerLink playerId={props.playerId} name={props.name} />
+    : <span style={{ fontWeight: 600 }}>{props.name}</span>
+}
+
+function HallBallotTable(props: { rows: HallBallotRow[]; eligibleLabel: (r: HallBallotRow) => string }): JSX.Element {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr><th>Name</th><th>Pos</th><th>Last season</th><th>Career</th><th className="num">Status</th></tr></thead>
+        <tbody>
+          {props.rows.map((r) => (
+            <tr key={`${r.name}-${r.lastSeason}`}>
+              <td><HallName playerId={r.playerId} name={r.name} /></td>
+              <td className="small">{r.position}</td>
+              <td className="small">{r.lastSeason}</td>
+              <td className="small">{r.line}</td>
+              <td className="num small">{props.eligibleLabel(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function HallTab(props: { hall: HallView }): JSX.Element {
+  const { hall } = props
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<'all' | HallMemberView['category']>('all')
+  const q = query.trim().toLowerCase()
+  const members = useMemo(
+    () => hall.members.filter((m) => (category === 'all' || m.category === category) &&
+      (q === '' || m.name.toLowerCase().includes(q) || String(m.classYear) === q)),
+    [hall.members, category, q],
+  )
+  const { sorted, sortKey, dir, sortBy } = useTableSort(members, HALL_MEMBER_COLS, { key: 'year', dir: 'desc' })
+  const pending = hall.pendingClass
+  const counts = hall.members.reduce<Record<string, number>>((acc, m) => { acc[m.category] = (acc[m.category] ?? 0) + 1; return acc }, {})
+
+  return (
+    <div className="stack">
+      <Panel title="The Calendar">
+        <div className="small">
+          {pending
+            ? <>Class of {pending.year} elected on {hallDate(pending.voteISO)}. Induction on <strong>{hallDate(pending.inductionISO)}</strong>.</>
+            : <>The selection committee next meets on <strong>{hallDate(hall.nextVoteISO)}</strong>. Induction follows on {hallDate(hall.nextInductionISO)}.</>}
+        </div>
+        <div className="muted small" style={{ marginTop: 4 }}>
+          Three years out of the game before a player can be considered. Each class holds at most four players and two builders.
+        </div>
+      </Panel>
+
+      {pending && (
+        <Panel title={`Class of ${pending.year}`}>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Name</th><th>Category</th><th>Career</th><th className="num">Wait</th></tr></thead>
+              <tbody>
+                {pending.entries.map((e) => (
+                  <tr key={e.name}>
+                    <td><HallName playerId={e.playerId} name={e.name} /></td>
+                    <td className="small">{HALL_CATEGORY_LABEL[e.category]}</td>
+                    <td className="small">{e.line}</td>
+                    <td className="num small">{e.yearsOnBallot === 0 ? 'First year' : `${e.yearsOnBallot} yr`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      <div className="grid grid-2" style={{ gap: 'var(--sp-3)', alignItems: 'start' }}>
+        <Panel title="On the Ballot">
+          {hall.ballot.length === 0
+            ? <p className="muted small">Nobody on the ballot for the next vote.</p>
+            : <HallBallotTable rows={hall.ballot} eligibleLabel={(r) => (r.yearsOnBallot === 0 ? 'First year' : `Since ${r.eligibleYear}`)} />}
+        </Panel>
+        <Panel title="Serving the Wait">
+          {hall.waiting.length === 0
+            ? <p className="muted small">No recent retiree has a Hall case yet.</p>
+            : <HallBallotTable rows={hall.waiting} eligibleLabel={(r) => `Eligible ${r.eligibleYear}`} />}
+        </Panel>
+      </div>
+
+      <Panel title={`Members (${hall.members.length})`}>
+        <div className="row-between" style={{ gap: 'var(--sp-2)', marginBottom: 'var(--sp-2)' }}>
+          <div className="muted small">
+            {counts['player'] ?? 0} players · {counts['builder'] ?? 0} builders · {counts['official'] ?? 0} on-ice officials
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+            <select className="input" style={{ fontSize: 12 }} value={category} aria-label="Category"
+              onChange={(e) => setCategory(e.target.value as typeof category)}>
+              <option value="all">All categories</option>
+              <option value="player">Players</option>
+              <option value="builder">Builders</option>
+              <option value="official">On-ice officials</option>
+            </select>
+            <input className="input" style={{ width: 200, fontSize: 12 }} placeholder="Name or class year…"
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+        </div>
+        {hall.members.length === 0
+          ? <p className="muted small">Nobody in the Hall yet.</p>
+          : (
+            <div className="table-wrap" style={{ maxHeight: 460, overflowY: 'auto' }}>
+              <table className="table">
+                <thead><tr><SortHeaders columns={HALL_MEMBER_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
+                <tbody>
+                  {sorted.map((m) => (
+                    <tr key={m.id}>
+                      <td className="num">{m.classYear}</td>
+                      <td><HallName playerId={m.playerId} name={m.name} /></td>
+                      <td className="small">{HALL_CATEGORY_LABEL[m.category]}</td>
+                      <td className="small">{m.position ?? ''}</td>
+                      <td className="small">{m.line ?? ''}</td>
+                      <td className="small muted">{m.nowWith ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Panel>
+    </div>
+  )
+}
+
 function LegendsTab(props: { legends: LegendRecord[] }): JSX.Element {
   const { legends } = props
 
@@ -669,11 +818,14 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
         }}
       >
         <div>
-          <PlayerLink
-            playerId={legend.playerId}
-            name={legend.name}
-            className="legend-name"
-          />
+          {/* A name off the record book has no profile to open. */}
+          {legend.playerId.startsWith('hist-') || legend.playerId.startsWith('legend-')
+            ? <span className="legend-name">{legend.name}</span>
+            : <PlayerLink
+                playerId={legend.playerId}
+                name={legend.name}
+                className="legend-name"
+              />}
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
             Retired {legend.retiredYear}
           </div>

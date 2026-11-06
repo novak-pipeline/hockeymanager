@@ -532,6 +532,8 @@ export function hireRetiredPlayer(args: {
     rating,
     judgment,
     formerPlayerId: player.id as string,
+    ...(player.position === 'G' ? { specialty: 'Goaltending' } : {}),
+    ...(player.faceId !== undefined ? { faceId: player.faceId } : {}),
   }
 }
 

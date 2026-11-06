@@ -66,6 +66,8 @@ export const LEGACY = {
   perMinorAward: 2,
   /** Per franchise all-time record held (career points, goals, assists, games, wins, shutouts). */
   perRecord: 6,
+  /** A man in the Hall counts for more at the clubs he gave his years to. */
+  perHall: 12,
 } as const
 
 /** Fan score (popularity) weights — deliberately not just ability. */
@@ -179,6 +181,8 @@ export interface ClubTenureFacts {
   historical?: boolean
   /** Historical entries: the tier the record book alone earns him. */
   historicalTier?: EarnedTier
+  /** He has gone into the Hall. */
+  hallOfFame?: boolean
 }
 
 /** A stored, earned standing. */
@@ -257,6 +261,7 @@ export function legacyScore(f: ClubTenureFacts): number {
   s += f.cupYears.length * LEGACY.perCup + f.finalLosses * LEGACY.perFinalLoss
   s += f.majorAwards.length * LEGACY.perMajorAward + f.minorAwards.length * LEGACY.perMinorAward
   s += f.records.length * LEGACY.perRecord
+  if (f.hallOfFame) s += LEGACY.perHall
   return s
 }
 
@@ -432,6 +437,8 @@ export interface TenureInputs {
   /** playerId → the NHL club whose books he is on today (farm mapped to parent). */
   currentClubOf: Map<string, string>
   importedRecords: ImportedClubRecord[]
+  /** Ids of men inducted into the Hall. */
+  hallMembers?: ReadonlySet<string>
 }
 
 const CAREER_RECORD_KEY: Record<string, string> = {
@@ -557,6 +564,7 @@ export function gatherTenureFacts(inp: TenureInputs): Map<string, ClubTenureFact
         steals: m?.steals ?? 0,
         ...(p.personality ? { loyalty: p.personality.loyalty } : {}),
         current: inp.currentClubOf.get(pid) === teamId,
+        ...(inp.hallMembers?.has(pid) ? { hallOfFame: true } : {}),
       })
     }
   }

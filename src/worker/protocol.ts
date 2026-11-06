@@ -188,8 +188,8 @@ import type { StaffMeetingView } from '@engine/career/views'
 export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
 import type { ScoutMeetingView } from '@engine/career/views'
-export type { CoachMarketView, CoachMarketCandidateView } from '@engine/career/views'
-import type { CoachMarketView } from '@engine/career/views'
+export type { CoachMarketView, CoachMarketCandidateView, RetireeMarketView, RetireeMarketRow, RetireeRoleId, HallView } from '@engine/career/views'
+import type { CoachMarketView, RetireeMarketView, RetireeRoleId } from '@engine/career/views'
 export type { PlayoffOddsView, PlayoffOddsRow } from '@engine/career/views'
 import type { PlayoffOddsView } from '@engine/career/views'
 export type { LeagueStatTableView, LeagueSkaterStatRow, LeagueGoalieStatRow } from '@engine/career/views'
@@ -402,6 +402,8 @@ export type WorkerRequestBody =
   | { type: 'getCoachMarket' }
   | { type: 'fireCoach' }
   | { type: 'hireCoach'; coachId: string }
+  | { type: 'getRetireeMarket' }
+  | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }
@@ -720,6 +722,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'scoutMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
+  | { type: 'retireeMarket'; market: RetireeMarketView }
   | { type: 'leagueStatTable'; table: LeagueStatTableView }
   | { type: 'coachResponse'; accepted: boolean; response: string }
   | { type: 'agenda'; items: AgendaItem[] }

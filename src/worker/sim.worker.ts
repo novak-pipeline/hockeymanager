@@ -454,6 +454,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().hireCoach(req.coachId)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
+    case 'getRetireeMarket':
+      return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
+    case 'hireRetiree': {
+      const r = must().hireRetiree(req.playerId, req.role)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
     case 'getLeagueStatTable':
       return { id: req.id, type: 'leagueStatTable', table: must().getLeagueStatTable(req.teamId) }
     case 'suggestToCoach': {
