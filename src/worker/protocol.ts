@@ -544,6 +544,10 @@ export type WorkerRequestBody =
   | { type: 'getWarRoom' }
   /** The deadline-day hub — offers, block, live wire (only during the hold). */
   | { type: 'getDeadlineDay' }
+  /** Move the deadline clock: one block, the buzzer, or a clock minute. */
+  | { type: 'deadlineAdvance'; to: 'block' | 'buzzer' | number }
+  /** Flag a man on the board so he cannot go without a warning. */
+  | { type: 'deadlineWatch'; playerId: string; on: boolean }
   /** The staged End-of-Season Review scene (M4), or null. */
   | { type: 'getSeasonReview' }
   /** Answer for the season (single 'answer' agenda choice). */

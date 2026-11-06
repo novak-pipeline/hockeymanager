@@ -84,9 +84,9 @@ export function TopNav(props: {
                 <button
                   className="chip chip-danger topnav-beat"
                   onClick={() => nav.navigate('deadlineDay')}
-                  title="The trade deadline is today — the sim is held until you continue"
+                  title={d.deadlineClock ? `Back to the deadline desk. ${d.deadlineClock.leftLabel}.` : 'Back to the deadline desk'}
                 >
-                  Deadline day
+                  Deadline day{d.deadlineClock ? ` · ${d.deadlineClock.label}` : ''}
                 </button>
               )}
               {(d?.tradeOffersPending ?? 0) > 0 && (

@@ -23,6 +23,10 @@ export function TopBar(props: { dashboard: DashboardView | null }): JSX.Element 
   const actions = useShellActions()
   const d = props.dashboard
   const next = d?.nextGame ?? null
+  // The deadline clock is walked from its own desk. A calendar jump from here
+  // would run out the day and past any warning.
+  const clockLive = !!d?.deadlineClock && !d.deadlineClock.closed
+  const clockTitle = clockLive ? 'The deadline clock is running. Move it from the desk, or press Continue.' : undefined
 
   return (
     <header className="topbar">
@@ -51,17 +55,17 @@ export function TopBar(props: { dashboard: DashboardView | null }): JSX.Element 
 
       <div className="topbar-actions">
         {next && (
-          <button className="btn btn-ghost" onClick={() => actions.watchNext()} disabled={actions.busy}>
+          <button className="btn btn-ghost" onClick={() => actions.watchNext()} disabled={actions.busy || clockLive} title={clockTitle}>
             Watch next game
           </button>
         )}
-        <button className="btn btn-ghost" onClick={() => actions.advanceDays(1)} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive} title={clockTitle}>
           Sim day
         </button>
-        <button className="btn btn-ghost" onClick={() => actions.advanceDays(7)} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={() => actions.advanceDays(7)} disabled={actions.busy || clockLive} title={clockTitle}>
           +7 days
         </button>
-        <button className="btn btn-ghost" onClick={actions.toNextGame} disabled={actions.busy}>
+        <button className="btn btn-ghost" onClick={actions.toNextGame} disabled={actions.busy || clockLive} title={clockTitle}>
           To next game
         </button>
         <button className="btn btn-primary btn-lg" onClick={actions.continueGame} disabled={actions.busy}>

@@ -1977,6 +1977,11 @@ export function TradesScreen(): JSX.Element {
   return (
     <section className="stack">
       <ScreenHeader title="Trade Centre">
+        {data?.deadlineLive && (
+          <button className="btn btn-primary" onClick={() => nav.navigate('deadlineDay')}>
+            ← Back to Deadline Day · {data.deadlineLive.label}
+          </button>
+        )}
         {data && (
           <span className={data.tradingOpen ? 'chip chip-success' : 'chip chip-danger'}>
             {data.tradingOpen ? 'Trading open' : 'Deadline passed — frozen'}

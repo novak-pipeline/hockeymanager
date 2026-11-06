@@ -806,6 +806,14 @@ export class SimClient {
     return this.send({ type: 'getDeadlineDay' })
   }
 
+  deadlineAdvance(to: 'block' | 'buzzer' | number): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineAdvance', to })
+  }
+
+  deadlineWatch(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineWatch', playerId, on })
+  }
+
   getSeasonReview(): Promise<WorkerResponse> {
     return this.send({ type: 'getSeasonReview' })
   }

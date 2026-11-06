@@ -630,6 +630,35 @@ import {
   type TentpolesState,
 } from '@engine/league/tentpoles'
 import {
+  DEADLINE_ATTEMPTS,
+  DEADLINE_BLOCK_MIN,
+  DEADLINE_BLOCKS,
+  DEADLINE_CLOSE_MIN,
+  DEADLINE_INBOUND_MAX,
+  DEADLINE_LAST_MIN,
+  DEADLINE_WATCH_MAX,
+  bellLine,
+  blockMinute,
+  buzzerLabel,
+  clockLabel,
+  createDeadlineClock,
+  dayProgress,
+  deadlineStops,
+  fellThroughLine,
+  inboundCallMinute,
+  lastCallLine,
+  noTakersLine,
+  offerLine,
+  shopCallMinutes,
+  snipeLine,
+  landingBlock,
+  warningLine,
+  type DeadlineCall,
+  type DeadlineClockState,
+  type DeadlineStop,
+  type DeadlineWireKind,
+} from './deadlineClock'
+import {
   capFloorFor,
   requiresWaivers as requiresWaiversRule,
   aiFloorTopUp,
@@ -1091,6 +1120,9 @@ import {
   type TradeSideView,
   type TradesView,
   type DeadlineDayView,
+  type DeadlineClockView,
+  type DeadlineShopRowView,
+  type DeadlineWarningView,
   type ShoppedPlayerView,
   type OfficeView,
   type OfficeItemView,
@@ -1740,6 +1772,9 @@ export class Career {
   private deadlineHold = false
   /** The deadline hold already happened this season. */
   private deadlineHoldDone = false
+  /** The inside of deadline day: the clock, the wire, the warnings. Null until
+   *  the hold opens; the closed clock stands until the season rolls over. */
+  private deadlineClock: DeadlineClockState | null = null
   private recordsState!: RecordsState
   private expectationsState!: ExpectationsState
   private readonly lockerRooms = new Map<TeamId, LockerRoomState>()
@@ -4377,7 +4412,7 @@ export class Career {
       case 'sell': {
         if (!onNhl) return { ok: false, message: `${player.name} is not on the NHL roster, so there was nobody to move.` }
         if (!this.tradingOpen()) return { ok: false, message: `The trade market is closed — there is no move to make for ${player.name} until it reopens.` }
-        const shopped = this.shopPlayer(pid)
+        const shopped = this.shopPlayer(pid, { immediate: true })
         const offers = this.tradeOffers.filter(
           (o) => o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === pid
         )
@@ -5761,6 +5796,10 @@ export class Career {
   /** AI-AI deadline-day flurry, exactly once per season when the deadline is reached. */
   private runDeadlineIfDue(day: number): void {
     if (day < this.deadlineDay) return
+    // The day runs on its clock now, and the buzzer closes this tentpole. This
+    // batch only stands in for a season that never reached the hold. Fired
+    // anywhere else it moved stars with the window shut and no warning.
+    if (this.deadlineClock || (day === this.deadlineDay && !this.deadlineHoldDone)) return
     const key = `deadline-run-${this.year}`
     if (this.tentpoles.emittedKeys.includes(key)) return
     this.tentpoles.emittedKeys.push(key)
@@ -10860,6 +10899,11 @@ export class Career {
     // on the trade desk while one is live; a day simmed past it anyway hands the
     // phones to the AGM, who passes on the lot. The gate can never softlock, and
     // an offer is never left hanging unanswered.
+    // A day simmed past an open deadline runs what is left of the clock first:
+    // the same blocks, in the same order, the GM would have walked by hand.
+    if (this.deadlineHold && this.deadlineClock && !this.deadlineClock.closed) {
+      this.advanceDeadlineClock('buzzer', { force: true })
+    }
     if (this.pendingTradeOffers().length > 0) this.declineAllTradeOffers()
     const nextDay = this.matchDays.find((d) => d > this.currentDay)
     // Deadline day pauses the sim like draft day: the FIRST continue that would
@@ -10882,7 +10926,7 @@ export class Career {
         'trade',
         'DEADLINE DAY — the window closes tonight',
         'This is it: the last hours of the trade window. Every GM in the league is on the phone. ' +
-        'Make your calls — when you continue, the deadline passes and the roster you have is the roster you ride.',
+        'The clock runs to the 3:00 PM buzzer and it only moves when you move it. After that, the roster you have is the roster you ride.',
         { teamId: this.userTeamId as string, salience: 88 }
       )
       return true
@@ -16003,6 +16047,7 @@ export class Career {
       // Deadline-day hold re-arms for the new season.
       this.deadlineHold = false
       this.deadlineHoldDone = false
+      this.deadlineClock = null
       // Last season's box scores don't need to survive the summer.
       this.boxScoreHistory = []
       // LW5: settle the season's remaining promise debts before the page turns.
@@ -24041,6 +24086,7 @@ export class Career {
       summary: `${this.userTeam.abbreviation} trades ${give.players.map((p) => p.name).join(', ') || 'picks'} to ${partner.abbreviation} for ${receive.players.map((p) => p.name).join(', ') || 'picks'}.`,
     })
     this.transactionLedger = txResult.ledger
+    this.deadlineLogUserDeal(partnerId, give.players.map((p) => p.id), receive.players.map((p) => p.id))
     this.announceTrade({
       partnerId,
       outgoing: give.players.map((p) => p.id),
@@ -24169,7 +24215,7 @@ export class Career {
   /** DEPTH 3: actively shop a player. Every AI club thin at his position group
    *  tables its best package; the strongest few land in the trade centre as
    *  real incoming offers. Replaces any earlier offers for the same player. */
-  shopPlayer(playerId: string): { count: number; message: string } {
+  shopPlayer(playerId: string, opts: { immediate?: boolean } = {}): { count: number; message: string } {
     if (!this.tradingOpen()) throw new Error('the trade market is closed')
     const id = asPlayerId(playerId)
     if (!this.userTeam.roster.includes(id)) throw new Error('that player is not on your roster')
@@ -24180,6 +24226,8 @@ export class Career {
     if (player.contract.noTradeClause && !player.ntcWaived) {
       return { count: 0, message: `${player.name} holds a no-trade clause — get his agent to waive it (or ask which clubs he'd accept) before shopping him.` }
     }
+    // Deadline day: the name goes out now and the answers come back on the clock.
+    if (this.deadlineClock && !this.deadlineClock.closed && !opts.immediate) return this.shopOnDeadline(player)
     // Clear stale offers that were shopping THIS player before re-soliciting.
     this.tradeOffers = this.tradeOffers.filter(
       (o) => !(o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === playerId)
@@ -24526,6 +24574,7 @@ export class Career {
         summary: `${this.userTeam.abbreviation} accepts trade with ${partner.abbreviation}.`,
       })
       this.transactionLedger = txResult.ledger
+      this.deadlineLogUserDeal(offer.partnerTeamId, offer.userGivesPlayerIds, offer.userReceivesPlayerIds)
     }
     this.announceTrade({
       partnerId: offer.partnerTeamId,
@@ -24680,6 +24729,7 @@ export class Career {
     // Open all season until the deadline, closed through the playoffs, and
     // OPEN again all summer — July trades are half the fun of an offseason.
     if (this.phase === 'offseason') return true
+    if (this.deadlineClock?.closed) return false // the buzzer has gone
     return this.phase === 'regularSeason' && this.currentDay <= this.deadlineDay && !this.inTradeFreeze(this.currentDay + 1)
   }
 
@@ -25038,6 +25088,8 @@ export class Career {
     deal: LeagueDeal
     openedTick: number
     closeTick: number
+    /** Deadline day only: the clock minute this talk is settled. */
+    closeMinute?: number
     openedDay: number
     year: number
     window: MarketWindow
@@ -25090,10 +25142,36 @@ export class Career {
     let n = Math.floor(attempts)
     if (rng.chance(attempts - n)) n++
     if (n <= 0) return
+    const proximity = this.phase === 'regularSeason' ? Math.max(0, Math.min(1, 1 - (this.deadlineDay - day) / 30)) : 0
+    this.openLeagueTalks({
+      window, n, day, tick, rng,
+      proximity: opts.deadlineDay ? 1 : proximity,
+      diagTag: opts.deadlineDay ? 'DD' : window,
+      dealRng: (i) => this.rngFor(7213, this.year, tick, i),
+      // Talks run one to three beats before the deal is announced (or dies).
+      closing: () => ({ closeTick: tick + 1 + rng.int(3) }),
+    })
+  }
+
+  /** Open up to `n` new talks. Shared by the daily market and the deadline clock;
+   *  the caller says how each talk is timed. */
+  private openLeagueTalks(a: {
+    window: MarketWindow
+    n: number
+    day: number
+    tick: number
+    rng: Rng
+    proximity: number
+    diagTag: string
+    dealRng: (i: number) => Rng
+    closing: () => { closeTick: number; closeMinute?: number }
+    /** Picks the market may not touch this round. */
+    holdPicks?: (pk: DraftPick) => boolean
+  }): void {
+    const { window, n, day, tick, rng } = a
     const clubs = this.marketClubs()
     const floorOf = (t: Team): number => capFloorFor(t.finances.salaryCap)
     const prospectsOf = (t: Team): Player[] => buyerProspects(t, this.data.teams, this.data.players)
-    const proximity = this.phase === 'regularSeason' ? Math.max(0, Math.min(1, 1 - (this.deadlineDay - day) / 30)) : 0
     for (let i = 0; i < n; i++) {
       const busy = new Set<string>()
       for (const p of this.pendingLeagueDeals) {
@@ -25101,16 +25179,16 @@ export class Career {
       }
       const deal = generateLeagueDeal({
         window,
-        deadlineProximity: opts.deadlineDay ? 1 : proximity,
+        deadlineProximity: a.proximity,
         teams: this.data.teams,
         clubs,
         players: this.data.players,
-        picks: this.picks.filter((pk) => !this.pickInTalks(pk)),
-        rng: this.rngFor(7213, this.year, tick, i),
+        picks: this.picks.filter((pk) => !this.pickInTalks(pk) && !a.holdPicks?.(pk)),
+        rng: a.dealRng(i),
         floorOf,
         prospectsOf,
         busy,
-        ...(this.marketDiagnostics ? { why: (r: string) => this.marketDiagnostics?.(`${opts.deadlineDay ? 'DD' : window}:${r}`) } : {}),
+        ...(this.marketDiagnostics ? { why: (r: string) => this.marketDiagnostics?.(`${a.diagTag}:${r}`) } : {}),
       })
       if (!deal) continue
       const aggr = (this.gmPersonaFor(deal.sellerTeamId).aggression + this.gmPersonaFor(deal.buyerTeamId).aggression) / 2
@@ -25119,16 +25197,13 @@ export class Career {
         id: `lt${this.year}-${++this.leagueDealCounter}`,
         deal,
         openedTick: tick,
-        // Deadline day: agreed and announced within hours. Otherwise talks run
-        // one to three beats before the deal is announced (or dies).
-        closeTick: opts.deadlineDay ? tick : tick + 1 + rng.int(3),
+        ...a.closing(),
         openedDay: day,
         year: this.year,
         window,
         willClose: rng.chance(closeP),
       })
     }
-    if (opts.deadlineDay) this.closeLeagueTalks(Infinity, day, true)
   }
 
   /**
@@ -25417,6 +25492,7 @@ export class Career {
       summary: aiDeal.summary,
     })
     this.transactionLedger = txResult.ledger
+    this.deadlineLogLeagueDeal(aiDeal)
     this.chronicleTrade({
       teamAId: aiDeal.sellerTeamId,
       teamBId: aiDeal.buyerTeamId,
@@ -25478,7 +25554,6 @@ export class Career {
     const key = `deadline-open-${this.year}`
     if (this.tentpoles.emittedKeys.includes(key)) return
     this.tentpoles.emittedKeys.push(key)
-    const day = this.currentDay
     // PHASE 0: the board's DEADLINE CHECKPOINT — the second of its three
     // moments a year (preseason expectations → this → the season verdict).
     {
@@ -25495,7 +25570,11 @@ export class Career {
         { teamId: this.userTeamId as string, salience: 60 })
     }
 
-    /* (A) Concrete incoming offers for your movable players. */
+    const clock = createDeadlineClock()
+    this.deadlineClock = clock
+
+    /* (A) Rival GMs call about your movable players: the first as you walk in,
+     * the rest through the day. */
     const alreadyShopping = new Set(
       this.tradeOffers
         .filter((o) => o.userGivesPlayerIds.length === 1)
@@ -25512,43 +25591,434 @@ export class Career {
       )
       .sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
       .slice(0, 4)
-    let tabled = 0
-    for (const target of movable) {
-      if (tabled >= 6) break
-      const offers = solicitOffersForPlayer({
-        target,
-        userTeamId: this.userTeamId,
-        teams: leagueTeamsOnly(this.data),
-        players: this.data.players,
-        picks: this.picks,
-        rng: this.rngFor(7113, day, Career.pidNum(target.id as string)),
-        nextOfferId: () => `d${this.offerCounter++}`,
-        expiresOnDay: this.deadlineDay + 1,
-        aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
-        userDeadCap: this.userDeadCap,
-        maxOffers: 2,
-      })
-      for (const o of offers) {
-        if (tabled >= 6) break
-        this.voiceIncomingOffer(o)
-        this.tradeOffers.push(o)
-        tabled++
-        const partner = this.data.teams.get(o.partnerTeamId)!
-        const gm = this.gmPersonaFor(o.partnerTeamId)
-        this.pushNews(
-          'trade',
-          `Deadline call from ${partner.abbreviation}`,
-          `${gm.name} (${gm.styleLabel}) is on the line: “${o.message}”`,
-          { teamId: o.partnerTeamId as string },
-        )
+    const callRng = this.rngFor(7232, this.year)
+    movable.forEach((p, i) => {
+      clock.calls.push({ playerId: p.id as string, minute: inboundCallMinute(i, callRng.int(3)), kind: 'inbound', last: false })
+    })
+    this.deadlineRunCalls()
+
+    /* (B) Every GM re-reads the table and commits (buyers, sellers, the all-in).
+     * Whatever is still in talks from the run-up gets settled today, each on its
+     * own hour, and the first new talks open. */
+    this.commitPostures('deadline')
+    const carryRng = this.rngFor(7234, this.year)
+    for (const p of this.pendingLeagueDeals) {
+      p.closeMinute = blockMinute(landingBlock(0, carryRng.next()))
+    }
+    this.deadlineOpenTalks()
+  }
+
+  /* ───────────────────────────── the deadline clock ───────────────────────────── */
+
+  /**
+   * Move the clock. `to` is one block, the buzzer, or a clock minute.
+   *
+   * A jump stops short the moment a rival closes on a man the GM is engaged on,
+   * and once at 2:30 if offers are still on his desk: a warning he skims past is
+   * no warning. `force` runs through both, for a day simmed past from outside
+   * this screen. Either way it is the same walk over the same blocks.
+   */
+  advanceDeadlineClock(to: 'block' | 'buzzer' | number, opts: { force?: boolean } = {}): DeadlineStop {
+    const clock = this.deadlineClock
+    if (!this.deadlineHold || !clock || clock.closed) return null
+    const target = to === 'block'
+      ? clock.minute + DEADLINE_BLOCK_MIN
+      : to === 'buzzer' ? DEADLINE_CLOSE_MIN : Math.min(DEADLINE_CLOSE_MIN, to)
+    clock.stop = null
+    while (clock.minute < target && !clock.closed) {
+      const before = clock.warnings.length
+      this.deadlineBlock()
+      if (opts.force || clock.closed || clock.minute >= target) continue
+      if (clock.warnings.length > before) { clock.stop = 'warning'; break }
+      if (clock.minute === DEADLINE_LAST_MIN && !clock.lastCallShown && this.pendingTradeOffers().length > 0) {
+        clock.lastCallShown = true
+        clock.stop = 'lastCall'
+        break
       }
     }
+    return clock.stop
+  }
 
-    /* (B) Deadline morning: every GM re-reads the table and commits (buyers,
-     * sellers, the all-in), then the flurry — talks that close within hours,
-     * plus every deal still in talks from the run-up closes or dies today. */
-    this.commitPostures('deadline')
-    this.leagueMarketTick('deadline', 90, day, { deadlineDay: true, closeAll: true })
+  /** Flag or unflag a man on the board. A flagged man cannot go without a warning. */
+  setDeadlineWatch(playerId: string, on: boolean): void {
+    const clock = this.deadlineClock
+    if (!this.deadlineHold || !clock || clock.closed) throw new Error('the deadline desk is closed')
+    clock.watching = clock.watching.filter((id) => id !== playerId)
+    if (!on) return
+    if (clock.watching.length >= DEADLINE_WATCH_MAX) {
+      throw new Error(`You can only stay on ${DEADLINE_WATCH_MAX} names at once. Drop one first.`)
+    }
+    clock.watching.push(playerId)
+  }
+
+  /** One half-hour. The order matters: what was due lands, the phone rings, new
+   *  talks open, and only then does the AGM look at the next half-hour. */
+  private deadlineBlock(): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    clock.tick++
+    clock.minute += DEADLINE_BLOCK_MIN
+    this.deadlineCloseTalks()
+    this.deadlinePruneDesk()
+    if (clock.minute >= DEADLINE_CLOSE_MIN) {
+      this.deadlineBuzzer()
+      return
+    }
+    this.deadlineRunCalls()
+    this.deadlineOpenTalks()
+    this.deadlineWarnAhead()
+    const desk = this.pendingTradeOffers().length
+    if (clock.minute === DEADLINE_LAST_MIN && desk > 0) this.deadlineWire('desk', lastCallLine(desk), [])
+  }
+
+  /** Every man the GM is on right now: the names he flagged, anyone in a live
+   *  talk he opened, and anyone a rival has offered him on the desk. */
+  private deadlineEngaged(): Set<string> {
+    const out = new Set(this.deadlineClock?.watching ?? [])
+    for (const t of this.tradeThreads) {
+      if (t.year !== this.year || t.walkedOnDay !== null || t.lastDay < this.currentDay - 3) continue
+      for (const id of (t.key.split('|')[1] ?? '').split('+')) out.add(id)
+    }
+    for (const o of this.tradeOffers) {
+      for (const id of o.userReceivesPlayerIds) out.add(id as string)
+    }
+    return out
+  }
+
+  /** Engaged men this deal would move. */
+  private deadlineTouched(d: LeagueDeal, engaged: Set<string>): string[] {
+    return [...d.playerIds, ...(d.buyerPlayerIds ?? []), ...d.prospectIds]
+      .map((id) => id as string)
+      .filter((id) => engaged.has(id))
+  }
+
+  /** Settle what is due. A talk touching a man the GM is on cannot land until a
+   *  full block after he was told, so one he has not heard about waits; at the
+   *  buzzer there is no block left to give, and it dies. */
+  private deadlineCloseTalks(): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    const atBuzzer = clock.minute >= DEADLINE_CLOSE_MIN
+    const due = this.pendingLeagueDeals.filter((p) => (p.closeMinute ?? DEADLINE_CLOSE_MIN) <= clock.minute)
+    if (due.length === 0) return
+    const engaged = this.deadlineEngaged()
+    this.pendingLeagueDeals = this.pendingLeagueDeals.filter((p) => !due.includes(p))
+    const fizzle = (p: (typeof due)[number]): void => {
+      this.lastFizzledTalks.push({ id: p.id, year: p.year, deal: p.deal })
+      if (this.lastFizzledTalks.length > 40) this.lastFizzledTalks.shift()
+    }
+    for (const p of due) {
+      const warned = clock.warnings.find((w) => w.talkId === p.id)
+      if (!p.willClose || !this.leagueDealStillValid(p.deal)) {
+        fizzle(p)
+        if (warned?.status === 'live') this.deadlineWarningOff(warned)
+        continue
+      }
+      const touched = this.deadlineTouched(p.deal, engaged)
+      if (touched.length > 0 && !(warned && warned.atMinute < clock.minute)) {
+        if (atBuzzer) { fizzle(p); continue }
+        p.closeMinute = clock.minute + DEADLINE_BLOCK_MIN
+        if (!warned) this.deadlineWarn(p, touched[0]!)
+        this.pendingLeagueDeals.push(p)
+        continue
+      }
+      this.executeAiAiDeal(p.deal, this.currentDay, 'deadlineDay')
+      if (!warned) continue
+      warned.status = 'lost'
+      const entry = clock.wire[clock.wire.length - 1]
+      if (entry) {
+        entry.kind = 'snipe'
+        entry.note = snipeLine({
+          player: this.data.players.get(asPlayerId(warned.playerId))?.name ?? 'He',
+          rival: this.data.teams.get(asTeamId(warned.toTeamId))?.name ?? 'A rival',
+        }, `${this.year}|${warned.talkId}`)
+      }
+    }
+  }
+
+  /** Warned on a talk that came to nothing: he stayed put, or the GM got him. */
+  private deadlineWarningOff(w: DeadlineClockState['warnings'][number]): void {
+    const id = asPlayerId(w.playerId)
+    if (this.userTeam.roster.includes(id)) { w.status = 'won'; return }
+    w.status = 'off'
+    const rival = this.data.teams.get(asTeamId(w.toTeamId))?.abbreviation ?? 'The rival'
+    const name = this.data.players.get(id)?.name ?? 'him'
+    this.deadlineWire('desk', fellThroughLine({ player: name, rival }, `${this.year}|${w.talkId}`), [rival])
+  }
+
+  /** Tell the GM about anything landing next block he has not heard about. */
+  private deadlineWarnAhead(): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    const engaged = this.deadlineEngaged()
+    for (const p of this.pendingLeagueDeals) {
+      if ((p.closeMinute ?? DEADLINE_CLOSE_MIN) > clock.minute + DEADLINE_BLOCK_MIN) continue
+      if (!p.willClose || clock.warnings.some((w) => w.talkId === p.id)) continue
+      const touched = this.deadlineTouched(p.deal, engaged)
+      if (touched.length === 0 || !this.leagueDealStillValid(p.deal)) continue
+      p.closeMinute = clock.minute + DEADLINE_BLOCK_MIN
+      this.deadlineWarn(p, touched[0]!)
+    }
+  }
+
+  /** Raise the warning. A deal lands no sooner than the next block. */
+  private deadlineWarn(p: { id: string; deal: LeagueDeal; closeMinute?: number }, playerId: string): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    const pid = asPlayerId(playerId)
+    const player = this.data.players.get(pid)
+    const inSellerOrg = p.deal.playerIds.some((id) => (id as string) === playerId)
+    const from = inSellerOrg ? p.deal.sellerTeamId : p.deal.buyerTeamId
+    const to = inSellerOrg ? p.deal.buyerTeamId : p.deal.sellerTeamId
+    const fromTeam = this.data.teams.get(from)
+    const toTeam = this.data.teams.get(to)
+    const byMinute = p.closeMinute ?? clock.minute + DEADLINE_BLOCK_MIN
+    const line = warningLine({
+      player: player?.name ?? 'him',
+      rival: toTeam?.name ?? 'A rival',
+      seller: fromTeam?.name ?? 'His club',
+      by: clockLabel(byMinute),
+    }, `${this.year}|${p.id}`)
+    clock.warnings.push({
+      talkId: p.id, playerId, toTeamId: to as string, fromTeamId: from as string,
+      atMinute: clock.minute, byMinute, line, status: 'live',
+    })
+    this.deadlineWire('warning', line, [toTeam?.abbreviation ?? '', fromTeam?.abbreviation ?? ''].filter(Boolean))
+  }
+
+  /** Open this block's talks. Nothing opens on the buzzer: it could not be
+   *  announced, and the GM could not be told. */
+  private deadlineOpenTalks(): void {
+    const clock = this.deadlineClock
+    if (!clock || clock.tick >= DEADLINE_BLOCKS) return
+    const block = clock.tick
+    const n = DEADLINE_ATTEMPTS[block] ?? 0
+    if (n <= 0) return
+    this.marketClock++
+    const tick = this.marketClock
+    const rng = this.rngFor(7230, this.year, block)
+    // A pick on the table with the GM is not sold out from under him.
+    const desk = new Set(this.tradeOffers.flatMap((o) => o.userReceivesPicks.map((pk) => `${pk.year}:${pk.round}:${pk.originalTeamId as string}`)))
+    this.openLeagueTalks({
+      window: 'deadline', n, day: this.currentDay, tick, rng,
+      proximity: 1,
+      diagTag: 'DD',
+      dealRng: (i) => this.rngFor(7231, this.year, block, i),
+      closing: () => ({
+        closeTick: tick,
+        closeMinute: blockMinute(landingBlock(block, rng.next())),
+      }),
+      holdPicks: (pk) => desk.has(`${pk.year}:${pk.round}:${pk.originalTeamId as string}`),
+    })
+  }
+
+  /** Clubs due on the phone call now. */
+  private deadlineRunCalls(): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    const due = clock.calls.filter((c) => c.minute <= clock.minute)
+    if (due.length === 0) return
+    clock.calls = clock.calls.filter((c) => c.minute > clock.minute)
+    for (const c of due) this.deadlineTakeCall(c)
+  }
+
+  private deadlineTakeCall(c: DeadlineCall): void {
+    const clock = this.deadlineClock
+    const target = this.data.players.get(asPlayerId(c.playerId))
+    if (!clock || !target || !this.userTeam.roster.includes(target.id)) return
+    const shop = clock.shopped.find((s) => s.playerId === c.playerId)
+    if (c.kind === 'inbound' && clock.inbound >= DEADLINE_INBOUND_MAX) return
+    const offers = solicitOffersForPlayer({
+      target,
+      userTeamId: this.userTeamId,
+      teams: leagueTeamsOnly(this.data),
+      players: this.data.players,
+      picks: this.picks,
+      rng: this.rngFor(c.kind === 'shop' ? 7009 : 7113, this.currentDay, Career.pidNum(c.playerId), clock.minute),
+      nextOfferId: () => `${c.kind === 'shop' ? 's' : 'd'}${this.offerCounter++}`,
+      expiresOnDay: Math.max(this.currentDay, this.deadlineDay) + 1,
+      aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
+      userDeadCap: this.userDeadCap,
+      postureOf: (tid) => this.clubPostureFor(tid).posture,
+      deadlineProximity: 1,
+      maxOffers: 2,
+    }).filter((o) => !this.tradeOffers.some((x) => x.partnerTeamId === o.partnerTeamId && x.userGivesPlayerIds.includes(target.id)))
+    for (const o of offers) {
+      if (c.kind === 'inbound' && clock.inbound >= DEADLINE_INBOUND_MAX) break
+      this.voiceIncomingOffer(o)
+      this.tradeOffers.push(o)
+      if (c.kind === 'inbound') clock.inbound++
+      if (shop) shop.offers++
+      const partner = this.data.teams.get(o.partnerTeamId)!
+      const gm = this.gmPersonaFor(o.partnerTeamId)
+      this.pushNews(
+        'trade',
+        `Deadline call from ${partner.abbreviation}`,
+        `${gm.name} (${gm.styleLabel}) is on the line: “${o.message}”`,
+        { teamId: o.partnerTeamId as string },
+      )
+      this.deadlineWire('offer', offerLine({ club: partner.name, gm: gm.name, player: target.name }, `${this.year}|${o.offerId}`), [partner.abbreviation])
+    }
+    if (c.last && shop && shop.offers === 0) {
+      this.deadlineWire('desk', noTakersLine({ player: target.name }, `${this.year}|${c.playerId}`), [])
+    }
+  }
+
+  /** Put a name out on deadline day. No offers come back on this click: the
+   *  clubs answer as the clock runs, into the phone and onto the wire. */
+  private shopOnDeadline(player: Player): { count: number; message: string } {
+    const clock = this.deadlineClock!
+    const playerId = player.id as string
+    if (clock.shopped.some((s) => s.playerId === playerId)) {
+      return { count: 0, message: `${player.name} is already out there.` }
+    }
+    clock.shopped.push({ playerId, minute: clock.minute, offers: 0 })
+    this.recordWorldAction('shopped', playerId, 'quiet')
+    const rng = this.rngFor(7233, this.year, Career.pidNum(playerId))
+    const minutes = shopCallMinutes(clock.minute, rng.int(2), rng.int(2))
+    minutes.forEach((minute, i) => {
+      clock.calls.push({ playerId, minute, kind: 'shop', last: i === minutes.length - 1 })
+    })
+    if (minutes[0] === clock.minute) {
+      this.deadlineRunCalls()
+      const n = clock.shopped.find((s) => s.playerId === playerId)?.offers ?? 0
+      return n > 0
+        ? { count: n, message: `${n} offer${n === 1 ? '' : 's'} came in for ${player.name}.` }
+        : { count: 0, message: `No club came in on ${player.name}.` }
+    }
+    return { count: 0, message: `Word is out on ${player.name}. The calls come in as the clock runs.` }
+  }
+
+  /** Say so when a rival's offer dies on the desk because its assets moved. */
+  private deadlinePruneDesk(): void {
+    const before = new Map(this.tradeOffers.map((o) => [o.offerId, o]))
+    this.pruneDeadOffers()
+    const live = new Set(this.tradeOffers.map((o) => o.offerId))
+    for (const [id, o] of before) {
+      if (live.has(id)) continue
+      const abbr = this.data.teams.get(o.partnerTeamId)?.abbreviation
+      if (abbr) this.deadlineWire('desk', `${abbr} pull their offer. What they had on the table is gone.`, [abbr])
+    }
+  }
+
+  /** The buzzer: the window shuts, the desk clears, the day goes in the book. */
+  private deadlineBuzzer(): void {
+    const clock = this.deadlineClock
+    if (!clock) return
+    clock.closed = true
+    clock.calls = []
+    for (const p of this.pendingLeagueDeals) {
+      this.lastFizzledTalks.push({ id: p.id, year: p.year, deal: p.deal })
+      if (this.lastFizzledTalks.length > 40) this.lastFizzledTalks.shift()
+    }
+    this.pendingLeagueDeals = []
+    for (const w of clock.warnings) if (w.status === 'live') this.deadlineWarningOff(w)
+    if (this.pendingTradeOffers().length > 0) this.declineAllTradeOffers()
+    this.deadlineWire('bell', bellLine(clock.dealsLeague, clock.dealsYou), [])
+
+    this.tentpoles.emittedKeys.push(`deadline-run-${this.year}`)
+    this.lastDeadlineRecap = clock.recap.map((r) => ({ ...r, aGave: [...r.aGave], bGave: [...r.bGave] }))
+    const abbr = (id: string): string => this.data.teams.get(asTeamId(id))?.abbreviation ?? id
+    this.queuePressJob('deadline', clock.recap.slice(-4).map(
+      (t) => `${t.aGave.join(', ') || 'picks'} to ${abbr(t.teamB)} for ${t.bGave.join(', ') || 'picks'} (${abbr(t.teamA)})`,
+    ))
+    for (const arc of this.arcsState.arcs) {
+      if (arc.kind === 'tradeRumor' && arc.status !== 'resolved') {
+        resolveArc(this.arcsState, arc.id, 'The trade deadline has passed.', this.currentDay, this.year)
+      }
+    }
+  }
+
+  private deadlineWire(kind: DeadlineWireKind, text: string, teamAbbrs: string[]): void {
+    const clock = this.deadlineClock
+    if (clock) clock.wire.push({ minute: clock.minute, kind, text, teamAbbrs })
+  }
+
+  /** A league deal on the clock goes on the wire and in the day's book. */
+  private deadlineLogLeagueDeal(d: AiAiTradeResult): void {
+    const clock = this.deadlineClock
+    if (!clock || !this.deadlineHold) return
+    const names = (ids: readonly PlayerId[]): string[] => ids.map((id) => this.data.players.get(id)?.name ?? '').filter(Boolean)
+    const abbr = (id: TeamId): string => this.data.teams.get(id)?.abbreviation ?? ''
+    clock.dealsLeague++
+    clock.recap.push({
+      teamA: d.sellerTeamId as string,
+      teamB: d.buyerTeamId as string,
+      aGave: names(d.playerIds),
+      bGave: names([...(d.buyerPlayerIds ?? []), ...d.prospectIds]),
+    })
+    this.deadlineWire('deal', d.summary, [abbr(d.sellerTeamId), abbr(d.buyerTeamId)])
+  }
+
+  /** A deal the GM made, at the minute he made it. */
+  private deadlineLogUserDeal(partnerId: TeamId, gave: readonly PlayerId[], got: readonly PlayerId[]): void {
+    const clock = this.deadlineClock
+    if (!clock || !this.deadlineHold) return
+    const partner = this.data.teams.get(partnerId)
+    const names = (ids: readonly PlayerId[]): string[] => ids.map((id) => this.data.players.get(id)?.name ?? '').filter(Boolean)
+    const out = names(gave)
+    const back = names(got)
+    clock.dealsYou++
+    clock.recap.push({ teamA: this.userTeamId as string, teamB: partnerId as string, aGave: out, bGave: back })
+    this.deadlineWire('you', `${this.userTeam.abbreviation} send ${out.join(', ') || 'picks'} to ${partner?.abbreviation ?? 'a rival'} for ${back.join(', ') || 'picks'}.`,
+      [this.userTeam.abbreviation, partner?.abbreviation ?? ''].filter(Boolean))
+  }
+
+  /** The clock as the screens read it. */
+  private deadlineClockView(clock: DeadlineClockState): DeadlineClockView {
+    return {
+      minute: clock.minute,
+      label: clockLabel(clock.minute),
+      leftLabel: buzzerLabel(clock),
+      closed: clock.closed,
+      progress: dayProgress(clock.minute),
+      nextLabel: clock.closed ? null : clockLabel(clock.minute + DEADLINE_BLOCK_MIN),
+      stops: deadlineStops().map((minute) => ({ minute, label: clockLabel(minute), passed: minute <= clock.minute })),
+      stoppedFor: clock.stop,
+      dealsLeague: clock.dealsLeague,
+      dealsYou: clock.dealsYou,
+    }
+  }
+
+  /** Live warnings, for the band under the clock. */
+  private deadlineWarningViews(clock: DeadlineClockState): DeadlineWarningView[] {
+    const fog = this.fogCtx()
+    const out: DeadlineWarningView[] = []
+    for (const w of clock.warnings) {
+      if (w.status !== 'live') continue
+      const p = this.data.players.get(asPlayerId(w.playerId))
+      if (!p) continue
+      out.push({
+        ...badge(p, fog),
+        teamId: w.fromTeamId,
+        teamAbbr: this.data.teams.get(asTeamId(w.fromTeamId))?.abbreviation ?? '',
+        rivalAbbr: this.data.teams.get(asTeamId(w.toTeamId))?.abbreviation ?? '',
+        byLabel: clockLabel(w.byMinute),
+        line: w.line,
+      })
+    }
+    return out
+  }
+
+  /** The GM's own roster as a shopping list, most movable first. */
+  private deadlineShopRows(clock: DeadlineClockState): DeadlineShopRowView[] {
+    const fog = this.fogCtx()
+    return this.userTeam.roster
+      .map((id) => this.resolve(id))
+      .sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
+      .map((p) => {
+        const shop = clock.shopped.find((s) => s.playerId === (p.id as string))
+        return {
+          ...badge(p, fog),
+          salary: p.contract.salary,
+          yearsRemaining: p.contract.yearsRemaining,
+          rental: p.contract.yearsRemaining <= 1,
+          noTrade: p.contract.noTradeClause && !p.ntcWaived,
+          shopped: !!shop,
+          offers: this.tradeOffers.filter((o) => o.userGivesPlayerIds.includes(p.id)).length,
+          ...(shop ? { shoppedAt: clockLabel(shop.minute) } : {}),
+        }
+      })
   }
 
   /** The league-wide "who's being shopped" board: every selling/retooling club's
@@ -25597,9 +26067,20 @@ export class Career {
    *  newest first, read straight off the transaction ledger. */
   private buildDeadlineFeed(): DeadlineFeedItemView[] {
     const abbrOf = (tid: string): string => this.data.teams.get(asTeamId(tid))?.abbreviation ?? tid
-    return this.transactionLedger.items
-      .filter((t) => t.kind === 'trade' && t.year === this.year)
-      .slice(-14)
+    const clock = this.deadlineClock
+    // Today's lines, by the clock. What came before today sits underneath.
+    const today: DeadlineFeedItemView[] = (clock?.wire ?? []).slice().reverse().map((e) => ({
+      text: e.text,
+      teamAbbrs: e.teamAbbrs,
+      when: clockLabel(e.minute),
+      accent: e.kind !== 'desk',
+      kind: e.kind,
+      minute: e.minute,
+      ...(e.note ? { note: e.note } : {}),
+    }))
+    const earlier = this.transactionLedger.items
+      .filter((t) => t.kind === 'trade' && t.year === this.year && (!clock || t.day < this.currentDay))
+      .slice(clock ? -4 : -14)
       .reverse()
       .map((t) => {
         const ago = this.currentDay - t.day
@@ -25610,6 +26091,7 @@ export class Career {
           accent: true,
         }
       })
+    return [...today, ...earlier]
   }
 
   /** The deadline-day hub (Season Rhythm M4). Non-null only while the sim is held
@@ -25640,8 +26122,15 @@ export class Career {
       buying,
       // Only offers where you'd move one of YOUR players — the real "calls".
       incoming: this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0).map((o) => this.offerView(o)),
-      shopped: this.buildShoppedBoard(ranks),
+      shopped: this.buildShoppedBoard(ranks).map((s) => (
+        this.deadlineClock?.watching.includes(s.playerId) ? { ...s, watching: true } : s
+      )),
       feed: this.buildDeadlineFeed(),
+      ...(this.deadlineClock ? {
+        clock: this.deadlineClockView(this.deadlineClock),
+        warnings: this.deadlineWarningViews(this.deadlineClock),
+        myBlock: this.deadlineShopRows(this.deadlineClock),
+      } : {}),
     }
   }
 
@@ -27484,6 +27973,10 @@ export class Career {
         }
         // The one in-season hard gate: a club that cannot legally dress a team.
         if (lineupGate !== null) return 'Continue — your lineup is short'
+        // Deadline day: Continue walks the clock one block.
+        if (this.deadlineHold && this.deadlineClock && !this.deadlineClock.closed) {
+          return `Continue to ${clockLabel(this.deadlineClock.minute + DEADLINE_BLOCK_MIN)}`
+        }
         const next = this.matchDays.find((d) => d > this.currentDay)
         if (next === undefined) return 'Continue to playoffs'
         const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -27648,6 +28141,13 @@ export class Career {
       ...(this.trainingCamp && !this.trainingCamp.resolved ? { campDay: this.trainingCamp.campDay ?? 8 } : {}),
       reviewPending: this.reviewFacts !== null,
       deadlinePending: this.deadlineHold,
+      ...(this.deadlineHold && this.deadlineClock ? {
+        deadlineClock: {
+          label: clockLabel(this.deadlineClock.minute),
+          leftLabel: buzzerLabel(this.deadlineClock),
+          closed: this.deadlineClock.closed,
+        },
+      } : {}),
       ...(lineupGate !== null ? { lineupShortfall: lineupGate } : {}),
       ...(this.phase === 'playoffs' && this.userSeasonLive() && this.userLineupShortfall() !== null ? { lineupWarning: this.userLineupShortfall()! } : {}),
       tradeOffersPending: this.pendingTradeOffers().length,
@@ -34374,6 +34874,9 @@ export class Career {
         .map((p) => this.pickAsset(p)),
       deadlineDay: this.deadlineDay,
       tradingOpen: this.tradingOpen(),
+      ...(this.deadlineHold && this.deadlineClock ? {
+        deadlineLive: { label: clockLabel(this.deadlineClock.minute), leftLabel: buzzerLabel(this.deadlineClock) },
+      } : {}),
       myCapSpace,
     }
   }
@@ -36063,6 +36566,9 @@ export class Career {
       reviewFacts: this.reviewFacts ? structuredClone(this.reviewFacts) : null,
       deadlineHold: this.deadlineHold,
       deadlineHoldDone: this.deadlineHoldDone,
+      deadlineClock: this.deadlineClock ? structuredClone(this.deadlineClock) : null,
+      // The desk is part of the day: a save at 1:30 keeps the offers on it.
+      ...(this.deadlineHold ? { deadlineDesk: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
       userDeadCap: this.userDeadCap,
       deadCapSchedule: this.deadCapSchedule.map((e) => ({ ...e })),
       buyoutFas: this.buyoutFas.map((id) => id as string),
@@ -36316,6 +36822,16 @@ export class Career {
     career.reviewFacts = snapshot.reviewFacts ? structuredClone(snapshot.reviewFacts) : null
     career.deadlineHold = snapshot.deadlineHold ?? false
     career.deadlineHoldDone = snapshot.deadlineHoldDone ?? false
+    career.deadlineClock = snapshot.deadlineClock ? structuredClone(snapshot.deadlineClock) : null
+    if (snapshot.deadlineDesk) {
+      career.tradeOffers = structuredClone(snapshot.deadlineDesk.offers)
+      career.offerCounter = snapshot.deadlineDesk.offerCounter
+    }
+    // A save from before the clock, held mid-deadline: its day's deals are done,
+    // so it gets the last half-hour rather than a second day of them.
+    if (career.deadlineHold && !career.deadlineClock) {
+      career.deadlineClock = { ...createDeadlineClock(), minute: DEADLINE_LAST_MIN, tick: DEADLINE_BLOCKS - 1 }
+    }
     career.userDeadCap = snapshot.userDeadCap ?? 0
     career.deadCapSchedule = (snapshot.deadCapSchedule ?? []).map((e) => ({ ...e }))
     career.buyoutFas = (snapshot.buyoutFas ?? []).map((id) => asPlayerId(id))
