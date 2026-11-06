@@ -952,6 +952,15 @@ function ReadingPane(props: {
               className="row"
               style={{ borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-3)' }}
             >
+              {item.action && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => navigate(item.action!.screen)}
+                >
+                  {item.action.label}
+                </button>
+              )}
               {item.playerId && (
                 <PlayerLink
                   playerId={item.playerId}
@@ -1228,6 +1237,15 @@ function PressArticlePane(props: {
               paddingTop: 'var(--sp-3)',
             }}
           >
+            {item.action && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate(item.action!.screen)}
+              >
+                {item.action.label}
+              </button>
+            )}
             {item.playerId && (
               <PlayerLink
                 playerId={item.playerId}

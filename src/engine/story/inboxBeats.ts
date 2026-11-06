@@ -307,6 +307,83 @@ export const RETURN_POOL: ContentVariant[] = [
   { id: 'ret.r.d', conditions: { rusty: true }, text: `Welcome back, {name}`, text2: `{name} is healthy. Match fitness is another matter: figure {rust} before he is at full speed.` },
 ]
 
+/* ═══════════════════════ the AGM's call-up note ═══════════════════════
+ * One short mail for a run of injury call-ups, built a sentence per move. Every
+ * pool's conditions cover its whole population, so no sibling dominates.
+ * CALLUP_UP_POOL   ctx: cover (bool: a named injured man)
+ *                  slots: {up} {for} {forPoss} {farm} {pos} {agm}
+ * CALLUP_DOWN_POOL ctx: back (bool: the man he covered for is healthy again)
+ *                  slots: {down} {back} {farm}
+ * CALLUP_STAYS_POOL slots: {name} {back} (he needs waivers, so it is the GM's call)
+ * CALLUP_CAP_POOL  slots: {over} (the call-up left the club over the ceiling)
+ * CALLUP_HEAD_POOL ctx: shape ('cover'|'up'|'down'|'many')
+ *                  slots: {up} {for} {down} {farm} {summary} {agm}
+ */
+export const CALLUP_UP_POOL: ContentVariant[] = [
+  { id: 'cu.up.c.a', conditions: { cover: true }, text: `{up} is up from {farm} to cover for {for}.` },
+  { id: 'cu.up.c.b', conditions: { cover: true }, text: `{for} can't go, so {agm} brought {up} up from {farm}.` },
+  { id: 'cu.up.c.c', conditions: { cover: true }, text: `Called up {up} from {farm} with {for} out.` },
+  { id: 'cu.up.c.d', conditions: { cover: true }, text: `{up} got the call from {farm}. He takes {forPoss} spot.` },
+  { id: 'cu.up.c.e', conditions: { cover: true }, text: `With {for} hurt, {up} comes up from {farm}.` },
+  { id: 'cu.up.c.f', conditions: { cover: true }, text: `{farm} is sending us {up} for {forPoss} spot.` },
+  { id: 'cu.up.n.a', conditions: { cover: false }, text: `We were a {pos} short, so {up} is up from {farm}.` },
+  { id: 'cu.up.n.b', conditions: { cover: false }, text: `Called up {up} from {farm}. We needed a healthy {pos}.` },
+  { id: 'cu.up.n.c', conditions: { cover: false }, text: `{up} got the call from {farm} to fill the hole at {pos}.` },
+  { id: 'cu.up.n.d', conditions: { cover: false }, text: `Short a {pos} for the next game, so {agm} brought {up} up from {farm}.` },
+]
+
+export const CALLUP_DOWN_POOL: ContentVariant[] = [
+  { id: 'cu.dn.b.a', conditions: { back: true }, text: `{down} went back to {farm} now that {back} is healthy.` },
+  { id: 'cu.dn.b.b', conditions: { back: true }, text: `{back} is cleared, so {down} is back with {farm}.` },
+  { id: 'cu.dn.b.c', conditions: { back: true }, text: `With {back} back, {down} returns to {farm}.` },
+  { id: 'cu.dn.b.d', conditions: { back: true }, text: `{down} is headed back to {farm}. {back} is good to go.` },
+  { id: 'cu.dn.n.a', conditions: { back: false }, text: `{down} is back with {farm}. We have the bodies again.` },
+  { id: 'cu.dn.n.b', conditions: { back: false }, text: `{down} went down to {farm}. We're healthy enough without him.` },
+  { id: 'cu.dn.n.c', conditions: { back: false }, text: `Sent {down} back to {farm}. We've got the numbers up here.` },
+]
+
+export const CALLUP_STAYS_POOL: ContentVariant[] = [
+  { id: 'cu.st.a', text: `{back} is healthy, but {name} would need waivers to go down. He stays until you say otherwise.` },
+  { id: 'cu.st.b', text: `{name} stays up for now. Sending him back with {back} healthy means waivers, and that's your call.` },
+  { id: 'cu.st.c', text: `{back} is fit again. {name} has to clear waivers to go down, so he's yours to decide on.` },
+]
+
+export const CALLUP_CAP_POOL: ContentVariant[] = [
+  { id: 'cu.cap.a', text: `That leaves us {over} over the cap until someone goes back down.` },
+  { id: 'cu.cap.b', text: `We're {over} over the cap with him on the roster.` },
+  { id: 'cu.cap.c', text: `The cap sheet takes a hit: {over} over the ceiling for now.` },
+]
+
+export const CALLUP_HEAD_POOL: ContentVariant[] = [
+  { id: 'cu.h.c.a', conditions: { shape: 'cover' }, text: `{up} called up for {for}` },
+  { id: 'cu.h.c.b', conditions: { shape: 'cover' }, text: `{for} out, {up} in` },
+  { id: 'cu.h.c.c', conditions: { shape: 'cover' }, text: `Call-up: {up} for {for}` },
+  { id: 'cu.h.u.a', conditions: { shape: 'up' }, text: `{up} called up from {farm}` },
+  { id: 'cu.h.u.b', conditions: { shape: 'up' }, text: `{up} up from {farm}` },
+  { id: 'cu.h.u.c', conditions: { shape: 'up' }, text: `Call-up: {up}` },
+  { id: 'cu.h.d.a', conditions: { shape: 'down' }, text: `{down} back to {farm}` },
+  { id: 'cu.h.d.b', conditions: { shape: 'down' }, text: `{down} sent down` },
+  { id: 'cu.h.d.c', conditions: { shape: 'down' }, text: `{down} returns to {farm}` },
+  { id: 'cu.h.m.a', conditions: { shape: 'many' }, text: `Roster moves: {summary}` },
+  { id: 'cu.h.m.b', conditions: { shape: 'many' }, text: `{agm} on the shuttle: {summary}` },
+  { id: 'cu.h.m.c', conditions: { shape: 'many' }, text: `Farm shuttle: {summary}` },
+]
+
+/* ═══════════════════════ out of bodies ═══════════════════════
+ * Nobody healthy left in the whole organisation at a position: the one case a
+ * man still takes two shifts, or a goalie dresses alone.
+ * ctx: grp ('skater'|'G')
+ * slots: {names} {pos} {farm} {agm} {verb}
+ */
+export const OUT_OF_BODIES_POOL: ContentVariant[] = [
+  { id: 'ob.s.a', conditions: { grp: 'skater' }, text: `Out of {pos}: {names} double-shifting`, text2: `Nobody healthy is left at {pos} in the organisation, {farm} included. {names} {verb} two spots until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
+  { id: 'ob.s.b', conditions: { grp: 'skater' }, text: `We have no {pos} left to call up`, text2: `{farm} has nobody healthy at {pos} either, so {names} {verb} two spots. It stays that way until you sign someone or make a trade.` },
+  { id: 'ob.s.c', conditions: { grp: 'skater' }, text: `{names} on two lines: nobody left at {pos}`, text2: `{agm} went through the whole organisation and {farm} has no healthy {pos} to send. A signing or a trade is the only fix, and those are yours to make.` },
+  { id: 'ob.g.a', conditions: { grp: 'G' }, text: `{farm} has no goalie left to send`, text2: `{farm} has nobody healthy in net either, so we dress short at the position until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
+  { id: 'ob.g.b', conditions: { grp: 'G' }, text: `Short in net, and nothing at {farm}`, text2: `{agm} went through the whole organisation and there isn't a healthy goalie left at {farm}. A signing or a trade is the only fix, and those are yours to make.` },
+  { id: 'ob.g.c', conditions: { grp: 'G' }, text: `Out of goalies, {farm} included`, text2: `There is no healthy goalie to bring up from {farm}. We play short in net until you sign someone or make a trade.` },
+]
+
 /* ═══════════════════════ the delegated meeting ═══════════════════════
  * The headline is the first thing the staff actually did.
  * ctx: meeting ('staff'|'scout'), more (bool — more than one decision)

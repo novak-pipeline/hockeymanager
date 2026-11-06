@@ -544,6 +544,7 @@ import {
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
 import { feedPostHeadline, aOrAn, oneSentence, possessive, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
+import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCallup, type PosGroup } from './callups'
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
@@ -554,6 +555,12 @@ import {
   INJURY_POOL,
   PLAYER_NIGHT_POOL,
   RETURN_POOL,
+  CALLUP_CAP_POOL,
+  CALLUP_DOWN_POOL,
+  CALLUP_HEAD_POOL,
+  CALLUP_STAYS_POOL,
+  CALLUP_UP_POOL,
+  OUT_OF_BODIES_POOL,
   SCOUT_DIGEST_POOL,
   SCOUT_NOTE_POOL,
   SCOUT_REPORT_POOL,
@@ -1337,6 +1344,17 @@ const ROSTER_HARD_CAP = 23
 const ORG_CONTRACT_LIMIT = 50
 /** The fewest bodies an organisation can open a season with, NHL and farm counted. */
 const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
+/** The roster an AI farm signs back up to each summer: a team that can dress. */
+const FARM_TARGET: Record<PosGroup, number> = { F: 12, D: 7, G: 2 }
+/** A farm signing asks for no more than this multiple of the league minimum. */
+const FARM_ASK_CEILING = 1.5
+const FARM_MAX_AGE = 35
+/** Match days a call-up note stays open to further moves. */
+const CALLUP_NOTE_WINDOW = 7
+/** Over the inbox's high-priority bar, under the BREAKING one. */
+const OUT_OF_BODIES_SALIENCE = 70
+/** A farm club by its city, the way a GM says it. */
+const farmName = (t: { city: string; abbreviation: string }): string => t.city || t.abbreviation
 /** How far through the season the last-month rights mail goes out. */
 const RIGHTS_FINAL_MONTH = 0.85
 /** League minimum, the price of an emergency one-year deal (see
@@ -2607,6 +2625,7 @@ export class Career {
       reach?: 'ambient' | 'ownClub'
       digest?: true
       offers?: ProspectOfferRef[]
+      action?: NewsItem['action']
     } = {}
   ): NewsItem {
     // Off the match-day clock (summer stages, camp week, the preseason board
@@ -2637,6 +2656,7 @@ export class Career {
       ...(refs.reach !== undefined ? { reach: refs.reach } : {}),
       ...(refs.digest ? { digest: true as const } : {}),
       ...(refs.offers !== undefined ? { offers: refs.offers } : {}),
+      ...(refs.action !== undefined ? { action: refs.action } : {}),
     }
     this.news.unshift(item)
     if (this.news.length > NEWS_LIMIT) this.news.length = NEWS_LIMIT
@@ -9577,6 +9597,9 @@ export class Career {
   }
 
   private prepareTeamsForDay(): void {
+    // Call-ups come first: repairLines below has no reach into the farm, so a
+    // hole it sees is filled by whoever is on the roster. Its double-shift tier
+    // must only ever see a hole the organisation could not fill.
     this.emergencyRecalls()
     // Keep every club's cap hit in sync with its actual roster. The stored field
     // otherwise drifts across the offseason (retirements, departures, ELCs,
@@ -9609,7 +9632,35 @@ export class Career {
     if (this.lineManagementMode === 'coach') {
       for (const arc of this.feud.arcs) if (arc.status === 'cooling' && arc.choice === 'split') this.keepFeudApart(arc)
     }
+    // The lines are settled now, so the roster can conform to them: whoever the
+    // injuries no longer need is sitting, not dressed.
+    this.conformActiveRosters()
     this.refreshCoachFit()
+    this.flushCallupNote()
+    this.flagOutOfBodies()
+  }
+
+  /** In a stretch where the user's club has a game to get ready for. */
+  private userSeasonLive(): boolean {
+    if (this.trainingCamp && !this.trainingCamp.resolved) return false
+    if (this.phase === 'regularSeason') return true
+    return this.phase === 'playoffs' && !this.userOutOfPlayoffs()
+  }
+
+  /**
+   * The GM's board, whole again as soon as something tears it: the moment a game
+   * ends and whenever he opens it. Without this the board kept an injured man
+   * until the next puck drop, and any repair in between (a trade, a send-down)
+   * double-shifted someone with the farm one phone call away. Fills the hole and
+   * nothing else, in either line-management mode.
+   */
+  private settleUserLineup(): void {
+    if (!this.userSeasonLive()) return
+    this.emergencyRecalls(this.userTeamId)
+    repairLines(this.userTeam, this.data.players)
+    this.userTeam.finances.capUsed = capUsedFor(this.userTeam, this.data.players)
+    this.flushCallupNote()
+    this.flagOutOfBodies()
   }
 
   /**
@@ -9712,6 +9763,13 @@ export class Career {
   /** How the user's lines are managed each matchday: 'coach' auto-adjusts to
    *  dress the best available; 'fillGaps' only fills holes (GM keeps control). */
   private lineManagementMode: 'coach' | 'fillGaps' = 'coach'
+  /** Injury call-ups still up with the big club, by player id. */
+  private emergencyCallups = new Map<string, EmergencyCallup>()
+  /** The AGM's open note, and the moves since it was last written. */
+  private callupNote: CallupNote | null = null
+  private pendingCallups: Pick<CallupNote, 'lines' | 'ups' | 'downs' | 'firstFor'> & { farm?: string; crossedCap?: boolean } = { lines: [], ups: [], downs: [] }
+  /** Which positions the GM has already been told are empty. */
+  private outOfBodies = ''
   /** Which engine plays the user's games: the calibrated director, or the agent engine (beta, opt-in). An app preference, not saved. */
   /**
    * The user's games (watched or not) play on the agent engine — the owner's
@@ -9826,93 +9884,393 @@ export class Career {
 
   /**
    * Emergency call-ups: when injuries drop a club below the HEALTHY bodies needed
-   * to dress full lines (12F + 6D + 2G), pull up the best healthy AHL players of
-   * the short position so the coach never has to ice a defenceman at wing. Bounded
-   * by a roster ceiling so it can't balloon; healthy depth is restored at the
-   * season rollover via assignRosters. Silent (no inbox spam) and deterministic.
+   * to dress full lines (12F + 6D + 2G), bring up the best healthy man the farm
+   * has at the short position, so nobody double-shifts while a body is available.
+   * Injured men don't count against anything here: a club missing eight players
+   * calls up exactly as a club missing one does. {@link conformActiveRosters}
+   * brings the roster back down when the bodies return.
+   *
+   * A hole at an AI club with a bare farm goes to the market ({@link aiEmergencySign}).
+   * The user's club never signs anyone here: these are men already under contract,
+   * and a hole the organisation can't fill is flagged for the GM instead.
    */
-  private emergencyRecalls(): void {
-    const NEED: Record<'F' | 'D' | 'G', number> = { F: 12, D: 6, G: 2 }
-    const CEILING = 28
-    const grpOf = (p: Player): 'F' | 'D' | 'G' =>
-      p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
-
+  private emergencyRecalls(only?: TeamId): void {
+    const NEED = LEGAL_ORG_MINIMUM
+    let moved = false
     for (const nhlId of this.data.league.teams) {
+      if (only !== undefined && nhlId !== only) continue
       const nhl = this.data.teams.get(nhlId)
-      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
-      if (!nhl || !ahl) continue
-
-      const healthyCount = (roster: PlayerId[], grp: 'F' | 'D' | 'G'): number =>
-        roster.reduce((n, id) => {
-          const p = this.data.players.get(id)
-          return p && p.injuryStatus === null && grpOf(p) === grp ? n + 1 : n
-        }, 0)
+      if (!nhl) continue
+      const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      const isUser = nhlId === this.userTeamId
+      const healthyIn = (roster: PlayerId[], grp: PosGroup): Player[] =>
+        roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && p.injuryStatus === null && groupOf(p) === grp)
 
       for (const grp of ['G', 'D', 'F'] as const) {
-        while (healthyCount(nhl.roster, grp) < NEED[grp] && nhl.roster.length < CEILING) {
-          const pool = ahl.roster
-            .map((id) => this.data.players.get(id))
-            .filter((p): p is Player => !!p && p.injuryStatus === null && grpOf(p) === grp)
-            .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
-          // Cap-aware recall (B7.3): this used to take the BEST body regardless
-          // of price, so injury runs stacked salary with no ceiling at all.
-          // Prefer the best man who actually FITS the cap; if nobody fits, take
-          // the cheapest and eat the overage — icing a legal lineup outranks the
-          // cap sheet, which is how emergency conditions work in the real NHL.
-          const capRoom = nhl.finances.salaryCap - capUsedFor(nhl, this.data.players)
-          const cand =
-            pool.find((p) => p.contract.salary <= capRoom) ??
-            [...pool].sort(
-              (a, b) => a.contract.salary - b.contract.salary || (a.id < b.id ? -1 : 1)
-            )[0]
-          if (!cand) break // no healthy AHL body at this position — repairLines copes
+        while (healthyIn(nhl.roster, grp).length < NEED[grp]) {
+          const used = isUser ? this.userCapUsed() + this.userDeadCap : capUsedFor(nhl, this.data.players)
+          const cand = pickCallup({
+            pool: ahl ? healthyIn(ahl.roster, grp) : [],
+            want: grp === 'F' ? wantedForward(healthyIn(nhl.roster, 'F')) : null,
+            capRoom: nhl.finances.salaryCap - used,
+            needsWaivers: (p) => this.requiresWaivers(p),
+          })
+          if (!cand || !ahl) {
+            if (isUser || !this.aiEmergencySign(nhl, grp)) break // flagged or repaired after this
+            moved = true
+            continue
+          }
+          const forMan = this.manCoveredFor(nhl, grp)
           ahl.roster = ahl.roster.filter((id) => id !== cand.id)
           nhl.roster.push(cand.id)
-        }
-      }
-
-      // ── conform back to the 23-man limit ──────────────────────────────────
-      // Injury recalls that were never sent back down ratchet the roster over the
-      // cap. Trim the lowest-rated HEALTHY, WAIVER-EXEMPT extras (the young call-ups
-      // that inflated it — no waiver exposure) back to AHL, so long as the NHL club
-      // keeps its healthy minimums. Waiver-requiring vets are left for the GM.
-      while (nhl.roster.length > 23) {
-        const demotable = nhl.roster
-          .map((id) => this.data.players.get(id))
-          .filter((p): p is Player => !!p && p.injuryStatus === null && !this.requiresWaivers(p))
-          .filter((p) => healthyCount(nhl.roster, grpOf(p)) > NEED[grpOf(p)])
-          .sort((a, b) => ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))
-        const send = demotable[0]
-        if (!send) break // only waiver-requiring/needed bodies remain — GM must act
-        nhl.roster = nhl.roster.filter((id) => id !== send.id)
-        ahl.roster.push(send.id)
-      }
-
-      // The loop above only moves WAIVER-EXEMPT bodies, so a club whose surplus
-      // is all veterans just sits over the limit — and an AI club has no GM to
-      // act, so it ratchets there permanently (the autopilot flags it as
-      // "roster size 28 outside 18-26"). Above the LEGAL maximum that is not a
-      // judgement call, so AI clubs conform even if it costs waiver exposure.
-      // The user's club is left alone: silently exposing his veteran to waivers
-      // is his decision, and userLineupShortfall() already prompts him.
-      // (Root cause is the missing IR model — injured players still count
-      // against the roster here; see the LTIR/CBA epic.)
-      if (nhlId !== this.userTeamId) {
-        while (nhl.roster.length > MAX_ROSTER_SIZE) {
-          const send = nhl.roster
-            .map((id) => this.data.players.get(id))
-            .filter((p): p is Player => !!p && p.injuryStatus === null)
-            .filter((p) => healthyCount(nhl.roster, grpOf(p)) > NEED[grpOf(p)])
-            .sort((a, b) => ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))[0]
-          if (!send) break // genuinely can't conform — every healthy body is needed
-          nhl.roster = nhl.roster.filter((id) => id !== send.id)
-          ahl.roster.push(send.id)
+          this.emergencyCallups.set(cand.id as string, {
+            teamId: nhlId as string,
+            day: this.currentDay,
+            ...(forMan ? { forId: forMan.id as string } : {}),
+          })
+          moved = true
+          if (isUser) this.noteCallUp(cand, forMan, nhl, ahl)
         }
       }
     }
     // Number any mid-season arrivals (recalls, trade/waiver adds) who lack a
     // jersey — construction/rollover only cover the roster at those moments.
-    this.ensureJerseyNumbers()
+    if (only === undefined || moved) this.ensureJerseyNumbers()
+  }
+
+  /** The injured man whose spot a call-up takes: the best one nobody has come
+   *  up for yet. Undefined when no injury explains the hole (a trade made it). */
+  private manCoveredFor(nhl: Team, grp: PosGroup): Player | undefined {
+    const covered = new Set<string>()
+    for (const tag of this.emergencyCallups.values()) if (tag.teamId === (nhl.id as string) && tag.forId) covered.add(tag.forId)
+    return nhl.roster
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p && p.injuryStatus !== null && groupOf(p) === grp && !covered.has(p.id as string))
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
+  }
+
+  /** Free agents a farm can sign on a minimum two-way deal, best first. The market
+   *  keeps everyone who went unsigned, so it is deep at this level all year. */
+  private farmMarket(grp: PosGroup): Player[] {
+    const bar = indexed(EMERGENCY_MIN_SALARY) * FARM_ASK_CEILING
+    const held = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) held.add(id as string)
+    if (this.trainingCamp && !this.trainingCamp.resolved) {
+      for (const d of this.trainingCamp.decisions) if (d.tryout) held.add(d.playerId)
+    }
+    return this.faPool
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player =>
+        !!p && p.retiredYear === undefined && p.injuryStatus === null && groupOf(p) === grp &&
+        p.age <= FARM_MAX_AGE && p.rightsTeamId === undefined && !held.has(p.id as string) &&
+        askTerms(p, this.year).salary <= bar)
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
+  }
+
+  private twoWayDeal(p: Player, years: number): void {
+    p.contract = {
+      salary: Math.max(indexed(EMERGENCY_MIN_SALARY), askTerms(p, this.year).salary),
+      yearsRemaining: years,
+      expiryYear: this.year + years,
+      noTradeClause: false,
+      twoWay: true,
+    }
+  }
+
+  /** The fallback for a bare farm, AI clubs only: the best body the market has at
+   *  the position, on a one-year two-way deal. Tagged like any call-up, so he goes
+   *  down to the farm when the injured man returns. */
+  private aiEmergencySign(nhl: Team, grp: PosGroup): boolean {
+    if (this.orgContractCount(nhl.id) >= ORG_CONTRACT_LIMIT) return false
+    const cand = this.farmMarket(grp)[0]
+    if (!cand) return false
+    const forMan = this.manCoveredFor(nhl, grp)
+    this.twoWayDeal(cand, 1)
+    nhl.roster.push(cand.id)
+    this.faPool = this.faPool.filter((f) => f !== cand.id)
+    this.lockerArrival(nhl.id, cand.id)
+    this.emergencyCallups.set(cand.id as string, {
+      teamId: nhl.id as string,
+      day: this.currentDay,
+      ...(forMan ? { forId: forMan.id as string } : {}),
+    })
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay,
+      year: this.year,
+      kind: 'signing',
+      teamIds: [nhl.id as string],
+      summary: `${nhl.abbreviation} sign ${cand.position} ${cand.name} to a one-year two-way deal.`,
+    }).ledger
+    return true
+  }
+
+  /**
+   * Keep every AI farm able to feed its club. Nothing else restocks an AI
+   * affiliate: its contracts run out into the market and the median farm went
+   * 38 → 19 → 13 → 9 men over four seasons, until every double-shift in the
+   * league was a club whose whole organisation had nobody left. The market those
+   * men land in stays deep, so each summer the farm signs back up to a dressable
+   * roster, the bodies spread evenly across the league. The GM's farm is his.
+   */
+  private stockAiFarms(): void {
+    for (const grp of ['G', 'D', 'F'] as const) {
+      const market = this.farmMarket(grp)
+      let next = 0
+      const hungry = this.data.league.teams
+        .filter((id) => id !== this.userTeamId)
+        .map((id) => this.data.teams.get(id))
+        .filter((t): t is Team => !!t?.affiliateId)
+      for (let signed = true; signed && next < market.length;) {
+        signed = false
+        for (const nhl of hungry) {
+          const ahl = this.data.teams.get(nhl.affiliateId as TeamId)
+          const cand = market[next]
+          if (!ahl || !cand) continue
+          const have = ahl.roster.reduce((n, id) => {
+            const p = this.data.players.get(id)
+            return p && groupOf(p) === grp ? n + 1 : n
+          }, 0)
+          if (have >= FARM_TARGET[grp] || this.orgContractCount(nhl.id) >= ORG_CONTRACT_LIMIT) continue
+          next++
+          this.twoWayDeal(cand, cand.age <= 25 ? 2 : 1)
+          ahl.roster.push(cand.id)
+          signed = true
+        }
+      }
+      const gone = new Set(market.slice(0, next).map((p) => p.id as string))
+      this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    }
+  }
+
+  /**
+   * The roster side of the call-up, run once the day's lines are settled. An
+   * injury's replacement goes back down the day the club can dress without him,
+   * and every AI club comes back to the 23-man active limit, so a run of injuries
+   * can't ratchet a roster up. Only healthy men count: an injured man isn't on the
+   * active roster, and sending a healthy scratch down to make room for him made a
+   * badly hurt club thinner still.
+   *
+   * Waivers bind. A call-up who needs them stays up on the GM's club until the GM
+   * decides. An AI club exposes its weakest surplus man on the wire instead, and
+   * only past the legal maximum does it send him down outright.
+   * Short of the legal maximum the GM's roster is his: nothing moves a man the AGM
+   * didn't bring up, and 'fillGaps' keeps a dressed man where the GM has him.
+   */
+  private conformActiveRosters(): void {
+    const NEED = LEGAL_ORG_MINIMUM
+    for (const [id, tag] of this.emergencyCallups) {
+      if (!this.data.teams.get(asTeamId(tag.teamId))?.roster.includes(asPlayerId(id))) this.emergencyCallups.delete(id)
+    }
+    for (const nhlId of this.data.league.teams) {
+      const nhl = this.data.teams.get(nhlId)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl || !ahl) continue
+      const isUser = nhlId === this.userTeamId
+      const gmBoard = isUser && this.lineManagementMode === 'fillGaps'
+      const healthyMen = (): Player[] =>
+        nhl.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.injuryStatus === null)
+      const canLeave = (p: Player): boolean => healthyMen().filter((m) => groupOf(m) === groupOf(p)).length > NEED[groupOf(p)]
+      const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+      const weakestFirst = (a: Player, b: Player): number => ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1)
+      let moved = false
+      const send = (p: Player): void => {
+        const tag = this.emergencyCallups.get(p.id as string)
+        nhl.roster = nhl.roster.filter((id) => id !== p.id)
+        ahl.roster.push(p.id)
+        this.emergencyCallups.delete(p.id as string)
+        moved = true
+        if (isUser) this.noteSendDown(p, tag, nhl, ahl)
+      }
+
+      const extras = healthyMen()
+        .filter((p) => this.emergencyCallups.get(p.id as string)?.teamId === (nhlId as string))
+        .sort(weakestFirst)
+      for (const p of extras) {
+        if (!canLeave(p)) continue
+        if (gmBoard && dressed.has(p.id as string)) continue
+        if (this.requiresWaivers(p)) {
+          if (isUser) this.noteWaiverStay(p)
+          continue
+        }
+        send(p)
+      }
+
+      const surplus = (needsWaivers: boolean): Player | undefined =>
+        healthyMen()
+          .filter((p) => !dressed.has(p.id as string) && canLeave(p) && this.requiresWaivers(p) === needsWaivers)
+          .sort(weakestFirst)[0]
+      if (isUser) {
+        // Up to the legal maximum the roster is the GM's. Past it a scratch who
+        // needs no waivers goes down, and the note says so. Veterans stay his call.
+        while (healthyMen().length > MAX_ROSTER_SIZE) {
+          const p = surplus(false)
+          if (!p) break
+          send(p)
+        }
+      } else {
+        while (healthyMen().length > ROSTER_HARD_CAP) {
+          const p = surplus(false)
+          if (!p) break
+          send(p)
+        }
+        while (healthyMen().length > MAX_ROSTER_SIZE) {
+          const p = surplus(true)
+          if (!p) break // genuinely can't conform: every healthy body is needed
+          send(p)
+        }
+        if (healthyMen().length > ROSTER_HARD_CAP && !this.waiverWire.some((w) => w.fromTeamId === (nhlId as string))) {
+          const p = surplus(true)
+          if (p) this.exposeOnWaivers(nhl, p, this.currentDay)
+        }
+      }
+      if (moved) {
+        repairLines(nhl, this.data.players)
+        repairLines(ahl, this.data.players)
+        nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+      }
+    }
+  }
+
+  /* The AGM's call-up note: one mail for a run of injuries. Each move writes its
+   * sentence once; the mail is rebuilt from those, so reading order holds. */
+
+  private callupLine(pool: ContentVariant[], ctx: ContentCtx, slots: Record<string, string>, key: string): string {
+    return writeBeat({ pool, ctx, slots, key: `callup|${key}|${this.year}|${this.currentDay}`, ledger: this.contentLedger, year: this.year, day: this.currentDay })?.headline ?? ''
+  }
+
+  private noteCallUp(p: Player, forMan: Player | undefined, nhl: Team, ahl: Team): void {
+    const pos = { C: 'centre', W: 'winger', D: 'defenceman', G: 'goalie' }[p.position]
+    this.pendingCallups.lines.push(this.callupLine(CALLUP_UP_POOL, { cover: !!forMan }, {
+      up: p.name, for: forMan?.name ?? '', forPoss: forMan ? possessive(forMan.name) : '',
+      farm: farmName(ahl), pos, agm: this.agmFirstName(),
+    }, `up|${p.id as string}`))
+    this.pendingCallups.ups.push(p.name)
+    // Only a man who took the club over the ceiling is news: a club already over
+    // it stays over with or without him, and the mail must not blame the kid.
+    const over = this.userCapUsed() + this.userDeadCap - nhl.finances.salaryCap
+    if (over > 0 && over <= p.contract.salary) this.pendingCallups.crossedCap = true
+    if (forMan && !this.pendingCallups.firstFor) this.pendingCallups.firstFor = forMan.name
+    this.pendingCallups.farm = farmName(ahl)
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'signing', teamIds: [nhl.id as string],
+      summary: `${nhl.abbreviation} recalls ${p.name} from ${ahl.abbreviation}.`,
+    }).ledger
+    this.queueVoice({ kind: 'callup', playerId: p.id as string, numbers: { ahl: ahl.abbreviation }, relevant: true })
+  }
+
+  private noteSendDown(p: Player, tag: EmergencyCallup | undefined, nhl: Team, ahl: Team): void {
+    const back = tag?.forId ? this.data.players.get(asPlayerId(tag.forId)) : undefined
+    const healthyBack = back && back.injuryStatus === null && nhl.roster.includes(back.id) ? back : undefined
+    this.pendingCallups.lines.push(this.callupLine(CALLUP_DOWN_POOL, { back: !!healthyBack }, {
+      down: p.name, back: healthyBack?.name ?? '', farm: farmName(ahl),
+    }, `down|${p.id as string}`))
+    this.pendingCallups.downs.push(p.name)
+    this.pendingCallups.farm = farmName(ahl)
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'release', teamIds: [nhl.id as string],
+      summary: `${nhl.abbreviation} assigns ${p.name} to ${ahl.abbreviation}.`,
+    }).ledger
+  }
+
+  /** A call-up the AGM can't send back without waivers: the GM hears it once. */
+  private noteWaiverStay(p: Player): void {
+    const tag = this.emergencyCallups.get(p.id as string)
+    if (!tag || tag.waiverNoted) return
+    const back = tag.forId ? this.data.players.get(asPlayerId(tag.forId)) : undefined
+    if (!back || back.injuryStatus !== null) return
+    tag.waiverNoted = true
+    this.pendingCallups.lines.push(this.callupLine(CALLUP_STAYS_POOL, {}, { name: p.name, back: back.name }, `stay|${p.id as string}`))
+  }
+
+  /** Write the day's moves to the inbox: into the open note if the GM hasn't read
+   *  it yet and it is under a week old, otherwise as a new one. */
+  private flushCallupNote(): void {
+    const fresh = this.pendingCallups
+    if (fresh.lines.length === 0) return
+    this.pendingCallups = { lines: [], ups: [], downs: [] }
+    const over = this.userCapUsed() + this.userDeadCap - this.userTeam.finances.salaryCap
+    if (fresh.crossedCap && over > 0) {
+      fresh.lines.push(this.callupLine(CALLUP_CAP_POOL, {}, { over: `$${(over / 1e6).toFixed(2)} million` }, 'cap'))
+    }
+    const open = this.callupNote
+    const item = open ? this.news.find((n) => n.id === open.newsId) : undefined
+    const merging = !!open && !!item && !item.read && this.currentDay - open.day < CALLUP_NOTE_WINDOW
+    const note: CallupNote = {
+      newsId: merging ? open.newsId : '',
+      day: merging ? open.day : this.currentDay,
+      lines: [...(merging ? open.lines : []), ...fresh.lines],
+      ups: [...(merging ? open.ups : []), ...fresh.ups],
+      downs: [...(merging ? open.downs : []), ...fresh.downs],
+      ...(merging && open.firstFor ? { firstFor: open.firstFor } : fresh.firstFor ? { firstFor: fresh.firstFor } : {}),
+    }
+    const moves = note.ups.length + note.downs.length
+    const summary = [note.ups.length > 0 ? `${note.ups.length} up` : '', note.downs.length > 0 ? `${note.downs.length} down` : ''].filter(Boolean).join(', ')
+    const shape = moves !== 1 ? 'many' : note.downs.length === 1 ? 'down' : note.firstFor ? 'cover' : 'up'
+    const headline = this.callupLine(CALLUP_HEAD_POOL, { shape }, {
+      up: note.ups[0] ?? '', for: note.firstFor ?? '', down: note.downs[0] ?? '',
+      farm: fresh.farm ?? '', summary, agm: this.agmFirstName(),
+    }, `head|${moves}`)
+    const body = note.lines.join(' ')
+    if (merging && item) {
+      item.headline = tidyProse(headline)
+      item.body = tidyProse(body)
+      item.day = this.newsDayOverride ?? this.currentDay
+      delete item.playerId
+      item.teamId = this.userTeamId as string
+      this.news = [item, ...this.news.filter((n) => n !== item)]
+    } else {
+      note.newsId = this.pushNews('contract', headline, body, { teamId: this.userTeamId as string }).id
+    }
+    this.callupNote = note
+  }
+
+  /**
+   * The last resort, said out loud. Nobody healthy is left in the whole
+   * organisation at a position, so a man stays on two lines (or a goalie dresses
+   * alone). The AGM won't sign anyone for the GM, so this is the mail that tells
+   * him, with the way to the screen that fixes it. Once per hole, not per game.
+   */
+  private flagOutOfBodies(): void {
+    if (!this.userSeasonLive()) return
+    const t = this.userTeam
+    const farm = t.affiliateId ? this.data.teams.get(t.affiliateId) : undefined
+    const seen = new Map<string, number>()
+    for (const id of [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()]) seen.set(id as string, (seen.get(id as string) ?? 0) + 1)
+    const doubled = [...seen].filter(([, n]) => n > 1).map(([id]) => this.data.players.get(asPlayerId(id))).filter((p): p is Player => !!p)
+    const netShort = t.lines.goalies[0] === t.lines.goalies[1] || this.data.players.get(t.lines.goalies[0])?.position !== 'G'
+    // A short group only: a duplicate the GM put on his own board is his business.
+    const shortAt = (g: PosGroup): boolean =>
+      t.roster.filter((id) => {
+        const p = this.data.players.get(id)
+        return !!p && p.injuryStatus === null && groupOf(p) === g
+      }).length < LEGAL_ORG_MINIMUM[g]
+    const groups = [...new Set(doubled.map(groupOf))].filter(shortAt).sort()
+    const key = [...groups, ...(netShort && shortAt('G') ? ['G'] : [])].join(',')
+    if (key === '') { this.outOfBodies = ''; return }
+    if (key === this.outOfBodies) return
+    this.outOfBodies = key
+    const skaterGrp = groups[0]
+    const names = doubled.filter((p) => groupOf(p) === skaterGrp).map((p) => p.name)
+    const beat = writeBeat({
+      pool: OUT_OF_BODIES_POOL,
+      ctx: { grp: skaterGrp ? 'skater' : 'G' },
+      slots: {
+        names: prosaicList(names), pos: skaterGrp === 'D' ? 'defencemen' : 'forwards',
+        verb: names.length > 1 ? 'cover' : 'covers', farm: farm ? farmName(farm) : 'the farm', agm: this.agmFirstName(),
+      },
+      key: `outofbodies|${key}|${this.year}|${this.currentDay}`,
+      ledger: this.contentLedger,
+      year: this.year,
+      day: this.currentDay,
+    })
+    if (!beat) return
+    this.pushNews('contract', beat.headline, beat.body, {
+      teamId: t.id as string,
+      salience: OUT_OF_BODIES_SALIENCE,
+      action: { label: 'Fix the roster', screen: 'squad' },
+    })
   }
 
   /**
@@ -10493,6 +10851,7 @@ export class Career {
     if (this.phase === 'regularSeason' && day >= (this.matchDays[this.matchDays.length - 1] ?? 0)) {
       this.enterPlayoffs()
     }
+    this.settleUserLineup()
   }
 
   /** Advance to (and simulate) the next match day. Returns false if none left. */
@@ -12625,6 +12984,7 @@ export class Career {
       this.runBeatDay(day, beatOutcomes, true)
     }
 
+    this.settleUserLineup()
     if (po.championTeamId && !this.cupTraditionsDone) {
       this.cupTraditionsDone = true
       this.cupTraditions(po.championTeamId, day)
@@ -15507,6 +15867,9 @@ export class Career {
         })
       )
     }
+    this.emergencyCallups.clear()
+    this.callupNote = null
+    this.stockAiFarms()
     for (const team of this.data.teams.values()) repairLines(team, this.data.players)
     // Re-balance rosters across NHL/AHL pairs for the new season.
     this.assignRosters()
@@ -18226,7 +18589,10 @@ export class Career {
     const counts = this.rosterCounts(ahlTeam)
     const posKey = p.position === 'D' ? 'd' : p.position === 'G' ? 'g' : 'f'
     const mins = { f: Career.ROSTER_MIN_F, d: Career.ROSTER_MIN_D, g: Career.ROSTER_MIN_G }
-    if (counts[posKey] - 1 < mins[posKey]) {
+    const healthyMen = nhlTeam.roster.map((id) => this.data.players.get(id)).filter((m): m is Player => !!m && m.injuryStatus === null)
+    // A big club that can't dress a full group outranks the farm's minimums.
+    const bigClubShort = healthyMen.filter((m) => groupOf(m) === groupOf(p)).length < LEGAL_ORG_MINIMUM[groupOf(p)]
+    if (counts[posKey] - 1 < mins[posKey] && !bigClubShort) {
       return {
         ok: false,
         reason: `The AHL team would be short of ${posKey.toUpperCase()} players after this call-up.`,
@@ -18242,7 +18608,7 @@ export class Career {
     // recall pass runs on every advance, does its own roster work rather than
     // coming through here, and deliberately eats an overage when that is the only
     // way to ice a team. This guard governs the GM's discretionary moves.
-    if (nhlTeam.roster.length >= MAX_ROSTER_SIZE) {
+    if (healthyMen.length >= MAX_ROSTER_SIZE) {
       return { ok: false, reason: `The NHL roster is full at ${MAX_ROSTER_SIZE} — send someone down first.` }
     }
     const deadCap = nhlTeam.id === this.userTeamId ? this.userDeadCap : 0
@@ -18416,25 +18782,31 @@ export class Career {
         .sort((a, b) => ratedOverall(a) - ratedOverall(b))[0]
       if (!cand) continue
       if (!rng.chance(0.5)) continue // not every eligible club, every week
-      this.waiverWire.push({ playerId: cand.id as string, fromTeamId: tid as string, placedDay: day })
+      this.exposeOnWaivers(team, cand, day)
       placed++
-      // Loop audit F11: another club's sub-replacement body is not mail — it
-      // held the Continue overlay on its own five times a season. It lives on
-      // the Waiver Wire screen (and the ticker). Only a man who would make
-      // YOUR lineup at his position is a decision worth a stop.
-      const worthAClaim = ratedOverall(cand) >= this.orgNhlBar(this.userTeam, this.posGroup(cand.position))
-      this.pushNews(
-        'contract',
-        `${cand.name} placed on waivers by ${team.abbreviation}`,
-        `${team.name} have placed ${cand.name} (${cand.position}, ${cand.age}, $${(cand.contract.salary / 1_000_000).toFixed(2)}M) on waivers. ` +
-          (cand.contract.yearsRemaining > 1
-            ? `A claim takes on all ${cand.contract.yearsRemaining} years of the deal. Claims go through the Waiver Wire.`
-            : `A claim takes on the contract, which ends this season. Claims go through the Waiver Wire.`),
-        worthAClaim
-          ? { playerId: cand.id as string, teamId: tid as string, salience: 56 }
-          : { playerId: cand.id as string, teamId: tid as string, reach: 'ambient' }
-      )
     }
+  }
+
+  /** Put an AI club's man on the wire: he stays on the roster until it resolves. */
+  private exposeOnWaivers(team: Team, cand: Player, day: number): void {
+    const tid = team.id
+    this.waiverWire.push({ playerId: cand.id as string, fromTeamId: tid as string, placedDay: day })
+    // Loop audit F11: another club's sub-replacement body is not mail — it
+    // held the Continue overlay on its own five times a season. It lives on
+    // the Waiver Wire screen (and the ticker). Only a man who would make
+    // YOUR lineup at his position is a decision worth a stop.
+    const worthAClaim = ratedOverall(cand) >= this.orgNhlBar(this.userTeam, this.posGroup(cand.position))
+    this.pushNews(
+      'contract',
+      `${cand.name} placed on waivers by ${team.abbreviation}`,
+      `${team.name} have placed ${cand.name} (${cand.position}, ${cand.age}, $${(cand.contract.salary / 1_000_000).toFixed(2)}M) on waivers. ` +
+        (cand.contract.yearsRemaining > 1
+          ? `A claim takes on all ${cand.contract.yearsRemaining} years of the deal. Claims go through the Waiver Wire.`
+          : `A claim takes on the contract, which ends this season. Claims go through the Waiver Wire.`),
+      worthAClaim
+        ? { playerId: cand.id as string, teamId: tid as string, salience: 56 }
+        : { playerId: cand.id as string, teamId: tid as string, reach: 'ambient' }
+    )
   }
 
   /** Resolve any wire entries whose window has elapsed. The user already had their
@@ -19725,7 +20097,9 @@ export class Career {
     // 1) Bloated rosters shed their SURPLUS (bodies beyond a healthy 23) — this
     //    handles imported DBs carrying 26-30 per club; it's 0 for tight rosters.
     for (const team of clubs) {
-      const surplus = Math.max(0, team.roster.length - KEEP)
+      // Healthy bodies only: a club carrying injury call-ups isn't over its limit.
+      const active = team.roster.filter((id) => this.data.players.get(id)?.injuryStatus === null).length
+      const surplus = Math.max(0, active - KEEP)
       if (surplus <= 0) continue
       const sheddable = team.roster
         .map((id) => this.data.players.get(id))
@@ -26813,6 +27187,7 @@ export class Career {
       reviewPending: this.reviewFacts !== null,
       deadlinePending: this.deadlineHold,
       ...(lineupGate !== null ? { lineupShortfall: lineupGate } : {}),
+      ...(this.phase === 'playoffs' && this.userSeasonLive() && this.userLineupShortfall() !== null ? { lineupWarning: this.userLineupShortfall()! } : {}),
       tradeOffersPending: this.pendingTradeOffers().length,
       staffMeetingMode: this.staffMeetingMode,
       ...(this.phase === 'regularSeason' && this.staffBrief.length > 0 ? { staffBrief: [...this.staffBrief] } : {}),
@@ -31965,6 +32340,7 @@ export class Career {
   }
 
   getTactics(): TacticsView {
+    this.settleUserLineup()
     return { ...buildTacticsView(this.ctx()), lineSetups: this.getLineSetupNames(), lineManagementMode: this.lineManagementMode }
   }
 
@@ -35290,6 +35666,9 @@ export class Career {
       practiceState: structuredClone(this.practiceState),
       hireableStaff: [...this.hireableStaff],
       lineManagementMode: this.lineManagementMode,
+      ...(this.emergencyCallups.size > 0 ? { emergencyCallups: [...this.emergencyCallups] } : {}),
+      ...(this.callupNote ? { callupNote: this.callupNote } : {}),
+      ...(this.outOfBodies ? { outOfBodies: this.outOfBodies } : {}),
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       boardState: structuredClone(this.boardState),
@@ -35615,6 +35994,9 @@ export class Career {
     if (snapshot.lineSetups) {
       career.lineSetups = structuredClone(snapshot.lineSetups) as typeof career.lineSetups
     }
+    career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
+    career.callupNote = snapshot.callupNote ?? null
+    career.outOfBodies = snapshot.outOfBodies ?? ''
     if (snapshot.lineManagementMode === 'coach' || snapshot.lineManagementMode === 'fillGaps') {
       career.lineManagementMode = snapshot.lineManagementMode
     }

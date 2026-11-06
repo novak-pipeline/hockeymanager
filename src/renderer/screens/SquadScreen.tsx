@@ -374,10 +374,10 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
         </div>
       </ScreenHeader>
 
-      {!isReadOnly && dash?.lineupShortfall && (
+      {!isReadOnly && (dash?.lineupShortfall ?? dash?.lineupWarning) && (
         <Notice kind="warn">
           <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1, minWidth: 260 }}>{dash.lineupShortfall}</span>
+            <span style={{ flex: 1, minWidth: 260 }}>{dash?.lineupShortfall ?? dash?.lineupWarning}</span>
             <button
               className="btn btn-sm btn-primary"
               disabled={signingCover}
