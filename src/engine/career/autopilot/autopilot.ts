@@ -889,6 +889,10 @@ function doProspects(ctx: Ctx): void {
     const key = `${ctx.career.year}|${r.playerId}`
     if (ctx.prospectTried.has(key)) continue
     ctx.prospectTried.add(key)
+    // A row read before this loop goes stale: the last signing can fill the
+    // 50-contract list, and the screen would grey this man's button out.
+    const now = guarded(ctx, 'getDevelopment', () => ctx.career.getDevelopment())
+    if (!now?.systemElsewhere.find((x) => x.playerId === r.playerId)?.signable) continue
     const view = guarded(ctx, 'startNegotiation', () => ctx.career.startNegotiation(r.playerId))
     if (!view) continue
     const res = guarded(ctx, 'delegateNegotiation', () => ctx.career.delegateNegotiation(r.playerId))

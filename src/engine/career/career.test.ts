@@ -3219,7 +3219,11 @@ describe('#175 shorthanded stat splits', () => {
     // Injury recalls used to ratchet rosters past 23 and never trim back.
     while (career.getDashboard().phase === 'regularSeason') career.step()
     for (const tid of data.league.teams) {
-      expect(data.teams.get(tid)!.roster.length).toBeLessThanOrEqual(23)
+      // The limit is the ACTIVE roster: a club with four men hurt needs 24 under
+      // contract to dress 20. Injured men never count; nobody healthy rides past it.
+      const roster = data.teams.get(tid)!.roster
+      const active = roster.filter((id) => data.players.get(id)?.injuryStatus === null).length
+      expect(active).toBeLessThanOrEqual(23)
       // Mid-season call-ups get numbered too (recalls run every match day).
       for (const id of data.teams.get(tid)!.roster) {
         expect(typeof data.players.get(id)?.jerseyNumber).toBe('number')
