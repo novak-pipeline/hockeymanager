@@ -65,18 +65,35 @@ await win.waitForTimeout(1500)
 note(`jump: ${await clockText()}`)
 await shot('03-morning-10am')
 
+await click('button[title="Jump to 1:00 PM"]')
+await win.waitForTimeout(2000)
+note(`midday: ${await clockText()}`)
+await shot('04-midday-ticker')
+
+// Scrolled desk: the clock must still be on screen.
+const stuck = await win.evaluate(() => {
+  const t = document.querySelector('[role="timer"]')
+  let s = t?.parentElement
+  while (s && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1)) s = s.parentElement
+  if (s) s.scrollTop = 500
+  const r = t?.getBoundingClientRect()
+  return { scroller: s?.className ?? null, scrolled: s?.scrollTop ?? 0, top: r?.top ?? null, visible: !!r && r.top >= 0 && r.bottom <= window.innerHeight }
+})
+note(`sticky: ${JSON.stringify(stuck)}`)
+await shot('05-scrolled-clock-stays')
+
 await click('button:has-text("Sim to the buzzer")')
 await win.waitForTimeout(2500)
 note(`sim stopped: ${await clockText()}`)
 const warned = await win.locator('button:has-text("Make your move")').count()
 note(`warnings on screen: ${warned}`)
-await shot('04-warning')
+await shot('06-warning')
 
 // The way into Trade Centre and the way back.
 if (warned > 0) await click('button:has-text("Make your move")')
 else await click('button:has-text("Open the trade office")')
 await win.locator('button:has-text("Back to Deadline Day")').waitFor({ timeout: 20000 })
-await shot('05-trade-centre-back-button')
+await shot('07-trade-centre-back-button')
 await click('button:has-text("Back to Deadline Day")')
 await win.locator('[role="timer"]').waitFor({ timeout: 20000 })
 note(`back on desk: ${await clockText()}`)
@@ -85,32 +102,15 @@ note(`back on desk: ${await clockText()}`)
 await click('button:has-text("Continue to")')
 await win.waitForTimeout(1500)
 note(`continue: ${await clockText()}`)
-await click('button[title="Jump to 1:00 PM"]').catch(() => note('1pm already passed'))
-await win.waitForTimeout(2000)
-note(`midday: ${await clockText()}`)
-await shot('06-midday-ticker')
-
 for (let i = 0; i < 6; i++) {
   if (await win.locator('button:has-text("Continue"):not(.topbar *)').count() && (await clockText()).includes('Window shut')) break
   await click('button:has-text("Sim to the buzzer")')
   await win.waitForTimeout(2500)
   note(`sim: ${await clockText()}`)
   if ((await clockText()).includes('Window shut')) break
-  if (i === 0) await shot('07-stopped-again')
+  if (i === 0) await shot('08-stopped-again')
 }
-await shot('08-buzzer')
-
-// Scrolled desk: the clock must still be on screen.
-const stuck = await win.evaluate(() => {
-  const t = document.querySelector('[role="timer"]')
-  let s = t?.parentElement
-  while (s && s.scrollHeight <= s.clientHeight + 1) s = s.parentElement
-  if (s) s.scrollTop = 600
-  const r = t?.getBoundingClientRect()
-  return { scrolled: s?.scrollTop ?? 0, top: r?.top ?? null, visible: !!r && r.top >= 0 && r.bottom <= window.innerHeight }
-})
-note(`sticky: ${JSON.stringify(stuck)}`)
-await shot('09-scrolled-clock-stays')
+await shot('09-buzzer')
 
 } catch (e) {
   note(`FAILED: ${e}`)
