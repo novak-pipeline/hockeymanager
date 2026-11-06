@@ -173,6 +173,22 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
         </Panel>
       )}
 
+      {(d.farmDeals?.length ?? 0) > 0 && (
+        <Panel title="Farm deals running out">
+          <div className="stack" style={{ gap: 4 }}>
+            {d.farmDeals!.map((r) => (
+              <div key={r.playerId} className="row-between small">
+                <span className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <PlayerLink playerId={r.playerId} name={r.name} />
+                  <span className="muted">{r.position} · {r.age}</span>
+                  <span className="chip" style={{ fontSize: 10 }}>{r.rights}</span>
+                </span>
+                <span className="chip chip-warn">{r.when}</span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
       {tab === 'prospects' && (
       <Panel title="Prospects (NHL + Affiliate)">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
@@ -242,9 +258,10 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
       {tab === 'system' && (
       <Panel title="In Your System — rights held, playing elsewhere">
         <div className="muted small" style={{ marginBottom: 8 }}>
-          Players whose rights your club holds but who skate outside your own rosters: junior, college or
-          Europe. Nobody here signs unless you sign him. An unsigned man keeps playing where he is until the
-          date runs out, and then the rights are gone. Tell the AGM to close a man and he will, one at a time.
+          Players whose rights your club holds but who skate outside your own rosters: junior, college,
+          Europe, or unattached with no club at all. Nobody here signs unless you sign him. Unsigned, a man stays
+          where he is until the date runs out, and then the rights are gone. Tell the AGM to close a man and he
+          will, one at a time.
         </div>
         <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
           {([

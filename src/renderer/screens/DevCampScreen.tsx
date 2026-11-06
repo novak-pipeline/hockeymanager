@@ -141,7 +141,7 @@ export function DevCampScreen(): JSX.Element {
           <div className="small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
             {day === 1 && <>Every prospect ran the same drills today, ranked against the camp on his real ability. Tomorrow they scrimmage — every kid dresses.</>}
             {day === 2 && <>The scrimmages were played by the match engine. Tomorrow the staff argue each kid&apos;s week and say what they&apos;d do.</>}
-            {day === 3 && <>The staff advise and you sign. {calls.length} unsigned camper{calls.length === 1 ? '' : 's'} · {programs} of {camp.focusSlots ?? 3} summer programmes set. Anyone you leave goes back to his club with your rights intact, and you can still make the offer later.</>}
+            {day === 3 && <>The staff advise and you sign. {calls.length} unsigned camper{calls.length === 1 ? '' : 's'} · {programs} of {camp.focusSlots ?? 3} summer programmes set. Anyone you leave stays unsigned with your rights intact, and you can still make the offer later.</>}
           </div>
         </div>
 

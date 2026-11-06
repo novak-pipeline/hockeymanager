@@ -59,6 +59,17 @@ export interface DevelopmentRow {
   agmSigns?: boolean
 }
 
+/** A farm man worth a decision whose deal is running out. */
+export interface FarmDealRow {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  rights: 'RFA' | 'UFA'
+  /** Where the deal stands, as a short label. */
+  when: string
+}
+
 /** One recommended roster move from the "ask the coach to set the roster" advice. */
 export interface RosterAdviceMove {
   playerId: string
@@ -88,6 +99,8 @@ export interface DevelopmentCenterView {
    *  NHL/AHL (junior, college, Europe). Surfaces prospects you control but who
    *  aren't on a farm roster yet. */
   systemElsewhere: DevelopmentRow[]
+  /** Farm men worth keeping with a deal running out. Optional/additive. */
+  farmDeals?: FarmDealRow[]
 }
 
 /** Major-junior / development leagues a prospect "ages out" of by ~20. */
@@ -211,6 +224,8 @@ export interface BuildDevelopmentArgs {
   /** Players whose rights the club holds but who play outside the NHL/AHL, with
    *  the club they currently skate for. */
   systemElsewhere?: Array<{ player: Player; clubAbbrev: string; leagueAbbr?: string }>
+  /** Farm men worth a decision whose deal is running out. */
+  farmDeals?: FarmDealRow[]
 }
 
 export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentCenterView {
@@ -298,5 +313,6 @@ export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentC
     progress,
     rosterAdvice: args.rosterAdvice ?? { callUps: [], sendDowns: [] },
     systemElsewhere,
+    ...(args.farmDeals ? { farmDeals: args.farmDeals } : {}),
   }
 }

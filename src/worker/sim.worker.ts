@@ -559,6 +559,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!r.ok) throw new Error(r.message)
       return { id: req.id, type: 'ok', note: r.message }
     }
+    case 'dismissFarmDepth': {
+      const r = must().dismissFarmDepth()
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
     case 'getWaiverWire':
       return { id: req.id, type: 'waiverWire', waiverWire: must().getWaiverWire() }
     case 'getLeagueWire':

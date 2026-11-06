@@ -37,6 +37,20 @@ function subject(over: Partial<PlayerActionSubject> = {}): PlayerActionSubject {
 const ids = (s: PlayerActionSubject, onProfile = true): string[] => buildPlayerActions(s, { onProfile }).map((a) => a.id)
 const get = (s: PlayerActionSubject, id: string) => buildPlayerActions(s, { onProfile: true }).find((a) => a.id === id)
 
+describe('an unsigned draft pick', () => {
+  it('gets the offer and none of the NHL-roster dials', () => {
+    const list = ids(subject({
+      isOwn: true, unsignedPick: true, teamId: null,
+      actionFacts: facts({ contractTalks: 'entryLevel', entryLevel: { open: true, rightsHeld: true, signed: false, leftUnsigned: true } }),
+    }))
+    expect(list).toContain('contract')
+    expect(list).not.toContain('squadRole')
+    expect(list).not.toContain('tradeStatus')
+    expect(list).not.toContain('sendDown')
+    expect(list).not.toContain('captain')
+  })
+})
+
 describe('entry-level action', () => {
   const elc = (o: Partial<NonNullable<PlayerActionFacts['entryLevel']>> = {}): NonNullable<PlayerActionFacts['entryLevel']> =>
     ({ open: true, rightsHeld: true, signed: false, leftUnsigned: false, ...o })

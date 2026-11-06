@@ -987,6 +987,8 @@ export interface PlayerProfileView extends PlayerBadge {
   profileContract: ProfileContractView | null
   /** The NHL club holding his signing rights (drafted or imported), when he's an amateur. Optional/additive. */
   rightsTeam?: { id: string; name: string; isYours: boolean }
+  /** Rights held and never signed, on an amateur club or on none. Optional/additive. */
+  unsignedPick?: boolean
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -2136,8 +2138,8 @@ export interface ResignRowView extends PlayerBadge {
   askSalary: number
   askYears: number
   morale: number
-  /** Set when negotiations concluded. */
-  status: 'pending' | 'signed' | 'walked'
+  /** Set when negotiations concluded. 'dismissed' = the GM cleared him off the list. */
+  status: 'pending' | 'signed' | 'walked' | 'dismissed'
   /* ── the June window (playtest §B). All optional/additive. ── */
   /** ELC / RFA / UFA — what rights you actually hold over him. */
   rights?: 'ELC' | 'RFA' | 'UFA'
@@ -2159,6 +2161,9 @@ export interface ResignRowView extends PlayerBadge {
   lastRefusal?: string
   /** 0–100 appetite for more rounds; an empty camp walks to July 1. */
   patience?: number
+  /** He's on the affiliate, not the big club. 'key' men are worth a decision; 'depth'
+   *  are veterans and fringe bodies. A deal keeps him on the farm. Absent = NHL. */
+  farm?: { abbr: string; name: string; priority: 'key' | 'depth' }
 }
 
 export interface FreeAgentRowView extends PlayerBadge {
@@ -3158,6 +3163,9 @@ export interface CareerSnapshot {
   midSeasonCoachFirings?: number
   /** In-season extensions signed but not yet started (E2). Optional/additive. */
   pendingExtensions?: PendingExtension[]
+  /** The free-agent market as it stood. Without it a load rebuilt the list from
+   *  `league.players`, which leaves out men who came up through a farm club. Optional/additive. */
+  faPool?: string[]
   /** Live early-signing concessions from authored scenes (E2). Optional/additive. */
   extensionDiscounts?: ExtensionDiscount[]
   /** Farm/prospect beats already told + the cadence counters (E1). Optional/additive. */
@@ -3323,6 +3331,11 @@ export interface CareerSnapshot {
   /** Written by every save from the "only the GM signs" rule on. Its absence
    *  is what tells the loader to migrate an old save's defaults. */
   gmSignsRule?: boolean
+  /** Written by every save since world clubs stopped shedding lapsed stubs. Its
+   *  absence tells the loader to find clubs for the amateurs an old save stranded. */
+  worldMarketRule?: boolean
+  /** Farm depth the GM has cleared off this summer's re-sign list. */
+  resignDismissed?: string[]
   /** Rights mail already sent. Optional/additive. */
   elcWarned?: string[]
   /** Roster shots promised at the table, to be judged. Optional/additive. */

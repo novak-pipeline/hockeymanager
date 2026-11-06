@@ -456,6 +456,7 @@ export type WorkerRequestBody =
   /** §B2: tender / walk away from an expiring RFA's qualifying offer. */
   | { type: 'tenderQualifyingOffer'; playerId: string }
   | { type: 'declineQualifyingOffer'; playerId: string }
+  | { type: 'dismissFarmDepth' }
   /** Read the live in-season waiver wire (AI castoffs claimable by the user). */
   | { type: 'getWaiverWire' }
   /** Read the leaguewide ticker feed (recent transactions + notable streaks). */

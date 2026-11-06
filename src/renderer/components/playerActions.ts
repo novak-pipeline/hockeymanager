@@ -61,6 +61,7 @@ export type PlayerActionSubject = Pick<
   | 'position'
   | 'teamId'
   | 'isOwn'
+  | 'unsignedPick'
   | 'watched'
   | 'captaincy'
   | 'squadStatus'
@@ -190,7 +191,9 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
       ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
     })
   }
-  if (p.isOwn) {
+  // An unsigned pick has no roster spot to protect or role to fill: his rights
+  // trade through the builder, and the two NHL-roster dials stay off him.
+  if (p.isOwn && !p.unsignedPick) {
     const v = tradeStatusLabel(p.tradeStatus)
     out.push({ id: 'tradeStatus', label: 'Trade status', group: 'trade', submenu: 'trade', ...(v ? { value: v } : {}) })
   }
@@ -214,7 +217,7 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
       ? { id: 'sendDown', label: 'Waive to AHL…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
       : { id: 'sendDown', label: 'Send to AHL', group: 'roster', hint: 'Waiver-exempt' })
   }
-  if (p.isOwn) {
+  if (p.isOwn && !p.unsignedPick) {
     out.push({
       id: 'squadRole', label: 'Squad role', group: 'roster', submenu: 'squad',
       ...(p.squadStatusLabel ? { value: p.squadStatusLabel } : {}),
