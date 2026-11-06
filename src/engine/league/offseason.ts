@@ -42,7 +42,8 @@ import {
   type TeamId
 } from '@domain'
 import { FIRST_NAMES, LAST_NAMES } from '@data'
-import { computeComposites, invalidatePotentialRating, overall } from '@engine/ratings/composites'
+import { closeYouthAnchor, computeComposites, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
+import { positionFactor } from './draftRankings'
 import { analystEdge } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
@@ -274,6 +275,22 @@ export function expectedPointsFor(ovr: number, position: Position, _role: Player
   return Math.max(0.05, (forwardBase + posBonus) * defensemenScale)
 }
 
+/** Below this NHLe a league is junior hockey, not a men's league. */
+export const JUNIOR_LEAGUE_STRENGTH = 0.45
+
+/**
+ * `expectedPointsFor` is the NHL line of a man in his prime. Translated to NHLe, a
+ * teenager at the top of the CHL doesn't reach it and isn't meant to: over 8,970
+ * junior seasons on the imported world, skaters rated 50+ posted a median 0.5 of it
+ * and nearly all of them read as failing, so every good prospect in junior lost
+ * ceiling and growth each year for doing his job. This is the share of the NHL line
+ * that counts as par for a man playing junior, fitted to those seasons (0.78 at 45,
+ * 0.5 at 55, 0.45 from 57 up). Men below 45 keep the old line.
+ */
+export function juniorExpectationShare(ovr: number): number {
+  return Math.max(0.45, Math.min(1, 0.78 - 0.028 * (ovr - 45)))
+}
+
 /**
  * Annual development pass over every player: age +1, contract year burned,
  * attributes grown/declined per the model above, composites recomputed
@@ -428,6 +445,8 @@ export function developPlayers(args: {
     }
 
     p.composites = computeComposites(p.ratings, p.role, p.position)
+    moveRatingAnchor(p, before)
+    if (seasonAge < peakAge) closeYouthAnchor(p)
     p.fatigue = 0
     p.form *= 0.3
     if (Math.abs(p.form) < 0.25) p.form = 0
@@ -899,11 +918,23 @@ export function buildDraftClassFromPlayers(args: {
   productionOf?: (p: Player) => number
 }): DraftClass {
   const { year, eligible, count, rng, productionOf } = args
+  // Production counts against a man's own position. Read raw, a normal junior year
+  // is a negative bonus, so goalies (no scoring line, bonus 0) took a third to a
+  // half of every class, and defencemen, whose par sits lower, most of round one.
+  const groupOf = (p: Player): 'F' | 'D' => (p.position === 'D' ? 'D' : 'F')
+  const middleOf = (group: 'F' | 'D'): number => {
+    if (!productionOf) return 0
+    const bonuses = eligible.filter((p) => p.position !== 'G' && groupOf(p) === group).map(productionOf).sort((a, b) => a - b)
+    return bonuses[Math.floor(bonuses.length / 2)] ?? 0
+  }
+  const middle = { F: middleOf('F'), D: middleOf('D') }
+  const standing = (p: Player): number => (productionOf && p.position !== 'G' ? productionOf(p) - middle[groupOf(p)] : 0)
   const consensus = eligible.map((p, i) => ({
     playerId: p.id,
     index: i,
-    score: overall(computeComposites(p.potential, p.role, p.position), p.position)
-      + (productionOf ? productionOf(p) : 0)
+    // The same goalie fade the public board applies.
+    score: overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
+      + standing(p)
       + rng.normal(0, 4),
   }))
   consensus.sort((a, b) => b.score - a.score || a.index - b.index)

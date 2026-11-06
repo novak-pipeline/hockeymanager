@@ -232,6 +232,50 @@ export function ratedOverall(p: {
 }
 
 /**
+ * The source-DB rating is where a man started, not where he stays. `ratedOverall`
+ * leans 70% on `baseOverall`, so an anchor nothing ever moved held every imported
+ * man near his import-day number for life: a kid could not climb out of it and a
+ * veteran could not fall out of it. Call this whenever the composites change, with
+ * the computed overall from before the change. The anchor takes the same step,
+ * up to his ceiling. A man's lift over the composite formula (the intangibles it
+ * under-reads) survives the move.
+ */
+export function moveRatingAnchor(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+  basePotential?: number
+}, before: number): void {
+  if (p.baseOverall === undefined) return
+  const delta = overall(p.composites, p.position) - before
+  if (delta < 0) p.baseOverall = Math.max(1, p.baseOverall + delta)
+  else if (delta > 0) p.baseOverall = liftAnchor(p.baseOverall, delta, p.basePotential)
+}
+
+/** Share of the distance a young man's anchor closes on his composites each summer. */
+const YOUTH_ANCHOR_CATCHUP = 0.35
+
+/**
+ * A young import's DB rating reads below what he can already do: the composites
+ * come from his attributes, and the sim plays those. Each summer of his development
+ * years the anchor closes part of that gap. Never moves it down.
+ */
+export function closeYouthAnchor(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+  basePotential?: number
+}): void {
+  if (p.baseOverall === undefined) return
+  const gap = overall(p.composites, p.position) - p.baseOverall
+  if (gap > 0) p.baseOverall = liftAnchor(p.baseOverall, gap * YOUTH_ANCHOR_CATCHUP, p.basePotential)
+}
+
+function liftAnchor(base: number, step: number, ceiling: number | undefined): number {
+  return Math.min(base + step, Math.max(base, ceiling ?? base + step))
+}
+
+/**
  * Memo for `ratedPotential` — the docstring contract on `computeComposites`
  * ("cache the result … recompute only when raw attributes change") applied to
  * the POTENTIAL side. Ratings composites live on `Player.composites`, but the

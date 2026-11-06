@@ -104,6 +104,15 @@ export function productionWeight(phase: DraftRankPhase): number {
   }
 }
 
+/** The middle production bonus among a group of skaters. A man with no sample reads 0. */
+function productionMiddle(inputs: RankInput[], group: 'F' | 'D'): number {
+  const bonuses = inputs
+    .filter((x) => x.position !== 'G' && (x.position === 'D') === (group === 'D'))
+    .map((x) => x.production ?? 0)
+    .sort((a, b) => a - b)
+  return bonuses[Math.floor(bonuses.length / 2)] ?? 0
+}
+
 /**
  * Rank draft-eligible prospects best-first for the given phase. Returns ids in
  * ranked order (caller maps to display rows).
@@ -111,13 +120,19 @@ export function productionWeight(phase: DraftRankPhase): number {
 export function analystRank(inputs: RankInput[], phase: DraftRankPhase): string[] {
   const { ceilingWeight, noise } = phaseWeights(phase)
   const prodW = productionWeight(phase)
+  // Production counts against a man's own position. Read raw, a normal junior year
+  // is negative, so a goalie's neutral 0 lifted him over most skaters and goalies
+  // filled a third of the top 224.
+  const middle = { F: productionMiddle(inputs, 'F'), D: productionMiddle(inputs, 'D') }
+  const standing = (x: RankInput): number =>
+    x.position === 'G' || !x.production ? 0 : x.production - middle[x.position === 'D' ? 'D' : 'F']
   return [...inputs]
     .map((x) => {
       const base = x.ceiling * ceilingWeight + x.current * (1 - ceilingWeight)
       // Production is added AFTER the position fade, so a goalie (who has no
       // scoring line at all, and so sits at a neutral 0) isn't taxed twice.
       const tools = base * positionFactor(x.position) - reentryPenalty(x.eligibility)
-      return { id: x.id, score: tools + (x.production ?? 0) * prodW + hashUnit(`${x.id}|${phase}`) * noise }
+      return { id: x.id, score: tools + standing(x) * prodW + hashUnit(`${x.id}|${phase}`) * noise }
     })
     .sort((a, b) => b.score - a.score)
     .map((x) => x.id)

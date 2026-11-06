@@ -90,6 +90,8 @@ import {
   buildDraftOrder,
   developPlayers,
   expectedPointsFor,
+  JUNIOR_LEAGUE_STRENGTH,
+  juniorExpectationShare,
   generateDraftClass,
   processRetirements,
   retirementFormFromStats,
@@ -10757,10 +10759,7 @@ export class Career {
         gamesPlayedById: (id) => this.combinedDevGames(id, inSeasonUnattached),
         rng: this.rngFor(7009, day),
         performance: (id) => this.combinedDevPerformance(id, inSeasonWorldStrength),
-        expectations: (id) => {
-          const p = this.data.players.get(id)!
-          return expectedPointsFor(overall(p.composites, p.position), p.position, p.role)
-        },
+        expectations: (id) => this.devExpectation(id, inSeasonWorldStrength),
         devModifier: (id) => {
           const tid = this.teamOf(id)
           const lr = tid ? this.lockerRooms.get(tid) : undefined
@@ -12375,6 +12374,19 @@ export class Career {
     return combinedDevProduction(args)
   }
 
+  /** The line development judges him against: the NHL one, or par for junior if
+   *  that's where he played most of his games. */
+  private devExpectation(id: PlayerId, worldStrength: Map<string, number>): number {
+    const p = this.data.players.get(id)!
+    const ovr = overall(p.composites, p.position)
+    const expected = expectedPointsFor(ovr, p.position, p.role)
+    if (p.position === 'G') return expected
+    const strength = worldStrength.get(id as string)
+    if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
+    const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
+    return (this.worldSim.gp.get(id) ?? 0) > proGames ? expected * juniorExpectationShare(ovr) : expected
+  }
+
   /**
    * The season just played, in the shape the retirement curve wants. Read from
    * the live totals rather than p.stats, which does not hold this season until
@@ -13562,10 +13574,7 @@ export class Career {
           // totals stay calibrated. See inSeasonDevelopment.ts.
           growthScale: 0.65,
           performance: (id) => this.combinedDevPerformance(id, offseasonWorldStrength),
-          expectations: (id) => {
-            const p = this.data.players.get(id)!
-            return expectedPointsFor(overall(p.composites, p.position), p.position, p.role)
-          },
+          expectations: (id) => this.devExpectation(id, offseasonWorldStrength),
           devModifier: (id) => {
             const tid = this.teamOf(id)
             const lr = tid ? this.lockerRooms.get(tid) : undefined
@@ -18139,7 +18148,7 @@ export class Career {
     const coachEye = Math.round((eye + habits + waiverLean + letterLean) * 10) / 10
     // A proven one-way pro gets a modest lean on the opening chart — no longer
     // the old wall that kept any veteran up regardless of camp.
-    const protection = tryout ? 0 : Math.min(4, this.waiverProtection(p) / 6)
+    const protection = tryout ? 0 : this.openingChartLean(p)
     return {
       playerId: p.id as string,
       name: p.name,
@@ -18824,7 +18833,9 @@ export class Career {
 
   private reassignFarmSystems(): void {
     // Waiver-required veterans aren't dumped to the farm over a small ability dip.
-    const scorer = (p: Player): number => overall(p.composites, p.position) + this.waiverProtection(p)
+    // Every club's opening chart leans the same way the GM's camp does; a full
+    // waiverProtection here was a wall no kid could climb.
+    const scorer = (p: Player): number => ratedOverall(p) + this.openingChartLean(p)
     for (const team of this.data.teams.values()) {
       if (team.tier === 'ahl' || team.tier === 'world') continue
       const ahlId = team.affiliateId
@@ -18883,6 +18894,11 @@ export class Career {
     if (p.contract.salary >= 3_000_000) bonus += 6
     if (p.contract.salary >= 6_000_000) bonus += 6
     return bonus
+  }
+
+  /** How far a proven one-way pro is favoured on an opening chart: a few points, never a wall. */
+  private openingChartLean(p: Player): number {
+    return Math.min(4, this.waiverProtection(p) / 6)
   }
 
   /** A one-way veteran must clear waivers to go to the AHL; young/two-way players
