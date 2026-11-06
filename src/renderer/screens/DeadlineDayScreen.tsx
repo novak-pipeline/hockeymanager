@@ -145,11 +145,11 @@ function ClockBand(props: { clock: DeadlineClockView; warnings: DeadlineWarningV
   const actions = useShellActions()
   const busy = actions.busy
   return (
-    <div style={{ position: 'sticky', top: 0, zIndex: 5, marginBottom: 'var(--sp-3)' }}>
+    <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg0)', paddingBottom: 'var(--sp-3)' }}>
       <div
         role="timer"
         aria-label={`Deadline clock: ${clock.label}, ${clock.leftLabel}`}
-        style={{ background: 'rgba(14,8,10,0.97)', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
+        style={{ background: '#150b0e', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
       >
         <div style={{ minWidth: 176 }}>
           <div style={{ fontSize: 30, fontWeight: 900, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
@@ -416,7 +416,7 @@ export function DeadlineDayScreen(): JSX.Element {
 
 const BAND_ROW: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 10, marginTop: 6,
-  background: 'rgba(30,10,12,0.97)', border: '1px solid', borderRadius: 8,
+  background: '#21101a', border: '1px solid', borderRadius: 8,
   padding: '7px 12px', fontSize: 12.5,
 }
 const SECTION_LABEL: React.CSSProperties = {

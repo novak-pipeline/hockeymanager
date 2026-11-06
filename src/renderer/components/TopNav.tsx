@@ -40,6 +40,10 @@ export function TopNav(props: {
   const nav = useNav()
   const actions = useShellActions()
   const d = props.dashboard
+  // The deadline clock is walked from its desk or with Continue. A calendar jump
+  // from up here would run out the day and past any warning.
+  const clockLive = !!d?.deadlineClock && !d.deadlineClock.closed
+  const clockTitle = clockLive ? 'The deadline clock is running. Move it from the desk, or press Continue.' : null
   const standing = d?.userTeam.standing ?? null
   const next = d?.nextGame ?? null
 
@@ -86,7 +90,7 @@ export function TopNav(props: {
                   onClick={() => nav.navigate('deadlineDay')}
                   title={d.deadlineClock ? `Back to the deadline desk. ${d.deadlineClock.leftLabel}.` : 'Back to the deadline desk'}
                 >
-                  Deadline day{d.deadlineClock ? ` · ${d.deadlineClock.label}` : ''}
+                  Deadline day
                 </button>
               )}
               {(d?.tradeOffersPending ?? 0) > 0 && (
@@ -136,17 +140,17 @@ export function TopNav(props: {
           </button>
 
           <div className="sim-secondary">
-            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy} title="Simulate 1 day">
+            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive} title={clockTitle ?? 'Simulate 1 day'}>
               Sim day
             </button>
-            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy} title="Simulate 7 days">
+            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy || clockLive} title={clockTitle ?? 'Simulate 7 days'}>
               +7d
             </button>
-            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy} title="Advance to next fixture">
+            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy || clockLive} title={clockTitle ?? 'Advance to next fixture'}>
               To game
             </button>
             {next && (
-              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy} title="Watch next game in full viewer">
+              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy || clockLive} title={clockTitle ?? 'Watch next game in full viewer'}>
                 Watch
               </button>
             )}

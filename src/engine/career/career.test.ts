@@ -562,6 +562,8 @@ describe('Career — story layer', () => {
 
     // Advance through the deadline (deadline = 75% of the ~120-day staggered season).
     career.advance(100)
+    // The batch stops at the deadline hold; the day's recap is written at the buzzer.
+    career.advanceDeadlineClock('buzzer', { force: true })
     const after = career.getTentpoles()
     expect(after.deadlinePassed).toBe(true)
     expect(after.lastDeadlineRecap).not.toBeNull()
