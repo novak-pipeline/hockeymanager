@@ -282,7 +282,7 @@ import {
 } from '@engine/league/gmPersona'
 import { generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
-import { indexed, maxContract, setAskModifier, setCeiling, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
+import { indexed, maxContract, setAskModifier, setCeiling, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
   buildSeasonReviewScene,
@@ -777,7 +777,7 @@ import {
   consolidatedValue,
   clubRoleOf,
   contractBurden,
-  BURDEN_BY_ROLE,
+  fairSalaryFor,
   playerValue,
   assetValueTier,
   rosterCapUsed,
@@ -20586,7 +20586,7 @@ export class Career {
             overall: badge(p, needFog).overall, ...(p.faceId !== undefined ? { faceId: p.faceId } : {}), hand: p.handedness,
             teamId: tid as string, teamAbbr: t.abbreviation,
             capHit: p.contract.salary, years: p.contract.yearsRemaining,
-            cost: `${stance}. Signed at ${Career.approxMoney(p.contract.salary)} for ${p.contract.yearsRemaining === 1 ? 'one more season' : `${p.contract.yearsRemaining} more seasons`}; it would take ${tierOf(v).toLowerCase()} value to get him.`,
+            cost: `${stance}. Signed at ${Career.approxMoney(p.contract.salary)} for ${p.contract.yearsRemaining === 1 ? 'one more season' : `${p.contract.yearsRemaining} more seasons`}; ${v < 0 ? 'he costs nothing to get, and the deal is the price' : `it would take ${tierOf(v).toLowerCase()} value to get him`}.`,
             assetValue: Math.round(v), assetTier: tierOf(v),
           })
         })
@@ -20604,7 +20604,7 @@ export class Career {
           capHit: p.contract.salary, years: p.contract.yearsRemaining,
           cost: p.contract.noTradeClause
             ? 'No-trade clause — a buyout is the way out'
-            : `Trade him (${tierOf(v).toLowerCase()} value) or buy him out`,
+            : v < 0 ? 'Moving him takes a sweetener or retained salary, or buy him out' : `Trade him (${tierOf(v).toLowerCase()} value) or buy him out`,
           assetValue: Math.round(v), assetTier: tierOf(v),
         }
       })
@@ -22662,8 +22662,7 @@ export class Career {
         const r = clubRoleOf(p, userTeam, this.data.players)
         return r === 'key' || r === 'core'
       })
-      const dead = givePlayers.find((p) => userTeam.roster.includes(p.id) && contractBurden(p) >= 6 &&
-        BURDEN_BY_ROLE[clubRoleOf(p, partner, this.data.players, { arriving: true, leaving: receivePlayers })] >= 0.75)
+      const dead = givePlayers.find((p) => userTeam.roster.includes(p.id) && contractBurden(p) >= 6 && playerValue(p) <= 0)
       if (outgrown && coreOut && target) reason = 'theirCore'
       else if (outgrown && givePlayers.length + givePicks.length >= 2 && target) reason = 'quantity'
       else if (dead) { reason = 'deadMoney'; piece = dead.name }
@@ -24469,6 +24468,32 @@ export class Career {
     if (!(league.economy.baseTalent && league.economy.baseTalent > 0)) league.economy.baseTalent = this.talentNow
     setTalentShift(league.economy.priceShift + league.economy.baseTalent - this.talentNow)
     setAskModifier((p) => this.askPerformanceFactor(p))
+    if (this.payYear !== this.year) {
+      this.payYear = this.year
+      this.payToleranceNow = this.leaguePayTolerance()
+    }
+    setPayTolerance(this.payToleranceNow)
+  }
+
+  /** Upper-quartile cap hit over the fair curve among the league's better-paid
+   *  half (see `payTolerance`): that is where a top-heavy pay scale shows, and
+   *  entry deals and the league minimum would only drag it down. */
+  private leaguePayTolerance(): number {
+    const paid: Array<{ salary: number; ratio: number }> = []
+    for (const tid of this.data.league.teams) {
+      for (const id of this.data.teams.get(tid)?.roster ?? []) {
+        const p = this.data.players.get(id)
+        if (p && p.contract.yearsRemaining >= 1 && p.contract.salary > 0) {
+          paid.push({ salary: p.contract.salary, ratio: p.contract.salary / fairSalaryFor(ratedOverall(p)) })
+        }
+      }
+    }
+    const ratios = paid
+      .sort((a, b) => b.salary - a.salary)
+      .slice(0, paid.length >> 1)
+      .map((x) => x.ratio)
+      .sort((a, b) => a - b)
+    return ratios[Math.floor(ratios.length * 0.75)] ?? 0
   }
 
   /** The talent shift at which Σ ask ≈ Σ salary over today's NHL rosters
@@ -24502,6 +24527,8 @@ export class Career {
     return Math.max(0, Math.round(((lo + hi) / 2) * 100) / 100)
   }
 
+  private payYear = -1
+  private payToleranceNow = 0
   private talentYear = -1
   private talentNow = 0
 
@@ -25199,6 +25226,8 @@ export class Career {
         nextOfferId: () => `d${this.offerCounter++}`,
         expiresOnDay: this.deadlineDay + 1,
         aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
+        postureOf: (tid) => this.clubPostureFor(tid).posture,
+        deadlineProximity: 1,
         userDeadCap: this.userDeadCap,
         maxOffers: 2,
       })

@@ -37,6 +37,7 @@ import {
   HEADLINE_MIN_VALUE,
   LATE_PICK_GAP,
   MIN_SHOP_VALUE,
+  onIceValue,
   perriPickValue,
   pickValue,
   playerValue,
@@ -343,7 +344,7 @@ function closeVeteranDeal(
     } else if (seller.team.roster.length < 26) {
       filler = buyer.team.roster
         .map((id) => players.get(id))
-        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && p.contract.salary >= short && playerValue(p) <= vetValue * 0.6)
+        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && p.contract.salary >= short && playerValue(p) >= 0 && playerValue(p) <= vetValue * 0.6)
         .filter((p) => groupCount(buyer.team, players, groupOf(p.position)) > (groupOf(p.position) === 'D' ? 6 : 12) || groupOf(p.position) === g)
         .sort((x, y) => playerValue(x) - playerValue(y) || x.contract.salary - y.contract.salary)[0]
       if (!filler) { args.why?.(`sellVeteran:money`); return null }
@@ -625,12 +626,13 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
 
 /* ── cap dump: a capped-out club pays a sweetener to shed a contract ── */
 
-/** A club pays to shed a contract only when the man is no longer an asset. Under 30, anyone the
- *  market would shop for value is off the list; from 30 the bar is higher, since an ageing deal
- *  is what dumps are for. A player above the bar moves in a trade for value or stays put. Nobody
- *  hands over a 1st to give away a prime-age scorer, however rich his deal. */
+/** A club pays to shed a contract only when the man can no longer play to it. The bar reads him on
+ *  the ice, not net of his deal: every overpaid man is net-poor, and that is not what a dump is for.
+ *  Under 30, anyone the market would shop for his hockey is off the list; from 30 the bar is
+ *  higher, since an ageing deal is what dumps are for. Above the bar he stays put or moves for
+ *  value. Nobody hands over a 1st to give away a prime-age scorer, however rich his deal. */
 export function isDumpable(p: Player): boolean {
-  return playerValue(p) < (p.age < 30 ? MIN_SHOP_VALUE : MIN_SHOP_VALUE * 3)
+  return onIceValue(p) < (p.age < 30 ? MIN_SHOP_VALUE : MIN_SHOP_VALUE * 3)
 }
 
 function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number): LeagueDeal | null {
