@@ -376,9 +376,9 @@ export const CALLUP_HEAD_POOL: ContentVariant[] = [
  * slots: {names} {pos} {farm} {agm} {verb}
  */
 export const OUT_OF_BODIES_POOL: ContentVariant[] = [
-  { id: 'ob.s.a', conditions: { grp: 'skater' }, text: `Out of {pos}: {names} double-shifting`, text2: `Nobody healthy is left at {pos} in the organisation, {farm} included. {names} {verb} two spots until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
-  { id: 'ob.s.b', conditions: { grp: 'skater' }, text: `We have no {pos} left to call up`, text2: `{farm} has nobody healthy at {pos} either, so {names} {verb} two spots. It stays that way until you sign someone or make a trade.` },
-  { id: 'ob.s.c', conditions: { grp: 'skater' }, text: `{names} on two lines: nobody left at {pos}`, text2: `{agm} went through the whole organisation and {farm} has no healthy {pos} to send. A signing or a trade is the only fix, and those are yours to make.` },
+  { id: 'ob.s.a', conditions: { grp: 'skater' }, text: `Out of {pos}: {names} double-shifting`, text2: `We have no healthy {pos} left in the organisation, {farm} included. {names} {verb} two spots until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
+  { id: 'ob.s.b', conditions: { grp: 'skater' }, text: `We have no {pos} left to call up`, text2: `{farm} has no healthy {pos} either, so {names} {verb} two spots. It stays that way until you sign someone or make a trade.` },
+  { id: 'ob.s.c', conditions: { grp: 'skater' }, text: `{names} on two lines: no {pos} left`, text2: `{agm} went through the whole organisation and {farm} has no healthy {pos} to send. A signing or a trade is the only fix, and those are yours to make.` },
   { id: 'ob.g.a', conditions: { grp: 'G' }, text: `{farm} has no goalie left to send`, text2: `{farm} has nobody healthy in net either, so we dress short at the position until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
   { id: 'ob.g.b', conditions: { grp: 'G' }, text: `Short in net, and nothing at {farm}`, text2: `{agm} went through the whole organisation and there isn't a healthy goalie left at {farm}. A signing or a trade is the only fix, and those are yours to make.` },
   { id: 'ob.g.c', conditions: { grp: 'G' }, text: `Out of goalies, {farm} included`, text2: `There is no healthy goalie to bring up from {farm}. We play short in net until you sign someone or make a trade.` },
