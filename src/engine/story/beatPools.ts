@@ -831,6 +831,15 @@ export const TILT_FRAME: ContentVariant[] = [
 
 /* ═══════════════════════════ LEAGUE HOT-SEAT RADAR (feed) ═══════════════════════════
  * slots: {list} */
+/** The AGM's heads-up before the summer: farm men with a deal running out. Slots
+ *  {agm}, {farm}, {names}. {names} can be one man or six, so no line leans on a number. */
+export const FARM_DEALS_HEADS_UP: ContentVariant[] = [
+  { id: 'fd.a', text: `{agm} has the {farm} paper on his desk. Up when the league year ends and worth a call: {names}. Same June window as the big club, and an RFA with no tender walks.` },
+  { id: 'fd.b', text: `Don't lose track of the {farm} contracts, {agm} says. Out of contract this summer: {names}. The re-sign list opens after the draft, qualifying offers included.` },
+  { id: 'fd.c', text: `Worth keeping on the {farm}, with a deal up this summer: {names}. {agm} wants it settled in June. Nothing signs itself, and on July 1 an unsigned man is gone.` },
+  { id: 'fd.d', text: `From {agm}, on the {farm} contracts: {names}. He wants a decision before July 1. The re-sign list opens after the draft.` },
+]
+
 export const LEAGUE_RADAR: ContentVariant[] = [
   { id: 'lr.a', text: `Hot seat radar. Coaches whose teams are furthest below where they were picked: {list}. Not all of them will survive the month.` },
   { id: 'lr.b', text: `Coaches under the most pressure right now, by results against expectations: {list}.` },

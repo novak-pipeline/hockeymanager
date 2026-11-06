@@ -704,7 +704,7 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
       {/* stage content */}
       {os?.stage === 'resign' && (
         <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-          {os.expiring.filter((r) => r.status === 'pending').length === 0 ? (
+          {os.expiring.filter((r) => r.status === 'pending' && r.farm?.priority !== 'depth').length === 0 ? (
             <span className="muted small">No expiring contracts need your signature. The desk is clear for July 1.</span>
           ) : (
             <>
@@ -712,13 +712,14 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
                 Expiring contracts — your call first
               </div>
               <div className="list">
-                {os.expiring.filter((r) => r.status === 'pending').slice(0, 6).map((r) => (
+                {os.expiring.filter((r) => r.status === 'pending' && r.farm?.priority !== 'depth').slice(0, 6).map((r) => (
                   <div key={r.playerId} className="row-between small">
                     <span className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
                       <PlayerFace faceId={r.faceId} name={r.name} size={24} />
                       <span className="muted" style={{ width: 20 }}>{r.position}</span>
                       <PlayerLink playerId={r.playerId} name={r.name} />
                       <span className="muted">{r.age}</span>
+                      {r.farm ? <span className="chip chip-accent" style={{ fontSize: 10 }}>{r.farm.abbr}</span> : null}
                     </span>
                     <span className="mono muted">asks {fmtMoney(r.askSalary)} × {r.askYears}y</span>
                   </div>
@@ -783,7 +784,7 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
 
 /** The weeks between the Cup and July 1: what is settled, and what is next. */
 function SummerRunUp({ os }: { os: OffseasonView }): JSX.Element {
-  const expiring = os.expiring.length
+  const expiring = os.expiring.filter((r) => r.farm?.priority !== 'depth').length
   return (
     <div className="stack" style={{ gap: 'var(--sp-2)' }}>
       <div className="muted small" style={{ textTransform: 'uppercase', letterSpacing: 1, fontSize: 10 }}>

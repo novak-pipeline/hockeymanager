@@ -650,6 +650,10 @@ export class SimClient {
     return this.send({ type: 'tenderQualifyingOffer', playerId })
   }
 
+  dismissFarmDepth(): Promise<WorkerResponse> {
+    return this.send({ type: 'dismissFarmDepth' })
+  }
+
   declineQualifyingOffer(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'declineQualifyingOffer', playerId })
   }
