@@ -65,6 +65,44 @@ describe('an ignored owner ask lapses', () => {
   })
 })
 
+describe('the owner never asks for what the market cannot deliver (owner, 2026-11-05)', () => {
+  const marketKinds = new Set(['signMarketableStar', 'trimPayroll', 'pushForPlayoffs'])
+
+  it('asks for no trade-market move in the last days before the deadline or after it', () => {
+    for (let seed = 810; seed < 830; seed++) {
+      const { c } = makeCareer(seed)
+      for (let day = c.deadlineDay - 5; day < c.deadlineDay + 60; day++) {
+        c.ownerRequest = null
+        c.maybeGenerateOwnerRequest(day)
+        if (c.ownerRequest) expect(marketKinds.has(c.ownerRequest.kind), `${c.ownerRequest.kind} on day ${day}`).toBe(false)
+      }
+    }
+  })
+
+  it('drops an unanswered market ask when the deadline passes, at no cost', () => {
+    const { c } = makeCareer(831)
+    raiseOwnerAsk(c)
+    c.ownerRequest.kind = 'signMarketableStar'
+    c.ownerRequest.day = c.deadlineDay - 2
+    const conf = c.boardState.confidence
+    const patience = c.boardState.patience
+    c.lapseIgnoredOwnerRequest(c.deadlineDay + 1)
+    expect(c.ownerRequest).toBeNull()
+    expect(c.boardState.confidence).toBe(conf)
+    expect(c.boardState.patience).toBe(patience)
+    expect(c.news.some((n: any) => n.headline === 'The owner dropped it')).toBe(true)
+  })
+
+  it('keeps a commitment the GM already made before the deadline', () => {
+    const { career, c } = makeCareer(832)
+    raiseOwnerAsk(c)
+    c.ownerRequest.kind = 'signMarketableStar'
+    career.respondToOwnerRequest(true)
+    c.lapseIgnoredOwnerRequest(c.deadlineDay + 1)
+    expect(c.ownerRequest?.commitment).toBeTruthy()
+  })
+})
+
 describe('summer scenes do not silence the next season', () => {
   it('two unanswered summer scenes close, and a concern can be raised again', () => {
     const { career, c } = makeCareer(804)

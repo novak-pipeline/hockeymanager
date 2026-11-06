@@ -29944,10 +29944,10 @@ export class Career {
       rng: new Rng(deriveSeed(this.seed, 9340, this.year, day)),
     })
     if (!req) return
-    // E3 audit: never ask for something the GM cannot do. A stretch-run
-    // acquisition asked for after the deadline cannot be delivered (the market
+    // E3 audit: never ask for something the GM cannot do. An acquisition or a
+    // salary move asked for after the deadline cannot be delivered (the market
     // is shut), so the owner keeps it to himself.
-    if (req.kind === 'pushForPlayoffs' && day >= this.deadlineDay - 5) return
+    if (Career.OWNER_MARKET_ASKS.has(req.kind) && day >= this.deadlineDay - 5) return
     // Name the specific player the owner means, so it isn't an anonymous "a
     // beloved veteran". Pick an expiring, long-in-the-tooth fan favourite.
     if (req.kind === 'extendFanFavourite') {
@@ -29979,6 +29979,9 @@ export class Career {
   /** Days the owner waits for an answer before he stops asking. */
   static readonly OWNER_ASK_EXPIRY_DAYS = 10
 
+  /** Owner asks only the trade market can answer. */
+  private static readonly OWNER_MARKET_ASKS: ReadonlySet<OwnerRequest['kind']> = new Set<OwnerRequest['kind']>(['pushForPlayoffs', 'signMarketableStar', 'trimPayroll'])
+
   /**
    * Story audit 2026-10 F5 / §2: an UNANSWERED owner ask never expired and
    * cost nothing — the day-45 "win-now push" sat on the desk for 163 of 206
@@ -29991,6 +29994,15 @@ export class Career {
   private lapseIgnoredOwnerRequest(day: number): void {
     const r = this.ownerRequest
     if (!r || r.commitment) return
+    // The market shut with the ask still on the desk: nothing the GM could say
+    // would be deliverable, so the owner drops it. No mark against him.
+    if (r.year === this.year && Career.OWNER_MARKET_ASKS.has(r.kind) && day > this.deadlineDay) {
+      this.ownerRequest = null
+      this.pushNews('league', 'The owner dropped it',
+        `The trade deadline came and went with "${r.title}" still on your desk. He has let it go until the market reopens, and nothing is held against you.`,
+        { teamId: this.userTeamId as string })
+      return
+    }
     const sameSeason = r.year === this.year
     if (sameSeason && day - r.day < Career.OWNER_ASK_EXPIRY_DAYS) return
     this.ownerRequest = null
