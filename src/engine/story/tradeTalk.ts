@@ -913,7 +913,11 @@ export function speakTradeLine(args: {
   })
   if (!v) return ''
   if (args.ledger) markUsed(args.ledger, v.id, year, day)
-  return renderTemplate(v.text, slots as unknown as Record<string, string>)
+  // {package} opens a sentence in many lines, and it can start with "their" or "a".
+  return renderTemplate(v.text, slots as unknown as Record<string, string>).replace(
+    /(^|[.!?] )([a-z])/g,
+    (_, lead: string, letter: string) => lead + letter.toUpperCase(),
+  )
 }
 
 /** The variant that WOULD be chosen, without spending it — for tests/audits. */

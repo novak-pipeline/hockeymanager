@@ -23524,6 +23524,12 @@ export class Career {
     }
   }
 
+  /** "2026 second-round pick": how a GM says it on the phone. */
+  private static pickPhrase(pk: { year: number; round: number }): string {
+    const word = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][pk.round - 1]
+    return `${pk.year} ${word ?? `${pk.round}th`}-round pick`
+  }
+
   /** "Ruiz", "Ruiz and your 2027 second", "Ruiz, Kane and a third". */
   private static assetPhrase(names: readonly string[]): string {
     if (names.length === 0) return 'a sweetener'
@@ -23593,7 +23599,7 @@ export class Career {
     const group = target.position === 'G' ? 'G' : target.position === 'D' ? 'D' : 'F'
     const pkg = Career.assetPhrase([
       ...o.userReceivesPlayerIds.map((id) => this.data.players.get(id)?.name ?? 'a player'),
-      ...o.userReceivesPicks.map((pk) => `their ${pk.year} round-${pk.round} pick`),
+      ...o.userReceivesPicks.map((pk) => `their ${Career.pickPhrase(pk)}`),
     ])
     const key = threadKey(
       o.partnerTeamId as string,
@@ -24174,7 +24180,7 @@ export class Career {
     const addPicks = chosen.filter((a) => a.pick).map((a) => a.pick!)
     const nameList = Career.assetPhrase([
       ...addPlayers.map((p) => p.name),
-      ...addPicks.map((pk) => `a ${pk.year} round-${pk.round} pick`),
+      ...addPicks.map((pk) => `a ${Career.pickPhrase(pk)}`),
     ])
     // What he SAYS depends on where the conversation stands — the round, whether
     // he moved off his last ask, how far apart you still are, and whether this
