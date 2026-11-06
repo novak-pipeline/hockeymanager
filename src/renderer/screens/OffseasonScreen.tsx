@@ -608,6 +608,7 @@ function ResignRow(props: {
               ) : (
                 <>
                   <span className="chip chip-warn">Undecided</span>
+                  {row.qoAdvice && <span className="muted">{row.qoAdvice === 'tender' ? 'The AGM would tender' : 'The AGM would let him go'}</span>}
                   <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} disabled={busy}
                     onClick={() => void act(() => client.tenderQualifyingOffer(row.playerId), 'success')}>Tender</button>
                   <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} disabled={busy}

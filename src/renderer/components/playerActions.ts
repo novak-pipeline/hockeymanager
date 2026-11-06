@@ -153,8 +153,8 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
           id: 'elcLeave', group: 'contract',
           label: f.entryLevel.leftUnsigned ? 'Have the AGM sign him' : 'Tell the AGM to leave him',
           hint: f.entryLevel.leftUnsigned
-            ? 'Your AGM closes the standard deal before his rights run out'
-            : 'Your AGM stops calling. His rights run out if you don\'t sign him',
+            ? 'Your AGM closes this man on standard terms before his rights run out, if his camp will sign'
+            : 'Back on your desk. Nobody signs him unless you do',
         })
       }
     } else if (f.contractTalks === 'resign') {

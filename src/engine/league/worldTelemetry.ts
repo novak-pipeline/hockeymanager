@@ -39,8 +39,16 @@ export interface SeasonTelemetry {
   /** First contracts. Counted the summer they happen, across the whole league. */
   prospects: {
     signed: number
-    /** Of those, by the GM himself at the table or by his AGM. */
+    /** Of those, on the GM's own club, by whatever route. */
     signedUser: number
+    /** ...at the offer screen: the GM's own action, or the deal he handed the AGM there. */
+    signedUserAction: number
+    /** ...by the AGM, on a man the GM told him to close. */
+    signedUserAgm: number
+    /** ...at the podium, in a database with no amateur leagues. */
+    signedUserDraft: number
+    /** The GM's own prospects who lapsed unsigned though their camp would talk. */
+    lapsedUserUnsigned: number
     holdouts: number
     returning: number
     lapsed: number
@@ -71,7 +79,7 @@ export function emptySeasonTelemetry(year: number): SeasonTelemetry {
     floorSignings: 0,
     aiMoveStories: 0,
     prospects: {
-      signed: 0, signedUser: 0, holdouts: 0, returning: 0, lapsed: 0, lapsedToDraft: 0,
+      signed: 0, signedUser: 0, signedUserAction: 0, signedUserAgm: 0, signedUserDraft: 0, lapsedUserUnsigned: 0, holdouts: 0, returning: 0, lapsed: 0, lapsedToDraft: 0,
       lapsedToMarket: 0, clubPassed: 0, slides: 0, bonusEarned: 0, bonusOverage: 0,
       staleRights: 0, limitBlocked: 0, byRound: {},
     },

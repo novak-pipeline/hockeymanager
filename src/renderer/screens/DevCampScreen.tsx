@@ -21,7 +21,6 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import type { SimClient } from '../../worker/client'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
-import { CHOICE_LABEL } from '../../engine/career/devCamp'
 
 type DevCampView = Extract<WorkerResponse, { type: 'devCamp' }>['devCamp']
 
@@ -65,11 +64,6 @@ export function DevCampScreen(): JSX.Element {
     if (!loading && !fetched) nav.navigate('dashboard')
   }, [loading, fetched, nav])
 
-  async function choose(playerId: string, choice: string | null): Promise<void> {
-    const r = await client.setDevCampChoice(playerId, choice)
-    if (r.type === 'devCamp') setCamp(r.devCamp)
-    else if (r.type === 'error') toast(r.message, 'error')
-  }
   async function program(playerId: string, focus: string | null): Promise<void> {
     const r = await client.setDevCampFocus(playerId, focus)
     if (r.type === 'devCamp') setCamp(r.devCamp)
@@ -80,17 +74,17 @@ export function DevCampScreen(): JSX.Element {
   if (!camp) return <section className="stack"><Notice kind="info">Development camp has wrapped for the summer.</Notice></section>
 
   const day = camp.day
-  const calls = camp.invitees.filter((p) => (p.options ?? []).length > 0)
+  const calls = camp.invitees.filter((p) => p.contract)
   const byShowing = [...camp.invitees].sort((a, b) => (b.showing ?? 0) - (a.showing ?? 0) || a.name.localeCompare(b.name))
   const shown = filter === 'calls'
-    ? byShowing.filter((p) => (p.options ?? []).length > 0 || p.focus)
+    ? byShowing.filter((p) => p.contract || p.focus)
     : filter === 'picks' ? byShowing.filter((p) => p.drafted) : byShowing
   const programs = camp.invitees.filter((p) => p.focus).length
-  const BEATS = ['Arrival & testing', 'Scrimmages', 'Reads & calls']
-  const nextLabel = day === 1 ? 'Play the scrimmages' : day === 2 ? 'Hear the reads and make the calls' : 'Close camp with these calls'
-  const callCount = calls.length + camp.invitees.filter((p) => p.focus && (p.options ?? []).length === 0).length
+  const BEATS = ['Arrival & testing', 'Scrimmages', 'Reads & advice']
+  const nextLabel = day === 1 ? 'Play the scrimmages' : day === 2 ? 'Hear the staff\'s reads' : 'Close camp'
+  const callCount = calls.length + camp.invitees.filter((p) => p.focus && !p.contract).length
   const FILTERS: Array<[Filter, string]> = [
-    ['calls', `Calls & programmes (${callCount})`],
+    ['calls', `Contracts & programmes (${callCount})`],
     ['picks', `Your picks (${camp.invitees.filter((p) => p.drafted).length})`],
     ['all', `Everyone (${camp.invitees.length})`],
   ]
@@ -102,7 +96,7 @@ export function DevCampScreen(): JSX.Element {
           <div>
             <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--muted)' }}>Development camp · {camp.invitees.length} prospects</div>
             <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 800 }}>
-              {day === 1 ? 'Testing day — the numbers are in' : day === 2 ? 'The scrimmages are in' : 'The reads are final — the calls are yours'}
+              {day === 1 ? 'Testing day — the numbers are in' : day === 2 ? 'The scrimmages are in' : 'The reads are final. The contracts are yours.'}
             </h2>
           </div>
           <div className="row" style={{ gap: 'var(--sp-4)' }}>
@@ -137,7 +131,7 @@ export function DevCampScreen(): JSX.Element {
               <button className="btn btn-primary" disabled={actions.busy || (day === 1 && editingInvites)} onClick={actions.continueGame}>{nextLabel}</button>
               <button
                 className="btn btn-ghost btn-sm"
-                title="The staff play the rest of camp and make every call on their own recommendation"
+                title="The staff play the rest of camp and mail you their report. Nobody signs: contracts stay with you."
                 onClick={() => void (async () => { await client.skipDevCamp(); nav.navigate('dashboard') })()}
               >
                 Let the staff run camp
@@ -146,8 +140,8 @@ export function DevCampScreen(): JSX.Element {
           </div>
           <div className="small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>
             {day === 1 && <>Every prospect ran the same drills today, ranked against the camp on his real ability. Tomorrow they scrimmage — every kid dresses.</>}
-            {day === 2 && <>The scrimmages were played by the match engine. Tomorrow the staff argue each kid&apos;s week and recommend a call.</>}
-            {day === 3 && <>Each call defaults to the staff&apos;s recommendation — change any you disagree with. {calls.length} call{calls.length === 1 ? '' : 's'} to make · {programs} of {camp.focusSlots ?? 3} summer programmes set. Continue closes camp and the calls land.</>}
+            {day === 2 && <>The scrimmages were played by the match engine. Tomorrow the staff argue each kid&apos;s week and say what they&apos;d do.</>}
+            {day === 3 && <>The staff advise and you sign. {calls.length} unsigned camper{calls.length === 1 ? '' : 's'} · {programs} of {camp.focusSlots ?? 3} summer programmes set. Anyone you leave goes back to his club with your rights intact, and you can still make the offer later.</>}
           </div>
         </div>
 
@@ -168,12 +162,12 @@ export function DevCampScreen(): JSX.Element {
               {shown.map((p) => (
                 <CamperCard key={p.playerId} p={p} day={day} standout={camp.coachStandout?.playerId === p.playerId}
                   slotsLeft={(camp.focusSlots ?? 3) - programs}
-                  onChoose={(c) => void choose(p.playerId, c)} onFocus={(f) => void program(p.playerId, f)} />
+                  onFocus={(f) => void program(p.playerId, f)} />
               ))}
               {shown.length === 0 && (
                 <div style={{ ...CARD, padding: '12px 14px', fontSize: 13 }} className="muted">
                   {filter === 'calls'
-                    ? 'No contract calls yet — they come on the last day, with the staff’s reads. Summer programmes can be set from “Everyone”.'
+                    ? 'The staff’s contract advice comes on the last day, with their reads. Summer programmes can be set from “Everyone”.'
                     : 'Nobody here.'}
                 </div>
               )}
@@ -185,8 +179,9 @@ export function DevCampScreen(): JSX.Element {
   )
 }
 
-function CamperCard(props: { p: Camper; day: number; standout: boolean; slotsLeft: number; onChoose: (c: string | null) => void; onFocus: (f: string | null) => void }): JSX.Element {
+function CamperCard(props: { p: Camper; day: number; standout: boolean; slotsLeft: number; onFocus: (f: string | null) => void }): JSX.Element {
   const { p, day } = props
+  const nav = useNav()
   const rd = p.readiness ? READINESS[p.readiness] : undefined
   const showing = p.showing ?? 0
   const pct = Math.max(0, Math.min(100, ((showing + 5) / 10) * 100))
@@ -243,15 +238,18 @@ function CamperCard(props: { p: Camper; day: number; standout: boolean; slotsLef
         </div>
       </div>
 
-      {/* the calls (wrap day) */}
-      {day >= 3 && (p.options ?? []).length > 0 && (
+      {/* the staff's contract advice (wrap day): the offer is the GM's to make */}
+      {day >= 3 && p.contract && (
         <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-          <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-            {(p.options ?? []).map((o) => (
-              <button key={o} className={`btn btn-sm${p.choice === o ? ' btn-primary' : ''}`} style={{ fontSize: 11 }} onClick={() => props.onChoose(o)}>
-                {CHOICE_LABEL[o]}{p.recommended === o ? ' · staff' : ''}
-              </button>
-            ))}
+          <div className="small" style={{ lineHeight: 1.45 }}>{p.contract.line}</div>
+          <div className="row" style={{ gap: 6, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-sm" style={{ fontSize: 11 }} disabled={!p.contract.open} title={p.contract.reason}
+              onClick={() => nav.navigate('negotiation', { playerId: p.playerId })}
+            >
+              Open offer
+            </button>
+            {!p.contract.open && p.contract.reason && <span className="small muted">{p.contract.reason}</span>}
           </div>
           {p.blocked && <div className="small muted" style={{ marginTop: 4 }}>{p.blocked}</div>}
         </div>

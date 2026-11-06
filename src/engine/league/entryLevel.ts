@@ -9,7 +9,9 @@
  *
  * Every club plays by these rules. The career layer owns the clock and the
  * roster moves; this module is pure so the same rules answer the Actions menu,
- * the negotiating table, the AGM and all the AI clubs. Decisions that need
+ * the negotiating table, the staff's advice, the AGM and all the AI clubs. An AI
+ * club decides for itself; on the GM's own club nothing is signed unless he
+ * signs it, or he has told the AGM to close that one man. Decisions that need
  * chance are hash-derived from (player, year), so a save replays the same and
  * the answer the menu gives is the answer the deadline gets.
  *
@@ -42,6 +44,10 @@ export function pathForLeague(leagueKey: string): ProspectPath {
 export function rightsDeadline(draftYear: number, path: ProspectPath): number {
   return draftYear + RIGHTS_YEARS[path]
 }
+
+/** The day rights run out in a deadline year, as the GM reads it: the day the
+ *  season closes, which is the last day talks are open before the clock stops. */
+export const rightsDeadlineDate = (year: number): string => `May 1, ${year}`
 
 /** Term by age at signing. 25 and up signs a normal contract. */
 export function elcTermForAge(age: number): number {
@@ -237,13 +243,54 @@ export function clubWantsToSign(p: Player, year: number): boolean {
   return stable01(p.id as string, 7003 + year * 7) < chance
 }
 
-/** Will the club meet this camp where it stands? Used by AI clubs and the AGM:
- *  neither goes to the wall for a depth pick, both will for a real prospect. */
+/** Will the club meet this camp where it stands? Used by AI clubs, the AGM and
+ *  the staff's advice: none goes to the wall for a depth pick, all will for a
+ *  real prospect. */
 export function clubMeetsStance(p: Player, stance: ProspectStance): boolean {
   if (stance === 'ready') return true
   if (stance === 'returning') return false
   const t = prospectStanding(p)
   return stance === 'holdout' ? t >= 0.55 : t >= 0.3
+}
+
+/**
+ * What the staff tell the GM about an unsigned prospect. Advice only: nothing
+ * here signs anyone.
+ *  sign         ready, and it is time
+ *  lastChance   not ready for pro hockey, but his rights are up: now or never
+ *  wantsPath    will sign if the club shows him a road to the roster
+ *  holdoutPay   wants the top of the scale, and the staff would pay it
+ *  holdoutPass  wants the top of the scale, and the staff would not
+ *  returning    his camp says no this year
+ *  walking      in his last year, and he means to run the rights out
+ *  anotherYear  no hurry: he needs more time where he is
+ *  noContract   the staff don't see a contract in him
+ */
+export type ProspectAdvice =
+  | 'sign' | 'lastChance' | 'wantsPath' | 'holdoutPay' | 'holdoutPass'
+  | 'returning' | 'walking' | 'anotherYear' | 'noContract'
+
+/** Advice the autopilot, and any GM taking it, would act on with an offer. */
+export const ADVICE_TO_SIGN: ReadonlySet<ProspectAdvice> = new Set<ProspectAdvice>(['sign', 'lastChance', 'wantsPath', 'holdoutPay'])
+
+export function prospectAdvice(args: {
+  stance: ProspectStance
+  /** The club's own read: {@link clubWantsToSign}. */
+  worthContract: boolean
+  /** {@link clubMeetsStance} for a holdout. */
+  meetsHoldout: boolean
+  /** His rights run out at the coming deadline. */
+  finalYear: boolean
+  /** The staff think he has outgrown where he is playing. */
+  proReady: boolean
+}): ProspectAdvice {
+  const { stance, worthContract, meetsHoldout, finalYear, proReady } = args
+  if (stance === 'returning') return finalYear ? 'walking' : 'returning'
+  if (!worthContract) return 'noContract'
+  if (stance === 'holdout') return meetsHoldout ? 'holdoutPay' : 'holdoutPass'
+  if (!finalYear && !proReady) return 'anotherYear'
+  if (stance === 'wantsPath') return 'wantsPath'
+  return proReady ? 'sign' : 'lastChance'
 }
 
 /* ─────────────────────────── performance bonuses ─────────────────────────── */

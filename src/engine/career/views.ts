@@ -335,6 +335,9 @@ export interface DevCampView {
     recommended?: DevCampChoice
     choice?: DevCampChoice
     blocked?: string
+    /** Wrap day, for a man with no contract: the staff's advice, and whether
+     *  the offer screen is open to him today (why not, if it isn't). */
+    contract?: { line: string; open: boolean; reason?: string }
     /** Summer development programme: the staff's suggestion and yours. */
     focusSuggested?: string
     focus?: string
@@ -2135,6 +2138,8 @@ export interface ResignRowView extends PlayerBadge {
    *  'open' = neither tendered nor walked away from yet. RFAs only. */
   qualifyingOffer?: number
   qoStatus?: 'tendered' | 'declined' | 'open'
+  /** What the AGM would do. Advice only: the tender is the GM's. */
+  qoAdvice?: 'tender' | 'walk'
   /** §B4: what his camp says this term costs — the ask AAV repriced for the
    *  years YOU want. Keyed by term so the offer builder can show the bill. */
   priceByYears?: Array<{ years: number; salary: number }>
@@ -3302,8 +3307,14 @@ export interface CareerSnapshot {
   scoutDigestShown?: string[]
   /** DEPTH 2: free agents the GM is tracking. Optional/additive. */
   faShortlist?: string[]
-  /** Prospects the GM told the AGM to leave unsigned. Optional/additive. */
+  /** Old saves only: prospects told "leave him". Read by nothing since the AGM
+   *  route became opt-in. Optional/additive. */
   elcPass?: string[]
+  /** Prospects the GM has told the AGM to close. Optional/additive. */
+  elcAgmSigns?: string[]
+  /** Written by every save from the "only the GM signs" rule on. Its absence
+   *  is what tells the loader to migrate an old save's defaults. */
+  gmSignsRule?: boolean
   /** Rights mail already sent. Optional/additive. */
   elcWarned?: string[]
   /** Roster shots promised at the table, to be judged. Optional/additive. */

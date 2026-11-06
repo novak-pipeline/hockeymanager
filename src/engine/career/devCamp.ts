@@ -8,11 +8,11 @@
  *    tracking and positioning), ranked against the camp. No potential leaks in.
  *  - Day 2, the scrimmages: played by the quick sim (career.ts), box scores and
  *    all.
- *  - Day 3, the reads and the calls: the staff argue each kid's showing from
- *    the evidence, say where he belongs next season, and recommend a call. The
- *    GM makes the calls that matter — sign an entry-level deal or keep his
- *    rights, return him to junior/Europe or assign him to the AHL, release or
- *    sign a tryout — and picks up to three summer development programmes.
+ *  - Day 3, the reads: the staff argue each kid's showing from the evidence, say
+ *    where he belongs next season and what they'd do about a contract. Camp
+ *    signs nobody. That part is the GM's, at the offer screen, and a kid he
+ *    doesn't sign goes back to his club with the rights intact. He also picks up
+ *    to three summer development programmes.
  *
  * Everything here is deterministic and free of career state.
  */
@@ -137,39 +137,21 @@ export interface ChoiceSet {
 }
 
 /**
- * The calls available for one camper, and the staff's recommendation.
- *  - an AMATEUR whose rights you hold: keep his rights and send him back,
- *    sign his entry-level deal and send him back (the ELC slides), or sign him
- *    and assign him to the AHL. A CHL player under 20 cannot play in the AHL
- *    (the real NHL–CHL agreement), so that option is blocked for him.
- *  - a TRYOUT: sign an entry-level deal (to the AHL) or release him.
- *  - a man already SIGNED to the organisation: training camp places him; no
- *    call here.
+ * Camp makes no contract calls: no camper has a sign option here, and an old
+ * save's stored "sign him" choice matches nothing and is dropped. What stays is
+ * the CHL rule, so the GM knows before he opens the offer: a CHL player under 20
+ * cannot play in the AHL (the real NHL–CHL agreement), so signing him sends him
+ * back to junior unless he makes the big club.
  */
-export function choicesFor(args: { status: CamperStatus; readiness: Readiness; grade: 'A' | 'B' | 'C'; age: number; chlJunior: boolean }): ChoiceSet {
-  const { status, readiness, grade, age, chlJunior } = args
-  if (status === 'signed') return { options: [], recommended: null }
-  if (status === 'tryout') {
-    return { options: ['signElc', 'release'], recommended: grade === 'A' && readiness !== 'junior' ? 'signElc' : 'release' }
-  }
-  const ahlBlocked = chlJunior && age < 20
-  const options: DevCampChoice[] = ahlBlocked ? ['returnUnsigned', 'signReturn'] : ['returnUnsigned', 'signReturn', 'signAhl']
-  const recommended: DevCampChoice = readiness === 'junior'
-    ? (grade === 'A' && age >= 19 ? 'signReturn' : 'returnUnsigned')
-    : ahlBlocked ? 'signReturn' : 'signAhl'
+export function choicesFor(args: { status: CamperStatus; age: number; chlJunior: boolean }): ChoiceSet {
+  const { status, age, chlJunior } = args
   return {
-    options,
-    recommended,
-    ...(ahlBlocked ? { blocked: 'A CHL player under 20 cannot be assigned to the AHL — it is the NHL or back to junior.' } : {}),
+    options: [],
+    recommended: null,
+    ...(status === 'amateur' && chlJunior && age < 20
+      ? { blocked: 'A CHL player under 20 cannot be assigned to the AHL. Signed, it is the NHL or back to junior.' }
+      : {}),
   }
-}
-
-export const CHOICE_LABEL: Record<DevCampChoice, string> = {
-  returnUnsigned: 'Keep his rights, send him back',
-  signReturn: 'Sign his ELC, send him back',
-  signAhl: 'Sign his ELC, assign to the AHL',
-  signElc: 'Sign an ELC (AHL)',
-  release: 'Release him',
 }
 
 /** The staff's read on a camper, in one or two sentences, from the evidence. */
@@ -194,7 +176,7 @@ export function staffRead(args: { name: string; cite: string; grade: 'A' | 'B' |
     : readiness === 'ahl'
       ? status === 'signed'
         ? pickFor(['The AHL is the right level for him next season.', 'He goes to the AHL and plays big minutes.', 'Pro hockey in the AHL is the next step.'])
-        : pickFor(['He is ready for pro hockey, and the AHL would push him.', 'Sign him and send him to the AHL.', 'He has outgrown his level. The AHL is next.', 'Pro-ready. The AHL would test him.'])
+        : pickFor(['He is ready for pro hockey, and the AHL would push him.', 'The AHL is the right level for him now.', 'He has outgrown his level. The AHL is next.', 'Pro-ready. The AHL would test him.'])
       : pickFor([`Another year ${junior} is what he needs.`, `Send him back ${junior} and let him play.`, `One more season ${junior}, then we look again.`, `He needs more time ${junior}.`])
   return `${lead}: ${cite}. ${where}`
 }

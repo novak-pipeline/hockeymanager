@@ -52,6 +52,7 @@ import { readRecentForm } from '../components/recentForm'
 import { balanceColumns, type LayoutCard } from '../components/profileLayout'
 import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
+import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 
 type ProfileCard = LayoutCard<ReactNode>
 
@@ -1627,7 +1628,7 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Status" value="Amateur, unsigned" />
         {d.teamName && <InfoRow label="Plays for" value={d.teamName} />}
         <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
-        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`June ${r.deadlineYear}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear)}${r.finalYear ? ' (final year)' : ''}`} />}
         {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
           {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}

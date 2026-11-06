@@ -237,14 +237,16 @@ describe('the window survives save/load', () => {
     expect(settled?.pendingOffer).toBeUndefined()
   })
 
-  it('a save with no qualifying-offer record does not silently lose its RFAs', () => {
+  it('an old save with no qualifying-offer record leaves them undecided and says so', () => {
     const career = atResignWindow(31)
     const snap = career.exportSnapshot('t', '2026-06-28')
     delete snap.qualifyingOffers
+    delete snap.gmSignsRule
     const restored = Career.fromSnapshot(snap)
     const rfas = restored.getOffseason()!.expiring.filter((r) => r.rights === 'RFA' && r.status === 'pending')
     if (rfas.length === 0) return
-    expect(rfas.some((r) => r.qoStatus === 'tendered')).toBe(true)
+    expect(rfas.every((r) => r.qoStatus === 'open')).toBe(true)
+    expect(restored.getInbox().items.some((n) => n.headline.startsWith('Qualifying offers due'))).toBe(true)
   })
 })
 

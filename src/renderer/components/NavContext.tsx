@@ -162,6 +162,8 @@ export interface NavParams {
   newsId?: string
   /** Match Center deep-link: open this game's box score (Calendar/Schedule). */
   gameId?: string
+  /** Development Center deep-link: open on this tab. */
+  tab?: 'system'
   /** Recruitment → Search deep-link: open with these filters applied (the
    *  needs board's "See more"). */
   searchPreset?: SearchPreset

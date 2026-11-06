@@ -9,7 +9,7 @@
  */
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { renderStable } from '@engine/story/prose'
-import type { ProspectPath, ProspectStance } from './entryLevel'
+import type { ProspectAdvice, ProspectPath, ProspectStance } from './entryLevel'
 
 export type OfferBand = 'yes' | 'close' | 'short' | 'far'
 
@@ -161,20 +161,57 @@ const WHERE: Record<ProspectPath, string> = {
 }
 
 const RIGHTS_WARN: ContentVariant[] = pool('rights.warn', [
-  `Your rights to {name} run out in June {deadline}. He's still in {where} with {club} and he hasn't signed. {tail}`,
-  `{name} is in his last year on your list. If nothing is signed by June {deadline} he's free to go. {tail}`,
-  `Clock's running on {name}. He stays yours through June {deadline} and not a day longer. {tail}`,
-  `One season left on {name} at {club}. Unsigned in June {deadline}, he walks for nothing. {tail}`,
-  `The rights to {name} lapse in June {deadline}. {tail}`,
-  `{name} ({pos}, {age}) comes off your reserve list in June {deadline} unless he has a contract. {tail}`,
+  `Your rights to {name} run out on {date}. He's still in {where} with {club} and he hasn't signed. {tail}`,
+  `{name} is in his last year on your list. If nothing is signed by {date} he's free to go. {tail}`,
+  `Clock's running on {name}. He stays yours through {date} and not a day longer. {tail}`,
+  `Time is short on {name} at {club}. Unsigned on {date}, he walks for nothing. {tail}`,
+  `The rights to {name} lapse on {date}. {tail}`,
+  `{name} ({pos}, {age}) comes off your reserve list on {date} unless he has a contract. {tail}`,
 ])
 
 const RIGHTS_WARN_HEAD: ContentVariant[] = pool('rights.warn.h', [
   `Last year on {name}'s rights`,
-  `{name}: sign by June {deadline}`,
-  `{name}'s rights run out in June`,
+  `{name}: sign by {date}`,
+  `{name}'s rights run out on {date}`,
   `Decision due on {name}`,
 ])
+
+/** One line per stage of the year, for the mail that names several men at once. */
+const RIGHTS_DIGEST_LEAD: Record<RightsWarnStage, ContentVariant[]> = {
+  summer: pool('rights.dg.summer', [
+    `These rights are in their last year, and summer is the easy time to get them done.`,
+    `Every name here runs out on {date}. Talks are open now.`,
+    `Nobody here has a contract, and all of them come off the list on {date}.`,
+  ]),
+  camp: pool('rights.dg.camp', [
+    `Camp's open and these rights are in their last year.`,
+    `Season's about to start. These names are all on the last year of their rights.`,
+    `One more season on these rights, then {date} and they're gone.`,
+  ]),
+  late: pool('rights.dg.late', [
+    `The deadline's here. Before it eats your week, these rights run out on {date}.`,
+    `Deadline day is a good day to look at the list. All of these run out on {date}.`,
+    `Trades aside, this list needs an answer. {date} is the date on all of them.`,
+  ]),
+  final: pool('rights.dg.final', [
+    `A month to go on these. Talks shut when the playoffs start and open again for one day, {date}.`,
+    `This is the last stretch. Talks shut when the playoffs start, and after that only {date} is left.`,
+    `Get to these before the playoffs if you can. Talks close then, and {date} is the only day left after.`,
+  ]),
+  last: pool('rights.dg.last', [
+    `Last call. Today is {date}. Press on and these rights are gone.`,
+    `This is the day. Unsigned tonight means gone tomorrow.`,
+    `Today, {date}, is the end of the line on every name here.`,
+  ]),
+}
+
+const RIGHTS_DIGEST_HEAD: Record<RightsWarnStage, ContentVariant[]> = {
+  summer: pool('rights.dgh.summer', [`{count} prospects in the last year of their rights`, `Rights run out on {date}: {count} names`]),
+  camp: pool('rights.dgh.camp', [`{count} prospects on the clock`, `Rights run out on {date}: {count} names`]),
+  late: pool('rights.dgh.late', [`{count} prospects still unsigned at the deadline`, `Rights run out on {date}: {count} names`]),
+  final: pool('rights.dgh.final', [`A month left on {count} prospects`, `{count} prospects, rights gone on {date}`]),
+  last: pool('rights.dgh.last', [`Last call: {count} prospects lapse today`, `Today's the day on {count} prospects`]),
+}
 
 const LAPSED: ContentVariant[] = pool('rights.lapsed', [
   `{name} never signed and his rights have run out. {after}`,
@@ -203,12 +240,160 @@ const AI_SIGNED_BODY: ContentVariant[] = pool('elc.ai', [
 ])
 
 const REFUSED: ContentVariant[] = pool('rights.refused', [
-  `{agent} called. {name} is {plan} and won't sign this year. You keep his rights until June {deadline}.`,
-  `No deal with {name} for now. He is {plan}. His rights are yours through June {deadline}.`,
-  `{name} told his camp to say thanks and no thanks. He is {plan}, and the rights run to June {deadline}.`,
+  `{agent} called. {name} is {plan} and won't sign this year. You keep his rights until {date}.`,
+  `No deal with {name} for now. He is {plan}. His rights are yours through {date}.`,
+  `{name} told his camp to say thanks and no thanks. He is {plan}, and the rights run to {date}.`,
 ])
 
-export function rightsWarning(key: string, s: { name: string; deadline: string; where: ProspectPath; club: string; pos: string; age: string; tail: string }): { headline: string; body: string } {
+/* ───────────────────────── the staff's advice ───────────────────────── */
+
+/** What the staff say about an unsigned kid. Advice: it never says he signed. */
+const ADVICE: Record<ProspectAdvice, ContentVariant[]> = {
+  sign: pool('adv.sign', [
+    `Ready to sign. His camp will take a fair deal.`,
+    `Ready for a contract, and his agent is ready to talk.`,
+    `Sign him. His camp wants this done.`,
+    `Worth a contract now. A fair first deal gets it done.`,
+    `We'd make the offer. He's ready and so is his camp.`,
+    `He's earned the offer. His agent won't make it hard.`,
+  ]),
+  lastChance: pool('adv.last', [
+    `Not ready for pro hockey yet, but his time is up. Sign him now or lose him.`,
+    `He could use more time, and the rights can't give it to him. A contract keeps him.`,
+    `Still a project. If you want to keep him, this is the year to sign him.`,
+    `We'd want another year, but there isn't one. He's worth a deal to keep him in the system.`,
+    `He isn't there yet. A first deal is the only way to hold on to him.`,
+  ]),
+  wantsPath: pool('adv.path', [
+    `Wants a path to the roster. Show him one at the table and he signs.`,
+    `His camp wants to see a way onto the big club before he signs.`,
+    `He'll sign, but his agent wants to hear how he gets to the big club.`,
+    `Signable if you can tell him where he fits.`,
+  ]),
+  holdoutPay: pool('adv.hpay', [
+    `Holding out for the top of the scale. We'd pay it for this kid.`,
+    `His camp wants the most a first deal allows. He's worth it.`,
+    `He won't sign below the top of the scale. The staff would go there.`,
+    `It'll cost the maximum on a first deal. We'd still do it.`,
+  ]),
+  holdoutPass: pool('adv.hpass', [
+    `Holding out for the top of the scale. The staff wouldn't pay that.`,
+    `His camp wants the maximum. We don't see it in him.`,
+    `Top of the scale or nothing, his agent says. We wouldn't.`,
+    `He wants more than we'd give him. Your call.`,
+  ]),
+  returning: pool('adv.ret', [
+    `Not signing this year. He's {plan}.`,
+    `His camp says no for now. He's {plan}.`,
+    `Nothing to sign yet. He's {plan}.`,
+    `He's {plan}, so there's no offer to make this year.`,
+  ]),
+  walking: pool('adv.walk', [
+    `His camp says he'll run out the clock and go free. An offer won't change it.`,
+    `He's not signing. He means to let the rights run out.`,
+    `No deal coming. He plans to walk when the rights lapse.`,
+  ]),
+  anotherYear: pool('adv.year', [
+    `Needs another year with {club}. No rush on a contract.`,
+    `One more season with {club}, then we look again.`,
+    `Not ready yet. Let him play at {club} and hold the rights.`,
+    `Leave him at {club} for now. There's time on his rights.`,
+    `We'd wait. Another year at {club} won't hurt him.`,
+    `Too early for a deal. He goes back to {club} and keeps working.`,
+  ]),
+  noContract: pool('adv.none', [
+    `The staff don't see a contract in him.`,
+    `We wouldn't use a contract on him. Your call.`,
+    `Not a contract we'd write. If you see something we don't, the offer's there.`,
+    `We'd pass. He hasn't shown enough to take a spot on the list.`,
+    `He's a long way from a pro deal. We'd let him play it out.`,
+  ]),
+}
+
+const RIGHTS_FINAL: ContentVariant[] = pool('adv.rights.last', [
+  `Last year on his rights: they run out on {date}.`,
+  `His rights are gone on {date} unless he signs.`,
+  `{date} is the deadline. After that he's free to go.`,
+  `He comes off the list on {date}.`,
+])
+
+const RIGHTS_LEFT: ContentVariant[] = pool('adv.rights.left', [
+  `Rights run to {date}, {left} from now.`,
+  `You hold his rights to {date}.`,
+  `{Left} left on his rights, to {date}.`,
+  `His rights are yours until {date}.`,
+])
+
+/** The same call as a label, for a table or a card. */
+export const ADVICE_LABEL: Record<ProspectAdvice, string> = {
+  sign: 'Ready to sign',
+  lastChance: 'Sign now or lose him',
+  wantsPath: 'Wants a path to the roster',
+  holdoutPay: 'Holding out, worth paying',
+  holdoutPass: 'Holding out',
+  returning: 'Not signing this year',
+  walking: 'Running out the clock',
+  anotherYear: 'Needs another year',
+  noContract: 'Staff would pass',
+}
+
+const TRYOUT_WORTH: ContentVariant[] = pool('adv.try.yes', [
+  `He earned a look at a contract. If you want him, make the offer before he finds another club.`,
+  `Best tryout we've had in a while. Nothing's signed, and that's your call.`,
+  `We'd make him an offer. He goes back to the open market if you don't.`,
+])
+
+const TRYOUT_PASS: ContentVariant[] = pool('adv.try.no', [
+  `Nothing here says he needs a deal. He goes back to the open market.`,
+  `A fair week, not a contract week. We'd let him go.`,
+  `We wouldn't sign him off this. The market's where he goes next.`,
+])
+
+/** A tryout's line in the camp report. */
+export function tryoutAdvice(key: string, worth: boolean): string {
+  return renderStable(worth ? TRYOUT_WORTH : TRYOUT_PASS, {}, `try-${key}`, {})
+}
+
+/** The contract call on one kid, in the staff's voice. */
+export function adviceLine(key: string, advice: ProspectAdvice, s: { club: string; plan: string }): string {
+  return renderStable(ADVICE[advice], {}, `adv-${key}`, s)
+}
+
+/** Where his rights stand, with the date. */
+export function rightsClockLine(key: string, s: { date: string; left: string; finalYear: boolean }): string {
+  const Left = s.left.charAt(0).toUpperCase() + s.left.slice(1)
+  return renderStable(s.finalYear ? RIGHTS_FINAL : RIGHTS_LEFT, {}, `rc-${key}`, { date: s.date, left: s.left, Left })
+}
+
+const CAMP_CONTRACTS: ContentVariant[] = pool('camp.contracts', [
+  `Contracts are your call. {count} of these kids are unsigned. Here's where the staff stand, and anyone you leave goes back to his club with your rights intact.`,
+  `Nobody signs off the back of camp unless you sign him. {count} of the group have no deal yet. Our read on each, and anyone you pass on goes back to his club with the rights still yours.`,
+  `{count} of them don't have contracts, and that part is yours. This is what we'd do. Whoever you leave goes back to his club and you keep the rights.`,
+])
+
+const CAMP_CONTRACTS_ONE: ContentVariant[] = pool('camp.contracts1', [
+  `One of these kids is unsigned, and his contract is your call. If you leave it, he goes back to his club with your rights intact.`,
+  `Only one of the group has no deal yet. That one's yours to make. Leave it and he goes back to his club, rights intact.`,
+])
+
+/** The camp report's lead-in to the contract advice. */
+export function campContractsIntro(key: string, count: number): string {
+  return count === 1
+    ? renderStable(CAMP_CONTRACTS_ONE, {}, `cc1-${key}`, {})
+    : renderStable(CAMP_CONTRACTS, {}, `cc-${key}`, { count: String(count) })
+}
+
+/** When in the year the rights mail goes out. */
+export type RightsWarnStage = 'summer' | 'camp' | 'late' | 'final' | 'last'
+
+export function rightsDigest(key: string, stage: RightsWarnStage, s: { count: string; date: string }): { headline: string; lead: string } {
+  return {
+    headline: renderStable(RIGHTS_DIGEST_HEAD[stage], {}, `rdh-${key}`, s),
+    lead: renderStable(RIGHTS_DIGEST_LEAD[stage], {}, `rdl-${key}`, s),
+  }
+}
+
+export function rightsWarning(key: string, s: { name: string; date: string; where: ProspectPath; club: string; pos: string; age: string; tail: string }): { headline: string; body: string } {
   const slots = { ...s, where: WHERE[s.where] }
   return {
     headline: renderStable(RIGHTS_WARN_HEAD, {}, `rw-h-${key}`, slots),
@@ -232,7 +417,7 @@ export function aiProspectSignedBody(key: string, s: { name: string; team: strin
   return renderStable(AI_SIGNED_BODY, {}, `pa-${key}`, s)
 }
 
-export function prospectRefusedBody(key: string, s: { name: string; agent: string; plan: string; deadline: string }): string {
+export function prospectRefusedBody(key: string, s: { name: string; agent: string; plan: string; date: string }): string {
   return renderStable(REFUSED, {}, `pr-${key}`, s)
 }
 

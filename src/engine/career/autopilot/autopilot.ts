@@ -11,6 +11,7 @@
  */
 import { isBreakingNews } from '@domain'
 import { appendFileSync } from 'node:fs'
+import { ADVICE_TO_SIGN } from '@engine/league/entryLevel'
 import { Career } from '../career'
 import { auditSeason, type DayText, type FlavourReport } from './flavorAudit'
 import { diagnose, type Diagnosis, type NeedGroup } from './teamDiagnosis'
@@ -163,6 +164,8 @@ interface Ctx {
   /** Players we've already tabled a trade offer on — so we don't re-spam the same
    *  target while an offer is pending (proposeTrade returns 'pending' by design). */
   offered: Set<string>
+  /** Prospects the GM has already gone to the table with, by `year|id`. */
+  prospectTried: Set<string>
   /** The GM's multi-year plan this season (contend / retool / rebuild), computed
    *  once per season and driving every decision the way a real GM's does. */
   plan: Plan
@@ -193,7 +196,9 @@ function doCamp(ctx: Ctx): boolean {
     return false // the ordinary Continue plays the next camp beat
   }
   const verdicts = (camp.battles ?? []).map((b) => `${b.label}: ${b.contenders.filter((c) => c.winning).map((c) => `${c.name} (${c.cite ?? 'no games'})`).join(', ')}`)
-  const res = guarded(ctx, 'submitTrainingCamp', () => ctx.career.submitTrainingCamp([]))
+  // The coach's word doesn't sign a tryout. A GM who agrees says so.
+  const ptos = camp.decisions.filter((d) => d.tryout && d.coachPlan === 'nhl').map((d) => ({ playerId: d.playerId, place: 'nhl' as const }))
+  const res = guarded(ctx, 'submitTrainingCamp', () => ctx.career.submitTrainingCamp(ptos))
   const claimed = (res?.notes ?? []).filter((n) => /claimed off waivers/.test(n)).length
   log(ctx, {
     kind: 'camp',
@@ -871,9 +876,34 @@ function trySign(ctx: Ctx, remaining: number, salary: number, fn: () => { signed
   return guarded(ctx, label, fn) ?? null
 }
 
+/**
+ * The GM's own prospects. Nobody signs them for him, so this does what a player
+ * does: read the In Your System list, take the staff's advice, open the offer
+ * screen and hand that one deal to the AGM. Each man gets one try a year.
+ */
+function doProspects(ctx: Ctx): void {
+  const dev = guarded(ctx, 'getDevelopment', () => ctx.career.getDevelopment())
+  if (!dev) return
+  for (const r of dev.systemElsewhere) {
+    if (!r.rightsLine || !r.advice || !ADVICE_TO_SIGN.has(r.advice) || !r.signable) continue
+    const key = `${ctx.career.year}|${r.playerId}`
+    if (ctx.prospectTried.has(key)) continue
+    ctx.prospectTried.add(key)
+    const view = guarded(ctx, 'startNegotiation', () => ctx.career.startNegotiation(r.playerId))
+    if (!view) continue
+    const res = guarded(ctx, 'delegateNegotiation', () => ctx.career.delegateNegotiation(r.playerId))
+    const s = ctx.trace.seasons.at(-1); if (res?.signed && s) s.signings++
+    log(ctx, { kind: 'resign', summary: `${res?.signed ? 'Signed' : 'Could not sign'} prospect ${r.name} (No. ${r.orgRank ?? '?'} in the system)`, drivers: [`staff: ${r.adviceLabel ?? r.advice}`, `rights to ${r.rightsLine}`], result: res?.message ?? 'no', ok: !!res?.signed })
+  }
+}
+
 function doResign(ctx: Ctx): void {
   const os = guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())
   if (!os || os.stage !== 'resign') return
+  // Tenders are the GM's too. Take the AGM's word on who to qualify.
+  for (const r of os.expiring) {
+    if (r.qoStatus === 'open' && r.qoAdvice === 'tender') guarded(ctx, 'tenderQualifyingOffer', () => ctx.career.tenderQualifyingOffer(r.playerId))
+  }
   const plan = getPlan(ctx)
   // Contenders protect the core; retoolers keep good-and-not-old; rebuilders keep
   // only young keepers and let veterans walk for cap and futures.
@@ -1104,7 +1134,7 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       firings: 0, boardWarnings: 0, ultimatums: 0, coachChangesPerSeason: 0, coachMidseasonPerSeason: 0, gmChangesPerSeason: 0,
     },
   }
-  const ctx: Ctx = { career, trace, seq: 0, offered: new Set(), plan: 'retool', planYear: -1, diagYear: -1, lastWarnings: 0, payroll: new Map() }
+  const ctx: Ctx = { career, trace, seq: 0, offered: new Set(), prospectTried: new Set(), plan: 'retool', planYear: -1, diagYear: -1, lastWarnings: 0, payroll: new Map() }
   if (opts.onEvent) ctx.onEvent = opts.onEvent
 
   const targetYear = career.year + opts.seasons
@@ -1182,6 +1212,7 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       const stage = guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())?.stage
       if (stage === 'resign') doResign(ctx)
       else if (stage === 'freeAgency') doFreeAgency(ctx)
+      if (stage === 'resign' || stage === 'awards') doProspects(ctx)
       // No roster recalls in the offseason — the roster is legitimately in flux.
     }
 

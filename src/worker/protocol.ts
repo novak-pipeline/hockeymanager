@@ -355,7 +355,7 @@ export type WorkerRequestBody =
   | { type: 'readNegotiationOffer'; playerId: string; offer: ContractOffer }
   /** "Let the AGM handle it": he closes at the camp's current number. */
   | { type: 'delegateNegotiation'; playerId: string }
-  /** Tell the AGM to leave a prospect unsigned, or put him back on the list. */
+  /** The AGM route for one prospect. left=false is the deliberate call that has the AGM close him; left=true (the default) keeps him on the GM's desk. */
   | { type: 'setProspectLeftUnsigned'; playerId: string; left: boolean }
   | { type: 'getFaHub' }
   | { type: 'toggleFaShortlist'; playerId: string }

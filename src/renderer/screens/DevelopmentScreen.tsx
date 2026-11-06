@@ -19,8 +19,11 @@ import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 const EMPTY_ROWS: DevelopmentRow[] = []
 
 /** Shared prospect columns — the two tables differ only in where the man skates. */
-function prospectCols(opts: { where: boolean; devFocus: boolean; growth?: Map<string, number> }) {
+function prospectCols(opts: { where: boolean; devFocus: boolean; growth?: Map<string, number>; rights?: boolean }) {
   return sortColumns<DevelopmentRow>()([
+    ...(opts.rights
+      ? [{ key: 'orgRank', label: '#', align: 'right', value: (r: DevelopmentRow) => r.orgRank ?? null, title: 'Where he sits in your system, best first' } as const]
+      : []),
     { key: 'name', label: 'Player', value: (r) => r.name },
     { key: 'position', label: 'Pos', value: (r) => r.position, align: 'right' },
     { key: 'age', label: 'Age', value: (r) => r.age, align: 'right' },
@@ -42,7 +45,14 @@ function prospectCols(opts: { where: boolean; devFocus: boolean; growth?: Map<st
           } as const,
         ]
       : []),
-    { key: 'note', label: 'Development' },
+    // The rights list trades the long development note for the contract columns,
+    // so the offer button stays on screen. The note is on his profile.
+    ...(opts.rights
+      ? [
+          { key: 'adviceLabel', label: 'Staff say', value: (r: DevelopmentRow) => r.adviceLabel ?? null } as const,
+          { key: 'rightsYear', label: 'Rights run out', value: (r: DevelopmentRow) => r.rightsYear ?? null } as const,
+        ]
+      : [{ key: 'note', label: 'Development' } as const]),
   ])
 }
 
@@ -86,8 +96,10 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
     (r) => (r.type === 'development' ? r.development : null)
   )
 
-  const [tab, setTab] = useState<'prospects' | 'system' | 'progress'>('prospects')
+  const [tab, setTab] = useState<'prospects' | 'system' | 'progress'>(nav.params.tab === 'system' ? 'system' : 'prospects')
   const [busy, setBusy] = useState(false)
+  // Arriving from a mail means one thing: who still needs a contract.
+  const [rightsFilter, setRightsFilter] = useState<'all' | 'unsigned' | 'final'>(nav.params.tab === 'system' ? 'unsigned' : 'all')
 
   // The U23 progress rows carry season ability change; index them so the
   // prospects table can show — and sort by — each man's payoff beside his focus.
@@ -100,14 +112,29 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
     () => prospectCols({ where: true, devFocus: true, growth: growthById }),
     [growthById],
   )
-  const prospectCols_system = useMemo(() => prospectCols({ where: false, devFocus: false }), [])
+  const prospectCols_system = useMemo(() => prospectCols({ where: false, devFocus: false, rights: true }), [])
+  const systemRows = useMemo(() => {
+    const all = data?.systemElsewhere ?? EMPTY_ROWS
+    // A veteran abroad has rights on paper and no first contract to sign.
+    if (rightsFilter === 'unsigned') return all.filter((r) => r.advice)
+    if (rightsFilter === 'final') return all.filter((r) => r.advice && r.rightsFinal)
+    return all
+  }, [data, rightsFilter])
   const rowsSort = useTableSort(data?.rows ?? EMPTY_ROWS, prospectCols_rows, { key: null })
-  const systemSort = useTableSort(data?.systemElsewhere ?? EMPTY_ROWS, prospectCols_system, { key: null })
+  const systemSort = useTableSort(systemRows, prospectCols_system, { key: 'rightsYear', dir: 'asc' })
 
   async function setFocus(playerId: string, focus: PracticeFocus | null): Promise<void> {
     if (busy) return
     setBusy(true)
     try { await client.setPlayerFocusDrill(playerId, focus); refetch() } finally { setBusy(false) }
+  }
+  async function setAgm(r: DevelopmentRow): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await client.setProspectLeftUnsigned(r.playerId, !!r.agmSigns)
+      if (res.type !== 'error') refetch()
+    } finally { setBusy(false) }
   }
   async function recommendAll(): Promise<void> {
     if (busy) return
@@ -216,20 +243,30 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
       <Panel title="In Your System — rights held, playing elsewhere">
         <div className="muted small" style={{ marginBottom: 8 }}>
           Players whose rights your club holds but who skate outside your own rosters: junior, college or
-          Europe. Sign them before the date runs out, or leave the routine ones to your AGM.
+          Europe. Nobody here signs unless you sign him. An unsigned man keeps playing where he is until the
+          date runs out, and then the rights are gone. Tell the AGM to close a man and he will, one at a time.
+        </div>
+        <div className="row" style={{ gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+          {([
+            ['unsigned', `Unsigned (${d.systemElsewhere.filter((r) => r.advice).length})`],
+            ['final', `Last year on rights (${d.systemElsewhere.filter((r) => r.advice && r.rightsFinal).length})`],
+            ['all', `Everyone (${d.systemElsewhere.length})`],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" className={`btn btn-sm${rightsFilter === id ? ' btn-primary' : ''}`} onClick={() => setRightsFilter(id)}>{label}</button>
+          ))}
         </div>
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
                 <SortHeaders columns={prospectCols_system} sortKey={systemSort.sortKey} dir={systemSort.dir} onSort={systemSort.sortBy} />
-                <th>Rights run out</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {systemSort.sorted.map((r) => (
                 <tr key={r.playerId}>
+                  <td className="num muted">{r.orgRank ?? '—'}</td>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       <PlayerFace faceId={r.faceId !== undefined ? String(r.faceId) : undefined} name={r.name} size={22} />
@@ -242,22 +279,34 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                   <td><Stars value={r.currentStars} muted /></td>
                   <td><Stars value={r.potentialStars} /></td>
                   <td style={{ color: tierColor(r.tier), fontWeight: 600, fontSize: 12 }}>{r.projection}</td>
-                  <td className="small muted">{r.note}</td>
+                  <td className="small" title={r.adviceLine}>{r.adviceLabel ?? '—'}</td>
                   <td className="small" style={r.rightsFinal ? { color: 'var(--warning, #e08a3c)', fontWeight: 600 } : undefined}>{r.rightsLine ?? 'Signed'}</td>
                   <td>
                     {r.rightsLine && (
-                      <button
-                        type="button" className="btn btn-sm" disabled={!r.signable} title={r.signReason}
-                        onClick={() => nav.navigate('negotiation', { playerId: r.playerId })}
-                      >
-                        Offer deal
-                      </button>
+                      <span style={{ display: 'inline-flex', gap: 4 }}>
+                        <button
+                          type="button" className="btn btn-sm" disabled={!r.signable} title={r.signReason}
+                          onClick={() => nav.navigate('negotiation', { playerId: r.playerId })}
+                        >
+                          Offer deal
+                        </button>
+                        <button
+                          type="button" className={`btn btn-sm${r.agmSigns ? ' btn-primary' : ' btn-ghost'}`} disabled={busy}
+                          title={r.agmSigns ? 'Your AGM closes him before the rights run out. Click to take him back.' : 'Off. Click to have your AGM close this man before his rights run out.'}
+                          onClick={() => void setAgm(r)}
+                        >
+                          {r.agmSigns ? 'AGM on it' : 'Give to AGM'}
+                        </button>
+                      </span>
                     )}
                   </td>
                 </tr>
               ))}
+              {d.systemElsewhere.length > 0 && systemRows.length === 0 && (
+                <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>Nobody on this list. Everyone in the system has a contract or time on his rights.</td></tr>
+              )}
               {d.systemElsewhere.length === 0 && (
-                <tr><td colSpan={10} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your NHL/AHL rosters yet — they'll appear here as you draft.</td></tr>
+                <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your NHL/AHL rosters yet — they'll appear here as you draft.</td></tr>
               )}
             </tbody>
           </table>
