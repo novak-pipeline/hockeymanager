@@ -163,7 +163,7 @@ const RETIREE_COLS = sortColumns<RetireeMarketRow>()([
   { key: 'name', label: 'Former player', value: (r) => r.name },
   { key: 'wants', label: 'Wants', value: (r) => r.wants },
   { key: 'last', label: 'Last season', value: (r) => r.lastSeason, align: 'right' },
-  { key: 'gp', label: 'NHL games', value: (r) => r.careerGames, align: 'right' },
+  { key: 'gp', label: 'Games', value: (r) => r.careerGames, align: 'right' },
   { key: 'hire', label: '' },
 ])
 

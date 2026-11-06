@@ -41,9 +41,9 @@ const WAIT_CREDIT_CAP = 11
 /** The committee's mood swings a man this far either way in a given year. */
 const MOOD_SWING = 2.5
 /** Builders: seasons in the chair and Cups won there. */
-export const BUILDER_BAR = 45
+export const BUILDER_BAR = 55
 const BUILDER_PER_SEASON = 3
-const BUILDER_PER_CUP = 10
+const BUILDER_PER_CUP = 12
 
 /* ────────────────────────── types ────────────────────────── */
 

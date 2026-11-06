@@ -34,7 +34,7 @@ const SCREEN_TARGETS: Array<{ label: string; screen: ScreenId; keywords: string 
   { label: 'Club Vision', screen: 'board', keywords: 'owner board expectations mandate' },
   { label: 'Free Agents', screen: 'offseason' as ScreenId, keywords: 'ufa signing market' },
   { label: 'Draft', screen: 'draft' as ScreenId, keywords: 'prospects picks entry' },
-  { label: 'History', screen: 'history' as ScreenId, keywords: 'records legends awards' },
+  { label: 'History', screen: 'history' as ScreenId, keywords: 'records legends awards hall' },
   { label: 'Job Market', screen: 'jobMarket', keywords: 'coach scout hire staff' },
   { label: 'Settings', screen: 'settings', keywords: 'options theme' },
 ]

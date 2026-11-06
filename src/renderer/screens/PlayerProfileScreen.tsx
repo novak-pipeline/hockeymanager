@@ -1138,7 +1138,7 @@ function TabProfile({
               <>
                 {d.teamName
                   ? <div className="pp-band-row">Contracted to <strong>{d.teamName}</strong></div>
-                  : <div className="pp-band-row"><span className="chip chip-warn">Free agent</span></div>}
+                  : <div className="pp-band-row"><span className="chip chip-warn">{d.retiree ? 'Retired' : 'Free agent'}</span></div>}
                 {d.profileContract && (
                   <>
                     <div className="pp-band-row"><strong>{fmtMoney(d.profileContract.salary)}</strong><span className="muted small"> /yr</span></div>
@@ -1164,8 +1164,10 @@ function TabProfile({
 
         {/* Coach summary */}
         <div className="pp-band-col">
-          <div className="pp-band-label">Coach Summary</div>
-          {d.scoutVerdict ? (
+          <div className="pp-band-label">{d.retiree ? 'After hockey' : 'Coach Summary'}</div>
+          {d.retiree ? (
+            <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.retiree.status === 'hired' ? d.retiree.job : d.retiree.wants}</div>
+          ) : d.scoutVerdict ? (
             <>
               <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.scoutVerdict.recommendation}</div>
               <div className="pp-band-row muted small">

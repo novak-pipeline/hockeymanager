@@ -103,6 +103,9 @@ const REASON_POOL: ContentVariant[] = [
   { id: 'ret.out.long.a', conditions: { why: 'long' }, text: `{gp} games was enough. He has told people he is done with hockey.` },
   { id: 'ret.out.long.b', conditions: { why: 'long' }, text: `He gave the game {gp} games and does not want a job in it.` },
   { id: 'ret.out.long.c', conditions: { why: 'long' }, text: `After {gp} games he is not taking calls about work.` },
+  { id: 'ret.out.short.a', conditions: { why: 'short' }, text: `He never got a long look in the league and has moved on.` },
+  { id: 'ret.out.short.b', conditions: { why: 'short' }, text: `A short run in the game. He has moved on to something else.` },
+  { id: 'ret.out.short.c', conditions: { why: 'short' }, text: `No club is calling, and he is not waiting by the phone.` },
   { id: 'ret.out.drive.a', conditions: { why: 'noDrive' }, text: `He has no interest in staying around the game.` },
   { id: 'ret.out.drive.b', conditions: { why: 'noDrive' }, text: `Hockey was the job, and the job is over. He is not looking for another.` },
   { id: 'ret.out.drive.c', conditions: { why: 'noDrive' }, text: `He has told people he is finished with the rink.` },
@@ -111,6 +114,10 @@ const REASON_POOL: ContentVariant[] = [
 /** The plan for one man. `baseline` is the league's median drive. */
 export function retireePlan(f: RetireeFacts, baseline: number): RetireePlan {
   const p = f.personality
+  // A washed-out kid or a man who barely played: nobody is calling.
+  if (f.careerGames < RETIREE_MIN_GAMES) {
+    return { track: 'out', roles: [], wants: 'Out of the game', reason: renderStable(REASON_POOL, { why: 'short' }, `retiree|${f.playerId}`, {}) }
+  }
   const lead = f.leadership ?? (p.professionalism + p.determination) * 2.5
 
   // Does he want to stay? His drive against the league's, a pull from the room,

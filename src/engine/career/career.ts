@@ -2010,6 +2010,7 @@ export class Career {
           })
         }
       }
+      ensureHall(this.recordsState)
       this.tentpoles = createInitialTentpolesState()
       this.initLockerRooms()
       this.pushNews(
@@ -28147,7 +28148,13 @@ export class Career {
 
     profile.actionFacts = this.playerActionFacts(pid, profile)
     const subject = this.data.players.get(pid)
-    if (subject?.retiredYear !== undefined) profile.retiree = this.retireeProfileOf(subject)
+    if (subject?.retiredYear !== undefined) {
+      // A retired man has no deal and no scouting verdict: nobody is signing him.
+      profile.retiree = this.retireeProfileOf(subject)
+      profile.age = this.retiredAge(subject)
+      profile.profileContract = null
+      delete profile.scoutVerdict
+    }
     const gameLog = this.playerGameLog.get(pid as string)
     if (gameLog && gameLog.length > 0) {
       const onFile = new Set(this.boxScoreHistory.map(([id]) => id))
@@ -30358,18 +30365,31 @@ export class Career {
     return this.retireeBaseline
   }
 
-  private captainYearsOf(pid: string): number {
-    let n = 0
-    for (const rows of this.clubSeasonMap().values()) for (const r of rows) if (r.captainId === pid) n++
-    return n
+  /** Seasons wearing the C, every man at once: one pass over the club logs. */
+  private captainYearsIndex(): Map<string, number> {
+    const years = new Map<string, number>()
+    for (const rows of this.clubSeasonMap().values()) {
+      for (const r of rows) if (r.captainId !== undefined) years.set(r.captainId, (years.get(r.captainId) ?? 0) + 1)
+    }
+    return years
+  }
+
+  /** His age today: a retired man is out of the yearly ageing pass. */
+  private retiredAge(p: Player): number {
+    return p.age + Math.max(0, this.year - (p.retiredYear ?? this.year))
   }
 
   /** What he wants to do now, from who he was. The same answer every time. */
-  private retireePlanOf(p: Player, captainYears?: number): RetireePlan {
+  private retireePlanOf(p: Player, captains: Map<string, number> = this.captainYearsIndex()): RetireePlan {
     const c = this.careerTotalsOf(p.id)
+    // Clubs in this league, by name: the imported career and the seasons played here.
     const clubs = new Set<string>()
-    for (const s of p.stats) if (s.teamId !== 'FA' && s.league !== 'ahl') clubs.add(s.teamId as string)
-    for (const h of p.careerHistory ?? []) clubs.add(h.club)
+    for (const s of p.stats) {
+      const name = s.league !== 'ahl' ? this.data.teams.get(asTeamId(s.teamId as string))?.name : undefined
+      if (name !== undefined) clubs.add(name)
+    }
+    const label = this.historyLeagueLabel()
+    for (const h of p.careerHistory ?? []) if (h.league === label) clubs.add(h.club)
     return retireePlan({
       playerId: p.id as string,
       name: p.name,
@@ -30381,7 +30401,7 @@ export class Career {
       careerGames: c.gamesPlayed,
       careerPoints: c.points,
       clubs: Math.max(1, clubs.size),
-      captainYears: captainYears ?? this.captainYearsOf(p.id as string),
+      captainYears: captains.get(p.id as string) ?? 0,
     }, this.retireeDriveBaseline())
   }
 
@@ -30403,7 +30423,7 @@ export class Career {
     const out: Player[] = []
     for (const p of this.data.players.values()) {
       if (p.retiredYear === undefined || this.year - p.retiredYear > maxYears) continue
-      if (p.age > RETIREE_MAX_AGE) continue
+      if (this.retiredAge(p) > RETIREE_MAX_AGE) continue
       if (this.careerTotalsOf(p.id).gamesPlayed < RETIREE_MIN_GAMES) continue
       out.push(p)
     }
@@ -30465,7 +30485,7 @@ export class Career {
         roles: [],
       }
     }
-    if (plan.track === 'out' || p.age > RETIREE_MAX_AGE) {
+    if (plan.track === 'out' || this.retiredAge(p) > RETIREE_MAX_AGE) {
       return { ...base, ...withHall, status: 'out', onYourStaff: false, roles: [] }
     }
     return {
@@ -30480,10 +30500,11 @@ export class Career {
   getRetireeMarket(): RetireeMarketView {
     const jobs = this.retireeJobIndex()
     const ownOrg = new Set(this.clubStatus.retiredFrom.filter(([, c]) => c === (this.userTeamId as string)).map(([id]) => id))
+    const captains = this.captainYearsIndex()
     const rows: RetireeMarketRow[] = []
     for (const p of this.retiredMen(Career.RETIREE_MARKET_YEARS)) {
       if (jobs.has(p.id as string)) continue
-      const plan = this.retireePlanOf(p)
+      const plan = this.retireePlanOf(p, captains)
       if (plan.track === 'out') continue
       const c = this.careerTotalsOf(p.id)
       const lastClubId = this.clubStatus.retiredFrom.find(([id]) => id === (p.id as string))?.[1]
@@ -30493,7 +30514,7 @@ export class Career {
         name: p.name,
         ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
         position: p.position,
-        age: p.age,
+        age: this.retiredAge(p),
         lastSeason: seasonLabel(p.retiredYear!),
         ...(lastClub !== undefined ? { lastClub } : {}),
         careerGames: c.gamesPlayed,
@@ -30517,7 +30538,7 @@ export class Career {
   hireRetiree(playerId: string, role: RetireeRole): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || p.retiredYear === undefined) return { ok: false, message: 'He is not retired.' }
-    if (p.age > RETIREE_MAX_AGE) return { ok: false, message: `${p.name} is past wanting a job in hockey.` }
+    if (this.retiredAge(p) > RETIREE_MAX_AGE) return { ok: false, message: `${p.name} is past wanting a job in hockey.` }
     if (this.retireeJobIndex().has(playerId)) return { ok: false, message: `${p.name} already has a job in the game.` }
     const plan = this.retireePlanOf(p)
     if (plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
@@ -30576,9 +30597,10 @@ export class Career {
     const jobs = this.retireeJobIndex()
     const aiTeams = this.data.league.teams.map((t) => t as string).filter((t) => t !== (this.userTeamId as string))
     if (aiTeams.length === 0) return
+    const captains = this.captainYearsIndex()
     const open = this.retiredMen(6)
       .filter((p) => !jobs.has(p.id as string))
-      .map((p) => ({ p, plan: this.retireePlanOf(p) }))
+      .map((p) => ({ p, plan: this.retireePlanOf(p, captains) }))
       .filter((x) => x.plan.track !== 'out')
       .sort((a, b) => this.careerTotalsOf(b.p.id).gamesPlayed - this.careerTotalsOf(a.p.id).gamesPlayed)
     let hired = 0
@@ -30620,8 +30642,9 @@ export class Career {
   private retireeForBench(teamId: string, rng: Rng): StaffMember | null {
     if (rng.next() > 0.35) return null
     const jobs = this.retireeJobIndex()
+    const captains = this.captainYearsIndex()
     const ready = this.retiredMen(Career.RETIREE_MARKET_YEARS)
-      .filter((p) => !jobs.has(p.id as string) && this.retireePlanOf(p).roles.includes('headCoach'))
+      .filter((p) => !jobs.has(p.id as string) && this.retireePlanOf(p, captains).roles.includes('headCoach'))
     if (ready.length === 0) return null
     const pick = ready.find((p) => this.aiClubsOf(p).includes(teamId)) ??
       [...ready].sort((a, b) => this.careerTotalsOf(b.id).gamesPlayed - this.careerTotalsOf(a.id).gamesPlayed)[0]!
@@ -30787,7 +30810,10 @@ export class Career {
     const staffJob = new Map<string, string>()
     for (const [teamId, ts] of this.teamStaffMap) {
       const club = this.data.teams.get(asTeamId(teamId))?.name ?? ''
-      const note = (m: StaffMember): void => { staffJob.set(m.name, `${Career.roleWords(m.role)}, ${club}`) }
+      const note = (m: StaffMember): void => {
+        const words = Career.roleWords(m.role)
+        staffJob.set(m.name, `${words[0]!.toUpperCase()}${words.slice(1)}, ${club}`)
+      }
       note(ts.headCoach); note(ts.assistantGM)
       ts.assistantCoaches.forEach(note); ts.scouts.forEach(note)
     }
@@ -30856,9 +30882,10 @@ export class Career {
     const tracks: Record<string, number> = {}
     const employed: Record<string, number> = {}
     let retired = 0
+    const captains = this.captainYearsIndex()
     for (const p of this.retiredMen(99)) {
       retired++
-      const t = this.retireePlanOf(p).track
+      const t = this.retireePlanOf(p, captains).track
       tracks[t] = (tracks[t] ?? 0) + 1
     }
     let userStaffRetirees = 0

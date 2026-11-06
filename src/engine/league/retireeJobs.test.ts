@@ -49,6 +49,13 @@ describe('what a retired man wants', () => {
     expect(p.roles).toEqual(['scout'])
   })
 
+  it('tells a man who barely played that nobody is calling', () => {
+    const p = retireePlan(man({ careerGames: 40, captainYears: 3, leadership: 90 }), 5)
+    expect(p.track).toBe('out')
+    expect(p.wants).toBe('Out of the game')
+    expect(p.reason.length).toBeGreaterThan(10)
+  })
+
   it('splits a generated and a hot mod population into all four answers', () => {
     for (const lo of [1, 10]) {
       const rng = new Rng(4242)
