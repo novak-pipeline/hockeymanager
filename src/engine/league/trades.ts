@@ -1986,6 +1986,21 @@ export function generateAiOffers(args: {
  * overpay logic as the unsolicited offers), and the strongest few are returned,
  * sorted by generosity. Pure function of its inputs + the seeded Rng.
  */
+/** Lineup spots a club fills at each group. */
+const LINEUP_SPOTS: Record<'F' | 'D' | 'G', number> = { F: 12, D: 6, G: 2 }
+
+/** Is he better than the last man in this club's lineup at his group? */
+function wouldCrackLineup(target: Player, team: Team, players: Map<PlayerId, Player>): boolean {
+  const group = groupOf(target.position)
+  const rated = team.roster
+    .map((id) => players.get(id))
+    .filter((p): p is Player => !!p && groupOf(p.position) === group)
+    .map((p) => ratedOverall(p))
+    .sort((a, b) => b - a)
+  const last = rated[LINEUP_SPOTS[group] - 1]
+  return last === undefined || ratedOverall(target) > last
+}
+
 export function solicitOffersForPlayer(args: {
   target: Player
   userTeamId: TeamId
@@ -2016,8 +2031,11 @@ export function solicitOffersForPlayer(args: {
   const built: Array<{ offer: StoredTradeOffer; total: number }> = []
   for (const partner of teams.values()) {
     if (partner.id === userTeamId) continue
-    // Interested only if this club is below its target depth at his group.
-    if (groupCounts(partner, players, [])[tgtGroup] >= GROUP_TARGET[tgtGroup]) continue
+    // Interested if this club has a hole at his group, or if he would crack its
+    // lineup. Depth alone shut every healthy NHL club out: they all carry a full
+    // group, so only a thin farm club ever bid.
+    const hasHole = groupCounts(partner, players, [])[tgtGroup] < GROUP_TARGET[tgtGroup]
+    if (!hasHole && !wouldCrackLineup(target, partner, players)) continue
 
     const aggression = args.aggressionOf?.(partner.id)
     const aimHi = aggression === undefined ? 1.15 : 1.03 + 0.18 * aggression

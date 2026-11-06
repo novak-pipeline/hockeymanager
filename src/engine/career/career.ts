@@ -18065,7 +18065,7 @@ export class Career {
     return this.submitTrainingCamp([])
   }
 
-  /** The GM's farm is his to fill: say so when it can't dress a team. */
+  /** Only if the market had nobody to give it: say so when his farm can't dress a team. */
   private warnThinUserFarm(): void {
     const farm = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
     if (!farm) return
@@ -18079,16 +18079,32 @@ export class Career {
     if (short.length === 0) return
     const list = short.map((g) => `${g.have} ${g.label} (a lineup needs ${g.need})`).join(', ')
     this.pushNews('contract', `${farm.name} are short of bodies`,
-      `${farm.name} open the season with ${list}. Other clubs' farm teams fill up on cheap veterans at this time of year, but ours waits on you. If injuries hit, a thin farm leaves you nobody to call up.`,
+      `${farm.name} open the season with ${list}, and the market had nobody left to fill it. If injuries hit, a thin farm leaves you nobody to call up.`,
       { teamId: this.userTeamId as string })
+  }
+
+  /** A man is going up and the farm needs a body behind him: one cheap veteran, by the same rules. */
+  private replaceAtFarm(farm: Team, mins: { f: number; d: number; g: number }): void {
+    const rostered = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+    const signed = stockFarms({
+      farms: [farm],
+      players: this.data.players,
+      pool: this.faPool.filter((id) => !rostered.has(id as string) && !this.data.players.get(id)?.rightsTeamId),
+      seasonYear: this.year,
+      targets: { F: mins.f + 1, D: mins.d + 1, G: mins.g + 1 },
+    })
+    if (signed.length === 0) return
+    const gone = new Set(signed.map((s) => s.playerId as string))
+    this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    repairLines(farm, this.data.players)
   }
 
   /** See farmDepth.ts. Only men on no roster anywhere, with no club holding rights. */
   private stockFarmClubs(): void {
-    // Nothing signs for the GM's organisation unless he does it, the farm included.
-    // His farm gets a warning instead (warnThinUserFarm).
+    // The user's farm too: AHL depth is the game's job (owner, 2026-11-05). NHL deals,
+    // prospects and re-signs stay the GM's.
     const farms = this.data.league.teams
-      .filter((id) => id !== this.userTeamId)
       .map((id) => this.data.teams.get(id)?.affiliateId)
       .map((id) => (id ? this.data.teams.get(id) : undefined))
       .filter((t): t is Team => !!t)
@@ -18310,12 +18326,8 @@ export class Career {
     const counts = this.rosterCounts(ahlTeam)
     const posKey = p.position === 'D' ? 'd' : p.position === 'G' ? 'g' : 'f'
     const mins = { f: Career.ROSTER_MIN_F, d: Career.ROSTER_MIN_D, g: Career.ROSTER_MIN_G }
-    if (counts[posKey] - 1 < mins[posKey]) {
-      return {
-        ok: false,
-        reason: `The AHL team would be short of ${posKey.toUpperCase()} players after this call-up.`,
-      }
-    }
+    // A call-up is never refused for the farm's sake: the farm signs a replacement.
+    if (counts[posKey] - 1 < mins[posKey]) this.replaceAtFarm(ahlTeam, mins)
 
     // Gap #4 — in-season cap compliance. A deliberate recall used to check only
     // that the AHL club kept its minimums: nothing stopped a GM recalling body
@@ -23578,7 +23590,7 @@ export class Career {
     const offers = solicitOffersForPlayer({
       target: player,
       userTeamId: this.userTeamId,
-      teams: this.data.teams,
+      teams: leagueTeamsOnly(this.data),
       players: this.data.players,
       picks: this.picks,
       rng: this.rngFor(7009, this.currentDay, Career.pidNum(playerId)),
@@ -24909,7 +24921,7 @@ export class Career {
       const offers = solicitOffersForPlayer({
         target,
         userTeamId: this.userTeamId,
-        teams: this.data.teams,
+        teams: leagueTeamsOnly(this.data),
         players: this.data.players,
         picks: this.picks,
         rng: this.rngFor(7113, day, Career.pidNum(target.id as string)),
