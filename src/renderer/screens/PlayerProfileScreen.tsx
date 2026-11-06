@@ -1134,6 +1134,14 @@ function TabProfile({
                 )}
               </>
             )}
+          {d.analystDraftLabel && (
+            <>
+              <div className="pp-band-row small" style={{ marginTop: 4 }}>
+                {d.draftClassYear} draft rank <span className="chip chip-accent" style={{ fontSize: 10, marginLeft: 4 }}>{d.analystDraftLabel}</span>
+              </div>
+              {d.ourDraftRank !== undefined && <div className="pp-band-row muted small">Our board: #{d.ourDraftRank}</div>}
+            </>
+          )}
         </div>
 
         {/* Coach summary */}

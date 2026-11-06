@@ -13184,7 +13184,7 @@ export class Career {
          *  has just ticked every contract down, so a man on a signed extension
          *  would otherwise show up as expiring — this writes his new deal on
          *  before the re-sign window is ever built. ── */
-        this.applyPendingExtensions(this.year + 1)
+        const extensionsStarting = this.applyPendingExtensions(this.year + 1)
 
         /* ── retirements → legends ledger → Hall of Fame ── */
         const rosterTeamOf = new Map<string, TeamId>()
@@ -13200,6 +13200,7 @@ export class Career {
           // runs at startNewSeason), so hand the curve the live totals: a
           // 39-year-old who just put up points and played 70 games plays on.
           form: (p) => this.retirementForm(p, offseasonWorldStrength),
+          stayingOn: extensionsStarting,
         })
         for (const id of retired.retired.slice(0, 8)) {
           const p = this.resolve(id)
@@ -21444,10 +21445,11 @@ export class Career {
    * genuinely spent) and BEFORE the re-sign window is built (so an extended
    * player never appears on it).
    */
-  private applyPendingExtensions(newYear: number): void {
+  private applyPendingExtensions(newYear: number): Set<string> {
+    const started = new Set<string>()
     if (this.pendingExtensions.length === 0) {
       this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
-      return
+      return started
     }
     const due = this.pendingExtensions.filter((e) => e.startYear <= newYear)
     this.pendingExtensions = this.pendingExtensions.filter((e) => e.startYear > newYear)
@@ -21467,6 +21469,7 @@ export class Career {
         ...(e.payYears ? { payYears: e.payYears } : {}),
         ...(e.noTradeList ? { noTradeList: e.noTradeList } : {}),
       }
+      started.add(e.playerId)
       // A man on a signed extension is never an expiring contract.
       this.resignStatus.delete(asPlayerId(e.playerId))
       this.pushNews(
@@ -21477,6 +21480,7 @@ export class Career {
       )
     }
     this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
+    return started
   }
 
   /** The extensions on the books, for the UI. */
@@ -27105,6 +27109,10 @@ export class Career {
         if (elig !== 'radar' && fullRank !== undefined) {
           profile.analystRank = fullRank
           profile.analystDraftLabel = draftRoundLabel(fullRank, elig)
+          profile.draftClassYear = board.draftYear
+          // Our own number only once our staff have actually seen him (C5).
+          const ours = board.scoutBoard.find((r) => r.playerId === playerId)
+          if (ours?.seen) profile.ourDraftRank = ours.rank
         }
         if (analystRow) profile.analystPotentialStars = analystRow.potentialStars
         // Off the published board, the analysts rate him as an unranked longshot —

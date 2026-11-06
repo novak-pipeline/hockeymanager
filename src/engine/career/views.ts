@@ -997,6 +997,10 @@ export interface PlayerProfileView extends PlayerBadge {
   /** Compact draft-standing label, e.g. "R1 · #11" or "R3 · #96" / "Undrafted proj.".
    *  Present only for draft-eligible / re-entry prospects. */
   analystDraftLabel?: string
+  /** The draft class his ranking belongs to. Optional/additive. */
+  draftClassYear?: number
+  /** His rank on your scouts' board, once they have seen him. Optional/additive. */
+  ourDraftRank?: number
   /**
    * The NHL draft analysts' PERCEIVED potential (1–5 stars) — the hype-inflated
    * consensus ceiling that drives the public draft board, kept separate from
