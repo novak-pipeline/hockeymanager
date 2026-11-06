@@ -169,6 +169,16 @@ const RIGHTS_WARN: ContentVariant[] = pool('rights.warn', [
   `{name} ({pos}, {age}) comes off your reserve list on {date} unless he has a contract. {tail}`,
 ])
 
+/** The same mail for a man with no club to name. */
+const RIGHTS_WARN_UNATTACHED: ContentVariant[] = pool('rights.warn.free', [
+  `Your rights to {name} run out on {date}. He has no club and he hasn't signed. {tail}`,
+  `{name} is in his last year on your list. If nothing is signed by {date} he's free to go. {tail}`,
+  `Clock's running on {name}. He stays yours through {date} and not a day longer. {tail}`,
+  `Time is short on {name}. He's unattached, and unsigned on {date} he walks for nothing. {tail}`,
+  `The rights to {name} lapse on {date}. {tail}`,
+  `{name} ({pos}, {age}) comes off your reserve list on {date} unless he has a contract. {tail}`,
+])
+
 const RIGHTS_WARN_HEAD: ContentVariant[] = pool('rights.warn.h', [
   `Last year on {name}'s rights`,
   `{name}: sign by {date}`,
@@ -310,6 +320,24 @@ const ADVICE: Record<ProspectAdvice, ContentVariant[]> = {
   ]),
 }
 
+/** "Another year" for a man with no club to spend it at. */
+const ANOTHER_YEAR_UNATTACHED: ContentVariant[] = pool('adv.year.free', [
+  `Not ready yet. He has no club, but there's time on his rights.`,
+  `We'd wait. Nobody else can sign him and there's time on his rights.`,
+  `Too early for a deal. The rights are safe for now.`,
+  `Leave it for now. He's unattached and there's time on his rights.`,
+  `No rush on a contract. He's unattached and the rights are yours.`,
+])
+
+/** "We'd pass" for a man with nothing to play out. */
+const NO_CONTRACT_UNATTACHED: ContentVariant[] = pool('adv.none.free', [
+  `The staff don't see a contract in him.`,
+  `We wouldn't use a contract on him. Your call.`,
+  `Not a contract we'd write. If you see something we don't, the offer's there.`,
+  `We'd pass. He hasn't shown enough to take a spot on the list.`,
+  `He's a long way from a pro deal. We'd let the rights run.`,
+])
+
 const RIGHTS_FINAL: ContentVariant[] = pool('adv.rights.last', [
   `Last year on his rights: they run out on {date}.`,
   `His rights are gone on {date} unless he signs.`,
@@ -355,8 +383,11 @@ export function tryoutAdvice(key: string, worth: boolean): string {
 }
 
 /** The contract call on one kid, in the staff's voice. */
-export function adviceLine(key: string, advice: ProspectAdvice, s: { club: string; plan: string }): string {
-  return renderStable(ADVICE[advice], {}, `adv-${key}`, s)
+export function adviceLine(key: string, advice: ProspectAdvice, s: { club: string; plan: string; unattached?: boolean }): string {
+  const lines = s.unattached && advice === 'anotherYear' ? ANOTHER_YEAR_UNATTACHED
+    : s.unattached && advice === 'noContract' ? NO_CONTRACT_UNATTACHED
+      : ADVICE[advice]
+  return renderStable(lines, {}, `adv-${key}`, { club: s.club, plan: s.plan })
 }
 
 /** Where his rights stand, with the date. */
@@ -376,8 +407,25 @@ const CAMP_CONTRACTS_ONE: ContentVariant[] = pool('camp.contracts1', [
   `Only one of the group has no deal yet. That one's yours to make. Leave it and he goes back to his club, rights intact.`,
 ])
 
+/** Said when a camper has no club to go back to. */
+const CAMP_CONTRACTS_FREE: ContentVariant[] = pool('camp.contracts.free', [
+  `Contracts are your call. {count} of these kids are unsigned. Here's where the staff stand, and your rights hold on anyone you leave.`,
+  `Nobody signs off the back of camp unless you sign him. {count} of the group have no deal yet. Our read on each, and the rights stay yours on anyone you pass on.`,
+  `{count} of them don't have contracts, and that part is yours. This is what we'd do. Whoever you leave, you keep the rights.`,
+])
+
+const CAMP_CONTRACTS_ONE_FREE: ContentVariant[] = pool('camp.contracts1.free', [
+  `One of these kids is unsigned, and his contract is your call. If you leave it, your rights stay intact.`,
+  `Only one of the group has no deal yet. That one's yours to make. Leave it and the rights stay yours.`,
+])
+
 /** The camp report's lead-in to the contract advice. */
-export function campContractsIntro(key: string, count: number): string {
+export function campContractsIntro(key: string, count: number, someUnattached = false): string {
+  if (someUnattached) {
+    return count === 1
+      ? renderStable(CAMP_CONTRACTS_ONE_FREE, {}, `cc1-${key}`, {})
+      : renderStable(CAMP_CONTRACTS_FREE, {}, `cc-${key}`, { count: String(count) })
+  }
   return count === 1
     ? renderStable(CAMP_CONTRACTS_ONE, {}, `cc1-${key}`, {})
     : renderStable(CAMP_CONTRACTS, {}, `cc-${key}`, { count: String(count) })
@@ -393,11 +441,12 @@ export function rightsDigest(key: string, stage: RightsWarnStage, s: { count: st
   }
 }
 
-export function rightsWarning(key: string, s: { name: string; date: string; where: ProspectPath; club: string; pos: string; age: string; tail: string }): { headline: string; body: string } {
-  const slots = { ...s, where: WHERE[s.where] }
+export function rightsWarning(key: string, s: { name: string; date: string; where: ProspectPath; club: string; pos: string; age: string; tail: string; unattached?: boolean }): { headline: string; body: string } {
+  const { unattached, ...facts } = s
+  const slots = { ...facts, where: WHERE[s.where] }
   return {
     headline: renderStable(RIGHTS_WARN_HEAD, {}, `rw-h-${key}`, slots),
-    body: renderStable(RIGHTS_WARN, {}, `rw-${key}`, slots),
+    body: renderStable(unattached ? RIGHTS_WARN_UNATTACHED : RIGHTS_WARN, {}, `rw-${key}`, slots),
   }
 }
 

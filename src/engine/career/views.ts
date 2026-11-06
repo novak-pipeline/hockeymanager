@@ -983,6 +983,8 @@ export interface PlayerProfileView extends PlayerBadge {
   profileContract: ProfileContractView | null
   /** The NHL club holding his signing rights (drafted or imported), when he's an amateur. Optional/additive. */
   rightsTeam?: { id: string; name: string; isYours: boolean }
+  /** Rights held and never signed, on an amateur club or on none. Optional/additive. */
+  unsignedPick?: boolean
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**

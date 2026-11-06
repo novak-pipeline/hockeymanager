@@ -88,7 +88,8 @@ const READ_LABEL: Record<PlayerSearchRow['read'], string> = {
 function contractLabelOf(p: Player, rostered: boolean): { bucket: ContractBucket; label: string } {
   if (!rostered) {
     // Off every roster: either a free agent with no deal, or an unsigned amateur.
-    return p.age <= 21
+    // A man whose rights are held is unsigned at any age.
+    return p.age <= 21 || (!!p.rightsTeamId && !p.contract.entryLevel)
       ? { bucket: 'unsigned', label: 'Unsigned' }
       : { bucket: 'freeAgent', label: 'Free agent' }
   }
