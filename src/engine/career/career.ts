@@ -9962,20 +9962,19 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
   }
 
-  /** Free agents below the NHL market's interest, best first: the men the farms
-   *  sign from at camp, still there when injuries outrun a farm in-season. */
-  private farmMarket(grp: PosGroup): Player[] {
+  /** Depth men on the market at a position, best first: who a farm signs at camp,
+   *  still there when injuries outrun a farm in-season. */
+  private emergencyBodies(grp: PosGroup): Player[] {
     const held = new Set<string>()
     for (const t of this.data.teams.values()) for (const id of t.roster) held.add(id as string)
     if (this.trainingCamp && !this.trainingCamp.resolved) {
       for (const d of this.trainingCamp.decisions) if (d.tryout) held.add(d.playerId)
     }
-    return this.faPool
+    return this.farmMarket(held)
       .map((id) => this.data.players.get(id))
       .filter((p): p is Player =>
-        !!p && p.retiredYear === undefined && p.injuryStatus === null && groupOf(p) === grp &&
-        ratedOverall(p) < FARM_RATING_BAR && p.rightsTeamId === undefined && !held.has(p.id as string))
-      .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
+        !!p && p.retiredYear === undefined && p.injuryStatus === null && groupOf(p) === grp && ratedOverall(p) < FARM_RATING_BAR)
+      .sort((x, y) => ratedOverall(y) - ratedOverall(x) || (x.id < y.id ? -1 : 1))
   }
 
   /** The fallback for a bare farm, AI clubs only: the best body the market has at
@@ -9983,7 +9982,7 @@ export class Career {
    *  down to the farm when the injured man returns. */
   private aiEmergencySign(nhl: Team, grp: PosGroup): boolean {
     if (this.orgContractCount(nhl.id) >= ORG_CONTRACT_LIMIT) return false
-    const cand = this.farmMarket(grp)[0]
+    const cand = this.emergencyBodies(grp)[0]
     if (!cand) return false
     const forMan = this.manCoveredFor(nhl, grp)
     cand.contract = {
