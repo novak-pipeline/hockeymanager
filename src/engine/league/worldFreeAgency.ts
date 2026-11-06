@@ -11,6 +11,8 @@
 import type { Competition, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
+import { youthProfileOf } from '@engine/world/youthIntake'
+import { canonicalLeagueKey } from './leagueStrength'
 import { indexed, wageIndex } from './economy'
 
 export interface WorldSigning {
@@ -32,6 +34,189 @@ function worldContract(ovr: number, strength: number, rng: Rng): { salary: numbe
   const salary = Math.round(base * strength * 1e6 * rng.float(0.85, 1.15) * wageIndex())
   const years = rng.range(1, 2)
   return { salary: Math.max(indexed(150_000), salary), years }
+}
+
+/** Amateur programs: junior, college, U20 loops. Their paper is a stub, not a job. */
+const AMATEUR_LEAGUE = /(^|\s)(u\d\d|j\d\d|junior|jr\.?)(\s|$)/i
+/** What a senior world club carries once the summer is done. Above it, it lets
+ *  the men it rates least go and leaves the room for kids coming out of junior. */
+const SENIOR_RENEW_ROSTER = 24
+/** Most a junior or college program carries when a man is placed there. */
+const AMATEUR_ROSTER_MAX = 26
+/** Most a senior world club carries when a man is placed there. */
+const SENIOR_ROSTER_MAX = 27
+/** A world pro this good has NHL clubs reading his name in June. */
+const NHL_MARKET_BAR = 58
+const NHL_MARKET_MIN_AGE = 22
+const NHL_MARKET_MAX_AGE = 33
+/** Most men that good sign at home again. Some test the NHL. */
+const NHL_MARKET_CHANCE = 0.35
+/** How far below a club's top-18 average a man can be and still make it. */
+const FIT_MARGIN = 4
+
+interface WorldClubInfo {
+  competition: Competition
+  amateur: boolean
+}
+
+const amateurLeague = (comp: Competition): boolean =>
+  !!youthProfileOf(comp) || comp.upperAgeLimit !== undefined || AMATEUR_LEAGUE.test(comp.name)
+
+/** The oldest a man can be in an amateur league. */
+const amateurAgeLimit = (comp: Competition): number => youthProfileOf(comp)?.ageLimit ?? comp.upperAgeLimit ?? 20
+
+/** Every world club, with its league and whether that league is amateur. */
+function worldClubs(args: {
+  competitions: Competition[]
+  teams: Map<TeamId, Team>
+}): Map<TeamId, WorldClubInfo> {
+  const out = new Map<TeamId, WorldClubInfo>()
+  for (const competition of args.competitions) {
+    const key = canonicalLeagueKey(competition.abbrev, competition.name)
+    if (key === 'NHL' || key === 'AHL') continue
+    const amateur = amateurLeague(competition)
+    for (const tid of competition.teamIds) {
+      if (args.teams.get(tid)?.tier === 'world') out.set(tid, { competition, amateur })
+    }
+  }
+  return out
+}
+
+/**
+ * July 1 at every world club. An amateur's contract is a stub: when it runs out
+ * he is still on the team, so it rolls over, and his league's age limit decides
+ * when he leaves (juniorPathways.ts). A senior club re-ups the men it wants at
+ * its own wage. Neither sends anybody to the NHL market just because paper ran
+ * out. The exceptions are the ones that happen in real summers: a pro good
+ * enough for an NHL job who goes looking for one, and a senior club over its
+ * roster letting its bottom men go, who then look for a club lower down.
+ *
+ * A man with an NHL club's rights stays where he is; so does a kid on an
+ * entry-level deal, whose paper belongs to his NHL club, not this one.
+ */
+export function renewWorldContracts(args: {
+  competitions: Competition[]
+  teams: Map<TeamId, Team>
+  players: Map<PlayerId, Player>
+  year: number
+  rng: Rng
+}): { renewed: number; toMarket: PlayerId[]; released: PlayerId[] } {
+  const { teams, players, year, rng } = args
+  const clubs = worldClubs(args)
+  const toMarket: PlayerId[] = []
+  const released: PlayerId[] = []
+  let renewed = 0
+  for (const [tid, { competition, amateur }] of [...clubs].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const team = teams.get(tid)
+    if (!team) continue
+    const lapsed = team.roster
+      .map((id) => players.get(id))
+      .filter((p): p is Player => !!p && p.retiredYear === undefined && p.contract.yearsRemaining <= 0 && !p.contract.entryLevel)
+    if (lapsed.length === 0) continue
+    if (amateur) {
+      for (const p of lapsed) {
+        p.contract = { ...p.contract, yearsRemaining: 1, expiryYear: year + 1 }
+        renewed++
+      }
+      continue
+    }
+    const gone = new Set<string>()
+    for (const p of [...lapsed].sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))) {
+      const ovr = ratedOverall(p)
+      if (!p.rightsTeamId && ovr >= NHL_MARKET_BAR && p.age >= NHL_MARKET_MIN_AGE && p.age <= NHL_MARKET_MAX_AGE && rng.chance(NHL_MARKET_CHANCE)) {
+        toMarket.push(p.id)
+        gone.add(p.id as string)
+      }
+    }
+    // Lowest-rated first, the older man first at the same rating.
+    const cuts = lapsed
+      .filter((p) => !gone.has(p.id as string) && !p.rightsTeamId)
+      .sort((a, b) => ratedOverall(a) - ratedOverall(b) || b.age - a.age || (a.id < b.id ? -1 : 1))
+    const over = team.roster.length - gone.size - SENIOR_RENEW_ROSTER
+    for (const p of cuts.slice(0, Math.max(0, over))) {
+      released.push(p.id)
+      gone.add(p.id as string)
+    }
+    for (const p of lapsed) {
+      if (gone.has(p.id as string)) continue
+      const { salary, years } = worldContract(ratedOverall(p), competition.strength, rng)
+      p.contract = { ...p.contract, salary, yearsRemaining: years, expiryYear: year + years, twoWay: false }
+      renewed++
+    }
+    if (gone.size > 0) team.roster = team.roster.filter((id) => !gone.has(id as string))
+  }
+  return { renewed, toMarket, released }
+}
+
+/**
+ * Find world clubs for men with none. A kid inside a youth league's age limit
+ * goes to a program at home; anyone else goes to the strongest senior club at
+ * home he's good enough for. North Americans can cross the border. Men no club
+ * has a place for come back in `unplaced`, for the caller to decide.
+ */
+export function placeInWorld(args: {
+  competitions: Competition[]
+  teams: Map<TeamId, Team>
+  players: Map<PlayerId, Player>
+  ids: PlayerId[]
+  year: number
+  rng: Rng
+}): { placed: Array<{ playerId: PlayerId; teamId: TeamId }>; unplaced: PlayerId[] } {
+  const { teams, players, year, rng } = args
+  const homeKey = (n: string): string => {
+    const k = n.toLowerCase()
+    return k === 'usa' ? 'united states' : k
+  }
+  interface Club { team: Team; comp: Competition; avg: number }
+  const amateurs = new Map<string, Club[]>()
+  const seniors = new Map<string, Club[]>()
+  const strengthOf = (team: Team): number => {
+    const ovrs = team.roster.map((id) => players.get(id)).filter((p): p is Player => !!p).map(ratedOverall).sort((a, b) => b - a).slice(0, 18)
+    return ovrs.length ? ovrs.reduce((s, v) => s + v, 0) / ovrs.length : 40
+  }
+  for (const [tid, { competition, amateur }] of worldClubs(args)) {
+    if (competition.tier !== 'simulated') continue
+    const team = teams.get(tid)
+    if (!team) continue
+    const bucket = amateur ? amateurs : seniors
+    const key = homeKey(competition.nation)
+    const list = bucket.get(key) ?? []
+    list.push({ team, comp: competition, avg: strengthOf(team) })
+    bucket.set(key, list)
+  }
+  const placed: Array<{ playerId: PlayerId; teamId: TeamId }> = []
+  const unplaced: PlayerId[] = []
+  const men = args.ids
+    .map((id) => players.get(id))
+    .filter((p): p is Player => !!p)
+    .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
+  for (const p of men) {
+    const home = homeKey(p.nationality ?? '')
+    const ovr = ratedOverall(p)
+    const neighbour = home === 'canada' ? 'united states' : home === 'united states' ? 'canada' : null
+    const near = (m: Map<string, Club[]>): Club[] => [...(m.get(home) ?? []), ...(neighbour ? m.get(neighbour) ?? [] : [])]
+    const program = near(amateurs)
+      .filter((c) => p.age <= amateurAgeLimit(c.comp) && c.team.roster.length < AMATEUR_ROSTER_MAX)
+      .sort((a, b) => a.team.roster.length - b.team.roster.length || (a.team.id < b.team.id ? -1 : 1))[0]
+    if (program) {
+      program.team.roster.push(p.id)
+      p.contract = { salary: 0, yearsRemaining: 1, expiryYear: year + 1, noTradeClause: false, twoWay: false }
+      placed.push({ playerId: p.id, teamId: program.team.id })
+      continue
+    }
+    const club = near(seniors)
+      .filter((c) => c.team.roster.length < SENIOR_ROSTER_MAX && ovr >= c.avg - FIT_MARGIN)
+      .sort((a, b) => b.avg - a.avg || (a.team.id < b.team.id ? -1 : 1))[0]
+    if (!club) {
+      unplaced.push(p.id)
+      continue
+    }
+    club.team.roster.push(p.id)
+    const { salary, years } = worldContract(ovr, club.comp.strength, rng)
+    p.contract = { salary, yearsRemaining: years, expiryYear: year + years, noTradeClause: false, twoWay: false }
+    placed.push({ playerId: p.id, teamId: club.team.id })
+  }
+  return { placed, unplaced }
 }
 
 export function worldFreeAgencySweep(args: {

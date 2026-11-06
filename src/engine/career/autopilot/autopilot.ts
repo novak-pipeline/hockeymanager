@@ -889,6 +889,9 @@ function doProspects(ctx: Ctx): void {
     const key = `${ctx.career.year}|${r.playerId}`
     if (ctx.prospectTried.has(key)) continue
     ctx.prospectTried.add(key)
+    // The list was read before the last signing, which may have filled the contract list.
+    const live = guarded(ctx, 'getDevelopment', () => ctx.career.getDevelopment())?.systemElsewhere.find((x) => x.playerId === r.playerId)
+    if (!live?.signable) continue
     const view = guarded(ctx, 'startNegotiation', () => ctx.career.startNegotiation(r.playerId))
     if (!view) continue
     const res = guarded(ctx, 'delegateNegotiation', () => ctx.career.delegateNegotiation(r.playerId))
@@ -913,6 +916,15 @@ function doResign(ctx: Ctx): void {
         : r.overall >= 74 && r.age <= 33
   let remaining = os.salaryCap - os.capUsed
   const keep = os.expiring.filter((r) => r.status === 'pending' && wants(r)).sort((a, b) => b.overall - a.overall)
+  // The farm's key men sign through the same action, and stay on the farm. A
+  // two-way deal doesn't touch the cap room this loop is counting.
+  for (const r of os.expiring.filter((x) => x.status === 'pending' && x.farm?.priority === 'key' && x.age <= 25 && !keep.includes(x))) {
+    const res = guarded(ctx, 'resignPlayer', () => ctx.career.resignPlayer(r.playerId, r.askSalary, Math.min(2, r.askYears)))
+    const s = ctx.trace.seasons.at(-1); if (res?.signed && s) s.signings++
+    log(ctx, { kind: 'resign', summary: `${res?.signed ? 'Re-signed' : 'Passed on'} farm man ${r.name} (${r.overall} OVR) @ ${money(r.askSalary)}`, drivers: ['young, on the farm, worth keeping'], result: res?.message ?? 'no', ok: !!res?.signed })
+  }
+  // Clear the farm's depth: camp refills it.
+  if (os.expiring.some((r) => r.status === 'pending' && r.farm?.priority === 'depth')) guarded(ctx, 'dismissFarmDepth', () => ctx.career.dismissFarmDepth())
   for (const r of keep.slice(0, 10)) {
     if (remaining < 1e6) break
     const res = trySign(ctx, remaining, r.askSalary, () => ctx.career.resignPlayer(r.playerId, r.askSalary, r.askYears), 'resignPlayer')
@@ -1124,7 +1136,7 @@ function deriveRound(po: NonNullable<ReturnType<Career['getPlayoffs']>>): string
   return last
 }
 
-export function runAutopilot(career: Career, opts: { seasons: number; source: string; onEvent?: EventSink }): AutopilotTrace {
+export function runAutopilot(career: Career, opts: { seasons: number; source: string; onEvent?: EventSink; onStep?: (career: Career) => void }): AutopilotTrace {
   const dash0 = career.getDashboard()
   const trace: AutopilotTrace = {
     meta: { seed: career.seed, userTeamId: career.userTeamId as unknown as string, userTeamName: dash0.userTeam.name, leagueName: dash0.leagueName, teams: career.data.league.teams.length, seasonsRequested: opts.seasons, seasonsPlayed: 0, source: opts.source },
@@ -1228,6 +1240,7 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       catch (e2) { issue(ctx, 'critical', 'softlock', `step() threw again after recovery: ${(e2 as Error).message}${firstFrames(e2)} — season abandoned`, `at ${beforeKey}`); trace.summary.endedEarly = true; trace.summary.endReason = `step threw: ${(e2 as Error).message}${firstFrames(e2)}`; break }
     }
 
+    opts.onStep?.(career)
     if (hardGuard % 25 === 0) runSanity(ctx)
     collectFlavour(ctx)
 

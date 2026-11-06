@@ -13,10 +13,12 @@
  *   here decrement.
  * - During the 'resign' stage, expiring players (`yearsRemaining <= 0`) are
  *   still rostered and still count against the cap at their old salary;
- *   `aiResignDay` re-signs AI keepers in place.
+ *   `aiResignDay` re-signs AI keepers in place, and `aiResignFarmDay` does the
+ *   same for each organisation's young men on its farm.
  * - At the resign → freeAgency transition the career layer calls
  *   `processExpiries`, which removes the remaining `yearsRemaining <= 0`
- *   players from rosters; its return value seeds the FA pool.
+ *   players from rosters; its return value seeds the FA pool. World clubs are
+ *   not part of this: they settle their own paper (`renewWorldContracts`).
  * - `aiFreeAgencyDay` is then called once per FA day. Free agents decide on
  *   day `1 + floor(rank / 3)` where rank is their position in the pool sorted
  *   by overall (best = 0) — better players sign earlier. The career layer can
@@ -27,7 +29,7 @@
  * asks the same terms all offseason without threading an Rng through the UI.
  */
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
-import { ratedOverall } from '@engine/ratings/composites'
+import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askModifierFor, indexed, maxContract, talentShift, wageIndex } from './economy'
 
@@ -148,8 +150,34 @@ export function arbitrationEligible(player: Player): boolean {
 
 export function contractStatus(player: Player): 'ELC' | 'RFA' | 'UFA' {
   if (player.age >= 27 || player.stats.length >= 7) return 'UFA'
-  if (player.age <= 23 && player.stats.length <= 3) return 'ELC'
+  // 'ELC' is a man inside his first deal. Once that deal has run out he is a
+  // restricted free agent, or a 23-year-old off his entry deal would walk for nothing.
+  if (player.age <= 23 && player.stats.length <= 3 && player.contract.yearsRemaining > 0) return 'ELC'
   return 'RFA'
+}
+
+/** How much a club cares about one of its affiliate men whose deal is up. */
+export type FarmPriority = 'key' | 'depth'
+
+/** A farm man this young is still a prospect... */
+const FARM_YOUNG_AGE = 25
+/** ...if he can already play at this level or could grow to this one. */
+const FARM_KEEP_OVERALL = 52
+const FARM_KEEP_POTENTIAL = 62
+/** A man in his prime this good is a call-up, whatever his ceiling. */
+const FARM_PRIME_AGE = 30
+const FARM_PRIME_OVERALL = 60
+
+/**
+ * Key men are the ones a club means to keep; depth is the rest, and the rest is
+ * replaceable from the market at camp (farmDepth.ts). Shared by the GM's re-sign
+ * screen and the AI, so both sides read a farm man the same way.
+ */
+export function farmPriority(player: Player): FarmPriority {
+  const ovr = ratedOverall(player)
+  if (player.age <= FARM_YOUNG_AGE && (ovr >= FARM_KEEP_OVERALL || ratedPotential(player) >= FARM_KEEP_POTENTIAL)) return 'key'
+  if (player.age <= FARM_PRIME_AGE && ovr >= FARM_PRIME_OVERALL) return 'key'
+  return 'depth'
 }
 
 /** A club walks away from (declines to qualify) a restricted FA below this overall
@@ -345,6 +373,12 @@ export function signPlayer(args: {
     )
   }
 
+  player.contract = newDeal(player, salary, years, year)
+  if (!onRoster) team.roster.push(player.id)
+  team.finances.capUsed = prospective
+}
+
+function newDeal(player: Player, salary: number, years: number, year: number): Player['contract'] {
   // No-trade protection follows real practice: only a UFA-eligible player (age
   // ≥27 or 7+ pro seasons) on a substantial multi-year deal earns an NTC — and a
   // player who already holds one keeps it when he re-signs while still eligible.
@@ -352,7 +386,7 @@ export function signPlayer(args: {
   const ntcEligible = player.age >= 27 || player.stats.length >= 7
   const ntcWorthy = ntcEligible && salary >= indexed(NTC_MIN_SALARY) && years >= NTC_MIN_YEARS
   const keepsExisting = ntcEligible && player.contract.noTradeClause
-  player.contract = {
+  return {
     salary,
     yearsRemaining: years,
     expiryYear: year + years,
@@ -360,8 +394,43 @@ export function signPlayer(args: {
     twoWay: salary < indexed(TWO_WAY_THRESHOLD),
     ...(player.age >= 35 ? { signedAge: player.age } : {}),
   }
-  if (!onRoster) team.roster.push(player.id)
-  team.finances.capUsed = prospective
+}
+
+/** What a two-way deal pays while he is in the minors, as a share of the NHL salary. */
+const TWO_WAY_MINOR_SHARE = 0.2
+
+/** Does this deal fit a parent club that keeps the man on its farm? A two-way deal
+ *  sits off the books while he's down there. A one-way deal is NHL money, and the
+ *  club has to be able to carry it the day he comes up. */
+export function farmDealFits(parent: Team, salary: number, players: Map<PlayerId, Player>, reserved = 0): boolean {
+  return salary < twoWayCeiling() || capUsedFor(parent, players) + reserved + salary <= parent.finances.salaryCap
+}
+
+/**
+ * Commit a deal for a man who stays on the farm: the affiliate holds him and the
+ * parent club's roster and cap hit don't move. A call-up is what puts him on the
+ * NHL books. Throws, as signPlayer does, when a one-way deal doesn't fit.
+ */
+export function signFarmDeal(args: {
+  parent: Team
+  farm: Team
+  player: Player
+  salary: number
+  years: number
+  year: number
+  players: Map<PlayerId, Player>
+  /** Dead cap and the like, on top of the roster's cap hits. */
+  reserved?: number
+}): void {
+  const { parent, farm, player, salary, years, year, players } = args
+  if (!farmDealFits(parent, salary, players, args.reserved ?? 0)) {
+    throw new Error(`cannot sign ${player.name} at ${salary}: ${parent.name} can't carry a one-way deal`)
+  }
+  const deal = newDeal(player, salary, years, year)
+  if (deal.twoWay) deal.minorSalary = Math.round((salary * TWO_WAY_MINOR_SHARE) / 5_000) * 5_000
+  player.contract = deal
+  if (!farm.roster.includes(player.id)) farm.roster.push(player.id)
+  farm.finances.capUsed = capUsedFor(farm, players)
 }
 
 /**
@@ -391,8 +460,8 @@ export function processExpiries(args: {
   teams: Map<TeamId, Team>
   players: Map<PlayerId, Player>
   year: number
-  /** Men whose lapsed paper is not a deal ending: an unsigned draft pick keeps
-   *  playing for his amateur club with his rights intact. */
+  /** Men whose lapsed paper is not a deal ending. World clubs settle their own
+   *  contracts; a stub running out there sends nobody to the NHL market. */
   keep?: (player: Player, team: Team) => boolean
 }): { expired: Array<{ playerId: PlayerId; teamId: TeamId }> } {
   const { teams, players } = args
@@ -484,7 +553,7 @@ export function aiResignDay(args: {
   const { teams, players, userTeamId, year, rng } = args
   const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> = []
 
-  // Exclude AHL affiliates — re-signs are NHL-only operations.
+  // The farm side is aiResignFarmDay.
   const aiTeams = [...teams.values()]
     .filter((t) => t.id !== userTeamId && t.tier !== 'ahl')
     .sort(byId)
@@ -533,6 +602,57 @@ export function aiResignDay(args: {
       }
       signPlayer({ team, player, salary: ask.salary, years: ask.years, year, players })
       signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years })
+    }
+  }
+  return { signings }
+}
+
+/** The farm's term: a prospect's camp doesn't get long money for a minor-league year. */
+const FARM_RESIGN_MAX_YEARS = 2
+
+/**
+ * Resign stage, the farm side: each AI organisation keeps the affiliate men it
+ * still holds restricted rights on, if they're worth keeping (see {@link
+ * farmPriority}). Like an NHL RFA he has no leverage, so he signs at his ask; if
+ * a one-way ask doesn't fit the cap or the GM's cushion the club tenders him
+ * instead, a year at his qualifying offer, and he takes it. It only passes when
+ * even that won't fit or the 50-contract list is full. Unrestricted veterans
+ * walk. He stays on the farm either way. The user's club is never touched.
+ */
+export function aiResignFarmDay(args: {
+  teams: Map<TeamId, Team>
+  players: Map<PlayerId, Player>
+  userTeamId: TeamId
+  year: number
+  personaOf?: (teamId: TeamId) => { loyalty: number; capDiscipline: number }
+  /** An unsigned draft pick on the farm's paper is not a deal coming up. */
+  skip?: (player: Player) => boolean
+  /** Room on the organisation's contract list. */
+  hasContractRoom?: (team: Team) => boolean
+}): { signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> } {
+  const { teams, players, userTeamId, year } = args
+  const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> = []
+  const clubs = [...teams.values()]
+    .filter((t) => t.id !== userTeamId && t.tier !== 'ahl' && t.tier !== 'world' && t.affiliateId)
+    .sort(byId)
+  for (const parent of clubs) {
+    const farm = teams.get(parent.affiliateId as TeamId)
+    if (!farm) continue
+    const expiring = farm.roster
+      .map((id) => players.get(id))
+      .filter((p): p is Player =>
+        !!p && p.contract.yearsRemaining <= 0 && !args.skip?.(p) && contractStatus(p) === 'RFA' && farmPriority(p) === 'key')
+      .sort(byOverallDesc)
+    const cushion = args.personaOf ? parent.finances.salaryCap * 0.03 * args.personaOf(parent.id).capDiscipline : 0
+    for (const player of expiring) {
+      if (args.hasContractRoom && !args.hasContractRoom(parent)) break
+      const ask = askTerms(player, year)
+      const tender = !farmDealFits(parent, ask.salary, players, cushion)
+      const salary = tender ? qualifyingOffer(player) : ask.salary
+      if (tender && !farmDealFits(parent, salary, players, cushion)) continue
+      const years = tender ? 1 : Math.min(ask.years, FARM_RESIGN_MAX_YEARS)
+      signFarmDeal({ parent, farm, player, salary, years, year, players })
+      signings.push({ playerId: player.id, teamId: parent.id, salary, years })
     }
   }
   return { signings }

@@ -535,6 +535,23 @@ function ResignRow(props: {
     )
   }
 
+  if (row.status === 'dismissed') {
+    return (
+      <tr style={{ opacity: 0.55 }}>
+        <td>
+          <PlayerLink playerId={row.playerId} name={row.name} />
+          {row.farm ? <FarmChip farm={row.farm} /> : null}
+        </td>
+        <td style={{ color: 'var(--muted)' }}>{row.position} · {row.age}</td>
+        <td className="num"><OverallStars value={row.overall} /></td>
+        <td className="num">{fmtMoney(row.currentSalary)}</td>
+        <td colSpan={3}>
+          <span className="chip">Off the list</span>
+        </td>
+      </tr>
+    )
+  }
+
   if (row.status === 'walked') {
     return (
       <tr style={{ opacity: 0.55 }}>
@@ -560,6 +577,7 @@ function ResignRow(props: {
         <td>
           <PlayerLink playerId={row.playerId} name={row.name} />
           {row.rights ? <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>{row.rights}</span> : null}
+          {row.farm ? <FarmChip farm={row.farm} /> : null}
         </td>
         <td style={{ color: 'var(--muted)' }}>{row.position} · {row.age}</td>
         <td className="num"><OverallStars value={row.overall} /></td>
@@ -670,6 +688,16 @@ function ResignRow(props: {
   )
 }
 
+/** Which club a man on the re-sign list belongs to, when it isn't the big club. */
+function FarmChip(props: { farm: NonNullable<ResignRowView['farm']> }): JSX.Element {
+  return (
+    <span className="chip chip-accent" style={{ marginLeft: 6, fontSize: 10 }}
+      title={`On the ${props.farm.name}. A deal keeps him on the farm until you call him up.`}>
+      {props.farm.abbr}
+    </span>
+  )
+}
+
 function OfferSheetPanel(props: { sheets: OfferSheetRowView[]; onRefetch: () => void }): JSX.Element {
   const client = useClient()
   const [busy, setBusy] = useState(false)
@@ -730,7 +758,16 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
   const title = total > 0
     ? `Re-sign your players — window day ${day} of ${total}`
     : 'Re-sign players'
-  const resignSort = useTableSort(view.expiring, RESIGN_COLS, { key: null })
+  const client = useClient()
+  const main = useMemo(() => view.expiring.filter((r) => r.farm?.priority !== 'depth'), [view.expiring])
+  const depth = useMemo(() => view.expiring.filter((r) => r.farm?.priority === 'depth'), [view.expiring])
+  const resignSort = useTableSort(main, RESIGN_COLS, { key: null })
+  const [depthOpen, setDepthOpen] = useState(false)
+  const clearDepth = async (): Promise<void> => {
+    const res = await client.dismissFarmDepth()
+    if (res.type === 'error') toast(res.message, 'error')
+    else { toast(res.type === 'ok' && res.note ? res.note : 'Done', 'info'); props.onRefetch() }
+  }
 
   if (view.expiring.length === 0) {
     return (
@@ -742,7 +779,11 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
 
   const waiting = view.expiring.filter((r) => r.pendingOffer).length
   const countered = view.expiring.filter((r) => r.counter).length
-  const openQos = view.expiring.filter((r) => r.qoStatus === 'open').length
+  const openQos = main.filter((r) => r.qoStatus === 'open').length
+  const onFarm = main.filter((r) => r.farm).length
+  const depthOnList = depth.filter((r) => r.status === 'pending').length
+  const farmRow = view.expiring.find((r) => r.farm)?.farm
+  const farmName = farmRow ? `the ${farmRow.name}` : 'the farm'
 
   return (
     <Panel title={title}>
@@ -753,6 +794,7 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
           {waiting > 0 ? ` ${waiting} offer${waiting > 1 ? 's' : ''} out.` : ''}
           {countered > 0 ? ` ${countered} counter${countered > 1 ? 's' : ''} waiting on you.` : ''}
           {openQos > 0 ? ` ${openQos} qualifying offer${openQos > 1 ? 's' : ''} undecided.` : ''}
+          {onFarm > 0 ? ` ${onFarm} of these ${onFarm > 1 ? 'are' : 'is'} on ${farmName}: a deal keeps a man there until you call him up, and a two-way stays off your cap while he's down.` : ''}
         </div>
       ) : null}
       <div className="table-wrap">
@@ -766,9 +808,28 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
             {resignSort.sorted.map((row) => (
               <ResignRow key={row.playerId} row={row} onRefetch={props.onRefetch} />
             ))}
+            {depthOpen && depth.map((row) => (
+              <ResignRow key={row.playerId} row={row} onRefetch={props.onRefetch} />
+            ))}
           </tbody>
         </table>
       </div>
+      {depth.length > 0 ? (
+        <div className="row small" style={{ gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
+          <span className="muted">
+            {depth.length} depth deal{depth.length > 1 ? 's' : ''} up on {farmName}.
+            {' '}Unsigned, they walk on July 1 and camp fills the spots from the market.
+          </span>
+          <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setDepthOpen((v) => !v)}>
+            {depthOpen ? 'Hide depth' : 'Show depth'}
+          </button>
+          {depthOnList > 0 ? (
+            <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => void clearDepth()}>
+              Clear depth off the list
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </Panel>
   )
 }
