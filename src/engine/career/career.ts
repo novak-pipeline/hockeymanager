@@ -23417,7 +23417,7 @@ export class Career {
     const offers = solicitOffersForPlayer({
       target: player,
       userTeamId: this.userTeamId,
-      teams: this.data.teams,
+      teams: leagueTeamsOnly(this.data),
       players: this.data.players,
       picks: this.picks,
       rng: this.rngFor(7009, this.currentDay, Career.pidNum(playerId)),
@@ -24748,7 +24748,7 @@ export class Career {
       const offers = solicitOffersForPlayer({
         target,
         userTeamId: this.userTeamId,
-        teams: this.data.teams,
+        teams: leagueTeamsOnly(this.data),
         players: this.data.players,
         picks: this.picks,
         rng: this.rngFor(7113, day, Career.pidNum(target.id as string)),
