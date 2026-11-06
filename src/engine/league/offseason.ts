@@ -651,6 +651,9 @@ export function processRetirements(args: {
   /** Optional: the season just finished, which `p.stats` does not yet hold at
    *  rollover time. Absent → fall back to his most recent recorded season. */
   form?: (p: Player) => RetirementForm | undefined
+  /** Men who have just committed to play on: an extension starting this summer. They still
+   *  roll, so the draw order is unchanged, but they do not retire on a deal they never played. */
+  stayingOn?: ReadonlySet<string>
 }): { retired: PlayerId[] } {
   const { players, teams, rng } = args
 
@@ -687,7 +690,7 @@ export function processRetirements(args: {
             injuryProneness: p.injuryProneness,
           })
         : 0
-    if (rng.chance(Math.max(byAge, washout))) retire(p)
+    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) retire(p)
   }
   return { retired }
 }

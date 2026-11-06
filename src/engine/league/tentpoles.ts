@@ -680,6 +680,8 @@ export interface RunLotteryArgs {
   nonPlayoffTeamIds: TeamId[]
   rng: Rng
   year: number
+  /** A team's display name for the news. News text must never show a raw team id. */
+  nameOf?: (id: TeamId) => string
 }
 
 export interface RunLotteryResult {
@@ -751,21 +753,23 @@ export function runLottery(args: RunLotteryArgs): RunLotteryResult {
   ]
   const order: TeamId[] = [winner, ...remaining]
 
+  const winnerName = args.nameOf?.(winner) ?? (winner as string)
+
   // Drama: did the winner jump significantly?
   let movedUp: RunLotteryResult['movedUp'] = null
   if (winnerIndex >= 3) {
     movedUp = { teamId: winner, from: winnerIndex + 1, to: 1 }
     newsSeeds.push({
       category: 'draft',
-      headline: `Lottery drama! ${winner} jump to first overall after ${winnerIndex + 1}th-worst record`,
-      body: `Against the odds, ${winner} landed the top pick in the ${year} draft lottery, leaping from ${ordinal(winnerIndex + 1)} position in the draw. The highest-rated prospect will head there instead of the expected destination.`,
+      headline: `Lottery drama! ${winnerName} jump to first overall after ${ordinal(winnerIndex + 1)}-worst record`,
+      body: `Against the odds, ${winnerName} landed the top pick in the ${year} draft lottery, leaping from ${ordinal(winnerIndex + 1)} position in the draw. The highest-rated prospect will head there instead of the expected destination.`,
       teamId: winner as string
     })
   } else {
     newsSeeds.push({
       category: 'draft',
-      headline: `${year} draft lottery: ${winner} earn the first overall pick`,
-      body: `${winner} won the lottery and will pick first in the ${year} draft. The full order is now set.`,
+      headline: `${year} draft lottery: ${winnerName} earn the first overall pick`,
+      body: `${winnerName} won the lottery and will pick first in the ${year} draft. The full order is now set.`,
       teamId: winner as string
     })
   }

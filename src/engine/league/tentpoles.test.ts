@@ -489,6 +489,19 @@ describe('runDeadlineDay', () => {
 /* ═══════════════════════════════════════════════════ runLottery */
 
 describe('runLottery', () => {
+  it('names the winner in its news, never a raw team id (owner, 2026-11-05)', () => {
+    const ids = Array.from({ length: 8 }, (_, i) => asTeamId(`t${i + 1}`))
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = runLottery({ nonPlayoffTeamIds: ids, rng: new Rng(seed), year: 2027, nameOf: (id) => `Club ${id as string}` })
+      expect(r.newsSeeds.length).toBeGreaterThan(0)
+      for (const n of r.newsSeeds) {
+        expect(`${n.headline} ${n.body}`).toMatch(/Club t\d/)
+        expect(`${n.headline} ${n.body}`.replaceAll(/Club t\d/g, '')).not.toMatch(/\bt\d+\b/)
+        expect(n.headline).not.toMatch(/\b(1|2|3)th\b/)
+      }
+    }
+  })
+
   const teams8: TeamId[] = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'].map(
     (id) => asTeamId(id)
   )

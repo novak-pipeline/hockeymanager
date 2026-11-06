@@ -806,6 +806,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
+import { FARM_TARGETS, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS } from '@engine/league/coachProfile'
 import {
   addKnowledge,
@@ -13544,7 +13545,7 @@ export class Career {
          *  has just ticked every contract down, so a man on a signed extension
          *  would otherwise show up as expiring — this writes his new deal on
          *  before the re-sign window is ever built. ── */
-        this.applyPendingExtensions(this.year + 1)
+        const extensionsStarting = this.applyPendingExtensions(this.year + 1)
 
         /* ── retirements → legends ledger → Hall of Fame ── */
         const rosterTeamOf = new Map<string, TeamId>()
@@ -13560,6 +13561,7 @@ export class Career {
           // runs at startNewSeason), so hand the curve the live totals: a
           // 39-year-old who just put up points and played 70 games plays on.
           form: (p) => this.retirementForm(p, offseasonWorldStrength),
+          stayingOn: extensionsStarting,
         })
         for (const id of retired.retired.slice(0, 8)) {
           const p = this.resolve(id)
@@ -13769,6 +13771,7 @@ export class Career {
           nonPlayoffTeamIds: nonPlayoffWorstFirst,
           rng: this.rngFor(8010),
           year: draftYear,
+          nameOf: (id) => this.data.teams.get(id)?.name ?? (id as string),
         })
         this.tentpoles.lotteryDone = true
         this.pushSeeds(lottery.newsSeeds)
@@ -14278,6 +14281,10 @@ export class Career {
         // age out in junior forever. AI clubs sign theirs here; the GM's kids
         // report only if he has signed them.
         this.graduateProspects()
+        // Farm clubs sign their own veterans from whoever the market passed on,
+        // so every organization has bodies to recall when injuries come.
+        this.stockFarmClubs()
+        this.warnThinUserFarm()
         // Development gate: sort each club's NHL roster vs its AHL affiliate by
         // ability so the best players are up and the rest develop down. AI clubs
         // apply it automatically; the user's club gets a SUGGESTION (he keeps
@@ -18388,6 +18395,50 @@ export class Career {
     return this.submitTrainingCamp([])
   }
 
+  /** The GM's farm is his to fill: say so when it can't dress a team. */
+  private warnThinUserFarm(): void {
+    const farm = this.userTeam.affiliateId ? this.data.teams.get(this.userTeam.affiliateId) : undefined
+    if (!farm) return
+    const count = (test: (p: Player) => boolean): number =>
+      farm.roster.reduce((n, id) => { const p = this.data.players.get(id); return p && test(p) ? n + 1 : n }, 0)
+    const short = [
+      { need: FARM_TARGETS.F, have: count((p) => p.position !== 'G' && p.position !== 'D'), label: 'forwards' },
+      { need: FARM_TARGETS.D, have: count((p) => p.position === 'D'), label: 'defencemen' },
+      { need: FARM_TARGETS.G, have: count((p) => p.position === 'G'), label: 'goalies' },
+    ].filter((g) => g.have < g.need)
+    if (short.length === 0) return
+    const list = short.map((g) => `${g.have} ${g.label} (a lineup needs ${g.need})`).join(', ')
+    this.pushNews('contract', `${farm.name} are short of bodies`,
+      `${farm.name} open the season with ${list}. Other clubs' farm teams fill up on cheap veterans at this time of year, but ours waits on you. If injuries hit, a thin farm leaves you nobody to call up.`,
+      { teamId: this.userTeamId as string })
+  }
+
+  /** See farmDepth.ts. Only men on no roster anywhere, with no club holding rights. */
+  private stockFarmClubs(): void {
+    // Nothing signs for the GM's organisation unless he does it, the farm included.
+    // His farm gets a warning instead (warnThinUserFarm).
+    const farms = this.data.league.teams
+      .filter((id) => id !== this.userTeamId)
+      .map((id) => this.data.teams.get(id)?.affiliateId)
+      .map((id) => (id ? this.data.teams.get(id) : undefined))
+      .filter((t): t is Team => !!t)
+    const rostered = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+    const signed = stockFarms({
+      farms,
+      players: this.data.players,
+      pool: this.faPool.filter((id) => !rostered.has(id as string) && !this.data.players.get(id)?.rightsTeamId),
+      seasonYear: this.year + 1,
+    })
+    if (signed.length === 0) return
+    const gone = new Set(signed.map((s) => s.playerId as string))
+    this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    for (const t of new Set(signed.map((s) => s.teamId))) {
+      const team = this.data.teams.get(t)
+      if (team) repairLines(team, this.data.players)
+    }
+  }
+
   private reassignFarmSystems(): void {
     // Waiver-required veterans aren't dumped to the farm over a small ability dip.
     const scorer = (p: Player): number => overall(p.composites, p.position) + this.waiverProtection(p)
@@ -21817,10 +21868,11 @@ export class Career {
    * genuinely spent) and BEFORE the re-sign window is built (so an extended
    * player never appears on it).
    */
-  private applyPendingExtensions(newYear: number): void {
+  private applyPendingExtensions(newYear: number): Set<string> {
+    const started = new Set<string>()
     if (this.pendingExtensions.length === 0) {
       this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
-      return
+      return started
     }
     const due = this.pendingExtensions.filter((e) => e.startYear <= newYear)
     this.pendingExtensions = this.pendingExtensions.filter((e) => e.startYear > newYear)
@@ -21840,6 +21892,7 @@ export class Career {
         ...(e.payYears ? { payYears: e.payYears } : {}),
         ...(e.noTradeList ? { noTradeList: e.noTradeList } : {}),
       }
+      started.add(e.playerId)
       // A man on a signed extension is never an expiring contract.
       this.resignStatus.delete(asPlayerId(e.playerId))
       this.pushNews(
@@ -21850,6 +21903,7 @@ export class Career {
       )
     }
     this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
+    return started
   }
 
   /** The extensions on the books, for the UI. */
@@ -27479,6 +27533,10 @@ export class Career {
         if (elig !== 'radar' && fullRank !== undefined) {
           profile.analystRank = fullRank
           profile.analystDraftLabel = draftRoundLabel(fullRank, elig)
+          profile.draftClassYear = board.draftYear
+          // Our own number only once our staff have actually seen him (C5).
+          const ours = board.scoutBoard.find((r) => r.playerId === playerId)
+          if (ours?.seen) profile.ourDraftRank = ours.rank
         }
         if (analystRow) profile.analystPotentialStars = analystRow.potentialStars
         // Off the published board, the analysts rate him as an unranked longshot —
@@ -30319,10 +30377,10 @@ export class Career {
       rng: new Rng(deriveSeed(this.seed, 9340, this.year, day)),
     })
     if (!req) return
-    // E3 audit: never ask for something the GM cannot do. A stretch-run
-    // acquisition asked for after the deadline cannot be delivered (the market
+    // E3 audit: never ask for something the GM cannot do. An acquisition or a
+    // salary move asked for after the deadline cannot be delivered (the market
     // is shut), so the owner keeps it to himself.
-    if (req.kind === 'pushForPlayoffs' && day >= this.deadlineDay - 5) return
+    if (Career.OWNER_MARKET_ASKS.has(req.kind) && day >= this.deadlineDay - 5) return
     // Name the specific player the owner means, so it isn't an anonymous "a
     // beloved veteran". Pick an expiring, long-in-the-tooth fan favourite.
     if (req.kind === 'extendFanFavourite') {
@@ -30354,6 +30412,9 @@ export class Career {
   /** Days the owner waits for an answer before he stops asking. */
   static readonly OWNER_ASK_EXPIRY_DAYS = 10
 
+  /** Owner asks only the trade market can answer. */
+  private static readonly OWNER_MARKET_ASKS: ReadonlySet<OwnerRequest['kind']> = new Set<OwnerRequest['kind']>(['pushForPlayoffs', 'signMarketableStar', 'trimPayroll'])
+
   /**
    * Story audit 2026-10 F5 / §2: an UNANSWERED owner ask never expired and
    * cost nothing — the day-45 "win-now push" sat on the desk for 163 of 206
@@ -30366,6 +30427,15 @@ export class Career {
   private lapseIgnoredOwnerRequest(day: number): void {
     const r = this.ownerRequest
     if (!r || r.commitment) return
+    // The market shut with the ask still on the desk: nothing the GM could say
+    // would be deliverable, so the owner drops it. No mark against him.
+    if (r.year === this.year && Career.OWNER_MARKET_ASKS.has(r.kind) && day > this.deadlineDay) {
+      this.ownerRequest = null
+      this.pushNews('league', 'The owner dropped it',
+        `The trade deadline came and went with "${r.title}" still on your desk. He has let it go until the market reopens, and nothing is held against you.`,
+        { teamId: this.userTeamId as string })
+      return
+    }
     const sameSeason = r.year === this.year
     if (sameSeason && day - r.day < Career.OWNER_ASK_EXPIRY_DAYS) return
     this.ownerRequest = null
