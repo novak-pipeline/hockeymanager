@@ -1440,6 +1440,16 @@ const LEGAL_ORG_MINIMUM = { F: 12, D: 6, G: 2 } as const
 /** Days a call-up stays up at the least. A club doesn't fly a kid in for a game
  *  and straight back out: a day-to-day knock would otherwise bounce him weekly. */
 const CALLUP_MIN_STAY = 6
+/** An AI club's teenager goes straight to the big club out of junior when he is
+ *  at least a run-of-the-mill regular (3 stars)… */
+const TEEN_NHL_FLOOR = 66
+/** …and clears the club's last dressed man at his position by this much, so the
+ *  farm sort that follows keeps him up and the coach dresses him. */
+const TEEN_NHL_MARGIN = 2
+/** An AI club recalls a waiver-exempt farm man in-season once he rates this far
+ *  above the weakest man it dresses at his position (the same gap the coach
+ *  needs to change a dressed lineup). */
+const FARM_PROMOTE_MARGIN = 3
 /** Match days a call-up note stays open to further moves. */
 const CALLUP_NOTE_WINDOW = 7
 /** Over the inbox's high-priority bar, under the BREAKING one. */
@@ -11072,6 +11082,7 @@ export class Career {
     // ── AI coaches re-jig their lines weekly so combinations evolve with form,
     //    morale and health (the user's own lines are never touched). ───────────
     if (Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
+      this.reviewAiFarmPromotions(nextDay)
       this.reoptimizeAiLines(nextDay)
       this.generateWaiverPlacements(nextDay)
     }
@@ -16869,8 +16880,16 @@ export class Career {
           if (!org) { stay.push(pid); continue }
           const grp = this.posGroup(p.position)
           const ovr = ratedOverall(p)
-          // Elite teenager who'd crack the NHL lineup → straight to the NHL.
-          const nhlReady = p.age < 20 && ovr >= 72 && ovr >= this.orgNhlBar(org, grp)
+          // A teenager who'd crack the NHL lineup → straight to the NHL. An AI
+          // club keeps a kid who is already a clear regular (a real draft class
+          // puts four to six teens in the league the next season); the 72 bar
+          // let through one or two. The GM's club keeps the old elite-only rule:
+          // his kids beyond that are his call at camp.
+          const isUserOrg = (org.id as string) === (this.userTeamId as string)
+          const bar = this.orgNhlBar(org, grp)
+          const nhlReady = p.age < 20 && (isUserOrg
+            ? ovr >= 72 && ovr >= bar
+            : ovr >= Math.max(TEEN_NHL_FLOOR, bar + TEEN_NHL_MARGIN))
           const readyToCross = p.age >= 20 && ovr >= 60
           // A man under contract reports when he can; a kid on a junior ticket
           // can't play in the minors until he's twenty, so he goes back.
@@ -18992,9 +19011,11 @@ export class Career {
     const targets: Record<'F' | 'D' | 'G', number> = { F: 14, D: 7, G: 2 }
     const byGroup: Record<'F' | 'D' | 'G', Player[]> = { F: [], D: [], G: [] }
     for (const p of [...resolveAll(nhl.roster), ...resolveAll(ahl.roster)]) byGroup[grp(p)].push(p)
-    // A no-move man already on the big club is not the coach's to send down.
+    // A no-move man already on the big club is not the coach's to send down. A
+    // proven one-way pro gets the same modest lean every opening chart gives him
+    // (the full waiverProtection here was a 16–40 point wall no kid could climb).
     const keep = (p: Player): number =>
-      (holdsNoMove(p) && wasNhl.has(p.id as string) ? 1e6 : 0) + coachAdjustedScore(p, coach) + this.waiverProtection(p)
+      (holdsNoMove(p) && wasNhl.has(p.id as string) ? 1e6 : 0) + coachAdjustedScore(p, coach) + this.openingChartLean(p)
     for (const key of ['F', 'D', 'G'] as const) byGroup[key].sort((a, b) => keep(b) - keep(a))
 
     const newNhl: PlayerId[] = []
@@ -19256,6 +19277,64 @@ export class Career {
       this.exposeOnWaivers(team, cand, day)
       placed++
     }
+  }
+
+  /**
+   * In-season recalls on merit, AI clubs only. The farm sort runs once, in the
+   * preseason, and injuries were the only other road up, so a kid who grew past
+   * the men dressing ahead of him in November waited for next September. Once a
+   * week each AI club looks at its best waiver-exempt farm man per skater group;
+   * if he clearly outrates the weakest man it dresses there, he comes up. The
+   * coach's weekly lineup (run right after) dresses him, and the daily roster
+   * conform sends the club's spare body back down. One per group per week.
+   */
+  private reviewAiFarmPromotions(day: number): void {
+    if (this.phase !== 'regularSeason') return
+    let anyMoved = false
+    for (const tid of this.data.league.teams) {
+      if ((tid as string) === (this.userTeamId as string)) continue
+      const nhl = this.data.teams.get(tid)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl || !ahl) continue
+      const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat()].map((id) => id as string))
+      let moved = false
+      for (const grp of ['F', 'D'] as const) {
+        const weakest = nhl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && p.injuryStatus === null && dressed.has(p.id as string) && groupOf(p) === grp)
+          .sort((a, b) => ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))[0]
+        if (!weakest) continue
+        const healthyUp = nhl.roster.filter((id) => this.data.players.get(id)?.injuryStatus === null).length
+        if (healthyUp >= MAX_ROSTER_SIZE) continue
+        const room = nhl.finances.salaryCap - capUsedFor(nhl, this.data.players)
+        const cand = ahl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && p.injuryStatus === null && groupOf(p) === grp && !this.requiresWaivers(p) && p.contract.salary <= room)
+          .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
+        if (!cand || ratedOverall(cand) < ratedOverall(weakest) + FARM_PROMOTE_MARGIN) continue
+        const counts = this.rosterCounts(ahl)
+        const key = grp === 'D' ? 'd' : 'f'
+        const mins = { f: Career.ROSTER_MIN_F, d: Career.ROSTER_MIN_D, g: Career.ROSTER_MIN_G }
+        if (counts[key] - 1 < mins[key]) this.replaceAtFarm(ahl, mins)
+        ahl.roster = ahl.roster.filter((id) => id !== cand.id)
+        nhl.roster.push(cand.id)
+        moved = true
+        this.transactionLedger = recordTransaction(this.transactionLedger, {
+          day,
+          year: this.year,
+          kind: 'signing',
+          teamIds: [nhl.id as string],
+          summary: `${nhl.abbreviation} recall ${cand.name} from ${ahl.abbreviation}.`,
+        }).ledger
+      }
+      if (moved) {
+        repairLines(nhl, this.data.players)
+        repairLines(ahl, this.data.players)
+        nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+        anyMoved = true
+      }
+    }
+    if (anyMoved) this.ensureJerseyNumbers()
   }
 
   /** Put an AI club's man on the wire: he stays on the roster until it resolves. */
@@ -33155,8 +33234,8 @@ export class Career {
           nhlRoster: team?.roster ?? [],
           ahlRoster: ahlTeam.roster,
           resolve: (id) => this.data.players.get(id),
-          // Match applyCoachRoster: protect waiver-required veterans from demotion.
-          score: (p) => ratedOverall(p) + this.waiverProtection(p),
+          // Match applyCoachRoster: a modest lean for waiver-required veterans.
+          score: (p) => ratedOverall(p) + this.openingChartLean(p),
         })
       : { promoted: [], demoted: [] }
     const adviceMove = (id: PlayerId, kind: 'callup' | 'senddown'): import('./developmentCenter').RosterAdviceMove | null => {
