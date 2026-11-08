@@ -59,6 +59,59 @@ export function springStep(
 }
 
 /**
+ * How far ahead of a moving target to aim a `springStep` follower so it sits ON
+ * the target instead of trailing it (seconds of the target's velocity). A
+ * critically damped spring chasing a target at constant speed v settles
+ * v × 2/ω behind it (2/ω = 2·halfLife/1.678 ≈ 0.095 s at the skaters' 0.08 s):
+ * aiming it that far ahead along the target's own velocity cancels the lag and
+ * keeps the spring's smoothing of jumps and jitter.
+ */
+export function springLeadS(halfLife: number, dt = 0): number {
+  // (stepped once a frame, the spring sees the target arrive a step at a time,
+  // which already takes half a frame of travel off its lag)
+  return Math.max(0, (2 * halfLife) / CRIT_HALF_LIFE_X - dt / 2)
+}
+
+/**
+ * The skaters' follower lead (rink3dRenderer updatePose): the target's velocity
+ * is read off its own frame-to-frame motion, capped at a skater's top speed
+ * (a jump in the stream is not a velocity) and eased over `velTau` s (the 4 Hz
+ * spline's knots are kinks, not pushes).
+ */
+export const FOLLOW_LEAD = { velTau: 0.1, jumpFt: 0.5 } as const
+
+/** The follower lead's state: the target last frame and its eased velocity (world ft, ft per wall s). */
+export interface FollowLead {
+  x: number
+  z: number
+  vx: number
+  vz: number
+}
+
+/**
+ * One frame of the follower lead: the target's eased velocity from its step
+ * since last frame. A step longer than a skater covers in the frame (`maxSpeed`
+ * ft per GAME s, + `jumpFt`) is a jump in the stream (a seek, a hand-over, a
+ * contact), not motion: the velocity resets and the spring alone smooths it.
+ * `dt` wall s, `gameDt` the game s it covers (gameStepDt).
+ */
+export function followLeadStep(prev: FollowLead | null | undefined, tx: number, tz: number, dt: number, gameDt: number, maxSpeed: number, velTau: number = FOLLOW_LEAD.velTau): FollowLead {
+  if (!prev || dt <= 0) return { x: tx, z: tz, vx: 0, vz: 0 }
+  const sx = tx - prev.x
+  const sz = tz - prev.z
+  const step = Math.hypot(sx, sz)
+  if (step > maxSpeed * gameDt + FOLLOW_LEAD.jumpFt) return { x: tx, z: tz, vx: 0, vz: 0 }
+  let vx = sx / dt
+  let vz = sz / dt
+  const cap = (maxSpeed * gameDt) / dt
+  if (step / dt > cap) {
+    vx *= (cap * dt) / step
+    vz *= (cap * dt) / step
+  }
+  return { x: tx, z: tz, vx: emaStep(prev.vx, vx, dt, velTau), vz: emaStep(prev.vz, vz, dt, velTau) }
+}
+
+/**
  * Snap a spring immediately to a value with zero velocity.
  * Use on seek or camera-mode switch to avoid rubber-band flight.
  */
