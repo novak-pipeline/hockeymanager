@@ -33,6 +33,8 @@ export const VETERAN_DEAL_AGE = 35
 export type StructureShape = 'flat' | 'front' | 'back'
 
 const to25k = (n: number): number => Math.round(n / 25_000) * 25_000
+/** Bonus rounds down: rounding a 30% bonus up would break the 30% rule it was cut to. */
+const bonus25k = (n: number): number => Math.floor(n / 25_000) * 25_000
 
 export const yearTotal = (y: ContractPayYear): number => y.salary + y.bonus
 
@@ -47,7 +49,7 @@ export function aavOf(years: ContractPayYear[]): number {
 
 /** A flat deal: same pay every year, `bonusPct` of it as signing bonus. */
 export function flatStructure(aav: number, years: number, bonusPct = 0): ContractPayYear[] {
-  const bonus = to25k((aav * bonusPct) / 100)
+  const bonus = bonus25k((aav * bonusPct) / 100)
   return Array.from({ length: Math.max(0, years) }, () => ({ salary: aav - bonus, bonus }))
 }
 
@@ -68,7 +70,7 @@ export function shapedStructure(aav: number, years: number, shape: StructureShap
   const target = aav * years
   totals[years - 1] = totals[years - 1]! + (target - totals.reduce((s, v) => s + v, 0))
   return totals.map((total) => {
-    const bonus = to25k((total * bonusPct) / 100)
+    const bonus = bonus25k((total * bonusPct) / 100)
     return { salary: total - bonus, bonus }
   })
 }
