@@ -91,7 +91,7 @@ import {
   developPlayers,
   expectedPointsFor,
   JUNIOR_LEAGUE_STRENGTH,
-  juniorExpectationShare,
+  juniorParPoints,
   generateDraftClass,
   processRetirements,
   retirementFormFromStats,
@@ -12384,7 +12384,7 @@ export class Career {
     const strength = worldStrength.get(id as string)
     if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
     const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
-    return (this.worldSim.gp.get(id) ?? 0) > proGames ? expected * juniorExpectationShare(ovr) : expected
+    return (this.worldSim.gp.get(id) ?? 0) > proGames ? juniorParPoints(ovr, p.position) : expected
   }
 
   /**
