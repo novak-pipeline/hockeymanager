@@ -32,7 +32,7 @@ import {
   type Team,
   type TeamId
 } from '@domain'
-import { computeComposites, overall } from '@engine/ratings/composites'
+import { alignGoalieToRating, computeComposites, overall } from '@engine/ratings/composites'
 import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
@@ -1045,6 +1045,16 @@ export function synthesiseAttributes(
 }
 
 /**
+ * An imported goalie plays at the source DB's rating of him, not at the average of
+ * his attribute columns. Needs both: a real attribute line to align and a rating to
+ * align it to. A goalie with no attributes was synthesised flat at his caliber already.
+ */
+function alignImportedGoalie(raw: RawAttributes, mp: ModPlayer): void {
+  if (mp.position !== 'G' || mp.attributes === undefined || mp.overall === undefined) return
+  alignGoalieToRating(raw, clampAttr(mp.overall))
+}
+
+/**
  * Resolve a mod player's potential-ability ceiling (1–99 overall), rolling
  * within a potentialRange band using the career seed when present (option B:
  * the same prospect booms or busts differently per save). Returns null to fall
@@ -1351,6 +1361,7 @@ function buildTeamStaffFromMod(
 function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, startYear: number): Player {
   const caliber = clampAttr(modPlayer.overall ?? 55)
   const raw = synthesiseAttributes(rng, caliber, modPlayer.position, modPlayer.attributes ?? {})
+  alignImportedGoalie(raw, modPlayer)
 
   const role: PlayerRole =
     modPlayer.role ??
@@ -1658,6 +1669,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         const playerId = asPlayerId(`ahl-mp${ahlPlayerNum++}`)
         const caliber = clampAttr(modPlayer.overall ?? 45)
         const raw = synthesiseAttributes(ahlRng, caliber, modPlayer.position, modPlayer.attributes ?? {})
+        alignImportedGoalie(raw, modPlayer)
         const role: PlayerRole =
           modPlayer.role ??
           (modPlayer.position === 'G'

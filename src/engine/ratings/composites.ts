@@ -88,6 +88,35 @@ const GOALIE_WEIGHTS: Record<string, number> = {
 }
 
 /**
+ * An imported goalie's game rating has to start where the source DB rates him.
+ * EHM's goalie attributes are noisy against its own ability number (rebound control
+ * and composure barely track it; a whole column can be a 35), and the goaltending
+ * composite is a plain average of those few numbers, so a 94 can read 81 and a 66
+ * can read 78. Every composite is a normalised weighted average, so adding one
+ * delta to every attribute that feeds it moves it by that delta: shift the set
+ * until the composite meets the rating. Style survives (a glove goalie stays one).
+ * Mutates `raw`. A generated goalie is built flat at his caliber and never needs it.
+ */
+export function alignGoalieToRating(raw: RawAttributes, rating: Rating): void {
+  if (!raw.goalie) return
+  for (let i = 0; i < 6; i++) {
+    const delta = Math.round(rating - weighted(flatten(raw), GOALIE_WEIGHTS))
+    if (delta === 0) return
+    for (const key in GOALIE_WEIGHTS) {
+      if (key in raw.goalie) {
+        const k = key as keyof typeof raw.goalie
+        raw.goalie[k] = clampAttr(raw.goalie[k] + delta)
+      } else if (key in raw.mental) {
+        const k = key as keyof typeof raw.mental
+        raw.mental[k] = clampAttr(raw.mental[k] + delta)
+      }
+    }
+  }
+}
+
+const clampAttr = (v: number): Rating => (v < 1 ? 1 : v > 99 ? 99 : v)
+
+/**
  * Role modifiers: additive nudges (in rating points) applied after the weighted
  * base. They express how a role emphasizes certain composites — a sniper shoots
  * better than their raw attributes alone suggest, a shutdown D defends better.

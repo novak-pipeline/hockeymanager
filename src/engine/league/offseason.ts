@@ -46,6 +46,7 @@ import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentia
 import { positionFactor } from './draftRankings'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
+import { seasonBudget } from '@engine/league/inSeasonDevelopment'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
 import { generateNationName } from '@data/nationNames'
@@ -455,7 +456,13 @@ export function developPlayers(args: {
       const personaFactor = 0.5 + (persona / 20) * 0.8
       const gamesFactor = 0.6 + 0.4 * Math.min(1, gamesPlayed(p.id) / 60)
       const baseRate = 0.12 + 0.03 * (peakAge - seasonAge)
-      const growthScale = args.growthScale ?? 1
+      // The summer takes only the share the season did not deliver. In-season passes
+      // round each attribute to a whole point, so anyone with a gap under about 16
+      // gains nothing in-season; the flat scale took his share of growth away anyway.
+      const scale = args.growthScale ?? 1
+      const seasonCap = seasonBudget(seasonAge, Math.max(0, overall(computeComposites(p.potential, p.role, p.position), p.position) - before))
+      const delivered = seasonCap > 0 ? Math.min(1, Math.max(0, p.seasonDevAccrued ?? 0) / seasonCap) : 1
+      const growthScale = scale + (1 - scale) * (1 - delivered)
       // Persistent per-player arc: busts under-develop, late bloomers over-develop.
       const arc = devArc(p.id as unknown as string)
       const bias = args.attributeBias ? args.attributeBias(p.id) : undefined
