@@ -288,7 +288,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { indexed, maxContract, setAskModifier, setCeiling, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
@@ -10170,10 +10170,13 @@ export class Career {
         send(p)
       }
 
+      // An AI club picks a send-down that keeps it over the floor when it can.
+      const breaksFloor = (p: Player): boolean =>
+        !isUser && capUsedFor(nhl, this.data.players) - p.contract.salary < capFloorFor(nhl.finances.salaryCap)
       const surplus = (needsWaivers: boolean, scratchesOnly = true): Player | undefined =>
         healthyMen()
           .filter((p) => (!scratchesOnly || !dressed.has(p.id as string)) && canLeave(p) && !holdsNoMove(p) && this.requiresWaivers(p) === needsWaivers)
-          .sort(weakestFirst)[0]
+          .sort((a, b) => Number(breaksFloor(a)) - Number(breaksFloor(b)) || weakestFirst(a, b))[0]
       if (isUser) {
         // Up to the legal maximum the roster is the GM's. Past it a man who needs
         // no waivers goes down, a scratch before anyone dressed (and 'fillGaps'
@@ -10652,6 +10655,12 @@ export class Career {
     // THE WEEK: the practice load on the days without a game (fatigue now, a
     // development multiplier for the next pass).
     if (this.phase === 'regularSeason') this.applyWeekLoad(day)
+    // The floor holds all season. A club that drifts under it brings a paid man
+    // back from its farm; deadline sellers sign their way back once the market shuts.
+    if (this.phase === 'regularSeason') {
+      if (day % 7 === 0) this.aiFloorRecalls()
+      if (day === this.deadlineDay + 1) this.enforceAiCapFloor()
+    }
     driftStanding(this.gmRep, this.year, day)
     // #170 weekly practice: the user's regimen shifts fatigue. A hard focus tires
     // the roster (the price of sharper development); a recovery week freshens
@@ -25239,6 +25248,52 @@ export class Career {
   }
 
   /**
+   * An AI club under the floor with money sitting on its own farm brings that
+   * money back up: the contract nearest the shortfall that fits under the ceiling,
+   * up to three a week. No new contracts, so a week of this cannot pile up bodies.
+   * A full roster sends a cheaper man at the same position the other way, a scratch
+   * before anyone dressed, never one who would need waivers; with no such man the
+   * club passes this week.
+   */
+  private aiFloorRecalls(): void {
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const nhl = this.data.teams.get(tid)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl || !ahl) continue
+      const floor = capFloorFor(nhl.finances.salaryCap)
+      for (let guard = 0; guard < 3; guard++) {
+        const used = capUsedFor(nhl, this.data.players)
+        const short = floor - used
+        if (short <= 0) break
+        const room = nhl.finances.salaryCap - used
+        const cand = ahl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && p.injuryStatus === null && p.contract.salary >= 2 * leagueMinSalary() && p.contract.salary <= room)
+          .sort((a, b) => Math.abs(a.contract.salary - short) - Math.abs(b.contract.salary - short) || ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))[0]
+        if (!cand) break
+        // At the working limit a straight recall would be sent back down the next
+        // morning (conformActiveRosters), so the move has to be a swap.
+        if (nhl.roster.length >= ROSTER_HARD_CAP) {
+          const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+          const out = nhl.roster
+            .map((id) => this.data.players.get(id))
+            .filter((p): p is Player => !!p && p.injuryStatus === null && p.position === cand.position && !holdsNoMove(p) && !this.requiresWaivers(p) && p.contract.salary < cand.contract.salary)
+            .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || (a.id < b.id ? -1 : 1))[0]
+          if (!out) break
+          nhl.roster = nhl.roster.filter((id) => id !== out.id)
+          ahl.roster.push(out.id)
+        }
+        ahl.roster = ahl.roster.filter((id) => id !== cand.id)
+        nhl.roster.push(cand.id)
+        repairLines(nhl, this.data.players)
+        repairLines(ahl, this.data.players)
+        nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+      }
+    }
+  }
+
+  /**
    * THE FLOOR BINDS: before camp, an AI club still under the lower limit signs
    * its way there from what's left on the market (see aiFloorTopUp). Ledger +
    * telemetry; a quiet wire line when a club had to pay a premium to comply.
@@ -25802,7 +25857,9 @@ export class Career {
     if (due.length === 0) return
     this.pendingLeagueDeals = this.pendingLeagueDeals.filter((p) => p.closeTick > upTo)
     for (const p of due) {
-      if (!p.willClose || !this.leagueDealStillValid(p.deal)) {
+      // Talks opened days ago: the books may have moved under the floor since.
+      const breachesFloor = p.window === 'inSeason' && dealBreachesFloor(p.deal, this.data.teams, this.data.players, (t) => capFloorFor(t.finances.salaryCap))
+      if (!p.willClose || breachesFloor || !this.leagueDealStillValid(p.deal)) {
         this.lastFizzledTalks.push({ id: p.id, year: p.year, deal: p.deal })
         if (this.lastFizzledTalks.length > 40) this.lastFizzledTalks.shift()
         continue
@@ -25830,8 +25887,8 @@ export class Career {
     const sellerAfter = rosterCapUsed(seller, this.data.players) - sal(d.playerIds) + toSeller + (d.retainedAmount ?? 0)
     const buyerAfter = rosterCapUsed(buyer, this.data.players) - toSeller + toBuyer
     if (buyerAfter > buyer.finances.salaryCap || sellerAfter > seller.finances.salaryCap) return false
-    // (The floor is enforced where the NHL enforces it for a seller — the summer
-    // top-up before camp — not by vetoing February deadline deals.)
+    // (The floor is not checked here. The ordinary in-season market checks it when
+    // talks open and close; deadline deals go through and the weekly top-up answers.)
     const sellerSize = seller.roster.length - d.playerIds.length + (d.buyerPlayerIds?.length ?? 0)
     const buyerSize = buyer.roster.length + d.playerIds.length - (d.buyerPlayerIds?.length ?? 0)
     return sellerSize <= 26 && buyerSize <= 26 && sellerSize >= 18
