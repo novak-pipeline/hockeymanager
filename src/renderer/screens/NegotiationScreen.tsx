@@ -604,6 +604,11 @@ export function NegotiationScreen(): JSX.Element {
                   {problems.map((p) => (
                     <div key={p} style={{ fontSize: 11.5, color: 'var(--danger, #e05555)' }}>{p}</div>
                   ))}
+                  {read?.veteranRule && (
+                    <div role="note" style={{ fontSize: 11.5, lineHeight: 1.5, padding: '6px 8px', borderRadius: 6, border: '1px solid #e08a3c', color: '#f0c08a' }}>
+                      <b>Before you sign.</b> {read.veteranRule}
+                    </div>
+                  )}
                   <button className="btn btn-primary" disabled={busy || aav <= 0 || problems.length > 0} onClick={() => void tableOffer()}>
                     {busy ? 'They are talking it over…' : 'Table the offer'}
                   </button>

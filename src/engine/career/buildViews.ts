@@ -33,6 +33,7 @@ import { buildScoutPanel } from '@engine/career/multiScout'
 import { importedCareerIn } from '@engine/story/careerLedger'
 import type { StaffMember } from '@engine/league/staff'
 import { contractStatus, requiresWaivers, capFloorFor } from '@engine/league/contracts'
+import { contractExpiryYear } from '@engine/league/contractStructure'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { lineupIssues } from '@engine/league/lineup'
 import { formString, seasonAvgRating } from '@engine/league/playerRating'
@@ -126,6 +127,9 @@ export interface ViewCtx {
    *  exactly the bug this replaced — the player profile hardcoded $83.5M and went
    *  on saying it years after the cap had grown past it. */
   salaryCap?: number
+  /** First season the years still owed count from (next season in a summer).
+   *  Contract views read expiry off it (contractExpiryYear). Optional. */
+  dealYear?: number
 }
 
 /* ────────────────────────── fog helpers ────────────────────────── */
@@ -196,11 +200,11 @@ export function badge(p: Player, fog?: FogCtx): PlayerBadge {
   }
 }
 
-function contractView(p: Player): ContractView {
+function contractView(p: Player, dealYear?: number): ContractView {
   return {
     salary: p.contract.salary,
     yearsRemaining: p.contract.yearsRemaining,
-    expiryYear: p.contract.expiryYear,
+    expiryYear: contractExpiryYear(p.contract, dealYear),
     noTradeClause: p.contract.noTradeClause,
     twoWay: p.contract.twoWay,
   }
@@ -384,7 +388,7 @@ export function buildSquadView(
         morale: Math.round(p.morale),
         form: Math.round(p.form),
         injury: p.injuryStatus,
-        contract: contractView(p),
+        contract: contractView(p, ctx.dealYear),
         lineLabel: lineLabel(team, id),
         potentialStars: overallToStars(agedPotential(p)),
         skater: p.position === 'G' ? null : skaterLine(ctx, id),
@@ -591,7 +595,7 @@ function buildHonours(p: Player): PlayerHonoursView {
  * UFA: yearsRemaining === 0 and age >= 27.
  * Under contract: yearsRemaining > 0 → null status.
  */
-function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, salaryCap?: number): ProfileContractView | null {
+function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, salaryCap?: number, dealYear?: number): ProfileContractView | null {
   if (!hasTeam) return null
   const c = p.contract
   // Amateurs (junior/college/Europe) hold no NHL deal — surface a zeroed,
@@ -611,7 +615,7 @@ function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, sa
   const base: ProfileContractView = {
     salary: c.salary,
     yearsRemaining: c.yearsRemaining,
-    expiryYear: c.expiryYear,
+    expiryYear: contractExpiryYear(c, dealYear),
     noTradeClause: c.noTradeClause,
     twoWay: c.twoWay,
     capHit: c.salary,
@@ -951,7 +955,7 @@ export function buildPlayerProfile(
     ...(mindsetCtx?.isOwn && p.moraleMemory?.length ? { moodFactors: moodFactorsView(p) } : {}),
     form: Math.round(p.form),
     injury: p.injuryStatus,
-    contract: teamId ? contractView(p) : null,
+    contract: teamId ? contractView(p, ctx.dealYear) : null,
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
     potentialTrend: trendOf(p.ceilingTrend),
@@ -975,7 +979,7 @@ export function buildPlayerProfile(
       const badges = careerMilestoneBadges(p, ctx.historyLeagueLabel)
       return badges.length ? { careerAchievements: badges } : {}
     })(),
-    profileContract: buildProfileContract(p, teamId !== null, isAmateur, ctx.salaryCap),
+    profileContract: buildProfileContract(p, teamId !== null, isAmateur, ctx.salaryCap, ctx.dealYear),
     scoutReport,
     ...(scoutPanel !== undefined ? { scoutPanel } : {}),
     ...(mindset !== undefined ? { mindset } : {}),
@@ -1180,7 +1184,7 @@ export function buildFinanceView(ctx: ViewCtx): FinanceView {
     ...badge(p),
     salary: p.contract.salary,
     yearsRemaining: p.contract.yearsRemaining,
-    expiryYear: p.contract.expiryYear,
+    expiryYear: contractExpiryYear(p.contract, ctx.dealYear),
     noTradeClause: p.contract.noTradeClause,
     twoWay: p.contract.twoWay,
   })
@@ -1714,6 +1718,8 @@ export interface AhlViewCtx {
   ahlStandingsSorted: Standing[]
   /** The user's AHL affiliate team id, if any. */
   userAhlTeamId: TeamId | null
+  /** See ViewCtx.dealYear. Optional. */
+  dealYear?: number
 }
 
 /**
@@ -1827,7 +1833,7 @@ export function buildAhlSquadView(
         contract: {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
-          expiryYear: p.contract.expiryYear,
+          expiryYear: contractExpiryYear(p.contract, ctx.dealYear),
           noTradeClause: p.contract.noTradeClause,
           twoWay: p.contract.twoWay,
         },

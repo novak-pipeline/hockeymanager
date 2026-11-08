@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { buildCompetitions, type RawCompetition } from '@data/leagueWorld'
 import { asPlayerId, type Player, type TeamId } from '@domain'
-import { shapedStructure } from '@engine/league/contractStructure'
+import { retirementRecapture, shapedStructure } from '@engine/league/contractStructure'
 import { elcCeiling, standardEntryLevel } from '@engine/league/entryLevel'
 import { Career } from './career'
 
@@ -337,6 +337,23 @@ describe('exploit guards at the table', () => {
     const v = career.startNegotiation(p.id as string)
     const r = career.readNegotiationOffer(p.id as string, { salary: elcCeiling() + 25_000, years: v.askYears, signingBonusPct: 0, clause: 'none', twoWay: true, perfBonus: 0, minorSalary: v.askMinorSalary ?? 0 })
     expect(r.problems.length).toBeGreaterThan(0)
+  })
+
+  it('the offer screen states the 35-and-over charge, and it is the one a retirement leaves', () => {
+    const { career, p } = veteranTalks()
+    p.age = 36
+    const offer = { salary: 4_000_000, years: 3, signingBonusPct: 0, clause: 'none' as const, twoWay: false, payYears: shapedStructure(4_000_000, 3, 'flat') }
+    const read = career.readNegotiationOffer(p.id as string, offer)
+    expect(read.veteranRule).toContain('36')
+    expect(read.veteranRule).toContain('$4 million')
+    expect(read.veteranRule).toContain('$8 million')
+    // One-year deals leave nothing behind; the line stays off.
+    expect(career.readNegotiationOffer(p.id as string, { ...offer, years: 1, payYears: shapedStructure(4_000_000, 1, 'flat') }).veteranRule).toBeUndefined()
+    p.age = 33
+    expect(career.readNegotiationOffer(p.id as string, offer).veteranRule).toBeUndefined()
+    // The engine charges exactly what the screen said: sign at 36, one season played, retire.
+    const deal = { salary: 4_000_000, yearsRemaining: 2, expiryYear: 0, noTradeClause: false, twoWay: false, signedAge: 36, payYears: shapedStructure(4_000_000, 3, 'flat') }
+    expect(retirementRecapture(deal)).toBe(8_000_000)
   })
 
   it('a no-move stops the send-down; a limited list only stops its own clubs', () => {

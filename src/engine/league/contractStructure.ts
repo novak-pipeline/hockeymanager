@@ -14,8 +14,10 @@
  * The exploits this closes: buying a man out cheap after front-loading him
  * ({@link buyoutCost} never prices below the AAV), hiding money in a retirement
  * year ({@link retirementRecapture}), and a one-dollar tail year
- * ({@link validateStructure}). AI clubs sign flat deals, so none of it touches
- * them. Pure and JSON-safe.
+ * ({@link validateStructure}). AI clubs write their deals by the same rules
+ * ({@link aiDealTerms}): the cap hit is the number they agreed, the shape and
+ * the clause are what a club and an agent at that price would settle on.
+ * Pure and JSON-safe.
  */
 import type { Contract, ContractPayYear } from '@domain'
 
@@ -150,6 +152,106 @@ export function frontLoadIndex(years: ContractPayYear[]): number {
   }
   const slope = -(cov / varT) * (n - 1) // total drop first→last, in dollars
   return Math.max(-1, Math.min(1, slope / (mean * MAX_YEAR_STEP))) + 0
+}
+
+/**
+ * THE CONTRACT CALENDAR, in one place.
+ *  - `dealYear` is the first season the years still owed count from: this
+ *    season during the year, next season in a summer (contracts have ticked
+ *    down and this.year is still the season just played).
+ *  - `expiryYear` is the summer the deal ends: the start year of its last season
+ *    plus one. A deal with `yearsRemaining` left ends in `dealYear + yearsRemaining`.
+ *  - Its last season is labelled `${expiryYear - 1}-${expiryYear % 100}`, the
+ *    same label the offer screen and the contract tab put on each season.
+ * Derived from `yearsRemaining`, so a deal stamped under the old one-year-early
+ * summer rule reads right on every screen too.
+ */
+export function contractExpiryYear(c: Pick<Contract, 'yearsRemaining' | 'expiryYear'>, dealYear?: number): number {
+  if (dealYear === undefined || c.yearsRemaining <= 0) return c.expiryYear
+  return dealYear + c.yearsRemaining
+}
+
+/** A season by its start year, the way every contract screen writes it: 2028-29. */
+export function seasonLabel(startYear: number): string {
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`
+}
+
+/** The last season a deal pays, from its expiry year. */
+export function lastSeasonLabel(expiryYear: number): string {
+  return seasonLabel(expiryYear - 1)
+}
+
+/** What an AI club's deal looks like beyond its cap hit and term. */
+export interface AiDealTerms {
+  shape: StructureShape
+  signingBonusPct: number
+  /** Present only on a deal that already carries trade protection. */
+  clause?: 'modified' | 'full'
+  payYears?: ContractPayYear[]
+}
+
+/** A stable 0..1 roll from a string, so the same signing always gets the same paper. */
+function roll01(seed: string): number {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return ((h >>> 0) % 100_000) / 100_000
+}
+
+/**
+ * The paper an AI club and an agent settle on for a given cap hit and term.
+ * The AAV never moves, so no payroll does; only how the money is paid and what
+ * protection rides with it.
+ *  - Short or cheap deals stay flat: nobody structures a depth contract.
+ *  - The bigger the share of the cap, the more of it is front-loaded and paid
+ *    as signing bonus, as star deals are.
+ *  - A young man on a long deal is sometimes paid on the rise instead.
+ *  - Trade protection is never granted here: a deal that already carries it
+ *    (contracts.ts decides who earns one) becomes a no-move at the top of the
+ *    market and a limited list otherwise.
+ */
+export function aiDealTerms(args: {
+  salary: number
+  years: number
+  age: number
+  cap: number
+  noTradeClause: boolean
+  seed: string
+}): AiDealTerms {
+  const { salary, years, age, cap, noTradeClause, seed } = args
+  const share = cap > 0 ? salary / cap : 0
+  const r1 = roll01(`${seed}:shape`)
+  const r2 = roll01(`${seed}:bonus`)
+  const r3 = roll01(`${seed}:clause`)
+  let shape: StructureShape = 'flat'
+  let bonus = 0
+  if (years >= 2 && share >= 0.025) {
+    const star = share >= 0.08 && years >= 4
+    const mid = share >= 0.04 && years >= 3
+    // Odds of a front lean / a back lean by tier, then nudged by age.
+    let front = star ? 0.6 : mid ? 0.3 : 0.15
+    let back = star ? 0.05 : mid ? 0.12 : 0.08
+    if (age <= 25 && years >= 4) { back += 0.15; front -= 0.1 }
+    if (age >= 31 && years >= 3) { front += 0.15; back = 0 }
+    shape = r1 < front ? 'front' : r1 < front + back ? 'back' : 'flat'
+    bonus = star
+      ? (r2 < 0.45 ? 30 : r2 < 0.85 ? 20 : 10)
+      : mid
+        ? (r2 < 0.15 ? 20 : r2 < 0.5 ? 10 : 0)
+        : (r2 < 0.15 ? 10 : 0)
+  }
+  const clause = noTradeClause
+    ? (share >= 0.09 && years >= 5 && r3 < 0.6 ? 'full' as const : 'modified' as const)
+    : undefined
+  const structured = shape !== 'flat' || bonus > 0
+  return {
+    shape,
+    signingBonusPct: bonus,
+    ...(clause ? { clause } : {}),
+    ...(structured ? { payYears: shapedStructure(salary, years, shape, bonus) } : {}),
+  }
 }
 
 export interface BuyoutCost {

@@ -5,6 +5,7 @@ import type { SquadStatus } from '../../domain/player'
 import { PlayerLink } from '../components/NavContext'
 import { OverallStars, PotentialStars, StarsLegend } from '../components/Stars'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -512,7 +513,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               * sort shipped unreachable and the column read as an inert
                               * click target next to five sortable neighbours. */}
                             <SortTh label="Years" sortKey="years" {...sharedSortProps} align="right" title="Years remaining on the contract" />
-                            <th className="num" title="Season the contract expires">Expires</th>
+                            <th className="num" title="The last season the contract pays">Through</th>
                             <th title="No-trade / no-movement clauses">Clauses</th>
                           </>
                         )}
@@ -600,7 +601,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               <>
                                 <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(row.contract.salary)}</td>
                                 <td className="num muted">{row.contract.yearsRemaining}</td>
-                                <td className="num muted">{row.contract.expiryYear}</td>
+                                <td className="num muted">{row.contract.yearsRemaining > 0 ? lastSeasonLabel(row.contract.expiryYear) : '–'}</td>
                                 <td>
                                   {row.contract.noTradeClause && <span className="chip chip-warn" style={{ fontSize: 9 }}>NTC</span>}
                                   {row.contract.twoWay && <span className="chip" style={{ fontSize: 9, marginLeft: 2 }}>2-way</span>}

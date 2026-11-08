@@ -185,6 +185,11 @@ export function farmPriority(player: Player): FarmPriority {
  *  reach free agency, but quality young players are retained. */
 const RFA_WALKAWAY_OVERALL = 45
 
+/** A restricted man a club would let walk rather than qualify (the fringe rule above). */
+export function belowQualifyingBar(player: Player): boolean {
+  return playerOverall(player) < RFA_WALKAWAY_OVERALL
+}
+
 /** Sum of rostered salaries; the live truth `finances.capUsed` caches. Each
  *  rostered player counts his cap hit MINUS any salary a former club retained on
  *  him; retained-salary this club owes on players it traded away is added on
@@ -396,6 +401,16 @@ function newDeal(player: Player, salary: number, years: number, year: number): P
   }
 }
 
+/**
+ * A no-move clause in force: he cannot be sent down, put on waivers, released
+ * or traded without his say-so. Every automatic roster path checks this, not
+ * just the GM's send-down button. A man who has waived his protection
+ * (`ntcWaived`) is movable.
+ */
+export function holdsNoMove(p: Pick<Player, 'contract' | 'ntcWaived'>): boolean {
+  return p.contract.clause === 'full' && !p.ntcWaived
+}
+
 /** What a two-way deal pays while he is in the minors, as a share of the NHL salary. */
 const TWO_WAY_MINOR_SHARE = 0.2
 
@@ -543,6 +558,8 @@ export function aiResignDay(args: {
   players: Map<PlayerId, Player>
   userTeamId: TeamId
   year: number
+  /** The season these deals start in (next season, in a summer). Default: year. */
+  dealYear?: number
   rng: Rng
   /** LW-econ: the GM's character decides who is worth keeping (loyalty keeps
    *  his own, capDiscipline keeps a cushion, a rebuild lets veterans walk).
@@ -600,7 +617,7 @@ export function aiResignDay(args: {
           .some((p) => p.id === player.id)
         if (!topThree && prospective > team.finances.salaryCap - cushion) continue
       }
-      signPlayer({ team, player, salary: ask.salary, years: ask.years, year, players })
+      signPlayer({ team, player, salary: ask.salary, years: ask.years, year: args.dealYear ?? year, players })
       signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years })
     }
   }
@@ -624,6 +641,8 @@ export function aiResignFarmDay(args: {
   players: Map<PlayerId, Player>
   userTeamId: TeamId
   year: number
+  /** The season these deals start in (next season, in a summer). Default: year. */
+  dealYear?: number
   personaOf?: (teamId: TeamId) => { loyalty: number; capDiscipline: number }
   /** An unsigned draft pick on the farm's paper is not a deal coming up. */
   skip?: (player: Player) => boolean
@@ -651,7 +670,7 @@ export function aiResignFarmDay(args: {
       const salary = tender ? qualifyingOffer(player) : ask.salary
       if (tender && !farmDealFits(parent, salary, players, cushion)) continue
       const years = tender ? 1 : Math.min(ask.years, FARM_RESIGN_MAX_YEARS)
-      signFarmDeal({ parent, farm, player, salary, years, year, players })
+      signFarmDeal({ parent, farm, player, salary, years, year: args.dealYear ?? year, players })
       signings.push({ playerId: player.id, teamId: parent.id, salary, years })
     }
   }
@@ -682,6 +701,8 @@ export function aiFreeAgencyDay(args: {
   freeAgentIds: PlayerId[]
   userTeamId: TeamId
   year: number
+  /** The season these deals start in (next season, in a summer). Default: year. */
+  dealYear?: number
   rng: Rng
   faDay: number
   postureOf?: (teamId: TeamId) => 'contend' | 'retool' | 'rebuild'
@@ -752,7 +773,7 @@ export function aiFreeAgencyDay(args: {
     }
     if (!best) continue
 
-    signPlayer({ team: best, player, salary, years: ask.years, year, players })
+    signPlayer({ team: best, player, salary, years: ask.years, year: args.dealYear ?? year, players })
     signings.push({ playerId: player.id, teamId: best.id, salary, years: ask.years })
   }
   return { signings }
@@ -1054,6 +1075,8 @@ function marketFreeAgencyDay(args: {
   freeAgentIds: PlayerId[]
   userTeamId: TeamId
   year: number
+  /** The season these deals start in (next season, in a summer). Default: year. */
+  dealYear?: number
   rng: Rng
   faDay: number
   market: FaMarketContext
@@ -1099,7 +1122,7 @@ function marketFreeAgencyDay(args: {
     }
     const winner = clubs.find((c) => c.team.id === best.bid.teamId)!
     try {
-      signPlayer({ team: winner.team, player, salary: best.bid.salary, years: best.bid.years, year, players })
+      signPlayer({ team: winner.team, player, salary: best.bid.salary, years: best.bid.years, year: args.dealYear ?? year, players })
     } catch {
       continue
     }
@@ -1128,6 +1151,8 @@ export function aiFloorTopUp(args: {
   freeAgentIds: PlayerId[]
   userTeamId: TeamId
   year: number
+  /** The season these deals start in (next season, in a summer). Default: year. */
+  dealYear?: number
   floorOf: (team: Team) => number
 }): { signings: FaSigning[] } {
   const { teams, players, userTeamId, year } = args
@@ -1155,7 +1180,7 @@ export function aiFloorTopUp(args: {
       const seats = Math.max(1, Math.min(6 - guard, 25 - team.roster.length))
       const salary = Math.min(room, Math.max(ask.salary, roundTo25k(Math.min(short, Math.max(short / seats, ask.salary * 1.5), ask.salary * 3))))
       try {
-        signPlayer({ team, player: cand, salary, years: 1, year, players })
+        signPlayer({ team, player: cand, salary, years: 1, year: args.dealYear ?? year, players })
       } catch {
         continue
       }

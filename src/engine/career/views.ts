@@ -908,6 +908,10 @@ export interface NegotiationOfferRead {
   problems: string[]
   salary: number
   years: number
+  /** The 35-and-over rule with this offer's numbers, when it applies: a man who
+   *  signs at 35 or older and retires early leaves the whole cap hit behind.
+   *  Optional/additive. */
+  veteranRule?: string
 }
 
 /** EHM-style position proficiency for one position. */

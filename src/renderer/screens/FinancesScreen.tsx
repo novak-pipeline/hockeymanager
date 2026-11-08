@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { FinanceView, FanbaseView, SponsorsView, PayrollRowView } from '../../worker/protocol'
 import { PlayerLink } from '../components/NavContext'
 import { fmtMoney } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -315,7 +316,7 @@ const PAYROLL_COLS = sortColumns<RankedPayrollRow>()([
   { key: 'position', label: 'Pos', value: (r) => r.position },
   { key: 'salary', label: 'Salary', value: (r) => r.salary, align: 'right' },
   { key: 'yearsRemaining', label: 'Yrs', value: (r) => r.yearsRemaining, align: 'right' },
-  { key: 'expiryYear', label: 'Expiry', value: (r) => r.expiryYear, align: 'right' },
+  { key: 'expiryYear', label: 'Through', value: (r) => r.expiryYear, align: 'right' },
   {
     key: 'clauses',
     label: 'Clauses',
@@ -350,7 +351,7 @@ function PayrollTable(props: { rows: PayrollRowView[] }): JSX.Element {
                 <strong>{fmtMoney(row.salary)}</strong>
               </td>
               <td className="num">{row.yearsRemaining}</td>
-              <td className="num muted">{row.expiryYear}</td>
+              <td className="num muted">{row.yearsRemaining > 0 ? lastSeasonLabel(row.expiryYear) : '–'}</td>
               <td>
                 <ContractClauses ntc={row.noTradeClause} twoWay={row.twoWay} />
               </td>
@@ -376,7 +377,7 @@ const EXPIRING_COLS = sortColumns<PayrollRowView>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
   { key: 'position', label: 'Pos', value: (r) => r.position },
   { key: 'salary', label: 'Salary', value: (r) => r.salary, align: 'right' },
-  { key: 'expiryYear', label: 'Expiry', value: (r) => r.expiryYear, align: 'right' },
+  { key: 'expiryYear', label: 'Through', value: (r) => r.expiryYear, align: 'right' },
   { key: 'clauses', label: 'Clauses', value: (r) => (r.noTradeClause ? 2 : 0) + (r.twoWay ? 1 : 0) },
 ])
 
@@ -400,7 +401,7 @@ function ExpiringTable(props: { rows: PayrollRowView[] }): JSX.Element {
               <td className="num">
                 <strong>{fmtMoney(row.salary)}</strong>
               </td>
-              <td className="num muted">{row.expiryYear}</td>
+              <td className="num muted">{row.yearsRemaining > 0 ? lastSeasonLabel(row.expiryYear) : '–'}</td>
               <td>
                 <ContractClauses ntc={row.noTradeClause} twoWay={row.twoWay} />
               </td>
