@@ -125,6 +125,26 @@ export function isRental(player: Player): boolean {
 }
 
 /**
+ * WHAT THE ACQUIRING CLUB ACTUALLY GETS. A man whose rights are running out is
+ * worth only the share of him a new club can still keep: an unsigned pick in
+ * the last year before his rights lapse, a summer UFA whose deal is done, a
+ * restricted man nobody will qualify. Only the Career can see the calendar and
+ * the rights clocks, so it installs the share (0..1); absent, every man is
+ * whole. A multiplier on what he is worth, never a change to the scale.
+ */
+let rightsShare: ((p: Player) => number) | null = null
+
+export function setRightsShare(fn: ((p: Player) => number) | null): void {
+  rightsShare = fn
+}
+
+export function rightsShareOf(p: Player): number {
+  if (!rightsShare) return 1
+  const m = rightsShare(p)
+  return Number.isFinite(m) ? clamp(m, 0.05, 1) : 1
+}
+
+/**
  * What the man himself is worth at a price the market would call fair, before
  * his deal is counted. Takes a GIVEN overall: `playerValue` passes the true
  * `ratedOverall`, and the trade builder's fog path passes a scouted estimate so
@@ -163,6 +183,7 @@ function computeOnIceValue(player: Player, ovr: number): number {
   value *= clamp(1 + surplusRatio * 0.12 * horizon, 1, 1 + MAX_BARGAIN_PREMIUM)
 
   if (rental || player.contract.yearsRemaining <= 0) value *= 0.65
+  value *= rightsShareOf(player)
 
   if (player.injuryStatus) {
     value *= clamp(0.95 - player.injuryStatus.gamesRemaining * 0.004, 0.8, 0.95)
@@ -256,6 +277,7 @@ export function describePlayerValue(
   if (player.contract.salary <= fair * 0.85) drivers.push({ label: `Team-friendly deal${termTag}`, tone: 'up' })
   else if (player.contract.salary >= fair * 1.2) drivers.push({ label: `Rich contract${termTag}`, tone: 'down' })
   if (isRental(player)) drivers.push({ label: 'A rental', tone: 'down' })
+  if (rightsShareOf(player) < 1) drivers.push({ label: 'His rights are about to lapse', tone: 'down' })
   if (value < 0) drivers.push({ label: 'The deal outweighs the player', tone: 'down' })
 
   if (player.injuryStatus) drivers.push({ label: 'Injured', tone: 'down' })
@@ -1722,6 +1744,11 @@ function movePlayers(from: Team, to: Team, ids: PlayerId[], players: Map<PlayerI
     // holder so we don't fabricate rights for players who never had any tracked.
     const p = players.get(id)
     if (p && p.rightsTeamId !== undefined) p.rightsTeamId = to.id
+    // A waived clause covered this move. At his new club it is back in force.
+    if (p) {
+      delete p.ntcWaived
+      delete p.tradeAcceptTeams
+    }
   }
 }
 

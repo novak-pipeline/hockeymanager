@@ -141,7 +141,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
     setBusy(true)
     try {
       const r = await client.recommendPlayerFocuses()
-      if (r.type !== 'error') { toast('Development plans set across the whole system — NHL, AHL and your junior prospects.', 'success'); refetch() }
+      if (r.type !== 'error') { toast('Development plans set across the whole system — big club, farm and your junior prospects.', 'success'); refetch() }
     } finally { setBusy(false) }
   }
 
@@ -154,7 +154,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
     <section className="stack">
       <ScreenHeader title="Development Center">
         <span className="muted small">
-          {d.count} prospects tracked · {d.highCeiling} high-ceiling · set the NHL roster on the Roster screen
+          {d.count} prospects tracked · {d.highCeiling} high-ceiling · set the big-club roster on the Roster screen
         </span>
       </ScreenHeader>
 
@@ -190,9 +190,9 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
         </Panel>
       )}
       {tab === 'prospects' && (
-      <Panel title="Prospects (NHL + Affiliate)">
+      <Panel title="Prospects (Big Club + Farm)">
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-          <span className="muted small">Set an individual development focus per prospect — it biases his growth and follows him to the AHL or junior.</span>
+          <span className="muted small">Set an individual development focus per prospect — it biases his growth and follows him to the farm or junior.</span>
           <button className="btn btn-sm" disabled={busy} onClick={() => void recommendAll()}>Auto-set plans</button>
         </div>
         <div className="table-wrap">
@@ -218,7 +218,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                       className="chip"
                       style={{ fontSize: 10, background: r.location === 'AHL' ? 'var(--surface-2, #2a2a3a)' : undefined }}
                     >
-                      {r.location}
+                      {r.location === 'NHL' ? 'Pro' : r.location === 'AHL' ? 'Farm' : r.location}
                     </span>
                   </td>
                   <td><Stars value={r.currentStars} muted /></td>
@@ -323,7 +323,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                 <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>Nobody on this list. Everyone in the system has a contract or time on his rights.</td></tr>
               )}
               {d.systemElsewhere.length === 0 && (
-                <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your NHL/AHL rosters yet — they'll appear here as you draft.</td></tr>
+                <tr><td colSpan={12} className="muted" style={{ textAlign: 'center', padding: 'var(--sp-4)' }}>No rights-held players outside your big-club and farm rosters yet — they'll appear here as you draft.</td></tr>
               )}
             </tbody>
           </table>

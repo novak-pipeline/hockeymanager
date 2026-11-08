@@ -13,6 +13,7 @@
  */
 import type { Career } from '../career'
 import { capFloorFor, capUsedFor } from '@engine/league/contracts'
+import { payYearsOf, shapeOf } from '@engine/league/contractStructure'
 import type { SeasonTelemetry } from '@engine/league/worldTelemetry'
 
 export interface WorldTeamSeason {
@@ -40,6 +41,9 @@ export interface WorldSeasonRecord {
   /** Mean overall of the league's top-200 NHL players (talent drift). */
   talent?: number
   telemetry?: SeasonTelemetry
+  /** AI clubs' big-league contracts by how they are written (flat/front/back,
+   *  signing bonus, no-move, limited list), at season's end. */
+  contractMix?: { deals: number; flat: number; front: number; back: number; bonus: number; noMove: number; limitedList: number; blanketNtc: number }
 }
 
 export interface WorldHealthSummary {
@@ -156,7 +160,28 @@ export function recordWorldSeason(
       : {}),
     postures,
     talent: Math.round(career.leagueTopTalent() * 10) / 10,
+    contractMix: contractMixOf(career, userId),
   }
+}
+
+/** How the AI clubs' big-league deals are written right now. */
+export function contractMixOf(career: Career, userId: string): NonNullable<WorldSeasonRecord['contractMix']> {
+  const mix = { deals: 0, flat: 0, front: 0, back: 0, bonus: 0, noMove: 0, limitedList: 0, blanketNtc: 0 }
+  for (const tid of career.data.league.teams) {
+    if ((tid as string) === userId) continue
+    const t = career.data.teams.get(tid)
+    for (const id of t?.roster ?? []) {
+      const c = career.data.players.get(id)?.contract
+      if (!c || c.yearsRemaining <= 0 || c.entryLevel) continue
+      mix.deals++
+      mix[shapeOf(payYearsOf(c))]++
+      if ((c.signingBonusPct ?? 0) > 0) mix.bonus++
+      if (c.clause === 'full') mix.noMove++
+      else if (c.clause === 'modified' && c.noTradeList) mix.limitedList++
+      else if (c.noTradeClause) mix.blanketNtc++
+    }
+  }
+  return mix
 }
 
 /** Attach the telemetry for each season (its offseason finishes AFTER the
@@ -270,6 +295,14 @@ export function renderWorldSummary(records: WorldSeasonRecord[], s: WorldHealthS
     if (!f) continue
     const rounds = Object.entries(f.byRound).map(([k, v]) => `R${k} ${v.signed}/${v.lapsed}`).join(' ')
     L.push(`| ${r.year} | ${f.signed} | ${f.signedUser} (${f.signedUserAction ?? 0} offer, ${f.signedUserAgm ?? 0} AGM, ${f.signedUserDraft ?? 0} podium) | ${f.lapsed} | ${f.lapsedToDraft} | ${f.lapsedToMarket} | ${f.holdouts} | ${f.returning} | ${f.clubPassed} | ${f.limitBlocked} | ${f.staleRights} | ${f.slides} | ${rounds} |`)
+  }
+  L.push('')
+  L.push('### AI contract shapes (big-league deals at season end, ELCs excluded)')
+  L.push('| season | deals | flat | front | back | signing bonus | no-move | limited list | blanket no-trade |')
+  L.push('|---|---|---|---|---|---|---|---|---|')
+  for (const r of records) {
+    const m = r.contractMix
+    if (m) L.push(`| ${r.year} | ${m.deals} | ${m.flat} | ${m.front} | ${m.back} | ${m.bonus} | ${m.noMove} | ${m.limitedList} | ${m.blanketNtc} |`)
   }
   L.push('')
   L.push('| season | champion | Pres. | SD | max/min pts | AI payroll med (min–max) | <floor | trades AI/user | postures c/r/r | top-200 talent |')

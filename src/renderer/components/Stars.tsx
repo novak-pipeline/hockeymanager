@@ -45,9 +45,9 @@ export interface StarTier {
 export const STAR_TIERS: ReadonlyArray<StarTier & { min: number }> = [
   { min: 4.5, label: 'Elite',   color: '#34d399', blurb: 'a franchise player' },
   { min: 3.5, label: 'Top-six', color: '#9ad07a', blurb: 'drives a top line or top pair' },
-  { min: 2.5, label: 'Regular', color: '#fbbf24', blurb: 'an everyday NHL body' },
+  { min: 2.5, label: 'Regular', color: '#fbbf24', blurb: 'an everyday big-league body' },
   { min: 1.5, label: 'Depth',   color: '#e0803f', blurb: 'a fourth line or third pair' },
-  { min: 0,   label: 'Fringe',  color: '#828c9e', blurb: 'AHL or a spare part' },
+  { min: 0,   label: 'Fringe',  color: '#828c9e', blurb: 'a farm player or a spare part' },
 ]
 
 export function starTier(stars: number): StarTier {

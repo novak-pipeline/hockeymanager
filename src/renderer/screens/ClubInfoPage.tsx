@@ -263,7 +263,7 @@ function StaffChip({ role, name, faceId }: { role: string; name: string; faceId?
 function Honours({ club }: { club: ClubInfoView }): JSX.Element | null {
   const h = club.honours!
   const blocks: Array<{ key: string; label: string; years: number[]; cls: string }> = [
-    { key: 'cups', label: 'Stanley Cups', years: h.cups, cls: 'gold' },
+    { key: 'cups', label: 'Championships', years: h.cups, cls: 'gold' },
     { key: 'finals', label: 'Final appearances', years: h.finals, cls: 'silver' },
     { key: 'pres', label: "Presidents' Trophies", years: h.presidents, cls: 'silver' },
     { key: 'div', label: 'Division titles', years: h.divisions, cls: 'bronze' },

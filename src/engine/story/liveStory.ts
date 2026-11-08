@@ -1059,7 +1059,7 @@ export function planLiveStory(stream: GameStream, f: LiveStoryFacts, opts: PlanO
           if (vet) {
             vetSpoke = true
             const intro = vet === known
-              ? `${nameOf(vet.id)}, ${fmt(vet.gamesPlayed!)} NHL games in,`
+              ? `${nameOf(vet.id)}, ${fmt(vet.gamesPlayed!)} games into his career,`
               : `${nameOf(vet.id)}, at ${vet.age} the oldest skater in the lineup,`
             beats.push({
               kind: 'veteran', speaker: nameOf(vet.id), playerId: vet.id,

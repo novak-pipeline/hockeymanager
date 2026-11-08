@@ -143,23 +143,23 @@ const NATION_STARS: ContentVariant[] = [
 ]
 
 const SENIOR_FACT: ContentVariant[] = [
-  v('sf1', '{nhl} of the {count} play in the NHL.', { seniorMix: 'mixed' }),
-  v('sf5', 'The NHL supplies {nhl} of them; the other {nonNhl} play in {leagues}.', { seniorMix: 'mixed' }),
-  v('sf2', 'All but {nonNhl} play in the NHL.', { seniorMix: 'most' }),
-  v('sf6', '{nhl} of the {count} are NHL players.', { seniorMix: 'most' }),
-  v('sf3', 'Every player on it plays in the NHL.', { seniorMix: 'all' }),
-  v('sf4', 'All {count} are NHL players.', { seniorMix: 'all' }),
-  v('sf7', 'Not one of them plays in the NHL; the roster comes from {leagues}.', { seniorMix: 'none' }),
-  v('sf8', 'It is a roster from {leagues}, without an NHL player.', { seniorMix: 'none' }),
+  v('sf1', '{nhl} of the {count} play in the league.', { seniorMix: 'mixed' }),
+  v('sf5', 'The league supplies {nhl} of them; the other {nonNhl} play in {leagues}.', { seniorMix: 'mixed' }),
+  v('sf2', 'All but {nonNhl} play in the league.', { seniorMix: 'most' }),
+  v('sf6', '{nhl} of the {count} are big-league players.', { seniorMix: 'most' }),
+  v('sf3', 'Every player on it plays in the league.', { seniorMix: 'all' }),
+  v('sf4', 'All {count} are big-leaguers.', { seniorMix: 'all' }),
+  v('sf7', 'Not one of them plays in the league; the roster comes from {leagues}.', { seniorMix: 'none' }),
+  v('sf8', 'It is a roster from {leagues}, without a big-leaguer.', { seniorMix: 'none' }),
 ]
 
 const WC_FACT: ContentVariant[] = [
-  v('wf1', '{nhl} come from NHL clubs whose seasons are over; the rest play in {leagues}.', { wcMix: 'mixed' }),
-  v('wf2', '{nhl} of the {count} play in the NHL. The others come from {leagues}.', { wcMix: 'mixed' }),
-  v('wf5', 'All {count} come from NHL clubs whose seasons are over.', { wcMix: 'all' }),
-  v('wf6', 'Every player on it is from an NHL club out of the playoffs.', { wcMix: 'all' }),
-  v('wf3', 'No NHL player made this one. The roster comes from {leagues}.', { wcMix: 'none' }),
-  v('wf4', 'It is a roster from {leagues}, with no NHL players on it.', { wcMix: 'none' }),
+  v('wf1', '{nhl} come from league clubs whose seasons are over; the rest play in {leagues}.', { wcMix: 'mixed' }),
+  v('wf2', '{nhl} of the {count} play in the league. The others come from {leagues}.', { wcMix: 'mixed' }),
+  v('wf5', 'All {count} come from league clubs whose seasons are over.', { wcMix: 'all' }),
+  v('wf6', 'Every player on it is from a league club out of the playoffs.', { wcMix: 'all' }),
+  v('wf3', 'No big-leaguer made this one. The roster comes from {leagues}.', { wcMix: 'none' }),
+  v('wf4', 'It is a roster from {leagues}, with no big-leaguers on it.', { wcMix: 'none' }),
 ]
 
 /** Buckets by what last year's roster tells us ('unknown' = no record of last

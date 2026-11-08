@@ -65,8 +65,8 @@ type TeamTab =
 /** Where a player sits in the org → colour + short tag. NHL / AHL / elsewhere. */
 function locationStyle(location?: string): { color: string; tag: string } {
   const loc = (location ?? 'NHL').toUpperCase()
-  if (loc === 'NHL') return { color: 'var(--violet-h)', tag: 'NHL' }
-  if (loc === 'AHL') return { color: 'var(--green, #22c55e)', tag: 'AHL' }
+  if (loc === 'NHL') return { color: 'var(--violet-h)', tag: 'Pro' }
+  if (loc === 'AHL') return { color: 'var(--green, #22c55e)', tag: 'Farm' }
   return { color: 'var(--amber, #f59e0b)', tag: loc.slice(0, 3) }
 }
 
@@ -305,7 +305,7 @@ function ReportTab(): JSX.Element {
             return (
               <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color, display: 'inline-block' }} />
-                <span className="muted">{l}</span>
+                <span className="muted">{l === 'NHL' ? 'Big club' : l === 'AHL' ? 'Farm' : l}</span>
               </span>
             )
           })}

@@ -105,11 +105,11 @@ function fateClause(pos: string, o: PickOutcome | undefined): string {
 
 const ROLE_WORDS: Record<string, string> = {
   'Franchise F': 'a franchise forward', 'First-line F': 'a first-line forward', 'Top-six F': 'a top-six forward',
-  'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-league forward',
+  'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-league forward', 'Farm F': 'a minor-league forward',
   '#1 D': 'a No. 1 defenceman', 'Top-pair D': 'a top-pair defenceman', '2nd-pair D': 'a second-pair defenceman',
-  '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-league defenceman',
+  '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-league defenceman', 'Farm D': 'a minor-league defenceman',
   'Franchise G': 'a franchise goalie', Starter: 'a starting goalie', '1B / Tandem': 'a tandem goalie',
-  Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie',
+  Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie', 'Farm G': 'a minor-league goalie',
 }
 
 const roleWord = (role: string): string => ROLE_WORDS[role] ?? role
@@ -946,7 +946,7 @@ export function writeReview(input: ReviewInput, desk: DraftDesk): WrittenPiece |
 
   const lines = mine.picks.map((p) => {
     const o = outcomes.get(p.playerId)
-    const role = o && o.gp >= 40 && !o.role.startsWith('AHL') ? ` He's ${roleOf(o)} now.` : ''
+    const role = o && o.gp >= 40 && !o.role.startsWith('AHL') && !o.role.startsWith('Farm') ? ` He's ${roleOf(o)} now.` : ''
     return `No. ${p.overall} ${p.name} (${p.pos}) ${fateClause(p.pos, o)}.${role}`
   })
   paragraphs.push('THE CLASS', ...lines)

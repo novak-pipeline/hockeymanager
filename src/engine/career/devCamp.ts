@@ -149,7 +149,7 @@ export function choicesFor(args: { status: CamperStatus; age: number; chlJunior:
     options: [],
     recommended: null,
     ...(status === 'amateur' && chlJunior && age < 20
-      ? { blocked: 'A CHL player under 20 cannot be assigned to the AHL. Signed, it is the NHL or back to junior.' }
+      ? { blocked: 'A junior player under 20 cannot be assigned to the farm. Signed, it is the big club or back to junior.' }
       : {}),
   }
 }
@@ -172,11 +172,11 @@ export function staffRead(args: { name: string; cite: string; grade: 'A' | 'B' |
   const pickFor = (opts: string[]): string => opts[stableSeed(`camp|${args.name}`) % opts.length]!
   const junior = args.club ? `with ${args.club}` : 'in junior'
   const where = readiness === 'nhl'
-    ? pickFor(['He is pushing for an NHL look at main camp.', 'Bring him to main camp and see.', 'He belongs at main camp with the pros.'])
+    ? pickFor(['He is pushing for a big-league look at main camp.', 'Bring him to main camp and see.', 'He belongs at main camp with the pros.'])
     : readiness === 'ahl'
       ? status === 'signed'
-        ? pickFor(['The AHL is the right level for him next season.', 'He goes to the AHL and plays big minutes.', 'Pro hockey in the AHL is the next step.'])
-        : pickFor(['He is ready for pro hockey, and the AHL would push him.', 'The AHL is the right level for him now.', 'He has outgrown his level. The AHL is next.', 'Pro-ready. The AHL would test him.'])
+        ? pickFor(['The farm is the right level for him next season.', 'He goes to the minors and plays big minutes.', 'Pro hockey in the minors is the next step.'])
+        : pickFor(['He is ready for pro hockey, and the farm would push him.', 'The farm is the right level for him now.', 'He has outgrown his level. The minors are next.', 'Pro-ready. The farm would test him.'])
       : pickFor([`Another year ${junior} is what he needs.`, `Send him back ${junior} and let him play.`, `One more season ${junior}, then we look again.`, `He needs more time ${junior}.`])
   return `${lead}: ${cite}. ${where}`
 }

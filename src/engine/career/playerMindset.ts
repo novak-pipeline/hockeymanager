@@ -22,6 +22,7 @@
 import type { MoraleMemoryKind, Player } from '@domain'
 import type { LockerRoomState } from '@engine/league/lockerRoom'
 import { knowledgeOf } from '@engine/league/scouting'
+import { lastSeasonLabel } from '@engine/league/contractStructure'
 import type { ScoutingState } from '@domain/scouting'
 
 /* ─────────────────── public shape ─────────────────── */
@@ -216,7 +217,7 @@ function contractThought(p: Player, year: number, clarity: 'clear' | 'partial' |
   if (c.yearsRemaining >= 4) {
     if (clarity !== 'clear') return null
     const lines = [
-      `Locked in on a long-term deal through ${c.expiryYear} — fully committed to the club.`,
+      `Locked in on a long-term deal through ${lastSeasonLabel(c.expiryYear)}. Fully committed to the club.`,
       'Security of a long contract means he can focus entirely on hockey.',
     ]
     // Only show this if loyalty is also high (avoids noise)

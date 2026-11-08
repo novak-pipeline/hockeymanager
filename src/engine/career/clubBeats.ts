@@ -114,7 +114,7 @@ function ordinal(n: number): string {
 function whereLine(f: ProspectFact): string {
   if (f.where === 'ahl') return `with the affiliate`
   if (f.where === 'junior') return `in the ${f.leagueLabel}${f.clubLabel ? ` with ${f.clubLabel}` : ''}`
-  return `in the NHL`
+  return `with the big club`
 }
 
 /** Build every beat this org has earned today, unranked and unfiltered. */
@@ -184,7 +184,7 @@ export function detectClubBeats(args: {
         out.push({
           key, kind: 'kickingTheDoor', category: 'milestone', playerId: f.playerId, salience: 62,
           score: 45 + (f.overall - 68) * 2,
-          headline: `${f.name} has outgrown the AHL`,
+          headline: `${f.name} has outgrown the farm`,
           body:
             `${f.points} points in ${f.gamesPlayed} games, and the affiliate's staff have stopped pretending this is ` +
             `a development assignment. He is a better player than at least one man dressing for you on Saturday. ` +

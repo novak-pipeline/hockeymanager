@@ -85,8 +85,8 @@ describe('selection-day news', () => {
         const text = `${d.headline} ${d.body}`
         expect(text).not.toMatch(/[{}]|undefined|NaN|\.\./)
         expect(text).not.toMatch(BANNED)
-        if (share === 1) expect(text).not.toMatch(/the rest play in|The others come from|No NHL player/)
-        if (share === 0) expect(text).not.toMatch(/\d+ of the \d+ play in the NHL|come from NHL clubs/)
+        if (share === 1) expect(text).not.toMatch(/the rest play in|The others come from|No big-leaguer/)
+        if (share === 0) expect(text).not.toMatch(/\d+ of the \d+ play in the league|come from league clubs/)
       }
     }
   })

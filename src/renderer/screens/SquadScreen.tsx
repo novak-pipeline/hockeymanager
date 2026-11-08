@@ -5,6 +5,7 @@ import type { SquadStatus } from '../../domain/player'
 import { PlayerLink } from '../components/NavContext'
 import { OverallStars, PotentialStars, StarsLegend } from '../components/Stars'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -341,7 +342,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : 'Roster') : (ahlData?.teamName ?? 'AHL Affiliate')}>
+      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : 'Roster') : (ahlData?.teamName ?? 'Farm Club')}>
         <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
           {screenTab === 'nhl' && data && (
             <span className="muted small" style={{ whiteSpace: 'nowrap' }} title="Roster size · cap used vs ceiling">
@@ -366,7 +367,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
               className="btn btn-sm"
               disabled={settingRoster}
               onClick={() => void handleSetCoachRoster()}
-              title="Let the coach auto-set the NHL roster by ability — calls up the best AHL options and sends down those they've bettered"
+              title="Let the coach auto-set the big-club roster by ability — calls up the best options from the farm and sends down those they've bettered"
             >
               {settingRoster ? 'Setting…' : 'Ask coach to set roster'}
             </button>
@@ -433,13 +434,13 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
             className={`tab${screenTab === 'nhl' ? ' active' : ''}`}
             onClick={() => setScreenTab('nhl')}
           >
-            NHL Roster
+            Big Club
           </button>
           <button
             className={`tab${screenTab === 'ahl' ? ' active' : ''}`}
             onClick={() => setScreenTab('ahl')}
           >
-            AHL / Farm
+            Farm
             {ahlData && ahlData.hasAffiliate && (
               <span className="muted small" style={{ marginLeft: 4 }}>({ahlData.rosterCount})</span>
             )}
@@ -512,7 +513,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               * sort shipped unreachable and the column read as an inert
                               * click target next to five sortable neighbours. */}
                             <SortTh label="Years" sortKey="years" {...sharedSortProps} align="right" title="Years remaining on the contract" />
-                            <th className="num" title="Season the contract expires">Expires</th>
+                            <th className="num" title="The last season the contract pays">Through</th>
                             <th title="No-trade / no-movement clauses">Clauses</th>
                           </>
                         )}
@@ -600,7 +601,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               <>
                                 <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(row.contract.salary)}</td>
                                 <td className="num muted">{row.contract.yearsRemaining}</td>
-                                <td className="num muted">{row.contract.expiryYear}</td>
+                                <td className="num muted">{row.contract.yearsRemaining > 0 ? lastSeasonLabel(row.contract.expiryYear) : '–'}</td>
                                 <td>
                                   {row.contract.noTradeClause && <span className="chip chip-warn" style={{ fontSize: 9 }}>NTC</span>}
                                   {row.contract.twoWay && <span className="chip" style={{ fontSize: 9, marginLeft: 2 }}>2-way</span>}
@@ -608,7 +609,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                     <span
                                       className="chip chip-danger"
                                       style={{ fontSize: 9, marginLeft: 2 }}
-                                      title="Sending him to the AHL requires clearing waivers — any club can claim him for nothing"
+                                      title="Sending him to the farm requires clearing waivers — any club can claim him for nothing"
                                     >
                                       WV
                                     </span>
@@ -623,7 +624,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                 <button
                                   className="btn btn-ghost btn-sm"
                                   style={{ fontSize: 11, padding: '2px 6px' }}
-                                  title={row.contract.twoWay ? 'Send down to AHL affiliate' : 'Send down to the AHL (one-way deal — counts against the cap in the minors)'}
+                                  title={row.contract.twoWay ? 'Send down to the farm' : 'Send down to the farm (one-way deal — counts against the cap in the minors)'}
                                   onClick={() => void handleSendDown(row.playerId)}
                                 >
                                   Send ↓
@@ -709,7 +710,7 @@ function AhlSquadPanel({
   if (!data || !data.hasAffiliate) {
     return (
       <Notice kind="info">
-        This team has no AHL affiliate configured.
+        This team has no farm affiliate configured.
       </Notice>
     )
   }
@@ -722,7 +723,7 @@ function AhlSquadPanel({
     <div className="stack">
       <Panel title={`${data.teamName} — ${data.rosterCount} players`}>
         <p className="muted small" style={{ margin: '0 0 var(--sp-2)' }}>
-          Use Recall to move a player up to the NHL roster. Two-way contracts can be sent down from the NHL tab.
+          Use Recall to move a player up to the big club. Two-way contracts can be sent down from the Big Club tab.
         </p>
         <div className="table-wrap">
           <table className="table">
@@ -736,7 +737,7 @@ function AhlSquadPanel({
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Inj</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <AhlSortTh label="AHL GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="Farm GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th style={{ width: 80 }}>Action</th>
               </tr>
             </thead>
@@ -744,7 +745,7 @@ function AhlSquadPanel({
               {data.rows.length === 0 && (
                 <tr>
                   <td colSpan={10} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
-                    No players on AHL roster.
+                    No players on the farm roster.
                   </td>
                 </tr>
               )}
@@ -786,7 +787,7 @@ function AhlSquadPanel({
                           <button
                             className="btn btn-ghost btn-sm"
                             style={{ fontSize: 11, padding: '2px 6px', color: 'var(--success)' }}
-                            title="Recall to NHL roster"
+                            title="Recall to the big club"
                             onClick={() => void onCallUp(row.playerId)}
                           >
                             Recall ↑

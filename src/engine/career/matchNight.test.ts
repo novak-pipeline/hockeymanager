@@ -197,7 +197,7 @@ describe('detectPersistentMoment', () => {
     })
     expect(m!.kind).toBe('firstGoal')
     expect(m!.playerIds).toEqual(['rk1'])
-    expect(m!.headline).toContain('first NHL goal')
+    expect(m!.headline).toContain('first career goal')
     // Beat-writer voice: the fact and a detail, no em-dash reveal, no moral.
     expect(m!.storyline).toContain('Rookie Kid')
     expect(m!.storyline).not.toMatch(/—|retold|in the case/)

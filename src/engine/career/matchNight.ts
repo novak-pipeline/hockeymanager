@@ -407,15 +407,15 @@ export interface PersistentMomentArgs {
  * won (bool), scored (a final score is known). Siblings at equal specificity.
  */
 const FIRST_GOAL_POOL: ContentVariant[] = [
-  { id: 'fg.w.a', conditions: { won: true, scored: true }, text: `{name} scored his first NHL goal in a {score} win over {opp}. He is {age}.` },
-  { id: 'fg.w.b', conditions: { won: true, scored: true }, text: `First NHL goal for {name}, {age}, and it came in a win: {score} over {opp}.` },
-  { id: 'fg.w.c', conditions: { won: true, scored: true }, text: `{name} has his first NHL goal. The {age}-year-old scored against {opp}, and the team won it {score}.` },
-  { id: 'fg.w.d', conditions: { won: true, scored: true }, text: `The trainers kept the puck. {name}, {age}, scored his first NHL goal in the {score} win over {opp}.` },
-  { id: 'fg.l.a', conditions: { won: false, scored: true }, text: `{name} scored his first NHL goal against {opp}. The {score} loss took some of the shine off it.` },
-  { id: 'fg.l.b', conditions: { won: false, scored: true }, text: `First NHL goal for {name}, {age}, on a night that ended {score} for {opp}.` },
-  { id: 'fg.l.c', conditions: { won: false, scored: true }, text: `{name} will keep the puck, if not the result. His first NHL goal came in a {score} loss to {opp}.` },
-  { id: 'fg.x.a', text: `{name}, {age}, scored his first NHL goal against {opp}.` },
-  { id: 'fg.x.b', text: `First NHL goal for {name}. He is {age}, and it came against {opp}.` },
+  { id: 'fg.w.a', conditions: { won: true, scored: true }, text: `{name} scored his first career goal in a {score} win over {opp}. He is {age}.` },
+  { id: 'fg.w.b', conditions: { won: true, scored: true }, text: `First career goal for {name}, {age}, and it came in a win: {score} over {opp}.` },
+  { id: 'fg.w.c', conditions: { won: true, scored: true }, text: `{name} has his first goal in the league. The {age}-year-old scored against {opp}, and the team won it {score}.` },
+  { id: 'fg.w.d', conditions: { won: true, scored: true }, text: `The trainers kept the puck. {name}, {age}, scored his first career goal in the {score} win over {opp}.` },
+  { id: 'fg.l.a', conditions: { won: false, scored: true }, text: `{name} scored his first career goal against {opp}. The {score} loss took some of the shine off it.` },
+  { id: 'fg.l.b', conditions: { won: false, scored: true }, text: `First career goal for {name}, {age}, on a night that ended {score} for {opp}.` },
+  { id: 'fg.l.c', conditions: { won: false, scored: true }, text: `{name} will keep the puck, if not the result. His first career goal came in a {score} loss to {opp}.` },
+  { id: 'fg.x.a', text: `{name}, {age}, scored his first goal in the league against {opp}.` },
+  { id: 'fg.x.b', text: `First career goal for {name}. He is {age}, and it came against {opp}.` },
 ]
 
 const GOALIE_STEAL_POOL: ContentVariant[] = [
@@ -455,7 +455,7 @@ export function detectPersistentMoment(args: PersistentMomentArgs): PersistentMo
     return {
       kind: 'firstGoal',
       playerIds: [fg.playerId],
-      headline: `${fg.name} scores his first NHL goal vs ${args.oppAbbr}`,
+      headline: `${fg.name} scores his first career goal vs ${args.oppAbbr}`,
       storyline: renderStable(FIRST_GOAL_POOL, { won: args.won, scored: score !== null }, `fg|${fg.playerId}`, {
         name: fg.name, age: String(fg.age), opp: opp, score: score ?? '',
       }),

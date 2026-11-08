@@ -90,7 +90,7 @@ describe('presentation director', () => {
     const plan = directBroadcast(stream(), ctx([debut]), { presentation: 'full' })
     const laps = moments(plan.pregame).filter((m) => m.moment === 'rookieLap')
     expect(laps).toHaveLength(1)
-    expect(laps[0]!.caption).toBe('Rookie lap — Ben Kindel, first NHL game')
+    expect(laps[0]!.caption).toBe('Rookie lap — Ben Kindel, first big-league game')
     // And his first goal is called as his first.
     const firstGoal = commentary(plan.game).find((c) => c.moment === 'goal.first')
     expect(firstGoal?.name?.playerId).toBe('h1')

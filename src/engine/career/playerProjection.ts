@@ -81,20 +81,20 @@ function forwardLine(idx: number): { label: string; nhl: boolean } {
   if (idx <= 5) return { label: 'second-line forward', nhl: true }
   if (idx <= 8) return { label: 'third-line forward', nhl: true }
   if (idx <= 11) return { label: 'fourth-line forward', nhl: true }
-  return { label: 'depth forward (AHL)', nhl: false }
+  return { label: 'depth forward (farm)', nhl: false }
 }
 
 function defenceLine(idx: number): { label: string; nhl: boolean } {
   if (idx <= 1) return { label: 'top-pairing defenceman', nhl: true }
   if (idx <= 3) return { label: 'second-pairing defenceman', nhl: true }
   if (idx <= 5) return { label: 'third-pairing defenceman', nhl: true }
-  return { label: 'depth defenceman (AHL)', nhl: false }
+  return { label: 'depth defenceman (farm)', nhl: false }
 }
 
 function goalieLine(idx: number): { label: string; nhl: boolean } {
   if (idx === 0) return { label: 'starting goaltender', nhl: true }
   if (idx === 1) return { label: 'backup goaltender', nhl: true }
-  return { label: 'third-string goaltender (AHL)', nhl: false }
+  return { label: 'third-string goaltender (farm)', nhl: false }
 }
 
 function slotFor(group: Group, idx: number): { label: string; nhl: boolean } {
@@ -108,7 +108,7 @@ function ceilingRoleFor(group: Group, potOvr: number): string {
     if (potOvr >= 72) return 'starting goaltender'
     if (potOvr >= 63) return 'backup goaltender'
     if (potOvr >= 54) return 'depth goaltender'
-    return 'AHL goaltender'
+    return 'farm goaltender'
   }
   if (group === 'D') {
     if (potOvr >= 84) return 'elite #1 defenceman'
@@ -116,14 +116,14 @@ function ceilingRoleFor(group: Group, potOvr: number): string {
     if (potOvr >= 68) return 'top-four defenceman'
     if (potOvr >= 60) return 'bottom-pairing defenceman'
     if (potOvr >= 50) return 'depth defenceman'
-    return 'AHL defenceman'
+    return 'farm defenceman'
   }
   if (potOvr >= 84) return 'franchise forward'
   if (potOvr >= 77) return 'first-line forward'
   if (potOvr >= 70) return 'middle-six forward'
   if (potOvr >= 60) return 'bottom-six forward'
   if (potOvr >= 50) return 'depth forward'
-  return 'AHL forward'
+  return 'farm forward'
 }
 
 /** Short value word for "rates him as a ___ player". */
@@ -258,7 +258,7 @@ export function buildRosterProjection(args: {
     : ''
   const suggestedStatus = (slot.nhl
     ? `${coachName} would slot ${player.name} in as a ${slot.label} for ${teamName}.`
-    : `${coachName} feels ${player.name} isn't ready for ${teamName}'s lineup yet — ticketed for the AHL to develop.`)
+    : `${coachName} feels ${player.name} isn't ready for ${teamName}'s lineup yet — ticketed for the farm to develop.`)
     + formTail
 
   // Projected status (ceiling). Frame as growth for the young, as a settled

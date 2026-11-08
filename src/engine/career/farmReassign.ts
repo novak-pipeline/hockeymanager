@@ -26,6 +26,9 @@ export interface FarmSplitArgs {
   resolve: (id: PlayerId) => Player | undefined
   /** Pro-readiness score (current overall). Higher = more NHL-ready. */
   score: (p: Player) => number
+  /** A man who may not be sent down (a no-move clause). If he starts on the
+   *  NHL roster he keeps his place whatever his score. */
+  pinned?: (p: Player) => boolean
 }
 
 export interface FarmSplit {
@@ -59,8 +62,9 @@ export function farmSplit(args: FarmSplitArgs): FarmSplit {
     if (!p) continue
     groups[posGroup(p)].push(p)
   }
+  const held = (p: Player): boolean => wasNhl.has(p.id as string) && (args.pinned?.(p) ?? false)
   for (const key of ['F', 'D', 'G'] as const) {
-    groups[key].sort((a, b) => args.score(b) - args.score(a))
+    groups[key].sort((a, b) => Number(held(b)) - Number(held(a)) || args.score(b) - args.score(a))
   }
 
   const target: Record<'F' | 'D' | 'G', number> = { F: NHL_F, D: NHL_D, G: NHL_G }

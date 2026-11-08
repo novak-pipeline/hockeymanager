@@ -31,8 +31,8 @@ function analystCols(showMove: boolean, showOdds: boolean) {
     { key: 'comp', label: 'Shades of', value: (p) => p.comp?.name ?? null, style: { textAlign: 'left' }, title: 'The established player the book compares his game to.' },
     ...(showOdds
       ? [
-          { key: 'pNHLer', label: 'NHLer', value: (p: DraftRankRowView) => p.pNHLer ?? null, title: 'NHLe projection: chance of becoming a regular NHLer' } as const,
-          { key: 'pStar', label: 'Star', value: (p: DraftRankRowView) => p.pStar ?? null, title: 'NHLe projection: chance of becoming an impact/star player' } as const,
+          { key: 'pNHLer', label: 'Regular', value: (p: DraftRankRowView) => p.pNHLer ?? null, title: 'League-equivalency projection: chance of becoming an everyday player in the league' } as const,
+          { key: 'pStar', label: 'Star', value: (p: DraftRankRowView) => p.pStar ?? null, title: 'League-equivalency projection: chance of becoming an impact/star player' } as const,
         ]
       : []),
   ])
@@ -104,7 +104,7 @@ export function DraftRankingsScreen(): JSX.Element {
         loading={loading}
         error={error}
         empty={!loading && allRows.length === 0}
-        emptyText="No draft-eligible prospects to rank. Load a multi-league database to scout the class across the NCAA, OHL, USHL, Liiga and beyond."
+        emptyText="No draft-eligible prospects to rank. Load a multi-league database to scout the class across junior, college, Europe and beyond."
       />
 
       {data && allRows.length > 0 && (
@@ -176,7 +176,7 @@ export function DraftRankingsScreen(): JSX.Element {
       })()}
 
       {data && board === 'analyst' && allRows.length > 0 && (
-        <Panel title={`NHL Draft Prospect Rankings — ${data.draftYear} class`}>
+        <Panel title={`Draft Prospect Rankings — ${data.draftYear} class`}>
           <div className="muted small" style={{ marginBottom: 8 }}>
             <strong style={{ color: 'var(--accent2, #e0b341)' }}>{data.phaseLabel}</strong>
             {' · '}{PHASE_BLURB[data.phase]}

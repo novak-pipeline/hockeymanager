@@ -88,7 +88,7 @@ function RolesTab(): JSX.Element {
           <div className="row" style={{ gap: 6, alignItems: 'center' }}>
             <PlayerFace faceId={r.faceId} name={r.name} size={24} />
             <PlayerLink playerId={r.playerId} name={r.name} />
-            {!r.onNhl && <span className="chip" style={{ fontSize: 9 }}>AHL</span>}
+            {!r.onNhl && <span className="chip" style={{ fontSize: 9 }}>Farm</span>}
           </div>
         </td>
         <td className="muted">{r.position}</td>
@@ -262,7 +262,7 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
                       {dp.note}
                       {dp.detail && (
                         <div style={{ marginTop: 2, color: 'var(--text)' }}
-                          title="NHL-calibre = a dependable everyday NHL player by our staff's read">
+                          title="Big-league = a dependable everyday player at this level, by our staff's read">
                           {dp.detail}
                         </div>
                       )}

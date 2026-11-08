@@ -101,7 +101,7 @@ export function groupAssets(rows: readonly AssetRow[]): AssetGroup[] {
     { id: 'F', label: 'Forwards', rows: [], collapsedByDefault: false },
     { id: 'D', label: 'Defense', rows: [], collapsedByDefault: false },
     { id: 'G', label: 'Goalies', rows: [], collapsedByDefault: false },
-    { id: 'ahl', label: 'AHL', rows: [], collapsedByDefault: true },
+    { id: 'ahl', label: 'Farm', rows: [], collapsedByDefault: true },
     { id: 'junior', label: 'Unsigned rights', rows: [], collapsedByDefault: true },
   ]
   const byId = new Map(groups.map((g) => [g.id, g]))

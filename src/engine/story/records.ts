@@ -916,7 +916,7 @@ const RETIREMENT_POOL: ContentVariant[] = [
   { id: 'ret.leg.c', conditions: { tier: 'legend' }, text: `{name} calls it a career: {goals} goals, {pts} points` },
   { id: 'ret.leg.d', conditions: { tier: 'legend' }, text: `{name} hangs up his skates after {gp} games` },
   { id: 'ret.leg.e', conditions: { tier: 'legend' }, text: `One of the greats: {name} announces his retirement` },
-  { id: 'ret.gr.a', conditions: { tier: 'great' }, text: `{name} retires after {gp} NHL games` },
+  { id: 'ret.gr.a', conditions: { tier: 'great' }, text: `{name} retires after {gp} big-league games` },
   { id: 'ret.gr.b', conditions: { tier: 'great' }, text: `{name} announces his retirement` },
   { id: 'ret.gr.c', conditions: { tier: 'great' }, text: `{name} calls it a career` },
   { id: 'ret.gr.d', conditions: { tier: 'great' }, text: `{name} steps away after {pts} career points` },

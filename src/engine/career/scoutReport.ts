@@ -115,7 +115,7 @@ export const TIER_BLURBS: Record<ProjectionTier, string> = {
   Key: 'A high-end regular the team leans on every night: a top-six forward, top-four defenceman, or a clear starter.',
   Core: 'A dependable everyday player through the middle of the lineup. Reliable minutes, rarely a liability.',
   Depth: 'Rounds out the roster: a bottom-six forward, third-pair defenceman, or a backup. Valuable in a defined role.',
-  Fringe: 'Replacement level. An NHL/AHL tweener battling to hold down a job.',
+  Fringe: 'Replacement level. An up-and-down tweener battling to hold down a job.',
   Prospect: 'Young and unproven, judged on his upside rather than his current role.',
 }
 

@@ -182,7 +182,7 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
           else { toast(res.type === 'ok' && res.note ? res.note : `${name} cleared and went down.`, 'success'); bumpRefresh(); props.onChanged?.() }
           return
         }
-        return run(() => client.sendDown(id), `${name} sent to the AHL.`)
+        return run(() => client.sendDown(id), `${name} sent to the farm.`)
       }
       case 'captain':
         return p.captaincy === 'C'

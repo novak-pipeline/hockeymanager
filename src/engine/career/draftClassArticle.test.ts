@@ -26,7 +26,7 @@ describe('buildDraftClassArticle', () => {
     for (let i = 0; i < 3; i++) rows.push(row(n++, `Tender ${i}`, 'G'))
 
     const art = buildDraftClassArticle(rows, 2027)!
-    expect(art.headline).toBe('Breaking down the 2027 NHL Draft class')
+    expect(art.headline).toBe('Breaking down the 2027 draft class')
     expect(art.body).toContain('Gavin McKenna and Ivar Stenberg')
     expect(art.body).toContain('TOP CENTRES')
     expect(art.body).toContain('TOP DEFENCEMEN')
