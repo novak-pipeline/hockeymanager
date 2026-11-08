@@ -17,8 +17,10 @@
  * drafts: Canada 38.6%, USA 20.8%, Sweden 11.4%, Russia 10.1%, Finland 6.1%,
  * Czechia 4.6%, Slovakia 1.8%, Belarus 1.5%, Germany/Switzerland ~1.0% each
  * (Wikipedia "Draftees based on nationality", 2023/2024/2025 NHL entry drafts).
- * The ceiling quantile table matches the imported (real) 2026 class: top pick
- * ~92, 10th ~75, 32nd ~65, class median ~50.
+ * The ceiling quantile table matches the imported world's settled birth cohorts
+ * (the men 19-22 on import day, whose ceilings the source DB has fixed): per
+ * birth year about 115 men with a ceiling of 60+, 42 of 70+ and 16 of 80+; best
+ * ~98, 10th ~84, 32nd ~73, 64th ~65, 224th ~54. See `PA_QUANTILES`.
  *
  * Pure given its inputs + Rng. Creates players; mutates team rosters.
  */
@@ -105,12 +107,39 @@ export const NATION_TALENT: Readonly<Record<string, number>> = {
 
 /**
  * Ceiling (potential overall, computed-composite scale) by top fraction of a
- * world birth-cohort (~1,000 kids). Anchored to the real imported 2026 class.
+ * world birth-cohort. In a career the intake (plus roster repair) puts about
+ * 1,050 generated kids in each birth year, and the nation talent multipliers
+ * average about 1.4 at the top, so rank r in a cohort sits near fraction r/1,470.
+ *
+ * Measured against the imported database (seed 2029, `newgenCohort.harness`,
+ * `pipeline.harness` cohort census). The settled imported cohorts, ages 19-22 on
+ * import day, read on ratedPotential:
+ *   best 97-99, 10th 83-85, 32nd 73-74, 64th 65, 100th 61-62, 224th 53-55;
+ *   ceilings 60+ 111-145, 70+ 40-46, 80+ 14-20 per birth year.
+ * The old table was anchored to the imported 18-year-olds alone (best 81, 32nd
+ * 68), the one cohort the source DB rates thin because its PAs are still
+ * unresolved, and generated classes came out at 60+ 44-50, 70+ 21-22, 80+ 4-6
+ * at the draft: under half the cohorts they replace. The values below sit about
+ * two points over the target at each rank, the mean the yearly youth drift takes
+ * off between 16 and the draft (driftYouthCeiling, luck mean -0.5).
  */
 const PA_QUANTILES: ReadonlyArray<readonly [number, number]> = [
-  [0, 97], [0.001, 91], [0.004, 81], [0.01, 72], [0.03, 62], [0.06, 57], [0.1, 52],
-  [0.2, 48], [0.35, 45], [0.5, 43], [0.75, 39], [0.9, 36], [1, 31],
+  [0, 99], [0.001, 96], [0.004, 90], [0.007, 86], [0.011, 82], [0.022, 75], [0.03, 72],
+  [0.044, 67], [0.068, 63], [0.1, 59], [0.152, 55], [0.2, 52], [0.35, 47], [0.5, 43],
+  [0.75, 39], [0.9, 36], [1, 31],
 ]
+
+/**
+ * What the composite formula reads back, by position, from attributes synthesised
+ * flat at a caliber (`synthesiseAttributes`, mean of 400 per point, calibers 30-90):
+ * forwards about +0.6, defencemen about +2.2 (the D formula leans on the defensive
+ * and skating composites, which flat attributes fill), goalies 0. A ceiling is
+ * rolled on the composite scale, so a newgen is built this far below it. Without
+ * it every generated defenceman carried two free points of ceiling, and the top
+ * 32 of a generated cohort held 13 defencemen against 7-12 in the imported cohorts
+ * and 8-10 in real first rounds (2021-25 NHL entry drafts: 8, 9, 8, 10, 8).
+ */
+const SYNTH_READBACK: Readonly<Record<Position, number>> = { C: 0.6, W: 0.6, D: 2.2, G: 0 }
 
 /** Interpolated ceiling for a top fraction in [0,1]. */
 export function ceilingAtFraction(f: number): number {
@@ -191,8 +220,9 @@ export function makeNewgen(a: NewgenArgs): Player {
   // Current ability tracks the ceiling loosely at 16 (EHM CA scale ~26–40): the
   // best kids are already better, but plenty of late bloomers hide in the pack.
   const caliber = Math.max(18, Math.min(46, Math.round(19 + 0.2 * ceiling + rng.normal(0, 3.2) + (a.age - 16) * 2.5)))
-  const ratings = synthesiseAttributes(rng, caliber, position, {})
-  const potential = synthesiseAttributes(rng, Math.max(ceiling, caliber + 2), position, {})
+  const readback = SYNTH_READBACK[position]
+  const ratings = synthesiseAttributes(rng, caliber - readback, position, {})
+  const potential = synthesiseAttributes(rng, Math.max(ceiling, caliber + 2) - readback, position, {})
   const role: PlayerRole =
     position === 'G' ? 'starter'
       : position === 'D' ? rng.pick(DEFENSE_ROLES)

@@ -188,7 +188,16 @@ describe.skipIf(!process.env.AP_PIPE)('draftee pipeline trace', () => {
         const lines = [...c.totals.values()] as Array<{ goals: number; assists: number }>
         const pts = lines.map((t) => t.goals + t.assists)
         const skaterPts = [...c.totals.entries()].filter(([id]: [string]) => (c.data.players.get(id) as Player | undefined)?.position !== 'G').map(([, t]: [string, { goals: number; assists: number }]) => t.goals + t.assists).sort((a: number, b: number) => b - a)
+        // Per NHL skater: composite, rated, origin, position, minutes, goals, assists.
+        // Lets a run ask whether the rated lift over the composite buys anything on the ice.
+        const prod: unknown[] = []
+        for (const [id, t] of c.totals.entries() as Iterable<[string, { goals: number; assists: number; toi: number }]>) {
+          const p = c.data.players.get(id) as Player | undefined
+          if (!p || p.position === 'G' || !(t.toi > 0)) continue
+          prod.push([overall(p.composites, p.position), ratedOverall(p as any), (p.externalId ?? '').startsWith('gen-') ? 1 : 0, p.position, Math.round(t.toi / 60), t.goals, t.assists, p.age])
+        }
         scoring = {
+          prod,
           shape: leagueShape(c),
           top10Pts: skaterPts.slice(0, 10), pts90: skaterPts.filter((x: number) => x >= 90).length, pts80: skaterPts.filter((x: number) => x >= 80).length,
           goalsPerGame: Math.round((rows.reduce((s, r) => s + r.goalsFor, 0) * 2 / Math.max(1, rows.reduce((s, r) => s + r.gamesPlayed, 0))) * 100) / 100,
