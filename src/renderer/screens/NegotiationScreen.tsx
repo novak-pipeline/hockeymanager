@@ -546,8 +546,8 @@ export function NegotiationScreen(): JSX.Element {
                           {pay.map((y, i) => (
                             <tr key={i}>
                               <td style={{ padding: '2px 0' }}>{view.capOutlook?.[i + startsAt]?.season ?? `Year ${i + 1}`}</td>
-                              <td style={{ textAlign: 'right' }}><MoneyField value={y.salary} onChange={(v) => editYear(i, 'salary', v)} width={74} label={`Year ${i + 1} base`} /></td>
-                              <td style={{ textAlign: 'right' }}><MoneyField value={y.bonus} onChange={(v) => editYear(i, 'bonus', v)} width={74} label={`Year ${i + 1} bonus`} /></td>
+                              <td><div style={{ display: 'flex', justifyContent: 'flex-end' }}><MoneyField value={y.salary} onChange={(v) => editYear(i, 'salary', v)} width={74} label={`Year ${i + 1} base`} /></div></td>
+                              <td><div style={{ display: 'flex', justifyContent: 'flex-end' }}><MoneyField value={y.bonus} onChange={(v) => editYear(i, 'bonus', v)} width={74} label={`Year ${i + 1} bonus`} /></div></td>
                               <td style={{ textAlign: 'right', fontWeight: 700 }}>{fmtMoney(y.salary + y.bonus)}</td>
                             </tr>
                           ))}
