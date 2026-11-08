@@ -124,7 +124,7 @@ describe('the draft signs nobody for the GM', () => {
     expect(recap.body).not.toMatch(/signed standard|when you picked them|at the pick/)
     expect(recap.body).toMatch(/unsigned/)
     expect(recap.body).toMatch(/In Your System/)
-    expect(recap.body).toMatch(/May 1, 20\d\d/)
+    expect(recap.body).toMatch(/(June 1|August 15), 20\d\d/)
     for (const p of mine) {
       expect(recap.body).toContain(p.name)
       expect(recap.offers?.some((o) => o.playerId === (p.id as string))).toBe(true)
@@ -140,7 +140,7 @@ describe('the screens, right after the draft', () => {
     for (const p of mine) {
       const r = rows.find((x) => x.playerId === (p.id as string))!
       expect(r.clubAbbrev).toBe('Unattached')
-      expect(r.rightsLine).toMatch(/^May 1, 20\d\d$/)
+      expect(r.rightsLine).toMatch(/^(June 1|August 15), 20\d\d$/)
       expect(r.advice).toBeTruthy()
       expect(r.signable).toBe(true)
       expect(r.adviceLine).not.toMatch(/Unattached\b.*keeps working|at Unattached|with Unattached|back to Unattached/)
@@ -223,7 +223,7 @@ describe('the offer', () => {
     expect(`${mail[0]!.headline} ${mail[0]!.body}`).toContain(p.name)
     expect(mail[0]!.body).not.toMatch(/with Unattached|at Unattached|back to Unattached/)
     expect(mail[0]!.offers?.[0]?.playerId).toBe(p.id as string)
-    c(career).resolveRightsDeadlines(c(career).year + 1)
+    c(career).resolveRightsDeadlines(c(career).year + 1, 'june')
     expect(p.rightsTeamId).toBeUndefined()
     expect(p.lapsedRights?.club).toBe(c(career).userTeam.name)
     expect(c(career).faPool).toContain(p.id)
@@ -237,7 +237,7 @@ describe('the offer', () => {
     p.draftYear = c(career).year - 1
     p.rightsDeadlineYear = c(career).year + 1
     c(career).clubWillSign = () => true
-    c(career).resolveRightsDeadlines(c(career).year + 1)
+    c(career).resolveRightsDeadlines(c(career).year + 1, 'june')
     expect(p.contract.entryLevel).toBeDefined()
     expect(rostered(career, p)).toBe(true)
   })
@@ -320,7 +320,7 @@ describe('old saves: the Hayden shape', () => {
     expect(c(back).entryLevelGate(p.id as string)).toMatchObject({ applies: true, open: true, rightsHeld: true })
     const r = back.getDevelopment().systemElsewhere.find((x) => x.playerId === (p.id as string))!
     expect(r.signable).toBe(true)
-    expect(r.rightsLine).toMatch(/May 1/)
+    expect(r.rightsLine).toMatch(/June 1/)
     expect(back.getPlayer(p.id as string).profileContract?.salary).toBe(0)
   })
 

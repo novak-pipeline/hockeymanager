@@ -1456,7 +1456,7 @@ const CALLUP_NOTE_WINDOW = 7
 const OUT_OF_BODIES_SALIENCE = 70
 /** A farm club by its city, the way a GM says it. */
 const farmName = (t: { city: string; abbreviation: string }): string => t.city || t.abbreviation
-/** How far through the season the last-month rights mail goes out. */
+/** How far through the season the last-stretch rights mail goes out. */
 const RIGHTS_FINAL_MONTH = 0.85
 /** League minimum, the price of an emergency one-year deal (see
  *  {@link Career.signEmergencyCover}). */
@@ -1468,8 +1468,6 @@ const MAX_TERM_UFA = 7
 /** A man whose rights lapse past draft age reaches the open market at this
  *  level; below it he plays on where he is, free to sign. */
 const LAPSED_MARKET_BAR = 50
-/** How far through the big-league season a college kid's own season is done. */
-const COLLEGE_SEASON_ENDS = 0.8
 /** The AGM won't close a deal asking this share of the cap without the GM. */
 const DELEGATE_MAX_CAP_SHARE = 0.06
 /** Rolling per-game ratings window (last N games stored). */
@@ -1911,6 +1909,11 @@ export class Career {
   /** Deals signed in-season that start NEXT season (Playtest 2026-08-26 §E2).
    *  They do not touch the running contract; the rollover writes them on. */
   private pendingExtensions: PendingExtension[] = []
+  /** Deals agreed in the spring that start next season (see applySpringDeals). */
+  private springDeals: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: ContractOffer; age: number; rolePitch?: NegotiationState['rolePitch'] }> = []
+  /** The season whose undecided-RFA prompt the GM has answered. Not saved: a
+   *  reload simply asks again. */
+  private julyFirstAnswered: number | null = null
   /** Time-limited concessions planted by an authored scene — an agent's early
    *  extension overture. Lapse when the season turns. */
   private extensionDiscounts: ExtensionDiscount[] = []
@@ -4248,7 +4251,7 @@ export class Career {
         // crease dilemma can never latch onto a skater.
         savePct: gt && gt.shotsAgainst > 0 ? Math.round((gt.saves / gt.shotsAgainst) * 100) : 100,
         // How far through the schedule we are — some scenes sell an action that
-        // has its own window (E2 extensions open at the halfway mark).
+        // has its own window (a one-year deal can't be extended before January 1).
         seasonPct: Math.round(this.seasonFraction() * 100),
       }
       const ev = pickDecisionEvent({
@@ -10350,18 +10353,138 @@ export class Career {
     })
   }
 
+  /** The rest of the free-agency close, once the roster is legal. */
+  private finishFreeAgency(os: OffseasonState): void {
+    // The window's shut; unresolved standing offers lapse. Any offer sheet still
+    // pending gets its final verdict now rather than vanishing.
+    this.faPendingOffers = []
+    for (const s of [...this.pendingOfferSheets]) this.resolveOneOfferSheet(s)
+    this.pendingOfferSheets = []
+    // August 15 falls between the market and camp.
+    this.resolveRightsDeadlines(this.year + 1, 'college')
+    os.stage = 'preseason'
+    delete os.marketClosed
+    delete os.rosterStopWaived
+    // Dev camp (early July) is over by the time we reach preseason/training
+    // camp. Clear its pending flag defensively so a dev camp the GM skipped
+    // without opening the screen can't light up the "Development camp is on
+    // the ice" banner during September's training camp.
+    this.devCampPending = false
+  }
+
+  /** Free agency has closed with the org short of a legal roster. Null when it
+   *  isn't: the calendar runs. While it stands the market stays open to him. */
+  rosterStop(): string | null {
+    const os = this.offseason
+    if (os?.stage !== 'freeAgency' || !os.marketClosed || os.rosterStopWaived) return null
+    const holes = this.orgRosterHoles()
+    if (holes.length === 0) return null
+    return `Free agency is closed and the organisation is short ${prosaicList(this.rosterHoleWords(holes))}. Sign them, or trade for them. The season doesn't open until you do.`
+  }
+
+  /** One mail the moment the stop arms. */
+  private announceRosterStop(): void {
+    const holes = this.orgRosterHoles()
+    this.pushNews('contract', `Roster still short: ${prosaicList(this.rosterHoleWords(holes))}`,
+      `The market's closed and the organisation still can't ice a team. Nothing moves until you fill it. The Free Agents desk is still open to you, or press the emergency option and ${this.agmFirstName()} signs the cheapest bodies it takes, one year each. That's your call to make.`,
+      { teamId: this.userTeamId as string, action: { label: 'Fill the roster', screen: 'faMarket' } })
+  }
+
+  /** The men missing, in words. */
+  private rosterHoleWords(holes: Array<{ grp: 'F' | 'D' | 'G'; short: number }>): string[] {
+    const words = { F: 'forward', D: 'defenceman', G: 'goalie' } as const
+    return holes.map((h) => `${h.short} ${h.short > 1 ? (h.grp === 'D' ? 'defencemen' : `${words[h.grp]}s`) : words[h.grp]}`)
+  }
+
   /**
-   * The one standing exception to "nobody signs but the GM", run as free agency
-   * closes, and only because the season cannot open without a legal roster.
+   * The GM's own emergency button at the roster stop: the cheapest bodies it
+   * takes to reach the legal minimum, one year each, and not one man past it.
+   * Nothing calls this but him.
    *
-   * AI clubs are filled by {@link aiFreeAgencyDay}, which deliberately skips the
-   * user's team — his roster is his business. A summer of retirements and
-   * departures can still leave the org under 12 F / 6 D / 2 G with the market
-   * about to close. He is warned on July 1 ({@link warnShortRoster}); if the hole
-   * is still there the AGM signs the cheapest bodies to the legal minimum and not
-   * one man past it, and says so in the mail. No-op whenever the GM has done his job.
+   * It can never leave him stuck. If the fill can't be done legally, because
+   * the cap, the contract limit or a full roster stands in the way, the same
+   * button goes past them with league-minimum deals, as emergency cover does on
+   * a game day. And if the world has nobody left at the position, the stop
+   * stands down anyway.
    */
-  private backfillUserRoster(): void {
+  signEmergencyRoster(): { ok: boolean; message: string; signed: string[] } {
+    const os = this.offseason
+    if (this.rosterStop() === null || !os) return { ok: false, message: 'Your roster is legal. Nothing to sign.', signed: [] }
+    const signed = this.fillLegalMinimum()
+    const legal = signed.length
+    signed.push(...this.forceLegalMinimum())
+    const nhl = this.userTeam
+    const stillShort = this.orgRosterHoles()
+    if (stillShort.length > 0) os.rosterStopWaived = true
+    if (signed.length > 0) {
+      repairLines(nhl, this.data.players)
+      const farm = this.userFarm
+      if (farm) repairLines(farm, this.data.players)
+      nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+      const over = signed.length > legal ? ` The fill went past the limits to get there.` : ''
+      this.pushNews('contract', `Emergency fill: ${signed.length} deal${signed.length > 1 ? 's' : ''}`,
+        `On your say-so, ${this.agmFirstName()} signed the fewest bodies it took: ` +
+        `${signed.map((p) => `${p.name} (${p.position}, ${p.age})`).join(', ')}. ` +
+        `One year each.${over} Replace them whenever you like.`,
+        { teamId: nhl.id as string })
+    }
+    if (stillShort.length > 0) {
+      this.pushNews('contract', `Nobody left to sign: short ${prosaicList(this.rosterHoleWords(stillShort))}`,
+        `${this.agmFirstName()} went through the whole market and there's no one left at the position. The calendar moves anyway. You'll need a trade before opening night.`,
+        { teamId: nhl.id as string })
+    }
+    return {
+      ok: true,
+      signed: signed.map((p) => p.name),
+      message: signed.length > 0 ? `Signed ${signed.map((p) => p.name).join(', ')}.` : 'Nobody left to sign. The calendar moves anyway.',
+    }
+  }
+
+  /** The men the legal route won't reach, signed anyway at the league minimum:
+   *  past the cap, the contract limit or a full big-club roster. */
+  private forceLegalMinimum(): Player[] {
+    const out: Player[] = []
+    const grpOf = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    const nhl = this.userTeam
+    const farm = this.userFarm
+    for (const { grp, short } of this.orgRosterHoles()) {
+      const rostered = new Set<string>()
+      for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+      const cands = [...this.faPool.map((id) => this.data.players.get(id)), ...this.data.players.values()]
+        .filter((p): p is Player => !!p && !rostered.has(p.id as string) && p.retiredYear === undefined && !this.pickOnPaper(p) && grpOf(p) === grp)
+        .sort((a, b) => askTerms(a, this.year).salary - askTerms(b, this.year).salary || (a.id < b.id ? -1 : 1))
+      const picked: Player[] = []
+      for (const cand of cands) {
+        if (picked.length >= short) break
+        if (picked.includes(cand)) continue
+        picked.push(cand)
+      }
+      for (const cand of picked) {
+        cand.contract = {
+          salary: indexed(EMERGENCY_MIN_SALARY),
+          yearsRemaining: 1,
+          expiryYear: this.dealYear + 1,
+          noTradeClause: false,
+          twoWay: true,
+          termYears: 1,
+        }
+        const toFarm = nhl.roster.length >= MAX_ROSTER_SIZE && farm
+        ;(toFarm ? farm : nhl).roster.push(cand.id)
+        this.faPool = this.faPool.filter((f) => f !== cand.id)
+        this.lockerArrival((toFarm ? farm : nhl).id, cand.id)
+        this.transactionLedger = recordTransaction(this.transactionLedger, {
+          day: this.currentDay, year: this.year, kind: 'signing', teamIds: [nhl.id as string],
+          summary: `${nhl.abbreviation} sign ${cand.position} ${cand.name} to an emergency one-year deal.`,
+        }).ledger
+        out.push(cand)
+      }
+    }
+    return out
+  }
+
+  /** Cheapest bodies off the market to the legal minimum, one year each, inside
+   *  every rule. Stops short of the minimum rather than break one. */
+  private fillLegalMinimum(): Player[] {
     const grpOf = (p: Player): 'F' | 'D' | 'G' =>
       p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
     // The legal minimum. A spare body past it is the GM's call, not the AGM's.
@@ -10410,17 +10533,7 @@ export class Career {
         signed.push(cand)
       }
     }
-    if (signed.length === 0) return
-    repairLines(nhl, this.data.players)
-    nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
-    this.pushNews(
-      'contract',
-      `We couldn't ice a team: ${signed.length} forced deal${signed.length > 1 ? 's' : ''}`,
-      `Free agency closed with the organisation short of a legal roster, so ${this.agmFirstName()} signed the fewest bodies it took: ` +
-      `${signed.map((p) => `${p.name} (${p.position}, ${p.age})`).join(', ')}. ` +
-      `One year each at the going rate. These are the only contracts anyone signs without you, and only so the season can start. Replace them whenever you like.`,
-      { teamId: nhl.id as string },
-    )
+    return signed
   }
 
   /** The org's bodies by position against the legal minimum: what is missing. */
@@ -10441,11 +10554,10 @@ export class Career {
   private warnShortRoster(): void {
     const holes = this.orgRosterHoles()
     if (holes.length === 0) return
-    const words = { F: 'forward', D: 'defenceman', G: 'goalie' } as const
-    const need = holes.map((h) => `${h.short} ${words[h.grp]}${h.short > 1 ? (h.grp === 'D' ? '' : 's') : ''}`.replace('defenceman', h.short > 1 ? 'defencemen' : 'defenceman'))
+    const need = this.rosterHoleWords(holes)
     this.pushNews('contract', `Short of a legal roster: ${prosaicList(need)}`,
       `Counting the farm, the organisation can't ice a team. We need ${prosaicList(need)}. The market's open and those deals are yours to make. ` +
-      `If the window closes with the hole still there, ${this.agmFirstName()} will sign the cheapest bodies it takes to start the season, one year each, and nobody past that.`,
+      `If the window closes with the hole still there, the calendar stops until you fill it. You'll also have an emergency option: press it and ${this.agmFirstName()} signs the cheapest bodies it takes, one year each. Nobody signs unless you say so.`,
       { teamId: this.userTeamId as string })
   }
 
@@ -12447,6 +12559,8 @@ export class Career {
   advance(days = 1): number {
     let played = 0
     for (let i = 0; i < days; i++) {
+      // A batch never runs past the RFA prompt; Continue asks first.
+      if (this.julyFirstPrompt()) break
       if (!this.step()) break
       played++
       // Playtest A7 (bar B3.2): the trade deadline is the season's biggest
@@ -13167,8 +13281,6 @@ export class Career {
   private enterOffseason(): void {
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'awards', draft: null, faDay: 0 }
-    // Talks reopen today, and this is the last day they can.
-    this.warnExpiringRights('last')
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
@@ -13199,7 +13311,7 @@ export class Career {
   /** Summer beats inside the awards stage (PHASE 0): 0 = not yet run;
    *  1 = the season closed + lottery (early May); 2 = the combine (early
    *  June); 3 = awards night (mid-June). The next press opens the draft. */
-  private static readonly SUMMER_BEAT_DATES = ['05-01', '05-05', '06-02', '06-18'] as const
+  private static readonly SUMMER_BEAT_DATES = ['05-01', '05-05', '06-01', '06-18'] as const
 
   /** Move every inbox item pushed since `counter` into the staged queue. */
   private stageNewsSince(counter: number, beat: number, until = Number.POSITIVE_INFINITY): void {
@@ -13236,10 +13348,35 @@ export class Career {
     if (beat >= 3) return this.openEntryDraft(os)
     this.releaseStagedNews(beat)
     os.summerBeat = beat + 1
+    // June 1 is the combine beat. Arriving on it, the GM hears which rights end
+    // today; pressing on from it, they end.
+    if (beat === 1) this.warnExpiringRights('last', new Set(), 'june')
+    if (beat === 2) this.runJuneRights(os)
     return true
   }
 
+  /** The earliest date any of these rights run out, as the GM reads it. */
+  private soonestRightsDate(men: Player[]): string | null {
+    let best: { year: number; college: boolean; p: Player } | null = null
+    for (const p of men) {
+      if (p.rightsDeadlineYear === undefined) continue
+      const college = this.prospectHomeOf(p)?.path === 'college'
+      if (!best || p.rightsDeadlineYear < best.year || (p.rightsDeadlineYear === best.year && best.college && !college)) {
+        best = { year: p.rightsDeadlineYear, college, p }
+      }
+    }
+    return best ? rightsDeadlineDate(best.year, best.college ? 'college' : 'junior') : null
+  }
+
+  /** The June 1 rights deadline, once a summer, whichever road gets there. */
+  private runJuneRights(os: OffseasonState): void {
+    if (os.juneRightsRun) return
+    os.juneRightsRun = true
+    this.resolveRightsDeadlines(this.year + 1, 'june')
+  }
+
   private openEntryDraft(os: OffseasonState): boolean {
+    this.runJuneRights(os)
     this.releaseStagedNews(3)
     delete os.summerBeat
     os.stage = 'draft'
@@ -13668,6 +13805,8 @@ export class Career {
          *  would otherwise show up as expiring — this writes his new deal on
          *  before the re-sign window is ever built. ── */
         const extensionsStarting = this.applyPendingExtensions(this.year + 1)
+        // First contracts agreed over the spring start now, a year unspent.
+        this.applySpringDeals('entryLevel')
 
         /* ── retirements → legends ledger → Hall of Fame ── */
         const rosterTeamOf = new Map<string, TeamId>()
@@ -13794,13 +13933,13 @@ export class Career {
           this.lockerDeparture(rosterTeamOf.get(id as string) ?? null, id)
         }
         this.chargeRetiredContracts(retired.retired, rosterTeamOf)
+        // Contracts have rolled over: the summer's list of who is up is known,
+        // and talks with them stay open from here to July 1.
+        this.openResignList()
 
         /* ── draft class ── */
         const cDraftClass = this.newsCounter
         const draftYear = this.year + 1
-        // Rights that run out this spring run out before the class is set, so a
-        // kid who lapsed young can go back in it.
-        this.resolveRightsDeadlines(draftYear)
         const classCount = Math.max(
           DRAFT_CLASS_SIZE,
           this.data.league.teams.length * DRAFT_ROUNDS + 30
@@ -13958,7 +14097,6 @@ export class Career {
         this.resignPatience.clear()
         this.qualifyingOffers.clear()
         this.openQualifyingOffers()
-        this.aiOfferSheets()
         const ai = aiResignDay({
           teams: this.data.teams,
           players: this.data.players,
@@ -14015,6 +14153,8 @@ export class Career {
         // Any offer sheet the GM ignored resolves as a walk — the RFA signs with
         // the suitor and the compensation comes back. (Decline mutates the list.)
         for (const sheet of [...this.offerSheets]) this.declineOfferSheet(sheet.playerId)
+        // July 1: rival clubs can finally put paper in front of another club's RFA.
+        this.aiOfferSheets()
         // World clubs settle their own paper first. What's left to expire is the
         // NHL and its farms: nobody comes off a world club by way of a lapsed stub.
         const worldMarket = this.renewWorldClubs()
@@ -14116,6 +14256,8 @@ export class Career {
           }
         }
         this.farmDepthGoneNote(farmDepthGone)
+        // Free agents who shook hands over the spring: the deal starts today.
+        this.applySpringDeals('freeAgent')
         // July 1: the market is already stocked (stocked when resign opened);
         // a light top-up plus the expiries make it a full frenzy. Announce it.
         this.stockFreeAgentMarket()
@@ -14163,7 +14305,15 @@ export class Career {
         return true
       }
       case 'freeAgency': {
+        // The market has closed. All that's left is the roster stop.
+        if (os.marketClosed) {
+          if (this.rosterStop() !== null) return false
+          this.finishFreeAgency(os)
+          return true
+        }
         os.faDay++
+        // The last market day: the next press runs past August 15.
+        if (os.faDay === FA_WINDOW_DAYS - 1) this.warnExpiringRights('college', new Set(), 'college')
         this.releaseCupDay(os.faDay)
         // FEED-V2-1: the summer has a voice too. Yesterday's signings post now,
         // on free agency's own advancing clock (so the daily cap still binds —
@@ -14379,20 +14529,12 @@ export class Career {
           // the men they'd have used and a farm opens camp with the dregs.
           this.stockFarmClubs()
           this.runWorldFreeAgency()
-          // Nobody fills the GM's own roster but the GM. The one exception is a
-          // roster the season can't legally open with, and he was warned July 1.
-          this.backfillUserRoster()
-          // The window's shut; unresolved standing offers lapse. Any offer sheet
-          // still pending gets its final verdict now rather than vanishing.
-          this.faPendingOffers = []
-          for (const s of [...this.pendingOfferSheets]) this.resolveOneOfferSheet(s)
-          this.pendingOfferSheets = []
-          os.stage = 'preseason'
-          // Dev camp (early July) is over by the time we reach preseason/training
-          // camp. Clear its pending flag defensively so a dev camp the GM skipped
-          // without opening the screen can't light up the "Development camp is on
-          // the ice" banner during September's training camp.
-          this.devCampPending = false
+          // Nobody fills the GM's own roster but the GM. If the farm top-up above
+          // didn't cover the hole, the game stops here until he does, or until
+          // he presses the emergency fill himself.
+          os.marketClosed = true
+          if (this.rosterStop() === null) this.finishFreeAgency(os)
+          else this.announceRosterStop()
         }
         return true
       }
@@ -14778,13 +14920,13 @@ export class Career {
     const unsigned = mine.map((s) => this.resolve(s.playerId)).filter((p) => this.isUnsignedPick(p))
     const offers: ProspectOfferRef[] = []
     if (unsigned.length > 0) {
-      const soonest = Math.min(...unsigned.map((p) => p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER))
-      const clock = soonest < Number.MAX_SAFE_INTEGER ? ` Your rights run to ${rightsDeadlineDate(soonest)} at the earliest.` : ''
+      const soonest = this.soonestRightsDate(unsigned)
+      const clock = soonest ? ` Your rights run to ${soonest} at the earliest.` : ''
       lines.push(unsigned.length === 1
         ? `${unsigned[0]!.name} is unsigned. The offer is yours to make, under In Your System in the Development Center.${clock}`
         : `${unsigned.length === 2 ? 'Both' : `All ${unsigned.length}`} are unsigned: ${prosaicList(unsigned.map((p) => p.name))}. The offers are yours to make, under In Your System in the Development Center.${clock}`)
       for (const p of unsigned) {
-        const date = p.rightsDeadlineYear !== undefined ? rightsDeadlineDate(p.rightsDeadlineYear) : undefined
+        const date = p.rightsDeadlineYear !== undefined ? rightsDeadlineDate(p.rightsDeadlineYear, this.prospectHomeOf(p)?.path) : undefined
         offers.push({ playerId: p.id as string, name: p.name, note: date ? `Unsigned · rights to ${date}` : 'Unsigned' })
       }
     }
@@ -14960,13 +15102,13 @@ export class Career {
     const mine = graded.clubs.find((c) => c.teamId === (this.userTeamId as string))
     if (mine && this.boardState.firedAtYear === null) {
       const unsigned = mine.picks.map((p) => this.resolve(asPlayerId(p.playerId))).filter((p) => this.isUnsignedPick(p))
-      const soonest = Math.min(...unsigned.map((p) => p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER))
+      const soonest = this.soonestRightsDate(unsigned)
       const piece = writeOwnPiece({
         year: d.year, boardKind: kind, club: mine, writer: columnist.name,
         place: graded.clubs.filter((c) => c.letter !== 'INC').indexOf(mine) + 1,
         clubs: graded.clubs.filter((c) => c.letter !== 'INC').length,
         unsigned: unsigned.map((p) => p.name),
-        ...(soonest < Number.MAX_SAFE_INTEGER ? { rightsTo: rightsDeadlineDate(soonest) } : {}),
+        ...(soonest ? { rightsTo: soonest } : {}),
       }, this.draftDesk(`own|${d.year}`))
       const outlet = this.outletFor(this.userTeamId)
       const beatByline = outlet ? `${outlet.writer.name} — ${outlet.outlet}` : byline
@@ -19903,10 +20045,12 @@ export class Career {
     return out
   }
 
-  /** The summer's re-sign list, from scratch. */
+  /** The summer's re-sign list. Run when the contracts roll over and again when
+   *  the June desk opens: a camp that walked in May stays walked. */
   private openResignList(): void {
-    this.resignStatus.clear()
-    for (const id of this.orgExpiring()) this.resignStatus.set(id, 'pending')
+    const expiring = new Set(this.orgExpiring())
+    for (const id of [...this.resignStatus.keys()]) if (!expiring.has(id)) this.resignStatus.delete(id)
+    for (const id of expiring) if (!this.resignStatus.has(id)) this.resignStatus.set(id, 'pending')
   }
 
   /** A farm veteran or fringe body: on the list, but not a decision anyone needs nagging about. */
@@ -20127,6 +20271,26 @@ export class Career {
       `A qualifying offer keeps his restricted rights: he can accept it as a one-year deal, file for arbitration, ` +
       `or be offer-sheeted by a rival. No tender and he's an unrestricted free agent, for nothing.`
     this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {})
+  }
+
+  /** The last press before July 1, with RFAs nobody has decided on: their names,
+   *  and what keeping each would cost. Null otherwise, or once answered. Continue
+   *  shows it; the headless engine runs on, like the captain gate. */
+  julyFirstPrompt(): Array<{ playerId: string; name: string; position: string; age: number; qualifyingOffer: number }> | null {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || os?.stage !== 'resign' || this.devCampPending) return null
+    if ((os.resignDay ?? 0) < RESIGN_WINDOW_DAYS || this.julyFirstAnswered === this.year) return null
+    const open = this.undecidedRfas()
+    if (open.length === 0) return null
+    return open.map((id) => {
+      const p = this.resolve(id)
+      return { playerId: id as string, name: p.name, position: p.position, age: p.age, qualifyingOffer: qualifyingOffer(p) }
+    })
+  }
+
+  /** The GM has seen the list and is moving on to July 1. */
+  answerJulyFirstPrompt(): void {
+    this.julyFirstAnswered = this.year
   }
 
   /** RFAs whose qualifying offer is still undecided. */
@@ -21250,7 +21414,9 @@ export class Career {
 
     // The honest clock: each man decides on his own market day (July 1 for the
     // big contracts — faDecisionDay), against the real bids on the table.
+    const agreed = new Set(this.springDeals.map((d) => d.playerId))
     const pool = this.faPool
+      .filter((id) => !agreed.has(id as string))
       .map((id) => this.resolve(id))
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || ((a.id as string) < (b.id as string) ? -1 : 1))
 
@@ -21633,9 +21799,13 @@ export class Career {
   }
 
   /** The year the next rights deadline falls in. */
-  private nextDeadlineYear(): number {
+  private nextDeadlineYear(path?: ProspectPath): number {
+    if (this.phase !== 'offseason') return this.year + 1
     const os = this.offseason
-    const resolved = this.phase === 'offseason' && os?.stage !== 'awards'
+    // Each clock turns over the day its rights ran: June 1, or August 15.
+    const resolved = path === 'college'
+      ? os?.stage === 'preseason'
+      : os?.stage !== 'awards' || (os.summerBeat ?? 0) >= 3
     return resolved ? this.year + 2 : this.year + 1
   }
 
@@ -21658,7 +21828,7 @@ export class Career {
 
   /** His camp's position this year, the same answer for every club that asks. */
   private prospectStanceFor(p: Player, home: { path: ProspectPath; unattached?: boolean }): ProspectStance {
-    const cycle = this.nextDeadlineYear()
+    const cycle = this.nextDeadlineYear(home.path)
     const org = p.rightsTeamId ? this.data.teams.get(p.rightsTeamId) : undefined
     const grp = this.posGroup(p.position)
     const stance = prospectStance({
@@ -21678,7 +21848,7 @@ export class Career {
   private clubWillSign(p: Player, org: Team, stance: ProspectStance): boolean {
     return (
       elcEligibleAge(p.age) &&
-      clubWantsToSign(p, this.nextDeadlineYear()) &&
+      clubWantsToSign(p, this.nextDeadlineYear(this.prospectHomeOf(p)?.path)) &&
       clubMeetsStance(p, stance) &&
       this.orgContractCount(org.id) < ORG_CONTRACT_LIMIT
     )
@@ -21746,17 +21916,18 @@ export class Career {
   }
 
   /**
-   * The day after the season closes: every unsigned pick whose time is up. An AI
+   * June 1 (August 15 for college kids): every unsigned pick whose time is up. An AI
    * club signs him if it wants him and his camp will sign. On the GM's own club
    * nobody signs unless the GM told the AGM to close that man; the rest lapse,
    * after the warnings, and the world carries on.
    */
-  private resolveRightsDeadlines(draftYear: number): void {
+  private resolveRightsDeadlines(draftYear: number, clock: 'june' | 'college'): void {
     this.stampRightsDeadlines()
     const tele = this.telemetry.season(this.year).prospects
     for (const [id, home] of this.rightsHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p?.rightsTeamId || p.retiredYear !== undefined || this.signedEntryLevel(p)) continue
+      if ((home.path === 'college') !== (clock === 'college')) continue
       if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > draftYear) continue
       const org = this.data.teams.get(p.rightsTeamId)
       if (!org) { delete p.rightsTeamId; continue }
@@ -21783,6 +21954,20 @@ export class Career {
     if (home.path === 'junior' && p.age < 20 && !home.unattached) return `back to ${home.team.name} for now`
     const ahl = org.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
     return ahl ? `to ${ahl.name}` : `to camp`
+  }
+
+  /** The class is set in May; a kid who lapses on June 1 goes into it on his
+   *  merits, not at the bottom. False once this year's draft has opened. */
+  private addToOpenDraftClass(p: Player): boolean {
+    if (this.offseason?.stage !== 'awards') return false
+    const cls = this.data.league.draftClasses.find((d) => d.year === this.year + 1)
+    if (!cls) return false
+    if (cls.prospects.some((x) => x.playerId === p.id)) return true
+    const worth = ratedPotential(p)
+    const at = cls.prospects.findIndex((x) => ratedPotential(this.resolve(x.playerId)) < worth)
+    cls.prospects.splice(at < 0 ? cls.prospects.length : at, 0, { playerId: p.id, rank: 0 })
+    cls.prospects.forEach((x, i) => { x.rank = i + 1 })
+    return true
   }
 
   private lapseRights(p: Player, org: Team, home: ProspectHome, draftYear: number): void {
@@ -21819,7 +22004,8 @@ export class Career {
       p.draftReentry = true
       p.nhlDraftEligible = true
       tele.lapsedToDraft++
-      after = `At ${p.age} he goes back into this year's draft.`
+      const inTime = this.addToOpenDraftClass(p)
+      after = `At ${p.age} he goes back into ${inTime ? "this year's" : "next year's"} draft.`
     } else if (home.unattached || ratedOverall(p) >= LAPSED_MARKET_BAR) {
       // With no club to stay at, the market is the only place he can go.
       this.pullFromAmateurClub(p)
@@ -21871,7 +22057,7 @@ export class Career {
     const deadline = p.rightsDeadlineYear
     if (deadline === undefined) return null
     const id = p.id as string
-    const cycle = this.nextDeadlineYear()
+    const cycle = this.nextDeadlineYear(home.path)
     const finalYear = deadline <= cycle
     const stance = this.prospectStanceFor(p, home)
     const grp = this.posGroup(p.position)
@@ -21884,7 +22070,7 @@ export class Career {
       proReady: readiness !== 'junior',
     })
     const key = `${id}-${cycle}`
-    const date = rightsDeadlineDate(deadline)
+    const date = rightsDeadlineDate(deadline, home.path)
     const adviceSentence = adviceLine(key, advice, { club: home.team.name, plan: returningPlan(home.path, home.team.name), ...(home.unattached ? { unattached: true } : {}) })
     const landing = ADVICE_TO_SIGN.has(advice) ? ` He'd go ${this.reportLine(p, this.userTeam, home)}.` : ''
     const years = deadline - cycle + 1
@@ -21908,16 +22094,16 @@ export class Career {
    *  summer, training camp, the trade deadline, the last month and the day itself.
    *  Each warning names the man, where he sits in the system and the date, with
    *  the way to the offer on the mail. `covered` men were just named elsewhere. */
-  private warnExpiringRights(stage: RightsWarnStage, covered: ReadonlySet<string> = new Set()): void {
+  private warnExpiringRights(stage: RightsWarnStage, covered: ReadonlySet<string> = new Set(), clock?: 'june' | 'college'): void {
     this.stampRightsDeadlines()
-    const cycle = this.nextDeadlineYear()
     const due: Array<{ p: Player; home: ProspectHome; deadline: number }> = []
     for (const [id, home] of this.rightsHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
       if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
+      if (clock && (home.path === 'college') !== (clock === 'college')) continue
       const deadline = p.rightsDeadlineYear
-      if (deadline === undefined || deadline > cycle) continue
+      if (deadline === undefined || deadline > this.nextDeadlineYear(home.path)) continue
       const stamp = `${id}:${deadline}:${stage}`
       if (this.elcWarned.has(stamp)) continue
       this.elcWarned.add(stamp)
@@ -21933,6 +22119,20 @@ export class Career {
       .filter((r): r is NonNullable<typeof r> => r !== null)
       .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
     if (rows.length === 0) return
+    // One mail to a date: a digest says "all of these run out on" a single day.
+    const dates = [...new Set(rows.map((r) => r.call.date))]
+    if (dates.length > 1) {
+      for (const date of dates) this.mailExpiringRights(stage, rows.filter((r) => r.call.date === date))
+      return
+    }
+    this.mailExpiringRights(stage, rows)
+  }
+
+  private mailExpiringRights(
+    stage: RightsWarnStage,
+    rows: Array<{ p: Player; home: ProspectHome; deadline: number; call: NonNullable<ReturnType<Career['prospectCallFor']>>; rank: number | undefined }>,
+  ): void {
+    const cycle = this.nextDeadlineYear(rows[0]!.home.path)
     const offers: ProspectOfferRef[] = rows.map((r) => ({
       playerId: r.p.id as string, name: r.p.name, note: `${ADVICE_LABEL[r.call.advice]} · rights to ${r.call.date}`,
     }))
@@ -21957,13 +22157,13 @@ export class Career {
 
   /** How many rights lapse if the GM presses on from today, the day they run out. */
   private rightsLapsingToday(): number {
-    if (this.phase !== 'offseason' || this.offseason?.stage !== 'awards' || (this.offseason.summerBeat ?? 0) > 0) return 0
+    if (this.phase !== 'offseason' || this.offseason?.stage !== 'awards' || (this.offseason.summerBeat ?? 0) !== 2) return 0
     const cycle = this.nextDeadlineYear()
     let n = 0
     for (const [id, home] of this.rightsHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
-      if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
+      if (home.path === 'college' || this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
       if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > cycle) continue
       if (this.elcAgmSigns.has(id) && this.agmWillClose(p, this.prospectStanceFor(p, home))) continue
       n++
@@ -22107,27 +22307,20 @@ export class Career {
       return { applies: true, open: false, rightsHeld: true, reason: 'Already signed to his entry-level deal' }
     }
     const shut = (reason: string): ReturnType<Career['entryLevelGate']> => ({ applies: true, open: false, rightsHeld: ours, reason })
+    if (this.springDeals.some((d) => d.playerId === playerId)) return shut('Signed. His deal starts next season')
     if (!home) {
       // On the open market with no pro past: the same flow, no rights involved.
       if (!this.isFirstContract(p) || !this.faPool.some((f) => (f as string) === playerId)) return none
-      if (this.phase === 'playoffs') return shut('Rosters are frozen through the playoffs')
       if (this.orgContractCount(this.userTeamId) >= ORG_CONTRACT_LIMIT) return shut(`You're at the ${ORG_CONTRACT_LIMIT}-contract limit`)
       return { applies: true, open: true, rightsHeld: false, stance: 'ready' }
     }
     if (p.rightsTeamId && !ours) return none
     if (!ours && (this.isEntryDraftEligible(p) || (p.nhlDrafted && !p.lapsedRights) || p.age < 18)) return none
     if (!this.isFirstContract(p)) return none
-    if (this.phase === 'playoffs') return shut('Rosters are frozen through the playoffs')
     if (this.orgContractCount(this.userTeamId) >= ORG_CONTRACT_LIMIT) return shut(`You're at the ${ORG_CONTRACT_LIMIT}-contract limit`)
-    if (this.phase === 'regularSeason' && !this.offseason) {
-      if (home.path === 'europe') return shut('Under contract in Europe until the summer')
-      if (home.path === 'college' && this.seasonFraction() < COLLEGE_SEASON_ENDS) {
-        return shut('Under his college commitment until his season ends in March')
-      }
-    }
     const stance = this.prospectStanceFor(p, home)
     if (stance === 'returning') {
-      const final = (p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) <= this.nextDeadlineYear()
+      const final = (p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) <= this.nextDeadlineYear(home.path)
       return { ...shut(returningReason(home.path, home.team.name, final)), stance }
     }
     return { applies: true, open: true, rightsHeld: ours, stance }
@@ -22280,11 +22473,11 @@ export class Career {
   }
 
   /** Close a first contract: paper, roster, the mail. */
-  private commitEntryLevel(player: Player, offer: ContractOffer, state: NegotiationState): void {
+  private commitEntryLevel(player: Player, offer: ContractOffer, state: Pick<NegotiationState, 'rolePitch'>, signedAge = player.age): void {
     const playerId = player.id as string
     const home = this.amateurHomeOf(player)
     player.contract = entryLevelContract({
-      age: player.age, year: this.year + (this.phase === 'offseason' ? 1 : 0), salary: offer.salary, years: offer.years,
+      age: signedAge, year: this.year + (this.phase === 'offseason' ? 1 : 0), salary: offer.salary, years: offer.years,
       signingBonusPct: offer.signingBonusPct, perfBonus: offer.perfBonus ?? 0,
       minorSalary: offer.minorSalary ?? elcMinorFloor(),
     })
@@ -22568,7 +22761,7 @@ export class Career {
         : `He's too old to slide. Every season counts.`,
       ...(burn && slides === 0 ? { burnNote: 'Signed now, this season counts as the first year of the deal.' } : {}),
       rightsNote: deadline !== undefined
-        ? `Your rights run out on ${rightsDeadlineDate(deadline)}.`
+        ? `Your rights run out on ${rightsDeadlineDate(deadline, this.prospectHomeOf(player)?.path)}.`
         : `No club holds his rights.`,
       reportsTo: home && home.path === 'junior' && player.age < 20
         ? `He goes back to ${home.team.name} after signing.`
@@ -22681,12 +22874,12 @@ export class Career {
       where,
       club: home.team.name,
       ...(deadline !== undefined ? { deadlineYear: deadline } : {}),
-      finalYear: deadline !== undefined && deadline <= this.nextDeadlineYear(),
+      finalYear: deadline !== undefined && deadline <= this.nextDeadlineYear(home.path),
       line: deadline === undefined
         ? `Rights held.`
         : home.unattached
-          ? `Rights held to ${rightsDeadlineDate(deadline)}. No club and no deal yet.`
-          : `Rights held to ${rightsDeadlineDate(deadline)}, on the ${where} clock.`,
+          ? `Rights held to ${rightsDeadlineDate(deadline, home.path)}. No club and no deal yet.`
+          : `Rights held to ${rightsDeadlineDate(deadline, home.path)}, on the ${where} clock.`,
       ...(gate ? { signable: gate.open } : {}),
       ...(gate?.reason ? { reason: gate.reason } : {}),
       ...(ours && stance ? {
@@ -22704,11 +22897,11 @@ export class Career {
     if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) return
     const deadline = p.rightsDeadlineYear
     if (deadline === undefined) return
-    const stamp = `${p.id as string}:${deadline}:refused:${this.nextDeadlineYear()}`
+    const stamp = `${p.id as string}:${deadline}:refused:${this.nextDeadlineYear(home.path)}`
     if (this.elcWarned.has(stamp)) return
     this.elcWarned.add(stamp)
     this.pushNews('contract', `${p.name} won't sign this year`, prospectRefusedBody(stamp, {
-      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), date: rightsDeadlineDate(deadline),
+      name: p.name, agent: agentFor(p).name, plan: returningPlan(home.path, home.team.name), date: rightsDeadlineDate(deadline, home.path),
     }), { playerId: p.id as string, teamId: this.userTeamId as string })
   }
 
@@ -22725,18 +22918,82 @@ export class Career {
 
   /** Can talks be held with this player right now, and in what capacity? */
   private negotiationKindFor(playerId: string): NegotiationState['kind'] | null {
-    // The FA market is open year-round: any club-less player can be signed
-    // whenever the roster isn't frozen (offseason, or regular season). Re-sign
-    // talks with your own expiring RFAs are the offseason resign stage.
-    const os = this.offseason
+    // A club can talk to its own men right up to the day their deals end, and to
+    // an unsigned pick or a free agent any day of the year (TALKS_CALENDAR). A
+    // deal struck in the spring waits for next season: see applySpringDeals.
     if (this.data.players.get(asPlayerId(playerId))?.retiredYear !== undefined) return null // staff routes only
-    if (os?.stage === 'resign' && this.resignStatus.get(asPlayerId(playerId)) === 'pending') return 'resign'
+    if (this.springDeals.some((d) => d.playerId === playerId)) return null // already agreed
+    if (this.ownSummerTalksOpen() && this.resignStatus.get(asPlayerId(playerId)) === 'pending') return 'resign'
     if (this.entryLevelGate(playerId).open) return 'entryLevel'
-    if (this.phase !== 'playoffs' && this.faPool.some((f) => (f as string) === playerId)) return 'freeAgent'
+    if (this.faPool.some((f) => (f as string) === playerId)) return 'freeAgent'
     if (this.signableAbroad(playerId)) return 'freeAgent'
-    // E2: your own man, last year of his deal, past the turn of the calendar.
+    // E2: your own man, in the last year of his deal, inside the window.
     if (this.extensionEligibilityFor(playerId).eligible) return 'extension'
     return null
+  }
+
+  /** Has this summer's contract rollover run? Until then a man's last year is
+   *  still running, even though the season has ended. */
+  private contractsRolledOver(): boolean {
+    if (this.phase !== 'offseason') return false
+    const os = this.offseason
+    return !(os?.stage === 'awards' && (os.summerBeat ?? 0) === 0)
+  }
+
+  /** May through June 30: deals are at zero and talks with those men are open. */
+  private ownSummerTalksOpen(): boolean {
+    const stage = this.offseason?.stage
+    return this.contractsRolledOver() && (stage === 'awards' || stage === 'draft' || stage === 'resign')
+  }
+
+  /** A deal struck now starts next season, and the man stays where he is until
+   *  it does: anything signed during the playoffs, or a European under contract
+   *  overseas. */
+  private dealWaitsForNextSeason(kind: NegotiationState['kind'], player: Player): boolean {
+    if (kind !== 'entryLevel' && kind !== 'freeAgent') return false
+    if (this.phase === 'playoffs') return true
+    return kind === 'entryLevel' && this.phase === 'regularSeason' && this.amateurHomeOf(player)?.path === 'europe'
+  }
+
+  /** Shake hands now; the contract is written when the season it starts in comes. */
+  private agreeSpringDeal(player: Player, offer: ContractOffer, kind: 'entryLevel' | 'freeAgent', state: NegotiationState): void {
+    this.springDeals.push({
+      playerId: player.id as string,
+      kind,
+      offer: structuredClone(offer),
+      age: player.age,
+      ...(state.rolePitch !== undefined ? { rolePitch: state.rolePitch } : {}),
+    })
+    const money = `$${(offer.salary / 1e6).toFixed(offer.salary < 1e6 ? 3 : 2)}M × ${offer.years}`
+    const when = this.phase === 'playoffs'
+      ? `Too late for this spring, so he's on the books from next season.`
+      : `He plays out this season with ${this.amateurHomeOf(player)?.team.name ?? 'his club'} and his deal starts next year.`
+    this.pushNews('contract', `${player.name} agrees to terms`,
+      `Done with ${agentFor(player).name} at ${money}. ${when}`,
+      { playerId: player.id as string, teamId: this.userTeamId as string })
+  }
+
+  /** Write the spring's deals. First contracts go on the awards press, right
+   *  after the rollover, so the first year isn't spent on a season he never
+   *  played. Free agents go July 1, when last year's money has come off. */
+  private applySpringDeals(kind: 'entryLevel' | 'freeAgent'): void {
+    const due = this.springDeals.filter((d) => d.kind === kind)
+    if (due.length === 0) return
+    this.springDeals = this.springDeals.filter((d) => d.kind !== kind)
+    for (const d of due) {
+      const player = this.data.players.get(asPlayerId(d.playerId))
+      if (!player || player.retiredYear !== undefined) continue
+      const available = kind === 'entryLevel' || this.faPool.some((f) => (f as string) === d.playerId)
+      try {
+        if (!available) throw new Error('gone')
+        if (kind === 'entryLevel') this.commitEntryLevel(player, d.offer, { ...(d.rolePitch !== undefined ? { rolePitch: d.rolePitch } : {}) }, d.age)
+        else this.commitNegotiatedContract(player, d.offer, 'freeAgent')
+      } catch {
+        this.pushNews('contract', `${player.name}'s deal doesn't go through`,
+          `The deal you agreed with ${player.name} couldn't be registered. There wasn't the room for it when it came due, so he's back on the market.`,
+          { playerId: d.playerId, teamId: this.userTeamId as string })
+      }
+    }
   }
 
   /* ────────────────────────── E2: in-season extensions ────────────────────────── */
@@ -22790,10 +23047,22 @@ export class Career {
     return extensionEligibility({
       player: p,
       onOwnRoster: onRoster,
-      seasonFraction: this.seasonFraction(),
-      inRegularSeason: this.phase === 'regularSeason' && !this.offseason,
+      beforeJuly: this.ownSummerTalksOpen(),
+      pastJanuary: this.pastJanuaryFirst(),
       alreadyExtended: this.pendingExtensions.some((e) => e.playerId === playerId),
     })
+  }
+
+  /** January 1 has passed, in this season's own year. */
+  private pastJanuaryFirst(): boolean {
+    if (this.phase === 'playoffs') return true
+    if (this.phase === 'offseason') return !this.contractsRolledOver()
+    return dayToDateISO(this.year, Math.max(1, this.currentDay)) >= `${this.year + 1}-01-01`
+  }
+
+  /** The season a deal being extended today starts paying, one past its last year. */
+  private extensionStartYear(): number {
+    return this.year + (this.contractsRolledOver() ? 2 : 1)
   }
 
   /** The live early-signing concession on this man, if his camp offered one. */
@@ -22993,8 +23262,8 @@ export class Career {
     const discount = this.extensionDiscountFor(playerId)
     const camp = this.extensionDiscounts.find((d) => d.playerId === playerId && d.year === this.year)
     const base =
-      `This deal does not touch his current contract — it begins in ${this.year + 1}, ` +
-      `and the money comes out of next season's sheet.`
+      `This deal does not touch his current contract. It begins in ${this.extensionStartYear()}, ` +
+      `and the money comes off that season's sheet.`
     return {
       extensionNote:
         discount < 1 && camp
@@ -23208,7 +23477,8 @@ export class Career {
         { kind: 'signed', askSalary: state.openingAsk.salary, finalSalary: offer.salary },
         this.year
       )
-      if (kind === 'entryLevel') this.commitEntryLevel(player, offer, state)
+      if ((kind === 'entryLevel' || kind === 'freeAgent') && this.dealWaitsForNextSeason(kind, player)) this.agreeSpringDeal(player, offer, kind, state)
+      else if (kind === 'entryLevel') this.commitEntryLevel(player, offer, state)
       else this.commitNegotiatedContract(player, offer, kind)
       this.noteContractEnvy(player)
       // A new deal with the club he is already at: remembered warmly, and any
@@ -23219,7 +23489,9 @@ export class Career {
       }
       // E1: a role promised at the table is a debt from the day he signs. The
       // LW5 promise machinery already knows how to collect on ice time.
-      if (state.rolePitch !== undefined && rolePitchValue(state.rolePitch, ratedOverall(player)) > 0) {
+      // A European playing out his season overseas can't be judged on this season's ice.
+      const overseas = this.phase === 'regularSeason' && this.springDeals.some((d) => d.playerId === playerId)
+      if (!overseas && state.rolePitch !== undefined && rolePitchValue(state.rolePitch, ratedOverall(player)) > 0) {
         // Judged five weeks after he starts playing for you — in the summer,
         // that is next season (E3 audit: summer promises used to be settled
         // as 'kept' at the rollover without anyone looking).
@@ -23360,7 +23632,7 @@ export class Career {
       salary: offer.salary,
       years: offer.years,
       signedYear: this.year,
-      startYear: this.year + 1,
+      startYear: this.extensionStartYear(),
       clause: offer.clause,
       signingBonusPct: offer.signingBonusPct,
       noTradeClause: offer.clause !== 'none' && ntcEligible,
@@ -25401,8 +25673,8 @@ export class Career {
   private tradeRightsShare(p: Player): number {
     if (this.rightsShareOff || p.retiredYear !== undefined) return 1
     if (p.rightsDeadlineYear !== undefined && p.rightsTeamId && !this.signedEntryLevel(p)) {
-      if (p.rightsDeadlineYear > this.nextDeadlineYear()) return 1
       const home = this.prospectHomeOf(p)
+      if (p.rightsDeadlineYear > this.nextDeadlineYear(home?.path)) return 1
       if (!home) return 1
       const stance = this.prospectStanceFor(p, home)
       return stance === 'returning' ? 0.1 : stance === 'holdout' ? 0.6 : 0.85
@@ -28665,12 +28937,16 @@ export class Career {
         // to skate, else the re-signing window — never July 1.
         draft: this.devCampInvitees().invitees.length > 0 ? 'Continue to development camp' : 'Continue — re-signing window',
         resign:
-          (this.offseason?.resignDay ?? 0) === RESIGN_WINDOW_DAYS - 1 && this.undecidedRfas().length > 0
+          this.julyFirstPrompt()
+            ? 'Continue — RFAs still undecided'
+            : (this.offseason?.resignDay ?? 0) === RESIGN_WINDOW_DAYS - 1 && this.undecidedRfas().length > 0
             ? `Continue — the QO deadline passes (${this.undecidedRfas().length} undecided)`
             : (this.offseason?.resignDay ?? 0) < RESIGN_WINDOW_DAYS
               ? `Continue — re-signing window, day ${(this.offseason?.resignDay ?? 0) + 1}`
               : 'Continue — open free agency',
-        freeAgency: (this.offseason?.faDay ?? 0) === 0
+        freeAgency: this.rosterStop() !== null
+          ? 'Continue — your roster is short'
+          : (this.offseason?.faDay ?? 0) === 0
           ? 'Continue — noon, July 1: the market opens'
           : (this.offseason?.faDay ?? 0) + 1 === ARB_HEARING_DAY && this.arbitrationCases.some((c) => c.heard === false)
             ? `Continue — arbitration hearing${this.arbitrationCases.filter((c) => c.heard === false).length === 1 ? '' : 's'}, July ${ARB_HEARING_DAY}`
@@ -28764,6 +29040,11 @@ export class Career {
       continueLabel,
       draftPending: this.draftPending(),
       captainsPending: this.captainsPending(),
+      ...(() => {
+        const rosterStop = this.rosterStop()
+        const julyFirst = this.julyFirstPrompt()
+        return { ...(rosterStop ? { rosterStop } : {}), ...(julyFirst ? { julyFirstPrompt: julyFirst } : {}) }
+      })(),
       boardMeetingPending: this.boardMeetingYear !== null && this.phase === 'regularSeason',
       staffMeetingDue: this.staffMeetingScene !== null && this.phase === 'regularSeason',
       scoutMeetingDue: this.scoutMeetingScene !== null && this.phase === 'regularSeason',
@@ -29311,7 +29592,7 @@ export class Career {
         const el = this.extensionEligibilityFor(pid as string)
         contractTalksReason = el.eligible ? undefined : el.reason
       } else if (this.phase === 'playoffs' && this.faPool.some((f) => f === pid)) {
-        contractTalksReason = 'Free agents can sign once the playoffs end'
+        contractTalksReason = 'He is not taking offers right now'
       }
     }
     const gate = this.entryLevelGate(pid as string)
@@ -33391,7 +33672,7 @@ export class Career {
       const rank = ranks.get(r.playerId)
       if (rank !== undefined) r.orgRank = rank
       if (!p || !rights) continue
-      r.rightsLine = rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear) : 'Held'
+      r.rightsLine = rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear, rights.where) : 'Held'
       if (rights.deadlineYear !== undefined) r.rightsYear = rights.deadlineYear
       r.rightsFinal = rights.finalYear
       if (rights.signable !== undefined) r.signable = rights.signable
@@ -37831,6 +38112,7 @@ export class Career {
       coachTenure: [...this.coachTenure.entries()],
       midSeasonCoachFirings: this.midSeasonCoachFirings,
       pendingExtensions: this.pendingExtensions.map((e) => ({ ...e })),
+      ...(this.springDeals.length > 0 ? { springDeals: structuredClone(this.springDeals) } : {}),
       faPool: this.faPool.map((id) => id as string),
       extensionDiscounts: this.extensionDiscounts.map((d) => ({ ...d })),
       clubBeats: {
@@ -38188,6 +38470,7 @@ export class Career {
     career.midSeasonCoachFirings = snapshot.midSeasonCoachFirings ?? 0
     // E2: an extension answered before the save survives it, with its teeth.
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
+    career.springDeals = structuredClone(snapshot.springDeals ?? [])
     career.extensionDiscounts = (snapshot.extensionDiscounts ?? []).map((d) => ({ ...d }))
     // E1: which farm stories have already been told, so a reload never repeats one.
     career.clubBeatsTold = [...(snapshot.clubBeats?.told ?? [])]
@@ -38344,7 +38627,7 @@ export class Career {
     }
 
     // Rebuild transient state that deliberately isn't saved.
-    if (career.phase === 'offseason' && career.offseason?.stage === 'resign') {
+    if (career.ownSummerTalksOpen()) {
       const dismissed = new Set(snapshot.resignDismissed ?? [])
       for (const id of career.orgExpiring()) {
         career.resignStatus.set(id, dismissed.has(id as string) ? 'dismissed' : 'pending')
@@ -38426,19 +38709,20 @@ export class Career {
     for (const [id, v] of this.qualifyingOffers) if (v === 'tendered') this.qualifyingOffers.delete(id)
     if (this.offseason?.stage === 'resign' && (hadTenders || this.qualifyingOffers.size === 0)) this.openQualifyingOffers()
     let unsigned = 0
-    let soonest = Number.MAX_SAFE_INTEGER
+    const held: Player[] = []
     for (const [id, home] of this.rightsHomes()) {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
       if (this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
       this.stampRightsDeadlineFor(p, home)
       unsigned++
-      soonest = Math.min(soonest, p.rightsDeadlineYear ?? soonest)
+      held.push(p)
     }
     if (unsigned === 0) return
+    const soonest = this.soonestRightsDate(held)
     this.pushNews('contract', `${this.agmFirstName()} is leaving first contracts to you`,
       `From here on nobody in the system signs unless you sign him. ${unsigned === 1 ? 'One prospect is' : `${unsigned} prospects are`} unsigned` +
-      `${soonest < Number.MAX_SAFE_INTEGER ? `, and the first rights run out on ${rightsDeadlineDate(soonest)}` : ''}. ` +
+      `${soonest ? `, and the first rights run out on ${soonest}` : ''}. ` +
       `They're all under In Your System in the Development Center. If you want the AGM to close a man, tell him from that player's Actions menu.`,
       { teamId: this.userTeamId as string })
   }

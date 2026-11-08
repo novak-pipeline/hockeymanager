@@ -1131,7 +1131,7 @@ function TabProfile({
                   ? <div className="pp-band-row small">Rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
                   : <div className="pp-band-row muted small">No club holds his rights</div>}
                 {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
-                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear)}</div>
+                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
                 )}
               </>
             )
@@ -1569,8 +1569,8 @@ function ExtensionPanel(
           <InfoRow label="Signed extension" value={`${fmtMoney(pc.extension.salary)} × ${pc.extension.years}y`} />
           <InfoRow label="Begins" value={String(pc.extension.startYear)} />
           <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
-            His current deal runs to the end of this season untouched. The extension money lands on next
-            season&apos;s cap sheet.
+            His current deal runs out untouched. The extension money lands on the cap sheet the
+            season it begins.
           </p>
         </>
       ) : (
@@ -1657,7 +1657,7 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Status" value={d.unsignedPick ? 'Unsigned draft pick' : 'Amateur, unsigned'} />
         <InfoRow label="Plays for" value={d.teamName ?? 'Unattached'} />
         <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
-        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear)}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
         {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
           {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}

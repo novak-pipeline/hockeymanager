@@ -21,7 +21,7 @@ import type { Contract, Player } from '@domain'
 import { ratedPotential } from '@engine/ratings/composites'
 import { indexed } from './economy'
 import { leagueMinSalary } from './contracts'
-import { flatStructure } from './contractStructure'
+import { flatStructure, rightsLapseDate } from './contractStructure'
 
 /** Where an amateur plays decides how long his rights last. */
 export type ProspectPath = 'junior' | 'college' | 'europe'
@@ -45,9 +45,9 @@ export function rightsDeadline(draftYear: number, path: ProspectPath): number {
   return draftYear + RIGHTS_YEARS[path]
 }
 
-/** The day rights run out in a deadline year, as the GM reads it: the day the
- *  season closes, which is the last day talks are open before the clock stops. */
-export const rightsDeadlineDate = (year: number): string => `May 1, ${year}`
+/** The day rights run out in a deadline year, as the GM reads it. One calendar:
+ *  {@link rightsLapseDate} in contractStructure owns the dates. */
+export const rightsDeadlineDate = (year: number, where?: string): string => rightsLapseDate(year, where)
 
 /** Term by age at signing. 25 and up signs a normal contract. */
 export function elcTermForAge(age: number): number {
@@ -171,6 +171,7 @@ export function entryLevelContract(args: {
   return {
     salary: args.salary,
     yearsRemaining: years,
+    termYears: years,
     expiryYear: args.year + years,
     noTradeClause: false,
     twoWay: true,

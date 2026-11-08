@@ -152,8 +152,8 @@ export const DECISION_CTX_KEYS = [
   'deadlineWeek',
   'savePct',
   // Percent of the regular season played, 0–100. Gates any scene whose promised
-  // action has its own calendar window — extension talks open at the halfway
-  // mark, so the scene that sells an extension must not fire before it.
+  // action has its own calendar window. A one-year deal can't be extended before
+  // January 1, about the halfway mark, so a scene that sells one waits for it.
   'seasonPct',
   // Games the current injury still has to run (0 when healthy). Gates any scene
   // that lets a player PLAY THROUGH it — only a minor knock can be overruled.

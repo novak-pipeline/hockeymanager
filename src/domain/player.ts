@@ -46,6 +46,9 @@ export interface Contract {
   noTradeList?: string[]
   /** His age the day he signed. Drives the veteran retirement charge. */
   signedAge?: number
+  /** The term the deal was signed for. A one-year deal cannot be extended until
+   *  January 1. Absent on imports and older saves: read as a longer deal. */
+  termYears?: number
 }
 
 /** One season of a structured deal. */
@@ -296,7 +299,8 @@ export interface Player {
    */
   rightsTeamId?: TeamId
   /**
-   * The draft year in which unsigned rights run out (the day that season closes).
+   * The draft year in which unsigned rights run out (June 1, or August 15 for a
+   * college kid: see TALKS_CALENDAR).
    * Stamped lazily from where he plays; a save that predates the rule is given
    * a full year's grace instead of a wave of overnight lapses. Absent = not
    * stamped yet, or no rights to lapse.

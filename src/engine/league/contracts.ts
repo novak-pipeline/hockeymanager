@@ -397,6 +397,7 @@ function newDeal(player: Player, salary: number, years: number, year: number): P
     expiryYear: year + years,
     noTradeClause: ntcWorthy || keepsExisting,
     twoWay: salary < indexed(TWO_WAY_THRESHOLD),
+    termYears: years,
     ...(player.age >= 35 ? { signedAge: player.age } : {}),
   }
 }

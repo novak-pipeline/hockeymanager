@@ -671,6 +671,31 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           }).then((ok) => { if (ok) void run(() => client.signEmergencyCover()); else navigate('squad') })
           return
         }
+        // The roster stop: the emergency fill is the GM's own click, right here.
+        if (decision.screen === 'faMarket') {
+          void askChoice({
+            title: 'Roster still short',
+            body: `${decision.message ?? 'The organisation cannot ice a team.'}\nThe emergency option signs the cheapest bodies it takes, one year each.`,
+            confirmLabel: 'Sign the emergency bodies',
+            cancelLabel: 'Fill it myself',
+          }).then((ok) => { if (ok) void run(() => client.signEmergencyRoster()); else navigate('faMarket') })
+          return
+        }
+        // The last press before July 1, with RFAs still undecided.
+        if (decision.screen === 'offseason') {
+          const men = fresh?.julyFirstPrompt ?? []
+          const list = men.map((m) => `${m.name} (${m.position}, ${m.age}): qualify at $${(m.qualifyingOffer / 1e6).toFixed(2)}M`).join('\n')
+          void askChoice({
+            title: men.length === 1 ? 'One RFA with no decision' : `${men.length} RFAs with no decision`,
+            body: `${list}\nNo tender by tonight and ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
+            confirmLabel: 'Go to July 1',
+            cancelLabel: 'Back to the list',
+          }).then((ok) => {
+            if (!ok) { navigate('offseason'); return }
+            void client.answerJulyFirstPrompt().then(() => advanceWithOverlay({ before: fresh }))
+          })
+          return
+        }
         if (!decision.alreadyThere) navigate(decision.screen)
         else if (decision.screen === 'leadership')
           toast('Name a captain to open the season — pick the C on this screen.')

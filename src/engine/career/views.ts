@@ -635,6 +635,12 @@ export interface DashboardView {
    *  is held. The message names the hole; the Squad screen carries the one-click
    *  way out ("let the AGM sign emergency cover"). Optional/additive. */
   lineupShortfall?: string
+  /** Free agency has closed with the org short of a legal roster: the calendar
+   *  is held until the GM fills it or presses the emergency fill. Additive. */
+  rosterStop?: string
+  /** The last press before July 1: RFAs nobody has decided on, listed so none of
+   *  them is lost unseen. Continue asks before it moves. Additive. */
+  julyFirstPrompt?: Array<{ playerId: string; name: string; position: string; age: number; qualifyingOffer: number }>
   /** Playoffs: the same hole, which does not hold the calendar there. The club
    *  plays short and the Squad screen still offers the way out. Optional/additive. */
   lineupWarning?: string
@@ -3237,6 +3243,8 @@ export interface CareerSnapshot {
   midSeasonCoachFirings?: number
   /** In-season extensions signed but not yet started (E2). Optional/additive. */
   pendingExtensions?: PendingExtension[]
+  /** Deals agreed in the spring that start next season. Optional/additive. */
+  springDeals?: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: import('../league/negotiation').ContractOffer; age: number; rolePitch?: import('../league/negotiation').NegotiationState['rolePitch'] }>
   /** The free-agent market as it stood. Without it a load rebuilt the list from
    *  `league.players`, which leaves out men who came up through a farm club. Optional/additive. */
   faPool?: string[]

@@ -58,7 +58,7 @@ export type BeatScreen =
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
  *  AGM sign emergency cover"). */
-export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer'
+export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason'
 
 export interface BeatGate {
   /** Stable id, for tests and telemetry. */
@@ -85,6 +85,11 @@ export interface GateFlags {
   /** Bar B2.2: the club plays next and cannot dress a legal lineup. The engine
    *  refuses the advance outright, so this outranks every beat. */
   lineupShortfall?: string
+  /** Free agency closed with the roster short: the engine holds until the GM
+   *  fills it or presses the emergency fill himself. */
+  rosterStop?: string
+  /** RFAs with no decision on the last press before July 1. Continue asks. */
+  julyFirstPrompt?: Array<{ name: string }>
   /** E3: the GM was dismissed. Nothing moves until he takes a new chair; the
    *  escape is the GM Career screen's job market (always one takeable job). */
   gmFired?: boolean
@@ -181,6 +186,12 @@ export function routeContinue(args: {
   // all, so no soft gate below can be reached, let alone spent.
   if (d?.lineupShortfall) {
     return { kind: 'hardGate', screen: 'squad', alreadyThere: screen === 'squad', message: d.lineupShortfall }
+  }
+  if (d?.rosterStop) {
+    return { kind: 'hardGate', screen: 'faMarket', alreadyThere: screen === 'faMarket', message: d.rosterStop }
+  }
+  if (d?.julyFirstPrompt && d.julyFirstPrompt.length > 0) {
+    return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason' }
   }
 
   const gates = liveBeatGates(d)

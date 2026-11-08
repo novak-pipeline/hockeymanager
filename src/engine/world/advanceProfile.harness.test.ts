@@ -21,6 +21,7 @@ it.skipIf(!process.env.PROF_RUN || !existsSync(MOD_DB))('profile advance', () =>
   for (let g = 0; career.year < skipTo && g < 200_000; g++) {
     const dash = career.getDashboard()
     if (career.draftPending()) { career.autoDraft(); continue }
+    if (career.rosterStop()) career.signEmergencyRoster()
     if (dash.captainsPending) { const c = career.getSquad().rows.filter((p) => p.position !== 'G')[0]; if (c) career.setCaptain(c.playerId); continue }
     if (dash.staffMeetingDue) career.delegateStaffMeeting()
     if (dash.scoutMeetingDue) career.delegateScoutMeeting()
@@ -28,6 +29,7 @@ it.skipIf(!process.env.PROF_RUN || !existsSync(MOD_DB))('profile advance', () =>
   }
   while (career.seasonPhase !== 'regularSeason') {
     const dash = career.getDashboard()
+    if (career.rosterStop()) career.signEmergencyRoster()
     if (dash.captainsPending) { const c = career.getSquad().rows.filter((p) => p.position !== 'G')[0]; if (c) career.setCaptain(c.playerId); continue }
     career.step()
   }
@@ -52,6 +54,7 @@ it.skipIf(!process.env.PROF_RUN || !existsSync(MOD_DB))('profile advance', () =>
   let n = 0; let total = 0
   while (n < days) {
     const dash = career.getDashboard()
+    if (career.rosterStop()) career.signEmergencyRoster()
     if (dash.captainsPending) { const c = career.getSquad().rows.filter((p) => p.position !== 'G')[0]; if (c) career.setCaptain(c.playerId); continue }
     if (dash.staffMeetingDue) career.delegateStaffMeeting()
     if (dash.scoutMeetingDue) career.delegateScoutMeeting()

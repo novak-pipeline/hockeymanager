@@ -1203,6 +1203,13 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       continue
     }
     if (dash.captainsPending) { doCaptain(ctx); continue }
+    // Free agency closed with the roster short: press the GM's emergency fill,
+    // the same button he has. It always resolves the stop.
+    if (dash.rosterStop) {
+      const r = guarded(ctx, 'signEmergencyRoster', () => ctx.career.signEmergencyRoster())
+      log(ctx, { kind: 'sign-fa', summary: `Pressed the emergency roster fill: ${r?.signed.join(', ') || 'nobody left to sign'}`, drivers: ['free agency closed with the roster short'], result: r?.message ?? 'failed', ok: !!r?.ok })
+      if (ctx.career.rosterStop() !== null) issue(ctx, 'critical', 'softlock', 'the emergency roster fill did not clear the stop')
+    }
     if (dash.campPending && doCamp(ctx)) continue
 
     const phase: CareerPhase = career.seasonPhase

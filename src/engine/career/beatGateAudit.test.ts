@@ -80,6 +80,11 @@ function walkPressingContinue(c: Career, presses: number): WalkResult {
       } else if (dec.screen === 'squad') {
         const r = c.signEmergencyCover()
         if (!r.ok) throw new Error(`HARD GATE with no escape (lineup): ${r.message}`)
+      } else if (dec.screen === 'faMarket') {
+        const r = c.signEmergencyRoster()
+        if (!r.ok) throw new Error(`HARD GATE with no escape (roster stop): ${r.message}`)
+      } else if (dec.screen === 'offseason') {
+        c.answerJulyFirstPrompt()
       } else {
         const r = c.nameCaptainByCoach()
         if (!r.ok) throw new Error(`HARD GATE with no escape (captains): ${r.message}`)

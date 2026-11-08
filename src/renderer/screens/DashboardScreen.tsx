@@ -811,7 +811,7 @@ function SummerRunUp({ os }: { os: OffseasonView }): JSX.Element {
       <span className="muted small">
         {expiring === 0
           ? 'None of your contracts expire this summer.'
-          : `${expiring} of your contracts expire this summer. Re-signing opens after the draft; free agency opens July 1.`}
+          : `${expiring} of your contracts expire this summer. Their talks are open now, from each man's Actions menu. The re-sign desk opens after the draft; free agency opens July 1.`}
       </span>
     </div>
   )
