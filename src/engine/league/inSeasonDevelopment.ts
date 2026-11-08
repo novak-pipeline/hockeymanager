@@ -55,7 +55,7 @@ const FAST_DECLINE = new Set(['speed', 'acceleration', 'agility', 'stamina'])
  * left to their ceiling, so a raw prospect with a high projection can climb
  * meaningfully while a near-finished one barely moves.
  */
-function seasonBudget(seasonAge: number, gapOverall: number): number {
+export function seasonBudget(seasonAge: number, gapOverall: number): number {
   if (seasonAge >= 30) {
     // Gentle in-season decline, steepening past 32.
     return -(0.6 + Math.max(0, seasonAge - 32) * 0.4)
