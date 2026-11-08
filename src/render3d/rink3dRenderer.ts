@@ -27,6 +27,9 @@ import {
   normXtoWorld,
   normYtoWorld,
   springStep,
+  springLeadS,
+  followLeadStep,
+  type FollowLead,
   snapSpring,
   clampTurnRate,
   jerseyNumber,
@@ -419,6 +422,8 @@ interface PlayerPose {
   /** The blade's hold on the carried puck (0..1, PUCK_HOLD_TAU) and the last puck spot it held (root frame). */
   puckW?: number
   puckLast?: { x: number; z: number } | null
+  /** The follower lead (math.ts followLeadStep): his sim target last frame and its eased velocity. */
+  lead?: FollowLead | null
 }
 
 interface ActiveCue {
@@ -2193,6 +2198,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.allPoses()) {
       p.worldX = snapSpring(p.worldX.pos)
       p.worldZ = snapSpring(p.worldZ.pos)
+      p.lead = null
     }
     this.puck = { x: this.puckMesh.position.x, z: this.puckMesh.position.z, cx: 0, cz: 0, key: this.puck.key }
   }
@@ -3784,8 +3790,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const pz = pose.worldZ.pos
       // followHL: slower while a player is knocked down (choreo.ts), so his
       // body slides and then catches up on the spring instead of snapping
-      pose.worldX = springStep(pose.worldX, wx, dt, Math.min(followHL, pose.followHL))
-      pose.worldZ = springStep(pose.worldZ, wz, dt, Math.min(followHL, pose.followHL))
+      const hl = Math.min(followHL, pose.followHL)
+      // The lead (owner reel 2026-11b, VT28 / VT17): the spring trailed a
+      // skating man by 2·HL/1.678 s of his speed (~0.095 s, ~2 ft at 22 ft/s),
+      // and the carrier's blade, bent to the SIM's puck 2.3 ft ahead of the
+      // sim's body, reached 4.6 ft out from the drawn skates (the lance on a
+      // hard stride). Aimed that far ahead along his own velocity, the spring
+      // sits on him and still smooths the stream's jumps. Only in play at the
+      // skating half-life: a knocked-down man's slow slide, a hop over the
+      // boards and a skate to the door keep the plain follow.
+      pose.lead = followLeadStep(pose.lead, wx, wz, dt, gameStepDt(dt, this.speed, this.playing), maxSpeed)
+      const ls = pose.mode === 'play' && hl <= PLAYER_FOLLOW_HL ? springLeadS(hl, dt) : 0
+      pose.worldX = springStep(pose.worldX, wx + pose.lead.vx * ls, dt, hl)
+      pose.worldZ = springStep(pose.worldZ, wz + pose.lead.vz * ls, dt, hl)
       // Nothing skates faster than a skater: a jump in the stream becomes a skate.
       // (W3 S8, VT2: a skater's speed in GAME time - at a fast-forwarded stoppage
       // the sim's men cover the ice faster per wall second, and so do their rigs)
@@ -3803,6 +3820,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.prevWx = wx
       pose.prevWz = wz
       pose.speed = 0
+      pose.lead = null
     }
 
     // Velocity-based speed — in GAME ft/s: at 2×/4× playback the positions move

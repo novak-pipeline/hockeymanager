@@ -1429,8 +1429,8 @@ export const VT28 = {
   knee: [85, 145] as const, kneeShare: 0.85, seatedFt: 0.3, seatedShare: 0.01,
   // stick (target shaft 35-55° to the ice, blade 1.5-2.5 ft ahead, top hand at the hip)
   shaft: [25, 62] as const, shaftShare: 0.8, caneDeg: 72, caneShare: 0.02,
-  // (the carrier's blade is on the SIM's puck - VT17/VT23 - which the sim carries ~4-4.5 ft out\r
-  // ahead of the drawn skates: reported, not bounded here; the rest hold the blade where we put it)\r
+  // (the carrier's blade is on the SIM's puck - VT17/VT23 - which the sim carries 2.3 ft ahead of his body;\r
+  // the drawn rig used to trail the sim ~2 ft on its spring, so it read 4.6 ft out (reel 2026-11b): reported, not bounded here)\r
   ahead: [1.0, 4.2] as const, aheadShare: 0.85,
   topHipFt: 1.2, topHipShare: 0.02, noStickShare: 0.01,
   // arms (line 14): no backward elbow, no candy-wrapper twist, wrists in range, both palms on a two-handed shaft, a rigid stick
