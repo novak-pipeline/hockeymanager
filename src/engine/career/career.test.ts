@@ -661,7 +661,9 @@ describe('Career — story layer', () => {
     // The winners are ANNOUNCED as news (the payoff), not just archived silently:
     // the Calder in particular had no announcement channel before.
     const headlines = career.getInbox().items.map((n) => n.headline)
-    expect(headlines.some((h) => h.includes('Calder'))).toBe(true)
+    expect(headlines.some((h) => h.includes('Rookie of the Year'))).toBe(true)
+    // Shipped text never carries the real trophy names; only a mod's rules supply them.
+    expect(headlines.some((h) => /Calder|Norris|Hart Trophy|Vezina|Art Ross|Conn Smythe/.test(h))).toBe(false)
   })
 
   it('snapshot round-trip preserves all five story states mid-season', () => {

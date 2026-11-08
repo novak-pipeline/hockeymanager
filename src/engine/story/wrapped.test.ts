@@ -225,7 +225,7 @@ describe('Season Wrapped — hindsight', () => {
     const f = draftH()
     f.bestAfter!.award = 'Rookie of the Year'
     const award = card(baseFacts({ hindsight: { draft: [f], trades: [], scout: [], walked: [] } }), 'hindsightDraft')!
-    expect(award.headline).toMatch(/Calder Trophy/)
+    expect(award.headline).toMatch(/rookie award/)
   })
 
   it('no regret when your pick holds up', () => {

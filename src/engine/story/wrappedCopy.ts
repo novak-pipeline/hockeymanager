@@ -161,7 +161,7 @@ export const AWARDS_POOL: Pool = [
   { id: 'aw-3', conditions: { userWinner: true, userMvp: false }, text: 'Awards night, with your name in it.', text2: '{mvp} is the MVP. {userWinners} made sure your club had someone on the stage.' },
   { id: 'aw-4', conditions: { userWinner: true, userMvp: false }, text: 'The hardware, and some of it is yours.', text2: '{userWinners} brought a trophy home. {mvp} was named the league’s most valuable player.' },
   { id: 'aw-5', conditions: { userWinner: true, userMvp: true }, text: 'The MVP plays for you.', text2: '{mvp} is the most valuable player in the league. {otherWinners}' },
-  { id: 'aw-6', conditions: { userWinner: true, userMvp: true }, text: 'Awards night belonged to your club.', text2: 'The Hart went to {mvp}. {otherWinners}' },
+  { id: 'aw-6', conditions: { userWinner: true, userMvp: true }, text: 'Awards night belonged to your club.', text2: 'The {mvpAward} went to {mvp}. {otherWinners}' },
 ]
 
 export const RECORD_POOL: Pool = [

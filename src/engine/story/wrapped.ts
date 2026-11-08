@@ -378,6 +378,8 @@ export interface WCoachChange {
 
 export interface WrappedFacts {
   year: number
+  /** The league's own name for an award id; generic labels when absent. */
+  awardName?: (id: string) => string
   userTeamId: string
   teams: WrappedTeamChip[]
   /** Final regular-season order, rank 1 first. */
@@ -512,18 +514,19 @@ function pickCopy(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: R
   }
 }
 
+/** Generic fallbacks; a career passes the league's own names through `WrappedFacts.awardName`. */
 const AWARD_LABEL: Record<string, string> = {
-  'Most Valuable Player': 'Hart Trophy',
-  'Art Ross Trophy': 'Art Ross',
-  'Top Goal Scorer': 'Rocket Richard',
-  'Best Defenseman': 'Norris Trophy',
-  'Rookie of the Year': 'Calder Trophy',
-  'Best Goaltender': 'Vezina Trophy',
-  'Best Playmaker': 'Playmaker award',
+  'Most Valuable Player': 'MVP award',
+  'Art Ross Trophy': 'scoring title',
+  'Top Goal Scorer': 'goal-scoring title',
+  'Best Defenseman': 'top-defenceman award',
+  'Rookie of the Year': 'rookie award',
+  'Best Goaltender': 'top-goalie award',
+  'Best Playmaker': 'playmaker award',
 }
 const AWARD_ORDER = ['Most Valuable Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Defenseman', 'Rookie of the Year', 'Best Goaltender']
 
-export function awardLabel(award: string): string {
+export function baseAwardLabel(award: string): string {
   return AWARD_LABEL[award] ?? award
 }
 
@@ -585,6 +588,7 @@ export function seasonLabel(year: number): string {
 
 export function buildWrapped(f: WrappedFacts): WrappedYear {
   const Y = f.year
+  const awardLabel = (id: string): string => f.awardName?.(id) ?? baseAwardLabel(id)
   const teamById = new Map(f.teams.map((t) => [t.id, t]))
   const team = (id: string | null | undefined): WrappedTeamChip | undefined => (id ? teamById.get(id) : undefined)
   const short = (id: string | null | undefined): string => team(id)?.short ?? team(id)?.name ?? 'club'
@@ -1001,6 +1005,7 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
       kind: 'awards', section: 'league',
       ...pickCopy(AWARDS_POOL, { userWinner: userWon.length > 0, userMvp }, key('awards', mvp?.player.id ?? ''), {
         mvp: mvp?.player.name ?? 'The MVP',
+        mvpAward: awardLabel('Most Valuable Player'),
         userWinners: prosaicList(userWon.map((a) => `${a.player.name} (${awardLabel(a.award)})`)),
         otherWinners: others.length === 0 ? ''
           : `${prosaicList(others.map((a) => `${a.player.name} took the ${awardLabel(a.award)}`))}, too.`,

@@ -141,6 +141,8 @@ export interface SalienceCtx {
   teams: Map<string, { name: string; abbreviation: string; city?: string }>
   userTeamId: string
   teamsInLeague: number
+  /** The league's own name for an award id (generic unless a mod supplies real names). */
+  awardName?: (id: string) => string
   /** NHL skater season lines (the prior is his rating — deviation = story). */
   skaters?: Array<{
     playerId: string
@@ -361,6 +363,8 @@ export function detectGoalieHeater(ctx: SalienceCtx): SalienceCandidate[] {
 /** The Art Ross race: who leads the league in scoring, and is it a runaway or
  *  a dogfight? Fires at each player checkpoint so the story evolves — a comfy
  *  October lead becoming a March knife-fight is the whole point. */
+const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
 export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   if (!ctx.skaters || !PLAYER_CHECKPOINT_DAYS.includes(ctx.day)) return []
   const qualified = ctx.skaters.filter((s) => s.gp >= 8)
@@ -373,12 +377,13 @@ export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   const margin = leader.points - second.points
   const runaway = margin >= 8
   const tight = margin <= 3
+  const trophy = ctx.awardName?.('Art Ross Trophy') ?? 'scoring title'
   const stretch = ctx.day >= 100
   const text = runaway
-    ? `The Art Ross race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
+    ? `The ${trophy} race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
     : tight
-      ? `Art Ross watch — ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are swapping the scoring lead night to night. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
-      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? "The stretch run decides the Art Ross." : "First real separation at the top."}`
+      ? `${capFirst(trophy)} watch — ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are swapping the scoring lead night to night. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
+      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? "The stretch run decides the ${trophy}." : "First real separation at the top."}`
   return [{
     key: `scorerace-artross-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 58 + (tight ? 14 : 0) + (stretch ? 10 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
@@ -408,11 +413,12 @@ export function detectGoalRace(ctx: SalienceCtx): SalienceCandidate[] {
   const t = ctx.teams.get(leader.teamId)
   if (!second || !t || leader.goals < 10) return []
   const margin = leader.goals - second.goals
+  const trophy = ctx.awardName?.('Top Goal Scorer') ?? 'goal-scoring title'
   const stretch = ctx.day >= 100
   const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * 82) : 0
   const tight = margin <= 2
   const text = tight
-    ? `Rocket Richard race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
+    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
     : `${leader.name} owns the goal-scoring lead with ${leader.goals} — ${margin} up on the field, a ${pace}-goal pace. ${stretch ? "The Rocket looks spoken for." : "The league's most dangerous shooter right now."}`
   return [{
     key: `goalrace-rocket-${ctx.year}-${ctx.day}`,
@@ -447,10 +453,11 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
   const nextPct = second.saves / second.shotsAgainst
   if (lead < 0.915) return [] // nobody's separated yet — not a race worth calling
   const margin = Math.round((lead - nextPct) * 1000)
+  const trophy = ctx.awardName?.('Best Goaltender') ?? 'top-goalie award'
   const stretch = ctx.day >= 100
   const text = margin <= 4
-    ? `Vezina race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
-    : `${leader.name} has the inside track on the Vezina — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
+    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
+    : `${leader.name} has the inside track on the ${trophy} — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
   return [{
     key: `vezinarace-${ctx.year}-${ctx.day}`,
     score: Math.min(82, 54 + (margin <= 4 ? 12 : 0) + (stretch ? 8 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),

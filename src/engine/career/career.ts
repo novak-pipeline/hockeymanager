@@ -64,7 +64,7 @@ import {
   CHALLENGES, emptyOffice, nameplates as officeNameplates, officeBadge, officeDateLabel, officeEvolution, officeGame,
   officeHindsight, officeMilestone, officeNames, officePromise, officeRecord, officeScanChronicle, officeSeasonEnd,
   officeSeasonLabel, officeSeriesWon, officeSoul, placeItems, setCupFacts,
-  type OfficeGameLine, type OfficeState, type OfficeWorld,
+  type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
@@ -3599,16 +3599,10 @@ export class Career {
       const abbr = tid ? this.data.teams.get(tid)!.abbreviation : 'FA'
       return `${this.resolve(w.playerId).name} (${abbr}, ${w.value})`
     }
-    const roundup: Array<[string, string]> = [
-      ['Hart Trophy (MVP)', 'Most Valuable Player'],
-      ['Art Ross (scoring)', 'Art Ross Trophy'],
-      ['Rocket Richard (goals)', 'Top Goal Scorer'],
-      ['Norris (top D)', 'Best Defenseman'],
-      ['Calder (rookie)', 'Rookie of the Year'],
-      ['Vezina (goalie)', 'Best Goaltender'],
-    ]
+    const names = this.trophyNames()
+    const roundup = ['Most Valuable Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Defenseman', 'Rookie of the Year', 'Best Goaltender']
     const bodyParts = roundup
-      .map(([label, award]) => (line(award) ? `${label}: ${line(award)}` : ''))
+      .map((award) => (line(award) ? `${names.award(award)}: ${line(award)}` : ''))
       .filter(Boolean)
     const hart = byAward.get('Most Valuable Player')
     this.pushNews(
@@ -3621,11 +3615,12 @@ export class Career {
     )
     // Dedicated items for the Calder and Norris — the two races that had no
     // announcement channel at all before, so those threads finally pay off.
-    const spotlight: Array<[string, string, string]> = [
-      ['Rookie of the Year', 'Calder Trophy (Rookie of the Year)', 'top rookie'],
-      ['Best Defenseman', 'Norris Trophy (Best Defenceman)', 'top defenceman'],
+    const spotlight: Array<[string, string]> = [
+      ['Rookie of the Year', 'top rookie'],
+      ['Best Defenseman', 'top defenceman'],
     ]
-    for (const [award, trophy, role] of spotlight) {
+    for (const [award, role] of spotlight) {
+      const trophy = names.award(award)
       const w = byAward.get(award)
       if (!w) continue
       const p = this.resolve(w.playerId)
@@ -5352,6 +5347,7 @@ export class Career {
     const ctx: SalienceCtx = {
       day,
       year: this.year,
+      awardName: (id: string) => this.trophyNames().award(id),
       currentRanks,
       preseasonRanks: new Map(priors.preseasonRanks),
       streaks: this.teamStreaks,
@@ -6417,7 +6413,7 @@ export class Career {
 
     // Award front-runners from league leaders.
     const awardFrontrunners = base.leagueLeaders.map((l) => ({
-      awardName: l.stat === 'points' ? 'Art Ross' : l.stat === 'goals' ? 'Rocket Richard' : l.stat === 'assists' ? 'Assists leader' : 'Leading scorer',
+      awardName: l.stat === 'points' ? this.trophyNames().award('Art Ross Trophy') : l.stat === 'goals' ? this.trophyNames().award('Top Goal Scorer') : l.stat === 'assists' ? 'Assists leader' : 'Leading scorer',
       leaderName: l.name,
       leaderTeamAbbr: l.teamAbbr,
       statLine: `${l.value} ${l.stat}`,
@@ -15616,6 +15612,7 @@ export class Career {
 
     return {
       year: Y,
+      awardName: (id: string) => this.trophyNames().award(id),
       userTeamId: this.userTeamId as string,
       teams,
       standings,
@@ -27981,18 +27978,24 @@ export class Career {
     }
   }
 
+  /** The league's own trophy names: generic by default, real ones only from a mod's rules. */
+  private trophyNames(): OfficeNames {
+    return officeNames(this.data.league.name, this.data.league.trophyNames)
+  }
+
   /** The Cup is won: the Conn Smythe, and (for your club) the summer with the Cup. */
   private cupTraditions(championId: TeamId, day: number): void {
     const cs = connSmythe([...this.playoffLinesAcc.values()], championId as string)
     if (cs) {
       const team = this.data.teams.get(asTeamId(cs.winner.teamId))
       const ours = cs.winner.teamId === (this.userTeamId as string)
-      this.pushNews('award', `${cs.winner.name} wins the Conn Smythe`,
+      const playoffMvp = this.trophyNames().playoffMvp
+      this.pushNews('award', `${cs.winner.name} wins the ${playoffMvp}`,
         `The playoff MVP: ${cs.winner.name} of the ${team?.name ?? 'champions'}, ${cs.why}. ${ours ? 'Yours. Nobody can take it off the wall.' : 'The trophy you only get to hold in the spring that matters.'}`,
         { playerId: cs.winner.id, teamId: cs.winner.teamId, salience: ours ? 80 : 60 })
       chronicleEvent(this.chronicle, {
         year: this.year, day, kind: 'award', teamIds: [cs.winner.teamId], playerIds: [cs.winner.id],
-        headline: `${cs.winner.name} wins the ${this.year} Conn Smythe Trophy`, userInvolved: ours,
+        headline: `${cs.winner.name} wins the ${this.year} ${playoffMvp}`, userInvolved: ours,
       })
       if (ours) {
         const p = this.data.players.get(asPlayerId(cs.winner.id))
