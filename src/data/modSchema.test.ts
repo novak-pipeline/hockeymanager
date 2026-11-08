@@ -307,6 +307,42 @@ describe('loadModDatabase', () => {
     expect(first.regulationOtWins).toBe(1)
   })
 
+  it('starts an imported goalie at his rating, whatever his attribute columns average', () => {
+    const noisy = { reflexes: 35, positioningG: 40, glove: 84, blocker: 84, reboundControl: 50, recovery: 40, composure: 67, anticipation: 35 }
+    const db = makeFixtureMod(4)
+    const team = db.conferences[0].divisions[0].teams[0]
+    const star = { ...makeGoalie(900), overall: 88, potential: 90, attributes: noisy }
+    const flatKid = { ...makeGoalie(901), overall: 60, age: 19, potential: 80 }
+    team.players = [star, flatKid, ...team.players.filter((p) => p.position !== 'G')]
+    const data = loadModDatabase(validateModDatabase(db), { seed: 11 })
+    const byName = (n: string): import('@domain').Player =>
+      [...data.players.values()].find((p) => p.name === n)!
+    const s = byName('Goalie 900')
+    expect(s.composites.goaltending).toBeGreaterThan(87.4)
+    expect(s.composites.goaltending).toBeLessThan(88.6)
+    // Style survives: glove stays his strength.
+    expect(s.ratings.goalie!.glove).toBeGreaterThan(s.ratings.goalie!.reflexes)
+    // No attribute line: synthesised flat at his caliber, untouched by the alignment.
+    expect(Math.abs(byName('Goalie 901').composites.goaltending - 60)).toBeLessThan(6)
+  })
+
+  it('aligns an imported affiliate goalie too', () => {
+    const noisy = { reflexes: 90, positioningG: 90, glove: 90, blocker: 90, reboundControl: 90, recovery: 90, composure: 90, anticipation: 90 }
+    const db = makeFixtureMod(4)
+    const players: ModPlayer[] = []
+    for (let i = 0; i < 3; i++) players.push(makeSkater(500 + i, 'C'))
+    for (let i = 0; i < 9; i++) players.push(makeSkater(510 + i, 'W'))
+    for (let i = 0; i < 6; i++) players.push(makeSkater(520 + i, 'D'))
+    players.push({ ...makeGoalie(530), overall: 62, attributes: noisy })
+    players.push(makeGoalie(531))
+    db.conferences[0].divisions[0].teams[0].affiliate = {
+      city: 'Springfield', nickname: 'Ice Cats', abbreviation: 'SIC', primary: '#AA0000', secondary: '#FFFFFF', players,
+    }
+    const data = loadModDatabase(validateModDatabase(db), { seed: 77 })
+    const g = [...data.players.values()].find((p) => p.name === 'Goalie 530')!
+    expect(g.composites.goaltending).toBeCloseTo(62, 0)
+  })
+
   it('produces sim-able LeagueData (quickSimGame runs without throwing)', () => {
     const db = validateModDatabase(makeFixtureMod(4))
     const data = loadModDatabase(db, { seed: 42 })
