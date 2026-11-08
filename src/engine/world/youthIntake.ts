@@ -217,9 +217,14 @@ export function makeNewgen(a: NewgenArgs): Player {
   const rolled = rollPosition(rng)
   const position = a.position ?? rolled
   const ceiling = rollCeiling(rng, a.poolKey)
-  // Current ability tracks the ceiling loosely at 16 (EHM CA scale ~26–40): the
-  // best kids are already better, but plenty of late bloomers hide in the pack.
-  const caliber = Math.max(18, Math.min(46, Math.round(19 + 0.2 * ceiling + rng.normal(0, 3.2) + (a.age - 16) * 2.5)))
+  // Current ability tracks the ceiling loosely at 16: the best kids are already
+  // better, but plenty of late bloomers hide in the pack. At 19 + 0.2 x ceiling the
+  // generated cohorts ran about two years behind the imported ones on the composite
+  // scale the sim plays (men 60+ at 18/19/20: 7/18/34 generated against 35/63/86
+  // imported), so a first-rounder reached the NHL at 22-23. 10 + 0.4 x ceiling puts
+  // the top of the cohort about ten points higher at 16 and leaves the bottom where
+  // it was (ceiling 50 -> 30 either way).
+  const caliber = Math.max(18, Math.min(52, Math.round(10 + 0.4 * ceiling + rng.normal(0, 3.2) + (a.age - 16) * 2.5)))
   const readback = SYNTH_READBACK[position]
   const ratings = synthesiseAttributes(rng, caliber - readback, position, {})
   const potential = synthesiseAttributes(rng, Math.max(ceiling, caliber + 2) - readback, position, {})

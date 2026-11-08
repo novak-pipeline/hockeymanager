@@ -27,6 +27,7 @@ function line(label: string, ps: Player[], pot: (p: Player) => number, cur: (p: 
     `rank1/10/32/64/100/224 ${topK(ps, pot)}`,
     `top32 D/G ${topPos(ps, pot, 32)} top64 D/G ${topPos(ps, pot, 64)}`,
     `dr ${c((p) => p.nhlDrafted === true)}`,
+    `cur rank1/10/32/64/100/224 ${topK(ps, cur)}`,
   ].join(' | ')
 }
 
