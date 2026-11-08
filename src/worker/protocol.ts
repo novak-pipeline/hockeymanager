@@ -628,6 +628,10 @@ export type WorkerRequestBody =
   /** Auto-apply the coach's recommended NHL roster (call-ups + send-downs). */
   | { type: 'setCoachRoster' }
   | { type: 'signEmergencyCover' }
+  /** The GM's own button at the free-agency roster stop. */
+  | { type: 'signEmergencyRoster' }
+  /** The GM has read the undecided-RFA list and is moving on to July 1. */
+  | { type: 'answerJulyFirstPrompt' }
   /** Revert the most recent coach roster auto-set. */
   | { type: 'undoCoachRoster' }
   /* ── Phase B: player profile view layer ── */

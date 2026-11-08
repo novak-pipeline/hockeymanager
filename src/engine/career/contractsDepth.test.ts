@@ -75,13 +75,13 @@ describe('the sign action', () => {
     expect(c(career).entryLevelGate(theirs.id as string).applies).toBe(false)
   })
 
-  it('shuts during a college season and a European season, with the reason', () => {
+  it('stays open through a college season and a European season: the calendar never shuts it', () => {
     const { career, user, home } = world()
     const college = rights(home.NCAA[0]!, user, 2025)
     const euro = rights(home.SHL[0]!, user, 2025)
-    expect(c(career).entryLevelGate(college.id as string)).toMatchObject({ open: false, reason: expect.stringContaining('college') })
-    expect(c(career).entryLevelGate(euro.id as string)).toMatchObject({ open: false, reason: expect.stringContaining('Europe') })
-    expect(career.getPlayer(college.id as string).actionFacts?.entryLevel?.open).toBe(false)
+    expect(c(career).entryLevelGate(college.id as string).open).toBe(true)
+    expect(c(career).entryLevelGate(euro.id as string).open).toBe(true)
+    expect(career.getPlayer(college.id as string).actionFacts?.entryLevel?.open).toBe(true)
   })
 
   it('an undrafted man past draft age can be offered the same deal', () => {
@@ -159,7 +159,7 @@ describe('rights run out', () => {
       rights(p, user, 2020, 1); p.rightsDeadlineYear = 2027
       expect(career.setProspectLeftUnsigned(p.id as string, false).ok).toBe(true)
     }
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'june')
     const signed = six.filter((p) => p.contract.entryLevel)
     expect(signed.length).toBeGreaterThan(six.length / 2)
     expect(career.getInbox().items.some((n) => n.headline.includes('first contract'))).toBe(true)
@@ -171,7 +171,7 @@ describe('rights run out', () => {
     p.age = 20
     p.rightsDeadlineYear = 2027
     expect(career.setProspectLeftUnsigned(p.id as string, true).ok).toBe(true)
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'june')
     expect(p.rightsTeamId).toBeUndefined()
     expect(p.draftReentry).toBe(true)
     expect(c(career).isEntryDraftEligible(p)).toBe(true)
@@ -189,7 +189,7 @@ describe('rights run out', () => {
       if (g) for (const k of Object.keys(g)) (g as unknown as Record<string, number>)[k] = 70
     }
     career.setProspectLeftUnsigned(p.id as string, true)
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'college')
     if (c(career).faPool.includes(p.id)) expect(data.teams.get(team.id)!.roster).not.toContain(p.id)
     else expect(data.teams.get(team.id)!.roster).toContain(p.id)
     expect(p.rightsTeamId).toBeUndefined()
@@ -199,7 +199,8 @@ describe('rights run out', () => {
     const { career, rival, home } = world()
     const all = [...home.OHL, ...home.NCAA, ...home.SHL]
     all.forEach((p, i) => { rights(p, rival, 2020, 1 + (i % 7)); p.rightsDeadlineYear = 2027 })
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'june')
+    c(career).resolveRightsDeadlines(2027, 'college')
     const signed = all.filter((p) => p.contract.entryLevel).length
     const lapsed = all.filter((p) => !p.rightsTeamId).length
     expect(signed + lapsed).toBe(all.length)
@@ -212,7 +213,7 @@ describe('rights run out', () => {
     const p = rights(home.SHL[0]!, user, 2012)
     p.age = 32
     p.rightsDeadlineYear = 2027
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'june')
     expect(p.rightsTeamId).toBeUndefined()
     expect(p.draftYear).toBe(2012)
     expect(p.lapsedRights).toBeUndefined()
@@ -233,7 +234,7 @@ describe('rights run out', () => {
     const { career, rival, home } = world()
     const p = rights(home.SHL[0]!, rival, 2026)
     p.rightsDeadlineYear = 2030
-    c(career).resolveRightsDeadlines(2027)
+    c(career).resolveRightsDeadlines(2027, 'june')
     expect(p.rightsTeamId).toBe(rival)
     expect(p.contract.entryLevel).toBeUndefined()
   })
@@ -411,7 +412,7 @@ describe('saves', () => {
     expect(after).toBe(salaries)
     expect(c(back).entryLevelGate(q.id as string).applies).toBe(true)
     expect(q.rightsDeadlineYear).toBe(year + 2)
-    c(back).resolveRightsDeadlines(year + 1)
+    c(back).resolveRightsDeadlines(year + 1, 'june')
     expect(q.rightsTeamId).toBe(user)
   })
 })

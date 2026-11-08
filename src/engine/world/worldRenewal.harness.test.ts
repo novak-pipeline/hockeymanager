@@ -75,6 +75,7 @@ describe.skipIf(!process.env.WR_RUN || !existsSync(MOD_DB))('world renewal harne
       const phase = career.seasonPhase
       const y0 = career.year
       const t0 = performance.now()
+      if (career.rosterStop()) career.signEmergencyRoster()
       const ok = career.step()
       const dt = performance.now() - t0
       if (phase === 'regularSeason') { dayMs += dt; days++ } else offMs += dt

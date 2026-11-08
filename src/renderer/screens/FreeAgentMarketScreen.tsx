@@ -7,14 +7,14 @@
  */
 import { useMemo, useState } from 'react'
 import type { FinanceView } from '../../worker/protocol'
-import type { FaHubRowView, RfaBoardView, FaHubView, RfaTargetView } from '../../engine/career/views'
+import type { FaHubRowView, RfaBoardView, FaHubView, RfaTargetView, DashboardView } from '../../engine/career/views'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { OverallStars } from '../components/Stars'
 import { PlayerFace } from '../components/PlayerFace'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { toast } from '../components/store'
+import { toast, useUiStore } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { Icon } from '../components/primitives'
@@ -78,6 +78,41 @@ const INTEREST_META: Record<'keen' | 'warm' | 'cold', { label: string; color: st
   keen: { label: 'Keen', color: 'var(--success, #4caf7d)' },
   warm: { label: 'Warm', color: 'var(--amber, #d6a056)' },
   cold: { label: 'Cold', color: 'var(--muted)' },
+}
+
+/** The roster stop: what's holding the calendar and the GM's own emergency fill. */
+function RosterStopNotice(): JSX.Element | null {
+  const client = useClient()
+  const bump = useUiStore((s) => s.bump)
+  const { data: dash, refetch } = useScreenData<DashboardView>(
+    () => client.getDashboard(),
+    (r) => (r.type === 'dashboard' ? r.dashboard : null)
+  )
+  const [busy, setBusy] = useState(false)
+  if (!dash?.rosterStop) return null
+  const press = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await client.signEmergencyRoster()
+      if (res.type === 'error') { toast(res.message, 'error'); return }
+      if (res.type === 'emergencyCoverSigned') toast(res.message, 'success')
+      bump()
+      refetch()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Notice kind="warn">
+      <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ flex: 1, minWidth: 260 }}>{dash.rosterStop}</span>
+        <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void press()} title="The cheapest bodies it takes to reach the legal minimum, one year each">
+          {busy ? 'Signing…' : 'Sign the emergency bodies'}
+        </button>
+      </div>
+    </Notice>
+  )
 }
 
 function CapLine({ finance }: { finance: FinanceView | null }): JSX.Element | null {
@@ -226,6 +261,8 @@ export function FreeAgentMarketScreen(): JSX.Element {
         <span className="muted small">The open market — every talk starts with his agent</span>
       </ScreenHeader>
       <ScreenStateNotices loading={loading && !hub} error={error} empty={false} emptyText="" />
+
+      <RosterStopNotice />
 
       <CapLine finance={finance ?? null} />
 

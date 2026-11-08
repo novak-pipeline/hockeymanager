@@ -8,8 +8,8 @@
  *
  * It follows the actual CBA shape:
  *   - Only a player in the FINAL year of his contract may be extended.
- *   - Only from roughly the calendar new year onward (the real rule is Jan 1),
- *     expressed here as a fraction of the schedule so it stays ruleset-aware.
+ *   - From July 1 of that year, right through the season and the playoffs. A man
+ *     on a ONE-year deal waits until January 1. The dates live in TALKS_CALENDAR.
  *   - The extension does not touch the running contract. It takes effect the
  *     following season, and until then it is a commitment against NEXT year's
  *     cap, not this one.
@@ -26,18 +26,12 @@
 
 import type { ContractPayYear } from '@domain'
 import type { Player } from '@domain'
+import { TALKS_CALENDAR } from './contractStructure'
 
 /* ────────────────────────── constants ────────────────────────── */
 
 /** A club may extend its own player up to this many years. */
 export const MAX_EXTENSION_YEARS = 8
-
-/**
- * Fraction of the schedule that must be played before extension talks open.
- * The NHL's real gate is January 1 of the contract's final season; half a
- * schedule is the ruleset-agnostic way to say the same thing.
- */
-export const EXTENSION_WINDOW_FRACTION = 0.5
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -80,8 +74,8 @@ export type ExtensionBlock =
   | 'notYourPlayer'
   | 'notFinalYear'
   | 'windowClosed'
+  | 'oneYearDeal'
   | 'alreadyExtended'
-  | 'wrongPhase'
 
 export interface ExtensionEligibility {
   eligible: boolean
@@ -99,37 +93,33 @@ export function extensionBlockReason(block: ExtensionBlock): string {
     case 'notFinalYear':
       return 'Extension talks open only in the final year of a contract.'
     case 'windowClosed':
-      return 'Extension talks open at the turn of the calendar year — not before.'
+      return `He goes into his last year on ${TALKS_CALENDAR.finalYearExtensionOpens}. Extension talks open then.`
+    case 'oneYearDeal':
+      return `He is on a one-year deal. Extension talks open ${TALKS_CALENDAR.oneYearExtensionOpens}.`
     case 'alreadyExtended':
-      return 'He has already signed an extension. It starts next season.'
-    case 'wrongPhase':
-      return 'Extensions are negotiated during the season, not in the summer.'
+      return 'He has already signed an extension. It starts when this deal ends.'
   }
 }
 
-/**
- * May the club open extension talks with this man today?
- *
- * `seasonFraction` is games played / games scheduled for the club, so the gate
- * moves with the ruleset instead of hardcoding a date.
- */
+/** May the club open extension talks with this man today? */
 export function extensionEligibility(args: {
   player: Player
   /** True when he sits on the user's NHL roster (or its affiliate). */
   onOwnRoster: boolean
-  /** 0–1 through the regular season. */
-  seasonFraction: number
-  /** False outside the regular season. */
-  inRegularSeason: boolean
+  /** The contracts have rolled over for the summer and July 1 has not arrived:
+   *  the man with one year left does not start that year until then. */
+  beforeJuly: boolean
+  /** January 1 of the season has passed, for the man on a one-year deal. */
+  pastJanuary: boolean
   /** True when a pending extension already exists for him. */
   alreadyExtended: boolean
 }): ExtensionEligibility {
   const block = ((): ExtensionBlock | null => {
     if (!args.onOwnRoster) return 'notYourPlayer'
     if (args.alreadyExtended) return 'alreadyExtended'
-    if (!args.inRegularSeason) return 'wrongPhase'
     if (args.player.contract.yearsRemaining !== 1) return 'notFinalYear'
-    if (args.seasonFraction < EXTENSION_WINDOW_FRACTION) return 'windowClosed'
+    if (args.beforeJuly) return 'windowClosed'
+    if (args.player.contract.termYears === 1 && !args.pastJanuary) return 'oneYearDeal'
     return null
   })()
 

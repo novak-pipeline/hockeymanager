@@ -66,6 +66,7 @@ function walkTheSummer(career: Career): void {
   career.startAtOffseason()
   for (let i = 0; i < 400 && career.seasonPhase === 'offseason'; i++) {
     if (career.draftPending()) career.autoDraft()
+    if (career.rosterStop()) career.signEmergencyRoster() // the GM's own button, pressed for the walk
     career.advanceOffseason()
   }
   expect(career.seasonPhase).not.toBe('offseason')
@@ -162,7 +163,7 @@ describe('dev camp', () => {
     for (const p of named) {
       expect(report.body).toContain(p.name)
       expect(report.body).toMatch(/No\. \d+ in the system/)
-      expect(report.body).toMatch(/May 1, 20\d\d/)
+      expect(report.body).toMatch(/(June 1|August 15), 20\d\d/)
     }
     expect(report.offers!.every((o) => o.note.length > 0)).toBe(true)
   }, 60_000)
@@ -335,7 +336,7 @@ describe('warnings', () => {
       const m = fresh[0]!
       expect(`${m.headline} ${m.body}`).toContain(kid.name)
       expect(m.body).toMatch(/No\. \d+ in your system/)
-      expect(`${m.headline} ${m.body}`).toContain(`May 1, ${kid.rightsDeadlineYear}`)
+      expect(`${m.headline} ${m.body}`).toContain(`June 1, ${kid.rightsDeadlineYear}`)
       expect(m.offers?.[0]?.playerId).toBe(kid.id as string)
       // Same stage again: once is enough.
       c(career).warnExpiringRights(stage)
@@ -355,11 +356,13 @@ describe('warnings', () => {
     for (const p of kids) expect(fresh[0]!.body).toContain(p.name)
   })
 
-  it('the day itself: a mail when the season closes, and Continue says what it costs', () => {
+  it('the day itself: a mail on June 1, and Continue says what it costs', () => {
     const { career, user, home } = world()
     const kid = rights(home.OHL[0]!, user, c(career).year - 3)
     kid.rightsDeadlineYear = c(career).year + 1
     c(career).enterOffseason()
+    c(career).offseason.summerBeat = 1
+    c(career).advanceSummerBeat(c(career).offseason) // arrives on June 1
     expect(career.getInbox().items.some((n) => n.offers?.some((o) => o.playerId === (kid.id as string)))).toBe(true)
     expect(career.getDashboard().continueLabel).toMatch(/rights lapse on 1 unsigned prospect/)
     career.startNegotiation(kid.id as string)
@@ -411,18 +414,20 @@ describe('the one exception: a roster the season cannot open with', () => {
       c(career).faPool.push(g.id)
     }
     c(career).warnShortRoster()
-    expect(career.getInbox().items[0]!.headline).toMatch(/Short of a legal roster: 2 goalies/)
-    c(career).backfillUserRoster()
+    const warning = career.getInbox().items[0]!
+    expect(warning.headline).toMatch(/Short of a legal roster: 2 goalies/)
+    expect(warning.body).toMatch(/calendar stops/)
+    expect(warning.body).toMatch(/Nobody signs unless you say so/)
+    c(career).fillLegalMinimum()
     expect(c(career).orgRosterHoles()).toEqual([])
     expect(team.roster.filter(isG).length + (ahl?.roster.filter(isG).length ?? 0)).toBe(2)
-    expect(career.getInbox().items[0]!.headline).toMatch(/forced deal/)
   })
 
   it('does nothing for a GM with a legal roster', () => {
     const { career, user } = world()
     const size = c(career).data.teams.get(user).roster.length
     expect(c(career).orgRosterHoles()).toEqual([])
-    c(career).backfillUserRoster()
+    c(career).fillLegalMinimum()
     expect(c(career).data.teams.get(user).roster.length).toBe(size)
   })
 })
@@ -434,7 +439,7 @@ describe('the list', () => {
     const rows = career.getDevelopment().systemElsewhere
     for (const p of kids) {
       const r = rows.find((x) => x.playerId === (p.id as string))!
-      expect(r.rightsLine).toMatch(/^May 1, 20\d\d$/)
+      expect(r.rightsLine).toMatch(/^June 1, 20\d\d$/)
       expect(r.rightsYear).toBe(p.rightsDeadlineYear)
       expect(r.orgRank).toBeGreaterThan(0)
       expect(r.adviceLabel).toBeTruthy()
@@ -465,7 +470,7 @@ describe('the words', () => {
       }
       for (const worth of [true, false]) expect(tryoutAdvice(`k${i}`, worth)).not.toMatch(banned)
       for (const n of [1, 5]) expect(campContractsIntro(`k${i}`, n)).not.toMatch(slot)
-      for (const stage of ['summer', 'camp', 'late', 'final', 'last'] as const) {
+      for (const stage of ['summer', 'camp', 'late', 'final', 'college', 'last'] as const) {
         const d = rightsDigest(`k${i}`, stage, { count: '4', date: 'May 1, 2029' })
         expect(`${d.headline} ${d.lead}`).not.toMatch(slot)
       }

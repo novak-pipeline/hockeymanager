@@ -1039,6 +1039,14 @@ export class SimClient {
   signEmergencyCover(): Promise<WorkerResponse> {
     return this.send({ type: 'signEmergencyCover' })
   }
+  /** The GM's own button at the free-agency roster stop. */
+  signEmergencyRoster(): Promise<WorkerResponse> {
+    return this.send({ type: 'signEmergencyRoster' })
+  }
+  /** The GM has read the undecided-RFA list. */
+  answerJulyFirstPrompt(): Promise<WorkerResponse> {
+    return this.send({ type: 'answerJulyFirstPrompt' })
+  }
 
   setCoachRoster(): Promise<WorkerResponse> {
     return this.send({ type: 'setCoachRoster' })

@@ -204,9 +204,14 @@ const RIGHTS_DIGEST_LEAD: Record<RightsWarnStage, ContentVariant[]> = {
     `Trades aside, this list needs an answer. {date} is the date on all of them.`,
   ]),
   final: pool('rights.dg.final', [
-    `A month to go on these. Talks shut when the playoffs start and open again for one day, {date}.`,
-    `This is the last stretch. Talks shut when the playoffs start, and after that only {date} is left.`,
-    `Get to these before the playoffs if you can. Talks close then, and {date} is the only day left after.`,
+    `Last stretch on these. Playoffs or not, you can still talk to them through {date}.`,
+    `This is the last run at these rights. Talks stay open through the spring and stop on {date}.`,
+    `Get to these while you can. The playoffs don't shut the phones, but {date} does.`,
+  ]),
+  college: pool('rights.dg.college', [
+    `College kids on the clock. Press on from the market and the calendar runs past {date}, and these are gone.`,
+    `The market closes next, camp comes after it, and {date} falls in between. These rights go with it.`,
+    `Nobody here has signed. {date} is the end of it, and the next press carries you past it.`,
   ]),
   last: pool('rights.dg.last', [
     `Last call. Today is {date}. Press on and these rights are gone.`,
@@ -219,7 +224,8 @@ const RIGHTS_DIGEST_HEAD: Record<RightsWarnStage, ContentVariant[]> = {
   summer: pool('rights.dgh.summer', [`{count} prospects in the last year of their rights`, `Rights run out on {date}: {count} names`]),
   camp: pool('rights.dgh.camp', [`{count} prospects on the clock`, `Rights run out on {date}: {count} names`]),
   late: pool('rights.dgh.late', [`{count} prospects still unsigned at the deadline`, `Rights run out on {date}: {count} names`]),
-  final: pool('rights.dgh.final', [`A month left on {count} prospects`, `{count} prospects, rights gone on {date}`]),
+  final: pool('rights.dgh.final', [`Last stretch on {count} prospects`, `{count} prospects, rights gone on {date}`]),
+  college: pool('rights.dgh.college', [`{count} college rights run out on {date}`, `College rights: {count} names gone on {date}`]),
   last: pool('rights.dgh.last', [`Last call: {count} prospects lapse today`, `Today's the day on {count} prospects`]),
 }
 
@@ -432,7 +438,7 @@ export function campContractsIntro(key: string, count: number, someUnattached = 
 }
 
 /** When in the year the rights mail goes out. */
-export type RightsWarnStage = 'summer' | 'camp' | 'late' | 'final' | 'last'
+export type RightsWarnStage = 'summer' | 'camp' | 'late' | 'final' | 'college' | 'last'
 
 export function rightsDigest(key: string, stage: RightsWarnStage, s: { count: string; date: string }): { headline: string; lead: string } {
   return {

@@ -183,6 +183,28 @@ export function lastSeasonLabel(expiryYear: number): string {
   return seasonLabel(expiryYear - 1)
 }
 
+/**
+ * THE TALKS CALENDAR: when a club may talk to a man, by the real league's dates.
+ * The career layer and every screen read these; no date lives anywhere else.
+ *
+ *  - A man in the last year of a multi-year deal can extend from July 1 of that
+ *    year, right through the season and the playoffs, up to the day it ends.
+ *  - A man on a one-year deal waits until January 1.
+ *  - Unsigned picks: June 1 of the deadline year; college kids, August 15.
+ *  - Another club's pending free agent is off limits until July 1.
+ */
+export const TALKS_CALENDAR = {
+  finalYearExtensionOpens: 'July 1',
+  oneYearExtensionOpens: 'January 1',
+  rightsLapse: 'June 1',
+  collegeRightsLapse: 'August 15',
+} as const
+
+/** The day an unsigned pick's rights run out in a deadline year. */
+export function rightsLapseDate(year: number, where?: string): string {
+  return `${where === 'college' ? TALKS_CALENDAR.collegeRightsLapse : TALKS_CALENDAR.rightsLapse}, ${year}`
+}
+
 /** What an AI club's deal looks like beyond its cap hit and term. */
 export interface AiDealTerms {
   shape: StructureShape

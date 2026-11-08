@@ -210,7 +210,7 @@ describe('calendar pack (PHASE 0)', () => {
       sizes.push(fresh.length)
     }
     expect(labels).toEqual(['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'])
-    expect(dates.slice(0, 3).map((d) => d.slice(5))).toEqual(['05-05', '06-02', '06-18'])
+    expect(dates.slice(0, 3).map((d) => d.slice(5))).toEqual(['05-05', '06-01', '06-18'])
     expect(career.getOffseason()?.stage).toBe('draft')
     expect(career.getDashboard().continueLabel).toBe('Go to the entry draft')
     // No single press is the old 60-item dump.

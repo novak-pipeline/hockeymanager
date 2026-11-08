@@ -67,6 +67,14 @@ export interface OffseasonState {
   /** PHASE 0: which dated beat of the awards stage we are on (0/absent = not
    *  yet run; 1 lottery, 2 combine, 3 awards night). Optional for saves. */
   summerBeat?: number
+  /** Free agency has closed: the market week is over and only the roster stop
+   *  stands between the GM and camp. Optional for saves. */
+  marketClosed?: boolean
+  /** The emergency fill ran and even it could not reach the legal minimum, so
+   *  the roster stop stands down rather than trap him. Optional for saves. */
+  rosterStopWaived?: boolean
+  /** The June 1 rights deadline has been run this summer. Optional for saves. */
+  juneRightsRun?: boolean
   /** Offseason 3.0: the free-agent class as it stood at the market's open,
    *  richest ask first. A man's place in it sets his decision day (the top of
    *  the class goes on July 1 — the frenzy), stable as the pool thins.

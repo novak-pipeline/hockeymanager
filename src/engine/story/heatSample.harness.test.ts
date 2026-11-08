@@ -35,6 +35,7 @@ describe.skipIf(!process.env.HEAT_RUN)('heat sample — rivalry heat on real gam
     for (let guard = 0; watchedN < games && guard < 4000; guard++) {
       if (career.draftPending()) career.autoDraft()
       if (career.captainsPending()) career.nameCaptainByCoach()
+      if (career.rosterStop()) career.signEmergencyRoster()
       const w = career.seasonPhase === 'regularSeason' ? career.watchNext() : null
       if (!w) {
         if (!career.step()) break
