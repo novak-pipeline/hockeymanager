@@ -247,7 +247,7 @@ describe('biography — behaviour', () => {
     expect(text).toMatch(/Magnitogorsk/)
     expect(text).toMatch(/Penguins/)
     expect(text).toMatch(/Hart Trophy/)
-    expect(text).toMatch(/Stanley Cup/)
+    expect(text).toMatch(/\bCups?\b/)
   })
 
   it('cites the imported career, not an empty in-sim ledger', () => {

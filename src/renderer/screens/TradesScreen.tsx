@@ -199,12 +199,12 @@ type TradeAssetRow = TradePartnerView['players'][number]
 function FarmTag({ row }: { row: TradeAssetRow }): JSX.Element | null {
   const cls = row.assetClass ?? 'nhl'
   if (cls === 'nhl') return null
-  const label = cls === 'ahl' ? 'AHL' : 'JR'
+  const label = cls === 'ahl' ? 'FARM' : 'JR'
   return (
     <span
       className="chip"
       style={{ marginLeft: 6, fontSize: 9, opacity: 0.85 }}
-      title={cls === 'ahl' ? 'On the AHL affiliate' : 'Rights held — still playing junior/abroad'}
+      title={cls === 'ahl' ? 'On the farm club' : 'Rights held — still playing junior/abroad'}
     >
       {label}{row.clubAbbr ? ` · ${row.clubAbbr}` : ''}
     </span>
@@ -287,7 +287,7 @@ function TradeAssetBrowser(props: {
       {showFilters && (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <AssetToggle on={f.tradeableOnly} label="Tradeable only" title="Hide players with a no-trade clause" onClick={() => set({ tradeableOnly: !f.tradeableOnly })} />
-          <AssetToggle on={f.prospectsOnly} label="Prospects" title="Unsigned rights, young AHLers, anyone 21 or under" onClick={() => set({ prospectsOnly: !f.prospectsOnly })} />
+          <AssetToggle on={f.prospectsOnly} label="Prospects" title="Unsigned rights, young farm players, anyone 21 or under" onClick={() => set({ prospectsOnly: !f.prospectsOnly })} />
           <AssetToggle on={f.expiring} label="Expiring" title="Signed through this season or next" onClick={() => set({ expiring: !f.expiring })} />
           <label className="small muted" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
             Min ★ <input value={f.minRating} onChange={(e) => set({ minRating: e.target.value })} placeholder="any" inputMode="decimal" style={{ ...inputStyle, width: 40 }} />

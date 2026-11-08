@@ -322,7 +322,7 @@ describe('live story — planner and rate limits', () => {
     const vet = r1.find((r) => r.kind === 'veteran')!
     expect(vet.speaker).toBe('H1 Player')
     // Only a career we can see is quoted in games.
-    if (/NHL games/.test(vet.text)) expect(vet.text).toMatch(/812 NHL games/)
+    if (/games into his career/.test(vet.text)) expect(vet.text).toMatch(/812 games into his career/)
     const trainer = r1.find((r) => r.kind === 'trainer')!
     expect(trainer.text).toMatch(/Hurt Guy/)
     expect(trainer.text).toMatch(/bruised foot/)

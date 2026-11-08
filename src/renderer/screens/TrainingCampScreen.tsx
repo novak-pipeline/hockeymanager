@@ -411,7 +411,7 @@ function BattleCard(props: {
           </span>
           {exposed.map((c) => (
             <span key={c.playerId} style={{ color: c.claimedBy ? BAD : 'var(--muted)' }}>
-              {c.claimedBy ? `${c.name} to the AHL: ${c.claimedBy} would claim him on waivers` : `${c.name} to the AHL: he would clear waivers`}
+              {c.claimedBy ? `${c.name} to the farm: ${c.claimedBy} would claim him on waivers` : `${c.name} to the farm: he would clear waivers`}
             </span>
           ))}
         </div>
@@ -449,7 +449,7 @@ function ContenderRow(props: {
           <PlayerLink playerId={c.playerId} name={c.name} />
           <span className="muted small">{c.position} · {c.age}</span>
           <span className={`chip${c.tryout ? ' chip-violet' : c.current === 'nhl' ? '' : ' chip-accent'}`} style={{ fontSize: 9 }}>
-            {c.tryout ? 'PTO' : c.current === 'nhl' ? 'NHL' : 'AHL'}
+            {c.tryout ? 'PTO' : c.current === 'nhl' ? 'Pro' : 'Farm'}
           </span>
           {c.current === 'nhl' && c.waiverRequired && (
             <span className={`chip ${c.claimedBy ? 'chip-danger' : ''}`} style={{ fontSize: 9 }} title={c.claimedBy ? `Needs waivers — ${c.claimedBy} is first in line to claim him (${c.claimants ?? 1} club${(c.claimants ?? 1) === 1 ? '' : 's'} would)` : 'Needs waivers — no club would claim him today'}>
@@ -487,7 +487,7 @@ function ContenderRow(props: {
             <button className={`btn btn-sm${place === 'nhl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('nhl')} title={c.tryout ? 'Sign him to a one-year, league-minimum deal' : 'He makes the team'}>
               {c.tryout ? 'Sign' : 'In'}
             </button>
-            <button className={`btn btn-sm${place === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('ahl')} title={c.tryout ? 'End the tryout' : c.current === 'nhl' && c.waiverRequired ? (c.claimedBy ? `Waivers: ${c.claimedBy} would claim him` : 'Waivers: he would clear') : 'To the AHL'}>
+            <button className={`btn btn-sm${place === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('ahl')} title={c.tryout ? 'End the tryout' : c.current === 'nhl' && c.waiverRequired ? (c.claimedBy ? `Waivers: ${c.claimedBy} would claim him` : 'Waivers: he would clear') : 'To the farm'}>
               {c.tryout ? 'Release' : 'Out'}
             </button>
           </div>
@@ -556,8 +556,8 @@ function OtherCalls(props: { decisions: Decision[]; atCutDay: boolean; placement
               </div>
               {props.atCutDay ? (
                 <div className="row" style={{ gap: 4 }}>
-                  <button className={`btn btn-sm${want === 'nhl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'nhl')}>{d.tryout ? 'Sign' : 'NHL'}</button>
-                  <button className={`btn btn-sm${want === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'ahl')}>{d.tryout ? 'Release' : 'AHL'}</button>
+                  <button className={`btn btn-sm${want === 'nhl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'nhl')}>{d.tryout ? 'Sign' : 'Big club'}</button>
+                  <button className={`btn btn-sm${want === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'ahl')}>{d.tryout ? 'Release' : 'Farm'}</button>
                 </div>
               ) : (
                 <span className="small" style={{ fontWeight: 700, color: d.coachPlan === 'nhl' ? GOOD : 'var(--muted)', whiteSpace: 'nowrap' }}>

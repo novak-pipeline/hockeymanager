@@ -157,25 +157,25 @@ export function systemDevPlan(
   let step: string
   if (veteran) {
     step = ceiling >= 3
-      ? 'NHL calibre now.'
+      ? 'Big-league calibre now.'
       : ceiling >= 2.5
-        ? 'An AHL regular who could fill in at the NHL level.'
-        : ceiling >= 2 ? 'An AHL depth player.' : 'An ECHL-level player.'
+        ? 'A farm regular who could fill in with the big club.'
+        : ceiling >= 2 ? 'A farm depth player.' : 'A lower-minors player.'
   } else if (ceiling >= 3) {
     step = ovr >= 64
-      ? 'AHL-ready with real NHL upside. Push him onto the farm and up the depth chart.'
-      : 'A genuine NHL ceiling. Keep developing him, then onto the farm.'
+      ? 'Pro-ready with real big-league upside. Push him onto the farm and up the depth chart.'
+      : 'A genuine big-league ceiling. Keep developing him, then onto the farm.'
   } else if (ceiling >= 2.5) {
-    step = 'Projects as an AHL regular with a shot at the NHL fringe.'
+    step = 'Projects as a farm regular with a shot at the big-league fringe.'
   } else if (ceiling >= 2) {
-    step = 'Projects as AHL depth.'
+    step = 'Projects as farm depth.'
   } else {
-    step = 'Organisational depth with an ECHL ceiling for now.'
+    step = 'Organisational depth with a lower-minors ceiling for now.'
   }
   // A raw player about to turn pro may need ECHL seasoning first (overrides above).
   const turningProSoon = (path === 'junior' && age >= 20) || (path === 'college' && age >= 22) || (path === 'europe' && age <= 23)
   if (turningProSoon && !veteran && ovr < 58 && ceiling >= 2) {
-    step = 'Raw for the AHL. An ECHL stint to find his feet, then a call-up.'
+    step = 'Raw for the farm. A stint in the lower minors to find his feet, then a call-up.'
   }
 
   void currentStars
@@ -194,12 +194,12 @@ function devNote(p: Player, location: 'NHL' | 'AHL' | 'Junior', upside: number, 
     // with a high ceiling isn't "dominating", he's a developmental bet. (Claiming he
     // dominates contradicts a ½-star current rating right next to it.)
     if (upside >= 2.5) return 'High-end upside — a priority prospect to develop.'
-    if (upside >= 1.5) return 'Developing well in the AHL; needs more seasoning.'
-    return 'Earning his minutes in the AHL; depth projection.'
+    if (upside >= 1.5) return 'Developing well on the farm; needs more seasoning.'
+    return 'Earning his minutes on the farm; depth projection.'
   }
   // NHL
-  if (p.age <= 21 && upside >= 2) return 'Ahead of schedule in the NHL — protect his ice time.'
-  if (upside >= 2) return 'Big upside remaining; trending up with NHL minutes.'
+  if (p.age <= 21 && upside >= 2) return 'Ahead of schedule in the big league — protect his ice time.'
+  if (upside >= 2) return 'Big upside remaining; trending up with big-league minutes.'
   if (upside >= 1) return 'Still rounding into form; room to grow.'
   if (tier === 'Star' || tier === 'Key') return 'Nearing his ceiling — a cornerstone piece.'
   // "Finished product" only fits a player old enough to have actually peaked — a

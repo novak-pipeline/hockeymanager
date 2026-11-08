@@ -98,10 +98,10 @@ export const LT_FORMER_CLUB: ContentVariant[] = [
 
 /** First NHL season and every NHL game he has played is this season's. */
 export const LT_ROOKIE: ContentVariant[] = [
-  { id: 'lt.rk.1', text: '{name}, {age}, has {goals} goals and {points} points in his first {games} NHL games.' },
-  { id: 'lt.rk.2', text: 'Rookie {name}: {points} points through {games} NHL games.' },
-  { id: 'lt.rk.3', text: '{name} is {games} games into his NHL career. {goals} goals, {assists} assists.' },
-  { id: 'lt.rk.4', text: 'First NHL season for {name}. {statLine} in {games} games.' },
+  { id: 'lt.rk.1', text: '{name}, {age}, has {goals} goals and {points} points in his first {games} games in the league.' },
+  { id: 'lt.rk.2', text: 'Rookie {name}: {points} points through {games} big-league games.' },
+  { id: 'lt.rk.3', text: '{name} is {games} games into his big-league career. {goals} goals, {assists} assists.' },
+  { id: 'lt.rk.4', text: 'First season in the league for {name}. {statLine} in {games} games.' },
 ]
 
 /** Within reach of a round career number. `captain` = he wears the C. */
@@ -214,11 +214,11 @@ export const BENCH_BOX: ContentVariant[] = [
 
 /** NHL debut tonight; he is next over the boards for his first shift. */
 export const BENCH_DEBUT: ContentVariant[] = [
-  { id: 'b.db.1', text: '{name} is next over the boards. His first NHL shift.' },
-  { id: 'b.db.2', text: '{name} bounces on his skates at the gate. First NHL shift coming up.' },
-  { id: 'b.db.3', text: 'First NHL shift for {name}. He is {age}, and he is up next.' },
-  { id: 'b.db.4', text: '{name} grabs a water bottle, puts it down, grabs it again. First NHL shift.' },
-  { id: 'b.db.5', text: 'A tap on the pads from the guy beside him, and {name} is up. First shift in the NHL.' },
+  { id: 'b.db.1', text: '{name} is next over the boards. His first big-league shift.' },
+  { id: 'b.db.2', text: '{name} bounces on his skates at the gate. First big-league shift coming up.' },
+  { id: 'b.db.3', text: 'First shift in the league for {name}. He is {age}, and he is up next.' },
+  { id: 'b.db.4', text: '{name} grabs a water bottle, puts it down, grabs it again. First big-league shift.' },
+  { id: 'b.db.5', text: 'A tap on the pads from the guy beside him, and {name} is up. First shift in the big league.' },
 ]
 
 /** He has not had a shift since {when} ("5:42 of the third" / "the opening faceoff of the third"), 8+ minutes of play. */

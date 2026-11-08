@@ -87,7 +87,7 @@ export const SQUAD_OPTIONS: { value: SquadStatus; label: string; hint: string }[
   { value: 'coreStarter', label: 'Core Starter',   hint: 'Top-six forward or top-four D, every night' },
   { value: 'rotation',    label: 'Rotation',       hint: 'Depth. Dresses most nights in a smaller role' },
   { value: 'topProspect', label: 'Hot Prospect',   hint: 'Protected future piece on a fast track' },
-  { value: 'prospect',    label: 'Young Prospect', hint: 'Still developing. The AHL is fine' },
+  { value: 'prospect',    label: 'Young Prospect', hint: 'Still developing. The farm is fine' },
   { value: 'surplus',     label: 'Surplus',        hint: 'No promise. Free to move on' },
 ]
 
@@ -227,13 +227,13 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   }
 
   /* ── roster ── */
-  if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to NHL', group: 'roster' })
+  if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to the big club', group: 'roster' })
   if (f?.onNhlRoster) {
     out.push(f.noMove
-      ? { id: 'sendDown', label: 'Send to AHL', group: 'roster', disabledReason: 'He holds a no-move clause' }
+      ? { id: 'sendDown', label: 'Send to the farm', group: 'roster', disabledReason: 'He holds a no-move clause' }
       : f.needsWaivers
-      ? { id: 'sendDown', label: 'Waive to AHL…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
-      : { id: 'sendDown', label: 'Send to AHL', group: 'roster', hint: 'Waiver-exempt' })
+      ? { id: 'sendDown', label: 'Waive to the farm…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
+      : { id: 'sendDown', label: 'Send to the farm', group: 'roster', hint: 'Waiver-exempt' })
   }
   if (p.isOwn && !p.unsignedPick) {
     out.push({

@@ -185,7 +185,7 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
       },
       {
         id: 'stay',
-        label: `Stay at your desk. The NHL club is the job.`,
+        label: `Stay at your desk. The big club is the job.`,
         effects: { roomRespect: -4, residue: 'wasDismissed' },
         outcome:
           `Defensible, and the development staff have now learned exactly where the farm sits on your list. ` +

@@ -214,8 +214,8 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
       'A role forward who forechecks hard and eats minutes.',
     ],
     Fringe: [
-      'A tweener forward fighting to hold an NHL job.',
-      'An AHL/NHL bubble forward; depth insurance at best.',
+      'A tweener forward fighting to hold a big-league job.',
+      'An up-and-down bubble forward; depth insurance at best.',
     ],
   },
   D: {
@@ -246,7 +246,7 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
     ],
     Fringe: [
       'A tweener blueliner fighting to hold a job.',
-      'An AHL/NHL bubble defenceman at best.',
+      'An up-and-down bubble defenceman at best.',
     ],
   },
   G: {
@@ -270,7 +270,7 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
       'A depth netminder — spot-start insurance.',
     ],
     Fringe: [
-      'An AHL/NHL bubble goaltender at best.',
+      'An up-and-down bubble goaltender at best.',
     ],
   },
 }

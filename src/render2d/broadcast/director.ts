@@ -343,7 +343,7 @@ export function directBroadcast(
     for (const d of debuts) {
       const pid = d.playerId!
       shot(pregame, 'pregame', t, L.rookieLap, 'crowd', { side: d.side, playerId: pid })
-      moment(pregame, 'pregame', t, L.rookieLap, 'rookieLap', d, `Rookie lap — ${nameOf(pid)}, first NHL game`)
+      moment(pregame, 'pregame', t, L.rookieLap, 'rookieLap', d, `Rookie lap — ${nameOf(pid)}, first big-league game`)
       say(pregame, 'pregame', t + 300, 'moment.rookieLap', `lap:${pid}`, { playerId: pid, priority: 2, maxLatencyMs: 2500 })
       t += L.rookieLap
     }
@@ -514,7 +514,7 @@ export function directBroadcast(
             const target = pend.s.milestone?.target ?? 0
             if (presentationOn) {
               shot(game, 'game', at, 5000, 'crowd', { playerId: pid })
-              moment(game, 'game', at, 5500, 'standingOvation', pend.s, `${target.toLocaleString('en-US')}th NHL game — ${nameOf(pid)}`)
+              moment(game, 'game', at, 5500, 'standingOvation', pend.s, `${target.toLocaleString('en-US')}th career game — ${nameOf(pid)}`)
             }
             say(game, 'game', at, 'moment.ovation', `ovg:${pid}`, { priority: 1, maxLatencyMs: 3000 })
           }

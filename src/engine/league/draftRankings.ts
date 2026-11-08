@@ -254,8 +254,8 @@ export function ceilingRole(ceiling: number, position: string): string {
     if (ceiling >= 84) return 'a franchise starting goaltender'
     if (ceiling >= 78) return 'a starting goaltender'
     if (ceiling >= 71) return 'a capable 1B / tandem netminder'
-    if (ceiling >= 63) return 'an NHL backup'
-    return 'an AHL / depth goaltender'
+    if (ceiling >= 63) return 'a big-league backup'
+    return 'a farm / depth goaltender'
   }
   if (isD) {
     if (ceiling >= 86) return 'a true #1 defenceman who drives play in all situations'
@@ -263,14 +263,14 @@ export function ceilingRole(ceiling: number, position: string): string {
     if (ceiling >= 74) return 'a second-pairing defenceman'
     if (ceiling >= 67) return 'a third-pairing defenceman'
     if (ceiling >= 60) return 'a depth / 7th defenceman'
-    return 'an AHL blueliner'
+    return 'a farm blueliner'
   }
   if (ceiling >= 88) return 'a franchise forward and perennial all-star'
   if (ceiling >= 82) return 'a genuine first-line forward'
   if (ceiling >= 76) return 'a top-six contributor'
   if (ceiling >= 70) return 'a reliable middle-six forward'
   if (ceiling >= 63) return 'a bottom-six / energy-line forward'
-  return 'an AHL / depth forward'
+  return 'a farm / depth forward'
 }
 
 /**
@@ -286,7 +286,7 @@ export function ceilingRoleShort(ceiling: number, position: string): string {
     if (ceiling >= 78) return 'Starter'
     if (ceiling >= 71) return '1B / Tandem'
     if (ceiling >= 63) return 'Backup'
-    return 'AHL G'
+    return 'Farm G'
   }
   if (isD) {
     if (ceiling >= 86) return '#1 D'
@@ -294,14 +294,14 @@ export function ceilingRoleShort(ceiling: number, position: string): string {
     if (ceiling >= 74) return '2nd-pair D'
     if (ceiling >= 67) return '3rd-pair D'
     if (ceiling >= 60) return 'Depth D'
-    return 'AHL D'
+    return 'Farm D'
   }
   if (ceiling >= 88) return 'Franchise F'
   if (ceiling >= 82) return 'First-line F'
   if (ceiling >= 76) return 'Top-six F'
   if (ceiling >= 70) return 'Middle-six F'
   if (ceiling >= 63) return 'Bottom-six F'
-  return 'AHL F'
+  return 'Farm F'
 }
 
 export interface AnalystProjectionInput {

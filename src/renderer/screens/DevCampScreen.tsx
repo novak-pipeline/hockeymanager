@@ -39,8 +39,8 @@ const FOCI: Array<[string, string]> = [
   ['offense', 'Offence'], ['defense', 'Defensive game'], ['skating', 'Skating'], ['physical', 'Strength'], ['goaltending', 'Goaltending'],
 ]
 const READINESS: Record<string, { label: string; color: string }> = {
-  nhl: { label: 'Pushing for the NHL', color: 'var(--green, #2ea043)' },
-  ahl: { label: 'Ready for the AHL', color: 'var(--amber, #d6a056)' },
+  nhl: { label: 'Pushing for the big club', color: 'var(--green, #2ea043)' },
+  ahl: { label: 'Ready for the farm', color: 'var(--amber, #d6a056)' },
   junior: { label: 'Another year in junior', color: 'var(--muted)' },
 }
 type Camper = NonNullable<DevCampView>['invitees'][number]

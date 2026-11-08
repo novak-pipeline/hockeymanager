@@ -65,7 +65,7 @@ export function buildDraftClassArticle(rankings: DraftRankRowView[], draftYear: 
     : 'It is a balanced class across positions.'
 
   const intro =
-    `The ${draftYear} NHL Draft class is headlined by ${lead.join(' and ')}, who have traded the top spot on our board through the season. ` +
+    `The ${draftYear} draft class is headlined by ${lead.join(' and ')}, who have traded the top spot on our board through the season. ` +
     `${shapeLine} ` +
     `What follows is our scouts' read on the prospects to know at each position heading toward draft day.`
 
@@ -80,7 +80,7 @@ export function buildDraftClassArticle(rankings: DraftRankRowView[], draftYear: 
     'Rankings will keep shifting as the season plays out — production, health, and head-to-head viewings all move the board between now and the draft.'
 
   return {
-    headline: `Breaking down the ${draftYear} NHL Draft class`,
+    headline: `Breaking down the ${draftYear} draft class`,
     body: [intro, ...sections, outro].join('\n\n'),
   }
 }

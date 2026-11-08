@@ -1517,11 +1517,11 @@ export function roleWords(role: string): string {
   const r = role.trim()
   const m: Record<string, string> = {
     'Franchise F': 'a franchise forward', 'First-line F': 'a first-line forward', 'Top-six F': 'a top-six forward',
-    'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-leaguer',
+    'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-leaguer', 'Farm F': 'a minor-leaguer',
     '#1 D': 'a number-one defenceman', 'Top-pair D': 'a top-pair defenceman', '2nd-pair D': 'a second-pair defenceman',
-    '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-leaguer',
+    '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-leaguer', 'Farm D': 'a minor-leaguer',
     'Franchise G': 'a franchise goalie', Starter: 'a starting goalie', '1B / Tandem': 'a 1B goalie',
-    Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie',
+    Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie', 'Farm G': 'a minor-league goalie',
   }
   return m[r] ?? r
 }

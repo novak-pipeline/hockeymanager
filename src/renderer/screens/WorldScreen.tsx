@@ -117,7 +117,7 @@ function LeaguesPanel(): JSX.Element {
         loading={loading}
         error={error}
         empty={!loading && comps.length === 0}
-        emptyText="This database has no additional leagues. Load a multi-league database to follow the OHL, KHL, SHL and others here."
+        emptyText="This database has no additional leagues. Load a multi-league database to follow junior, European and other leagues here."
       />
 
       {comps.length > 0 && (
@@ -133,7 +133,7 @@ function LeaguesPanel(): JSX.Element {
               <div style={{ fontWeight: 800, fontSize: 18, marginTop: 4 }}>
                 {current.name}{' '}
                 <span className="muted small" style={{ fontWeight: 400 }}>
-                  · {current.nation} · #{current.strengthRank} by strength · {Math.round(current.strength * 100)}% NHL-equivalent
+                  · {current.nation} · #{current.strengthRank} by strength · {Math.round(current.strength * 100)}% of our league's strength
                 </span>
               </div>
 
@@ -170,7 +170,7 @@ const LEAGUE_STRENGTH_COLS = sortColumns<CompetitionView>()([
   { key: 'tier', label: 'Tier', value: (c) => c.tier, style: { textAlign: 'left' } },
   { key: 'teamCount', label: 'Teams', value: (c) => c.teamCount },
   { key: 'playerCount', label: 'Players', value: (c) => c.playerCount },
-  { key: 'strength', label: 'NHL-equivalent strength', value: (c) => c.strength, style: { textAlign: 'left' } },
+  { key: 'strength', label: 'Strength vs our league', value: (c) => c.strength, style: { textAlign: 'left' } },
 ])
 
 function LeagueStrengthTable(props: {
@@ -421,7 +421,7 @@ function LeagueHistoryPanel({ league, memorialCup }: { league: WorldLeagueHistor
   if (!league) {
     return (
       <Panel title="Champions & awards">
-        <div className="muted small">No season has finished yet. Each league crowns its champion during the NHL postseason.</div>
+        <div className="muted small">No season has finished yet. Each league crowns its champion during our league's postseason.</div>
       </Panel>
     )
   }
@@ -914,7 +914,7 @@ function IntlCalendarPanel({ rows }: { rows: IntlCalendarRowView[] }): JSX.Eleme
             <tr key={`${r.kind}-${r.label}`}>
               <td style={{ fontWeight: 700 }}>
                 {r.label}
-                {r.nhlBreak && <span className="muted small" style={{ marginLeft: 6 }}>NHL pauses</span>}
+                {r.nhlBreak && <span className="muted small" style={{ marginLeft: 6 }}>League pauses</span>}
               </td>
               <td className="muted">{fmtDay(r.selectionISO)}</td>
               <td>{fmtDay(r.startISO)} – {fmtDay(r.endISO)}</td>
@@ -1187,7 +1187,7 @@ function NationDetail({ nation }: { nation: NationView }): JSX.Element {
                       <tr key={l.id}>
                         <td style={{ fontWeight: 700 }}>{l.abbrev}</td>
                         <td className="muted">{l.name}</td>
-                        <td className="muted" style={{ textAlign: 'right' }} title="NHL-equivalent strength">{Math.round(l.strength * 100)}</td>
+                        <td className="muted" style={{ textAlign: 'right' }} title="Strength vs our league">{Math.round(l.strength * 100)}</td>
                       </tr>
                     ))}
                   </tbody>

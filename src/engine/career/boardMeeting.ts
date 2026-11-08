@@ -255,7 +255,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     objectiveOptions.push({
       id: 'askPatience',
       label: 'Ask for patience — at a price',
-      detail: `Argue the roster read (${facts.postureReason}). If the board accepts the softer bar ("${softer.text}"), they'll want a receipt: ${facts.topProspects[0] ?? 'your top prospects'} and the young core get real NHL minutes this season.`,
+      detail: `Argue the roster read (${facts.postureReason}). If the board accepts the softer bar ("${softer.text}"), they'll want a receipt: ${facts.topProspects[0] ?? 'your top prospects'} and the young core get real big-league minutes this season.`,
     })
   }
   const item1: MeetingAgendaItem = {
@@ -299,7 +299,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
       {
         id: 'youth',
         label: 'This season is for the kids',
-        detail: `Commit to real development minutes: at least two U23 players play 40+ NHL games. The board tolerates growing pains — IF the receipts show the kids actually played.`,
+        detail: `Commit to real development minutes: at least two U23 players play 40+ games for the big club. The board tolerates growing pains — IF the receipts show the kids actually played.`,
       },
     ],
   }
@@ -419,7 +419,7 @@ export function resolveBoardMeeting(
           fx.confidenceDelta -= 3
           fx.promises.push({
             kind: 'youthGames',
-            text: 'Two U23 players play 40+ NHL games — the price of patience',
+            text: 'Two U23 players play 40+ games for the big club — the price of patience',
             value: 40,
             count: 2,
             dueYear: facts.year,
@@ -460,7 +460,7 @@ export function resolveBoardMeeting(
       fx.patienceDelta += 6
       fx.promises.push({
         kind: 'youthGames',
-        text: 'Two U23 players play 40+ NHL games — the development season, made real',
+        text: 'Two U23 players play 40+ games for the big club — the development season, made real',
         value: 40,
         count: 2,
         dueYear: facts.year,

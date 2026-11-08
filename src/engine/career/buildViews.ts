@@ -1301,8 +1301,8 @@ function assignmentLabel(
       return d ? `Watching ${d.name} division` : 'Watching division'
     }
     case 'competition': {
-      if (target.competitionId === 'nhl') return 'Covering the NHL'
-      if (target.competitionId === 'ahl') return 'Covering the AHL'
+      if (target.competitionId === 'nhl') return 'Covering the league'
+      if (target.competitionId === 'ahl') return 'Covering the farm'
       const c = ctx.competitionMeta.find((m) => m.id === target.competitionId)
       return c ? `Covering the ${c.abbrev}` : 'Covering a league'
     }
@@ -1491,7 +1491,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
   const nations: import('./views').ScoutScopeOption[] = [...nationSet].sort()
     .map((n) => ({ kind: 'nation', id: n, label: n }))
   const compLabel = (id: string): string =>
-    id === 'nhl' ? 'NHL' : id === 'ahl' ? 'AHL' : (competitionMeta.find((m) => m.id === id)?.abbrev ?? id.toUpperCase())
+    id === 'nhl' ? 'Pro' : id === 'ahl' ? 'Farm' : (competitionMeta.find((m) => m.id === id)?.abbrev ?? id.toUpperCase())
   const competitionsOpts: import('./views').ScoutScopeOption[] = competitions.map((c) => ({
     kind: 'competition', id: c.id, label: compLabel(c.id),
   }))
@@ -1510,7 +1510,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     }
   }
   const leagueCoverage = competitions
-    .map((c) => coverageRow(c.id, c.id === 'nhl' ? 'NHL' : c.id === 'ahl' ? 'AHL' : (competitionMeta.find((m) => m.id === c.id)?.name ?? compLabel(c.id)), c.nation, c.teamIds, scoutsOnLeague.get(c.id) ?? []))
+    .map((c) => coverageRow(c.id, c.id === 'nhl' ? 'Our league' : c.id === 'ahl' ? 'Farm league' : (competitionMeta.find((m) => m.id === c.id)?.name ?? compLabel(c.id)), c.nation, c.teamIds, scoutsOnLeague.get(c.id) ?? []))
     .filter((r) => r.playerCount > 0)
   const nationCoverage = [...nationSet].sort().map((n) => {
     const teamIds = new Set<string>()

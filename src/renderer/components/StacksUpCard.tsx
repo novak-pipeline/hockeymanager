@@ -13,7 +13,7 @@ export function StacksUpCard({ view }: { view: LeagueComparisonView }): JSX.Elem
   return (
     <div className="list">
       <div className="muted small" style={{ marginBottom: 4, opacity: 0.75 }}>
-        Your rank across the NHL — 1 is best.
+        Your rank across the league — 1 is best.
       </div>
       {view.cards.map((c: LeagueComparisonCard) => {
         const color = rankColor(c.percentile)

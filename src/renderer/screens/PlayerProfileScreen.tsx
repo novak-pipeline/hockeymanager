@@ -1128,8 +1128,8 @@ function TabProfile({
                   {d.profileContract?.prospectRights?.finalYear && d.profileContract.prospectRights.deadlineYear !== undefined && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Final year</span>}
                 </div>
                 {d.rightsTeam
-                  ? <div className="pp-band-row small">NHL rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
-                  : <div className="pp-band-row muted small">No NHL club holds his rights</div>}
+                  ? <div className="pp-band-row small">Rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
+                  : <div className="pp-band-row muted small">No club holds his rights</div>}
                 {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
                   <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear)}</div>
                 )}
@@ -1488,7 +1488,7 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
       {(hasCups || hasIntl || hasRep) && (
         <Panel title="Honours">
           {hasCups && (
-            <InfoRow label="Stanley Cups" value={h.stanleyCups} />
+            <InfoRow label="Championships" value={h.stanleyCups} />
           )}
           {hasIntl && (
             <>
@@ -1840,7 +1840,7 @@ function TabHistory({ d }: { d: PlayerProfileView }): JSX.Element {
             {careerSort.sorted.map((season) => (
               <tr key={season.year} style={season.year === d.seasons[0]?.year ? { fontWeight: 600 } : undefined}>
                 <td>{season.year}–{String(season.year + 1).slice(2)}</td>
-                <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>AHL</span> : null}</td>
+                <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>Farm</span> : null}</td>
                 {season.goalie
                   ? <GoalieHistoryRow g={season.goalie} />
                   : season.skater
@@ -2171,7 +2171,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
             <div style={{ flex: 1 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, color: 'var(--accent2, #e0b341)' }}>
-                  NHL DRAFT ANALYSTS
+                  DRAFT ANALYSTS
                 </div>
                 {d.analystDraftLabel && (
                   <span className="chip chip-accent" style={{ fontSize: 11, fontWeight: 700 }}>{d.analystDraftLabel}</span>

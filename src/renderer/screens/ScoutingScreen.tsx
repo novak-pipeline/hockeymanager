@@ -1310,7 +1310,7 @@ function PlayerSearchTab({ onToggleWatch }: {
               <Chip on={f.tradeAvailable} label="Trade available" title="On the trade block, or a man his club would move: a seller's veterans, anyone's spare parts" onClick={() => set({ tradeAvailable: !f.tradeAvailable })} />
               <Chip on={f.health === 'healthy'} label="Healthy" onClick={() => set({ health: f.health === 'healthy' ? '' : 'healthy' })} />
               <Chip on={f.health === 'injured'} label="Injured" onClick={() => set({ health: f.health === 'injured' ? '' : 'injured' })} />
-              <Chip on={f.waiverExempt} label="Waiver exempt" title="Can go to the AHL without clearing waivers" onClick={() => set({ waiverExempt: !f.waiverExempt })} />
+              <Chip on={f.waiverExempt} label="Waiver exempt" title="Can go to the farm without clearing waivers" onClick={() => set({ waiverExempt: !f.waiverExempt })} />
               <Chip on={f.fillsNeed} label="Fills a need" title="Answers a hole on next season's roster: position, shot and the bar a normal club sets there" onClick={() => set({ fillsNeed: !f.fillsNeed })} />
               {SEP}
               {field('Height cm', 'heightMin', 44, 'min')}{field('to', 'heightMax', 44, 'max')}

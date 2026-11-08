@@ -92,7 +92,7 @@ export function playerAuthorFor(player: Player, teamAbbr?: string): FeedAuthor {
     name: player.name,
     handle: playerHandle(player.name, player.jerseyNumber),
     kind: 'player',
-    outlet: teamAbbr ? `${player.position} · ${teamAbbr}` : `${player.position} · NHL`,
+    outlet: teamAbbr ? `${player.position} · ${teamAbbr}` : player.position,
   }
 }
 
@@ -201,7 +201,7 @@ const HATTRICK_POOL: ContentVariant[] = [
   { id: 'v.hat.cocky2', conditions: { minAmbition: 14, maxTemperament: 9 },
     text: `three for me. their goalie is still looking for the first one. jk. (not really)` },
   { id: 'v.hat.rookie', conditions: { maxAge: 22 },
-    text: `A hat trick in the NHL. Still not totally sure that happened.` },
+    text: `A hat trick in this league. Still not totally sure that happened.` },
   { id: 'v.hat.vet', conditions: { minAge: 30 },
     text: `Three tonight. They do not come around often at my age, so I will enjoy this one for about an hour and then we fly.` },
   { id: 'v.hat.pro', conditions: { minProfessionalism: 14 },
@@ -221,21 +221,21 @@ const HATTRICK_POOL: ContentVariant[] = [
 /** The first NHL goal ever. */
 const FIRST_GOAL_POOL: ContentVariant[] = [
   { id: 'v.first.rookiecocky', conditions: { maxAge: 22, minAmbition: 14 },
-    text: `FIRST NHL GOAL. been dreaming about that exact shot since i was 6. puck's going in my bag` },
+    text: `FIRST BIG-LEAGUE GOAL. been dreaming about that exact shot since i was 6. puck's going in my bag` },
   { id: 'v.first.rookie', conditions: { maxAge: 22 },
-    text: `First NHL goal. Can't put it into words. Mom, Dad — that one was for you ❤️` },
+    text: `First big-league goal. Can't put it into words. Mom, Dad — that one was for you ❤️` },
   { id: 'v.first.late', conditions: { minAge: 25 },
-    text: `Took me longer than most. Don't care. That puck goes on my shelf tonight — first NHL goal. Never stopped believing.` },
+    text: `Took me longer than most. Don't care. That puck goes on my shelf tonight — first goal in the league. Never stopped believing.` },
   { id: 'v.first.vet', conditions: { minAge: 30 },
-    text: `First NHL goal, at thirty. I had more or less made my peace with the idea that it might never come. Turns out you should not make peace with anything.` },
+    text: `First big-league goal, at thirty. I had more or less made my peace with the idea that it might never come. Turns out you should not make peace with anything.` },
   { id: 'v.first.grinder', conditions: { minDetermination: 15 },
-    text: `First NHL goal tonight. To every coach who stayed on the ice with me after practice — that was yours too. Thank you.` },
+    text: `First goal in the league tonight. To every coach who stayed on the ice with me after practice — that was yours too. Thank you.` },
   { id: 'v.first.fiery', conditions: { maxTemperament: 8 },
     text: `first of many. hopefully.` },
   { id: 'v.first.loyal', conditions: { minLoyalty: 14 },
-    text: `First NHL goal, and it came in a {team} sweater. Exactly how I pictured it.` },
+    text: `First career goal, and it came in a {team} sweater. Exactly how I pictured it.` },
   { id: 'v.first.humble', conditions: { minProfessionalism: 14 },
-    text: `First NHL goal. A thousand people helped me get to that moment and I'm thinking about every one of them tonight.` },
+    text: `First big-league goal. A thousand people helped me get to that moment and I'm thinking about every one of them tonight.` },
   { id: 'v.first.plain',
     text: `That first one 🥹 the puck is already wrapped in tape with the date on it` },
   { id: 'v.first.plain2',
@@ -259,7 +259,7 @@ const CALLUP_POOL: ContentVariant[] = [
   { id: 'v.call.fiery', conditions: { maxTemperament: 8 },
     text: `they finally made the call. been ready.` },
   { id: 'v.call.plain',
-    text: `NHL bound 🙌 huge thanks to the {ahl} boys — wouldn't be here without you` },
+    text: `called up 🙌 huge thanks to the {ahl} boys — wouldn't be here without you` },
   { id: 'v.call.plain2',
     text: `Phone rang. Bags packed. See you tonight {city}.` },
 ]
@@ -314,7 +314,7 @@ const CLINCH_POOL: ContentVariant[] = [
   { id: 'v.clinch.cocky', conditions: { minAmbition: 14, maxProfessionalism: 10 },
     text: `PLAYOFFS. and we're not going just to be there 👀` },
   { id: 'v.clinch.rookie', conditions: { maxAge: 22 },
-    text: `my first NHL playoffs. this group is special, i'm telling you` },
+    text: `my first big-league playoffs. this group is special, i'm telling you` },
   { id: 'v.clinch.vet', conditions: { minAge: 32 },
     text: `You do not get many of these. I have had seasons where March was for booking flights home. Not this one.` },
   { id: 'v.clinch.loyal', conditions: { minLoyalty: 14 },
@@ -507,7 +507,7 @@ const CLUB_SIGNED_POOL: ContentVariant[] = [
 
 const CLUB_CALLUP_POOL: ContentVariant[] = [
   { id: 'c.call.young', conditions: { maxAge: 22 },
-    text: `📞 CALLED UP. {name} is headed to the NHL. Enjoy every second of it, kid. #{abbr}` },
+    text: `📞 CALLED UP. {name} is headed to the big club. Enjoy every second of it, kid. #{abbr}` },
   { id: 'c.call.plain',
     text: `ROSTER MOVE 📋 The {team} have recalled {name} from {ahl}. #{abbr}` },
   { id: 'c.call.plain2',
@@ -557,11 +557,11 @@ const CLUB_HATTRICK_POOL: ContentVariant[] = [
 
 const CLUB_FIRST_GOAL_POOL: ContentVariant[] = [
   { id: 'c.first.plain',
-    text: `FIRST NHL GOAL 🚨 {name}. He'll never forget this one — and neither will {city}. #{abbr}` },
+    text: `FIRST CAREER GOAL 🚨 {name}. He'll never forget this one — and neither will {city}. #{abbr}` },
   { id: 'c.first.plain2',
-    text: `Get that puck 🥅 {name} scores his first NHL goal. Congratulations, {first}. #{abbr}` },
+    text: `Get that puck 🥅 {name} scores his first career goal. Congratulations, {first}. #{abbr}` },
   { id: 'c.first.plain3',
-    text: `The first of many. 🚨 {name}, first career NHL goal, in a {abbr} sweater. #{abbr}` },
+    text: `The first of many. 🚨 {name}, first career goal, in a {abbr} sweater. #{abbr}` },
   { id: 'c.first.plain4',
     text: `{first}'s first. 🥹 That puck is going home with him. #{abbr}` },
 ]

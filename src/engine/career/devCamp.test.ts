@@ -39,7 +39,7 @@ describe('dev camp — the pure half', () => {
     expect(readinessOf({ ovr: 59, age: 19, nhlBar: 70, ahlBar: 60 })).toBe('ahl')
     expect(readinessOf({ ovr: 50, age: 18, nhlBar: 70, ahlBar: 60 })).toBe('junior')
     // A CHL 18-year-old can't go to the AHL, and the GM hears it before the offer.
-    expect(choicesFor({ status: 'amateur', age: 18, chlJunior: true }).blocked).toMatch(/CHL player under 20/)
+    expect(choicesFor({ status: 'amateur', age: 18, chlJunior: true }).blocked).toMatch(/junior player under 20/)
     expect(choicesFor({ status: 'amateur', age: 20, chlJunior: false }).blocked).toBeUndefined()
     for (const status of ['amateur', 'tryout', 'signed'] as const) {
       expect(choicesFor({ status, age: 20, chlJunior: false })).toMatchObject({ options: [], recommended: null })
@@ -180,7 +180,7 @@ describe.skipIf(!existsSync(MOD_DB))('dev camp — amateurs whose rights you hol
       expect(a.club).toBeDefined()
       expect(a.options).toEqual([])
       expect(a.contract?.line).toBeTruthy()
-      if (/\((OHL|WHL|QMJHL)\)$/.test(a.club!) && a.age < 20) expect(a.blocked).toMatch(/CHL player under 20/)
+      if (/\((OHL|WHL|QMJHL)\)$/.test(a.club!) && a.age < 20) expect(a.blocked).toMatch(/junior player under 20/)
     }
     const target = amateurs.find((p) => p.contract?.open && !p.blocked)
     if (!target) return

@@ -295,8 +295,8 @@ function proposalFor(f: StaffFinding, cast: StaffCast, idx: number): StaffPropos
           },
         ],
         options: [
-          { id: 'up', label: 'Call him up', detail: `Recall ${f.name} to the NHL roster`, action: { type: 'callUp', playerId: f.playerId } },
-          { id: 'wait', label: 'Leave him in the AHL', detail: 'Keep developing him in the minors', action: { type: 'none' } },
+          { id: 'up', label: 'Call him up', detail: `Recall ${f.name} to the big club`, action: { type: 'callUp', playerId: f.playerId } },
+          { id: 'wait', label: 'Leave him on the farm', detail: 'Keep developing him in the minors', action: { type: 'none' } },
         ],
         defaultOptionId: 'wait',
       }

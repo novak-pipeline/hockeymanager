@@ -275,19 +275,22 @@ export function roleInWords(short: string): string {
     Starter: 'a starting goalie',
     '1B / Tandem': 'a 1B goalie',
     Backup: 'a backup goalie',
-    'AHL G': 'an AHL goalie',
+    'AHL G': 'a farm goalie',
+    'Farm G': 'a farm goalie',
     '#1 D': 'a No. 1 defenceman',
     'Top-pair D': 'a top-pair defenceman',
     '2nd-pair D': 'a second-pair defenceman',
     '3rd-pair D': 'a third-pair defenceman',
     'Depth D': 'a depth defenceman',
-    'AHL D': 'an AHL defenceman',
+    'AHL D': 'a farm defenceman',
+    'Farm D': 'a farm defenceman',
     'Franchise F': 'a franchise forward',
     'First-line F': 'a first-line forward',
     'Top-six F': 'a top-six forward',
     'Middle-six F': 'a middle-six forward',
     'Bottom-six F': 'a bottom-six forward',
-    'AHL F': 'an AHL forward',
+    'AHL F': 'a farm forward',
+    'Farm F': 'a farm forward',
   }
   return MAP[short] ?? `a ${short.toLowerCase()}`
 }
@@ -507,16 +510,16 @@ export const ANNIVERSARY_POOL: ContentVariant[] = [
  * slots: {name} {n} {pos} {team}
  */
 export const GAMES_MILESTONE_POOL: ContentVariant[] = [
-  { id: 'gm.a', text: `{name} plays his {nth} NHL game`, text2: `{name} ({pos}, {team}) reached {n} NHL games.` },
-  { id: 'gm.b', text: `Game {n} for {name}`, text2: `{name} of the {team} has now played {n} games in the NHL.` },
-  { id: 'gm.c', text: `{name} hits {n} games`, text2: `{n} NHL games for {name}. It takes durability and a coach who keeps putting you out there.` },
-  { id: 'gm.d', text: `{n} and counting for {name}`, text2: `{name} ({team}) dressed for his {nth} NHL game.` },
-  { id: 'gm.k.a', conditions: { minN: 1000 }, text: `{name} reaches {n} games`, text2: `{name} became the latest to reach {n} NHL games. It is a short list, and a long career.` },
+  { id: 'gm.a', text: `{name} plays his {nth} game in the league`, text2: `{name} ({pos}, {team}) reached {n} games in the league.` },
+  { id: 'gm.b', text: `Game {n} for {name}`, text2: `{name} of the {team} has now played {n} games in the league.` },
+  { id: 'gm.c', text: `{name} hits {n} games`, text2: `{n} big-league games for {name}. It takes durability and a coach who keeps putting you out there.` },
+  { id: 'gm.d', text: `{n} and counting for {name}`, text2: `{name} ({team}) dressed for his {nth} career game.` },
+  { id: 'gm.k.a', conditions: { minN: 1000 }, text: `{name} reaches {n} games`, text2: `{name} became the latest to reach {n} career games. It is a short list, and a long career.` },
   { id: 'gm.k.b', conditions: { minN: 1000 }, text: `{nth} game for {name}`, text2: `{n} games. {name} ({pos}, {team}) has been in the league long enough to see most of it change around him.` },
-  { id: 'gm.k.c', conditions: { minN: 1000 }, text: `{name} joins the {n}-game club`, text2: `{name} played his {nth} NHL game. Not many get there.` },
-  { id: 'gm.o.a', conditions: { own: true }, text: `{nth} NHL game for {name}`, text2: `{name} reached {n} NHL games tonight.` },
-  { id: 'gm.o.b', conditions: { own: true }, text: `{name} marks game {n}`, text2: `{n} NHL games for {name}. He has earned every one.` },
-  { id: 'gm.o.c', conditions: { own: true }, text: `Milestone night: {name} plays game {n}`, text2: `{name} played his {nth} NHL game, and the club made a point of noticing.` },
+  { id: 'gm.k.c', conditions: { minN: 1000 }, text: `{name} joins the {n}-game club`, text2: `{name} played his {nth} career game. Not many get there.` },
+  { id: 'gm.o.a', conditions: { own: true }, text: `{nth} career game for {name}`, text2: `{name} reached {n} games in the league tonight.` },
+  { id: 'gm.o.b', conditions: { own: true }, text: `{name} marks game {n}`, text2: `{n} big-league games for {name}. He has earned every one.` },
+  { id: 'gm.o.c', conditions: { own: true }, text: `Milestone night: {name} plays game {n}`, text2: `{name} played his {nth} career game, and the club made a point of noticing.` },
 ]
 
 /* ═══════════════════════ a marquee free agent signs elsewhere ═══════════════════════

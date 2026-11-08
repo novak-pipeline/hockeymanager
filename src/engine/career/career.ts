@@ -1522,8 +1522,8 @@ function scoutBeatNoun(target: ScoutAssignment['target']): string {
     case 'team': return 'a rival roster'
     case 'division': return 'the division'
     case 'competition':
-      return target.competitionId === 'nhl' ? 'the NHL'
-        : target.competitionId === 'ahl' ? 'the AHL'
+      return target.competitionId === 'nhl' ? 'the league'
+        : target.competitionId === 'ahl' ? 'the minors'
         : 'a feeder league'
     default: return ''
   }
@@ -3306,7 +3306,7 @@ export class Career {
           (kind === 'gp' && n >= 1000) || (kind === 'so' && n >= 50)
         if (!isOwn && !isMajor) continue
         const teamAbbr = this.data.teams.get(this.teamOf(asPlayerId(pid)) ?? this.userTeamId)?.abbreviation ?? ''
-        const noun = kind === 'g' ? 'career goal' : kind === 'p' ? 'career point' : kind === 'so' ? 'career shutout' : 'NHL game'
+        const noun = kind === 'g' ? 'career goal' : kind === 'p' ? 'career point' : kind === 'so' ? 'career shutout' : 'career game'
         if (kind === 'gp') {
           // Ironman games: written from a pool (a veteran-heavy league crosses
           // a thousand games a dozen times a season), and another club's man
@@ -3327,8 +3327,8 @@ export class Career {
             day: this.currentDay,
           })
           this.pushNews('milestone',
-            written?.headline ?? `${p.name} plays his ${n.toLocaleString()}th NHL game`,
-            written?.body ?? `${p.name} reached ${n.toLocaleString()} NHL games.`,
+            written?.headline ?? `${p.name} plays his ${n.toLocaleString()}th game in the league`,
+            written?.body ?? `${p.name} reached ${n.toLocaleString()} games in the league.`,
             { playerId: pid, ...(isOwn ? {} : { reach: 'ownClub' as const }) })
         } else {
           const flavour = isMajor ? ' A milestone that puts him in rare company.' : ''
@@ -4471,7 +4471,7 @@ export class Career {
         return { ok: true, message: '' }
       }
       case 'sell': {
-        if (!onNhl) return { ok: false, message: `${player.name} is not on the NHL roster, so there was nobody to move.` }
+        if (!onNhl) return { ok: false, message: `${player.name} is not on the big-club roster, so there was nobody to move.` }
         if (!this.tradingOpen()) return { ok: false, message: `The trade market is closed — there is no move to make for ${player.name} until it reopens.` }
         const shopped = this.shopPlayer(pid, { immediate: true })
         const offers = this.tradeOffers.filter(
@@ -4510,7 +4510,7 @@ export class Career {
         return { ok: true, message: `(${other.name} takes the net.)` }
       }
       case 'topPowerPlay': {
-        if (!onNhl || player.position === 'G') return { ok: false, message: `${player.name} is not a skater on your NHL roster, so there is no unit to put him on.` }
+        if (!onNhl || player.position === 'G') return { ok: false, message: `${player.name} is not a skater on your big-club roster, so there is no unit to put him on.` }
         const units = team.lines.powerPlayUnits
         const pp1 = units[0]
         if (!pp1 || pp1.length === 0) return { ok: false, message: `There is no first power-play unit set to put ${player.name} on.` }
@@ -6458,7 +6458,7 @@ export class Career {
     let userInPlayoffs: boolean | undefined
     if (this.playoffs) {
       const rounds = this.playoffs.rounds
-      const roundLabels = ['First Round', 'Second Round', 'Conference Finals', 'Stanley Cup Finals']
+      const roundLabels = ['First Round', 'Second Round', 'Conference Finals', 'Final']
       const live = rounds.findIndex((r) => r.series.length > 0 && r.series.some((s) => s.winnerTeamId === null))
       const completedRounds = rounds.filter((r) => r.series.length > 0 && r.series.every((s) => s.winnerTeamId !== null)).length
       playoffRound = roundLabels[live >= 0 ? live : completedRounds] ?? 'Playoffs'
@@ -7330,7 +7330,7 @@ export class Career {
         })
         .filter((x) => x.gp >= 8 && x.pts / x.gp >= 0.9)
         .sort((a, b) => b.pts / b.gp - a.pts / a.gp)[0]
-      if (best) pushing = { name: best.p.name, league: 'AHL', line: `at ${best.pts} points in ${best.gp} games` }
+      if (best) pushing = { name: best.p.name, league: ahl.abbreviation, line: `at ${best.pts} points in ${best.gp} games` }
     }
     const camp = this.trainingCamp
     const nextG = this.nextUserGame(day)
@@ -7542,7 +7542,7 @@ export class Career {
       items.push({
         topic: 'prospect', verdict: ppg >= 1 && prospect.p.age >= 20 ? 'ready' : ppg >= 0.7 ? 'close' : 'notyet',
         label: prospect.p.name, playerId: prospect.p.id as string,
-        slots: { name: prospect.p.name, league: 'AHL', gp: String(prospect.gp), pts: String(prospect.pts), g: String(prospect.g), age: String(prospect.p.age), pos: prospect.p.position },
+        slots: { name: prospect.p.name, league: 'minors', gp: String(prospect.gp), pts: String(prospect.pts), g: String(prospect.g), age: String(prospect.p.age), pos: prospect.p.position },
         weight: ppg >= 1 ? 5 : 3,
       })
     }
@@ -10465,8 +10465,8 @@ export class Career {
     if (missing.length === 0) return null
     return (
       `Your club can't ice a legal lineup — you're short ${missing.join(', ')}. ` +
-      `A game needs 12 healthy forwards, 6 defencemen and 2 goalies (AHL call-ups counted). ` +
-      `Sign a free agent, swing a trade, or recall from the AHL before the next game.`
+      `A game needs 12 healthy forwards, 6 defencemen and 2 goalies (call-ups from the farm counted). ` +
+      `Sign a free agent, swing a trade, or recall from the farm before the next game.`
     )
   }
 
@@ -11145,7 +11145,7 @@ export class Career {
         domestic
           ? `${p.name} signs on with the ${s.competitionName}`
           : `${p.name} heads overseas to the ${s.competitionName}`,
-        `${p.name}, ${p.age}, couldn't find an NHL contract and has joined ${this.data.teams.get(s.teamId)?.name ?? 'a club'} in the ${s.competitionName} on a ${s.years}-year deal.`,
+        `${p.name}, ${p.age}, couldn't find a contract in the league and has joined ${this.data.teams.get(s.teamId)?.name ?? 'a club'} in the ${s.competitionName} on a ${s.years}-year deal.`,
         { playerId: s.playerId as string, teamId: s.teamId as string }
       )
     }
@@ -11654,7 +11654,7 @@ export class Career {
     if (ufa.length > 0) {
       const top = [...ufa].sort((a, b) => ratedPotential(b) - ratedPotential(a)).slice(0, 5)
       this.pushNews('contract', `${ufa.length} undrafted free agents turn pro`,
-        `Passed over at the draft, ${ufa.length} junior and college free agents signed AHL deals this summer. ` +
+        `Passed over at the draft, ${ufa.length} junior and college free agents signed minor-league deals this summer. ` +
         `The names to know: ${top.map((p) => `${p.name} (${p.position}, ${p.age})`).join(', ')}.`,
         { channel: 'wire', salience: 30 })
     }
@@ -16568,7 +16568,7 @@ export class Career {
     }
     const pid = asPlayerId(playerId)
     if (!this.userTeam.roster.includes(pid)) {
-      return { ok: false, message: 'He is not on your NHL roster.' }
+      return { ok: false, message: 'He is not on your big-club roster.' }
     }
     const p = this.resolve(pid)
     if (p.contract.yearsRemaining < 1) {
@@ -16915,7 +16915,7 @@ export class Career {
               // Key the story off where he ACTUALLY reported, not off whether
               // he looked ready — a prospect bumped to the farm by a full
               // roster must not get a "makes the NHL" headline.
-              dest === org ? `${p.name} makes the NHL out of camp` : `${p.name} turns pro`,
+              dest === org ? `${p.name} makes the big club out of camp` : `${p.name} turns pro`,
               dest === org
                 ? `${p.name} (${p.position}, ${p.age}) was too good to send back to junior. He's on the roster.`
                 : `${p.name} (${p.position}, ${p.age}) has finished with ${wt.name} and reports to ${dest.name}.`,
@@ -17819,14 +17819,14 @@ export class Career {
           ? `${coachName} likes the tryout — ${p.name} looked the part (avg ${rating.toFixed(1)}) and earned a contract offer. Worth a league-minimum deal.`
           : `${coachName} has seen enough of ${p.name} on his tryout. A fine camp body, but not worth a contract — let him walk.`
         : d.coachPlan === 'nhl'
-          ? `${coachName} was impressed — ${p.name} pushed hard at camp (avg ${rating.toFixed(1)}) and has earned an NHL look. He recommends keeping him up.`
+          ? `${coachName} was impressed — ${p.name} pushed hard at camp (avg ${rating.toFixed(1)}) and has earned a look with the big club. He recommends keeping him up.`
           : p.age >= 30
             // A 30+ pro isn't "developing" — if he's on the outs it's a depth
             // call or the end of the road, never a trip to junior hockey. #181
             ? `${coachName} feels ${p.name}'s (${p.age}) camp didn't turn heads. He's a depth option at best now — carry him as insurance or move on.`
             : rating >= 7
-              ? `${coachName} liked what he saw from ${p.name}, but feels another year of development in the AHL serves him best.`
-              : `${coachName} feels ${p.name} still has work to do and belongs in the AHL to start the year.`
+              ? `${coachName} liked what he saw from ${p.name}, but feels another year of development on the farm serves him best.`
+              : `${coachName} feels ${p.name} still has work to do and belongs on the farm to start the year.`
       return {
         playerId: d.playerId,
         name: d.name,
@@ -17960,7 +17960,7 @@ export class Career {
         continue
       }
       if (want === now) {
-        if (want === 'nhl' && d.coachPlan === 'ahl') notes.push(`${d.name} stays on the NHL roster — you overruled the coach.`)
+        if (want === 'nhl' && d.coachPlan === 'ahl') notes.push(`${d.name} stays on the big-club roster — you overruled the coach.`)
         continue
       }
       queue.push({ d, want })
@@ -18260,7 +18260,7 @@ export class Career {
           ? 'A clear call: he has outgrown the farm and walks onto the roster.'
           : c.waiverRequired
             ? `Well below the cut line — but he NEEDS WAIVERS to go down${c.claimedBy ? `, and ${c.claimedBy} would claim him` : ''}.`
-            : 'Below the cut line. Waiver-exempt — he can play big minutes in the AHL and be recalled any time.'
+            : 'Below the cut line. Waiver-exempt — he can play big minutes on the farm and be recalled any time.'
       decisions.push({
         playerId: c.playerId,
         name: c.name,
@@ -18288,7 +18288,7 @@ export class Career {
     this.pushNews(
       'contract',
       'Training camp opens',
-      `${bodies} players reported for camp — the NHL group, the farm club and ${inviteIds.length > 0 ? `${inviteIds.length} tryout${inviteIds.length === 1 ? '' : 's'}` : 'no tryouts'}. ` +
+      `${bodies} players reported for camp — the big club, the farm club and ${inviteIds.length > 0 ? `${inviteIds.length} tryout${inviteIds.length === 1 ? '' : 's'}` : 'no tryouts'}. ` +
       (named.length > 0
         ? `${coachName} has ${named.length} real battle${named.length === 1 ? '' : 's'} on his board:\n\n${named.join('\n')}\n\n`
         : `${coachName}'s depth chart is settled; camp is about sharpness, not jobs.\n\n`) +
@@ -18338,7 +18338,7 @@ export class Career {
           position: p.position,
           age: p.age,
           team: side,
-          status: ptoSet.has(id) ? 'PTO' : nhlSet.has(id) ? 'On Roster' : 'AHL invite',
+          status: ptoSet.has(id) ? 'PTO' : nhlSet.has(id) ? 'On Roster' : 'Farm invite',
           ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
         }
       })
@@ -18678,8 +18678,8 @@ export class Career {
         else if (won && d.current === 'ahl') verdict += ' He has taken the job from the outside.'
         else if (!won && d.current === 'nhl') {
           verdict += d.waiverRequired
-            ? c.claimedBy ? ` He needs waivers, and ${c.claimedBy} would claim him — keep him up or risk losing him for nothing.` : ' He needs waivers, but nobody would claim him; the AHL is safe.'
-            : ' He is waiver-exempt; the AHL is the place to prove it.'
+            ? c.claimedBy ? ` He needs waivers, and ${c.claimedBy} would claim him — keep him up or risk losing him for nothing.` : ' He needs waivers, but nobody would claim him; the farm is safe.'
+            : ' He is waiver-exempt; the farm is the place to prove it.'
         } else if (!won && d.tryout) verdict += ' Not enough for a contract.'
       } else {
         verdict = d.tryout
@@ -19053,11 +19053,11 @@ export class Career {
       (t) => t.tier === 'ahl' && t.roster.includes(pid)
     )
     if (!ahlTeam) {
-      return { ok: false, reason: 'Player is not on any AHL roster.' }
+      return { ok: false, reason: 'Player is not on any farm roster.' }
     }
     const nhlTeam = ahlTeam.parentTeamId ? this.data.teams.get(ahlTeam.parentTeamId) : undefined
     if (!nhlTeam) {
-      return { ok: false, reason: 'AHL team has no parent NHL team.' }
+      return { ok: false, reason: 'This farm club has no parent club.' }
     }
 
     // Validate source AHL team retains minimums after removal.
@@ -19080,7 +19080,7 @@ export class Career {
     // coming through here, and deliberately eats an overage when that is the only
     // way to ice a team. This guard governs the GM's discretionary moves.
     if (healthyMen.length >= MAX_ROSTER_SIZE) {
-      return { ok: false, reason: `The NHL roster is full at ${MAX_ROSTER_SIZE} — send someone down first.` }
+      return { ok: false, reason: `The big-club roster is full at ${MAX_ROSTER_SIZE} — send someone down first.` }
     }
     const deadCap = nhlTeam.id === this.userTeamId ? this.userDeadCap : 0
     const capRoom = nhlTeam.finances.salaryCap - capUsedFor(nhlTeam, this.data.players) - deadCap
@@ -19102,7 +19102,7 @@ export class Career {
       this.pushNews(
         'contract',
         `${p.name} recalled from ${ahlTeam.abbreviation}`,
-        `${p.name} (${p.position}, ${p.age}) has been recalled from the AHL affiliate.`,
+        `${p.name} (${p.position}, ${p.age}) has been recalled from the farm.`,
         { playerId: playerId, teamId: nhlTeam.id as string }
       )
       const txResult = recordTransaction(this.transactionLedger, {
@@ -19135,11 +19135,11 @@ export class Career {
       (t) => t.tier !== 'ahl' && t.roster.includes(pid)
     )
     if (!nhlTeam) {
-      return { ok: false, reason: 'Player is not on any NHL roster.' }
+      return { ok: false, reason: 'Player is not on any big-club roster.' }
     }
     const ahlTeam = nhlTeam.affiliateId ? this.data.teams.get(nhlTeam.affiliateId) : undefined
     if (!ahlTeam) {
-      return { ok: false, reason: 'This NHL team has no AHL affiliate.' }
+      return { ok: false, reason: 'This club has no farm affiliate.' }
     }
 
     // Validate source NHL team retains minimums after removal.
@@ -19155,7 +19155,7 @@ export class Career {
     if (counts[posKey] - 1 < mins[posKey]) {
       return {
         ok: false,
-        reason: `The NHL team would be short of ${posKey.toUpperCase()} players after this assignment.`,
+        reason: `The big club would be short of ${posKey.toUpperCase()} players after this assignment.`,
       }
     }
 
@@ -19177,7 +19177,7 @@ export class Career {
           this.pushNews(
             'contract',
             `${p.name} CLAIMED off waivers by ${claimant.abbreviation}`,
-            `You tried to send ${p.name} (${p.position}, ${p.age}) to the AHL, but he required waivers — ${claimant.name} claimed him and his contract. He's gone for nothing.`,
+            `You tried to send ${p.name} (${p.position}, ${p.age}) to the farm, but he required waivers — ${claimant.name} claimed him and his contract. He's gone for nothing.`,
             { playerId, teamId: claimant.id as string }
           )
           const tx = recordTransaction(this.transactionLedger, {
@@ -19205,7 +19205,7 @@ export class Career {
       this.pushNews(
         'contract',
         `${p.name} assigned to ${ahlTeam.abbreviation}`,
-        `${p.name} (${p.position}, ${p.age})${cleared ? ' cleared waivers and' : ' has been'} assigned to the AHL affiliate.`,
+        `${p.name} (${p.position}, ${p.age})${cleared ? ' cleared waivers and' : ' has been'} assigned to the farm.`,
         { playerId: playerId, teamId: ahlTeam.id as string }
       )
       const txResult = recordTransaction(this.transactionLedger, {
@@ -24842,7 +24842,7 @@ export class Career {
     if (!partner) return 'the club is no longer in the league'
     const nameOf = (id: PlayerId): string => this.data.players.get(id)?.name ?? 'A player'
     for (const id of o.userGivesPlayerIds) {
-      if (!this.userTeam.roster.includes(id)) return `${nameOf(id)} is no longer on your NHL roster`
+      if (!this.userTeam.roster.includes(id)) return `${nameOf(id)} is no longer on your big-club roster`
     }
     for (const id of o.userReceivesPlayerIds) {
       if (!partner.roster.includes(id)) return `${nameOf(id)} is no longer on ${partner.name}'s roster`
@@ -26945,7 +26945,7 @@ export class Career {
       const g = p.position === 'G'
       if (ov >= 86) return g ? 'a franchise goaltender' : 'a bona fide star'
       if (ov >= 81) return g ? 'a proven starter' : p.position === 'D' ? 'a top-pairing defenceman' : 'a top-six forward'
-      if (ov >= 76) return g ? 'a capable NHL starter' : p.position === 'D' ? 'a top-four defenceman' : 'a middle-six regular'
+      if (ov >= 76) return g ? 'a capable starter in this league' : p.position === 'D' ? 'a top-four defenceman' : 'a middle-six regular'
       return 'a depth piece'
     }
     const outNames = outgoing.map((p) => p.name).join(', ')
@@ -28735,12 +28735,16 @@ export class Career {
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
     // shown as badges on the History tab, plus pre-career honours imported from the
     // source DB. In-career awards carry their year; imported ones are a count only.
+    // Award ids are internal keys; the badge shows the league's own trophy names
+    // (fictional by default, a mod's real ones when it supplies them).
+    const trophyNames = officeNames(this.data.league.name, this.data.league.trophyNames)
+    const awardName = (id: string): string => (id === 'Stanley Cup' ? trophyNames.championship : trophyNames.award(id))
     const playerAwards: Array<{ award: string; year?: number }> = this.recordsState.awards
       .filter((a) => a.playerId === (pid as string))
       .sort((a, b) => b.year - a.year)
-      .map((a) => ({ award: a.award, year: a.year }))
+      .map((a) => ({ award: awardName(a.award), year: a.year }))
     const priorCups = this.data.players.get(pid)?.stanleyCups ?? 0
-    for (let i = 0; i < priorCups; i++) playerAwards.push({ award: 'Stanley Cup' })
+    for (let i = 0; i < priorCups; i++) playerAwards.push({ award: trophyNames.championship })
     // C1: own players are built without a fog context, so the watch flag is set
     // here from the one source of truth — the GM can pin his own prospects too.
     profile.watched = this.isWatched(playerId)
@@ -29196,9 +29200,9 @@ export class Career {
     }
     if (team.tier === 'ahl') {
       const ahl = [...this.data.teams.values()].filter((t) => t.tier === 'ahl').map((t) => t.id as string)
-      return { leagueLabel: 'AHL', teamIds: ahl }
+      return { leagueLabel: 'minors', teamIds: ahl }
     }
-    return { leagueLabel: 'NHL', teamIds: this.data.league.teams.map((t) => t as string) }
+    return { leagueLabel: this.data.league.name, teamIds: this.data.league.teams.map((t) => t as string) }
   }
 
   /** 1-based points rank of a skater among all rostered skaters in a league. */
@@ -30418,7 +30422,7 @@ export class Career {
       const t = totals.get(p.id)
       const games = gpMap.get(p.id) ?? 0
       const world = worldInfo.get(p.id as string)
-      const leagueLabel = where === 'nhl' ? 'NHL' : where === 'ahl' ? 'AHL' : world?.leagueAbbr ?? 'junior'
+      const leagueLabel = where === 'nhl' ? this.data.league.name : where === 'ahl' ? 'minors' : world?.leagueAbbr ?? 'junior'
       const sa = t?.shotsAgainst ?? 0
       out.push({
         playerId: p.id as string,
@@ -30777,8 +30781,8 @@ export class Career {
     const ahlId = team.affiliateId
     const ahlRoster = ahlId ? (this.data.teams.get(ahlId)?.roster ?? []) : []
     const pool: Array<{ p: Player; where: string }> = [
-      ...team.roster.map((id) => ({ p: this.resolve(id), where: 'on the NHL roster' })),
-      ...ahlRoster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p).map((p) => ({ p, where: 'down in the AHL' })),
+      ...team.roster.map((id) => ({ p: this.resolve(id), where: 'on the big-club roster' })),
+      ...ahlRoster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p).map((p) => ({ p, where: 'down on the farm' })),
     ]
     const label: Record<string, string> = {
       offense: 'his offence', defense: 'his defensive game', skating: 'his skating',
@@ -31219,7 +31223,7 @@ export class Career {
       }
       case 'callUp': {
         const r = this.callUp(action.playerId)
-        return r.ok ? `${nameOf(action.playerId)} recalled to the NHL.` : `${nameOf(action.playerId)} could not be recalled: ${r.reason}`
+        return r.ok ? `${nameOf(action.playerId)} recalled to the big club.` : `${nameOf(action.playerId)} could not be recalled: ${r.reason}`
       }
       case 'tactic': {
         const r = this.suggestToCoach(action.direction)
@@ -32596,7 +32600,7 @@ export class Career {
       ? pending > 0
         ? `Too early to judge: ${pending} class${pending === 1 ? '' : 'es'} on file, judged two seasons after the draft.`
         : 'No draft boards on file yet.'
-      : `${hits > publicHits ? 'Sharp' : hits < publicHits ? 'Behind the book' : 'Level with the book'}: ${hits} of his top-20 calls are NHL regulars now (public board: ${publicHits})` +
+      : `${hits > publicHits ? 'Sharp' : hits < publicHits ? 'Behind the book' : 'Level with the book'}: ${hits} of his top-20 calls are regulars in the league now (public board: ${publicHits})` +
         (best ? `; latest judged class ${best.year}: ${best.hits} vs ${best.pub}.` : '.')
     return { line, classesJudged: judged, hits, publicHits, pending }
   }
@@ -32757,7 +32761,7 @@ export class Career {
     if (!mentee || !mentor) return { ok: false, message: 'Player not found.' }
     const onRoster = (id: string): boolean => this.userTeam.roster.some((r) => (r as string) === id)
     if (!onRoster(menteeId) || !onRoster(mentorId)) {
-      return { ok: false, message: 'Both players must be on your NHL roster.' }
+      return { ok: false, message: 'Both players must be on your big-club roster.' }
     }
     if (mentee.age > Career.MENTEE_MAX_AGE) {
       return { ok: false, message: `${mentee.name} is too established to need a mentor.` }
@@ -33165,8 +33169,8 @@ export class Career {
         currentStars: overallToStars(ratedOverall(p)),
         kind,
         reason: kind === 'callup'
-          ? 'Outrates current NHL depth at his position.'
-          : 'Bettered by NHL options — more value developing in the AHL.',
+          ? 'Outrates the big-club depth at his position.'
+          : 'Bettered by the big-club options — more value developing on the farm.',
         ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
       }
     }
@@ -33553,7 +33557,7 @@ export class Career {
     const metrics: Metric[] = [
       { key: 'squad', label: 'Squad rating', blurb: 'Overall on-ice quality, star-weighted and including goaltending.', better: 'high',
         value: (tid) => teamStrengthRating(nhlRoster(tid)), fmt: (v) => String(Math.round(v)) },
-      { key: 'prospects', label: 'Prospect pipeline', blurb: 'Ceiling of your best under-24 talent (NHL roster + AHL affiliate).', better: 'high',
+      { key: 'prospects', label: 'Prospect pipeline', blurb: 'Ceiling of your best under-24 talent (big club + farm).', better: 'high',
         value: (tid) => mean(prospectsOf(tid).map((p) => ratedPotential(p)).sort((a, b) => b - a).slice(0, 8)), fmt: (v) => String(Math.round(v)) },
       { key: 'staff', label: 'Coaching & scouting', blurb: 'Combined quality of your coaches, scouts, AGM and medical staff.', better: 'high',
         value: (tid) => staffQuality(this.getTeamStaff(tid as string)), fmt: (v) => String(Math.round(v)) },
@@ -36431,7 +36435,7 @@ export class Career {
   restPlayer(playerId: string): { ok: boolean; resting: boolean; message?: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || !this.userTeam.roster.includes(asPlayerId(playerId))) {
-      return { ok: false, resting: false, message: 'Not on your NHL roster.' }
+      return { ok: false, resting: false, message: 'Not on your big-club roster.' }
     }
     if (p.injuryStatus) return { ok: false, resting: false, message: `${p.name} is already injured.` }
     p.resting = !p.resting
@@ -36874,7 +36878,7 @@ export class Career {
       players: ids.length,
       developing,
       headroom: developing > 0 ? Math.round((headroom / developing) * 10) / 10 : 0,
-      label: ahl ? `${this.userTeam.name} + ${ahl.name} (AHL)` : this.userTeam.name,
+      label: ahl ? `${this.userTeam.name} + ${ahl.name} (farm)` : this.userTeam.name,
     }
   }
 

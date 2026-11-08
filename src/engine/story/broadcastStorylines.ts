@@ -247,8 +247,8 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
         kind: 'debut',
         side: p.side,
         playerId: p.id,
-        title: 'NHL DEBUT',
-        detail: `${p.name}, ${p.age}, plays his first NHL game`,
+        title: 'DEBUT',
+        detail: `${p.name}, ${p.age}, plays his first big-league game`,
         priority: 90,
       })
     }
@@ -260,8 +260,8 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
         kind: 'debut',
         side: p.side,
         playerId: p.id,
-        title: 'NHL DEBUT',
-        detail: `${p.name} makes his NHL debut in the playoffs`,
+        title: 'PLAYOFF DEBUT',
+        detail: `${p.name} makes his big-league debut in the playoffs`,
         priority: 85,
       })
     }
@@ -321,7 +321,7 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
           side: p.side,
           playerId: p.id,
           title: `${fmt(gm)} GAMES`,
-          detail: `${p.name} plays his ${fmt(gm)}th NHL game tonight`,
+          detail: `${p.name} plays his ${fmt(gm)}th career game tonight`,
           priority: 70,
           milestone: { stat: 'games', before: p.career.gamesPlayed, target: gm },
         })
