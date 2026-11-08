@@ -80,6 +80,36 @@ function hashUnit(s: string): number {
   return ((h >>> 0) / 0xffffffff) * 2 - 1
 }
 
+/** A deterministic [0,1) from a string. */
+function hash01(s: string): number {
+  return (hashUnit(s) + 1) / 2
+}
+
+/**
+ * The prospect the whole market misreads: the late bloomer in a quiet league, the
+ * undersized kid no staff saw enough of. In the real drafts, 12.6% of the men now
+ * rated 70+ and 10% of the men rated 80+ went in rounds 4-7 (2016-21 classes, the
+ * imported database's real picks). Clubs here read a class close to its true
+ * ceilings, so nearly every future star went early and late rounds ran out of
+ * them.
+ *
+ * Some prospects of every class therefore read like a late-round kid to everyone,
+ * regardless of their true ceiling: the class order, the public boards and the
+ * clubs all drop him to about where a depth pick reads. Nothing about the man
+ * changes, so the talent in the league does not: a man who slides is replaced in
+ * the early rounds by the next name. The GM's own scouts read true ceilings and
+ * can find him. A loud junior season can't be missed, so production protects a kid.
+ *
+ * Returns the score he reads at, or null when he reads normally.
+ */
+export const OVERLOOKED_SHARE = 0.2
+const OVERLOOKED_LOUD_SEASON = 8
+export function overlookedRead(playerId: string, productionBonus: number): number | null {
+  if (productionBonus >= OVERLOOKED_LOUD_SEASON) return null
+  if (hash01(`${playerId}|overlooked`) >= OVERLOOKED_SHARE) return null
+  return 54 + hash01(`${playerId}|overlookedAt`) * 8
+}
+
 /** How much analysts weight ceiling vs current ability, and how much they
  *  disagree (noise), per phase. */
 function phaseWeights(phase: DraftRankPhase): { ceilingWeight: number; noise: number } {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { synthesiseAttributes } from '@data/modSchema'
 import type { Player, PlayerRole, Position } from '@domain'
-import { analystRank, type RankInput } from '@engine/league/draftRankings'
+import { analystRank, overlookedRead, type RankInput } from '@engine/league/draftRankings'
 import { buildDraftClassFromPlayers, juniorParPoints } from '@engine/league/offseason'
 import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
@@ -58,6 +58,77 @@ describe('par for a man playing junior', () => {
   it('judges a defenceman against what junior defencemen score, not a fixed half', () => {
     expect(juniorParPoints(50, 'D') / juniorParPoints(50, 'W')).toBeCloseTo(0.72, 2)
     expect(juniorParPoints(60, 'W')).toBeGreaterThan(juniorParPoints(50, 'W'))
+  })
+})
+
+describe('the prospect the market misreads', () => {
+  const overlookedId = Array.from({ length: 400 }, (_, i) => `p${i}`).find((id) => overlookedRead(id, 0) !== null)!
+
+  it('hits about a fifth of quiet prospects, at a depth-pick read, and never a loud season', () => {
+    const ids = Array.from({ length: 5000 }, (_, i) => `x${i}`)
+    const reads = ids.map((id) => overlookedRead(id, 0)).filter((r): r is number => r !== null)
+    expect(reads.length / ids.length).toBeGreaterThan(0.17)
+    expect(reads.length / ids.length).toBeLessThan(0.23)
+    expect(Math.min(...reads)).toBeGreaterThanOrEqual(54)
+    expect(Math.max(...reads)).toBeLessThanOrEqual(62)
+    expect(overlookedRead(overlookedId, 20)).toBeNull()
+  })
+
+  it('drops an elite ceiling behind sixty ordinary ones in the class order', () => {
+    const rng = new Rng(11)
+    const field = Array.from({ length: 60 }, (_, i) => prospect(rng, `s${i}`, 'W', 72))
+    // Only ids that read normally fill the field, so the one elite man is the only misread.
+    const pool = field.filter((p) => overlookedRead(p.id as string, 0) === null)
+    pool.push(prospect(rng, overlookedId, 'W', 90))
+    const cls = buildDraftClassFromPlayers({ year: 2030, eligible: pool, count: pool.length, rng: new Rng(3), productionOf: () => 0 })
+    expect(cls.prospects.map((x) => x.playerId).indexOf(overlookedId as any)).toBe(pool.length - 1)
+  })
+
+  it('leaves a class with no production data (the generated league) as it was', () => {
+    const rng = new Rng(12)
+    const pool = [prospect(rng, overlookedId, 'W', 90), ...Array.from({ length: 20 }, (_, i) => prospect(rng, `z${i}`, 'W', 50))]
+    const cls = buildDraftClassFromPlayers({ year: 2030, eligible: pool, count: pool.length, rng: new Rng(3) })
+    expect(cls.prospects[0]!.playerId).toBe(overlookedId)
+  })
+})
+
+describe('the under-twenty junior rule', () => {
+  function setup(seed: number): { c: any; club: any; farm: any; junior: any; kid: any } {
+    const data = generateLeague({ seed })
+    const c: any = new Career(data, seed, data.league.teams[0]!)
+    const club = c.data.teams.get(data.league.teams[5]!)
+    const farm = c.data.teams.get(club.affiliateId)
+    const junior = c.data.teams.get(data.league.teams[9]!)
+    const kid = c.data.players.get(farm.roster[0])
+    return { c, club, farm, junior, kid }
+  }
+
+  it('sends a signed major-junior teen on an AI farm back to his junior club', () => {
+    const { c, farm, junior, kid } = setup(91)
+    Object.assign(kid, { age: 19, juniorReturnTeamId: junior.id })
+    c.returnJuniorBoundTeens()
+    expect(farm.roster).not.toContain(kid.id)
+    expect(junior.roster).toContain(kid.id)
+  })
+
+  it('leaves him on the farm once he is twenty, and leaves Europeans alone', () => {
+    const { c, farm, junior, kid } = setup(92)
+    Object.assign(kid, { age: 20, juniorReturnTeamId: junior.id })
+    const other = c.data.players.get(farm.roster[1])
+    Object.assign(other, { age: 18 })
+    delete other.juniorReturnTeamId
+    c.returnJuniorBoundTeens()
+    expect(farm.roster).toContain(kid.id)
+    expect(farm.roster).toContain(other.id)
+  })
+
+  it("does not touch the GM's own farm", () => {
+    const { c, junior } = setup(93)
+    const userFarm = c.data.teams.get(c.userTeam.affiliateId)
+    const mine = c.data.players.get(userFarm.roster[0])
+    Object.assign(mine, { age: 19, juniorReturnTeamId: junior.id })
+    c.returnJuniorBoundTeens()
+    expect(userFarm.roster).toContain(mine.id)
   })
 })
 
