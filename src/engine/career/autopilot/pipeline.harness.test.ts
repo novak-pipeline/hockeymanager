@@ -39,6 +39,16 @@ function lineupIds(t: Team): Set<string> {
   return ids
 }
 
+/** The competition a world club plays in (OHL, SHL, ...), for the junior-rule breakdown. */
+let leagueIdx: Map<string, string> | null = null
+function leagueOf(c: any, teamId: string): string | null {
+  if (!leagueIdx) {
+    leagueIdx = new Map()
+    for (const comp of c.data.league.competitions ?? []) for (const t of comp.teamIds) leagueIdx.set(t as string, comp.abbrev as string)
+  }
+  return leagueIdx.get(teamId) ?? null
+}
+
 function row(c: any, start: number, p: Player, team: Team | undefined, dressed: boolean): Record<string, unknown> {
   const gp = (lg: 'nhl' | 'ahl'): number => p.stats.filter((s) => (s.league ?? 'nhl') === lg && s.season >= start).reduce((a, s) => a + s.gamesPlayed, 0)
   const allNhl = p.stats.filter((s) => (s.league ?? 'nhl') === 'nhl').reduce((a, s) => a + s.gamesPlayed, 0)
@@ -49,6 +59,7 @@ function row(c: any, start: number, p: Player, team: Team | undefined, dressed: 
     dressed, rights: p.rightsTeamId ?? null, dy: p.draftYear ?? null, dr: p.draftRound ?? null, dov: p.draftOverall ?? null,
     elc: !!k?.entryLevel, cy: k?.yearsRemaining ?? k?.years ?? null, sal: k?.salary ?? null, tw: k?.twoWay ?? null,
     gpN: gp('nhl'), gpA: gp('ahl'), gpAll: allNhl, ret: p.retiredYear ?? null,
+    lg: team && (team.tier ?? 'nhl') === 'world' ? leagueOf(c, team.id as string) : null,
     lapsed: p.lapsedRights ? 1 : 0, nat: (p as any).nationality ?? null,
     gen: (p.externalId ?? '').startsWith('gen-') ? 1 : 0,
   }
@@ -181,6 +192,15 @@ describe.skipIf(!process.env.AP_PIPE)('draftee pipeline trace', () => {
           goaliesOnPublicTop224: [...pub.entries()].filter(([id, r]) => r <= 224 && pos(id) === 'G').length,
         }
       }
+      // Where each man in the class plays on draft morning: the junior-rule origin.
+      let classOrigin: Record<string, string | null> | undefined
+      if (tag.endsWith('|draft') && cls) {
+        classOrigin = {}
+        for (const x of cls.prospects as Array<{ playerId: string }>) {
+          const t = owner.get(x.playerId)
+          classOrigin[x.playerId] = t ? leagueOf(c, t.id as string) ?? (t.tier ?? 'nhl') : null
+        }
+      }
       // League scoring for the season just played, to catch calibration drift.
       let scoring: Record<string, unknown> | undefined
       if (c.seasonPhase === 'playoffs') {
@@ -207,7 +227,7 @@ describe.skipIf(!process.env.AP_PIPE)('draftee pipeline trace', () => {
       }
       const cohorts = !censusTaken || tag.endsWith('|draft') || tag === 'final' || tag.endsWith('|preseason') ? cohortCensus(c) : undefined
       censusTaken = true
-      appendFileSync(OUT, JSON.stringify({ tag, year: c.year, user: c.userTeamId, phase: c.seasonPhase, players, perf, board, scoring, cohorts }) + '\n')
+      appendFileSync(OUT, JSON.stringify({ tag, year: c.year, user: c.userTeamId, phase: c.seasonPhase, players, perf, board, classOrigin, scoring, cohorts }) + '\n')
     }
     const trace = runAutopilot(career, {
       seasons: SEASONS,

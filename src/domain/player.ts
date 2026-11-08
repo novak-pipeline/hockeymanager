@@ -302,6 +302,10 @@ export interface Player {
    * stamped yet, or no rights to lapse.
    */
   rightsDeadlineYear?: number
+  /** The major-junior club he left to turn pro as a teenager: under twenty the
+   *  minors are closed to him, so if he doesn't stick with the big club he goes
+   *  back here. */
+  juniorReturnTeamId?: TeamId
   /** He let his rights run out on a club once and is eligible to be redrafted. */
   draftReentry?: boolean
   /** Who he used to belong to, for the profile: rights that lapsed unsigned. */

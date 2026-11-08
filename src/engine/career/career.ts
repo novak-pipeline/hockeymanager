@@ -177,7 +177,7 @@ import {
   type GMJobOpening,
 } from '@engine/league/gmCareer'
 import { runWorldJuniors } from '@engine/league/worldJuniors'
-import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, perceivedCeiling, positionFactor, productionPremium, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
+import { analystEdge, analystProjection, analystRank, ceilingRoleShort, draftEligibility, draftRoundLabel, overlookedRead, perceivedCeiling, positionFactor, productionPremium, productionRankBonus, productionWeight, reentryPenalty, type DraftRankPhase, type RankInput } from '@engine/league/draftRankings'
 import { buildPlayerComp } from '@engine/career/playerComp'
 import { buildSeasonBio, type SeasonBioArgs } from '@engine/career/seasonBio'
 import { buildScoutSummary } from '@engine/career/scoutSummary'
@@ -11079,6 +11079,7 @@ export class Career {
     //    morale and health (the user's own lines are never touched). ───────────
     if (Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
       this.reviewAiFarmPromotions(nextDay)
+      this.returnJuniorBoundTeens()
       this.reoptimizeAiLines(nextDay)
       this.generateWaiverPlacements(nextDay)
     }
@@ -14810,6 +14811,7 @@ export class Career {
       return { ranks, kind: 'analyst' }
     }
     const inputs: RankInput[] = []
+    const proxyClubOf = this.worldClubInfoByPid()
     for (const pr of prospects) {
       const p = this.data.players.get(pr.playerId)
       if (!p) continue
@@ -14817,7 +14819,9 @@ export class Career {
       // Half the analysts' spread: their misread shrinks on a loud season, and a
       // world with no feeder stat lines has none to quiet it.
       const misread = (analystEdge(id) * 6 + hashSigned(`${id}:consensus`) * 13) * 0.5
-      inputs.push({ id, ceiling: perceivedCeiling(agedPotential(p), p.age, misread), current: ratedOverall(p), position: p.position, eligibility: 'eligible' })
+      const expected = perceivedCeiling(agedPotential(p), p.age, misread)
+      const overlooked = overlookedRead(id, this.prospectProductionBonus(p, proxyClubOf.get(id)?.leagueAbbr))
+      inputs.push({ id, ceiling: overlooked === null ? expected : Math.min(expected, Math.round(overlooked + 3)), current: ratedOverall(p), position: p.position, eligibility: 'eligible' })
     }
     const ranks = new Map<string, number>()
     analystRank(inputs, 'final').forEach((id, i) => ranks.set(id, i + 1))
@@ -16919,8 +16923,15 @@ export class Career {
           // the farm is also full: an over-size AHL roster is harmless, but a
           // graduating GOALIE left in junior can't be recalled, and the club
           // is then unable to ice a legal lineup at all.
-          if (dest === org && org.roster.length >= MAX_ROSTER_SIZE) dest = ahl
+          // A major-junior teenager is the exception: the minors are closed to him
+          // until he's twenty. An AI club takes him up anyway and the farm sort
+          // right after this settles who stays; the GM's club leaves him in junior
+          // rather than deciding for him.
+          const juniorTeen = path === 'junior' && p.age < 20
+          if (dest === org && org.roster.length >= MAX_ROSTER_SIZE && !(juniorTeen && !isUserOrg && ahl)) dest = ahl
+          if (juniorTeen && dest !== org) { stay.push(pid); continue }
           if (!dest) { stay.push(pid); continue }
+          if (juniorTeen) p.juniorReturnTeamId = wt.id
           if (!signed) this.signProspectForClub(org, p, `to ${dest.name}`, stance)
           dest.roster.push(pid)
           if (dest === org) touchedNhl.add(org.id)
@@ -18903,6 +18914,33 @@ export class Career {
       ahl.roster = split.ahl
       repairLines(team, this.data.players)
       repairLines(ahl, this.data.players)
+    }
+    this.returnJuniorBoundTeens()
+  }
+
+  /**
+   * A teenager signed out of major junior can't play in the minors until he's
+   * twenty: if he doesn't stay with the big club he goes back to his junior team
+   * on his entry-level deal. AI clubs only: what the GM does with his own kids
+   * is his call. Runs after the farm sort and weekly, so any road that lands such
+   * a kid on a farm roster ends the same way.
+   */
+  private returnJuniorBoundTeens(): void {
+    for (const tid of this.data.league.teams) {
+      if ((tid as string) === (this.userTeamId as string)) continue
+      const nhl = this.data.teams.get(tid)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!ahl) continue
+      for (const id of [...ahl.roster]) {
+        const p = this.data.players.get(id)
+        if (!p?.juniorReturnTeamId || p.age >= 20) continue
+        const junior = this.data.teams.get(p.juniorReturnTeamId) ?? this.worldClubFor(p)
+        if (!junior) continue
+        ahl.roster = ahl.roster.filter((x) => x !== id)
+        junior.roster.push(id)
+        repairLines(junior, this.data.players)
+        repairLines(ahl, this.data.players)
+      }
     }
   }
 
@@ -35063,7 +35101,11 @@ export class Career {
           // ±20 spots of noise.
           const errorScale = Math.max(0.2, 1 - Math.max(0, evalRes.rankBonus) / 15 * 0.8)
           const consensusError = (analystEdge(id) * 6 + hashSigned(id + ':consensus') * 13) * errorScale
-          const perceived = perceivedCeiling(agedPotential(p), p.age, evalRes.premium - injuryDing + consensusError)
+          // The kid the whole market misreads reads like a depth pick here too; the
+          // same read sets the class order, so the board and the draft agree.
+          const overlooked = overlookedRead(id, evalRes.rankBonus)
+          const expected = perceivedCeiling(agedPotential(p), p.age, evalRes.premium - injuryDing + consensusError)
+          const perceived = overlooked === null ? expected : Math.min(expected, Math.round(overlooked + 3))
           // Projection probabilities are the Data Analyst's product — shown only
           // when one is on staff, and noisier the weaker the analyst.
           const isSkater = p.position !== 'G' && hasAnalyst

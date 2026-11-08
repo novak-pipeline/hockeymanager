@@ -44,7 +44,7 @@ import {
 import { FIRST_NAMES, LAST_NAMES } from '@data'
 import { closeYouthAnchor, computeComposites, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { positionFactor } from './draftRankings'
-import { analystEdge } from '@engine/league/draftRankings'
+import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
@@ -954,14 +954,16 @@ export function buildDraftClassFromPlayers(args: {
   }
   const middle = { F: middleOf('F'), D: middleOf('D') }
   const standing = (p: Player): number => (productionOf && p.position !== 'G' ? productionOf(p) - middle[groupOf(p)] : 0)
-  const consensus = eligible.map((p, i) => ({
-    playerId: p.id,
-    index: i,
+  const consensus = eligible.map((p, i) => {
     // The same goalie fade the public board applies.
-    score: overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
+    const score = overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
       + standing(p)
-      + rng.normal(0, 4),
-  }))
+      + rng.normal(0, 4)
+    // A kid the whole market misreads goes where a depth pick reads. The class
+    // order and the public board share this read (overlookedRead).
+    const read = productionOf ? overlookedRead(p.id as string, productionOf(p)) : null
+    return { playerId: p.id, index: i, score: read === null ? score : Math.min(score, read) }
+  })
   consensus.sort((a, b) => b.score - a.score || a.index - b.index)
   const prospects: DraftProspect[] = consensus
     .slice(0, Math.max(0, count))
