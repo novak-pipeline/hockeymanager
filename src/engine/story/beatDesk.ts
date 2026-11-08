@@ -157,9 +157,14 @@ export function say(c: DeskCtx, pool: ContentVariant[], ctx: ContentCtx, slots: 
     const levels = [...new Set(eligible.map(spec))].sort((a, b) => b - a)
     const level = levels.find((l) => eligible.some((v) => spec(v) === l && !used.has(v.id))) ?? levels[0]!
     const best = eligible.filter((v) => spec(v) === level)
-    const v = selectVariant({ pool: best, ctx, rng: new Rng(stableSeed(key)), ledger: c.ledger, year: c.year })
+    // A headline is judged on what it reads as: the same line can come round
+    // again when a club loses to the same team by the same score.
+    const printed = (x: ContentVariant): string => `${x.id}#${stableSeed(tidy(fill(x.text, slots)))}`
+    const unprinted = salt === 'h' ? best.filter((x) => !used.has(printed(x))) : best
+    const v = selectVariant({ pool: unprinted.length > 0 ? unprinted : best, ctx, rng: new Rng(stableSeed(key)), ledger: c.ledger, year: c.year })
     if (!v) return ''
     markUsed(c.ledger, v.id, c.year, c.day)
+    if (salt === 'h') markUsed(c.ledger, printed(v), c.year, c.day)
     return tidy(fill(v.text, slots))
   }
   const v = pickStable(pool, ctx, key)

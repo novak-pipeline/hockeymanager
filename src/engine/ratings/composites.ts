@@ -271,6 +271,27 @@ export function closeYouthAnchor(p: {
   if (gap > 0) p.baseOverall = liftAnchor(p.baseOverall, gap * YOUTH_ANCHOR_CATCHUP, p.basePotential)
 }
 
+/** Share of an anchor's lead over the composites that goes each summer. */
+const RATING_LIFT_FADE = 0.35
+
+/**
+ * The source-DB rating is a starting point, not a permanent edge. Where the anchor
+ * sits above what a man's attributes say, part of the lead goes each summer, so an
+ * imported veteran and a homegrown kid with the same game end up reading the same.
+ * Geometric and stateless: no new field, and a save mid-career carries on from
+ * whatever anchor it has. Only ever moves the anchor down, so it can never act on
+ * the same man in the same summer as {@link closeYouthAnchor}, which only moves up.
+ */
+export function fadeRatingLift(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+}): void {
+  if (p.baseOverall === undefined) return
+  const lead = p.baseOverall - overall(p.composites, p.position)
+  if (lead > 0) p.baseOverall -= lead * RATING_LIFT_FADE
+}
+
 function liftAnchor(base: number, step: number, ceiling: number | undefined): number {
   return Math.min(base + step, Math.max(base, ceiling ?? base + step))
 }

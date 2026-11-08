@@ -247,9 +247,36 @@ export function generateLeagueDeal(args: LeagueDealArgs): LeagueDeal | null {
       : shape === 'goalie' ? goalieTrade(args, ranks, year)
       : shape === 'capDump' ? capDump(args, ranks, year)
       : null
-    if (deal) return deal
+    if (!deal) continue
+    if (args.window === 'inSeason' && dealBreachesFloor(deal, args.teams, args.players, args.floorOf)) {
+      args.why?.(`floor:${shape}`)
+      continue
+    }
+    return deal
   }
   return null
+}
+
+/**
+ * Would this deal leave either club under the floor, or further under it?
+ * A club at the floor can still shop a contract, but it has to take salary back.
+ * Only the ordinary in-season market asks; the deadline stays open and the weekly
+ * top-up answers for a club that sells itself under.
+ */
+export function dealBreachesFloor(
+  d: Pick<LeagueDeal, 'sellerTeamId' | 'buyerTeamId' | 'playerIds' | 'buyerPlayerIds' | 'retainedAmount'>,
+  teams: Map<TeamId, Team>,
+  players: Map<PlayerId, Player>,
+  floorOf: (team: Team) => number,
+): boolean {
+  const seller = teams.get(d.sellerTeamId)
+  const buyer = teams.get(d.buyerTeamId)
+  if (!seller || !buyer) return false
+  const sal = (ids: readonly PlayerId[]): number => ids.reduce((s, id) => s + (players.get(id)?.contract.salary ?? 0), 0)
+  const fromSeller = sal(d.playerIds) - (d.retainedAmount ?? 0)
+  const fromBuyer = sal(d.buyerPlayerIds ?? [])
+  const breaches = (team: Team, change: number): boolean => change < 0 && capUsed(team, players) + change < floorOf(team)
+  return breaches(seller, fromBuyer - fromSeller) || breaches(buyer, fromSeller - fromBuyer)
 }
 
 /* ── rental / veteran-for-futures ── */

@@ -9,7 +9,7 @@ import { Rng } from '@engine/shared/rng'
 import { askTerms, aiFloorTopUp, CAP_GROWTH, aiFreeAgencyDay, aiResignDay, capFloorFor, capUsedFor, leagueMinSalary } from './contracts'
 import { MAX_CONTRACT_SHARE, setAskModifier, setCeiling, setWageIndex, wageIndex } from './economy'
 import { buildGmPersona, deriveLivePosture, scoutingDeptFor, type GmPersona, type PostureKind } from './gmPersona'
-import { generateLeagueDeal, generatePickSwap, type MarketClub } from './aiMarket'
+import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, type MarketClub } from './aiMarket'
 import { makePick, makePlayer, makeTeam } from './trades.test.fixtures'
 
 afterEach(() => {
@@ -278,6 +278,44 @@ describe('the league market', () => {
       const d = generateLeagueDeal({ window: 'deadline', deadlineProximity: 1, ...w, clubs, picks, rng: new Rng(i), floorOf: () => 0, prospectsOf: () => [] })
       expect(d?.playerIds.includes(vet.id) ?? false).toBe(false)
     }
+  })
+})
+
+describe('the floor in the in-season market', () => {
+  const setup = () => {
+    const sellerPlayers = roster('s', 66, 2_000_000)
+    const vet = makePlayer('svet', 82, { age: 30, years: 1, salary: 8_000_000 })
+    const seller = makeTeam('sel', [...sellerPlayers, vet])
+    const buyerPlayers = roster('b', 72, 2_000_000)
+    const buyerMan = buyerPlayers[0]!
+    const buyer = makeTeam('buy', buyerPlayers)
+    const w = world([seller, buyer], [...sellerPlayers, vet, ...buyerPlayers])
+    const used = capUsedFor(seller, w.players)
+    const base = { sellerTeamId: seller.id, buyerTeamId: buyer.id, playerIds: [vet.id] }
+    return { w, used, base, seller, buyerMan }
+  }
+
+  it('a club cannot shed salary through the floor', () => {
+    const { w, used, base, seller } = setup()
+    const floorOf = (t: Team): number => (t.id === seller.id ? used - 1_000_000 : 0)
+    expect(dealBreachesFloor(base, w.teams, w.players, floorOf)).toBe(true)
+  })
+
+  it('the same trade is fine with room above the floor, or with salary coming back', () => {
+    const { w, used, base, seller, buyerMan } = setup()
+    expect(dealBreachesFloor(base, w.teams, w.players, () => 0)).toBe(false)
+    const floorOf = (t: Team): number => (t.id === seller.id ? used - 9_000_000 : 0)
+    expect(dealBreachesFloor(base, w.teams, w.players, floorOf)).toBe(false)
+    buyerMan.contract.salary = 7_500_000
+    const tight = (t: Team): number => (t.id === seller.id ? used - 1_000_000 : 0)
+    expect(dealBreachesFloor({ ...base, buyerPlayerIds: [buyerMan.id] }, w.teams, w.players, tight)).toBe(false)
+  })
+
+  it('a club already under the floor may still add salary', () => {
+    const { w, used, base, seller, buyerMan } = setup()
+    buyerMan.contract.salary = 12_000_000
+    const floorOf = (t: Team): number => (t.id === seller.id ? used + 5_000_000 : 0)
+    expect(dealBreachesFloor({ ...base, buyerPlayerIds: [buyerMan.id] }, w.teams, w.players, floorOf)).toBe(false)
   })
 })
 

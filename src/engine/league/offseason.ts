@@ -42,7 +42,7 @@ import {
   type TeamId
 } from '@domain'
 import { FIRST_NAMES, LAST_NAMES } from '@data'
-import { closeYouthAnchor, computeComposites, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
+import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { positionFactor } from './draftRankings'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
@@ -472,6 +472,7 @@ export function developPlayers(args: {
     p.composites = computeComposites(p.ratings, p.role, p.position)
     moveRatingAnchor(p, before)
     if (seasonAge < peakAge) closeYouthAnchor(p)
+    fadeRatingLift(p)
     p.fatigue = 0
     p.form *= 0.3
     if (Math.abs(p.form) < 0.25) p.form = 0
