@@ -167,7 +167,12 @@ export function perceivedCeiling(trueCeiling: number, age: number, productionBon
  */
 export function productionRatio(ppg: number, isD: boolean, leagueStrength: number): number {
   if (ppg <= 0) return 0
-  const par = isD ? 0.13 : 0.22 // NHL-equivalent PPG a "notable" prospect clears
+  // NHL-equivalent PPG a "notable" prospect clears. A junior defenceman scores 0.72
+  // of a forward of the same rating in the world sim (79,000 junior seasons, see
+  // juniorParPoints); at 0.13 (0.59 of the forward par) every defenceman read about
+  // a fifth over par, worth ~4.5 points of perceived ceiling, and the public board's
+  // top 32 carried 19-23 defencemen against 8-10 in real first rounds (2021-25).
+  const par = isD ? 0.16 : 0.22
   return (ppg * Math.max(0.05, leagueStrength)) / par
 }
 

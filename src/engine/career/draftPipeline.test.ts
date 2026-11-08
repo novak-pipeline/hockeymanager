@@ -3,7 +3,7 @@ import { generateLeague } from '@data/generate'
 import { synthesiseAttributes } from '@data/modSchema'
 import type { Player, PlayerRole, Position } from '@domain'
 import { analystRank, type RankInput } from '@engine/league/draftRankings'
-import { buildDraftClassFromPlayers, expectedPointsFor, juniorExpectationShare } from '@engine/league/offseason'
+import { buildDraftClassFromPlayers, juniorParPoints } from '@engine/league/offseason'
 import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
 
@@ -44,19 +44,20 @@ describe('the public board reads goalies the same way', () => {
 })
 
 describe('par for a man playing junior', () => {
-  it('sits at about half the NHL line for a real prospect', () => {
-    expect(juniorExpectationShare(55)).toBeCloseTo(0.5, 2)
-    expect(juniorExpectationShare(75)).toBe(0.45)
-  })
-
-  it('leaves the old line in place for a man who is no prospect', () => {
-    expect(juniorExpectationShare(30)).toBe(1)
-  })
-
   it('a good junior season in the CHL no longer reads as failing', () => {
     // Rated 58, a point a game in the OHL (NHLe 0.30).
-    const expected = expectedPointsFor(58, 'W', 'sniper') * juniorExpectationShare(58)
-    expect(0.3 / expected).toBeGreaterThan(0.7)
+    expect(0.3 / juniorParPoints(58, 'W')).toBeGreaterThan(0.7)
+  })
+
+  it('a 16-year-old at the median of his rating reads par, not failing', () => {
+    // The world sim's median junior forward rated 30 scores 0.046 NHLe a game; the
+    // NHL line read him at 0.41 of it.
+    expect(0.046 / juniorParPoints(30, 'C')).toBeCloseTo(1, 1)
+  })
+
+  it('judges a defenceman against what junior defencemen score, not a fixed half', () => {
+    expect(juniorParPoints(50, 'D') / juniorParPoints(50, 'W')).toBeCloseTo(0.72, 2)
+    expect(juniorParPoints(60, 'W')).toBeGreaterThan(juniorParPoints(50, 'W'))
   })
 })
 

@@ -280,15 +280,40 @@ export const JUNIOR_LEAGUE_STRENGTH = 0.45
 
 /**
  * `expectedPointsFor` is the NHL line of a man in his prime. Translated to NHLe, a
- * teenager at the top of the CHL doesn't reach it and isn't meant to: over 8,970
- * junior seasons on the imported world, skaters rated 50+ posted a median 0.5 of it
- * and nearly all of them read as failing, so every good prospect in junior lost
- * ceiling and growth each year for doing his job. This is the share of the NHL line
- * that counts as par for a man playing junior, fitted to those seasons (0.78 at 45,
- * 0.5 at 55, 0.45 from 57 up). Men below 45 keep the old line.
+ * teenager in junior doesn't reach it and isn't meant to. This is par for a man
+ * playing junior: the median NHLe points per game the world sim gives a junior
+ * skater of that composite, fitted to 79,000 junior skater-seasons (ages 16-21, 20+
+ * games) over two eight-season autopilot careers on the imported world (seeds 2029
+ * and 2031). Development reads a season against it, so the median junior reads 1.0.
+ *
+ * Measured against the NHL line it replaced (kept for men rated under 45), 84-100%
+ * of junior forwards rated under 35, which is every 16-year-old including the
+ * future stars, read as failing: each summer their ceiling fell by up to four
+ * points and their growth was halved. Defencemen, judged at 0.55 of the forward
+ * line when they produce about 0.72 of it, read 0.6-1.4 where forwards read
+ * 0.3-1.0, so defence ceilings rose relative to forwards' every year in junior.
  */
-export function juniorExpectationShare(ovr: number): number {
-  return Math.max(0.45, Math.min(1, 0.78 - 0.028 * (ovr - 45)))
+const JUNIOR_PAR_FORWARD: ReadonlyArray<readonly [number, number]> = [
+  [20, 0.026], [25, 0.034], [30, 0.046], [35, 0.065], [40, 0.098], [45, 0.136],
+  [50, 0.169], [55, 0.22], [60, 0.28], [65, 0.318], [70, 0.34], [99, 0.57],
+]
+/** Junior defencemen produce this share of a forward of the same composite (same fit: 0.65-0.80 by band). */
+const JUNIOR_PAR_DEFENCE_SHARE = 0.72
+
+/** Par NHLe points per game for a skater of `ovr` (composite) playing junior. */
+export function juniorParPoints(ovr: number, position: Position): number {
+  const t = JUNIOR_PAR_FORWARD
+  const x = Math.max(t[0]![0], Math.min(t[t.length - 1]![0], ovr))
+  let v = t[t.length - 1]![1]
+  for (let i = 1; i < t.length; i++) {
+    const [x1, y1] = t[i]!
+    if (x <= x1) {
+      const [x0, y0] = t[i - 1]!
+      v = y0 + (y1 - y0) * ((x - x0) / (x1 - x0))
+      break
+    }
+  }
+  return position === 'D' ? v * JUNIOR_PAR_DEFENCE_SHARE : v
 }
 
 /**
