@@ -68,6 +68,12 @@ export interface AthleteTemplate {
    * the wrist joint itself sits on the shaft (the Blender athletes).
    */
   grip?: Partial<Record<'L' | 'R', THREE.Vector3>>
+  /**
+   * The line each glove closes round, pointing from the blade end to the knob
+   * end, in its hand bone's frame (same file). With it the hands are turned onto
+   * the shaft in the overhand hold the baked clips use (athlete.ts holdArm).
+   */
+  gripAxis?: Partial<Record<'L' | 'R', THREE.Vector3>>
 }
 
 export type OwnerGroup = 'clothes' | 'gear' | 'visor'
@@ -386,13 +392,14 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         if (!ts || !layout['skater']) throw new Error('owner skater textures / layout missing — rerun npm run import:owner-assets')
         const goalieOk = g && tg && layout['goalie']
         const gripUrl = await url('skater_grip.json')
-        const gripJson = gripUrl ? ((await (await fetch(gripUrl)).json()) as Record<'L' | 'R', { palm: [number, number, number] } | null>) : null
+        const gripJson = gripUrl ? ((await (await fetch(gripUrl)).json()) as Record<'L' | 'R', { palm: [number, number, number]; axis?: [number, number, number] } | null>) : null
         const own = (t: AthleteTemplate, role: 'skater' | 'goalie') => {
           if (role === 'skater' && gripJson) {
             t.grip = {}
             for (const h of ['L', 'R'] as const) {
               const g = gripJson[h]
               if (g) t.grip[h] = new THREE.Vector3(...g.palm)
+              if (g?.axis) (t.gripAxis ??= {})[h] = new THREE.Vector3(...g.axis).normalize()
             }
           }
           return t

@@ -102,6 +102,39 @@ await page.evaluate(() => {
       puckY: +pk.y.toFixed(2),
       elbowL: ang(wp(B.upperarm_L), wp(B.forearm_L), wp(B.hand_L)),
       elbowR: ang(wp(B.upperarm_R), wp(B.forearm_R), wp(B.hand_R)),
+      ...(() => {
+        // the hold: where each palm sits along the drawn shaft (ft from the heel), how far off it,
+        // and how far apart the hands are (two gloves clasped together at the knob read as gap < 1)
+        const e = B.stick.matrixWorld.elements
+        const heel = [e[12], e[13], e[14]], dir = [e[4], e[5], e[6]]
+        const dl = Math.hypot(...dir) || 1
+        const out = {}
+        for (const h of ['L', 'R']) {
+          const hb = B['hand_' + h]
+          const gp = p.rig.gripPalm?.[h]
+          const w = gp ? hb.localToWorld(gp.clone()) : { x: wp(hb)[0], y: wp(hb)[1], z: wp(hb)[2] }
+          const d = [w.x - heel[0], w.y - heel[1], w.z - heel[2]]
+          const t = (d[0] * dir[0] + d[1] * dir[1] + d[2] * dir[2]) / dl
+          out['t' + h] = +t.toFixed(2)
+          out['off' + h] = +Math.hypot(d[0] - (dir[0] / dl) * t, d[1] - (dir[1] / dl) * t, d[2] - (dir[2] / dl) * t).toFixed(2)
+          // how far the glove's grip line is off the shaft (deg; 0 = closed square round it)
+          const ga = p.rig.gripAxis?.[h]
+          if (ga) {
+            const o = hb.localToWorld(ga.clone().set(0, 0, 0)), q = hb.localToWorld(ga.clone())
+            const v = [q.x - o.x, q.y - o.y, q.z - o.z], vl = Math.hypot(...v) || 1
+            // (a mirrored right shot holds each glove the other way round: fold the half turn away)
+            const deg = (Math.acos(Math.max(-1, Math.min(1, (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / (vl * dl)))) * 180) / Math.PI
+            out['ax' + h] = +Math.min(deg, 180 - deg).toFixed(0)
+            out['over' + h] = +(p.rig.holdOver?.[h] ?? 0).toFixed(2)
+          }
+        }
+        out.handGap = +(out.tR - out.tL).toFixed(2)
+        out.stickLen = +(p.rig.dims?.stickLen ?? 0).toFixed(2)
+        const sh = wp(B.upperarm_L), sr = wp(B.upperarm_R), hp = wp(B.hips)
+        out.shoulderY = +((sh[1] + sr[1]) / 2).toFixed(2)
+        out.hipY = +hp[1].toFixed(2)
+        return out
+      })(),
       clips: p.layer?.playing ?? [],
       grip: p.rig.gripState ?? null,
     }
