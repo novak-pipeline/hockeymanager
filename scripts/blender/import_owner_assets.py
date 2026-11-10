@@ -906,7 +906,90 @@ def measure_grip(tr):
     return out, dist
 
 
-def bake_actions(arm, joints_b, covered, idle_tr, stick_len):
+# What stickMesh.ts draws (STICK_LEN_FT): the clips are solved for the stick the
+# game shows, not the source stick (a top hand 0.6 ft past the drawn knob held air).
+DRAWN_STICK_FT = 5.0
+
+
+# Where a glove's fingers are, from the left wrist (feet, Blender axes: x his left,
+# z up): a hand's width inside the wrist line, from below the cuff to the fingertips.
+GLOVE_FINGERS = {'x': (-0.16, 0.0), 'z': (-0.74, -0.36)}
+
+
+def measure_glove(body, wrist_b):
+    """Where a stick lies in the left glove, from the glove's own shape: the hollow
+    the curled fingers close round. At rest the arm hangs with the palm to the thigh,
+    so the hollow is a channel running front to back with the palm outside it, the
+    hand above and the fingertips below. Slice by slice along it, take the point with
+    the most room on every side, then fit a line through those points.
+
+    Returns the grip per hand in the hand's frame, renderer axes: `palm` a point on
+    the line, `axis` its direction FROM THE BLADE END TO THE KNOB END for a left
+    shot. Both hands are overhand with the thumbs toward each other, as on a barbell:
+    the top hand (R) has the knob on its little-finger side, the low hand (L) on its
+    thumb side (posekit.PALM_FACE settles how far round the shaft each palm sits).
+    The little finger is the back end of the channel (thumbs forward at rest).
+    None when the glove has no such hollow (an open hand, a mitt)."""
+    from mathutils.bvhtree import BVHTree
+    me = body.data
+    gi = body.vertex_groups['hand_L'].index
+    idx = sorted(v.index for v in me.vertices if any(g.group == gi and g.weight > 0.3 for g in v.groups))
+    if len(idx) < 40:
+        return None, {'note': 'no glove vertices'}
+    inside = set(idx)
+    remap = {vi: n for n, vi in enumerate(idx)}
+    verts = [me.vertices[vi].co - wrist_b for vi in idx]
+    polys = [[remap[vi] for vi in p.vertices] for p in me.polygons if all(vi in inside for vi in p.vertices)]
+    bvh = BVHTree.FromPolygons(verts, polys)
+    lo = Vector((min(v.x for v in verts), min(v.y for v in verts), min(v.z for v in verts)))
+    hi = Vector((max(v.x for v in verts), max(v.y for v in verts), max(v.z for v in verts)))
+    step = 0.02
+
+    def span(a, b):
+        return [a + step * i for i in range(int((b - a) / step) + 1)]
+
+    def hit(p, d, far):
+        r = bvh.ray_cast(p, d, far)
+        return r[3] if r[0] is not None else None
+
+    # Only the curled fingers: the open cuff above them is a roomier hollow and pulled
+    # the line up and inward (0.06 ft off the hand-placed grip on the owner glove).
+    x0, x1 = max(lo.x, GLOVE_FINGERS['x'][0]), min(hi.x, GLOVE_FINGERS['x'][1])
+    z0, z1 = max(lo.z, GLOVE_FINGERS['z'][0]), min(hi.z, GLOVE_FINGERS['z'][1])
+    rows = []
+    for y in span(lo.y + step, hi.y - step):
+        best = None
+        for x in span(x0, x1):
+            for z in span(z0, z1):
+                p = Vector((x, y, z))
+                room = (hit(p, Vector((1, 0, 0)), 0.14), hit(p, Vector((0, 0, 1)), 0.2), hit(p, Vector((0, 0, -1)), 0.2))
+                if None in room:
+                    continue
+                c = min(bvh.find_nearest(p)[3], *room)
+                if best is None or c > best[0]:
+                    best = (c, p)
+        if best:
+            rows.append(best)
+    if len(rows) < 6:
+        return None, {'note': 'no finger hollow found', 'slices': len(rows)}
+    med = sorted(c for c, _ in rows)[len(rows) // 2]
+    pts = [p for c, p in rows if c >= med * 0.6]   # a slice through a gap between fingers finds no room
+    n = len(pts)
+    my = sum(p.y for p in pts) / n
+    syy = sum((p.y - my) ** 2 for p in pts)
+    if n < 6 or syy < 1e-6:
+        return None, {'note': 'finger hollow too short', 'slices': n}
+    mx, mz = sum(p.x for p in pts) / n, sum(p.z for p in pts) / n
+    ax = sum((p.y - my) * (p.x - mx) for p in pts) / syy
+    az = sum((p.y - my) * (p.z - mz) for p in pts) / syy
+    palm = Vector(rig.b2r(Vector((mx, my, mz))))
+    little = Vector(rig.b2r(Vector((ax, 1.0, az)))).normalized()   # +Y in Blender is his back
+    flip = lambda v: Vector((-v.x, v.y, v.z))  # noqa: E731
+    grip = {'L': {'palm': palm, 'axis': -little}, 'R': {'palm': flip(palm), 'axis': flip(little)}}
+    return grip, {'slices': n, 'roomFt': round(med, 3), 'lengthFt': round(max(p.y for p in pts) - min(p.y for p in pts), 2)}
+
+
+def bake_actions(arm, body, joints_b, covered, idle_tr):
     import posekit
     import clips as authored
     jr = {t: rig.b2r(joints_b[t]) for t in BONE_NAMES}
@@ -916,12 +999,13 @@ def bake_actions(arm, joints_b, covered, idle_tr, stick_len):
         off[t] = tuple(jr[t] - (jr[p] if p else Vector((0, 0, 0))))
     ln = lambda b: Vector(off[b]).length  # noqa: E731
     dims = {'upperArm': ln('forearm_L'), 'forearm': ln('hand_L'), 'thigh': ln('shin_L'), 'shin': ln('foot_L'), 'skate': jr['foot_L'].y}
-    if stick_len:
-        dims['stickLen'] = stick_len
-    grip, dist = measure_grip(idle_tr)
+    dims['stickLen'] = DRAWN_STICK_FT
+    grip, dist = measure_glove(body, joints_b['hand_L'])
+    if grip is None:
+        warn(f'glove grip not measured from the mesh ({dist}); taken from the idle clip instead')
+        grip, dist = measure_grip(idle_tr)
     rig.set_profile(off, dims)
     posekit.GRIP.update(grip)
-    posekit.STICK['fullFrame'] = True
     authored.SKIP = set(covered) | {'skate_glide'}
     before = {t.name for t in arm.animation_data.nla_tracks} if arm.animation_data else set()
     try:
@@ -929,13 +1013,12 @@ def bake_actions(arm, joints_b, covered, idle_tr, stick_len):
     finally:
         rig.reset_profile()
         posekit.GRIP.update({'L': None, 'R': None})
-        posekit.STICK['fullFrame'] = False
         authored.SKIP = set()
     baked = sorted(t.name for t in arm.animation_data.nla_tracks if t.name not in before)
-    REPORT['baked'] = {'clips': baked, 'dims': {k: round(v, 3) for k, v in dims.items()}, 'gripDistFt': dist}
+    REPORT['baked'] = {'clips': baked, 'dims': {k: round(v, 3) for k, v in dims.items()}, 'grip': dist}
     with open(os.path.join(OUT, f'{ROLE}_grip.json'), 'w', encoding='utf-8') as fh:
         json.dump({L: ({'palm': [round(c, 4) for c in g['palm']], 'axis': [round(c, 4) for c in g['axis']]} if g else None) for L, g in grip.items()}, fh)
-    print('BAKED', len(baked), 'clips; grip dist', dist)
+    print('BAKED', len(baked), 'clips; grip', dist)
 
 
 # ── main ───────────────────────────────────────────────────────────────────
@@ -1091,7 +1174,7 @@ def main():
     REPORT['clips'] = clips_rep
     REPORT['covered'] = covered
     if not GOALIE:
-        bake_actions(arm, joints_b, covered, idle_tr, sf['length'] * s if sf else None)
+        bake_actions(arm, body_ob, joints_b, covered, idle_tr)
 
     keep = {tr.strips[0].action for tr in arm.animation_data.nla_tracks} if arm.animation_data else set()
     for a in list(bpy.data.actions):

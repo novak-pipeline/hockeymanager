@@ -79,7 +79,9 @@ def stride_leg(phase_push):
 
 
 def carry(sway=0.0, bz=3.0):
-    return dict(blade=(1.2 + sway, 0.02, bz))
+    # the neutral carry: blade out on the forehand side and a little ahead, hands a
+    # forearm apart (the stick is not held straight out between the skates)
+    return dict(blade=(2.6 + sway, 0.02, bz - 0.8), gap=1.2)
 
 
 def stride_keys(extra=None):
