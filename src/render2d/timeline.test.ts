@@ -327,3 +327,43 @@ describe('displayClockAt (F-22: the shown clock stops at the whistle)', () => {
     expect(tl2.sampleAt(10.05)!.carrier).toBe('h1')
   })
 })
+
+describe('a shot released between two frames (owner 2026-11: the puck was nowhere near the stick)', () => {
+  const fr = (t: number, x: number, y: number): GameStream[number] => ({
+    type: 'frame', period: 1, t, playT: t,
+    home: [{ player: 'h1' as PlayerId, pos: { x: 0.3, y: 0.05 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -0.3, y: 0 } }],
+    homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+    puck: { x, y }, puckCarrier: null,
+  } as GameStream[number])
+  const shot = (from: { x: number; y: number }, shotType: string): GameStream[number] => ({
+    type: 'shot', period: 1, t: 10.15, shooter: 'h1' as PlayerId, from, target: { x: 0.89, y: 0 }, danger: 0.3, shotType,
+  } as GameStream[number])
+  // a one-timer: the feed comes across (13.7 ft in 0.15 s) and the shot goes out (15 ft in 0.1 s) inside one span
+  const build = (from: { x: number; y: number }, shotType: string): MatchTimeline =>
+    new MatchTimeline([fr(10, 0.25, 0.3), shot(from, shotType), fr(10.25, 0.45, 0)] as GameStream, (id) => (id as string).startsWith('h'))
+
+  it('runs the puck through the release spot at the release, not along the chord past it', () => {
+    const tl = build({ x: 0.3, y: 0 }, 'oneTimer')
+    const at = tl.sampleAt(10.15)!.puck
+    expect(at.x).toBeCloseTo(0.3, 6)
+    expect(at.y).toBeCloseTo(0, 6)
+    // the two legs the sim played: in on the feed's line, out on the shot's
+    const mid = tl.sampleAt(10.075)!.puck
+    expect(mid.x).toBeCloseTo(0.275, 6)
+    expect(mid.y).toBeCloseTo(0.15, 6)
+    const out = tl.sampleAt(10.2)!.puck
+    expect(out.x).toBeCloseTo(0.375, 6)
+    expect(out.y).toBeCloseTo(0, 6)
+    // the frames themselves are untouched
+    expect(tl.sampleAt(10)!.puck.y).toBeCloseTo(0.3, 6)
+    expect(tl.sampleAt(10.25)!.puck.x).toBeCloseTo(0.45, 6)
+  })
+
+  it('leaves the straight line alone for a tip (stamped at the point shot) and for a spot the puck could not have been at', () => {
+    for (const tl of [build({ x: 0.3, y: 0 }, 'tip'), build({ x: -0.5, y: 0 }, 'wrist')]) {
+      const at = tl.sampleAt(10.15)!.puck
+      expect(at.x).toBeCloseTo(0.25 + 0.2 * 0.6, 6)
+      expect(at.y).toBeCloseTo(0.3 - 0.3 * 0.6, 6)
+    }
+  })
+})

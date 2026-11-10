@@ -168,6 +168,16 @@ export class MatchTimeline {
   /** Shot / pass releases (absT, who) — the carrier lets go AT the event, not at the next 4 Hz frame. */
   private readonly releases: Array<{ absT: number; by: PlayerId }> = []
   /**
+   * Shots released BETWEEN two frames (a one-timer: the pass comes in and the
+   * shot goes out inside one 0.25 s span), with the puck's own spot at the
+   * release. The frames on either side never state that spot, so the straight
+   * line between them cut the corner: the drawn puck turned for the net up to
+   * 11.5 ft short of the shooter's stick and the shot left from empty ice
+   * (owner, 2026-11: "the puck wasn't even near them when they go into the
+   * shooting animation"). sampleAt() runs the puck through it.
+   */
+  private readonly shotKnots: Array<{ absT: number; x: number; y: number }> = []
+  /**
    * Absolute clock offset at the start of each period (1-indexed).
    * Regulation periods are each 1200 s; OT periods (4+) derive their length
    * from the max `t` seen in that period's frames (so 3v3 OT is ~300 s and
@@ -228,6 +238,8 @@ export class MatchTimeline {
       }
       if (isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) {
         this.releases.push({ absT: at(ev), by: ev.shooter })
+        // (a tip is stamped at the point shot, with the tipper's spot: the puck is not there yet)
+        if (ev.shotType !== 'tip') this.shotKnots.push({ absT: at(ev), x: ev.from.x, y: ev.from.y })
       } else if (isEvent(ev, 'pass')) {
         this.releases.push({ absT: at(ev), by: ev.from })
       }
@@ -348,9 +360,16 @@ export class MatchTimeline {
     // pass or a rim, faster than the sim's ever went - and bulged round a
     // corner 1 ft outside the boards. A chord between two points on the sheet
     // stays on it (the rink is convex) and never outruns the sim's puck.
+    // ...and through a shot released inside the span: into the release spot at
+    // the pace it arrived, out of it at the shot's (the two legs the sim played).
+    const knot = stoppageT === null ? this.shotKnotBetween(frameAT, frameBT, a.puck, b.puck) : null
     const puck = stoppageT !== null
       ? (absT < stoppageT ? { ...a.puck } : { ...b.puck })
-      : lerpXY(a.puck, b.puck, f)
+      : knot !== null
+        ? (absT < knot.absT
+          ? lerpXY(a.puck, knot, (absT - frameAT) / (knot.absT - frameAT))
+          : lerpXY(knot, b.puck, (absT - knot.absT) / (frameBT - knot.absT)))
+        : lerpXY(a.puck, b.puck, f)
 
     // For player IDs use the dominant frame (same side-selection as carrier/blendOne).
     // Across a stoppage the side is chosen by the stoppage, not the half-way mark
@@ -378,6 +397,30 @@ export class MatchTimeline {
       ...jobsOf(dom),
       ...focusOf(a, b, f, stoppageT),
     }
+  }
+
+  /**
+   * The shot released strictly inside (frameAT, frameBT), if the frames agree
+   * the puck was at its release spot: both legs (frame A → the spot, the spot →
+   * frame B) within what a puck can cover. A spot the puck could not have been
+   * at (another engine's stream, an event stamped away from the puck) is left
+   * out and the span stays a straight line.
+   */
+  private shotKnotBetween(frameAT: number, frameBT: number, pa: XY, pb: XY): { absT: number; x: number; y: number } | null {
+    const s = this.shotKnots
+    let lo = 0
+    let hi = s.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (s[mid]!.absT < frameAT + KNOT_EDGE_S) lo = mid + 1
+      else hi = mid
+    }
+    const k = s[lo]
+    if (k === undefined || k.absT > frameBT - KNOT_EDGE_S) return null
+    const ft = (p: XY, q: XY): number => Math.hypot((p.x - q.x) * 100, (p.y - q.y) * 42.5)
+    if (ft(pa, k) > KNOT_MAX_FTS * (k.absT - frameAT) + KNOT_SLACK_FT) return null
+    if (ft(k, pb) > KNOT_MAX_FTS * (frameBT - k.absT) + KNOT_SLACK_FT) return null
+    return k
   }
 
   /**
@@ -494,6 +537,11 @@ function leftHim(a: FrameEvent, b: FrameEvent): boolean {
 }
 /** Beyond stick reach of the man who had it (ft). */
 const RELEASED_FT = 6
+/** A shot this close to a frame (s) is on it: the frame states the puck's spot itself. */
+const KNOT_EDGE_S = 0.01
+/** No puck is faster than this (ft/s; the hardest shots are ~160), plus the position slack (ft). */
+const KNOT_MAX_FTS = 175
+const KNOT_SLACK_FT = 1
 
 function snapshotOf(frame: FrameEvent): PosSnapshot {
   return {
