@@ -425,7 +425,7 @@ export class Choreographer {
   }
 
   /** The swing `windupActor` reports, with its contact time (absolute game s). */
-  windupCue(t: number): { actorId: string; absT: number; kind: 'shot' | 'pass' } | null {
+  windupCue(t: number): { actorId: string; absT: number; kind: 'shot' | 'pass'; nx: number; ny: number; shotType?: string } | null {
     const ps = this.plans
     let lo = 0
     let hi = ps.length
@@ -437,7 +437,7 @@ export class Choreographer {
     for (let i = lo; i < ps.length; i++) {
       const p = ps[i]!
       if (p.cue.absT - 0.9 > t) break
-      if ((p.cue.kind === 'shot' || p.cue.kind === 'pass') && p.clip && p.cue.absT - p.lead - (p.hold ?? 0) <= t) return { actorId: p.cue.actorId, absT: p.cue.absT, kind: p.cue.kind }
+      if ((p.cue.kind === 'shot' || p.cue.kind === 'pass') && p.clip && p.cue.absT - p.lead - (p.hold ?? 0) <= t) return { actorId: p.cue.actorId, absT: p.cue.absT, kind: p.cue.kind, nx: p.cue.nx, ny: p.cue.ny, ...(p.cue.shotType ? { shotType: p.cue.shotType } : {}) }
     }
     return null
   }
