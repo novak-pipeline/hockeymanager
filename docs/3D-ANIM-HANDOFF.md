@@ -36,11 +36,11 @@ Short note so each batch can start in a fresh session. Update it at the end of e
 
 ## Known and still open
 
-- **Clip frames** still put a glove across the shaft (grip line 40 to 80 degrees off) in
-  `shot_onetimer`, `hockey_stop`, `skate_start`: the baked arms are nudged onto the shaft by
-  `lockGrips`, which moves the palm but not the glove's line. `skate_start` also stacks both
-  hands on one spot (hand gap about 0). Fix in the bake (per-frame hand-on-stick solve in
-  `clips.author`) or let `lockGrips` call `holdArm`.
+- **Clip frames (partly fixed 2026-11-29):** `lockGrips` now re-solves the hold with `holdArm`,
+  and `holdArm` searches the elbow swivel too. Top glove off the shaft, all frames, median 9 to
+  2 deg. Still bad: `hockey_stop` (top glove ~54 deg off, wrist at its limit; the clip's stick
+  pose itself needs retuning in `clips.py`). `skate_start` reads as crossed hands but the low
+  hand is off the stick there (a span guard was tried and made no difference).
 - Live carry: hands sit about 0.8 ft apart (real carry is 1.2 to 1.5). The low hand runs out of
   reach because the carry blade is 4.1 ft ahead; moving the carry blade to the forehand side
   means moving `GRIP_GEOM.carry` and `math.puckCarriedOffset` together.
