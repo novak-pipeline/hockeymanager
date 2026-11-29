@@ -9,6 +9,8 @@ A single-player hockey management simulation in the spirit of **Football Manager
 
 ---
 
+**Finding code:** grep `docs/CODE-MAP.md` (one line per source file, from each file's header comment) before exploring the tree; run `npm run code-map` after adding, moving or re-headering files. Multi-session work carries a short handoff note in `docs/` (example: `docs/3D-ANIM-HANDOFF.md`) so the next session starts from it instead of re-reading code.
+
 **Writing game text:** any player-facing prose (inbox, news, scenes, reports, commentary, UI copy, variant pools) follows the `game-writing` skill (`.claude/skills/game-writing/SKILL.md`). In short: true to the sim facts, specific, in a hockey voice, no AI tells. Measure with the prose-audit harness, never assert.
 
 ## CORE ARCHITECTURE PRINCIPLES (do not violate)
