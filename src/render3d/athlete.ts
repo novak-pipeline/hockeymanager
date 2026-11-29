@@ -1445,6 +1445,22 @@ export class AthleteRig {
       const want = Math.min(len - 0.1, Math.max(0.3, P.clone().sub(heel).dot(dir)))
       const t = gripOnShaft(toV3(heel), toV3(dir), toV3(S), want, reach, 0.3, len - 0.1).t
       const G = heel.clone().addScaledVector(dir, t)
+      if (this.stick && this.gripAxis[h]) {
+        // A body with glove data re-closes the glove round the shaft where the
+        // clip moved it: nudging the clip's arm only put the PALM on the shaft
+        // and left the glove 40-80 deg across it (one-timers, stops, starts).
+        const qu = upper.quaternion.clone()
+        const qf = fore.quaternion.clone()
+        const qh = hand.quaternion.clone()
+        this.holdArm(toV3(S), toV3(G), upper, fore, hand, h)
+        if (k < 0.999) {
+          upper.quaternion.copy(qu.slerp(upper.quaternion, k))
+          fore.quaternion.copy(qf.slerp(fore.quaternion, k))
+          hand.quaternion.copy(qh.slerp(hand.quaternion, k))
+          upper.updateMatrixWorld(true)
+        }
+        continue
+      }
       if (G.distanceToSquared(P) < 1e-4) continue
       // 1) elbow: rotate forearm + hand about the hinge (the upper arm's local X, through the elbow)
       const E = fore.getWorldPosition(new THREE.Vector3()).applyMatrix4(_inv)
@@ -1525,23 +1541,42 @@ export class AthleteRig {
   private holdArm(sh: V3, target: V3, upper: THREE.Bone, fore: THREE.Bone, hand: THREE.Bone, h: 'L' | 'R'): void {
     const palm = this.gripPalm[h]
     const side = h === 'L' ? 1 : -1
-    const pole = { x: sh.x + side * 1.5, y: sh.y - 1.3, z: sh.z + 0.2 }
+    const pole0 = { x: sh.x + side * 1.5, y: sh.y - 1.3, z: sh.z + 0.2 }
     const R0 = this.holdFrame(h, _hr)
     const sy = _h2.set(0, 1, 0).applyQuaternion(this.bones.stick.quaternion)
     const T = _h7.set(target.x, target.y, target.z)
+    // the elbow may swing about the shoulder → grip line (posekit's swivel): a
+    // fixed elbow left the top wrist wringing itself to keep the hold
+    const ax = _h8.set(T.x - sh.x, T.y - sh.y, T.z - sh.z)
+    if (ax.lengthSq() > 1e-6) ax.normalize()
+    else ax.set(0, -1, 0)
+    const poleAt = (psi: number): V3 => {
+      if (Math.abs(psi) < 1e-6) return pole0
+      _h9.set(pole0.x - sh.x, pole0.y - sh.y, pole0.z - sh.z).applyQuaternion(_hq.setFromAxisAngle(ax, psi))
+      return { x: sh.x + _h9.x, y: sh.y + _h9.y, z: sh.z + _h9.z }
+    }
 
     let best = Infinity
-    for (let i = 0; i < HOLD_TURNS; i++) {
-      const c = (_hc[i] = this.holdAt(((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give, sh, pole, upper, fore, R0, sy, T, palm))
-      if (c < best) best = c
+    for (let j = 0; j < HOLD_SWIVELS; j++) {
+      const psi = ((j / (HOLD_SWIVELS - 1)) * 2 - 1) * HOLD.swivel
+      const pl = poleAt(psi)
+      for (let i = 0; i < HOLD_TURNS; i++) {
+        const c = (_hc[j * HOLD_TURNS + i] = this.holdAt(((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give, sh, pl, upper, fore, R0, sy, T, palm) + Math.abs(psi) * HOLD.swivelW)
+        if (c < best) best = c
+      }
     }
     let ws = 0
     let ds = 0
-    for (let i = 0; i < HOLD_TURNS; i++) {
-      const w = Math.exp((best - _hc[i]) / HOLD.soft)
-      ws += w
-      ds += w * ((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give
+    let ps = 0
+    for (let j = 0; j < HOLD_SWIVELS; j++) {
+      for (let i = 0; i < HOLD_TURNS; i++) {
+        const w = Math.exp((best - _hc[j * HOLD_TURNS + i]) / HOLD.soft)
+        ws += w
+        ds += w * ((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give
+        ps += w * ((j / (HOLD_SWIVELS - 1)) * 2 - 1) * HOLD.swivel
+      }
     }
+    const pole = poleAt(ps / ws)
     this.holdAt(ds / ws, sh, pole, upper, fore, R0, sy, T, palm)
 
     this.holdOver[h] = Math.max(0, holdBend - HOLD.wristBend) + Math.max(0, Math.abs(holdTwist) - HOLD.wristTwist)
@@ -1712,9 +1747,14 @@ const HOLD = {
   wristTwist: 1.5,
   forearmShare: 0.5,
   soft: 0.06,
+  /** posekit SWIVEL and its cost weight */
+  swivel: 0.9,
+  swivelW: 0.12,
 }
 const HOLD_TURNS = 5
-const _hc = new Float64Array(HOLD_TURNS)
+const HOLD_SWIVELS = 5
+const _hc = new Float64Array(HOLD_TURNS * HOLD_SWIVELS)
+const _h8 = new THREE.Vector3()
 let holdBend = 0
 let holdTwist = 0
 const _h0 = new THREE.Vector3()
