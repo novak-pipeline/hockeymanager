@@ -138,6 +138,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
 - `grip-dist.mjs` (36) Dev: distribution of the grip measures (gripTruth.ts) over a few seconds of play — for setting VT17's thresholds.
 - `grip-probe.mjs` (135) Grip probe (VT17's measure on the harness): how the DRAWN skaters hold their sticks over a stretch of play, plus close-up stills of each grip state.
+- `hold-sweep.mjs` (196) Hold sweep: every visible skater across a stretch of real play, measured against the DRAWN glove mesh (not the stored grip line): is the shaft…
 - `jiggle.mjs` (72) Camera-smoothness probe (the "jiggle on start / on replay" regression).
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
@@ -533,14 +534,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arena.ts` (1087) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER, Arena
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (284) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (1970) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
+- `athlete.ts` (2033) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (332) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
 - `choreo.ts` (813) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, extractActionCues, FACEOFF_LEAD_S +10
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `fightChoreo.ts` (294) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +11
 - `gltfAthlete.ts` (428) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, bakeClips +8
-- `gripState.ts` (203) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +12
+- `gripState.ts` (205) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +12
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
 - `hitPhysics.ts` (627) Physics-blended hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, HitImpact, motorStrength, ragdollWeight +2
 - `iceCanvas.ts` (357) Paints the ice sheet — NHL markings at true scale plus the "lived-in" layer (painted-under-ice softness, skate scuffs, snow at the boards) — to… · ICE_PX_PER_FT, RINK_HALF_L, RINK_HALF_W, ICE_DOTS, RINK_CORNER_R, buildIceCanvas +1
