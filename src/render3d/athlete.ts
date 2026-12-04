@@ -1045,6 +1045,15 @@ export class AthleteRig {
     const hipT = toV3(this.hipCentre(new THREE.Vector3()))
     const yawRaw = Math.atan2(-(shL.z - shR.z), shL.x - shR.x)
     const yawT = this.goalie ? 0 : Math.sign(yawRaw) * Math.max(0, Math.min(1.3, Math.abs(yawRaw)) - TORSO_FRAME_FREE)
+    // (no frame time given = a pose asked for on its own: nothing is eased or remembered, the same pose every time)
+    this.eased = grip?.dt !== undefined
+    this.frameDt = Math.min(0.1, Math.max(0, grip?.dt ?? 1 / 60))
+    if (!this.eased) {
+      this.seatRel = null
+      this.holdWas.L = this.holdWas.R = null
+      this.twistWas.L = this.twistWas.R = 0
+      this.handWas.L.w = this.handWas.R.w = 2
+    }
     this.chestYaw = this.goalie ? 0 : Math.max(-1.3, Math.min(1.3, yawRaw))
     const tsL = turnY(shL, hipT, -yawT)
     const tsR = turnY(shR, hipT, -yawT)
@@ -1150,7 +1159,7 @@ export class AthleteRig {
       // shaft off his body (seatTop). A blade in close lifts the hand up and
       // out beside his ribs, as a player's does: it never slides down the shaft.
       const gapWant = HAND_GAP + 0.4 * low
-      const T2 = ((): V3 => {
+      const T2raw = ((): V3 => {
         const spot = holds ? TOP_HAND_HELD : TOP_HAND
         const A = { x: tsR.x * spot.side, y: hipC.y + spot.lift - 0.35 * low, z: hipC.z + spot.fwd }
         // a blade that is his to place (not on the puck) goes out along the ice
@@ -1183,6 +1192,19 @@ export class AthleteRig {
             }
           : null
         return this.seatTop(heel, A, tsR, tsL, toV3(hipC), Lt, gapWant, hold)
+      })()
+      // The seat eases over time, in the chest's frame from his hip: the weighing
+      // above is rough ground (a wrist limit, a reach edge) and a seat taken
+      // fresh each frame shook the hands and the stick (27 pops a skater-second
+      // against 3; motion-probe). A jump of the whole body (a seek) takes it at once.
+      const T2 = ((): V3 => {
+        const rel = sub3(T2raw, toV3(hipC))
+        const was = this.seatRel
+        if (was && len3(sub3(rel, was)) < SEAT.snapFt) {
+          const k = 1 - Math.exp(-Math.min(0.1, Math.max(0, grip?.dt ?? 1 / 60)) / SEAT.tau)
+          this.seatRel = add3(was, scale3(sub3(rel, was), k))
+        } else this.seatRel = rel
+        return add3(toV3(hipC), this.seatRel)
       })()
       let top = lerpV(T2, TO, oh)
       // the blade on the puck: no slide-out, the knob runs on past the hand
@@ -1483,6 +1505,16 @@ export class AthleteRig {
 
   /** The chest's turn off the root this frame (rad): the elbows hang out and down from the CHEST, not the root. */
   private chestYaw = 0
+  /** Each glove's turn round the shaft and its elbow's swing last frame (holdArm eases from them). */
+  private readonly holdWas: Record<'L' | 'R', { d: number; psi: number } | null> = { L: null, R: null }
+  /** Wall seconds this frame covers (the eases in the hold). */
+  private frameDt = 1 / 60
+  private eased = false
+  private readonly twistWas = { L: 0, R: 0 }
+  /** Each wrist's local turn last frame (w = 2: none yet). */
+  private readonly handWas = { L: new THREE.Quaternion(0, 0, 0, 2), R: new THREE.Quaternion(0, 0, 0, 2) }
+  /** The top hand's seat last frame, from his hip in the chest's frame (eased; null = take the next one at once). */
+  private seatRel: V3 | null = null
 
   /** Where an elbow is drawn toward: out to its side and down, a little forward, in the chest's frame. */
   private elbowPole(sh: V3, side: number): V3 {
@@ -1507,6 +1539,8 @@ export class AthleteRig {
       return { x: heel.x + c * Math.sin(a0 + da), y: heel.y + Math.sin(lie) * Lt, z: heel.z + c * Math.cos(a0 + da) }
     }
     const sq = (x: number): number => x * x
+    // (near last frame's seat is a little cheaper: two near-equal seats traded places and the stick shook)
+    const last = this.seatRel ? add3(hipC, this.seatRel) : null
     let best = Infinity
     for (let j = 0; j < SEAT.turns; j++) {
       const da = ((j / (SEAT.turns - 1)) * 2 - 1) * SEAT.turn
@@ -1530,7 +1564,8 @@ export class AthleteRig {
           low +
           SEAT.bodyW * (sq(Math.max(0, SEAT.body - segDist(P, hipC, chest))) + sq(Math.max(0, SEAT.body - 0.15 - segDist(Q, hipC, chest)))) +
           SEAT.lieW * sq(lie - SEAT.lie) +
-          (hold ? SEAT.holdW * hold(P) : 0)
+          (hold ? SEAT.holdW * hold(P) : 0) +
+          (last ? SEAT.stayW * sq(len3(sub3(P, last))) : 0)
         _sc[j * SEAT.lies + i] = c
         if (c < best) best = c
       }
@@ -1601,12 +1636,15 @@ export class AthleteRig {
       return { x: sh.x + _h9.x, y: sh.y + _h9.y, z: sh.z + _h9.z }
     }
 
+    const was = this.holdWas[h]
     let best = Infinity
     for (let j = 0; j < HOLD_SWIVELS; j++) {
       const psi = ((j / (HOLD_SWIVELS - 1)) * 2 - 1) * HOLD.swivel
       const pl = poleAt(psi)
       for (let i = 0; i < HOLD_TURNS; i++) {
-        const c = (_hc[j * HOLD_TURNS + i] = this.holdAt(((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give, sh, pl, upper, fore, R0, sy, T, palm, true) + Math.abs(psi) * HOLD.swivelW)
+        const dd = ((i / (HOLD_TURNS - 1)) * 2 - 1) * HOLD.give
+        // (a turn near last frame's is a little cheaper: two near-equal holds traded places frame to frame and the wrist shook)
+        const c = (_hc[j * HOLD_TURNS + i] = this.holdAt(dd, sh, pl, upper, fore, R0, sy, T, palm, true) + Math.abs(psi) * HOLD.swivelW + (was ? (Math.abs(dd - was.d) + Math.abs(psi - was.psi)) * HOLD.stayW : 0))
         if (c < best) best = c
       }
     }
@@ -1621,8 +1659,18 @@ export class AthleteRig {
         ps += w * ((j / (HOLD_SWIVELS - 1)) * 2 - 1) * HOLD.swivel
       }
     }
-    const pole = poleAt(ps / ws)
-    this.holdAt(ds / ws, sh, pole, upper, fore, R0, sy, T, palm)
+    // ... and the turn taken eases toward the weighed one over time
+    let dNow = ds / ws
+    let pNow = ps / ws
+    if (was) {
+      const k = 1 - Math.exp(-this.frameDt / HOLD.tau)
+      dNow = was.d + (dNow - was.d) * k
+      pNow = was.psi + (pNow - was.psi) * k
+      was.d = dNow
+      was.psi = pNow
+    } else if (this.eased) this.holdWas[h] = { d: dNow, psi: pNow }
+    const pole = poleAt(pNow)
+    this.holdAt(dNow, sh, pole, upper, fore, R0, sy, T, palm)
 
     this.holdOver[h] = Math.max(0, holdBend - HOLD.wristBend) + Math.max(0, Math.abs(holdTwist) - HOLD.wristTwist)
     // the wrist's limits, and the forearm's share of the twist
@@ -1631,7 +1679,13 @@ export class AthleteRig {
       const s = Math.sin(HOLD.wristBend / 2) / Math.sin(holdBend / 2)
       swing.set(swing.x * s, swing.y * s, swing.z * s, Math.cos(HOLD.wristBend / 2))
     }
-    const twist = Math.max(-HOLD.wristTwist, Math.min(HOLD.wristTwist, holdTwist))
+    // (a twist near the half turn reads either way round: it keeps last frame's
+    // side, or the cuff flipped from one limit to the other in a frame)
+    let tw = holdTwist
+    const tWas = this.twistWas[h]
+    if (Math.abs(tw) > 2 && tWas * tw < 0) tw -= Math.sign(tw) * 2 * Math.PI
+    const twist = Math.max(-HOLD.wristTwist, Math.min(HOLD.wristTwist, tw))
+    this.twistWas[h] = twist
     const roll = twist * HOLD.forearmShare
     const local = _hl.setFromAxisAngle(UP, -roll).multiply(swing).multiply(_hq.setFromAxisAngle(UP, twist))
     const rootQi = this.root.getWorldQuaternion(_hi).invert()
@@ -1648,6 +1702,11 @@ export class AthleteRig {
       const { elbow, hand: wrist } = solveTwoBone(sh, toV3(_hW), this.dims.upperArm, this.dims.forearm, pole)
       this.aimArm(upper, fore, sh, elbow, wrist, pole)
     }
+    // the wrist's own turn follows over a few frames: what is left of a
+    // one-frame jump in the solve reads as a twitch of the glove
+    const hw = this.handWas[h]
+    if (this.eased && hw.w <= 1 && hw.angleTo(hand.quaternion) < 1.2) hand.quaternion.copy(hw.slerp(hand.quaternion, 1 - Math.exp(-this.frameDt / HOLD.wristTau)))
+    else hw.copy(hand.quaternion)
   }
 
   /** Hand `h`'s rotation (root frame) at its set place round the shaft, wherever the stick bone now points. */
@@ -1793,10 +1852,14 @@ const HOLD = {
   wristBend: 0.95,
   wristTwist: 1.5,
   forearmShare: 0.5,
-  soft: 0.06,
+  soft: 0.15,
   /** posekit SWIVEL and its cost weight */
   swivel: 0.9,
   swivelW: 0.12,
+  /** what a turn away from last frame's costs (per rad), and how fast the turn taken follows (s) */
+  stayW: 0.4,
+  tau: 0.07,
+  wristTau: 0.035,
 }
 /**
  * seatTop: the fan it weighs (turn round the blade either side of the line to
@@ -1805,8 +1868,8 @@ const HOLD = {
  * lie it leans to. `soft` is how sharply the cheapest seat wins the blend.
  */
 const SEAT = {
-  turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (62 * Math.PI) / 180,
-  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, reachW: 30, body: 0.7, bodyW: 40, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.12,
+  turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (60 * Math.PI) / 180,
+  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
 } as const
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */

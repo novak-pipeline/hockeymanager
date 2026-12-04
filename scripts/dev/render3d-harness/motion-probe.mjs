@@ -146,7 +146,7 @@ const r = await page.evaluate(async (secs) => {
             if (v > POP) {
               if (BODY.has(n)) pops++
               else limbPops++
-              const key = `${goalie ? 'G' : 'S'} ${n} [${[...(p.layer?.playing ?? [])].join('+') || '-'}] ${p.mode ?? ''}`
+              const key = `${goalie ? 'G' : 'S'} ${n} [${[...(p.layer?.playing ?? [])].join('+') || '-'}] ${p.mode ?? ''}` + ' ' + (p.rig.gripState ?? '') + (p.gripW && Math.max(...Object.values(p.gripW)) < 0.95 ? '~' : '')
               ctx[key] = (ctx[key] ?? 0) + 1
               if (worst.length < 400) worst.push({ bone: n, v: +v.toFixed(1), goalie, mode: p.mode, clips: [...(p.layer?.playing ?? [])], speed: +(p.speedSm ?? 0).toFixed(2), butterfly: +(p.butterfly ?? 0).toFixed(2), t: +absT.toFixed(2) })
             }
