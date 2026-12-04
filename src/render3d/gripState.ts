@@ -45,6 +45,8 @@ export interface GripContext {
   backward: number
   /** The other team has the puck. */
   defending: boolean
+  /** He is driving off from a standstill (the start clip): the low hand lets go and the arm pumps, as a skater's does. */
+  starting?: boolean | undefined
   /** The agent engine's job for him ("puck", "chase", "mark:<id>", "lane", "twoOnOne", …), if any. */
   job?: string | undefined
 }
@@ -67,7 +69,7 @@ export function chooseGrip(c: GripContext, prev: GripState | null = null): GripS
   // skating hard without the puck, or racing a loose puck
   const on = job === 'chase' ? ONE_HAND_SPEED.chaseOn : ONE_HAND_SPEED.on
   const fast = prev === 'oneHand' ? c.speedFt > ONE_HAND_SPEED.off : c.speedFt > on
-  if (fast && c.backward < 0.3) return 'oneHand'
+  if ((fast || c.starting) && c.backward < 0.3) return 'oneHand'
   return 'relaxed'
 }
 
