@@ -4045,6 +4045,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         carrying,
         stickClip: playing.some((n) => SWING_CLIP.test(n) || n === 'stickhandle'),
         faceoff: playing.some((n) => n.startsWith('faceoff_')),
+        starting: playing.includes('skate_start'),
         receiving: from !== null,
         speedFt,
         backward: back,

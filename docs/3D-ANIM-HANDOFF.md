@@ -34,16 +34,25 @@ Short note so each batch can start in a fresh session. Update it at the end of e
   to 7 / 17 (top) and 5 / 58 to 0 / 9 (low); palm off the shaft 0.07 to 0.01 ft; elbows inside
   72 to 158 degrees; blade heel no lower than 0.35 ft under the ice (was 1.10).
 
+- **Batch 3 (stick seat, 2026-12-04):** the owner's screenshot (hands stacked, glove beside the
+  shaft) was the stick's PLACEMENT, not the arm solve: the top hand choked up to 1.5 ft down the
+  shaft, and the stick was placed in the root's frame whatever the chest did. Now `seatTop`
+  (`athlete.ts`) puts the top hand at the knob on the sphere of the shaft's length round the
+  blade, where both arms reach and the top glove's own hold is cheapest; the stick is placed in
+  the chest's frame (`yawT`, `elbowPole`); the low hand keeps 0.9 to 1.4 ft from the top one;
+  `skate_start` goes one-handed (`GripContext.starting`). Hold sweep, two-handed frames: top
+  wrist past its limit 5% of frames; relaxed top glove 1 deg off (median), knob 0.4 ft past the
+  hand (was 0.7 to 1.5), hands 1.0 ft apart.
+- New tool, the hold sweep: every skater over a stretch of play, grouped by clip and grip, top
+  hand / low hand whichever way he shoots:
+  `R3D_PORT=5183 node scripts/dev/render3d-harness/hold-sweep.mjs <outDir> --secs=50 [--shots=N --only=<clip> --bad=1.01]`
+
 ## Known and still open
 
-- **Clip frames (partly fixed 2026-11-29):** `lockGrips` now re-solves the hold with `holdArm`,
-  and `holdArm` searches the elbow swivel too. Top glove off the shaft, all frames, median 9 to
-  2 deg. Still bad: `hockey_stop` (top glove ~54 deg off, wrist at its limit; the clip's stick
-  pose itself needs retuning in `clips.py`). `skate_start` reads as crossed hands but the low
-  hand is off the stick there (a span guard was tried and made no difference).
-- Live carry: hands sit about 0.8 ft apart (real carry is 1.2 to 1.5). The low hand runs out of
-  reach because the carry blade is 4.1 ft ahead; moving the carry blade to the forehand side
-  means moving `GRIP_GEOM.carry` and `math.puckCarriedOffset` together.
+- Still off in the sweep: `hockey_stop` (top glove 16 / 42 deg off), the first frames of
+  `skate_start` before the grip eases to one hand, `pass` (34 / 78), `check_boards`, `poke`.
+  The carry chokes the full 0.5 ft (`CARRY_CHOKE_FT`) and runs a steep lie (53 deg) because the
+  sim's puck sits close to his feet.
 - `posekit.py` puts the hands on the blade's side of the shaft; the runtime uses the shaft's top.
   They agree in the carry. Clips with an authored blade yaw could move to the top rule too.
 
