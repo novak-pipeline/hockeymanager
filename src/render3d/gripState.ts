@@ -111,6 +111,8 @@ export function dominantGrip(w: GripWeights): GripState {
  */
 export interface GripInput {
   w: GripWeights
+  /** Wall seconds since his last frame (the stick's seat eases over it); a frame at 60 fps when absent. */
+  dt?: number
   incoming?: { x: number; z: number } | null
   armSwing?: number
   /**
