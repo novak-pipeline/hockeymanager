@@ -95,7 +95,7 @@ presses Release).
 |---|---|---|
 | 2026-12-03 | Release plan approved (this doc, scope cuts in §2) — done | Max |
 | 2026-12-15 | Steamworks started: partner account, NDA and distribution agreement, $100 app fee, tax interview, bank details. **Max does all of this himself.** Fee by 12-15 clears the 21-day wait by early January; tax may take to ~01-14. | Max |
-| 2026-12-19 | Final game title and launch price decided; store description and tags drafted (Claude drafts, Max picks) | Max + chat |
+| 2026-12-19 | Final game title decided; store description and tags drafted (Claude drafts, Max picks). Price **locked 2026-12-04: $19.99 USD**, 10 % launch-week discount ($17.99), Valve's suggested regional prices | Max + chat |
 | 2026-12-31 | Store assets ready: header 920×430, small 462×174, main 1232×706, vertical 748×896 (page background 1438×810 optional), ≥ 5 screenshots at 1920×1080, trailer v1 (MP4 H.264, ≤ 1080p, gameplay first), shortcut icon 256×256, app icon 184×184, content survey incl. AI section | chat + Max |
 | 2027-01-04 | Store page submitted for review (Valve's holiday period makes the earliest submit the safe one) | Max |
 | 2027-01-15 | Store page live as **Coming Soon**, date shown as "April 2027"; wishlists start | Max |
