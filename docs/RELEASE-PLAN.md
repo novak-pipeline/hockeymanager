@@ -136,6 +136,10 @@ The sync checks, in this order:
 2. **Must list scoreboard** (one line each, measured, not asserted): tsc web / node counts (fresh cache);
    decision-event count; autopilot 10-season result on the fictional and the dev league (crit / major);
    AI clubs under the floor; points SD seasons 1–3; Continue tick ms; must items done / total.
+   **Wishlists** (from 2027-01-15): Max reads the total and the week's adds from Steamworks and gives the sync the
+   number; Claude never opens the account. Goal **10,000 by 04-15**, so about 750 a week. Under 3,000 at content
+   lock (03-01) means the remaining weeks go to posts and creator outreach, not features. Wishlists are the best
+   early sign of first-year sales.
 3. **Risks**: anything that threatens a date in the next 4 weeks, and the cut that would protect it.
 4. **Budget**: sessions used this week vs ~3; if two weeks run under, propose a cut at the next sync instead of
    letting the content lock slip.
