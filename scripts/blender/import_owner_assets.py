@@ -649,6 +649,11 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
         delete(new)
         return None
     f0, f1 = int(round(act.frame_range[0])), int(round(act.frame_range[1]))
+    # The pack's stick hangs off a hand helper whose own axes Blender does not read as Unreal does
+    # (retargeted blind, the shot's stick stood straight up). A side file holds the stick as the
+    # owner set it in Blender, frame by frame, in this same import space.
+    side = os.path.join(REPORT_DIR, os.path.splitext(os.path.basename(path))[0] + '.stick.json')
+    side = json.load(open(side, encoding='utf-8'))['frames'] if os.path.exists(side) else None
     frames = list(range(f0, f1 + 1))
     sc = bpy.context.scene
     R0 = {t: wrot_rest(char, char.data.bones[prim_rot[t]]) for t in BODY}
@@ -666,6 +671,9 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             spb = stick_arm.pose.bones[0]
             M = stick_arm.matrix_world @ spb.matrix @ spb.bone.matrix_local.inverted() @ stick_arm.matrix_world.inverted()
             st = (M @ sf['heel'], (M.to_3x3() @ sf['shaft']).normalized(), (M.to_3x3() @ sf['blade']).normalized())
+            if side and str(f) in side:
+                k = side[str(f)]
+                st = (Vector(k['heel']), Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
         hands = [whead(char, char.pose.bones[prim_pos[b]]) for b in ('hand_L', 'hand_R', 'foot_L', 'foot_R')]
         # toes (first child of each foot bone: UE ball_l / Mixamo ToeBase): the
         # skate blade's front end — for the ground lock
@@ -1151,10 +1159,29 @@ def main():
             clips_rep[stem] = {'slots': [], 'note': 'no animation found'}
             continue
         if slots == ['shot*']:
-            # The pack's own shots are not used: retargeted, its slap shot stood him upright with
-            # the stick held straight up in front of his face (owner, 2026-12-04). Every shot is
-            # one of ours, keyed from footage (clips.py).
-            clips_rep[stem] = {'slots': [], 'note': "the pack's shot (%s): not used, ours is keyed from footage" % shot_kind(tr)[0]}
+            # The pack's one Shooting clip, cut as the owner called it (2026-12-05, pack frames):
+            # 26-34 a snap shot, 26-42 a wrist shot, 16-42 a slap shot. Its start (one hand to two)
+            # is not used. Without the owner's stick track the shot is not used at all: retargeted
+            # blind, its stick stood straight up in front of his face.
+            cuts = (CFG.get('shotCuts') or {}).get(stem)
+            if not cuts or not tr['frames'][0]['stick'] or not os.path.exists(os.path.join(REPORT_DIR, stem + '.stick.json')):
+                clips_rep[stem] = {'slots': [], 'note': "the pack's shot (%s): not used, ours is keyed from footage" % shot_kind(tr)[0]}
+                continue
+            f0 = int(CFG.get('shotFirstFrame', 1))
+            rep = {'slots': [], 'cuts': {}}
+            for slot, (a, b) in cuts.items():
+                if slot in covered:
+                    continue
+                cut = dict(tr, frames=[dict(fr, D=dict(fr['D'])) for fr in tr['frames'][a - f0:b - f0 + 1]])
+                ground_lock(cut, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None)
+                c = (CFG.get('contact') or {}).get(slot)
+                if c is None:
+                    c = detect_contact(cut, slot)
+                key_clip(arm, f'{slot}@c{int(c)}', cut, joints_b)
+                covered[slot] = stem
+                rep['slots'].append(slot)
+                rep['cuts'][slot] = {'frames': [a, b], 'contact': int(c)}
+            clips_rep[stem] = rep
             continue
         if 'skate_idle' in slots:
             idle_tr = tr
