@@ -133,7 +133,7 @@ try {
         hipsOff: simX === null ? null : +Math.hypot(h[12] - simX, h[14] - simZ).toFixed(2),
         rootOff: simX === null ? null : +Math.hypot(p.worldX.pos - simX, p.worldZ.pos - simZ).toFixed(2),
         hipsY: +h[13].toFixed(2), headY: +B.head.matrixWorld.elements[13].toFixed(2),
-        ragdoll: !!R.hitPhys?.isActive(p.rig), coreW: +coreW.toFixed(1),
+        ragdoll: !!R.hitPhys?.isActive(p.rig), coreW: +coreW.toFixed(1), physMs: R.hitPhys?.stats.ms ?? 0, stepMs: R.hitPhys?.stats.stepMs ?? 0,
         clips: p.layer?.playing ?? [], joints,
       }
     }
@@ -229,6 +229,9 @@ try {
       rootOffAtEnd: after ? after.rootOff : null,
       maxCoreW: Math.max(...post0.map((f) => f.coreW)),
       determinismFt: runs.length > 1 ? +det.toFixed(4) : null,
+      // wall ms the physics cost per frame it ran (every ragdoll alive in the window)
+      stepMsPerFrame: active.length ? +((f0[f0.length - 1].stepMs - f0[0].stepMs) / active.length).toFixed(3) : 0,
+      physMsPerFrame: active.length ? +((f0[f0.length - 1].physMs - f0[0].physMs) / active.length).toFixed(3) : 0,
     }
     console.log(`${kind} #${k} ${e.label} t=${e.t.toFixed(1)}  ${JSON.stringify(sum)}`)
     report.push({ k, ...e, beats: undefined, summary: sum, frames: f0.filter((f) => f.shot || !shots).map(({ joints, ...f }) => f) })

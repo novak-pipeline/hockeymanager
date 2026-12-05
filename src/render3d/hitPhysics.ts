@@ -26,7 +26,7 @@
  * and blends back to the animation exactly. Pure renderer state: a seek/replay
  * drops every ragdoll.
  *
- * Determinism: each ragdoll gets a fresh world, steps on a fixed 1/120 s of game
+ * Determinism: each ragdoll gets a fresh world, steps on a fixed 1/60 s of game
  * time, and its only randomness is seeded from the event (who, where).
  *
  * Budget: at most RAGDOLL_MAX active ragdolls, each in its own tiny world
@@ -47,9 +47,9 @@ type Rapier = typeof RapierNS
 
 export const RAGDOLL_MAX = 2
 /** Physics step rate (Hz of game time): fixed, so a hit replays the same. */
-export const RAGDOLL_HZ = 120
-/** Most steps per rendered frame (4× playback at 60 fps = 8). */
-const MAX_SUBSTEPS = 8
+export const RAGDOLL_HZ = 60
+/** Most steps per rendered frame (4× playback at 60 fps = 4). */
+const MAX_SUBSTEPS = 4
 /** POWERED: the drawn hips may sit at most this far (ft) from where the animation put them. */
 export const VISUAL_OFFSET_MAX_FT = 1.0
 /** KNOCKDOWN: the hips may drift at most this far (ft) over the ice from the animation's hips. */
@@ -249,7 +249,18 @@ interface Ragdoll {
   delta: THREE.Quaternion[]
   /** Largest physics share left this frame (rad): the hand-back waits for it to reach 0. */
   residual: number
+  /** The bodies after the last step and the one before it: a frame draws between the two. */
+  prev: Shown
+  cur: Shown
 }
+
+interface Shown {
+  rot: THREE.Quaternion[]
+  hips: THREE.Vector3
+  stickPos: THREE.Vector3
+  stickRot: THREE.Quaternion
+}
+const newShown = (): Shown => ({ rot: SEGS.map(() => new THREE.Quaternion()), hips: new THREE.Vector3(), stickPos: new THREE.Vector3(), stickRot: new THREE.Quaternion() })
 
 interface Slot {
   world: RapierNS.World | null
@@ -283,7 +294,7 @@ export class HitPhysics {
   private readonly slots: Slot[] = []
   private readonly follows: Follow[] = []
   /** Game-seconds of physics stepped / wall ms spent (perf counters). */
-  readonly stats = { begun: 0, skipped: 0, steps: 0, ms: 0, maxActive: 0, iceLifts: 0, boardPushes: 0 }
+  readonly stats = { begun: 0, skipped: 0, steps: 0, ms: 0, stepMs: 0, maxActive: 0, iceLifts: 0, boardPushes: 0, hingeFallbacks: 0 }
 
   private constructor(private readonly R: Rapier) {
     for (let i = 0; i < RAGDOLL_MAX; i++) this.slots.push({ world: null, rd: null })
@@ -409,6 +420,9 @@ export class HitPhysics {
     world.timestep = 1 / RAGDOLL_HZ
     // overlaps are eased apart, never fired apart (a body that starts a little inside another must not launch)
     world.integrationParameters.erp = 0.2
+
+
+
     // the ice: a slab whose top is y = 0. A man who is down slides WITH the sim's
     // man (the root carries him), so the ice here only has to stop what is left
     // of the blow: it grips more than real ice would.
@@ -487,11 +501,18 @@ export class HitPhysics {
         const axis = _v3.crossVectors(up, lo)
         const sin = axis.length()
         let bend = Math.atan2(sin, up.dot(lo))
-        if (sin < 0.12) { axis.set(seg.hinge.fallback, 0, 0).applyQuaternion(_qp); bend = 0 } else axis.multiplyScalar(1 / sin)
-        const jd = R.JointData.revolute({ x: a1.x, y: a1.y, z: a1.z }, { x: 0, y: 0, z: 0 }, { x: axis.x, y: axis.y, z: axis.z })
-        jd.limitsEnabled = true
-        jd.limits = [-Math.max(0, bend - 0.06), Math.max(0.05, seg.hinge.max - bend)]
-        world.createImpulseJoint(jd, bodies[pi]!, bodies[i]!, true)
+        if (!(sin >= 0.12)) { axis.set(seg.hinge.fallback, 0, 0).applyQuaternion(_qp); bend = 0 } else axis.multiplyScalar(1 / sin)
+        const ok = Number.isFinite(axis.x + axis.y + axis.z + a1.x + a1.y + a1.z + bend) && axis.lengthSq() > 0.5
+        if (ok) {
+          const jd = R.JointData.revolute({ x: a1.x, y: a1.y, z: a1.z }, { x: 0, y: 0, z: 0 }, { x: axis.x, y: axis.y, z: axis.z })
+          jd.limitsEnabled = true
+          jd.limits = [-Math.max(0, bend - 0.06), Math.max(0.05, seg.hinge.max - bend)]
+          world.createImpulseJoint(jd, bodies[pi]!, bodies[i]!, true)
+        } else {
+          // (a pose with no usable hinge: a ball joint keeps the limb on; never throw out of a hit)
+          this.stats.hingeFallbacks++
+          world.createImpulseJoint(R.JointData.spherical({ x: Number.isFinite(a1.x) ? a1.x : 0, y: Number.isFinite(a1.y) ? a1.y : 0, z: Number.isFinite(a1.z) ? a1.z : 0 }, { x: 0, y: 0, z: 0 }), bodies[pi]!, bodies[i]!, true)
+        }
       } else {
         world.createImpulseJoint(R.JointData.spherical({ x: a1.x, y: a1.y, z: a1.z }, { x: 0, y: 0, z: 0 }), bodies[pi]!, bodies[i]!, true)
       }
@@ -573,12 +594,16 @@ export class HitPhysics {
       world.createCollider(R.ColliderDesc.cuboid(0.07, len / 2, 0.05).setTranslation(0, len / 2, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(G_STICK), stickBody)
       world.createCollider(R.ColliderDesc.cuboid(0.45, 0.07, 0.05).setTranslation(0.4, 0.07, 0).setDensity(0.5).setFriction(0.15).setCollisionGroups(G_STICK), stickBody)
     }
-    return {
+    const rd: Ragdoll = {
       rig, playerId, imp, free, t: 0, acc: 0, sinceStep: 0, bodies, q0, parent, inertia, otherBody, stickBody, targets,
       rootX: rig.root.position.x, rootZ: rig.root.position.z,
       slide, slid: false, nearBoards, offset: new THREE.Vector3(),
       animLocal: SEGS.map(() => new THREE.Quaternion()), delta: SEGS.map(() => new THREE.Quaternion()), residual: 0,
+      prev: newShown(), cur: newShown(),
     }
+    this.snap(rd, rd.prev)
+    this.snap(rd, rd.cur)
+    return rd
   }
 
   private release(slot: Slot): void {
@@ -609,6 +634,10 @@ export class HitPhysics {
         const p = b.translation()
         b.setTranslation({ x: p.x + cx, y: p.y, z: p.z + cz }, true)
       }
+      for (const st of [rd.prev, rd.cur]) {
+        st.hips.x += cx; st.hips.z += cz
+        st.stickPos.x += cx; st.stickPos.z += cz
+      }
     }
     // the grip hand's animated frame (the stick rides with it)
     const grip = gripHand(rig)
@@ -635,10 +664,16 @@ export class HitPhysics {
           const v = 3 + 3 * rd.imp.force
           for (const b of rd.bodies) b.applyImpulse({ x: rd.slide.x * v * b.mass(), y: 0, z: rd.slide.z * v * b.mass() }, true)
         }
+        const s0 = performance.now()
         world.step()
+        this.stats.stepMs += performance.now() - s0
         if (rd.free) this.calm(rd)
         this.stats.steps++
         rd.t = t
+        const was = rd.prev
+        rd.prev = rd.cur
+        rd.cur = was
+        this.snap(rd, was)
       }
       if (n > 0) {
         for (const tg of rd.targets) { tg.prevPos.copy(tg.pos); tg.prevRot.copy(tg.rot) }
@@ -647,6 +682,22 @@ export class HitPhysics {
       stepped = n / RAGDOLL_HZ
     }
     this.writeBack(rd, handBefore, grip, simDt > 0 ? Math.max(simDt, stepped) : 0)
+  }
+
+  /** Read the bodies into a drawn-state record (the frame draws between the last two). */
+  private snap(rd: Ragdoll, st: Shown): void {
+    for (let i = 0; i < rd.bodies.length; i++) {
+      const r = rd.bodies[i]!.rotation()
+      st.rot[i]!.set(r.x, r.y, r.z, r.w)
+    }
+    const p = rd.bodies[0]!.translation()
+    st.hips.set(p.x, p.y, p.z)
+    if (rd.stickBody) {
+      const sp = rd.stickBody.translation()
+      const sr = rd.stickBody.rotation()
+      st.stickPos.set(sp.x, sp.y, sp.z)
+      st.stickRot.set(sr.x, sr.y, sr.z, sr.w)
+    }
   }
 
   /** Velocity motors toward the animated pose (stable at any step). */
@@ -778,9 +829,11 @@ export class HitPhysics {
   private writeBack(rd: Ragdoll, handBefore: THREE.Matrix4 | null, grip: THREE.Bone | null, simDt: number): void {
     const rig = rd.rig
     const B = rig.bones
-    const W = ragdollWeight(rd.t, rd.imp.holdS)
+    // the frame draws between the last two physics steps (the step is fixed; frames are not)
+    const a = Math.min(1, Math.max(0, rd.acc * RAGDOLL_HZ))
+    const W = ragdollWeight(Math.max(0, rd.t - (1 - a) / RAGDOLL_HZ), rd.imp.holdS)
     // the hips' visual offset: only as much as the blend shows; a powered body's is clamped
-    const hips = rd.bodies[0]!.translation()
+    const hips = _v3.lerpVectors(rd.prev.hips, rd.cur.hips, a)
     const hipsT = rd.targets[0]!.pos
     _v.set(hips.x - hipsT.x, hips.y - hipsT.y, hips.z - hipsT.z)
     const hz = Math.hypot(_v.x, _v.z)
@@ -800,6 +853,7 @@ export class HitPhysics {
         const p = b.translation()
         b.setTranslation({ x: p.x + sx, y: p.y, z: p.z + sz }, false)
       }
+      for (const st of [rd.prev, rd.cur]) { st.hips.x += sx; st.hips.z += sz }
     }
     const hipsBone = B.hips
     _v2.copy(hipsT).add(_v)
@@ -810,8 +864,7 @@ export class HitPhysics {
     for (let i = 0; i < SEGS.length; i++) {
       const seg = SEGS[i]!
       const bone = B[seg.bone]
-      const r = rd.bodies[i]!.rotation()
-      _q.set(r.x, r.y, r.z, r.w).multiply(rd.q0[i]!)
+      _q.copy(rd.prev.rot[i]!).slerp(rd.cur.rot[i]!, a).multiply(rd.q0[i]!)
       // world rotation: animation → physics by the blend weight
       _q2.copy(rd.targets[i]!.rot).slerp(_q, W)
       bone.parent!.updateWorldMatrix(true, false)
@@ -840,12 +893,12 @@ export class HitPhysics {
       sb.updateWorldMatrix(true, false)
       sb.matrixWorld.decompose(_v, _q, _s)
       _m2.copy(sb.matrixWorld).invert()
-      const p = rd.stickBody.translation()
-      const r = rd.stickBody.rotation()
+      const p = _v2.lerpVectors(rd.prev.stickPos, rd.cur.stickPos, a)
+      p.y = Math.max(0.03, p.y)
       // (out of his hands in a beat, back in them with the blend that stands him up)
       const sw = Math.min(W, Math.min(1, rd.t / 0.12))
-      _v.lerp(_v2.set(p.x, Math.max(0.03, p.y), p.z), sw)
-      _q.slerp(_q2.set(r.x, r.y, r.z, r.w), sw)
+      _v.lerp(p, sw)
+      _q.slerp(_q2.copy(rd.prev.stickRot).slerp(rd.cur.stickRot, a), sw)
       _m.compose(_v, _q, _s).multiply(_m2)
       this.moveStick(B, _m)
     } else if (handBefore && grip) {
@@ -880,7 +933,8 @@ export class HitPhysics {
     let worst = 0
     for (const [name, r] of GUARD) {
       const e = B[name].matrixWorld.elements
-      const y = e[13]!
+      // (the crown of the helmet, not the neck joint)
+      const y = name === 'head' ? Math.min(e[13]!, e[13]! + e[5]! * 0.5) : e[13]!
       if (rd.free && r - y > lift) lift = r - y
       if (rd.nearBoards) {
         const nb = nearestBoards(e[12]!, e[14]!)
