@@ -57,6 +57,11 @@ const api = {
   sfx: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('sfx:file', name),
   },
+  /** The soundtrack's audio files (read-only; see src/main/musicArt.ts). None = no music player. */
+  music: {
+    list: (): Promise<string[]> => ipcRenderer.invoke('music:list'),
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('music:file', name),
+  },
   /** The commentary booth's pre-recorded audio (read-only; see src/main/booth.ts). */
   booth: {
     manifest: (pair: string): Promise<unknown> => ipcRenderer.invoke('booth:manifest', pair),

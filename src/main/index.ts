@@ -10,6 +10,7 @@ import { registerFeedModelIpc } from './feedModel'
 import { registerOfficeIpc } from './officeArt'
 import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
+import { registerMusicIpc } from './musicArt'
 
 const { autoUpdater } = electronUpdater
 
@@ -139,6 +140,7 @@ app.whenReady().then(() => {
   registerOfficeIpc(ipcMain)
   registerArenaIpc(ipcMain)
   registerSfxIpc(ipcMain)
+  registerMusicIpc(ipcMain)
   createWindow()
 
   // Self-update: only in packaged builds (dev never talks to the release feed).

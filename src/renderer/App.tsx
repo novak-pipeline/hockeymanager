@@ -63,6 +63,7 @@ import { JobMarketScreen } from './screens/JobMarketScreen'
 import { ScoutProfileScreen } from './screens/ScoutProfileScreen'
 import { DataHubScreen } from './screens/DataHubScreen'
 import { advanceProfiler } from './lib/advanceProfile'
+import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
@@ -338,6 +339,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   )
 
   const [watched, setWatched] = useState<WatchedGame | null>(null)
+  // The soundtrack plays between games; a watched game has its own sound and holds it.
+  useEffect(() => { void music.start() }, [])
+  useEffect(() => {
+    music.hold('match', !!watched)
+    return () => music.hold('match', false)
+  }, [watched])
   // Which match-night surface the watched game opens on. Both read the same
   // GameEvent stream: 'rink' = the 2D/3D viewer, 'sim' = the live gamecast
   // (play-by-play + a box score filling in). The choice sticks between games.

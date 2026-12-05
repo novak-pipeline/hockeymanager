@@ -2,6 +2,7 @@ import type { DashboardView } from '../../worker/protocol'
 import { useNav } from './NavContext'
 import { buildNav } from './navConfig'
 import { NavIcon } from './NavIcon'
+import { MusicMini } from './MusicMini'
 
 /**
  * FM-style left sidebar: a flat, labelled list of every top-level destination.
@@ -39,6 +40,7 @@ export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element
           )
         })}
       </div>
+      <MusicMini />
     </nav>
   )
 }
