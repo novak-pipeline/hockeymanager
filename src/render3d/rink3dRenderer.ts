@@ -383,7 +383,11 @@ interface BenchFig {
   look: BenchLook | null
   headAt: { x: number; y: number; z: number } | null
   posedWall: number
+  /** The eased angle his head follows the puck at (rad, off his heading). */
+  lookS?: number
 }
+/** How quickly a man on the bench turns his head after the puck (s). */
+const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
 /** He waits along the far boards (the benches are on +Z). */
 const LINESMAN_BOARDS_Z = 38
@@ -1763,7 +1767,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           }
           f.pos = { x, z }
         }
-        const lookYaw = wrapAngle(Math.atan2(this.puck.x - x, this.puck.z - z) - heading)
+        // the head eases after the puck (it used to snap to it in tenth-of-a-radian steps four times a second: the bench twitched)
+        const lookRaw = wrapAngle(Math.atan2(this.puck.x - x, this.puck.z - z) - heading)
+        f.lookS = f.lookS === undefined || dt === 0 ? lookRaw : f.lookS + wrapAngle(lookRaw - f.lookS) * (1 - Math.exp(-dt / BENCH_LOOK_TAU))
+        const lookYaw = f.lookS
         const act = f.act && absT >= f.act.t0 && absT <= f.act.until ? f.act : null
         if (f.act && !act && absT > f.act.until) f.act = null
         const look: BenchLook = walking
@@ -1777,12 +1784,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = f.spot.z - 1.0
         f.look = look
         heading += look.yaw
-        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(1)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
+        const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${(look.arms ?? []).map((a) => `${a[0]}${a[1]}${a[2].toFixed(2)}`).join(',')}`
         if (key === f.posed) continue
         const structural = f.posed === '' || f.posed.split('|')[0] !== look.clip || f.posed.split('|')[6] !== look.stick || walking
         const moving = mood !== 'calm' || act !== null
         // the head follows the play a few times a second, and only on screen
-        if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 66 : 250))) continue
+        if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 33 : 50))) continue
         f.posed = key
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
         this.poseBench(f, f.spot, look, x, z, heading)

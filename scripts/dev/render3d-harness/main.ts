@@ -247,7 +247,8 @@ if (q.get('viewer') === '1') {
   hud.style.display = 'none'
   const ui = document.createElement('div')
   ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
-  const clips = ['skate_idle', 'skate_start', 'skate_stride', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle', 'pass', 'shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_onetimer', 'shot_backhand', 'shot_tip', 'deke_fb', 'deke_fake', 'deke_toedrag', 'deke_wide', 'poke', 'check', 'check_boards', 'pinned_boards', 'hit_stagger', 'hit_fall', 'getup', 'faceoff_crouch', 'faceoff_draw', 'faceoff_tieup', 'celly_fistpump', 'celly_armsup', 'mocap_shot_wrist', 'mocap_stickhandle', 'mocap_skate_stride']
+  // every skater clip in the catalogue (the hand-picked list missed some, e.g. shot_onetimer_knee), plus the capture clips
+  const clips = [...Object.keys(CLIPS).filter((k) => !(CLIPS as Record<string, { goalie?: boolean }>)[k]!.goalie && !k.startsWith('g_') && !k.startsWith('bench_') && !k.startsWith('official_')), 'mocap_exmr_shot'].sort()
   ui.innerHTML = `<b>Animation viewer</b><br>
     Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
