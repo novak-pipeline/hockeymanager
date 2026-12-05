@@ -257,6 +257,19 @@ def conform(arm, prim_pos):
         pb.matrix = Matrix.Translation(h) @ r.to_matrix().to_4x4() @ Matrix.Translation(-h) @ pb.matrix
         bpy.context.view_layer.update()
         applied[tgt] = round(math.degrees(r.angle), 1)
+    # The rig has no finger bones (they merge into the hand), so the gloves keep whatever shape
+    # the rest pose has: open hands on a stick. Close them here, to the pack's own fingers on its
+    # own stick (a side file read from the pack's shot), before the pose is made the rest pose.
+    fist = os.path.join(REPORT_DIR, 'fist_pose.json')
+    if os.path.exists(fist) and not GOALIE:
+        n = 0
+        for name, q in json.load(open(fist, encoding='utf-8'))['bones'].items():
+            pb = arm.pose.bones.get(name)
+            if pb is not None:
+                pb.rotation_quaternion = Quaternion(q)
+                n += 1
+        bpy.context.view_layer.update()
+        REPORT['fistPose'] = n
     bpy.ops.object.mode_set(mode='OBJECT')
     REPORT['conformDegrees'] = applied
     return applied
@@ -1003,7 +1016,7 @@ def measure_glove(body, wrist_b):
     palm = Vector(rig.b2r(Vector((mx, my, mz))))
     little = Vector(rig.b2r(Vector((ax, 1.0, az)))).normalized()   # +Y in Blender is his back
     flip = lambda v: Vector((-v.x, v.y, v.z))  # noqa: E731
-    grip = {'L': {'palm': palm, 'axis': -little}, 'R': {'palm': flip(palm), 'axis': flip(little)}}
+    grip = {'L': {'palm': palm, 'axis': little}, 'R': {'palm': flip(palm), 'axis': flip(little)}}
     return grip, {'slices': n, 'roomFt': round(med, 3), 'lengthFt': round(max(p.y for p in pts) - min(p.y for p in pts), 2)}
 
 

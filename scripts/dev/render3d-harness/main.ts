@@ -240,12 +240,12 @@ if (hud.textContent === 'loading…') hud.textContent = 'ready'
 if (q.get('viewer') === '1') {
   type P = { worldX: { pos: number }; worldZ: { pos: number }; angle: number; mode?: string; rig: { visible: boolean; mesh: { visible: boolean } }; labelSprite?: { visible: boolean } }
   const R = r as unknown as { homePoses: P[]; awayPoses: P[]; setDebugCamera: (p: object | null) => void; debugClip: (t: 'home' | 'away', i: number, n: string, at: number, f: boolean) => boolean }
-  const cam = { az: 0.6, h: 4.5, dist: 14, look: 3 }
-  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: 0.25, paused: false, solo: false }
+  const cam = { az: Number(q.get('vaz') ?? 0.6), h: 4.5, dist: Number(q.get('vdist') ?? 14), look: 3 }
+  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: Number(q.get('vspeed') ?? 0.25), paused: false, solo: false }
   hud.style.display = 'none'
   const ui = document.createElement('div')
   ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
-  const clips = ['shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_slap_b', 'shot_onetimer', 'shot_backhand', 'pass', 'stickhandle', 'skate_stride', 'skate_start', 'skate_idle', 'skate_back', 'skate_crossover_L', 'skate_crossover_R', 'hockey_stop', 'poke', 'check', 'check_boards', 'deke_fb', 'deke_toedrag', 'faceoff_draw', 'celly_fistpump']
+  const clips = ['skate_idle', 'skate_start', 'skate_stride', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle', 'pass', 'shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_onetimer', 'shot_backhand', 'shot_tip', 'deke_fb', 'deke_fake', 'deke_toedrag', 'deke_wide', 'poke', 'check', 'check_boards', 'pinned_boards', 'hit_stagger', 'hit_fall', 'getup', 'faceoff_crouch', 'faceoff_draw', 'faceoff_tieup', 'celly_fistpump', 'celly_armsup']
   ui.innerHTML = `<b>Animation viewer</b><br>
     Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
@@ -292,6 +292,22 @@ if (q.get('viewer') === '1') {
     const p = list()[st.idx] ?? list()[0]
     if (p) {
       for (const o of all) { if (o !== p && !o.rig.mesh.visible && !st.solo) o.rig.mesh.visible = true; if (st.solo) o.rig.mesh.visible = o === p }
+      // ?reel=1: every clip the rig has, one after another, on a fixed clock (window.__reel = the schedule)
+      if (q.get('reel') === '1') {
+        const W = window as unknown as { __reel?: Array<{ name: string; start: number; end: number; span: number }>; __reelT0?: number }
+        const L = (p as unknown as { layer: { has: (n: string) => boolean; span: (n: string) => number | null } }).layer
+        if (!W.__reel) {
+          let t = 0
+          W.__reel = clips.filter((c) => L.has(c)).map((name) => { const span = L.span(name) ?? 1; const o = { name, start: t, end: t + span / st.speed + 0.5, span }; t = o.end; return o })
+          st.solo = true
+        }
+        if (W.__reelT0 !== undefined) {
+          const e = (now - W.__reelT0) / 1000
+          const c = W.__reel.find((x) => e >= x.start && e < x.end) ?? W.__reel[W.__reel.length - 1]!
+          st.clip = c.name; st.len = c.span + 1; st.paused = true
+          st.at = Math.max(0, Math.min(c.span - 0.001, (e - c.start) * st.speed))
+        }
+      }
       if (st.clip) {
         if (!st.paused) st.at = (st.at + dt * st.speed) % st.len
         r.pause()
