@@ -197,6 +197,8 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
+if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)
 if (q.get('goalslow') === '1') (r as unknown as { goalSlowMo: boolean }).goalSlowMo = true
 // ?dyn=0: body dynamics off (before/after clips)

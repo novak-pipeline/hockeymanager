@@ -218,6 +218,8 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 // ── Orientation turn-rate clamp ─────────────────────────────────────────────
 // Max body rotation speed: ~200°/s. Prevents whips on direction reversal and the
 // twitch that the sim's constant micro-steering caused at 270°/s.
+/** A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). */
+export const WATCH_PACE = 0.8
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
@@ -2238,6 +2240,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.playing ? this.pause() : this.play()
   }
 
+  /**
+   * How fast "1x" really runs. A watched game at true speed was too quick to take in (shot to goal
+   * in under a second); the owner found 0.75-0.8 of real time the natural pace (2026-12-05). The
+   * speed buttons multiply this; the sim and its clock are untouched.
+   */
+  pace = WATCH_PACE
+
   setSpeed(x: number): void {
     this.speed = x
   }
@@ -3080,7 +3089,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.wallTime += dt
 
     if (this.playing && this.timeline) {
-      this.clockPos += dt * this.speed * this.goalPace(this.clockPos)
+      this.clockPos += dt * this.speed * this.pace * this.goalPace(this.clockPos)
       if (this.clockPos >= this.timeline.duration) {
         this.clockPos = this.timeline.duration
         this.playing = false
@@ -4314,7 +4323,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.lastEvaluatedClock = absT
 
     // cue lifetimes are GAME seconds (a replay at 0.6× plays them slower, like the picture)
-    const cueDt = this.playing ? dt * this.speed : 0
+    const cueDt = this.playing ? dt * this.speed * this.pace : 0
     this.activeCues = this.activeCues.filter((ac) => {
       ac.elapsed += cueDt
       return ac.elapsed < this.cueLifetime(ac.cue.kind)
