@@ -245,11 +245,25 @@ def skater_clips(arm):
     A('shot_slap', slap(9, 19, 25, 36))
     # from the point: a bigger wind-up, a longer hold at the top
     A('shot_slap_b', slap(9, 20, 26, 38, big=1.0))
+    # One-timer: the slap shot's swing with no approach (same footage). He is already wound up
+    # as the pass arrives, a shorter wind-up than the slap shot, and swings straight through.
+    ot_plant = leg(0.85, 0.15, 1.15)
     A('shot_onetimer', [
-        (0, P(yaw=0.45, lean=0.5, stick=dict(blade=(2.0, 3.2, -0.4), top=top(0.12, 1.15, 0.35), lowGrip=0.45, yaw=0.2))),
-        (7, P(yaw=0.0, lean=0.6, stick=dict(blade=(0.85, 0.03, 2.2), top=top(-0.15, 0.42, 0.95), lowGrip=0.45, yaw=-0.3))),
-        (12, P(yaw=-0.45, lean=0.42, stick=dict(blade=(-0.6, 3.9, 3.4), top=top(-0.85, 1.2, 0.5), lowGrip=0.45, yaw=-0.95, open=0.4))),
-        (18, P(stick=carry(0.0))),
+        (0, P(yaw=0.6, lean=0.85, hipRot=(0.0, 0.2, 0.0), look=(0.35, -0.3), R=ot_plant, L=leg(-0.25, 0.3, 0.7),
+              stick=dict(blade=(2.9, 3.2, -2.3), top=top(0.25, 0.2, 0.75), gap=1.8))),
+        (4, P(yaw=0.45, lean=0.92, hipRot=(0.0, 0.15, 0.0), look=(0.35, -0.3), R=ot_plant, L=leg(-0.3, 0.3, 0.7),
+              stick=dict(blade=(3.3, 1.1, -1.2), top=top(0.0, -0.05, 0.8), gap=1.8))),
+        (6, P(yaw=0.25, lean=0.92, hipRot=(0.0, 0.08, 0.0), look=(0.3, -0.25), R=ot_plant, L=leg(-0.3, 0.28, 0.68),
+              stick=dict(blade=(3.0, 0.02, 0.3), top=top(-0.3, -0.15, 0.75), gap=1.8))),
+        (7, P(yaw=0.05, lean=0.88, look=(0.25, -0.1), R=ot_plant, L=leg(-0.25, 0.26, 0.65),
+              stick=dict(blade=(2.7, 0.02, 1.5), top=top(-0.55, -0.1, 0.8), gap=1.8))),
+        (10, P(yaw=-0.5, lean=0.62, hipRot=(0.0, -0.2, 0.0), look=(0.1, 0.2), R=leg(0.75, 0.15, 1.05), L=leg(0.0, 0.3, 0.6),
+               stick=dict(blade=(1.6, 1.7, 5.4), top=top(-0.65, 0.3, 1.25), gap=1.7))),
+        (13, P(yaw=-0.8, lean=0.4, hipRot=(0.0, -0.3, 0.0), look=(0.0, 0.3), R=leg(0.5, 0.2, 0.75), L=leg(0.3, 0.35, 0.65),
+               stick=dict(blade=(0.3, 3.2, 5.8), top=top(-0.75, 0.72, 1.15), gap=1.5))),
+        (17, P(yaw=-0.7, lean=0.44, hipRot=(0.0, -0.25, 0.0), look=(0.0, 0.25), R=leg(0.52, 0.2, 0.8), L=leg(0.35, 0.35, 0.7),
+               stick=dict(blade=(0.45, 2.8, 5.8), top=top(-0.75, 0.62, 1.15), gap=1.5))),
+        (24, P(stick=carry(0.0))),
     ])
     # the one-knee one-timer (film P6): back knee near the ice, hips ~1.5 ft down
     knee = lambda: dict(hip=(0.0, rig.H - 1.45, -0.2), L=leg(1.25, 0.25, 1.45), R=leg(-0.15, 0.3, 1.55, ankle=-0.6))  # noqa: E731
