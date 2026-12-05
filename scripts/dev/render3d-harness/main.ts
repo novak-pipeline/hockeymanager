@@ -245,7 +245,7 @@ if (q.get('viewer') === '1') {
   hud.style.display = 'none'
   const ui = document.createElement('div')
   ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
-  const clips = ['skate_idle', 'skate_start', 'skate_stride', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle', 'pass', 'shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_onetimer', 'shot_backhand', 'shot_tip', 'deke_fb', 'deke_fake', 'deke_toedrag', 'deke_wide', 'poke', 'check', 'check_boards', 'pinned_boards', 'hit_stagger', 'hit_fall', 'getup', 'faceoff_crouch', 'faceoff_draw', 'faceoff_tieup', 'celly_fistpump', 'celly_armsup']
+  const clips = ['skate_idle', 'skate_start', 'skate_stride', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle', 'pass', 'shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_onetimer', 'shot_backhand', 'shot_tip', 'deke_fb', 'deke_fake', 'deke_toedrag', 'deke_wide', 'poke', 'check', 'check_boards', 'pinned_boards', 'hit_stagger', 'hit_fall', 'getup', 'faceoff_crouch', 'faceoff_draw', 'faceoff_tieup', 'celly_fistpump', 'celly_armsup', 'mocap_shot_wrist', 'mocap_stickhandle', 'mocap_skate_stride']
   ui.innerHTML = `<b>Animation viewer</b><br>
     Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
@@ -255,6 +255,7 @@ if (q.get('viewer') === '1') {
     length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
     <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
   host.appendChild(ui)
+  if (q.get('vclip')) { st.clip = q.get('vclip')!; (ui.querySelector('#vc') as HTMLSelectElement).value = st.clip; st.len = Number(q.get('vlen') ?? 1.6); (ui.querySelector('#vl') as HTMLInputElement).value = String(st.len) }
   const $ = <T extends HTMLElement>(id: string): T => ui.querySelector('#' + id) as T
   const list = (): P[] => (st.team === 'home' ? R.homePoses : R.awayPoses).filter((p) => p.rig.visible && p.mode !== 'idle')
   const live = (): void => { r.setSpeed(st.speed); if (st.paused) r.pause(); else r.play() }
