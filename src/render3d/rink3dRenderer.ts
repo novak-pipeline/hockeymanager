@@ -2758,6 +2758,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private goalSeqTarget(): ReturnType<typeof broadcastFraming> | null {
     const g = this.goalSeq!
     switch (goalPhaseAt(g.t)) {
+      // (the cut to the bench is off: every man there threw the same frozen fist at once and the owner called it broken, 2026-12-05; the camera stays on the scorer)
+      case 'bench':
       case 'celly': {
         // tight on the scorer, from the centre-ice side (boards and glass behind him), following him
         const p = this.allPoses().find((q) => q.playerId === g.scorer && q.rig.visible)
@@ -2768,8 +2770,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const dz = -0.5 / len
         return { px: p.worldX.pos + dx * 17, py: 5.5, pz: p.worldZ.pos + dz * 17, lx: p.worldX.pos, ly: 3.4, lz: p.worldZ.pos, fov: 30 }
       }
-      case 'bench':
-        return this.shotTarget({ channel: 'shot', id: 'goal-bench', clock: 'game', at: 0, holdMs: 0, shot: 'benchReaction', side: g.side })
       case 'crowd':
         return this.shotTarget({ channel: 'shot', id: 'goal-crowd', clock: 'game', at: 0, holdMs: 0, shot: 'crowd', side: g.side })
       default:
