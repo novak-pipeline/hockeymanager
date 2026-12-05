@@ -235,3 +235,19 @@ shots), add it to the catalogue, and play it as the base layer whenever the grip
 no swing is playing (the way `stickhandle` is started for the carrier, rink3dRenderer ~3655). Clips already
 keep their own baked arms while the palm is on the shaft (`LOCK_MISS_FT`). The live solve then only serves
 the carry and the one-handed states. Same idea for the one-handed sprint carry the owner dislikes.
+
+### Built: the pack's neutral hold as a baked clip (`hold_two`), 2026-12-05
+
+`owner_assets.json` `shotCuts` cuts pack Shooting frame 27 as `hold_two` (a one-frame cut is keyed twice, so it
+loops without a seam); `animCatalog` `hold_two` (upper body, loop, owner only); `rink3dRenderer.gripFor` plays it
+whenever the grip state is relaxed / ready, he is not the carrier or receiving, and no action clip is on
+(`neutralHold`, harness `?hold=0` for before/after). `lockGrips`: a clip's own arm is NUDGED onto the shaft for
+a miss up to `LOCK_MISS_FT[1]` (0.7 ft) and keeps its shape; the full live solve only beyond that (blending
+toward the live solve turned the wide hold back into the bunched one).
+Meters, before -> after: elbow pops 2.56 -> 2.39 a skater-second; stick through a thigh 35% -> 5.4%; forearm
+through a thigh 17% -> 1.8%; low glove off the shaft line 9% -> 5.7%; top wrist past its limit 14% -> 30%
+(worse: the pack's top hand asks more of our wrist); forearm through the chest 4% -> 20% in the hold (the
+meter's oval chest vs the pack's top forearm close to the ribs: look before trusting it). What is left of the
+thigh clipping is the CARRY (53-69% of carry frames): the carrier still uses the live solve.
+Next: the same treatment for the carry (a baked carry pose with the blade free to follow the puck) and the
+one-handed sprint.

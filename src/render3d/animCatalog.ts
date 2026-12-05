@@ -139,6 +139,11 @@ export const CLIPS: Record<string, ClipMeta> = {
   // owner-import slots (the Blender fallback covers them otherwise)
   skate_idle: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.3, ownerOnly: true, fallback: 'skate_glide' },
   skate_start: { mask: 'full', hands: 'stick', grip: 'R', bodyOnly: true, fadeIn: 0.2, fadeOut: 0.3, ownerOnly: true },
+  // The neutral two-hand hold, as the pack's artist posed it (its Shooting clip, frame 27; the owner picked
+  // frames 25-29 as the reference, 2026-12-05): hands 2.4 ft apart and out in front of the hips. Played under
+  // everything while he skates with both hands on the stick; the live arm solve could not make this pose
+  // (it bunched the hands in his lap, the stick through his thighs).
+  hold_two: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.25, ownerOnly: true },
   g_pad_save_L: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_pad_save_R: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_skate_fwd: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3, goalie: true, ownerOnly: true },

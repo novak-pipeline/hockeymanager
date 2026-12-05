@@ -639,6 +639,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * eases down to GOAL_PACE over the last GOAL_PACE_LEAD_S before a goal and back up just after;
    * the sim is untouched (only the clock the viewer watches it on).
    */
+  /** Play the baked neutral two-hand hold under plain skating (harness ?hold=0 turns it off for before/after). */
+  neutralHold = true
   goalSlowMo = false // off: the owner saw it as play changing speed in a weird way (2026-12-05); a replay is the place for slow motion
   private goalPace(t: number): number {
     if (!this.goalSlowMo) return 1
@@ -4123,6 +4125,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const back = speedFt > 1 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
     const carrying = id !== null && (id === (this.lastCarrier as string | null) || id === this.windupNow)
     const from = id !== null && !carrying && this.choreo ? this.choreo.incomingPass(id, this.clockPos) : null
+    // the baked neutral hold (animCatalog hold_two) while he just skates with both hands on the stick
+    if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
+      const st = pose.rig.gripState
+      const busy = playing.some((n) => n !== 'hold_two' && (ACTION_CLIP.test(n) || n === 'stickhandle' || n === 'skate_start' || n === 'hockey_stop'))
+      const want = !busy && !carrying && from === null && (st === 'relaxed' || st === 'ready')
+      const on = playing.includes('hold_two')
+      if (want && !on) pose.layer.play('hold_two')
+      else if (!want && on) pose.layer.stop('hold_two')
+    }
     const target = chooseGrip(
       {
         carrying,

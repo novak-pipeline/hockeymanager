@@ -1498,26 +1498,22 @@ export class AthleteRig {
         // A body with glove data re-closes the glove round the shaft where the
         // clip moved it: nudging the clip's arm only put the PALM on the shaft
         // and left the glove 40-80 deg across it (one-timers, stops, starts).
-        const qu = upper.quaternion.clone()
-        const qf = fore.quaternion.clone()
-        const qh = hand.quaternion.clone()
-        // The clip's own arm is kept while its palm is on the shaft: the baked arms are solved
-        // with the settled hold and read well (the owner, 2026-12-05: the Blender file looked
-        // better than the game), and a fresh solve every frame is what jittered. The live
-        // solve only takes over as the stick leaves the clip's hand (the blade brought down
-        // to the real ice, a banked body), eased in over LOCK_MISS_FT.
         const miss = G.distanceTo(P)
-        const u = Math.min(1, Math.max(0, (miss - LOCK_MISS_FT[0]) / (LOCK_MISS_FT[1] - LOCK_MISS_FT[0])))
-        const ke = k * u * u * (3 - 2 * u)
-        if (ke <= 0.001) continue
-        this.holdArm(toV3(S), toV3(G), upper, fore, hand, h)
-        if (ke < 0.999) {
-          upper.quaternion.copy(qu.slerp(upper.quaternion, ke))
-          fore.quaternion.copy(qf.slerp(fore.quaternion, ke))
-          hand.quaternion.copy(qh.slerp(hand.quaternion, ke))
-          upper.updateMatrixWorld(true)
+        if (miss > LOCK_MISS_FT[1]) {
+          const qu = upper.quaternion.clone()
+          const qf = fore.quaternion.clone()
+          const qh = hand.quaternion.clone()
+          this.holdArm(toV3(S), toV3(G), upper, fore, hand, h)
+          if (k < 0.999) {
+            upper.quaternion.copy(qu.slerp(upper.quaternion, k))
+            fore.quaternion.copy(qf.slerp(fore.quaternion, k))
+            hand.quaternion.copy(qh.slerp(hand.quaternion, k))
+            upper.updateMatrixWorld(true)
+          }
+          continue
         }
-        continue
+        // (a small miss: the clip's own arm is NUDGED onto the shaft below - elbow, then shoulder - and keeps
+        // its shape; blending toward a fresh solve here turned the pack's wide hold back into the bunched one)
       }
       if (G.distanceToSquared(P) < 1e-4) continue
       // 1) elbow: rotate forearm + hand about the hinge (the upper arm's local X, through the elbow)
@@ -1967,7 +1963,7 @@ const SEAT = {
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
-const LOCK_MISS_FT = [0.12, 0.5] as const
+const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4
 export const HAND_GAP_MIN = 0.9
 /** How far the chest may turn off the root before the stick turns with it (rad). */

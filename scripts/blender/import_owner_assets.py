@@ -1216,6 +1216,9 @@ def main():
                 if slot in covered:
                     continue
                 cut = dict(tr, anchorStick=True, frames=[dict(fr, D=dict(fr['D'])) for fr in tr['frames'][a - f0:b - f0 + 1]])
+                if len(cut['frames']) == 1:
+                    # one frame = a held pose (the neutral two-hand hold): two equal keys, so it loops without a seam
+                    cut['frames'] = [cut['frames'][0], dict(cut['frames'][0], D=dict(cut['frames'][0]['D']))]
                 ground_lock(cut, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None)
                 c = (CFG.get('contact') or {}).get(slot)
                 if c is None:

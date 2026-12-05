@@ -201,6 +201,8 @@ win.__r3d = r
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)
 if (q.get('goalslow') === '1') (r as unknown as { goalSlowMo: boolean }).goalSlowMo = true
+// ?hold=0: the baked neutral two-hand hold off (before/after)
+if (q.get('hold') === '0') (r as unknown as { neutralHold: boolean }).neutralHold = false
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
 win.__stream = out.stream
