@@ -192,3 +192,4 @@ Not fixed. Next: replay those timestamps with the engine's telemetry to see whic
 wins there (brain.ts: `protect`, INCLOSE, the carry/hold EV, the checker's contain), then change
 the decision, not the animation, and re-run the calibration measures (shots, goals, possession)
 so the league numbers stay NHL-like.
+| goalie, puck behind the net | he must not turn his back to the play: hug the post and look over his shoulder (owner, 2026-12-05) |

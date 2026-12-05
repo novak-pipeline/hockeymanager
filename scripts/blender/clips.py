@@ -339,36 +339,41 @@ def skater_clips(arm):
     # ── dekes (upper body) ──
     # Film-study targets: the puck comes in to ~1 ft under pressure, the shoulder
     # sells the move, the blade crosses the body in ~0.3 s.
-    dk = lambda f, bx, bz, byaw, yaw, lean=0.7, look=(0.2, 0.0), hip=0.0: (
-        f, P(yaw=yaw, lean=lean, look=look, hip=(hip, None, 0.0), stick=dict(blade=(bx, 0.02, bz), yaw=byaw)))
-    # forehand → backhand: show it wide on the forehand, pull it across the body
+    # Keyed the way the shots are (the owner, 2026-12-05: "all the deke animations the arms look
+    # REALLY bad"): the TOP HAND and the blade's line from it, no blade yaw. The old keys gave only
+    # the blade and a yaw; the solver moved them 1-2.5 ft, the top elbow rose out to the side
+    # (a chicken wing) and the blade never crossed his body. The hands lead: to take the puck to the
+    # backhand the top hand comes ACROSS in front of his belt, and the blade follows it over.
+    dk = lambda f, tx, tdy, tz, bx, bz, yaw, lean=0.76, look=(0.2, -0.15), hip=0.0, gap=1.25: (  # noqa: E731
+        f, P(yaw=yaw, lean=lean, look=look, hip=(hip, None, 0.0), stick=dict(blade=(bx, 0.02, bz), top=top(tx, tdy, tz), gap=gap)))
+    # forehand -> backhand: show it wide on the forehand, pull it across the body, push it ahead
     A('deke_fb', [
         (0, P(stick=carry(0.0))),
-        dk(4, 2.1, 2.6, -0.45, 0.28, look=(0.35, 0.0), hip=0.12),
-        dk(9, -0.9, 2.3, 0.35, -0.32, lean=0.78, look=(-0.3, 0.0), hip=-0.15),
-        dk(13, -1.2, 2.8, 0.45, -0.25, look=(-0.2, 0.0), hip=-0.12),
+        dk(4, -0.75, -0.25, 0.35, 2.4, 2.4, 0.25, look=(0.3, -0.15), hip=0.12),
+        dk(9, 0.35, -0.05, 0.95, -1.3, 2.5, -0.3, lean=0.8, look=(-0.25, -0.15), hip=-0.15, gap=1.2),
+        dk(13, 0.3, 0.0, 1.05, -1.5, 3.1, -0.25, lean=0.78, look=(-0.2, -0.1), hip=-0.12, gap=1.2),
         (19, P(stick=carry(0.0))),
     ])
-    # toe drag: reach wide, roll the blade over, drag the puck back in past the stick-check
+    # toe drag: reach wide, draw the puck back in to his feet past the stick-check, push it out again
     A('deke_toedrag', [
         (0, P(stick=carry(0.0))),
-        dk(5, 2.4, 3.3, -0.7, 0.3, lean=0.74, look=(0.4, 0.0), hip=0.14),
-        dk(10, 0.5, 1.5, 0.95, -0.12, lean=0.8, look=(0.0, 0.0)),
-        dk(15, 0.9, 2.9, -0.2, 0.0, lean=0.7),
+        dk(5, -0.6, -0.2, 0.45, 2.7, 3.0, 0.3, lean=0.74, look=(0.4, -0.15), hip=0.14),
+        dk(10, -0.75, 0.25, 0.2, 0.9, 1.4, 0.05, lean=0.8, look=(0.05, -0.3)),
+        dk(15, -0.7, -0.2, 0.4, 1.4, 3.0, 0.1, lean=0.72),
         (21, P(stick=carry(0.0))),
     ])
-    # shot fake: load like a wrist shot, then pull it across instead of releasing
+    # shot fake: load like a wrist shot (the blade back beside the rear skate), then across to the backhand
     A('deke_fake', [
         (0, P(stick=carry(0.0))),
-        (5, P(yaw=0.42, lean=0.62, stick=dict(blade=(1.75, 0.02, 0.6), top=top(0.05, 0.62, 0.95), lowGrip=0.5, yaw=-0.1))),
-        dk(10, -0.8, 2.4, 0.35, -0.3, lean=0.75, look=(-0.25, 0.0), hip=-0.12),
+        dk(5, -0.7, -0.25, 0.3, 2.6, -0.4, 0.4, lean=0.7, look=(0.3, -0.2)),
+        dk(10, 0.3, -0.05, 0.95, -1.1, 2.5, -0.3, lean=0.78, look=(-0.25, -0.15), hip=-0.12, gap=1.2),
         (16, P(stick=carry(0.0))),
     ])
     # wide: drop the shoulder, push the puck out wide on the forehand and lean around the man
     A('deke_wide', [
         (0, P(stick=carry(0.0))),
-        dk(5, 2.6, 2.4, -0.55, 0.35, lean=0.8, look=(0.45, 0.0), hip=0.18),
-        dk(11, 2.3, 3.4, -0.3, 0.25, lean=0.75, look=(0.3, 0.0), hip=0.12),
+        dk(5, -0.8, -0.25, 0.4, 3.0, 2.2, 0.3, lean=0.82, look=(0.45, -0.1), hip=0.2),
+        dk(11, -0.75, -0.25, 0.5, 2.8, 3.3, 0.2, lean=0.78, look=(0.3, -0.1), hip=0.14),
         (17, P(stick=carry(0.0))),
     ])
     fo = lambda f, bob: (f, P(lean=1.15, look=(-0.6, 0.0), hip=(0, None, -0.1), L=leg(0.95, 0.34, 1.55 + bob), R=leg(0.95, 0.34, 1.55 + bob),
