@@ -312,7 +312,7 @@ SWIVEL = 0.9
 # fingers down the forehand face and hooked under, thumb behind. The angle is how far
 # the palm's middle sits from the top edge toward the forehand face. The arm may give
 # a little either way (PALM_FACE_W); it may not choose another hold.
-PALM_ROUND = {'L': math.radians(78.0), 'R': math.radians(25.0)}
+PALM_ROUND = {'L': math.radians(150.0), 'R': math.radians(25.0)}
 PALM_FACE = {L: Vector((-math.cos(a), 0.0, -math.sin(a))) for L, a in PALM_ROUND.items()}
 PALM_FACE_W = 0.5
 PALM_GIVE = math.radians(50.0)
