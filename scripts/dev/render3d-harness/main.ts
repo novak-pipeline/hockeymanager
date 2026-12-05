@@ -260,6 +260,8 @@ if (q.get('viewer') === '1') {
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
     Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
     <label><input id="vsolo" type="checkbox"> alone</label> <label><input id="vwhole" type="checkbox" checked> whole body</label><br>
+    Rewind <button id="vr10">&lt;&lt; 10s</button> <button id="vr3">&lt; 3s</button> <button id="vf3">3s &gt;</button> <button id="vf10">10s &gt;&gt;</button><br>
+    <input id="vtl" type="range" min="0" max="1" step="0.0005" value="0" style="width:300px;vertical-align:middle"> <span id="vtt"></span><br>
     Goals <button id="vgp">&lt; prev</button> <span id="vgn">-</span> <button id="vgx">next &gt;</button> <label><input id="vbc" type="checkbox"> broadcast camera</label> <label><input id="vpc" type="checkbox"> follow the puck carrier</label><br>
     Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
     length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
@@ -282,6 +284,19 @@ if (q.get('viewer') === '1') {
   }
   $('vprev').onclick = () => who(-1)
   $('vnext').onclick = () => who(1)
+  // rewind / skip on the game's own timeline (live play; a looping clip has its own frame buttons)
+  const nowT = (): number => (r as unknown as { clockPos: number }).clockPos
+  const jump = (d: number): void => { st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; r.seekFraction(Math.max(0, Math.min(tl.duration - 0.1, nowT() + d)) / tl.duration); live() }
+  $('vr10').onclick = () => jump(-10)
+  $('vr3').onclick = () => jump(-3)
+  $('vf3').onclick = () => jump(3)
+  $('vf10').onclick = () => jump(10)
+  let scrubbing = false
+  const tlIn = $<HTMLInputElement>('vtl')
+  tlIn.onpointerdown = () => { scrubbing = true }
+  tlIn.onpointerup = () => { scrubbing = false }
+  tlIn.oninput = () => { st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; r.seekFraction(Number(tlIn.value)); live() }
+  setInterval(() => { if (!scrubbing) tlIn.value = String(nowT() / tl.duration); $('vtt').textContent = hud.textContent ?? '' }, 250)
   let goalI = -1
   const toGoal = (dI: number): void => {
     if (!goalTimes.length) { $('vgn').textContent = 'none'; return }
