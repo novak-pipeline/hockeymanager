@@ -650,7 +650,7 @@ def slots_for(stem):
     return None
 
 
-def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
+def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf, own_rest=False):
     """Import one animation file and sample it into renderer-space tracks."""
     acts_before = set(bpy.data.actions)
     new = import_any(path)
@@ -670,6 +670,21 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
     frames = list(range(f0, f1 + 1))
     sc = bpy.context.scene
     R0 = {t: wrot_rest(char, char.data.bones[prim_rot[t]]) for t in BODY}
+    if own_rest:
+        # A clip from another skeleton (a capture) rests in its own pose, not the pack's T-pose:
+        # conform ITS rest the way the mesh was conformed (arms and legs straight down, parent
+        # first) and measure every bone from there.
+        def rest_dir(t, c):
+            return ((char.matrix_world @ char.data.bones[prim_pos[c]].head_local) - (char.matrix_world @ char.data.bones[prim_pos[t]].head_local)).normalized()
+        down = Vector((0, 0, -1))
+        K = dict(K)
+        for t in BODY:
+            K[t] = Quaternion()
+        for side_ in ('L', 'R'):
+            for up, lo, end in (('upperarm_', 'forearm_', 'hand_'), ('thigh_', 'shin_', 'foot_')):
+                k1 = rest_dir(up + side_, lo + side_).rotation_difference(down)
+                k2 = (k1 @ rest_dir(lo + side_, end + side_)).rotation_difference(down) @ k1
+                K[up + side_], K[lo + side_], K[end + side_] = k1, k2, k2
     pel0 = None
     samples = []
     for f in frames:
@@ -684,12 +699,12 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             spb = stick_arm.pose.bones[0]
             M = stick_arm.matrix_world @ spb.matrix @ spb.bone.matrix_local.inverted() @ stick_arm.matrix_world.inverted()
             st = (M @ sf['heel'], (M.to_3x3() @ sf['shaft']).normalized(), (M.to_3x3() @ sf['blade']).normalized())
-            if side and str(f) in side:
-                k = side[str(f)]
-                # the side file is in the pack's own metres; this scene was conformed to the rig's feet
-                hr = whead(char, char.pose.bones[prim_pos['hand_R']])
-                u = hr.length / max(1e-6, Vector(k['handR']).length)
-                st = (Vector(k['heel']) * u, Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
+        if side and str(f) in side:
+            k = side[str(f)]
+            # the side file is in the pack's own metres; this scene was conformed to the rig's feet
+            hr = whead(char, char.pose.bones[prim_pos['hand_R']])
+            u = hr.length / max(1e-6, Vector(k['handR']).length)
+            st = (Vector(k['heel']) * u, Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
         hands = [whead(char, char.pose.bones[prim_pos[b]]) for b in ('hand_L', 'hand_R', 'foot_L', 'foot_R')]
         # toes (first child of each foot bone: UE ball_l / Mixamo ToeBase): the
         # skate blade's front end — for the ground lock
@@ -732,7 +747,7 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             heel = place(st[0])
             stick = (heel, (GR @ st[1]).normalized(), (GR @ st[2]).normalized())
         out.append({'D': Dg, 'hips': hp, 'stick': stick, 'probe': [place(p) for p in hands]})
-    return {'frames': out, 'travelFt': round(travel * s, 2), 'yawDeg': round(math.degrees(dy), 1), 'fps': sc.render.fps}
+    return {'anchorStick': bool(side), 'frames': out, 'travelFt': round(travel * s, 2), 'yawDeg': round(math.degrees(dy), 1), 'fps': sc.render.fps}
 
 
 def blade_low(heel, shaft, blade, local):
@@ -1169,6 +1184,11 @@ def main():
     clips_rep = {}
     covered = {}
     idle_tr = None
+    paths = {f: os.path.join(anim_dir, f) for f in files}
+    for xp in (CFG.get('extraClips') or []):
+        if os.path.exists(xp):
+            paths[os.path.basename(xp)] = xp
+            files.append(os.path.basename(xp))
     for f in files:
         stem = os.path.splitext(f)[0]
         if stem.lower().startswith('sk_'):
@@ -1177,7 +1197,7 @@ def main():
         if not slots:
             clips_rep[stem] = {'slots': [], 'note': 'unmapped (not used)'}
             continue
-        tr = evaluate_clip(os.path.join(anim_dir, f), prim_rot, prim_pos, K, G_rot, s, ground, sf)
+        tr = evaluate_clip(paths[f], prim_rot, prim_pos, K, G_rot, s, ground, sf, own_rest=paths[f] in (CFG.get('extraClips') or []))
         if tr is None:
             clips_rep[stem] = {'slots': [], 'note': 'no animation found'}
             continue

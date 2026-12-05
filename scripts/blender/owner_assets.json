@@ -32,7 +32,11 @@
       "normal": "Textures/T_Clothes_N.tga",
       "psd": "Textures/T_Clothes.psd"
     },
-    "clipMap": {},
+    "clipMap": {
+      "MOCAP_shot_exmr": [
+        "mocap_exmr_shot"
+      ]
+    },
     "contact": {},
     "boneMap": {},
     "shotCuts": {
@@ -54,7 +58,10 @@
           42
         ]
       }
-    }
+    },
+    "extraClips": [
+      "K:/mocap-lab/work/clips/MOCAP_shot_exmr.blend"
+    ]
   },
   "goalie": {
     "dir": "goalie/Hockey_Goalie_FAB",
