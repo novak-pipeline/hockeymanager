@@ -32,7 +32,9 @@ ap.add_argument("--candidates", type=int, default=0, help="override the candidat
 ap.add_argument("--force", action="store_true", help="regenerate candidates that already exist")
 ap.add_argument("--plain", action="store_true", help='use the bare "[Instrumental]" lyric instead of the section tags')
 ap.add_argument("--seed-offset", type=int, default=0, help="shift every seed (a second round of candidates)")
-ap.add_argument("--lm-backend", default="vllm", choices=["vllm", "pt"])
+ap.add_argument("--lm-backend", default="pt", choices=["vllm", "pt"], help="vllm is not available on Windows")
+ap.add_argument("--no-lm", action="store_true", help="skip the planner LM (no thinking, no listener pass)")
+ap.add_argument("--dit", default="", help="override the DiT, e.g. acestep-v15-turbo")
 args = ap.parse_args()
 
 spec = json.loads((HERE / "tracks.json").read_text(encoding="utf-8"))
@@ -45,26 +47,28 @@ from acestep.handler import AceStepHandler  # noqa: E402
 from acestep.inference import GenerationConfig, GenerationParams, generate_music, understand_music  # noqa: E402
 from acestep.llm_inference import LLMHandler  # noqa: E402
 
-t0 = time.time()
-dit = AceStepHandler()
-msg, ok = dit.initialize_service(project_root=str(ACE), config_path=model["dit"], device="cuda", offload_to_cpu=False)
-if not ok:
-    sys.exit(f"DiT init failed: {msg}")
-print(f"[generate] DiT {model['dit']} ready in {time.time() - t0:.0f}s", flush=True)
+# The small planner LM first: if it is going to crash, it does so before the 19 GB DiT loads.
+llm = LLMHandler()
+USE_LM = not args.no_lm
+if USE_LM:
+    t0 = time.time()
+    msg, ok = llm.initialize(checkpoint_dir=str(ACE / "checkpoints"), lm_model_path=model["lm"], backend=args.lm_backend, device="cuda", offload_to_cpu=False)
+    if not ok:
+        sys.exit(f"LM init failed: {msg}")
+    print(f"[generate] LM {model['lm']} ready in {time.time() - t0:.0f}s", flush=True)
 
 t0 = time.time()
-llm = LLMHandler()
-msg, ok = llm.initialize(checkpoint_dir=str(ACE / "checkpoints"), lm_model_path=model["lm"], backend=args.lm_backend, device="cuda", offload_to_cpu=False)
-if not ok and args.lm_backend != "pt":
-    print(f"[generate] LM backend {args.lm_backend} failed ({msg}); falling back to pt", flush=True)
-    msg, ok = llm.initialize(checkpoint_dir=str(ACE / "checkpoints"), lm_model_path=model["lm"], backend="pt", device="cuda", offload_to_cpu=False)
+dit = AceStepHandler()
+msg, ok = dit.initialize_service(project_root=str(ACE), config_path=args.dit or model["dit"], device="cuda", offload_to_cpu=False)
 if not ok:
-    sys.exit(f"LM init failed: {msg}")
-print(f"[generate] LM {model['lm']} ready in {time.time() - t0:.0f}s", flush=True)
+    sys.exit(f"DiT init failed: {msg}")
+print(f"[generate] DiT {args.dit or model['dit']} ready in {time.time() - t0:.0f}s", flush=True)
 
 
 def listen(path: Path) -> dict:
     """What the model itself hears in a file: singing or not, tempo, key, a caption."""
+    if not USE_LM:
+        return {"ok": False, "error": "no LM in this run"}
     codes = dit.convert_src_audio_to_codes(str(path))
     if not isinstance(codes, str) or not codes.startswith("<|audio_code_"):
         return {"ok": False, "error": str(codes)[:200]}
@@ -109,7 +113,7 @@ for track in tracks:
             guidance_scale=float(model["guidance_scale"]),
             shift=float(model["shift"]),
             seed=seed,
-            thinking=bool(model["thinking"]),
+            thinking=bool(model["thinking"]) and USE_LM,
             # the prompt is the brief: the LM plans the audio, it does not rewrite the caption
             use_cot_caption=False,
             use_cot_language=False,

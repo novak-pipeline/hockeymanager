@@ -854,7 +854,7 @@ th.sortable:hover {
   font-weight: 600;
 }
 .sidebar-music-title.idle { color: var(--muted); }
-.sidebar-music-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-music-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-music-row { display: flex; align-items: center; gap: 2px; }
 .sidebar-music-btn {
   display: inline-flex;

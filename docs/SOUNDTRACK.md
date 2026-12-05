@@ -3,27 +3,32 @@
 Original music for the menus, in the style of the hockey video games of 2001 to 2009, generated
 locally with an open model, plus the player that shuffles it between games.
 
-Status (2026-12-05): **no tracks exist yet.** The work was stopped (usage limit) before the
-first song was generated. What is done and what is not:
+Status (2026-12-05): **11 tracks exist, and nobody has listened to any of them.** They were
+generated, picked and mastered by measurement and by the model's own description of what it
+made (see [What is and is not verified](#what-is-and-is-not-verified)). The owner's ears are
+the missing gate. The audio is in `K:\music-lab\export`, not in git.
 
 | Piece | State |
 |---|---|
 | Style research and brief | Done (below). |
 | Tool choice and licence evidence | Done (below). |
-| Model installed at pinned versions in `K:\music-lab` | Done: checkout, locked environment, ~29 GB of weights. Torch sees the GPU. |
-| Prompts for 12 tracks (`scripts/music/tracks.json`) | Written. Never run to completion, so untested. |
-| `scripts/music/generate.py` | Written. **Never completed a run.** First attempt loaded the 4B model, then the process crashed (segmentation fault) while the planner LM was starting, right after the model's own fallback from its `vllm` backend to PyTorch (`vllm` is not available on Windows). The retry with `--lm-backend pt` was still loading weights when work stopped, so whether that fixes it is unknown. |
-| `scripts/music/master.py` (pick, master, measure, manifest) | Written. Only its tempo estimator was tried (synthetic click tracks, correct to within 0.25 bpm, with the usual double-time reading at 100 bpm). The ffmpeg mastering and the gates have never seen a real file. |
-| Tracks, measurements | **None.** The manifest is empty; `K:\music-lab\export` does not exist. |
-| The music player in the game | Done and committed. Unit tests pass (20). With no audio it stays hidden, which is the state today. |
-| `scripts/dev/music-check.mjs` (player in the real app) | Written, **never run** (it needs tracks). The player has therefore never played a file. |
+| Model installed at pinned versions in `K:\music-lab` | Done; every weight file matches the hub's SHA-256 (`scripts/music/verify_models.py`). |
+| Generation | Done: 12 tracks x 3 candidates in one run, 31 to 63 s each on the RTX 5090. |
+| Mastering and measurement | Done: 11 tracks pass every gate. |
+| The twelfth track, "Dump and Chase" (Celtic punk) | **Held out.** None of its three candidates matched the brief (the model's listener hears rock, pop punk and chiptune; no whistle, accordion or pipes). It needs new seeds or a reworked prompt. |
+| The music player in the game | Done. Unit tests pass (20). |
+| The player in the real built app | Done: `scripts/dev/music-check.mjs` passes 15 of 15 (a track decodes and its clock advances, next, previous, pause, play, volume, the stored setting, off from Settings). Chromium was muted for the run, so this proves the pipeline, not the sound. It also caught a real bug: the page's content security policy had no `media-src`, so every track was refused; `media-src 'self' blob:` was added in `src/renderer/index.html`. |
 
-One practical finding: `K:` is a USB hard disk shared with the repo, and loading the 19 GB
-model from it took over 15 minutes when the disk was busy. Run every track in ONE
-`generate.py` process, and expect the first load to be slow.
+Two things learned the hard way, both about the disk and not the model:
 
-The sections below describe the pipeline as designed. Where they say what a script does,
-read "is written to do".
+- `K:` is a USB hard disk shared with the repo. Loading the 19 GB model from it took 28
+  minutes. Run every track in ONE `generate.py` process.
+- Twice the process died with a segmentation fault while reading weights (once just after the
+  4B model, once in the middle of it). The files were not corrupt: all checksums match. The
+  loader memory-maps the files, and a slow or failed read under a memory map kills the process
+  instead of raising. Running `verify_models.py` first (it reads every file end to end) and
+  then generating straight away worked. The planner LM was never the problem; it only needs
+  `--lm-backend pt` on Windows, which is now the default.
 
 - [Style brief](#style-brief)
 - [Tool and licence](#tool-and-licence)
@@ -144,35 +149,64 @@ they change.
 
 ## The tracks
 
-Twelve instrumentals are specified; **none has been generated.** Titles are hockey terms,
+Eleven instrumentals, 30 minutes 50 seconds in all, about 42 MB. Titles are hockey terms,
 written for the game. The full prompt (caption and section tags) for every track is in
-`scripts/music/tracks.json`, the source of truth; this table is a summary. There are no
-measured stats to show.
+`scripts/music/tracks.json`, the source of truth. Numbers are measured on the encoded
+`.ogg` files by `master.py`; the full record, with every candidate's numbers, is
+`K:/music-lab/export/stats.json`.
 
-| Title | File | Lane | Tempo asked | Key asked | Length asked |
-|---|---|---|---|---|---|
-| Last Change | `last-change.ogg` | Pop punk | 176 | E major | 2:45 |
-| Short Side | `short-side.ogg` | Skate punk | 198 | D major | 2:30 |
-| Bag Skate | `bag-skate.ogg` | Melodic metal | 172 | D minor | 3:05 |
-| Barn Burner | `barn-burner.ogg` | Garage rock | 138 | A major | 2:40 |
-| Five Hole | `five-hole.ogg` | Dance punk | 124 | B minor | 2:55 |
-| Bus League | `bus-league.ogg` | Emo rock | 152 | G major | 3:10 |
-| Too Many Men | `too-many-men.ogg` | Heavy groove | 100 | C# minor | 2:50 |
-| Dump and Chase | `dump-and-chase.ogg` | Celtic punk | 168 | D major | 2:35 |
-| Morning Skate | `morning-skate.ogg` | Power pop | 132 | C major | 2:50 |
-| Line Brawl | `line-brawl.ogg` | Post-hardcore | 160 | F# minor | 2:55 |
-| Glass and Out | `glass-and-out.ogg` | Arena rock | 126 | E minor | 2:45 |
-| Empty Netter | `empty-netter.ogg` | Big beat | 136 | A minor | 3:00 |
+| Title | File | Lane | Length | Loudness (LUFS) | True peak (dBTP) | RMS (dBFS) | Clipped | Silence start / end (s) | Tempo asked / estimated | Seed | Gain / limited (dB) | Ending |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Last Change | `last-change.ogg` | Pop punk | 2:41 | -14.0 | -1.7 | -15.94 | 0 | 0.0 / 0.2 | 176 / 88.0 (reads half-time) | 4102 | -0.62 / 0.0 | its own |
+| Short Side | `short-side.ogg` | Skate punk | 2:26 | -14.1 | -1.6 | -17.14 | 0 | 0.0 / 0.25 | 198 / 195.0 (matches) | 4202 | +0.4 / 1.18 | its own |
+| Bag Skate | `bag-skate.ogg` | Melodic metal | 3:02 | -14.0 | -2.3 | -16.39 | 0 | 0.1 / 0.25 | 172 / 86.0 (reads half-time) | 4300 | -1.51 / 0.0 | its own |
+| Barn Burner | `barn-burner.ogg` | Garage rock | 2:35 | -14.3 | -1.3 | -16.52 | 0 | 0.0 / 0.15 | 138 / 137.0 (matches) | 4402 | +2.58 / 3.49 | its own |
+| Five Hole | `five-hole.ogg` | Dance punk | 2:52 | -14.1 | -1.5 | -16.04 | 0 | 0.0 / 0.2 | 124 / 61.5 (reads half-time) | 4502 | +1.53 / 2.17 | 3 s fade |
+| Bus League | `bus-league.ogg` | Emo rock | 3:09 | -14.0 | -2.8 | -16.32 | 0 | 0.05 / 0.25 | 152 / 152.0 (matches) | 4600 | -1.84 / 0.0 | 3 s fade |
+| Too Many Men | `too-many-men.ogg` | Heavy groove | 2:49 | -14.0 | -1.5 | -15.98 | 0 | 0.0 / 0.15 | 100 / 100.0 (matches) | 4702 | +0.42 / 0.96 | 3 s fade |
+| Morning Skate | `morning-skate.ogg` | Power pop | 2:45 | -14.0 | -1.6 | -16.04 | 0 | 0.0 / 0.25 | 132 / 66.5 (reads half-time) | 4901 | -0.69 / 0.0 | its own |
+| Line Brawl | `line-brawl.ogg` | Post-hardcore | 2:53 | -14.0 | -1.7 | -15.68 | 0 | 0.0 / 0.25 | 160 / 80.0 (reads half-time) | 5001 | -0.62 / 0.0 | its own |
+| Glass and Out | `glass-and-out.ogg` | Arena rock | 2:40 | -14.0 | -1.6 | -16.13 | 0 | 0.0 / 0.3 | 126 / 126.0 (matches) | 5102 | +1.44 / 1.97 | 3 s fade |
+| Empty Netter | `empty-netter.ogg` | Big beat | 2:58 | -14.1 | -1.0 | -16.73 | 0 | 0.0 / 0.25 | 136 / 136.0 (matches) | 5201 | +0.99 / 1.99 | its own |
 
-### Generation settings (all tracks, as specified in `tracks.json`)
+How to read it:
+
+- **Loudness** is EBU R128 integrated; the target is -14. **True peak** is after the lossy
+  encode; the gate is -0.3. **Clipped** counts samples at full scale.
+- **Silence** is time below -50 dBFS at each end. The 0.15 to 0.3 s at the end is the tail
+  of the closing fade.
+- **Tempo**: "reads half-time" means the estimator locked onto every second beat (88 for
+  176). That is a known habit of autocorrelation tempo estimators on fast rock and is counted
+  as a match; the model's own listener heard 176 on that track. No track is off its brief by
+  more than 2 %.
+- **Gain / limited**: the one static gain applied, and how much of it the limiter had to take
+  back off the peaks. 0.0 means no limiter at all. "Barn Burner" is the heaviest at 3.5 dB;
+  if any track sounds squashed, it will be that one.
+- **Ending**: five tracks were still playing at the cut and got a 3 s fade; six end on their own.
+- Ogg Vorbis quality 6, 48 kHz stereo, 169 to 200 kbps.
+
+How each was picked from its three candidates: nine by `master.py`'s measurements alone. Two
+("Last Change", "Five Hole") were pinned in `tracks.json` because the model's listener
+described the measured winner as the wrong style (generic rock; synthwave) and another
+candidate as the right one. Nobody's ears were involved in either.
+
+What the model's listener said it heard on the picked candidates, for what that is worth: no
+sung words on any; tempo within 2 bpm of the brief on eight, and 188 for 198 ("Short Side"),
+176 for 172 ("Bag Skate"), 158 for 160 ("Line Brawl"); the key asked for on six of eleven
+(the others landed on a related key: "Barn Burner" A minor for A major, "Five Hole" D major
+for B minor, "Bus League" D for G, "Too Many Men" C# major for C# minor, "Glass and Out"
+A major for E minor).
+
+### Generation settings (all tracks, from `tracks.json`)
 
 - DiT `acestep-v15-xl-turbo` (4B), 8 inference steps, guidance 1.0 (turbo is distilled, no
   CFG), timestep shift 3.0 (the model docs' value for turbo).
-- Planner LM `acestep-5Hz-lm-1.7B` with thinking on; it plans the audio and does not rewrite
-  the caption, language or metadata.
+- Planner LM `acestep-5Hz-lm-1.7B`, PyTorch backend, thinking on; it plans the audio and does
+  not rewrite the caption, language or metadata.
 - Text-to-music, time signature 4, tempo, key and length per track, lyrics field holding
   section tags only (no words).
-- 3 candidates per track, seeds `4100 + 100 * track index + candidate`.
+- 3 candidates per track, seeds `4100 + 100 * track index + candidate`; the seed used is in
+  the table.
 - `HF_HUB_OFFLINE=1` when running, so nothing unpinned is fetched.
 
 ## How to regenerate or add tracks
@@ -185,15 +219,16 @@ each a script in `scripts/music/`.
 git clone https://github.com/ace-step/ACE-Step-1.5.git K:/music-lab/ACE-Step-1.5
 git -C K:/music-lab/ACE-Step-1.5 checkout ca1e85fe9430179831e6bc6be790c332190a3866
 cd K:/music-lab/ACE-Step-1.5 && uv sync --frozen --python 3.12      # ~10 GB, CUDA 12.8 torch
-python -I scripts/music/download_models.py                          # ~24 GB of weights, pinned revisions
+python -I scripts/music/download_models.py                          # ~29 GB of weights, pinned revisions
+python -I scripts/music/verify_models.py                            # SHA-256 against the hub; also warms the file cache
 
 # 1. generate candidates (GPU): 3 seeds per track into K:/music-lab/out/raw/<id>/
-K:/music-lab/ACE-Step-1.5/.venv/Scripts/python.exe -I scripts/music/generate.py
+HF_HUB_OFFLINE=1 K:/music-lab/ACE-Step-1.5/.venv/Scripts/python.exe -I scripts/music/generate.py
 #    one track only, more seeds:   ... generate.py --only bag-skate --candidates 6 --seed-offset 10
 
 # 2. pick, master, measure, list: writes K:/music-lab/export/*.ogg + stats.json and the manifest
 python -I scripts/music/master.py
-#    after a LISTEN, pin the candidate you liked:   ... master.py --pick bag-skate=bag-skate-s4202
+#    after a LISTEN, pin the candidate you liked:   ... master.py --listened --pick bag-skate=bag-skate-s4302
 
 # 3. check the player against the real app (muted, off screen, scratch user data)
 npx electron-vite build && node scripts/dev/music-check.mjs
@@ -211,14 +246,18 @@ length, caption, structure), then run steps 1 and 2 with `--only <id>`. Rules fo
   `game-writing` skill.
 
 **To replace a track after listening:** generate more seeds for it, listen to
-`K:/music-lab/out/raw/<id>/*.flac`, and run `master.py --only <id> --pick <id>=<stem>`.
-`stats.json` then records it as picked by a listener.
+`K:/music-lab/out/raw/<id>/*.flac`, and run `master.py --listened --pick <id>=<stem>`
+(or set `"pick"` on the track in `tracks.json` to make it stick). `stats.json` then records
+it as picked by a listener. A track with `"hold": "<why>"` in `tracks.json` is left out of the
+game; delete the field to bring it back. Run `master.py` without `--only` when you want the
+manifest rewritten in full.
 
 **What master.py does**, so the numbers in the table mean something: trims silence
 (below -50 dBFS) from both ends, fades in over 15 ms, fades out (0.4 s if the song ends on
-its own, 3 s if it is still playing at the cut), normalises to -14 LUFS integrated with a
--1.5 dBTP ceiling (two-pass EBU R128), encodes Ogg Vorbis at quality 6, then decodes the
-result and measures it. A track that misses a gate (loudness within 1 LU, true peak under
+its own, 3 s if it is still playing at the cut), brings the track to -14 LUFS integrated
+with one static gain (a look-ahead limiter at -1.8 dBTP catches the peaks only when that gain
+would push them over; nothing rides the level), encodes Ogg Vorbis at quality 6, then decodes
+the result and measures it. A track that misses a gate (loudness within 1 LU, true peak under
 -0.3 dBTP, no clipped samples, no more than 0.35 s of silence at either end, no dead air over
 1.5 s, 1:50 to 3:35 long, last sample at silence) is deleted and left out of the manifest.
 
@@ -258,29 +297,29 @@ owner's call, after a listen.
 
 ## What is and is not verified
 
-Verified today:
+Verified by measurement on the encoded files (the table above):
 
-- the player's shuffle, previous/next, settings and file whitelist, by unit test (20 tests);
-- the app builds with the player in it, and the web and node type-check counts did not move
+- length, loudness, true peak, clipped-sample count, silence at both ends, no dead air over
+  1.5 s in the middle, last sample at silence: all eleven pass every gate;
+- a tempo estimate (onset autocorrelation) against the tempo asked for;
+- the generating model's own listener pass on each candidate (audio to codes to text):
+  whether it hears sung words, the tempo and key it hears, and a description of the style;
+- the weights against the hub's checksums;
+- the player's logic by unit test (20 tests); web and node type-check counts unchanged
   (177 and 157);
-- the model's environment installs and its weights are on disk at the pinned revisions.
+- the player in the real built app: Done: `scripts/dev/music-check.mjs` passes 15 of 15 (a track decodes and its clock advances, next, previous, pause, play, volume, the stored setting, off from Settings). Chromium was muted for the run, so this proves the pipeline, not the sound. It also caught a real bug: the page's content security policy had no `media-src`, so every track was refused; `media-src 'self' blob:` was added in `src/renderer/index.html`.
 
-Not verified today, because no track exists: everything about audio. That means the
-generation run, the mastering chain, every gate, and the player actually playing a file in
-the built app (`scripts/dev/music-check.mjs` is written for that and has not been run).
-
-Once tracks exist, `master.py` is written to measure, on the encoded files: length, loudness
-(EBU R128 integrated), true peak, clipped samples, silence at both ends, dead air, a tempo
-estimate against the tempo asked for, and the generating model's own listener pass (whether
-it hears sung words). Even then, the following stays unverified until someone listens:
+Not verified, and the measurements cannot stand in for it:
 
 - **Whether any of it is good.** Nobody has heard a note. A track can pass every gate and
   still be dull, ugly, or have a section that falls apart.
-- **Whether a track is really instrumental.** The model's listener says so; a wordless vocal
-  or a mumbled line would not show as words.
+- **Whether a track is really instrumental.** The model's listener reports no words on any
+  of them; a wordless vocal or a mumbled line would not show as words.
 - **Whether a track resembles an existing song.** No similarity screen was run. Listen for it.
-- **Whether the style lands.** The prompts aim at each lane; only a listener who knows the
-  era can say if "Last Change" sounds like 2003 or like a stock-music imitation of it.
+- **Whether the style lands.** The prompts aim at each lane, and the model's description of
+  its own output is the only style check there has been. It is the same model marking its own
+  homework. Its descriptions also lean harder and more modern than the briefs in places
+  ("djent", "video game boss music"), which is exactly what a listener should check.
 - Artefacts typical of generated audio: smeared cymbals, a warbling guitar tone, a tempo that
   drifts, an ending that just stops (the fade covers it but does not fix it).
 
@@ -288,12 +327,12 @@ it hears sung words). Even then, the following stays unverified until someone li
 
 Things an agent may not do (accounts, terms, payment) or should not decide alone.
 
-- **Finish the run.** Steps 1 to 3 under How to regenerate, starting with
-  `generate.py --lm-backend pt`. If the crash at LM start comes back, the next things to try
-  are `"thinking": false` in `tracks.json` together with skipping the LM (the DiT can run
-  without it), or the smaller 2B `acestep-v15-turbo` that is already downloaded.
-- **Listen, then keep or replace.** The one step that matters. The script keeps three
-  candidates per track in `K:/music-lab/out/raw/` and picks by numbers until told otherwise.
+- **Listen, then keep or replace.** The one step that matters. All 36 candidates (three per
+  track, FLAC) are in `K:/music-lab/out/raw/`; the 11 picks are in `K:/music-lab/export/`.
+- **The Celtic track.** "Dump and Chase" needs another go: more seeds, or a prompt that leads
+  with the folk instruments. `generate.py --only dump-and-chase --candidates 6 --seed-offset 10`,
+  then remove its `"hold"`. `generate.py --no-lm` and `--dit acestep-v15-turbo` exist as
+  fallbacks and were not needed.
 - **Vocals.** The era's songs were sung. ACE-Step sings from written lyrics (we would write
   original ones); YuE (Apache 2.0) is the other local option. Either needs ears on every take.
 - **A hosted generator** (the well-known web apps). Usually stronger vocals. They need an

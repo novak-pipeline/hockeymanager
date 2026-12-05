@@ -7,7 +7,7 @@ For each track in scripts/music/tracks.json:
      listened): no singing heard by the model's own listener, tempo closest to the brief, no
      dead air in the middle. --pick overrides it once somebody HAS listened.
   2. MASTER it: trim silence at both ends, a 15 ms fade-in, a fade-out when the song does not
-     end on its own, loudness to -14 LUFS / -1.5 dBTP (two-pass EBU R128), Ogg Vorbis q6.
+     end on its own, loudness to -14 LUFS by one static gain, with a limiter at -1.8 dBTP only when the gain needs it, Ogg Vorbis q6.
   3. MEASURE the encoded file (length, loudness, true peak, clipped samples, silence at the
      ends, tempo) and refuse to list a track that fails a gate.
 Writes $MUSIC_LAB/export/<id>.ogg + stats.json, and the tracked track list
@@ -201,20 +201,22 @@ def master(track, chosen, out):
     pre = (f"atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS,"
            f"afade=t=in:st=0:d=0.015,afade=t=out:st={length - fade:.3f}:d={fade:.3f}")
     m = loudnorm_pass1(src, pre)
-    af = (f"{pre},loudnorm=I={TARGET_LUFS}:TP={TARGET_TP}:LRA=11:linear=true:"
-          f"measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:"
-          f"measured_thresh={m['input_thresh']}:offset={m['target_offset']}:print_format=json,"
-          f"aresample=48000,afade=t=out:st={length - 0.05:.3f}:d=0.05")
+    # One static gain to the target. If that would push peaks over the ceiling, a look-ahead
+    # limiter catches them (a dB or two on a rock master); never a level-riding normaliser.
+    gain = TARGET_LUFS - float(m["input_i"])
+    over = float(m["input_tp"]) + gain - TARGET_TP
+    limit = 10 ** ((TARGET_TP - 0.3) / 20)
+    chain = f"volume={gain:.2f}dB" + (f",aresample=192000,alimiter=limit={limit:.4f}:attack=3:release=60:level=false" if over > 0 else "")
+    af = f"{pre},{chain},aresample=48000,afade=t=out:st={length - 0.05:.3f}:d=0.05"
     p = run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", str(src), "-af", af, "-map_metadata", "-1",
              "-metadata", f"title={track['title']}", "-ac", "2", "-c:a", "libvorbis", "-q:a", "6", str(out)])
     if p.returncode != 0:
         raise RuntimeError(p.stderr.decode("utf-8", "replace")[-400:])
-    m2 = re.search(r"\{[^{}]*\"normalization_type\"[^{}]*\}", p.stderr.decode("utf-8", "replace"), re.S)
     return {
         "source_lufs": float(m["input_i"]), "source_true_peak_db": float(m["input_tp"]),
         "trimmed_lead_s": round(start, 2), "trimmed_trail_s": round(max(0.0, trail - 0.05), 2),
         "fade_out_s": fade, "ended_itself": bool(ends_itself),
-        "normalization": json.loads(m2.group(0)).get("normalization_type") if m2 else "unknown",
+        "gain_db": round(gain, 2), "limited_db": round(max(0.0, over), 2),
     }
 
 
@@ -267,18 +269,27 @@ def gates(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="")
-    ap.add_argument("--pick", default="", help="id=candidate-stem,... (after a listen)")
+    ap.add_argument("--pick", default="", help="id=candidate-stem,... overrides the measured pick (and tracks.json \"pick\")")
+    ap.add_argument("--listened", action="store_true", help="the --pick choices were made by ear (recorded in stats.json)")
     ap.add_argument("--no-manifest", action="store_true")
     args = ap.parse_args()
     spec = json.loads((HERE / "tracks.json").read_text(encoding="utf-8"))
     only = {s for s in args.only.split(",") if s}
-    forced = dict(kv.split("=", 1) for kv in args.pick.split(",") if "=" in kv)
+    by_ear = dict(kv.split("=", 1) for kv in args.pick.split(",") if "=" in kv)
+    # tracks.json may pin a candidate ("pick") or keep a track out of the game ("hold": why)
+    forced = {t["id"]: t["pick"] for t in spec["tracks"] if t.get("pick")}
+    forced.update(by_ear)
     EXPORT.mkdir(parents=True, exist_ok=True)
     stats_path = EXPORT / "stats.json"
     stats = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.exists() else {}
 
     for track in spec["tracks"]:
         if only and track["id"] not in only:
+            continue
+        if track.get("hold"):
+            print(f"[master] {track['id']}: held out ({track['hold']})", flush=True)
+            (EXPORT / f"{track['id']}.ogg").unlink(missing_ok=True)
+            stats.pop(track["id"], None)
             continue
         chosen, cands = pick(track, forced.get(track["id"]))
         if chosen is None:
@@ -290,7 +301,8 @@ def main():
         bad = gates(s)
         stats[track["id"]] = {
             "title": track["title"], "picked": chosen["stem"], "seed": chosen["meta"].get("seed"),
-            "picked_by": "listener" if track["id"] in forced else "measurement",
+            "picked_by": ("a listener" if args.listened else "--pick, not by ear") if track["id"] in by_ear
+                         else (track.get("pick_why") or "tracks.json pick") if track["id"] in forced else "measurement",
             "heard_by_model": chosen["meta"].get("heard", {}),
             "candidates": [{k: c[k] for k in ("stem", "sung", "tempo_est", "tempo_err", "pulse_at_target", "longest_gap_s", "seconds", "penalty")} for c in cands],
             "mastering": how, "measured": s, "gates_failed": bad,

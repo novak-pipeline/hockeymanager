@@ -20,7 +20,7 @@ export function MusicMini(): JSX.Element | null {
     <div className="sidebar-music" role="group" aria-label="Soundtrack">
       <div className={live ? 'sidebar-music-title' : 'sidebar-music-title idle'} title={m.track ? `${m.track.title} · ${m.track.mood}` : undefined}>
         <Icon size={14}><Icons.Music /></Icon>
-        <span>{title}</span>
+        <span className="sidebar-music-name">{title}</span>
       </div>
       <div className="sidebar-music-row">
         <button className="sidebar-music-btn" onClick={() => music.prev()} disabled={!m.on} title="Previous song" aria-label="Previous song">

@@ -19,7 +19,9 @@
       "keyscale": "E major",
       "duration": 165,
       "caption": "Instrumental early-2000s pop punk. Fast, bright and tight: palm-muted power-chord verses on two crunchy overdriven guitars panned left and right, a picked bass locked to a driving four-on-the-floor kick with snare on two and four, open hi-hats in the chorus, octave-chord lead guitar carrying a big singable melody where the voice would be, short drum fills into every chorus. Polished radio-rock production, punchy compressed drums, wall of guitars, no vocals.",
-      "structure": "[Intro - palm-muted guitar riff]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Bridge - half-time breakdown]\n\n[Chorus - anthemic, full band]\n\n[Outro - final hit, ring out]"
+      "structure": "[Intro - palm-muted guitar riff]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Bridge - half-time breakdown]\n\n[Chorus - anthemic, full band]\n\n[Outro - final hit, ring out]",
+      "pick": "last-change-s4102",
+      "pick_why": "the model's listener describes this candidate as pop punk with a palm-muted riff (the brief); the measured pick read as generic rock. Not by ear"
     },
     {
       "id": "short-side",
@@ -59,7 +61,9 @@
       "keyscale": "B minor",
       "duration": 175,
       "caption": "Instrumental mid-2000s dance punk and indie rock. Four-on-the-floor kick with tight disco open hi-hats, a rubbery octave bass line driving the groove, choppy clean angular guitar stabs, a second guitar playing a wiry single-note hook, cowbell and handclaps, a simple analogue synth line in the chorus. Dry punchy production, tight and danceable, cool and jittery, no vocals.",
-      "structure": "[Intro - bass and hi-hats]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Bridge - drums and cowbell breakdown]\n\n[Build]\n\n[Chorus - full band]\n\n[Outro - groove, hard stop]"
+      "structure": "[Intro - bass and hi-hats]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Bridge - drums and cowbell breakdown]\n\n[Build]\n\n[Chorus - full band]\n\n[Outro - groove, hard stop]",
+      "pick": "five-hole-s4502",
+      "pick_why": "the model's listener hears bass guitar and choppy clean guitar here (the brief); the other two read as synthwave. Not by ear"
     },
     {
       "id": "bus-league",
@@ -89,7 +93,8 @@
       "keyscale": "D major",
       "duration": 155,
       "caption": "Instrumental Celtic punk. A rowdy fast punk rhythm section with overdriven guitars and a pounding snare march, tin whistle and accordion playing a jig-like folk melody in unison, mandolin tremolo, bagpipe drone swelling in the chorus, a stomping pub singalong feel carried by the instruments, gang-style drum hits. Loud lively production, bright and raucous, like a full bar after a win, no vocals.",
-      "structure": "[Intro - tin whistle melody alone]\n\n[Verse - full band enters, fast]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Verse - fast punk]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Bridge - mandolin and snare march]\n\n[Build]\n\n[Chorus - full band, bagpipes]\n\n[Outro - final hit]"
+      "structure": "[Intro - tin whistle melody alone]\n\n[Verse - full band enters, fast]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Verse - fast punk]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Bridge - mandolin and snare march]\n\n[Build]\n\n[Chorus - full band, bagpipes]\n\n[Outro - final hit]",
+      "hold": "all three candidates missed the brief: the model's listener hears rock, pop punk and chiptune, no whistle, accordion or pipes. Regenerate before listing"
     },
     {
       "id": "morning-skate",

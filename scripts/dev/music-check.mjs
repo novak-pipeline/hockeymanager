@@ -55,7 +55,7 @@ const audio = () => win.evaluate(() => {
   const el = window.__audios?.[0]
   return el ? { t: el.currentTime, paused: el.paused, volume: el.volume, duration: el.duration, error: el.error?.code ?? null } : null
 })
-const title = () => win.locator('.sidebar-music-title span').innerText()
+const title = () => win.locator('.sidebar-music-name').innerText()
 
 try {
   await win.waitForSelector('.title-menu', { timeout: 30000 })
@@ -85,7 +85,7 @@ try {
   await win.screenshot({ path: join(outDir, 'music-sidebar.png') })
 
   await win.click('.sidebar-music-btn[aria-label="Next song"]')
-  await win.waitForFunction((was) => document.querySelector('.sidebar-music-title span')?.textContent !== was, first, { timeout: 10000 }).catch(() => {})
+  await win.waitForFunction((was) => document.querySelector('.sidebar-music-name')?.textContent !== was, first, { timeout: 10000 }).catch(() => {})
   const second = await title()
   check('Next goes to a different song', second !== first, `${first} -> ${second}`)
   await win.waitForFunction(() => (window.__audios?.[0]?.currentTime ?? 0) > 0.3 && !window.__audios[0].paused, null, { timeout: 15000 }).catch(() => {})
@@ -93,7 +93,7 @@ try {
   check('the next song plays', !!a && !a.paused && a.t > 0.3, JSON.stringify(a))
 
   await win.click('.sidebar-music-btn[aria-label="Previous song"]')
-  await win.waitForFunction((was) => document.querySelector('.sidebar-music-title span')?.textContent !== was, second, { timeout: 10000 }).catch(() => {})
+  await win.waitForFunction((was) => document.querySelector('.sidebar-music-name')?.textContent !== was, second, { timeout: 10000 }).catch(() => {})
   check('Previous (early in a song) goes back to the song before', (await title()) === first, await title())
 
   await win.waitForFunction(() => (window.__audios?.[0]?.currentTime ?? 0) > 0.3 && !window.__audios[0].paused, null, { timeout: 15000 }).catch(() => {})

@@ -174,8 +174,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/music
 
 - `download_models.py` (65) Fetch the ACE-Step 1.5 weights at PINNED revisions into the lab checkout. · tree
-- `generate.py` (139) Generate the soundtrack's raw candidates with ACE-Step 1.5 (local, GPU). · listen
-- `master.py` (320) Pick, master, measure and list the soundtrack. · run, decode, db, frame_rms, edges, tempo +8
+- `generate.py` (143) Generate the soundtrack's raw candidates with ACE-Step 1.5 (local, GPU). · listen
+- `master.py` (332) Pick, master, measure and list the soundtrack. · run, decode, db, frame_rms, edges, tempo +8
 
 ## scripts/sfx
 
