@@ -101,3 +101,47 @@ Short note so each batch can start in a fresh session. Update it at the end of e
 aw`), then the dekes and `stickhandle` (blade cupping: 6848074).
 - Puck trailing about 2 ft after release, backhand heel under the ice, tips; then viewer-truth
   VT17 / VT20 / VT30 on the built app and one owner-model reel.
+
+## 2026-12-05: owner's flag list (the work queue; judged in the viewer on the owner model)
+
+Viewer: `http://localhost:5183/?viewer=1&model=owner&engine=agent&seed=3&t=0.3` (harness `?viewer=1`:
+orbit, zoom, slow motion, frame step, one skater alone, loop any clip; `&reel=1` + `reel-record.mjs`
+records every clip in a row).
+
+Grip, settled from the owner's Fab pack (Shooting clip, owner keyed the stick's roll and called the
+hands correct): both thumbs point to the BLADE; top palm down; bottom hand grabs from UNDER the
+shaft, palm up; wrists near straight; gloves closed. Faceoffs are the one exception: the bottom
+hand flips over the top (the old overhand hold). Importer: `grip` axes, `fist_pose.json`,
+`<clip>.stick.json` side files in `build/owner-assets/` (git-ignored, read from the pack).
+Snap / wrist / slap shot are the pack's Shooting clip cut at pack frames 26-34 / 26-42 / 16-42.
+Neutral two-hand hold reference: pack Shooting frames 25-29.
+
+| Clip | Owner's flag |
+|---|---|
+| skate_start | hands clip through the body; arms jitter |
+| skate_stride | fine; hands / stick clip the knee a little |
+| skate_crossover_L/R | hands and stick clip through the leg |
+| skate_back | good |
+| hockey_stop | the body does not turn fully sideways |
+| stickhandle | horrible: glitchy arms, and the stick is just held to the side moving slightly |
+| pass | arms and hands start position look bad |
+| shot_slap | arms jump |
+| shot_onetimer | arms not smooth |
+| shot_tip | glitchy arms |
+| deke_* (all) | arms look REALLY bad |
+| poke | one hand juts backwards |
+| check | arms bad; does not lead with the shoulder |
+| hit_fall | too cartoony; the owner suggests physics for falls |
+| faceoff_* | fine but the bottom hand must flip to overhand here; faceoff_tieup looks bad |
+
+Owner also wants three two-hand skating postures picked by speed: neutral (the reference hold),
+pushing hard (leaned forward, deeper stride), gliding (more upright).
+
+Shared cause to attack first: every clip's arms are re-solved live each frame (`holdArm`) on top
+of the baked arms, and with the under-hand bottom grip that re-solve jitters (elbow pops 1.35 ->
+2.7 a skater-second). Sleeve twisting needs the pack's twist bones (the rig merges 75 bones to 22).
+
+Not done / parked: RGBMocap is installed at `K:\RGBMoCap` (GVHMR, ExMR, FlowHMR ready; headless
+via `worker_boot.py` stages, ExMR stages need `runtime_exmr`); the 14 reference clips were batched
+to `K:\mocap-lab\work\rgbmocap\batch` (results unchecked); `K:\mocap-lab\scripts\smpl_to_track.py`
+converts a solve to our joint-track format (lunge, follow-through and facing still wrong).
