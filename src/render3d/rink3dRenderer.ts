@@ -637,7 +637,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * eases down to GOAL_PACE over the last GOAL_PACE_LEAD_S before a goal and back up just after;
    * the sim is untouched (only the clock the viewer watches it on).
    */
-  goalSlowMo = true
+  goalSlowMo = false // off: the owner saw it as play changing speed in a weird way (2026-12-05); a replay is the place for slow motion
   private goalPace(t: number): number {
     if (!this.goalSlowMo) return 1
     let k = 0
