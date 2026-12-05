@@ -46,6 +46,7 @@ const r = await page.evaluate(async (secs) => {
   let maxSpeed = 0, flips = 0, rigSec = 0, over40 = 0, samples = 0
   let boneSamples = 0, boneRigSec = 0, pops = 0, handChecks = 0, handOff = 0
   const slipBack = [], slipAll = [], cadence = [], ratio = []
+  const skidCtx = {}
   const lastFoot = new Map()
   let gripChecks = 0, gripOff = 0, elbowChecks = 0, elbowInv = 0, elbowSide = 0
   const gripD = [], gctx = {}, ectx = {}
@@ -173,7 +174,19 @@ const r = await page.evaluate(async (secs) => {
             // foot's speed across the blade is the visible slip (ft/s)
             const e = B[f].matrixWorld.elements
             const hx = e[8], hz = e[10], hl = Math.hypot(hx, hz) || 1
-            slipAll.push(Math.abs((vx * -hz + vz * hx) / hl))
+            const skid = Math.abs((vx * -hz + vz * hx) / hl)
+            slipAll.push(skid)
+            // where the skid comes from: is the body itself travelling across its facing
+            // (a drift no stride can hide), is the skate's turn at its limit, what is playing
+            {
+              let off = Math.atan2(ux, uz) - cur.a; off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))
+              if (off > Math.PI / 2) off = Math.PI - off
+              const drift = off < 0.26 ? 'straight' : off < 0.79 ? 'drift15-45' : 'drift45+'
+              const turned = Math.abs(R.skates?.get(p)?.[f.slice(-1)]?.off ?? 0)
+              const key = `${drift} | skate ${turned > 0.8 ? 'at limit' : turned > 0.3 ? 'turned' : 'straight'} | ${sp > 18 ? 'fast' : sp > 9 ? 'mid' : 'slow'} | ${[...(p.layer?.playing ?? [])].join('+') || '-'}`
+              const c = (skidCtx[key] ??= { n: 0, sum: 0, over3: 0 })
+              c.n++; c.sum += skid; if (skid > 3) c.over3++
+            }
           }
           if (sp > 4 && p.stridePhase !== undefined) cadence.push([sp, p.speedSm])
         }
@@ -249,7 +262,9 @@ const r = await page.evaluate(async (secs) => {
     boneSamples, bonePopSamples: pops, popsPerRigSec: +(pops / Math.max(1e-9, boneRigSec)).toFixed(3), handStickPopsPerRigSec: +(limbPops / Math.max(1e-9, boneRigSec)).toFixed(3), boneP99: +pct(speeds, 0.99).toFixed(2),
     puckBlade: { frames: blade.length, p50: +pct(blade, 0.5).toFixed(2), p90: +pct(blade, 0.9).toFixed(2), over1ft: +(blade.filter((x) => x > 1).length / Math.max(1, blade.length)).toFixed(3), bladeYp50: +pct(bladeY, 0.5).toFixed(2), bladeYp90: +pct(bladeY, 0.9).toFixed(2), contexts: Object.entries(bctx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
     overlap: { framesPct: +(100 * overlapFrames / Math.max(1, overlapN)).toFixed(1), pairsPerFrame: +(overlapPairs / Math.max(1, overlapN)).toFixed(3) },
-    footSlip: { samples: slipBack.length, backP50: +pct(slipBack, 0.5).toFixed(2), backP90: +pct(slipBack, 0.9).toFixed(2), ratioP10: +pct(ratio, 0.1).toFixed(2), ratioP50: +pct(ratio, 0.5).toFixed(2), backMean: +(slipBack.reduce((a, b) => a + b, 0) / Math.max(1, slipBack.length)).toFixed(2), skidP50: +pct(slipAll, 0.5).toFixed(2), skidP90: +pct(slipAll, 0.9).toFixed(2), skidMean: +(slipAll.reduce((a, b) => a + b, 0) / Math.max(1, slipAll.length)).toFixed(2) },
+    footSlip: { samples: slipBack.length, backP50: +pct(slipBack, 0.5).toFixed(2), backP90: +pct(slipBack, 0.9).toFixed(2), ratioP10: +pct(ratio, 0.1).toFixed(2), ratioP50: +pct(ratio, 0.5).toFixed(2), backMean: +(slipBack.reduce((a, b) => a + b, 0) / Math.max(1, slipBack.length)).toFixed(2), skidP50: +pct(slipAll, 0.5).toFixed(2), skidP90: +pct(slipAll, 0.9).toFixed(2), skidMean: +(slipAll.reduce((a, b) => a + b, 0) / Math.max(1, slipAll.length)).toFixed(2), skidOver3Pct: +((slipAll.filter((v) => v > 3).length / Math.max(1, slipAll.length)) * 100).toFixed(1) },
+    // the skid by cause, worst total first: [context, samples, mean ft/s, samples over 3 ft/s]
+    skidContexts: Object.entries(skidCtx).sort((a, b) => b[1].sum - a[1].sum).slice(0, 14).map(([k, c]) => [k, c.n, +(c.sum / c.n).toFixed(2), c.over3]),
     grip: { checks: gripChecks, offPct: +(100 * gripOff / Math.max(1, gripChecks)).toFixed(2), p50: +pct(gripD, 0.5).toFixed(3), p95: +pct(gripD, 0.95).toFixed(3), contexts: Object.entries(gctx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
     elbow: { checks: elbowChecks, invertedPct: +(100 * elbowInv / Math.max(1, elbowChecks)).toFixed(2), sidewaysPct: +(100 * elbowSide / Math.max(1, elbowChecks)).toFixed(2), contexts: Object.entries(ectx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
     handOffStick: handOff, handChecks, handOffContexts: Object.entries(hctx).sort((a, b) => b[1] - a[1]).slice(0, 8),

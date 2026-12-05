@@ -220,6 +220,15 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 // Facing follows a SMOOTHED direction of travel, not the per-frame velocity.
 const FACING_VEL_TAU = 0.3
+/**
+ * A skate turns to the way it travels (skateHeading) over this long (game s) ...
+ * A stride at speed is half a second and a skate is down for a fifth of one: at
+ * 0.05 s the turn arrived as the skate left the ice again, and the recovering skate
+ * came down toe-out at 30 ft/s and slid 8-15 ft/s across its blade (motion-probe).
+ */
+const SKATE_TURN_TAU_S = 0.02
+/** ... starting this far above its rest height (ft), full from the first: it lines up on its way down, as a skater sets his blade before it lands. */
+const SKATE_TURN_LIFT_FT = [0.1, 0.45] as const
 // Action clips that are really locomotion: the stick stays on the ice through them (groundStick).
 const GROUNDED_CLIPS = new Set(['hockey_stop', 'skate_start', 'stickhandle'])
 /** Grips an event sets at once (gripState.ts); the others wait out GRIP_DWELL_S. */
@@ -3515,7 +3524,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.skates.set(pose, st)
     }
     const rest = rig.dims.skate
-    const k = 1 - Math.exp(-simDt / 0.05)
+    const k = 1 - Math.exp(-simDt / SKATE_TURN_TAU_S)
     for (const side of ['L', 'R'] as const) {
       const foot = rig.bones[`foot_${side}`]
       foot.updateWorldMatrix(true, false)
@@ -3531,7 +3540,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const vx = (x - prev.x) / simDt
       const vz = (z - prev.z) / simDt
       const v = Math.hypot(vx, vz)
-      const onIce = 1 - smoothstep01(rest + 0.05, rest + 0.25, y)
+      const onIce = 1 - smoothstep01(rest + SKATE_TURN_LIFT_FT[0], rest + SKATE_TURN_LIFT_FT[1], y)
       let want = 0
       if (v > 2.5 && onIce > 0) {
         const hx = e[8]!
