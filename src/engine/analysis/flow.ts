@@ -80,6 +80,7 @@ export interface FlowReport {
 /**
  * A pass that gives up ground (the puck ends `BACK.backFt` nearer the passer's
  * own net), in their zone or the neutral zone, sorted by what it was:
+ *   powerPlay  his side has the extra man: moving it round the set-up is the play
  *   lowToHigh  from below the circles to a man at the point (the cycle's reset; real hockey)
  *   dToD       point to point / defenceman to defenceman (changing sides; real hockey)
  *   drop       the drop pass (a set play)
@@ -88,9 +89,9 @@ export interface FlowReport {
  *   bad        none of those: he was not under pressure, and a mate ahead of or level with
  *              him was open with a clear lane, or he had open ice in front of him.
  */
-export type BackPassClass = 'lowToHigh' | 'dToD' | 'drop' | 'pressured' | 'noOption' | 'bad'
+export type BackPassClass = 'powerPlay' | 'lowToHigh' | 'dToD' | 'drop' | 'pressured' | 'noOption' | 'bad'
 export const BACK = { backFt: 8, reachFt: 5, nearFt: 8, closingFtS: 1, lowAdv: 55, pointAdv: 50, openFt: 8, laneFt: 4, minFt: 7, maxFt: 70, iceFt: 15, shotS: 4 }
-const emptyBack = (): Record<BackPassClass, number> => ({ lowToHigh: 0, dToD: 0, drop: 0, pressured: 0, noOption: 0, bad: 0 })
+const emptyBack = (): Record<BackPassClass, number> => ({ powerPlay: 0, lowToHigh: 0, dToD: 0, drop: 0, pressured: 0, noOption: 0, bad: 0 })
 function segD(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax
   const dy = by - ay
@@ -281,7 +282,8 @@ export function judgeFlow(stream: GameStream, into: FlowReport = emptyFlow()): F
           }
           let cls: BackPassClass
           let what = ''
-          if (e.kind === 'drop') cls = 'drop'
+          if (mine.length > theirs.length) cls = 'powerPlay'
+          else if (e.kind === 'drop') cls = 'drop'
           else if (pressed) cls = 'pressured'
           else if (e.kind === 'dToD') cls = 'dToD'
           else if (zone === 'oz' && adv > BACK.lowAdv && bx * a < BACK.pointAdv && bx * a > FLOW.blueFt - 2) cls = 'lowToHigh'
@@ -402,6 +404,7 @@ export function flowRows(r: FlowReport): Record<string, number> {
     'back OZ lowToHigh/game': f(r.back.oz.lowToHigh / g),
     'lowToHigh -> attempt in 4s %': f((100 * r.lowToHighShot) / Math.max(1, r.back.oz.lowToHigh)),
     'back OZ dToD/game': f(r.back.oz.dToD / g),
+    'back OZ powerPlay/game': f(r.back.oz.powerPlay / g),
     'back OZ pressured/game': f(r.back.oz.pressured / g),
     'back OZ noOption/game': f(r.back.oz.noOption / g),
     'back NZ dToD/game': f(r.back.nz.dToD / g),

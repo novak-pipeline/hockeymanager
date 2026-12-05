@@ -26,8 +26,12 @@ import { judgeSpecialTeams, specialTeamsLine, sumSpecialTeams, type SpecialTeams
 import { judgeOffsideStream } from '@engine/analysis/offside'
 import { judgeFaceoffDots, judgeFaceoffSet } from '@engine/analysis/faceoffRule'
 import { judgeGoalGeometry } from '@engine/analysis/goalGeometry'
+import { passShape } from '@engine/full/passShape'
+import { judgeContacts } from '@engine/analysis/actions'
+import { judgeSystems, systemFramesFromStream, type SeqCase } from '@engine/analysis/systemPlay'
+import { tacticsForSystem, type CoachSystemId } from '@engine/league/coachProfile'
 import { AGENT_TUNING, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { FLOW_PLAY } from './brain'
+import { BACK_SENSE, FLOW_PLAY } from './brain'
 import type { CarrierTrace } from './telemetry'
 
 it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () => {
@@ -35,7 +39,7 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
   for (const kv of (process.env.FLOW_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ FLOW_PLAY, AGENT_TUNING } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ FLOW_PLAY, AGENT_TUNING, BACK_SENSE } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const lines: string[] = []
@@ -64,9 +68,12 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
   if (wantTrace) tm.trace = (r) => trace.push(r)
   let enGoals = 0
   const lullGame: number[] = []
+  let ozPasses = 0
+  let ozBack = 0
   const rules = { entries: 0, offWhistles: 0, offMissed: 0, foJudged: 0, foWrong: 0, foUnset: 0, goals: 0, goalsBad: 0, liveFrames: 0, tooMany: 0, goalieFar: 0, goalieMax: 0, ex: [] as string[] }
   const backGame: number[] = []
-  for (let i = 0; i < games; i++) {
+  const g0 = Number(process.env.FLOW_G0 ?? 0)
+  for (let i = g0; i < g0 + games; i++) {
     tm.traceGame = i
     const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i, agentTelemetry: tm })
     const n0 = flow.lulls.length
@@ -75,6 +82,11 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
     for (let k = b0; k < flow.backEx.length; k++) backGame.push(i)
     for (let k = n0; k < flow.lulls.length; k++) lullGame.push(i)
     sts.push(judgeSpecialTeams(out.stream))
+    {
+      const ps = passShape(out.stream)
+      ozPasses += ps.ozPasses
+      ozBack += ps.ozBackward
+    }
     // the rules, as far as the stream shows them (the repo's own judges, plus men on the ice and the goalie's range)
     {
       const off = judgeOffsideStream(out.stream)
@@ -165,6 +177,56 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
       `pokes ${(tm.pokeAttempts / g2).toFixed(1)} won ${(tm.pokeSuccess / g2).toFixed(1)} fumbles ${(tm.fumbles / g2).toFixed(1)} protects/carrierThinks ${(tm.protects / Math.max(1, tm.carrierThinks)).toFixed(3)} pinWhistles ${(tm.pinWhistles / games).toFixed(2)}/game hitsBoards ${(tm.hitsBoards / Math.max(1, tm.hits)).toFixed(2)} icings ${(tm.icings / g2).toFixed(2)} offsides ${(tm.offsides / g2).toFixed(2)}`
   )
   lines.push(specialTeamsLine(sumSpecialTeams(sts), g2))
+  lines.push(`GATE ozBack share ${(ozBack / Math.max(1, ozPasses)).toFixed(4)} [<0.40] (agentSim.test NHL-band test; exact at 96 games)`)
+  // FLOW_GATES=1: the two small-sample agentSim.test gates a flow change moved (same games as the test)
+  if (process.env.FLOW_GATES) {
+    let hits = 0
+    const against: string[] = []
+    const againstDump: string[] = []
+    for (let i = 0; i < 16; i++) {
+      const out = agentSimGame(team(i), team(i + 6), res, { seed: 970 + i })
+      const ct = judgeContacts(out.stream)
+      hits += ct.hits
+      for (const c of ct.against) {
+        against.push(`g${i} ${c.what}`)
+        // FLOW_AGAINST=1: the pair around the hit, frame by frame
+        if (process.env.FLOW_AGAINST && againstDump.length < 400) {
+          const m = / hit (\S+) on (\S+?)[ :(]/.exec(c.what)
+          againstDump.push(`AGAINST g${i} ${c.what}`)
+          for (const e of out.stream) {
+            if (e.type !== 'frame' || e.playT === undefined || e.playT < c.t - 0.55 || e.playT > c.t + 0.8) continue
+            const all = [...e.home, ...e.away]
+            const h = all.find((q) => q.player === m?.[1])
+            const v = all.find((q) => q.player === m?.[2])
+            if (h && v) againstDump.push(`   ${(e.playT - c.t).toFixed(2)} hitter (${(h.pos.x * 100).toFixed(1)},${(h.pos.y * 42.5).toFixed(1)}) ${h.job ?? ''}/${h.act ?? '-'} victim (${(v.pos.x * 100).toFixed(1)},${(v.pos.y * 42.5).toFixed(1)}) ${v.job ?? ''}/${v.act ?? '-'} carrier ${e.puckCarrier === v.player ? 'VICTIM' : e.puckCarrier === h.player ? 'hitter' : e.puckCarrier ? 'other' : 'none'}`)
+          }
+        }
+      }
+    }
+    lines.push(`GATE VT12 against-the-push ${against.length}/${hits} = ${(against.length / hits).toFixed(4)} [<0.03] ${against.slice(0, 8).join(' ; ')}`)
+    lines.push(...againstDump)
+    const pairs: Array<[CoachSystemId, CoachSystemId]> = [['aggressiveForecheck', 'defensiveShell'], ['lowEventTrap', 'structuredTwoWay']]
+    const dz = new Map<CoachSystemId, SeqCase<string>[]>()
+    for (const [k, [A, B]] of pairs.entries()) {
+      for (let i = 0; i < 3; i++) {
+        const [hs, as] = i % 2 === 0 ? [A, B] : [B, A]
+        const h0 = team(k * 3 + i)
+        const a0 = team(k * 3 + i + 8)
+        const out = agentSimGame({ ...h0, coachSystem: hs, tactics: tacticsForSystem(hs, h0.tactics) }, { ...a0, coachSystem: as, tactics: tacticsForSystem(as, a0.tactics) }, res, { seed: 6100 + k * 10 + i })
+        const { frames, passes } = systemFramesFromStream(out.stream)
+        const r = judgeSystems(frames, passes)
+        for (const [side, sys] of [['home', hs], ['away', as]] as const) dz.set(sys, [...(dz.get(sys) ?? []), ...r[side].dzone])
+      }
+    }
+    const share = (s: CoachSystemId, cls: string): string => {
+      const cs = (dz.get(s) ?? []).filter((c) => c.declared)
+      return `${cs.filter((c) => c.classified === cls).length}/${cs.length}`
+    }
+    const num = (x: string): number => Number(x.split('/')[0]) / Math.max(1, Number(x.split('/')[1]))
+    const sh = share('defensiveShell', 'collapse')
+    const st = share('structuredTwoWay', 'collapse')
+    lines.push(`GATE VT15 collapse lead ${(num(sh) - num(st)).toFixed(4)} [>0.12] shell ${sh} structured ${st}`)
+  }
   lines.push('STREAM longest lulls: ' + flow.lulls.map((l, k) => ({ l, g: lullGame[k]! })).sort((x, y) => y.l.s - x.l.s).slice(0, 12).map(({ l, g }) => `g${g} p${l.period} t=${l.t.toFixed(2)} ${l.s.toFixed(2)}s ${l.area}`).join(', '))
 
   lines.push(`RULES over ${games} games: offside missed ${rules.offMissed} (entries ${rules.entries}, whistles ${rules.offWhistles}) | faceoffs off the right dot ${rules.foWrong}/${rules.foJudged}, dropped with a man not set ${rules.foUnset} | goals not through the mouth ${rules.goalsBad}/${rules.goals} | six skaters with a goalie in net 1 s+ ${rules.tooMany} | goalie beyond 28 ft of his net ${rules.goalieFar} frames (furthest ${rules.goalieMax.toFixed(0)} ft) | icings ${(tm.icings / g2).toFixed(2)} offsides ${(tm.offsides / g2).toFixed(2)} a team-game`)

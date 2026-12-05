@@ -188,7 +188,18 @@ carried), longest 4.2-5.5 s; counting shorter spells too, about 200 s a game is 
 checker close (corner ~75 s, boards 40-80 s, open ice 60-90 s). Timestamps of the worst ones are
 printed (seed 3: t=531 4.2 s, t=3692 3.6 s).
 
-Not fixed. Next: replay those timestamps with the engine's telemetry to see which carrier option
+Fixed in the engine 2026-12-05 (`FLOW_PLAY` in `src/engine/agent/brain.ts`, on by default). Cause:
+"protect" was a heading away from their net, which in a corner is into the boards (he stood on it);
+the checker stepped in, the sim tied both up for 0.7 s and re-tied a man who spun off; and a carrier
+behind the net and his checker in front pushed on the cage for up to 99 s. Headless meter:
+`FLOW_MEASURE=1 FLOW_GAMES=96 FLOW_TRACE=1 FLOW_GATES=1 npx vitest run src/engine/agent/flow.measure.test.ts`
+(output `.cache/flow.txt`; `FLOW_SET=FLOW_PLAY.on=0` reads the old play). 96 games off -> on: lulls
+25.2 -> 7.7 a game, 53 -> 13 s, longest 99 -> 3.8 s; bad offensive-zone back passes 18.6 -> 2.7.
+Open: VT12 against-the-push sits at 2.9% against its 3% bound with the switch on; a carrier still
+stands on the puck with nobody near ~5 times a game (own side of the neutral zone on the wall);
+one delayed-offside touch in 96 games goes unwhistled (seed 5003 P1). Nobody has watched it yet.
+
+(Earlier note, kept: replay those timestamps with the engine's telemetry to see which carrier option
 wins there (brain.ts: `protect`, INCLOSE, the carry/hold EV, the checker's contain), then change
 the decision, not the animation, and re-run the calibration measures (shots, goals, possession)
-so the league numbers stay NHL-like.
+so the league numbers stay NHL-like.)

@@ -175,6 +175,8 @@ export const AGENT_TUNING = {
   spinV: 10,
   /** Share of won tie-ups the scorer logs as a takeaway. */
   tieUpTakeaway: 0.3,
+  /** Share of the pucks a closed-down carrier is forced to move (FLOW_PLAY) and loses that the scorer logs as his checker's takeaway. */
+  forcedTakeaway: 0.13,
   /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
@@ -876,8 +878,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * skates off through it. Same count, new kind (PP → EV): the same men play
    * on and the next change brings the proper line.
    */
-  const liveShape = (s: Side, d: { kind: DeployKind; count: number }): void => {
+  const liveShape = (s: Side, d0: { kind: DeployKind; count: number }): void => {
     const cur = s.skaters.length
+    // Two men at once (two penalties running out on the same tick): one now, the
+    // next on the next look - each through the door. It used to redeploy the whole
+    // side in place (agentSim.test VT8, seed 1301 P3 1167.2: three men gone mid-ice).
+    const d = d0.count > cur + 1 ? { kind: d0.kind, count: cur + 1 } : d0.count < cur - 1 ? { kind: d0.kind, count: cur - 1 } : d0
     const unit = s.sim.unit
     const key = `${d.kind}:${d.count}`
     if (d.count === cur) {
@@ -2349,6 +2355,21 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             ? { c, s, kind: 'pass', pk, at: act.at, speed: act.speed, lift: 0, to: act.to, oneTimer: act.oneTimer, from: now, due: now + rs }
             : { c, s, kind: 'dump', pk, at: act.at, speed: act.speed, lift: act.lift, oneTimer: false, from: now, due: now + rs }
           setAct(c, 'pass', rs)
+          // Game flow: forced to move it by the man on him - if they come up with it, it is that man's takeaway
+          if (FLOW_PLAY.on && FLOW_PLAY.forced && w.closedBy === c && w.closedSince >= 0) {
+            let by: Body | null = null
+            let bd = FLOW_PLAY.closedFt
+            for (const o of oppOf(s).skaters) {
+              const d = Math.hypot(o.x - c.x, o.y - c.y)
+              if (d < bd) {
+                bd = d
+                by = o
+              }
+            }
+            // (a man with a good stick forces more of them: the same read as his stick checks)
+            const sc = by ? 0.1 * rDef(by.player.ratings.defensive.stickChecking) + 0.9 * r01(by.player.composites.takeaway) : 0
+            if (by && rng.chance(AGENT_TUNING.forcedTakeaway * (0.1 + 2 * sc * sc * sc))) poke = { by, from: c, side: oppOf(s), t: now + rs }
+          }
           cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5 })
         } else {
           // Every shot winds up from the moment he commits (the puck on his
