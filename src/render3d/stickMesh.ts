@@ -42,6 +42,8 @@ export const SHAFT_MAX_WIDEN = 2.6
  * visible 60 deg against the shaft frame to frame; the shaft now holds a real 35-55 deg lie, so the band
  * is a real stick's, ~125-150, and outside it the blade tips rather than the stick bending.)
  */
+/** The blade's face leans at most this far off upright (rad). */
+export const BLADE_LEAN_MAX = (12 * Math.PI) / 180
 export const HEEL_ANGLE_MIN = (124 * Math.PI) / 180
 export const HEEL_ANGLE_MAX = (150 * Math.PI) / 180
 
@@ -222,6 +224,21 @@ export class StickMesh {
   sync(bone: THREE.Bone, mirrored: boolean, fwd: THREE.Vector3, camera: THREE.Camera | null, pxPerFtAt1: number): void {
     bone.updateWorldMatrix(true, false)
     this.bladeWorld(bone, mirrored, fwd, _heel, _b, _n)
+    // The blade stands on its edge: its face may lean no more than BLADE_LEAN_MAX off upright. The face
+    // used to lie in the shaft's own plane, and with the shaft out to his side that leaned the blade 30 deg
+    // in every hold and laid it FLAT on the ice while receiving a pass (70% of those frames): from the
+    // broadcast camera it read as a slab kinked at the heel (the owner, 2026-12-05).
+    {
+      const up = _y.set(0, 1, 0).addScaledVector(_b, -_b.y).normalize()
+      const lean = Math.asin(Math.max(-1, Math.min(1, _n.dot(up))))
+      if (Math.abs(lean) > BLADE_LEAN_MAX) {
+        const flatN = _cam.copy(_n).addScaledVector(up, -_n.dot(up))
+        if (flatN.lengthSq() < 1e-6) flatN.crossVectors(_b, up)
+        flatN.normalize()
+        const c = Math.sign(lean) * BLADE_LEAN_MAX
+        _n.copy(flatN).multiplyScalar(Math.cos(c)).addScaledVector(up, Math.sin(c))
+      }
+    }
     // world basis X = blade, Z = concave face normal, Y = Z x X -> local = bone^-1 * world
     _y.crossVectors(_n, _b).normalize()
     _n.crossVectors(_b, _y).normalize()

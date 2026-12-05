@@ -272,3 +272,8 @@ one-handed sprint.
   at speed and through `skate_start` / `hockey_stop` (the hold stays on under them). Elbow pops 2.39 -> 1.83 a
   skater-second, worst hundredth 11.6 -> 9.5 ft/s. This removes the owner's "elbow jutting out" sprint carry.
 so the league numbers stay NHL-like.)
+- **Stick blade (owner flag) fixed in `stickMesh.ts`:** the visible stick is the renderer's own (`StickMesh`), not
+  the pack's skinned one, so importer weights were never the issue. Its blade face lay in the shaft's plane:
+  with the shaft out to his side the blade leaned 30 deg in every hold and lay FLAT while receiving (70% of
+  those frames). Now it stands on its edge, at most `BLADE_LEAN_MAX` (12 deg) off upright: mean uprightness
+  0.87 -> 0.98, lying flat 0%, tilted 11-67% -> 0.1%.
