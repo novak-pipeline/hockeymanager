@@ -295,3 +295,19 @@ so the league numbers stay NHL-like.)
   on defenders at the entry / off the rush / on the wall.
 - `hold_carry` re-keyed further forward (lean 0.95, top hand at the hip, gap 1.5): the low elbow solves at 160 deg,
   not locked at 179.
+
+### Stopped here (usage limit), 2026-12-05 evening
+
+- Tipped shots fixed in the renderer (`choreo.tipSplits`, uses the engine's `tippedFrom` / `tipAfterS`). Committed.
+- Fans and coaches as real models: the owner said yes to a pack ONLY IF it matches the players' quality and
+  style. Free CC0 low-poly packs do not match the Fab player. Finding: the pack's own player without helmet,
+  gloves and skates is a complete man (bald head, sweater, pants) in exactly the players' style, so fans (in
+  team sweaters) and coaches can be built from the SAME owner model with different textures, plus hair / hats
+  and shoes to add. Derivatives stay git-ignored like the owner model. Not started.
+- Two agents were running and were told to commit and stop: hockey logic (danger areas / slot, 3 defenders
+  dragged to the carrier, back passes, board play, dekes on defenders; branch worktree-agent-a3cc70880f79e4f9c)
+  and physics hits / falls / fights (branch worktree-agent-a7fe81d009abf0710, notes in docs/PHYSICS-HITS.md).
+  Both unmerged and unreviewed.
+- Next in the main chat: sleeve / arm twisting (the fuller skeleton), top wrist past its limit in the neutral
+  hold (30%), goalie with the puck behind the net, faceoff grip, poke / check / hockey stop, slow-motion goal
+  replay, bench celebration.
