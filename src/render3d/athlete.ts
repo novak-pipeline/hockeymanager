@@ -1901,7 +1901,7 @@ export class AthleteRig {
  * sharply the cheapest turn wins the blend.
  */
 const HOLD = {
-  round: { L: (40 * Math.PI) / 180, R: (25 * Math.PI) / 180 },
+  round: { L: (78 * Math.PI) / 180, R: (25 * Math.PI) / 180 },
   give: (50 * Math.PI) / 180,
   faceW: 0.5,
   wristBend: 0.95,
