@@ -5,7 +5,41 @@
 import type { Body } from './physics'
 import type { HitResult } from './physical'
 
+/**
+ * Flow trace (measurement only): one record per think while a man carries the
+ * puck - where he is, what he chose (`why`: carry / protect / pass / dump /
+ * shoot, or the action he is committed to), what he was told to do, and what
+ * the nearest opponent is doing. Read by flow.measure.test.ts to find out why a
+ * carrier stands still with a checker on him.
+ */
+export interface CarrierTrace {
+  game: number
+  t: number
+  id: string
+  x: number
+  y: number
+  a: number
+  v: number
+  why: string
+  cmdV: number
+  cmdD: number
+  cmdArrive: boolean
+  held: number
+  oppD: number
+  oppV: number
+  oppJob: string
+  oppAct: string
+  oppHit: boolean
+  oppCmdV: number
+  oppCmdD: number
+  oppStun: number
+  stun: number
+}
+
 export interface AgentTelemetry {
+  /** Optional flow trace sink and the game index it stamps (measurement only). */
+  trace?: (r: CarrierTrace) => void
+  traceGame?: number
   frames: number
   liveSeconds: number
   /** Histogram of skater acceleration magnitude (ft/s², 1-wide bins 0..40). */
