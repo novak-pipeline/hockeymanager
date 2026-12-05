@@ -522,8 +522,14 @@ export const TOP_HAND = { lift: 0.25, fwd: 0.45, side: 0.85, back: 0.1, maxShaft
  * its glove branch): the wrist then rides a palm's length above the shaft, so the
  * knob sits lower and outside the hip, where the top wrist comes over the shaft
  * without folding the elbow shut.
+ * (2026-12-04: `fwd` 0.5 -> 0.25. The carrier's puck is drawn about 2.7 ft from his
+ * middle, and a hand half a foot ahead of the hip left under 2.6 ft of ice between
+ * hand and blade: the shaft stood at 55 deg and the top glove came off its line in
+ * the worst tenth of frames (74 deg). A quarter foot back the carry runs at 45 deg
+ * and 30. At 0.1 it is flatter still (44, 14) but the low hand misses the shaft more
+ * often under the stickhandle loop: 5 inches off in the worst twentieth.)
  */
-export const TOP_HAND_HELD = { lift: -0.2, fwd: 0.5, side: 1.3 } as const
+export const TOP_HAND_HELD = { lift: -0.2, fwd: 0.25, side: 1.3 } as const
 
 /**
  * The lance guard (VT17): a two-handed blade less than `foreFt` out to his
