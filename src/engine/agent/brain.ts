@@ -29,7 +29,7 @@ import type { DekeKind, XY } from '@domain'
 import { shotXg } from '@engine/full/fullSim'
 import type { Body, MoveCmd } from './physics'
 import { speedOf } from './physics'
-import { BLUE_X, DOT_Y, GOAL_X, boardsClamp, distToBoards } from './rink'
+import { BLUE_X, DOT_Y, GOAL_X, HALF_Y, boardsClamp, distToBoards } from './rink'
 import {
   BREAKOUT,
   CYCLE,
@@ -194,6 +194,47 @@ export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.0
 // breakaway (shot, move, the carry toward the chance) while VAL.shoot 0.43 -> 0.35
 // trims the marginal in-zone shot: it compensates for that cut, so the S5
 // breakaway play is unchanged (W3-LOG S6).
+/**
+ * Game flow (owner, 2026-12-05: "lull states where a player is basically
+ * standing still holding the puck in a corner with a defender slowly standing
+ * next to him"). Measured by flow.measure.test.ts; every part has a switch so
+ * its effect can be read on its own.
+ */
+/*
+ * What flow.measure found (96 games, before): 28 lulls a game; the carrier's
+ * state on a lull's samples was a tie-up 45%, "protect" 29%, a carry that went
+ * nowhere 19%, pinned 6%. Half the lulls START on protect: it was a heading
+ * "away from their net", which in a corner is INTO the boards, and the skating
+ * model drops speed into a wall - he stood on the puck. The checker then
+ * stepped in (as he should), both were slow, the sim tied them up (0.7 s), half
+ * the time he spun off and was tied up again at once.
+ *   escape    protect is skating away from the CHECKER, along the wall when the wall is in the way
+ *   closed    a closed-down carrier (under `closedV` ft/s, a man inside `closedFt`) reads his carry
+ *             with the odds of the tie-up he is about to be in (`tieFt`, `tieV`), and after `actS`
+ *             he moves it: a pass, a shot, the rim - no carry
+ *   rim       closed down on the wall in their zone past that moment, the rim is a play: down
+ *             behind the net or up the wall to the point, worth who gets to it first (open to
+ *             any carrier under pressure on the wall it was thrown away 150 times a team-game
+ *             and possessions fell from 5.2 s to 3.9 s)
+ *   tieChain  a man who spun off a tie-up is not tied up again for `tieFreeS`
+ *   netRoute  a skating line through a cage goes round it (rink.ts routeRoundNet)
+ *   backSense no unpressured pass back past our blue line with a play in front of him (BACK_SENSE)
+ *
+ * OFF by default (`on: false`): with it on, 96 games read lulls 25.2 -> 3.4 a game with goals,
+ * shots, hits, penalties and faceoffs in band, but three agentSim.test gates fail (offensive-zone
+ * back-pass share 0.46 against 0.40, the VT12 contact share, the VT15 collapse lead 0.083
+ * against 0.12) and takeaways fall 5.6 -> 2.3 a team-game. Run it with FLOW_SET=FLOW_PLAY.on=1.
+ */
+/**
+ * A pass that gives up ground (`backFt` toward our net) with a play in front of
+ * him: what counts as the man ahead being open (`openFt` from a checker, the
+ * pass `lane` completing), as open ice (`iceFt` to the nearest man), and as the
+ * low-to-high it still is (from below `lowAdv` to a man inside `pointAdv`, his
+ * checker `pointOpenFt` off and half his shots through: `pointLane`). The same
+ * lines flow.ts's detector draws on the stream.
+ */
+export const BACK_SENSE = { backFt: 8, openFt: 8, lane: 0.7, iceFt: 15, lowAdv: 55, pointAdv: 50, pointOpenFt: 10, pointLane: 0.5 }
+export const FLOW_PLAY = { on: false, escape: true, closed: true, rim: true, tieChain: true, netRoute: true, backSense: true, closedV: 6, closedFt: 8, actS: 0.75, tieFt: 6, tieV: 7.3, tieFreeS: 1.5, rimWallFt: 12 }
 /** Defending the house: the on-puck man engages (no containing) inside this radius of our net (ft). */
 export const DZ = { engageFt: 30 }
 /** Seconds after a zone entry that play is still a "rush". */
@@ -585,6 +626,24 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const eager = (0.7 + me.tactics.tempo.shotEagerness * 0.6) * (me.powerPlay ? 1.1 : 1)
   const cur = posValue(c.x, c.y, a)
   const sp = speedOf(c)
+  // Game flow: the man on him, and how long he has been closed down (FLOW_PLAY)
+  let chk: Body | null = null
+  let chkD = Infinity
+  for (const o of opps) {
+    const d = Math.hypot(o.x - c.x, o.y - c.y)
+    if (d < chkD) {
+      chkD = d
+      chk = o
+    }
+  }
+  const closedS = FLOW_PLAY.on && FLOW_PLAY.closed && w.closedBy === c && w.closedSince >= 0 ? w.t - w.closedSince : 0
+  // the tie-up he is about to be in (agentSim's tie-up: both slow, in reach), and his odds of coming out of it with the puck
+  let tieOdds = 1
+  if (FLOW_PLAY.on && FLOW_PLAY.closed && chk && chkD < FLOW_PLAY.tieFt && sp < FLOW_PLAY.tieV && speedOf(chk) < FLOW_PLAY.tieV) {
+    const atk = r01(c.player.ratings.physical.strength) * 0.5 + r01(c.player.composites.puckControl) * 0.5
+    const dfn = r01(chk.player.composites.takeaway) * 0.55 + rDef(chk.player.ratings.defensive.checking) * 0.2 + r01(chk.player.ratings.physical.strength) * 0.25
+    tieOdds = clamp(0.5 + (atk - dfn) * 1.5, 0.15, 0.85)
+  }
   // W3 S4: the play his system calls (systems.ts): in our zone the breakout
   // this possession runs, in the neutral zone the regroup / stretch.
   const table = me.team.table
@@ -694,7 +753,43 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     const heldClose = inClose && w.nearBy === c && w.nearSince >= 0 ? w.t - w.nearSince : 0
     const mustAct = heldClose > INCLOSE.deadline
     for (const da of angs) {
-      const ang = baseAng + da
+      let ang = baseAng + da
+      // Game flow: protecting it is skating away from the MAN ON HIM with the
+      // body between - along the wall when the wall is in the way (it was "away
+      // from their net": in a corner that is into the boards, and he stood there).
+      if (da === Math.PI && FLOW_PLAY.on && FLOW_PLAY.escape && chk && chkD < 16) {
+        let ex = (c.x - chk.x) / Math.max(chkD, 0.1)
+        let ey = (c.y - chk.y) / Math.max(chkD, 0.1)
+        const pr = boardsClamp(c.x + ex * look, c.y + ey * look, 3)
+        if (pr.hit) {
+          const vn = ex * pr.nx + ey * pr.ny
+          let tx = ex - vn * pr.nx
+          let ty = ey - vn * pr.ny
+          if (Math.hypot(tx, ty) < 0.35) {
+            // square to the wall: along it, the way he is already going, else the way with more room from the next man
+            tx = -pr.ny
+            ty = pr.nx
+            const going = c.vx * tx + c.vy * ty
+            let sgn = going > 1 ? 1 : going < -1 ? -1 : 0
+            if (sgn === 0) {
+              let d1 = Infinity
+              let d2 = Infinity
+              for (const o of opps) {
+                if (o === chk) continue
+                d1 = Math.min(d1, Math.hypot(o.x - (c.x + tx * look), o.y - (c.y + ty * look)))
+                d2 = Math.min(d2, Math.hypot(o.x - (c.x - tx * look), o.y - (c.y - ty * look)))
+              }
+              sgn = d1 >= d2 ? 1 : -1
+            }
+            tx *= sgn
+            ty *= sgn
+          }
+          const tl = Math.max(Math.hypot(tx, ty), 1e-6)
+          ex = tx / tl
+          ey = ty / tl
+        }
+        ang = Math.atan2(ey, ex)
+      }
       let qx = c.x + Math.cos(ang) * look
       let qy = c.y + Math.sin(ang) * look
       const h = boardsClamp(qx, qy, 3)
@@ -723,6 +818,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // Skating the puck into the crease is skating it into the goalie: he
       // pokes it or smothers it. In close you deke him or you shoot.
       if (!opp.pulled && Math.hypot(a * GOAL_X - qx, qy) < 9) retEff *= DEKE.creaseRet
+      // Game flow: closed down and slow he is not skating anywhere - the carry is the tie-up, at its odds
+      if (tieOdds < retEff) retEff = tieOdds
       // (on a rush the chance waiting at the end of the carry is part of its
       // value - read at the finishing range, so it rewards the lane to the
       // middle, not skating the puck into the goalie)
@@ -857,10 +954,38 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // Past the red line on the rush there is no bail-out back pass at all:
     // a pressured carrier protects it, chips it in or takes the hit.
     const backOk = (backOkBase && !transition) || settledOz || (pressed && !hasForward && !alone && !(transition && adv > VAL.rushNoBackX))
+    // Game flow, hockey sense (owner: "it passes backwards giving up useful
+    // space in the zone for no reason"). Past our blue line a pass that gives
+    // up ground is a play only when it IS one: the bail-out under real
+    // pressure, D to D, the drop, or low-to-high to a point man with a lane to
+    // shoot through. Otherwise, with a man ahead of or level with him open down
+    // a clear lane, or open ice in front of him, he does not hand the ground
+    // back (posValue is flat across their zone and an open point man reads as
+    // the best stick on the ice, so the EV alone sent it back ~26 times a game).
+    let aheadOpen = false
+    if (FLOW_PLAY.on && FLOW_PLAY.backSense && adv > -BLUE_X && !pressed && !me.powerPlay) {
+      for (const g of infos) {
+        if ((g.r.x - c.x) * a < -3 || g.d0 < 7 || g.d0 > 70 || g.open <= BACK_SENSE.openFt) continue
+        if (adv < BLUE_X - 0.5 && g.R.x * a > BLUE_X) continue
+        if (passCompletion({ x: c.x, y: c.y }, g.R, g.speed, c, opps) < BACK_SENSE.lane) continue
+        aheadOpen = true
+        break
+      }
+      if (!aheadOpen && myOpen > BACK_SENSE.iceFt && (adv < BLUE_X || adv < 60)) {
+        let ahead = Infinity
+        for (const o of opps) if ((o.x - c.x) * a > 0 && Math.abs(o.y - c.y) < 12) ahead = Math.min(ahead, (o.x - c.x) * a)
+        if (ahead > 25) aheadOpen = true
+      }
+    }
     for (const f of infos) {
       // (W3 S8: the drop pass is a pass back by design)
       const dropTo = ppEntryPlan === 'drop' && me.roles.get(f.r) === 'PPE_DROP' && adv > -BLUE_X - 10 && adv < BLUE_X - 4
       if (f.back && !backOk && !dropTo) continue
+      if (aheadOpen && !dropTo && (c.x - f.R.x) * a >= BACK_SENSE.backFt) {
+        const dToD = c.player.position === 'D' && f.r.player.position === 'D'
+        const lowToHigh = adv > BACK_SENSE.lowAdv && f.R.x * a < BACK_SENSE.pointAdv && f.R.x * a > BLUE_X && f.open > BACK_SENSE.pointOpenFt && laneOpen(opps, f.R.x, f.R.y, a) >= BACK_SENSE.pointLane
+        if (!dToD && !lowToHigh) continue
+      }
       // On a breakaway only a clearly forward pass (the 2-on-0 feed) is a play.
       if (alone && (f.R.x - c.x) * a < 4) continue
       // Offside: never feed a man already over the line ahead of the puck.
@@ -951,6 +1076,35 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         const at = { x: a * 90, y: clamp(c.y, -20, 20) }
         opts.push({ ev: tilted(0.012, tilt.chip), act: { kind: 'dump', at, speed: 85, lift: 0 } })
       }
+    }
+  }
+
+  // Game flow: the rim. Closed down or under pressure on the wall in their
+  // zone, sending it round the boards is a play: down behind the net to the far
+  // side, or up the wall to the point - worth who gets to it first.
+  if (FLOW_PLAY.on && FLOW_PLAY.rim && adv > BLUE_X + 4 && !opp.pulled && distToBoards(c.x, c.y) < FLOW_PLAY.rimWallFt && closedS > FLOW_PLAY.actS) {
+    const sy = c.y >= 0 ? 1 : -1
+    const spots: XY[] = [{ x: a * (BLUE_X + 8), y: sy * (HALF_Y - 3) }]
+    if (adv > 55) spots.push({ x: a * (GOAL_X + 4), y: -sy * 30 })
+    for (const at of spots) {
+      if (Math.hypot(at.x - c.x, at.y - c.y) < 18) continue
+      let tUs = Infinity
+      let tThem = Infinity
+      for (const r of me.skaters) if (r !== c) tUs = Math.min(tUs, reachTime(r, at.x, at.y))
+      for (const o of opps) tThem = Math.min(tThem, reachTime(o, at.x, at.y))
+      const pUs = clamp(sigmoid((tThem - tUs) * 1.5), 0.1, 0.9)
+      const ev = pUs * posValue(at.x, at.y, a) - (1 - pUs) * posValue(at.x, at.y, -a) * 0.8 * tilt.risk
+      opts.push({ ev: tilted(ev, tilt.chip), act: { kind: 'dump', at, speed: rimSpeed(c, at, 1.2), lift: 0 } })
+    }
+  }
+
+  // Game flow: closed down past his moment, he moves it (a pass, a shot, the
+  // rim, the chip) - he does not stand on it. With nothing else he keeps his feet moving.
+  if (closedS > FLOW_PLAY.actS) {
+    const moves = opts.filter((o) => o.act.kind !== 'carry')
+    if (moves.length > 0) {
+      opts.length = 0
+      opts.push(...moves)
     }
   }
 

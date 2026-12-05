@@ -84,9 +84,9 @@ import {
   type MoveCmd,
   type Puck
 } from './physics'
-import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards } from './rink'
+import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -468,6 +468,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     possSince: 0,
     possStartAdv: 0,
     nearSince: -1,
+    closedSince: -1,
+    closedBy: null,
     nearBy: null,
     progress: 0,
     fedBy: null
@@ -565,6 +567,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let prevPoss: { side: Side; since: number; adv: number } | null = null
 
   const pokeReady = new Map<Body, number>()
+  /** Game flow: until when a carrier who spun off a tie-up cannot be tied up again. */
+  const tieFreeUntil = new Map<Body, number>()
   const tries = (...bs: Body[]): Map<Body, number> => new Map(bs.map((b) => [b, now] as [Body, number]))
   // Rivalry heat, live: one tracker a game (it carries across periods), seeded
   // with the heat the clubs bring in (Ctx.heat) and fed every event we emit.
@@ -2260,6 +2264,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // ---- Think. ----
     cmds.clear()
     const out: ThinkOut = { cmds, pokes: [] }
+    // (flow trace, telemetry only: what the carrier is doing this think)
+    let cWhy = ''
     if (celebration) {
       const cel = celebration
       for (const s of sides) {
@@ -2303,6 +2309,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (windup && windup.c !== c) windup = null
         if (passWind && passWind.c !== c) passWind = null
         const cAct = actOf(c)
+        if (tm?.trace) cWhy = deke ? 'deke' : passWind ? 'passWind' : cAct && cAct.act !== 'windup' && cAct.act !== 'deke' && cAct.act !== 'pass' && cAct.act !== 'receive' ? `act:${cAct.act}` : windup ? 'windup' : ''
         if (deke) {
           stepDeke(deke, s)
         } else if (passWind) {
@@ -2325,6 +2332,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // receive and settle (constraints.ts) still running: what he does next can start, not finish
         const settleLeft = cAct && cAct.act === 'receive' ? cAct.until - now : 0
         if (tm) tm.carrierThinks++
+        if (tm?.trace) cWhy = act.kind === 'carry' ? (act.protect ? 'protect' : 'carry') : act.kind === 'dump' ? 'dump' : act.kind === 'pass' ? 'pass' : act.kind === 'deke' ? 'dekeStart' : 'shoot'
         if (act.kind === 'deke') {
           startDeke(c, s, act)
         } else if (act.kind === 'carry') {
@@ -2444,6 +2452,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const os = oppOf(w.control)
         let tier: Body | null = null
         let tierD = AGENT_TUNING.tieUpR
+        // (game flow: a man who has just spun off a tie-up is away from it - he is checked or stripped, not leaned on again)
+        if (!(FLOW_PLAY.on && FLOW_PLAY.tieChain && now < (tieFreeUntil.get(c) ?? 0)))
         for (const o of os.skaters) {
           const dd = Math.hypot(o.x - c.x, o.y - c.y)
           if (o.stun <= 0 && dd < tierD && speedOf(o) < 7.3) {
@@ -2468,6 +2478,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             tieUp = null
             if (rng.chance(clamp(0.5 + (atk - dfn) * 1.5, 0.15, 0.85))) {
               // He spins off it: the checker is left leaning on nothing.
+              tieFreeUntil.set(c, now + FLOW_PLAY.tieFreeS)
               tier.stun = Math.max(tier.stun, 0.45)
               // Off the wall he spins out ALONG it (the boards are no way out).
               const ang = Math.atan2(c.y - tier.y, c.x - tier.x)
@@ -2529,7 +2540,60 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
 
+    // (flow trace: the carrier, what he chose, and what the nearest checker is doing - telemetry only, reads state)
+    if (tm?.trace && !celebration && !pending && w.carrier && w.control && recv !== w.carrier) {
+      const c = w.carrier
+      const os = oppOf(w.control)
+      let near: Body | null = null
+      let nd = Infinity
+      for (const o of os.skaters) {
+        const d = Math.hypot(o.x - c.x, o.y - c.y)
+        if (d < nd) {
+          nd = d
+          near = o
+        }
+      }
+      const cc = cmds.get(c)
+      const nc = near ? cmds.get(near) : undefined
+      const np = near ? os.plans.get(near) : undefined
+      tm.trace({
+        game: tm.traceGame ?? 0,
+        t: now,
+        id: c.player.id as string,
+        x: c.x,
+        y: c.y,
+        a: w.control.a,
+        v: speedOf(c),
+        why: cWhy,
+        cmdV: cc ? cc.speed : -1,
+        cmdD: cc ? Math.hypot(cc.tx - c.x, cc.ty - c.y) : -1,
+        cmdArrive: cc ? cc.arrive : false,
+        held: w.t - w.possSince,
+        oppD: nd,
+        oppV: near ? speedOf(near) : 0,
+        oppJob: near ? (os.leaving.has(near) ? 'change' : np ? jobName(np) : '?') : '',
+        oppAct: near ? (actOf(near)?.act ?? '') : '',
+        oppHit: near ? hitIntent.has(near) : false,
+        oppCmdV: nc ? nc.speed : -1,
+        oppCmdD: nc ? Math.hypot(nc.tx - c.x, nc.ty - c.y) : -1,
+        oppStun: near ? near.stun : 0,
+        stun: c.stun
+      })
+    }
+
     if (!celebration) stepChanges() // (at a whistle too: a change in dead time goes through the door - W3 S3)
+
+    // Game flow: nobody skates into a cage - a line through a net goes round it.
+    if (FLOW_PLAY.on && FLOW_PLAY.netRoute && !pending && !celebration) {
+      for (const s of sides) {
+        for (const b of s.skaters) {
+          const raw = cmds.get(b)
+          if (!raw || Math.abs(b.x) < GOAL_X - 12) continue
+          const wp = routeRoundNet(b.x, b.y, raw.tx, raw.ty, b.radius)
+          if (wp) cmds.set(b, { ...raw, tx: wp.x, ty: wp.y, arrive: false })
+        }
+      }
+    }
 
     // ---- Command shaping (once per frame). ----
     // Personal space: steer around teammates instead of bumping into them
@@ -2702,6 +2766,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           else if (w.nearBy !== c || w.nearSince < 0) {
             w.nearBy = c
             w.nearSince = now
+          }
+        }
+        // Game flow: is he closed down (slow, with a checker on him), and since when
+        {
+          let nd = Infinity
+          for (const o of oppOf(w.control!).skaters) nd = Math.min(nd, Math.hypot(o.x - c.x, o.y - c.y))
+          if (!(speedOf(c) < FLOW_PLAY.closedV && nd < FLOW_PLAY.closedFt)) w.closedSince = -1
+          else if (w.closedBy !== c || w.closedSince < 0) {
+            w.closedBy = c
+            w.closedSince = now
           }
         }
         const bp = bladePoint(c, now, speedOf(c) < 6 ? 1.3 : 0.8)
