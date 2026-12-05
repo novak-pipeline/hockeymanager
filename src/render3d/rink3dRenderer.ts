@@ -219,6 +219,8 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 // Max body rotation speed: ~200°/s. Prevents whips on direction reversal and the
 // twitch that the sim's constant micro-steering caused at 270°/s.
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
+/** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
+const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
 // Facing follows a SMOOTHED direction of travel, not the per-frame velocity.
 const FACING_VEL_TAU = 0.3
 /**
@@ -4029,7 +4031,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // spring toward the nearest equivalent of the target angle, then clamp the rate
         const goal = pose.angle + wrapAngle(target - pose.angle)
         const sp = springStep({ pos: pose.angle, vel: pose.angVel }, goal, dt, FACING_HL)
-        pose.angle = clampTurnRate(pose.angle, sp.pos, dt, MAX_TURN_RATE_RAD_PER_SEC)
+        // through a shot, pass or deke his feet keep the line he was on: the swing turns his shoulders, and a
+        // body spun to the net at 200 deg/s as he shot is what read as snapping round (the owner, 2026-12-05)
+        const swinging = pose.layer !== null && pose.layer !== undefined && pose.layer.playing.some((n) => SWING_CLIP.test(n))
+        pose.angle = clampTurnRate(pose.angle, sp.pos, dt, swinging ? SWING_TURN_RATE_RAD_PER_SEC : MAX_TURN_RATE_RAD_PER_SEC)
         pose.angVel = (pose.angle - prevAngle) / dt
       }
     } else {
