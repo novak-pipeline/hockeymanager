@@ -1802,7 +1802,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         // the head eases after the puck (it used to snap to it in tenth-of-a-radian steps four times a second: the bench twitched)
         const lookRaw = wrapAngle(Math.atan2(this.puck.x - x, this.puck.z - z) - heading)
-        f.lookS = f.lookS === undefined || dt === 0 ? lookRaw : f.lookS + wrapAngle(lookRaw - f.lookS) * (1 - Math.exp(-dt / BENCH_LOOK_TAU))
+        f.lookS = f.lookS === undefined || !(dt > 0) ? lookRaw : f.lookS + wrapAngle(lookRaw - f.lookS) * Math.min(1, 1 - Math.exp(-dt / BENCH_LOOK_TAU))
         const lookYaw = f.lookS
         const act = f.act && absT >= f.act.t0 && absT <= f.act.until ? f.act : null
         if (f.act && !act && absT > f.act.until) f.act = null
@@ -2007,7 +2007,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // turn after the puck, eased, as far as a man can look over his shoulder.
     const off = wrapAngle(Math.atan2(puckWx - l.worldX.pos, puckWz - l.worldZ.pos) - l.angle)
     const want = Math.max(-OFFICIAL_LOOK_MAX, Math.min(OFFICIAL_LOOK_MAX, off))
-    this.officialLook = dt === 0 ? want : this.officialLook + (want - this.officialLook) * (1 - Math.exp(-dt / 0.3))
+    this.officialLook = !(dt > 0) ? want : this.officialLook + (want - this.officialLook) * Math.min(1, 1 - Math.exp(-dt / 0.3))
     const B = l.rig.bones
     this.turnBone(B.chest, this.benchUp3, this.officialLook * 0.2, l.rig)
     this.turnBone(B.neck, this.benchUp3, this.officialLook * 0.35, l.rig)

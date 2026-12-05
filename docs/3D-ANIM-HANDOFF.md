@@ -212,3 +212,26 @@ so the league numbers stay NHL-like.
 - Two agents were running in worktrees: soundtrack + music player; hockey logic (lulls, back passes).
   Their branches are unmerged and unreviewed. A physics agent (hits, fights) was requested for later.
 - RGBMocap at K:\RGBMoCap is the 2026-11-04 pin; facial mocap is in a newer version (update.cmd).
+
+### Thigh clearance vs twitch: what was measured (2026-12-05, late)
+
+Arm-probe elbow pops a skater-second / stick through a thigh / forearm through a thigh (% of skater-frames):
+- no clearance (now committed, `SEAT.legW` 0): 2.6 / 35% / 17%.
+- clearance penalty in `seatTop` (any weight 6-90, striding or fixed thigh): 6-10 pops / 0.2-8% / 1-10%. The owner saw the twitch. OFF.
+- a smooth swing of the stick away from the thigh after the seat: no gain (37%), pushed it into the shins. Dropped.
+- top-hand spot further forward/out (`TOP_HAND_HELD` fwd 0.5-1.1): clipping halves to quarters, but beyond fwd 0.5 pops 6-7 and the low glove comes off the shaft line in 77-86% of frames.
+- the probes hung for an hour: they step time BACKWARDS once, and the new bench / linesman head easing blew up on a negative dt (fixed: `!(dt > 0)` snaps).
+
+The pack's approved neutral two-hand hold, read on our skater (owner clip shot_wrist frame 0 = pack frame 26):
+top hand 0.95 ft to his stick side, 0.72 ft IN FRONT of the hips, 0.38 ft ABOVE the hip joint; low hand 1.36 ft
+across, 1.2 ft in front, 0.13 below; hands 2.4 ft apart; lie 18-37 deg. Ours: hands 0.9 ft apart, 0.25 ft in
+front, below the hip. Feeding the pack's numbers to the live solver cleared the thighs and kept the twitch at
+baseline (2.6-3.8) but put the top wrist past its limit in 54-80% of frames and the top forearm through the
+chest: the live arm solve cannot make that pose.
+
+**Plan (not built):** stop solving the neutral hold live. Bake the pack's own hold (Shooting frames 25-29) as an
+upper-body clip with its stick (the importer's `shotCuts` + side-file mechanism already does this for the
+shots), add it to the catalogue, and play it as the base layer whenever the grip state is relaxed / ready and
+no swing is playing (the way `stickhandle` is started for the carrier, rink3dRenderer ~3655). Clips already
+keep their own baked arms while the palm is on the shaft (`LOCK_MISS_FT`). The live solve then only serves
+the carry and the one-handed states. Same idea for the one-handed sprint carry the owner dislikes.
