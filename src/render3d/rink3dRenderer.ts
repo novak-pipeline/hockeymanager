@@ -83,7 +83,7 @@ interface OwnerRoleTex {
   gearN: THREE.Texture
 }
 import { ActionLayer } from './animLayer'
-import { Choreographer, extractActionCues, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
+import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
 import { nearestBoards } from './rinkShape'
 import { FightStager, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -2409,9 +2409,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       e.type === 'shot' || e.type === 'missedShot' ? [{ t: playAbsT(e), net: (e.target.x < 0 ? -1 : 1) as 1 | -1, by: e.shooter as string }] : [],
     )
     // where each shot leaves from (the sim's puck at the release): the shooter's blade is drawn there (VT30)
-    this.releases = stream.flatMap((e) =>
-      e.type === 'shot' || e.type === 'missedShot' ? [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y) }] : [],
-    )
+    // (a tipped shot leaves the POINT man's stick: choreo.tipSplits; the tipper has no release of his own to be drawn onto)
+    const tips = tipSplits(stream)
+    this.releases = stream.flatMap((e) => {
+      if (e.type !== 'shot' && e.type !== 'missedShot') return []
+      const tip = tips.get(e)
+      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y) }]
+    })
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's
     // offsideCall clip — 23 men on 99 numbers collide more often than not).

@@ -114,18 +114,68 @@ export const DEKE_CLIP: Readonly<Record<string, string>> = {
   wide: 'deke_wide',
 }
 
+/**
+ * A tipped shot, split into its two men. The stream fires ONE shot event at the POINT man's release and credits
+ * the man who tips it in front: drawn as it stood, the tipper swung his stick with the puck 25-65 ft away and
+ * the point man, who really shot it, showed no shot at all (the owner, 2026-12-05). The point man is whoever
+ * had the puck in the last frame before the event; the tip happens when the puck has covered the distance to
+ * the tipper. Returns, per tipped event: who shot it and from where (normalised), where the tipper stood, and
+ * the seconds from the release to the tip. Empty for an event with no carrier to name.
+ */
+export interface TipSplit { pointId: string; px: number; py: number; tx: number; ty: number; delay: number }
+export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
+  const out = new Map<unknown, TipSplit>()
+  let frame: { puck: { x: number; y: number }; puckCarrier: string | null; men: Array<{ player: string; pos: { x: number; y: number } }> } | null = null
+  for (const ev of stream) {
+    if (isEvent(ev, 'frame')) {
+      frame = { puck: ev.puck, puckCarrier: ev.puckCarrier as string | null, men: [...ev.home, ...ev.away] as unknown as Array<{ player: string; pos: { x: number; y: number } }> }
+      continue
+    }
+    if (!(isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) || ev.shotType !== 'tip' || !frame) continue
+    const point = frame.puckCarrier
+    if (!point || point === (ev.shooter as string)) continue
+    const tipper = frame.men.find((m) => m.player === (ev.shooter as string))
+    if (!tipper) continue
+    // rink feet: x normalised by 100, y by 42.5
+    const dFt = Math.hypot((tipper.pos.x - frame.puck.x) * 100, (tipper.pos.y - frame.puck.y) * 42.5)
+    if (dFt < TIP_MIN_FT) continue
+    const ftS = Math.max(40, (ev.speedMph ?? 70) * 1.4667)
+    out.set(ev, { pointId: point, px: frame.puck.x, py: frame.puck.y, tx: tipper.pos.x, ty: tipper.pos.y, delay: dFt / ftS })
+  }
+  return out
+}
+/** A "tip" from closer than this is the tipper's own shot (ft). */
+const TIP_MIN_FT = 8
+
 /** Every cue the choreographer can act on (a superset of math.extractCues). */
 export function extractActionCues(stream: GameStream): ActionCue[] {
   const out: ActionCue[] = []
   let pendingSet: number | null = null
   let lastShot: { x: number; y: number; tx: number; ty: number } | null = null
+  const tips = tipSplits(stream)
   for (const ev of stream) {
     if (isEvent(ev, 'shot')) {
       lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y }
-      out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      const tip = tips.get(ev)
+      if (tip) {
+        // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
+        const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: far ? 'slap' : 'wrist' })
+        out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
+      } else {
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      }
     } else if (isEvent(ev, 'missedShot')) {
       // a miss is still a shot: the shooter swings (it used to just leave his stick)
-      out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      const tip = tips.get(ev)
+      if (tip) {
+        // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
+        const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: far ? 'slap' : 'wrist' })
+        out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
+      } else {
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      }
     } else if (isEvent(ev, 'save')) {
       out.push({
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
