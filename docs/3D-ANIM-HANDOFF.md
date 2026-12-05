@@ -174,3 +174,21 @@ converts a solve to our joint-track format (lunge, follow-through and facing sti
   6 ft backwards through the swing and caught up. Now 1 ft (worst offset from the sim during a shot
   1.2 ft on both goals of seed 3; puck-on-blade p90 0.19 ft, unchanged or better). A watched game
   runs at 0.85 of real time at 1x (`WATCH_PACE`); the eased slow motion through goals is off.
+
+### Game flow (engine, not animation): the owner's "lull" complaint, 2026-12-05
+
+"I can't stand how much lull states there are where a player is basically standing still holding
+the puck in a corner with a defender slowly standing next to him... the game should feel more fast
+paced in the flow of the game, not the playback speed."
+
+Meter: `R3D_PORT=5183 node scripts/dev/render3d-harness/lull-meter.mjs --seed=3` (carrier under
+5 ft/s with an opponent within 8 ft, runs of 1.5 s or more, from the timeline's own positions).
+Agent engine, seeds 3 and 7: 24-27 lulls a game, 53-62 s in total (2.6-3% of the time the puck is
+carried), longest 4.2-5.5 s; counting shorter spells too, about 200 s a game is spent slow with a
+checker close (corner ~75 s, boards 40-80 s, open ice 60-90 s). Timestamps of the worst ones are
+printed (seed 3: t=531 4.2 s, t=3692 3.6 s).
+
+Not fixed. Next: replay those timestamps with the engine's telemetry to see which carrier option
+wins there (brain.ts: `protect`, INCLOSE, the carry/hold EV, the checker's contain), then change
+the decision, not the animation, and re-run the calibration measures (shots, goals, possession)
+so the league numbers stay NHL-like.
