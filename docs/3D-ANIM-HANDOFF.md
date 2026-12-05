@@ -146,3 +146,4 @@ via `worker_boot.py` stages, ExMR stages need `runtime_exmr`); the 14 reference 
 to `K:\mocap-lab\work\rgbmocap\batch` (results unchecked); `K:\mocap-lab\scripts\smpl_to_track.py`
 converts a solve to our joint-track format (lunge, follow-through and facing still wrong).
 | stick blade | the blade mesh looks bad in game: a flat slab kinked at the heel (the pack's own stick looks right in Blender) |
+| officials | the referees should be looking at the puck |

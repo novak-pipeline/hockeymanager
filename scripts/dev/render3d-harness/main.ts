@@ -1,3 +1,4 @@
+import { CLIPS } from '@render3d/animCatalog'
 import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
@@ -241,7 +242,8 @@ if (q.get('viewer') === '1') {
   type P = { worldX: { pos: number }; worldZ: { pos: number }; angle: number; mode?: string; rig: { visible: boolean; mesh: { visible: boolean } }; labelSprite?: { visible: boolean } }
   const R = r as unknown as { homePoses: P[]; awayPoses: P[]; setDebugCamera: (p: object | null) => void; debugClip: (t: 'home' | 'away', i: number, n: string, at: number, f: boolean) => boolean }
   const cam = { az: Number(q.get('vaz') ?? 0.6), h: 4.5, dist: Number(q.get('vdist') ?? 14), look: 3 }
-  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: Number(q.get('vspeed') ?? 0.25), paused: false, solo: false }
+  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: Number(q.get('vspeed') ?? 0.25), paused: false, solo: false, whole: true }
+  const maskWas: Record<string, string> = {}
   hud.style.display = 'none'
   const ui = document.createElement('div')
   ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
@@ -250,7 +252,7 @@ if (q.get('viewer') === '1') {
     Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
     Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
-    <label><input id="vsolo" type="checkbox"> alone</label><br>
+    <label><input id="vsolo" type="checkbox"> alone</label> <label><input id="vwhole" type="checkbox" checked> whole body</label><br>
     Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
     length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
     <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
@@ -272,6 +274,7 @@ if (q.get('viewer') === '1') {
   }
   $('vprev').onclick = () => who(-1)
   $('vnext').onclick = () => who(1)
+  $<HTMLInputElement>('vwhole').onchange = (e) => { st.whole = (e.target as HTMLInputElement).checked }
   $<HTMLInputElement>('vsolo').onchange = (e) => { st.solo = (e.target as HTMLInputElement).checked }
   $<HTMLSelectElement>('vc').onchange = (e) => { st.clip = (e.target as HTMLSelectElement).value; st.at = 0 }
   $<HTMLInputElement>('vl').oninput = (e) => { st.len = Math.max(0.2, Number((e.target as HTMLInputElement).value) || 1) }
@@ -311,7 +314,11 @@ if (q.get('viewer') === '1') {
       }
       if (st.clip) {
         if (!st.paused) st.at = (st.at + dt * st.speed) % st.len
-        // the game keeps running under the clip (slow motion), so the legs skate and the body moves: an upper-body clip over a frozen skater showed only the arms
+        // The game holds still under the clip. 'whole body' plays the clip's own legs and hips too
+        // (most stick clips drive only the upper body in play, over the skating legs).
+        r.pause()
+        const meta = (CLIPS as Record<string, { mask: string } | undefined>)[st.clip]
+        if (meta) { if (!(st.clip in maskWas)) maskWas[st.clip] = meta.mask; meta.mask = st.whole ? 'full' : maskWas[st.clip]! }
         R.debugClip(st.team, (st.team === 'home' ? R.homePoses : R.awayPoses).indexOf(p), st.clip, st.at % st.len, true)
       }
       const a = p.angle + cam.az
