@@ -71,6 +71,14 @@ Short note so each batch can start in a fresh session. Update it at the end of e
 - New tools: `clip-strip.mjs` + `clip-strip-tile.py` (one clip frozen frame by frame on the real
   renderer, side and front: the pose-and-check loop), `motion-probe` `skidContexts` (skid by cause).
 
+- **Body dynamics (2026-12-04):** a new direction the owner agreed: motion from physics and
+  code over a few strong key poses, not more keying. First piece: `src/render3d/bodyDynamics.ts`,
+  the torso thrown by a CHANGE of the sim's velocity and settling on an underdamped spring
+  (`rink3dRenderer.ts`, `bodyDynamics` flag; harness `?dyn=0` turns it off for before/after
+  clips). Typical throw 2 deg, 11 deg on hard cuts before the gains went up a third. Next pieces,
+  in order: the same layer for hits, dekes and fights (the owner asked); inertial blending in
+  place of clip cross-fades (`animLayer.ts`); stride push timed to the sim's acceleration.
+
 ## Known and still open
 
 - Hold: `check_boards` (79/81: the one-handed stick at head height; a stick across the body was
@@ -89,6 +97,7 @@ Short note so each batch can start in a fresh session. Update it at the end of e
 ## Next
 
 - One-timer and slap shot timing by the same loop (references: 6847959, 10770419 in
-  `K:\mocap-labaw`), then the dekes and `stickhandle` (blade cupping: 6848074).
+  `K:\mocap-lab
+aw`), then the dekes and `stickhandle` (blade cupping: 6848074).
 - Puck trailing about 2 ft after release, backhand heel under the ice, tips; then viewer-truth
   VT17 / VT20 / VT30 on the built app and one owner-model reel.

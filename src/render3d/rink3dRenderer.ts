@@ -14,6 +14,7 @@
  *   - MatchView emitted on every frame (matching 2D semantics exactly).
  */
 
+import { newBodyDyn, stepBodyDyn, type BodyDyn } from './bodyDynamics'
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
@@ -798,6 +799,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private choreoClock = 0
   /** Physics-blended hit reactions (Rapier, visual only; null until the WASM is up or if it failed). */
   private hitPhys: HitPhysics | null = null
+  /** Body dynamics on or off (the harness compares the two). */
+  bodyDynamics = true
+  private readonly bodyDyn = new WeakMap<PlayerPose, BodyDyn>()
 
   static async create(parent: HTMLElement, colors?: RinkColors, opts: Render3dOptions = {}): Promise<Rink3dRenderer> {
     const o = { ...RENDER3D_DEFAULTS, ...opts }
@@ -4002,6 +4006,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
     const body = skaterPose(pose.stridePhase, pose.speedSm, pose.turnSm)
+    // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
+    if (this.bodyDynamics) {
+      let dyn = this.bodyDyn.get(pose)
+      if (!dyn) this.bodyDyn.set(pose, (dyn = newBodyDyn()))
+      if (dt === 0) dyn.fresh = true
+      else stepBodyDyn(dyn, pose.vx, pose.vz, pose.angle, simDt)
+      const free = 1 - (pose.layer?.bodyBusy() ?? 0)
+      body.lean += dyn.pitch * free
+      body.torsoRoll += dyn.roll * free
+    }
     // Hit reaction: a decaying stagger in the torso (no positional shake)
     if (pose.staggerTimer > 0) {
       const k = pose.staggerTimer / 0.5

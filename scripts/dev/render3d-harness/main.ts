@@ -190,6 +190,8 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?dyn=0: body dynamics off (before/after clips)
+if (q.get('dyn') === '0') r.bodyDynamics = false
 win.__stream = out.stream
 win.__duration = tl.duration
 win.__goals = out.stream
