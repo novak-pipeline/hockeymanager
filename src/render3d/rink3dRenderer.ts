@@ -386,6 +386,11 @@ interface BenchFig {
   /** The eased angle his head follows the puck at (rad, off his heading). */
   lookS?: number
 }
+/** Playback speed through a scoring shot, how long before the goal it holds (game s), how long after, and the ease either side. */
+const GOAL_PACE = 0.55
+const GOAL_PACE_LEAD_S = 1.3
+const GOAL_PACE_TAIL_S = 0.3
+const GOAL_PACE_EASE_S = 0.35
 /** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
 const OFFICIAL_LOOK_MAX = 1.9
 /** How quickly a man on the bench turns his head after the puck (s). */
@@ -624,6 +629,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
   private fightCutFor = -1
   private linesmanDropped = -1
+  /**
+   * A scoring shot plays a little slower: the wind-up, the puck's flight and the puck crossing the
+   * line took about a second at full speed and the owner could not take it in (2026-12-05). Time
+   * eases down to GOAL_PACE over the last GOAL_PACE_LEAD_S before a goal and back up just after;
+   * the sim is untouched (only the clock the viewer watches it on).
+   */
+  goalSlowMo = true
+  private goalPace(t: number): number {
+    if (!this.goalSlowMo) return 1
+    let k = 0
+    for (const g of this.benchGoals) {
+      const d = g.t - t
+      if (d > GOAL_PACE_LEAD_S + GOAL_PACE_EASE_S || d < -(GOAL_PACE_TAIL_S + GOAL_PACE_EASE_S)) continue
+      const inK = d > GOAL_PACE_LEAD_S ? 1 - (d - GOAL_PACE_LEAD_S) / GOAL_PACE_EASE_S : 1
+      const outK = d < -GOAL_PACE_TAIL_S ? 1 - (-d - GOAL_PACE_TAIL_S) / GOAL_PACE_EASE_S : 1
+      k = Math.max(k, Math.max(0, Math.min(inK, outK)))
+    }
+    const e = k * k * (3 - 2 * k)
+    return 1 - (1 - GOAL_PACE) * e
+  }
   /** How far the linesman's head is turned after the puck (rad, eased). */
   private officialLook = 0
   /** The faceoff that ends the stoppage in progress at time t (null in live play). */
@@ -3053,7 +3078,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.wallTime += dt
 
     if (this.playing && this.timeline) {
-      this.clockPos += dt * this.speed
+      this.clockPos += dt * this.speed * this.goalPace(this.clockPos)
       if (this.clockPos >= this.timeline.duration) {
         this.clockPos = this.timeline.duration
         this.playing = false
