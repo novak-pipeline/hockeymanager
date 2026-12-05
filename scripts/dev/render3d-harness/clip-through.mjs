@@ -33,16 +33,25 @@ const res = await page.evaluate(async ({ secs, deep }) => {
       for (const p of [...R.homePoses, ...R.awayPoses]) {
         if (!p.rig || !p.rig.visible || p.mode === 'idle') continue
         const B = p.rig.bones; if (!B.hips) continue
-        const what = (p.layer && p.layer.playing.length ? p.layer.playing.join('+') : '(skating)')
+        const what = (p.layer && p.layer.playing.length ? p.layer.playing.join('+') : '(skating)') + ' / ' + (p.rig.gripState ?? '-')
         frames[what] = (frames[what] || 0) + 1; n++
         const hips = V(B.hips), chest = V(B.chest), neck = V(B.neck), head = V(B.head)
-        const body = [['torso', hips, chest, 0.5], ['torso', chest, neck, 0.48], ['head', head, [head[0], head[1] + 0.45, head[2]], 0.36]]
+        const body = [['head', head, [head[0], head[1] + 0.45, head[2]], 0.36]]
         for (const L of ['L', 'R']) { const th = V(B['thigh_' + L]), sh = V(B['shin_' + L]), ft = V(B['foot_' + L]); body.push(['thigh', th, sh, 0.3], ['shin', sh, ft, 0.24]) }
         const parts = []
         // the stick's shaft, a hand's width clear of each end of the hold
         if (B.stick && p.rig.dims) { const e = B.stick.matrixWorld.elements; const heel = V(B.stick); const up = [e[4], e[5], e[6]]; const l = Math.hypot(...up) || 1; const len = p.rig.dims.stickLen; parts.push(['stick', heel, [heel[0] + up[0] / l * len, heel[1] + up[1] / l * len, heel[2] + up[2] / l * len], 0.05]) }
         for (const L of ['L', 'R']) parts.push(['forearm', V(B['forearm_' + L]), V(B['hand_' + L]), 0.16])
         const hit = new Set()
+        // the trunk is an oval (0.6 ft half-width, 0.4 half-depth) in the chest's own frame, hips to neck: a round
+        // tube was too deep front to back and counted a forearm resting in front of the belly
+        B.chest.updateWorldMatrix(true, false); const ce = B.chest.matrixWorld.elements
+        const toChest = (q) => { const d = [q[0] - ce[12], q[1] - ce[13], q[2] - ce[14]]; return [d[0] * ce[0] + d[1] * ce[1] + d[2] * ce[2], d[0] * ce[4] + d[1] * ce[5] + d[2] * ce[6], d[0] * ce[8] + d[1] * ce[9] + d[2] * ce[10]] }
+        const yLo = toChest(hips)[1] - 0.1, yHi = toChest(neck)[1]
+        for (const [pn, a1, a2, pr] of parts) {
+          const ax = 0.6 + pr - deep, az = 0.4 + pr - deep
+          for (let k = 0; k <= 8; k++) { const q = toChest(lerp(a1, a2, k / 8)); if (q[1] > yLo && q[1] < yHi && (q[0] / ax) ** 2 + (q[2] / az) ** 2 < 1) { hit.add(pn + ' through torso'); break } }
+        }
         for (const [pn, a1, a2, pr] of parts) for (const [bn, c1, c2, br] of body) {
           if (pn === 'forearm' && bn === 'torso' && false) continue
           const d = segDist(a1, a2, c1, c2)

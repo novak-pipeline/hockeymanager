@@ -1604,19 +1604,23 @@ export class AthleteRig {
     if (!this.goalie) {
       _inv.copy(this.root.matrixWorld).invert()
       for (const L of ['L', 'R'] as const) {
+        // (a thigh in a skating crouch, FIXED off the hip joint: following the striding knee made the
+        // whole stick breathe in and out with every stride - the owner saw it as twitching)
         const th = this.bones[`thigh_${L}`]
-        const sh = this.bones[`shin_${L}`]
-        sh.updateWorldMatrix(true, false)
-        legs.push([toV3(_v.setFromMatrixPosition(th.matrixWorld).applyMatrix4(_inv)), toV3(_u.setFromMatrixPosition(sh.matrixWorld).applyMatrix4(_inv))])
+        th.updateWorldMatrix(true, false)
+        const h = toV3(_v.setFromMatrixPosition(th.matrixWorld).applyMatrix4(_inv))
+        legs.push([h, { x: h.x + (L === 'L' ? 0.1 : -0.1), y: h.y - 1.25, z: h.z + 0.9 }])
       }
     }
-    const legCost = (P: V3): number => {
+    const legCost = (P: V3, Q: V3): number => {
       let c = 0
-      for (let k = 1; k <= 4; k++) {
-        // along the shaft from below the low hand toward the blade (the part that crosses his legs)
-        const X = add3(heel, scale3(sub3(P, heel), 0.2 + 0.13 * k))
+      for (let k = 1; k <= 5; k++) {
+        // along the shaft from the low hand toward the blade (the part that crosses his legs)
+        const X = add3(heel, scale3(sub3(P, heel), 0.2 + 0.12 * k))
         for (const [h, kn] of legs) c += sq(Math.max(0, SEAT.leg - segDist(X, h, kn)))
       }
+      // ... and the low hand itself (its forearm came through the lead thigh in a skating crouch)
+      for (const [h, kn] of legs) c += 2 * sq(Math.max(0, SEAT.leg + 0.15 - segDist(Q, h, kn)))
       return c
     }
     // (near last frame's seat is a little cheaper: two near-equal seats traded places and the stick shook)
@@ -1644,7 +1648,7 @@ export class AthleteRig {
           low +
           SEAT.bodyW * (sq(Math.max(0, SEAT.body - segDist(P, hipC, chest))) + sq(Math.max(0, SEAT.body - 0.15 - segDist(Q, hipC, chest)))) +
           SEAT.lieW * sq(lie - SEAT.lie) +
-          SEAT.legW * legCost(P) +
+          SEAT.legW * legCost(P, Q) +
           (hold ? SEAT.holdW * hold(P) : 0) +
           (last ? SEAT.stayW * sq(len3(sub3(P, last))) : 0)
         _sc[j * SEAT.lies + i] = c
@@ -1958,7 +1962,7 @@ const HOLD = {
  */
 const SEAT = {
   turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (60 * Math.PI) / 180,
-  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, leg: 0.5, legW: 25, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
+  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, leg: 0.55, legW: 45, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
 } as const
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */

@@ -193,3 +193,22 @@ wins there (brain.ts: `protect`, INCLOSE, the carry/hold EV, the checker's conta
 the decision, not the animation, and re-run the calibration measures (shots, goals, possession)
 so the league numbers stay NHL-like.
 | goalie, puck behind the net | he must not turn his back to the play: hug the post and look over his shoulder (owner, 2026-12-05) |
+| carrying the puck | the puck looks dragged everywhere: add a passive, natural back-and-forth of the blade over the puck (left side, right side) as he skates with it; he may still just carry it some of the time |
+| crowd and coaches | must be real 3D modelled people, not shapes (owner, 2026-12-05); an asset job: needs a model source the owner approves |
+
+### Stopped here (usage limit), 2026-12-05
+
+- Stick seat thigh clearance (`athlete.ts` `legCost`, `SEAT.leg` 0.55, `legW` 45, a FIXED crouch-thigh
+  envelope off the hip joint). Clip-through with it: stick through thigh 26.6% -> 0.19% of skater-frames,
+  forearm through thigh 14.6% -> 0.83%, forearm through torso 2.3% (meter now has an oval chest and
+  splits by grip state). NOT yet re-measured for grip quality or twitch: an earlier, stronger version
+  that followed the striding knee measured elbow pops 6.4 a skater-second (baseline ~2.5) and the
+  owner saw it as twitchier. Run hold-sweep + arm-probe first thing; back the weight off if pops > 3.
+- Owner flags still open: one-handed sprint carry (the "elbow jutting out"), weird arm bends in
+  playback, a smoothness (jerk) measure for arms/hands/elbows by grip state, passive stickhandle while
+  carrying, goalie with the puck behind the net, stick blade kink, faceoff grip, poke, check, hit fall,
+  crowd and coaches as real 3D people (owner pointed at TRELLIS.2 / "Trellis Studio": MIT code and
+  weights per search, but its NVIDIA nvdiffrast dependency has its own licence: verify before use).
+- Two agents were running in worktrees: soundtrack + music player; hockey logic (lulls, back passes).
+  Their branches are unmerged and unreviewed. A physics agent (hits, fights) was requested for later.
+- RGBMocap at K:\RGBMoCap is the 2026-11-04 pin; facial mocap is in a newer version (update.cmd).
