@@ -4128,7 +4128,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the baked neutral hold (animCatalog hold_two) while he just skates with both hands on the stick
     if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
       const st = pose.rig.gripState
-      const busy = playing.some((n) => n !== 'hold_two' && (ACTION_CLIP.test(n) || n === 'stickhandle' || n === 'skate_start' || n === 'hockey_stop'))
+      // (a start and a stop move the body only: the hold stays on through them)
+      const busy = playing.some((n) => n !== 'hold_two' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
       const want = !busy && !carrying && from === null && (st === 'relaxed' || st === 'ready')
       const on = playing.includes('hold_two')
       if (want && !on) pose.layer.play('hold_two')
@@ -4140,6 +4141,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         stickClip: playing.some((n) => SWING_CLIP.test(n) || n === 'stickhandle'),
         faceoff: playing.some((n) => n.startsWith('faceoff_')),
         starting: playing.includes('skate_start'),
+        oneHandOk: !(this.neutralHold && pose.layer !== null && pose.layer !== undefined && pose.layer.has('hold_two')),
         receiving: from !== null,
         speedFt,
         backward: back,

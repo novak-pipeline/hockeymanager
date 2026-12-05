@@ -257,3 +257,6 @@ one-handed sprint.
   3.1 ft along the ice and `carryDraw` puts the puck about that far and further. To make it work: draw the
   carrier's puck inside the baked hold's reach (or on the blade), or key a dedicated carry pose with the top
   hand lower. Passive stickhandling belongs to the same piece of work.
+- No one-handed sprint on a rig with the baked hold (`GripContext.oneHandOk` false): both hands stay on the stick
+  at speed and through `skate_start` / `hockey_stop` (the hold stays on under them). Elbow pops 2.39 -> 1.83 a
+  skater-second, worst hundredth 11.6 -> 9.5 ft/s. This removes the owner's "elbow jutting out" sprint carry.
