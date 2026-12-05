@@ -149,3 +149,23 @@ converts a solve to our joint-track format (lunge, follow-through and facing sti
 | officials | the referees should be looking at the puck |
 | skating to the bench | an elbow juts out as players skate off for a change (likely the one-handed carry's bent stick arm) |
 | skating | owner found the steps heavy and choppy: cadence cut from 1.7 to 1.2 cycles/s cruising (pose.ts STRIDE_CYCLE_FT 9.5 -> 13), awaiting the owner's eye |
+
+### Added 2026-12-05 (later)
+
+- **Clip-through meter** (the owner's idea): `R3D_PORT=5183 node scripts/dev/render3d-harness/clip-through.mjs --secs=40`.
+  Body as capsules on the rig's bones; counts frames where the stick shaft or a forearm is more than
+  0.12 ft inside the torso, head, a thigh or a shin, grouped by clip. First reading, owner model:
+  plain skating: stick through a thigh 33% of skater-frames, forearm through the torso 23%, forearm
+  through a thigh 15%; stickhandle: forearm through torso 85%, stick through thigh 70%; check_boards
+  forearm through torso 92%; skate_start forearm through torso 22%. After a thigh-clearance term in
+  `seatTop` (`SEAT.leg`, `legW`): skating stick-through-thigh 26%. Not yet split by grip state (the
+  one-handed carry does not go through `seatTop`). This is the number to drive down.
+- **Momentum (owner):** a shot or any other action must not break the momentum the skater has built
+  up: it has to read as one motion, never "he went into the shot animation". So: no whole-body
+  takeover of a moving skater's legs and hips; actions layer over the skating; longer blends.
+  The snap and wrist shots therefore stay upper-body; the slap shot's whole-body takeover is suspect.
+- Scoring shots play at 0.55x for the last 1.3 s (`goalPace`, `goalSlowMo`). The cut to the bench
+  in the goal sequence is OFF (identical frozen fist pumps). Bench heads ease after the puck.
+- Stride cadence 1.7 -> 1.2 cycles/s cruising. The linesman's chest/neck/head follow the puck.
+- Viewer: goals prev/next, rewind/skip, scrub bar, broadcast camera, follow the puck carrier,
+  whole-body clip preview, every catalogue clip listed.

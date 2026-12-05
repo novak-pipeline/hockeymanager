@@ -1598,6 +1598,27 @@ export class AthleteRig {
       return { x: heel.x + c * Math.sin(a0 + da), y: heel.y + Math.sin(lie) * Lt, z: heel.z + c * Math.cos(a0 + da) }
     }
     const sq = (x: number): number => x * x
+    // The shaft keeps clear of his thighs (clip-through meter, 2026-12-05: in plain skating the stick
+    // was inside a thigh in a third of all frames; the seat only kept the two HANDS off his trunk).
+    const legs: Array<[V3, V3]> = []
+    if (!this.goalie) {
+      _inv.copy(this.root.matrixWorld).invert()
+      for (const L of ['L', 'R'] as const) {
+        const th = this.bones[`thigh_${L}`]
+        const sh = this.bones[`shin_${L}`]
+        sh.updateWorldMatrix(true, false)
+        legs.push([toV3(_v.setFromMatrixPosition(th.matrixWorld).applyMatrix4(_inv)), toV3(_u.setFromMatrixPosition(sh.matrixWorld).applyMatrix4(_inv))])
+      }
+    }
+    const legCost = (P: V3): number => {
+      let c = 0
+      for (let k = 1; k <= 4; k++) {
+        // along the shaft from below the low hand toward the blade (the part that crosses his legs)
+        const X = add3(heel, scale3(sub3(P, heel), 0.2 + 0.13 * k))
+        for (const [h, kn] of legs) c += sq(Math.max(0, SEAT.leg - segDist(X, h, kn)))
+      }
+      return c
+    }
     // (near last frame's seat is a little cheaper: two near-equal seats traded places and the stick shook)
     const last = this.seatRel ? add3(hipC, this.seatRel) : null
     let best = Infinity
@@ -1623,6 +1644,7 @@ export class AthleteRig {
           low +
           SEAT.bodyW * (sq(Math.max(0, SEAT.body - segDist(P, hipC, chest))) + sq(Math.max(0, SEAT.body - 0.15 - segDist(Q, hipC, chest)))) +
           SEAT.lieW * sq(lie - SEAT.lie) +
+          SEAT.legW * legCost(P) +
           (hold ? SEAT.holdW * hold(P) : 0) +
           (last ? SEAT.stayW * sq(len3(sub3(P, last))) : 0)
         _sc[j * SEAT.lies + i] = c
@@ -1936,7 +1958,7 @@ const HOLD = {
  */
 const SEAT = {
   turns: 7, turn: 0.5, lies: 5, lieMin: (26 * Math.PI) / 180, lieMax: (60 * Math.PI) / 180,
-  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
+  slideFt: 1.6, aheadFt: 2.85, near: 0.42, far: 0.86, gapW: 0.5, holdW: 1, tau: 0.09, snapFt: 2.5, reachW: 30, body: 0.7, bodyW: 40, leg: 0.5, legW: 25, lie: (40 * Math.PI) / 180, lieW: 0.6, soft: 0.25, stayW: 1.5,
 } as const
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
