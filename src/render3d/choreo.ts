@@ -122,7 +122,7 @@ export const DEKE_CLIP: Readonly<Record<string, string>> = {
  * the tipper. Returns, per tipped event: who shot it and from where (normalised), where the tipper stood, and
  * the seconds from the release to the tip. Empty for an event with no carrier to name.
  */
-export interface TipSplit { pointId: string; px: number; py: number; tx: number; ty: number; delay: number }
+export interface TipSplit { pointId: string; px: number; py: number; tx: number; ty: number; delay: number; shotType?: string; windupS?: number }
 export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
   const out = new Map<unknown, TipSplit>()
   let frame: { puck: { x: number; y: number }; puckCarrier: string | null; men: Array<{ player: string; pos: { x: number; y: number } }> } | null = null
@@ -131,7 +131,13 @@ export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
       frame = { puck: ev.puck, puckCarrier: ev.puckCarrier as string | null, men: [...ev.home, ...ev.away] as unknown as Array<{ player: string; pos: { x: number; y: number } }> }
       continue
     }
-    if (!(isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) || ev.shotType !== 'tip' || !frame) continue
+    if (!(isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) || ev.shotType !== 'tip') continue
+    // the engine names the point man itself (events.ts TipSource): use that; the frame inference below is for older streams
+    if (ev.tippedFrom && ev.tipAfterS !== undefined) {
+      if ((ev.tippedFrom.by as string) !== (ev.shooter as string)) out.set(ev, { pointId: ev.tippedFrom.by as string, px: ev.tippedFrom.from.x, py: ev.tippedFrom.from.y, tx: ev.from.x, ty: ev.from.y, delay: ev.tipAfterS, ...(ev.tippedFrom.shotType ? { shotType: ev.tippedFrom.shotType } : {}), ...(ev.tippedFrom.windupS !== undefined ? { windupS: ev.tippedFrom.windupS } : {}) })
+      continue
+    }
+    if (!frame) continue
     const point = frame.puckCarrier
     if (!point || point === (ev.shooter as string)) continue
     const tipper = frame.men.find((m) => m.player === (ev.shooter as string))
@@ -160,7 +166,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       if (tip) {
         // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
         const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: far ? 'slap' : 'wrist' })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
@@ -171,7 +177,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       if (tip) {
         // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
         const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: far ? 'slap' : 'wrist' })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
