@@ -176,6 +176,161 @@ describe('hit physics (Rapier powered ragdoll)', () => {
   })
 })
 
+/** Lowest drawn joint less its limb radius (ft): < 0 = through the ice. */
+function lowest(rig: AthleteRig): number {
+  rig.root.updateMatrixWorld(true)
+  const R: Record<string, number> = { hips: 0.4, spine: 0.38, chest: 0.42, head: 0.32, forearm_L: 0.17, forearm_R: 0.17, hand_L: 0.16, hand_R: 0.16, shin_L: 0.21, shin_R: 0.21, foot_L: 0.14, foot_R: 0.14, thigh_L: 0.27, thigh_R: 0.27 }
+  let y = Infinity
+  for (const [n, r] of Object.entries(R)) y = Math.min(y, rig.bones[n as 'hips'].getWorldPosition(new THREE.Vector3()).y - r)
+  return y
+}
+
+/** Angle at a hinge (rad, 0 = straight). */
+function fold(rig: AthleteRig, a: string, b: string, c: string): number {
+  const p = (n: string) => rig.bones[n as 'hips'].getWorldPosition(new THREE.Vector3())
+  const u = p(b).sub(p(a)).normalize()
+  const v = p(c).sub(p(b)).normalize()
+  return Math.acos(Math.max(-1, Math.min(1, u.dot(v))))
+}
+
+function joints(rig: AthleteRig): number[] {
+  rig.root.updateMatrixWorld(true)
+  const out: number[] = []
+  for (const b of Object.values(rig.bones)) { const e = b.matrixWorld.elements; out.push(e[12]!, e[13]!, e[14]!) }
+  return out
+}
+
+describe('knockdown: the ragdoll owns the fall', () => {
+  const kd = (o: Partial<HitImpact> = {}): HitImpact => imp({ force: 1, knockdown: true, holdS: 1.5, ...o })
+
+  it('he goes down along the push, lands on the ice (never through it) and is handed back exactly', () => {
+    phys.reset()
+    const rig = rigAt(10, 5)
+    const anim = snapshot(rig)
+    const head0 = rig.bones.head.getWorldPosition(new THREE.Vector3())
+    expect(phys.begin(rig, 'p1', kd())).toBe(true)
+    expect(phys.isDown(rig)).toBe(true)
+    let minY = Infinity
+    let headLow = Infinity
+    let headAlong = 0
+    let maxOff = 0
+    play(phys, rig, 1.2, () => {
+      minY = Math.min(minY, lowest(rig))
+      const h = rig.bones.head.getWorldPosition(new THREE.Vector3())
+      headLow = Math.min(headLow, h.y)
+      headAlong = Math.max(headAlong, h.x - head0.x)
+      const o = phys.offsetOf(rig)
+      maxOff = Math.max(maxOff, Math.hypot(o.x, o.z))
+      expect(rig.root.position.x).toBe(10)
+    })
+    expect(headLow).toBeLessThan(head0.y * 0.45) // really down, not a lean
+    expect(headAlong).toBeGreaterThan(1.5) // the way the hit went
+    expect(minY).toBeGreaterThan(-0.02)
+    expect(maxOff).toBeLessThan(4.5) // tethered to the sim's man
+    play(phys, rig, 2.2, () => (minY = Math.min(minY, lowest(rig))))
+    expect(minY).toBeGreaterThan(-0.02)
+    expect(phys.isActive(rig)).toBe(false)
+    const end = snapshot(rig)
+    for (const [n, q] of end) expect(q.angleTo(anim.get(n)!)).toBeLessThan(1e-4)
+    expect(phys.offsetOf(rig)).toEqual({ x: 0, z: 0 })
+  })
+
+  it('knees and elbows only fold the natural way', () => {
+    phys.reset()
+    const rig = rigAt(0, 0)
+    const knee0 = fold(rig, 'thigh_L', 'shin_L', 'foot_L')
+    phys.begin(rig, 'p1', kd({ dirX: 0.3, dirZ: -1 }))
+    let maxKnee = 0
+    let maxElbow = 0
+    play(phys, rig, 1.1, () => {
+      for (const s of ['L', 'R']) {
+        maxKnee = Math.max(maxKnee, fold(rig, `thigh_${s}`, `shin_${s}`, `foot_${s}`))
+        maxElbow = Math.max(maxElbow, fold(rig, `upperarm_${s}`, `forearm_${s}`, `hand_${s}`))
+      }
+    })
+    expect(knee0).toBeGreaterThan(0.1)
+    expect(maxKnee).toBeLessThan(2.6)
+    expect(maxElbow).toBeLessThan(2.7)
+  })
+
+  it('deterministic: the same hit falls the same way, frame for frame; another hit falls another way', () => {
+    const run = (seedId: string, dt = DT): number[] => {
+      phys.reset()
+      const rig = rigAt(-20, 3, 0.4)
+      phys.begin(rig, seedId, kd({ dirX: 1, dirZ: 0.4, x: -19, z: 3 }))
+      const pose = skaterPose(0, 0.3, 0)
+      for (let t = 0; t < 0.9 - 1e-9; t += dt) {
+        rig.apply(-20, 3, 0.4, pose, { mode: 'carry' })
+        phys.afterApply(rig, seedId, dt, false)
+      }
+      return joints(rig)
+    }
+    const a = run('p1')
+    const b = run('p1')
+    expect(b).toEqual(a)
+    // a different frame rate steps the same fixed physics clock: the same fall to within a hair
+    const c = run('p1', 1 / 30)
+    const diff = Math.max(...a.map((v, i) => Math.abs(v - c[i]!)))
+    expect(diff).toBeLessThan(0.05)
+    const other = run('p7')
+    expect(Math.max(...a.map((v, i) => Math.abs(v - other[i]!)))).toBeGreaterThan(0.1)
+  })
+
+  it('rides with the sim: the body goes where the root goes while he is down', () => {
+    phys.reset()
+    const rig = rigAt(0, 0)
+    phys.begin(rig, 'p1', kd({ dirX: 0, dirZ: 1 }))
+    const pose = skaterPose(0, 0.3, 0)
+    let x = 0
+    for (let t = 0; t < 1.0; t += DT) {
+      x += 6 * DT // the sim slides him 6 ft/s along x
+      rig.apply(x, 0, 0, pose, { mode: 'carry' })
+      phys.afterApply(rig, 'p1', DT, false)
+    }
+    rig.root.updateMatrixWorld(true)
+    const hips = rig.bones.hips.getWorldPosition(new THREE.Vector3())
+    expect(Math.abs(hips.x - x)).toBeLessThan(2)
+    expect(hips.y).toBeLessThan(1.6)
+  })
+
+  it('a fall beside the boards stays inside them', () => {
+    phys.reset()
+    const rig = rigAt(0, 40.5, 0)
+    phys.begin(rig, 'p1', kd({ dirX: 0.2, dirZ: 1, x: 0, z: 41 }))
+    let maxZ = -Infinity
+    let minY = Infinity
+    play(phys, rig, 2.6, () => {
+      rig.root.updateMatrixWorld(true)
+      for (const b of Object.values(rig.bones)) if (b.name !== 'stick' && b.name !== 'stick_blade') maxZ = Math.max(maxZ, b.getWorldPosition(new THREE.Vector3()).z)
+      minY = Math.min(minY, lowest(rig))
+    })
+    expect(maxZ).toBeLessThan(42.5)
+    expect(minY).toBeGreaterThan(-0.02)
+  })
+
+  it('a punch snaps the head, not the feet; a man already falling keeps his fall', () => {
+    phys.reset()
+    const rig = rigAt(0, 0)
+    const head0 = rig.bones.head.getWorldPosition(new THREE.Vector3())
+    const foot0 = rig.bones.foot_L.getWorldPosition(new THREE.Vector3())
+    expect(phys.begin(rig, 'p1', imp({ force: 1, punch: true, dirX: 0, dirZ: 1, holdS: 0.45 }))).toBe(true)
+    let headMove = 0
+    let footMove = 0
+    play(phys, rig, 0.3, () => {
+      headMove = Math.max(headMove, rig.bones.head.getWorldPosition(new THREE.Vector3()).distanceTo(head0))
+      footMove = Math.max(footMove, rig.bones.foot_L.getWorldPosition(new THREE.Vector3()).distanceTo(foot0))
+    })
+    expect(headMove).toBeGreaterThan(0.25)
+    expect(footMove).toBeLessThan(headMove * 0.6)
+    phys.reset()
+    phys.begin(rig, 'p1', kd())
+    play(phys, rig, 0.3)
+    expect(phys.begin(rig, 'p1', imp({ force: 1, punch: true }))).toBe(false)
+    expect(phys.isDown(rig)).toBe(true)
+    phys.reset()
+  })
+})
+
 describe('nearestBoards', () => {
   it('straights and corners', () => {
     expect(nearestBoards(0, 40)).toMatchObject({ x: 0, z: 42.5, nx: 0, nz: 1 })

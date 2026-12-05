@@ -240,6 +240,8 @@ export class FightStager {
   private fights: StagedFight[] = []
   private shots: Array<{ f: StagedFight; s: FightShot; at: number }> = []
   private busy = new Map<string, number>()
+  /** A punch landed / a man went down, at its moment (the renderer hands it to the hit physics). */
+  onBlow: ((b: { kind: 'punch' | 'down'; on: string; by: string; heavy: boolean }) => void) | null = null
 
   constructor(
     private readonly find: (id: string) => FightActor | null,
@@ -270,6 +272,11 @@ export class FightStager {
       const a = this.find(id)
       if (!a?.layer) continue
       a.layer.play(x.s.clip, { at: Math.max(0, now - x.at), ...(x.s.weight !== undefined ? { weight: x.s.weight } : {}) })
+      // a landed punch / the fall, as it happens: the physics takes the blow (fightPhysics.ts)
+      if (this.onBlow && (x.s.clip === 'fight_hit_react' || x.s.clip === 'hit_fall')) {
+        const by = x.s.side === 'home' ? x.f.away : x.f.home
+        this.onBlow({ kind: x.s.clip === 'hit_fall' ? 'down' : 'punch', on: id, by, heavy: (x.s.weight ?? 1) >= 1 })
+      }
       const meta = CLIPS[x.s.clip]
       this.busy.set(id, x.at + this.durationOf(x.s.clip) + (meta?.hold ?? 0) - (meta?.fadeOut ?? 0.2))
     }
