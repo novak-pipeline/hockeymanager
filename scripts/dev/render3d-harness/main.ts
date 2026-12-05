@@ -311,7 +311,7 @@ if (q.get('viewer') === '1') {
       }
       if (st.clip) {
         if (!st.paused) st.at = (st.at + dt * st.speed) % st.len
-        r.pause()
+        // the game keeps running under the clip (slow motion), so the legs skate and the body moves: an upper-body clip over a frozen skater showed only the arms
         R.debugClip(st.team, (st.team === 'home' ? R.homePoses : R.awayPoses).indexOf(p), st.clip, st.at % st.len, true)
       }
       const a = p.angle + cam.az

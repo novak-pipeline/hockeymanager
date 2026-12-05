@@ -63,6 +63,29 @@ function reflective<T extends THREE.Object3D>(o: T): T {
   return o
 }
 
+/** The two team benches sit on the far boards (z > 0), 30 ft each, centred on x = -26 and +26: no glass in front of them (men hop the boards there). */
+const BENCH_OPEN = { x0: 11, x1: 41 } as const
+function atBench(x: number, z: number): boolean {
+  return z > 30 && Math.abs(x) > BENCH_OPEN.x0 && Math.abs(x) < BENCH_OPEN.x1
+}
+/**
+ * The boards' straights are one long panel each, so the opening is cut in the material: nothing
+ * of it is drawn in front of a bench.
+ */
+function openAtBenches<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (sh) => {
+    const NL = String.fromCharCode(10)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>' + NL + 'vBenchW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
+  }
+  mat.customProgramCacheKey = () => 'open-at-benches'
+  return mat
+}
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -351,13 +374,14 @@ export class Arena {
     })
     const glass = sweptMesh([{ o: 0.35, y: BOARD_H + 0.12 }, { o: 0.35, y: BOARD_H + GLASS_H }], glassMat)
     glass.renderOrder = 2
+    openAtBenches(glassMat)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
     this.buildGlassFlex(glassMat, edgeMat)
-    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], edgeMat))
+    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat)))
 
     // stanchions every ~8 ft (skip the bench doors on the far side)
-    const st = stationsAlong(OUTLINE, 8, 2)
+    const st = stationsAlong(OUTLINE, 8, 2).filter((p) => !atBench(p.x, p.z))
     const post = new THREE.BoxGeometry(0.16, GLASS_H, 0.16)
     post.translate(0, BOARD_H + GLASS_H / 2, 0)
     const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.35, metalness: 0.6 }), st.length)
