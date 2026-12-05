@@ -260,7 +260,7 @@ if (q.get('viewer') === '1') {
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
     Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
     <label><input id="vsolo" type="checkbox"> alone</label> <label><input id="vwhole" type="checkbox" checked> whole body</label><br>
-    Goals <button id="vgp">&lt; prev</button> <span id="vgn">-</span> <button id="vgx">next &gt;</button> <label><input id="vbc" type="checkbox"> broadcast camera</label><br>
+    Goals <button id="vgp">&lt; prev</button> <span id="vgn">-</span> <button id="vgx">next &gt;</button> <label><input id="vbc" type="checkbox"> broadcast camera</label> <label><input id="vpc" type="checkbox"> follow the puck carrier</label><br>
     Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
     length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
     <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
@@ -294,6 +294,10 @@ if (q.get('viewer') === '1') {
   $('vgp').onclick = () => toGoal(-1)
   $('vgx').onclick = () => toGoal(1)
   let broadcast = false
+  let followPuck = q.get('vfollow') === '1'
+  ;($('vpc') as HTMLInputElement).checked = followPuck
+  $<HTMLInputElement>('vpc').onchange = (e) => { followPuck = (e.target as HTMLInputElement).checked }
+  let carrier: P | null = null
   $<HTMLInputElement>('vbc').onchange = (e) => { broadcast = (e.target as HTMLInputElement).checked; if (broadcast) R.setDebugCamera(null) }
   $<HTMLInputElement>('vwhole').onchange = (e) => { st.whole = (e.target as HTMLInputElement).checked }
   $<HTMLInputElement>('vsolo').onchange = (e) => { st.solo = (e.target as HTMLInputElement).checked }
@@ -314,7 +318,15 @@ if (q.get('viewer') === '1') {
   const loop = (now: number): void => {
     const dt = Math.min(0.1, (now - last) / 1000); last = now
     const all = [...R.homePoses, ...R.awayPoses]
-    const p = list()[st.idx] ?? list()[0]
+    let p = list()[st.idx] ?? list()[0]
+    if (followPuck && !st.clip) {
+      // the skater nearest the puck; he keeps the camera until another is clearly closer (no flicker in a scrum)
+      const pk = (r as unknown as { puck: { x: number; z: number } }).puck
+      const d = (o: P): number => Math.hypot(o.worldX.pos - pk.x, o.worldZ.pos - pk.z)
+      const near = all.filter((o) => o.rig.visible && o.mode !== 'idle').sort((a, b) => d(a) - d(b))[0]
+      if (near && (!carrier || !carrier.rig.visible || d(near) < d(carrier) - 2.5)) carrier = near
+      if (carrier) p = carrier
+    }
     if (p) {
       for (const o of all) { if (o !== p && !o.rig.mesh.visible && !st.solo) o.rig.mesh.visible = true; if (st.solo) o.rig.mesh.visible = o === p }
       // ?reel=1: every clip the rig has, one after another, on a fixed clock (window.__reel = the schedule)

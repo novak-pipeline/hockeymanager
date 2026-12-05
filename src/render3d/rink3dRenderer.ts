@@ -386,6 +386,8 @@ interface BenchFig {
   /** The eased angle his head follows the puck at (rad, off his heading). */
   lookS?: number
 }
+/** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
+const OFFICIAL_LOOK_MAX = 1.9
 /** How quickly a man on the bench turns his head after the puck (s). */
 const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
@@ -622,6 +624,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
   private fightCutFor = -1
   private linesmanDropped = -1
+  /** How far the linesman's head is turned after the puck (rad, eased). */
+  private officialLook = 0
   /** The faceoff that ends the stoppage in progress at time t (null in live play). */
   /** Penalties (absolute t, offender) — a man sent off walks to the box. */
   private penalties: Array<{ t: number; id: string }> = []
@@ -1969,6 +1973,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.updatePose(l, tx, tz, dt, simDt, puckWx, puckWz, 24, face)
     this.skateHeading(l, dt, simDt)
+    // He watches the puck: his body faces where he skates along the boards (it sat 60-150 deg off the
+    // play, his head square to it: the owner saw him staring into space), so the chest, neck and head
+    // turn after the puck, eased, as far as a man can look over his shoulder.
+    const off = wrapAngle(Math.atan2(puckWx - l.worldX.pos, puckWz - l.worldZ.pos) - l.angle)
+    const want = Math.max(-OFFICIAL_LOOK_MAX, Math.min(OFFICIAL_LOOK_MAX, off))
+    this.officialLook = dt === 0 ? want : this.officialLook + (want - this.officialLook) * (1 - Math.exp(-dt / 0.3))
+    const B = l.rig.bones
+    this.turnBone(B.chest, this.benchUp3, this.officialLook * 0.2, l.rig)
+    this.turnBone(B.neck, this.benchUp3, this.officialLook * 0.35, l.rig)
+    this.turnBone(B.head, this.benchUp3, this.officialLook * 0.45, l.rig)
   }
 
   // ── Fights (fightChoreo.ts) ───────────────────────────────────────────────
