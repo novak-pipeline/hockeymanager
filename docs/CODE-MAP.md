@@ -537,9 +537,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arena.ts` (1087) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER, Arena
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (284) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (2081) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
+- `athlete.ts` (2089) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (332) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
+- `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
 - `choreo.ts` (816) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, extractActionCues, FACEOFF_LEAD_S +10
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `fightChoreo.ts` (294) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +11

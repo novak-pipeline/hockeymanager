@@ -1807,7 +1807,12 @@ export class AthleteRig {
     const t = 2 * Math.atan2(_ht.y, _ht.w)
     holdTwist = Math.atan2(Math.sin(t), Math.cos(t))
     const miss = Math.hypot(wrist.x - W.x, wrist.y - W.y, wrist.z - W.z)
+    // An arm folded shut (the wrist in under the shoulder) throws its elbow a
+    // foot for an inch of the wrist: the elbows jumped 7.7 times a skater-second
+    // (arm-probe). The wrist keeps a bent arm's length from the shoulder.
+    const fold = Math.max(0, HOLD.minReach * (this.dims.upperArm + this.dims.forearm) - Math.hypot(W.x - sh.x, W.y - sh.y, W.z - sh.z))
     return (
+      fold * HOLD.foldW +
       miss * 8 + holdBend + Math.abs(holdTwist) * 0.35 + Math.abs(d) * HOLD.faceW +
       Math.max(0, holdBend - HOLD.wristBend) * 3 + Math.max(0, Math.abs(holdTwist) - HOLD.wristTwist) * 3
     )
@@ -1908,6 +1913,9 @@ const HOLD = {
   stayW: 0.4,
   tau: 0.07,
   wristTau: 0.035,
+  /** the nearest the wrist sits to the shoulder (share of the arm's length: 0.7 = an elbow bent to about 90 deg) and what nearer costs (per ft) */
+  minReach: 0.7,
+  foldW: 8,
 }
 /**
  * seatTop: the fan it weighs (turn round the blade either side of the line to
