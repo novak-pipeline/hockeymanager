@@ -39,7 +39,8 @@ const out = await page.evaluate(({ secs, from }) => {
         const w = Math.max(was.q['upperarm_' + h].angleTo(cur.q['upperarm_' + h]), was.q['forearm_' + h].angleTo(cur.q['forearm_' + h])) * 60
         all.push(v)
         if (v > 12 || w > 14) {
-          ctx[key] = (ctx[key] ?? 0) + 1
+          const role = ((p.rig.mirrorW ?? 0) > 0.5 ? 'L' : 'R') === h ? 'top' : 'low'
+          ctx[key + ' ' + role] = (ctx[key + ' ' + role] ?? 0) + 1
           if (worst.length < 12 && v > 25) worst.push({ key, h, elbowFtS: +v.toFixed(0), radS: +w.toFixed(0), clock: +R.clockPos.toFixed(2), id: p.playerId, mirror: +(p.rig.mirrorW ?? 0).toFixed(2) })
         }
       }
@@ -48,7 +49,7 @@ const out = await page.evaluate(({ secs, from }) => {
   all.sort((a, b) => a - b)
   const frames = Object.values(n).reduce((a, b) => a + b, 0)
   const pops = Object.values(ctx).reduce((a, b) => a + b, 0)
-  return { frames, popsPerSkaterSec: +(pops / (frames / 60)).toFixed(2), elbowP50: +all[Math.floor(all.length * 0.5)].toFixed(1), elbowP99: +all[Math.floor(all.length * 0.99)].toFixed(1), byContext: Object.entries(ctx).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k}: ${v} of ${n[k]}`), worst }
+  return { frames, popsPerSkaterSec: +(pops / (frames / 60)).toFixed(2), elbowP50: +all[Math.floor(all.length * 0.5)].toFixed(1), elbowP99: +all[Math.floor(all.length * 0.99)].toFixed(1), byContext: Object.entries(ctx).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k}: ${v} of ${n[k.replace(/ (top|low)$/, '')]}`), worst }
 }, { secs, from })
 console.log(JSON.stringify(out, null, 1))
 await b.close()

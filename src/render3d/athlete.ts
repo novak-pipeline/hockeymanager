@@ -1157,7 +1157,9 @@ export class AthleteRig {
       // One hand: the top hand rides at his hip, beside the body (the stick
       // runs across him to the forehand side, blade low; never out in front).
       const hipC = this.hipCentre(new THREE.Vector3())
-      const TO = { x: tsR.x - 0.2, y: hipY - 0.05, z: tsR.z + 0.15 }
+      // (a bent arm's length below and ahead of the shoulder: at his hip it sat a foot under a leaning
+      // shoulder, the arm folded shut and the elbow jumped in a tenth of the one-handed frames)
+      const TO = { x: tsR.x - 0.25, y: Math.min(hipY - 0.05, tsR.y - 0.72 * this.armReach), z: tsR.z + 0.28 * this.armReach }
       const lerpV = (a: V3, b: V3, k: number): V3 => add3(a, scale3(sub3(b, a), k))
       let full = this.dims.stickLen - 0.25
       const guardU = Math.min(1, Math.max(0, (LANCE_GUARD.foreFt - mid.x) / 0.5))
