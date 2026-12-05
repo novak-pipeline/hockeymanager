@@ -110,6 +110,28 @@ export type ShotEvent = GameEventBase & {
   oddMan?: { attackers: number; defenders: number }
   /** Additive (agent engine, W2): seconds the shooter wound up (committed → release); renderers time the swing to it. */
   windupS?: number
+  /** Additive (agent engine): set on a tip. See TipSource. */
+  tippedFrom?: TipSource
+  /** Additive (agent engine): on a tip, seconds from this event (the original release) until the puck reaches the tipper's stick at `from`. */
+  tipAfterS?: number
+}
+
+/**
+ * Additive (agent engine): who really shot a TIPPED puck. For a `shot` /
+ * `missedShot` with `shotType: 'tip'`:
+ *   - `t` / `playT` are the moment the ORIGINAL shot leaves the point man's stick;
+ *   - `shooter` is the man credited (the tipper, as the NHL scores it) and `from`
+ *     is where the tip happens (his stick, where the puck changes direction);
+ *   - `tippedFrom.by` is the man who shot it, `tippedFrom.from` where he released
+ *     it, `tippedFrom.shotType` / `windupS` how (his swing ends at this event);
+ *   - `tipAfterS` later the puck reaches the tipper: his touch is at `playT + tipAfterS`.
+ * No other shot type has a second man: a one-timer and a rebound are released by `shooter` at `from` at `t`.
+ */
+export interface TipSource {
+  by: PlayerRef
+  from: XY
+  shotType: ShotType
+  windupS?: number
 }
 
 /**
@@ -128,6 +150,10 @@ export type MissedShotEvent = GameEventBase & {
   speedMph?: number
   /** Additive (W2): seconds the shooter wound up (see ShotEvent.windupS). */
   windupS?: number
+  /** Additive (agent engine): set on a tip (see TipSource). */
+  tippedFrom?: TipSource
+  /** Additive (agent engine): on a tip, seconds from this event until the puck reaches the tipper's stick at `from`. */
+  tipAfterS?: number
 }
 
 /**
