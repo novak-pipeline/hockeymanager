@@ -673,7 +673,10 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             st = (M @ sf['heel'], (M.to_3x3() @ sf['shaft']).normalized(), (M.to_3x3() @ sf['blade']).normalized())
             if side and str(f) in side:
                 k = side[str(f)]
-                st = (Vector(k['heel']), Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
+                # the side file is in the pack's own metres; this scene was conformed to the rig's feet
+                hr = whead(char, char.pose.bones[prim_pos['hand_R']])
+                u = hr.length / max(1e-6, Vector(k['handR']).length)
+                st = (Vector(k['heel']) * u, Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
         hands = [whead(char, char.pose.bones[prim_pos[b]]) for b in ('hand_L', 'hand_R', 'foot_L', 'foot_R')]
         # toes (first child of each foot bone: UE ball_l / Mixamo ToeBase): the
         # skate blade's front end — for the ground lock
@@ -827,6 +830,13 @@ def key_clip(arm, name, tr, rest_b):
         pb.keyframe_insert('location', frame=f)
         if fr['stick']:
             heel, shaft, blade = fr['stick']
+            if tr.get('anchorStick'):
+                # the stick rides OUR top hand: the pack's body has other proportions and its hips
+                # are held in place here, so a stick left at the pack's own coordinates hung a yard
+                # off the gloves. Same offset from the hand as in the pack.
+                bpy.context.view_layer.update()
+                ours = arm.matrix_world @ arm.pose.bones['hand_R'].head
+                heel = heel + (Vector(ours) - fr['probe'][1])
             for bn in ('stick', 'stick_blade'):
                 pb = arm.pose.bones[bn]
                 R = pb.bone.matrix_local.to_3x3()
@@ -1172,7 +1182,7 @@ def main():
             for slot, (a, b) in cuts.items():
                 if slot in covered:
                     continue
-                cut = dict(tr, frames=[dict(fr, D=dict(fr['D'])) for fr in tr['frames'][a - f0:b - f0 + 1]])
+                cut = dict(tr, anchorStick=True, frames=[dict(fr, D=dict(fr['D'])) for fr in tr['frames'][a - f0:b - f0 + 1]])
                 ground_lock(cut, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None)
                 c = (CFG.get('contact') or {}).get(slot)
                 if c is None:

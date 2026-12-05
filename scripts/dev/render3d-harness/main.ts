@@ -234,3 +234,74 @@ win.__camTrace = (ms = 2000) =>
     requestAnimationFrame(step)
   })
 if (hud.textContent === 'loading…') hud.textContent = 'ready'
+
+// ?viewer=1: fly down to one skater. Drag = orbit, wheel = zoom, right-drag / W S = height.
+// Panel: slow motion, pause, pick the skater, and loop one authored clip on him (or watch live play).
+if (q.get('viewer') === '1') {
+  type P = { worldX: { pos: number }; worldZ: { pos: number }; angle: number; mode?: string; rig: { visible: boolean; mesh: { visible: boolean } }; labelSprite?: { visible: boolean } }
+  const R = r as unknown as { homePoses: P[]; awayPoses: P[]; setDebugCamera: (p: object | null) => void; debugClip: (t: 'home' | 'away', i: number, n: string, at: number, f: boolean) => boolean }
+  const cam = { az: 0.6, h: 4.5, dist: 14, look: 3 }
+  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: 0.25, paused: false, solo: false }
+  hud.style.display = 'none'
+  const ui = document.createElement('div')
+  ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
+  const clips = ['shot_wrist', 'shot_wrist_b', 'shot_slap', 'shot_slap_b', 'shot_onetimer', 'shot_backhand', 'pass', 'stickhandle', 'skate_stride', 'skate_start', 'skate_idle', 'skate_back', 'skate_crossover_L', 'skate_crossover_R', 'hockey_stop', 'poke', 'check', 'check_boards', 'deke_fb', 'deke_toedrag', 'faceoff_draw', 'celly_fistpump']
+  ui.innerHTML = `<b>Animation viewer</b><br>
+    Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
+    <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
+    Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
+    <label><input id="vsolo" type="checkbox"> alone</label><br>
+    Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
+    length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
+    <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
+  host.appendChild(ui)
+  const $ = <T extends HTMLElement>(id: string): T => ui.querySelector('#' + id) as T
+  const list = (): P[] => (st.team === 'home' ? R.homePoses : R.awayPoses).filter((p) => p.rig.visible && p.mode !== 'idle')
+  const live = (): void => { r.setSpeed(st.speed); if (st.paused) r.pause(); else r.play() }
+  $<HTMLInputElement>('vs').oninput = (e) => { st.speed = Number((e.target as HTMLInputElement).value); $('vsl').textContent = st.speed.toFixed(2) + 'x'; live() }
+  $('vp').onclick = () => { st.paused = !st.paused; $('vp').textContent = st.paused ? 'Play' : 'Pause'; live() }
+  $('vb').onclick = () => { st.paused = true; $('vp').textContent = 'Play'; st.at = Math.max(0, st.at - 1 / 30); live() }
+  $('vf').onclick = () => { st.paused = true; $('vp').textContent = 'Play'; st.at += 1 / 30; live() }
+  const who = (d: number): void => {
+    st.idx += d
+    const n = list().length || 5
+    if (st.idx >= n) { st.idx = 0; st.team = st.team === 'home' ? 'away' : 'home' }
+    if (st.idx < 0) { st.team = st.team === 'home' ? 'away' : 'home'; st.idx = (list().length || 5) - 1 }
+    $('vwho').textContent = `${st.team} ${st.idx + 1}`
+  }
+  $('vprev').onclick = () => who(-1)
+  $('vnext').onclick = () => who(1)
+  $<HTMLInputElement>('vsolo').onchange = (e) => { st.solo = (e.target as HTMLInputElement).checked }
+  $<HTMLSelectElement>('vc').onchange = (e) => { st.clip = (e.target as HTMLSelectElement).value; st.at = 0 }
+  $<HTMLInputElement>('vl').oninput = (e) => { st.len = Math.max(0.2, Number((e.target as HTMLInputElement).value) || 1) }
+  let drag: { x: number; y: number; b: number } | null = null
+  host.addEventListener('contextmenu', (e) => e.preventDefault())
+  host.addEventListener('pointerdown', (e) => { if (!ui.contains(e.target as Node)) drag = { x: e.clientX, y: e.clientY, b: e.button } })
+  window.addEventListener('pointerup', () => { drag = null })
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+    drag.x = e.clientX; drag.y = e.clientY
+    if (drag.b === 2) { cam.look = Math.max(0.5, Math.min(7, cam.look + dy * 0.02)) } else { cam.az -= dx * 0.008; cam.h = Math.max(0.6, Math.min(40, cam.h + dy * 0.05)) }
+  })
+  host.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(3, Math.min(120, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: false })
+  let last = performance.now()
+  const loop = (now: number): void => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now
+    const all = [...R.homePoses, ...R.awayPoses]
+    const p = list()[st.idx] ?? list()[0]
+    if (p) {
+      for (const o of all) { if (o !== p && !o.rig.mesh.visible && !st.solo) o.rig.mesh.visible = true; if (st.solo) o.rig.mesh.visible = o === p }
+      if (st.clip) {
+        if (!st.paused) st.at = (st.at + dt * st.speed) % st.len
+        r.pause()
+        R.debugClip(st.team, (st.team === 'home' ? R.homePoses : R.awayPoses).indexOf(p), st.clip, st.at % st.len, true)
+      }
+      const a = p.angle + cam.az
+      R.setDebugCamera({ px: p.worldX.pos + Math.sin(a) * cam.dist, py: cam.h, pz: p.worldZ.pos + Math.cos(a) * cam.dist, lx: p.worldX.pos, ly: cam.look, lz: p.worldZ.pos, fov: 32 })
+    }
+    requestAnimationFrame(loop)
+  }
+  live()
+  requestAnimationFrame(loop)
+}
