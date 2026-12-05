@@ -1638,6 +1638,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const tipped = tipper !== null && !blocker && rng.chance(AGENT_TUNING.tipCredit)
     const shooterB = tipped && tipper ? tipper : c
     const shotFrom = tipped && tipper ? { x: tipper.x, y: tipper.y } : from
+    // A tip's event fires at the ORIGINAL release and is the tipper's: it also names the man who
+    // shot it, from where and how, and how long the puck takes to reach the tipper's stick.
+    const tipExtra = (): { tippedFrom?: { by: PlayerId; from: XY; shotType: ShotType; windupS?: number }; tipAfterS?: number } =>
+      tipped && tipper
+        ? {
+          tippedFrom: { by: c.player.id, from: { x: from.x / HALF_X, y: from.y / HALF_Y }, shotType: shotType(), ...(windupS !== undefined ? { windupS: Math.round(windupS * 100) / 100 } : {}) },
+          tipAfterS: Math.round((Math.hypot(shotFrom.x - from.x, shotFrom.y - from.y) / Math.max(speed, 1)) * 100) / 100
+        }
+        : {}
     if (tipped) touches.push({ b: c, side: s, t: now })
     let outcome: ShotPlan['outcome']
     let at: XY
@@ -1688,7 +1697,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           result: r < 0.08 ? 'post' : r < 0.38 ? 'high' : 'wide',
           shotType: tipped ? 'tip' : shotType(),
           speedMph: Math.round(speed * 0.6818),
-          ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {})
+          ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {}),
+          ...tipExtra()
         })
       } else {
         // On target: the goalie's read decides it.
@@ -1740,7 +1750,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           speedMph: Math.round(speed * 0.6818),
           origin: shotOrigin(),
           oddMan: oddManNow(),
-          ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {})
+          ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {}),
+          ...tipExtra()
         })
         const st = stat(ctx, shooterB.player.id)
         st.shots++
