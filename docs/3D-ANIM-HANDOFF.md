@@ -169,3 +169,8 @@ converts a solve to our joint-track format (lunge, follow-through and facing sti
 - Stride cadence 1.7 -> 1.2 cycles/s cruising. The linesman's chest/neck/head follow the puck.
 - Viewer: goals prev/next, rewind/skip, scrub bar, broadcast camera, follow the puck carrier,
   whole-body clip preview, every catalogue clip listed.
+- **The rubber band at shots was `RELEASE_LEAD.maxFt` (5.5 ft):** the shooter's BODY was moved up to
+  5.5 ft so his blade met the puck at release, then let go: on goal 1 he ran 5 ft ahead of the sim, slid
+  6 ft backwards through the swing and caught up. Now 1 ft (worst offset from the sim during a shot
+  1.2 ft on both goals of seed 3; puck-on-blade p90 0.19 ft, unchanged or better). A watched game
+  runs at 0.85 of real time at 1x (`WATCH_PACE`); the eased slow motion through goals is off.

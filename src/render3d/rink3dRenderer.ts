@@ -219,7 +219,7 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 // Max body rotation speed: ~200°/s. Prevents whips on direction reversal and the
 // twitch that the sim's constant micro-steering caused at 270°/s.
 /** A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). */
-export const WATCH_PACE = 0.8
+export const WATCH_PACE = 0.85
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
@@ -281,7 +281,7 @@ const GOAL_PUCK_KEY = '#goal'
  * shooter's drawn root is led so his blade sits on the puck's start; full from
  * `hold` before to `after` after, at most `maxFt` off the sim, on a quicker spring.
  */
-const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 5.5, followHL: 0.035, touchFt: 3.5 } as const
+const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
