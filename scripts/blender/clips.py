@@ -266,13 +266,26 @@ def skater_clips(arm):
         (24, P(stick=carry(0.0))),
     ])
     # the one-knee one-timer (film P6): back knee near the ice, hips ~1.5 ft down
-    knee = lambda: dict(hip=(0.0, rig.H - 1.45, -0.2), L=leg(1.25, 0.25, 1.45), R=leg(-0.15, 0.3, 1.55, ankle=-0.6))  # noqa: E731
+    # A left shot plants the right skate and goes down on the LEFT knee. The swing is the standing
+    # one-timer's (keyed from footage), the hands carried down with the hips.
+    knee = lambda: dict(hip=(0.0, rig.H - 1.45, -0.2), R=leg(1.25, 0.25, 1.45), L=leg(-0.15, 0.3, 1.55, ankle=-0.6))  # noqa: E731
     A('shot_onetimer_knee', [
         (0, P(lean=0.6, stick=carry(0.0))),
-        (5, P(yaw=0.5, lean=0.45, **knee(), stick=dict(blade=(2.1, 2.4, -0.2), top=top(0.15, 0.6, 0.35), lowGrip=0.45, yaw=0.2))),
-        (8, P(yaw=0.0, lean=0.55, **knee(), stick=dict(blade=(0.9, 0.03, 2.1), top=top(-0.15, -0.1, 0.95), lowGrip=0.45, yaw=-0.3))),
-        (13, P(yaw=-0.45, lean=0.4, **knee(), stick=dict(blade=(-0.4, 3.2, 3.3), top=top(-0.8, 0.7, 0.5), lowGrip=0.45, yaw=-0.95, open=0.4))),
-        (22, P(lean=0.6, stick=carry(0.0))),
+        (4, P(yaw=0.6, lean=0.7, hipRot=(0.0, 0.2, 0.0), look=(0.35, -0.3), **knee(),
+              stick=dict(blade=(2.9, 2.4, -2.0), top=top(0.25, -1.0, 0.7), gap=1.8))),
+        (6, P(yaw=0.45, lean=0.75, hipRot=(0.0, 0.15, 0.0), look=(0.35, -0.3), **knee(),
+              stick=dict(blade=(3.2, 0.9, -1.0), top=top(0.0, -1.2, 0.75), gap=1.8))),
+        (7, P(yaw=0.25, lean=0.75, hipRot=(0.0, 0.08, 0.0), look=(0.3, -0.25), **knee(),
+              stick=dict(blade=(3.0, 0.02, 0.3), top=top(-0.3, -1.3, 0.75), gap=1.8))),
+        (8, P(yaw=0.05, lean=0.72, look=(0.25, -0.1), **knee(),
+              stick=dict(blade=(2.7, 0.02, 1.5), top=top(-0.55, -1.25, 0.8), gap=1.8))),
+        (11, P(yaw=-0.5, lean=0.55, hipRot=(0.0, -0.2, 0.0), look=(0.1, 0.2), **knee(),
+               stick=dict(blade=(1.6, 1.4, 5.2), top=top(-0.65, -0.9, 1.2), gap=1.7))),
+        (14, P(yaw=-0.8, lean=0.4, hipRot=(0.0, -0.3, 0.0), look=(0.0, 0.3), **knee(),
+               stick=dict(blade=(0.3, 2.9, 5.6), top=top(-0.75, -0.5, 1.1), gap=1.5))),
+        (18, P(yaw=-0.7, lean=0.44, hipRot=(0.0, -0.25, 0.0), look=(0.0, 0.25), **knee(),
+               stick=dict(blade=(0.45, 2.6, 5.6), top=top(-0.75, -0.55, 1.1), gap=1.5))),
+        (25, P(lean=0.6, stick=carry(0.0))),
     ])
     # backhand: the blade on the backhand side, pulled and LIFTED across the body
     A('shot_backhand', [
