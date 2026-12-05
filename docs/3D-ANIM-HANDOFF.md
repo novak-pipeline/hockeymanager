@@ -251,3 +251,9 @@ meter's oval chest vs the pack's top forearm close to the ribs: look before trus
 thigh clipping is the CARRY (53-69% of carry frames): the carrier still uses the live solve.
 Next: the same treatment for the carry (a baked carry pose with the blade free to follow the puck) and the
 one-handed sprint.
+- Tried and backed out: `hold_two` for the CARRIER too, the clip's stick turned about the top hand toward the
+  puck. Thigh clipping fell to 2% and pops stayed 2.5, but the blade no longer reached the puck (puck-to-blade
+  p90 0.19 -> 2.1 ft, over 1 ft in 43% of carrier frames): from the pack's hand position the rigid stick reaches
+  3.1 ft along the ice and `carryDraw` puts the puck about that far and further. To make it work: draw the
+  carrier's puck inside the baked hold's reach (or on the blade), or key a dedicated carry pose with the top
+  hand lower. Passive stickhandling belongs to the same piece of work.
