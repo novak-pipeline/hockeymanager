@@ -93,6 +93,12 @@ r.load(tl, colors, labels)
 r.setSpeed(Number(q.get('speed') ?? 1))
 if (q.has('t')) r.seekFraction(Number(q.get('t')))
 let actorId: string | null = null
+// When each goal goes in, on the TIMELINE's own clock (it carries the stoppages; period * 1200 + t does not and cut to the wrong moment)
+const goalTimes: number[] = []
+{
+  let was = 0
+  for (let t = 0; t <= tl.duration; t += 0.25) { const sc = tl.scoreAt(t); const n = sc.home + sc.away; if (n > was) goalTimes.push(t); was = n }
+}
 // ?goal=N&lead=3 → start playing `lead` seconds before the Nth goal
 // (&ev=save|shot|hit picks another event type)
 if (q.has('goal')) {
@@ -103,7 +109,7 @@ if (q.has('goal')) {
       const g = e as unknown as { period: number; t: number }
       return (g.period - 1) * 1200 + g.t
     })
-  const at = goals[Number(q.get('goal'))] ?? 0
+  const at = (kind === 'goal' ? goalTimes[Number(q.get('goal'))] : undefined) ?? goals[Number(q.get('goal'))] ?? 0
   const evObj = out.stream.filter((e) => e.type === kind)[Number(q.get('goal'))] as unknown as Record<string, unknown> | undefined
   // the event's main actor (for ?closeup=actor,…)
   actorId = (evObj?.['by'] ?? evObj?.['shooter'] ?? evObj?.['scorer'] ?? evObj?.['goalie'] ?? evObj?.['from'] ?? evObj?.['winner'] ?? null) as string | null
@@ -254,6 +260,7 @@ if (q.get('viewer') === '1') {
     <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
     Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
     <label><input id="vsolo" type="checkbox"> alone</label> <label><input id="vwhole" type="checkbox" checked> whole body</label><br>
+    Goals <button id="vgp">&lt; prev</button> <span id="vgn">-</span> <button id="vgx">next &gt;</button> <label><input id="vbc" type="checkbox"> broadcast camera</label><br>
     Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
     length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
     <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
@@ -275,6 +282,19 @@ if (q.get('viewer') === '1') {
   }
   $('vprev').onclick = () => who(-1)
   $('vnext').onclick = () => who(1)
+  let goalI = -1
+  const toGoal = (dI: number): void => {
+    if (!goalTimes.length) { $('vgn').textContent = 'none'; return }
+    goalI = (goalI + dI + goalTimes.length) % goalTimes.length
+    $('vgn').textContent = `${goalI + 1} of ${goalTimes.length}`
+    st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; st.paused = false; $('vp').textContent = 'Pause'
+    r.seekFraction(Math.max(0, goalTimes[goalI]! - 6) / tl.duration)
+    live()
+  }
+  $('vgp').onclick = () => toGoal(-1)
+  $('vgx').onclick = () => toGoal(1)
+  let broadcast = false
+  $<HTMLInputElement>('vbc').onchange = (e) => { broadcast = (e.target as HTMLInputElement).checked; if (broadcast) R.setDebugCamera(null) }
   $<HTMLInputElement>('vwhole').onchange = (e) => { st.whole = (e.target as HTMLInputElement).checked }
   $<HTMLInputElement>('vsolo').onchange = (e) => { st.solo = (e.target as HTMLInputElement).checked }
   $<HTMLSelectElement>('vc').onchange = (e) => { st.clip = (e.target as HTMLSelectElement).value; st.at = 0 }
@@ -323,7 +343,7 @@ if (q.get('viewer') === '1') {
         R.debugClip(st.team, (st.team === 'home' ? R.homePoses : R.awayPoses).indexOf(p), st.clip, st.at % st.len, true)
       }
       const a = p.angle + cam.az
-      R.setDebugCamera({ px: p.worldX.pos + Math.sin(a) * cam.dist, py: cam.h, pz: p.worldZ.pos + Math.cos(a) * cam.dist, lx: p.worldX.pos, ly: cam.look, lz: p.worldZ.pos, fov: 32 })
+      if (!broadcast) R.setDebugCamera({ px: p.worldX.pos + Math.sin(a) * cam.dist, py: cam.h, pz: p.worldZ.pos + Math.cos(a) * cam.dist, lx: p.worldX.pos, ly: cam.look, lz: p.worldZ.pos, fov: 32 })
     }
     requestAnimationFrame(loop)
   }

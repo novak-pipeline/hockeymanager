@@ -79,10 +79,10 @@ describe('skating stride', () => {
     expect(strideRateHz(0.5)).toBeLessThan(strideRateHz(1))
   })
 
-  it('cycles with the ground covered: ~3.3 pushes/s cruising (film S1), slow strides when slow', () => {
+  it('cycles with the ground covered: ~2.5 pushes/s cruising (the owner found 3.3 heavy and choppy, 2026-12-05), slow strides when slow', () => {
     const pushes = (ftS: number) => 2 * strideRateHz(ftS / 22)
-    expect(pushes(16)).toBeGreaterThan(3.0)
-    expect(pushes(16)).toBeLessThan(3.6)
+    expect(pushes(16)).toBeGreaterThan(2.2)
+    expect(pushes(16)).toBeLessThan(2.8)
     expect(pushes(22)).toBeLessThanOrEqual(4)
     // a slow skater no longer pedals: under 1.5 pushes/s at 6 ft/s
     expect(pushes(6)).toBeLessThan(1.5)

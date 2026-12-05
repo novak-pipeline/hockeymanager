@@ -147,3 +147,5 @@ to `K:\mocap-lab\work\rgbmocap\batch` (results unchecked); `K:\mocap-lab\scripts
 converts a solve to our joint-track format (lunge, follow-through and facing still wrong).
 | stick blade | the blade mesh looks bad in game: a flat slab kinked at the heel (the pack's own stick looks right in Blender) |
 | officials | the referees should be looking at the puck |
+| skating to the bench | an elbow juts out as players skate off for a change (likely the one-handed carry's bent stick arm) |
+| skating | owner found the steps heavy and choppy: cadence cut from 1.7 to 1.2 cycles/s cruising (pose.ts STRIDE_CYCLE_FT 9.5 -> 13), awaiting the owner's eye |

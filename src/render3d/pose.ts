@@ -78,7 +78,7 @@ export function legDrop(leg: LegPose, thigh: number = RIG.thigh, shin: number = 
 }
 
 /** Ground covered per full L+R stride cycle at cruising speed (ft). */
-export const STRIDE_CYCLE_FT = 9.5
+export const STRIDE_CYCLE_FT = 13
 /** Full-speed normalisation of speed01 (ft/s) — rink3dRenderer's pose.speed. */
 export const SPEED01_FT = 22
 
@@ -86,13 +86,16 @@ export const SPEED01_FT = 22
  * Stride cadence (full L+R cycles per second, game time) for a normalized
  * speed 0..1: the legs cycle with the GROUND the body covers (speed / cycle
  * length), so a slow skater takes slow strides instead of pedalling. Film
+ * (Owner, 2026-12-05: the steps looked heavy and choppy at 1.7 cycles/s cruising, a sprint's
+ * cadence. Now ~1.2 cycles/s (2.5 pushes/s) cruising, a longer glide on each push, and a sprint
+ * tops out at 1.7.) Was, from film
  * study S1: ~3.3 pushes/s (1.6-1.8 cycles/s) cruising at ~16 ft/s; a sprint
  * tops out near 4 pushes/s. Zero when standing still.
  */
 export function strideRateHz(speed01: number): number {
   const s = clamp(speed01, 0, 1)
   if (s < 0.05) return 0
-  return clamp((s * SPEED01_FT) / STRIDE_CYCLE_FT, 0.35, 2.0)
+  return clamp((s * SPEED01_FT) / STRIDE_CYCLE_FT, 0.35, 1.7)
 }
 
 /**
