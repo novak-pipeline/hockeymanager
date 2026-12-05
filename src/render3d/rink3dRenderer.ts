@@ -223,6 +223,10 @@ export const WATCH_PACE = 0.85
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
+/** A shooter's body is at most this far off the line to the net at his release, turning from this long before it, at this rate. */
+const SHOT_FACE_MAX = (70 * Math.PI) / 180
+const SHOT_FACE_LEAD_S = 0.9
+const SHOT_TURN_RATE_RAD_PER_SEC = (Math.PI * 150) / 180
 // Facing follows a SMOOTHED direction of travel, not the per-frame velocity.
 const FACING_VEL_TAU = 0.3
 /**
@@ -4034,6 +4038,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const smSpeed = Math.hypot(pose.velSmX, pose.velSmZ)
       let target = simAngle ?? facingTarget(Math.atan2(pose.velSmX, pose.velSmZ), smSpeed, Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos), pose.playerId !== null && pose.playerId === this.lastCarrier)
       if (target !== null) target += this.carrierOpen(pose, target)
+      // A man about to shoot turns toward the net BEFORE the release: no more than SHOT_FACE_MAX off the line
+      // to it (a shooter stands side-on, never with his back to the net). Measured 2026-12-05: 15 of 40 shots
+      // left a body turned more than 100 deg away (the owner: shot by a player not facing the net). He starts
+      // SHOT_FACE_LEAD_S early, so it is a pivot into the shot and not a snap at it.
+      let shotTurn = false
+      if (target !== null && pose.playerId !== null) {
+        const pid = pose.playerId as string
+        for (const rl of this.releases) {
+          if (rl.t < this.clockPos - 0.15) continue
+          if (rl.t > this.clockPos + SHOT_FACE_LEAD_S) break
+          if (rl.by !== pid) continue
+          const toNet = Math.atan2(Math.sign(rl.x || 1) * NET_X - pose.worldX.pos, -pose.worldZ.pos)
+          const offNet = wrapAngle(target - toNet)
+          if (Math.abs(offNet) > SHOT_FACE_MAX) { target = toNet + Math.sign(offNet) * SHOT_FACE_MAX; shotTurn = true }
+          break
+        }
+      }
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
       const fo = pose.faceOverride
       if (fo && this.choreo && this.choreo.clock < fo.until) target = fo.angle
@@ -4045,7 +4066,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // through a shot, pass or deke his feet keep the line he was on: the swing turns his shoulders, and a
         // body spun to the net at 200 deg/s as he shot is what read as snapping round (the owner, 2026-12-05)
         const swinging = pose.layer !== null && pose.layer !== undefined && pose.layer.playing.some((n) => SWING_CLIP.test(n))
-        pose.angle = clampTurnRate(pose.angle, sp.pos, dt, swinging ? SWING_TURN_RATE_RAD_PER_SEC : MAX_TURN_RATE_RAD_PER_SEC)
+        pose.angle = clampTurnRate(pose.angle, sp.pos, dt, shotTurn ? SHOT_TURN_RATE_RAD_PER_SEC : swinging ? SWING_TURN_RATE_RAD_PER_SEC : MAX_TURN_RATE_RAD_PER_SEC)
         pose.angVel = (pose.angle - prevAngle) / dt
       }
     } else {

@@ -286,3 +286,12 @@ so the league numbers stay NHL-like.)
   Meters: elbow pops 1.24 -> 1.11; puck to blade p90 0.19 -> 0.64 ft (over 1 ft in 5.7% of carrier frames, was
   3.8%); carrier's stick through a thigh 53% -> 20%, forearm through a thigh 18% -> 44% (worse: the straight low
   arm crosses his lead thigh).
+- **Shots "by a player not facing it or near it" (owner):** measured with the new `shot-facing.mjs`. Facing is fine
+  (median 45 deg off the net line; a band now turns a shooter to within 70 deg from 0.9 s before the release:
+  `SHOT_FACE_MAX`). The real cause is TIPPED shots: the event fires at the point man's release but names only
+  the tipper, so the tipper swings with the puck 24-66 ft away and the point man shows no shot (4-5 a game).
+  Sent to the logic agent to add additive fields naming the point shooter; the renderer side is still to do.
+- Dekes: only 11-16 `deke` events a game and nearly all on the goalie. Sent to the logic agent (item 5): dekes
+  on defenders at the entry / off the rush / on the wall.
+- `hold_carry` re-keyed further forward (lean 0.95, top hand at the hip, gap 1.5): the low elbow solves at 160 deg,
+  not locked at 179.
