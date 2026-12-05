@@ -15,10 +15,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `build.mjs` (38) Rebuild the Blender-authored athletes (src/render3d/assets/skater.glb + goalie.glb) fully headless.
 - `build_athletes.py` (214) Build the rigged hockey athletes (skater + goalie) and their animation clips, fully headless: · reset_scene, make_armature, make_athlete, set_local, set_hips, clear_pose +4
 - `clip_lint.py` (227) Clip lint: measure every action on a game-skeleton armature, frame by frame, for the things that read as a bad stick hold. · b2r, r2b, measure, lint, table, main
-- `clips.py` (660) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, write_report, author, author_fks, stride_leg +5
+- `clips.py` (681) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, write_report, author, author_fks, stride_leg +5
 - `contact_sheet.py` (21) Dev helper (system Python + Pillow, not Blender): tile build/blender/pose-*.png into one sheet.
 - `import_owner.mjs` (58) Import the OWNER-SUPPLIED athletes (assets/3d/incoming/{skater,goalie}/…) onto the renderer's skeleton + bake their kit textures, fully headless:…
-- `import_owner_assets.py` (1233) Import OWNER-SUPPLIED rigged athletes (FBX / glTF / .blend) onto the renderer's named skeleton, fully headless: · arg, warn, import_any, main_armature, skinned_meshes, delete +33
+- `import_owner_assets.py` (1287) Import OWNER-SUPPLIED rigged athletes (FBX / glTF / .blend) onto the renderer's named skeleton, fully headless: · arg, warn, import_any, main_armature, skinned_meshes, delete +33
 - `meshkit.py` (299) Tiny mesh-building kit for the athlete scripts. · smooth, lerp, Part, rigid, loft, ring +7
 - `mocap.py` (256) Video-mocap clips: solve the cleaned joint tracks in scripts/blender/mocap/*.json (written by scripts/mocap/process.py from MediaPipe world… · frame_xy, frame_yx, frame_zx, slerp_id, limit, smooth01 +9
 - `owner_textures.py` (344) Bake the owner-supplied athlete textures into what the renderer needs (system Python 3 + Pillow + numpy; run by scripts/blender/import_owner.mjs): · arg, psd_layers, layer_alpha, layer_mask, rgb2hsv, lum +6
@@ -130,6 +130,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev/render3d-harness
 
+- `arm-probe.mjs` (56) Arm probe: how fast each skater's upper arms, forearms and elbows move frame to frame on a fixed 60 Hz clock, by what he is doing.
 - `clip-probe.mjs` (38) Which authored clips actually fire during play (and how often)?
 - `clip-strip-tile.py` (32) Tile clip-strip.mjs frames into one sheet: a row per view, a column per clip frame (system Python + Pillow).
 - `clip-strip.mjs` (63) Clip strip (the animator's pose-and-check loop on the REAL renderer): one authored clip frozen at each of a list of frames on one skater, drawn…
@@ -144,10 +145,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `jiggle.mjs` (72) Camera-smoothness probe (the "jiggle on start / on replay" regression).
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
-- `main.ts` (237) —
+- `main.ts` (324) —
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
+- `reel-record.mjs` (40) Record the viewer's clip reel (?viewer=1&reel=1): every clip the rig has, one after another on one skater, and write the schedule beside the video…
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
 - `strip-tile.py` (36) Tile event-strips.mjs frames into one film strip per event (system Python + Pillow).
 - `strip.mjs` (26) Film strip for judging MOTION (a still can't show a gait): N frames of one query, `every` ms apart, cropped around the canvas centre and tiled in a…
@@ -537,7 +539,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arena.ts` (1087) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER, Arena
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (284) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (2089) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
+- `athlete.ts` (2091) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (332) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
 - `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
