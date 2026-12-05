@@ -1,4 +1,4 @@
 {
-  "note": "Written by scripts/music/build-manifest.mjs. The audio is not in git: see docs/SOUNDTRACK.md.",
+  "note": "Written by scripts/music/master.py. The audio is not in git: see docs/SOUNDTRACK.md.",
   "tracks": []
 }

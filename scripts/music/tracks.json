@@ -1,0 +1,135 @@
+{
+  "note": "The soundtrack's source of truth: one entry per song. generate.py reads the prompts, master.py reads the titles. Style words only: no artist, band, song or league names, ever (docs/SOUNDTRACK.md).",
+  "model": {
+    "dit": "acestep-v15-xl-turbo",
+    "lm": "acestep-5Hz-lm-1.7B",
+    "inference_steps": 8,
+    "guidance_scale": 1.0,
+    "shift": 3.0,
+    "thinking": true,
+    "candidates": 3,
+    "base_seed": 4100
+  },
+  "tracks": [
+    {
+      "id": "last-change",
+      "title": "Last Change",
+      "mood": "Pop punk",
+      "bpm": 176,
+      "keyscale": "E major",
+      "duration": 165,
+      "caption": "Instrumental early-2000s pop punk. Fast, bright and tight: palm-muted power-chord verses on two crunchy overdriven guitars panned left and right, a picked bass locked to a driving four-on-the-floor kick with snare on two and four, open hi-hats in the chorus, octave-chord lead guitar carrying a big singable melody where the voice would be, short drum fills into every chorus. Polished radio-rock production, punchy compressed drums, wall of guitars, no vocals.",
+      "structure": "[Intro - palm-muted guitar riff]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Verse - tight and driving]\n\n[Pre-Chorus - building]\n\n[Chorus - anthemic lead guitar melody]\n\n[Bridge - half-time breakdown]\n\n[Chorus - anthemic, full band]\n\n[Outro - final hit, ring out]"
+    },
+    {
+      "id": "short-side",
+      "title": "Short Side",
+      "mood": "Skate punk",
+      "bpm": 198,
+      "keyscale": "D major",
+      "duration": 150,
+      "caption": "Instrumental melodic skate punk. Very fast double-time punk drumbeat with rapid kick and snare, galloping downstroked rhythm guitar, a bright harmonised lead guitar playing a quick melodic hook, busy picked bass runs between phrases, tight stop-start breaks. Raw but clear late-90s punk production, dry snappy snare, gritty overdriven guitars, relentless energy, no vocals.",
+      "structure": "[Intro - fast drum fill into riff]\n\n[Verse - double-time]\n\n[Chorus - harmonised lead guitar]\n\n[Verse - double-time]\n\n[Chorus - harmonised lead guitar]\n\n[Bridge - bass and drums break]\n\n[Guitar Solo - fast and melodic]\n\n[Chorus - full band]\n\n[Outro - abrupt stop]"
+    },
+    {
+      "id": "bag-skate",
+      "title": "Bag Skate",
+      "mood": "Melodic metal",
+      "bpm": 172,
+      "keyscale": "D minor",
+      "duration": 185,
+      "caption": "Instrumental mid-2000s melodic metalcore. Down-tuned high-gain rhythm guitars playing tight galloping riffs, twin lead guitars in harmony carrying the main theme, fast double-kick drumming, thick distorted bass, a heavy half-time breakdown, a shredding melodic guitar solo. Modern metal production: scooped tight guitars, clicky kick drums, huge snare, dramatic and aggressive, no vocals.",
+      "structure": "[Intro - twin guitar harmony]\n\n[Verse - galloping riff]\n\n[Chorus - soaring lead guitars]\n\n[Verse - galloping riff]\n\n[Chorus - soaring lead guitars]\n\n[Breakdown - heavy half-time]\n\n[Guitar Solo - shredding]\n\n[Chorus - soaring lead guitars]\n\n[Outro - final riff, hard stop]"
+    },
+    {
+      "id": "barn-burner",
+      "title": "Barn Burner",
+      "mood": "Garage rock",
+      "bpm": 138,
+      "keyscale": "A major",
+      "duration": 160,
+      "caption": "Instrumental garage rock revival. A swaggering fuzzy single-guitar riff, loose stomping drums with tambourine and handclaps on the backbeat, a walking overdriven bass, bluesy bent-note lead guitar answering the riff, shouty-feeling call and response between two guitars. Vintage live-in-a-room production, warm tube amp breakup, roomy drums, a little rough around the edges, strutting and fun, no vocals.",
+      "structure": "[Intro - lone guitar riff]\n\n[Verse - stomping groove]\n\n[Chorus - big riff, handclaps]\n\n[Verse - stomping groove]\n\n[Chorus - big riff, handclaps]\n\n[Guitar Solo - bluesy]\n\n[Chorus - big riff, full band]\n\n[Outro - crash ending]"
+    },
+    {
+      "id": "five-hole",
+      "title": "Five Hole",
+      "mood": "Dance punk",
+      "bpm": 124,
+      "keyscale": "B minor",
+      "duration": 175,
+      "caption": "Instrumental mid-2000s dance punk and indie rock. Four-on-the-floor kick with tight disco open hi-hats, a rubbery octave bass line driving the groove, choppy clean angular guitar stabs, a second guitar playing a wiry single-note hook, cowbell and handclaps, a simple analogue synth line in the chorus. Dry punchy production, tight and danceable, cool and jittery, no vocals.",
+      "structure": "[Intro - bass and hi-hats]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Verse - angular guitar stabs]\n\n[Chorus - synth and guitar hook]\n\n[Bridge - drums and cowbell breakdown]\n\n[Build]\n\n[Chorus - full band]\n\n[Outro - groove, hard stop]"
+    },
+    {
+      "id": "bus-league",
+      "title": "Bus League",
+      "mood": "Emo rock",
+      "bpm": 152,
+      "keyscale": "G major",
+      "duration": 190,
+      "caption": "Instrumental early-2000s emo and alternative rock anthem. Chiming clean arpeggiated guitar in the verses over a steady driving beat, then a wall of distorted guitars in the chorus with a high octave-chord lead melody that aches and soars, melodic bass, crashing cymbals, a quiet stripped bridge that builds back to a last huge chorus. Warm polished production, wide guitars, big emotional dynamics from quiet to loud, bittersweet and hopeful, no vocals.",
+      "structure": "[Intro - clean arpeggiated guitar]\n\n[Verse - restrained]\n\n[Pre-Chorus - building]\n\n[Chorus - soaring octave lead]\n\n[Verse - restrained]\n\n[Pre-Chorus - building]\n\n[Chorus - soaring octave lead]\n\n[Bridge - quiet, clean guitar]\n\n[Build]\n\n[Chorus - biggest, full band]\n\n[Outro - ring out]"
+    },
+    {
+      "id": "too-many-men",
+      "title": "Too Many Men",
+      "mood": "Heavy groove",
+      "bpm": 100,
+      "keyscale": "C# minor",
+      "duration": 170,
+      "caption": "Instrumental early-2000s alternative metal with a heavy bounce. Down-tuned seven-string style guitars chugging a syncopated stop-start riff, deep slapped and distorted bass, a hard hip-hop influenced drum groove with a fat snare, eerie clean delayed guitar in the verses, turntable scratches and filtered noise sweeps as ear candy, a crushing final riff. Thick loud production, massive low end, tense verses and explosive choruses, no vocals.",
+      "structure": "[Intro - filtered riff, scratches]\n\n[Verse - eerie clean guitar, groove]\n\n[Chorus - heavy bouncing riff]\n\n[Verse - eerie clean guitar, groove]\n\n[Chorus - heavy bouncing riff]\n\n[Bridge - quiet, tense]\n\n[Breakdown - heaviest riff]\n\n[Chorus - heavy bouncing riff]\n\n[Outro - hard stop]"
+    },
+    {
+      "id": "dump-and-chase",
+      "title": "Dump and Chase",
+      "mood": "Celtic punk",
+      "bpm": 168,
+      "keyscale": "D major",
+      "duration": 155,
+      "caption": "Instrumental Celtic punk. A rowdy fast punk rhythm section with overdriven guitars and a pounding snare march, tin whistle and accordion playing a jig-like folk melody in unison, mandolin tremolo, bagpipe drone swelling in the chorus, a stomping pub singalong feel carried by the instruments, gang-style drum hits. Loud lively production, bright and raucous, like a full bar after a win, no vocals.",
+      "structure": "[Intro - tin whistle melody alone]\n\n[Verse - full band enters, fast]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Verse - fast punk]\n\n[Chorus - whistle and accordion melody, stomping]\n\n[Bridge - mandolin and snare march]\n\n[Build]\n\n[Chorus - full band, bagpipes]\n\n[Outro - final hit]"
+    },
+    {
+      "id": "morning-skate",
+      "title": "Morning Skate",
+      "mood": "Power pop",
+      "bpm": 132,
+      "keyscale": "C major",
+      "duration": 170,
+      "caption": "Instrumental power pop. Bright jangly electric guitars strumming open chords, a crunchy second guitar thickening the chorus, bouncy melodic bass, a relaxed steady drumbeat with tambourine, a sunny whistleable lead guitar melody, a touch of warm organ. Clean glossy early-2000s pop-rock production, breezy and easygoing, feel-good and unhurried, no vocals.",
+      "structure": "[Intro - jangly guitar]\n\n[Verse - light and bouncy]\n\n[Chorus - sunny lead guitar melody]\n\n[Verse - light and bouncy]\n\n[Chorus - sunny lead guitar melody]\n\n[Bridge - organ and bass]\n\n[Guitar Solo - melodic]\n\n[Chorus - full band]\n\n[Outro - ring out]"
+    },
+    {
+      "id": "line-brawl",
+      "title": "Line Brawl",
+      "mood": "Post-hardcore",
+      "bpm": 160,
+      "keyscale": "F# minor",
+      "duration": 175,
+      "caption": "Instrumental mid-2000s post-hardcore. Urgent driving drums with fast ride cymbal and off-beat accents, two interlocking guitars, one playing jagged dissonant chords and the other a frantic high tremolo-picked lead, gritty overdriven bass up front, sudden stops, a spacious half-time section with delay-soaked guitar before a frantic finish. Tense energetic production, sharp and wiry guitars, explosive dynamics, no vocals.",
+      "structure": "[Intro - jagged guitar, drum hits]\n\n[Verse - urgent, driving]\n\n[Chorus - frantic lead guitar]\n\n[Verse - urgent, driving]\n\n[Chorus - frantic lead guitar]\n\n[Bridge - half-time, spacious delay guitar]\n\n[Build]\n\n[Chorus - full band, frantic]\n\n[Outro - abrupt stop]"
+    },
+    {
+      "id": "glass-and-out",
+      "title": "Glass and Out",
+      "mood": "Arena rock",
+      "bpm": 126,
+      "keyscale": "E minor",
+      "duration": 165,
+      "caption": "Instrumental hard rock built for an arena. A huge mid-tempo riff on thick overdriven guitars, pounding four-on-the-floor kick with a cracking snare and cowbell, a simple stomping bass line, pick slides and pinch harmonics, a wah-drenched guitar solo, big unison hits made for a crowd to clap along. Loud glossy late-2000s rock production, wide guitars, enormous drums, cocky and powerful, no vocals.",
+      "structure": "[Intro - big riff, cowbell]\n\n[Verse - stomping groove]\n\n[Chorus - huge riff, crowd claps]\n\n[Verse - stomping groove]\n\n[Chorus - huge riff, crowd claps]\n\n[Guitar Solo - wah]\n\n[Breakdown - drums and claps]\n\n[Chorus - huge riff, full band]\n\n[Outro - big ending]"
+    },
+    {
+      "id": "empty-netter",
+      "title": "Empty Netter",
+      "mood": "Big beat",
+      "bpm": 136,
+      "keyscale": "A minor",
+      "duration": 180,
+      "caption": "Instrumental big beat electronic rock from the turn of the millennium. A heavy sampled breakbeat with crunchy compressed drums, a growling distorted synth bass riff, acid squelch synth line, sharp distorted guitar stabs on the accents, filter sweeps and risers into each drop, a stripped breakdown with just the bass and a ticking hi-hat before the full beat slams back. Loud gritty club production, pumping and relentless, late-night energy, no vocals.",
+      "structure": "[Intro - filtered breakbeat]\n\n[Build]\n\n[Drop - bass riff and guitar stabs]\n\n[Verse - acid synth line]\n\n[Build]\n\n[Drop - bass riff and guitar stabs]\n\n[Breakdown - bass and hi-hat]\n\n[Build]\n\n[Drop - full beat]\n\n[Outro - beat drops out]"
+    }
+  ]
+}
