@@ -47,18 +47,48 @@ Short note so each batch can start in a fresh session. Update it at the end of e
   hand / low hand whichever way he shoots:
   `R3D_PORT=5183 node scripts/dev/render3d-harness/hold-sweep.mjs <outDir> --secs=50 [--shots=N --only=<clip> --bad=1.01]`
 
+- **Batch 4 (keys from footage, skid, carry, 2026-12-04):**
+  - `shot_wrist` / `shot_wrist_b` re-keyed pose by pose from Pexels 6848071 and 6847959 (boards in
+    `K:\mocap-lab\workoards`, never in the repo): load beside the feet with the hands at the hips,
+    a held load, the release in the last two frames, a held finish with the stick pointing at the
+    target. Contact frames 11 and 9. `pass` re-keyed the same way (draw back, sweep, low held
+    finish; contact 7). `poke`: the blade reaches the ice.
+  - **How to key a two-handed clip so the solver leaves it alone:** give the TOP HAND (at the
+    hip: `top(-0.7, -0.25, 0.3)`; `hipY` is 0.55 ft higher on the owner profile than it reads)
+    and the blade's LINE from it (`blade=(x, 0.02, z)`, no `yaw`). The stick is rigid, so hands at
+    the hips put the blade about 3.5 ft away. In the air, keep the top hand at least 1.35 ft from
+    its shoulder. Check with `CLIP_REPORT=<file.json> npm run import:owner-assets`: `shift` must be 0.
+  - `athlete.ts`: a clip whose blade is on the ice keeps it on the REAL ice in play (the stick
+    turns about the top hand; the root banks in turns and the blade was a foot up or under).
+    `choreo.ts`: no hockey stop over a swing (it ate the follow-through of half the shots).
+  - Skates: `skateHeading` eases in 0.02 s and starts 0.45 ft up. Skid p50 1.25 to 0.62 ft/s,
+    p90 6.7 to 4.4.
+  - Carry: `TOP_HAND_HELD.fwd` 0.5 to 0.25. Shaft 55 to 45 deg (median), top glove off the shaft
+    11 / 74 to 7 / 30 deg.
+  - Hold sweep now, top glove median / worst tenth: relaxed 5/34, carry 7/30, pass 26/37,
+    hockey_stop 19/48, check_boards 79/81, poke 57/88. Top wrist past its limit 5.2% of two-handed
+    frames. Motion probe: hand/stick pops 1.5 a skater-second, body 0.017, frame p95 12.5 ms.
+- New tools: `clip-strip.mjs` + `clip-strip-tile.py` (one clip frozen frame by frame on the real
+  renderer, side and front: the pose-and-check loop), `motion-probe` `skidContexts` (skid by cause).
+
 ## Known and still open
 
-- Still off in the sweep: `hockey_stop` (top glove 16 / 42 deg off), the first frames of
-  `skate_start` before the grip eases to one hand, `pass` (34 / 78), `check_boards`, `poke`.
-  The carry chokes the full 0.5 ft (`CARRY_CHOKE_FT`) and runs a steep lie (53 deg) because the
-  sim's puck sits close to his feet.
+- Hold: `check_boards` (79/81: the one-handed stick at head height; a stick across the body was
+  tried and crossed his face), `poke` (57/88: the glove's line against a stick that continues the
+  arm), `hockey_stop` (19/48, the owner's own clip, body only), the first frames of `skate_start`.
+- Keys the solver still moves more than 0.3 ft (CLIP_REPORT): `deke_fb` 2.5, `deke_fake` 1.8,
+  `shot_onetimer` 1.5, `stickhandle` 1.4, `faceoff_tieup` 1.0, `deke_toedrag` 0.9, `shot_backhand`
+  0.9, `shot_onetimer_knee` 0.7, `shot_tip` 0.6, `shot_slap_b` 0.6. Re-key them like the wrist shot.
+- Skid left (18% of on-ice samples over 3 ft/s): bodies travelling more than 45 deg off their
+  facing with the skate's turn at its 0.85 rad limit. A facing problem, not a stride one.
+- Under the stickhandle loop the low hand is more than 0.3 ft off the shaft in 5.9% of frames.
+- The carry cannot run flatter than about 45 deg while the puck is drawn 2.7 ft from his middle
+  (the sim carries it 2.3 ft dead ahead; drawn within 1 ft of that).
 - `posekit.py` puts the hands on the blade's side of the shaft; the runtime uses the shaft's top.
-  They agree in the carry. Clips with an authored blade yaw could move to the top rule too.
 
 ## Next
 
-- **Batch 3:** wrist-shot keys and timing from the five video poses (f8 load, f16 pull,
-  f20 release, f24 / f28 follow-through; Pexels 6848071, footage stays outside the repo).
-- **Batch 4:** pass releases, puck trailing about 2 ft after release, backhand heel under the
-  ice, tips; then viewer-truth VT17 / VT20 / VT30 on the built app and one owner-model reel.
+- One-timer and slap shot timing by the same loop (references: 6847959, 10770419 in
+  `K:\mocap-labaw`), then the dekes and `stickhandle` (blade cupping: 6848074).
+- Puck trailing about 2 ft after release, backhand heel under the ice, tips; then viewer-truth
+  VT17 / VT20 / VT30 on the built app and one owner-model reel.
