@@ -83,6 +83,9 @@ import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward'
+import { SkipBackIcon } from '@phosphor-icons/react/dist/csr/SkipBack'
+import { SkipForwardIcon } from '@phosphor-icons/react/dist/csr/SkipForward'
+import { MusicNotesIcon } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { BarbellIcon } from '@phosphor-icons/react/dist/csr/Barbell'
 import { LockIcon } from '@phosphor-icons/react/dist/csr/Lock'
@@ -204,6 +207,9 @@ export const Icons = {
   Play: fill(PlayIcon),
   Pause: fill(PauseIcon),
   FastForward: fill(FastForwardIcon),
+  SkipBack: fill(SkipBackIcon),
+  SkipForward: fill(SkipForwardIcon),
+  Music: duo(MusicNotesIcon),
   Restart: bold(ArrowCounterClockwiseIcon),
   // ── Chrome: punctuation, drawn bold ──
   ChevronUp: bold(CaretUpIcon),

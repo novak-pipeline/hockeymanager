@@ -835,6 +835,42 @@ th.sortable:hover {
   opacity: 0.7;
 }
 .sidebar-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+/* soundtrack transport at the foot of the sidebar */
+.sidebar-music {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-music-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sidebar-music-title.idle { color: var(--muted); }
+.sidebar-music-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-music-row { display: flex; align-items: center; gap: 2px; }
+.sidebar-music-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sidebar-music-btn:hover:not(:disabled) { background: var(--bg2); color: var(--text); }
+.sidebar-music-btn:disabled { opacity: 0.4; cursor: default; }
+.sidebar-music-vol { flex: 1; min-width: 0; height: 14px; margin-left: 6px; }
 .sidebar-badge {
   min-width: 16px;
   height: 16px;

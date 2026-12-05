@@ -33,6 +33,9 @@ import {
 } from '../lib/speak'
 import { ART_STYLE_OPTIONS, readArtStyle, readMocap, writeArtStyle, writeMocap } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
+import { music } from '../lib/musicPlayer'
+import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
+import { useMusic } from '../components/MusicMini'
 import type { ArtStyle } from '../../render3d/artStyle'
 
 type KeyStatus = 'unknown' | 'present' | 'absent' | 'saving' | 'testing'
@@ -153,6 +156,7 @@ export function SettingsScreen(): JSX.Element {
       {/* ── MATCH GRAPHICS ── */}
       <MatchGraphicsPanel />
       <MatchAudioPanel />
+      <SoundtrackPanel />
 
       {/* ── PRESS PASS ── */}
       <Panel>
@@ -336,6 +340,64 @@ function MatchAudioPanel(): JSX.Element {
             <span className="muted small">{r.note}</span>
           </label>
         ))}
+      </div>
+    </Panel>
+  )
+}
+
+/** Soundtrack: on/off, volume, and the songs. The same player as the sidebar's transport. */
+function SoundtrackPanel(): JSX.Element {
+  const m = useMusic()
+  const installed = m.count > 0
+  const live = m.on && !m.paused
+  return (
+    <Panel title="Soundtrack">
+      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+        <ToggleRow
+          label="Music between games"
+          note="Plays on every screen. It stops when you sit down to watch a game."
+          value={m.on}
+          onChange={(v) => music.setOn(v)}
+        />
+        <label className="stack" style={{ gap: 4 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Volume</span>
+            <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(m.volume * 100)}%</span>
+          </div>
+          <input
+            type="range" min={0} max={100} step={1}
+            value={Math.round(m.volume * 100)}
+            onChange={(e) => music.setVolume(Number(e.target.value) / 100)}
+            aria-label="Music volume"
+          />
+        </label>
+        {installed ? (
+          <>
+            <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
+              <button className="btn btn-ghost" onClick={() => music.prev()} disabled={!m.on} aria-label="Previous song" title="Previous song">
+                <Icon size={14}><Icons.SkipBack /></Icon>
+              </button>
+              <button className="btn btn-ghost" onClick={() => music.toggle()} aria-label={live ? 'Pause music' : 'Play music'} title={live ? 'Pause' : 'Play'}>
+                <Icon size={14}>{live ? <Icons.Pause /> : <Icons.Play />}</Icon>
+              </button>
+              <button className="btn btn-ghost" onClick={() => music.next()} disabled={!m.on} aria-label="Next song" title="Next song">
+                <Icon size={14}><Icons.SkipForward /></Icon>
+              </button>
+              <span className="small" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {m.track
+                  ? <><strong>{m.track.title}</strong> <span className="muted">· {m.track.mood} · {fmtTrackTime(m.track.seconds)}</span></>
+                  : <span className="muted">Nothing playing</span>}
+              </span>
+            </div>
+            <span className="muted small">{m.count} songs, shuffled. Every song plays once before any repeats.</span>
+          </>
+        ) : (
+          <span className="muted small">
+            {TRACKS.length > 0
+              ? `The ${TRACKS.length} songs are not on this machine, so there is nothing to play.`
+              : 'No songs are installed.'}
+          </span>
+        )}
       </div>
     </Panel>
   )
