@@ -579,6 +579,8 @@ export interface PoseOverlay {
 const _v = new THREE.Vector3()
 const _w = new THREE.Vector3()
 const _q0 = new THREE.Quaternion()
+/** A clip's blade at or under the first height (heel, ft, on the clip's own level body) is on the ice and is held to the real ice; by the second it is in the air and left alone. */
+const CLIP_BLADE_ICE_FT = [0.3, 1.1] as const
 const _q1 = new THREE.Quaternion()
 const _q2 = new THREE.Quaternion()
 const _q3 = new THREE.Quaternion()
@@ -588,6 +590,8 @@ const MIRROR_PAIRS = (['shoulder', 'upperarm', 'forearm', 'hand', 'thigh', 'shin
 const _u = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _inv = new THREE.Matrix4()
+const _m0 = new THREE.Matrix4()
+const _m1 = new THREE.Matrix4()
 const UP = new THREE.Vector3(0, 1, 0)
 const toV3 = (v: THREE.Vector3): V3 => ({ x: v.x, y: v.y, z: v.z })
 
@@ -1030,6 +1034,8 @@ export class AthleteRig {
 
     let heel: V3
     let shaftDir: V3
+    /** A clip moved the stick this frame (blendStick). */
+    let clipStick = false
     let bladeDir: V3
     let topGrip: number
     let lowGrip: number
@@ -1251,8 +1257,10 @@ export class AthleteRig {
     B.stick_blade.rotation.set(0, Math.atan2(-bladeDir.z, bladeDir.x), 0)
     if (overlay) {
       // a clip may move the stick: re-derive the grips along wherever it now is
+      const seatHeel = heel
       overlay.stick(B)
       heel = toV3(B.stick.position)
+      clipStick = len3(sub3(heel, seatHeel)) > 1e-4
       shaftDir = toV3(_v.copy(UP).applyQuaternion(B.stick.quaternion))
       handR = add3(heel, scale3(shaftDir, topGrip))
       if (!this.goalie) handL = add3(heel, scale3(shaftDir, lowGrip))
@@ -1270,6 +1278,40 @@ export class AthleteRig {
       heel = add3(heel, top.shift)
       B.stick.position.set(heel.x, heel.y, heel.z)
       B.stick_blade.position.add(_v.set(top.shift.x, top.shift.y, top.shift.z))
+    }
+    if (clipStick && heel.y < CLIP_BLADE_ICE_FT[1]) {
+      // A clip that keeps its blade on the ice (a shot's load and release, a pass) was
+      // solved on a level body. In play the root banks into a turn and the skating
+      // hips ride higher or lower, and a blade three feet out to his side came a foot
+      // off the puck or went under the ice. The stick turns about the top hand until
+      // the blade is on the real ice; the hands are then solved onto it as ever. Eased
+      // out as the clip lifts its own blade (a follow-through is left alone).
+      const k = 1 - Math.min(1, Math.max(0, (heel.y - CLIP_BLADE_ICE_FT[0]) / (CLIP_BLADE_ICE_FT[1] - CLIP_BLADE_ICE_FT[0])))
+      r.updateWorldMatrix(true, false)
+      // (a right shot is posed as a left one and mirrored afterwards: the ice is read where he will be drawn)
+      const toWorld = _m0.copy(r.matrixWorld)
+      if (this.mirrorW > 0.5) toWorld.multiply(_m1.makeScale(-1, 1, 1))
+      const Gl = add3(heel, scale3(shaftDir, top.t))
+      const Gw = _v.set(Gl.x, Gl.y, Gl.z).applyMatrix4(toWorld)
+      const Hw = _u.set(heel.x, heel.y, heel.z).applyMatrix4(toWorld)
+      const len = Hw.distanceTo(Gw)
+      const dy = Gw.y - 0.02
+      const hx = Hw.x - Gw.x
+      const hz = Hw.z - Gw.z
+      const hl = Math.hypot(hx, hz)
+      if (dy > 0.5 && dy < len && hl > 1e-3 && Math.abs(Hw.y - 0.02) > 1e-3) {
+        const out = Math.sqrt(len * len - dy * dy)
+        Hw.set(Gw.x + (hx / hl) * out, 0.02, Gw.z + (hz / hl) * out).applyMatrix4(_inv.copy(toWorld).invert())
+        const to = norm(sub3(Gl, { x: Hw.x, y: Hw.y, z: Hw.z }))
+        _q0.setFromUnitVectors(_v.set(shaftDir.x, shaftDir.y, shaftDir.z), _u.set(to.x, to.y, to.z))
+        if (k < 1) _q0.slerp(_q1.identity(), 1 - k)
+        _v.set(-shaftDir.x * top.t, -shaftDir.y * top.t, -shaftDir.z * top.t).applyQuaternion(_q0)
+        heel = { x: Gl.x + _v.x, y: Gl.y + _v.y, z: Gl.z + _v.z }
+        shaftDir = norm(sub3(Gl, heel))
+        B.stick.quaternion.premultiply(_q0)
+        B.stick.position.set(heel.x, heel.y, heel.z)
+        B.stick_blade.position.set(heel.x, heel.y, heel.z)
+      }
     }
     handR = add3(heel, scale3(shaftDir, top.t))
     if (!this.goalie) {

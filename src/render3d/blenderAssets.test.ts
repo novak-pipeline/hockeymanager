@@ -15,7 +15,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { templateFromGltf, type AthleteTemplate } from './gltfAthlete'
 import { BONE_NAMES, restBonePositions } from './athlete'
-import { SKATER_CLIPS, GOALIE_CLIPS } from './animCatalog'
+import { SKATER_CLIPS, GOALIE_CLIPS, CLIPS } from './animCatalog'
 import { sampleRot, samplePos } from './animLayer'
 
 async function load(name: string, goalie: boolean): Promise<AthleteTemplate> {
@@ -109,17 +109,21 @@ describe('Blender athletes: clips', () => {
   })
 
   it('puts the blade on the ice, heading where the shot was authored, at the release frame', () => {
-    // clips.py shot_wrist frame 9: blade middle (1.0, 0.03, 2.9), blade yaw -0.4. The
-    // blade then slides out along the ice until the top hand holds the knob (posekit).
+    // clips.py shot_wrist, the release key (frame 11): top hand at the right hip, the blade
+    // lying a stick's reach out from it toward (2.9, 2.9), flat on the ice (no authored
+    // heading: the toe points along that line, yaw = -atan2(2.55, 3.7)).
     const clip = skater.clips.get('shot_wrist')!
+    const at = CLIPS.shot_wrist!.contact!
+    expect(at).toBeCloseTo(11 / 30)
     const v = new THREE.Vector3()
-    samplePos(clip, 'stick_blade', 9 / 30, false, v)
-    expect(Math.abs(v.y - 0.03)).toBeLessThan(0.02)
-    expect(v.z).toBeGreaterThan(2.4)
+    samplePos(clip, 'stick_blade', at, false, v)
+    expect(Math.abs(v.y - 0.02)).toBeLessThan(0.02)
+    expect(v.z).toBeGreaterThan(2.0)
     const q = new THREE.Quaternion()
-    sampleRot(clip, 'stick_blade', 9 / 30, false, q)
+    sampleRot(clip, 'stick_blade', at, false, q)
     const toe = new THREE.Vector3(1, 0, 0).applyQuaternion(q)
-    expect(toe.angleTo(new THREE.Vector3(Math.cos(-0.4), 0, -Math.sin(-0.4)))).toBeLessThan(0.05)
+    const yaw = -Math.atan2(2.55, 3.7)
+    expect(toe.angleTo(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)))).toBeLessThan(0.08)
   })
 
   it('loops seamlessly (first sample == last sample)', () => {

@@ -72,8 +72,8 @@ export const CLIPS: Record<string, ClipMeta> = {
   stickhandle: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2 },
   // ── puck skills ──
   // shots: two variants per release type (shotClipFor); film study item 12
-  shot_wrist: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.12, fadeOut: 0.2 },
-  shot_wrist_b: { mask: 'upper', hands: 'stick', contact: f(8), fadeIn: 0.12, fadeOut: 0.2 },
+  shot_wrist: { mask: 'upper', hands: 'stick', contact: f(11), fadeIn: 0.12, fadeOut: 0.2 },
+  shot_wrist_b: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.12, fadeOut: 0.2 },
   shot_snap: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
   shot_snap_b: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
   shot_slap: { mask: 'full', hands: 'stick', contact: f(19), fadeIn: 0.1, fadeOut: 0.22 },

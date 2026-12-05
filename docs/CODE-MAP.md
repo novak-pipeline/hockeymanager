@@ -15,7 +15,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `build.mjs` (38) Rebuild the Blender-authored athletes (src/render3d/assets/skater.glb + goalie.glb) fully headless.
 - `build_athletes.py` (214) Build the rigged hockey athletes (skater + goalie) and their animation clips, fully headless: · reset_scene, make_armature, make_athlete, set_local, set_hips, clear_pose +4
 - `clip_lint.py` (227) Clip lint: measure every action on a game-skeleton armature, frame by frame, for the things that read as a bad stick hold. · b2r, r2b, measure, lint, table, main
-- `clips.py` (617) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, author, author_fks, stride_leg, carry +4
+- `clips.py` (650) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, write_report, author, author_fks, stride_leg +5
 - `contact_sheet.py` (21) Dev helper (system Python + Pillow, not Blender): tile build/blender/pose-*.png into one sheet.
 - `import_owner.mjs` (58) Import the OWNER-SUPPLIED athletes (assets/3d/incoming/{skater,goalie}/…) onto the renderer's skeleton + bake their kit textures, fully headless:…
 - `import_owner_assets.py` (1233) Import OWNER-SUPPLIED rigged athletes (FBX / glTF / .blend) onto the renderer's named skeleton, fully headless: · arg, warn, import_any, main_armature, skinned_meshes, delete +33
@@ -150,6 +150,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `strip-tile.py` (36) Tile event-strips.mjs frames into one film strip per event (system Python + Pillow).
 - `strip.mjs` (26) Film strip for judging MOTION (a still can't show a gait): N frames of one query, `every` ms apart, cropped around the canvas centre and tiled in a…
 - `top.ts` (161) Top-down 2D playback of a watched game for engine eye tests (no PixiJS, no worker): ?engine=agent\|director &seed=3 &t=<seconds from puck drop>…
+- `viewer-sheet.mjs` (43) Viewer sheet: frames of the game as a viewer gets it (default director camera, arena, HUD, owner models), stepped on a fixed clock from several…
 - `vite.config.mjs` (34) Standalone dev harness for the 3D match renderer (no Electron, no worker).
 
 ## scripts/mocap
@@ -534,10 +535,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arena.ts` (1087) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER, Arena
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (284) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (2033) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
+- `athlete.ts` (2075) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, REST_HIP_Y, restBonePositions, templateGeometry, ownerGeometry +18
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (332) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
-- `choreo.ts` (813) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, extractActionCues, FACEOFF_LEAD_S +10
+- `choreo.ts` (816) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, extractActionCues, FACEOFF_LEAD_S +10
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `fightChoreo.ts` (294) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +11
 - `gltfAthlete.ts` (428) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, bakeClips +8

@@ -687,7 +687,10 @@ export class Choreographer {
       if (actor.stopAccum === 0) actor.stopFrom = sp + decel * dt
       actor.stopAccum += dt
     } else actor.stopAccum = 0
-    if (actor.stopCooldown === 0 && actor.stopAccum >= 0.12 && wantsHockeyStop(actor.stopFrom, decel) && actor.layer.bodyBusy() === 0) {
+    // (not over a swing: a shooter who digs in as he lets go lost his whole follow-through
+    // to the stop, and stood with the stick upright like a cane at the release)
+    const swinging = actor.layer.playing.some((n) => !CLIPS[n]?.loop && !CLIPS[n]?.bodyOnly)
+    if (!swinging && actor.stopCooldown === 0 && actor.stopAccum >= 0.12 && wantsHockeyStop(actor.stopFrom, decel) && actor.layer.bodyBusy() === 0) {
       // a touch slower than authored: the Blender stop swings the hips ~19°/frame
       actor.layer.play('hockey_stop', { speed: 0.8 })
       actor.stopCooldown = 3

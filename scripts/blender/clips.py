@@ -11,7 +11,9 @@ The runtime metadata for each clip (layer mask, hands, loop, contact frame)
 lives in src/render3d/animCatalog.ts; tests check both lists match.
 """
 
+import json
 import math
+import os
 import bpy
 from mathutils import Vector
 
@@ -33,6 +35,16 @@ def mirror_leg(lg):
     return dict(lg)
 
 
+# CLIP_REPORT=<file.json>: write the solver's report for every key of every clip authored.
+REPORT = {} if os.environ.get('CLIP_REPORT') else None
+
+
+def write_report():
+    if REPORT is not None:
+        with open(os.environ['CLIP_REPORT'], 'w', encoding='utf-8') as fh:
+            json.dump(REPORT, fh, indent=1)
+
+
 # Owner imports bake only the slots their own files don't fill (None = all).
 ONLY = None
 SKIP = set()
@@ -42,7 +54,14 @@ def author(arm, name, keys, goalie):
     """keys: [(frame, pose dict)] → a Blender action on its own muted NLA track."""
     if (ONLY is not None and name not in ONLY) or name in SKIP:
         return None
-    return author_fks(arm, name, [(frame, build(pose, goalie)) for frame, pose in keys])
+    fks = [(frame, build(pose, goalie)) for frame, pose in keys]
+    if REPORT is not None:
+        # what the solver did with each key (CLIP_REPORT=<file>): a key whose stick was
+        # moved to the hands ('shift', feet) or whose torso was turned is not the pose authored
+        r3 = lambda v: [round(c, 2) for c in v]  # noqa: E731
+        REPORT[name] = [dict(f=frame, **fk.report, heel=r3(fk.pos_local['stick']), handR=r3(fk.wpos['hand_R']), handL=r3(fk.wpos['hand_L']),
+                             elbowR=r3(fk.wpos['forearm_R']), shR=r3(fk.wpos['upperarm_R']), shL=r3(fk.wpos['upperarm_L'])) for frame, fk in fks]
+    return author_fks(arm, name, fks)
 
 
 def author_fks(arm, name, keys):
@@ -150,21 +169,34 @@ def skater_clips(arm):
     # foot) and a LOW finish at the target; only slap shots and one-timers load
     # the blade to shoulder height and finish above the head. Two variants per
     # type (animCatalog.shotClipFor picks one per player + shot).
-    A('shot_wrist', [
-        (0, P(stick=carry(0.0))),
-        (5, P(yaw=0.4, lean=0.62, stick=dict(blade=(1.9, 0.02, 0.5), top=top(0.2, 0.5, 1.5), lowGrip=0.5, yaw=-0.05))),
-        (9, P(yaw=0.0, lean=0.55, stick=dict(blade=(1.0, 0.03, 2.9), top=top(-0.2, 0.45, 1.1), lowGrip=0.5, yaw=-0.4))),
-        (13, P(yaw=-0.3, lean=0.55, stick=dict(blade=(0.1, 0.7, 4.0), top=top(-0.55, 0.6, 0.9), lowGrip=0.5, yaw=-0.8, open=0.35))),
-        (20, P(stick=carry(0.0))),
-    ])
-    # in-stride drag: the puck pulled in from wide, released off the front foot
-    A('shot_wrist_b', [
-        (0, P(stick=carry(0.0))),
-        (4, P(yaw=0.3, lean=0.7, look=(0.25, 0.0), stick=dict(blade=(2.0, 0.02, 2.1), top=top(0.05, 0.55, 1.0), lowGrip=0.5, yaw=-0.3))),
-        (8, P(yaw=-0.05, lean=0.62, stick=dict(blade=(0.7, 0.05, 3.0), top=top(-0.25, 0.45, 1.1), lowGrip=0.5, yaw=-0.5))),
-        (12, P(yaw=-0.3, lean=0.58, stick=dict(blade=(-0.1, 0.5, 3.8), top=top(-0.55, 0.55, 0.95), lowGrip=0.5, yaw=-0.85, open=0.3))),
-        (19, P(stick=carry(0.0))),
-    ])
+    # Keyed from footage (Pexels 6848071 and 6847959, outside the repo), pose by pose:
+    #   load     the blade a stick's reach out on the forehand side and BEHIND the feet,
+    #            hands low in front of the hips and ahead of the puck, chest turned to
+    #            the puck and bent over it, eyes on the target. Held for a beat.
+    #   pull     the hands lead, the blade drags forward on the ice (slow out of the hold)
+    #   release  the blade passes the hands beside the front foot: the last two frames
+    #            cover most of the path (the snap)
+    #   finish   the stick points at the target, low arm long, chest through and still
+    #            over the front leg. Held, then let down into the carry.
+    # The shot happens BESIDE him (a stick is five feet long: hands at the hips put the
+    # blade three and a half feet away), not in front of his toes.
+    # Each key says where the TOP HAND is and which way the blade lies from it (no blade
+    # heading: the stick is rigid, so the blade lands a stick's reach out along that line).
+    def wrist(load_f, hold_f, rel_f, fin_f, rest_f, end_f, back=0.0, yaw0=0.3):
+        hold = lambda x, dy, z, bx, bz: dict(blade=(bx, 0.02, bz), top=top(x, dy, z), gap=1.25)  # noqa: E731
+        load = dict(yaw=yaw0, lean=0.82, hipRot=(0.0, 0.12, 0.0), look=(0.1, -0.2), stick=hold(-0.7, -0.25, 0.25, 3.3, back))
+        sunk = dict(yaw=yaw0 + 0.04, lean=0.84, hipRot=(0.0, 0.14, 0.0), look=(0.1, -0.22), stick=hold(-0.7, -0.3, 0.22, 3.3, back - 0.15))
+        pull = dict(yaw=yaw0 - 0.2, lean=0.82, hipRot=(0.0, 0.08, 0.0), look=(0.1, -0.1), stick=hold(-0.72, -0.25, 0.45, 3.4, back + 1.0))
+        rel = dict(yaw=-0.25, lean=0.78, hipRot=(0.0, -0.04, 0.0), look=(0.08, 0.1), stick=hold(-0.8, -0.18, 0.35, 2.9, 2.9))
+        fin = dict(yaw=-0.42, lean=0.8, hipRot=(0.0, -0.14, 0.0), look=(0.05, 0.25),
+                   stick=dict(blade=(1.2, 2.3, 6.0), top=top(-0.3, 0.38, 1.85), gap=1.15, yaw=-0.9))
+        rest = dict(yaw=-0.38, lean=0.77, hipRot=(0.0, -0.12, 0.0), look=(0.05, 0.22),
+                    stick=dict(blade=(1.25, 2.05, 6.0), top=top(-0.3, 0.33, 1.75), gap=1.15, yaw=-0.9))
+        return [(0, P(stick=carry(0.0))), (load_f, P(**load)), (hold_f, P(**sunk)), (rel_f - 2, P(**pull)),
+                (rel_f, P(**rel)), (fin_f, P(**fin)), (rest_f, P(**rest)), (end_f, P(stick=carry(0.0)))]
+    A('shot_wrist', wrist(5, 7, 11, 14, 19, 27))
+    # in-stride drag: a shorter load, the puck not as far back, off the front foot sooner
+    A('shot_wrist_b', wrist(4, 5, 9, 12, 16, 23, back=0.6, yaw0=0.2))
     # snap: a short cock of the blade just off the ice, a punchy release, little follow-through
     A('shot_snap', [
         (0, P(stick=carry(0.0))),
@@ -614,3 +646,4 @@ def author_all(arm, goalie):
         goalie_clips(arm)
     else:
         skater_clips(arm)
+        write_report()
