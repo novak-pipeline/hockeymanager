@@ -82,7 +82,7 @@ export const CLIPS: Record<string, ClipMeta> = {
   shot_onetimer_knee: { mask: 'full', hands: 'stick', contact: f(8), fadeIn: 0.12, fadeOut: 0.3 },
   shot_backhand: { mask: 'upper', hands: 'stick', contact: f(8), fadeIn: 0.1, fadeOut: 0.2 },
   shot_tip: { mask: 'upper', hands: 'stick', contact: f(4), fadeIn: 0.08, fadeOut: 0.18 },
-  pass: { mask: 'upper', hands: 'stick', contact: f(6), fadeIn: 0.15, fadeOut: 0.18 },
+  pass: { mask: 'upper', hands: 'stick', contact: f(7), fadeIn: 0.15, fadeOut: 0.18 },
   // one-handed lunge with the stick at full reach (film P2)
   poke: { mask: 'full', hands: 'stick', grip: 'R', contact: f(6), fadeIn: 0.08, fadeOut: 0.25 },
   // dekes — `contact` = the moment the blade crosses the man (the move "beats" him there)

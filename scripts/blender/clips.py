@@ -18,7 +18,7 @@ import bpy
 from mathutils import Vector
 
 import rig
-from posekit import build, key_pose, leg, READY
+from posekit import build, key_pose, leg, clamp, READY
 
 FPS = 30
 
@@ -59,7 +59,7 @@ def author(arm, name, keys, goalie):
         # what the solver did with each key (CLIP_REPORT=<file>): a key whose stick was
         # moved to the hands ('shift', feet) or whose torso was turned is not the pose authored
         r3 = lambda v: [round(c, 2) for c in v]  # noqa: E731
-        REPORT[name] = [dict(f=frame, **fk.report, heel=r3(fk.pos_local['stick']), handR=r3(fk.wpos['hand_R']), handL=r3(fk.wpos['hand_L']),
+        REPORT[name] = [dict(f=frame, **(fk.report or dict(shift=0, lean=0, yaw=0, roll=0, gap=0, lie=None, tilt=None, miss={}, elbow={})), heel=r3(fk.pos_local['stick']), handR=r3(fk.wpos['hand_R']), handL=r3(fk.wpos['hand_L']),
                              elbowR=r3(fk.wpos['forearm_R']), shR=r3(fk.wpos['upperarm_R']), shL=r3(fk.wpos['upperarm_L'])) for frame, fk in fks]
     return author_fks(arm, name, fks)
 
@@ -269,27 +269,37 @@ def skater_clips(arm):
         (9, P(lean=0.6, stick=dict(blade=(0.6, 0.25, 3.2), top=top(-0.15, 0.35, 1.05), lowGrip=0.5, yaw=-0.4))),
         (14, P(stick=carry(0.0))),
     ])
+    # a forehand pass is a small wrist shot: the puck drawn back a foot (the tell), swept
+    # through beside him, the blade finishing low and pointing where the puck went, held
+    # a beat. Keyed like the wrist shot: top hand at the hip, the blade's line from it.
+    grip_at = lambda x, dy, z, bx, bz: dict(blade=(bx, 0.02, bz), top=top(x, dy, z), gap=1.25)  # noqa: E731
     A('pass', [
         (0, P(stick=carry(0.0))),
-        (3, P(yaw=0.2, stick=dict(blade=(1.5, 0.02, 1.6), top=top(0.0, 0.55, 1.0), yaw=-0.15))),
-        (6, P(yaw=-0.05, stick=dict(blade=(0.7, 0.02, 2.9), top=top(-0.2, 0.5, 1.05), yaw=-0.45))),
-        (9, P(yaw=-0.2, stick=dict(blade=(0.1, 0.3, 3.4), top=top(-0.4, 0.55, 0.95), yaw=-0.8, open=0.25))),
-        (14, P(stick=carry(0.0))),
+        (3, P(yaw=0.2, lean=0.78, look=(0.08, -0.15), stick=grip_at(-0.7, -0.25, 0.28, 3.3, 0.9))),
+        (5, P(yaw=0.1, lean=0.8, look=(0.08, -0.1), stick=grip_at(-0.72, -0.27, 0.36, 3.35, 1.5))),
+        (7, P(yaw=-0.25, lean=0.76, look=(0.06, 0.1), stick=grip_at(-0.8, -0.18, 0.35, 2.9, 2.9))),
+        (10, P(yaw=-0.38, lean=0.76, look=(0.05, 0.2), stick=dict(blade=(1.5, 0.9, 5.6), top=top(-0.4, 0.1, 1.5), gap=1.2, yaw=-0.9))),
+        (14, P(yaw=-0.34, lean=0.74, look=(0.05, 0.18), stick=dict(blade=(1.55, 0.7, 5.6), top=top(-0.4, 0.06, 1.42), gap=1.2, yaw=-0.9))),
+        (20, P(stick=carry(0.0))),
     ])
     # poke check (film P2): one hand, the arm and stick at full extension toward
     # the puck, a lunge on the front leg; the free hand out for balance
+    # The stick is the arm's reach made longer: from the hand it runs down to a blade ON
+    # the ice (the old keys held it at a fixed slope, a foot off the ice at full reach).
     L_ = rig.RIG['stickLen'] - 0.4
-    poke_dir = lambda y: Vector((0.1, y, -1.0)).normalized()  # noqa: E731  heel → knob: the blade far out front
+
+    def poke_at(hand, grip, side=0.1):
+        up = clamp((hand[1] - 0.05) / grip, 0.2, 0.95)
+        flat = math.sqrt(1.0 - up * up)
+        d = Vector((side, 0.0, -1.0)).normalized() * flat
+        return dict(handR=hand, stick=dict(hand='R', dir=(d.x, up, d.z), grip=grip, yaw=-0.3))
     A('poke', [
         (0, P(stick=carry(0.0))),
-        (3, P(lean=0.75, yaw=0.15, handR=(-0.35, hipY + 0.35, 1.6), handL=(1.0, hipY + 0.6, 0.6),
-              stick=dict(hand='R', dir=tuple(poke_dir(0.62)), grip=L_ - 0.4, yaw=-0.3))),
+        (3, P(lean=0.75, yaw=0.15, handL=(1.0, hipY + 0.6, 0.6), **poke_at((-0.35, hipY + 0.1, 1.5), L_ - 0.4))),
         (6, P(lean=0.95, yaw=-0.1, hip=(0.0, None, 0.45), L=leg(1.2, 0.2, 1.5), R=leg(0.1, 0.35, 0.3, ankle=-0.1),
-              handR=(-0.3, hipY - 0.35, 2.4), handL=(1.3, hipY + 0.9, 0.1), shrugR=0.15,
-              stick=dict(hand='R', dir=tuple(poke_dir(0.5)), grip=L_, yaw=-0.3))),
+              handL=(1.3, hipY + 0.9, 0.1), shrugR=0.15, **poke_at((-0.3, hipY - 0.75, 2.5), L_))),
         (10, P(lean=0.85, yaw=-0.05, hip=(0.0, None, 0.3), L=leg(1.0, 0.2, 1.35), R=leg(0.3, 0.3, 0.6),
-               handR=(-0.35, hipY + 0.05, 2.0), handL=(1.2, hipY + 0.8, 0.3),
-               stick=dict(hand='R', dir=tuple(poke_dir(0.55)), grip=L_, yaw=-0.3))),
+               handL=(1.2, hipY + 0.8, 0.3), **poke_at((-0.35, hipY - 0.45, 2.1), L_))),
         (18, P(stick=carry(0.0))),
     ])
     # ── dekes (upper body) ──
