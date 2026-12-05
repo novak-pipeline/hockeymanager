@@ -4129,11 +4129,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
       const st = pose.rig.gripState
       // (a start and a stop move the body only: the hold stays on through them)
-      const busy = playing.some((n) => n !== 'hold_two' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
+      const busy = playing.some((n) => n !== 'hold_two' && n !== 'hold_carry' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
       const want = !busy && !carrying && from === null && (st === 'relaxed' || st === 'ready')
       const on = playing.includes('hold_two')
       if (want && !on) pose.layer.play('hold_two')
       else if (!want && on) pose.layer.stop('hold_two')
+      // ... and the carrier's own hold while he skates with the puck
+      if (pose.layer.has('hold_carry')) {
+        const wantC = !busy && carrying && st === 'carry'
+        const onC = playing.includes('hold_carry')
+        if (wantC && !onC) pose.layer.play('hold_carry')
+        else if (!wantC && onC) pose.layer.stop('hold_carry')
+      }
     }
     const target = chooseGrip(
       {

@@ -1287,6 +1287,34 @@ export class AthleteRig {
       B.stick.position.set(heel.x, heel.y, heel.z)
       B.stick_blade.position.add(_v.set(top.shift.x, top.shift.y, top.shift.z))
     }
+    if (clipStick && !this.goalie && grip?.puck && (grip.puckW ?? 1) > 0.01) {
+      // The carrier in his baked hold (hold_carry): the clip's stick turns about the top hand until the blade
+      // is on the ice at the puck, and works either side of it in time with his stride (the owner: the puck
+      // looked dragged; a passive back-and-forth of the blade over it).
+      const Gp = add3(heel, scale3(shaftDir, top.t))
+      const px0 = grip.puck.x - Gp.x
+      const pz0 = grip.puck.z - Gp.z
+      const ul0 = Math.hypot(px0, pz0) || 1
+      const sw = CARRY_WEAVE_FT * (grip.armSwing ?? 0)
+      const ux = px0 + (-pz0 / ul0) * sw
+      const uz = pz0 + (px0 / ul0) * sw
+      const ul = Math.hypot(ux, uz)
+      const dyp = Gp.y - 0.02
+      if (ul > 0.3 && dyp > 0.5 && dyp < top.t) {
+        const outp = Math.sqrt(top.t * top.t - dyp * dyp)
+        const nhp = { x: Gp.x + (ux / ul) * outp, y: 0.02, z: Gp.z + (uz / ul) * outp }
+        const top2 = norm(sub3(Gp, nhp))
+        _q0.setFromUnitVectors(_v.set(shaftDir.x, shaftDir.y, shaftDir.z), _u.set(top2.x, top2.y, top2.z))
+        const wp = grip.puckW ?? 1
+        if (wp < 1) _q0.slerp(_q1.identity(), 1 - wp)
+        _v.set(-shaftDir.x * top.t, -shaftDir.y * top.t, -shaftDir.z * top.t).applyQuaternion(_q0)
+        heel = { x: Gp.x + _v.x, y: Gp.y + _v.y, z: Gp.z + _v.z }
+        shaftDir = norm(sub3(Gp, heel))
+        B.stick.quaternion.premultiply(_q0)
+        B.stick.position.set(heel.x, heel.y, heel.z)
+        B.stick_blade.position.set(heel.x, heel.y, heel.z)
+      }
+    }
     if (clipStick && heel.y < CLIP_BLADE_ICE_FT[1]) {
       // A clip that keeps its blade on the ice (a shot's load and release, a pass) was
       // solved on a level body. In play the root banks into a turn and the skating
@@ -1962,6 +1990,8 @@ const SEAT = {
 } as const
 const _sc = new Float64Array(SEAT.turns * SEAT.lies)
 /** The hands on the shaft: how far apart the low hand wants to sit from the top one, and the least it may (ft). */
+/** The carrier's blade works this far (ft) either side of the puck with his stride. */
+const CARRY_WEAVE_FT = 0.3
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4

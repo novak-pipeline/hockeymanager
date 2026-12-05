@@ -144,6 +144,8 @@ export const CLIPS: Record<string, ClipMeta> = {
   // everything while he skates with both hands on the stick; the live arm solve could not make this pose
   // (it bunched the hands in his lap, the stick through his thighs).
   hold_two: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.25, ownerOnly: true },
+  // the carrier's hold (clips.py hold_carry): the top hand back at his hip so the blade reaches the puck
+  hold_carry: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.25, fadeOut: 0.2 },
   g_pad_save_L: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_pad_save_R: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_skate_fwd: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3, goalie: true, ownerOnly: true },

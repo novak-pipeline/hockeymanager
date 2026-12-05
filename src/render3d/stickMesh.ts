@@ -30,6 +30,8 @@ export const STICK_LEN_FT = 5.0
 export const BLADE_LEN_FT = 0.98
 export const BLADE_H_FT = 0.24
 export const BLADE_T_FT = 0.055
+/** The blade runs this far back past the heel, under the shaft (ft). */
+export const HOSEL_BACK_FT = 0.09
 /** Shaft cross-section (ft): ~1.1 x 0.8 in. */
 export const SHAFT_W_FT = 0.09
 export const SHAFT_D_FT = 0.068
@@ -76,17 +78,20 @@ export function stickLenFor(slot: number): number {
 
 function bladeGeometry(): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, 10, 2, 1)
-  g.translate(BLADE_LEN_FT / 2, BLADE_H_FT / 2, 0)
+  // (the blade starts a little BEHIND the heel and the shaft runs down into it: a notch showed between the
+  // two when the blade turned on the heel - the owner, 2026-12-05)
+  g.translate(BLADE_LEN_FT / 2 - HOSEL_BACK_FT, BLADE_H_FT / 2, 0)
   const p = g.getAttribute('position') as THREE.BufferAttribute
   for (let i = 0; i < p.count; i++) {
-    const u = Math.min(1, Math.max(0, p.getX(i) / BLADE_LEN_FT))
+    const u = Math.min(1, Math.max(0, (p.getX(i) + HOSEL_BACK_FT) / BLADE_LEN_FT))
     // rounded toe: the top edge drops over the last quarter
     const s = u < 0.72 ? 0 : (u - 0.72) / 0.28
     const y = p.getY(i) * (1 - 0.35 * s * s)
     // a mid curve, concave on the +Z (forehand) face
     const z = p.getZ(i) + 0.075 * u * u
     // the heel rises a touch into the hosel
-    p.setXYZ(i, p.getX(i), y + (u < 0.08 ? (0.08 - u) * 0.6 : 0), z)
+    // (no horn rising at the heel: it stood upright beside a leaning shaft and left a V of daylight between them)
+    p.setXYZ(i, p.getX(i), y, z)
   }
   g.computeVertexNormals()
   return g
@@ -163,8 +168,8 @@ export class StickMesh {
     }
     const shaftLen = len - 0.05
     const body = new THREE.Mesh(_shaftGeo, mat(look.shaft))
-    body.scale.y = shaftLen
-    body.position.y = 0.05
+    body.scale.y = shaftLen + 0.05
+    body.position.y = 0
     body.castShadow = true
     const knob = new THREE.Mesh(_shaftGeo, mat(look.knobTape))
     knob.scale.set(1.18, 0.42, 1.18)
@@ -175,13 +180,19 @@ export class StickMesh {
     const hull = new THREE.Mesh(_shaftGeo, hullMat)
     hull.scale.set(1.5, len, 1.5)
     hull.position.y = 0.02
-    this.shaft.add(body, knob, band, hull)
+    // the hosel: the foot of the shaft swells into a block the blade's heel sits inside, whatever way the blade
+    // is turned on the ice (the blade is re-posed every frame; the shaft is not)
+    const hosel = new THREE.Mesh(_shaftGeo, mat(look.bladeTape))
+    hosel.scale.set(1.5, 0.3, 1.5)
+    hosel.position.y = -0.01
+    hosel.castShadow = true
+    this.shaft.add(body, knob, band, hull, hosel)
     this.shaft.name = 'stick-shaft'
     if (!_bladeGeo) _bladeGeo = bladeGeometry()
     this.blade = new THREE.Mesh(_bladeGeo, mat(look.bladeTape))
     this.blade.castShadow = true
     this.blade.name = 'stick-blade'
-    for (const o of [body, knob, band, hull, this.blade]) o.frustumCulled = false
+    for (const o of [body, knob, band, hull, hosel, this.blade]) o.frustumCulled = false
   }
 
   private azimuth(mirrored: boolean): [number, number] {

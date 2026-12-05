@@ -164,6 +164,11 @@ def skater_clips(arm):
 
     # ── shots & passes (upper body; the arms are solved onto the stick here and the renderer only locks the grips) ──
     top = lambda x, dy, z: (x, hipY + dy, z)
+    # The carrier's hold (held pose, loops): the top hand back beside his hip and out, so a full-length stick
+    # reaches a puck 2-3 ft ahead of him; the hands well apart as in the owner's pack. The renderer turns
+    # this stick about the top hand onto the puck and works the blade either side of it (athlete.ts).
+    hc = P(lean=0.72, look=(0.1, -0.2), stick=dict(blade=(0.2, 0.02, 2.5), top=top(-1.1, 0.2, -0.2), gap=1.6))
+    A('hold_carry', [(0, hc), (20, hc)])
     # Film study P3-P5 (docs/FILM-STUDY.md item 12): wrist / snap shots have a
     # SHORT blade path (2-3 ft, from beside the back foot to ahead of the front
     # foot) and a LOW finish at the target; only slap shots and one-timers load

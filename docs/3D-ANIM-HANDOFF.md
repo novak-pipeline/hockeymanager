@@ -277,3 +277,12 @@ so the league numbers stay NHL-like.)
   with the shaft out to his side the blade leaned 30 deg in every hold and lay FLAT while receiving (70% of
   those frames). Now it stands on its edge, at most `BLADE_LEAN_MAX` (12 deg) off upright: mean uprightness
   0.87 -> 0.98, lying flat 0%, tilted 11-67% -> 0.1%.
+- **Hosel:** no gap between shaft and blade (`stickMesh.ts`: the shaft's foot swells into a hosel block the
+  blade's heel sits inside, the blade starts `HOSEL_BACK_FT` behind the heel, no horn at the heel).
+- **Carrier's hold (`hold_carry`, clips.py + animCatalog + gripFor):** a keyed held pose, top hand back at the hip
+  (posekit clamps the hand gap to 1.25 ft and the low arm is dead straight, 179 deg: to improve), played for the
+  carrier in grip state carry. `athlete.ts` turns the clip's stick about the top hand onto the puck and works
+  the blade `CARRY_WEAVE_FT` (0.3) either side of it on the stride phase (the owner's passive stickhandle).
+  Meters: elbow pops 1.24 -> 1.11; puck to blade p90 0.19 -> 0.64 ft (over 1 ft in 5.7% of carrier frames, was
+  3.8%); carrier's stick through a thigh 53% -> 20%, forearm through a thigh 18% -> 44% (worse: the straight low
+  arm crosses his lead thigh).
