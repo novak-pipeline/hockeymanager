@@ -213,31 +213,38 @@ def skater_clips(arm):
         (8, P(yaw=-0.2, lean=0.55, stick=dict(blade=(0.8, 0.35, 3.2), top=top(-0.35, 0.5, 1.0), lowGrip=0.45, yaw=-0.5, open=0.2))),
         (13, P(stick=carry(0.0))),
     ])
-    A('shot_slap', [
-        (0, P(stick=carry(0.0))),
-        (9, P(yaw=0.65, lean=0.35, L=leg(0.5, 0.36, 0.9), R=leg(0.45, 0.36, 0.85),
-              stick=dict(blade=(2.3, 3.9, -1.3), top=top(0.25, 1.35, 0.25), lowGrip=0.42, yaw=0.3))),
-        (16, P(yaw=0.35, lean=0.5, L=leg(0.55, 0.36, 0.95), R=leg(0.5, 0.36, 0.9),
-               stick=dict(blade=(1.7, 1.3, 0.4), top=top(0.1, 0.85, 0.7), lowGrip=0.42, yaw=0.0))),
-        (19, P(yaw=0.0, lean=0.6, L=leg(0.6, 0.38, 1.0), R=leg(0.45, 0.38, 0.8),
-               stick=dict(blade=(0.85, 0.03, 2.0), top=top(-0.15, 0.4, 0.9), lowGrip=0.42, yaw=-0.3))),
-        (24, P(yaw=-0.55, lean=0.4, L=leg(0.55, 0.3, 0.9), R=leg(0.35, 0.3, 0.6),
-               stick=dict(blade=(-0.9, 4.3, 3.0), top=top(-0.9, 1.3, 0.5), lowGrip=0.42, yaw=-1.0, open=0.4))),
-        (32, P(stick=carry(0.0))),
-    ])
-    # from the point: a bigger wind-up over the shoulder, feet wide, a high finish
-    A('shot_slap_b', [
-        (0, P(stick=carry(0.0))),
-        (10, P(yaw=0.75, lean=0.3, L=leg(0.45, 0.45, 0.85), R=leg(0.4, 0.45, 0.8),
-               stick=dict(blade=(2.4, 4.4, -1.6), top=top(0.3, 1.45, 0.2), lowGrip=0.4, yaw=0.35))),
-        (17, P(yaw=0.4, lean=0.5, L=leg(0.55, 0.42, 0.95), R=leg(0.5, 0.42, 0.9),
-               stick=dict(blade=(1.8, 1.2, 0.5), top=top(0.1, 0.85, 0.7), lowGrip=0.4, yaw=0.0))),
-        (20, P(yaw=0.0, lean=0.62, L=leg(0.65, 0.42, 1.05), R=leg(0.45, 0.42, 0.8),
-               stick=dict(blade=(0.9, 0.03, 2.1), top=top(-0.15, 0.4, 0.9), lowGrip=0.4, yaw=-0.3))),
-        (26, P(yaw=-0.6, lean=0.4, L=leg(0.55, 0.35, 0.9), R=leg(0.3, 0.35, 0.55),
-               stick=dict(blade=(-0.9, 4.5, 3.2), top=top(-0.9, 1.35, 0.5), lowGrip=0.4, yaw=-1.0, open=0.4))),
-        (34, P(stick=carry(0.0))),
-    ])
+    # Slap shot, keyed from footage (NHL Hardest Shot 2024, a side-on slow-motion replay; notes
+    # outside the repo). He glides in on the bent front leg with the back leg trailing off the
+    # ice; at the top of the wind-up the torso is nearly flat, the stick back and level at
+    # shoulder height, the low hand a third of the way down; the hands drop first and the blade
+    # meets the ice behind the puck; through contact the chest turns to the target and he RISES,
+    # finishing nearly upright with the stick through at chest height. Contact stays on its
+    # catalogue frame (the last three frames before it cover most of the swing: the snap).
+    def slap(top_f, hit_f, fin_f, end_f, big=0.0):
+        plant = leg(0.95, 0.12, 1.3)
+        kick = leg(-0.5 - 0.15 * big, 0.25, 0.75)
+        wind = dict(yaw=0.7 + 0.1 * big, lean=0.95, hipRot=(0.0, 0.25, 0.0), look=(0.35, -0.3), R=plant, L=kick,
+                    stick=dict(blade=(2.6, 4.3 + 0.5 * big, -2.9), top=top(0.35, 0.3, 0.75), gap=1.9))
+        # the stick goes back LOW and outside him before it rises (straight from the carry it swung past his face)
+        back = dict(yaw=0.4, lean=0.85, hipRot=(0.0, 0.12, 0.0), look=(0.3, -0.25), R=leg(0.85, 0.12, 1.2), L=leg(-0.2, 0.25, 0.7),
+                    stick=dict(blade=(3.4, 1.0, -1.4), top=top(0.0, -0.05, 0.7), gap=1.7))
+        drop = dict(yaw=0.5, lean=0.98, hipRot=(0.0, 0.2, 0.0), look=(0.35, -0.3), R=plant, L=kick,
+                    stick=dict(blade=(3.3, 1.5, -1.6), top=top(0.1, 0.0, 0.8), gap=1.9))
+        ice = dict(yaw=0.25, lean=0.95, hipRot=(0.0, 0.1, 0.0), look=(0.3, -0.25), R=plant, L=leg(-0.4, 0.25, 0.7),
+                   stick=dict(blade=(3.0, 0.02, 0.2), top=top(-0.3, -0.15, 0.75), gap=1.9))
+        hit = dict(yaw=0.05, lean=0.9, hipRot=(0.0, 0.0, 0.0), look=(0.25, -0.1), R=plant, L=leg(-0.3, 0.25, 0.65),
+                   stick=dict(blade=(2.7, 0.02, 1.5), top=top(-0.55, -0.1, 0.8), gap=1.9))
+        thru = dict(yaw=-0.5, lean=0.62, hipRot=(0.0, -0.2, 0.0), look=(0.1, 0.2), R=leg(0.75, 0.15, 1.05), L=leg(0.0, 0.3, 0.6),
+                    stick=dict(blade=(1.6, 1.7, 5.4), top=top(-0.65, 0.3, 1.25), gap=1.7))
+        fin = dict(yaw=-0.8, lean=0.38, hipRot=(0.0, -0.3, 0.0), look=(0.0, 0.3), R=leg(0.5, 0.2, 0.75), L=leg(0.3, 0.35, 0.65),
+                   stick=dict(blade=(0.3, 3.3, 5.8), top=top(-0.75, 0.75, 1.15), gap=1.5))
+        rest = dict(yaw=-0.7, lean=0.42, hipRot=(0.0, -0.25, 0.0), look=(0.0, 0.25), R=leg(0.52, 0.2, 0.8), L=leg(0.35, 0.35, 0.7),
+                    stick=dict(blade=(0.45, 2.9, 5.8), top=top(-0.75, 0.65, 1.15), gap=1.5))
+        return [(0, P(stick=carry(0.0))), (top_f - 4, P(**back)), (top_f, P(**wind)), (top_f + 2, P(**wind)), (hit_f - 3, P(**drop)), (hit_f - 1, P(**ice)),
+                (hit_f, P(**hit)), (hit_f + 3, P(**thru)), (fin_f, P(**fin)), (fin_f + 4, P(**rest)), (end_f, P(stick=carry(0.0)))]
+    A('shot_slap', slap(9, 19, 25, 36))
+    # from the point: a bigger wind-up, a longer hold at the top
+    A('shot_slap_b', slap(9, 20, 26, 38, big=1.0))
     A('shot_onetimer', [
         (0, P(yaw=0.45, lean=0.5, stick=dict(blade=(2.0, 3.2, -0.4), top=top(0.12, 1.15, 0.35), lowGrip=0.45, yaw=0.2))),
         (7, P(yaw=0.0, lean=0.6, stick=dict(blade=(0.85, 0.03, 2.2), top=top(-0.15, 0.42, 0.95), lowGrip=0.45, yaw=-0.3))),

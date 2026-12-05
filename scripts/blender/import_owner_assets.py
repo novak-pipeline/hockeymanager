@@ -1151,7 +1151,11 @@ def main():
             clips_rep[stem] = {'slots': [], 'note': 'no animation found'}
             continue
         if slots == ['shot*']:
-            slots = shot_kind(tr)
+            # The pack's own shots are not used: retargeted, its slap shot stood him upright with
+            # the stick held straight up in front of his face (owner, 2026-12-04). Every shot is
+            # one of ours, keyed from footage (clips.py).
+            clips_rep[stem] = {'slots': [], 'note': "the pack's shot (%s): not used, ours is keyed from footage" % shot_kind(tr)[0]}
+            continue
         if 'skate_idle' in slots:
             idle_tr = tr
         lift = ground_lock(tr, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None) if not GOALIE else 0.0
