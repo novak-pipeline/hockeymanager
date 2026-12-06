@@ -56,8 +56,7 @@ const skaterBlend = join(root, 'build/owner-assets/skater.blend')
 if (existsSync(skaterBlend)) {
   const c = spawnSync(blender, ['--background', skaterBlend, '--python', join(here, 'owner_civilian.py'), '--', ...(preview ? ['--preview'] : [])], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' })
   const out = c.stdout ?? ''
-  for (const line of out.split('
-')) if (/CIVILIAN OK|Error|Traceback/.test(line)) console.log(line)
+  for (const line of out.split(/\r?\n/)) if (/CIVILIAN OK|Error|Traceback/.test(line)) console.log(line)
   if (c.status !== 0 || !out.includes('CIVILIAN OK')) console.warn('civilian body not built (coaches keep the authored suit body)')
 }
 const py = process.platform === 'win32' ? 'python' : 'python3'

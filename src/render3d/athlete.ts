@@ -42,8 +42,12 @@ export const BONE_NAMES = [
   'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R',
   'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R',
   'stick', 'stick_blade',
+  // arm twist bones (owner models that carry them; settleTwist turns them, nothing keys them)
+  'uptwist_L', 'foretwist_L', 'uptwist_R', 'foretwist_R',
 ] as const
 export type BoneName = (typeof BONE_NAMES)[number]
+/** Bones a model may leave out: they then sit on their parent and carry no skin. */
+export const TWIST_BONES: readonly BoneName[] = ['uptwist_L', 'foretwist_L', 'uptwist_R', 'foretwist_R']
 
 /** Rest hip-joint height (legs straight). */
 export const REST_HIP_Y = RIG.thigh + RIG.shin + RIG.skate
@@ -179,6 +183,10 @@ function restBoneOffsets(goalie: boolean): Record<BoneName, [number, number, num
     foot_R: [0, -RIG.shin, 0],
     stick: [0, 0, 0],
     stick_blade: [0, 0, 0],
+    uptwist_L: [0, 0, 0],
+    foretwist_L: [0, 0, 0],
+    uptwist_R: [0, 0, 0],
+    foretwist_R: [0, 0, 0],
   }
 }
 
@@ -189,6 +197,7 @@ const PARENT: Record<BoneName, BoneName | null> = {
   thigh_L: 'hips', shin_L: 'thigh_L', foot_L: 'shin_L',
   thigh_R: 'hips', shin_R: 'thigh_R', foot_R: 'shin_R',
   stick: 'root', stick_blade: 'root',
+  uptwist_L: 'upperarm_L', foretwist_L: 'forearm_L', uptwist_R: 'upperarm_R', foretwist_R: 'forearm_R',
 }
 
 /** Rest-pose world position of every bone (root at the origin). */
@@ -554,11 +563,11 @@ const RIG_DIMS: RigDims = { upperArm: RIG.upperArm, forearm: RIG.forearm, thigh:
 /** Rest offsets from a template's joints (every bone present), else null. */
 function offsetsFromJoints(t: AthleteTemplate): Record<BoneName, [number, number, number]> | null {
   const j = t.joints
-  if (!BONE_NAMES.every((b) => j[b])) return null
+  if (!BONE_NAMES.every((b) => j[b] || TWIST_BONES.includes(b))) return null
   const out = {} as Record<BoneName, [number, number, number]>
   for (const b of BONE_NAMES) {
     const p = PARENT[b]
-    const v = j[b]!
+    const v = j[b] ?? j[p!]!
     const q = p ? j[p]! : new THREE.Vector3()
     out[b] = [v.x - q.x, v.y - q.y, v.z - q.z]
   }
@@ -826,6 +835,7 @@ export class AthleteRig {
     this.root.add(this.mesh)
     this.root.updateMatrixWorld(true)
     this.mesh.bind(new THREE.Skeleton(BONE_NAMES.map((n) => this.bones[n])))
+    this.hasTwist = !!template?.joints.foretwist_L || !!template?.joints.uptwist_L
     this.root.rotation.order = 'YXZ'
     this.blade = bladeAnchor(this.mesh)
     if (!goalie) {
@@ -1371,6 +1381,53 @@ export class AthleteRig {
       this.mirrorPose(Math.min(1, this.mirrorW))
       r.updateMatrixWorld(true)
     }
+    this.settleTwist()
+  }
+
+  /** Whether the model carries arm twist bones (skin on them). */
+  readonly hasTwist: boolean
+  private readonly twistAng = { foreL: 0, foreR: 0, upL: 0, upR: 0 }
+
+  /**
+   * Spreads the arms' axial turn along the limb, the way a real arm carries it:
+   * the forearm bone keeps none (an elbow is a hinge; what it had moves to the
+   * hand, which stays where it was), the lower forearm's twist bone takes a share
+   * of the hand's turn, and the upper arm's twist bone turns back against the
+   * humerus so the shoulder end of the sleeve stays with the body. Without it a
+   * turned wrist or shoulder wrings the sleeve at one joint. Runs last, after any
+   * pose writer (apply, the hit physics); running it twice changes nothing.
+   */
+  settleTwist(): void {
+    if (!this.hasTwist) return
+    const B = this.bones
+    for (const h of ['L', 'R'] as const) {
+      const upper = B[`upperarm_${h}`]
+      const fore = B[`forearm_${h}`]
+      const hand = B[`hand_${h}`]
+      // forearm: no turn about its own line; the hand keeps it
+      const aF = _tA.copy(hand.position).normalize()
+      const tF = twistOf(fore.quaternion, aF, _tQ)
+      fore.quaternion.multiply(_tI.copy(tF).invert())
+      hand.quaternion.premultiply(tF)
+      let a = angleOf(twistOf(hand.quaternion, aF, _tQ), aF)
+      const kF = `fore${h}` as const
+      if (Math.abs(a) > 2 && this.twistAng[kF] * a < 0) a -= Math.sign(a) * 2 * Math.PI
+      this.twistAng[kF] = a
+      B[`foretwist_${h}`].quaternion.setFromAxisAngle(aF, a * TWIST.fore)
+      // upper arm: the shoulder end turns back (less so as the arm swings far from rest, where the turn is ill-defined)
+      const aU = _tA.copy(fore.position).normalize()
+      const tU = twistOf(upper.quaternion, aU, _tQ)
+      let u = angleOf(tU, aU)
+      const kU = `up${h}` as const
+      if (Math.abs(u) > 2 && this.twistAng[kU] * u < 0) u -= Math.sign(u) * 2 * Math.PI
+      this.twistAng[kU] = u
+      const sw = _tI.copy(upper.quaternion).multiply(tU.invert())
+      const swing = 2 * Math.acos(Math.min(1, Math.abs(sw.w)))
+      const fade = 1 - smooth(TWIST.swingLo, TWIST.swingHi, swing)
+      B[`uptwist_${h}`].quaternion.setFromAxisAngle(aU, -u * TWIST.up * fade)
+    }
+    this.bones.shoulder_L.updateMatrixWorld(true)
+    this.bones.shoulder_R.updateMatrixWorld(true)
   }
 
   /** A bone's position in root space (the root's world matrix current; `_inv` = its inverse). */
@@ -2104,6 +2161,24 @@ const norm = (a: V3): V3 => {
 }
 
 // ── the set of on-ice players ───────────────────────────────────────────────
+
+/** Shares of an arm's axial turn its twist bones take (settleTwist). */
+export const TWIST = { fore: 0.6, up: 0.7, swingLo: 1.9, swingHi: 2.7 } as const
+const _tA = new THREE.Vector3()
+const _tQ = new THREE.Quaternion()
+const _tI = new THREE.Quaternion()
+/** The part of `q` that turns about unit `axis` (swing-twist split, q = swing · twist). */
+function twistOf(q: THREE.Quaternion, axis: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const d = q.x * axis.x + q.y * axis.y + q.z * axis.z
+  out.set(axis.x * d, axis.y * d, axis.z * d, q.w)
+  if (out.lengthSq() < 1e-12) return out.identity()
+  return out.normalize()
+}
+/** Signed angle (−π..π] of a twist about `axis`. */
+function angleOf(t: THREE.Quaternion, axis: THREE.Vector3): number {
+  const a = 2 * Math.atan2(t.x * axis.x + t.y * axis.y + t.z * axis.z, t.w)
+  return a > Math.PI ? a - 2 * Math.PI : a <= -Math.PI ? a + 2 * Math.PI : a
+}
 
 /** One shared material: atlas × vertex colour, per-vertex roughness. */
 export function athleteMaterial(atlasTex: THREE.Texture): THREE.MeshStandardMaterial {

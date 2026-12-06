@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { templateFromGltf, type AthleteTemplate } from './gltfAthlete'
-import { BONE_NAMES, restBonePositions } from './athlete'
+import { BONE_NAMES, TWIST_BONES, restBonePositions } from './athlete'
 import { SKATER_CLIPS, GOALIE_CLIPS, CLIPS } from './animCatalog'
 import { sampleRot, samplePos } from './animLayer'
 
@@ -37,6 +37,7 @@ describe('Blender athletes: skeleton contract', () => {
     for (const [t, isGoalie] of [[skater, false], [goalie, true]] as const) {
       const rest = restBonePositions(isGoalie)
       for (const n of BONE_NAMES) {
+        if (TWIST_BONES.includes(n)) continue // optional: only models that carry arm twist bones
         const j = t.joints[n]
         expect(j, n).toBeDefined()
         expect(j!.distanceTo(rest[n]), n).toBeLessThan(1e-3)

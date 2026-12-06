@@ -173,6 +173,11 @@ CONVENTIONS = {
     }),
 }
 BODY = [b for b in BONE_NAMES if b not in ('root', 'stick', 'stick_blade')]
+# Arm twist bones kept from the source rig (the runtime turns them: athlete.ts settleTwist).
+# They sit on their parent's head with its axis, are never keyed, and exist only when the
+# source has a twist bone under that arm bone.
+TWIST_OF = {'upperarm_L': 'uptwist_L', 'upperarm_R': 'uptwist_R', 'forearm_L': 'foretwist_L', 'forearm_R': 'foretwist_R'}
+TWIST_USED = set()
 
 
 def detect_bone_map(arm):
@@ -207,7 +212,11 @@ def merge_table(arm, bmap):
         p = b
         while p is not None and p.name not in direct:
             p = p.parent
-        out[b.name] = direct[p.name] if p is not None else None
+        t = direct[p.name] if p is not None else None
+        if t in TWIST_OF and p is not b and 'twist' in b.name.lower():
+            t = TWIST_OF[t]
+            TWIST_USED.add(t)
+        out[b.name] = t
     return out
 
 
@@ -333,6 +342,16 @@ def make_target_armature(name, joints_b):
         if PARENT[n]:
             eb[n].parent = eb[PARENT[n]]
             eb[n].use_connect = False
+    for par, n in TWIST_OF.items():
+        if n not in TWIST_USED:
+            continue
+        b = arm.edit_bones.new(n)
+        b.head = eb[par].head
+        b.tail = eb[par].tail
+        b.roll = 0.0
+        b.use_deform = True
+        b.parent = eb[par]
+        b.use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
     for pb in ob.pose.bones:
         pb.rotation_mode = 'QUATERNION'
@@ -392,7 +411,7 @@ def rebuild_mesh(src_meshes, G, merge, stick_obj):
             weights.append(w)
         for g in list(ob.vertex_groups):
             ob.vertex_groups.remove(g)
-        groups = {b: ob.vertex_groups.new(name=b) for b in BONE_NAMES}
+        groups = {b: ob.vertex_groups.new(name=b) for b in BONE_NAMES + sorted(TWIST_USED)}
         empty = 0
         for i, w in enumerate(weights):
             top = sorted(w.items(), key=lambda t: -t[1])[:4]
@@ -1134,6 +1153,7 @@ def main():
 
     # rebuild mesh in renderer space
     body_ob = rebuild_mesh(meshes, G, merge, None)
+    REPORT['twistVerts'] = {g.name: sum(1 for v in body_ob.data.vertices if any(x.group == g.index and x.weight > 0.01 for x in v.groups)) for g in body_ob.vertex_groups if g.name in TWIST_USED}
     if stick_part is not None:
         # stick weights → renderer stick bones, material → gear
         vg = {g.index: g.name for g in stick_part.vertex_groups}

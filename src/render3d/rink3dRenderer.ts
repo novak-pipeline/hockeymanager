@@ -4153,6 +4153,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, this.gripFor(pose, dt, simDt))
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
+    pose.rig.settleTwist()
 
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true

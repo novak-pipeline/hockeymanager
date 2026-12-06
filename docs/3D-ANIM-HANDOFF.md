@@ -345,3 +345,22 @@ so the league numbers stay NHL-like.)
   from the kit class map). `--mannequin` keeps the old modelled mannequins.
 - Not done: women are the same body scaled (no female model); the coach's hands are shrunk gloves, not
   modelled hands; no 3D fans up close (cards only), fine from the broadcast camera, flat in a low close-up.
+
+## Arm twist bones, physics and logic merges (2026-12-06)
+
+- **Merged:** the physics branch (873c6d7; state and leftovers in `docs/PHYSICS-HITS.md`, not yet judged in
+  motion) and the logic agent's second pass (danger areas, line-change passes, dekes on defenders, shot facing).
+  Logic leftovers: three defenders on the carrier with the slot man open (5.1 s a game, not fixed), board plays
+  emit no event (a new additive `GameEvent` variant is needed before the renderer can show a chip or rim).
+- **Arm twist bones:** the importer now keeps the pack's `upperarm_twist_01` / `lowerarm_twist_01` skin as four
+  optional bones (`uptwist_L/R`, `foretwist_L/R`, last in `BONE_NAMES`; `TWIST_BONES` in athlete.ts). They sit on
+  their parent's head, nothing keys them, and `AthleteRig.settleTwist()` sets them last (end of `apply`, and again
+  after the hit physics): the forearm bone keeps no turn about its own line (it moves to the hand, which stays
+  put), the lower-forearm bone takes `TWIST.fore` of the hand's turn, the shoulder-end bone turns back
+  `TWIST.up` of the humerus turn. Models without the bones (the committed default athletes) skip it.
+- **Meters after both (owner model, seed 3):** elbow pops 0.52 per skater-second (was 1.02; the play also
+  changed with the logic merge, so the split between the two causes is not known), elbowP99 6.8.
+- **Meter caveat:** clip-through's "forearm through torso" in `hold_two` is the meter's oval trunk, not a
+  visible fault (checked in close stills). The trunk shape in the meter still needs fixing.
+- `import_owner.mjs` had a broken string (a raw line break inside quotes) since the civilian step was added, so
+  `npm run import:owner-assets` could not start; fixed.
