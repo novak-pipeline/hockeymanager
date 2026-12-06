@@ -67,10 +67,13 @@ const CORE_RATE = 6
 const LIMB_RATE = 18
 /** A falling body turns faster than a staggering one (still under the pop line). */
 const FALL_CORE_RATE = 11
+/** Fastest any drawn core bone turns while a ragdoll owns it (rad/s; the probe's pop line is 12). */
+const DRAWN_CORE_RATE = 11.5
 const FALL_LIMB_RATE = 26
 /** Fastest a falling man's core bodies may spin (rad/s). */
 const FALL_SPIN_MAX = 8
 const CORE = new Set<BoneName>(['hips', 'spine', 'chest', 'head'])
+const LEG = new Set<BoneName>(['thigh_L', 'shin_L', 'thigh_R', 'shin_R'])
 /** A slab stands in for the boards when the hit is this close to them (ft). */
 const BOARDS_NEAR_FT = 8
 
@@ -152,6 +155,8 @@ export interface HitImpact {
   other?: AthleteRig | null
   /** Seeds the fall's variation; defaults to a hash of who and where (the same event = the same fall). */
   seed?: number
+  /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)). */
+  onGather?: (headYaw: number) => void
 }
 
 /** The motor strength schedule (0 = limp, 1 = the animation) at game time t into a reaction. */
@@ -241,6 +246,7 @@ interface Ragdoll {
   /** Tangent along the boards he slides off along (unit, world), when pinned. */
   slide: { x: number; z: number } | null
   slid: boolean
+  told: boolean
   nearBoards: boolean
   /** Last applied visual hips offset (world). */
   offset: THREE.Vector3
@@ -252,6 +258,8 @@ interface Ragdoll {
   /** The bodies after the last step and the one before it: a frame draws between the two. */
   prev: Shown
   cur: Shown
+  /** The local rotation each bone was last drawn with (the core's drawn turn rate is capped). */
+  lastLocal: THREE.Quaternion[]
 }
 
 interface Shown {
@@ -597,9 +605,9 @@ export class HitPhysics {
     const rd: Ragdoll = {
       rig, playerId, imp, free, t: 0, acc: 0, sinceStep: 0, bodies, q0, parent, inertia, otherBody, stickBody, targets,
       rootX: rig.root.position.x, rootZ: rig.root.position.z,
-      slide, slid: false, nearBoards, offset: new THREE.Vector3(),
+      slide, slid: false, told: false, nearBoards, offset: new THREE.Vector3(),
       animLocal: SEGS.map(() => new THREE.Quaternion()), delta: SEGS.map(() => new THREE.Quaternion()), residual: 0,
-      prev: newShown(), cur: newShown(),
+      prev: newShown(), cur: newShown(), lastLocal: SEGS.map((s) => B[s.bone].quaternion.clone()),
     }
     this.snap(rd, rd.prev)
     this.snap(rd, rd.cur)
@@ -674,6 +682,13 @@ export class HitPhysics {
         rd.prev = rd.cur
         rd.cur = was
         this.snap(rd, was)
+        // down and settled: tell the choreographer which way his head lies, so the get-up plays the way he lies
+        if (rd.free && !rd.told && rd.imp.onGather && t >= Math.max(0.45, rd.imp.holdS - GATHER_S - 0.45)) {
+          rd.told = true
+          const hp = rd.bodies[0]!.translation()
+          const hd = rd.bodies[3]!.translation()
+          if (Math.hypot(hd.x - hp.x, hd.z - hp.z) > 0.6) rd.imp.onGather(Math.atan2(hd.x - hp.x, hd.z - hp.z))
+        }
       }
       if (n > 0) {
         for (const tg of rd.targets) { tg.prevPos.copy(tg.pos); tg.prevRot.copy(tg.rot) }
@@ -708,7 +723,8 @@ export class HitPhysics {
     SEGS.forEach((seg, i) => {
       const b = rd.bodies[i]!
       const tg = rd.targets[i]!
-      const strength = seg.bone === 'hips' ? s.hips : s.torso
+      // (gathering himself, his legs follow his body: the fall clip's raised legs are not a pose to snap to)
+      const strength = (seg.bone === 'hips' ? s.hips : s.torso) * (rd.free && LEG.has(seg.bone) ? 0.35 : 1)
       if (strength <= 0) return
       const g = 1 - Math.exp(-KG * strength * h)
       // target pose this step (the frame's motion, spread over the steps)
@@ -882,9 +898,20 @@ export class HitPhysics {
         _q2.copy(delta)
         delta.copy(prev).slerp(_q2, max / ang)
       }
+      bone.quaternion.copy(anim).multiply(delta)
+      // and the DRAWN core never turns faster than the pop line, whatever the clip under it does (VT4)
+      if (CORE.has(seg.bone)) {
+        const last = rd.lastLocal[i]!
+        const turn = last.angleTo(bone.quaternion)
+        const cap = DRAWN_CORE_RATE * simDt
+        if (simDt > 0 && turn > cap) {
+          bone.quaternion.copy(_q2.copy(last).slerp(bone.quaternion, cap / turn))
+          delta.copy(anim).invert().multiply(bone.quaternion)
+        }
+        last.copy(bone.quaternion)
+      }
       rd.residual = Math.max(rd.residual, 2 * Math.acos(Math.min(1, Math.abs(delta.w))))
       prev.copy(delta)
-      bone.quaternion.copy(anim).multiply(delta)
     }
     if (W > 0) this.guard(rd)
     // the stick rides with the hand that holds it; a man who is down has let go of it

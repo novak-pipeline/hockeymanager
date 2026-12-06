@@ -706,7 +706,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
-        other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, // PHYSICS-HITS hook: the falling body cannot pass through the hitter
+        other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
     const hitter = h.hitter as unknown as PlayerPose | null

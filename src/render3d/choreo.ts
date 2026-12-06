@@ -104,6 +104,8 @@ export interface HitLanded {
   battle: boolean
   /** Seconds the physics owns his body before it hands back to the clip. */
   holdS: number
+  /** Knockdown: the physics says which way his head lies once he is down (the get-up is turned to it). */
+  face: (headYaw: number) => void
 }
 
 /** The deke clip for each move the engine names (additive 'deke' event). */
@@ -591,7 +593,11 @@ export class Choreographer {
       const span = target.layer.span(plan.target) ?? 0.8
       const down = plan.target.startsWith('hit_fall')
       const holdS = down ? Math.max(0.5, span - 0.15) : plan.pinned ? Math.max(0.6, span) : Math.max(0.35, Math.min(span, c.receiverS ?? span) * 0.8)
-      this.onHit({ cue: c, hitter, target, dirX: dx, dirZ: dz, x: wx, z: wz, hardness: plan.hardness, knockdown: down, pinned: plan.pinned, battle: c.hitKind === 'battle', holdS })
+      this.onHit({ cue: c, hitter, target, dirX: dx, dirZ: dz, x: wx, z: wz, hardness: plan.hardness, knockdown: down, pinned: plan.pinned, battle: c.hitKind === 'battle', holdS,
+        // the get-up plays the way the physics left him lying (on his back: head behind him; on his front: head ahead),
+        // through the facing spring; the sim's facing takes him back once he is up
+        face: (headYaw) => { target.faceOverride = { angle: wrapAngle(plan.target === 'hit_fall_fwd' ? headYaw : headYaw + Math.PI), until: this.clock + 2.6 } },
+      })
     }
   }
 
