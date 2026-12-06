@@ -57,6 +57,8 @@ export interface AgentTelemetry {
   ozPasses: number
   ozBackPasses: number
   dumps: number
+  /** Board plays the carrier chose, by name (world.ts BoardPlay). */
+  boards: Record<string, number>
   shotAttempts: number
   unblocked: number
   missed: number
@@ -141,6 +143,7 @@ export function emptyAgentTelemetry(): AgentTelemetry {
     ozPasses: 0,
     ozBackPasses: 0,
     dumps: 0,
+    boards: {},
     shotAttempts: 0,
     unblocked: 0,
     missed: 0,

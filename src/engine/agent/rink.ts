@@ -158,6 +158,19 @@ export function routeRoundNet(x: number, y: number, tx: number, ty: number, pad:
   return null
 }
 
+/**
+ * THE SLOT (the danger area, the same shape in front of both nets): from just
+ * off the goal line out to the top of the circles, a stick outside the posts
+ * widening to the dots. `netSign` is the side of the net (+1 / -1). The same
+ * lines as the stream detector (analysis/danger.ts inSlot).
+ */
+export const SLOT = { minD: 3, maxD: 30, innerY: 5, widen: 0.85, maxY: 20 }
+export function inSlotFt(x: number, y: number, netSign: number): boolean {
+  const d = GOAL_X - x * netSign
+  if (d < SLOT.minD || d > SLOT.maxD) return false
+  return Math.abs(y) <= Math.min(SLOT.maxY, SLOT.innerY + d * SLOT.widen)
+}
+
 /** Distance (ft) from a point to the nearest boards (0 at the boards). */
 export function distToBoards(x: number, y: number): number {
   const ax = Math.abs(x)

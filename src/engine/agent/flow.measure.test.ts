@@ -23,6 +23,7 @@ import { generateLeague } from '@data/generate'
 import { CALIBRATION_TARGETS } from '@calibrate'
 import { areaOf, emptyFlow, flowRows, judgeFlow, FLOW } from '@engine/analysis/flow'
 import { judgeSpecialTeams, specialTeamsLine, sumSpecialTeams, type SpecialTeamsReport } from '@engine/analysis/specialTeams'
+import { emptyDanger, judgeDanger, type DangerKey } from '@engine/analysis/danger'
 import { judgeOffsideStream } from '@engine/analysis/offside'
 import { judgeFaceoffDots, judgeFaceoffSet } from '@engine/analysis/faceoffRule'
 import { judgeGoalGeometry } from '@engine/analysis/goalGeometry'
@@ -31,15 +32,16 @@ import { judgeContacts } from '@engine/analysis/actions'
 import { judgeSystems, systemFramesFromStream, type SeqCase } from '@engine/analysis/systemPlay'
 import { tacticsForSystem, type CoachSystemId } from '@engine/league/coachProfile'
 import { AGENT_TUNING, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { BACK_SENSE, FLOW_PLAY } from './brain'
+import { BACK_SENSE, DANGER_PLAY, DEKE_PLAY, FLOW_PLAY } from './brain'
 import type { CarrierTrace } from './telemetry'
+import { HIT_PHYS } from './physical'
 
 it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () => {
   const games = Number(process.env.FLOW_GAMES ?? 24)
   for (const kv of (process.env.FLOW_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ FLOW_PLAY, AGENT_TUNING, BACK_SENSE } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ FLOW_PLAY, AGENT_TUNING, BACK_SENSE, DANGER_PLAY, DEKE_PLAY, HIT_PHYS } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const lines: string[] = []
@@ -67,7 +69,14 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
   const tm = emptyAgentTelemetry()
   if (wantTrace) tm.trace = (r) => trace.push(r)
   let enGoals = 0
+  let saucers = 0
+  const dekeZone: Record<string, number> = {}
+  const dekeKind: Record<string, number> = {}
+  let rimPasses = 0
   const lullGame: number[] = []
+  const danger = emptyDanger()
+  let bandHits = 0
+  let bandAgainst = 0
   let ozPasses = 0
   let ozBack = 0
   const rules = { entries: 0, offWhistles: 0, offMissed: 0, foJudged: 0, foWrong: 0, foUnset: 0, goals: 0, goalsBad: 0, liveFrames: 0, tooMany: 0, goalieFar: 0, goalieMax: 0, ex: [] as string[] }
@@ -82,6 +91,12 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
     for (let k = b0; k < flow.backEx.length; k++) backGame.push(i)
     for (let k = n0; k < flow.lulls.length; k++) lullGame.push(i)
     sts.push(judgeSpecialTeams(out.stream))
+    judgeDanger(out.stream, danger, `g${i} seed ${5000 + i}`)
+    {
+      const ct = judgeContacts(out.stream)
+      bandHits += ct.hits
+      bandAgainst += ct.against.length
+    }
     {
       const ps = passShape(out.stream)
       ozPasses += ps.ozPasses
@@ -145,6 +160,14 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
     }
     for (const e of out.stream) {
       counts[e.type] = (counts[e.type] ?? 0) + 1
+      if (e.type === 'pass' && e.kind === 'saucer') saucers++
+      if (e.type === 'deke' && Math.abs(e.pos.x) < 0.93) {
+        const ax = Math.abs(e.pos.x * 100)
+        const z = ax < 20 ? 'NZ' : ax < 40 ? 'line' : 'zone'
+        dekeZone[z] = (dekeZone[z] ?? 0) + 1
+        dekeKind[e.kind] = (dekeKind[e.kind] ?? 0) + 1
+      }
+      if (e.type === 'pass' && e.kind === 'rim') rimPasses++
       if (e.type === 'goal' && e.strength === 'en') enGoals++
     }
   }
@@ -177,6 +200,14 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
       `pokes ${(tm.pokeAttempts / g2).toFixed(1)} won ${(tm.pokeSuccess / g2).toFixed(1)} fumbles ${(tm.fumbles / g2).toFixed(1)} protects/carrierThinks ${(tm.protects / Math.max(1, tm.carrierThinks)).toFixed(3)} pinWhistles ${(tm.pinWhistles / games).toFixed(2)}/game hitsBoards ${(tm.hitsBoards / Math.max(1, tm.hits)).toFixed(2)} icings ${(tm.icings / g2).toFixed(2)} offsides ${(tm.offsides / g2).toFixed(2)}`
   )
   lines.push(specialTeamsLine(sumSpecialTeams(sts), g2))
+  lines.push('DANGER per game: ' + (Object.keys(danger.n) as DangerKey[]).map((k) => `${k}=${(danger.n[k] / games).toFixed(2)}`).join(' | '))
+  lines.push('BOARDS per game (carrier decisions): ' + Object.entries(tm.boards).map(([k, v]) => `${k}=${(v / games).toFixed(1)}`).join(' | ') + ` | all dump releases ${(tm.dumps / games).toFixed(1)} | saucer passes ${(saucers / games).toFixed(1)} rim-kind passes ${(rimPasses / games).toFixed(1)}`)
+  for (const k of Object.keys(danger.ex) as DangerKey[]) for (const x of danger.ex[k].slice(0, 4)) lines.push(`DANGER ${k}: ${x}`)
+  lines.push(`SWARM per game: 3+ defenders within 12 ft of the carrier ${(danger.swarm.crowdS / games).toFixed(1)} s; with an attacker unmarked in a scoring area ${(danger.swarm.s / games).toFixed(1)} s (in the slot ${(danger.swarm.slotS / games).toFixed(1)} s), spells >= 1 s ${(danger.swarm.spells / games).toFixed(1)}; loose puck in their own end 3+ of them on it ${(danger.swarm.looseCrowdS / games).toFixed(1)} s, with a man open in their slot ${(danger.swarm.looseS / games).toFixed(1)} s; by zone ${JSON.stringify(Object.fromEntries(Object.entries(danger.swarm.byZone).map(([k, v]) => [k, +(v / games).toFixed(1)])))}; jobs of the men converged (s/game) ${JSON.stringify(Object.fromEntries(Object.entries(danger.swarm.jobs).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, +(v / games).toFixed(1)])))}`)
+  lines.push('SWARM the open slot man (s/game): ' + Object.entries(danger.swarm.why).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => `${k} = ${(v / games).toFixed(2)}`).join(' | '))
+  for (const x of danger.swarm.ex) lines.push('SWARM ' + x)
+  lines.push(`DEKES per game: on a skater ${((tm.dekes - tm.dekesOnGoalie) / games).toFixed(1)} (won ${(100 * (tm.dekesWon - tm.dekesOnGoalieWon) / Math.max(1, tm.dekes - tm.dekesOnGoalie)).toFixed(0)}%) by zone ${JSON.stringify(dekeZone)} kinds ${JSON.stringify(dekeKind)} | on the goalie ${(tm.dekesOnGoalie / games).toFixed(1)} (won ${(100 * tm.dekesOnGoalieWon / Math.max(1, tm.dekesOnGoalie)).toFixed(0)}%)`)
+  lines.push(`AGAINST-THE-PUSH over the band sample (the VT12 measure on ${games} games): ${bandAgainst}/${bandHits} = ${((100 * bandAgainst) / Math.max(1, bandHits)).toFixed(2)}%`)
   lines.push(`GATE ozBack share ${(ozBack / Math.max(1, ozPasses)).toFixed(4)} [<0.40] (agentSim.test NHL-band test; exact at 96 games)`)
   // FLOW_GATES=1: the two small-sample agentSim.test gates a flow change moved (same games as the test)
   if (process.env.FLOW_GATES) {
@@ -309,6 +340,21 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
       }
       tallyRuns('standing on the puck with nobody near', (r, v) => v < FLOW.slowFtS && r.oppD >= FLOW.nearFt)
       tallyRuns('checker standing off a stopped carrier', (r, v) => v < FLOW.slowFtS && r.oppD >= FLOW.nearFt && r.oppD < 15 && r.oppV < 3)
+    }
+    // the zone carried back out with nobody on him: what the carrier was doing as he crossed
+    {
+      const m: Record<string, number> = {}
+      const ex: string[] = []
+      let p: CarrierTrace | null = null
+      for (const r of trace) {
+        if (p && p.game === r.game && p.id === r.id && Math.abs(r.t - p.t - FLOW.frameS) < 1e-3 && p.x * p.a > 26 && r.x * r.a <= 25 && r.oppD > 10) {
+          const k = `${p.why}/${p.cmdV < 3 ? 'slow' : 'go'}${p.cmdArrive ? '/arrive' : ''}`
+          m[k] = (m[k] ?? 0) + 1
+          if (ex.length < 6) ex.push(`g${r.game} seed ${5000 + r.game} simT=${r.t.toFixed(1)} y=${r.y.toFixed(0)} why=${p.why} cmdV=${p.cmdV.toFixed(0)} cmdD=${p.cmdD.toFixed(0)} v=${p.v.toFixed(0)} oppD=${r.oppD.toFixed(0)}`)
+        }
+        p = r
+      }
+      lines.push(`TRACE zone carried out unpressed: ${JSON.stringify(m)} e.g. ${ex.join(' ; ')}`)
     }
     const worst = [...runs].sort((x, y) => y.recs.length - x.recs.length)
     for (const ru of [...worst.slice(0, 6), ...worst.filter((_, i) => i % Math.max(1, Math.floor(worst.length / 10)) === 3).slice(0, 10)]) {

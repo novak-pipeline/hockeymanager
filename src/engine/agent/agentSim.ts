@@ -159,6 +159,8 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 // Calibration constants (measured against the engine, then frozen — retune
 // here, with the calibration test's numbers, never per-feature).
 // ---------------------------------------------------------------------------
+/** Facing the shot: past `sideRad` off the net he turns before he lets it go (the set lasts the turn, at most `maxS`); he keeps turning while his heading is more than acos(`turnCos`) off it. */
+export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.7 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   finishK: 0.97,
@@ -2161,7 +2163,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // A man loading a slapper's wind-up while skating away from the net
     // released it as a backhand from 45+ ft, and the picture drew no wind-up.
     // (from the slapper's range only: in tight a man jams or tucks it from where he is)
-    const face = S5_DEV.face && Math.hypot(s.a * GOAL_X - c.x, c.y) > ACTION_FLOOR.shot.farFt ? { faceX: s.a * GOAL_X, faceY: 0 } : {}
+    // Game flow (owner: "shot at the net by a player that's not facing it"): with his back to the
+    // net he turns through the set - a backhand is taken side-on, not looking the other way
+    // (flow.measure: 15.5 "backhands" a game were released facing 140-150 deg off the net).
+    const dNet = Math.hypot(s.a * GOAL_X - c.x, c.y)
+    const backTo = FLOW_PLAY.on && FLOW_PLAY.faceShot && (c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dNet, 1) < SHOT_FACE.turnCos
+    const face = (S5_DEV.face && dNet > ACTION_FLOOR.shot.farFt) || backTo ? { faceX: s.a * GOAL_X, faceY: 0 } : {}
     if (tx * s.a > lim) {
       tx = s.a * Math.min(Math.max(lim, c.x * s.a), GOAL_X - SHOT_GEOM.behindFt - 0.7)
       return { tx, ty, speed: speedOf(c) * f * 0.5, arrive: true, urgency: 0.5, ...face }
@@ -2365,6 +2372,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           passWind = act.kind === 'pass'
             ? { c, s, kind: 'pass', pk, at: act.at, speed: act.speed, lift: 0, to: act.to, oneTimer: act.oneTimer, from: now, due: now + rs }
             : { c, s, kind: 'dump', pk, at: act.at, speed: act.speed, lift: act.lift, oneTimer: false, from: now, due: now + rs }
+          if (tm && act.kind === 'dump') tm.boards[act.play ?? 'other'] = (tm.boards[act.play ?? 'other'] ?? 0) + 1
           setAct(c, 'pass', rs)
           // Game flow: forced to move it by the man on him - if they come up with it, it is that man's takeaway
           if (FLOW_PLAY.on && FLOW_PLAY.forced && w.closedBy === c && w.closedSince >= 0) {
@@ -2387,7 +2395,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // blade, the stick loading): the viewer sees the set, and the
           // defence gets the same beat to close or block.
           // (catch and shoot: the load starts as the puck settles - it is released no sooner than both)
-          const need = Math.max(windupFloor(Math.hypot(s.a * GOAL_X - c.x, c.y)), settleLeft)
+          let need = Math.max(windupFloor(Math.hypot(s.a * GOAL_X - c.x, c.y)), settleLeft)
+          // (with his back to it the set lasts as long as the turn to side-on takes)
+          if (FLOW_PLAY.on && FLOW_PLAY.faceShot) {
+            const dN = Math.hypot(s.a * GOAL_X - c.x, c.y)
+            const off = Math.acos(clamp((c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dN, 1), -1, 1))
+            const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+            if (off > SHOT_FACE.sideRad) need = Math.max(need, Math.min(SHOT_FACE.maxS, (off - SHOT_FACE.sideRad) / Math.max(rate, 0.5)))
+          }
           windup = { c, at: now + need, from: now }
           setAct(c, 'windup', need)
           cmds.set(c, shooterGlide(c, s, 0.75))

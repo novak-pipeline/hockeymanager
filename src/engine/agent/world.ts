@@ -78,11 +78,14 @@ export interface World {
   fedBy: { b: Body; t: number; x: number; y: number } | null
 }
 
+export type BoardPlay = 'dumpIn' | 'nzChip' | 'clear' | 'pkClear' | 'rim' | 'wallChip' | 'bank'
+
 export type CarrierAction =
   | { kind: 'carry'; cmd: MoveCmd; protect: boolean }
   | { kind: 'pass'; to: Body; at: XY; speed: number; oneTimer: boolean }
   | { kind: 'shoot' }
-  | { kind: 'dump'; at: XY; speed: number; lift: number }
+  /** `play` names the board play for telemetry: the dump-in, the neutral-zone chip, the clear off the glass, the kill's clear down the ice, the rim. */
+  | { kind: 'dump'; at: XY; speed: number; lift: number; play?: BoardPlay }
   /** A 1-on-1 move on a defender (`goalie` false) or the goalie; `dir` is the side (±1) he goes to. */
   | { kind: 'deke'; on: Body; goalie: boolean; move: DekeKind; p: number; dir: number }
 
