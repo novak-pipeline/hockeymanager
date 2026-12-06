@@ -617,6 +617,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private benchAtlasTex: THREE.CanvasTexture | null = null
   private benchUp: AtlasUploader | null = null
   private benchOwnerAtlas: HTMLCanvasElement | null = null
+  /** Bench coaches drawn on the owner's street-clothes body (OwnerAssets.civilian). */
+  private readonly benchCivilians = new Set<AthleteRig>()
   private benchOwnerAtlasTex: THREE.CanvasTexture | null = null
   private benchOwnerUp: AtlasUploader | null = null
   private benchDirty = false
@@ -888,8 +890,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
 
-    // the arena art (impostor crowd, seats, CC0 textures, banners): Clean Broadcast first
-    if (o.artStyle === 'cleanBroadcast') inst.arenaArt = await loadArenaArt()
+    // the arena art (impostor crowd, seats, CC0 textures, banners) whenever it is installed, in every
+    // style (owner, 2026-12: the crowd must be people, not shapes; it was Clean Broadcast only)
+    inst.arenaArt = await loadArenaArt()
 
     inst.camera.aspect = w / h
     inst.camera.updateProjectionMatrix()
@@ -1477,17 +1480,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear(team, goalie), visor]
     }
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
-      // a coach is the authored body in a suit, whatever the players wear (an owner body has no suit)
-      const ownT = own && !coach ? (goalie ? own.goalie : own.skater) : null
+      // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
+      // people in the players' style), else the authored body in a suit
+      const civ = coach && own?.civilian && ownerMats ? own.civilian : null
+      const ownT = civ ?? (own && !coach ? (goalie ? own.goalie : own.skater) : null)
       const template = ownT ?? (goalie ? assets.goalie : assets.skater)
-      const rig = new AthleteRig(goalie, slot, ownT && ownerMats ? ownerMats(team, goalie) : mat, template)
+      // (the civilian's third material group is his hair)
+      const mats = civ
+        ? [...ownerMats!(team, false).slice(0, 2), new THREE.MeshStandardMaterial({ color: COACH_HAIR[slot % COACH_HAIR.length]!, roughness: 0.82, metalness: 0 })]
+        : ownT && ownerMats
+          ? ownerMats(team, goalie)
+          : mat
+      const rig = new AthleteRig(goalie, slot, mats, template)
       rig.kit = coach ? COACH_KIT : team === 'home' ? this.homeKit : this.awayKit
       rig.visible = false
       // they never move: no shadow (behind the boards)
       rig.mesh.castShadow = false
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
-      if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
+      if (civ) this.benchCivilians.add(rig)
+      else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
     }
@@ -1522,7 +1534,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private paintBench(f: BenchFig, num: number | null): void {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
     const goalie = f.rig.goalie
-    // (a coach wears the authored body and its atlas, owner athletes or not)
+    if (this.ownerPainter && this.benchOwnerAtlas && this.benchCivilians.has(f.rig)) {
+      // a coach on the owner's body: his suit on the owner unwrap
+      this.ownerPainter.paintSuit(this.benchOwnerAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, 0x1b1d22, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
+      this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
+      return
+    }
+    // (a coach on the authored body wears its atlas, owner athletes or not)
     if (this.ownerPainter && this.benchOwnerAtlas && this.owner && (!goalie || this.owner.goalie) && f.rig.kit !== COACH_KIT) {
       if (num === null) this.ownerPainter.paintOfficial(this.benchOwnerAtlas, f.rig.slot, kit, 0)
       else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '')

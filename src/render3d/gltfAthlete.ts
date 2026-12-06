@@ -355,6 +355,11 @@ export interface OwnerKitLayout {
 export interface OwnerAssets {
   skater: AthleteTemplate
   goalie: AthleteTemplate | null
+  /**
+   * The same man in street clothes (scripts/blender/owner_civilian.py): no helmet, visor, stick or
+   * skate steel, bare hands, hair. His 'visor' material group is his hair. Coaches and fans.
+   */
+  civilian: AthleteTemplate | null
   tex: { skater: OwnerTextures; goalie: OwnerTextures | null }
   layout: { skater: OwnerKitLayout; goalie: OwnerKitLayout | null }
 }
@@ -388,7 +393,8 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         const layout = layoutUrl ? ((await (await fetch(layoutUrl)).json()) as Record<string, OwnerKitLayout>) : {}
         const sk = await url('skater.glb')
         const gk = await url('goalie.glb')
-        const [s, g, ts, tg] = await Promise.all([parse(sk!), gk ? parse(gk) : Promise.resolve(null), texFor('skater'), texFor('goalie')])
+        const ck = await url('civilian.glb')
+        const [s, g, ts, tg, cv] = await Promise.all([parse(sk!), gk ? parse(gk) : Promise.resolve(null), texFor('skater'), texFor('goalie'), ck ? parse(ck).catch(() => null) : Promise.resolve(null)])
         if (!ts || !layout['skater']) throw new Error('owner skater textures / layout missing — rerun npm run import:owner-assets')
         const goalieOk = g && tg && layout['goalie']
         const gripUrl = await url('skater_grip.json')
@@ -407,6 +413,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         return {
           skater: own(templateFromGltf(s, false), 'skater'),
           goalie: goalieOk ? own(templateFromGltf(g, true), 'goalie') : null,
+          civilian: cv ? templateFromGltf(cv, false) : null,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
           layout: { skater: layout['skater']!, goalie: goalieOk ? layout['goalie']! : null },
         }

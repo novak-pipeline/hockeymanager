@@ -51,6 +51,15 @@ if (!built) {
   console.log(`nothing to import under ${src}`)
   process.exit(0)
 }
+// the same man in street clothes (coaches, fans): built from the skater the import just left
+const skaterBlend = join(root, 'build/owner-assets/skater.blend')
+if (existsSync(skaterBlend)) {
+  const c = spawnSync(blender, ['--background', skaterBlend, '--python', join(here, 'owner_civilian.py'), '--', ...(preview ? ['--preview'] : [])], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' })
+  const out = c.stdout ?? ''
+  for (const line of out.split('
+')) if (/CIVILIAN OK|Error|Traceback/.test(line)) console.log(line)
+  if (c.status !== 0 || !out.includes('CIVILIAN OK')) console.warn('civilian body not built (coaches keep the authored suit body)')
+}
 const py = process.platform === 'win32' ? 'python' : 'python3'
 const t = spawnSync(py, [join(here, 'owner_textures.py'), '--src', src], { stdio: 'inherit' })
 if (t.status !== 0) process.exit(t.status || 1)

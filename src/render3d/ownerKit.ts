@@ -129,6 +129,58 @@ export class OwnerKitPainter {
     ctx.drawImage(c, (slot % ATLAS_GRID) * S, Math.floor(slot / ATLAS_GRID) * S, S, S)
   }
 
+  /**
+   * A coach's suit on the civilian body (gltfAthlete OwnerAssets.civilian): the sweater texels in
+   * the jacket colour, the breezers and socks as trousers, and a shirt front with a tie down the
+   * chest from the collar (the crest box marks the chest; the unwrap runs up the body).
+   */
+  paintSuit(atlas: HTMLCanvasElement, slot: number, jacket: number, trousers: number, tie: number, shirt = 0xe9e6df): void {
+    const kit: Kit = { jersey: jacket, trim: jacket, trim2: jacket, number: jacket, numberOutline: jacket, pants: trousers, helmet: jacket, gloves: jacket, socks: trousers }
+    const ctx = atlas.getContext('2d')!
+    const S = atlas.width / ATLAS_GRID
+    const ox = (slot % ATLAS_GRID) * S
+    const oy = Math.floor(slot / ATLAS_GRID) * S
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(ox, oy, S, S)
+    ctx.clip()
+    ctx.drawImage(this.team('skater', kit), ox, oy, S, S)
+    const b = this.src.skater!.layout.boxes.crestFront
+    if (b) {
+      // (the front panel hangs below the neck hole in the unwrap: the collar is ~0.155 of the
+      // sheet above the crest's centre, and the crest box itself is small)
+      const cx = ox + ((b[0] + b[2]) / 2) * S
+      const cy = oy + ((b[1] + b[3]) / 2) * S
+      const w = S * 0.125
+      const h = S * 0.145
+      const top = cy - S * 0.155
+      const bot = top + h
+      // the shirt: a V from the collar to the jacket's button
+      ctx.fillStyle = css(shirt)
+      ctx.beginPath()
+      ctx.moveTo(cx - w * 0.36, top)
+      ctx.lineTo(cx + w * 0.36, top)
+      ctx.lineTo(cx, bot)
+      ctx.closePath()
+      ctx.fill()
+      // lapels: the jacket's edge, a shade down
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'
+      ctx.lineWidth = Math.max(1, w * 0.035)
+      ctx.stroke()
+      // the tie
+      ctx.fillStyle = css(tie)
+      ctx.beginPath()
+      ctx.moveTo(cx - w * 0.055, top)
+      ctx.lineTo(cx + w * 0.055, top)
+      ctx.lineTo(cx + w * 0.085, bot - h * 0.42)
+      ctx.lineTo(cx, bot - h * 0.24)
+      ctx.lineTo(cx - w * 0.085, bot - h * 0.42)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
   /** Paint one player's sweater into his slot of the kit atlas. */
   paint(atlas: HTMLCanvasElement, slot: number, role: Role, kit: Kit, num: number, name: string): void {
     const ctx = atlas.getContext('2d')!
