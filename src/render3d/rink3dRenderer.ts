@@ -648,6 +648,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   /** Play the baked neutral two-hand hold under plain skating (harness ?hold=0 turns it off for before/after). */
   neutralHold = true
+  /**
+   * The carrier takes his own keyed hold (hold_carry) while the puck is his. OFF: he keeps the two-handed
+   * skating hold (the pack's own pose) and its blade goes to the puck, so gaining or losing the puck changes
+   * no pose at all. Measured 2026-12-06 with the stick riding in the hands and the engine carrying the puck on
+   * his forehand side: forearm inside the trunk 100% of carry frames in the keyed hold against 14%, forearm
+   * through a thigh 18% against 1.4%.
+   */
+  carryHold = false
   goalSlowMo = false // off: the owner saw it as play changing speed in a weird way (2026-12-05); a replay is the place for slow motion
   private goalPace(t: number): number {
     if (!this.goalSlowMo) return 1
@@ -3116,7 +3124,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
     this.lastFrameTime = time
-    const dt = Math.min(dtMs / 1000, 0.1) // cap at 100ms to avoid spiral-of-death
+    // cap at 100ms to avoid spiral-of-death; a timestamp that runs BACKWARDS is a zero-length frame (a harness
+    // taking the clock over stepped it back 5-6 s once: every playing clip got a negative time and sat at zero
+    // weight until it had run that long again - a quarter of the skaters without their hold in every probe)
+    const dt = Math.min(Math.max(0, dtMs) / 1000, 0.1)
     this.wallTime += dt
 
     if (this.playing && this.timeline) {
@@ -3686,7 +3697,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const busy = carrier.layer.playing.some((n) => n !== 'stickhandle' && n !== 'hockey_stop' && n !== 'skate_start')
       // hysteresis: start inside 11 ft, keep going until 15 ft
       const range = this.handler === carrier ? 15 : 11
-      if (near < range && !busy) want = carrier
+      // (a rig with the carrier's base hold handles the puck in that hold: the keyed loop stood the stick
+      // up like a cane in front of him - the owner: horrible)
+      if (near < range && !busy && !(this.neutralHold && carrier.layer.base !== null)) want = carrier
     }
     if (this.handler && this.handler !== want) this.handler.layer?.stop('stickhandle')
     if (want && this.handler !== want) want.layer?.play('stickhandle')
@@ -4173,21 +4186,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const carrying = id !== null && (id === (this.lastCarrier as string | null) || id === this.windupNow)
     const from = id !== null && !carrying && this.choreo ? this.choreo.incomingPass(id, this.clockPos) : null
     // the baked neutral hold (animCatalog hold_two) while he just skates with both hands on the stick
+    // A base hold is ALWAYS on (animCatalog `base`): the carrier's own while the puck is his, else the
+    // two-handed skating hold. Every action clip plays over it and fades back out to it; the stick rides in
+    // its hands (rideGrip.ts). (It used to be stopped for every action and for a pass coming, and the arms
+    // went to the live solve and back each time.)
     if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
-      const st = pose.rig.gripState
-      // (a start and a stop move the body only: the hold stays on through them)
-      const busy = playing.some((n) => n !== 'hold_two' && n !== 'hold_carry' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
-      const want = !busy && !carrying && from === null && (st === 'relaxed' || st === 'ready')
-      const on = playing.includes('hold_two')
-      if (want && !on) pose.layer.play('hold_two')
-      else if (!want && on) pose.layer.stop('hold_two')
-      // ... and the carrier's own hold while he skates with the puck
-      if (pose.layer.has('hold_carry')) {
-        const wantC = !busy && carrying && st === 'carry'
-        const onC = playing.includes('hold_carry')
-        if (wantC && !onC) pose.layer.play('hold_carry')
-        else if (!wantC && onC) pose.layer.stop('hold_carry')
-      }
+      const want = this.carryHold && carrying && pose.layer.has('hold_carry') ? 'hold_carry' : 'hold_two'
+      if (pose.layer.base !== want) pose.layer.play(want)
     }
     const target = chooseGrip(
       {

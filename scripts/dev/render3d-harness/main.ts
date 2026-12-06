@@ -1,4 +1,5 @@
 import { CLIPS } from '@render3d/animCatalog'
+import { AthleteRig } from '@render3d/athlete'
 import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
@@ -203,6 +204,10 @@ if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'
 if (q.get('goalslow') === '1') (r as unknown as { goalSlowMo: boolean }).goalSlowMo = true
 // ?hold=0: the baked neutral two-hand hold off (before/after)
 if (q.get('hold') === '0') (r as unknown as { neutralHold: boolean }).neutralHold = false
+// ?carryhold=1: the carrier takes the keyed hold_carry (default: he keeps the two-handed skating hold)
+if (q.get('carryhold') === '1') (r as unknown as { carryHold: boolean }).carryHold = true
+// ?ride=0: the stick locked to the hands the old way (before/after; rideGrip.ts)
+if (q.get('ride') === '0') AthleteRig.rideOff = true
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
 win.__stream = out.stream

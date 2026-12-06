@@ -39,7 +39,7 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 900, height: 700 } })
 const errs = []
 page.on('pageerror', (e) => errs.push(String(e)))
-await page.goto(`http://localhost:${port}/?hud=0&arena=0&w=900&h=700&seed=${seed}&engine=${engine}&model=${model}`)
+await page.goto(`http://localhost:${port}/?hud=0&arena=0&w=900&h=700&seed=${seed}&engine=${engine}&model=${model}&${flag("q", "")}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
 

@@ -364,3 +364,30 @@ so the league numbers stay NHL-like.)
   visible fault (checked in close stills). The trunk shape in the meter still needs fixing.
 - `import_owner.mjs` had a broken string (a raw line break inside quotes) since the civilian step was added, so
   `npm run import:owner-assets` could not start; fixed.
+
+## WIP, stopped at a usage limit (2026-12-06): the stick rides in the hands (branch `wip/stick-rides-in-hands`)
+
+NOT merged into `improve-loop`; one engine test fails on this branch (see below). What it does:
+- `src/render3d/rideGrip.ts` + `AthleteRig.rideGrips` / `followArm` (athlete.ts): for owner models the stick is put in the
+  TOP hand exactly as the playing clips hold it, the blade is brought to the ice / the puck by turning the stick about that
+  hand, the low hand rides the stick, both arms keep the clip's own elbow shape. Replaces `lockGrips` for owner rigs
+  (harness `?ride=0` = the old lock). The pack's clips hold the pack's 5.6 ft stick: the drawn 5 ft stick slides up into the
+  top hand and the low hand closes up in proportion.
+- `hold_two` / `hold_carry` are BASE holds (`animCatalog` `base`): always on, under every action clip. The carrier keeps
+  `hold_two` (`Rink3dRenderer.carryHold` false; `?carryhold=1` for the keyed one). The keyed `stickhandle` loop is off for
+  owner rigs (it stood the stick up like a cane).
+- The frame loop ignores a timestamp that runs backwards (every probe stepped the clock back once and switched the hold
+  off for a quarter of the skaters for 5-6 s: older probe readings are polluted by that).
+- Engine: `physics.ts` `CARRY_AHEAD_FT` 2.9 (was 2.3) and `CARRY_FORE_FT` 0.9 (the puck is carried on his forehand side by
+  handedness). `math.ts` `CARRY_DRAW` ahead 0.15, sideMin 1.5. FAILING: `agentSim.test` "carried puck on the blade":
+  `src/engine/analysis/analyze.ts` still measures against `BLADE_REACH_FT` dead ahead; it must use the new blade point
+  (then re-run the engine suite and `flow.measure` for the calibration bands; not done).
+- New probe: `R3D_PORT=5183 node scripts/dev/render3d-harness/ride-probe.mjs --secs=45 --from=0.12`.
+- Measured with holds as upper-body clips (owner model, seed 3): elbow pops 0.25-0.37 a skater-second (old lock 0.65 on
+  the same reading), forearm through torso 1.6%, stick through a thigh 3.1%, forearm through a thigh 1.7%.
+- Tried last and BACKED OUT in this commit: holds as arms-only clips (mask 'arms', torso left to the skating clip) with
+  the hold keeping its tilt (`RIDE.leanKeep`): stick through a thigh went to 28%. The mask type and the tilt code are still
+  there; the holds are back on 'upper'. NOT re-measured after backing out.
+- Still open: hold under `skate_start` / `hockey_stop` (stick through thigh 20%, blade up to 1.7 ft off the ice on a
+  start), poke / pass / check clips still pop, `npm run code-map` not run for the new files, owner clips were rebuilt with a
+  re-keyed `hold_carry` (git-ignored glb in the main checkout).

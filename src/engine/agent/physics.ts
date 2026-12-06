@@ -421,10 +421,27 @@ const PUCK_FRICTION = 4.5
 const BOARD_H = 3.5
 const GLASS_H = 8
 
-/** Where the blade (and the puck on it) is: a stick-length ahead, working side to side. */
+/**
+ * How far ahead of his middle a carrier's blade (and the puck on it) rides (ft).
+ * 2.3 until 2026-12-06: a 5 ft stick in a hand at his hip lies 3.4 ft out along
+ * the ice, so a puck that close could only be drawn with the top hand pulled
+ * back into his body or up by his chest (render3d rideGrips: the hand gave half
+ * a foot toward his ribs in every carry frame).
+ */
+export const CARRY_AHEAD_FT = 2.9
+/**
+ * ... and how far to his FOREHAND side (ft): a left shot carries the puck on
+ * his left, a right shot on his right (it used to ride dead ahead of every
+ * man and the picture moved it over; with the stick held in two hands across
+ * his body the blade belongs out on that side).
+ */
+export const CARRY_FORE_FT = 0.9
+
+/** Where the blade (and the puck on it) is: ahead of him on his forehand side, working side to side. */
 export function bladePoint(b: Body, t: number, wobble = 1): { x: number; y: number } {
-  const w = Math.sin(t * 5.3 + b.mass) * 0.7 * wobble
-  return { x: b.x + b.hx * 2.3 - b.hy * w, y: b.y + b.hy * 2.3 + b.hx * w }
+  // (his left is (hy, -hx); the handling sways it either side of the forehand spot)
+  const side = (b.player.handedness === 'R' ? -1 : 1) * CARRY_FORE_FT - Math.sin(t * 5.3 + b.mass) * 0.7 * wobble
+  return { x: b.x + b.hx * CARRY_AHEAD_FT + b.hy * side, y: b.y + b.hy * CARRY_AHEAD_FT - b.hx * side }
 }
 
 export type PuckStepResult = 'ok' | 'outOfPlay'
