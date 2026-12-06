@@ -27,13 +27,15 @@ export interface BlowActor {
   vx: number
   vz: number
   layer: { span(name: string): number | null } | null
+  /** The renderer's facing override (through its facing spring), on the choreographer clock. */
+  faceOverride?: { angle: number; until: number } | null
 }
 
 /** How long a punch owns the head and torso before the clip has him back (s). */
 export const PUNCH_HOLD_S = 0.38
 
 /** The impact for one blow: from the puncher into the man hit. */
-export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | null): HitImpact {
+export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | null, clock = 0): HitImpact {
   let dx = by ? on.worldX.pos - by.worldX.pos : 0
   let dz = by ? on.worldZ.pos - by.worldZ.pos : 0
   if (Math.hypot(dx, dz) < 0.2) {
@@ -51,13 +53,15 @@ export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | 
     vx: on.vx, vz: on.vz,
     punch: !down,
     other: by?.rig ?? null,
+    // the get-up plays the way he lies (on his back: his head is behind him), as for a knockdown hit
+    ...(down ? { onGather: (headYaw: number) => { on.faceOverride = { angle: Math.atan2(Math.sin(headYaw + Math.PI), Math.cos(headYaw + Math.PI)), until: clock + 3.2 } } } : {}),
   }
 }
 
 /** Hand one blow to the physics (no physics, or a man off the ice: the clip plays alone). */
-export function applyFightBlow(phys: HitPhysics | null, find: (id: string) => BlowActor | null, blow: FightBlow): boolean {
+export function applyFightBlow(phys: HitPhysics | null, find: (id: string) => BlowActor | null, blow: FightBlow, clock = 0): boolean {
   if (!phys) return false
   const on = find(blow.on)
   if (!on || !on.rig.visible) return false
-  return phys.begin(on.rig, blow.on, fightBlowImpact(blow, on, find(blow.by)))
+  return phys.begin(on.rig, blow.on, fightBlowImpact(blow, on, find(blow.by), clock))
 }

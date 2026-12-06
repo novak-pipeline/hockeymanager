@@ -1422,7 +1422,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null,
         (clip) => fightClips?.get(clip)?.duration ?? 0.6,
       )
-      this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, b) // PHYSICS-HITS hook: punches and the fall go to the ragdoll
+      this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll
     }
 
     if (this.assets && this.directorFix) this.buildBench(rigs, own, ownClips?.skater ?? blenderClips.skater ?? this.assets.skater.clips)
