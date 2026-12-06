@@ -199,6 +199,20 @@ Open: VT12 against-the-push sits at 2.9% against its 3% bound with the switch on
 stands on the puck with nobody near ~5 times a game (own side of the neutral zone on the wall);
 one delayed-offside touch in 96 games goes unwhistled (seed 5003 P1). Nobody has watched it yet.
 
+Second pass, 2026-12-06 (same branch of work, `FLOW_PLAY.danger / faceShot / dekes / clearSense /
+commit / shape`, `DANGER_PLAY`, `DEKE_PLAY`, `HIT_PHYS.rubOut`; measures in
+`src/engine/analysis/danger.ts`, printed by flow.measure as DANGER / SWARM / DEKES / BOARDS lines).
+96 games, before -> after: passes to a man going off 49 -> 2.8 a game; passes from their slot back
+to the point 27.6 -> 11.4; passes across his own slot 2.75 -> 1.5; dekes on a defender 2.8 -> 26 a
+game (won 21% -> 59%); "backhands" released facing away 7.8 -> 4.3; against-the-push hits 2.65% ->
+1.60%; goals 2.58 -> 2.84, shots 27.0 -> 27.5 a team-game; lulls 7.4 -> 10.0 a game (25.2 before
+any of it). Tipped shots carry `tippedFrom` / `tipAfterS` (domain/events.ts TipSource).
+Open: three defenders inside 12 ft of the carrier went UP (15.7 -> 24.1 s a game; the open slot man
+is somebody's mark with the marker 9-15+ ft off: four fixes tried, the S1 coverage gate is back to
+3.5 but this number did not move); board plays have no event (dumps emit none: ~440 a game are
+decided, 269 of them the clear); takeaways 7.2 and giveaways 10.1 a team-game sit over the NHL's
+6.1 / 7.8. Nobody has watched it.
+
 (Earlier note, kept: replay those timestamps with the engine's telemetry to see which carrier option
 wins there (brain.ts: `protect`, INCLOSE, the carry/hold EV, the checker's contain), then change
 the decision, not the animation, and re-run the calibration measures (shots, goals, possession)

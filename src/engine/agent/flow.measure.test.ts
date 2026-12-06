@@ -29,6 +29,7 @@ import { judgeFaceoffDots, judgeFaceoffSet } from '@engine/analysis/faceoffRule'
 import { judgeGoalGeometry } from '@engine/analysis/goalGeometry'
 import { passShape } from '@engine/full/passShape'
 import { judgeContacts } from '@engine/analysis/actions'
+import { framesFromStream, judgeTeamPlay, SIM_GATES } from '@engine/analysis/teamPlay'
 import { judgeSystems, systemFramesFromStream, type SeqCase } from '@engine/analysis/systemPlay'
 import { tacticsForSystem, type CoachSystemId } from '@engine/league/coachProfile'
 import { AGENT_TUNING, agentSimGame, emptyAgentTelemetry } from './agentSim'
@@ -236,6 +237,24 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
     }
     lines.push(`GATE VT12 against-the-push ${against.length}/${hits} = ${(against.length / hits).toFixed(4)} [<0.03] ${against.slice(0, 8).join(' ; ')}`)
     lines.push(...againstDump)
+    {
+      // W3 S1 coverage (agentSim.test: doubles + far side + ignored per 60 live minutes, 12 games)
+      let liveMin = 0
+      const n = { doubles: 0, farSide: 0, ignored: 0, aimless: 0 }
+      const ex: string[] = []
+      for (let i = 0; i < 12; i++) {
+        const out = agentSimGame(team(i), team(i + 3), res, { seed: 900 + i })
+        const r = judgeTeamPlay(framesFromStream(out.stream), { gates: SIM_GATES })
+        liveMin += r.liveMin
+        n.doubles += r.doubles.length
+        n.farSide += r.farSide.length
+        n.ignored += r.ignored.length
+        n.aimless += r.aimless.length
+        for (const c of [...r.doubles.slice(0, 1), ...r.farSide.slice(0, 1), ...r.ignored.slice(0, 1)]) if (ex.length < 9) ex.push(`g${i} ${c.what}`)
+      }
+      const p = (k: number): string => ((k / liveMin) * 60).toFixed(2)
+      lines.push(`GATE S1 coverage ${p(n.doubles + n.farSide + n.ignored)} [<5] doubles ${p(n.doubles)} farSide ${p(n.farSide)} ignored ${p(n.ignored)} | aimless ${p(n.aimless)} [<30] | ${ex.join(' ; ')}`)
+    }
     const pairs: Array<[CoachSystemId, CoachSystemId]> = [['aggressiveForecheck', 'defensiveShell'], ['lowEventTrap', 'structuredTwoWay']]
     const dz = new Map<CoachSystemId, SeqCase<string>[]>()
     for (const [k, [A, B]] of pairs.entries()) {
@@ -310,6 +329,7 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
       const tallyRuns = (name: string, ok: (r: CarrierTrace, v: number) => boolean): void => {
         const by: Record<string, number> = {}
         const ex: string[] = []
+        const detail: string[] = []
         let n = 0
         let s = 0
         let len = 0
@@ -332,10 +352,12 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
           if (ok(r, v)) {
             if (!first) first = r
             len++
+            if (detail.length < 14 && first.why === 'protect' && Math.abs(first.x) < 25) detail.push(`   ${name.slice(0, 8)} g${r.game} ${r.t.toFixed(2)} (${(r.x * r.a).toFixed(1)},${r.y.toFixed(1)}) v=${r.v.toFixed(1)} why=${r.why} cmdV=${r.cmdV.toFixed(1)} cmdD=${r.cmdD.toFixed(1)}${r.cmdArrive ? ' arrive' : ''} stun=${r.stun.toFixed(2)} | opp d=${r.oppD.toFixed(1)} v=${r.oppV.toFixed(1)} job=${r.oppJob}`)
           } else end()
           p = r
         }
         end()
+        lines.push(...detail)
         lines.push(`TRACE ${name}: ${(n / games).toFixed(1)}/game, ${(s / games).toFixed(1)} s/game, by zone ${JSON.stringify(by)} e.g. ${ex.join(' ; ')}`)
       }
       tallyRuns('standing on the puck with nobody near', (r, v) => v < FLOW.slowFtS && r.oppD >= FLOW.nearFt)

@@ -86,7 +86,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -160,7 +160,7 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 // here, with the calibration test's numbers, never per-feature).
 // ---------------------------------------------------------------------------
 /** Facing the shot: past `sideRad` off the net he turns before he lets it go (the set lasts the turn, at most `maxS`); he keeps turning while his heading is more than acos(`turnCos`) off it. */
-export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.7 }
+export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.4 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   finishK: 0.97,
@@ -178,7 +178,7 @@ export const AGENT_TUNING = {
   /** Share of won tie-ups the scorer logs as a takeaway. */
   tieUpTakeaway: 0.3,
   /** Share of the pucks a closed-down carrier is forced to move (FLOW_PLAY) and loses that the scorer logs as his checker's takeaway. */
-  forcedTakeaway: 0.13,
+  forcedTakeaway: 0.2,
   /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
@@ -1185,7 +1185,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
     const patience = linedAt === null ? 0 : now - linedAt
-    if (!set && (S10_DEV.foWait ? ((lined ? patience < FACEOFF_MAX_WAIT : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT : waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT))) {
+    // (the linesman does not drop it on a centre who is still skating in: after an icing a centre
+    // who had chased it 140 ft was a stride past the dot, still moving, when the 12 s ran out -
+    // agentSim.test's faceoff-set gate, seed 1101 P3. The hard cap below still ends the wait.)
+    let coming = false
+    for (const [s, tk] of [[H, hC], [A, aC]] as const) {
+      const q = tk ? faceoffSpots(s, p.dot).get(tk) : undefined
+      if (tk && q && speedOf(tk) > 2.5 && Math.hypot(q.x - tk.x, q.y - tk.y) > FACEOFF_SET_FT.centre) coming = true
+    }
+    if (!set && (S10_DEV.foWait ? ((lined ? patience < FACEOFF_MAX_WAIT || coming : true) || waited < FACEOFF_MAX_WAIT) && waited < 2 * FACEOFF_MAX_WAIT : waited < FACEOFF_MAX_WAIT || (changing.size > 0 && waited < 2 * FACEOFF_MAX_WAIT))) {
       foSetAt = null
       return false
     }
@@ -2190,7 +2198,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       } else if (!d.success) {
         // The defender reads it and takes it off him.
         ev({ t: T(), period, type: 'pokeCheck', by: d.on.player.id, on: c.player.id, success: true, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
-        poke = { by: d.on, from: c, side: oppOf(s), t: now }
+        // (the scorer credits the takeaway by the defender's stick, as on a forced turnover: with
+        // more moves tried - and tried on the weaker defenders - every failed one a takeaway took
+        // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
+        const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
+        if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
         setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
         const ang = Math.atan2(c.y - d.on.y, c.x - d.on.x) + rng.float(-0.8, 0.8)
@@ -2385,9 +2397,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
                 by = o
               }
             }
-            // (a man with a good stick forces more of them: the same read as his stick checks)
+            // (a man with a good stick forces more of them: as steep in his stick as his stick checks are)
             const sc = by ? 0.1 * rDef(by.player.ratings.defensive.stickChecking) + 0.9 * r01(by.player.composites.takeaway) : 0
-            if (by && rng.chance(AGENT_TUNING.forcedTakeaway * (0.1 + 2 * sc * sc * sc))) poke = { by, from: c, side: oppOf(s), t: now + rs }
+            if (by && rng.chance(clamp(AGENT_TUNING.forcedTakeaway * (0.02 + 3.2 * Math.pow(sc, 5)), 0, 1))) poke = { by, from: c, side: oppOf(s), t: now + rs }
           }
           cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5 })
         } else {
@@ -2631,7 +2643,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (!celebration) stepChanges() // (at a whistle too: a change in dead time goes through the door - W3 S3)
 
     // Game flow: nobody skates into a cage - a line through a net goes round it.
-    if (FLOW_PLAY.on && FLOW_PLAY.netRoute && !pending && !celebration) {
+    // (in a bout too: a fighter beside the cage skated at his man through its corner and stood there, fight.test seed 1)
+    if (FLOW_PLAY.on && FLOW_PLAY.netRoute && (!pending || bout) && !celebration) {
       for (const s of sides) {
         for (const b of s.skaters) {
           const raw = cmds.get(b)

@@ -223,6 +223,17 @@ export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.0
  *             takeaway (AGENT_TUNING.forcedTakeaway of them)
  *   lineSafe  from inside their zone no pass that lands on their blue line (BACK_SENSE.lineInFt / lineOutFt)
  *   backSense no unpressured pass back past our blue line with a play in front of him (BACK_SENSE)
+ *   danger    the slot (rink.ts inSlotFt, DANGER_PLAY): not skated or passed into / across his own
+ *             with a forechecker about; from theirs no pass back to the point until his moment in
+ *             tight is up; a man open in it is worth 0.8 of his look to the passer and stops any
+ *             pass back; no pass to a man going off or coming over the boards; any carry holds
+ *             their blue line (BACK_SENSE.holdFt)
+ *   faceShot  with his back to the net he turns through the set (agentSim SHOT_FACE)
+ *   dekes     the move on a defender is a real play (DEKE_PLAY); not in the power play's set-up
+ *   clearSense the glass-and-out needs a forechecker on him (or the kill, or the rim breakout)
+ *   commit    from a standstill he sticks with the carry he just chose (DANGER_PLAY.commitK)
+ *   shape     a slot man counts as covered only with his marker inside DANGER_PLAY.tightFt; else the
+ *             lane man does not collapse onto the carrier and the spare takes the slot man
  *
  * ON by default since 2026-12-05. 96 games (league 99, seeds 5000-5095), off -> on: lulls 25.2 ->
  * 7.7 a game (53 -> 13 s, longest 99 -> 3.8 s), bad offensive-zone back passes 18.6 -> 2.7 a game,
@@ -239,9 +250,9 @@ export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.0
  * checker `pointOpenFt` off and half his shots through: `pointLane`). The same
  * lines flow.ts's detector draws on the stream.
  */
-export const BACK_SENSE = { backFt: 8, openFt: 8, lane: 0.7, iceFt: 15, lowAdv: 55, pointAdv: 50, pointOpenFt: 10, pointLane: 0.5, lineInFt: 3, lineOutFt: 6 }
+export const BACK_SENSE = { backFt: 8, openFt: 8, lane: 0.7, iceFt: 15, lowAdv: 55, pointAdv: 50, pointOpenFt: 10, pointLane: 0.5, lineInFt: 3, lineOutFt: 6, holdFt: 5 }
 /** Danger areas and line changes (see decideCarrier): the forechecker's range for the own-slot rules, the point line a slot man does not pass back over, how open a slot man must be, what his look is worth to the passer, and the bench doors (`benchX`, `benchY`, within `benchFt`) where a man is coming on while his side changes. */
-export const DANGER_PLAY = { forecheckFt: 25, pointAdv: 52, openFt: 6, lane: 0.6, slotOpenRef: 7, slotPassShot: 0.8, benchFt: 9, benchX: 22, benchY: 41 }
+export const DANGER_PLAY = { forecheckFt: 25, pointAdv: 52, openFt: 6, tightFt: 9, commitK: 3, clearPressure: 0.35, lane: 0.6, slotOpenRef: 7, slotPassShot: 0.8, benchFt: 9, benchX: 22, benchY: 41 }
 /**
  * The move on a defender: what being past him is worth (share of a zone possession), the hands it
  * takes to read it at all (2 x dekeSkill above `handsMin`), the level of the odds (`base`: an even
@@ -249,10 +260,8 @@ export const DANGER_PLAY = { forecheckFt: 25, pointAdv: 52, openFt: 6, lane: 0.6
  * average carrier 6% and the ones who tried it 18%), and the odds below which nobody tries (`minP`).
  * Fitted to the rate in flow.measure.
  */
-export const DEKE_PLAY = { pastV: 0.1, entryFt: 10, handsMin: 0.8, base: -1.2, minP: 0.42 }
-// danger / faceShot / dekes (2026-12-05, second pass) are OFF: measured on 24 games only, the gates
-// and the 96-game table were not re-run with them on. Try them with FLOW_SET=FLOW_PLAY.danger=1,...
-export const FLOW_PLAY = { on: true, danger: false, faceShot: false, dekes: false, escape: true, closed: true, rim: true, tieChain: true, netRoute: true, backSense: true, lineDrag: true, forced: true, lineSafe: true, closedV: 6, closedFt: 8, actS: 0.75, tieFt: 6, tieV: 7.3, tieFreeS: 1.5, rimWallFt: 12 }
+export const DEKE_PLAY = { creditK: 1, pastV: 0.1, entryFt: 10, handsMin: 0.8, base: -1.2, minP: 0.42 }
+export const FLOW_PLAY = { on: true, danger: true, shape: true, faceShot: true, dekes: true, clearSense: true, commit: true, escape: true, closed: true, rim: true, tieChain: true, netRoute: true, backSense: true, lineDrag: true, forced: true, lineSafe: true, closedV: 6, closedFt: 8, actS: 0.75, tieFt: 6, tieV: 7.3, tieFreeS: 1.5, rimWallFt: 12 }
 /** Defending the house: the on-puck man engages (no containing) inside this radius of our net (ft). */
 export const DZ = { engageFt: 30 }
 /** Seconds after a zone entry that play is still a "rush". */
@@ -796,15 +805,17 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         if (!pr.hit) heads.push({ ang: Math.atan2(ey, ex), protect: true })
         else {
           // (never the way that takes him back past the man: with the checker to one side only the other way is out)
-          const ways: { ang: number; away: number; up: number }[] = []
+          const ways: { ang: number; away: number; up: number; going: boolean }[] = []
           for (const sg of [1, -1]) {
             const tx = -pr.ny * sg
             const ty = pr.nx * sg
-            if (tx * ex + ty * ey >= -0.2) ways.push({ ang: Math.atan2(ty, tx), away: tx * ex + ty * ey, up: tx * a })
+            if (tx * ex + ty * ey >= -0.2) ways.push({ ang: Math.atan2(ty, tx), away: tx * ex + ty * ey, up: tx * a, going: c.vx * tx + c.vy * ty > 1 })
           }
+          // (the way he is already going comes first: with the man square to him the more-away way
+          // changed as he moved, and he rocked back and forth on the wall with nobody within 8 ft)
           // (from a standstill, or with the man still a stride or two off, he picks ONE way - the one more away from the man, else up ice - and
           // goes: offered both, he took one this look and the other the next and never left)
-          if (ways.length === 2 && (sp <= 1.5 || chkD >= FLOW_PLAY.closedFt)) ways.sort((p, q) => (Math.abs(q.away - p.away) > 0.1 ? q.away - p.away : q.up - p.up)).length = 1
+          if (ways.length === 2 && (sp <= 1.5 || chkD >= FLOW_PLAY.closedFt)) ways.sort((p, q) => (p.going !== q.going ? (p.going ? -1 : 1) : Math.abs(q.away - p.away) > 0.1 ? q.away - p.away : q.up - p.up)).length = 1
           for (const wy of ways) heads.push({ ang: wy.ang, protect: true })
         }
       } else heads.push({ ang: baseAng + da, protect: true })
@@ -822,8 +833,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // ... and getting away from a checker in their zone he holds the line: the way out is never
       // back over their blue line with his own men inside (flow.measure, seed 5069 P3: a point man
       // backed out over it and came straight back in on top of three mates who never tagged up)
-      // (danger areas: any carry - nobody skates the zone away, change or no change)
-      if ((hd.protect || dz) && FLOW_PLAY.on && FLOW_PLAY.escape && adv > BLUE_X && qx * a < BLUE_X + BACK_SENSE.lineInFt) qx = a * (BLUE_X + BACK_SENSE.lineInFt)
+      // (danger areas: any carry - nobody skates the zone away, change or no change; and by the PUCK,
+      // `holdFt` inside: a man who had just carried it over walked the line with the puck on the
+      // paint while a mate came in - legal by the sim's line, an offside to the eye and to the
+      // stream's judge: seeds 5000 P3, 5090 P2, 5092 P1)
+      if ((hd.protect || dz) && FLOW_PLAY.on && FLOW_PLAY.escape && (adv > BLUE_X || w.puck.x * a > BLUE_X) && qx * a < BLUE_X + BACK_SENSE.holdFt) qx = a * (BLUE_X + BACK_SENSE.holdFt)
       const heldUp = FLOW_PLAY.on && FLOW_PLAY.lineDrag && offsideMate && h.x * a > capX
       if (heldUp) {
         const dir = Math.abs(c.y) > 6 ? -Math.sign(c.y) : chk && chk.y > c.y ? -1 : 1
@@ -877,6 +891,13 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       let keep = sp > 4 ? VAL.carryKeep * Math.max(0, ((qx - c.x) * c.vx + (qy - c.y) * c.vy) / (Math.hypot(qx - c.x, qy - c.y) * sp + 1e-6)) : 0
       // (game flow: getting away along the wall he picks a way and goes - not one way this look and the other the next)
       if (protect && FLOW_PLAY.on && FLOW_PLAY.escape && sp > 1 && sp <= 4) keep = VAL.carryKeep * 2 * Math.max(0, ((qx - c.x) * c.vx + (qy - c.y) * c.vy) / (Math.hypot(qx - c.x, qy - c.y) * sp + 1e-6))
+      // (game flow: from a standstill he sticks with the way he just chose. With nobody on him a
+      // slow carrier on the wall took a new heading every look - back, up the wall, back - and
+      // never got going: "standing on the puck with nobody near", 5 times a game.)
+      if (FLOW_PLAY.on && FLOW_PLAY.commit && sp <= 4 && w.carryDir && w.carryDir.by === c && w.t - w.carryDir.t < 1) {
+        const dl = Math.hypot(qx - c.x, qy - c.y) + 1e-6
+        keep = Math.max(keep, VAL.carryKeep * DANGER_PLAY.commitK * Math.max(0, ((qx - c.x) * w.carryDir.dx + (qy - c.y) * w.carryDir.dy) / dl))
+      }
       // the wheel: the D skates it round the net and up out of our end
       const wheel = bo === 'wheel' && c.player.position === 'D' && (qx - c.x) * a > 3 ? SYSTEM_TILT.wheelCarry : 0
       opts.push({
@@ -920,7 +941,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         man = o
       }
     }
-    if (man && sp > 8 && !(FLOW_PLAY.on && FLOW_PLAY.dekes && dekeChance(c, man, false) < DEKE_PLAY.minP)) {
+    // (not the power play's set-up: it moves the puck, and its killers are read by how near they get - S8)
+    if (man && sp > 8 && !(FLOW_PLAY.on && FLOW_PLAY.dekes && (dekeChance(c, man, false) < DEKE_PLAY.minP || (me.powerPlay && adv > BLUE_X)))) {
       const p = dekeChance(c, man, false)
       // Beat him and the ice behind him is his; lose it and they have it here.
       const side = c.y >= man.y ? 1 : -1
@@ -935,7 +957,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (a grinder reads little in it and chips it in); the read was the territory alone, and a
       // carry round him was always worth as much, so nobody tried one (flow.measure: ~1 a game).
       // (on the way in - the neutral zone, their line: in the zone the ice behind him is read already)
-      const past = FLOW_PLAY.on && FLOW_PLAY.dekes && adv < BLUE_X + DEKE_PLAY.entryFt ? pb * DEKE_PLAY.pastV * VAL.oz * clamp(dekeSkill(c) * 2 - DEKE_PLAY.handsMin, 0, 1.4) : 0
+      const past = FLOW_PLAY.on && FLOW_PLAY.dekes && !me.powerPlay && adv < BLUE_X + DEKE_PLAY.entryFt ? pb * DEKE_PLAY.pastV * VAL.oz * clamp(dekeSkill(c) * 2 - DEKE_PLAY.handsMin, 0, 1.4) : 0
       const ev = tilted((pb * posValue(bx, by, a) + past - (1 - pb) * posValue(c.x, c.y, -a) * 0.9 * tilt.risk) * DEKE.valueS, tilt.deke)
       // The move fits the space: wide around a man who is inside him with
       // room on the outside; a toe drag on a man in stick reach; otherwise a
@@ -1074,7 +1096,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       }
       // ... and from their slot it does not go back out: not out of the zone, not to the point.
       // A man in the slot shoots, or moves it to a better look down low.
-      if (inTheirSlot && f.R.x * a < DANGER_PLAY.pointAdv) continue
+      // (past his moment in tight - INCLOSE.deadline - anything that gets it off his stick is on:
+      // held to shoot-or-feed he stood on it inside the dots, VT16's crease camping)
+      if (inTheirSlot && f.R.x * a < DANGER_PLAY.pointAdv && !(w.nearBy === c && w.nearSince >= 0 && w.t - w.nearSince > INCLOSE.deadline)) continue
       // Vision: a mate behind the carrier's shoulders is seen only sometimes.
       const vx = f.r.x - c.x
       const vy = f.r.y - c.y
@@ -1158,6 +1182,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const chipAt = { x: a * 8, y: side * 40 }
       const ev = 0.4 * posValue(chipAt.x, chipAt.y, a) - 0.5 * posValue(chipAt.x, chipAt.y, -a) * 0.8
       // (W3 S4: the rim breakout takes it off the boards up the strong side)
+      // The boards (owner: "not sure if we have any chip / clear up the boards that I see"): the
+      // glass-and-out is the play of a man with a forechecker on him (or killing a penalty, or
+      // running the rim breakout) - nobody with time flips it away (it was chosen ~150 times a
+      // team-game, with or without a man on him).
+      if (!(FLOW_PLAY.on && FLOW_PLAY.clearSense) || pressure >= DANGER_PLAY.clearPressure || me.shorthanded || bo === 'rim')
       opts.push({ ev: tilted(ev - (pressure < 0.4 ? 0.004 : 0), tilt.chip) + (bo === 'rim' ? SYSTEM_TILT.rim : 0), act: { kind: 'dump', at: chipAt, speed: rimSpeed(c, chipAt, 0.9), lift: 9, play: 'clear' } })
       if (me.shorthanded) {
         const at = { x: a * 90, y: clamp(c.y, -20, 20) }
@@ -1213,11 +1242,25 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   for (let i = 0; i < opts.length; i++) {
     r -= ws[i]
     if (r <= 0) {
+      noteCarry(w, c, opts[i].act)
       return opts[i].act
     }
   }
   void cur
+  noteCarry(w, c, best.act)
   return best.act
+}
+
+/** The way a carry was just chosen to go (decideCarrier's commitment from a standstill). */
+function noteCarry(w: World, c: Body, act: CarrierAction): void {
+  if (act.kind !== 'carry') {
+    w.carryDir = null
+    return
+  }
+  const dx = act.cmd.tx - c.x
+  const dy = act.cmd.ty - c.y
+  const l = Math.hypot(dx, dy)
+  w.carryDir = l > 1e-6 ? { by: c, dx: dx / l, dy: dy / l, t: w.t } : null
 }
 
 // ---------------------------------------------------------------------------
@@ -2135,7 +2178,17 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // and nobody on the open man is the double-team the owner saw.
       const dN = Math.hypot(ownNetX - carrier.x, carrier.y)
       const covered = [...marks.values()]
-      const slotOpen = opp.skaters.some((o) => o !== carrier && Math.hypot(o.x - ownNetX, o.y) < 30 && !covered.includes(o))
+      // Coverage holds its shape (owner: "3 defenders getting dragged to the puck carrier leaving
+      // others wide open"): a slot man counts as covered only with his marker ON him. He counted
+      // as covered the moment somebody was given him - his marker still 9-15+ ft away - and the
+      // lane man collapsed onto the carrier: two on the puck, the slot man alone (flow.measure:
+      // the open slot man was somebody's mark 95% of the time).
+      const tight = (o: Body): boolean => {
+        if (!(FLOW_PLAY.on && FLOW_PLAY.shape)) return covered.includes(o)
+        for (const [m, q] of marks) if (q === o && Math.hypot(m.x - o.x, m.y - o.y) < DANGER_PLAY.tightFt) return true
+        return false
+      }
+      const slotOpen = opp.skaters.some((o) => o !== carrier && Math.hypot(o.x - ownNetX, o.y) < 30 && !tight(o))
       const f = dN < 35 && !slotOpen ? clamp(5 / Math.max(dN, 1), 0.1, 0.5) : pkSys ? PK_PLAY.laneK : 0.3
       t = { x: carrier.x + (ownNetX - carrier.x) * f, y: carrier.y + (0 - carrier.y) * f }
       urgency = dN < 35 ? 1 : 0.85
@@ -2148,6 +2201,26 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       const dN = Math.max(Math.hypot(ownNetX - q.x, q.y), 1)
       const k = threat ? 7 : 10
       t = { x: q.x + ((ownNetX - q.x) / dN) * k, y: q.y + (-q.y / dN) * k }
+      // (the same for the spare: with a man in our slot whose marker is not on him yet, the spare
+      // takes him - goal-side, tight - before he plays second man on the puck)
+      if (FLOW_PLAY.on && FLOW_PLAY.shape) {
+        let loose: Body | null = null
+        let ld = Infinity
+        for (const o of opp.skaters) {
+          if (o === threat || opp.leaving.has(o) || !inSlotFt(o.x, o.y, -a)) continue
+          let on = false
+          for (const m of me.skaters) if (m !== b && Math.hypot(m.x - o.x, m.y - o.y) < DANGER_PLAY.tightFt) on = true
+          const d = Math.hypot(o.x - b.x, o.y - b.y)
+          if (!on && d < ld) {
+            ld = d
+            loose = o
+          }
+        }
+        if (loose) {
+          const dl = Math.max(Math.hypot(ownNetX - loose.x, loose.y), 1)
+          t = { x: loose.x + ((ownNetX - loose.x) / dl) * 2.6, y: loose.y + (-loose.y / dl) * 2.6 }
+        }
+      }
       urgency = 0.85
       faceX = q.x
       faceY = q.y
