@@ -205,6 +205,8 @@ if (q.get('goalslow') === '1') (r as unknown as { goalSlowMo: boolean }).goalSlo
 if (q.get('hold') === '0') (r as unknown as { neutralHold: boolean }).neutralHold = false
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
+// ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
+if (q.get('fightpose') === '0') r.fightPose = false
 win.__stream = out.stream
 win.__duration = tl.duration
 win.__goals = out.stream

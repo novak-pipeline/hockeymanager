@@ -1,6 +1,7 @@
 // Fight meter: does a fight in the 3D view read as two men fighting EACH OTHER? Reads the real
 // renderer over every fight of a game on a fixed 60 Hz clock and reports, per fight:
-//   grab      while a man has hold (from the grab beat to the clinch / the fall / the linesmen): his
+//   grab      while a man has hold (from the grab beat to the clinch / the fall / the linesmen, less the
+//             moments his left is off throwing a punch): his
 //             nearer palm to the other man's sweater (signed ft: < 0 inside his body): share of frames
 //             on it (-0.15..0.2 ft), in the air, through him; and, with the two-body solver on, the
 //             grab hand's miss from its own target (ft)
@@ -295,7 +296,9 @@ function measureFight({ fi, deep, trace }) {
       if (!locked) continue
       // the grab: his nearer palm to the other man's sweater
       const palms = { L: palmOf(rig, 'L'), R: palmOf(rig, 'R') }
-      if (!clinch && !isDown) {
+      // (not while his own left is off throwing a punch, nor in the moment the grabbed man takes his own hold)
+      const leftBusy = punches.some((p) => p.by === side && p.hand === 'L' && tau > p.tau - 0.45 && tau < p.tau + 0.6)
+      if (!clinch && !isDown && !leftBusy && tau > grabAt + 0.4) {
         const d = Math.min(sweater(him.rig, palms.L), sweater(him.rig, palms.R))
         out.grab.n++
         if (d < -0.15) out.grab.through++
@@ -304,7 +307,7 @@ function measureFight({ fi, deep, trace }) {
         out.grab.absd.push(Math.abs(d))
         if (rec) rec[side + 'Grab'] = +d.toFixed(2)
         const e = solver?.[side]?.grabErr
-        if (typeof e === 'number' && e >= 0) out.grab.err.push(e)
+        if (typeof e === 'number' && e >= 0) { out.grab.err.push(e); if (rec) rec[side + 'GrabErr'] = +e.toFixed(3) }
       }
       // forearms through a body (his, then my own); a fist in my own helmet
       const hisT = torso(him.rig), myT = torso(rig), hisH = headC(him.rig), myH = headC(rig)
@@ -382,6 +385,7 @@ function measureFight({ fi, deep, trace }) {
     if (rec) out.trace.push(rec)
   }
   window.__fmClock = clock
+  out.pops.list = out.worstPops.map((w) => `${w.bone}@${w.tau}:${w.rad}`)
   out.worstPops = out.worstPops.sort((a, b) => b.rad - a.rad).slice(0, 8)
   for (const p of punches) delete p.done
   const r2 = (a) => a.map((x) => +x.toFixed(3))
