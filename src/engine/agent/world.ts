@@ -72,17 +72,22 @@ export interface World {
   /** Game flow: since when the current carrier has been closed down (slow, a checker on him; brain.ts FLOW_PLAY); -1: he is not. */
   closedSince: number
   closedBy: Body | null
+  /** Game flow: the direction of the carry the carrier last chose (unit vector) and when. */
+  carryDir?: { by: Body; dx: number; dy: number; t: number } | null
   /** W3 S5: share of regulation played on the period clock (0 at the opening draw, 1 at the end of the third), for the carrier's score and time tilt. */
   progress: number
   /** W3 S5: the team-mate who passed the carrier the puck, when (sim time) and from where the pass left (the no-gain return check). */
   fedBy: { b: Body; t: number; x: number; y: number } | null
 }
 
+export type BoardPlay = 'dumpIn' | 'nzChip' | 'clear' | 'pkClear' | 'rim' | 'wallChip' | 'bank'
+
 export type CarrierAction =
   | { kind: 'carry'; cmd: MoveCmd; protect: boolean }
   | { kind: 'pass'; to: Body; at: XY; speed: number; oneTimer: boolean }
   | { kind: 'shoot' }
-  | { kind: 'dump'; at: XY; speed: number; lift: number }
+  /** `play` names the board play for telemetry: the dump-in, the neutral-zone chip, the clear off the glass, the kill's clear down the ice, the rim. */
+  | { kind: 'dump'; at: XY; speed: number; lift: number; play?: BoardPlay }
   /** A 1-on-1 move on a defender (`goalie` false) or the goalie; `dir` is the side (±1) he goes to. */
   | { kind: 'deke'; on: Body; goalie: boolean; move: DekeKind; p: number; dir: number }
 

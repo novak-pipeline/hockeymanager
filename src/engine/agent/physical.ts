@@ -47,7 +47,14 @@ export const HIT_TUNING = {
  * (bodies are not rigid), the bounce, and the velocity change (ft/s) that
  * takes an average-balance man off his feet.
  */
-export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 11, pinHard: 0.25 }
+/*
+ * `rubOut` (2026-12): a man checked on the boards is rubbed out - the wall and the body on him take
+ * his speed ALONG the boards too (he keeps this share of it), not only the speed into the hit. A
+ * carrier skating the wall who was checked from the side slid on 4-5 ft beside the hitter, which
+ * VT12 reads as the man hit travelling on into the check (1.7% of hits when carriers stood on the
+ * wall, ~3% once they skated it; with rubOut 0.45, on 48 games: 2.42% -> 1.86% of 2,200 hits, hit count unchanged).
+ */
+export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 11, pinHard: 0.25, rubOut: 0.45 }
 
 /**
  * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
@@ -290,6 +297,13 @@ export function resolveHit(w: World, ct: Contact, intents: Map<Body, HitIntent>,
       victim.vx += nx * (sep - vnV)
       victim.vy += ny * (sep - vnV)
     }
+  }
+  if (boards && HIT_PHYS.rubOut < 1) {
+    const vn = victim.vx * nx + victim.vy * ny
+    const tx = victim.vx - vn * nx
+    const ty = victim.vy - vn * ny
+    victim.vx = vn * nx + tx * HIT_PHYS.rubOut
+    victim.vy = vn * ny + ty * HIT_PHYS.rubOut
   }
   // Off his feet when the shove beats what his balance and strength can take.
   const knockdown = dvV > HIT_PHYS.downDv * (0.6 + bal * 0.8)
