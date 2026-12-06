@@ -274,6 +274,178 @@ def build_fan(sex, build, top, hair, pose, origin, yaw):
         ellipsoid(J['neck'] + Vector((0, 0.3, -0.05)), (0.36, 0.2, 0.22), 'shirt')
 
 
+# ── the owner's own man (optional): build/owner-assets/civilian.blend ─────────────────────────
+# When the owner's athletes were imported (npm run import:owner-assets leaves the street-clothes
+# body, scripts/blender/owner_civilian.py), the fans are THAT man: posed on his own skeleton, his
+# face, hands and sweater folds, in the players' style (owner, 2026-12: fans are real modelled
+# people in the same style as the players). Hats, long hair and hoods stay simple shapes on top.
+# The atlas never enters git either way. --mannequin keeps the modelled mannequins.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+CIV_BLEND = opt('--figure', os.path.join(REPO, 'build', 'owner-assets', 'civilian.blend'))
+CIV_KMAP = os.path.join(REPO, 'src', 'render3d', 'assets', 'owner', 'skater_clothes_k.png')
+CIV_SCALE = 0.93  # he is drawn off his skates
+CIV_TAGS = ['shirt', 'trim', 'cuff', 'cufftrim', 'pants', 'skin', 'eye', 'hair']
+CIV = None
+
+
+def load_civilian():
+    if '--mannequin' in argv or not (os.path.exists(CIV_BLEND) and os.path.exists(CIV_KMAP)):
+        return None
+    import numpy as np
+    with bpy.data.libraries.load(CIV_BLEND) as (src, dst):
+        dst.objects = list(src.objects)
+    arm = next(o for o in dst.objects if o and o.type == 'ARMATURE')
+    ob = next(o for o in dst.objects if o and o.type == 'MESH')
+    for o in (arm, ob):
+        bpy.context.scene.collection.objects.link(o)
+    arm.animation_data_clear()
+    for pb in arm.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        pb.matrix_basis = Matrix.Identity(4)
+    img = bpy.data.images.load(CIV_KMAP)
+    img.colorspace_settings.name = 'Non-Color'
+    iw, ih = img.size
+    px = np.empty(iw * ih * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    cls = np.rint(px.reshape(ih, iw, 4)[:, :, 0] * 255 / 40).astype(int)
+    rep = os.path.join(os.path.dirname(CIV_BLEND), 'report-civilian.json')
+    skin_uv = Vector(json.load(open(rep, encoding='utf-8'))['skinUv']) if os.path.exists(rep) else None
+    me = ob.data
+    vg = {g.index: g.name for g in ob.vertex_groups}
+    dom = [vg[max(v.groups, key=lambda g: g.weight).group] if v.groups else '' for v in me.vertices]
+    uv = me.uv_layers.active.data
+    tag_i = {t: i for i, t in enumerate(CIV_TAGS)}
+    tags = []
+    for poly in me.polygons:
+        us = [uv[li].uv for li in poly.loop_indices]
+        u = sum(x[0] for x in us) / len(us)
+        v = sum(x[1] for x in us) / len(us)
+        fore = any(dom[i].startswith('forearm') for i in poly.vertices)
+        if poly.material_index == 2:
+            t = 'hair'
+        elif poly.material_index == 1:
+            if skin_uv is not None and all((Vector(x) - skin_uv).length < 1e-4 for x in us):
+                t = 'skin'  # hands
+            elif u >= 0.5 and v >= 0.5:
+                t = 'skin'  # head
+            elif u < 0.5 and v < 0.5:
+                t = 'eye'
+            else:
+                t = 'pants'  # boots
+        else:
+            c = cls[min(ih - 1, max(0, int(v * ih))), min(iw - 1, max(0, int(u * iw)))]
+            leg = any(dom[i].startswith(('thigh', 'shin', 'foot')) for i in poly.vertices)
+            if c in (4, 5) or (leg and c in (2, 3)):  # (the sock stripes are trousers here)
+                t = 'pants'
+            elif c in (2, 3):
+                t = 'cufftrim' if fore else 'trim'
+            else:
+                t = 'cuff' if fore else 'shirt'
+        tags.append(tag_i[t])
+    me.materials.clear()
+    for t in CIV_TAGS:
+        me.materials.append(bpy.data.materials.new('civ_' + t))
+    me.polygons.foreach_set('material_index', tags)
+    # a card is ~95 px wide: a quarter of his triangles is plenty
+    dec = ob.modifiers.new('dec', 'DECIMATE')
+    dec.ratio = 0.3
+    ob.modifiers.move(len(ob.modifiers) - 1, 0)
+    rest = {b.name: b.head_local.copy() for b in arm.data.bones}
+    return {'arm': arm, 'ob': ob, 'rest': rest}
+
+
+CIV_AIMS = [  # bone, rest child, J from, J to
+    ('spine', 'chest', 'pelvis', 'chest'), ('chest', 'neck', 'pelvis', 'chest'), ('neck', 'head', 'neck', 'head'), ('head', None, 'neck', 'head'),
+    ('upperarm_L', 'forearm_L', 'shoulder1', 'elbow1'), ('forearm_L', 'hand_L', 'elbow1', 'wrist1'),
+    ('upperarm_R', 'forearm_R', 'shoulder-1', 'elbow-1'), ('forearm_R', 'hand_R', 'elbow-1', 'wrist-1'),
+    ('thigh_L', 'shin_L', 'hip1', 'knee1'), ('shin_L', 'foot_L', 'knee1', 'ankle1'),
+    ('thigh_R', 'shin_R', 'hip-1', 'knee-1'), ('shin_R', 'foot_R', 'knee-1', 'ankle-1'),
+]
+
+
+def build_fan_civ(sex, build, top, hair, pose, origin, yaw):
+    arm, ob, rest = CIV['arm'], CIV['ob'], CIV['rest']
+    J = pose_joints(pose, sex, build)
+    fem = sex == 'f'
+    for pb in arm.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+    neck_dir = (rest['head'] - rest['neck']).normalized()
+    for bone, child, a, b in CIV_AIMS:
+        pb = arm.pose.bones[bone]
+        d0 = (rest[child] - rest[bone]).normalized() if child else neck_dir
+        d1 = (J[b] - J[a]).normalized()
+        q = d0.rotation_difference(d1)
+        rest_rot = arm.data.bones[bone].matrix_local.to_quaternion()
+        pb.matrix = Matrix.Translation(pb.head) @ (q @ rest_rot).to_matrix().to_4x4()
+        bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    mw = ev.matrix_world
+    # his build: a touch wider for the stocky, narrower shoulders for the women
+    sx = CIV_SCALE * (0.94 + 0.14 * build) * (0.9 if fem else 1.0)
+    sz = CIV_SCALE * (0.95 if fem else 1.0)
+    S = Matrix.Diagonal((sx, sx * 1.02, sz, 1))
+    co = [S @ (mw @ v.co) for v in me.vertices]
+    nrm = [(mw.to_3x3() @ v.normal).normalized() for v in me.vertices]
+    bulk = {'tee': 0.0, 'jersey': 0.015, 'hoodie': 0.05, 'coat': 0.09}[top]
+    region = {'shirt': 'shirt', 'trim': 'trim' if top == 'jersey' else 'shirt', 'cuff': 'skin' if top == 'tee' else 'shirt',
+              'cufftrim': 'skin' if top == 'tee' else ('trim' if top == 'jersey' else 'shirt'), 'pants': 'pants', 'skin': 'skin', 'eye': 'eye', 'hair': 'hair'}
+    shirt_v = set()
+    head_v = []
+    for poly in me.polygons:
+        t = CIV_TAGS[poly.material_index]
+        if t in ('shirt', 'trim') or (t in ('cuff', 'cufftrim') and top != 'tee'):
+            shirt_v.update(poly.vertices)
+        if t == 'hair':
+            head_v.extend(poly.vertices)
+    if bulk:
+        for i in shirt_v:
+            co[i] = co[i] + nrm[i] * bulk
+    zmin = min(c.z for c in co)
+    place = Matrix.Translation(origin) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Translation(Vector((0, J['pelvis'].y, -zmin)))
+    co = [place @ c for c in co]
+    drop_hair = hair == 'bald'
+    remap = {r: {} for r in REGIONS}
+    for poly in me.polygons:
+        t = CIV_TAGS[poly.material_index]
+        if t == 'hair' and drop_hair:
+            continue
+        r = region[t]
+        s, m = SOLID[r], remap[r]
+        f = []
+        for i in poly.vertices:
+            j = m.get(i)
+            if j is None:
+                j = m[i] = len(s['v'])
+                s['v'].append(co[i])
+            f.append(j)
+        s['f'].append(f)
+    # headwear / long hair / a hood: simple shapes about his posed head
+    global _fig
+    _fig = Matrix.Identity(4)
+    if head_v:
+        hs = [co[i] for i in set(head_v)]
+        hc = sum(hs, Vector()) / len(hs)
+        hr = max((h - hc).length for h in hs) * 0.98
+        up = (place.to_3x3() @ (J['head'] - J['neck'])).normalized()
+        fwd = (place.to_3x3() @ (Vector((0, -1, -0.15)) if pose == 'lean' else Vector((0, -1, 0)))).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, 'Z')
+        if hair == 'long':
+            ellipsoid(hc - up * (hr * 0.75) - fwd * (hr * 0.5), (hr * 0.95, hr * 0.55, hr * 1.25), 'hair', rot)
+        elif hair == 'pony':
+            ellipsoid(hc - fwd * (hr * 1.05) - up * (hr * 0.45), (0.1, 0.12, 0.3), 'hair', rot)
+        elif hair == 'cap':
+            ellipsoid(hc + up * (hr * 0.12), (hr * 1.04, hr * 1.06, hr * 0.8), 'hair', rot)
+            ellipsoid(hc + fwd * (hr * 1.1) - up * (hr * 0.02), (hr * 0.62, hr * 0.55, 0.035), 'hair', rot)
+        elif hair == 'beanie':
+            ellipsoid(hc + up * (hr * 0.22), (hr * 1.06, hr * 1.08, hr * 0.95), 'hair', rot)
+        if top == 'hoodie':
+            ellipsoid(hc - up * (hr * 1.35) - fwd * (hr * 0.75), (0.36, 0.2, 0.22), 'shirt', rot)
+    ev.to_mesh_clear()
+
+
 def flush_geometry():
     for r in REGIONS:
         g = SKIN[r]
@@ -308,6 +480,8 @@ def flush_geometry():
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 make_mats()
+CIV = load_civilian()
+print('fans:', 'the owner\'s man (civilian.blend)' if CIV else 'modelled mannequins', flush=True)
 e = math.radians(ELEV_DEG)
 R = Vector((1, 0, 0))
 U = Vector((0, math.sin(e), math.cos(e)))  # the camera's up in the world
@@ -323,8 +497,11 @@ for vi, (sex, build, top, hair) in enumerate(VARIANTS):
             u = -W / 2 + (c + 0.5) * CELL_W
             vv = H / 2 - (vi + 1) * CELL_H + ANCHOR_V
             # 'side' must face screen-right: the figure's -Y forward turned to +X
-            build_fan(sex, build, top, hair, pose, R * u + U * vv, yaw_for[view])
+            (build_fan_civ if CIV else build_fan)(sex, build, top, hair, pose, R * u + U * vv, yaw_for[view])
 print(f'figures modelled ({time.time() - T0:.1f} s)', flush=True)
+if CIV:
+    for o in (CIV['ob'], CIV['arm']):
+        bpy.data.objects.remove(o)
 flush_geometry()
 print(f'geometry built ({time.time() - T0:.1f} s)', flush=True)
 cam_data = bpy.data.cameras.new('cam')

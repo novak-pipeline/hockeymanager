@@ -311,3 +311,23 @@ so the league numbers stay NHL-like.)
 - Next in the main chat: sleeve / arm twisting (the fuller skeleton), top wrist past its limit in the neutral
   hold (30%), goalie with the puck behind the net, faceoff grip, poke / check / hockey stop, slow-motion goal
   replay, bench celebration.
+
+### Coaches and fans from the owner's own man (2026-12-05, night)
+
+- `scripts/blender/owner_civilian.py` (run by `npm run import:owner-assets` after the skater; standalone:
+  `blender -b build/owner-assets/skater.blend --python scripts/blender/owner_civilian.py -- --preview`) writes
+  `src/render3d/assets/owner/civilian.glb` (git-ignored) + `build/owner-assets/civilian.blend`: the skater with
+  the helmet, visor, stick and skate steel removed, gloves shrunk to bare hands in his forehead's skin texel,
+  and a hair shell lifted off the scalp. The hair is the `own:visor` material group (a civilian has no visor),
+  so the renderer hands that group a hair material.
+- Renderer: `OwnerAssets.civilian`; bench coaches use it when present (hair colour per coach, suit painted on
+  the owner unwrap by `OwnerKitPainter.paintSuit`: jacket on the sweater texels, trousers on breezers + socks,
+  shirt V and tie below the collar). Without the file they keep the authored suit body. Still:
+  `R3D_PORT=5183 node scripts/dev/render3d-harness/coach-shot.mjs <out-prefix> [home|away]`.
+- The people crowd (impostor cards + seats, `npm run build:arena`, `$ARENA_LAB/export`) was Clean Broadcast
+  only; it now loads in every style when installed. Without it the crowd is still the block figures.
+- `scripts/blender/arena/build_crowd.py` poses that same man as every fan when `civilian.blend` exists
+  (12 variants x 6 poses x 3 views; hats, long hair, hoods are simple shapes on his head; sweater stripes come
+  from the kit class map). `--mannequin` keeps the old modelled mannequins.
+- Not done: women are the same body scaled (no female model); the coach's hands are shrunk gloves, not
+  modelled hands; no 3D fans up close (cards only), fine from the broadcast camera, flat in a low close-up.
