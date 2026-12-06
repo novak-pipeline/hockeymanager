@@ -85,6 +85,7 @@ interface OwnerRoleTex {
 import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
+import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
 import { FightStager, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { kitFor, type Kit } from './palette'
@@ -711,6 +712,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
+        other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
     const hitter = h.hitter as unknown as PlayerPose | null
@@ -1427,6 +1429,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null,
         (clip) => fightClips?.get(clip)?.duration ?? 0.6,
       )
+      this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll
     }
 
     if (this.assets && this.directorFix) this.buildBench(rigs, own, ownClips?.skater ?? blenderClips.skater ?? this.assets.skater.clips)
