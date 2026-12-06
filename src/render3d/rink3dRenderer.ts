@@ -4176,7 +4176,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
       const st = pose.rig.gripState
       // (a start and a stop move the body only: the hold stays on through them)
-      const busy = playing.some((n) => n !== 'hold_two' && n !== 'hold_carry' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
+      // (never on a man with no stick in his hands: a fighter with his gloves off, a linesman. The hold and the
+      // fight clips took the upper body from each other every third of a second, the owner's "arms flopping")
+      const busy = pose.rig.bones.stick.scale.x < 0.5 || playing.some((n) => n !== 'hold_two' && n !== 'hold_carry' && (ACTION_CLIP.test(n) || n === 'stickhandle'))
       const want = !busy && !carrying && from === null && (st === 'relaxed' || st === 'ready')
       const on = playing.includes('hold_two')
       if (want && !on) pose.layer.play('hold_two')
