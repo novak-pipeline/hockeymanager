@@ -120,7 +120,9 @@ describe('fights in the agent engine', () => {
       // (the code answer's reach) - one pair was 128 ft apart, one skating away
       if (f.cause === 'boilover') {
         const wi = g.stream.indexOf(prev!)
-        const fr0 = g.stream.slice(0, wi).reverse().find((e): e is FrameEvent => e.type === 'frame')!
+        // (read on the WHISTLE's own frame, the instant the pair is chosen: the frame before it is 0.25 s
+        // earlier, and two men closing at 7 ft/s read 41.2 ft there for a pair chosen at 39.4)
+        const fr0 = g.stream.slice(wi).find((e): e is FrameEvent => e.type === 'frame' && playAbsT(e) <= playAbsT(prev!) + 1e-6) ?? g.stream.slice(0, wi).reverse().find((e): e is FrameEvent => e.type === 'frame')!
         const h0 = fr0.home.find((s) => s.player === f.home)
         const a0 = fr0.away.find((s) => s.player === f.away)
         if (h0 && a0) expect(Math.hypot((h0.pos.x - a0.pos.x) * 100, (h0.pos.y - a0.pos.y) * 42.5), `seed ${sd}: fighters apart at the whistle`).toBeLessThanOrEqual(HEAT_PLAY.codeNearFt + 1)
