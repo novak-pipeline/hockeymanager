@@ -47,6 +47,7 @@ import {
 } from './trades'
 import type { AiTradeShape } from './worldTelemetry'
 import { wageIndex } from './economy'
+import { clubNeeds, needGroup, needMetBy, type ClubNeed } from './clubNeeds'
 
 export type MarketWindow = 'inSeason' | 'deadline' | 'offseason'
 
@@ -91,6 +92,18 @@ export interface LeagueDeal extends AiAiTradeResult {
 }
 
 /* ───────────────────────── helpers ───────────────────────── */
+
+/**
+ * What an AI club needs, as the market reads it: the shared model
+ * (clubNeeds.ts) on the same stance, philosophy, cap room and date its trade
+ * evaluation uses. So a club goes looking for what it would also pay for.
+ */
+export function marketNeeds(c: MarketClub, players: Map<PlayerId, Player>, deadlineProximity: number): ClubNeed[] {
+  return clubNeeds(c.team, players, {
+    posture: c.posture, philosophy: personaPhilosophyLens(c.persona, c.posture),
+    capSpace: c.team.finances.salaryCap - rosterCapUsed(c.team, players), deadlineProximity,
+  }).needs
+}
 
 const GROUP_REGULARS: Record<PositionGroup, number> = { F: 9, D: 5, G: 1 }
 
@@ -490,8 +503,27 @@ function hockeyTradeOnce(args: LeagueDealArgs, ranks: Map<string, number>, year:
   }
   const medF = med('F')
   const medD = med('D')
-  const needOf = (c: MarketClub): PositionGroup =>
-    replacementLevel(c.team, players, 'F') - medF < replacementLevel(c.team, players, 'D') - medD ? 'F' : 'D'
+  // THE SHARED NEED MODEL (clubNeeds.ts): the same list each club's trade
+  // evaluation prices with and the trade desk shows the GM. A club's need here
+  // is its most pressing skater need; only when it names none (a rebuilder
+  // shopping for picks alone) does the old read stand in: the group whose
+  // weakest regular sits furthest below the league's.
+  const needsMemo = new Map<MarketClub, ClubNeed[]>()
+  const needsOf = (c: MarketClub): ClubNeed[] => {
+    let n = needsMemo.get(c)
+    if (!n) {
+      n = marketNeeds(c, players, args.deadlineProximity)
+      needsMemo.set(c, n)
+    }
+    return n
+  }
+  const needOf = (c: MarketClub): PositionGroup => {
+    const top = needsOf(c).map(needGroup).find((g) => g === 'F' || g === 'D')
+    if (top) return top
+    return replacementLevel(c.team, players, 'F') - medF < replacementLevel(c.team, players, 'D') - medD ? 'F' : 'D'
+  }
+  /** Does this man answer one of the club's stated needs? */
+  const answers = (c: MarketClub, p: Player): boolean => needMetBy(p, needsOf(c)) !== null
   const spare = (c: MarketClub, g: PositionGroup): boolean => groupCount(c.team, players, g) >= (g === 'D' ? 7 : 13)
   const initiators = clubs.filter((c) => !skip.has(c) && spare(c, needOf(c) === 'F' ? 'D' : 'F'))
   const a = weightedPick(rng, initiators, (c) => 0.3 + c.persona.aggression)
@@ -520,13 +552,15 @@ function hockeyTradeOnce(args: LeagueDealArgs, ranks: Map<string, number>, year:
     .filter((p) => Math.abs(playerValue(p) - gv) <= gv * 0.35)
     .filter((p) => ratedOverall(p) >= replacementLevel(a.team, players, needA))
     .filter((p) => !(c.persona.loyalty >= 0.65 && isOwnDraftee(p, c.team)))
-    .sort((x, y) => Math.abs(playerValue(x) - gv) - Math.abs(playerValue(y) - gv))
+    // The man who answers A's stated need is named first; then the closest in value.
+    .sort((x, y) => Number(answers(a, y)) - Number(answers(a, x)) || Math.abs(playerValue(x) - gv) - Math.abs(playerValue(y) - gv))
   const partners = clubs
     .filter((c) => c !== a && c.team.roster.length < 26 && spare(c, needA))
     .filter((c) => needOf(c) === giveG || ratedOverall(give) >= replacementLevel(c.team, players, giveG) + 1)
     .map((c) => ({ c, offers: offersFrom(c) }))
     .filter((x) => x.offers.length > 0)
-  const picked = weightedPick(rng, partners, (x) => (0.4 + x.c.persona.aggression) * (needOf(x.c) === giveG ? 1.5 : 1))
+  // A GM rings the club his man helps most: one whose stated need he answers.
+  const picked = weightedPick(rng, partners, (x) => (0.4 + x.c.persona.aggression) * (needOf(x.c) === giveG ? 1.5 : 1) * (answers(x.c, give) ? 1.6 : 1))
   if (!picked) { args.why?.(`hockeyTrade:noPartner`); return null }
   const b = picked.c
   const bSide = picked.offers

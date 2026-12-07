@@ -634,6 +634,7 @@ import {
   buildAsk, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
+import { needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
 import {
   advanceThread,
   inCoolOff,
@@ -873,6 +874,7 @@ import {
 import {
   buildTeamProfile,
   clubDepthOf,
+  lensNeeds,
   describeClubValue,
   type AssetPlacement,
   describePickValue,
@@ -911,7 +913,7 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
+import { agmNeedsLine, agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -1211,6 +1213,7 @@ import {
   type TradeAssetClass,
   type TradeAssessmentView,
   type TradeDraftView,
+  type ClubNeedsView,
   type TradeDraftAsset,
   type TradeInterestView,
   type TradeTextThreadView,
@@ -24939,13 +24942,70 @@ export class Career {
   private tradeLensFor(partnerId: TeamId, leaving: Player[]): ClubLens {
     const club = this.data.teams.get(partnerId)!
     const posture = this.clubPostureFor(partnerId).posture
-    return {
+    const lens: ClubLens = {
       philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), posture),
       posture,
       depth: clubDepthOf(club, this.data.players, leaving),
       capSpace: club.finances.salaryCap - rosterCapUsed(club, this.data.players),
       deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
     }
+    // The same needs `evaluateProposal` reads (clubNeeds.ts), so the trade desk
+    // shows what actually moves the club's answer.
+    lens.needs = lensNeeds(club, this.data.players, lens, leaving)
+    return lens
+  }
+
+  /** The GM's own club through the same lens as every other (its stance as
+   *  the game reads it; no AI persona, so no philosophy needs). */
+  private userTradeLens(leaving: Player[] = []): ClubLens {
+    const club = this.userTeam
+    const posture = this.clubPostureFor(this.userTeamId).posture
+    const lens: ClubLens = {
+      philosophy: 'Balanced',
+      posture,
+      depth: clubDepthOf(club, this.data.players, leaving),
+      capSpace: club.finances.salaryCap - this.userCapUsed() - this.userDeadCap,
+      deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+    }
+    // His needs are read off his roster and his cap. What he wants back in
+    // futures is his own business, so no picks-or-prospects line is put in his
+    // mouth, and a rebuild does not narrow his player needs to young men.
+    lens.needs = lensNeeds(club, this.data.players, { ...lens, posture: posture === 'contend' ? 'contend' : 'retool' }, leaving)
+    return lens
+  }
+
+  /** A club's needs as the trade desk shows them: the very list its lens
+   *  prices with (clubNeeds.ts), and the men it has a reason to move (the
+   *  league block's own test). */
+  private clubNeedsView(tid: TeamId, lens: ClubLens): ClubNeedsView {
+    const STANCE = { contend: 'Chasing a Cup', retool: 'Retooling', rebuild: 'Rebuilding' } as const
+    const team = this.data.teams.get(tid)!
+    const wouldMove: Array<{ playerId: string; name: string; position: string; reason: string; value: number }> = []
+    if (tid !== this.userTeamId) {
+      for (const pid of team.roster) {
+        const p = this.data.players.get(pid)
+        if (!p || p.position === 'G') continue
+        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue: BLOCK_FLOOR_VALUE })
+        if (reason) wouldMove.push({ playerId: p.id as string, name: p.name, position: p.position, reason: this.blockReasonWords(reason, p, team).label, value: playerValue(p) })
+      }
+      wouldMove.sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1))
+    }
+    return {
+      stance: STANCE[lens.posture],
+      needs: (lens.needs ?? []).map((n) => ({ key: n.key, kind: n.kind, label: n.label, why: n.why, urgency: urgencyWord(n.urgency) })),
+      wouldMove: wouldMove.slice(0, Career.BLOCK_PER_CLUB).map(({ value: _v, ...rest }) => rest),
+    }
+  }
+
+  /** The short tag on an asset that answers a need: the spot, not the line
+   *  (a first-line centre answers a club's call for a third-line centre, and
+   *  a tag reading "third-line centre" on him would look like a mistake). */
+  private static needTag(n: ClubNeed): string {
+    if (n.kind === 'picks') return 'picks'
+    if (n.kind === 'prospects') return 'young player'
+    if (n.kind === 'capRoom') return 'cap room'
+    return n.spot === 'C' ? 'centre' : n.spot === 'W' ? 'winger' : n.spot === 'G' ? 'goalie'
+      : n.spot === 'RD' ? 'right-shot D' : n.spot === 'LD' ? 'left-shot D' : 'defence'
   }
 
   /**
@@ -24983,11 +25043,23 @@ export class Career {
     // farm asset or an NHL one. The builder's "what they think" column has to
     // read the same way `evaluateProposal` will, or the GM is shown a number the
     // answer then contradicts (A4).
+    // Needs on both sides of the table: theirs is the lens's own list (read
+    // after the men they are sending have left), ours the same reading of us.
+    const givingPlayers = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
+    const myNeeds = this.userTradeLens(givingPlayers).needs ?? []
+    const theirNeeds = lens?.needs ?? []
     const playerAsset = (p: Player, useFog: boolean, holder: TeamId): TradeDraftAsset => {
       const b = badge(p, useFog ? fog : undefined)
       const estimated = !!b.scouted && !b.scouted.exact
       const { value, drivers } = describePlayerValue(p, estimated ? b.overall : undefined)
+      const farmAsset = this.isFarmAsset(p, holder)
+      // A piece you give is read against THEIR needs (as they will read it); a
+      // piece you get against yours, on your scouts' view of him.
+      const met = useFog
+        ? needMetBy(p, myNeeds, { farm: farmAsset, overall: b.overall })
+        : needMetBy(p, theirNeeds, { farm: farmAsset })
       return {
+        ...(met ? { meetsNeed: Career.needTag(met) } : {}),
         key: p.id as string,
         name: p.name,
         kind: 'player',
@@ -25014,6 +25086,7 @@ export class Career {
         value: r1(value),
         drivers,
         ...(throughLens({ kind: 'pick', pick: pk }) ?? {}),
+        ...(pk.ownerTeamId === this.userTeamId && pk.round <= 4 && pickNeed(theirNeeds) ? { meetsNeed: 'picks' } : {}),
       }
     }
 
@@ -25097,12 +25170,45 @@ export class Career {
       else if (deskVerdict === 'overpay' && marketVerdict !== 'overpay') marketNote = `On the market it looks closer than that. ${partnerClub.name} just like your side more.`
     }
 
+    // Their needs against this package: which one each piece answers.
+    let partnerNeeds: TradeDraftView['partnerNeeds']
+    let needsLine: string | undefined
+    if (partnerClub && theirNeeds.length > 0) {
+      const farm = this.farmIdsIn(givingPlayers, leavingPartner, partnerId)
+      const metBy = new Map<string, string>()
+      for (const p of givingPlayers) {
+        const n = needMetBy(p, theirNeeds, { farm: farm.has(p.id as string) })
+        if (n && !metBy.has(n.key)) metBy.set(n.key, p.name)
+      }
+      const givingPicks = this.pickByIds(proposal.givePickIds).filter((pk) => pk.round <= 4)
+      const wantsPicks = pickNeed(theirNeeds)
+      if (wantsPicks && givingPicks.length > 0) metBy.set(wantsPicks.key, givingPicks.length === 1 ? 'the pick' : 'the picks')
+      // Cap room is answered by a deal that takes money off their books.
+      const moneyIn = givingPlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0)
+      const moneyOut = leavingPartner.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0)
+      if (moneyOut > moneyIn && theirNeeds.some((n) => n.kind === 'capRoom')) metBy.set('capRoom', 'the money coming off their cap')
+      partnerNeeds = theirNeeds.map((n) => ({
+        key: n.key, label: n.label, urgency: urgencyWord(n.urgency),
+        ...(metBy.has(n.key) ? { metBy: metBy.get(n.key)! } : {}),
+      }))
+      if (give.length > 0) {
+        const met = theirNeeds
+          .filter((n) => n.kind !== 'capRoom' && metBy.has(n.key))
+          .map((n) => ({ piece: metBy.get(n.key)!, need: n.label, futures: n.kind !== 'player' }))
+        const open = theirNeeds.filter((n) => n.kind !== 'capRoom' && !metBy.has(n.key)).map((n) => n.label)
+        const line = agmNeedsLine({ team: partnerClub.name, met, open }, draftKey)
+        if (line) needsLine = line
+      }
+    }
+
     return {
       give,
       receive,
       giveTotal,
       receiveTotal,
       net,
+      ...(partnerNeeds ? { partnerNeeds } : {}),
+      ...(needsLine ? { needsLine } : {}),
       marketVerdict,
       marketLine,
       deskVerdict,
@@ -25427,6 +25533,10 @@ export class Career {
   private askWords(partnerId: TeamId, target: Player, o: AskOption, long = false): { classes: string; named: string } {
     const partner = this.data.teams.get(partnerId)!
     const contending = this.clubPostureFor(partnerId).posture === 'contend'
+    // The club's needs once the man it is selling has gone: a piece that
+    // answers one is asked for in the need's own words, so the ask, the league
+    // block and the needs on the trade desk say the same thing.
+    const needs = this.tradeLensFor(partnerId, [target]).needs ?? []
     const classes: string[] = []
     const names: string[] = []
     let saidNow = false
@@ -25443,7 +25553,8 @@ export class Career {
         const role = clubRoleOf(c.player, partner, this.data.players, { arriving: true, leaving: [target] })
         const group: PositionGroup = c.player.position === 'D' ? 'D' : c.player.position === 'G' ? 'G' : 'F'
         const now = contending && !saidNow && (role === 'key' || role === 'core')
-        classes.push(`${playerClassWords(c.player, role, group)}${now ? ' who can help now' : ''}`)
+        const met = needMetBy(c.player, needs.filter((n) => n.kind === 'player'))
+        classes.push(`${met ? met.label : playerClassWords(c.player, role, group)}${now ? ' who can help now' : ''}`)
         if (now) saidNow = true
         names.push(c.player.name)
       }
@@ -38193,7 +38304,14 @@ export class Career {
     }
     const userTeam = this.userTeam
     const myCapSpace = userTeam.finances.salaryCap - userTeam.finances.capUsed
+    const myLens = this.userTradeLens()
+    // Their men are tagged against the GM's most pressing need on the ice only:
+    // tag every need and a thin club sees a tag on every row.
+    const myTopNeed = (myLens.needs ?? []).filter((n) => n.kind === 'player').slice(0, 1)
+    const myAssets = this.orgTradeAssets(this.userTeamId, index)
+    const myPickIds = this.picks.filter((p) => p.ownerTeamId === this.userTeamId && p.round <= 4).map((p) => this.pickId(p))
     return {
+      myNeeds: this.clubNeedsView(this.userTeamId, myLens),
       incoming: this.tradeOffers.map((o) => this.offerView(o)),
       partners: (() => { const ranks = this.strengthRanks(); return this.data.league.teams
         .filter((tid) => tid !== this.userTeamId)
@@ -38203,7 +38321,24 @@ export class Career {
           const posture = this.clubPostureFor(tid, ranks)
           const profile = buildTeamProfile(team, this.data.players, personaPhilosophy(gm, posture.posture))
           const needLabels: Record<string, string> = { F: 'Forwards', D: 'Defence', G: 'Goaltending' }
+          // The list its trade evaluation reads, and which assets on each side answer it.
+          const lens: ClubLens = { ...this.tradeLensFor(tid, []), posture: posture.posture }
+          lens.needs = lensNeeds(team, this.data.players, lens)
+          const myAssetsMeeting: Record<string, string> = {}
+          for (const a of myAssets) {
+            const n = needMetBy(a.player, lens.needs, { farm: a.assetClass !== 'nhl' })
+            if (n) myAssetsMeeting[a.player.id as string] = Career.needTag(n)
+          }
+          if (pickNeed(lens.needs)) for (const id of myPickIds) myAssetsMeeting[id] = 'picks'
+          const theirAssetsMeeting: Record<string, string> = {}
+          for (const a of this.orgTradeAssets(tid, index)) {
+            const n = needMetBy(a.player, myTopNeed, { farm: a.assetClass !== 'nhl', overall: badge(a.player, fog).overall })
+            if (n) theirAssetsMeeting[a.player.id as string] = Career.needTag(n)
+          }
           return {
+            needsDetail: this.clubNeedsView(tid, lens),
+            myAssetsMeeting,
+            theirAssetsMeeting,
             teamId: tid as string,
             teamName: team.name,
             teamAbbr: team.abbreviation,

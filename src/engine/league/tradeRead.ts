@@ -378,3 +378,53 @@ export function lensLineFor(team: string, stance: string, delta: number): string
   if (a < 0.2) return `${team} are ${stance}. They rate your side a little ${dir} the market.`
   return `${team} are ${stance}. They rate your side well ${dir} what the market would.`
 }
+
+/* ───────────────────────────── their needs ───────────────────────────── */
+
+/** One of our pieces answers something they are short of (a player need). */
+const NEED_MET: ContentVariant[] = [
+  { id: 'agm.need.met1', text: 'They are looking for {need}. {piece} is one.' },
+  { id: 'agm.need.met2', text: '{team} want {need}, and {piece} gives them that.' },
+  { id: 'agm.need.met3', text: '{piece} fills a hole for them: {need}.' },
+  { id: 'agm.need.met4', text: '{piece} is what they are short of, {need}. That counts for more with them than his value on paper.' },
+]
+/** They want futures (picks, young players) and that is what we are sending. */
+const NEED_MET_FUTURES: ContentVariant[] = [
+  { id: 'agm.need.fut1', text: '{team} want {need}, and that is what we are sending.' },
+  { id: 'agm.need.fut2', text: 'This is the kind of return they are after: {need}.' },
+  { id: 'agm.need.fut3', text: 'They are selling for {need}. We are offering the right currency.' },
+]
+/** Nothing we are sending is what they are shopping for. */
+const NEED_OPEN: ContentVariant[] = [
+  { id: 'agm.need.open1', text: 'Nothing here is what they are short of. {team} are looking for {need}.' },
+  { id: 'agm.need.open2', text: 'It does not touch their need. They want {need}.' },
+  { id: 'agm.need.open3', text: 'We are not solving anything for them. They are after {need}.' },
+  { id: 'agm.need.open4', text: '{team} are shopping for {need}, and none of this is that.' },
+]
+
+export interface NeedsReadFacts {
+  team: string
+  /** Our pieces that answer one of their needs, most pressing need first. */
+  met: Array<{ piece: string; need: string; futures: boolean }>
+  /** Their needs nothing in the package answers, most pressing first (labels). */
+  open: string[]
+}
+
+/**
+ * The assistant GM on whether the package addresses what the other club needs.
+ * One sentence, or '' when there is nothing to say (nothing offered).
+ */
+export function agmNeedsLine(facts: NeedsReadFacts, key: string): string {
+  const first = facts.met[0]
+  if (first) {
+    return renderStable(first.futures ? NEED_MET_FUTURES : NEED_MET, {}, `${key}#need`, { team: facts.team, need: first.need, piece: first.piece })
+  }
+  if (facts.open.length === 0) return ''
+  const need = facts.open.slice(0, 2).join(' or ')
+  return renderStable(NEED_OPEN, {}, `${key}#need`, { team: facts.team, need, piece: '' })
+}
+
+/** Every needs line, for the tests. */
+export function agmNeedsPool(): string[] {
+  return [...NEED_MET, ...NEED_MET_FUTURES, ...NEED_OPEN].map((v) => v.text)
+}
