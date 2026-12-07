@@ -14104,6 +14104,11 @@ export class Career {
         // or auto-drafts the rest there; only once every pick is in does the
         // offseason resume. Returning false halts advance() / step() cleanly.
         if (os.draft && os.draft.selections.length < os.draft.order.length) return false
+        // The draft is over: nothing of this year is left to hold or to trade.
+        if (os.draft) {
+          const draftYear = os.draft.year
+          for (let i = this.picks.length - 1; i >= 0; i--) if (this.picks[i]!.year === draftYear) this.picks.splice(i, 1)
+        }
         this.pushDraftRecap()
         this.publishDraftGrades()
         // SEASON WRAPPED: the draft closes the league year — Cup, awards,
@@ -14604,6 +14609,68 @@ export class Career {
 
   /* ────────────────────────── draft mechanics ────────────────────────── */
 
+
+  /* ───────────────────── a used pick is gone (2026-12) ─────────────────────
+   * Owner: "this 1st round pick i have i think is bugged since i swapped my
+   * first with floridas first, drafted with it, but i still see it here
+   * available to trade."
+   *
+   * Two faults. (1) Making a selection recorded the choice but never took the
+   * pick out of the ledger (`this.picks`); a whole draft's used picks stayed
+   * tradeable until the September rollover dropped the year. (2) The draft
+   * order and the ledger are the same objects only until the first save and
+   * load; after that a pick traded on the draft floor changed hands in the
+   * ledger and not in the order.
+   */
+
+  private static pickKey(p: DraftPick): string {
+    return `${p.year}:${p.round}:${p.originalTeamId as string}`
+  }
+
+  /** One pick, one object: the order's unmade picks ARE the ledger's entries,
+   *  so a trade that flips ownership in one is seen by the other. */
+  private linkDraftOrderToLedger(): void {
+    const d = this.offseason?.draft
+    if (!d) return
+    const ledger = new Map(this.picks.filter((p) => p.year === d.year).map((p) => [Career.pickKey(p), p]))
+    for (let i = d.selections.length; i < d.order.length; i++) {
+      const mine = ledger.get(Career.pickKey(d.order[i]!))
+      if (mine && mine !== d.order[i]) d.order[i] = mine
+    }
+  }
+
+  /** Take a pick out of the ledger: it has been used (or its draft is over). */
+  private retirePick(pick: DraftPick): void {
+    const k = Career.pickKey(pick)
+    for (let i = this.picks.length - 1; i >= 0; i--) {
+      if (Career.pickKey(this.picks[i]!) === k) this.picks.splice(i, 1)
+    }
+    // Paper on the desk that names it is dead paper.
+    this.pruneDeadOffers()
+  }
+
+  /**
+   * Bring the ledger into line with the draft it has on file: the picks already
+   * used are gone, and once the draft is over so is every pick of that year.
+   * Idempotent. Run on load, so a save made before the fix heals itself.
+   * Returns how many picks it removed.
+   */
+  private reconcileUsedPicks(): number {
+    const d = this.offseason?.draft
+    if (this.phase !== 'offseason' || !d) return 0
+    const before = this.picks.length
+    const stage = this.offseason?.stage
+    const over = stage !== 'awards' && stage !== 'draft'
+    const used = new Set(d.order.slice(0, d.selections.length).map((p) => Career.pickKey(p)))
+    for (let i = this.picks.length - 1; i >= 0; i--) {
+      const p = this.picks[i]!
+      if (p.year !== d.year) continue
+      if (over || used.has(Career.pickKey(p))) this.picks.splice(i, 1)
+    }
+    if (!over) { this.linkDraftOrderToLedger(); this.stampDraftSlots() }
+    return before - this.picks.length
+  }
+
   /**
    * THE ORDER IS KNOWN: a pick is its slot (owner, 2026-12-06: "i went from
    * 6th overall to 2nd overall just by adding in a 6th round pick ...
@@ -14619,6 +14686,7 @@ export class Career {
   private stampDraftSlots(): void {
     const d = this.offseason?.draft
     if (!d) return
+    this.linkDraftOrderToLedger()
     const made = d.selections.length
     const roundSize = new Map<number, number>()
     for (const p of d.order) roundSize.set(p.round, (roundSize.get(p.round) ?? 0) + 1)
@@ -14663,12 +14731,16 @@ export class Career {
     if (!os?.draft) throw new Error('no draft in progress')
     this.draftRankCache = null // the board changes as prospects come off it
     const d = os.draft
+    // The pick on the clock is whoever holds it in the ledger today.
+    this.linkDraftOrderToLedger()
     const idx = d.selections.length
     const pick = d.order[idx]
     if (!pick) throw new Error('draft is complete')
     const team = this.data.teams.get(pick.ownerTeamId)!
     const player = this.resolve(playerId)
     d.selections.push({ overallPick: idx + 1, teamId: pick.ownerTeamId, playerId })
+    // The pick is spent: it leaves the ledger, for the GM and for every club.
+    this.retirePick(pick)
     // Who is left changes what every later slot is worth.
     this.stampDraftSlots()
     // Record the rights + draft pedigree on the player so his profile reflects how
@@ -39337,6 +39409,8 @@ export class Career {
     career.evaluateClubStatusNow(true)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
+    // A save made before 2026-12 can hold draft picks that were already used.
+    career.reconcileUsedPicks()
     return career
   }
 
