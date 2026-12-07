@@ -19,6 +19,9 @@ export interface FightBlow {
   heavy: boolean
   /** The fall is a wrestled takedown (he is hauled over sideways), not a punch. */
   takedown?: boolean
+  /** A man dropped by a punch: the way that punch was travelling over the ice (the fight solver knows; else straight back from the puncher). */
+  dirX?: number
+  dirZ?: number
 }
 
 /** What the physics needs of a fighter (the renderer's PlayerPose fits). */
@@ -48,6 +51,10 @@ export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | 
     dz = -Math.cos(on.rig.root.rotation.y)
   }
   const down = blow.kind === 'down'
+  if (down && !blow.takedown && blow.dirX !== undefined && blow.dirZ !== undefined && Math.hypot(blow.dirX, blow.dirZ) > 1e-3) {
+    dx = blow.dirX
+    dz = blow.dirZ
+  }
   if (down && blow.takedown) {
     // hauled over the other man's lead leg: mostly to that man's left, a little back
     const n = Math.hypot(dx, dz) || 1

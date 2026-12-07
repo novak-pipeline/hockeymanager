@@ -21,7 +21,7 @@
 import type { GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
-import { fightCardFacts, fightResultLine } from './fightCard'
+import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
 import type {
   BroadcastPlan,
@@ -413,6 +413,8 @@ export function directBroadcast(
   let lastSaveCallAbsT = -999
   let robberies = 0
   const bigHitsByPeriod = new Map<number, number>()
+  /** The fight cards' reason lines shown this game (no two fights read the same). */
+  const fightReasons = new Set<string>()
   const firstWhistleDone = new Set<string>()
   const pendingFirstStoppage: Array<{ s: BroadcastStoryline; afterAbsT: number }> = []
   for (const s of ctx.storylines) {
@@ -481,6 +483,13 @@ export function directBroadcast(
           const facts = fightCardFacts(ev, (id) => surnameOf(nameOf(id)))
           const result = fightResultLine(facts, stableSeed(`${gameKey}|fight|${at}`))
           overlay(game, 'game', at + ev.separateAt, 7000, 3, { kind: 'fightCard', homeId: ev.home as string, awayId: ev.away as string, winnerId: (ev.winner as string | null) ?? null, result })
+          // ... and WHY, as the gloves come off: the hit being answered, the history tonight, the score (FightEvent.why)
+          const why = fightReasonFacts(ev, (id) => surnameOf(nameOf(id)))
+          if (why) {
+            const reason = fightReasonLine(why, stableSeed(`${gameKey}|fightWhy|${at}`), fightReasons)
+            fightReasons.add(reason)
+            overlay(game, 'game', at + 0.6, 6000, 3, { kind: 'fightCard', homeId: ev.home as string, awayId: ev.away as string, winnerId: null, result: '', reason })
+          }
         }
         // the call goes up as the gloves come off (the majors come later, at the box)
         say(game, 'game', at, 'fight', `fight:${at}`, { priority: 3 })

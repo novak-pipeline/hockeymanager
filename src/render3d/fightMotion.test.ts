@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { FightBeat } from '@domain'
 import {
-  BODY_POSES, FEET, PUNCH, STANCE, bodyAt, buildTrack, clinchWeight, evalTrack, footHome, gapAt, hash01, hitShake, impulse, knock, newFoot, pairTurn,
+  BODY_POSES, FEET, STANCE, fatigue, pairDrift, scriptFight as mkScript, settleOut, slipAt, slipCurve, workBody, bodyAt, buildTrack, clinchWeight, evalTrack, footHome, gapAt, hash01, hitShake, impulse, knock, newFoot, pairTurn,
   reachAt, scriptFight, smoothstep, solverWeights, stepFeet,
   type BodyParams, type FootSpot, type HitShake, type Key,
 } from './fightMotion'
@@ -82,9 +82,9 @@ describe('fight motion: the script', () => {
       expect(at.b.pose).toBe('strike')
       expect(at.b.punch).toBe(p.index)
       expect(at.u).toBeGreaterThan(0.999)
-      const before = evalTrack(s.arm[p.by][p.hand], p.at - PUNCH.cock - 1e-6)
+      // (each punch has its own wind-up: cocked a `lead` before its beat, unless the last punch left no room)
+      const before = evalTrack(s.arm[p.by][p.hand], p.at - p.lead - 1e-6)
       expect(before.b.pose).toBe('cock')
-      expect(before.u).toBeGreaterThan(0.999)
     }
   })
 
@@ -107,8 +107,9 @@ describe('fight motion: the script', () => {
   it('the body: loads and drives with a punch, slips one that misses, the takedown throws and tips', () => {
     const s = script()
     const out = {} as BodyParams
-    expect(evalTrack(s.body.home, 4.6 - PUNCH.cock - 1e-6).b.pose).toBe('load')
-    expect(evalTrack(s.body.away, 4.58).b.pose).toBe('slipR')
+    const first = s.punches.find((p) => p.at === 4.6)!
+    expect(['load', 'loadU']).toContain(evalTrack(s.body.home, 4.6 - first.lead - 1e-6).b.pose)
+    expect(evalTrack(s.body.away, 4.58).b.pose).toBe(first.dodge === 'duck' ? 'duck' : first.dodge === 'smother' ? 'smother' : 'slipR')
     expect(evalTrack(s.body.home, 10 - 1e-6).b.pose).toBe('throw')
     expect(evalTrack(s.body.away, 10 - 1e-6).b.pose).toBe('tipped')
     bodyAt(s, 'home', 0, out)
@@ -228,5 +229,100 @@ describe('fight motion: feet and reach', () => {
     const x = feet.L.x
     stepFeet(feet, at(5), 0)
     expect(feet.L.x).toBe(x)
+  })
+})
+
+describe('fight motion: not a metronome', () => {
+  // a long fight: 24 punches at the sim's spacing, alternating men, every third one landing
+  const beats = [
+    { kind: 'drop', at: 0 }, { kind: 'square', at: 1 }, { kind: 'grab', at: 3, by: 'home' },
+    ...Array.from({ length: 24 }, (_, i) => ({ kind: 'punch', at: 4 + i * 0.9 + (i % 3) * 0.15, by: i % 2 ? 'away' : 'home', hand: i % 5 === 4 ? 'L' : 'R', landed: i % 3 === 0, ...(i % 9 === 0 ? { heavy: true } : {}) })),
+    { kind: 'tired', at: 24 }, { kind: 'linesmen', at: 27 }, { kind: 'separate', at: 28 },
+  ] as unknown as Parameters<typeof mkScript>[0]
+  const s = mkScript(beats, 28, 31, 4242)
+
+  it('no two punches are thrown the same: wind-up, travel and recovery vary, and all slow as the men tire', () => {
+    const winds = new Set(s.punches.map((p) => p.wind.toFixed(3)))
+    expect(winds.size).toBeGreaterThan(18)
+    const early = s.punches.slice(0, 8)
+    const late = s.punches.slice(-8)
+    const mean = (a: typeof early, k: 'wind' | 'lead' | 'back'): number => a.reduce((x, p) => x + p[k], 0) / a.length
+    expect(mean(late, 'lead')).toBeGreaterThan(mean(early, 'lead') * 1.1)
+    expect(mean(late, 'back')).toBeGreaterThan(mean(early, 'back') * 1.15)
+    for (const p of s.punches) {
+      expect(p.lead).toBeGreaterThan(0.12)
+      expect(p.lead).toBeLessThan(0.3)
+      expect(p.wind).toBeLessThan(0.6)
+    }
+    expect(fatigue(s, 4)).toBe(0)
+    expect(fatigue(s, 25)).toBe(1)
+  })
+
+  it('at least three ways to throw and three ways to get out of the way, picked from the seed', () => {
+    expect(new Set(s.punches.map((p) => p.style)).size).toBeGreaterThanOrEqual(3)
+    expect(new Set(s.punches.filter((p) => !p.landed).map((p) => p.dodge)).size).toBe(3)
+    expect(s.punches.some((p) => p.landed && p.brace)).toBe(true)
+    expect(s.punches.some((p) => p.landed && !p.brace)).toBe(true)
+    expect(mkScript(beats, 28, 31, 4242)).toEqual(s)
+    expect(mkScript(beats, 28, 31, 4243).punches.map((p) => p.style)).not.toEqual(s.punches.map((p) => p.style))
+  })
+
+  it('the fist still lands ON every beat whatever its rhythm', () => {
+    for (const p of s.punches) {
+      const at = evalTrack(s.arm[p.by][p.hand], p.at - 1e-6)
+      expect(at.b.pose).toBe('strike')
+      expect(at.b.punch).toBe(p.index)
+      expect(at.u).toBeGreaterThan(0.999)
+    }
+  })
+
+  it('the pair turns and drifts as they pull, and is back on the sim’s line when the linesmen come', () => {
+    let turn = 0
+    let drift = 0
+    const d = { along: 0, across: 0 }
+    let prev = pairTurn(s, 3)
+    for (let t = 3; t < 27; t += 1 / 60) {
+      const a = pairTurn(s, t)
+      turn = Math.max(turn, Math.abs(a))
+      // a turn, never a snap: under 1.5 rad/s even on a jerk of the sweater
+      expect(Math.abs(a - prev) * 60).toBeLessThan(1.5)
+      prev = a
+      pairDrift(s, t, d)
+      drift = Math.max(drift, Math.hypot(d.along, d.across))
+    }
+    expect(turn).toBeGreaterThan(0.25)
+    expect(turn).toBeLessThan(0.75)
+    expect(drift).toBeGreaterThan(0.4)
+    expect(drift).toBeLessThan(1)
+    expect(settleOut(s, 27)).toBe(0)
+    expect(pairTurn(s, 27)).toBeCloseTo(0, 9)
+    expect(pairDrift(s, 27, d).along).toBeCloseTo(0, 9)
+  })
+
+  it('skates slip and are planted again; a working body moves but never jumps', () => {
+    for (const side of ['home', 'away'] as const) {
+      expect(s.slips[side].length).toBeGreaterThanOrEqual(3)
+      const e = s.slips[side][0]!
+      expect(slipAt(s, side, e.at - 0.01)).toBeNull()
+      expect(slipAt(s, side, e.at + 0.15)!.foot).toBe(e.foot)
+      expect(slipAt(s, side, e.at + 0.15)!.k).toBeGreaterThan(0.9)
+      expect(slipAt(s, side, e.at + 0.6)).toBeNull()
+    }
+    expect(slipCurve(0)).toBe(0)
+    expect(slipCurve(1)).toBe(0)
+    const zero = (): BodyParams => ({ ...BODY_POSES.stance })
+    let prev = workBody(s, 'home', 3, zero())
+    let moved = 0
+    for (let t = 3; t < 27; t += 1 / 60) {
+      const b = workBody(s, 'home', t, zero())
+      for (const k of ['lean', 'side', 'crouch', 'hipX', 'hipZ', 'headPitch', 'headYaw'] as const) {
+        expect(Math.abs(b[k] - prev[k])).toBeLessThan(0.045)
+        moved = Math.max(moved, Math.abs(b[k] - BODY_POSES.stance[k]))
+      }
+      prev = b
+    }
+    expect(moved).toBeGreaterThan(0.12)
+    // before the grab nothing is added
+    expect(workBody(s, 'home', 2, zero())).toEqual(BODY_POSES.stance)
   })
 })

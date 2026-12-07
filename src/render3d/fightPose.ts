@@ -30,9 +30,11 @@ import * as THREE from 'three'
 import type { AthleteRig, BoneName } from './athlete'
 import { clearOf, type StagedFight } from './fightChoreo'
 import { solveTwoBone } from './pose'
+import { loadRapier } from './hitPhysics'
+import { PunchBody } from './punchPhysics'
 import {
-  BODY_POSES, STANCE, bodyAt, clinchWeight, evalTrack, footHome, gapAt, hitShake, newFoot, otherSide, pairTurn, reachAt,
-  scriptFight, smoothstep, solverWeights, stepFeet,
+  BODY_POSES, STANCE, bodyAt, clinchWeight, evalTrack, fatigue, footHome, gapAt, hitShake, newFoot, otherSide, pairDrift, pairTurn, reachAt,
+  scriptFight, slipAt, smoothstep, solverWeights, stepFeet, workBody,
   type ArmPose, type BodyParams, type FightScript, type FightSide, type FootSpot, type FootState, type Hand, type HitShake, type Key, type PunchPlan,
 } from './fightMotion'
 
@@ -80,11 +82,11 @@ const ARM = {
   // (the rear fist rides in front of its own shoulder at the cheek, clear of the other man's arm to this collar)
   guard: { L: [-0.1, 0.24, 1.02], R: [0.1, 0.4, 0.6] },
   // (loaded: the fist up beside the helmet with the elbow drawn back; in front of the chin; out wide)
-  cock: { overhand: [-0.03, 0.62, 0.12], straight: [-0.08, 0.42, 0.58], hook: [0.45, 0.25, 0.5] },
+  cock: { overhand: [-0.03, 0.62, 0.12], straight: [-0.08, 0.42, 0.58], hook: [0.45, 0.25, 0.5], uppercut: [0.3, -0.5, 0.52] },
   low: [0.05, -0.32, 0.78],
   apart: [0.18, -1.0, 0.38],
   /** On the other man, from HIS shoulder joint: the collar on the near side; behind his neck (over his shoulder); his far shoulder blade (under his arm). */
-  hold: [-0.24, -0.03, 0.33],
+  hold: [-0.24, -0.03, 0.37],
   tieL: [-0.26, 0.2, -0.3],
   tieR: [-0.05, -0.45, -0.62],
 } as const
@@ -95,15 +97,22 @@ const ARM = {
  */
 const POLE = {
   guard: [0.35, -1, -0.15], hold: [0.6, -1, 0], low: [0.6, -1, -0.2], apart: [0.5, -1, -0.5],
-  cock: { overhand: [0.7, 0.1, -1], straight: [0.25, -1, -0.2], hook: [1, -0.1, -0.5] },
-  strike: { overhand: [0.9, 0.55, -0.2], straight: [0.6, -0.6, 0], hook: [1, 0.15, 0.1] },
+  cock: { overhand: [0.7, 0.1, -1], straight: [0.25, -1, -0.2], hook: [1, -0.1, -0.5], uppercut: [0.5, -0.2, -1] },
+  strike: { overhand: [0.9, 0.55, -0.2], straight: [0.6, -0.6, 0], hook: [1, 0.15, 0.1], uppercut: [0.55, -1, 0.1] },
   tieL: [0.8, 0.45, 0], tieR: [0.9, -0.6, -0.2],
 } as const
 /** Where a punch meets the helmet: toward the puncher, toward the side it comes from, up. */
-const LAND = { overhand: [0.7, 0.5, 0.45], straight: [0.95, 0.2, 0.1], hook: [0.4, 0.9, 0.05] } as const
+const LAND = { overhand: [0.7, 0.5, 0.45], straight: [0.95, 0.2, 0.1], hook: [0.4, 0.9, 0.05], uppercut: [0.72, 0.18, -0.67] } as const
 /** A punch that misses passes this far beside the helmet's middle, or stops this far short of it (ft). */
-const MISS_SIDE = 0.78
-const MISS_SHORT = 0.74
+const MISS_SIDE = 0.9
+const MISS_SHORT = 0.82
+const MISS_OVER = 0.9
+/** Spent arms: the guard fist comes down this far by the end (ft). */
+const GUARD_DROP = 0.14
+/** A missed punch's fist keeps this far from the middle of the helmet it missed (ft). */
+const MISS_CLEAR = HEAD_R + FIST_R + 0.16
+/** A slipping skate goes this far out to its own side and back (ft), and turns this much (rad). */
+const SLIP_FT = { out: 0.34, back: 0.26, yaw: 0.28 } as const
 
 /**
  * World rotations of a two-bone limb whose bones run along their own -Y and
@@ -150,6 +159,10 @@ const ALL: readonly BoneName[] = [...LOWER, ...TRUNK, ...UPPER]
 const TWISTS: readonly BoneName[] = ['uptwist_L', 'foretwist_L', 'uptwist_R', 'foretwist_R']
 /** A fighter's sleeve twist bones turn no faster than this (rad/s): a flip of the twist read at a raised arm becomes a quick unwinding. */
 const TWIST_RATE = 7
+/** The neck's part of a head knocked round by a punch (the head bone takes the rest). */
+const NECK_SHARE = 0.45
+/** Fastest the neck or the head bone turns in a fight (rad/s; the motion probe's pop line is 12). */
+const HEAD_RATE = 10.5
 /** How quickly the eyes follow the other man (s). */
 const LOOK_TAU = 0.1
 
@@ -190,53 +203,112 @@ interface Man {
   /** The sleeve twist bones as drawn last frame (they are rate-limited). */
   twist: Map<BoneName, Q>
   anchors: Anchors
+  /** A punch on him as a physical impact: his trunk's chain and his stagger (punchPhysics.ts); null = the keyed rock. */
+  phys: PunchBody | null
+  /** The posed neck and head before the chain's share went on (its targets next frame). */
+  neckC: Q
+  headC: Q
+  hasClean: boolean
+  /** The neck and head as drawn last frame (their turn rate is capped). */
+  drawnNeck: Q
+  drawnHead: Q
+  /** His fists (world) this frame and last, for the way a punch is travelling. */
+  fist: Record<Hand, V>
+  fistWas: Record<Hand, V>
+  fistOk: boolean
 }
 
 // ── gloves off ────────────────────────────────────────────────────────────────
 
-/** A hockey glove shrunk to a fist (the same factor as the owner's man in street clothes, owner_civilian.py). */
-const BARE_SCALE = 0.62
-const gloveCache = new WeakMap<object, { idx: number[]; u: number; v: number } | null>()
-const bared = new WeakSet<AthleteRig>()
+/**
+ * A hockey glove down to a bare fist (a little under the 0.62 of the owner's
+ * man in street clothes, owner_civilian.py: a closed fist is smaller than an
+ * open hand), and the wrist left where its cuff was:
+ * no wider than this at the hand (ft), a little wider up the forearm.
+ */
+export const BARE = { fist: 0.55, wrist: 0.09, wristUp: 0.2, wristMax: 0.125 } as const
 
 /**
- * An owner body's glove vertices (the gear group's verts skinned to a hand
- * bone) and the texel of bare skin on his forehead, found once per shared
- * body: the face is the quarter of the gear unwrap with u >= 0.5, v >= 0.5
- * (owner_civilian.py reads the same texel for the coaches' hands).
+ * One glove vertex, bare: `p` in the body's bind space, `J` the wrist joint,
+ * `a` the unit line of the forearm (elbow to wrist). The hand (past the wrist)
+ * shrinks whole about the wrist; the cuff (up the forearm) keeps its place
+ * along the arm and closes in to a wrist, so nothing is left floating round it.
  */
-function gloveVerts(rig: AthleteRig): { idx: number[]; u: number; v: number } | null {
+export function bareVertex(p: V, J: V, a: V, out: V): V {
+  const d = out.copy(p).sub(J)
+  const t = d.dot(a)
+  if (t >= 0) return d.multiplyScalar(BARE.fist).add(J)
+  d.addScaledVector(a, -t).multiplyScalar(BARE.fist)
+  const r = d.length()
+  const max = Math.min(BARE.wristMax, BARE.wrist + BARE.wristUp * -t)
+  if (r > max) d.multiplyScalar(max / r)
+  return d.addScaledVector(a, t).add(J)
+}
+
+interface Glove {
+  /** The body's own positions, and the same with the gloves off (shared by every rig of that body). */
+  gloved: THREE.BufferAttribute
+  bare: THREE.BufferAttribute
+  idx: number[]
+  u: number
+  v: number
+}
+const gloveCache = new WeakMap<object, Glove | null>()
+const bared = new WeakSet<AthleteRig>()
+/** Rigs whose bare hands are in the geometry (an owner body), not in the hand bones' scale. */
+const bareGeo = new WeakSet<AthleteRig>()
+
+/**
+ * An owner body's gloves, found once per shared body: the gear group's
+ * triangles in the accessory quarter of its unwrap (u < 0.5, v >= 0.5: helmet,
+ * gloves, skates) that hang on a hand or a forearm, cuff and all, less the
+ * stick; and the texel of bare skin on his forehead (the face is the quarter
+ * with u >= 0.5, v >= 0.5; owner_civilian.py reads the same texel for the
+ * coaches' hands). The bare positions are a second buffer: no shared buffer is
+ * written.
+ */
+function gloveOf(rig: AthleteRig): Glove | null {
   const geo = rig.mesh.geometry
-  const P = geo.getAttribute('position')
+  const P = geo.getAttribute('position') as THREE.BufferAttribute
   const known = gloveCache.get(P)
   if (known !== undefined) return known
-  let hit: { idx: number[]; u: number; v: number } | null = null
+  let hit: Glove | null = null
   const J = geo.getAttribute('skinIndex')
   const W = geo.getAttribute('skinWeight')
   const UV = geo.getAttribute('uv1')
   const gear = geo.groups.find((g) => g.materialIndex === 1)
-  if (P && J && W && UV && gear) {
+  if (P && J && W && UV && gear && !geo.index) {
     const bones = rig.mesh.skeleton.bones
-    const idx: number[] = []
-    const face: number[] = []
-    for (let i = gear.start; i < gear.start + gear.count; i++) {
+    const dom = (i: number): string => {
       let bone = -1
       let best = 0
       for (let c = 0; c < 4; c++) {
         const w = W.getComponent(i, c)
         if (w > best) { best = w; bone = J.getComponent(i, c) }
       }
-      const name = bones[bone]?.name ?? ''
-      if (name === 'hand_L' || name === 'hand_R') idx.push(i)
-      else if (name === 'head' && UV.getX(i) >= 0.5 && UV.getY(i) >= 0.5) face.push(i)
+      return bones[bone]?.name ?? ''
     }
-    if (idx.length && face.length) {
+    const sideOf = new Map<number, Hand>()
+    const face: number[] = []
+    for (let i = gear.start; i + 2 < gear.start + gear.count; i += 3) {
+      const names = [dom(i), dom(i + 1), dom(i + 2)]
+      const acc = UV.getX(i) < 0.5 && UV.getY(i) >= 0.5
+      if (acc && !names.some((n) => n.startsWith('stick'))) {
+        const arm = names.find((n) => n.startsWith('hand_') || n.startsWith('forearm_') || n.startsWith('foretwist_'))
+        if (arm) for (let k = 0; k < 3; k++) sideOf.set(i + k, arm.endsWith('_L') ? 'L' : 'R')
+      }
+      for (let k = 0; k < 3; k++) if (names[k] === 'head' && UV.getX(i + k) >= 0.5 && UV.getY(i + k) >= 0.5) face.push(i + k)
+    }
+    if (sideOf.size && face.length) {
+      const bind = rig.mesh.bindMatrix
+      // (not bindMatrixInverse: an attached mesh keeps the inverse of its WORLD matrix there)
+      const unbind = bind.clone().invert()
       const p = v3()
       let top = -Infinity
       let low = Infinity
       let front = -Infinity
       for (const i of face) {
-        p.fromBufferAttribute(P, i).applyMatrix4(rig.mesh.bindMatrix)
+        p.fromBufferAttribute(P, i).applyMatrix4(bind)
         top = Math.max(top, p.y)
         low = Math.min(low, p.y)
         front = Math.max(front, p.z)
@@ -246,10 +318,31 @@ function gloveVerts(rig: AthleteRig): { idx: number[]; u: number; v: number } | 
       let v = 0
       let n = 0
       for (const i of face) {
-        p.fromBufferAttribute(P, i).applyMatrix4(rig.mesh.bindMatrix)
+        p.fromBufferAttribute(P, i).applyMatrix4(bind)
         if (Math.abs(p.x) < 0.06 && p.y > top - 0.3 * hh && p.y < top - 0.18 * hh && p.z > front - 0.12) { u += UV.getX(i); v += UV.getY(i); n++ }
       }
-      if (n > 0) hit = { idx, u: u / n, v: v / n }
+      // the wrist joint and the forearm's line, in the positions' own space
+      const joint = (name: string): V | null => {
+        const bi = bones.findIndex((b) => b.name === name)
+        const inv = rig.mesh.skeleton.boneInverses[bi]
+        return inv ? v3().setFromMatrixPosition(_m.copy(inv).invert()).applyMatrix4(unbind) : null
+      }
+      const frame = (h: Hand): { J: V; a: V } | null => {
+        const Jw = joint(`hand_${h}`)
+        const E = joint(`forearm_${h}`)
+        return Jw && E && Jw.distanceToSquared(E) > 1e-6 ? { J: Jw, a: Jw.clone().sub(E).normalize() } : null
+      }
+      const fr = { L: frame('L'), R: frame('R') }
+      if (n > 0 && fr.L && fr.R) {
+        const bare = new THREE.BufferAttribute(new Float32Array(P.array as Float32Array), 3)
+        const q = v3()
+        for (const [i, h] of sideOf) {
+          bareVertex(p.fromBufferAttribute(P, i), fr[h]!.J, fr[h]!.a, q)
+          bare.setXYZ(i, q.x, q.y, q.z)
+        }
+        hit = { gloved: P, bare, idx: [...sideOf.keys()], u: u / n, v: v / n }
+        gloveCache.set(bare, hit)
+      }
     }
   }
   gloveCache.set(P, hit)
@@ -257,35 +350,44 @@ function gloveVerts(rig: AthleteRig): { idx: number[]; u: number; v: number } | 
 }
 
 /**
- * Gloves off / back on for one rig: the hand bones shrink a glove to a fist and
- * the glove is drawn in his skin (an owner body: its verts take the forehead's
- * texel in this rig's own UVs; any other body: the gloves' vertex colour).
- * Idempotent; a rig is always put back before it is another player's.
+ * Gloves off / back on for one rig. An owner body: this rig's geometry draws
+ * the bare positions (the glove a fist, its cuff a wrist) and the glove's
+ * verts take the forehead's skin texel in this rig's own UVs. Any other body:
+ * the hand bones shrink the glove and it takes his skin colour. Idempotent; a
+ * rig is always put back before it is another player's.
  */
 export function bareHands(rig: AthleteRig, on: boolean): void {
   if (bared.has(rig) === on) return
   const B = rig.bones
-  const s = on ? BARE_SCALE : 1
-  B.hand_L.scale.setScalar(s)
-  B.hand_R.scale.setScalar(s)
   const geo = rig.mesh.geometry
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute | undefined
   const uv1 = geo.getAttribute('uv1') as THREE.BufferAttribute | undefined
-  if (uv && uv1 && geo.groups.length) {
-    const g = gloveVerts(rig)
-    if (g) {
-      for (const i of g.idx) uv.setXY(i, on ? g.u : uv1.getX(i), on ? g.v : uv1.getY(i))
-      uv.needsUpdate = true
-    }
+  const g = uv && uv1 && geo.groups.length ? gloveOf(rig) : null
+  if (g && uv && uv1) {
+    geo.setAttribute('position', on ? g.bare : g.gloved)
+    for (const i of g.idx) uv.setXY(i, on ? g.u : uv1.getX(i), on ? g.v : uv1.getY(i))
+    uv.needsUpdate = true
+    if (on) bareGeo.add(rig)
+    else bareGeo.delete(rig)
   } else {
-    const o = { ...(rig.roleOverride ?? {}) }
-    if (on) o.gloves = rig.skin
-    else delete o.gloves
-    rig.roleOverride = Object.keys(o).length ? o : null
-    rig.recolor()
+    const s = on ? BARE.fist : 1
+    B.hand_L.scale.setScalar(s)
+    B.hand_R.scale.setScalar(s)
+    if (!(uv && uv1 && geo.groups.length)) {
+      const o = { ...(rig.roleOverride ?? {}) }
+      if (on) o.gloves = rig.skin
+      else delete o.gloves
+      rig.roleOverride = Object.keys(o).length ? o : null
+      rig.recolor()
+    }
   }
   if (on) bared.add(rig)
   else bared.delete(rig)
+}
+
+/** The hand's own size as drawn now (1 = gloved). */
+function handScale(rig: AthleteRig): number {
+  return bareGeo.has(rig) ? BARE.fist : 1
 }
 
 /** The pelvis, lower back and chest rotations of a body pose (their own frames, parent to child). */
@@ -345,8 +447,9 @@ export interface FightDebug {
   active: boolean
   tau: number
   gap: number
-  home: { w: number; grabErr: number; strikeErr: number }
-  away: { w: number; grabErr: number; strikeErr: number }
+  /** `knock`: his head off its pose by a punch (rad); `sway`: he off his spot (ft). */
+  home: { w: number; grabErr: number; strikeErr: number; knock: number; sway: number }
+  away: { w: number; grabErr: number; strikeErr: number; knock: number; sway: number }
 }
 
 function newBody(): BodyParams {
@@ -358,9 +461,18 @@ export class FightSolver {
   enabled = true
   /** The fighters' gloves come off with the props that land on the ice (either way the fight is posed). */
   gloves = true
+  /** A landed punch is a physical impact on the man hit (punchPhysics.ts). Off, or no Rapier: the keyed rock of fightMotion.ts hitShake. */
+  physics = true
+  /** A punch just landed, here (world): the building reacts (the renderer's crowd). */
+  onLand: ((x: number, z: number, heavy: boolean) => void) | null = null
+  private rapier: Awaited<ReturnType<typeof loadRapier>> = null
+  /** The last punch that landed on each man: the way the fist was travelling over the ice, and when (a punch knockdown falls that way). */
+  private readonly lastHit: Record<FightSide, { dirX: number; dirZ: number; tau: number } | null> = { home: null, away: null }
+  private prevTau = 0
+  private stepped = false
   private readonly bare: AthleteRig[] = []
   /** What the solver did this frame (read by the fight meter). */
-  readonly debug: FightDebug = { active: false, tau: 0, gap: 0, home: { w: 0, grabErr: -1, strikeErr: -1 }, away: { w: 0, grabErr: -1, strikeErr: -1 } }
+  readonly debug: FightDebug = { active: false, tau: 0, gap: 0, home: { w: 0, grabErr: -1, strikeErr: -1, knock: 0, sway: 0 }, away: { w: 0, grabErr: -1, strikeErr: -1, knock: 0, sway: 0 } }
 
   private fight: StagedFight | null = null
   private script: FightScript | null = null
@@ -377,6 +489,41 @@ export class FightSolver {
   private ang = 0
   /** How far a hold stretched taut has drawn the two men together (ft; eases back out). */
   private pull = 0
+
+  constructor() {
+    void loadRapier().then((R) => { this.rapier = R })
+  }
+
+  /** For tests: resolves once the physics engine is in (or is not to be had). */
+  async ready(): Promise<boolean> {
+    this.rapier = await loadRapier()
+    return this.rapier !== null
+  }
+
+  /**
+   * A fall about to go to the ragdoll: a man dropped by a punch falls the way
+   * that punch was travelling (the stream says who and when; this only aims it).
+   */
+  aimBlow<T extends { kind: 'punch' | 'down'; on: string; takedown?: boolean }>(b: T): T & { dirX?: number; dirZ?: number } {
+    const f = this.fight
+    if (!f || b.kind !== 'down' || b.takedown) return b
+    const side: FightSide | null = b.on === f.home ? 'home' : b.on === f.away ? 'away' : null
+    const hit = side ? this.lastHit[side] : null
+    return hit && this.tau - hit.tau < 1 ? { ...b, dirX: hit.dirX, dirZ: hit.dirZ } : b
+  }
+
+  /** The size a rig's hands are drawn at now (1 = gloved; the meter's palm point follows it). */
+  handScaleOf(rig: AthleteRig): number {
+    return handScale(rig) * rig.bones.hand_L.scale.y
+  }
+
+  private dropMen(): void {
+    if (!this.men) return
+    for (const side of ['home', 'away'] as const) {
+      this.men[side].phys?.dispose()
+      this.men[side].phys = null
+    }
+  }
 
   /** The script of a fight (cached). */
   scriptOf(f: StagedFight): FightScript {
@@ -396,6 +543,8 @@ export class FightSolver {
   reset(): void {
     for (const r of this.bare) bareHands(r, false)
     this.bare.length = 0
+    this.dropMen()
+    this.lastHit.home = this.lastHit.away = null
     this.fight = null
     this.script = null
     this.men = null
@@ -425,6 +574,7 @@ export class FightSolver {
     if (!frame || !this.enabled) {
       this.live = false
       this.fight = null
+      this.dropMen()
       this.men = null
       return
     }
@@ -434,14 +584,20 @@ export class FightSolver {
     const fresh = this.fight !== f || !this.men || this.men.home.rig !== frame.home.rig || this.men.away.rig !== frame.away.rig || jumped
     this.fight = f
     this.script = s
+    this.prevTau = this.tau
+    this.stepped = !fresh && dt > 0
     this.tau = tau
     this.dt = dt > 0 ? Math.min(dt, 0.1) : 0
     if (fresh) {
+      this.dropMen()
+      this.lastHit.home = this.lastHit.away = null
       const mk = (side: FightSide, rig: AthleteRig): Man => ({
         side, rig, wPose: 0, wRoot: 0, wUp: 0, x: 0, z: 0, yaw: 0, body: newBody(), shake: { headYaw: 0, headRoll: 0, headPitch: 0, yaw: 0, lean: 0, back: 0 },
         feet: null, base: new Map(ALL.map((n) => [n, new THREE.Quaternion()])), last: new Map(UPPER.map((n) => [n, new THREE.Quaternion()])), hasLast: false, posed: false,
         clearX: 0, clearZ: 0, lunge: 0, look: v3(), twist: new Map(TWISTS.map((n) => [n, new THREE.Quaternion()])),
         anchors: { chest: new THREE.Matrix4(), chestQ: new THREE.Quaternion(), flatQ: new THREE.Quaternion(), head: v3(), shoulder: { L: v3(), R: v3() } },
+        phys: null, neckC: new THREE.Quaternion(), headC: new THREE.Quaternion(), hasClean: false, drawnNeck: new THREE.Quaternion(), drawnHead: new THREE.Quaternion(),
+        fist: { L: v3(), R: v3() }, fistWas: { L: v3(), R: v3() }, fistOk: false,
       })
       this.men = { home: mk('home', frame.home.rig), away: mk('away', frame.away.rig) }
     }
@@ -474,6 +630,8 @@ export class FightSolver {
       this.debug[side].w = w.pose
       this.debug[side].grabErr = -1
       this.debug[side].strikeErr = -1
+      this.debug[side].knock = 0
+      this.debug[side].sway = m.phys ? Math.hypot(m.phys.stagger.x, m.phys.stagger.z) : 0
     }
     this.live = any
     this.debug.active = any
@@ -487,12 +645,25 @@ export class FightSolver {
     const ang = this.ang + pairTurn(s, tau)
     const ux = Math.sin(ang)
     const uz = Math.cos(ang)
+    // they do not stand on one spot: the pair's middle wanders as they haul on each other
+    const drift = pairDrift(s, tau, { along: 0, across: 0 })
+    const px = this.cx + ux * drift.along + uz * drift.across
+    const pz = this.cz + uz * drift.along - ux * drift.across
     const tl = tau - s.grabAt
     for (const side of ['home', 'away'] as const) {
       const m = men[side]
       const sgn = side === 'home' ? 1 : -1
       bodyAt(s, side, tau, m.body)
-      hitShake(s, side, tau, m.shake)
+      // a landed punch: a physical impact (the chain bends his trunk in pose(); here only where he stands), else the keyed rock
+      if (this.physics && this.rapier) {
+        m.phys ??= new PunchBody(this.rapier, m.rig)
+        m.phys.stagger.advance(this.dt)
+        m.shake.headYaw = m.shake.headRoll = m.shake.headPitch = m.shake.yaw = m.shake.lean = m.shake.back = 0
+      } else {
+        m.phys?.dispose()
+        m.phys = null
+        hitShake(s, side, tau, m.shake)
+      }
       // never quite still: breath and sway (more of it once they are spent)
       const tired = s.tiredAt !== null ? smoothstep(s.tiredAt - 3, s.tiredAt + 1, tau) : smoothstep(12, 30, tl) * 0.6
       const ph = s.phase + (side === 'home' ? 0 : 2.1)
@@ -501,13 +672,14 @@ export class FightSolver {
       m.body.yaw += 0.03 * Math.sin(0.7 * tl + ph) + m.shake.yaw
       m.body.crouch += 0.02 * Math.sin((2.2 + 2.6 * tired) * tl + ph + 1) + 0.08 * tired
       m.body.hipZ += m.lunge
+      workBody(s, side, tau, m.body)
       // he faces his man down the pair's line; stands half the gap from its middle, off it to his left by `lat`
       m.yaw = Math.atan2(-ux * sgn, -uz * sgn)
       const back = gap / 2 + m.shake.back
       const lx = Math.cos(m.yaw)
       const lz = -Math.sin(m.yaw)
-      m.x = this.cx + ux * sgn * back + lx * m.body.lat + m.clearX
-      m.z = this.cz + uz * sgn * back + lz * m.body.lat + m.clearZ
+      m.x = px + ux * sgn * back + lx * m.body.lat + m.clearX + (m.phys?.stagger.x ?? 0)
+      m.z = pz + uz * sgn * back + lz * m.body.lat + m.clearZ + (m.phys?.stagger.z ?? 0)
     }
     this.keepClear(s, tau)
   }
@@ -546,7 +718,15 @@ export class FightSolver {
   private palmLen(m: Man, h: Hand): number {
     const g = m.rig.gripPalm[h]
     const len = g.lengthSq() > 1e-6 ? Math.abs(g.y) : 0.3
-    return len * m.rig.bones[`hand_${h}`].scale.y
+    return len * m.rig.bones[`hand_${h}`].scale.y * handScale(m.rig)
+  }
+
+  /** The palm's hold point (world), as the hand is drawn now. */
+  private palmAt(m: Man, h: Hand, out: V): V {
+    const g = m.rig.gripPalm[h]
+    if (g.lengthSq() > 1e-6) out.copy(g)
+    else out.set(0, -0.3, 0)
+    return out.multiplyScalar(handScale(m.rig)).applyMatrix4(m.rig.bones[`hand_${h}`].matrixWorld)
   }
 
   /** Stage one: a fighter's root, legs and trunk (call right after his AthleteRig.apply()). */
@@ -558,6 +738,7 @@ export class FightSolver {
     if (m.wUp <= 0 && m.wRoot <= 0) {
       m.feet = null
       m.hasLast = false
+      m.phys?.release()
       return
     }
     const Bn = rig.bones
@@ -577,6 +758,7 @@ export class FightSolver {
       r.updateMatrixWorld(true)
       m.feet = null
       m.hasLast = false
+      m.phys?.release()
       return
     }
     const P = m.body
@@ -643,6 +825,11 @@ export class FightSolver {
         Bn[n].quaternion.copy(m.base.get(n)!).slerp(solved, m.wUp)
       }
     }
+    // a punch that landed on him: the chain's share over the spine and chest (the head's goes on in finish())
+    if (m.phys) {
+      r.updateMatrixWorld(true)
+      m.phys.step(this.dt, m.hasClean ? m.neckC : Bn.neck.quaternion, m.hasClean ? m.headC : Bn.head.quaternion)
+    }
     // head and arms as they were left last frame (finish() does them properly once both men stand)
     if (m.hasLast) for (const n of UPPER) Bn[n].quaternion.copy(m.last.get(n)!)
     r.updateMatrixWorld(true)
@@ -659,6 +846,15 @@ export class FightSolver {
     const foot = Bn[`foot_${h}`]
     const hip = v3().setFromMatrixPosition(thigh.matrixWorld)
     const ankle = v3(f.x, d.skate + f.lift, f.z)
+    // a skate that loses the ice: out to its side and back from under him, then pulled in again
+    const slip = slipAt(this.script!, m.side, this.tau)
+    let footYaw = f.yaw
+    if (slip && slip.foot === h && m.wPose > 0.5) {
+      const sd = h === 'L' ? 1 : -1
+      ankle.x += (Math.cos(yaw) * sd * SLIP_FT.out - Math.sin(yaw) * SLIP_FT.back) * slip.k
+      ankle.z += (-Math.sin(yaw) * sd * SLIP_FT.out - Math.cos(yaw) * SLIP_FT.back) * slip.k
+      footYaw += sd * SLIP_FT.yaw * slip.k
+    }
     // the knee goes out over the toe (a skate boot does not let the ankle bend sideways), a little the way he faces
     const fwd = v3(Math.sin(yaw) * 0.3 + Math.sin(f.yaw), 0, Math.cos(yaw) * 0.3 + Math.cos(f.yaw)).normalize()
     const pole = hip.clone().add(ankle).multiplyScalar(0.5).addScaledVector(fwd, 3)
@@ -672,7 +868,7 @@ export class FightSolver {
     thigh.quaternion.copy(parentQ.invert()).multiply(Wt)
     shin.quaternion.copy(_qb.copy(Wt).invert()).multiply(Ws)
     // the skate flat on the ice, pointing where its plant points
-    foot.quaternion.copy(_qb.copy(Ws).invert()).multiply(_qc.setFromAxisAngle(AY, f.yaw))
+    foot.quaternion.copy(_qb.copy(Ws).invert()).multiply(_qc.setFromAxisAngle(AY, footYaw))
   }
 
   /**
@@ -691,6 +887,9 @@ export class FightSolver {
       const o = men[otherSide(side)]
       if (!m.posed || isDown(m.rig)) {
         m.hasLast = false
+        m.hasClean = false
+        m.fistOk = false
+        if (isDown(m.rig)) m.phys?.release()
         continue
       }
       const Bn = m.rig.bones
@@ -723,6 +922,7 @@ export class FightSolver {
         Bn.shoulder_R.updateMatrixWorld(true)
       }
     }
+    this.landPunches(isDown)
     // a hold stretched taut pulls the pair together; it lets them back out slowly
     if (this.dt > 0) this.pull = taut > 0 ? Math.min(PULL_MAX, this.pull + taut * 0.6) : this.pull * Math.exp(-this.dt / 0.6)
   }
@@ -761,6 +961,65 @@ export class FightSolver {
     const roll = P.headRoll + m.shake.headRoll
     Bn.neck.quaternion.setFromAxisAngle(AY, yaw * 0.4).multiply(_qa.setFromAxisAngle(AX, pitch * 0.45)).multiply(_qb.setFromAxisAngle(AZ, -roll * 0.4))
     Bn.head.quaternion.setFromAxisAngle(AY, yaw * 0.6).multiply(_qa.setFromAxisAngle(AX, pitch * 0.55)).multiply(_qb.setFromAxisAngle(AZ, -roll * 0.6))
+    m.neckC.copy(Bn.neck.quaternion)
+    m.headC.copy(Bn.head.quaternion)
+    m.hasClean = true
+    // the chain's share: the head turned against the chest (in the chest's frame), the neck taking the lower part of it
+    if (m.phys && m.phys.busy) {
+      const D = m.phys.headDelta
+      const all = _qc.copy(D).multiply(m.neckC).multiply(m.headC)
+      Bn.neck.quaternion.copy(_qa.identity().slerp(D, NECK_SHARE)).multiply(m.neckC)
+      Bn.head.quaternion.copy(_qb.copy(Bn.neck.quaternion).invert()).multiply(all)
+      this.debug[m.side].knock = 2 * Math.acos(Math.min(1, Math.abs(D.w)))
+    }
+    // a head turns fast, it does not jump: neither bone faster than the pop line (the look, a slip and a blow can add up)
+    for (const [bone, was] of [[Bn.neck, m.drawnNeck], [Bn.head, m.drawnHead]] as const) {
+      if (!fresh && this.dt > 0) {
+        const ang = was.angleTo(bone.quaternion)
+        const max = HEAD_RATE * this.dt
+        if (ang > max) bone.quaternion.copy(_qa.copy(was).slerp(bone.quaternion, max / ang))
+      }
+      was.copy(bone.quaternion)
+    }
+  }
+
+  /**
+   * The punches that land this frame, as impacts on the man hit: at the point
+   * the fist is on his helmet, the way the fist has been travelling. (The beat
+   * and whether it landed are the stream's; a miss never gets here.)
+   */
+  private landPunches(isDown: (rig: AthleteRig) => boolean): void {
+    const s = this.script!
+    const men = this.men!
+    if (this.stepped) {
+      for (const p of s.punches) {
+        if (!p.landed || p.at <= this.prevTau || p.at > this.tau) continue
+        const by = men[p.by]
+        const on = men[otherSide(p.by)]
+        if (!on.phys || !by.posed || !on.posed || !by.fistOk || isDown(on.rig) || isDown(by.rig)) continue
+        const at = by.fist[p.hand]
+        const dir = at.clone().sub(by.fistWas[p.hand])
+        // (a fist that was already there, or is coming back: from his shoulder through the helmet)
+        const through = on.anchors.head.clone().sub(by.anchors.shoulder[p.hand])
+        if (dir.lengthSq() < 1e-6 || dir.dot(through) <= 0) dir.copy(through)
+        dir.normalize()
+        on.phys.hit(at, dir, p.heavy)
+        this.onLand?.(at.x, at.z, p.heavy)
+        const n = Math.hypot(dir.x, dir.z)
+        // over the ice it goes mostly away from the puncher (a hook's sideways part turns the fall, it does not aim it)
+        const away = through.setY(0).normalize()
+        const fx = n > 1e-3 ? 0.6 * (dir.x / n) + 0.4 * away.x : away.x
+        const fz = n > 1e-3 ? 0.6 * (dir.z / n) + 0.4 * away.z : away.z
+        const fn = Math.hypot(fx, fz) || 1
+        this.lastHit[on.side] = { dirX: fx / fn, dirZ: fz / fn, tau: p.at }
+      }
+    }
+    for (const side of ['home', 'away'] as const) {
+      const m = men[side]
+      if (!m.posed || isDown(m.rig)) continue
+      for (const h of ['L', 'R'] as const) m.fistWas[h].copy(m.fist[h])
+      m.fistOk = true
+    }
   }
 
   /** A point given from a shoulder joint in a chest's frame ([out, up, forward]) → world. */
@@ -779,6 +1038,8 @@ export class FightSolver {
     switch (key.pose) {
       case 'guard':
         this.fromShoulder(A, h, ARM.guard[h], palm)
+        // spent arms hang: the fists come down off the cheek as the fight goes on
+        if (GUARD_DROP > 0) palm.y -= GUARD_DROP * fatigue(this.script!, this.tau)
         dirIn(A, POLE.guard)
         return
       case 'low':
@@ -817,7 +1078,15 @@ export class FightSolver {
         const from = v3(-toMe.z * side, 0, toMe.x * side)
         if (p && !p.landed) {
           const through = key.pose === 'follow'
-          if (p.index % 2 === 0) {
+          if (p.dodge === 'duck') {
+            // over the top of a man who has gone under it, and on past
+            palm.copy(O.head).addScaledVector(toMe, through ? -0.4 : 0.12).addScaledVector(from, through ? -0.1 : 0.1)
+            palm.y += MISS_OVER - (through ? 0.1 : 0)
+          } else if (p.dodge === 'smother') {
+            // he has come in under it: the arm goes over his shoulder and lands across his back
+            palm.copy(O.head).addScaledVector(toMe, through ? -0.75 : -0.5).addScaledVector(from, 0.3)
+            palm.y += through ? 0.28 : 0.52
+          } else if (p.index % 2 === 0) {
             // it falls short as he pulls his head back, and swings on across in front of his face
             palm.copy(O.head).addScaledVector(toMe, through ? 0.6 : MISS_SHORT).addScaledVector(from, through ? -0.5 : 0.22)
             palm.y += through ? -0.3 : 0.04
@@ -854,7 +1123,15 @@ export class FightSolver {
       // an overhand comes over the top; a reach for the sweater comes up to it
       const style = b.punch !== undefined ? s.punches[b.punch]?.style : undefined
       if (b.pose === 'strike' && style === 'overhand') palm.y += 0.22 * Math.sin(Math.PI * u)
+      else if (b.pose === 'strike' && style === 'uppercut') palm.y -= 0.16 * Math.sin(Math.PI * u)
       else if (b.pose === 'hold' && a.pose !== 'tie') palm.y += 0.1 * Math.sin(Math.PI * u)
+    }
+    // a punch that misses never passes through the helmet it missed on its way there
+    const pb = b.punch !== undefined ? s.punches[b.punch] : undefined
+    if (pb && !pb.landed) {
+      const off = palm.clone().sub(o.anchors.head)
+      const dist = off.length()
+      if (dist < MISS_CLEAR && dist > 1e-4) palm.addScaledVector(off, MISS_CLEAR / dist - 1)
     }
     const upper = Bn[`upperarm_${h}`]
     const fore = Bn[`forearm_${h}`]
@@ -871,6 +1148,7 @@ export class FightSolver {
     const Wu = new THREE.Quaternion()
     const Wf = new THREE.Quaternion()
     let goal = palm.clone()
+    const at = v3()
     for (let it = 0; it < 2; it++) {
       // the palm no nearer the shoulder than a folded arm, no further than a nearly straight one
       const off = goal.clone().sub(S)
@@ -885,15 +1163,12 @@ export class FightSolver {
       fore.quaternion.copy(_qb.copy(Wu).invert()).multiply(Wf)
       upper.updateMatrixWorld(true)
       // the glove's own hold point sits a little off the forearm's line: aim again by what it missed
-      const g = m.rig.gripPalm[h]
-      const at = (g.lengthSq() > 1e-6 ? g.clone() : v3(0, -0.3, 0)).applyMatrix4(hand.matrixWorld)
-      const miss = want.clone().sub(at)
+      const miss = want.clone().sub(this.palmAt(m, h, at))
       if (it === 1 || miss.lengthSq() < 1e-5) break
       goal = T.add(miss)
     }
+    m.fist[h].copy(this.palmAt(m, h, at))
     if (m.wPose >= 1) {
-      const g = m.rig.gripPalm[h]
-      const at = (g.lengthSq() > 1e-6 ? g.clone() : v3(0, -0.3, 0)).applyMatrix4(hand.matrixWorld)
       const err = at.distanceTo(want)
       if (h === 'L' && b.pose === 'hold' && u >= 1) this.debug[m.side].grabErr = err
       if (b.pose === 'strike' && u > 0.98) this.debug[m.side].strikeErr = err

@@ -82,9 +82,20 @@ const MIN_SOFT = 0.12
 export function buildTrack<P>(first: P, keys: ReadonlyArray<Key<P>>): Array<Key<P>> {
   const sorted = keys.map((k, i) => ({ k, i })).sort((a, b) => a.k.t - b.k.t || a.i - b.i)
   const out: Array<Key<P>> = [{ t: -1e9, dur: 0, pose: first, ease: 'linear' }]
-  for (const { k: k0 } of sorted) {
+  for (let idx = 0; idx < sorted.length; idx++) {
+    const k0 = sorted[idx]!.k
     const k: Key<P> = { ...k0 }
     let last = out[out.length - 1]!
+    // a return to rest that would arrive on the heels of a move (his next punch is already thrown): it takes its time
+    // after that move, or, with the move after it already due, is skipped (he goes straight on)
+    if (k.soft && !last.soft && out.length > 1) {
+      const need = Math.max(MIN_SOFT, 0.6 * k0.dur)
+      if (k.t - last.t < need) {
+        const next = sorted[idx + 1]?.k
+        if (next && (next.t - next.dur < last.t + need || next.t <= last.t + need)) continue
+        k.t = last.t + need
+      }
+    }
     let start = k.t - k.dur
     // a return to rest still on its way when this move must start: squeeze it, or go straight on from the pose before it
     while (out.length > 1 && last.soft && last.t > start + 1e-9) {
@@ -121,7 +132,9 @@ export function evalTrack<P>(track: ReadonlyArray<Key<P>>, t: number): { a: Key<
 
 // ── the script ──────────────────────────────────────────────────────────────
 
-export type PunchStyle = 'overhand' | 'straight' | 'hook'
+export type PunchStyle = 'overhand' | 'straight' | 'hook' | 'uppercut'
+/** How a man gets out of the way of a punch that misses: head back and aside, down under it, or in on the puncher to smother it. */
+export type Dodge = 'slip' | 'duck' | 'smother'
 export interface PunchPlan {
   index: number
   at: number
@@ -130,11 +143,18 @@ export interface PunchPlan {
   landed: boolean
   heavy: boolean
   style: PunchStyle
+  /** His own rhythm (s): the wind-up to the cock, the fist's travel to the beat, the way back. No two the same; all longer as he tires. */
+  wind: number
+  lead: number
+  back: number
+  /** A miss: how the other man avoids it. A hit: whether he sees it coming and turns his head from it. */
+  dodge: Dodge
+  brace: boolean
 }
 
 export type ArmPose = 'guard' | 'hold' | 'cock' | 'strike' | 'follow' | 'tie' | 'low' | 'apart'
 export type BodyPoseName =
-  | 'stance' | 'load' | 'drive' | 'loadL' | 'driveL' | 'slipR' | 'slipL'
+  | 'stance' | 'load' | 'drive' | 'loadL' | 'driveL' | 'loadU' | 'driveU' | 'slipR' | 'slipL' | 'duck' | 'smother' | 'braceR' | 'braceL'
   | 'tie' | 'tired' | 'throw' | 'tipped' | 'over' | 'apart'
 
 export interface FightScript {
@@ -155,6 +175,8 @@ export interface FightScript {
   body: Record<FightSide, Array<Key<BodyPoseName>>>
   /** A phase for the idle sway, from the seed. */
   phase: number
+  /** Skates that lose the ice for a moment and find it again. */
+  slips: Record<FightSide, Array<{ at: number; foot: Hand }>>
 }
 
 /** A stable 0..1 from two integers (the fight's seed and a counter). */
@@ -181,10 +203,24 @@ export function scriptFight(beats: ReadonlyArray<FightBeat>, separateAt: number,
   const punches: PunchPlan[] = []
   for (const b of beats) {
     if (b.kind !== 'punch' || !b.by || b.at >= endAt + 0.3) continue
-    const r = hash01(seed, punches.length)
+    const n = punches.length
+    const r = hash01(seed, n)
     const hand: Hand = b.hand === 'L' ? 'L' : 'R'
-    const style: PunchStyle = hand === 'R' ? (r < 0.45 ? 'overhand' : r < 0.7 ? 'straight' : 'hook') : r < 0.5 ? 'straight' : 'hook'
-    punches.push({ index: punches.length, at: b.at, by: b.by, hand, landed: !!b.landed, heavy: !!b.heavy, style })
+    const style: PunchStyle = hand === 'R' ? (r < 0.36 ? 'overhand' : r < 0.56 ? 'straight' : r < 0.78 ? 'hook' : 'uppercut') : r < 0.4 ? 'straight' : r < 0.7 ? 'hook' : 'uppercut'
+    // his rhythm: a punch thrown straight after his last one is short; the first of a flurry is wound up; tired arms are slow
+    const tired = fatigueOf(grabAt, tiredAt, b.at)
+    let prev: PunchPlan | undefined
+    for (const q of punches) if (q.by === b.by) prev = q
+    const flurry = !!prev && b.at - prev.at < 0.95
+    const rd = hash01(seed, 300 + n)
+    punches.push({
+      index: n, at: b.at, by: b.by, hand, landed: !!b.landed, heavy: !!b.heavy, style,
+      wind: (flurry ? 0.13 + 0.05 * hash01(seed, 100 + n) : 0.2 + 0.14 * hash01(seed, 100 + n)) * (1 + 0.6 * tired),
+      lead: (0.13 + 0.06 * hash01(seed, 200 + n)) * (1 + 0.4 * tired),
+      back: (0.22 + 0.2 * rd) * (1 + 0.7 * tired),
+      dodge: rd < 0.4 ? 'slip' : rd < 0.7 ? 'duck' : 'smother',
+      brace: hash01(seed, 400 + n) < 0.5,
+    })
   }
   const clinches: FightScript['clinches'] = []
   for (const b of beats) {
@@ -196,6 +232,15 @@ export function scriptFight(beats: ReadonlyArray<FightBeat>, separateAt: number,
     squareAt, grabAt, grabBy, endAt, linesmenAt, separateAt, boxAt, down, tiredAt, punches, clinches,
     arm: { home: { L: [], R: [] }, away: { L: [], R: [] } }, body: { home: [], away: [] },
     phase: hash01(seed, 977) * Math.PI * 2,
+    slips: { home: [], away: [] },
+  }
+  // on skates nobody's feet stay put: every few seconds one of them goes and he catches himself
+  for (const [k, side] of (['home', 'away'] as const).entries()) {
+    let t = grabAt + 1.5 + 3.5 * hash01(seed, 500 + k)
+    for (let i = 0; t < endAt - 0.8 && i < 24; i++) {
+      script.slips[side].push({ at: t, foot: hash01(seed, 520 + 31 * k + i) < 0.5 ? 'L' : 'R' })
+      t += 3.2 + 4.2 * hash01(seed, 560 + 31 * k + i)
+    }
   }
   for (const side of ['home', 'away'] as const) {
     script.arm[side].L = armTrack(script, side, 'L')
@@ -211,11 +256,11 @@ function armTrack(s: FightScript, side: FightSide, hand: Hand): Array<Key<ArmPos
   if (hand === 'L') keys.push({ t: s.grabAt + (side === s.grabBy ? 0 : GRAB_ANSWER_S), dur: REACH_S, pose: 'hold', ease: 'out' })
   for (const p of s.punches) {
     if (p.by !== side || p.hand !== hand) continue
-    keys.push({ t: p.at - PUNCH.cock, dur: PUNCH.cockDur, pose: 'cock', ease: 'smooth', punch: p.index })
-    keys.push({ t: p.at, dur: PUNCH.cock, pose: 'strike', ease: 'in', punch: p.index })
+    keys.push({ t: p.at - p.lead, dur: p.wind, pose: 'cock', ease: 'smooth', punch: p.index })
+    keys.push({ t: p.at, dur: p.lead, pose: 'strike', ease: 'in', punch: p.index })
     keys.push({ t: p.at + PUNCH.follow, dur: PUNCH.follow, pose: 'follow', ease: 'out', punch: p.index })
     // (the fist comes straight back off the helmet: quick at first, easing into the guard)
-    keys.push({ t: p.at + PUNCH.follow + PUNCH.back, dur: PUNCH.back, pose: rest, ease: 'out', soft: true })
+    keys.push({ t: p.at + PUNCH.follow + p.back, dur: p.back, pose: rest, ease: 'out', soft: true })
   }
   for (const c of s.clinches) {
     keys.push({ t: c.from + TIE_S, dur: TIE_S, pose: 'tie', ease: 'smooth', soft: true })
@@ -232,13 +277,19 @@ function bodyTrack(s: FightScript, side: FightSide): Array<Key<BodyPoseName>> {
   for (const p of s.punches) {
     if (p.by === side) {
       const L = p.hand === 'L'
-      keys.push({ t: p.at - PUNCH.cock, dur: PUNCH.cockDur, pose: L ? 'loadL' : 'load', ease: 'smooth', punch: p.index })
-      keys.push({ t: p.at + 0.01, dur: PUNCH.cock + 0.01, pose: L ? 'driveL' : 'drive', ease: 'in', punch: p.index })
-      keys.push({ t: p.at + 0.46, dur: 0.4, pose: 'stance', ease: 'smooth', soft: true })
+      const U = p.style === 'uppercut' && !L
+      keys.push({ t: p.at - p.lead, dur: p.wind, pose: L ? 'loadL' : U ? 'loadU' : 'load', ease: 'smooth', punch: p.index })
+      keys.push({ t: p.at + 0.01, dur: p.lead + 0.01, pose: L ? 'driveL' : U ? 'driveU' : 'drive', ease: 'in', punch: p.index })
+      keys.push({ t: p.at + 0.16 + p.back, dur: 0.1 + p.back, pose: 'stance', ease: 'smooth', soft: true })
     } else if (!p.landed) {
-      // he sees it coming and gets his head out of the way
-      keys.push({ t: p.at - 0.03, dur: 0.24, pose: p.hand === 'L' ? 'slipL' : 'slipR', ease: 'out', punch: p.index })
-      keys.push({ t: p.at + 0.4, dur: 0.34, pose: 'stance', ease: 'smooth', soft: true })
+      // he sees it coming: head back and aside, down under it, or in on the puncher to smother it
+      const pose: BodyPoseName = p.dodge === 'duck' ? 'duck' : p.dodge === 'smother' ? 'smother' : p.hand === 'L' ? 'slipL' : 'slipR'
+      keys.push({ t: p.at - 0.03, dur: p.dodge === 'slip' ? 0.24 : 0.3, pose, ease: 'out', punch: p.index })
+      keys.push({ t: p.at + (p.dodge === 'slip' ? 0.4 : 0.55), dur: 0.34, pose: 'stance', ease: 'smooth', soft: true })
+    } else if (p.brace) {
+      // he sees this one too and cannot get out of the way: the face turns from it, the shoulder comes up, the helmet takes it
+      keys.push({ t: p.at - 0.02, dur: 0.17, pose: p.hand === 'L' ? 'braceL' : 'braceR', ease: 'out', punch: p.index })
+      keys.push({ t: p.at + 0.5, dur: 0.4, pose: 'stance', ease: 'smooth', soft: true })
     }
   }
   for (const c of s.clinches) {
@@ -303,12 +354,23 @@ export const BODY_POSES: Record<BodyPoseName, BodyParams> = {
   // the left: he lets go of the sweater and throws it short
   loadL: B({ yaw: 0.02, hipYaw: 0.02, lean: 0.56, hipZ: -0.34 }),
   driveL: B({ yaw: -0.68, hipYaw: -0.3, lean: 0.68, side: -0.05, hipZ: -0.14, shrugL: 0.12 }),
+  // the uppercut: he sinks under the grip arm, the fist down by his hip, and comes up through it
+  loadU: B({ yaw: -0.46, hipYaw: -0.2, lean: 0.68, side: -0.1, crouch: 0.24, hipZ: -0.36 }),
+  driveU: B({ yaw: 0.3, hipYaw: 0.16, lean: 0.5, side: 0.04, crouch: -0.04, hipZ: -0.16, shrugR: 0.14 }),
   // a right hand coming at his left cheek: head back and to his right, chin behind the left shoulder
   slipR: B({ yaw: -0.12, hipYaw: -0.08, lean: 0.34, side: -0.22, crouch: 0.14, hipZ: -0.4, headYaw: -0.3, headPitch: 0.22, headRoll: -0.12, shrugL: 0.14 }),
   slipL: B({ yaw: -0.46, hipYaw: -0.18, lean: 0.34, side: 0.22, crouch: 0.14, hipZ: -0.4, headYaw: 0.3, headPitch: 0.22, headRoll: 0.12, shrugR: 0.14 }),
-  // tied up: chests together, hips back, his head beside the other man's (each over the other's right shoulder)
-  tie: B({ yaw: -0.05, hipYaw: -0.03, lean: 0.56, crouch: 0.1, hipZ: -0.38, lat: 0.3, headYaw: -0.25, headPitch: 0.2, headRoll: 0.1 }),
-  tired: B({ yaw: 0, lean: 0.7, crouch: 0.18, hipZ: -0.48, lat: 0.3, headYaw: -0.2, headPitch: 0.34, headRoll: 0.12 }),
+  // under it: knees and hips drop, the punch goes over the top
+  duck: B({ yaw: -0.2, hipYaw: -0.1, lean: 0.9, crouch: 0.4, hipZ: -0.5, headPitch: 0.3, shrugL: 0.1, shrugR: 0.1 }),
+  // in on him: he steps inside the punch, low, with his head down by the puncher's ribs on his own left (the pair closes, gapAt)
+  smother: B({ yaw: -0.1, hipYaw: -0.05, lean: 0.88, crouch: 0.32, hipZ: -0.36, lat: 0.5, headYaw: -0.3, headPitch: 0.4, headRoll: 0.12 }),
+  // he cannot get out of the way of this one: the face turns from it, the near shoulder comes up, the helmet takes it
+  braceR: B({ yaw: -0.4, hipYaw: -0.15, lean: 0.56, crouch: 0.06, headYaw: -0.34, headPitch: 0.2, headRoll: -0.08, shrugL: 0.16 }),
+  braceL: B({ yaw: -0.16, hipYaw: -0.08, lean: 0.56, crouch: 0.06, headYaw: 0.34, headPitch: 0.2, headRoll: 0.08, shrugR: 0.16 }),
+  // tied up: two men hanging on. Chests together, hips back, heads down on each other's right shoulder
+  // (the arms round his back are fitted to this stance: move the bodies and the right forearm goes through him)
+  tie: B({ yaw: -0.05, hipYaw: -0.03, lean: 0.56, crouch: 0.1, hipZ: -0.38, lat: 0.3, headYaw: -0.25, headPitch: 0.26, headRoll: 0.13 }),
+  tired: B({ yaw: 0, lean: 0.7, crouch: 0.18, hipZ: -0.48, lat: 0.3, headYaw: -0.2, headPitch: 0.4, headRoll: 0.15 }),
   // the takedown: he turns and hauls his man over his lead leg / the man going over
   throw: B({ yaw: 0.5, hipYaw: 0.3, lean: 0.74, side: 0.16, crouch: 0.1, hipZ: -0.25, lat: 0.25 }),
   tipped: B({ yaw: -0.3, lean: 0.95, side: -0.34, crouch: 0.3, hipX: -0.25, hipZ: -0.2, lat: 0.25, headPitch: 0.3 }),
@@ -405,6 +467,8 @@ export function gapAt(s: FightScript, tau: number, grabGap: number, clinchGap: n
     const t = tau - p.at
     if (t < -0.5 || t > 1.4) continue
     g -= 0.14 * (1 - c) * bell(t + 0.02, 0.2)
+    // a man who smothers a punch steps in on it
+    if (!p.landed && p.dodge === 'smother') g -= 0.2 * (1 - c) * bell(t - 0.12, 0.34)
   }
   const tl = tau - s.grabAt
   return g + (0.05 * Math.sin(1.7 * tl + s.phase) + 0.03 * Math.sin(2.9 * tl + 2 * s.phase)) * (1 - 0.5 * c)
@@ -419,13 +483,88 @@ export function gapAt(s: FightScript, tau: number, grabGap: number, clinchGap: n
 export function pairTurn(s: FightScript, tau: number): number {
   const tl = tau - s.grabAt
   if (tl <= 0) return 0
-  let a = (0.13 * Math.sin(0.55 * tl + s.phase) + 0.07 * Math.sin(1.21 * tl + 2.3 * s.phase)) * smoothstep(0, 1.5, tl)
+  let a = (0.36 * Math.sin(0.29 * tl + s.phase) + 0.15 * Math.sin(0.77 * tl + 2.3 * s.phase)) * smoothstep(0, 2.5, tl)
   for (const p of s.punches) {
     const t = tau - p.at
     if (t < 0 || t > 2.5) continue
-    a += (p.by === 'home' ? 1 : -1) * (p.hand === 'R' ? 1 : -1) * 0.07 * impulse(t, 0.28)
+    a += (p.by === 'home' ? 1 : -1) * (p.hand === 'R' ? 1 : -1) * 0.11 * impulse(t, 0.28)
   }
-  return a
+  return a * settleOut(s, tau)
+}
+
+/** 1 through the fight, 0 by the time it ends (the fall, the linesmen): the pair is back on the sim's line for what comes next. */
+export function settleOut(s: FightScript, tau: number): number {
+  const end = Math.min(s.endAt, s.linesmenAt)
+  return 1 - smoothstep(end - 2.2, end - 0.4, tau)
+}
+
+/** The pair's middle wandering over the ice as they haul on each other (ft): along their line, across it. */
+export function pairDrift(s: FightScript, tau: number, out: { along: number; across: number }): { along: number; across: number } {
+  const tl = tau - s.grabAt
+  const k = tl <= 0 ? 0 : smoothstep(0, 3, tl) * settleOut(s, tau)
+  out.along = 0.55 * Math.sin(0.23 * tl + 1.3 * s.phase) * k
+  out.across = 0.7 * Math.sin(0.17 * tl + 0.7 * s.phase) * k
+  return out
+}
+
+/** How spent the two are, 0 fresh .. 1 hanging on: it builds over the fight (and is full once the sim says they are tired). */
+export function fatigueOf(grabAt: number, tiredAt: number | null, tau: number): number {
+  const slow = 0.75 * smoothstep(grabAt + 5, grabAt + 26, tau)
+  return tiredAt === null ? slow : Math.max(slow, smoothstep(tiredAt - 3, tiredAt + 1, tau))
+}
+export const fatigue = (s: FightScript, tau: number): number => fatigueOf(s.grabAt, s.tiredAt, tau)
+
+/** A slipping skate: 0 planted .. 1 out from under him .. 0 planted again, `u` seconds after it goes. */
+export function slipCurve(u: number): number {
+  return u <= 0 || u >= SLIP_S ? 0 : smoothstep(0, 0.16, u) * (1 - smoothstep(0.24, SLIP_S, u))
+}
+export const SLIP_S = 0.6
+/** The skate of his that is slipping at `tau`, and how far gone it is (0..1). */
+export function slipAt(s: FightScript, side: FightSide, tau: number): { foot: Hand; k: number } | null {
+  for (const e of s.slips[side]) {
+    const u = tau - e.at
+    if (u > 1e-9 && u < SLIP_S - 1e-9) return { foot: e.foot, k: slipCurve(u) }
+  }
+  return null
+}
+
+/**
+ * A body that is working, added to the keyed pose: weight going from skate to
+ * skate, the head bobbing, more lean and less height as he tires, the lurch
+ * when the other man hauls on his sweater to throw, and the dip when a skate
+ * goes. Small next to the keyed poses; all a function of the time.
+ */
+export function workBody(s: FightScript, side: FightSide, tau: number, body: BodyParams): BodyParams {
+  const tl = tau - s.grabAt
+  if (tl <= 0) return body
+  // (tied up they hang on each other: the arms round his back are fitted to that stance, so the body keeps it)
+  const on = smoothstep(0, 0.8, tl) * (1 - clinchWeight(s, tau))
+  const f = fatigue(s, tau)
+  const ph = s.phase + (side === 'home' ? 0 : 2.1)
+  const shift = Math.sin(1.9 * tl + ph)
+  body.hipX += 0.1 * shift * on
+  body.side += 0.035 * shift * on
+  body.headPitch += (0.05 * Math.sin(3.1 * tl + 1.7 * ph) + 0.1 * f) * on
+  body.headYaw += 0.06 * Math.sin(1.3 * tl + 2 * ph) * on
+  // (spent, he sinks and his head hangs; he does not fold further over: the two would lie on each other's arms)
+  body.crouch += 0.07 * f * on
+  // the puncher hauls him in by the collar as he throws: he lurches onto it and catches himself
+  for (const p of s.punches) {
+    if (p.by === side) continue
+    const t = tau - (p.at - p.lead)
+    if (t <= 0 || t > 1.2) continue
+    const j = impulse(t, 0.17) * on
+    body.lean += 0.05 * j
+    body.side += (p.hand === 'R' ? -0.06 : 0.06) * j
+    body.hipZ += 0.08 * j
+  }
+  const slip = slipAt(s, side, tau)
+  if (slip) {
+    body.crouch += 0.16 * slip.k * on
+    body.side += (slip.foot === 'L' ? 0.07 : -0.07) * slip.k * on
+    body.lean += 0.05 * slip.k * on
+  }
+  return body
 }
 
 /**

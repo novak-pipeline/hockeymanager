@@ -434,3 +434,91 @@ Still wrong (blunt):
   only its launch scale was unit-tested.
 - Left punches are rare in the beats, so fights are mostly rights; variety comes from three punch styles
   (overhand, straight, hook) picked by a hash of the fight.
+
+## Fights: bare fists, punches with physics, the polish round, the reason (2026-12-07)
+
+The owner on the two-man fights: "better but their hands look like gloves, and the hits should have physics",
+then "one more polish round, so it doesnt feel like watching rokem sockem robots", then "the reason for the fight
+should be apparent". Four pieces, all on `worktree-agent-ac1ca9473f023f09a`.
+
+**Bare hands** (`fightPose.ts`, `bareHands` / `gloveOf` / `bareVertex`; `athlete.ts` not touched). The first try
+only scaled the hand bones and re-coloured hand-weighted verts: the cuff (skinned to the forearm) stayed, full
+size, in team colours. Now an owner body has a second POSITION buffer per shared body (built once, 240 KB): every
+gear triangle in the accessory quarter of the unwrap that hangs on `hand_*` / `forearm_*` / `foretwist_*` (the
+stick left out) is moved in bind space: past the wrist the glove shrinks whole about the wrist joint
+(`BARE.fist` 0.55), up the forearm the cuff keeps its place along the arm and closes in to a wrist (0.09 to
+0.125 ft). The rig's own geometry points at that buffer while he is bare-handed and his own `uv` sends those
+verts to the forehead's skin texel; nothing shared is written. One skin tone for everyone (the gear atlas has
+one). The default (committed) athletes keep the old way: hand bones scaled, the gloves role in his skin colour.
+Trap found: `SkinnedMesh.bindMatrixInverse` is NOT the inverse of `bindMatrix` on an attached mesh (three keeps
+the inverse of the mesh's world matrix there); use `bindMatrix.clone().invert()`.
+
+**Punches with physics** (`punchPhysics.ts`, new). Each fighter has a Rapier chain: pelvis (kinematic, carried
+by the pose, so the skates stay planted), lower back, chest, head on its neck; ball joints; each body held to the
+posed body by a spring (`PUNCH_PHYS.spring`), softer just after a blow. A landed punch (`FightSolver.landPunches`,
+at the frame the beat passes) is an impulse on the head AT the fist, the way the fist was travelling the frame
+before, plus a share high on the chest. The chain owns spine, chest, neck and head for 0.55 s (0.9 s heavy), then
+hands back over 0.3 s; the solver re-solves both men's arms on the moved trunk (the grab stays on the collar).
+`Stagger` (pure): where he stands is a mass on a damped spring, kicked along the punch: 0.12 ft for a light one,
+0.6 ft for a heavy one, his skates step after it. A miss never reaches the physics. The chain is idle (no steps)
+between blows, starts ON the pose with the pose's velocity, and its share of a drawn bone is rate-limited
+(10 rad/s); neck and head are capped at 10.5 rad/s whatever moves them. `?punchphys=0` / `Rink3dRenderer.fightPhysics`
+/ no Rapier = the old keyed rock (`hitShake`). A punch KNOCKDOWN (`down`, how = punch) is the ragdoll fall as
+before, now aimed the way the last landed punch was travelling (`FightSolver.aimBlow` -> `FightBlow.dirX/dirZ`).
+Looked at on screen: seed 42, fight at 808.25 s, the punch at +30.84 s, down at +31.09 s.
+
+**The polish round** (`fightMotion.ts`; all a function of the beats, the seed and the time):
+- every punch has its own `wind` / `lead` / `back` (short straight after his last one, longer as he tires:
+  `fatigueOf`); the fist still lands ON the beat;
+- four ways to throw (overhand, straight, hook, uppercut), three ways out of one (`dodge`: slip, duck, step in
+  under it) and a braced head on half the punches that land;
+- `pairTurn` up to about 0.5 rad with a jerk on every punch, `pairDrift` up to 0.9 ft, both back to zero before
+  the linesmen come (`settleOut`: their spots are built on the sim's line);
+- `workBody`: weight from skate to skate, head bob, the lurch when the puncher hauls the sweater; `slips`: a
+  skate goes out and is planted again every 3 to 7 s;
+- the fight close-up drifts 9 degrees each way round the pair (`FIGHT_ORBIT_DEG`); the fans nearest come up on a
+  punch that lands (`FightSolver.onLand` -> `crowdReactHit`).
+- `buildTrack`: a return to rest that would arrive on the heels of a later move now takes its time or is
+  skipped (with varied recoveries it used to be crammed into two frames: arm spikes).
+Tried and taken back: a closer, more upright tie-up (the right forearm went through his back 20% of tie-up
+frames: the arms round him are fitted to the old stance) and a guard that drops with fatigue past 0.14 ft.
+
+**The reason** (`FightEvent.why`, additive; `fightCard.ts` `fightReasonLine`; `director.ts`). The engine writes
+what it knew at the drop: the hit a `code` fight answers (by, on, when, the call on it), the last earlier hit
+between the two, the score, hits so far, the heat the clubs carried in. The FIGHT card goes up as the gloves
+come off with one line from those facts (answering for a hit on a teammate / himself, an earlier hit between
+them, three goals down, bad blood carried in, a heavy night, else "after the whistle"); the result card still
+follows when the linesmen have them apart. No two reason lines in a game are the same.
+
+Meter (`fight-meter.mjs`, owner model; before = seeds 5 + 7 at the start of this work, after = seeds 5 + 7 + 42):
+
+| | before | after |
+|---|---|---|
+| grab hand on the sweater | 100% | 98.5% (1.4% in the air: a heavy stagger pulls it off for a moment) |
+| landed punch: fist to helmet at the beat, worst | 0.04 ft (24 of 24) | 0.12 ft (36 of 36 within 0.15) |
+| missed punch passes cleanly | 25 of 25 | 30 of 33 (three lefts pass 0.06 to 0.08 ft from the helmet) |
+| head knocked off its pose by a landed punch | keyed | light p50 0.36 rad, heavy p50 0.54 rad; after a miss 0.06 at most |
+| knocked off his spot | keyed 0.1 / 0.3 ft | light p50 0.12 ft, heavy p50 0.59 ft |
+| core bones over 12 rad/s | 44 | 0 |
+| arm one-frame spikes | 1 | 1 |
+| arm speed max | 28.7 rad/s | 57.9 rad/s |
+| forearm inside the other man | 0.2% | 2.4% |
+| head in head | 0.4% | 0.3% |
+| skate skid over 1 ft/s | 1.5% | 5.9% (the slips: meant) |
+
+Still wrong (blunt):
+- The fists are the glove's own mesh shrunk: a blocky mitt with finger ridges and no thumb you can read. From
+  the broadcast cut it reads as a bare fist; in a tight close-up it is a shrunken glove in skin colour.
+- Linesmen still wear players' gloves.
+- The forearm-in-body number is worse than it was (2.4% from 0.2%): the smaller fist puts the wrist nearer his
+  chest, and the tie-up's right arm still dips into his back.
+- The tie-up is the same arch as before; the fatigue shows in slower punches and a hanging head, not in posture.
+- Not done from the polish list: a jersey over the head, a helmet knocked askew (the sim has a `helmet` beat;
+  nothing draws it), the winner landing on top, the winner's look at his bench, the loser's slow get-up (old
+  clips), the other players pairing off, the benches standing. The crowd reacts only near the fight.
+- The fight cut: a linesman can stand large in the foreground of the close-up for the whole fight.
+- The build-up before the gloves drop is not staged: a `code` fight already starts from the answerer skating to
+  the hitter (the sim's approach), but there is no shove, face-wash or words. Most fights are the scheduled
+  kind: their honest reason is thin ("after the whistle") unless the score, an earlier hit or carried heat says more.
+- The reason is on the card only. The story layer already reads fights (liveStory, rivalryHeat, heatLedger) but
+  does not yet quote `why`.
