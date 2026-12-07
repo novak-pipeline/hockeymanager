@@ -294,7 +294,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildViews.ts` (2349) Stateless view builders for the management screens. · ViewCtx, FogCtx, badge, standingRowView, buildStandingsView, buildSquadView +19
 - `callups.ts` (69) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (340) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
-- `career.ts` (40922) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (40925) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (465) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `deadlineClock.ts` (314) Deadline Day: the intra-day clock. · DEADLINE_OPEN_MIN, DEADLINE_CLOSE_MIN, DEADLINE_BLOCK_MIN, DEADLINE_BLOCKS, DEADLINE_LAST_MIN, DEADLINE_WATCH_MAX +32
@@ -361,10 +361,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/league
 
 - `agentRapport.ts` (179) The GM's standing with contract AGENTS — a persistent relationship that gives negotiations memory and consequence. · AgentStanding, AgentRelationship, AgentRapportState, seedAgentRapport, normalizeAgentRapport, relationOf +7
-- `aiMarket.ts` (874) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +5
+- `aiMarket.ts` (935) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +7
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (847) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, LineSynergyResult +11
 - `board.ts` (804) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, SetSeasonMandateArgs, SetSeasonMandateResult +11
+- `clubNeeds.ts` (357) WHAT A CLUB NEEDS — one model, read by everything that deals. · NeedSpot, NeedTier, NeedKind, NeedPosture, NeedPhilosophy, ClubNeed +10
 - `coachCarousel.ts` (217) THE COACHING CAROUSEL — other clubs fire people too. · CoachSeat, CoachFiring, MAX_MIDSEASON_FIRINGS, MIDSEASON_MIN_GAMES, seatHeat, midSeasonFirings +1
 - `coachProfile.ts` (772) Coach tactical profile: a deep, hockey-authentic identity for a head coach. · CoachSystemId, CoachSystem, CoachProfile, SYSTEM_META, SYSTEM_FAVORS, SYSTEM_TO_STYLE_KIND +25
 - `coachTactics.ts` (145) Coach-owned tactics + staff-meeting suggestions. · SuggestionDirection, CoachSuggestionOption, COACH_SUGGESTIONS, SuggestionEvaluation, evaluateCoachSuggestion
@@ -417,7 +418,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `tentpoles.ts` (1256) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +31
 - `tradeAsk.ts` (245) The ASK: what a club would actually take for one of its men, built from the same judgement that says yes (`evaluateProposal`), never from a table. · AskCandidatePlayer, AskCandidatePick, AskCandidate, AskPackage, AskOption, buildAsk +7
 - `tradeRead.ts` (431) Your assistant GM's read of a trade you are building, and the deal desk's one-line market verdict — in words, never percentages. · ReadTone, ReadAnswer, ReadBlock, ReadNote, ReadFacts, agmTradeRead +10
-- `trades.ts` (2917) Trade system (build step #6): asset valuation, AI evaluation of user proposals, trade execution, and AI-initiated offers. · fairSalaryFor, isRental, setRightsShare, rightsShareOf, playerValue, onIceValue +103
+- `trades.ts` (2920) Trade system (build step #6): asset valuation, AI evaluation of user proposals, trade execution, and AI-initiated offers. · fairSalaryFor, isRental, setRightsShare, rightsShareOf, playerValue, onIceValue +103
 - `worldFreeAgency.ts` (313) Global free-agent market (#5). · WorldSigning, renewWorldContracts, placeInWorld, worldFreeAgencySweep
 - `worldJuniors.ts` (115) World Juniors (U20) projection (#48). · WJNationResult, WJStandout, WorldJuniorsResult, runWorldJuniors
 - `worldSim.ts` (240) Quick-sim for the wider hockey world. · WorldStatLine, WorldSimState, initWorldSimState, resetWorldSim, SimWorldDayArgs, simWorldDay +2

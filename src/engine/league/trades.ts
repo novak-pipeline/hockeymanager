@@ -1877,6 +1877,9 @@ export function evaluateProposal(args: {
    * Measured on the imported 32-club league, two seasons, seed 2029: with the
    * guards on between AI clubs the league made 65 trades a season (band
    * 70-130, hockey trades 43 -> 16); with them off 79.5 (84.5 before 2026-12).
+   * (Those are one seed. Over three seeds the level was about 80 either way;
+   * see docs/LIVING-WORLD-ECONOMY-AND-AI.md section 6 for the measurement and
+   * for how the market reached about 100 with these rules unchanged.)
    * Every deal with the GM's own club leaves this off.
    */
   betweenClubs?: boolean

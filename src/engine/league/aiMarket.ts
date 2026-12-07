@@ -29,6 +29,8 @@ import { ratedOverall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
 import { personaPhilosophy as personaPhilosophyLens, type GmPersona, type PostureKind } from './gmPersona'
 import {
+  blockReasonOf,
+  clubDepthOf,
   evaluateProposal,
   fairSalaryFor,
   groupOf,
@@ -43,6 +45,8 @@ import {
   playerValue,
   rosterCapUsed,
   type AiAiTradeResult,
+  type BlockReason,
+  type ClubLens,
   type PositionGroup,
 } from './trades'
 import type { AiTradeShape } from './worldTelemetry'
@@ -231,6 +235,24 @@ function bothAccept(args: {
   return closes(forA)
 }
 
+/** An AI club's own lens, as the market builds it: the one `evaluateProposal`
+ *  builds for it when a deal is put to it (stance, philosophy, depth, cap,
+ *  date, needs). */
+export function marketLens(c: MarketClub, players: Map<PlayerId, Player>, deadlineProximity: number): ClubLens {
+  const lens: ClubLens = {
+    philosophy: personaPhilosophyLens(c.persona, c.posture), posture: c.posture,
+    depth: clubDepthOf(c.team, players),
+    capSpace: c.team.finances.salaryCap - rosterCapUsed(c.team, players),
+    deadlineProximity,
+  }
+  lens.needs = marketNeeds(c, players, deadlineProximity)
+  return lens
+}
+
+/** The reasons a club that is NOT selling still moves a man: a body it has no
+ *  job for, money it cannot carry, a man who wants out. */
+export const SURPLUS_REASONS: ReadonlySet<BlockReason> = new Set<BlockReason>(['logjam', 'capSqueeze', 'unhappy'])
+
 /* ───────────────────────── the generator ───────────────────────── */
 
 /** Shape weights per window — the variety the wire should show. */
@@ -299,21 +321,49 @@ export function dealBreachesFloor(
 function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: number, shape: 'rental' | 'prospectFor'): LeagueDeal | null {
   const { clubs, players, rng, busy } = args
   const rental = shape === 'rental'
+  // WHY A MAN IS FOR SALE. The league block's own test (`blockReasonOf`), on
+  // the seller's own lens: a pending free agent on a club not chasing a Cup, a
+  // veteran with term on a non-contender, a body the lineup has no job for,
+  // money a capped club has to shed, a man who wants out. A club acts on its
+  // surplus: the men it has a reason to move are the ones it shops first, and
+  // a man it has no job for can go for a late pick in any month.
+  const lenses = new Map<MarketClub, ClubLens>()
+  const lensOf = (c: MarketClub): ClubLens => {
+    let l = lenses.get(c)
+    if (!l) {
+      l = marketLens(c, players, args.deadlineProximity)
+      lenses.set(c, l)
+    }
+    return l
+  }
+  const floor = MIN_SHOP_VALUE * 0.5
+  const reasons = new Map<string, BlockReason | null>()
+  const reasonOf = (seller: MarketClub, p: Player): BlockReason | null => {
+    const k = p.id as string
+    if (!reasons.has(k)) reasons.set(k, blockReasonOf(p, seller.team, players, lensOf(seller), { minValue: floor }))
+    return reasons.get(k) ?? null
+  }
   // Sellers: rebuilders always; retoolers when the calendar says so. A patient
   // rebuilder sells term too; the rental market is short deals only.
   const vetsOf = (seller: MarketClub): Player[] => seller.team.roster
     .map((id) => players.get(id))
     .filter((p): p is Player => movable(p, busy))
-    // Deadline day moves depth too (a bottom-six rental for a late pick).
-    .filter((p) => p.age >= 26 && playerValue(p) >= (args.window === 'deadline' ? MIN_SHOP_VALUE * 0.5 : MIN_SHOP_VALUE))
+    // Deadline day moves depth too (a bottom-six rental for a late pick), and
+    // so does a logjam: the odd man out is a late pick's worth in any month.
+    .filter((p) => p.age >= 26 && playerValue(p) >= (args.window === 'deadline' || reasonOf(seller, p) === 'logjam' ? floor : MIN_SHOP_VALUE))
     .filter((p) => (rental ? p.contract.yearsRemaining <= 2 : p.contract.yearsRemaining >= 2 && p.contract.yearsRemaining <= 4))
     // A goalie sells only if the club keeps two.
     .filter((p) => p.position !== 'G' || groupCount(seller.team, players, 'G') >= 3)
     .filter((p) => !(seller.persona.loyalty >= 0.65 && isOwnDraftee(p, seller.team)))
-    .sort((a, b) => playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
+    // The men with a reason to go are shopped first; then by what they fetch.
+    .sort((a, b) => Number(reasonOf(seller, b) !== null) - Number(reasonOf(seller, a) !== null) || playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
+  // A club chasing a Cup is not a seller, but it still moves a body it has no
+  // job for, money it cannot carry, or a man who wants out.
+  const SURPLUS = SURPLUS_REASONS
+  const selling = (c: MarketClub): boolean =>
+    c.posture === 'rebuild' || (c.posture === 'retool' && (args.window !== 'inSeason' || args.deadlineProximity > 0.3))
   const sellers = clubs
-    .filter((c) => c.posture === 'rebuild' || (c.posture === 'retool' && (args.window !== 'inSeason' || args.deadlineProximity > 0.3)))
-    .map((c) => ({ c, vets: vetsOf(c) }))
+    .map((c) => ({ c, vets: selling(c) ? vetsOf(c) : vetsOf(c).filter((p) => { const r = reasonOf(c, p); return r !== null && SURPLUS.has(r) }) }))
     .filter((x) => x.vets.length > 0)
   if (sellers.length === 0) { args.why?.(`sellVeteran:noSeller`); return null }
   // Candidates first, then the choice: every (seller, veteran) pair that has at
@@ -324,11 +374,21 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     const g = groupOf(vet.position)
     const vetOvr = ratedOverall(vet)
     return clubs
-      .filter((c) => c !== seller && (c.posture === 'contend' || (c.posture === 'retool' && c.persona.aggression >= 0.6 && args.window !== 'inSeason')))
+      // A buyer is a club chasing a Cup, an aggressive retooler out of season,
+      // or ANY club that is not rebuilding and has a real need he answers
+      // (clubNeeds.ts): a club acts on its own need.
+      .filter((c) => c !== seller && (c.posture === 'contend' ||
+        (c.posture === 'retool' && c.persona.aggression >= 0.6 && args.window !== 'inSeason') ||
+        (c.posture === 'retool' && answersNeed(c, vet, 0.33))))
       .filter((c) => c.team.roster.length < 26)
       // A real upgrade over his weakest regular (the deadline's bar is lower —
       // depth for the run counts).
       .filter((c) => vetOvr >= replacementLevel(c.team, players, g) + (args.window === 'deadline' ? 0 : g === 'G' ? 1 : 2))
+  }
+  /** Does he answer one of the club's stated needs at least this pressing? */
+  function answersNeed(c: MarketClub, p: Player, minUrgency: number): boolean {
+    const n = needMetBy(p, (lensOf(c).needs ?? []).filter((x) => x.kind === 'player'))
+    return n !== null && n.urgency >= minUrgency
   }
   const cands: Array<{ seller: MarketClub; vet: Player; buyers: MarketClub[] }> = []
   for (const { c, vets } of sellers) {
@@ -353,7 +413,8 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     const { seller, vet, buyers } = cands[idx]!
     const pool = [...buyers]
     for (let k = 0; k < 2 && pool.length; k++) {
-      const buyer = weightedPick(rng, pool, (c) => 0.4 + c.persona.aggression + (c.posture === 'contend' ? 0.4 : 0))
+      // The first call goes to the club he helps most: the one whose need he answers.
+      const buyer = weightedPick(rng, pool, (c) => (0.4 + c.persona.aggression + (c.posture === 'contend' ? 0.4 : 0)) * (answersNeed(c, vet, 0) ? 2 : 1))
       if (!buyer) break
       pool.splice(pool.indexOf(buyer), 1)
       const deal = closeVeteranDeal(args, ranks, year, shape, seller, vet, buyer)

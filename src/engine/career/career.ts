@@ -14325,7 +14325,10 @@ export class Career {
         // The June checkpoint: GMs re-read their clubs, then the draft floor —
         // the first summer trades (hockey trades, dumps, goalies) open talks.
         this.commitPostures('summer')
-        this.leagueMarketTick('offseason', 30, this.currentDay)
+        // The draft floor is one of the year's three trade windows (with the
+        // deadline and early July): every GM is in one building. 40 calls
+        // (30 until 2026-12; measured in docs/LIVING-WORLD-ECONOMY-AND-AI.md).
+        this.leagueMarketTick('offseason', 40, this.currentDay)
         // E1: the call to your best pick, made from the floor.
         this.raisePostDraftCall()
         const rng = this.rngFor(8003)
@@ -14761,7 +14764,7 @@ export class Career {
           if (session && session.status !== 'signed') session.status = 'walked'
         }
         // July trades: the summer market keeps talking (two-phase, closes later).
-        this.leagueMarketTick('offseason', 10, this.currentDay)
+        this.leagueMarketTick('offseason', 12, this.currentDay)
         for (const team of this.data.teams.values()) repairLines(team, this.data.players)
         if (os.faDay >= FA_WINDOW_DAYS) {
           // Summer talks still open close (or die) before camp.
