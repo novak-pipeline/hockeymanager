@@ -1,0 +1,132 @@
+/**
+ * The league-wide block (owner, 2026-12-06): "none of these asks are accurate
+ * if you try to trade for them, and the ask is way below value. so many
+ * franchise players on the block for no reason as well."
+ *
+ * Over simulated seasons, at several points of each: every row has a reason
+ * the game can state; nobody at the top of a lineup is listed without one of
+ * the rare real reasons; the stated ask, offered exactly, is accepted by that
+ * club; and the block stays a believable size.
+ */
+import { describe, expect, it } from 'vitest'
+import { generateLeague } from '@data/generate'
+import type { Player, PlayerId, Team, TeamId } from '@domain'
+import { availabilityOf, blockReasonOf, clubDepthOf, clubRoleOf, rosterCapUsed, type ClubLens } from '@engine/league/trades'
+import { Career } from './career'
+
+const clearCalls = (c: Career): void => { (c as unknown as { gmRep: { contacts: unknown[] } }).gmRep.contacts = [] }
+const world = (c: Career) => (c as unknown as { data: { players: Map<PlayerId, Player>; teams: Map<TeamId, Team> } }).data
+
+/** Step to a day of the regular season, answering the gates a GM would. */
+function stepTo(c: Career, day: number): void {
+  for (let guard = 0; guard < 400; guard++) {
+    const d = c.getDashboard()
+    if (d.phase !== 'regularSeason' || d.day >= day) return
+    if (d.captainsPending) c.nameCaptainByCoach()
+    const gate = c.counterOfferGate()
+    if (gate) c.rejectTrade(gate.offerId)
+    try { c.step() } catch { c.signEmergencyCover(); c.step() }
+  }
+}
+
+describe('the league block', () => {
+  it('every row has a reason, the top of a lineup needs a rare one, and the ask is a deal', () => {
+    const totals: number[] = []
+    const reasons: Record<string, number> = {}
+    let rows = 0, priced = 0, warm = 0, keyRows = 0
+    const wrong: string[] = []
+    for (const seed of [616, 909]) {
+      const data = generateLeague({ seed })
+      const c = new Career(data, seed, data.league.teams[0]!)
+      const deadline = (c as unknown as { deadlineDay: number }).deadlineDay
+      for (const day of [15, Math.round(deadline * 0.5), deadline - 6, deadline - 1]) {
+        stepTo(c, day)
+        if (c.getDashboard().phase !== 'regularSeason') break
+        const block = c.getLeagueBlock()
+        // A shut market (the holiday freeze) has no block at all.
+        if (!c.getTrades().tradingOpen) { expect(block.length).toBe(0); continue }
+        totals.push(block.length)
+        const perClub = new Map<string, number>()
+        for (const r of block) {
+          rows++
+          perClub.set(r.teamId, (perClub.get(r.teamId) ?? 0) + 1)
+          expect(r.reason, r.name).toBeTruthy()
+          expect(r.reasonLabel, r.name).toBeTruthy()
+          expect(r.reasonLine ?? '', r.name).not.toMatch(/\{|\}|undefined|%/)
+          expect(r.asking, r.name).not.toMatch(/\{|\}|undefined|%/)
+          reasons[r.reason!] = (reasons[r.reason!] ?? 0) + 1
+          // The top of a lineup is only ever out there because he wants out,
+          // or as a pending free agent on a rebuilding club.
+          const w = world(c)
+          const team = w.teams.get(r.teamId as TeamId)!
+          const man = w.players.get(r.playerId as PlayerId)!
+          if (clubRoleOf(man, team, w.players) === 'key') {
+            keyRows++
+            expect(['unhappy', 'expiring'], `${r.name}: ${r.reason}`).toContain(r.reason)
+          }
+          if (r.askGive) {
+            priced++
+            expect(r.askPayable).toBe(true)
+            clearCalls(c)
+            const g = c.gaugeTradeInterest({
+              partnerTeamId: r.teamId, givePlayerIds: r.askGive.playerIds, givePickIds: r.askGive.pickIds,
+              receivePlayerIds: [r.playerId], receivePickIds: [],
+            })
+            const lean = g.lean
+            if (lean === 'warm') warm++
+            else if (wrong.length < 6) wrong.push(`${r.name} (${r.teamAbbr}) asking "${r.asking}" -> ${lean}`)
+          } else {
+            expect(r.askPayable).toBe(false)
+            expect(r.asking).toMatch(/cap room first|more than you can put together/)
+          }
+        }
+        // A believable size: a few names a club, a couple of dozen in the league.
+        for (const n of perClub.values()) expect(n).toBeLessThanOrEqual(Career.BLOCK_PER_CLUB)
+        expect(block.length).toBeLessThanOrEqual(Career.BLOCK_MAX)
+      }
+    }
+    expect(wrong).toEqual([])
+    expect(warm).toBe(priced)
+    expect(rows).toBeGreaterThan(20)
+    expect(priced).toBeGreaterThan(rows * 0.5)
+    // Measured 2026-12 on the two generated leagues: 2 to 9 names at a time, 32 rows, 32 of 32 asks taken.
+    expect(Math.min(...totals)).toBeGreaterThanOrEqual(1)
+    expect(Object.keys(reasons).length).toBeGreaterThanOrEqual(2)
+    // The asks scale with the man: the block does not carry one string.
+    expect(keyRows).toBeLessThan(rows * 0.25)
+  })
+
+  it('one string does not fit a star and a depth man', () => {
+    const data = generateLeague({ seed: 616 })
+    const c = new Career(data, 616, data.league.teams[0]!)
+    stepTo(c, 40)
+    const block = c.getLeagueBlock().filter((r) => r.askPayable)
+    expect(new Set(block.map((r) => r.asking)).size).toBeGreaterThan(2)
+    // Dearer men cost more: the top of the board is not cheaper than the bottom.
+    const first = block[0]!, last = block[block.length - 1]!
+    expect(first.value).toBeGreaterThanOrEqual(last.value)
+    expect(first.asking).not.toBe(last.asking)
+  })
+
+  it('nobody a club would refuse to move is ever listed', () => {
+    const data = generateLeague({ seed: 909 })
+    const c = new Career(data, 909, data.league.teams[0]!)
+    stepTo(c, 50)
+    const w = world(c)
+    let checked = 0
+    for (const tid of data.league.teams.slice(1)) {
+      const team = w.teams.get(tid)!
+      const posture = c.clubPostureFor(tid).posture
+      const lens: ClubLens = {
+        philosophy: 'Balanced', posture, depth: clubDepthOf(team, w.players),
+        capSpace: team.finances.salaryCap - rosterCapUsed(team, w.players), deadlineProximity: 0,
+      }
+      for (const pid of team.roster) {
+        const p = w.players.get(pid)!
+        checked++
+        if (availabilityOf(p, team, w.players, lens) !== 'open') expect(blockReasonOf(p, team, w.players, lens)).toBeNull()
+      }
+    }
+    expect(checked).toBeGreaterThan(200)
+  })
+})

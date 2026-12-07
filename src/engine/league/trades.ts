@@ -1511,6 +1511,56 @@ export function availabilityOf(
   return 'open'
 }
 
+/* ────────────────────────── who goes on the block ────────────────────────── */
+
+/**
+ * Why a club would put one of its men on the block. A name is only out there
+ * for a reason a GM could say out loud (owner, 2026-12-06: "so many franchise
+ * players on the block for no reason").
+ *
+ *  - `unhappy`    he wants out (a trade request, or a room he has given up on).
+ *  - `capSqueeze` the club is out of cap room and he is real money.
+ *  - `expiring`   a pending free agent on a club that is not chasing a Cup.
+ *  - `decline`    a veteran past 32 with term left, on a club that is not contending.
+ *  - `logjam`     a real NHL player the club has no lineup job for.
+ */
+export type BlockReason = 'unhappy' | 'capSqueeze' | 'expiring' | 'decline' | 'logjam'
+
+/** Money that makes a man worth moving when the cap is the problem. */
+export const SQUEEZE_MIN_SALARY = 2_500_000
+/** The age a veteran with term left becomes one a non-contender shops. */
+export const DECLINE_AGE = 32
+/** Under this morale a man has stopped wanting to be there. */
+export const UNHAPPY_MORALE = 35
+
+/**
+ * The reason this club would shop this man, or null: he is not on the block.
+ * Reads {@link availabilityOf} first, so nobody the club would refuse to move
+ * (a clause, a new deal, a cornerstone, a contender's core) is ever listed.
+ * A key player (the top of the lineup) is listed only when he wants out or
+ * is a pending free agent on a rebuilding club: the rare real reasons.
+ */
+export function blockReasonOf(
+  player: Player,
+  team: Team,
+  players: Map<PlayerId, Player>,
+  lens: ClubLens,
+  opts: { wantsOut?: boolean; minValue?: number } = {},
+): BlockReason | null {
+  if (player.injuryStatus !== null) return null
+  if (availabilityOf(player, team, players, lens) !== 'open') return null
+  // A man nobody would give anything for is not "on the block", he is on waivers.
+  if (playerValue(player) < (opts.minValue ?? MIN_SHOP_VALUE)) return null
+  const role = clubRoleOf(player, team, players)
+  if (opts.wantsOut || player.morale < UNHAPPY_MORALE) return 'unhappy'
+  const key = role === 'key'
+  if (!key && lens.capSpace < CAP_SQUEEZE_ROOM && player.contract.salary >= SQUEEZE_MIN_SALARY) return 'capSqueeze'
+  if (isRental(player) && player.age >= 26 && lens.posture !== 'contend' && (!key || lens.posture === 'rebuild')) return 'expiring'
+  if (!key && player.age >= DECLINE_AGE && lens.posture !== 'contend' && player.contract.yearsRemaining >= 2) return 'decline'
+  if ((role === 'depth' || role === 'fringe') && player.age >= 24) return 'logjam'
+  return null
+}
+
 /** Why a proposal got the answer it did, for callers that must not re-derive
  *  the rule from the prose (the assistant GM's read, the ask builder). */
 export type ProposalCode =
@@ -1793,7 +1843,10 @@ export function evaluateProposal(args: {
   const outgoingSalary = sumSalary(receive.players.filter((p) => !isFarm(p)))
   const partnerCapUsed = rosterCapUsed(partnerTeam, partnerPlayers)
   const capAfter = partnerCapUsed + incomingSalary - outgoingSalary
-  if (capAfter > partnerTeam.finances.salaryCap) {
+  // A club already over the line is not refused a deal that takes money OFF
+  // its books: that is the deal it is looking for. (Until 2026-12 a
+  // cap-squeezed club "couldn't fit" one pick coming back for a $3M winger.)
+  if (capAfter > partnerTeam.finances.salaryCap && incomingSalary > outgoingSalary) {
     return {
       verdict: 'reject',
       message: `${partnerTeam.name} can't fit those contracts — the deal would put them over the salary cap.`,

@@ -622,7 +622,7 @@ import {
 } from '@engine/story/tradeTalk'
 import {
   enquiryText, priceSizeWords, replyText, shopReportText, shopRequestText,
-  AGM_THREAD, SHOP_FREE_ROUNDS, SHOP_MONTH_DAYS, SHOP_REPEAT_MORALE,
+  AGM_THREAD, BLOCK_FLOOR_VALUE, SHOP_FREE_ROUNDS, SHOP_MONTH_DAYS, SHOP_REPEAT_MORALE,
   type NoTakersReason, type TextKind, type TextSlots,
 } from '@engine/story/tradeTexts'
 import {
@@ -862,8 +862,11 @@ import {
   judgePackages,
   marketPackageValue,
   availabilityOf,
+  blockReasonOf,
+  MIN_SHOP_VALUE,
   keepValue,
   MOOD_FIRMEST,
+  type BlockReason,
   type ShopPass,
   type Availability,
   type PositionGroup,
@@ -874,8 +877,6 @@ import {
   assetValueTier,
   rosterCapUsed,
   solicitOffersForPlayer,
-  askingPriceText,
-  MIN_SHOP_VALUE,
   type ClubLens,
   type ProposalCode,
   type StoredTradeOffer,
@@ -24321,12 +24322,17 @@ export class Career {
    *  man who would refuse the move), and his picks in the next three drafts. */
   private askCandidates(partnerId: TeamId): AskCandidate[] {
     const out: AskCandidate[] = []
+    const men: AskCandidate[] = []
     for (const a of this.orgTradeAssets(this.userTeamId, this.orgAssetIndex())) {
       const p = a.player
       if (p.contract.noTradeClause && !this.playerWaivesTo(p, partnerId)) continue
       if (p.injuryStatus !== null) continue
-      out.push({ kind: 'player', player: p, farm: a.assetClass !== 'nhl', value: playerValue(p) })
+      const value = playerValue(p)
+      if (value > 0) men.push({ kind: 'player', player: p, farm: a.assetClass !== 'nhl', value })
     }
+    // The pieces a GM would actually name: the best forty of the organisation.
+    men.sort((a, b) => b.value - a.value)
+    out.push(...men.slice(0, 40))
     for (const pk of this.picks) {
       if (pk.ownerTeamId !== this.userTeamId || pk.year > this.year + 3) continue
       out.push({ kind: 'pick', pick: pk, value: pickValue(pk, { year: this.year }) })
@@ -24357,6 +24363,8 @@ export class Career {
         evaluate: (give) => this.firmEvaluation(partnerId, give, receive),
         fits: (give) => this.userTradeOverage([target.id], give.players.map((p) => p.id), partnerId) <= 0,
         targetValue: playerValue(target),
+        // A skater leads a deal for a skater, a goalie for a goalie.
+        leadFilter: (p) => (p.position === 'G') === (target.position === 'G'),
       })
     }
     const res = { availability, options }
@@ -24383,7 +24391,7 @@ export class Career {
       } else {
         const role = clubRoleOf(c.player, partner, this.data.players, { arriving: true, leaving: [target] })
         const group: PositionGroup = c.player.position === 'D' ? 'D' : c.player.position === 'G' ? 'G' : 'F'
-        const now = contending && !saidNow && (role === 'key' || role === 'core' || role === 'regular')
+        const now = contending && !saidNow && (role === 'key' || role === 'core')
         classes.push(`${playerClassWords(c.player, role, group)}${now ? ' who can help now' : ''}`)
         if (now) saidNow = true
         names.push(c.player.name)
@@ -27412,46 +27420,131 @@ export class Career {
       })
   }
 
-  /** The league-wide "who's being shopped" board: every selling/retooling club's
-   *  movable veterans, with a plain-English asking price on the Perri scale. Fog
-   *  applies (you see them as your scouts do). Best value first, capped. */
-  private buildShoppedBoard(ranks: Map<string, number>): ShoppedPlayerView[] {
-    const fog = this.fogCtx()
-    const out: ShoppedPlayerView[] = []
-    for (const [tid, team] of this.data.teams) {
-      if (tid === this.userTeamId || team.tier === 'ahl' || team.tier === 'world') continue
-      // Contenders aren't selling their roster — only sellers put names out.
-      if (this.clubPostureFor(tid, ranks).posture === 'contend') continue
-      const gm = this.gmPersonaFor(tid)
+
+  /* ───────────────────────────── the league block ─────────────────────────────
+   * Owner (2026-12-06): "none of these asks are accurate if you try to trade
+   * for them, and the ask is way below value. so many franchise players on
+   * the block for no reason as well."
+   *
+   * WHO: only a man his club has a reason to shop (`blockReasonOf`, which
+   * refuses anybody `availabilityOf` would refuse). WHAT HE COSTS: the same
+   * ask a text to his GM gets (`askFor`): a package out of the GM's own
+   * organisation that the club says yes to. Offer the row's ask and it is a
+   * deal. Three to a club at most, twenty in the league.
+   */
+  static readonly BLOCK_PER_CLUB = 3
+  static readonly BLOCK_MAX = 20
+  /** Under this many rows at the full bar, the bar drops to the floor. */
+  static readonly BLOCK_MIN_ROWS = 8
+
+  private blockRows(ranks?: Map<string, number>): Array<{ player: Player; teamId: TeamId; reason: BlockReason }> {
+    // The bar is a real trade chip (MIN_SHOP_VALUE). A thin league that fields
+    // almost nobody above it still has a block: the best of what clubs would move.
+    const full = this.blockRowsAt(MIN_SHOP_VALUE, ranks)
+    return full.length >= Career.BLOCK_MIN_ROWS ? full : this.blockRowsAt(BLOCK_FLOOR_VALUE, ranks)
+  }
+
+  private blockRowsAt(minValue: number, ranks?: Map<string, number>): Array<{ player: Player; teamId: TeamId; reason: BlockReason }> {
+    const rows: Array<{ player: Player; teamId: TeamId; reason: BlockReason; value: number }> = []
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      const posture = this.clubPostureFor(tid, ranks).posture
+      const lens: ClubLens = { ...this.tradeLensFor(tid, []), posture }
+      const mine: typeof rows = []
       for (const pid of team.roster) {
         const p = this.data.players.get(pid)
-        if (!p || p.injuryStatus !== null || p.contract.noTradeClause) continue
-        // What a selling club actually dangles: a movable veteran, not a scrub.
-        if (p.age < 26 || p.position === 'G') continue
-        const value = playerValue(p)
-        const rental = p.contract.yearsRemaining <= 1
-        out.push({
-          ...badge(p, fog),
-          salary: p.contract.salary,
-          yearsRemaining: p.contract.yearsRemaining,
-          teamId: tid as string,
-          teamAbbr: team.abbreviation,
-          teamName: team.name,
-          gmName: gm.name,
-          rental,
-          value: Math.round(value * 10) / 10,
-          asking: askingPriceText(value, rental),
-        })
+        if (!p || p.position === 'G') continue
+        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue })
+        if (reason) mine.push({ player: p, teamId: tid, reason, value: playerValue(p) })
+      }
+      mine.sort((a, b) => b.value - a.value || (a.player.id < b.player.id ? -1 : 1))
+      rows.push(...mine.slice(0, Career.BLOCK_PER_CLUB))
+    }
+    rows.sort((a, b) => b.value - a.value || (a.player.id < b.player.id ? -1 : 1))
+    return rows.slice(0, Career.BLOCK_MAX)
+  }
+
+  /** The block reason as a chip and as a sentence the game can stand behind. */
+  private blockReasonWords(reason: BlockReason, p: Player, team: Team): { label: string; line: string } {
+    const cap = `$${(p.contract.salary / 1e6).toFixed(1)}M`
+    switch (reason) {
+      case 'unhappy': return { label: 'wants out', line: `${p.name} is unhappy in ${team.name.split(' ').slice(0, -1).join(' ') || team.name} and the club knows it.` }
+      case 'capSqueeze': return { label: 'cap squeeze', line: `${team.name} are out of cap room and he carries ${cap}.` }
+      case 'expiring': return { label: 'expiring deal', line: `A pending free agent on a club that is not chasing a Cup this year.` }
+      case 'decline': return { label: 'ageing veteran', line: `${p.age} years old with ${p.contract.yearsRemaining} years left at ${cap}, on a club that is not contending.` }
+      case 'logjam': return { label: 'no job for him', line: `${team.name} have more ${p.position === 'D' ? 'defencemen' : 'forwards'} than lineup spots, and he is the odd man out.` }
+    }
+  }
+
+  /** What a block row costs the GM: the ask in words, and as asset ids. */
+  private blockAsk(tid: TeamId, p: Player): { asking: string; payable: boolean; give?: { playerIds: string[]; pickIds: string[] } } {
+    const { options } = this.askFor(tid, p)
+    if (options.length > 0) {
+      const words = options.map((o) => this.askWords(tid, p, o, true).classes)
+      const best = options[0]!
+      return {
+        asking: words.join(', or '),
+        payable: true,
+        give: { playerIds: best.players.map((x) => x.id as string), pickIds: best.picks.map((pk) => this.pickId(pk)) },
       }
     }
-    out.sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1))
-    // Prefer the shared "real trade value" bar (≈ a depth NHLer on the unified
-    // Perri scale), but never let the board go empty: a weak league (or an early
-    // rebuild) may not field anyone above the bar, so fall back to the best
-    // movable veterans on the market. Real imported rosters clear the bar easily;
-    // this keeps the deadline hub alive everywhere.
-    const eligible = out.filter((s) => s.value >= MIN_SHOP_VALUE)
-    return (eligible.length >= 8 ? eligible : out).slice(0, 16)
+    if (this.userTradeOverage([p.id], [], tid) > 0) {
+      return { asking: `cap room first: he carries $${(p.contract.salary / 1e6).toFixed(1)}M`, payable: false }
+    }
+    // Not the price but the hole he leaves: a man at his position has to come back.
+    const probe = this.firmEvaluation(
+      tid,
+      { players: [], picks: this.picks.filter((pk) => pk.ownerTeamId === this.userTeamId && pk.round <= 2 && pk.year <= this.year + 3) },
+      { players: [p], picks: [] },
+    )
+    if (probe.code === 'rosterShort') {
+      const pos = probe.shortGroup === 'G' ? 'a goalie' : probe.shortGroup === 'D' ? 'a defenceman' : 'a forward'
+      return { asking: `${pos} has to come back, and none of yours fits`, payable: false }
+    }
+    const team = this.data.teams.get(tid)!
+    const keep = keepValue(p, team, this.data.players, this.tradeLensFor(tid, [p]))
+    const aFirst = pickValue({ year: this.year, round: 1, originalTeamId: tid, ownerTeamId: tid }, { year: this.year })
+    return { asking: `more than you can put together (about ${priceSizeWords(aFirst > 0 ? keep / aFirst : 9)})`, payable: false }
+  }
+
+  /** The league block as it stands today (the deadline desk shows it; it is
+   *  the same list any day of the trading season). */
+  getLeagueBlock(): ShoppedPlayerView[] {
+    return this.tradingOpen() ? this.buildShoppedBoard(this.strengthRanks()) : []
+  }
+
+  /** The league-wide "who's being shopped" board: the men their clubs have a
+   *  reason to move, each with the ask its GM would text you. Fog applies (you
+   *  see them as your scouts do). Best value first. */
+  private buildShoppedBoard(ranks: Map<string, number>): ShoppedPlayerView[] {
+    const fog = this.fogCtx()
+    return this.blockRows(ranks).map(({ player: p, teamId: tid, reason }) => {
+      const team = this.data.teams.get(tid)!
+      const why = this.blockReasonWords(reason, p, team)
+      const ask = this.blockAsk(tid, p)
+      const b = badge(p, fog)
+      const estimated = !!b.scouted && !b.scouted.exact
+      return {
+        ...b,
+        salary: p.contract.salary,
+        yearsRemaining: p.contract.yearsRemaining,
+        teamId: tid as string,
+        teamAbbr: team.abbreviation,
+        teamName: team.name,
+        gmName: this.gmPersonaFor(tid).name,
+        rental: p.contract.yearsRemaining <= 1,
+        // Your staff's read of him (the scouts' estimate under fog), never the hidden rating.
+        value: Math.round(describePlayerValue(p, estimated ? b.overall : undefined).value * 10) / 10,
+        asking: ask.asking,
+        askPayable: ask.payable,
+        ...(ask.give ? { askGive: ask.give } : {}),
+        reason,
+        reasonLabel: why.label,
+        reasonLine: why.line,
+      }
+    })
   }
 
   /** The live deadline wire: recent completed trades (AI-to-AI + your own),
@@ -38121,8 +38214,20 @@ export class Career {
           buildTeamProfile(this.userTeam, this.data.players).needs as string[],
         )
         const groupOf = (pos: string): string => (pos === 'G' ? 'G' : pos === 'D' ? 'D' : 'F')
+        // A rumour about a man his club would not move at all (a clause, a new
+        // deal, a cornerstone, a contender's core) is talk, not a block entry:
+        // the Trade Block tab lists only names a call could actually land.
+        const lensOf = new Map<string, ClubLens>()
+        const gettable = (r: { playerId: string; teamId: string }): boolean => {
+          const p = this.data.players.get(asPlayerId(r.playerId))
+          const team = this.data.teams.get(asTeamId(r.teamId))
+          if (!p || !team) return true
+          let lens = lensOf.get(r.teamId)
+          if (!lens) { lens = this.tradeLensFor(asTeamId(r.teamId), []); lensOf.set(r.teamId, lens) }
+          return availabilityOf(p, team, this.data.players, lens) === 'open'
+        }
         return tp.rumors
-          .filter((r) => nhlTeams.has(r.teamId as string))
+          .filter((r) => nhlTeams.has(r.teamId as string) && gettable({ playerId: r.playerId, teamId: r.teamId as string }))
           .map((r) => {
           const p = this.data.players.get(asPlayerId(r.playerId))
           const team = this.data.teams.get(asTeamId(r.teamId as string))

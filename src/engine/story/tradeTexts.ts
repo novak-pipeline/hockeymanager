@@ -284,6 +284,9 @@ export function replyText(kind: TextKind, persona: TalkPersona, slots: TextSlots
  * Clipped and practical; the offers themselves are real paper on the desk.
  */
 
+/** The lowest value a thin league's block drops to (see Career.blockRows). */
+export const BLOCK_FLOOR_VALUE = 2
+
 /** The thread id of the assistant GM's own texts. */
 export const AGM_THREAD = 'agm'
 /** A "month" of shopping, in season days. */

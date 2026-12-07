@@ -31,8 +31,9 @@ const SHOPPED_COLS = sortColumns<ShoppedPlayerView>()([
   { key: 'name', label: 'Player', value: (p) => p.name },
   { key: 'club', label: 'Club', value: (p) => p.teamName },
   { key: 'term', label: 'Term', value: (p) => p.yearsRemaining, title: 'Years left — rentals first when ascending' },
-  { key: 'asking', label: 'Asking', value: (p) => p.asking },
-  { key: 'value', label: 'Val', value: (p) => p.value, align: 'right', title: 'What it would cost to get him' },
+  { key: 'why', label: 'Why', value: (p) => p.reasonLabel ?? '', title: 'Why his club is shopping him' },
+  { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you. Offer exactly this and it is a deal' },
+  { key: 'value', label: 'Val', value: (p) => p.value, align: 'right', title: 'His trade value as your staff read it' },
 ])
 
 /** Stable identity so the sort hook is not handed a new array each render. */
@@ -118,7 +119,8 @@ function ShoppedRow(props: { p: ShoppedPlayerView; live: boolean; onWatch: (on: 
           ? <span className="chip chip-warn" style={{ fontSize: 10 }}>rental</span>
           : <span className="muted">{p.yearsRemaining}yr · {fmtMoney(p.salary)}</span>}
       </td>
-      <td className="small">{p.asking}</td>
+      <td className="small muted" title={p.reasonLine}>{p.reasonLabel ?? ''}</td>
+      <td className="small" style={p.askPayable === false ? { color: 'var(--muted)' } : undefined}>{p.asking}</td>
       <td className="num muted small">{p.value.toFixed(0)}</td>
       <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
         {live && (
@@ -130,7 +132,7 @@ function ShoppedRow(props: { p: ShoppedPlayerView; live: boolean; onWatch: (on: 
             >
               {p.watching ? 'On him' : 'Watch'}
             </button>{' '}
-            <button className="btn btn-sm" onClick={props.onCall} title="Open the trade builder with him asked for">Call →</button>
+            <button className="btn btn-sm" onClick={props.onCall} title={p.askGive ? 'Open the trade builder with him asked for and that ask on your side' : 'Open the trade builder with him asked for'}>Call →</button>
           </>
         )}
       </td>
@@ -294,8 +296,12 @@ export function DeadlineDayScreen(): JSX.Element {
     refetch()
   }
 
-  function callAbout(playerId: string, teamId: string): void {
-    nav.navigate('trades', { playerId, teamId })
+  function callAbout(playerId: string, teamId: string, give?: { playerIds: string[]; pickIds: string[] }): void {
+    nav.navigate('trades', {
+      playerId, teamId,
+      ...(give && give.playerIds.length > 0 ? { give: give.playerIds.join(',') } : {}),
+      ...(give && give.pickIds.length > 0 ? { givePicks: give.pickIds.join(',') } : {}),
+    })
   }
 
   return (
@@ -384,7 +390,7 @@ export function DeadlineDayScreen(): JSX.Element {
                         p={p}
                         live={live}
                         onWatch={(on) => void watch(p.playerId, on)}
-                        onCall={() => { void watch(p.playerId, true).finally(() => callAbout(p.playerId, p.teamId)) }}
+                        onCall={() => { void watch(p.playerId, true).finally(() => callAbout(p.playerId, p.teamId, p.askGive)) }}
                       />
                     ))}
                   </tbody>

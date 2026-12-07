@@ -149,6 +149,9 @@ export function buildAsk(args: {
   fits?: (give: AskPackage) => boolean
   /** The man's market value, to keep the lead of a hockey trade in his class. */
   targetValue: number
+  /** Who may lead a hockey trade for him (a skater for a skater, a goalie for
+   *  a goalie). Default: any roster player. */
+  leadFilter?: (p: Player) => boolean
 }): AskOption[] {
   const fits = args.fits ?? (() => true)
   const cands = args.candidates.filter((c) => c.value > 0)
@@ -164,9 +167,9 @@ export function buildAsk(args: {
   // up. Try leads from just under his value upward, then downward, and keep
   // the cheapest package that works.
   const roster = cands
-    .filter((c): c is AskCandidatePlayer => c.kind === 'player' && !c.farm && c.value >= args.targetValue * 0.35)
+    .filter((c): c is AskCandidatePlayer => c.kind === 'player' && !c.farm && c.value >= args.targetValue * 0.35 && (args.leadFilter?.(c.player) ?? true))
     .sort((a, b) => Math.abs(a.value - args.targetValue * 0.9) - Math.abs(b.value - args.targetValue * 0.9))
-    .slice(0, 8)
+    .slice(0, 6)
   let best: AskCandidate[] | null = null
   for (const lead of roster) {
     const got = solve(futures, lead, args.evaluate, fits)

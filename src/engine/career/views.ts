@@ -2062,8 +2062,19 @@ export interface ShoppedPlayerView extends PlayerBadge {
   rental: boolean
   /** Perri-scale trade value (rounded), for sorting + a value chip. */
   value: number
-  /** Plain-English asking price ("a 1st-round pick and a mid-round pick"). */
+  /** The asking price in words. It is the same ask a text to his GM gets: a
+   *  package out of YOUR organisation that club says yes to ("a 1st-round pick
+   *  and a real prospect, or a top-six winger who can help now"). */
   asking: string
+  /** False when nothing you own gets him (the words then say what stands in
+   *  the way). Additive (2026-12). */
+  askPayable?: boolean
+  /** The cheapest ask as asset ids: offer exactly this and it is a deal. Additive. */
+  askGive?: { playerIds: string[]; pickIds: string[] }
+  /** Why his club is shopping him. Every row has one. Additive. */
+  reason?: 'unhappy' | 'capSqueeze' | 'expiring' | 'decline' | 'logjam'
+  reasonLabel?: string
+  reasonLine?: string
   /** The GM has flagged him: he cannot go without a warning. */
   watching?: boolean
 }
