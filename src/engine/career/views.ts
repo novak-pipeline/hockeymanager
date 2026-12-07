@@ -147,6 +147,10 @@ export interface TrainingCampState {
     /** Abbreviation of the club first in line to claim him on waivers (a real
      *  dry run of the claim logic). Absent = he would clear. */
     claimedBy?: string
+    /** A signed teenager in camp on a major-junior ticket (additive). The minors
+     *  are closed to him until he is twenty, so the call is the big club ('nhl')
+     *  or back to this junior club ('ahl' here means "not the big club"). */
+    junior?: { teamId: string; club: string }
   }>
   resolved: boolean
   /* ── Camp Battles (depth audit §5), all additive/optional ── */
@@ -234,6 +238,8 @@ export interface CampBattleContender {
   faceId?: string
   current: 'nhl' | 'ahl'
   tryout?: boolean
+  /** The junior club a signed teenager goes back to if he loses (additive). */
+  junior?: string
   waiverRequired: boolean
   /** First club in line to claim him if he is sent down (dry run). */
   claimedBy?: string
@@ -734,6 +740,9 @@ export interface SquadRowView extends PlayerBadge {
   /** True if sending him to the AHL means clearing waivers (claimable for
    *  nothing) — the training-camp trap, surfaced EHM-style. Optional/additive. */
   waiverRequired?: boolean
+  /** A signed teenager on a major-junior ticket: sending him down returns him to
+   *  this junior club, because the minors are closed to him. Optional/additive. */
+  juniorTicket?: string
   /** EHM-style form string from last 5 game ratings, e.g. "BABCA" newest-first. */
   gameRatingForm: string
   /** Season average game rating (0 = no games played). */
@@ -1003,6 +1012,10 @@ export interface PlayerProfileView extends PlayerBadge {
   rightsTeam?: { id: string; name: string; isYours: boolean }
   /** Rights held and never signed, on an amateur club or on none. Optional/additive. */
   unsignedPick?: boolean
+  /** Signed to an entry-level deal and playing for his amateur club: who holds
+   *  the contract and where that leaves him today, in plain words ("Returned to
+   *  Everett for 2026-27"). Never present on an unsigned man. Optional/additive. */
+  signedProspect?: { orgId: string; orgName: string; isYours: boolean; line: string }
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -1239,6 +1252,9 @@ export interface PlayerActionFacts {
   contractTalksReason?: string
   /** Sending him down runs him through waivers. */
   needsWaivers: boolean
+  /** A signed teenager on a major-junior ticket: the minors are closed to him
+   *  until twenty, so "down" is back to this junior club. Optional/additive. */
+  juniorTicket?: { club: string }
   /** Buyout window open for him today. */
   buyoutOpen: boolean
   buyoutClosedReason?: string
@@ -3422,6 +3438,9 @@ export interface CareerSnapshot {
   /** Written by every save since world clubs stopped shedding lapsed stubs. Its
    *  absence tells the loader to find clubs for the amateurs an old save stranded. */
   worldMarketRule?: boolean
+  /** Written by every save since signed juniors report to the GM's camp. Its
+   *  absence tells the loader to bring an old save's signed juniors up to date. */
+  juniorCampRule?: boolean
   /** Farm depth the GM has cleared off this summer's re-sign list. */
   resignDismissed?: string[]
   /** Rights mail already sent. Optional/additive. */

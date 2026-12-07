@@ -169,6 +169,20 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
       }
       case 'recall': return run(() => client.callUp(id), `${name} called up.`)
       case 'sendDown': {
+        if (f?.juniorTicket) {
+          const club = f.juniorTicket.club
+          onClose()
+          const ok = await askChoice({
+            title: `Return ${name} to ${club}?`,
+            body: `Under twenty, a player signed out of major junior can't be assigned to the minors. He goes back to ${club} and plays there for the rest of the season. His entry-level deal stays in place.`,
+            confirmLabel: `Return him to ${club}`, cancelLabel: 'Keep him up', danger: true,
+          })
+          if (!ok) return
+          const res = await client.sendDown(id)
+          if (res.type === 'error') toast(res.message, 'error')
+          else { toast(res.type === 'ok' && res.note ? res.note : `${name} returned to ${club}.`, 'success'); bumpRefresh(); props.onChanged?.() }
+          return
+        }
         if (f?.needsWaivers) {
           onClose()
           const ok = await askChoice({

@@ -437,6 +437,67 @@ export function campContractsIntro(key: string, count: number, someUnattached = 
     : renderStable(CAMP_CONTRACTS, {}, `cc-${key}`, { count: String(count) })
 }
 
+/* ─────────────── a signed teenager on a major-junior ticket ─────────────── */
+
+const JUNIOR_CAMP: ContentVariant[] = [
+  ...pool('jr.camp.up', [
+    `Signed, {age}, and on the coach's opening chart. If he doesn't stay, the only place he can go is back to {club}.`,
+    `He has his deal and the coach has a spot for him at {age}. Keep him, or he goes back to {club}: the minors are shut to him until twenty.`,
+    `On his entry-level deal and in the coach's lineup. There's no farm for him at {age}. It's here or {club}.`,
+  ], { plan: 'nhl' }),
+  ...pool('jr.camp.back', [
+    `Signed, but the coach doesn't have him ready at {age}. He's too young for the minors, so he goes back to {club}.`,
+    `He has his deal and he isn't taking a job this fall. At {age} the farm is shut to him. Back to {club}.`,
+    `On his entry-level deal and below the cut line. He can't go to the farm before twenty, so it's {club} for the year.`,
+  ], { plan: 'ahl' }),
+]
+
+/** The coach's cut-day line on a signed junior in camp. */
+export function juniorCampLine(key: string, plan: 'nhl' | 'ahl', s: { age: number; club: string }): string {
+  return renderStable(JUNIOR_CAMP, { plan }, `jrc-${key}`, { age: String(s.age), club: s.club })
+}
+
+const JUNIOR_BACK: ContentVariant[] = pool('jr.back', [
+  `{name} goes back to {club} on his entry-level deal.`,
+  `{name} is returned to {club}. His entry-level deal stays in place.`,
+  `{name} heads back to {club} for the season, still under contract to you.`,
+])
+
+/** The cut-day note for a signed junior who doesn't make the team. */
+export function juniorReturnNote(key: string, s: { name: string; club: string }): string {
+  return renderStable(JUNIOR_BACK, {}, `jrb-${key}`, s)
+}
+
+const JUNIOR_KEPT: ContentVariant[] = pool('jr.kept', [
+  `{name} makes the team out of camp at {age}.`,
+  `{name} stays with the big club at {age}.`,
+  `{name}, {age}, is on the opening-night roster.`,
+])
+
+/** The cut-day note for a signed junior who stays. */
+export function juniorKeptNote(key: string, s: { name: string; age: number }): string {
+  return renderStable(JUNIOR_KEPT, {}, `jrk-${key}`, { name: s.name, age: String(s.age) })
+}
+
+const JUNIOR_SENT: ContentVariant[] = pool('jr.sent', [
+  `{name} ({pos}, {age}) goes back to {club}. Under twenty he can't be assigned to the minors, so junior is where he plays the rest of the year. His entry-level deal stays in place.`,
+  `You've returned {name} ({pos}, {age}) to {club}. The minors are shut to a junior-age player, so he finishes the season there, still under contract to you.`,
+  `{name} ({pos}, {age}) is back with {club} for the rest of the season. He's too young for the farm. The contract doesn't change.`,
+])
+
+/** The mail when the GM sends a signed teenager down in season. */
+export function juniorSentBody(key: string, s: { name: string; pos: string; age: number; club: string }): string {
+  return renderStable(JUNIOR_SENT, {}, `jrs-${key}`, { name: s.name, pos: s.pos, age: String(s.age), club: s.club })
+}
+
+/** Where a signed prospect stands, for his profile: a label, never a sentence
+ *  with a verdict in it. */
+export function signedProspectLine(s: { club: string; state: 'camp' | 'untilCamp' | 'season'; season?: string }): string {
+  if (s.state === 'camp') return `At training camp, from ${s.club}`
+  if (s.state === 'untilCamp') return `With ${s.club} until training camp`
+  return s.season ? `Returned to ${s.club} for ${s.season}` : `Returned to ${s.club} for the season`
+}
+
 /** When in the year the rights mail goes out. */
 export type RightsWarnStage = 'summer' | 'camp' | 'late' | 'final' | 'college' | 'last'
 

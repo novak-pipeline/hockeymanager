@@ -229,7 +229,10 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
   /* ── roster ── */
   if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to the big club', group: 'roster' })
   if (f?.onNhlRoster) {
-    out.push(f.noMove
+    out.push(f.juniorTicket
+      // Under twenty and signed out of major junior: the farm is shut to him.
+      ? { id: 'sendDown', label: `Return to ${f.juniorTicket.club}`, group: 'roster', destructive: true, hint: 'Too young for the minors. He plays junior for the rest of the season' }
+      : f.noMove
       ? { id: 'sendDown', label: 'Send to the farm', group: 'roster', disabledReason: 'He holds a no-move clause' }
       : f.needsWaivers
       ? { id: 'sendDown', label: 'Waive to the farm…', group: 'roster', destructive: true, hint: 'He has to clear waivers. Any club can claim him' }
