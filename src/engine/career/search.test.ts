@@ -741,7 +741,13 @@ describe('negotiation sessions (DEPTH 1)', () => {
       clause: v.askClause,
       twoWay: false,
     })
-    expect(res.signed).toBe(true)
+    // His camp agrees the terms; with other clubs in on him the player answers
+    // on his own day (faAnswer.test.ts has the rule). Either way he leaves the market.
+    if (!res.signed) {
+      expect(res.view.awaiting).toBeDefined()
+      for (let i = 0; i < 6 && c.getNegotiation(fa!.playerId)?.awaiting; i++) c.advanceOffseason()
+      expect(['signed', 'walked']).toContain(c.getNegotiation(fa!.playerId)!.status)
+    }
     expect(c.getOffseason()!.freeAgents.some((f) => f.playerId === fa!.playerId)).toBe(false)
   })
 

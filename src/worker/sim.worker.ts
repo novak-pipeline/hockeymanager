@@ -335,6 +335,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().submitFaOffer(req.playerId, req.salary, req.years)
       return { id: req.id, type: 'faOfferResult', ok: r.ok, message: r.message, faHub: must().getFaHub() }
     }
+    case 'withdrawFaOffer': {
+      const r = must().withdrawFaOffer(req.playerId)
+      return { id: req.id, type: 'faOfferResult', ok: r.ok, message: r.message, faHub: must().getFaHub() }
+    }
     case 'getRfaBoard':
       return { id: req.id, type: 'rfaBoard', board: must().getRfaBoard() }
     case 'submitOfferSheet': {

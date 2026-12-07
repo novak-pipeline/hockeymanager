@@ -361,6 +361,7 @@ export type WorkerRequestBody =
   | { type: 'toggleFaShortlist'; playerId: string }
   | { type: 'askFaAgent'; playerId: string }
   | { type: 'submitFaOffer'; playerId: string; salary: number; years: number }
+  | { type: 'withdrawFaOffer'; playerId: string }
   | { type: 'getRfaBoard' }
   | { type: 'submitOfferSheet'; playerId: string; salary: number; years: number }
   /** #188: GM sets a player's squad status / trade posture (null clears). */

@@ -244,6 +244,40 @@ export function NegotiationScreen(): JSX.Element {
     }
   }
 
+  /** Pull an offer that is out with a free agent: the cap room comes back and the talks stay open. */
+  async function pullOffer(): Promise<void> {
+    if (!playerId || !view || busy) return
+    setBusy(true)
+    const r = await client.withdrawFaOffer(playerId)
+    const again = await client.startNegotiation(playerId)
+    setBusy(false)
+    if (r.type === 'error') { toast(r.message, 'error'); return }
+    if (r.type === 'faOfferResult') { setNote(r.message); toast(r.message, r.ok ? 'success' : 'error') }
+    if (again.type === 'negotiation' && again.negotiation) setView(again.negotiation)
+    bumpRefresh()
+  }
+
+  /** Meet the salary his agent named after a rival's offer: same term, his number. */
+  async function meetPrice(price: number, term: number): Promise<void> {
+    if (!playerId || !view || busy) return
+    setBusy(true)
+    const r = await client.submitNegotiationOffer(playerId, {
+      salary: price, years: term, signingBonusPct: bonusPct, clause, twoWay,
+      ...(clause === 'modified' ? { noTradeListSize: listSize } : {}),
+      ...(twoWay ? { minorSalary } : {}),
+    })
+    setBusy(false)
+    if (r.type === 'error') { toast(r.message, 'error'); return }
+    if (r.type === 'negotiation') {
+      if (r.negotiation) setView(r.negotiation)
+      if (r.message) setNote(r.message)
+      if (r.signed) {
+        toast(r.message ?? 'Signed.', 'success')
+        bumpRefresh()
+      }
+    }
+  }
+
   /** The routine ones are the AGM's if you want them to be. */
   async function delegate(): Promise<void> {
     if (!playerId || !view || busy) return
@@ -375,7 +409,10 @@ export function NegotiationScreen(): JSX.Element {
             </div>
 
             {view.rounds.map((r, i) => {
-              const chip = VERDICT_CHIP[r.verdict] ?? VERDICT_CHIP.reject
+              const waiting = i === view.rounds.length - 1 && !!view.awaiting && view.status === 'open'
+              const chip = waiting
+                ? { label: view.awaiting?.price ? 'HIS AGENT CAME BACK' : 'WITH THE PLAYER', color: 'var(--accent2, #d8b34c)' }
+                : VERDICT_CHIP[r.verdict] ?? VERDICT_CHIP.reject
               return (
                 <div key={i} style={{ ...CARD }}>
                   <div className="row-between" style={{ marginBottom: 6 }}>
@@ -392,6 +429,38 @@ export function NegotiationScreen(): JSX.Element {
                 </div>
               )
             })}
+
+            {!done && view.awaiting && (
+              <div style={{ ...CARD, borderColor: 'var(--accent2, #d8b34c)' }}>
+                <div style={{ ...LABEL, marginBottom: 6 }}>{view.awaiting.price ? 'His agent came back' : 'Your offer is with the player'}</div>
+                <p style={{ margin: '4px 0', fontSize: 13.5, lineHeight: 1.55 }}>
+                  {view.awaiting.price
+                    ? `${view.awaiting.rivalAbbr ?? 'A rival'} is ahead of your ${fmtMoney(view.awaiting.salary)} × ${view.awaiting.years}. ${fmtMoney(view.awaiting.price)} a season on the same term signs him. That holds until ${view.awaiting.answerBy}.`
+                    : `${fmtMoney(view.awaiting.salary)} × ${view.awaiting.years} is in front of ${view.player.name}. ${
+                        view.awaiting.rivals === 0
+                          ? 'No other club has made him an offer yet.'
+                          : view.awaiting.rivals === 1
+                            ? 'One other club has an offer in.'
+                            : `${view.awaiting.rivals} other clubs have offers in.`
+                      } His answer is due by ${view.awaiting.answerBy}.`}
+                </p>
+                <div className="muted" style={{ fontSize: 11.5, marginBottom: 8, lineHeight: 1.5 }}>
+                  Raise it with the offer builder, or pull it. Its cap hit stays reserved until he answers.
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {view.awaiting.price ? (
+                    <button
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={() => void meetPrice(view.awaiting!.price!, view.awaiting!.years)}
+                    >
+                      Offer {fmtMoney(view.awaiting.price)} × {view.awaiting.years}
+                    </button>
+                  ) : null}
+                  <button className="btn btn-ghost" disabled={busy} onClick={() => void pullOffer()}>Pull the offer</button>
+                </div>
+              </div>
+            )}
 
             {done && (
               <div style={{ ...CARD, borderColor: view.status === 'signed' ? 'var(--success, #4caf7d)' : 'var(--danger, #e05555)' }}>

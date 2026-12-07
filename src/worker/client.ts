@@ -415,6 +415,11 @@ export class SimClient {
     return this.send({ type: 'submitFaOffer', playerId, salary, years })
   }
 
+  /** Pull an offer that is out with a free agent's camp. */
+  withdrawFaOffer(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'withdrawFaOffer', playerId })
+  }
+
   getRfaBoard(): Promise<WorkerResponse> {
     return this.send({ type: 'getRfaBoard' })
   }
