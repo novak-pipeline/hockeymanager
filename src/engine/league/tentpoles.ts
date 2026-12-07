@@ -699,96 +699,178 @@ export interface RunLotteryResult {
   /** The club whose ball came out, and the clubs that were in the draw with
    *  their share of it (percent), worst record first. Additive. */
   winner?: TeamId
-  pool?: Array<{ teamId: TeamId; odds: number }>
+  /** Every club in the lottery, worst record first: its share of the first
+   *  draw, and its true chance of picking first and of picking second. */
+  pool?: Array<{ teamId: TeamId; odds: number; first?: number; second?: number }>
+  /** The draws as made, first draw first: who won it, where its record had
+   *  it (1 = worst) and where it picks. */
+  draws?: Array<{ teamId: TeamId; seed: number; pick: number }>
 }
 
-/** The draw's odds for the eight worst records, worst first (percent). */
-export const LOTTERY_ODDS: readonly number[] = [25.0, 19.5, 15.6, 11.5, 8.5, 6.2, 4.5, 3.2]
+/**
+ * The first draw's odds for sixteen clubs that missed the playoffs, worst
+ * record first (percent, sums to 100). A league with a different number of
+ * lottery clubs gets the same curve resampled (`lotteryDrawOdds`).
+ */
+export const LOTTERY_ODDS: readonly number[] = [18.5, 13.5, 11.5, 9.5, 8.5, 7.5, 6.5, 6.0, 5.0, 3.5, 3.0, 2.5, 2.0, 1.5, 0.5, 0.5]
+
+/** A draw winner moves up this many places at most. */
+export const LOTTERY_MAX_JUMP = 10
+
+/** The first draw's odds for `n` lottery clubs, worst record first, in
+ *  percent to one decimal, summing to exactly 100. */
+export function lotteryDrawOdds(n: number): number[] {
+  if (n <= 0) return []
+  if (n === LOTTERY_ODDS.length) return [...LOTTERY_ODDS]
+  const base = LOTTERY_ODDS
+  // Cumulative share of the draw held by the worst fraction x of the clubs.
+  const cum = (x: number): number => {
+    const t = Math.min(base.length, Math.max(0, x * base.length))
+    const k = Math.floor(t)
+    let s = 0
+    for (let i = 0; i < k; i++) s += base[i]!
+    return s + (k < base.length ? base[k]! * (t - k) : 0)
+  }
+  const tenths = Array.from({ length: n }, (_, i) => Math.round((cum((i + 1) / n) - cum(i / n)) * 10))
+  tenths[0] = tenths[0]! + (1000 - tenths.reduce((a, b) => a + b, 0))
+  return tenths.map((t) => t / 10)
+}
 
 /**
- * Weighted draft lottery.
- *
- * Odds (worst = most balls):
- *   1st  → 25%
- *   2nd  → 19.5%
- *   3rd  → 15.6%
- *   4th  → 11.5%
- *   5th  → 8.5%
- *   6th  → 6.2%
- *   7th  → 4.5%
- *   8th  → 3.2%
- *   9th+ → remaining probability distributed equally
- *
- * Only the bottom-8 teams are eligible to win the first overall pick. The rest
- * follow in inverse-standings order. Drama news fires when a team jumps more
- * than 3 spots.
+ * The order the lottery leaves, as seed indices (0 = worst record), given who
+ * won the first draw and who won the second. A winner moves up at most
+ * LOTTERY_MAX_JUMP places; the first draw is for first overall, the second for
+ * second overall, and the second winner never jumps the first.
+ */
+export function lotteryOrder(n: number, first: number, second: number | null): number[] {
+  const order = Array.from({ length: n }, (_, i) => i)
+  const place = (seed: number, target: number): number => {
+    const cur = order.indexOf(seed)
+    const to = Math.min(cur, target)
+    order.splice(cur, 1)
+    order.splice(to, 0, seed)
+    return to
+  }
+  const t1 = place(first, Math.max(0, first - LOTTERY_MAX_JUMP))
+  if (second !== null && second !== first) {
+    let target = Math.max(1, second - LOTTERY_MAX_JUMP)
+    if (t1 > 0 && target <= t1 && order.indexOf(second) > t1) target = t1 + 1
+    place(second, target)
+  }
+  return order
+}
+
+/** Who can win the second draw: everyone but the first winner and the club
+ *  already holding first overall. */
+function secondDrawField(n: number, first: number): number[] {
+  const holder = lotteryOrder(n, first, null)[0]!
+  return Array.from({ length: n }, (_, i) => i).filter((i) => i !== first && i !== holder)
+}
+
+/**
+ * The lottery's true odds for `n` clubs, worst record first, in percent:
+ * `draw` = share of the first draw; `first` / `second` = chance of leaving the
+ * night with the first / second overall pick. Exact, by enumerating both draws.
+ */
+export function lotteryOdds(n: number): { draw: number[]; first: number[]; second: number[] } {
+  const draw = lotteryDrawOdds(n)
+  const first = new Array<number>(n).fill(0)
+  const second = new Array<number>(n).fill(0)
+  for (let a = 0; a < n; a++) {
+    const pa = draw[a]! / 100
+    if (pa === 0) continue
+    const field = secondDrawField(n, a)
+    const fieldW = field.reduce((s, i) => s + draw[i]!, 0)
+    const outcomes: Array<{ b: number | null; p: number }> = field.length === 0 || fieldW === 0
+      ? [{ b: null, p: pa }]
+      : field.map((b) => ({ b, p: pa * (draw[b]! / fieldW) }))
+    for (const o of outcomes) {
+      const order = lotteryOrder(n, a, o.b)
+      first[order[0]!]! += o.p * 100
+      if (n > 1) second[order[1]!]! += o.p * 100
+    }
+  }
+  const r1 = (x: number): number => Math.round(x * 10) / 10
+  return { draw, first: first.map(r1), second: second.map(r1) }
+}
+
+function weightedIndex(rng: Rng, indices: number[], weights: number[]): number {
+  const total = indices.reduce((s, i) => s + weights[i]!, 0)
+  let roll = rng.float(0, total)
+  for (const i of indices) {
+    roll -= weights[i]!
+    if (roll <= 0) return i
+  }
+  return indices[indices.length - 1]!
+}
+
+/**
+ * The draft lottery. Every club that missed the playoffs is in it and no one
+ * else. Odds fall steeply from the worst record (LOTTERY_ODDS). Two draws are
+ * made: the first for first overall, the second for second overall. A winner
+ * moves up at most ten places, so only the eleven worst records can pick
+ * first; when a club further up wins the first draw it moves up ten and the
+ * worst record keeps the first pick. Nobody can drop more than two places.
  */
 export function runLottery(args: RunLotteryArgs): RunLotteryResult {
   const { nonPlayoffTeamIds, rng, year } = args
   const newsSeeds: NewsSeed[] = []
+  const n = nonPlayoffTeamIds.length
 
-  if (nonPlayoffTeamIds.length === 0) {
+  if (n === 0) {
     return { order: [], movedUp: null, newsSeeds }
   }
 
-  // Lottery odds for the top-8 eligible teams (worst first).
-  const TOP_ODDS = LOTTERY_ODDS
-  const lotteryPool = nonPlayoffTeamIds.slice(0, 8)
-  const restTeams = nonPlayoffTeamIds.slice(8) // already in order
+  const odds = lotteryOdds(n)
+  const all = Array.from({ length: n }, (_, i) => i)
+  const w1 = weightedIndex(rng, all, odds.draw)
+  const field = secondDrawField(n, w1)
+  const w2 = field.length > 0 ? weightedIndex(rng, field, odds.draw) : null
+  const seedOrder = lotteryOrder(n, w1, w2)
+  const order: TeamId[] = seedOrder.map((i) => nonPlayoffTeamIds[i]!)
 
-  // Build weighted table
-  const weights: number[] = []
-  let totalWeight = 0
-  for (let i = 0; i < lotteryPool.length; i++) {
-    const w = TOP_ODDS[i] ?? (100 - TOP_ODDS.slice(0, i).reduce((a, b) => a + b, 0)) / Math.max(1, lotteryPool.length - 8)
-    weights.push(w)
-    totalWeight += w
-  }
+  const name = (i: number): string => args.nameOf?.(nonPlayoffTeamIds[i]!) ?? (nonPlayoffTeamIds[i] as string)
+  const slotOf = (i: number): number => seedOrder.indexOf(i) + 1
+  const winner = nonPlayoffTeamIds[w1]!
+  const draws: NonNullable<RunLotteryResult['draws']> = [{ teamId: winner, seed: w1 + 1, pick: slotOf(w1) }]
+  if (w2 !== null) draws.push({ teamId: nonPlayoffTeamIds[w2]!, seed: w2 + 1, pick: slotOf(w2) })
 
-  // Draw the first-pick winner
-  let roll = rng.float(0, totalWeight)
-  let winner = lotteryPool[0]!
-  let winnerIndex = 0
-  for (let i = 0; i < lotteryPool.length; i++) {
-    roll -= weights[i]!
-    if (roll <= 0) {
-      winner = lotteryPool[i]!
-      winnerIndex = i
-      break
-    }
-  }
-
-  // Build final order: winner first, then remaining lottery teams in original
-  // order, then the rest (already sorted worst-to-best regular season)
-  const remaining = [
-    ...lotteryPool.filter((id) => id !== winner),
-    ...restTeams
-  ]
-  const order: TeamId[] = [winner, ...remaining]
-
-  const winnerName = args.nameOf?.(winner) ?? (winner as string)
-
-  // Drama: did the winner jump significantly?
+  const worstRecord = (seed: number): string => (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
+  const secondLine = w2 === null
+    ? ''
+    : slotOf(w2) < w2 + 1
+      ? ` ${name(w2)} won the second draw and move up from ${ordinal(w2 + 1)} to ${ordinal(slotOf(w2))}.`
+      : ` ${name(w2)} won the second draw and pick ${ordinal(slotOf(w2))}.`
+  const pct = `${odds.draw[w1]}%`
   let movedUp: RunLotteryResult['movedUp'] = null
-  if (winnerIndex >= 3) {
-    movedUp = { teamId: winner, from: winnerIndex + 1, to: 1 }
+  if (slotOf(w1) === 1 && w1 === 0) {
     newsSeeds.push({
       category: 'draft',
-      headline: `Lottery drama! ${winnerName} jump to first overall after ${ordinal(winnerIndex + 1)}-worst record`,
-      body: `Against the odds, ${winnerName} landed the top pick in the ${year} draft lottery, leaping from ${ordinal(winnerIndex + 1)} position in the draw. The highest-rated prospect will head there instead of the expected destination.`,
-      teamId: winner as string
+      headline: `${year} draft lottery: ${name(w1)} keep the first pick`,
+      body: `${name(w1)} finished with the worst record, held ${pct} of the draw, and the first ball out was theirs.${secondLine}`,
+      teamId: winner as string,
+    })
+  } else if (slotOf(w1) === 1) {
+    newsSeeds.push({
+      category: 'draft',
+      headline: `${name(w1)} win the ${year} draft lottery from ${worstRecord(w1 + 1)}`,
+      body: w2 === 0
+        ? `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record, won the second draw and will pick ${ordinal(slotOf(0))}.`
+        : `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record and will pick ${ordinal(slotOf(0))}.${secondLine}`,
+      teamId: winner as string,
     })
   } else {
     newsSeeds.push({
       category: 'draft',
-      headline: `${year} draft lottery: ${winnerName} earn the first overall pick`,
-      body: `${winnerName} won the lottery and will pick first in the ${year} draft. The full order is now set.`,
-      teamId: winner as string
+      headline: `${name(w1)} win the first lottery draw and move up to ${ordinal(slotOf(w1))}`,
+      body: `A lottery winner moves up ten places at most, so ${name(w1)} go from ${ordinal(w1 + 1)} to ${ordinal(slotOf(w1))} in the ${year} draft and ${name(seedOrder[0]!)} keep the first pick.${secondLine}`,
+      teamId: winner as string,
     })
   }
+  if (w1 + 1 - slotOf(w1) >= 3) movedUp = { teamId: winner, from: w1 + 1, to: slotOf(w1) }
 
-  const pool = lotteryPool.map((teamId, i) => ({ teamId, odds: Math.round((weights[i]! / totalWeight) * 1000) / 10 }))
-  return { order, movedUp, newsSeeds, winner, pool }
+  const pool = nonPlayoffTeamIds.map((teamId, i) => ({ teamId, odds: odds.draw[i]!, first: odds.first[i]!, second: odds.second[i]! }))
+  return { order, movedUp, newsSeeds, winner, pool, draws }
 }
 
 /* ═══════════════════════════════════════════════════ scouting combine */

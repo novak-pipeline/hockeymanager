@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { generateLeague, type LeagueData } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { Career } from './career'
+import { ratedOverall } from '@engine/ratings/composites'
 
 const OUT = process.env.SNAP_SAVES ?? ''
 const MOD_DB = join(process.cwd(), 'mods', 'nhl-ehm', 'database.json')
@@ -32,7 +33,16 @@ function save(career: Career, name: string): void {
 
 describe.skipIf(!OUT)('save maker for the draft-side photo walk', () => {
   it('parks a career on every state the walk photographs', () => {
-    const career = new Career(imported(), SEED, imported().league.teams[3]!)
+    // SNAP_TEAM picks the club (an index, default 3; "best" = the strongest roster, a likely
+    // playoff club); SNAP_STOP=lottery stops once the lottery save is written.
+    const data = imported()
+    const strength = (tid: string): number => (data.teams.get(tid as any)?.roster ?? [])
+      .map((id) => data.players.get(id)).filter((p) => !!p).map((p) => ratedOverall(p!))
+      .sort((a, b) => b - a).slice(0, 18).reduce((s, v) => s + v, 0)
+    const pick = process.env.SNAP_TEAM === 'best'
+      ? [...data.league.teams].sort((a, b) => strength(b as string) - strength(a as string))[0]!
+      : data.league.teams[Number(process.env.SNAP_TEAM ?? 3)]!
+    const career = new Career(data, SEED, pick)
     const c = career as any
     // Mid-season, reports on the desk, two of them shortlisted.
     for (let i = 0; i < 70 && career.seasonPhase === 'regularSeason'; i++) career.step()
@@ -49,6 +59,7 @@ describe.skipIf(!OUT)('save maker for the draft-side photo walk', () => {
     career.step()
     expect(career.getDashboard().lotteryPending).toBe(true)
     save(career, 'd-lottery')
+    if (process.env.SNAP_STOP === 'lottery') return
     career.step()
     expect(career.getDashboard().combinePending).toBe(true)
     save(career, 'e-combine')

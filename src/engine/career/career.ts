@@ -674,6 +674,7 @@ import {
   runCombine,
   runDeadlineDay,
   runLottery,
+  LOTTERY_MAX_JUMP,
   runTournament,
   tickRumors,
   type ExecutedTradeSummary,
@@ -1954,7 +1955,9 @@ export class Career {
     orderTeamIds?: string[]
     seedTeamIds?: string[]
     winnerTeamId?: string
-    pool?: Array<{ teamId: string; odds: number }>
+    pool?: Array<{ teamId: string; odds: number; first?: number; second?: number }>
+    draws?: Array<{ teamId: string; seed: number; pick: number }>
+    playoffTeamIds?: string[]
   } | null = null
 
   /* ── franchise drama + League hub (Wave 4) ── */
@@ -14229,7 +14232,10 @@ export class Career {
           orderTeamIds: lottery.order.map((id) => id as string),
           seedTeamIds: nonPlayoffWorstFirst.map((id) => id as string),
           ...(lottery.winner ? { winnerTeamId: lottery.winner as string } : {}),
-          ...(lottery.pool ? { pool: lottery.pool.map((x) => ({ teamId: x.teamId as string, odds: x.odds })) } : {}),
+          ...(lottery.pool ? { pool: lottery.pool.map((x) => ({ teamId: x.teamId as string, odds: x.odds, ...(x.first !== undefined ? { first: x.first } : {}), ...(x.second !== undefined ? { second: x.second } : {}) })) } : {}),
+          ...(lottery.draws ? { draws: lottery.draws.map((d) => ({ teamId: d.teamId as string, seed: d.seed, pick: d.pick })) } : {}),
+          // The clubs that made the playoffs, in the order they pick after the lottery clubs.
+          playoffTeamIds: playoffWorstFirst.map((id) => id as string),
         }
         const worstFirst =
           lottery.order.length > 0
@@ -14240,6 +14246,8 @@ export class Career {
           rounds: DRAFT_ROUNDS,
           picks: this.picks.filter((p) => p.year === draftYear),
           standingsWorstFirst: worstFirst,
+          // The lottery moves first-round picks only.
+          laterRoundsWorstFirst: [...nonPlayoffWorstFirst, ...playoffWorstFirst],
         })
         // The draft floor: AI clubs move up and down before the first pick.
         this.stampDraftSlots()
@@ -38515,7 +38523,7 @@ export class Career {
     if (!l?.orderTeamIds || !l.seedTeamIds || !l.winnerTeamId) return null
     const seedOf = new Map(l.seedTeamIds.map((id, i) => [id, i + 1]))
     const pickOf = new Map(l.orderTeamIds.map((id, i) => [id, i + 1]))
-    const oddsOf = new Map((l.pool ?? []).map((x) => [x.teamId, x.odds]))
+    const oddsOf = new Map((l.pool ?? []).map((x) => [x.teamId, x]))
     const club = (id: string): LotteryClubView | null => {
       const t = this.data.teams.get(asTeamId(id))
       if (!t) return null
@@ -38523,17 +38531,38 @@ export class Career {
       return {
         teamId: id, name: t.name, abbr: t.abbreviation, colors: { primary: t.colors.primary, secondary: t.colors.secondary },
         isUser: id === (this.userTeamId as string), seed: seedOf.get(id) ?? 0, pick: pickOf.get(id) ?? 0,
-        ...(odds !== undefined ? { odds } : {}),
+        ...(odds !== undefined ? { odds: odds.odds } : {}),
+        ...(odds?.first !== undefined ? { oddsFirst: odds.first } : {}),
+        ...(odds?.second !== undefined ? { oddsSecond: odds.second } : {}),
       }
     }
-    const order = l.orderTeamIds.map(club).filter((c): c is LotteryClubView => c !== null)
+    // Lottery clubs only. A save from before every non-playoff club was in the
+    // draw holds an eight-club pool and a longer order: the show gets the eight.
+    const inDraw = new Set((l.pool ?? []).map((x) => x.teamId))
+    const order = l.orderTeamIds.filter((id) => inDraw.has(id)).map(club).filter((c): c is LotteryClubView => c !== null)
     const pool = (l.pool ?? []).map((x) => club(x.teamId)).filter((c): c is LotteryClubView => c !== null)
     const year = l.year ?? this.year + 1
+    const draws = l.draws ?? [{ teamId: l.winnerTeamId, seed: seedOf.get(l.winnerTeamId) ?? 1, pick: pickOf.get(l.winnerTeamId) ?? 1 }]
+    const uid = this.userTeamId as string
+    let userOutside: DraftLotteryView['userOutside']
+    if (!inDraw.has(uid)) {
+      const t = this.data.teams.get(this.userTeamId)
+      const after = l.playoffTeamIds ?? l.orderTeamIds.filter((id) => !inDraw.has(id))
+      const at = after.indexOf(uid)
+      const base = l.playoffTeamIds ? l.orderTeamIds.length : inDraw.size
+      if (t && at >= 0) {
+        const pick = this.picks.find((p) => p.year === year && p.round === 1 && (p.originalTeamId as string) === uid)
+        userOutside = { name: t.name, abbr: t.abbreviation, slot: base + at + 1, ownsPick: !!pick && (pick.ownerTeamId as string) === uid }
+      }
+    }
     const top = this.data.league.draftClasses.find((c) => c.year === year)?.prospects[0]
     const topP = top ? this.data.players.get(top.playerId) : undefined
     const topClub = topP ? this.worldClubInfoByPid().get(topP.id as string)?.club : undefined
     return {
       year, order, pool, winnerTeamId: l.winnerTeamId, userTeamId: this.userTeamId as string,
+      draws: draws.map((d) => ({ ...d })),
+      maxJump: l.draws ? LOTTERY_MAX_JUMP : Math.max(0, pool.length - 1),
+      ...(userOutside ? { userOutside } : {}),
       ...(topP ? { topProspect: { playerId: topP.id as string, name: topP.name, position: topP.position, ...(topClub ? { club: topClub } : {}) } } : {}),
     }
   }

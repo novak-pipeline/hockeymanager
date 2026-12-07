@@ -3676,7 +3676,9 @@ export interface CareerSnapshot {
       orderTeamIds?: string[]
       seedTeamIds?: string[]
       winnerTeamId?: string
-      pool?: Array<{ teamId: string; odds: number }>
+      pool?: Array<{ teamId: string; odds: number; first?: number; second?: number }>
+      draws?: Array<{ teamId: string; seed: number; pick: number }>
+      playoffTeamIds?: string[]
     } | null
     /** Persisted press schedule state (Task #39); optional for older saves. */
     pressSchedule?: import('@engine/story/pressSchedule').PressScheduleState
@@ -4704,17 +4706,31 @@ export interface LotteryClubView {
   pick: number
   /** Share of the draw, percent. Absent for a club outside the draw. */
   odds?: number
+  /** True chance of leaving the lottery with the first / second overall pick, percent. */
+  oddsFirst?: number
+  oddsSecond?: number
 }
 
 /** The draft lottery, as the sim drew it. The show only reveals this. */
 export interface DraftLotteryView {
   year: number
-  /** Every club that missed the playoffs, by final pick (index 0 picks first). */
+  /** Every club in the lottery, by final pick (index 0 picks first). Lottery
+   *  clubs only: a club that made the playoffs is never in this list. */
   order: LotteryClubView[]
-  /** The clubs in the draw, worst record first. */
+  /** The clubs in the draw, worst record first. The same clubs as `order`. */
   pool: LotteryClubView[]
+  /** The winner of the first draw. */
   winnerTeamId: string
   userTeamId: string
+  /** The draws as made, first draw first. `seed` = where its record had the
+   *  winner (1 = worst), `pick` = where it picks. Additive. */
+  draws?: Array<{ teamId: string; seed: number; pick: number }>
+  /** A winner moves up at most this many places. */
+  maxJump?: number
+  /** Set when the user's club made the playoffs and is not in the lottery:
+   *  the first-round slot its record gives it, and whether it still holds
+   *  that pick. */
+  userOutside?: { name: string; abbr: string; slot: number; ownsPick: boolean }
   /** The class's top-ranked prospect on the public lists. */
   topProspect?: { playerId: string; name: string; position: string; club?: string }
 }
