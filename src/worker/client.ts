@@ -110,6 +110,11 @@ export class SimClient {
     return this.send({ type: 'advanceToNextGame' })
   }
 
+  /** Out of the playoffs: skip ahead by the GM's own choice. */
+  skipPlayoffs(to: 'round' | 'cup' | 'draft'): Promise<WorkerResponse> {
+    return this.send({ type: 'skipPlayoffs', to })
+  }
+
   /** Smart continue: next meaningful stop ('continue' message). */
   continueGame(): Promise<WorkerResponse> {
     return this.send({ type: 'continue' })

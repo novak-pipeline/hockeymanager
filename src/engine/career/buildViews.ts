@@ -89,6 +89,7 @@ import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, accuracyOf, maskAttribute, maskedOverall, maskedCeiling, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
+import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
 import { buildScoutingBriefing } from './scoutBriefing'
 import {
   finalizeSpecialTeams,
@@ -1536,16 +1537,10 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
   const groupOf = (pos: string): 'C' | 'W' | 'D' | 'G' =>
     pos === 'G' ? 'G' : (pos === 'D' || pos === 'LD' || pos === 'RD') ? 'D' : pos === 'C' ? 'C' : 'W'
   const GROUP_LABEL: Record<'C' | 'W' | 'D' | 'G', string> = { C: 'Centre', W: 'Wing', D: 'Defense', G: 'Goaltending' }
-  const QUALITY_BAR = 68
-  const NEED_TARGET: Record<'C' | 'W' | 'D' | 'G', number> = { C: 3, W: 5, D: 5, G: 2 }
-  const qualityCount: Record<'C' | 'W' | 'D' | 'G', number> = { C: 0, W: 0, D: 0, G: 0 }
-  for (const id of ownRoster) {
+  const needGroups = rosterNeedGroups([...ownRoster].flatMap((id) => {
     const p = players.get(id as PlayerId)
-    if (p && ratedOverall(p) >= QUALITY_BAR) qualityCount[groupOf(p.position)]++
-  }
-  const needGroups = new Set<'C' | 'W' | 'D' | 'G'>(
-    (['C', 'W', 'D', 'G'] as const).filter((g) => qualityCount[g] < NEED_TARGET[g]),
-  )
+    return p ? [{ position: p.position, overall: ratedOverall(p) }] : []
+  }))
   const rosterNeeds = [...needGroups].map((g) => GROUP_LABEL[g])
 
   // Scouting Centre — the surfaced finds (fills over the career).
@@ -1558,9 +1553,13 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     .map((id) => players.get(id))
     .filter((p): p is Player => p !== undefined)
   const recommendations: import('./views').ScoutFindView[] = []
+  // Out for a second look: off the desk until the scout is back.
+  const relookOut = new Map((scouting.relook ?? []).map((x) => [x.playerId, x.sent]))
+  const todayISO = dayToDateISO(ctx.year, ctx.day)
   for (const r of scouting.recommendations ?? []) {
     const p = players.get(r.playerId as PlayerId)
     if (!p) continue
+    if (relookOut.has(r.playerId) && !shortlistSet.has(r.playerId)) continue
     const recK = knowledgeOf(scouting, r.playerId)
     const potStars = overallToStars(scoutedCeilingK(p, recK, accFor(r.playerId)))
     // WHY the grade: the flagging scout's own pros/cons (his id seeds the voice),
@@ -1591,9 +1590,22 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
       pros,
       cons,
       fitNotes,
-      ...(shortlistSet.has(r.playerId) ? { shortlisted: true } : {}),
+      ...(shortlistSet.has(r.playerId)
+        ? { shortlisted: true }
+        : { expiresInDays: Math.max(0, REPORT_SHELF_DAYS[r.grade] - daysBetweenISO(r.foundDate, todayISO)) }),
+      ...(r.secondLook ? { secondLook: true } : {}),
       ...(ctx.draftRankById?.[r.playerId] !== undefined ? { draftLabel: draftRoundLabel(ctx.draftRankById[r.playerId]) } : {}),
     })
+  }
+  const supply = supplyLine(scouting.assignments)
+  const waitingNow = recommendations.filter((r) => !r.shortlisted).length
+  const reportSupply = {
+    ...supply,
+    deskRoom: deskRoom(waitingNow),
+    secondLooks: [...relookOut].flatMap(([pid, sent]) => {
+      const p = players.get(pid as PlayerId)
+      return p && !shortlistSet.has(pid) ? [{ playerId: pid, name: p.name, dueInDays: Math.max(0, SECOND_LOOK_DAYS - daysBetweenISO(sent, todayISO)) }] : []
+    }),
   }
   const recRank = { 'A+': 0, A: 1, B: 2, C: 3 }
   // Need-fillers float up (within grade), then by potential.
@@ -1695,6 +1707,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     activeScouts,
     recommendations,
     dismissedCount: (scouting.dismissed ?? []).length,
+    reportSupply,
     rosterNeeds,
     hasDraftClass: draftProspectIds.size > 0,
     leagueCoverage,

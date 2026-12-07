@@ -140,6 +140,11 @@ export function TopNav(props: {
           </button>
 
           <div className="sim-secondary">
+            {d?.playoffSkip && (
+              <button className="btn" onClick={() => nav.navigate('playoffs')} title="Your club is out. Continue plays one night; the bracket screen has the ways to skip ahead.">
+                Skip ahead…
+              </button>
+            )}
             <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive} title={clockTitle ?? 'Simulate 1 day'}>
               Sim day
             </button>

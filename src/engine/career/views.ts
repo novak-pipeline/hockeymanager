@@ -604,6 +604,10 @@ export interface DashboardView {
   date: string
   /** Label for the Continue button, e.g. "Continue to 12 Oct" or "Start draft". */
   continueLabel: string
+  /** Present while the playoffs run without the GM's club: Continue plays one
+   *  night, and these are the labelled ways to skip ahead instead (the round
+   *  being played, by name). Optional/additive. */
+  playoffSkip?: { round: string; lastRound: boolean }
   /** True on draft day: the offseason is parked on an unfinished entry draft.
    *  The UI must route the GM into the Draft screen — Continue can't sim past it. */
   draftPending?: boolean
@@ -3444,6 +3448,9 @@ export interface CareerSnapshot {
   /** Written by every save since signed juniors report to the GM's camp. Its
    *  absence tells the loader to bring an old save's signed juniors up to date. */
   juniorCampRule?: boolean
+  /** Written by every save since scouts file a few graded reports a week. Its
+   *  absence tells the loader to cut an old save's backlog down to a desk. */
+  scoutSupplyRule?: boolean
   /** Farm depth the GM has cleared off this summer's re-sign list. */
   resignDismissed?: string[]
   /** Rights mail already sent. Optional/additive. */
@@ -3743,6 +3750,11 @@ export interface ScoutFindView {
   draftLabel?: string
   /** True when the GM has tracked him — he sits on the shortlist, not the queue. */
   shortlisted?: boolean
+  /** Back on the desk after a second look the GM asked for. Optional/additive. */
+  secondLook?: boolean
+  /** Days this report still waits for an answer before it leaves the desk on
+   *  its own. Absent once shortlisted. Optional/additive. */
+  expiresInDays?: number
   /** WHY the scout graded him this way — standout strengths, in the scout's own
    *  words (fog-hedged; fewer at low knowledge). Additive, playtest #17. */
   pros?: string[]
@@ -4086,6 +4098,10 @@ export interface ScoutingView {
   /** How many flagged prospects the GM has passed on all-time — lets the Centre
    *  close the triage stack with a real tally. Additive, playtest #17. */
   dismissedCount?: number
+  /** How the desk is supplied: scouts whose brief produces reports, the most the
+   *  department files in a week, and reports out for a second look (off the
+   *  desk until the scout is back). Optional/additive. */
+  reportSupply?: { filing: number; scouts: number; perWeek: number; deskRoom: number; secondLooks: Array<{ playerId: string; name: string; dueInDays: number }> }
   /** Position groups your roster is currently thin at (e.g. ['Defense','Centre']). */
   rosterNeeds: string[]
   /** Whether draft-class assignment is currently meaningful (draft class exists). */

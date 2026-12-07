@@ -201,6 +201,8 @@ import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, write
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
+import { playoffNight } from '@engine/league/playoffNight'
+import { DESK_ROOM, SECOND_LOOK_DAYS, daysBetweenISO, findScore, gradeFind, needGroupOf, pickWeeklyFilings, reportExpired, rosterNeedGroups, type NeedGroup as ScoutNeedGroup, type NotebookEntry } from '@engine/league/scoutSupply'
 import { PIPELINE_MAX_AGE, REASON_META, adviceReason, groupOf as draftGroupOf, isFaller, needBonus as draftNeedBonus, pipelineDeficit, writeDraftAdvice, type AdviceLens, type AdviceVoice, type DraftAdviceInput, type DraftGroup } from '@engine/career/draftAdvice'
 import { selectNationalTeam, nationInfo, runWorldChampionship } from '@engine/league/nationalTeam'
 import {
@@ -1861,6 +1863,9 @@ export class Career {
   /** Once-per-season latch so the mathematical clinch / elimination headline
    *  fires exactly once. Reset at each season rollover; persisted in saves. */
   private playoffBerthAnnounced: 'clinched' | 'eliminated' | null = null
+  /** True while the GM's own skip is running: the nightly score mail is held
+   *  and one digest covers the stretch. Never saved. */
+  private playoffSkipping = false
   /** Yesterday's league ranks for standings-delta arcs. Transient (rebuilt daily). */
   private readonly prevRanks = new Map<string, number>()
   /* ── press corps (Wave 2) ── */
@@ -10883,21 +10888,7 @@ export class Career {
         )
       }
     }
-    this.syncScoutRoster()
-    tickScouting({
-      state: this.scouting,
-      userTeamId: this.userTeamId as string,
-      teams: this.data.teams as Map<TeamId, { roster: PlayerId[]; divisionId?: string }>,
-      players: this.data.players,
-      draftProspectIds: this.allDraftProspectIds(),
-      freeAgentIds: this.currentFaIds(),
-      competitions: this.scoutingCompetitions(),
-      nextOpponentId: this.nextOpponentTeamId(),
-      protectedIds: this.ownOrgIds(),
-      ownProspectIds: [...this.ownOrgIds()],
-      rng: this.rngFor(7008, day),
-    })
-    this.logScoutCoverage()
+    this.tickScoutsToday(day)
     // Games reveal players: anyone who suits up becomes better known, so the
     // league's read sharpens as the season is played. Own-org players clear all
     // the way (you know your guys); the rest of the league climbs to "well known"
@@ -10919,7 +10910,10 @@ export class Career {
     this.emitOppositionReport(day)
     this.emitScoutReports()
     // Weekly scouting digest: one briefing a week rather than a per-find drip.
-    if (day > 0 && day % 7 === 0) this.emitScoutDigest(day)
+    if (day > 0 && day % 7 === 0) {
+      this.fileScoutReports(day)
+      this.emitScoutDigest(day)
+    }
     this.resolveDueInterviews(day)
     // Snapshot the analyst draft board at each phase boundary so the mid-season
     // and final rankings can show movement arrows vs the previous phase.
@@ -12635,13 +12629,44 @@ export class Career {
     this.installEconomy()
     if (this.phase === 'regularSeason') return this.advanceDay()
     if (this.phase === 'playoffs') {
-      // PHASE 0: once your club is out there is nothing to decide in the
-      // bracket — one press sims to the Cup being lifted (the audit measured
-      // four empty "next playoff games" presses after an elimination).
-      if (this.userOutOfPlayoffs()) return this.simRestOfPlayoffs()
+      // A night at a time, in the bracket or out of it. A GM whose club is out
+      // still has days: the scores arrive each morning, the scouts keep
+      // working, contracts and trades stay open. Skipping ahead is his own
+      // choice (skipPlayoffs), never the default.
       return this.playPlayoffDay(false) !== undefined
     }
     return this.advanceOffseason()
+  }
+
+  /** One day of the scouts' own work: who they watched, what they learned. */
+  private tickScoutsToday(day: number): void {
+    this.syncScoutRoster()
+    tickScouting({
+      state: this.scouting,
+      userTeamId: this.userTeamId as string,
+      teams: this.data.teams as Map<TeamId, { roster: PlayerId[]; divisionId?: string }>,
+      players: this.data.players,
+      draftProspectIds: this.allDraftProspectIds(),
+      freeAgentIds: this.currentFaIds(),
+      competitions: this.scoutingCompetitions(),
+      nextOpponentId: this.nextOpponentTeamId(),
+      protectedIds: this.ownOrgIds(),
+      ownProspectIds: [...this.ownOrgIds()],
+      rng: this.rngFor(7008, day),
+    })
+    this.logScoutCoverage()
+  }
+
+  /** A playoff day for the scouting department: the same work as any day of
+   *  the season, the notebook, and on the seventh day the week's reports. */
+  private scoutsWorkDay(day: number): void {
+    this.tickScoutsToday(day)
+    this.surfaceScoutFinds(day)
+    if (day > 0 && day % 7 === 0) {
+      this.fileScoutReports(day)
+      this.emitScoutDigest(day)
+    }
+    this.resolveDueInterviews(day)
   }
 
   /** True when the playoffs are running and the user's club is not (never
@@ -12656,16 +12681,56 @@ export class Career {
     return true
   }
 
-  /** Play every remaining playoff day in one go, then mail a bracket digest:
-   *  who went through, round by round, while you watched from home. */
-  private simRestOfPlayoffs(): boolean {
+  /**
+   * The GM's own choice to skip ahead once his club is out: to the end of the
+   * round being played, to the Cup (the draft lottery is the next press), or
+   * all the way to the entry draft. Never called by Continue. One digest mail
+   * covers the nights that were skipped.
+   */
+  skipPlayoffs(to: 'round' | 'cup' | 'draft'): { ok: boolean; message?: string } {
+    if (this.phase !== 'playoffs' || !this.playoffs) return { ok: false, message: 'The playoffs are not being played.' }
+    if (!this.userOutOfPlayoffs()) return { ok: false, message: 'Your club is still playing.' }
+    if (to === 'round') {
+      const round = this.playoffs.currentRound
+      this.simRestOfPlayoffs(round)
+      return { ok: true }
+    }
+    this.simRestOfPlayoffs()
+    if (to === 'draft') {
+      // The lottery, the combine and awards night still happen and still mail;
+      // the presses that would have shown them are taken for him.
+      const summer = (): boolean => (this.phase as CareerPhase) === 'offseason' && this.offseason?.stage === 'awards' && !this.draftPending()
+      for (let i = 0; i < 6 && summer(); i++) {
+        if (!this.advanceOffseason()) break
+      }
+    }
+    return { ok: true }
+  }
+
+  /** What the playoff screen and the top bar offer a GM whose club is out. */
+  private playoffSkipOptions(): { round: string; lastRound: boolean } | null {
+    const po = this.playoffs
+    if (!po || !this.userOutOfPlayoffs()) return null
+    const round = po.rounds.find((r) => r.round === po.currentRound)
+    return { round: round?.name ?? 'this round', lastRound: po.currentRound >= po.rounds.length }
+  }
+
+  /** Play the remaining playoff days in one go (through `throughRound` when
+   *  given, else to the Cup), then mail a bracket digest of what was skipped. */
+  private simRestOfPlayoffs(throughRound?: number): boolean {
     const po = this.playoffs
     if (!po) return false
     const doneBefore = new Set(po.rounds.flatMap((r) => r.series).filter((x) => x.status === 'finished').map((x) => x.id))
     let played = false
-    for (let guard = 0; guard < 120 && this.phase === 'playoffs'; guard++) {
-      if (this.playPlayoffDay(false) === undefined) break
-      played = true
+    this.playoffSkipping = true
+    try {
+      for (let guard = 0; guard < 120 && this.phase === 'playoffs'; guard++) {
+        if (throughRound !== undefined && po.currentRound > throughRound) break
+        if (this.playPlayoffDay(false) === undefined) break
+        played = true
+      }
+    } finally {
+      this.playoffSkipping = false
     }
     const lines: string[] = []
     for (const s of po.rounds.flatMap((r) => r.series)) {
@@ -12678,8 +12743,9 @@ export class Career {
       lines.push(`${win?.name ?? '?'} beat ${lose?.name ?? '?'} ${w}–${l}`)
     }
     if (lines.length > 0) {
-      this.pushNews('playoffs', 'The rest of the playoffs',
-        `Your season was already over. The bracket played on without you:\n\n${lines.join('\n')}`,
+      const whole = this.phase !== 'playoffs'
+      this.pushNews('playoffs', whole ? 'The rest of the playoffs' : 'The round you skipped',
+        `${whole ? 'The bracket played on to the end' : 'The round played out'} while you were away from it:\n\n${lines.join('\n')}`,
         { teamId: this.userTeamId as string })
     }
     return played
@@ -12757,6 +12823,8 @@ export class Career {
   /** Advance until the user's next game has been played (or phase changes). */
   advanceToNextGame(): void {
     const before = this.userGamesPlayed()
+    // Out of the playoffs there is no next game of ours: one night, not the lot.
+    if (this.userOutOfPlayoffs()) { this.step(); return }
     for (let guard = 0; guard < 200; guard++) {
       if (!this.step()) return
       if (this.userGamesPlayed() > before) return
@@ -13244,6 +13312,31 @@ export class Career {
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
     this.currentDay = day
+    // Out of it: last night's scores and where each series stands, one mail a
+    // night (held while the GM's own skip runs; that stretch gets one digest).
+    if (!this.playoffSkipping && !games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)) {
+      const toWin = seriesWinsNeeded(po)
+      const allSeries = po.rounds.flatMap((r) => r.series)
+      const nameOf = (id: TeamId): string => splitClubName(this.data.teams.get(id)?.name ?? '').city || (this.data.teams.get(id)?.abbreviation ?? '')
+      const night = playoffNight({
+        round: po.rounds.find((r) => r.series.some((s) => s.id === games[0]!.seriesId))?.name ?? 'Playoffs',
+        games: games.flatMap((g) => {
+          const s = allSeries.find((x) => x.id === g.seriesId)
+          const last = s?.games[s.games.length - 1]
+          if (!s || !last) return []
+          const winsOf = (id: TeamId): number => (id === s.highSeedTeamId ? s.highSeedWins : s.lowSeedWins)
+          return [{
+            home: nameOf(last.homeTeamId), away: nameOf(last.awayTeamId),
+            homeGoals: last.homeGoals, awayGoals: last.awayGoals, overtime: last.decidedBy !== 'regulation',
+            homeWins: winsOf(last.homeTeamId), awayWins: winsOf(last.awayTeamId), toWin,
+          }]
+        }),
+      })
+      // The night the Cup is won has its own headline below.
+      if (night && !po.championTeamId) this.pushNews('playoffs', night.headline, night.body)
+    }
+    // The scouts work through the spring: junior and European playoffs are on.
+    this.scoutsWorkDay(day)
     // The spring's international dates (U18 Worlds, the World Championship)
     // fall inside the playoffs: the match-day clock keeps running through them.
     this.tickInternational(day)
@@ -29201,7 +29294,7 @@ export class Career {
         return `Continue to ${MONTHS[parseInt(m ?? '1', 10) - 1]} ${parseInt(d ?? '1', 10)}`
       }
       if (this.phase === 'playoffs') {
-        return this.userOutOfPlayoffs() ? 'Continue — sim to the end of the playoffs' : 'Continue — next playoff games'
+        return this.userOutOfPlayoffs() ? 'Continue — tonight in the playoffs' : 'Continue — next playoff games'
       }
       // E3: dismissed — nothing moves until he takes a new chair.
       if (this.boardState.firedAtYear !== null) return 'Take a new job to continue'
@@ -29328,6 +29421,7 @@ export class Career {
           ? this.offseasonDateISO()
           : this.preseasonDateISO() ?? dayToDateISO(this.year, Math.max(1, this.currentDay)),
       continueLabel,
+      ...(this.playoffSkipOptions() ? { playoffSkip: this.playoffSkipOptions()! } : {}),
       draftPending: this.draftPending(),
       captainsPending: this.captainsPending(),
       ...(() => {
@@ -34420,37 +34514,155 @@ export class Career {
     return (sched.homeTeamId === this.userTeamId ? sched.awayTeamId : sched.homeTeamId) as string
   }
 
-  /** Daily pass: surface newly-discovered prospects into the Scouting Centre.
-   *  A player is evaluated once, the first time his knowledge crosses the
-   *  discovery threshold during play — so the list starts empty and fills up. */
+  /** Daily pass: a newly-known prospect who clears the bar goes into the scouts'
+   *  NOTEBOOK, not onto the GM's desk. Each is evaluated once, the first time his
+   *  knowledge crosses the discovery threshold. The desk is supplied weekly from
+   *  the notebook ({@link fileScoutReports}). */
   private surfaceScoutFinds(day: number): void {
     const st = this.scouting
     if (!st.recommendations) st.recommendations = []
     if (!st.seen) st.seen = []
+    if (!st.notebook) st.notebook = []
     // `seen` = players we will NOT surface (known at start, our own org, or
-    // evaluated-and-rejected). Players we ACCEPT live in `recommendations`, not
-    // `seen`, so the cap below can never permanently bury an accepted find.
+    // evaluated-and-rejected). Names we ACCEPT live in the notebook and then in
+    // `recommendations`, never in `seen`.
     const seen = new Set(st.seen)
     const dismissed = new Set(st.dismissed ?? [])
-    const recIds = new Set(st.recommendations.map((r) => r.playerId))
+    const held = new Set([...st.recommendations.map((r) => r.playerId), ...st.notebook.map((n) => n.playerId)])
     const own = this.ownOrgIds()
-    let added = false
     for (const [pid, k] of st.knowledge) {
-      if (k < DISCOVERY_THRESHOLD || seen.has(pid) || recIds.has(pid) || dismissed.has(pid)) continue
+      if (k < DISCOVERY_THRESHOLD || seen.has(pid) || held.has(pid) || dismissed.has(pid)) continue
       if (own.has(pid)) { seen.add(pid); continue } // don't "discover" our own org
       const p = this.data.players.get(asPlayerId(pid))
       if (!p) { seen.add(pid); continue }
       const rec = this.evaluateForRecommendation(p, day)
-      if (rec) { st.recommendations.push(rec); recIds.add(pid); added = true }
+      if (rec) { st.notebook.push({ playerId: pid, ...(rec.scoutId ? { scoutId: rec.scoutId } : {}) }); held.add(pid) }
       else seen.add(pid)
     }
-    if (added) {
-      const rank = { 'A+': 0, A: 1, B: 2, C: 3 } as const
-      st.recommendations.sort((a, b) => rank[a.grade] - rank[b.grade])
-      // Cap generously; dropped finds are NOT marked seen, so they can return.
-      if (st.recommendations.length > 120) st.recommendations.length = 120
-    }
     st.seen = [...seen]
+  }
+
+  /** The roster's thin position groups, as the Reports tab flags them. */
+  private scoutNeedGroups(): Set<ScoutNeedGroup> {
+    return rosterNeedGroups(this.userTeam.roster.flatMap((id) => {
+      const p = this.data.players.get(id)
+      return p ? [{ position: p.position, overall: ratedOverall(p) }] : []
+    }))
+  }
+
+  /**
+   * Weekly: what reaches the GM's desk (scoutSupply.ts holds the rules).
+   *  - a report nobody answered goes stale and leaves on its own;
+   *  - a report on a man who has joined our own organisation is closed;
+   *  - second looks that are done come back as an updated report;
+   *  - each scout files his best one or two names from the notebook, up to the
+   *    department's weekly number and the room left on the desk.
+   * Returns what changed, for the digest and the measure.
+   */
+  private fileScoutReports(day: number): { filed: number; expired: number; returned: number } {
+    const st = this.scouting
+    if (!st.recommendations) st.recommendations = []
+    if (!st.notebook) st.notebook = []
+    if (!st.seen) st.seen = []
+    const today = dayToDateISO(this.year, day)
+    const shortlisted = new Set(st.shortlist ?? [])
+    const dismissed = new Set(st.dismissed ?? [])
+    const own = this.ownOrgIds()
+    const seen = new Set(st.seen)
+    const out = { filed: 0, expired: 0, returned: 0 }
+
+    // Second looks that are done: re-read him and put the report back.
+    const stillOut: NonNullable<ScoutingState['relook']> = []
+    for (const r of st.relook ?? []) {
+      const rec = st.recommendations.find((x) => x.playerId === r.playerId)
+      if (!rec || shortlisted.has(r.playerId)) continue
+      const done = daysBetweenISO(r.sent, today) >= SECOND_LOOK_DAYS || knowledgeOf(st, r.playerId) >= 95
+      if (!done) { stillOut.push(r); continue }
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      const fresh = p ? this.evaluateForRecommendation(p, day) : null
+      if (!fresh) {
+        // The closer look talked the scout out of him.
+        st.recommendations = st.recommendations.filter((x) => x.playerId !== r.playerId)
+        seen.add(r.playerId)
+        continue
+      }
+      Object.assign(rec, fresh, { secondLook: true })
+      out.returned++
+    }
+    st.relook = stillOut
+    const outNow = new Set(stillOut.map((r) => r.playerId))
+
+    // Stale and closed reports leave the desk.
+    st.recommendations = st.recommendations.filter((r) => {
+      if (shortlisted.has(r.playerId) || outNow.has(r.playerId)) return true
+      if (own.has(r.playerId) || !this.data.players.has(asPlayerId(r.playerId))) { seen.add(r.playerId); return false }
+      if (reportExpired(r.grade, daysBetweenISO(r.foundDate, today))) { seen.add(r.playerId); out.expired++; return false }
+      return true
+    })
+
+    // This week's filings, best first, each scout to his quota.
+    const filedIds = new Set(st.recommendations.map((r) => r.playerId))
+    st.notebook = st.notebook.filter((n) =>
+      !filedIds.has(n.playerId) && !dismissed.has(n.playerId) && !own.has(n.playerId) && this.data.players.has(asPlayerId(n.playerId)))
+    const needs = this.scoutNeedGroups()
+    const scored: NotebookEntry[] = st.notebook.map((n) => {
+      const p = this.data.players.get(asPlayerId(n.playerId))!
+      const ceiling = this.scoutedCeilingOf(p)
+      return {
+        playerId: n.playerId,
+        ...(n.scoutId ? { scoutId: n.scoutId } : {}),
+        score: findScore({ ceiling, knowledge: knowledgeOf(st, n.playerId), sleeper: false, fitsNeed: needs.has(needGroupOf(p.position)) }),
+      }
+    })
+    const waiting = st.recommendations.filter((r) => !shortlisted.has(r.playerId) && !outNow.has(r.playerId)).length
+    const picks = pickWeeklyFilings({ notebook: scored, scouts: st.assignments, waiting })
+    const gone = new Set<string>()
+    for (const pick of picks) {
+      gone.add(pick.playerId)
+      const p = this.data.players.get(asPlayerId(pick.playerId))!
+      const rec = this.evaluateForRecommendation(p, day)
+      if (rec) { st.recommendations.push(rec); out.filed++ }
+      else seen.add(pick.playerId) // he no longer clears the bar
+    }
+    st.notebook = st.notebook.filter((n) => !gone.has(n.playerId))
+    // A notebook is a season's working list, not an archive: keep the best.
+    if (st.notebook.length > 240) {
+      const rank = new Map(scored.map((x) => [x.playerId, x.score]))
+      st.notebook = [...st.notebook].sort((a, b) => (rank.get(b.playerId) ?? 0) - (rank.get(a.playerId) ?? 0)).slice(0, 240)
+    }
+    const order = { 'A+': 0, A: 1, B: 2, C: 3 } as const
+    st.recommendations.sort((a, b) => order[a.grade] - order[b.grade])
+    st.seen = [...seen]
+    return out
+  }
+
+  /**
+   * An older save carries the old backlog: every name filed the day it turned
+   * up, most of them graded A. Keep what the GM shortlisted, re-grade the rest
+   * on today's rules, leave the best on a full desk and hand the others back to
+   * the scouts' notebook to be filed a few a week.
+   */
+  private migrateScoutSupply(): void {
+    const st = this.scouting
+    const recs = st.recommendations ?? []
+    const shortlisted = new Set(st.shortlist ?? [])
+    const needs = this.scoutNeedGroups()
+    const keep: ScoutRecommendation[] = []
+    const queue: Array<{ rec: ScoutRecommendation; score: number }> = []
+    for (const r of recs) {
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      if (!p) continue
+      const ceiling = this.scoutedCeilingOf(p)
+      const facts = { ceiling, knowledge: knowledgeOf(st, r.playerId), sleeper: r.reason.startsWith('Undervalued'), fitsNeed: needs.has(needGroupOf(p.position)) }
+      r.grade = gradeFind(facts)
+      if (shortlisted.has(r.playerId)) keep.push(r)
+      else queue.push({ rec: r, score: findScore(facts) })
+    }
+    queue.sort((a, b) => b.score - a.score)
+    const today = dayToDateISO(this.year, this.currentDay)
+    const desk = queue.slice(0, DESK_ROOM).map((q) => ({ ...q.rec, foundDate: today }))
+    st.notebook = [...(st.notebook ?? []), ...queue.slice(DESK_ROOM).map((q) => ({ playerId: q.rec.playerId, ...(q.rec.scoutId ? { scoutId: q.rec.scoutId } : {}) }))]
+    st.recommendations = [...keep, ...desk]
   }
 
   /* ─────────────────── Scouting Centre triage (FM-style) ─────────────────── */
@@ -34492,6 +34704,8 @@ export class Career {
     st.dismissed = [...dis]
     if (st.recommendations) st.recommendations = st.recommendations.filter((r) => r.playerId !== playerId)
     if (st.shortlist) st.shortlist = st.shortlist.filter((id) => id !== playerId)
+    if (st.relook) st.relook = st.relook.filter((r) => r.playerId !== playerId)
+    if (st.notebook) st.notebook = st.notebook.filter((n) => n.playerId !== playerId)
     this.unwatchPlayer(playerId)
     return { ok: true }
   }
@@ -34698,6 +34912,10 @@ export class Career {
     })
     const scout = ranked[0]!
     this.assignScoutTarget(scout.scoutId, { kind: 'player', playerId }, 'all')
+    // The report leaves the desk until he is back with a closer read.
+    const st = this.scouting
+    const sent = dayToDateISO(this.year, this.currentDay)
+    st.relook = [...(st.relook ?? []).filter((r) => r.playerId !== playerId), { playerId, sent }]
     return { ok: true, scoutName: scout.name }
   }
 
@@ -34742,7 +34960,8 @@ export class Career {
     // save-compat belt-and-braces.)
     const shortlisted = new Set(st.shortlist ?? [])
     const dismissed = new Set(st.dismissed ?? [])
-    const untriagedRecs = recs.filter((r) => !shortlisted.has(r.playerId) && !dismissed.has(r.playerId))
+    const outForLook = new Set((st.relook ?? []).map((r) => r.playerId))
+    const untriagedRecs = recs.filter((r) => !shortlisted.has(r.playerId) && !dismissed.has(r.playerId) && !outForLook.has(r.playerId))
     const untriaged = untriagedRecs.length
     // The embedded cards: best-graded untriaged prospects, capped so the mail
     // stays a briefing rather than the whole Scouting Centre.
@@ -34850,7 +35069,8 @@ export class Career {
     if (scout && potStars < scout.minPotentialStars) return null
 
     const role = ceilingRoleShort(ourCeiling, p.position)
-    const grade: ScoutRecommendation['grade'] = potStars >= 4.5 ? 'A+' : potStars >= 4 ? 'A' : potStars >= 3 ? 'B' : 'C'
+    // A grade is how hard the scout is pushing, and A is rare (scoutSupply.ts).
+    const grade = gradeFind({ ceiling: ourCeiling, knowledge: knowledgeOf(this.scouting, p.id as string), sleeper })
     // The scout's note, in a scout's words. It used to read "High-upside
     // prospect — projects as a Middle-six F" for every find — a UI chip in a
     // sentence, and "high upside" stamped on third-pair defencemen. The band
@@ -38377,6 +38597,8 @@ export class Career {
         knowledge: [...this.scouting.knowledge],
         assignments: [...this.scouting.assignments],
         recommendations: [...(this.scouting.recommendations ?? [])],
+        notebook: (this.scouting.notebook ?? []).map((n) => ({ ...n })),
+        relook: (this.scouting.relook ?? []).map((r) => ({ ...r })),
         seen: [...(this.scouting.seen ?? [])],
         judgment: [...(this.scouting.judgment ?? [])],
         scoutHistory: (this.scouting.scoutHistory ?? []).map(([sid, pids]) => [sid, [...pids]] as [string, string[]]),
@@ -38469,6 +38691,7 @@ export class Career {
       gmSignsRule: true,
       worldMarketRule: true,
       juniorCampRule: true,
+      scoutSupplyRule: true,
       resignDismissed: [...this.resignStatus].filter(([, s]) => s === 'dismissed').map(([id]) => id as string),
       elcWarned: [...this.elcWarned],
       campPromises: this.campPromises.map((c) => ({ ...c })),
@@ -38617,6 +38840,8 @@ export class Career {
         knowledge: [...snapshot.scouting.knowledge],
         assignments: [...snapshot.scouting.assignments],
         recommendations: [...(snapshot.scouting.recommendations ?? [])],
+        notebook: [...(snapshot.scouting.notebook ?? [])],
+        relook: [...(snapshot.scouting.relook ?? [])],
         seen: [...(snapshot.scouting.seen ?? [])],
         judgment: [...(snapshot.scouting.judgment ?? [])],
         scoutHistory: [...(snapshot.scouting.scoutHistory ?? [])],
@@ -39012,6 +39237,7 @@ export class Career {
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()
+    if (!snapshot.scoutSupplyRule) career.migrateScoutSupply()
     return career
   }
 

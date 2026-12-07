@@ -771,6 +771,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       toNextGame: () => {
         void run(() => client.advanceToNextGame())
       },
+      skipPlayoffs: (to) => {
+        void run(() => client.skipPlayoffs(to))
+      },
       watchNext: (mode?: WatchMode) => {
         void (async () => {
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }

@@ -174,7 +174,7 @@ describe('calendar pack (PHASE 0)', () => {
     expect(inbox()).toContain('Cut day — camp verdicts are in')
   })
 
-  it('knocked out: ONE press sims to the Cup, with a bracket digest (was 4+ empty presses)', () => {
+  it('knocked out: Continue plays one night with the scores in the mail; skipping to the Cup is a choice', () => {
     const { career, c } = makeCareer(633)
     c.trainingCamp = null
     c.boardMeetingYear = null
@@ -185,10 +185,44 @@ describe('calendar pack (PHASE 0)', () => {
     let guard = 0
     while (career.getDashboard().phase === 'playoffs' && !c.userOutOfPlayoffs() && guard++ < 200) career.step()
     if (career.getDashboard().phase !== 'playoffs') return // champions — nothing to fast-forward
-    expect(career.getDashboard().continueLabel).toBe('Continue — sim to the end of the playoffs')
+    // Owner, 2026-12-06: "if we miss the playoffs it shouldnt just auto sim to
+    // the end of them". One press is one night, never the rest of the bracket.
+    expect(career.getDashboard().continueLabel).toBe('Continue — tonight in the playoffs')
+    expect(career.getDashboard().playoffSkip).toBeTruthy()
+    const gamesPlayed = (): number => (career.getPlayoffs()?.rounds ?? []).reduce((n, r) => n + r.series.reduce((m, s) => m + s.games.length, 0), 0)
+    const before = gamesPlayed()
+    const mailBefore = career.getInbox().items.length
     career.step()
+    if (career.getDashboard().phase === 'playoffs') {
+      const pending = (career.getPlayoffs()?.rounds ?? []).flatMap((r) => r.series).filter((s) => !s.finished).length
+      expect(gamesPlayed() - before).toBeGreaterThan(0)
+      expect(gamesPlayed() - before).toBeLessThanOrEqual(Math.max(8, pending + 8))
+      // The night's scores are in the inbox, with where each series stands.
+      expect(mailBefore).toBeGreaterThan(0)
+      expect((c.news as Array<{ category: string; body: string }>).some((n) => n.category === 'playoffs' && /lead the series|series is tied|win the series|sweep the series/.test(n.body))).toBe(true)
+      // "To next game" is also one night when there is no game of ours.
+      const b2 = gamesPlayed()
+      career.advanceToNextGame()
+      if (career.getDashboard().phase === 'playoffs') expect(gamesPlayed() - b2).toBeLessThanOrEqual(8)
+    }
+    // The skip is the GM's own, and labelled: to the end of the round first.
+    if (career.getDashboard().phase === 'playoffs' && !career.getDashboard().playoffSkip?.lastRound) {
+      const round = c.playoffs.currentRound
+      expect(career.skipPlayoffs('round').ok).toBe(true)
+      if (career.getDashboard().phase === 'playoffs') {
+        expect(c.playoffs.currentRound).toBe(round + 1)
+        expect(career.getInbox().items.some((n) => n.headline === 'The round you skipped')).toBe(true)
+      }
+    }
+    if (career.getDashboard().phase === 'playoffs') {
+      expect(career.skipPlayoffs('cup').ok).toBe(true)
+      expect(career.getInbox().items.some((n) => n.headline === 'The rest of the playoffs')).toBe(true)
+    }
     expect(career.getDashboard().phase).toBe('offseason')
-    expect(career.getInbox().items.some((n) => n.headline === 'The rest of the playoffs')).toBe(true)
+    expect(career.getDashboard().playoffSkip).toBeUndefined()
+    // Still on the first summer press: the lottery has not been skipped.
+    expect(career.getOffseason()?.stage).toBe('awards')
+    expect(career.skipPlayoffs('cup').ok).toBe(false)
   }, 240_000)
 
   it('the Apr→Jun gap is staged: lottery, combine and awards night land on their own dated presses', () => {
