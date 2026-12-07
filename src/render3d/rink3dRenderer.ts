@@ -408,6 +408,8 @@ const GOAL_PACE_TAIL_S = 0.3
 const GOAL_PACE_EASE_S = 0.35
 /** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
 const OFFICIAL_LOOK_MAX = 1.9
+/** How far an official's back is stood up out of the players' skating lean (rad). */
+const OFFICIAL_UPRIGHT = 0.24
 /** How quickly a man on the bench turns his head after the puck (s). */
 const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
@@ -417,6 +419,8 @@ const LINESMAN_BOARDS_Z = 38
 const LINESMAN_CLEAR_FT = 2.4
 
 interface PlayerPose {
+  /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
+  official?: boolean
   /** Going off after his team scored: 1 = skating to the far end of his bench, 2 = along it past the men there to the door (fist bumps). */
   lap?: 0 | 1 | 2
   worldX: Spring1D
@@ -639,6 +643,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private faceoffs: Array<{ t: number; set: number; x: number; z: number; deadFrom: number }> = []
   /** The linesman: a stick-less skater rig in stripes who drops the puck (null without authored athletes). */
   private linesman: PlayerPose | null = null
+  /** The officials' gear material (owner models): black gloves and trim, never a team's colour. */
+  private officialGear: THREE.MeshStandardMaterial | null = null
   /** The second linesman: he only comes out to break up a fight (fightChoreo.ts). */
   private linesman2: PlayerPose | null = null
   /** Fights (agent engine `fight` events): clips on the fighters, the linesmen, gear on the ice, the close shot. */
@@ -1334,6 +1340,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.updateOwnerAccents()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear[`${team}:${goalie ? 'goalie' : 'skater'}`]!, visor]
+      // the officials' gear: black where the players' is in the team colour (a linesman wore the home side's blue gloves)
+      this.officialGear = gearMaterial(T.skater.gearD, T.skater.gearN, 0x141414)
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
     const blenderClips = { skater: mocap(this.assets?.skater.clips ?? null), goalie: this.assets?.goalie.clips ?? null }
@@ -1416,6 +1424,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       l2.rig.bones.stick_blade.scale.setScalar(1e-4)
       l2.rig.visible = false
       this.linesman2 = l2
+      for (const o of [l, l2]) {
+        o.official = true
+        if (this.officialGear && Array.isArray(o.rig.mesh.material)) o.rig.mesh.material = [o.rig.mesh.material[0]!, this.officialGear, ...o.rig.mesh.material.slice(2)]
+      }
       this.paintOfficial()
     }
 
@@ -2048,6 +2060,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const want = Math.max(-OFFICIAL_LOOK_MAX, Math.min(OFFICIAL_LOOK_MAX, off))
     this.officialLook = !(dt > 0) ? want : this.officialLook + (want - this.officialLook) * Math.min(1, 1 - Math.exp(-dt / 0.3))
     const B = l.rig.bones
+    // an official skates upright, hands low: the players' skating clip has him bent over like a forward on a rush
+    const side = this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle))
+    this.turnBone(B.spine, side, -OFFICIAL_UPRIGHT * 0.65, l.rig)
+    this.turnBone(B.chest, side, -OFFICIAL_UPRIGHT * 0.35, l.rig)
+    this.turnBone(B.neck, side, OFFICIAL_UPRIGHT * 0.8, l.rig)
     this.turnBone(B.chest, this.benchUp3, this.officialLook * 0.2, l.rig)
     this.turnBone(B.neck, this.benchUp3, this.officialLook * 0.35, l.rig)
     this.turnBone(B.head, this.benchUp3, this.officialLook * 0.45, l.rig)
@@ -4178,7 +4195,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (pose.layer) {
       pose.layer.update(simDt)
       // (velocities are already game ft/s: game-time dt, no playback correction)
-      this.choreo?.locomotionEvents(pose, simDt, 1)
+      // (not an official: the players' push-off and hockey-stop clips threw a linesman into a racing crouch every time he moved)
+      if (!pose.official) this.choreo?.locomotionEvents(pose, simDt, 1)
     }
     // handedness: a rig handed to a player who shoots the other way eases into the mirror
     const mw = pose.rig.rightHanded ? 1 : 0
