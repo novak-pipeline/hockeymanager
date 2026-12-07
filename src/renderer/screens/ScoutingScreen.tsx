@@ -842,46 +842,6 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
 
 const GRADE_ORDER: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, E: 4 }
 
-/** The reports you chose to pursue (Shortlist from Reports), one table. */
-function TrackedReportsPanel({ finds, onUntrack }: { finds: ScoutFindView[]; onUntrack: (playerId: string) => void }): JSX.Element {
-  return (
-    <Panel title={`Shortlisted reports${finds.length ? ` (${finds.length})` : ''}`}>
-      {finds.length === 0 ? (
-        <p className="muted small" style={{ margin: 0 }}>
-          Nobody yet. Hit <b>Shortlist him</b> on a report under Reports and he lands here.
-        </p>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Gr</th><th>Player</th><th className="num">Age</th><th>Club</th><th>Current</th><th>Potential</th><th className="num">Known</th><th>Scout</th><th></th></tr></thead>
-            <tbody>
-              {[...finds].sort((a, b) => (GRADE_ORDER[a.grade] ?? 9) - (GRADE_ORDER[b.grade] ?? 9)).map((f) => (
-                <tr key={f.playerId}>
-                  <td style={{ fontWeight: 800, color: REC_COLOR[f.grade] }}>{f.grade}</td>
-                  <td>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      {f.nationality && <FlagIcon nationality={f.nationality} size={14} />}
-                      <PlayerLink playerId={f.playerId} name={f.name} />
-                    </span>
-                    <div className="muted" style={{ fontSize: 10.5 }}>{f.position}{f.draftLabel ? ` · ${f.draftLabel}` : ''}{f.fitsNeed ? ' · fills a need' : ''}</div>
-                  </td>
-                  <td className="num muted">{f.age}</td>
-                  <td className="muted small">{f.teamAbbr}</td>
-                  <td><StarRating value={f.currentStars} /></td>
-                  <td><PotentialStars stars={f.potentialStars} /></td>
-                  <td className="num small">{f.knowledge}%</td>
-                  <td className="muted small">{f.scoutName}</td>
-                  <td className="num"><button className="btn btn-ghost btn-sm" title="Take him off the shortlist" onClick={() => onUntrack(f.playerId)}>✕</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
-  )
-}
-
 /**
  * Reports: every report awaiting a call in one sortable list, and the selected
  * one in full beside it. Track, re-scout or pass without losing your place.
@@ -1066,6 +1026,9 @@ function NumField({ label, value, onChange, width = 62, placeholder }: {
  *  filters are where you left them. `nonce` is the last preset applied, so a
  *  back-navigation onto the same route params does not re-apply it. */
 let lastSearch: { filters: SearchFilters; page: number; origin?: SearchOrigin; nonce?: number } = { filters: DEFAULT_FILTERS, page: 0 }
+/** The Shortlist keeps its own filters between visits. Your own men can be on it. */
+const SHORTLIST_FILTERS: SearchFilters = { ...DEFAULT_FILTERS, excludeOwn: false }
+let lastShortlist: { filters: SearchFilters; page: number; origin?: SearchOrigin } = { filters: SHORTLIST_FILTERS, page: 0 }
 
 const ARCHETYPE_OPTIONS = (Object.keys(ARCHETYPE_META) as Archetype[]).map((k) => ({ key: k, label: ARCHETYPE_META[k].label }))
 const archetypeLabel = (k: string): string => ARCHETYPE_META[k as Archetype]?.label ?? k
@@ -1083,19 +1046,24 @@ const SEP = <span style={{ width: 1, height: 16, background: 'var(--line)' }} />
  * unscouted player shows a dash where his grades would be, and the footer says
  * out loud how much of the result set you are actually able to judge.
  */
-function PlayerSearchTab({ onToggleWatch }: {
+function PlayerSearchTab({ onToggleWatch, shortlist }: {
   onToggleWatch: (playerId: string) => void
+  /** The Shortlist tab: the same search, filters and table, over the players the
+   *  GM shortlisted or pinned, with the report's grade and a way off the list. */
+  shortlist?: { finds: ScoutFindView[]; onUntrack: (playerId: string) => void }
 }): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const preset = nav.params.searchPreset
+  const preset = shortlist ? undefined : nav.params.searchPreset
+  const baseFilters = shortlist ? SHORTLIST_FILTERS : DEFAULT_FILTERS
+  const findById = useMemo(() => new Map((shortlist?.finds ?? []).map((x) => [x.playerId, x])), [shortlist?.finds])
   // A fresh preset (a new "See more" click) replaces the filters; anything else
   // restores the last search.
   const [init] = useState(() => {
     if (preset && preset.nonce !== lastSearch.nonce) {
       lastSearch = { filters: preset.filters, page: 0, ...(preset.origin ? { origin: preset.origin } : {}), nonce: preset.nonce }
     }
-    return lastSearch
+    return shortlist ? lastShortlist : lastSearch
   })
   const [f, setF] = useState<SearchFilters>(init.filters)
   const [origin, setOrigin] = useState<SearchOrigin | undefined>(init.origin)
@@ -1116,11 +1084,12 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [preset])
 
   useEffect(() => {
+    if (shortlist) { lastShortlist = { filters: f, page }; return }
     const next: typeof lastSearch = { filters: f, page }
     if (origin) next.origin = origin
     if (lastSearch.nonce !== undefined) next.nonce = lastSearch.nonce
     lastSearch = next
-  }, [f, page, origin])
+  }, [f, page, origin, shortlist])
 
   /** Change filters (and go back to page one). */
   const set = (patch: Partial<SearchFilters>): void => { setF((x) => ({ ...x, ...patch })); setPage(0) }
@@ -1139,8 +1108,8 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [careerKey])
 
   const query = useMemo<PlayerSearchQuery>(
-    () => ({ ...filtersToQuery(f, needs ?? []), offset: page * 60, limit: 60 }),
-    [f, needs, page],
+    () => ({ ...filtersToQuery(f, needs ?? []), ...(shortlist ? { shortlistOnly: true } : {}), offset: page * 60, limit: 60 }),
+    [f, needs, page, !!shortlist],
   )
   // The serialized query IS the dependency — every filter feeds into it.
   // `version` is the global refresh bus: pinning a player has to re-run the search.
@@ -1165,7 +1134,7 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [key, client])
 
   const toggleIn = <T,>(arr: T[], v: T): T[] => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
-  const reset = (): void => { setF(DEFAULT_FILTERS); setOrigin(undefined); setPage(0) }
+  const reset = (): void => { setF(baseFilters); setOrigin(undefined); setPage(0) }
   const saveCurrent = (): void => {
     const name = saveName.trim()
     if (!careerKey || !name) return
@@ -1200,12 +1169,18 @@ function PlayerSearchTab({ onToggleWatch }: {
 
   return (
     <div className="stack">
-      <Panel title="Player Search">
+      <Panel title={shortlist ? 'Shortlist' : 'Player Search'}>
+        {shortlist ? (
+          <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
+            The reports you chose to pursue and the players you pinned, with every filter and sort the search has.
+          </p>
+        ) : (
         <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
           Every player in the database, on your terms. What you can <i>judge</i> is another matter:
           ability and ceiling are your department&apos;s read, so a player nobody has watched comes
           back as a name, an age and a scoresheet.
         </p>
+        )}
 
         {/* Applied filters as removable chips; a search opened from a need says so. */}
         {(origin || chips.length > 0) && (
@@ -1275,7 +1250,7 @@ function PlayerSearchTab({ onToggleWatch }: {
           {field('Min potential ★', 'minPot', 46)}
           {field('Min current ★', 'minCur', 46)}
           <Chip on={f.scoutedOnly} label="Scouted only" title="Hide players we have no real read on" onClick={() => set({ scoutedOnly: !f.scoutedOnly })} />
-          <Chip on={f.watchedOnly} label="On my watch list" onClick={() => set({ watchedOnly: !f.watchedOnly })} />
+          <Chip on={f.watchedOnly} label={shortlist ? 'Pinned only' : 'On my watch list'} onClick={() => set({ watchedOnly: !f.watchedOnly })} />
           <Chip on={f.draftOnly} label="Draft eligible" onClick={() => set({ draftOnly: !f.draftOnly })} />
           <Chip on={f.excludeOwn} label="Exclude my org" onClick={() => set({ excludeOwn: !f.excludeOwn })} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMore((m) => !m)} aria-expanded={more}>
@@ -1378,15 +1353,21 @@ function PlayerSearchTab({ onToggleWatch }: {
         </div>
       </Panel>
 
-      <Panel title={`Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
-        {view && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
+      <Panel title={shortlist ? `On your shortlist${view ? ` (${total.toLocaleString()})` : ''}` : `Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
+        {view && !shortlist && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
         {unread > 0 && (
           <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>
             {unread.toLocaleString()} more {unread === 1 ? 'player fits' : 'players fit'} the other filters, but nobody has scouted {unread === 1 ? 'him' : 'them'}, so the attribute filter leaves {unread === 1 ? 'him' : 'them'} out.
           </p>
         )}
         {busy && !view && <p className="muted small">Searching the database…</p>}
-        {view && view.rows.length === 0 && <p className="muted small">Nothing matches. Loosen a filter.</p>}
+        {view && view.rows.length === 0 && (
+          <p className="muted small">
+            {shortlist && chips.length === 0
+              ? <>Nobody yet. Hit <b>Shortlist him</b> on a report under Reports, or pin a player with the eye, and he lands here.</>
+              : 'Nothing matches. Loosen a filter.'}
+          </p>
+        )}
         {view && view.rows.length > 0 && (
           <>
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
@@ -1394,6 +1375,7 @@ function PlayerSearchTab({ onToggleWatch }: {
                 <thead>
                   <tr>
                     <th></th>
+                    {shortlist && <th title="The grade on our scout's report">Gr</th>}
                     <SortTh col="name">Player</SortTh>
                     <th className="num">Pos</th>
                     <SortTh col="age" num>Age</SortTh>
@@ -1408,6 +1390,8 @@ function PlayerSearchTab({ onToggleWatch }: {
                     <SortTh col="current">Current</SortTh>
                     <SortTh col="potential">Potential</SortTh>
                     <SortTh col="knowledge">Our read</SortTh>
+                    {shortlist && <th>Scout</th>}
+                    {shortlist && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1421,6 +1405,7 @@ function PlayerSearchTab({ onToggleWatch }: {
                          aria-label={r.watched ? 'Remove from watch list' : 'Add to watch list'}
                         ><Icon size={16}>{r.watched ? <Icons.Watch weight="fill" /> : <Icons.Watch />}</Icon></button>
                       </td>
+                      {shortlist && (() => { const g = findById.get(r.playerId)?.grade; return <td style={{ fontWeight: 800, color: g ? REC_COLOR[g] : 'var(--muted)' }}>{g ?? '—'}</td> })()}
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                           {r.nationality && <FlagIcon nationality={r.nationality} size={15} />}
@@ -1444,6 +1429,14 @@ function PlayerSearchTab({ onToggleWatch }: {
                       <td><ReadStars value={r.currentStars} /></td>
                       <td><ReadStars value={r.potentialStars} accent /></td>
                       <td className="small" style={{ color: READ_COLOR[r.read] }} title={`${r.knowledge}% knowledge`}>{r.readLabel}</td>
+                      {shortlist && <td className="muted small">{findById.get(r.playerId)?.scoutName ?? '—'}</td>}
+                      {shortlist && (
+                        <td className="num">
+                          {findById.get(r.playerId)?.shortlisted && (
+                            <button className="btn btn-ghost btn-sm" title="Take him off the shortlist" aria-label="Take him off the shortlist" onClick={() => shortlist.onUntrack(r.playerId)}>✕</button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1886,18 +1879,26 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
 
       {data && tab === 'shortlist' && (
         <div className="stack">
-          <TrackedReportsPanel
-            finds={data.recommendations.filter((f) => f.shortlisted)}
-            onUntrack={async (pid) => {
-              const res = await client.unshortlistProspect(pid)
-              if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
+          <PlayerSearchTab
+            onToggleWatch={(pid) => { void handleToggleWatch(pid) }}
+            shortlist={{
+              finds: data.recommendations,
+              onUntrack: async (pid) => {
+                const res = await client.unshortlistProspect(pid)
+                if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
+              },
             }}
           />
-          <WatchListPanel
-            data={data}
-            onUnwatch={(pid) => { void handleToggleWatch(pid) }}
-            onNote={(pid, note) => { void handleWatchNote(pid, note) }}
-          />
+          {data.watchList.length > 0 && (
+            <details>
+              <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Your pins: notes and how the read is coming along ({data.watchList.length}/{data.watchCap})</summary>
+              <WatchListPanel
+                data={data}
+                onUnwatch={(pid) => { void handleToggleWatch(pid) }}
+                onNote={(pid, note) => { void handleWatchNote(pid, note) }}
+              />
+            </details>
+          )}
         </div>
       )}
 

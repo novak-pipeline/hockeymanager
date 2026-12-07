@@ -498,6 +498,56 @@ export function signedProspectLine(s: { club: string; state: 'camp' | 'untilCamp
   return s.season ? `Returned to ${s.club} for ${s.season}` : `Returned to ${s.club} for the season`
 }
 
+/** 1st, 2nd, 3rd, 11th, 72nd. */
+function ordinalOf(n: number): string {
+  const v = n % 100
+  if (v >= 11 && v <= 13) return `${n}th`
+  return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
+}
+
+/** What the profile needs to say where a man was drafted. */
+export interface DraftLineFacts {
+  age: number
+  drafted: boolean
+  year?: number
+  round?: number
+  overall?: number
+  /** The club that took him, as a fan names it ("Pittsburgh"). */
+  club?: string
+  /** A selection that lapsed unsigned (he went back in, or walked). */
+  lapsed?: { club: string; year: number; draftYear?: number; round?: number; overall?: number }
+  /** The next entry draft to be held. */
+  nextDraftYear: number
+}
+
+/**
+ * Where he was drafted, for the top of his profile: "Drafted 2027, round 3,
+ * 72nd overall, Pittsburgh". Real imported history and in-game drafts read the
+ * same. A man nobody took says so, and a teenager says when his draft is. A
+ * label, never a verdict. Null only for a child years from any draft.
+ */
+export function draftLine(f: DraftLineFacts): string | null {
+  const sel = (year: number | undefined, round: number | undefined, overall: number | undefined, club: string | undefined): string => {
+    const bits: string[] = [year !== undefined ? `Drafted ${year}` : 'Drafted']
+    if (round !== undefined) bits.push(`round ${round}`)
+    if (overall !== undefined) bits.push(`${ordinalOf(overall)} overall`)
+    if (club) bits.push(club)
+    return bits.join(', ')
+  }
+  if (f.drafted || f.year !== undefined || f.overall !== undefined) return sel(f.year, f.round, f.overall, f.club)
+  if (f.age <= 13) return null
+  const lapsed = f.lapsed
+  const was = lapsed
+    ? (lapsed.draftYear !== undefined || lapsed.overall !== undefined
+        ? `${sel(lapsed.draftYear, lapsed.round, lapsed.overall, lapsed.club)}; rights lapsed ${lapsed.year}`
+        : `${lapsed.club} let his rights lapse in ${lapsed.year}`)
+    : null
+  if (f.age <= 16) return 'Not yet draft eligible'
+  if (f.age <= 18) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Eligible for the ${f.nextDraftYear} draft`
+  if (f.age <= 20) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Undrafted, still eligible for the ${f.nextDraftYear} draft`
+  return was ?? 'Undrafted'
+}
+
 /** When in the year the rights mail goes out. */
 export type RightsWarnStage = 'summer' | 'camp' | 'late' | 'final' | 'college' | 'last'
 

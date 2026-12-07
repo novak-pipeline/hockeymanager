@@ -201,6 +201,7 @@ import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, write
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
+import { PIPELINE_MAX_AGE, REASON_META, adviceReason, groupOf as draftGroupOf, isFaller, needBonus as draftNeedBonus, pipelineDeficit, writeDraftAdvice, type AdviceLens, type AdviceVoice, type DraftAdviceInput, type DraftGroup } from '@engine/career/draftAdvice'
 import { selectNationalTeam, nationInfo, runWorldChampionship } from '@engine/league/nationalTeam'
 import {
   createArc,
@@ -805,9 +806,11 @@ import {
   rightsDigest,
   rightsLapsedBody,
   rightsWarning,
+  draftLine,
   signedProspectLine,
   tryoutAdvice,
   VALUE_LABEL,
+  type DraftLineFacts,
   type RightsWarnStage,
 } from '@engine/league/contractProse'
 import {
@@ -897,6 +900,7 @@ import {
   maskedCeiling,
   scoutFormBias,
   playersSeenByScout,
+  scoutsWhoSaw,
   tickScouting,
   generateScoutCandidates,
   syncAssignmentsToScouts,
@@ -2549,22 +2553,29 @@ export class Career {
     // The pure best-player-available (value leader) — used to flag consensus picks.
     const bpaId = pool.reduce((b, dp) => (valueOf(dp.playerId as string) > valueOf(b.playerId as string) ? dp : b), pool[0]).playerId as string
 
-    // Team need: thinnest position group (NHL + AHL) → a value-point bonus.
+    // Team need: the young depth of the whole system (NHL, the farm, every man
+    // whose rights we hold, this draft's own picks included), counted per
+    // position. A draft pick is years away, so it is the under-24 count that a
+    // pick fills, and it is a number the GM can check. See draftAdvice.ts.
     const team = this.userTeam
-    const ids = [...team.roster]
-    if (team.affiliateId) ids.push(...(this.data.teams.get(team.affiliateId)?.roster ?? []))
-    const count: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0, G: 0 }
-    for (const id of ids) { const pl = this.data.players.get(id); if (pl) count[grpOf(pl.position)]++ }
-    const target: Record<'F' | 'D' | 'G', number> = { F: 16, D: 9, G: 4 }
-    const needGroup = (['F', 'D', 'G'] as const).slice().sort((a, b) => target[b] - count[b] - (target[a] - count[a]))[0]
-    const needPts = clamp(Math.max(0, target[needGroup] - count[needGroup]) * 1.4, 0, 8)
+    const depth: Record<DraftGroup, number> = { F: 0, D: 0, G: 0 }
+    const counted = new Set<string>()
+    const countYoung = (pl: Player | undefined): void => {
+      if (!pl || counted.has(pl.id as string) || pl.age > PIPELINE_MAX_AGE) return
+      counted.add(pl.id as string)
+      depth[draftGroupOf(pl.position)]++
+    }
+    for (const id of team.roster) countYoung(this.data.players.get(id))
+    if (team.affiliateId) for (const id of this.data.teams.get(team.affiliateId)?.roster ?? []) countYoung(this.data.players.get(id))
+    for (const pl of this.data.players.values()) if (pl.rightsTeamId === this.userTeamId) countYoung(pl)
+    const deficit = pipelineDeficit(depth)
     const profile = staff.headCoach.profile
     const wantD = profile ? profile.structure > profile.offence : false
+    const systemLean: DraftGroup = wantD ? 'D' : 'F'
 
     // Lens tilts (value-points). Small vs the value spread, so they only decide
     // close calls — never override a prospect who is genuinely a tier above.
-    const needBonus = (p: Player): number =>
-      grpOf(p.position) === needGroup ? needPts : grpOf(p.position) === 'G' && needGroup !== 'G' ? -1.5 : 0
+    const needTilt = (p: Player): number => draftNeedBonus(deficit[draftGroupOf(p.position)])
     const fitBonus = (p: Player): number => {
       const g = grpOf(p.position)
       // The coach leans his roster toward his system: a structured/defensive coach
@@ -2572,63 +2583,27 @@ export class Career {
       return wantD ? (g === 'D' ? 5 : g === 'G' ? 0 : -1) : g === 'F' ? 4 : g === 'G' ? -1 : 0
     }
     const ceilingBonus = (p: Player): number => clamp((ceilOf(p) - medianCeil) * 0.55, 0, 8)
+    const topCeil = ceils[ceils.length - 1] ?? 0
+    const valuesDesc = [...valueById.values()].sort((a, b) => b - a)
+    const clearGap = (valuesDesc[0] ?? 0) - (valuesDesc[1] ?? 0) >= 3
 
-    // ── reason-builder helpers (all data-driven, never generic) ─────────────
-    const grpWord = (g: 'F' | 'D' | 'G'): string => (g === 'G' ? 'in goal' : g === 'D' ? 'on the blue line' : 'up front')
-    const posWord = (pos: Position): string => (grpOf(pos) === 'G' ? 'goaltender' : grpOf(pos) === 'D' ? 'defenceman' : 'forward')
-    const roleOf = (p: Player): string => ceilingRoleShort(ceilOf(p), p.position)
-    const seasonStr = (p: Player): string => {
-      const l = this.prospectSeasonLine(p)
-      if (!l || l.gp <= 0) return ''
-      const lg = clubInfo.get(p.id as string)?.leagueAbbr
-      // The line's flag is `isHistory`; the old `seasonIsHistory` read was always
-      // undefined, so a last-year stat line was presented as current form.
-      return p.position === 'G'
-        ? `${l.gp} games in the ${lg ?? 'his league'}${l.isHistory ? ' last year' : ''}`
-        : `${l.g}-${l.a}-${l.pts} in ${l.gp} ${lg ? lg + ' ' : ''}games${l.isHistory ? ' last year' : ''}`
-    }
-    const compStr = (p: Player): string => {
-      const c = buildNhlComp(p, knowOf(p.id as string))
-      return c ? `shades of ${c.name} — ${c.blurb}` : ''
-    }
-    const verdictNote = (pid: string): string => {
-      const r = sbRow.get(pid)
-      if (!r) return ''
-      if (!r.seen) return ' Mind you, light viewings so far — call it an early read.'
-      if (r.verdict === 'lower') return ` The media are higher on him (consensus #${r.consensusRank}); our read is more measured.`
-      if (r.verdict === 'higher') return ` We're higher on him than the board has him (#${r.consensusRank}) — a value pick.`
-      return ''
-    }
-    const lead = (lens: Lens, p: Player): string => {
-      const nm = p.name
-      switch (lens) {
-        case 'value': return `${nm} is, flat out, the best player left on our board.`
-        case 'need': return `We're thin ${grpWord(needGroup)} — and ${nm} is the best ${posWord(p.position)} on the board.`
-        case 'fit': return wantD
-          ? `${nm} is the mobile, two-way defenceman my system is built around.`
-          : `${nm} has the pace and skill to drive our attack.`
-        case 'ceiling': return `Nobody left here has ${nm}'s upside.`
-      }
-    }
+    const d = this.offseason?.draft
+    const pickNo = (d?.selections.length ?? 0) + 1
+    // Each pick the GM has made moves every advisor one line along his pools.
+    const step = d ? d.selections.filter((s) => s.teamId === this.userTeamId).length : 0
+    const used = new Set<string>()
 
-    type Lens = 'value' | 'need' | 'fit' | 'ceiling'
-    const angleFor: Record<Lens, { kind: DraftAdviceView['kind']; angle: string }> = {
-      value: { kind: 'bpa', angle: 'Best available' },
-      need: { kind: 'need', angle: 'Team need' },
-      fit: { kind: 'fit', angle: 'System fit' },
-      ceiling: { kind: 'ceiling', angle: 'Highest ceiling' },
-    }
-
-    interface Advisor { m: StaffMember | undefined; role: string; lens: Lens; isScout: boolean }
+    type Lens = AdviceLens
+    interface Advisor { m: StaffMember | undefined; role: string; lens: Lens; voice: AdviceVoice; isScout: boolean }
     const advisors: Advisor[] = [
-      { m: staff.scouts[0], role: 'Head Scout', lens: 'value', isScout: true },
-      { m: staff.assistantGM, role: 'Assistant GM', lens: 'need', isScout: false },
-      { m: staff.headCoach, role: 'Head Coach', lens: 'fit', isScout: false },
+      { m: staff.scouts[0], role: 'Head Scout', lens: 'value', voice: 'scout', isScout: true },
+      { m: staff.assistantGM, role: 'Assistant GM', lens: 'need', voice: 'agm', isScout: false },
+      { m: staff.headCoach, role: 'Head Coach', lens: 'fit', voice: 'coach', isScout: false },
     ]
     // Extra scouts each take a lens (alternating ceiling/value) and carry their own
     // specialty bias — so a scout who's high on a specific player breaks from the room.
     staff.scouts.slice(1).forEach((s, i) => {
-      advisors.push({ m: s, role: s.specialty ? `${s.specialty} Scout` : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', isScout: true })
+      advisors.push({ m: s, role: s.specialty ? `${s.specialty} Scout` : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', voice: 'scout', isScout: true })
     })
 
     const advice: DraftAdviceView[] = []
@@ -2642,7 +2617,7 @@ export class Career {
         const p = P(dp)
         const pid = dp.playerId as string
         let s = valueOf(pid)
-        if (adv.lens === 'need') s += needBonus(p)
+        if (adv.lens === 'need') s += needTilt(p)
         else if (adv.lens === 'fit') s += fitBonus(p)
         else if (adv.lens === 'ceiling') s += ceilingBonus(p)
         if (adv.isScout) s += scoutDraftBias(m, p, p.composites as unknown as Record<string, number>) * (knowOf(pid) / 100)
@@ -2650,24 +2625,54 @@ export class Career {
       }
       const p = P(bestDp)
       const pid = bestDp.playerId as string
+      const grp = draftGroupOf(p.position)
       const isConsensus = pid === bpaId
-      const meta = angleFor[adv.lens]
+      const row = sbRow.get(pid)
 
-      // Build a specific, non-generic reason: lens lead + evidence + conviction.
-      const evidenceBits: string[] = []
-      const prod = seasonStr(p)
-      if (prod) evidenceBits.push(`He's put up ${prod}`)
-      evidenceBits.push(`projects as ${roleOf(p)}`)
-      const comp = compStr(p)
-      if (comp) evidenceBits.push(comp)
-      let reason = `${lead(adv.lens, p)} ${evidenceBits.join(', ')}.`
-      reason += verdictNote(pid)
-      if (isConsensus && adv.lens !== 'value') reason += ' He also grades out as the best player available, so this is an easy one.'
-      else if (!isConsensus && adv.lens === 'need') reason += ` Not the very top of the board, but the fit at ${posWord(p.position)} is too clean to pass up.`
+      // The reason on the card is the true one: need only for a man at a
+      // position that is really short, the system only for a man it leans to.
+      const reasonKind = adviceReason({
+        lens: adv.lens,
+        voice: adv.voice,
+        deficit: deficit[grp],
+        isBest: isConsensus,
+        topCeiling: ceilOf(p) >= topCeil,
+        systemFit: grp === systemLean,
+        faller: isFaller(bestDp.rank, pickNo),
+      })
+      const meta = REASON_META[reasonKind]
+      const line = this.prospectSeasonLine(p)
+      const info = clubInfo.get(pid)
+      const comp = buildNhlComp(p, knowOf(pid))
+      const input: DraftAdviceInput = {
+        reason: reasonKind,
+        voice: adv.voice,
+        key: `${m.id}|${d?.year ?? this.year}`,
+        step,
+        used,
+        name: p.name,
+        group: grp,
+        pipeline: depth[grp],
+        clearBest: isConsensus && clearGap,
+        scoutSawHim: adv.isScout && scoutsWhoSaw(this.scouting, pid).includes(m.id),
+        systemLean,
+        consensusRank: bestDp.rank,
+        pickNo,
+        role: ceilingRoleShort(ceilOf(p), p.position),
+        isBest: isConsensus,
+        unseen: row ? !row.seen : false,
+      }
+      if (line && line.gp > 0) {
+        input.production = { ...line }
+        if (info?.leagueAbbr) input.production.league = info.leagueAbbr
+        if (info?.club) input.production.club = info.club
+      }
+      if (comp) input.comp = { name: comp.name, blurb: comp.blurb }
+      if (row?.verdict) input.verdict = row.verdict
 
       const v: DraftAdviceView = {
         staffId: m.id, staffName: m.name, role: adv.role, kind: meta.kind, angle: meta.angle,
-        playerId: pid, playerName: p.name, position: p.position, rank: bestDp.rank, reason,
+        playerId: pid, playerName: p.name, position: p.position, rank: bestDp.rank, reason: writeDraftAdvice(input),
         confidence: Math.round(m.judgment * (0.55 + 0.45 * (knowOf(pid) / 100))),
         isConsensus,
       }
@@ -2676,6 +2681,42 @@ export class Career {
     }
 
     return advice
+  }
+
+  /**
+   * Where a man was drafted, for the top of his profile. The club is named the
+   * way a fan would say it: the city of the club that took him, whether the
+   * record came from the imported database (a club name or an abbreviation) or
+   * from a draft held in this save.
+   */
+  private draftLineFor(p: Player): string | null {
+    const cityOf = (raw: string | undefined): string | undefined => {
+      if (!raw) return undefined
+      const key = raw.trim().toLowerCase()
+      for (const t of this.data.teams.values()) {
+        if (t.name.toLowerCase() === key || t.abbreviation.toLowerCase() === key) return splitClubName(t.name).city
+      }
+      const words = raw.trim().split(/\s+/)
+      return words.length > 1 ? splitClubName(raw).city : raw.trim()
+    }
+    // The next draft: this season's, or the one after once this summer's is done.
+    const held = this.offseason?.draft
+    const heldDone = !!held && held.selections.length >= held.order.length
+    const nextDraftYear = heldDone ? held!.year + 1 : held ? held.year : this.year + 1
+    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear }
+    if (p.draftYear !== undefined) facts.year = p.draftYear
+    if (p.draftRound !== undefined) facts.round = p.draftRound
+    if (p.draftOverall !== undefined) facts.overall = p.draftOverall
+    const club = cityOf(p.draftClub)
+    if (club) facts.club = club
+    const l = p.lapsedRights
+    if (l) {
+      facts.lapsed = { club: cityOf(l.club) ?? l.club, year: l.year }
+      if (l.draftYear !== undefined) facts.lapsed.draftYear = l.draftYear
+      if (l.draftRound !== undefined) facts.lapsed.round = l.draftRound
+      if (l.draftOverall !== undefined) facts.lapsed.overall = l.draftOverall
+    }
+    return draftLine(facts)
   }
 
   /** Current free agent id set (players not on any roster). */
@@ -29449,6 +29490,8 @@ export class Career {
     if (playerForLeague) {
       const status = this.signedProspectStatus(playerForLeague)
       if (status) profile.signedProspect = status
+      const drafted = this.draftLineFor(playerForLeague)
+      if (drafted) profile.draftLine = drafted
     }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),

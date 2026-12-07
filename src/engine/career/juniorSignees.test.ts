@@ -344,3 +344,45 @@ describe('the words', () => {
     expect(signedProspectLine({ club: 'Everett Tips', state: 'camp' })).toBe('At training camp, from Everett Tips')
   })
 })
+
+/* Owner, 2026-12-06: "where they were drafted shoudl be visible on player
+ * profile". One line at the top of every profile, imported history and in-game
+ * drafts alike; a man nobody took says so. */
+describe('where he was drafted, on his profile', () => {
+  it('the line itself', async () => {
+    const { draftLine } = await import('@engine/league/contractProse')
+    expect(draftLine({ age: 18, drafted: true, year: 2027, round: 3, overall: 72, club: 'Pittsburgh', nextDraftYear: 2028 }))
+      .toBe('Drafted 2027, round 3, 72nd overall, Pittsburgh')
+    expect(draftLine({ age: 31, drafted: true, year: 2013, overall: 1, nextDraftYear: 2027 })).toBe('Drafted 2013, 1st overall')
+    expect(draftLine({ age: 27, drafted: true, nextDraftYear: 2027 })).toBe('Drafted')
+    expect(draftLine({ age: 29, drafted: false, nextDraftYear: 2027 })).toBe('Undrafted')
+    expect(draftLine({ age: 17, drafted: false, nextDraftYear: 2027 })).toBe('Eligible for the 2027 draft')
+    expect(draftLine({ age: 15, drafted: false, nextDraftYear: 2027 })).toBe('Not yet draft eligible')
+    expect(draftLine({ age: 19, drafted: false, nextDraftYear: 2027 })).toBe('Undrafted, still eligible for the 2027 draft')
+    expect(draftLine({ age: 12, drafted: false, nextDraftYear: 2027 })).toBeNull()
+    expect(draftLine({ age: 20, drafted: false, nextDraftYear: 2027, lapsed: { club: 'Boston', year: 2026, draftYear: 2024, round: 4, overall: 111 } }))
+      .toBe('Drafted 2024, round 4, 111th overall, Boston; rights lapsed 2026. Back in the 2027 draft')
+    expect(draftLine({ age: 24, drafted: false, nextDraftYear: 2027, lapsed: { club: 'Boston', year: 2024 } })).toBe('Boston let his rights lapse in 2024')
+  })
+
+  it('a pick with rights held, a veteran and an undrafted man all carry it', () => {
+    const { career, user, ohl } = world(18)
+    const team = c(career).data.teams.get(user) as Team
+    const kid = rights(ohl[0]!, user, 2025, 3)
+    kid.draftOverall = 72
+    kid.draftClub = team.name
+    const line = career.getPlayer(kid.id as string).draftLine ?? ''
+    expect(line).toMatch(/^Drafted 2025, round 3, 72nd overall, \S/)
+    // The club reads as its city, not the full name or an abbreviation.
+    expect(line).not.toContain(team.name)
+    kid.draftClub = team.abbreviation
+    expect(career.getPlayer(kid.id as string).draftLine).toBe(line)
+
+    const vet = c(career).data.players.get(team.roster[0]!) as Player
+    vet.age = 30
+    vet.nhlDrafted = false
+    delete vet.draftYear; delete vet.draftRound; delete vet.draftOverall; delete vet.draftClub
+    expect(career.getPlayer(vet.id as string).draftLine).toBe('Undrafted')
+    expect(career.getPlayer(ohl[1]!.id as string).draftLine).toMatch(/^Eligible for the \d{4} draft$/)
+  })
+})

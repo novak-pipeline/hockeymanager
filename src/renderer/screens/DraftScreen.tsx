@@ -552,6 +552,8 @@ const ANGLE_STYLE: Record<DraftAdviceView['kind'], { chip: string; tint: string 
   fit: { chip: 'chip chip-violet', tint: 'rgba(139,92,246,0.10)' },
   ceiling: { chip: 'chip chip-success', tint: 'rgba(95,208,104,0.08)' },
   safe: { chip: 'chip', tint: 'var(--bg1)' },
+  faller: { chip: 'chip chip-warn', tint: 'rgba(255,210,74,0.08)' },
+  conviction: { chip: 'chip chip-violet', tint: 'rgba(139,92,246,0.10)' },
 }
 
 function AdviceCard(props: {

@@ -114,3 +114,31 @@ describe('player search — new filters', () => {
     expect(view.rows.find((r) => r.playerId === 'c')!.archetype).toBeUndefined()
   })
 })
+
+/* Owner, 2026-12-06: "the short list needs all the filters other player screens
+ * have". The Shortlist tab is the same search over the shortlisted and pinned. */
+describe('player search — the shortlist scope', () => {
+  const a = makePlayer('a', 80, { age: 24, years: 1 })
+  const b = makePlayer('b', 60, { age: 31, years: 5 })
+  const c = makePlayer('c', 70, { age: 22, position: 'D', years: 2 })
+  const d = makePlayer('d', 75, { age: 19, position: 'D', years: 3 })
+
+  it('only shortlisted reports and pinned players, and every other filter still applies', () => {
+    const ctx = world([a, b, c, d], { known: { a: 100, b: 100, c: 100, d: 100 } })
+    ctx.scouting.shortlist = ['a', 'c']
+    ctx.scouting.watchList = [{ playerId: 'd' }] as NonNullable<ScoutingState['watchList']>
+    expect(ids(ctx, { shortlistOnly: true })).toEqual(['a', 'c', 'd'])
+    expect(ids(ctx, { shortlistOnly: true, positions: ['D'] })).toEqual(['c', 'd'])
+    expect(ids(ctx, { shortlistOnly: true, ageMax: 20 })).toEqual(['d'])
+    expect(ids(ctx, { shortlistOnly: true, watchedOnly: true })).toEqual(['d'])
+    const sorted = searchPlayers(ctx, { shortlistOnly: true, sort: 'age', desc: false }).rows.map((r) => r.playerId)
+    expect(sorted).toEqual(['d', 'c', 'a'])
+    // Without the scope the search is the whole database, as before.
+    expect(ids(ctx, {})).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('an empty shortlist is an empty table, not the whole database', () => {
+    const ctx = world([a, b], { known: { a: 100, b: 100 } })
+    expect(ids(ctx, { shortlistOnly: true })).toEqual([])
+  })
+})

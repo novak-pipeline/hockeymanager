@@ -1016,6 +1016,9 @@ export interface PlayerProfileView extends PlayerBadge {
    *  the contract and where that leaves him today, in plain words ("Returned to
    *  Everett for 2026-27"). Never present on an unsigned man. Optional/additive. */
   signedProspect?: { orgId: string; orgName: string; isYours: boolean; line: string }
+  /** Where he was drafted, in one line ("Drafted 2027, round 3, 72nd overall,
+   *  Pittsburgh"), or that he never was ("Undrafted"). Optional/additive. */
+  draftLine?: string
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -2181,7 +2184,7 @@ export interface DraftAdviceView {
   role: string
   faceId?: string
   /** The angle this advisor argues from. */
-  kind: 'bpa' | 'need' | 'fit' | 'ceiling' | 'safe'
+  kind: 'bpa' | 'need' | 'fit' | 'ceiling' | 'safe' | 'faller' | 'conviction'
   /** Short tag for the chip, e.g. "Best available", "Team need", "System fit". */
   angle: string
   /** The prospect he's pushing for. */
@@ -3850,6 +3853,9 @@ export interface PlayerSearchQuery {
   scoutedOnly?: boolean
   /** Only players on the GM's watch list. */
   watchedOnly?: boolean
+  /** Only the GM's shortlist: reports he chose to pursue and players he pinned.
+   *  The Shortlist tab runs the same search with this set. Optional/additive. */
+  shortlistOnly?: boolean
   /** Only current-class draft eligibles. */
   draftEligibleOnly?: boolean
   /** Drop our own org from the results. */
