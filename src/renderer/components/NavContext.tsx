@@ -167,6 +167,10 @@ export interface NavParams {
   /** Recruitment → Search deep-link: open with these filters applied (the
    *  needs board's "See more"). */
   searchPreset?: SearchPreset
+  /** Trades deep-link: open the builder with these of MY players and picks
+   *  already on the table (comma-separated ids): the package a rival GM named. */
+  give?: string
+  givePicks?: string
 }
 
 export interface NavApi {

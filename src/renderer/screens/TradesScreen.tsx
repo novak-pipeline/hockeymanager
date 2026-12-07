@@ -1920,11 +1920,13 @@ export function TradesScreen(): JSX.Element {
     const pid = nav.params.playerId
     if (!pid || !data?.tradingOpen) return
     const tid = nav.params.teamId
+    // A package a rival GM named in a text comes pre-loaded on my side.
+    const ids = (s: string | undefined): string[] => (s ? s.split(',').filter(Boolean) : [])
     setSeed(tid
-      ? { reason: 'enquiry', partnerId: tid, myPlayerIds: [], myPickIds: [], theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
+      ? { reason: 'enquiry', partnerId: tid, myPlayerIds: ids(nav.params.give), myPickIds: ids(nav.params.givePicks), theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
       : { reason: 'enquiry', partnerId: data.partners[0]?.teamId ?? '', myPlayerIds: [pid], myPickIds: [], theirPlayerIds: [], theirPickIds: [], nonce: Date.now() })
     setTab('build')
-  }, [nav.params.playerId, nav.params.teamId, data?.tradingOpen])
+  }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, data?.tradingOpen])
 
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */

@@ -97,6 +97,7 @@ export type {
   TradeAssessmentView,
   TradeDraftView,
   TradeInterestView,
+  TradeTextThreadView,
   TradeEvaluation,
   TradeProposal,
   TradesView,
@@ -245,6 +246,7 @@ import type {
   TradeAssessmentView,
   TradeDraftView,
   TradeInterestView,
+  TradeTextThreadView,
   TradeEvaluation,
   TradeProposal,
   TradesView,
@@ -438,6 +440,9 @@ export type WorkerRequestBody =
   | { type: 'evaluateTradeDraft'; proposal: TradeProposal }
   | { type: 'gaugeTradeInterest'; proposal: TradeProposal }
   | { type: 'shopPlayer'; playerId: string }
+  /** Ask a rival GM about one of his men; he texts back. Additive (2026-12). */
+  | { type: 'askAboutPlayer'; playerId: string }
+  | { type: 'getTradeTexts'; teamId: string }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -754,6 +759,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'tradeInterestRead'; read: TradeInterestView }
   /** Result of shopping a player: how many offers came in + a summary line. */
   | { type: 'shopResult'; count: number; message: string }
+  | { type: 'tradeTexts'; thread: TradeTextThreadView }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }
   /** Result of tabling a standing offer to a free agent. */

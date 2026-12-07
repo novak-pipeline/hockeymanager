@@ -620,6 +620,11 @@ import {
   type TalkCtx,
   type TalkSlots,
 } from '@engine/story/tradeTalk'
+import { enquiryText, priceSizeWords, replyText, type TextKind, type TextSlots } from '@engine/story/tradeTexts'
+import {
+  buildAsk, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
+  type AskCandidate, type AskOption,
+} from '@engine/league/tradeAsk'
 import {
   advanceThread,
   inCoolOff,
@@ -852,6 +857,11 @@ import {
   shortfallWords,
   judgePackages,
   marketPackageValue,
+  availabilityOf,
+  keepValue,
+  MOOD_FIRMEST,
+  type Availability,
+  type PositionGroup,
   clubRoleOf,
   contractBurden,
   fairSalaryFor,
@@ -1163,6 +1173,8 @@ import {
   type TradeDraftView,
   type TradeDraftAsset,
   type TradeInterestView,
+  type TradeTextThreadView,
+  type TradeEnquiryRecord,
   type TradeEvaluation,
   type TradeOfferView,
   type TradeProposal,
@@ -1702,6 +1714,8 @@ export class Career {
   /** Live trade conversations — round, positions, movement, patience. What lets
    *  a rival GM's second call reference his first instead of starting over. */
   private tradeThreads: TradeThread[] = []
+  /** Questions put to rival GMs about their men, and what they texted back. */
+  private tradeEnquiries: TradeEnquiryRecord[] = []
   private offerCounter = 0
   /** PHASE 0 trade desk: routine calls the AGM handled this week (passed on
    *  under the delegate rule), mailed as one weekly digest. */
@@ -24255,6 +24269,251 @@ export class Career {
     return { gmName, lean, line: `${gmName}: "${said}${aside}"` }
   }
 
+  /* ───────────────── asking about a man: the ask, and the texts ─────────────────
+   * Owner (2026-12-06): "i want ability to enquire about a player, essentially
+   * gauge with the gm what they'd be looking for in return, if they are even
+   * keen on trading them ... it should come in form of the phone texts."
+   *
+   * The answer is the acceptance math, said in a text: whether he is for sale
+   * is `availabilityOf` (the rule `evaluateProposal` enforces), and what gets
+   * him is a package out of YOUR organisation that `evaluateProposal` accepts
+   * at this GM's firmest mood (`buildAsk`). Offer what he typed and it is a
+   * deal. The league block prints the same ask.
+   */
+
+  /** The NHL organisation that holds a man (roster, farm or rights), if any. */
+  private holderOrgOf(pid: PlayerId): TeamId | null {
+    for (const tid of this.data.league.teams) if (this.orgHolds(pid, tid)) return tid
+    return null
+  }
+
+  /** The partner's REAL answer to a package for his men, with the mood pinned at
+   *  its firmest: the price he quotes still clears on the day it is offered. */
+  private firmEvaluation(
+    partnerId: TeamId,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+  ): ReturnType<typeof evaluateProposal> {
+    const partner = this.data.teams.get(partnerId)!
+    const posture = this.clubPostureFor(partnerId).posture
+    return evaluateProposal({
+      give, receive, partnerTeam: partner, partnerPlayers: this.data.players,
+      rng: this.rngFor(7021, this.currentDay),
+      waivedNtcIds: new Set(give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string)),
+      nonRosterIds: this.farmIdsIn(give.players, receive.players, partnerId),
+      year: this.year,
+      relationship: this.tableRelationship(partnerId as string),
+      philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), posture),
+      context: {
+        posture,
+        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+      },
+      mood: MOOD_FIRMEST,
+    })
+  }
+
+  /** Everything the GM could send a club: his roster, farm and rights (not a
+   *  man who would refuse the move), and his picks in the next three drafts. */
+  private askCandidates(partnerId: TeamId): AskCandidate[] {
+    const out: AskCandidate[] = []
+    for (const a of this.orgTradeAssets(this.userTeamId, this.orgAssetIndex())) {
+      const p = a.player
+      if (p.contract.noTradeClause && !this.playerWaivesTo(p, partnerId)) continue
+      if (p.injuryStatus !== null) continue
+      out.push({ kind: 'player', player: p, farm: a.assetClass !== 'nhl', value: playerValue(p) })
+    }
+    for (const pk of this.picks) {
+      if (pk.ownerTeamId !== this.userTeamId || pk.year > this.year + 3) continue
+      out.push({ kind: 'pick', pick: pk, value: pickValue(pk, { year: this.year }) })
+    }
+    return out
+  }
+
+  /**
+   * What a club would take from the GM for one of its men: whether he is for
+   * sale at all, and up to two packages it says yes to. Cached for the day
+   * (the block asks for every row).
+   */
+  private askCache: { stamp: string; byPlayer: Map<string, { availability: Availability; options: AskOption[] }> } | null = null
+  askFor(partnerId: TeamId, target: Player): { availability: Availability; options: AskOption[] } {
+    const stamp = `${this.year}|${this.phase}|${this.currentDay}|${this.offerCounter}|${this.transactionLedger.counter}|${this.userTeam.roster.length}`
+    if (!this.askCache || this.askCache.stamp !== stamp) this.askCache = { stamp, byPlayer: new Map() }
+    const hit = this.askCache.byPlayer.get(target.id as string)
+    if (hit) return hit
+    const partner = this.data.teams.get(partnerId)!
+    const farm = this.isFarmAsset(target, partnerId)
+    const lens = this.tradeLensFor(partnerId, [target])
+    const availability = availabilityOf(target, partner, this.data.players, lens, { farm })
+    let options: AskOption[] = []
+    if (availability !== 'noTrade' && availability !== 'justSigned') {
+      const receive = { players: [target], picks: [] as DraftPick[] }
+      options = buildAsk({
+        candidates: this.askCandidates(partnerId),
+        evaluate: (give) => this.firmEvaluation(partnerId, give, receive),
+        fits: (give) => this.userTradeOverage([target.id], give.players.map((p) => p.id), partnerId) <= 0,
+        targetValue: playerValue(target),
+      })
+    }
+    const res = { availability, options }
+    this.askCache.byPlayer.set(target.id as string, res)
+    return res
+  }
+
+  /** An ask in classes ("a first and a real prospect") and by name. */
+  private askWords(partnerId: TeamId, target: Player, o: AskOption, long = false): { classes: string; named: string } {
+    const partner = this.data.teams.get(partnerId)!
+    const contending = this.clubPostureFor(partnerId).posture === 'contend'
+    const classes: string[] = []
+    const names: string[] = []
+    let saidNow = false
+    for (const c of o.pieces) {
+      if (c.kind === 'pick') {
+        classes.push(long ? pickClassLong(c.pick.round) : pickClassWords(c.pick.round))
+        const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'][c.pick.round - 1] ?? `${c.pick.round}th`
+        const via = c.pick.originalTeamId !== c.pick.ownerTeamId ? ` (via ${this.data.teams.get(c.pick.originalTeamId)?.abbreviation ?? '?'})` : ''
+        names.push(`your ${c.pick.year} ${ord}${via}`)
+      } else if (c.farm) {
+        classes.push(prospectClassWords(c.value))
+        names.push(c.player.name)
+      } else {
+        const role = clubRoleOf(c.player, partner, this.data.players, { arriving: true, leaving: [target] })
+        const group: PositionGroup = c.player.position === 'D' ? 'D' : c.player.position === 'G' ? 'G' : 'F'
+        const now = contending && !saidNow && (role === 'key' || role === 'core' || role === 'regular')
+        classes.push(`${playerClassWords(c.player, role, group)}${now ? ' who can help now' : ''}`)
+        if (now) saidNow = true
+        names.push(c.player.name)
+      }
+    }
+    return { classes: joinClassWords(classes), named: Career.assetPhrase(names) }
+  }
+
+  /** The window an answer stands for: a fortnight in season, a stage of the summer. */
+  private enquiryWindow(): string {
+    return this.phase === 'regularSeason'
+      ? `${this.year}|s|${Math.floor(this.currentDay / 14)}`
+      : `${this.year}|${this.phase}|${this.offseason?.stage ?? ''}`
+  }
+
+  /** Ask a rival GM about one of his men. He texts back. One real answer per
+   *  man per window; asking again inside it gets a short reply, not a new price. */
+  askAboutPlayer(playerId: string): TradeTextThreadView {
+    const pid = asPlayerId(playerId)
+    const target = this.resolve(pid)
+    const partnerId = this.holderOrgOf(pid)
+    if (!partnerId || partnerId === this.userTeamId) throw new Error('he is not another club\'s player')
+    const gm = this.gmPersonaFor(partnerId)
+    const persona = talkPersona(gm)
+    const window = this.enquiryWindow()
+    const key = `${partnerId as string}|${playerId}|${window}`
+    const earlier = this.tradeEnquiries.filter((e) => e.teamId === (partnerId as string) && e.playerId === playerId && e.window === window)
+    const record = (kind: TextKind, them: string, again: boolean, options?: TradeEnquiryRecord['options']): void => {
+      this.tradeEnquiries.push({
+        teamId: partnerId as string, playerId, playerName: target.name, year: this.year, day: this.currentDay,
+        dateISO: dayToDateISO(this.year, this.currentDay), window, kind,
+        me: enquiryText(target.name, again, `${key}|${earlier.length}`), them,
+        ...(options ? { options } : {}),
+      })
+      if (this.tradeEnquiries.length > 120) this.tradeEnquiries.splice(0, this.tradeEnquiries.length - 120)
+    }
+    if (earlier.length > 0) {
+      // Same window: the first answer stands. A short reply that recalls it.
+      const first = earlier[0]!
+      const recap = first.recap ?? 'He is not available.'
+      record('again', replyText('again', persona, { target: target.name, recap }, `${key}|${earlier.length}`), true)
+      return this.getTradeTexts(partnerId as string)
+    }
+    if (!this.tradingOpen()) {
+      record('closed', replyText('closed', persona, { target: target.name }, key), false)
+      return this.getTradeTexts(partnerId as string)
+    }
+    this.noteContact(partnerId, 'gauge')
+    const { availability, options } = this.askFor(partnerId, target)
+    const words = options.map((o) => this.askWords(partnerId, target, o))
+    const stored: NonNullable<TradeEnquiryRecord['options']> = options.map((o, i) => ({
+      givePlayerIds: o.players.map((p) => p.id as string),
+      givePickIds: o.picks.map((pk) => this.pickId(pk)),
+      label: words[i]!.named,
+      classes: words[i]!.classes,
+    }))
+    let kind: TextKind
+    const slots: TextSlots = { target: target.name }
+    if (availability === 'noTrade' || availability === 'justSigned') kind = availability
+    else if (options.length === 0) {
+      // Is it the price, or the hole he leaves? Ask the club what it says to
+      // every first and second we own.
+      const probe = this.firmEvaluation(
+        partnerId,
+        { players: [], picks: this.picks.filter((pk) => pk.ownerTeamId === this.userTeamId && pk.round <= 2 && pk.year <= this.year + 3) },
+        { players: [target], picks: [] },
+      )
+      const overCap = this.userTradeOverage([target.id], [], partnerId)
+      if (availability === 'open' && overCap > 0 && !this.isFarmAsset(target, partnerId)) {
+        // Nothing going back and his money still does not fit: our problem, not his price.
+        kind = 'yourCap'
+        slots.cap = `$${(target.contract.salary / 1e6).toFixed(1)} million`
+      } else if (probe.code === 'rosterShort' && (availability === 'open' || availability === 'winNowCore')) {
+        kind = 'needBack'
+        slots.pos = probe.shortGroup === 'G' ? 'a goalie' : probe.shortGroup === 'D' ? 'a defenceman' : 'a forward'
+      } else if (availability === 'open') {
+        kind = 'noMatch'
+        const lens = this.tradeLensFor(partnerId, [target])
+        const partner = this.data.teams.get(partnerId)!
+        const keep = keepValue(target, partner, this.data.players, lens)
+        const aFirst = pickValue({ year: this.year, round: 1, originalTeamId: partnerId, ownerTeamId: partnerId }, { year: this.year })
+        slots.size = priceSizeWords(aFirst > 0 ? keep / aFirst : 9)
+      } else kind = availability
+    } else if (availability === 'winNowCore' || availability === 'cornerstone') {
+      kind = availability === 'winNowCore' ? 'hockeyOnly' : 'classOnly'
+      slots.ask = words[0]!.classes
+      slots.named = words[0]!.named
+    } else if (options.length >= 2) {
+      kind = 'either'
+      slots.ask = words[0]!.classes; slots.named = words[0]!.named
+      slots.ask2 = words[1]!.classes; slots.named2 = words[1]!.named
+    } else {
+      kind = 'price'
+      slots.ask = words[0]!.classes; slots.named = words[0]!.named
+    }
+    const them = replyText(kind, persona, slots, key)
+    record(kind, them, false, stored.length > 0 ? stored : undefined)
+    // What a second ask inside the window gets back: the same answer, short.
+    const last = this.tradeEnquiries[this.tradeEnquiries.length - 1]!
+    last.recap = stored.length > 0
+      ? `${stored.map((s) => s.label.replace(/^./, (ch) => ch.toUpperCase())).join(', or ')}.`
+      : kind === 'noMatch' ? `It takes ${slots.size ?? 'more than you have'}, and you do not have it.`
+        : kind === 'needBack' ? `I need ${slots.pos ?? 'a player'} back, and you do not have one that works.`
+        : kind === 'yourCap' ? `You do not have the cap room for him.`
+        : kind === 'noTrade' ? 'He has a no-trade clause.'
+          : kind === 'justSigned' ? 'He is in the first year of his deal.'
+            : 'He is not available.'
+    return this.getTradeTexts(partnerId as string)
+  }
+
+  /** The text thread with one rival GM: every question put to him and what he
+   *  typed back, oldest first, with the latest ask ready to load into the builder. */
+  getTradeTexts(teamId: string): TradeTextThreadView {
+    const tid = asTeamId(teamId)
+    const club = this.data.teams.get(tid)
+    const gm = this.gmPersonaFor(tid)
+    const mine = this.tradeEnquiries.filter((e) => e.teamId === teamId)
+    const messages: TradeTextThreadView['messages'] = []
+    for (const e of mine) {
+      messages.push({ from: 'me', text: e.me, dateISO: e.dateISO, playerId: e.playerId })
+      messages.push({ from: 'them', text: e.them, dateISO: e.dateISO, playerId: e.playerId })
+    }
+    const window = this.enquiryWindow()
+    const live = [...mine].reverse().find((e) => e.window === window && e.options && e.options.length > 0)
+    return {
+      teamId,
+      teamName: club?.name ?? '',
+      teamAbbr: club?.abbreviation ?? '',
+      gmName: gm.name,
+      gmStyle: gm.styleLabel,
+      messages,
+      ...(live ? { offer: { playerId: live.playerId, playerName: live.playerName, options: live.options!.map((o) => ({ ...o })) } } : {}),
+    }
+  }
+
   /* ───────────────── negotiation threads + spoken dialogue ─────────────────
    * A trade is a conversation with memory. The thread remembers the round,
    * both sides' last positions, whether HE moved, and how much patience is
@@ -38236,6 +38495,7 @@ export class Career {
       qualifyingOffers: [...this.qualifyingOffers.entries()],
       pendingTrades: this.pendingTrades.map((o) => ({ ...o, proposal: { ...o.proposal } })),
       tradeThreads: this.tradeThreads.map((t) => ({ ...t })),
+      ...(this.tradeEnquiries.length > 0 ? { tradeEnquiries: structuredClone(this.tradeEnquiries) } : {}),
       interviews: [...this.interviews.entries()].map(([k, v]) => [k, [...v]] as [string, string[]]),
       pendingInterviews: this.pendingInterviews.map((i) => ({ ...i })),
       prevDraftBoard: [...this.prevDraftBoard.entries()],
@@ -38508,6 +38768,7 @@ export class Career {
     // A negotiation in progress keeps its teeth across a reload: the round it
     // reached, what he conceded, and how much patience he has left.
     if (snapshot.tradeThreads) career.tradeThreads = snapshot.tradeThreads.map((t) => ({ ...t }))
+    if (snapshot.tradeEnquiries) career.tradeEnquiries = structuredClone(snapshot.tradeEnquiries)
     if (snapshot.interviews) {
       career.interviews = new Map(snapshot.interviews.map(([k, v]) => [k, [...v]]))
     }

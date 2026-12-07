@@ -1885,6 +1885,43 @@ export interface TradeInterestView {
   lean: 'warm' | 'tepid' | 'cool' | 'blocked'
 }
 
+/** One question put to a rival GM about one of his men, and his texted answer.
+ *  Stored on the career (additive on CareerSnapshot). */
+export interface TradeEnquiryRecord {
+  teamId: string
+  playerId: string
+  playerName: string
+  year: number
+  day: number
+  dateISO: string
+  /** The window the answer stands for (a fortnight in season). */
+  window: string
+  kind: string
+  /** What the GM typed, and what came back. */
+  me: string
+  them: string
+  /** One line recalling the answer, for a second ask in the same window. */
+  recap?: string
+  /** The packages he named, as asset ids: offer one and it is a deal. */
+  options?: Array<{ givePlayerIds: string[]; givePickIds: string[]; label: string; classes: string }>
+}
+
+/** A text thread with one rival GM (worker → UI). */
+export interface TradeTextThreadView {
+  teamId: string
+  teamName: string
+  teamAbbr: string
+  gmName: string
+  gmStyle: string
+  messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
+  /** The ask he named most recently in this window, ready for the builder. */
+  offer?: {
+    playerId: string
+    playerName: string
+    options: Array<{ givePlayerIds: string[]; givePickIds: string[]; label: string; classes: string }>
+  }
+}
+
 export interface TradePartnerView {
   teamId: string
   teamName: string
@@ -3387,6 +3424,8 @@ export interface CareerSnapshot {
   /** Live trade conversations — round, positions, movement, patience — so a
    *  negotiation in progress survives a reload. Optional/additive. */
   tradeThreads?: import('./tradeThread').TradeThread[]
+  /** Questions put to rival GMs and their texted answers. Optional/additive. */
+  tradeEnquiries?: TradeEnquiryRecord[]
   /** Open decision events: interactionId → event id, so a dilemma saved
    *  mid-scene still applies its AUTHORED effects on load rather than
    *  silently falling back to the generic tone model. Optional/additive. */

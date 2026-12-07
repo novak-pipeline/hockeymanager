@@ -46,6 +46,7 @@ import { StaffBriefingScreen } from './screens/StaffBriefingScreen'
 import { ScoutMeetingScreen } from './screens/ScoutMeetingScreen'
 import { CommandPalette } from './components/CommandPalette'
 import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
+import { PhoneTextOverlay } from './components/PhoneTextOverlay'
 import { PressConference } from './components/PressConference'
 import { WarRoomScreen } from './screens/WarRoomScreen'
 import { DeadlineDayScreen } from './screens/DeadlineDayScreen'
@@ -360,6 +361,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   /** Loop audit F4: one modal layer at a time. A phone call and a presser wait
    *  behind an open scene room, the processing overlay, and each other. */
   const [phoneLive, setPhoneLive] = useState(false)
+  /** A text thread is open on the phone: nobody rings over it. */
+  const [textsLive, setTextsLive] = useState(false)
   const [presserLive, setPresserLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
@@ -1001,13 +1004,14 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
                 {nav.screen === 'dashboard' && <LeagueTicker />}
                 <CommandPalette />
                 <PhoneCallOverlay
-                  hold={overlayHold || presserLive || (officeOpen && !officePhone)}
+                  hold={overlayHold || presserLive || textsLive || (officeOpen && !officePhone)}
                   onLive={setPhoneLive}
                   onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
                 />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
                   * a named situation, and one click to send the PR director. */}
-                <PressConference hold={overlayHold || phoneLive} onLive={setPresserLive} />
+                <PhoneTextOverlay onLive={setTextsLive} />
+                <PressConference hold={overlayHold || phoneLive || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
                   <MotionConfig reducedMotion="user">

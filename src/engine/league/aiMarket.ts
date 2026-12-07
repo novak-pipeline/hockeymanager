@@ -199,6 +199,7 @@ function bothAccept(args: {
     philosophy: personaPhilosophyLens(b.persona, b.posture),
     context: { posture: b.posture, deadlineProximity },
     nonRosterIds: farmIds,
+    betweenClubs: true,
   })
   if (!closes(forB)) { args.why?.(`B:${forB.verdict}:${forB.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`); return false }
   const forA = evaluateProposal({
@@ -211,6 +212,7 @@ function bothAccept(args: {
     philosophy: personaPhilosophyLens(a.persona, a.posture),
     context: { posture: a.posture, deadlineProximity },
     nonRosterIds: farmIds,
+    betweenClubs: true,
   })
   if (!closes(forA)) args.why?.(`A:${forA.verdict}:${forA.message.replace(/[A-Z][a-z]+ [A-Z][a-z]+|\d+/g, '#').slice(0, 60)}`)
   return closes(forA)

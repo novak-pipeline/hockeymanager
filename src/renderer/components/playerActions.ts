@@ -23,6 +23,7 @@ export type PlayerActionId =
   | 'buyout'
   | 'shopTrade'
   | 'makeOffer'
+  | 'askAbout'
   | 'tradeStatus'
   | 'askNtcWaive'
   | 'recall'
@@ -222,6 +223,11 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     out.push({
       id: 'makeOffer', label: 'Make an offer…', group: 'trade',
       hint: 'Opens the trade builder with him asked for',
+      ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
+    })
+    out.push({
+      id: 'askAbout', label: 'Ask about him', group: 'trade',
+      hint: 'Text his GM: is he available, and what would it take',
       ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
     })
   }

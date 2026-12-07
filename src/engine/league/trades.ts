@@ -1384,6 +1384,8 @@ export interface ProposalEvaluation {
   /** The player the rule was about (the man they will not move, the piece the
    *  deal is led by), when there is one. */
   about?: Player
+  /** `rosterShort` only: the position group the deal would leave them short at. */
+  shortGroup?: PositionGroup
 }
 
 export type PositionGroup = 'F' | 'D' | 'G'
@@ -1575,6 +1577,8 @@ export function judgePackages(args: {
   isFarm: (p: Player) => boolean
   partnerCapUsed: number
   outgoingSalary: number
+  /** See `evaluateProposal`'s `betweenClubs`. */
+  betweenClubs?: boolean
 }): JudgedPackages {
   const { give, receive, partnerTeam, partnerPlayers, lens, ctx, isFarm } = args
   const pick = (p: DraftPick): number => clubPickValue(p, lens, ctx)
@@ -1634,7 +1638,8 @@ export function judgePackages(args: {
     const shed = isFarm(p) ? 0 : contractBurden(p) * BURDEN_BY_ROLE[role]
     // A GM who has no use for a man still knows what the other thirty-one
     // would pay for him, and does not sell far under it.
-    const v = Math.max((book > 0 ? book * keep : book) - shed, marketFloor(p, lens))
+    const own = (book > 0 ? book * keep : book) - shed
+    const v = args.betweenClubs ? own : Math.max(own, marketFloor(p, lens))
     lossPieces.push(v)
     if (v > bestOut) { bestOut = v; bestOutRole = role; bestOutPlayer = p }
   }
@@ -1735,6 +1740,19 @@ export function evaluateProposal(args: {
   /** The league year the trade UI values picks against (`pickValue`'s `year`).
    *  Absent → the earliest pick named in the deal (the original behaviour). */
   year?: number
+  /**
+   * Two AI clubs dealing with each other. Their deals are BUILT by the league
+   * market off both clubs' books (aiMarket.ts: a seller's veteran, a hockey
+   * trade, a cap dump), and nobody there is working the gap between a seller's
+   * lens and the market. So the three seller guards that answer a human GM
+   * (the market floor, "he just signed", "a contender's core does not go for
+   * futures") are not applied; value, class, cap and roster rules all are.
+   * Measured on the imported 32-club league, two seasons, seed 2029: with the
+   * guards on between AI clubs the league made 65 trades a season (band
+   * 70-130, hockey trades 43 -> 16); with them off 79.5 (84.5 before 2026-12).
+   * Every deal with the GM's own club leaves this off.
+   */
+  betweenClubs?: boolean
   /** Replace the seeded mood wiggle (−0.04 … +0.04 on the bar) with a fixed one.
    *  A GM quoting a price quotes it at his firmest (`MOOD_FIRMEST`), so the
    *  package he names still clears the bar on the day it is actually offered. */
@@ -1810,6 +1828,7 @@ export function evaluateProposal(args: {
           message: `${partnerTeam.name} won't do it — the deal would leave them short ${short}, and no return at other positions fixes that.`,
           counterAskValue: 0,
           code: 'rosterShort',
+          shortGroup: g,
         }
       }
     }
@@ -1847,6 +1866,7 @@ export function evaluateProposal(args: {
   const judged = judgePackages({
     give, receive, partnerTeam, partnerPlayers, lens, ctx: lensCtx, isFarm,
     partnerCapUsed, outgoingSalary,
+    ...(args.betweenClubs ? { betweenClubs: true } : {}),
   })
   const { gain, loss } = judged
 
@@ -1856,14 +1876,14 @@ export function evaluateProposal(args: {
    * ({@link availabilityOf}), applied here so those answers are true. */
   for (const p of receive.players) {
     const a = availabilityOf(p, partnerTeam, partnerPlayers, lens, { farm: isFarm(p), ntcWaived: true })
-    if (a === 'justSigned') {
+    if (a === 'justSigned' && !args.betweenClubs) {
       return {
         verdict: 'reject',
         message: `${p.name} is in the first year of a new deal there. ${partnerTeam.name} did not sign him to move him.`,
         counterAskValue: 0, code: 'justSigned', about: p,
       }
     }
-    if (a === 'winNowCore' && !judged.helpNowIn) {
+    if (a === 'winNowCore' && !judged.helpNowIn && !args.betweenClubs) {
       return {
         verdict: 'reject',
         message: `${partnerTeam.name} are trying to win this year and ${p.name} plays a big part in it. ${give.players.some((g) => !isFarm(g)) ? 'Nobody in the offer steps into his job' : 'They will not sell him for futures'}. A player who helps them now has to come back.`,
