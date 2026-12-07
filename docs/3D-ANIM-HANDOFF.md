@@ -391,3 +391,28 @@ NOT merged into `improve-loop`; one engine test fails on this branch (see below)
 - Still open: hold under `skate_start` / `hockey_stop` (stick through thigh 20%, blade up to 1.7 ft off the ice on a
   start), poke / pass / check clips still pop, `npm run code-map` not run for the new files, owner clips were rebuilt with a
   re-keyed `hold_carry` (git-ignored glb in the main checkout).
+
+### Stopped again at a usage limit (2026-12-06, evening), still on `wip/stick-rides-in-hands`
+
+- DONE since the note above: the analysis measure follows the new blade point (engine suite 56/56 with the forehand-side carry);
+  holds re-measured after backing out the arms-only experiment (pops 0.34 a skater-second; stick through thigh 4.5%, mostly
+  `skate_start`); `rideGrip.test.ts` (4 tests); render3d suite green.
+- IN THE TREE BUT NOT TESTED: the post-goal sequence in `agentSim.ts` (`GOAL_HUG_S` 3.6, `GOAL_GO_S` 3.8, `GOAL_TAPS_S` 2.8:
+  gather on the scorer, skate to the end of their own bench, along it with the scorer first, THEN the change; direction by the
+  scorer's handedness so his bottom hand is on the bench side). Engine suite and typecheck NOT run on it.
+  `benchPeople.ts` `reach` + `AthleteRig.reachHand` (a bench man's glove over the boards by a real arm solve) are written but
+  nothing calls them yet. `rink3dRenderer.ts` has a first `GOAL_SEQ` retime and a bench fly-by camera that must be REPLACED.
+  `stickMoves.ts` (pass and dekes as blade movements over the hold) is written, unwired, untested.
+- OWNER'S DIRECTION for the bench cut after a goal (2026-12-06): "fix how the camera cuts to the bench and they all do that
+  weird bent arm thing... or just remove it, or a shot of the player that scored cam on him skating past bench taping gloves
+  of people on bench... but cam in a way you only see their gloves to avoid jank". Plan: remove the director's `benchReaction`
+  shot on goals (`render2d/broadcast/director.ts` goalSequence); goal sequence = scorer close-up (camera higher, it was inside
+  the huddle) -> tracking shot while they skate to the bench -> glove cam: camera ON the boards (z = half-width - 0.2, y 4.9,
+  fov 46, aimed along the bench and out to the ice) so bench bodies are outside the frame and only reaching gloves enter it;
+  bench men at the boards use `look.reach`; the scorer's bottom hand reaches out (`GripInput.free`, to add in rideGrips);
+  cut (never fly) between the shots; `GOAL_STOPPAGE_SHOWN_S` (playbackDirector) and `GOAL_SEQ_S` (viewerTruth) follow the new
+  length (~10.5 s). The renderer already has a `lap` for departing scorers (rink3dRenderer ~3866-3928): switch it off when
+  the engine has already brought them past the bench.
+- Then: merge this branch (engine suite + `flow.measure` calibration first), stick moves, shootouts in 3D (the shared
+  `shootout()` in fullSim.ts is a bare RNG tally with one nominal goal event: needs per-attempt events and frames), bench
+  moments / player-feelings strip.

@@ -339,7 +339,11 @@ const HIT_CONTACT_S = 0.25
 /** … with each man this far from the contact point (shoulder to shoulder ≈ 2.4 ft). */
 const HIT_SHOULDER_FT = 1.2        // lifetime of the goal cue (celebration cam)
 /** Post-goal sequence timing (s of game time from the goal). */
-export const GOAL_SEQ = { celly: 1.1, bench: 4.6, crowd: 6.4, back: 8.0, end: 8.0 } as const
+// (2026-12-06: the engine now keeps the scoring five on the scorer for 5.5 s and then sends them past their own
+// bench for 4.5 s before anyone changes (agentSim.ts GOAL_CELEBRATION_S / GOAL_FLYBY_S): the camera stays on
+// the scorer through the first and goes to the bench for the second. The crowd cutaway is gone: the stands are
+// behind both shots.)
+export const GOAL_SEQ = { celly: 1.1, bench: 5.3, crowd: 9.7, back: 9.7, end: 9.7 } as const
 type GoalPhase = 'hold' | 'celly' | 'bench' | 'crowd' | 'done'
 function goalPhaseAt(t: number): GoalPhase {
   return t < GOAL_SEQ.celly ? 'hold' : t < GOAL_SEQ.bench ? 'celly' : t < GOAL_SEQ.crowd ? 'bench' : t < GOAL_SEQ.back ? 'crowd' : 'done'
@@ -1800,7 +1804,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       let mood: BenchMood = 'calm'
       let moodT = 0
       for (const g of this.benchGoals) {
-        if (absT < g.t || absT > g.t + (g.side === team ? 9 : 12)) continue
+        if (absT < g.t || absT > g.t + (g.side === team ? 10.5 : 12)) continue
         mood = g.side === team ? 'celebrate' : 'slump'
         moodT = absT - g.t
       }
@@ -1894,7 +1898,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Where along the boards the team's men skating off past the bench are (x), for the fist bumps. */
   private benchPassers(team: 'home' | 'away'): number[] {
     const poses = team === 'home' ? this.homePoses : this.awayPoses
-    return poses.filter((p) => p.rig.visible && p.mode === 'departing' && p.worldZ.pos > RINK_HALF_W - 5).map((p) => p.worldX.pos)
+    // (a man going off for his change, or the scoring five skating past the bench after a goal)
+    return poses.filter((p) => p.rig.visible && (p.mode === 'departing' || p.mode === 'play') && p.worldZ.pos > RINK_HALF_W - 5.5).map((p) => p.worldX.pos)
   }
 
   /** Water bottles on the dasher ledge in front of each bench (static). */
@@ -2808,9 +2813,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private goalSeqTarget(): ReturnType<typeof broadcastFraming> | null {
     const g = this.goalSeq!
     switch (goalPhaseAt(g.t)) {
-      // (the cut to the bench is off: every man there threw the same frozen fist at once and the owner called it broken, 2026-12-05; the camera stays on the scorer)
       case 'bench':
       case 'celly': {
+        if (goalPhaseAt(g.t) === 'bench') {
+          // The scoring five going past their own bench, from out on the ice: the bench on its feet behind
+          // them, fists out over the boards. Only while they really are over there (otherwise the camera
+          // stays on the scorer).
+          const mine = (g.side === 'home' ? this.homePoses : this.awayPoses).filter((q) => q.rig.visible && !q.rig.goalie && q.mode === 'play')
+          const near = mine.filter((q) => q.worldZ.pos > RINK_HALF_W - 16 && Math.abs(q.worldX.pos - BENCH_CX[g.side]) < 34)
+          if (near.length >= 2) {
+            let cx = 0
+            for (const q of near) cx += q.worldX.pos
+            cx /= near.length
+            return { px: cx, py: 6.2, pz: RINK_HALF_W - 27, lx: cx, ly: 4.0, lz: RINK_HALF_W + 1.5, fov: 36 }
+          }
+        }
         // tight on the scorer, from the centre-ice side (boards and glass behind him), following him
         const p = this.allPoses().find((q) => q.playerId === g.scorer && q.rig.visible)
         if (!p) return null

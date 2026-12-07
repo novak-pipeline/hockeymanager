@@ -190,8 +190,13 @@ const MPH18 = 18 * FT_PER_S_PER_MPH
 const RUSH_MAX_ADV_FT = 75
 /** Faster than any human skater (~30.7 mph) — a position jump, not skating. */
 const TELEPORT_FT_S = 45
-/** A carried puck sits this far out in front of the carrier (his blade, ft) ... */
-const BLADE_REACH_FT = 2.3
+/**
+ * A carried puck sits this far out in front of the carrier and this far to his forehand side (his
+ * blade, ft: the agent engine's physics.ts CARRY_AHEAD_FT / CARRY_FORE_FT; 2.3 dead ahead until
+ * 2026-12-06). The stream does not say which way he shoots, so the spot nearer the puck is taken ...
+ */
+const BLADE_REACH_FT = 2.9
+const BLADE_FORE_FT = 0.9
 /** ... and is "off the blade" beyond this from it (ft). */
 const PUCK_OFF_BLADE_FT = 1.5
 /** A knocked-down / pinned man must stay in the frames this long after the hit (s). */
@@ -575,9 +580,14 @@ export function analyzeGame(stream: GameStream, meta: GameMeta = {}): GameMetric
     if (f.puckCarrier) {
       const c = [...f.home, ...f.away].find((s) => s.player === f.puckCarrier)
       if (c && c.facing !== undefined) {
-        const bx = c.pos.x * HALF_LENGTH_FT + Math.cos(c.facing) * BLADE_REACH_FT
-        const by = c.pos.y * HALF_WIDTH_FT + Math.sin(c.facing) * BLADE_REACH_FT
-        const d = Math.hypot(f.puck.x * HALF_LENGTH_FT - bx, f.puck.y * HALF_WIDTH_FT - by)
+        const fx = Math.cos(c.facing)
+        const fy = Math.sin(c.facing)
+        const bx = c.pos.x * HALF_LENGTH_FT + fx * BLADE_REACH_FT
+        const by = c.pos.y * HALF_WIDTH_FT + fy * BLADE_REACH_FT
+        // (his left is (fy, -fx): a left shot's blade is out that side, a right shot's the other)
+        const px = f.puck.x * HALF_LENGTH_FT - bx
+        const py = f.puck.y * HALF_WIDTH_FT - by
+        const d = Math.min(Math.hypot(px - fy * BLADE_FORE_FT, py + fx * BLADE_FORE_FT), Math.hypot(px + fy * BLADE_FORE_FT, py - fx * BLADE_FORE_FT))
         addSample(H['motion.puckBladeFt'], d)
         inc('motion.carriedFrames')
         if (d > PUCK_OFF_BLADE_FT) inc('motion.puckOffBlade')

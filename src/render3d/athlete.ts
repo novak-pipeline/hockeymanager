@@ -1656,6 +1656,22 @@ export class AthleteRig {
   }
 
 
+  /**
+   * One arm reached to a point in the world (a bench man's glove out over the boards for the scoring line):
+   * a two-bone reach with the elbow down and out and the wrist straight, on whatever pose is on the bones.
+   */
+  reachHand(h: 'L' | 'R', world: THREE.Vector3): void {
+    const B = this.bones
+    this.root.updateMatrixWorld(true)
+    _inv.copy(this.root.matrixWorld).invert()
+    const sh = toV3(_v.setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(_inv))
+    const t = toV3(_w.copy(world).applyMatrix4(_inv))
+    this.placeArm(sh, t, B[`upperarm_${h}`], B[`forearm_${h}`], h === 'L' ? 1 : -1)
+    B[`hand_${h}`].quaternion.identity()
+    this.root.updateMatrixWorld(true)
+    this.settleTwist()
+  }
+
   /** Dev switch (harness `?ride=0`): the old lock in place of the ride, for before / after readings. */
   static rideOff = false
 
