@@ -195,7 +195,7 @@ const TELEPORT_FT_S = 45
  * blade, ft: the agent engine's physics.ts CARRY_AHEAD_FT / CARRY_FORE_FT; 2.3 dead ahead until
  * 2026-12-06). The stream does not say which way he shoots, so the spot nearer the puck is taken ...
  */
-const BLADE_REACH_FT = 2.9
+const BLADE_REACH_FT = 2.6
 const BLADE_FORE_FT = 0.9
 /** ... and is "off the blade" beyond this from it (ft). */
 const PUCK_OFF_BLADE_FT = 1.5

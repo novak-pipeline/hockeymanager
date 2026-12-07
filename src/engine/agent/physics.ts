@@ -426,9 +426,10 @@ const GLASS_H = 8
  * 2.3 until 2026-12-06: a 5 ft stick in a hand at his hip lies 3.4 ft out along
  * the ice, so a puck that close could only be drawn with the top hand pulled
  * back into his body or up by his chest (render3d rideGrips: the hand gave half
- * a foot toward his ribs in every carry frame).
+ * a foot toward his ribs in every carry frame). 2.9 was tried: the S1 coverage gate read 5.08 against 5
+ * (the carrier's reach takes him clear of his marker); 2.6 passes it.
  */
-export const CARRY_AHEAD_FT = 2.9
+export const CARRY_AHEAD_FT = 2.6
 /**
  * ... and how far to his FOREHAND side (ft): a left shot carries the puck on
  * his left, a right shot on his right (it used to ride dead ahead of every

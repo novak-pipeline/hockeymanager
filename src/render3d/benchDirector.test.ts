@@ -123,7 +123,9 @@ describe('bench looks (no clones)', () => {
     const kinds = CELLYS.map((k) => benchLook('seated', 0, 'celebrate', 'p1', 0, 1, null, { celly: k }))
     expect(new Set(kinds.map((l) => JSON.stringify(l.arms))).size).toBe(4)
     // the fist bump reaches out over the boards; the coach never wears a stick
-    expect(benchLook('standing', 0, 'celebrate', 'p1', 0, 1, null, { bump: true }).arms?.length).toBeGreaterThan(0)
+    // (a real arm reach to a point over the ice since 2026-12-07, on the side the line comes from; it was two bone turns)
+    expect(benchLook('standing', 0, 'celebrate', 'p1', 0, 1, null, { bump: true, bumpDx: 1 }).reach?.hand).toBe('R')
+    expect(benchLook('standing', 0, 'celebrate', 'p1', 0, 1, null, { bump: true, bumpDx: -1 }).reach?.hand).toBe('L')
     for (const m of ['calm', 'celebrate', 'slump'] as const) expect(benchLook('coach', 0, m, 'coach:home', 0, 3).stick).toBe('none')
   })
 

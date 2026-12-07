@@ -255,7 +255,8 @@ export function benchLook(
     // (a glove reached out to him, on the side he is coming from: he faces the ice, so his RIGHT hand is toward +x)
     if (opts.bump) {
       const dx = clamp(opts.bumpDx ?? 0, -1.1, 1.1)
-      return { ...UP, lean: 0.5, yaw: 0, headYaw: clamp(-dx * 0.5, -0.5, 0.5), headPitch: 0.15, stick: 'none', standing: true, reach: { hand: dx >= 0 ? 'R' : 'L', dx: dx * 0.8, y: 4.25 + 0.2 * (h - 0.5), over: 1.05 + 0.25 * h } }
+      // (leaning only a little: his head stays behind the boards, where the glove camera sits)
+      return { ...UP, lean: 0.2, yaw: 0, headYaw: clamp(-dx * 0.5, -0.5, 0.5), headPitch: 0.15, stick: 'none', standing: true, reach: { hand: dx >= 0 ? 'R' : 'L', dx: dx * 0.8, y: 4.3 + 0.2 * (h - 0.5), over: 0.9 + 0.3 * h } }
     }
     return cellyLook(opts.celly ?? CELLYS[Math.floor(h * CELLYS.length) % CELLYS.length]!, h, t, sway, watch)
   }

@@ -267,8 +267,8 @@ const DOOR_HANDOVER_FT = 6
  * the scorer and straight to the door.
  */
 const GOAL_HUG_S = 3.6
-const GOAL_GO_S = 3.8
-const GOAL_TAPS_S = 2.8
+const GOAL_GO_S = 4.6
+const GOAL_TAPS_S = 3.4
 /** Half the bench's length either side of its middle (ft), and the middle (the benches are 30 ft, centred at x -/+26). */
 const BENCH_HALF_FT = 13
 const BENCH_MID_X = 26
@@ -955,6 +955,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           continue
         }
         if (bout) continue // (the new strength goes out when the fighters are led off: endBout)
+        // (... and after a goal, when the celebration is over: a power-play goal ended the penalty, the units were
+        // swapped for five-on-five lines that instant, and the man who had just scored vanished from the ice)
+        if (celebration) continue
         creditShift(s, now)
         deploySide(s, true)
       }
@@ -2326,7 +2329,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const gate = gateOf(cel.side)
       const along = cel.scorer.player.handedness === 'R' ? 1 : -1
       const mid = Math.sign(gate.x) * BENCH_MID_X
-      const benchY = BENCH_GATE.y + INTO_ICE * 3.3
+      const benchY = BENCH_GATE.y + INTO_ICE * 1.1
       // the scorer first, then the others as near as they are
       const file = [...cel.side.skaters].sort((p, q) => (p === cel.scorer ? -1 : q === cel.scorer ? 1 : Math.hypot(p.x - mid, p.y - benchY) - Math.hypot(q.x - mid, q.y - benchY)))
       for (const s of sides) {

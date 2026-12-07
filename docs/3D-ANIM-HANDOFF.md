@@ -485,3 +485,22 @@ Still wrong (blunt):
   only its launch scale was unit-tested.
 - Left punches are rare in the beats, so fights are mostly rights; variety comes from three punch styles
   (overhand, straight, hook) picked by a hash of the fight.
+
+### State at the usage limit, 2026-12-07 (branch `wip/stick-rides-in-hands`, NOT merged)
+
+- Has `improve-loop` merged in (fights, officials, pace). Post-goal sequence works: gather, skate to own bench, along it with
+  the bench reaching (`GOAL_HUG_S` 3.6 / `GOAL_GO_S` 4.6 / `GOAL_TAPS_S` 3.4; `GOAL_SEQ`; replay after it; no whole-bench cut).
+  A power-play goal no longer swaps the units on the spot (the scorer vanished): `syncStrength` waits for the celebration.
+- Carry is 2.6 ft ahead, 0.9 ft forehand (2.9 failed the S1 coverage gate).
+- STILL FAILING (engine + render3d + render2d run, 642 pass): `agentSim.test` "the carrier makes plays (W3 S5)" (expected 0, got 1)
+  and `recvGlide.test` "takes a puck from behind round his skates" (2.0 s against 0.35): both from the carry point moving.
+  Fix those (never widen the bounds), then merge.
+- Open on the sequence: skaters keep both hands on the stick (no tap), the five bunch at the end of the bench, the camera is
+  from the ice side (the owner's "only gloves" lens on the boards put the scorer out of frame).
+- Three agent branches are finished and unmerged: `worktree-agent-a3d456c5cedb07d27` (trades), `worktree-agent-a9c74202e64d5e9f3`
+  (draft / scouting / offseason), `worktree-agent-a72d39076fc0579c3` (free agents + logic audit). All touch `career.ts`.
+  Each reports `sfxPlan.test.ts` failing (242.5 against 240) in code it did not touch; delete the scratch tests they left
+  (`zzDbg.test.ts`, `_dbg.test.ts`, `_scratchFa.test.ts`). Run the whole suite after merging.
+- Owner asked for a MATCH-LOGIC agent (not started): goalie moves across and is visibly beaten (breakaways, one-timers);
+  net-front shots / tie-ups / scrums that do not float; no breakaways from a whole team changing at once; a teammate
+  supporting the man on the wall (the pace finding; `TEMPO` lever is off, see brain.ts).
