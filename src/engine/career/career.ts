@@ -710,6 +710,11 @@ import {
   type FaChoice,
   type FaMarketContext,
   type FaUserOutcome,
+  type FaSigning,
+  type FaMarketBid,
+  onNhlSideOfDeal,
+  nhlCapHit,
+  faMoneyWeight,
   aiResignDay,
   aiResignFarmDay,
   arbitrationEligible,
@@ -802,8 +807,13 @@ import {
   rightsWarning,
   tryoutAdvice,
   VALUE_LABEL,
+  faTakenLine,
+  faImprovedLine,
+  faLeverageProse,
+  faMoreTimeBody,
   type RightsWarnStage,
 } from '@engine/league/contractProse'
+import { OPENING_MARKET_DAYS, answerOffer, answerWaitDays, faStature, salaryToLead } from '@engine/league/faDecision'
 import {
   agentFor,
   clubFitValue,
@@ -812,6 +822,7 @@ import {
   findComparables,
   normalizeOffer,
   offerBand,
+  offerValue,
   openEntryLevelNegotiation,
   openNegotiation,
   openingLines,
@@ -1114,6 +1125,7 @@ import {
   type ContractDetailView,
   type NegotiationOfferRead,
   type NegotiationView,
+  type FaOpenOffer,
   type ProspectRightsView,
   type FaHubView,
   type RfaBoardView,
@@ -1653,7 +1665,7 @@ export class Career {
   /** #167: standing offers the GM has tabled to free agents. They don't sign
    *  on the spot — each decides on his own day, weighing your money against the
    *  rival field. faDay-relative decision day. Offseason FA-window only. */
-  private faPendingOffers: Array<{ playerId: string; salary: number; years: number; decideDay: number }> = []
+  private faPendingOffers: FaOpenOffer[] = []
   /** #183: tendered offer sheets awaiting the owner's decision. Real NHL rule:
    *  once the RFA signs, his club has a 7-day match window to match or let him
    *  walk for pick compensation. We model that clock in faDays. */
@@ -9726,6 +9738,11 @@ export class Career {
     // graduations) and a stale value corrupts cap checks and the finances screen.
     for (const team of this.data.teams.values()) {
       if (team.tier === 'ahl' || team.tier === 'world') continue
+      // Whoever is up is on the NHL side of his deal (the league minimum at least).
+      for (const id of team.roster) {
+        const p = this.data.players.get(id)
+        if (p) onNhlSideOfDeal(p)
+      }
       team.finances.capUsed = capUsedFor(team, this.data.players)
     }
     for (const team of this.data.teams.values()) repairLines(team, this.data.players)
@@ -10230,7 +10247,7 @@ export class Career {
     // Only a man who took the club over the ceiling is news: a club already over
     // it stays over with or without him, and the mail must not blame the kid.
     const over = this.userCapUsed() + this.userDeadCap - nhl.finances.salaryCap
-    if (over > 0 && over <= p.contract.salary) this.pendingCallups.crossedCap = true
+    if (over > 0 && over <= nhlCapHit(p)) this.pendingCallups.crossedCap = true
     if (forMan && !this.pendingCallups.firstFor) this.pendingCallups.firstFor = forMan.name
     this.pendingCallups.farm = farmName(ahl)
     this.transactionLedger = recordTransaction(this.transactionLedger, {
@@ -10764,6 +10781,8 @@ export class Career {
     this.checkPlayoffBerth()
     // #184: AI GMs answer any trade proposals whose deliberation has elapsed.
     this.resolvePendingTrades()
+    // Free agents answer the offers the GM has out with them.
+    this.bookRivalFaSignings(this.resolveFaAnswers(false, day))
     // THE WEEK: the practice load on the days without a game (fatigue now, a
     // development multiplier for the next pass).
     if (this.phase === 'regularSeason') this.applyWeekLoad(day)
@@ -11245,6 +11264,11 @@ export class Career {
     }
     // ────────────────────────────────────────────────────────────────────
     this.finishDay(nextDay, played, outcomes)
+    // Once the day is fully booked (results in, the healed cleared), the
+    // briefing lines on the dashboard are re-read if they have gone stale: a
+    // record two games old, or an "out a week" for a man who is back, sat
+    // beside the live numbers and contradicted them.
+    this.refreshStaffBrief(nextDay)
     return true
   }
 
@@ -12886,6 +12910,7 @@ export class Career {
     this.tickWorld(nextDay)
     // ─────────────────────────────────────────────────────────────────
     this.finishDay(nextDay, played, outcomes)
+    this.refreshStaffBrief(nextDay)
     return watched
   }
 
@@ -13064,6 +13089,7 @@ export class Career {
     const games = pendingGames(po)
     if (games.length === 0) return undefined
     this.tickWorldPostseason(1)
+    this.bookRivalFaSignings(this.resolveFaAnswers())
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
@@ -13415,6 +13441,9 @@ export class Career {
     // #184: the trade market keeps moving through the summer — any proposal a GM
     // is sitting on gets its answer as the offseason days tick by.
     this.resolvePendingTrades()
+    // Outside the July market (which answers on its own day, below) a free
+    // agent's answer to the GM comes the next time the calendar moves.
+    if (this.faAnswerClock()?.kind !== 'fa') this.bookRivalFaSignings(this.resolveFaAnswers())
     // Dev camp is a WEEK (Offseason 2.0): while it runs, each Continue is the
     // next camp day — arrival, the scrimmage, the wrap. Pressing on from the
     // wrap without naming a standout sends the staff and mails the report.
@@ -14329,15 +14358,15 @@ export class Career {
         // decide on July 1 — see faDecisionDay), and the GM's standing offers
         // go into the SAME pile as the real AI bids. The player chooses.
         const faRanks = this.strengthRanks()
-        const userBids = new Map(
-          this.faPendingOffers
-            .filter((o) => o.decideDay <= os.faDay)
-            .map((o) => [o.playerId, { salary: o.salary, years: o.years }] as const)
-        )
+        // The GM's offers that are due get their answers first, each against
+        // the real bids (faDecision.ts); on the market's last day, all of them.
+        // A man still weighing the GM's offer is not signed out from under it.
+        const answered = this.resolveFaAnswers(os.faDay >= FA_WINDOW_DAYS)
+        const weighing = new Set(this.faPendingOffers.map((o) => o.playerId))
         const res = aiFreeAgencyDay({
           teams: this.data.teams,
           players: this.data.players,
-          freeAgentIds: this.faPool,
+          freeAgentIds: this.faPool.filter((id) => !weighing.has(id as string)),
           userTeamId: this.userTeamId,
           year: this.year,
           dealYear: this.dealYear,
@@ -14348,10 +14377,13 @@ export class Career {
           postureOf: (tid) => this.clubPostureFor(tid, faRanks).posture,
           // LW-econ: clubs bid by upgrade x posture x GM; players choose.
           market: this.faMarketCtx(faRanks),
-          userBids,
           decisionDayOf: (p) => this.faDecisionDayFor(p),
+          // The same rule for every club: a close race gets a night and a
+          // call back to the runner-up, once each a man.
+          memo: (os.faMemo ??= {}),
         })
-        this.applyFaUserOutcomes(res.userOutcomes ?? [])
+        // The men who chose a rival over the GM's offer signed this day too.
+        res.signings.unshift(...answered)
         this.shapeAiDeals(res.signings)
         const signedIds = new Set(res.signings.map((s) => s.playerId as string))
         {
@@ -19291,16 +19323,19 @@ export class Career {
     }
     const deadCap = nhlTeam.id === this.userTeamId ? this.userDeadCap : 0
     const capRoom = nhlTeam.finances.salaryCap - capUsedFor(nhlTeam, this.data.players) - deadCap
-    if (p.contract.salary > capRoom) {
+    // Up here he is paid the NHL side of his deal: the league minimum at least.
+    const hit = nhlCapHit(p)
+    if (hit > capRoom) {
       return {
         ok: false,
-        reason: `No cap room for ${p.name} — his $${(p.contract.salary / 1e6).toFixed(2)}M needs $${((p.contract.salary - capRoom) / 1e6).toFixed(2)}M more space.`,
+        reason: `No cap room for ${p.name} — his $${(hit / 1e6).toFixed(2)}M needs $${((hit - capRoom) / 1e6).toFixed(2)}M more space.`,
       }
     }
 
     // Move the player.
     ahlTeam.roster = ahlTeam.roster.filter((id) => id !== pid)
     nhlTeam.roster.push(pid)
+    onNhlSideOfDeal(p)
     repairLines(ahlTeam, this.data.players)
     repairLines(nhlTeam, this.data.players)
 
@@ -20961,31 +20996,33 @@ export class Career {
         message: `He wants more — around $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}.`,
       }
     }
-    // ── Bidding war: a sought-after UFA fields competing offers. A fair-but-not-
-    // generous bid can lose to a cap-capable rival; overpaying suppresses interest. ──
-    const ovr = ratedOverall(player)
-    if (ovr >= 78) {
-      const generosity = salary / Math.max(1, ask.salary)
-      const rivalChance = Math.max(0, Math.min(0.6, (ovr - 76) / 40 - (generosity - 1) * 0.8))
-      if (rng.chance(rivalChance)) {
-        const suitor = this.findOutbiddingRival(ask.salary)
-        if (suitor) {
-          signPlayer({ team: suitor, player, salary: ask.salary, years: Math.max(years, ask.years), year: this.dealYear, players: this.data.players })
-          this.shapeAiDeals([{ playerId: player.id, teamId: suitor.id }])
-          this.faPool = this.faPool.filter((f) => (f as string) !== playerId)
-          this.lockerArrival(suitor.id, id)
-          repairLines(suitor, this.data.players)
-          this.adjustRelationship(suitor.id as string, -4) // beaten to a target stings a little
-          this.pushNews(
-            'contract',
-            `${player.name} spurns your offer, signs with ${suitor.abbreviation}`,
-            `You were in on ${player.name}, but ${suitor.name} swooped in with a stronger package. He's off the board.`,
-            { playerId, teamId: suitor.id as string }
-          )
-          return { signed: false, message: `${suitor.name} outbid you for ${player.name}. Move fast or pay up next time.` }
+    // An offer that is out with another free agent holds its cap room.
+    const heldElsewhere = this.faHeldCap(playerId)
+    if (heldElsewhere > 0 && capUsedNow + this.userDeadCap + salary + heldElsewhere > this.userTeam.finances.salaryCap) {
+      return {
+        signed: false,
+        message: `That doesn't fit with the ${moneyWords(heldElsewhere)} your open offers are holding. Pull one of them, or wait for the answers.`,
+      }
+    }
+    // A man with real offers elsewhere weighs yours against them (faDecision.ts).
+    // No dice: the same offers always get the same answer, and a rival's lead
+    // comes with the club's name and the number that beats it.
+    {
+      const { user, field } = this.faUserChoice(player, { salary, years })
+      const top = field[0]
+      if (top && top.utility > user.utility) {
+        const abbr = this.data.teams.get(top.bid.teamId)?.abbreviation ?? 'A rival'
+        const need = salaryToLead({ mine: user, rival: top, moneyWeight: faMoneyWeight(player), askSalary: ask.salary })
+        const theirs = `${moneyWords(top.bid.salary)} for ${top.bid.years} year${top.bid.years === 1 ? '' : 's'}`
+        return {
+          signed: false,
+          message: need !== null
+            ? `${abbr} has ${theirs} in front of him. ${moneyWords(Math.ceil(need / 100_000) * 100_000)} a season from you gets it done.`
+            : `He prefers ${abbr}'s offer: ${theirs}, and ${top.reason}.`,
         }
       }
     }
+    this.faPendingOffers = this.faPendingOffers.filter((o) => o.playerId !== playerId)
     signPlayer({
       team: this.userTeam,
       player,
@@ -21184,8 +21221,11 @@ export class Career {
   private faDecisionDayFor(p: Player): number {
     const os = this.offseason
     const order = os?.faClassOrder
-    if (order && os?.stage === 'freeAgency') return faClassDecisionDay(order.indexOf(p.id as string), order.length, os.faDay)
-    return faDecisionDay(p, this.year, this.userTeam.finances.salaryCap)
+    // A man who took his one extra night decides a day later (and his price
+    // has not dropped for it).
+    const extra = os?.faMemo?.[p.id as string]?.extended ? 1 : 0
+    if (order && os?.stage === 'freeAgency') return faClassDecisionDay(order.indexOf(p.id as string), order.length, os.faDay) + extra
+    return faDecisionDay(p, this.year, this.userTeam.finances.salaryCap) + extra
   }
 
   /** Today's market in one read: every AI club's state (for bids) and the
@@ -21197,12 +21237,20 @@ export class Career {
     return { clubs, market, nTeams: Math.max(2, clubs.length + 1), faDay: this.offseason?.faDay ?? 0 }
   }
 
+  /** The AI clubs' bids on a free agent today (marketBidsFor). In the July
+   *  market every one is real: clubs are filling rosters and sign on these.
+   *  Outside it nobody is shopping for a spare body, so only a club he would
+   *  actually play for counts as an offer. */
+  private faRivalBids(p: Player, book = this.faBook()): FaMarketBid[] {
+    const bids = marketBidsFor({ player: p, clubs: book.clubs, year: this.year, faDay: Math.max(book.faDay, 1), decisionDay: this.faDecisionDayFor(p) })
+    return this.faAnswerClock()?.kind === 'fa' ? bids : bids.filter((b) => b.upgrade > 0)
+  }
+
   /** The offers a free agent has on the table TODAY, each a real AI club's
    *  bid (marketBidsFor — the function the July market signs from), ranked the
    *  way HE ranks them, each with the reason he'd give. */
   private faLiveOffers(p: Player, book = this.faBook()): FaChoice[] {
-    const decisionDay = this.faDecisionDayFor(p)
-    const bids = marketBidsFor({ player: p, clubs: book.clubs, year: this.year, faDay: Math.max(book.faDay, 1), decisionDay })
+    const bids = this.faRivalBids(p, book)
     return rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams })
   }
 
@@ -21213,11 +21261,12 @@ export class Career {
 
   /** How the user's offer would score in HIS eyes against the live bids. */
   private faUserChoice(p: Player, offer: { salary: number; years: number }, book = this.faBook()): { user: FaChoice; field: FaChoice[] } {
-    const decisionDay = this.faDecisionDayFor(p)
-    const bids = marketBidsFor({ player: p, clubs: book.clubs, year: this.year, faDay: Math.max(book.faDay, 1), decisionDay })
+    // Only a man on the open market has rival offers (a European under
+    // contract abroad is talking to the GM alone).
+    const bids = this.faPool.some((f) => f === p.id) ? this.faRivalBids(p, book) : []
     const mine = clubMarketState(this.userTeam, this.data.players, book.market)
     const grp = this.posGroup(p.position)
-    bids.push({ teamId: this.userTeamId, salary: offer.salary, years: offer.years, upgrade: ratedOverall(p) - mine.replacement[grp], want: clubWant(mine, p), user: true })
+    bids.push({ teamId: this.userTeamId, salary: offer.salary, years: offer.years, upgrade: ratedOverall(p) - mine.replacement[grp], want: clubWant(mine, p), user: true, edge: this.faUserEdge(p) })
     const ranked = rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams })
     return { user: ranked.find((c) => c.bid.user)!, field: ranked.filter((c) => !c.bid.user) }
   }
@@ -21254,6 +21303,387 @@ export class Career {
       return { standing: 'competitive', note: `Neck and neck with ${abbr(top)} (${Career.approxMoney(top.bid.salary)} × ${top.bid.years}) — their pull is ${top.reason}.` }
     }
     return { standing: 'trailing', note: `${abbr(top)} leads at ${Career.approxMoney(top.bid.salary)} × ${top.bid.years}; he likes ${top.reason} there.` }
+  }
+
+  /* ─────────────── a free agent's answer (faDecision.ts) ─────────────── */
+
+  /** The calendar a free agent's answer runs on: the July market's day, the
+   *  season's day, or none (the playoffs, the rest of the summer, camp, the
+   *  roster stop), when his camp answers on the spot. */
+  private faAnswerClock(seasonDay?: number): { kind: 'fa' | 'season'; now: number } | null {
+    const os = this.offseason
+    if (this.phase === 'offseason') return os?.stage === 'freeAgency' && !os.marketClosed ? { kind: 'fa', now: os.faDay } : null
+    if (this.phase === 'regularSeason' && Math.max(this.currentDay, seasonDay ?? 0) >= 1) return { kind: 'season', now: Math.max(this.currentDay, seasonDay ?? 0) }
+    return null
+  }
+
+  /** The day an answer is due, the way an agent says it: "Thursday, July 3". */
+  private faAnswerByLabel(kind: 'fa' | 'season' | 'press', due: number): string {
+    if (kind === 'press') return 'tomorrow'
+    const iso = kind === 'fa' ? faDateISO(this.year + 1, due) : dayToDateISO(this.year, due)
+    const d = new Date(`${iso}T12:00:00Z`)
+    const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()]!
+    const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()]!
+    return `${weekday}, ${month} ${d.getUTCDate()}`
+  }
+
+  /** Cap room spoken for by the offers still out with free agents: an open
+   *  offer holds the room it needs until he answers or the GM pulls it. */
+  private faHeldCap(exceptPlayerId?: string): number {
+    let held = 0
+    for (const o of this.faPendingOffers) if (o.playerId !== exceptPlayerId) held += o.salary
+    return held
+  }
+
+  /** What the GM's club has going for it with this man beyond the offer itself:
+   *  his agent's trust, the GM's name around the league, the role promised at
+   *  the table, and whether he has been the club's player before. Small next to
+   *  money and term (rankOffers), bounded, and no dice. */
+  private faUserEdge(p: Player): number {
+    const pid = p.id as string
+    const tilt = rapportTilt(this.agentRapport, agentFor(p).name)
+    const rep = standingTilt(this.gmRep.standing) / 8
+    const session = this.negotiations.get(pid)
+    const pitch = session && session.year === this.year && session.rolePitch !== undefined ? rolePitchValue(session.rolePitch, ratedOverall(p)) : 0
+    const wasOurs = (this.chronicle.provenance.find(([id]) => id === pid)?.[1].acquisitions ?? []).some((a) => a.teamId === (this.userTeamId as string))
+    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0)))
+  }
+
+  /**
+   * The terms are fine with his camp; now the player decides. Returns null when
+   * he signs today (nobody else is in on him and there is nothing to wait for),
+   * otherwise what the GM is told: the day the answer is due, or, with no
+   * calendar to wait on, the answer itself.
+   */
+  private faTakeToPlayer(player: Player, offer: ContractOffer, state: NegotiationState): { view: NegotiationView; signed: boolean; message: string } | null {
+    const playerId = player.id as string
+    const inPool = this.faPool.some((f) => (f as string) === playerId)
+    const rivals = inPool ? this.faLiveOffers(player).length : 0
+    const clock = inPool ? this.faAnswerClock() : null
+    const wait = clock
+      ? answerWaitDays({
+          stature: faStature(askTerms(player, this.year).salary, this.userTeam.finances.salaryCap),
+          rivals,
+          daysToMarketDay: clock.kind === 'fa' ? this.faDecisionDayFor(player) - clock.now : null,
+        })
+      : 0
+    if (wait === 0 && rivals === 0) return null
+    const rec: FaOpenOffer = { playerId, salary: offer.salary, years: offer.years, decideDay: 0, talks: true, offer: structuredClone(offer), clock: 'press' }
+    this.faPendingOffers = this.faPendingOffers.filter((o) => o.playerId !== playerId)
+    this.faPendingOffers.push(rec)
+    state.status = 'open'
+    const agent = agentFor(player)
+    const term = `${offer.years} year${offer.years === 1 ? '' : 's'}`
+    if (wait > 0 && clock) {
+      rec.clock = clock.kind
+      rec.decideDay = clock.now + wait
+      const by = this.faAnswerByLabel(clock.kind, rec.decideDay)
+      const offers = rivals === 1 ? 'one other offer' : `${rivals} other offers`
+      const round = state.rounds[state.rounds.length - 1]
+      if (round) {
+        round.verdict = 'close'
+        round.agentLines = [faTakenLine(`${playerId}-${this.year}-${state.rounds.length}`, rivals === 0, { money: moneyWords(offer.salary), term, offers, by })]
+      }
+      this.pushNews(
+        'contract',
+        this.offerTabledHeadline(player, offer.salary, offer.years, agent.name),
+        `You offered ${player.name} ${term} at ${moneyWords(offer.salary)} a season and ${agent.name} had no objection. ` +
+        (rivals > 0 ? `He has ${offers} to weigh first. ` : 'He wants to hear the market before he signs. ') +
+        `His answer is due by ${by}. Until then you can raise the offer or pull it, and its cap hit stays reserved.`,
+        { playerId, teamId: this.userTeamId as string }
+      )
+      return { view: this.buildNegotiationView(state), signed: false, message: `${agent.name} takes it to ${player.name}. His answer is due by ${by}.` }
+    }
+    // No calendar to wait on: his camp answers now, against the offers he has.
+    const out = this.answerFaOffer(rec, null, { noWait: true, last: false })
+    if (out.kind !== 'leverage') this.faPendingOffers = this.faPendingOffers.filter((o) => o !== rec)
+    if (out.signing) {
+      this.bookRivalFaSignings([out.signing])
+      const round = state.rounds[state.rounds.length - 1]
+      const abbr = this.data.teams.get(out.signing.teamId)?.abbreviation ?? 'another club'
+      if (round) {
+        round.verdict = 'walk'
+        round.agentLines = [`"Nothing wrong with your offer. He has ${moneyWords(out.signing.salary)} for ${out.signing.years} year${out.signing.years === 1 ? '' : 's'} from ${abbr}, and he's taking it."`]
+      }
+    }
+    return { view: this.buildNegotiationView(state), signed: out.kind === 'signed', message: out.message }
+  }
+
+  /** Raise an offer that is already out with his camp, or meet the number his
+   *  agent came back with. A lower offer is not a raise: pull the old one first. */
+  private improveFaOffer(held: FaOpenOffer, player: Player, offer: ContractOffer, state: NegotiationState): { view: NegotiationView; signed: boolean; message: string } {
+    const agent = agentFor(player)
+    const before: ContractOffer = held.offer ?? { salary: held.salary, years: held.years, signingBonusPct: 0, clause: 'none', twoWay: false }
+    // The number his agent named is binding, whatever else moved: meet it on the same term and he signs.
+    const meetsPrice = held.price !== undefined && offer.salary >= held.price && offer.years === before.years
+    if (!meetsPrice && offerValue(player, offer, state.ask) + 1e-9 < offerValue(player, before, state.ask)) {
+      return {
+        view: this.buildNegotiationView(state),
+        signed: false,
+        message: `That is less than the offer ${agent.name} is holding. Pull that one first if you want to start again.`,
+      }
+    }
+    held.salary = offer.salary
+    held.years = offer.years
+    held.offer = structuredClone(offer)
+    held.talks = true
+    const by = this.faAnswerByLabel(held.clock ?? 'fa', held.decideDay)
+    const money = moneyWords(offer.salary)
+    const term = `${offer.years} year${offer.years === 1 ? '' : 's'}`
+    const round = (verdict: 'accept' | 'close', line: string): void => {
+      state.rounds.push({ offer, verdict, agentLines: [line], askAfter: { ...state.ask }, patienceAfter: state.patience })
+    }
+    if (held.price !== undefined) {
+      const { user, field } = this.faUserChoice(player, held)
+      const top = field[0]
+      if (meetsPrice || !top || user.utility >= top.utility) {
+        round('accept', `"${money} for ${term}. That's the number I gave you, and he signs it."`)
+        this.faPendingOffers = this.faPendingOffers.filter((o) => o !== held)
+        const out = this.sealFaTalksOffer(held, player, state, { rivals: field.length, reason: user.reason })
+        return { view: this.buildNegotiationView(state), signed: out.kind === 'signed', message: out.message }
+      }
+      round('close', `"Not there yet. ${moneyWords(held.price)} a season is the number, and I need it by ${by}."`)
+      return {
+        view: this.buildNegotiationView(state),
+        signed: false,
+        message: `Still short. ${moneyWords(held.price)} a season signs him, and the answer is due by ${by}.`,
+      }
+    }
+    round('close', faImprovedLine(`${held.playerId}-${this.year}-${state.rounds.length}`, { money, term, by }))
+    return { view: this.buildNegotiationView(state), signed: false, message: `Offer raised. His answer is still due by ${by}.` }
+  }
+
+  /** Pull an offer that is out with a free agent's camp. Costs nothing: the
+   *  talks stay open and the cap room it held comes back. */
+  withdrawFaOffer(playerId: string): { ok: boolean; message: string } {
+    const rec = this.faPendingOffers.find((o) => o.playerId === playerId)
+    if (!rec) return { ok: false, message: 'You have no offer out with him.' }
+    this.faPendingOffers = this.faPendingOffers.filter((o) => o !== rec)
+    const player = this.data.players.get(asPlayerId(playerId))
+    return { ok: true, message: `Offer pulled. ${player?.name ?? 'He'} is still on the market, and the cap room is yours again.` }
+  }
+
+  /** What the negotiation screen shows while an offer is out with his camp. */
+  private faAwaitingFor(playerId: string): Pick<NegotiationView, 'awaiting'> {
+    const rec = this.faPendingOffers.find((o) => o.playerId === playerId)
+    if (!rec) return {}
+    const player = this.data.players.get(asPlayerId(playerId))
+    const inPool = this.faPool.some((f) => (f as string) === playerId)
+    const rivalAbbr = rec.rival ? this.data.teams.get(asTeamId(rec.rival.teamId))?.abbreviation : undefined
+    return {
+      awaiting: {
+        salary: rec.salary,
+        years: rec.years,
+        answerBy: this.faAnswerByLabel(rec.clock ?? 'fa', rec.decideDay),
+        rivals: player && inPool ? this.faLiveOffers(player).length : 0,
+        ...(rec.price !== undefined ? { price: rec.price } : {}),
+        ...(rivalAbbr ? { rivalAbbr } : {}),
+      },
+    }
+  }
+
+  /** He picks the GM's offer, agreed at the table: the contract is written now
+   *  if the cap and the roster still have room for it. */
+  private sealFaTalksOffer(
+    rec: FaOpenOffer,
+    player: Player,
+    state: NegotiationState | undefined,
+    won: { rivals: number; reason: string },
+  ): { kind: 'signed' | 'lapsed'; message: string } {
+    const pid = rec.playerId
+    const offer: ContractOffer = rec.offer ?? { salary: rec.salary, years: rec.years, signingBonusPct: 0, clause: 'none', twoWay: false }
+    const lapse = (headline: string, body: string): { kind: 'lapsed'; message: string } => {
+      this.pushNews('contract', headline, body, { playerId: pid, teamId: this.userTeamId as string })
+      if (state) state.status = 'open'
+      return { kind: 'lapsed', message: body }
+    }
+    const waits = this.dealWaitsForNextSeason('freeAgent', player)
+    if (this.userCapUsed() + this.userDeadCap + offer.salary + this.faHeldCap(pid) > this.userTeam.finances.salaryCap) {
+      return lapse(`${player.name} would sign — but the cap won't fit it now`,
+        `${player.name} chose your offer, but your cap sheet no longer fits the deal, so it lapses. He is still on the market.`)
+    }
+    if (!waits && !this.userTeam.roster.includes(player.id) && this.userTeam.roster.length >= MAX_ROSTER_SIZE) {
+      return lapse(`${player.name} would sign — but you have no roster spot`,
+        `${player.name} chose your offer, but your roster is full at ${MAX_ROSTER_SIZE}. The offer lapses unless you clear a spot.`)
+    }
+    const lead = won.rivals > 0
+      ? `He took your offer over ${won.rivals === 1 ? 'one other' : `${won.rivals} others`}, and his camp says it came down to ${won.reason}:`
+      : 'He took your offer:'
+    const st = state ?? ({ openingAsk: offer } as NegotiationState)
+    try {
+      this.sealNegotiatedDeal(player, offer, 'freeAgent', st, lead)
+    } catch {
+      return lapse(`${player.name}'s deal doesn't go through`,
+        `${player.name} chose your offer, but the deal couldn't be registered. There wasn't the room for it, so he's back on the market.`)
+    }
+    if (state) state.status = 'signed'
+    this.faShortlist.delete(pid)
+    const os = this.offseason
+    if (os?.stage === 'freeAgency' && !waits) {
+      os.faWire = [...(os.faWire ?? []), {
+        day: os.faDay, playerId: pid, name: player.name, position: player.position,
+        teamId: this.userTeamId as string, teamAbbr: this.userTeam.abbreviation,
+        salary: offer.salary, years: offer.years, suitors: won.rivals + 1, reason: won.reason, yours: true,
+      }].slice(-200)
+    }
+    return { kind: 'signed', message: `${player.name} signs — $${(offer.salary / 1e6).toFixed(2)}M × ${offer.years} years.` }
+  }
+
+  /**
+   * His camp's answer to one of the GM's offers, against every real offer he
+   * has today (faDecision.ts): he signs; he takes one more day (once); his
+   * agent comes back with a rival's offer and a number (once); or he signs
+   * elsewhere, and the club, its money and his reason are named. `noWait`
+   * rules out the extra day, `last` the agent's comeback too (the market is
+   * closing). The caller drops the offer unless it is still open.
+   */
+  private answerFaOffer(
+    rec: FaOpenOffer,
+    clock: { kind: 'fa' | 'season'; now: number } | null,
+    opts: { noWait: boolean; last: boolean },
+  ): { kind: 'signed' | 'lapsed' | 'holdout' | 'moreTime' | 'leverage' | 'elsewhere'; signing?: FaSigning; message: string } {
+    const pid = rec.playerId
+    const player = this.data.players.get(asPlayerId(pid))
+    const session = this.negotiations.get(pid)
+    const state = session && session.year === this.year ? session : undefined
+    const inPool = this.faPool.some((f) => (f as string) === pid)
+    if (!player || player.retiredYear !== undefined || !(inPool || (rec.talks === true && this.negotiationKindFor(pid) === 'freeAgent'))) {
+      const body = `While your offer sat on his desk, ${player?.name ?? 'he'} went elsewhere. The market doesn't wait.`
+      this.pushNews('contract', `Missed on ${player?.name ?? 'a target'}`, body, player ? { playerId: pid } : {})
+      if (state && state.status === 'open') state.status = 'walked'
+      return { kind: 'lapsed', message: body }
+    }
+    const ask = askTerms(player, this.year)
+    const agent = agentFor(player)
+    if (!rec.talks) {
+      // A standing offer was never agreed with his camp: below his floor it is a no.
+      const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, (this.offseason?.faDay ?? 0) - this.faDecisionDayFor(player)))
+      const floor = 0.9 * Math.max(leagueMinSalary(), Math.round((ask.salary * discount) / 25_000) * 25_000)
+      if (rec.salary < floor) {
+        this.applyFaUserOutcomes([{ playerId: player.id, won: false, salary: rec.salary, years: rec.years, reason: 'holdout', suitors: this.faLiveOffers(player).length }])
+        return { kind: 'holdout', message: `${player.name} passes on your offer.` }
+      }
+    }
+    const { user, field } = this.faUserChoice(player, rec)
+    const ans = answerOffer({
+      mine: user,
+      field,
+      stature: faStature(ask.salary, this.userTeam.finances.salaryCap),
+      openingDays: !opts.noWait && clock?.kind === 'fa' && clock.now <= OPENING_MARKET_DAYS,
+      // Once his agent has come back with a number and a day, that day is final.
+      extended: rec.extended === true || rec.leveraged === true,
+      leveraged: rec.leveraged === true || opts.last,
+      moneyWeight: faMoneyWeight(player),
+      askSalary: ask.salary,
+    })
+    const money = moneyWords(rec.salary)
+    const term = `${rec.years} year${rec.years === 1 ? '' : 's'}`
+    const sign = (): { kind: 'signed' | 'lapsed'; message: string } => {
+      if (rec.talks) return this.sealFaTalksOffer(rec, player, state, { rivals: field.length, reason: user.reason })
+      this.applyFaUserOutcomes([{ playerId: player.id, won: true, salary: rec.salary, years: rec.years, reason: user.reason, suitors: field.length }])
+      const signed = this.userTeam.roster.includes(player.id)
+      return { kind: signed ? 'signed' : 'lapsed', message: signed ? `${player.name} signs with you.` : `${player.name}'s offer lapses.` }
+    }
+    if (ans.kind === 'sign') return sign()
+    const rivalTeam = this.data.teams.get(ans.rival.bid.teamId)
+    if (ans.kind === 'moreTime' && clock) {
+      rec.extended = true
+      rec.clock = clock.kind
+      rec.decideDay = clock.now + 1
+      const by = this.faAnswerByLabel(clock.kind, rec.decideDay)
+      const body = faMoreTimeBody(`${pid}-${this.year}`, { agent: agent.name, name: player.name, rival: rivalTeam?.name ?? 'a rival', money, term, by })
+      this.pushNews('contract', `${player.name} wants one more day`, body, { playerId: pid, teamId: this.userTeamId as string })
+      return { kind: 'moreTime', message: body }
+    }
+    if (ans.kind === 'leverage') {
+      rec.leveraged = true
+      // Rounded up to the $100K the mail prints, so meeting the printed number wins.
+      rec.price = Math.ceil(ans.salary / 100_000) * 100_000
+      rec.rival = { teamId: ans.rival.bid.teamId as string, salary: ans.rival.bid.salary, years: ans.rival.bid.years }
+      if (clock) { rec.clock = clock.kind; rec.decideDay = clock.now + 1 } else rec.clock = 'press'
+      const by = this.faAnswerByLabel(rec.clock, rec.decideDay)
+      const prose = faLeverageProse(`${pid}-${this.year}`, {
+        agent: agent.name, name: player.name,
+        rival: rivalTeam?.name ?? 'A rival', rabbr: rivalTeam?.abbreviation ?? 'A rival',
+        rmoney: moneyWords(ans.rival.bid.salary), rterm: `${ans.rival.bid.years} year${ans.rival.bid.years === 1 ? '' : 's'}`,
+        reason: ans.rival.reason, price: moneyWords(rec.price), term, by,
+      })
+      this.pushNews('contract', `${rivalTeam?.name ?? 'A rival'} lead for ${player.name}`, prose.body, { playerId: pid, teamId: this.userTeamId as string })
+      if (state && rec.talks) {
+        state.status = 'open'
+        const round = state.rounds[state.rounds.length - 1]
+        if (round) { round.verdict = 'close'; round.agentLines = [...(rec.talks && round.agentLines.length > 0 && !opts.noWait ? round.agentLines : []), prose.table] }
+      }
+      return { kind: 'leverage', message: prose.body }
+    }
+    // He takes a rival's offer: the best one its club can still honour.
+    for (const c of field.filter((x) => x.utility > user.utility)) {
+      const team = this.data.teams.get(c.bid.teamId)
+      if (!team) continue
+      try {
+        signPlayer({ team, player, salary: c.bid.salary, years: c.bid.years, year: this.dealYear, players: this.data.players })
+      } catch {
+        continue
+      }
+      const body =
+        `${player.name} chose ${team.name}: $${(c.bid.salary / 1e6).toFixed(2)}M × ${c.bid.years} ` +
+        `against your $${(rec.salary / 1e6).toFixed(2)}M × ${rec.years}. His camp says it came down to ${c.reason}.` +
+        (rec.price !== undefined && rec.salary < rec.price ? ` ${agent.name} had named ${moneyWords(rec.price)} a season as the number that would sign him.` : '') +
+        (field.length > 1 ? ` ${field.length} clubs bid for him.` : '')
+      // Your mail (teamId = your club): a receipt about YOUR offer, not league churn.
+      this.pushNews('contract', `You lose ${player.name} to ${team.abbreviation}`, body, { playerId: pid, teamId: this.userTeamId as string })
+      this.faShortlist.delete(pid)
+      if (state && state.status !== 'signed') state.status = 'walked'
+      return {
+        kind: 'elsewhere',
+        message: body,
+        signing: { playerId: player.id, teamId: team.id, salary: c.bid.salary, years: c.bid.years, suitors: field.length, reason: c.reason },
+      }
+    }
+    // No rival could close: the GM's is the offer left standing.
+    return sign()
+  }
+
+  /** The answers that are due on the GM's open offers. Returns the men who
+   *  took a rival's offer instead (already signed; the caller books them). */
+  private resolveFaAnswers(last = false, seasonDay?: number): FaSigning[] {
+    const signings: FaSigning[] = []
+    if (this.faPendingOffers.length === 0) return signings
+    const clock = this.faAnswerClock(seasonDay)
+    for (const rec of [...this.faPendingOffers]) {
+      if (!this.faPendingOffers.includes(rec)) continue
+      const onClock = !!clock && clock.kind === (rec.clock ?? 'fa')
+      if (!last && onClock && rec.decideDay > clock.now) continue
+      const out = this.answerFaOffer(rec, clock, { noWait: last || !onClock, last })
+      if (!last && (out.kind === 'moreTime' || out.kind === 'leverage')) continue
+      this.faPendingOffers = this.faPendingOffers.filter((o) => o !== rec)
+      if (out.signing) signings.push(out.signing)
+    }
+    return signings
+  }
+
+  /** Book a free agent who chose a rival over the GM's offer, outside the July
+   *  market's own bookkeeping: his deal's shape, the pool, the room, the ledger. */
+  private bookRivalFaSignings(signings: FaSigning[]): void {
+    if (signings.length === 0) return
+    this.shapeAiDeals(signings)
+    const gone = new Set(signings.map((s) => s.playerId as string))
+    this.faPool = this.faPool.filter((id) => !gone.has(id as string))
+    for (const s of signings) {
+      const team = this.data.teams.get(s.teamId)
+      const p = this.data.players.get(s.playerId)
+      if (!team || !p) continue
+      this.lockerArrival(s.teamId, s.playerId)
+      repairLines(team, this.data.players)
+      this.transactionLedger = recordTransaction(this.transactionLedger, {
+        day: this.currentDay,
+        year: this.year,
+        kind: 'signing',
+        teamIds: [s.teamId as string],
+        summary: `${team.abbreviation} sign ${p.position} ${p.name} ($${(s.salary / 1e6).toFixed(2)}M × ${s.years}y).`,
+      }).ledger
+      recordAcquisition(this.chronicle, { playerId: s.playerId as string, teamId: s.teamId as string, year: this.year, via: 'signing' })
+    }
   }
 
   /** Offers on men no longer on the market lapse, with a note. */
@@ -21390,21 +21820,50 @@ export class Career {
     if (capUsedNow + this.userDeadCap + salary > this.userTeam.finances.salaryCap) {
       return { ok: false, message: `That doesn't fit under the cap once your $${(this.userDeadCap / 1e6).toFixed(2)}M in dead cap is counted.` }
     }
+    // An offer that is out holds the cap room it needs until he answers.
+    const heldElsewhere = this.faHeldCap(playerId)
+    if (heldElsewhere > 0 && capUsedNow + this.userDeadCap + salary + heldElsewhere > this.userTeam.finances.salaryCap) {
+      return { ok: false, message: `That doesn't fit with the ${moneyWords(heldElsewhere)} your other open offers are holding. Pull one of them, or wait for the answers.` }
+    }
     const rivals = this.faRivalClubs(player).length
-    // He decides on HIS market day (July 1 for the big names), weighing your
-    // money against the real bids on the table — never before tomorrow.
-    const decideDay = Math.max(os.faDay + 1, this.faDecisionDayFor(player))
+    const prior = this.faPendingOffers.find((o) => o.playerId === playerId)
     this.faPendingOffers = this.faPendingOffers.filter((o) => o.playerId !== playerId)
+    if (prior?.price !== undefined) {
+      // His agent already came back with a rival's offer and a number. That
+      // number is binding: meet it and he signs; short of it, the clock he
+      // gave you keeps running.
+      const rec: FaOpenOffer = { ...prior, salary, years }
+      delete rec.talks
+      delete rec.offer
+      this.faPendingOffers.push(rec)
+      if (salary >= prior.price && years === prior.years) {
+        const out = this.answerFaOffer(rec, this.faAnswerClock(), { noWait: true, last: true })
+        this.faPendingOffers = this.faPendingOffers.filter((o) => o !== rec)
+        if (out.signing) this.bookRivalFaSignings([out.signing])
+        return { ok: out.kind === 'signed', message: out.message }
+      }
+      return { ok: true, message: `Offer raised. ${moneyWords(prior.price)} a season is still the number that signs him, by ${this.faAnswerByLabel(rec.clock ?? 'fa', rec.decideDay)}.` }
+    }
+    // He answers the way any free agent answers the GM (faDecision.ts): a name
+    // on his market day, nobody later than a few days out, and never after
+    // the market shuts. Never before tomorrow: the offer has to reach him.
+    const wait = answerWaitDays({
+      stature: faStature(askTerms(player, this.year).salary, this.userTeam.finances.salaryCap),
+      rivals,
+      daysToMarketDay: this.faDecisionDayFor(player) - os.faDay,
+    })
+    const decideDay = Math.min(os.faDay + Math.max(1, wait), Math.max(os.faDay + 1, FA_WINDOW_DAYS))
     this.faPendingOffers.push({ playerId, salary, years, decideDay })
     const agent = agentFor(player)
+    const by = this.faAnswerByLabel('fa', decideDay)
     this.pushNews(
       'contract',
       this.offerTabledHeadline(player, salary, years, agent.name),
       `You've put ${years} year${years === 1 ? '' : 's'} at ${moneyWords(salary)} a season on the table for ${player.name}. ` +
-      `${agent.name} says his client will weigh it${rivals > 0 ? ` against ${rivals} other offer${rivals > 1 ? 's' : ''}` : ''} and decide on ${decideDay <= 1 ? 'July 1' : `market day ${decideDay}`}.`,
+      `${agent.name} says his client will weigh it${rivals > 0 ? ` against ${rivals} other offer${rivals > 1 ? 's' : ''}` : ''} and answer by ${by}.`,
       { playerId, teamId: this.userTeamId as string }
     )
-    return { ok: true, message: `Offer tabled — ${player.name} decides ${decideDay <= 1 ? 'on July 1' : `on market day ${decideDay}`}, against the real bids.` }
+    return { ok: true, message: `Offer tabled. ${player.name} answers by ${by}, against the real bids.` }
   }
 
   getFaHub(): FaHubView {
@@ -21448,7 +21907,16 @@ export class Career {
       return {
         ...badge(p),
         ...(pending && pendingStanding
-          ? { pendingOffer: { salary: pending.salary, years: pending.years, decidesInDays: Math.max(0, pending.decideDay - faDay), standing: pendingStanding.standing, standingNote: pendingStanding.note } }
+          ? {
+              pendingOffer: {
+                salary: pending.salary, years: pending.years,
+                decidesInDays: Math.max(0, pending.decideDay - ((pending.clock ?? 'fa') === 'season' ? this.currentDay : faDay)),
+                standing: pendingStanding.standing, standingNote: pendingStanding.note,
+                answerBy: this.faAnswerByLabel(pending.clock ?? 'fa', pending.decideDay),
+                ...(pending.talks ? { agreed: true } : {}),
+                ...(pending.price !== undefined ? { price: pending.price } : {}),
+              },
+            }
           : {}),
         askSalary: ask.salary,
         askYears: ask.years,
@@ -23211,7 +23679,9 @@ export class Career {
       })),
       comparables: comps,
       revealedHints: state.revealedHints.map((i) => hints[i]).filter((h): h is string => !!h),
-      capSpace: this.userTeam.finances.salaryCap - capUsedNow - this.userDeadCap,
+      // An offer out with another free agent holds its cap room until he answers.
+      capSpace: this.userTeam.finances.salaryCap - capUsedNow - this.userDeadCap - (state.kind === 'freeAgent' ? this.faHeldCap(state.playerId) : 0),
+      ...(state.kind === 'freeAgent' && state.status === 'open' ? this.faAwaitingFor(state.playerId) : {}),
       ...(state.status === 'paused'
         ? { pausedNote: 'His camp has pulled out of talks. They are not returning your calls this window.' }
         : {}),
@@ -23421,14 +23891,25 @@ export class Career {
       }
     } else {
       const replacing = kind === 'resign' ? player.contract.salary : 0
-      const fits = kind === 'resign' ? this.ownDealFits(player, offer.salary) : capUsedNow - replacing + this.userDeadCap + offer.salary <= this.userTeam.finances.salaryCap
+      // An offer out with another free agent holds its cap room until he answers.
+      const held = kind === 'freeAgent' ? this.faHeldCap(playerId) : 0
+      const fits = kind === 'resign' ? this.ownDealFits(player, offer.salary) : capUsedNow - replacing + this.userDeadCap + offer.salary + held <= this.userTeam.finances.salaryCap
       if (!fits) {
         return {
           view: this.buildNegotiationView(state),
           signed: false,
-          message: 'That offer does not fit under your cap — clear space before you table it.',
+          message: held > 0 && capUsedNow - replacing + this.userDeadCap + offer.salary <= this.userTeam.finances.salaryCap
+            ? `That does not fit with the ${moneyWords(held)} your other open offers are holding. Pull one of them, or wait for the answers.`
+            : 'That offer does not fit under your cap — clear space before you table it.',
         }
       }
+    }
+    if (kind === 'freeAgent') {
+      // An offer already out with his camp: this one raises it, or meets the
+      // number his agent came back with.
+      // (A standing offer his agent has answered with a number counts: the number is binding here too.)
+      const out = this.faPendingOffers.find((o) => o.playerId === playerId && (o.talks === true || o.price !== undefined))
+      if (out) return this.improveFaOffer(out, player, offer, state)
     }
 
     const rng = this.rngFor(8020, state.rounds.length, Career.pidNum(playerId))
@@ -23468,51 +23949,15 @@ export class Career {
       })
     }
 
+    if (result.status === 'signed' && kind === 'freeAgent') {
+      // His camp has no objection. Whether he signs is the player's call, and
+      // he makes it against every other offer he has (faDecision.ts).
+      const taken = this.faTakeToPlayer(player, offer, state)
+      if (taken) return taken
+      state.status = 'signed'
+    }
     if (result.status === 'signed') {
-      // Getting a deal done builds trust with the agent (a fair deal more than a
-      // lowball); this rapport shapes future negotiations with all his clients.
-      applyDealOutcome(
-        this.agentRapport,
-        agentName,
-        { kind: 'signed', askSalary: state.openingAsk.salary, finalSalary: offer.salary },
-        this.year
-      )
-      if ((kind === 'entryLevel' || kind === 'freeAgent') && this.dealWaitsForNextSeason(kind, player)) this.agreeSpringDeal(player, offer, kind, state)
-      else if (kind === 'entryLevel') this.commitEntryLevel(player, offer, state)
-      else this.commitNegotiatedContract(player, offer, kind)
-      this.noteContractEnvy(player)
-      // A new deal with the club he is already at: remembered warmly, and any
-      // earlier breakdown in talks is water under the bridge.
-      if (kind !== 'freeAgent') {
-        this.rememberFor(player, 'newDeal', MEMORY_NOTES.newDeal)
-        easeMoraleMemory(player, ['contractSnub'], 0.3)
-      }
-      // E1: a role promised at the table is a debt from the day he signs. The
-      // LW5 promise machinery already knows how to collect on ice time.
-      // A European playing out his season overseas can't be judged on this season's ice.
-      const overseas = this.phase === 'regularSeason' && this.springDeals.some((d) => d.playerId === playerId)
-      if (!overseas && state.rolePitch !== undefined && rolePitchValue(state.rolePitch, ratedOverall(player)) > 0) {
-        // Judged five weeks after he starts playing for you — in the summer,
-        // that is next season (E3 audit: summer promises used to be settled
-        // as 'kept' at the rollover without anyone looking).
-        this.playerPromises.push({
-          id: `pp${this.interactionCounter++}`,
-          playerId: player.id as string,
-          kind: 'iceTime',
-          text: `Promised at the table: ${ROLE_PITCH_LABEL[state.rolePitch]}`,
-          day: this.currentDay,
-          ...this.promiseTerms('iceTime', player),
-          baselineYears: player.contract.yearsRemaining,
-          status: 'open',
-        })
-        this.pushNews(
-          'contract',
-          `What you promised ${player.name}`,
-          `${ROLE_PITCH_LABEL[state.rolePitch]}. He signed partly on that sentence, and his camp wrote it down. ` +
-            `The lineup card is the only thing that can prove it.`,
-          { playerId: player.id as string, teamId: this.userTeamId as string, salience: 52 }
-        )
-      }
+      this.sealNegotiatedDeal(player, offer, kind, state)
       return {
         view: this.buildNegotiationView(state),
         signed: true,
@@ -23544,11 +23989,70 @@ export class Career {
     return { view: this.buildNegotiationView(state), signed: false, message: 'The talks continue.' }
   }
 
+  /** The deal is done: the agent remembers it, the contract is written (or
+   *  held for next season), and a role promised at the table becomes a debt.
+   *  `lead` opens the signing mail when the player took his time over it. */
+  private sealNegotiatedDeal(
+    player: Player,
+    offer: ContractOffer,
+    kind: NegotiationState['kind'],
+    state: NegotiationState,
+    lead?: string,
+  ): void {
+    const playerId = player.id as string
+    const agentName = agentFor(player).name
+    // Getting a deal done builds trust with the agent (a fair deal more than a
+    // lowball); this rapport shapes future negotiations with all his clients.
+    applyDealOutcome(
+      this.agentRapport,
+      agentName,
+      { kind: 'signed', askSalary: state.openingAsk.salary, finalSalary: offer.salary },
+      this.year
+    )
+    if ((kind === 'entryLevel' || kind === 'freeAgent') && this.dealWaitsForNextSeason(kind, player)) this.agreeSpringDeal(player, offer, kind, state)
+    else if (kind === 'entryLevel') this.commitEntryLevel(player, offer, state)
+    else this.commitNegotiatedContract(player, offer, kind, lead)
+    this.noteContractEnvy(player)
+    // A new deal with the club he is already at: remembered warmly, and any
+    // earlier breakdown in talks is water under the bridge.
+    if (kind !== 'freeAgent') {
+      this.rememberFor(player, 'newDeal', MEMORY_NOTES.newDeal)
+      easeMoraleMemory(player, ['contractSnub'], 0.3)
+    }
+    // E1: a role promised at the table is a debt from the day he signs. The
+    // LW5 promise machinery already knows how to collect on ice time.
+    // A European playing out his season overseas can't be judged on this season's ice.
+    const overseas = this.phase === 'regularSeason' && this.springDeals.some((d) => d.playerId === playerId)
+    if (!overseas && state.rolePitch !== undefined && rolePitchValue(state.rolePitch, ratedOverall(player)) > 0) {
+      // Judged five weeks after he starts playing for you — in the summer,
+      // that is next season (E3 audit: summer promises used to be settled
+      // as 'kept' at the rollover without anyone looking).
+      this.playerPromises.push({
+        id: `pp${this.interactionCounter++}`,
+        playerId: player.id as string,
+        kind: 'iceTime',
+        text: `Promised at the table: ${ROLE_PITCH_LABEL[state.rolePitch]}`,
+        day: this.currentDay,
+        ...this.promiseTerms('iceTime', player),
+        baselineYears: player.contract.yearsRemaining,
+        status: 'open',
+      })
+      this.pushNews(
+        'contract',
+        `What you promised ${player.name}`,
+        `${ROLE_PITCH_LABEL[state.rolePitch]}. He signed partly on that sentence, and his camp wrote it down. ` +
+          `The lineup card is the only thing that can prove it.`,
+        { playerId: player.id as string, teamId: this.userTeamId as string, salience: 52 }
+      )
+    }
+  }
+
   /** Execute a negotiated deal: sign, stamp clause/bonus structure, tell the world. */
   private commitNegotiatedContract(
     player: Player,
     offer: ContractOffer,
-    kind: 'resign' | 'freeAgent' | 'extension'
+    kind: 'resign' | 'freeAgent' | 'extension',
+    lead = 'Deal done at the table:',
   ): void {
     const playerId = player.id as string
     if (kind === 'extension') {
@@ -23602,7 +24106,7 @@ export class Career {
       this.pushNews(
         'contract',
         `${player.name} signs with ${this.userTeam.abbreviation}`,
-        `Deal done at the table: $${(offer.salary / 1e6).toFixed(2)}M × ${offer.years} years.${structureStr}`,
+        `${lead} $${(offer.salary / 1e6).toFixed(2)}M × ${offer.years} years.${structureStr}`,
         { playerId }
       )
     }
@@ -31438,6 +31942,35 @@ export class Career {
     return { ok: true }
   }
 
+  /** The info-only briefings of a staff read, as the dashboard prints them. */
+  private static briefLines(scene: { proposals: Array<{ info?: boolean; title: string; facts?: string[] }> } | null): string[] {
+    return (scene?.proposals ?? []).filter((p) => p.info).map((p) => p.facts?.[0] ? `${p.title} — ${p.facts[0]}` : p.title).slice(0, 4)
+  }
+
+  /** What the briefing lines were last read against: the record and who was hurt. */
+  private staffBriefFacts = ''
+
+  private staffBriefFactsNow(): string {
+    const r = this.userRecordTriple()
+    const hurt = this.userTeam.roster.filter((id) => this.data.players.get(id)?.injuryStatus).join(',')
+    return `${r.w}-${r.l}-${r.otl}|${hurt}`
+  }
+
+  /** Re-read the briefing lines from today's roster and record (no meeting is
+   *  convened). Only when the record or the injury list has moved since. */
+  private refreshStaffBrief(day: number): void {
+    if (this.staffBrief.length === 0) return
+    const facts = this.staffBriefFactsNow()
+    if (facts === this.staffBriefFacts) return
+    this.staffBriefFacts = facts
+    const findings = this.buildStaffFindings()
+    this.staffBrief = Career.briefLines(
+      findings.length > 0
+        ? buildStaffMeetingScene({ findings, cast: this.staffCast(), day, year: this.year, record: this.userRecordTriple() })
+        : null,
+    )
+  }
+
   private maybeConveneStaffMeeting(day: number): void {
     const findings = this.buildStaffFindings()
     const decisions = findings.filter((f) => !isInfoFinding(f))
@@ -31446,7 +31979,8 @@ export class Career {
       ? buildStaffMeetingScene({ findings, cast: this.staffCast(), day, year: this.year, record: this.userRecordTriple() })
       : null
     // The week ahead gets the info briefings either way.
-    this.staffBrief = (scene?.proposals ?? []).filter((p) => p.info).map((p) => p.facts?.[0] ? `${p.title} — ${p.facts[0]}` : p.title).slice(0, 4)
+    this.staffBrief = Career.briefLines(scene)
+    this.staffBriefFacts = this.staffBriefFactsNow()
     if (!scene) return
     const last = this.lastStaffMeeting
     const since = last && last.year === this.year ? day - last.day : 999
@@ -33119,22 +33653,6 @@ export class Career {
   private adjustRelationship(teamId: string, delta: number): void {
     const next = Math.max(0, Math.min(100, this.relationshipWith(teamId) + delta))
     this.gmRelationships.set(teamId, next)
-  }
-
-  /** A contending rival with the cap + roster room to outbid the user for a UFA
-   *  asking `askSalary`. Best record first; undefined if none can fit him. */
-  private findOutbiddingRival(askSalary: number): Team | undefined {
-    const order = sortStandings([...this.standings.values()]).map((s) => s.teamId)
-    for (const tid of order) {
-      if ((tid as string) === (this.userTeamId as string)) continue
-      const team = this.data.teams.get(tid)
-      if (!team || team.tier === 'ahl' || team.tier === 'world') continue
-      if (team.roster.length >= ROSTER_HARD_CAP) continue
-      const capUsed = capUsedFor(team, this.data.players)
-      if (capUsed + askSalary > team.finances.salaryCap) continue
-      return team
-    }
-    return undefined
   }
 
   /** Rival-GM standings for the GM Career screen (most → least friendly). */
@@ -38160,7 +38678,7 @@ export class Career {
       ...(this.scoutDigestNewsId !== null ? { scoutDigestNewsId: this.scoutDigestNewsId } : {}),
       scoutDigestShown: [...this.scoutDigestShown],
       faShortlist: [...this.faShortlist],
-      faPendingOffers: this.faPendingOffers.map((o) => ({ ...o })),
+      faPendingOffers: structuredClone(this.faPendingOffers),
       pendingOfferSheets: this.pendingOfferSheets.map((o) => ({ ...o })),
       resignOffers: this.resignOffers.map((o) => ({ ...o })),
       resignPatience: [...this.resignPatience.entries()],
@@ -38428,7 +38946,7 @@ export class Career {
     career.scoutDigestNewsId = snapshot.scoutDigestNewsId ?? null
     career.scoutDigestShown = [...(snapshot.scoutDigestShown ?? [])]
     if (snapshot.faShortlist) career.faShortlist = new Set(snapshot.faShortlist)
-    if (snapshot.faPendingOffers) career.faPendingOffers = snapshot.faPendingOffers.map((o) => ({ ...o }))
+    if (snapshot.faPendingOffers) career.faPendingOffers = structuredClone(snapshot.faPendingOffers)
     if (snapshot.pendingOfferSheets) career.pendingOfferSheets = snapshot.pendingOfferSheets.map((o) => ({ ...o }))
     // The June window's own queues — a counter you were sitting on when you
     // saved is still on the table when you load (playtest §B1/§B2).

@@ -83,6 +83,10 @@ export interface OffseasonState {
   /** Offseason 3.0: the July wire — every free-agent signing this summer, in
    *  order, with how many clubs bid and the reason he gave. Optional. */
   faWire?: FaWireEntry[]
+  /** What each free agent's camp has already done with his market this summer:
+   *  taken its one extra night, gone back to the runner-up for more
+   *  (faDecision.ts: each happens once a man). Optional: absent on older saves. */
+  faMemo?: Record<string, { extended?: true; leveraged?: true }>
 }
 
 export interface FaWireEntry {

@@ -490,3 +490,62 @@ export function returningPlan(path: ProspectPath, club: string): string {
   if (path === 'europe') return `staying home with ${club}`
   return `going back to ${club}`
 }
+
+/* ───────────────────────── a free agent's answer (faDecision.ts) ───────────────────────── */
+
+const FA_TAKEN: ContentVariant[] = pool('fa.taken', [
+  `"{money} for {term} works on our side. He has {offers} to hear out first, so I take yours to him today. You'll have his answer by {by}."`,
+  `"No argument with {money} over {term}. He isn't signing before he's heard {offers}, though. I'll call you by {by}."`,
+  `"That's a number I can bring him. He's also sitting on {offers}, and he'll answer everybody at once. You hear from me by {by}."`,
+])
+const FA_TAKEN_QUIET: ContentVariant[] = pool('fa.taken.quiet', [
+  `"{money} for {term} works on our side. Nobody else has called yet, and he wants to see whether they do before he signs. You'll have his answer by {by}."`,
+  `"I like {money} over {term}. It's the only offer he has, and he's giving the market until {by} to change that. Then you hear from me."`,
+  `"That's a number I can bring him. His market opens before {by} and he'll wait for it. If it stays quiet, he's yours."`,
+])
+const FA_IMPROVED: ContentVariant[] = pool('fa.improved', [
+  `"{money} over {term}. I'll put the new number in front of him. Same day for the answer: {by}."`,
+  `"Noted, {money} for {term}. That replaces the old offer. You still hear by {by}."`,
+  `"{money} for {term}, then. He'll see it tonight, and the answer doesn't move: {by}."`,
+])
+const FA_LEVERAGE_TABLE: ContentVariant[] = pool('fa.lev.table', [
+  `"{rabbr} put {rmoney} over {rterm} in front of him. {price} and he's yours. I'm not shopping that number around."`,
+  `"He has {rmoney} for {rterm} from {rabbr}. Get to {price} a season and I close it with you."`,
+  `"{rabbr} came in at {rmoney} for {rterm}. {price} from you beats it. Say it and we're done."`,
+])
+const FA_LEVERAGE_BODY: ContentVariant[] = pool('fa.lev.body', [
+  `{agent} called back. {rival} have {rterm} at {rmoney} a season in front of {name}, and he leans there for {reason}. Go to {price} a season on your {term} and he signs with you. That holds until {by}.`,
+  `{rival} are ahead on {name}: {rterm} at {rmoney} a season, and {agent} says it is {reason} that pulls him. His number to sign with you is {price} a season for {term}. You have until {by}.`,
+  `{agent} isn't hiding it. {name} has {rmoney} a season for {rterm} from {rival} and likes {reason} there. At {price} a season on your {term} he comes to you instead, and the door is open until {by}.`,
+])
+const FA_MORE_TIME_BODY: ContentVariant[] = pool('fa.wait.body', [
+  `{agent} called. {name} has it down to you and {rival}, and he asked for one more night. Your {term} at {money} a season still stands, and he answers by {by}.`,
+  `{name} isn't ready. {agent} says it is between your offer and {rival}'s, close enough that he wants to sleep on it. The answer comes by {by}.`,
+  `One more day, {agent} says. {name} is choosing between you and {rival}. Your offer of {money} a season for {term} stays where it is until {by}.`,
+])
+
+/** The agent at the table when the terms are fine and the player has not answered yet. */
+export function faTakenLine(key: string, quiet: boolean, s: { money: string; term: string; offers: string; by: string }): string {
+  return renderStable(quiet ? FA_TAKEN_QUIET : FA_TAKEN, {}, `fat-${key}`, s)
+}
+
+/** The agent when the GM raises an offer that is already with the player. */
+export function faImprovedLine(key: string, s: { money: string; term: string; by: string }): string {
+  return renderStable(FA_IMPROVED, {}, `fai-${key}`, s)
+}
+
+/** The agent coming back with a rival's real offer and the salary that beats it:
+ *  the line at the table and the mail. */
+export function faLeverageProse(key: string, s: {
+  agent: string; name: string; rival: string; rabbr: string; rmoney: string; rterm: string; reason: string; price: string; term: string; by: string
+}): { table: string; body: string } {
+  return {
+    table: renderStable(FA_LEVERAGE_TABLE, {}, `falt-${key}`, s),
+    body: renderStable(FA_LEVERAGE_BODY, {}, `falb-${key}`, s),
+  }
+}
+
+/** The mail when a free agent takes his one extra day. */
+export function faMoreTimeBody(key: string, s: { agent: string; name: string; rival: string; money: string; term: string; by: string }): string {
+  return renderStable(FA_MORE_TIME_BODY, {}, `famt-${key}`, s)
+}

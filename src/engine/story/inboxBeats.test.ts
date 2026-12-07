@@ -103,6 +103,19 @@ describe('inbox beat pools — integrity', () => {
     expect(base(UFA_SIGNING_POOL, {})).toBeGreaterThanOrEqual(8)
   })
 
+  it('a hat-trick line claims only what a hat trick and the result guarantee', () => {
+    // The only facts behind these lines are his three goals, the final score
+    // and who won. A 5-4 win is not "a night when not much else went in", a
+    // 5-4 loss is not a lineup that "could not find a fourth", and an
+    // overtime loss is a point in the standings.
+    const hat = PLAYER_NIGHT_POOL.filter((v) => (v.conditions as { kind?: string } | undefined)?.kind === 'hatTrick')
+    expect(hat.length).toBeGreaterThanOrEqual(8)
+    for (const v of hat) {
+      const text = `${v.text} ${v.text2 ?? ''}`
+      expect(text, v.id).not.toMatch(/not much else went in|could not find a fourth|no points|only goals|all the scoring/i)
+    }
+  })
+
   it('a one-shot headline never appears as a bare sentence with no subject', () => {
     // A variant with no slot at all in its headline renders identically for
     // every player and every game — the "same line 15 times" failure.

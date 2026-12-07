@@ -32,6 +32,7 @@ import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askModifierFor, indexed, maxContract, talentShift, wageIndex } from './economy'
+import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
 
 /** Cheapest legal contract in BASE-YEAR dollars; asks never fall below the
  *  indexed value ({@link leagueMinSalary}). */
@@ -203,6 +204,28 @@ export function capUsedFor(team: Team, players: Map<PlayerId, Player>): number {
   for (const slot of team.finances.retained ?? []) sum += slot.amount
   return sum
 }
+
+/**
+ * A man on the big club's roster is on the NHL side of his deal: at least the
+ * league minimum, which is what he counts against the cap. A farm contract
+ * carries only its minor-league pay ($70K-$750K), so a recalled farm man used
+ * to sit on an NHL roster for a few tens of thousands of cap: a 23-man roster
+ * of them was nearly free. The first day he is up, his deal becomes the
+ * two-way it always was in name: the league minimum up top, his old pay in
+ * the minors. Returns true when the deal changed.
+ */
+export function onNhlSideOfDeal(player: Player): boolean {
+  const c = player.contract
+  const min = leagueMinSalary()
+  if (c.salary >= min) return false
+  if (c.minorSalary === undefined) c.minorSalary = c.salary
+  c.salary = min
+  c.twoWay = true
+  return true
+}
+
+/** What a man would count against the cap on the big club today (see {@link onNhlSideOfDeal}). */
+export const nhlCapHit = (player: Player): number => Math.max(player.contract.salary, leagueMinSalary())
 
 /** Remaining cap room, computed from the live roster (not the cached value). */
 export function capSpace(team: Team, players: Map<PlayerId, Player>): number {
@@ -715,6 +738,11 @@ export function aiFreeAgencyDay(args: {
   userBids?: Map<string, FaUserBid>
   /** Each man's decision day (market only); default {@link faDecisionDay}. */
   decisionDayOf?: (p: Player) => number
+  /** Market only: the camps' memory (see {@link FaMarketMemo}). When supplied,
+   *  a close race is worked the way faDecision.ts says: the agent takes the
+   *  leading number to the runner-up once, and a top name in the opening days
+   *  sleeps on it once. Absent -> every man signs the best offer on his day. */
+  memo?: FaMarketMemo
 }): { signings: FaSigning[]; userOutcomes?: FaUserOutcome[] } {
   if (args.market) return marketFreeAgencyDay({ ...args, market: args.market })
   const { teams, players, freeAgentIds, userTeamId, year, rng, faDay } = args
@@ -936,6 +964,10 @@ export interface FaMarketBid {
   want: number
   /** The user's own standing offer, entered into the same choice. */
   user?: boolean
+  /** What this club has going for it with him beyond the offer (his agent's
+   *  trust in its GM, the GM's name, a role promised, old ties). Small and
+   *  bounded; only the GM's own offer carries one today. */
+  edge?: number
 }
 
 /**
@@ -996,6 +1028,12 @@ export interface FaChoice {
  * role (young players want ice). Returns every offer scored, best first, each
  * with the factor that counts most for it — the reason he'd give.
  */
+/** His weight on money when he ranks offers ({@link rankOffers}): what a
+ *  dollar is worth to him next to term, a contender and a role. */
+export function faMoneyWeight(player: Player): number {
+  return 0.45 + ((player.personality.ambition - 10.5) / 19) * 0.4
+}
+
 export function rankOffers(args: {
   player: Player
   bids: FaMarketBid[]
@@ -1007,7 +1045,7 @@ export function rankOffers(args: {
   const { player, bids, year, strengthRankOf, nTeams, rng } = args
   const ask = askTerms(player, year)
   const pers = player.personality
-  const wMoney = 0.45 + ((pers.ambition - 10.5) / 19) * 0.4
+  const wMoney = faMoneyWeight(player)
   const wTerm = 0.2 + (player.age >= 30 ? 0.2 : 0) - ((pers.determination - 10.5) / 19) * 0.1
   const wWin = 0.15 + (player.age >= 30 ? 0.2 : 0) + ((pers.ambition - 10.5) / 19) * 0.1
   const wRole = player.age <= 27 ? 0.2 : 0.08
@@ -1021,7 +1059,7 @@ export function rankOffers(args: {
     // Clubs that want him most also sell hardest — a SMALL pitch term. Capped:
     // on July 1 a club with half its roster unsigned "wants" everyone ~100,
     // and an uncapped pitch outweighed every offer's money, term and role.
-    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.01 * Math.min(12, b.want) + (rng ? rng.float(0, 0.03) : 0.015)
+    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.01 * Math.min(12, b.want) + (b.edge ?? 0) + (rng ? rng.float(0, 0.03) : 0.015)
     return { b, parts, u }
   })
   // The reason he'd give is what sets an offer APART from the field — the
@@ -1040,6 +1078,11 @@ export function rankOffers(args: {
     .sort((x, y) => y.c.utility - x.c.utility || x.i - y.i)
     .map((x) => x.c)
 }
+
+/** What a free agent's camp has already done with his market this summer:
+ *  taken its one extra night, gone back to the runner-up for more. Each
+ *  happens once a man (faDecision.ts). Keyed by player id; the market writes it. */
+export type FaMarketMemo = Record<string, { extended?: true; leveraged?: true }>
 
 /** The user's standing offer, entered into the July market. */
 export interface FaUserBid {
@@ -1083,6 +1126,7 @@ function marketFreeAgencyDay(args: {
   market: FaMarketContext
   userBids?: Map<string, FaUserBid>
   decisionDayOf?: (p: Player) => number
+  memo?: FaMarketMemo
 }): { signings: FaSigning[]; userOutcomes: FaUserOutcome[] } {
   const { teams, players, freeAgentIds, userTeamId, year, rng, faDay, market } = args
   const signings: FaSigning[] = []
@@ -1114,7 +1158,37 @@ function marketFreeAgencyDay(args: {
       }
     }
     if (bids.length === 0) continue
-    const ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng })
+    let ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng })
+    // A close race is not settled on the spot (faDecision.ts): his agent takes
+    // the leading number back to the runner-up, once, and a top name in the
+    // opening days takes one more night, once. The same rule the GM's own
+    // offers are answered by.
+    if (args.memo && ranked.length > 1 && ranked[0]!.utility - ranked[1]!.utility <= CLEAR_MARGIN) {
+      const m = (args.memo[player.id as string] ??= {})
+      const askSalary = askTerms(player, year).salary
+      if (!m.leveraged) {
+        m.leveraged = true
+        const chaser = ranked[1]!
+        const club = chaser.bid.user ? undefined : clubs.find((c) => c.team.id === chaser.bid.teamId)
+        if (club) {
+          const need = salaryToLead({ mine: chaser, rival: ranked[0]!, moneyWeight: faMoneyWeight(player), askSalary })
+          const cushion = club.underFloor ? 0 : club.team.finances.salaryCap * 0.02 * club.gm.capDiscipline
+          const raise = need === null ? null : rivalRaise({ bid: chaser.bid, need, aggression: club.gm.aggression, room: club.room - cushion })
+          if (raise !== null) {
+            chaser.bid.salary = raise
+            ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng })
+          }
+        }
+      }
+      const cap = userTeam?.finances.salaryCap ?? 88e6
+      if (
+        !m.extended && faDay <= OPENING_MARKET_DAYS && faStature(askSalary, cap) === 'top' &&
+        ranked[0]!.utility - ranked[1]!.utility <= COIN_FLIP_MARGIN
+      ) {
+        m.extended = true
+        continue
+      }
+    }
     const best = ranked[0]!
     const suitors = bids.filter((b) => !b.user).length
     if (best.bid.user) {

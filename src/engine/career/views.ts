@@ -2255,6 +2255,34 @@ export interface FreeAgentRowView extends PlayerBadge {
 
 /* ───────────────────────── free-agency hub (DEPTH 2) ───────────────────────── */
 
+/**
+ * One offer of the GM's that is out with a free agent's camp (faDecision.ts).
+ * The first four fields are the original standing offer; the rest are additive
+ * and absent on older saves.
+ */
+export interface FaOpenOffer {
+  playerId: string
+  salary: number
+  years: number
+  /** The day the camp answers, on `clock`. */
+  decideDay: number
+  /** Agreed at the table: the camp had no objection and took it to the player. */
+  talks?: true
+  /** The full offer as tabled (clause, bonus, pay shape), for a talks offer. */
+  offer?: import('../league/negotiation').ContractOffer
+  /** Which calendar `decideDay` counts on: the July market's day (default),
+   *  the season's day, or 'press' = the next time the calendar moves at all. */
+  clock?: 'fa' | 'season' | 'press'
+  /** He has taken his one extra day. */
+  extended?: true
+  /** His agent has come back once with a rival's offer. */
+  leveraged?: true
+  /** The salary his agent named: meet it and he signs. */
+  price?: number
+  /** The rival offer the agent came back with. */
+  rival?: { teamId: string; salary: number; years: number }
+}
+
 /** One name on the open market, with everything a GM triages by. */
 export interface FaHubRowView extends PlayerBadge {
   askSalary: number
@@ -2292,6 +2320,12 @@ export interface FaHubRowView extends PlayerBadge {
     /** 'leading' = clear front-runner · 'competitive' = fair but sniper-able · 'trailing' = below his ask. */
     standing: 'leading' | 'competitive' | 'trailing'
     standingNote: string
+    /** Additive: his camp agreed the terms at the table and took them to him. */
+    agreed?: boolean
+    /** Additive: the day the answer is due, in words ("Thursday, July 3"). */
+    answerBy?: string
+    /** Additive: the salary his agent named after a rival's offer. Meet it and he signs. */
+    price?: number
   }
 }
 
@@ -2465,6 +2499,20 @@ export interface NegotiationView {
   capSpace: number
   /** When paused: the label the UI shows ("talks resume in a few days"). */
   pausedNote?: string
+  /** Additive (free agents): your offer is out with his camp and he has not
+   *  answered. Talks stay open: you can raise the offer or pull it. */
+  awaiting?: {
+    salary: number
+    years: number
+    /** The day the answer is due, in words ("Thursday, July 3"). */
+    answerBy: string
+    /** Other clubs with a real offer in front of him today. */
+    rivals: number
+    /** His agent came back with a rival's offer: this salary signs him. */
+    price?: number
+    /** The club whose offer the agent came back with. */
+    rivalAbbr?: string
+  }
   /** E2: when this is an in-season extension, the sentence explaining what the
    *  club is actually buying — and any early-signing concession on the table. */
   extensionNote?: string
@@ -3433,7 +3481,7 @@ export interface CareerSnapshot {
    *  declared here, so the type claimed a save carried less than it does — the
    *  kind of lie that gets a queue dropped by a later migration that trusts it.
    *  Optional/additive. */
-  faPendingOffers?: Array<{ playerId: string; salary: number; years: number; decideDay: number }>
+  faPendingOffers?: Array<FaOpenOffer>
   pendingOfferSheets?: Array<{ playerId: string; ownerTeamId: string; salary: number; years: number; decideDay: number }>
   /** Playtest §B: the June re-signing window's own async queues — offers the
    *  camps are still weighing, their patience, and the qualifying-offer

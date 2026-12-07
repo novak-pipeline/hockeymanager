@@ -1684,6 +1684,16 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           affPaOverall !== null
             ? synthesiseAttributes(ahlRng, affPaOverall, modPlayer.position, {})
             : synthesisePotential(ahlRng, raw, modPlayer.age)
+        // A farm man the database gives no contract: one term, and the expiry
+        // that term implies. (The two used to be drawn separately, so a deal
+        // could read "3 years left, expires next summer". The second draw is
+        // kept so every later roll for this league lands where it did.)
+        const synthAhlDeal = (): Contract => {
+          const salary = Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6)
+          const years = ahlRng.range(1, 3)
+          ahlRng.range(1, 3)
+          return { salary, yearsRemaining: years, expiryYear: startYear + years, noTradeClause: false, twoWay: true }
+        }
         const contract: Contract = modPlayer.contract
           ? {
               salary: modPlayer.contract.salary,
@@ -1692,13 +1702,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
               noTradeClause: false,
               twoWay: true
             }
-          : {
-              salary: Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6),
-              yearsRemaining: ahlRng.range(1, 3),
-              expiryYear: startYear + ahlRng.range(1, 3),
-              noTradeClause: false,
-              twoWay: true
-            }
+          : synthAhlDeal()
         const player: Player = {
           id: playerId,
           name: modPlayer.name,
