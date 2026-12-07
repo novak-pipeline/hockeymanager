@@ -53,8 +53,14 @@ export const HIT_TUNING = {
  * carrier skating the wall who was checked from the side slid on 4-5 ft beside the hitter, which
  * VT12 reads as the man hit travelling on into the check (1.7% of hits when carriers stood on the
  * wall, ~3% once they skated it; with rubOut 0.45, on 48 games: 2.42% -> 1.86% of 2,200 hits, hit count unchanged).
+ *
+ * `downDv` 11 -> 8 (2026-12-06, owner: "knockdowns / hits more common than 1 to 3 a game... it's a game,
+ * the hits are entertaining"): a man goes off his feet about 10.7 times a game instead of 2.1 (24 games,
+ * knockdown.measure.test.ts: boards 5.5, battles 3.2, finished checks 1.1, open ice 0.8), hits 48 a game
+ * unchanged; goals 5.2 -> 5.1, shots 54 -> 55, penalties 8.1 -> 8.9 a game (all inside their bands).
+ * At 7.5 it is 13 a game and penalties reach the top of their band; at 9, 5.6.
  */
-export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 11, pinHard: 0.25, rubOut: 0.45 }
+export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 8, pinHard: 0.25, rubOut: 0.45 }
 
 /**
  * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
