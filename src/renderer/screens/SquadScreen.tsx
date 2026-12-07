@@ -13,6 +13,7 @@ import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
 import { ClubStatusBadge } from '../components/ClubStatusBadge'
+import { askChoice } from '../components/ChoiceDialog'
 import { useUiStore, toast } from '../components/store'
 
 type ScreenTab = 'nhl' | 'ahl'
@@ -264,7 +265,13 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   const sharedSortProps = { current: sortKey, asc: sortAsc, onSort }
 
-  async function handleSendDown(playerId: string): Promise<void> {
+  async function handleSendDown(playerId: string, junior?: { name: string; club: string }): Promise<void> {
+    // A junior-age signee can't go to the farm: say where he is going first.
+    if (junior && !(await askChoice({
+      title: `Return ${junior.name} to ${junior.club}?`,
+      body: `Under twenty, a player signed out of major junior can't be assigned to the minors. He goes back to ${junior.club} and plays there for the rest of the season. His entry-level deal stays in place.`,
+      confirmLabel: `Return him to ${junior.club}`, cancelLabel: 'Keep him up', danger: true,
+    }))) return
     const res = await client.sendDown(playerId)
     if (res.type === 'error') {
       alert(res.message)
@@ -624,10 +631,12 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                 <button
                                   className="btn btn-ghost btn-sm"
                                   style={{ fontSize: 11, padding: '2px 6px' }}
-                                  title={row.contract.twoWay ? 'Send down to the farm' : 'Send down to the farm (one-way deal — counts against the cap in the minors)'}
-                                  onClick={() => void handleSendDown(row.playerId)}
+                                  title={row.juniorTicket
+                                    ? `Too young for the minors: he goes back to ${row.juniorTicket} for the rest of the season`
+                                    : row.contract.twoWay ? 'Send down to the farm' : 'Send down to the farm (one-way deal — counts against the cap in the minors)'}
+                                  onClick={() => void handleSendDown(row.playerId, row.juniorTicket ? { name: row.name, club: row.juniorTicket } : undefined)}
                                 >
-                                  Send ↓
+                                  {row.juniorTicket ? 'Junior ↓' : 'Send ↓'}
                                 </button>
                               )}
                             </td>

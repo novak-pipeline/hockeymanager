@@ -49,10 +49,16 @@ export interface CombineRow {
   riser: boolean
   /** True when combine pushed this player down scouts' boards. */
   faller: boolean
+  /** The GM's club's knowledge of him going into the week and coming out of
+   *  it (0-100): the gain the sim really applied. Optional/additive. */
+  knowBefore?: number
+  knowAfter?: number
 }
 
 export interface CombineResults {
   rows: CombineRow[]
+  /** Prospects the GM's club sat down with at the combine. Optional/additive. */
+  interviewed?: string[]
 }
 
 export type TournamentEffect = 'inspired' | 'fatigued' | 'injured'
@@ -690,7 +696,14 @@ export interface RunLotteryResult {
   /** Drama: a team jumped up from their expected slot. */
   movedUp: { teamId: TeamId; from: number; to: number } | null
   newsSeeds: NewsSeed[]
+  /** The club whose ball came out, and the clubs that were in the draw with
+   *  their share of it (percent), worst record first. Additive. */
+  winner?: TeamId
+  pool?: Array<{ teamId: TeamId; odds: number }>
 }
+
+/** The draw's odds for the eight worst records, worst first (percent). */
+export const LOTTERY_ODDS: readonly number[] = [25.0, 19.5, 15.6, 11.5, 8.5, 6.2, 4.5, 3.2]
 
 /**
  * Weighted draft lottery.
@@ -719,7 +732,7 @@ export function runLottery(args: RunLotteryArgs): RunLotteryResult {
   }
 
   // Lottery odds for the top-8 eligible teams (worst first).
-  const TOP_ODDS = [25.0, 19.5, 15.6, 11.5, 8.5, 6.2, 4.5, 3.2]
+  const TOP_ODDS = LOTTERY_ODDS
   const lotteryPool = nonPlayoffTeamIds.slice(0, 8)
   const restTeams = nonPlayoffTeamIds.slice(8) // already in order
 
@@ -774,7 +787,8 @@ export function runLottery(args: RunLotteryArgs): RunLotteryResult {
     })
   }
 
-  return { order, movedUp, newsSeeds }
+  const pool = lotteryPool.map((teamId, i) => ({ teamId, odds: Math.round((weights[i]! / totalWeight) * 1000) / 10 }))
+  return { order, movedUp, newsSeeds, winner, pool }
 }
 
 /* ═══════════════════════════════════════════════════ scouting combine */
@@ -799,6 +813,14 @@ export interface RunCombineResult {
   /** [playerId, +10..+20] boosts passed back to the scouting system. */
   knowledgeBoosts: Array<[string, number]>
 }
+
+/** A riser tested in the top eighth of the field... */
+export const RISER_TEST_PCT = 0.125
+/** ...from at least this much further down the public lists (share of the field). */
+export const MOVER_GAP_PCT = 0.15
+/** A faller was in the top quarter of the lists and tested in the bottom 40%. */
+export const FALLER_LIST_PCT = 0.25
+export const FALLER_TEST_PCT = 0.6
 
 /**
  * Sim the pre-draft scouting combine.
@@ -873,22 +895,33 @@ export function runCombine(args: RunCombineArgs): RunCombineResult {
   const riserPlayerIds: string[] = []
   const fallerPlayerIds: string[] = []
 
-  for (const { row, prospect, combineScore } of byScore) {
-    if (!prospect) continue
-    // Combine rank vs. pre-combine scouting rank
-    const combineRank = byScore.findIndex((s) => s.row.playerId === row.playerId) + 1
-    const delta = prospect.rank - combineRank  // positive = riser (better than expected)
-
-    if (delta >= 3 && risersLeft > 0 && !row.riser) {
-      row.riser = true
-      risersLeft--
-      riserPlayerIds.push(prospect.playerId)
-    } else if (delta <= -3 && fallersLeft > 0 && !row.faller) {
-      row.faller = true
-      fallersLeft--
-      fallerPlayerIds.push(prospect.playerId)
-    }
-    void combineScore // unused beyond sort
+  // A riser tested with the best of the field from well down the lists; a
+  // faller is a highly ranked man who tested in the bottom of it. (The rule
+  // used to compare raw places, which called a man who tested 10th of 250 a
+  // faller because the lists had him 4th.) The widest gaps are named first.
+  const field = byScore.length
+  const placed = byScore.map((s, i) => ({
+    ...s,
+    testPct: (i + 1) / field,
+    listPct: s.prospect ? Math.min(1, s.prospect.rank / field) : 1,
+  })).filter((s) => !!s.prospect)
+  const risers = placed
+    .filter((s) => s.testPct <= RISER_TEST_PCT && s.listPct - s.testPct >= MOVER_GAP_PCT)
+    .sort((a, b) => (b.listPct - b.testPct) - (a.listPct - a.testPct))
+  const fallers = placed
+    .filter((s) => s.testPct >= FALLER_TEST_PCT && s.listPct <= FALLER_LIST_PCT)
+    .sort((a, b) => (b.testPct - b.listPct) - (a.testPct - a.listPct))
+  for (const s of risers) {
+    if (risersLeft <= 0) break
+    s.row.riser = true
+    risersLeft--
+    riserPlayerIds.push(s.prospect.playerId)
+  }
+  for (const s of fallers) {
+    if (fallersLeft <= 0) break
+    s.row.faller = true
+    fallersLeft--
+    fallerPlayerIds.push(s.prospect.playerId)
   }
 
   // Knowledge boosts for all combine attendees

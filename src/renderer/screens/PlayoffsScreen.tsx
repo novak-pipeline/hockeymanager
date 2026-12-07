@@ -5,9 +5,11 @@ import { Notice, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { useShellActions } from '../components/ActionsContext'
 
 export function PlayoffsScreen(): JSX.Element {
   const client = useClient()
+  const actions = useShellActions()
   const { data, loading, error } = useScreenData<PlayoffBracketView>(
     () => client.getPlayoffs(),
     (r) => (r.type === 'playoffs' ? r.playoffs : null)
@@ -46,13 +48,35 @@ export function PlayoffsScreen(): JSX.Element {
         </div>
       )}
 
-      {!data.userQualified && !data.championTeamName && (
-        <Notice kind="info">Your club did not qualify for the playoffs this season.</Notice>
-      )}
-
-      {data.userQualified && !data.userAlive && !data.championTeamName && (
-        <Notice kind="warn">Your club has been eliminated from the playoffs.</Notice>
-      )}
+      {!data.championTeamName && (!data.userQualified || !data.userAlive) && (() => {
+        // Out of it: the bracket plays a night at a time and the desk stays
+        // open. Skipping ahead is offered here, by name, and never forced.
+        const live = data.rounds.find((r) => r.series.some((s) => !s.finished)) ?? data.rounds[data.rounds.length - 1]
+        const last = !!live && live.round >= data.rounds.length
+        return (
+          <div className="panel" data-testid="playoff-skip" style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <div style={{ fontWeight: 700 }}>
+                {data.userQualified ? 'Your club has been eliminated.' : 'Your club did not qualify this season.'}
+              </div>
+              <div className="muted small" style={{ lineHeight: 1.5 }}>
+                Continue plays one night of the bracket; the scores reach your inbox each morning. Your scouts, your contracts and the trade phones stay open while it runs.
+              </div>
+            </div>
+            {!last && live && (
+              <button className="btn" disabled={actions.busy} onClick={() => actions.skipPlayoffs('round')} title="Play every night left in this round at once">
+                Skip to the end of the {live.name}
+              </button>
+            )}
+            <button className="btn" disabled={actions.busy} onClick={() => actions.skipPlayoffs('cup')} title="Play the rest of the playoffs at once. The draft lottery is the next stop.">
+              Skip to the draft lottery
+            </button>
+            <button className="btn btn-ghost" disabled={actions.busy} onClick={() => actions.skipPlayoffs('draft')} title="Play the rest of the playoffs and take the lottery, the combine and awards night as mail">
+              Skip to the entry draft
+            </button>
+          </div>
+        )
+      })()}
 
       {/* Bracket — one column per round */}
       <div

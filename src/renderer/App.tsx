@@ -49,6 +49,8 @@ import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
 import { PressConference } from './components/PressConference'
 import { WarRoomScreen } from './screens/WarRoomScreen'
 import { DeadlineDayScreen } from './screens/DeadlineDayScreen'
+import { DraftLotteryScreen } from './screens/DraftLotteryScreen'
+import { CombineScreen } from './screens/CombineScreen'
 import { GMCareerScreen } from './screens/GMCareerScreen'
 import { MediaCircuitScreen } from './screens/MediaCircuitScreen'
 import { MentorshipScreen } from './screens/MentorshipScreen'
@@ -771,6 +773,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       toNextGame: () => {
         void run(() => client.advanceToNextGame())
       },
+      skipPlayoffs: (to) => {
+        void run(() => client.skipPlayoffs(to))
+      },
       watchNext: (mode?: WatchMode) => {
         void (async () => {
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }
@@ -1233,6 +1238,10 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <WarRoomScreen />
     case 'deadlineDay':
       return <DeadlineDayScreen />
+    case 'draftLottery':
+      return <DraftLotteryScreen />
+    case 'combine':
+      return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
     case 'mediaCircuit':

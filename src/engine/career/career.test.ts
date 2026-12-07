@@ -1961,8 +1961,9 @@ describe('Career — wider-world quick-sim', () => {
       expect(a.playerName).toBeTruthy()
       expect(a.confidence).toBeGreaterThanOrEqual(0)
       // Reasons are specific to the player, not a fixed template — his name appears
-      // and the rationale carries real evidence (role projection / production).
-      expect(a.reason).toContain(a.playerName)
+      // (a room says "MacQuarrie" as often as "Colby MacQuarrie") and the
+      // rationale carries real evidence (role projection / production).
+      expect(a.reason).toContain(a.playerName.split(' ').slice(-1)[0]!)
       expect(typeof a.isConsensus).toBe('boolean')
     }
     // Different advisors give materially different write-ups (not one template).
@@ -2005,6 +2006,12 @@ describe('Career — wider-world quick-sim', () => {
       if (career.draftPending()) { career.autoDraft(); continue }
       career.advanceOffseason()
     }
+    // A signed junior reports to the GM's camp (he no longer skips it), and the
+    // coach has a kid this good making the club. Break camp on the coach's calls.
+    const camp = career.getTrainingCamp()!
+    expect(camp.decisions.find((d) => d.playerId === (pid as string))?.coachPlan).toBe('nhl')
+    for (let i = 0; i < 16 && (career.getTrainingCamp()?.campDay ?? 8) < 8; i++) career.advanceTrainingCampDay()
+    career.submitTrainingCamp([])
     // He made the NHL roster directly — not the AHL, not still in junior.
     expect(data.teams.get(userId)!.roster.includes(pid)).toBe(true)
     expect([...data.teams.values()].some((t) => t.tier === 'world' && t.roster.includes(pid))).toBe(false)

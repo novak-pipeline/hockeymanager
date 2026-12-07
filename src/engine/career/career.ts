@@ -201,6 +201,11 @@ import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, write
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
+import { playoffNight } from '@engine/league/playoffNight'
+import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
+import { readBandOf } from '@engine/career/playerSearch'
+import { DESK_ROOM, SECOND_LOOK_DAYS, daysBetweenISO, findScore, gradeFind, needGroupOf, pickWeeklyFilings, reportExpired, rosterNeedGroups, type NeedGroup as ScoutNeedGroup, type NotebookEntry } from '@engine/league/scoutSupply'
+import { PIPELINE_MAX_AGE, REASON_META, adviceReason, groupOf as draftGroupOf, isFaller, needBonus as draftNeedBonus, pipelineDeficit, writeDraftAdvice, type AdviceLens, type AdviceVoice, type DraftAdviceInput, type DraftGroup } from '@engine/career/draftAdvice'
 import { selectNationalTeam, nationInfo, runWorldChampionship } from '@engine/league/nationalTeam'
 import {
   createArc,
@@ -747,6 +752,7 @@ import {
 } from '@engine/league/resignWindow'
 import {
   buyoutCost,
+  contractExpiryYear,
   currentYearPay,
   payYearsOf,
   aiDealTerms,
@@ -796,6 +802,10 @@ import {
   agmSignedBody,
   aiProspectSignedBody,
   campContractsIntro,
+  juniorCampLine,
+  juniorKeptNote,
+  juniorReturnNote,
+  juniorSentBody,
   offerReadLine,
   prospectRefusedBody,
   prospectSignedBody,
@@ -805,12 +815,15 @@ import {
   rightsDigest,
   rightsLapsedBody,
   rightsWarning,
+  draftLine,
+  signedProspectLine,
   tryoutAdvice,
   VALUE_LABEL,
   faTakenLine,
   faImprovedLine,
   faLeverageProse,
   faMoreTimeBody,
+  type DraftLineFacts,
   type RightsWarnStage,
 } from '@engine/league/contractProse'
 import { OPENING_MARKET_DAYS, answerOffer, answerWaitDays, faStature, salaryToLead } from '@engine/league/faDecision'
@@ -902,6 +915,7 @@ import {
   maskedCeiling,
   scoutFormBias,
   playersSeenByScout,
+  scoutsWhoSaw,
   tickScouting,
   generateScoutCandidates,
   syncAssignmentsToScouts,
@@ -1122,6 +1136,11 @@ import {
   type LinesUpdate,
   type LockerRoomView,
   type OffseasonView,
+  type OffseasonDecisionView,
+  type DraftLotteryView,
+  type LotteryClubView,
+  type CombineEventView,
+  type CombineEventRowView,
   type ContractDetailView,
   type NegotiationOfferRead,
   type NegotiationView,
@@ -1863,6 +1882,9 @@ export class Career {
   /** Once-per-season latch so the mathematical clinch / elimination headline
    *  fires exactly once. Reset at each season rollover; persisted in saves. */
   private playoffBerthAnnounced: 'clinched' | 'eliminated' | null = null
+  /** True while the GM's own skip is running: the nightly score mail is held
+   *  and one digest covers the stretch. Never saved. */
+  private playoffSkipping = false
   /** Yesterday's league ranks for standings-delta arcs. Transient (rebuilt daily). */
   private readonly prevRanks = new Map<string, number>()
   /* ── press corps (Wave 2) ── */
@@ -1905,6 +1927,11 @@ export class Career {
   private lastLottery: {
     orderAbbrs: string[]
     movedUp: { teamAbbr: string; from: number; to: number } | null
+    year?: number
+    orderTeamIds?: string[]
+    seedTeamIds?: string[]
+    winnerTeamId?: string
+    pool?: Array<{ teamId: string; odds: number }>
   } | null = null
 
   /* ── franchise drama + League hub (Wave 4) ── */
@@ -2555,22 +2582,29 @@ export class Career {
     // The pure best-player-available (value leader) — used to flag consensus picks.
     const bpaId = pool.reduce((b, dp) => (valueOf(dp.playerId as string) > valueOf(b.playerId as string) ? dp : b), pool[0]).playerId as string
 
-    // Team need: thinnest position group (NHL + AHL) → a value-point bonus.
+    // Team need: the young depth of the whole system (NHL, the farm, every man
+    // whose rights we hold, this draft's own picks included), counted per
+    // position. A draft pick is years away, so it is the under-24 count that a
+    // pick fills, and it is a number the GM can check. See draftAdvice.ts.
     const team = this.userTeam
-    const ids = [...team.roster]
-    if (team.affiliateId) ids.push(...(this.data.teams.get(team.affiliateId)?.roster ?? []))
-    const count: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0, G: 0 }
-    for (const id of ids) { const pl = this.data.players.get(id); if (pl) count[grpOf(pl.position)]++ }
-    const target: Record<'F' | 'D' | 'G', number> = { F: 16, D: 9, G: 4 }
-    const needGroup = (['F', 'D', 'G'] as const).slice().sort((a, b) => target[b] - count[b] - (target[a] - count[a]))[0]
-    const needPts = clamp(Math.max(0, target[needGroup] - count[needGroup]) * 1.4, 0, 8)
+    const depth: Record<DraftGroup, number> = { F: 0, D: 0, G: 0 }
+    const counted = new Set<string>()
+    const countYoung = (pl: Player | undefined): void => {
+      if (!pl || counted.has(pl.id as string) || pl.age > PIPELINE_MAX_AGE) return
+      counted.add(pl.id as string)
+      depth[draftGroupOf(pl.position)]++
+    }
+    for (const id of team.roster) countYoung(this.data.players.get(id))
+    if (team.affiliateId) for (const id of this.data.teams.get(team.affiliateId)?.roster ?? []) countYoung(this.data.players.get(id))
+    for (const pl of this.data.players.values()) if (pl.rightsTeamId === this.userTeamId) countYoung(pl)
+    const deficit = pipelineDeficit(depth)
     const profile = staff.headCoach.profile
     const wantD = profile ? profile.structure > profile.offence : false
+    const systemLean: DraftGroup = wantD ? 'D' : 'F'
 
     // Lens tilts (value-points). Small vs the value spread, so they only decide
     // close calls — never override a prospect who is genuinely a tier above.
-    const needBonus = (p: Player): number =>
-      grpOf(p.position) === needGroup ? needPts : grpOf(p.position) === 'G' && needGroup !== 'G' ? -1.5 : 0
+    const needTilt = (p: Player): number => draftNeedBonus(deficit[draftGroupOf(p.position)])
     const fitBonus = (p: Player): number => {
       const g = grpOf(p.position)
       // The coach leans his roster toward his system: a structured/defensive coach
@@ -2578,63 +2612,27 @@ export class Career {
       return wantD ? (g === 'D' ? 5 : g === 'G' ? 0 : -1) : g === 'F' ? 4 : g === 'G' ? -1 : 0
     }
     const ceilingBonus = (p: Player): number => clamp((ceilOf(p) - medianCeil) * 0.55, 0, 8)
+    const topCeil = ceils[ceils.length - 1] ?? 0
+    const valuesDesc = [...valueById.values()].sort((a, b) => b - a)
+    const clearGap = (valuesDesc[0] ?? 0) - (valuesDesc[1] ?? 0) >= 3
 
-    // ── reason-builder helpers (all data-driven, never generic) ─────────────
-    const grpWord = (g: 'F' | 'D' | 'G'): string => (g === 'G' ? 'in goal' : g === 'D' ? 'on the blue line' : 'up front')
-    const posWord = (pos: Position): string => (grpOf(pos) === 'G' ? 'goaltender' : grpOf(pos) === 'D' ? 'defenceman' : 'forward')
-    const roleOf = (p: Player): string => ceilingRoleShort(ceilOf(p), p.position)
-    const seasonStr = (p: Player): string => {
-      const l = this.prospectSeasonLine(p)
-      if (!l || l.gp <= 0) return ''
-      const lg = clubInfo.get(p.id as string)?.leagueAbbr
-      // The line's flag is `isHistory`; the old `seasonIsHistory` read was always
-      // undefined, so a last-year stat line was presented as current form.
-      return p.position === 'G'
-        ? `${l.gp} games in the ${lg ?? 'his league'}${l.isHistory ? ' last year' : ''}`
-        : `${l.g}-${l.a}-${l.pts} in ${l.gp} ${lg ? lg + ' ' : ''}games${l.isHistory ? ' last year' : ''}`
-    }
-    const compStr = (p: Player): string => {
-      const c = buildNhlComp(p, knowOf(p.id as string))
-      return c ? `shades of ${c.name} — ${c.blurb}` : ''
-    }
-    const verdictNote = (pid: string): string => {
-      const r = sbRow.get(pid)
-      if (!r) return ''
-      if (!r.seen) return ' Mind you, light viewings so far — call it an early read.'
-      if (r.verdict === 'lower') return ` The media are higher on him (consensus #${r.consensusRank}); our read is more measured.`
-      if (r.verdict === 'higher') return ` We're higher on him than the board has him (#${r.consensusRank}) — a value pick.`
-      return ''
-    }
-    const lead = (lens: Lens, p: Player): string => {
-      const nm = p.name
-      switch (lens) {
-        case 'value': return `${nm} is, flat out, the best player left on our board.`
-        case 'need': return `We're thin ${grpWord(needGroup)} — and ${nm} is the best ${posWord(p.position)} on the board.`
-        case 'fit': return wantD
-          ? `${nm} is the mobile, two-way defenceman my system is built around.`
-          : `${nm} has the pace and skill to drive our attack.`
-        case 'ceiling': return `Nobody left here has ${nm}'s upside.`
-      }
-    }
+    const d = this.offseason?.draft
+    const pickNo = (d?.selections.length ?? 0) + 1
+    // Each pick the GM has made moves every advisor one line along his pools.
+    const step = d ? d.selections.filter((s) => s.teamId === this.userTeamId).length : 0
+    const used = new Set<string>()
 
-    type Lens = 'value' | 'need' | 'fit' | 'ceiling'
-    const angleFor: Record<Lens, { kind: DraftAdviceView['kind']; angle: string }> = {
-      value: { kind: 'bpa', angle: 'Best available' },
-      need: { kind: 'need', angle: 'Team need' },
-      fit: { kind: 'fit', angle: 'System fit' },
-      ceiling: { kind: 'ceiling', angle: 'Highest ceiling' },
-    }
-
-    interface Advisor { m: StaffMember | undefined; role: string; lens: Lens; isScout: boolean }
+    type Lens = AdviceLens
+    interface Advisor { m: StaffMember | undefined; role: string; lens: Lens; voice: AdviceVoice; isScout: boolean }
     const advisors: Advisor[] = [
-      { m: staff.scouts[0], role: 'Head Scout', lens: 'value', isScout: true },
-      { m: staff.assistantGM, role: 'Assistant GM', lens: 'need', isScout: false },
-      { m: staff.headCoach, role: 'Head Coach', lens: 'fit', isScout: false },
+      { m: staff.scouts[0], role: 'Head Scout', lens: 'value', voice: 'scout', isScout: true },
+      { m: staff.assistantGM, role: 'Assistant GM', lens: 'need', voice: 'agm', isScout: false },
+      { m: staff.headCoach, role: 'Head Coach', lens: 'fit', voice: 'coach', isScout: false },
     ]
     // Extra scouts each take a lens (alternating ceiling/value) and carry their own
     // specialty bias — so a scout who's high on a specific player breaks from the room.
     staff.scouts.slice(1).forEach((s, i) => {
-      advisors.push({ m: s, role: s.specialty ? `${s.specialty} Scout` : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', isScout: true })
+      advisors.push({ m: s, role: s.specialty ? `${s.specialty} Scout` : 'Scout', lens: i % 2 === 0 ? 'ceiling' : 'value', voice: 'scout', isScout: true })
     })
 
     const advice: DraftAdviceView[] = []
@@ -2648,7 +2646,7 @@ export class Career {
         const p = P(dp)
         const pid = dp.playerId as string
         let s = valueOf(pid)
-        if (adv.lens === 'need') s += needBonus(p)
+        if (adv.lens === 'need') s += needTilt(p)
         else if (adv.lens === 'fit') s += fitBonus(p)
         else if (adv.lens === 'ceiling') s += ceilingBonus(p)
         if (adv.isScout) s += scoutDraftBias(m, p, p.composites as unknown as Record<string, number>) * (knowOf(pid) / 100)
@@ -2656,24 +2654,54 @@ export class Career {
       }
       const p = P(bestDp)
       const pid = bestDp.playerId as string
+      const grp = draftGroupOf(p.position)
       const isConsensus = pid === bpaId
-      const meta = angleFor[adv.lens]
+      const row = sbRow.get(pid)
 
-      // Build a specific, non-generic reason: lens lead + evidence + conviction.
-      const evidenceBits: string[] = []
-      const prod = seasonStr(p)
-      if (prod) evidenceBits.push(`He's put up ${prod}`)
-      evidenceBits.push(`projects as ${roleOf(p)}`)
-      const comp = compStr(p)
-      if (comp) evidenceBits.push(comp)
-      let reason = `${lead(adv.lens, p)} ${evidenceBits.join(', ')}.`
-      reason += verdictNote(pid)
-      if (isConsensus && adv.lens !== 'value') reason += ' He also grades out as the best player available, so this is an easy one.'
-      else if (!isConsensus && adv.lens === 'need') reason += ` Not the very top of the board, but the fit at ${posWord(p.position)} is too clean to pass up.`
+      // The reason on the card is the true one: need only for a man at a
+      // position that is really short, the system only for a man it leans to.
+      const reasonKind = adviceReason({
+        lens: adv.lens,
+        voice: adv.voice,
+        deficit: deficit[grp],
+        isBest: isConsensus,
+        topCeiling: ceilOf(p) >= topCeil,
+        systemFit: grp === systemLean,
+        faller: isFaller(bestDp.rank, pickNo),
+      })
+      const meta = REASON_META[reasonKind]
+      const line = this.prospectSeasonLine(p)
+      const info = clubInfo.get(pid)
+      const comp = buildNhlComp(p, knowOf(pid))
+      const input: DraftAdviceInput = {
+        reason: reasonKind,
+        voice: adv.voice,
+        key: `${m.id}|${d?.year ?? this.year}`,
+        step,
+        used,
+        name: p.name,
+        group: grp,
+        pipeline: depth[grp],
+        clearBest: isConsensus && clearGap,
+        scoutSawHim: adv.isScout && scoutsWhoSaw(this.scouting, pid).includes(m.id),
+        systemLean,
+        consensusRank: bestDp.rank,
+        pickNo,
+        role: ceilingRoleShort(ceilOf(p), p.position),
+        isBest: isConsensus,
+        unseen: row ? !row.seen : false,
+      }
+      if (line && line.gp > 0) {
+        input.production = { ...line }
+        if (info?.leagueAbbr) input.production.league = info.leagueAbbr
+        if (info?.club) input.production.club = info.club
+      }
+      if (comp) input.comp = { name: comp.name, blurb: comp.blurb }
+      if (row?.verdict) input.verdict = row.verdict
 
       const v: DraftAdviceView = {
         staffId: m.id, staffName: m.name, role: adv.role, kind: meta.kind, angle: meta.angle,
-        playerId: pid, playerName: p.name, position: p.position, rank: bestDp.rank, reason,
+        playerId: pid, playerName: p.name, position: p.position, rank: bestDp.rank, reason: writeDraftAdvice(input),
         confidence: Math.round(m.judgment * (0.55 + 0.45 * (knowOf(pid) / 100))),
         isConsensus,
       }
@@ -2682,6 +2710,42 @@ export class Career {
     }
 
     return advice
+  }
+
+  /**
+   * Where a man was drafted, for the top of his profile. The club is named the
+   * way a fan would say it: the city of the club that took him, whether the
+   * record came from the imported database (a club name or an abbreviation) or
+   * from a draft held in this save.
+   */
+  private draftLineFor(p: Player): string | null {
+    const cityOf = (raw: string | undefined): string | undefined => {
+      if (!raw) return undefined
+      const key = raw.trim().toLowerCase()
+      for (const t of this.data.teams.values()) {
+        if (t.name.toLowerCase() === key || t.abbreviation.toLowerCase() === key) return splitClubName(t.name).city
+      }
+      const words = raw.trim().split(/\s+/)
+      return words.length > 1 ? splitClubName(raw).city : raw.trim()
+    }
+    // The next draft: this season's, or the one after once this summer's is done.
+    const held = this.offseason?.draft
+    const heldDone = !!held && held.selections.length >= held.order.length
+    const nextDraftYear = heldDone ? held!.year + 1 : held ? held.year : this.year + 1
+    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear }
+    if (p.draftYear !== undefined) facts.year = p.draftYear
+    if (p.draftRound !== undefined) facts.round = p.draftRound
+    if (p.draftOverall !== undefined) facts.overall = p.draftOverall
+    const club = cityOf(p.draftClub)
+    if (club) facts.club = club
+    const l = p.lapsedRights
+    if (l) {
+      facts.lapsed = { club: cityOf(l.club) ?? l.club, year: l.year }
+      if (l.draftYear !== undefined) facts.lapsed.draftYear = l.draftYear
+      if (l.draftRound !== undefined) facts.lapsed.round = l.draftRound
+      if (l.draftOverall !== undefined) facts.lapsed.overall = l.draftOverall
+    }
+    return draftLine(facts)
   }
 
   /** Current free agent id set (players not on any roster). */
@@ -10193,9 +10257,12 @@ export class Career {
       // An AI club picks a send-down that keeps it over the floor when it can.
       const breaksFloor = (p: Player): boolean =>
         !isUser && capUsedFor(nhl, this.data.players) - p.contract.salary < capFloorFor(nhl.finances.salaryCap)
+      // The GM's teenager on a junior ticket can't go to the farm, and junior is
+      // the GM's call: the conform never picks him.
+      const juniorBound = (p: Player): boolean => isUser && this.juniorTicketClub(p) !== null
       const surplus = (needsWaivers: boolean, scratchesOnly = true): Player | undefined =>
         healthyMen()
-          .filter((p) => (!scratchesOnly || !dressed.has(p.id as string)) && canLeave(p) && !holdsNoMove(p) && this.requiresWaivers(p) === needsWaivers)
+          .filter((p) => (!scratchesOnly || !dressed.has(p.id as string)) && canLeave(p) && !holdsNoMove(p) && !juniorBound(p) && this.requiresWaivers(p) === needsWaivers)
           .sort((a, b) => Number(breaksFloor(a)) - Number(breaksFloor(b)) || weakestFirst(a, b))[0]
       if (isUser) {
         // Up to the legal maximum the roster is the GM's. Past it a man who needs
@@ -10852,21 +10919,7 @@ export class Career {
         )
       }
     }
-    this.syncScoutRoster()
-    tickScouting({
-      state: this.scouting,
-      userTeamId: this.userTeamId as string,
-      teams: this.data.teams as Map<TeamId, { roster: PlayerId[]; divisionId?: string }>,
-      players: this.data.players,
-      draftProspectIds: this.allDraftProspectIds(),
-      freeAgentIds: this.currentFaIds(),
-      competitions: this.scoutingCompetitions(),
-      nextOpponentId: this.nextOpponentTeamId(),
-      protectedIds: this.ownOrgIds(),
-      ownProspectIds: [...this.ownOrgIds()],
-      rng: this.rngFor(7008, day),
-    })
-    this.logScoutCoverage()
+    this.tickScoutsToday(day)
     // Games reveal players: anyone who suits up becomes better known, so the
     // league's read sharpens as the season is played. Own-org players clear all
     // the way (you know your guys); the rest of the league climbs to "well known"
@@ -10888,7 +10941,10 @@ export class Career {
     this.emitOppositionReport(day)
     this.emitScoutReports()
     // Weekly scouting digest: one briefing a week rather than a per-find drip.
-    if (day > 0 && day % 7 === 0) this.emitScoutDigest(day)
+    if (day > 0 && day % 7 === 0) {
+      this.fileScoutReports(day)
+      this.emitScoutDigest(day)
+    }
     this.resolveDueInterviews(day)
     // Snapshot the analyst draft board at each phase boundary so the mid-season
     // and final rankings can show movement arrows vs the previous phase.
@@ -12609,13 +12665,44 @@ export class Career {
     this.installEconomy()
     if (this.phase === 'regularSeason') return this.advanceDay()
     if (this.phase === 'playoffs') {
-      // PHASE 0: once your club is out there is nothing to decide in the
-      // bracket — one press sims to the Cup being lifted (the audit measured
-      // four empty "next playoff games" presses after an elimination).
-      if (this.userOutOfPlayoffs()) return this.simRestOfPlayoffs()
+      // A night at a time, in the bracket or out of it. A GM whose club is out
+      // still has days: the scores arrive each morning, the scouts keep
+      // working, contracts and trades stay open. Skipping ahead is his own
+      // choice (skipPlayoffs), never the default.
       return this.playPlayoffDay(false) !== undefined
     }
     return this.advanceOffseason()
+  }
+
+  /** One day of the scouts' own work: who they watched, what they learned. */
+  private tickScoutsToday(day: number): void {
+    this.syncScoutRoster()
+    tickScouting({
+      state: this.scouting,
+      userTeamId: this.userTeamId as string,
+      teams: this.data.teams as Map<TeamId, { roster: PlayerId[]; divisionId?: string }>,
+      players: this.data.players,
+      draftProspectIds: this.allDraftProspectIds(),
+      freeAgentIds: this.currentFaIds(),
+      competitions: this.scoutingCompetitions(),
+      nextOpponentId: this.nextOpponentTeamId(),
+      protectedIds: this.ownOrgIds(),
+      ownProspectIds: [...this.ownOrgIds()],
+      rng: this.rngFor(7008, day),
+    })
+    this.logScoutCoverage()
+  }
+
+  /** A playoff day for the scouting department: the same work as any day of
+   *  the season, the notebook, and on the seventh day the week's reports. */
+  private scoutsWorkDay(day: number): void {
+    this.tickScoutsToday(day)
+    this.surfaceScoutFinds(day)
+    if (day > 0 && day % 7 === 0) {
+      this.fileScoutReports(day)
+      this.emitScoutDigest(day)
+    }
+    this.resolveDueInterviews(day)
   }
 
   /** True when the playoffs are running and the user's club is not (never
@@ -12630,16 +12717,56 @@ export class Career {
     return true
   }
 
-  /** Play every remaining playoff day in one go, then mail a bracket digest:
-   *  who went through, round by round, while you watched from home. */
-  private simRestOfPlayoffs(): boolean {
+  /**
+   * The GM's own choice to skip ahead once his club is out: to the end of the
+   * round being played, to the Cup (the draft lottery is the next press), or
+   * all the way to the entry draft. Never called by Continue. One digest mail
+   * covers the nights that were skipped.
+   */
+  skipPlayoffs(to: 'round' | 'cup' | 'draft'): { ok: boolean; message?: string } {
+    if (this.phase !== 'playoffs' || !this.playoffs) return { ok: false, message: 'The playoffs are not being played.' }
+    if (!this.userOutOfPlayoffs()) return { ok: false, message: 'Your club is still playing.' }
+    if (to === 'round') {
+      const round = this.playoffs.currentRound
+      this.simRestOfPlayoffs(round)
+      return { ok: true }
+    }
+    this.simRestOfPlayoffs()
+    if (to === 'draft') {
+      // The lottery, the combine and awards night still happen and still mail;
+      // the presses that would have shown them are taken for him.
+      const summer = (): boolean => (this.phase as CareerPhase) === 'offseason' && this.offseason?.stage === 'awards' && !this.draftPending()
+      for (let i = 0; i < 6 && summer(); i++) {
+        if (!this.advanceOffseason()) break
+      }
+    }
+    return { ok: true }
+  }
+
+  /** What the playoff screen and the top bar offer a GM whose club is out. */
+  private playoffSkipOptions(): { round: string; lastRound: boolean } | null {
+    const po = this.playoffs
+    if (!po || !this.userOutOfPlayoffs()) return null
+    const round = po.rounds.find((r) => r.round === po.currentRound)
+    return { round: round?.name ?? 'this round', lastRound: po.currentRound >= po.rounds.length }
+  }
+
+  /** Play the remaining playoff days in one go (through `throughRound` when
+   *  given, else to the Cup), then mail a bracket digest of what was skipped. */
+  private simRestOfPlayoffs(throughRound?: number): boolean {
     const po = this.playoffs
     if (!po) return false
     const doneBefore = new Set(po.rounds.flatMap((r) => r.series).filter((x) => x.status === 'finished').map((x) => x.id))
     let played = false
-    for (let guard = 0; guard < 120 && this.phase === 'playoffs'; guard++) {
-      if (this.playPlayoffDay(false) === undefined) break
-      played = true
+    this.playoffSkipping = true
+    try {
+      for (let guard = 0; guard < 120 && this.phase === 'playoffs'; guard++) {
+        if (throughRound !== undefined && po.currentRound > throughRound) break
+        if (this.playPlayoffDay(false) === undefined) break
+        played = true
+      }
+    } finally {
+      this.playoffSkipping = false
     }
     const lines: string[] = []
     for (const s of po.rounds.flatMap((r) => r.series)) {
@@ -12652,8 +12779,9 @@ export class Career {
       lines.push(`${win?.name ?? '?'} beat ${lose?.name ?? '?'} ${w}–${l}`)
     }
     if (lines.length > 0) {
-      this.pushNews('playoffs', 'The rest of the playoffs',
-        `Your season was already over. The bracket played on without you:\n\n${lines.join('\n')}`,
+      const whole = this.phase !== 'playoffs'
+      this.pushNews('playoffs', whole ? 'The rest of the playoffs' : 'The round you skipped',
+        `${whole ? 'The bracket played on to the end' : 'The round played out'} while you were away from it:\n\n${lines.join('\n')}`,
         { teamId: this.userTeamId as string })
     }
     return played
@@ -12731,6 +12859,8 @@ export class Career {
   /** Advance until the user's next game has been played (or phase changes). */
   advanceToNextGame(): void {
     const before = this.userGamesPlayed()
+    // Out of the playoffs there is no next game of ours: one night, not the lot.
+    if (this.userOutOfPlayoffs()) { this.step(); return }
     for (let guard = 0; guard < 200; guard++) {
       if (!this.step()) return
       if (this.userGamesPlayed() > before) return
@@ -13220,6 +13350,31 @@ export class Career {
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
     this.currentDay = day
+    // Out of it: last night's scores and where each series stands, one mail a
+    // night (held while the GM's own skip runs; that stretch gets one digest).
+    if (!this.playoffSkipping && !games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)) {
+      const toWin = seriesWinsNeeded(po)
+      const allSeries = po.rounds.flatMap((r) => r.series)
+      const nameOf = (id: TeamId): string => splitClubName(this.data.teams.get(id)?.name ?? '').city || (this.data.teams.get(id)?.abbreviation ?? '')
+      const night = playoffNight({
+        round: po.rounds.find((r) => r.series.some((s) => s.id === games[0]!.seriesId))?.name ?? 'Playoffs',
+        games: games.flatMap((g) => {
+          const s = allSeries.find((x) => x.id === g.seriesId)
+          const last = s?.games[s.games.length - 1]
+          if (!s || !last) return []
+          const winsOf = (id: TeamId): number => (id === s.highSeedTeamId ? s.highSeedWins : s.lowSeedWins)
+          return [{
+            home: nameOf(last.homeTeamId), away: nameOf(last.awayTeamId),
+            homeGoals: last.homeGoals, awayGoals: last.awayGoals, overtime: last.decidedBy !== 'regulation',
+            homeWins: winsOf(last.homeTeamId), awayWins: winsOf(last.awayTeamId), toWin,
+          }]
+        }),
+      })
+      // The night the Cup is won has its own headline below.
+      if (night && !po.championTeamId) this.pushNews('playoffs', night.headline, night.body)
+    }
+    // The scouts work through the spring: junior and European playoffs are on.
+    this.scoutsWorkDay(day)
     // The spring's international dates (U18 Worlds, the World Championship)
     // fall inside the playoffs: the match-day clock keeps running through them.
     this.tickInternational(day)
@@ -14041,6 +14196,12 @@ export class Career {
                 to: lottery.movedUp.to,
               }
             : null,
+          // The draw itself, kept so the lottery show can reveal exactly this.
+          year: draftYear,
+          orderTeamIds: lottery.order.map((id) => id as string),
+          seedTeamIds: nonPlayoffWorstFirst.map((id) => id as string),
+          ...(lottery.winner ? { winnerTeamId: lottery.winner as string } : {}),
+          ...(lottery.pool ? { pool: lottery.pool.map((x) => ({ teamId: x.teamId as string, odds: x.odds })) } : {}),
         }
         const worstFirst =
           lottery.order.length > 0
@@ -14072,8 +14233,14 @@ export class Career {
         this.tentpoles.combine = combine.combine
         this.pushSeeds(combine.newsSeeds)
         const knowledge = new Map(this.scouting.knowledge)
+        const combineRowOf = new Map(combine.combine.rows.map((r) => [r.playerId, r]))
         for (const [pid, boost] of combine.knowledgeBoosts) {
-          knowledge.set(pid, Math.min(100, (knowledge.get(pid) ?? 0) + boost))
+          const before = knowledge.get(pid) ?? 0
+          const after = Math.min(100, before + boost)
+          knowledge.set(pid, after)
+          // What the week really added to our file, for the combine screen.
+          const row = combineRowOf.get(pid)
+          if (row) { row.knowBefore = before; row.knowAfter = after }
         }
         this.scouting.knowledge = [...knowledge.entries()]
 
@@ -14247,7 +14414,7 @@ export class Career {
             `The club's: $${(clubFiling / 1e6).toFixed(2)}M. The hearing is July ${ARB_HEARING_DAY}; the arbitrator's award will land somewhere between.\n\n` +
             `Settle at the door — $${(r25((clubFiling + playerFiling) / 2) / 1e6).toFixed(2)}M, one or two years — and nobody has to hear the club argue his case down. ` +
             `Go to the hearing and you get the arbitrator's number, and the room remembers what was said about him. After the award you may still walk away.`,
-            { playerId: e.playerId as string, teamId: this.userTeamId as string }
+            { playerId: e.playerId as string, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } }
           )
         }
         // A tender is a contract he can take. A qualified man who reaches July 1
@@ -16885,7 +17052,7 @@ export class Career {
       this.pushNews('contract', `Arbitration: ${p.name} is awarded $${(c.salary / 1e6).toFixed(2)}M`,
         `The arbitrator has ruled on ${p.name}: $${(c.salary / 1e6).toFixed(2)}M × ${c.years} — ${lean}. ` +
         `He sat through the club's case against him, and it stung.\n\nAccept the award, or walk away and he is an unrestricted free agent. An unanswered award binds the club when the window closes.`,
-        { playerId: c.playerId, teamId: this.userTeamId as string })
+        { playerId: c.playerId, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } })
     }
   }
 
@@ -17111,6 +17278,16 @@ export class Career {
           // right after this settles who stays; the GM's club leaves him in junior
           // rather than deciding for him.
           const juniorTeen = path === 'junior' && p.age < 20
+          // The GM's own teenager on a junior ticket is never placed from here.
+          // Signed, he reports to camp from his junior club (openTrainingCamp,
+          // run right after this) and cut day is the GM's call. If the GM told
+          // the AGM to close him, this is where the AGM does it; he still comes
+          // to camp like any other signed junior.
+          if (juniorTeen && isUserOrg) {
+            if (!signed) this.signProspectForClub(org, p, 'to your camp', stance)
+            stay.push(pid)
+            continue
+          }
           if (dest === org && org.roster.length >= MAX_ROSTER_SIZE && !(juniorTeen && !isUserOrg && ahl)) dest = ahl
           if (juniorTeen && dest !== org) { stay.push(pid); continue }
           if (!dest) { stay.push(pid); continue }
@@ -18152,6 +18329,20 @@ export class Career {
       this.userTeam.roster.some((id) => (id as string) === pid) ? 'nhl'
         : farm?.roster.some((id) => (id as string) === pid) ? 'ahl' : 'gone'
     type Move = { d: TrainingCampState['decisions'][number]; want: 'nhl' | 'ahl'; reason?: string }
+    // A signed junior is still ours only while we hold him on his deal.
+    const signedJunior = (pid: string): Player | null => {
+      const p = this.data.players.get(asPlayerId(pid))
+      return p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string) && this.signedEntryLevel(p) ? p : null
+    }
+    const sendJuniorBack = (d: Move['d'], reason?: string): void => {
+      const p = signedJunior(d.playerId)
+      const club = d.junior ? this.data.teams.get(asTeamId(d.junior.teamId)) : undefined
+      if (!p || !club) { notes.push(`${d.name} is no longer with the organisation.`); return }
+      this.returnSigneeToJunior(p, club)
+      notes.push(reason
+        ? `${d.name} goes back to ${club.name} — ${oneSentence(reason)}`
+        : juniorReturnNote(`${d.playerId}-${this.year}`, { name: d.name, club: club.name }))
+    }
     let queue: Move[] = []
     for (const d of ordered) {
       const mine = placements.find((pl) => pl.playerId === d.playerId)?.place
@@ -18162,6 +18353,13 @@ export class Career {
       if (d.tryout) {
         if (mine === 'nhl') queue.push({ d, want: 'nhl' })
         else notes.push(`${d.name}'s tryout ends without a contract — he returns to the open market.`)
+        continue
+      }
+      // A signed junior: the big club, or back to his junior team. He is on
+      // neither pro roster, so he never goes through the farm moves below.
+      if (d.junior && whereNow(d.playerId) === 'gone') {
+        if (want === 'nhl') queue.push({ d, want: 'nhl' })
+        else sendJuniorBack(d)
         continue
       }
       const now = whereNow(d.playerId)
@@ -18186,6 +18384,17 @@ export class Career {
           const res = this.signTryout(d.playerId)
           if (res.ok) notes.push(`${d.name} earns a contract out of his tryout — he makes the team on a league-minimum deal.`)
           else next.push({ ...m, reason: res.message ?? 'no room' })
+        } else if (d.junior && whereNow(d.playerId) === 'gone') {
+          // Straight from his junior club onto the big club: the cap and the
+          // roster limit bind him like any recall.
+          const p = signedJunior(d.playerId)
+          const club = this.data.teams.get(asTeamId(d.junior.teamId))
+          if (!p || !club) notes.push(`${d.name} is no longer with the organisation.`)
+          else {
+            const res = this.keepJuniorSignee(p, club)
+            if (res.ok) notes.push(juniorKeptNote(`${d.playerId}-${this.year}`, { name: d.name, age: p.age }))
+            else next.push({ ...m, reason: res.reason })
+          }
         } else if (whereNow(d.playerId) === want) {
           // An earlier move already carried him there (a call-up that had to
           // make room, an emergency recall after a claim).
@@ -18212,8 +18421,9 @@ export class Career {
     // backup goalie battle: neither club may drop to one goalie, even for a
     // moment) goes through as ONE swap — waivers and all for the man going down.
     for (;;) {
-      const up = queue.find((m) => !m.d.tryout && m.want === 'nhl')
-      const down = up && queue.find((m) => !m.d.tryout && m.want === 'ahl' && this.posGroup(this.resolve(asPlayerId(m.d.playerId)).position) === this.posGroup(this.resolve(asPlayerId(up.d.playerId)).position))
+      // A signed junior is on neither pro roster, so he is never half of a swap.
+      const up = queue.find((m) => !m.d.tryout && !m.d.junior && m.want === 'nhl')
+      const down = up && queue.find((m) => !m.d.tryout && !m.d.junior && m.want === 'ahl' && this.posGroup(this.resolve(asPlayerId(m.d.playerId)).position) === this.posGroup(this.resolve(asPlayerId(up.d.playerId)).position))
       if (!up || !down) break
       const res = this.campSwap(up.d.playerId, down.d.playerId)
       queue = queue.filter((m) => m !== up && m !== down)
@@ -18221,6 +18431,8 @@ export class Career {
       if (!res.ok) { const reason = res.reason ?? 'roster rules'; queue.push({ ...up, reason }, { ...down, reason }); break }
     }
     for (const { d, want, reason } of queue) {
+      // No room for the kid the GM wanted to keep: junior is where he goes.
+      if (d.junior && whereNow(d.playerId) === 'gone') { sendJuniorBack(d, reason || 'roster rules'); continue }
       notes.push(d.tryout
         ? `${d.name}'s tryout ends without a deal: ${reason ?? 'no room'}.`
         : want === 'nhl'
@@ -18363,7 +18575,7 @@ export class Career {
    *  eye on top of it (form, morale, specialty, practice habits, and a lean
    *  toward keeping a pro he would otherwise lose on waivers), and whether
    *  sending him down exposes him to a claim. */
-  private campCandidate(p: Player, current: 'nhl' | 'ahl', tryout: boolean): CampCandidate {
+  private campCandidate(p: Player, current: 'nhl' | 'ahl', tryout: boolean, junior?: string): CampCandidate {
     const coach = this.getTeamStaff(this.userTeamId as string).headCoach
     const ability = ratedOverall(p)
     const eye = coach ? coachAdjustedScore(p, coach) - ability : 0
@@ -18395,10 +18607,157 @@ export class Career {
       coachEye,
       current,
       ...(tryout ? { tryout: true } : {}),
+      ...(junior ? { junior } : {}),
       waiverRequired: waiver,
       ...(claimants[0] ? { claimedBy: claimants[0].abbreviation } : {}),
       ...(waiver && current === 'nhl' ? { claimants: claimants.length } : {}),
     }
+  }
+
+  /* ─────────── signed teenagers on a major-junior ticket ─────────── */
+
+  /** The GM's signed teenagers still with a major-junior club: on an entry-level
+   *  deal, under twenty, rights held by his club. The minors are closed to them
+   *  until twenty, so each fall they come to camp and the call is the big club
+   *  or back to junior. Best first, deterministic. */
+  private userJuniorSignees(): Array<{ p: Player; club: Team }> {
+    const out: Array<{ p: Player; club: Team }> = []
+    for (const c of this.data.league.competitions ?? []) {
+      if (isProLeagueAbbrev(c.abbrev)) continue
+      if (pathForLeague(canonicalLeagueKey(c.abbrev, c.name)) !== 'junior') continue
+      for (const tid of c.teamIds) {
+        const club = this.data.teams.get(tid as TeamId)
+        if (!club) continue
+        for (const id of club.roster) {
+          const p = this.data.players.get(id)
+          if (!p || p.retiredYear !== undefined || p.age >= 20) continue
+          if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+          if (!this.signedEntryLevel(p)) continue
+          out.push({ p, club })
+        }
+      }
+    }
+    return out.sort((a, b) => ratedOverall(b.p) - ratedOverall(a.p) || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))
+  }
+
+  /** The junior club a signed teenager on the GM's big club goes back to if he
+   *  is sent down: under twenty he can't be assigned to the minors. Null for
+   *  anyone the rule doesn't bind. */
+  private juniorTicketClub(p: Player): Team | null {
+    if (p.age >= 20 || !p.juniorReturnTeamId || !this.signedEntryLevel(p)) return null
+    return this.data.teams.get(p.juniorReturnTeamId) ?? null
+  }
+
+  /** Cut day says yes: a signed junior joins the big club. The same roster and
+   *  cap limits as a recall, and his junior club is kept on file for the day he
+   *  is sent back. */
+  private keepJuniorSignee(p: Player, club: Team): { ok: true } | { ok: false; reason: string } {
+    const nhl = this.userTeam
+    if (nhl.roster.includes(p.id)) return { ok: true }
+    const healthy = nhl.roster.map((id) => this.data.players.get(id)).filter((m): m is Player => !!m && m.injuryStatus === null)
+    if (healthy.length >= MAX_ROSTER_SIZE) {
+      return { ok: false, reason: `The big-club roster is full at ${MAX_ROSTER_SIZE}.` }
+    }
+    const capRoom = nhl.finances.salaryCap - capUsedFor(nhl, this.data.players) - this.userDeadCap
+    if (p.contract.salary > capRoom) {
+      return { ok: false, reason: `No cap room for ${p.name}: his $${(p.contract.salary / 1e6).toFixed(2)}M needs $${((p.contract.salary - capRoom) / 1e6).toFixed(2)}M more space.` }
+    }
+    club.roster = club.roster.filter((id) => id !== p.id)
+    repairLines(club, this.data.players)
+    for (const t of this.data.teams.values()) {
+      if (t !== nhl && t.roster.includes(p.id)) { t.roster = t.roster.filter((id) => id !== p.id); repairLines(t, this.data.players) }
+    }
+    nhl.roster.push(p.id)
+    repairLines(nhl, this.data.players)
+    p.juniorReturnTeamId = club.id
+    this.lockerArrival(this.userTeamId, p.id)
+    return { ok: true }
+  }
+
+  /** Send a signed teenager back to his junior club, off whichever of the GM's
+   *  rosters holds him. His deal and his rights stay where they are. */
+  private returnSigneeToJunior(p: Player, club: Team): void {
+    const nhl = this.userTeam
+    const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+    for (const t of [nhl, ahl]) {
+      if (!t || !t.roster.includes(p.id)) continue
+      t.roster = t.roster.filter((id) => id !== p.id)
+      repairLines(t, this.data.players)
+    }
+    if (!club.roster.includes(p.id)) {
+      club.roster.push(p.id)
+      repairLines(club, this.data.players)
+    }
+    p.juniorReturnTeamId = club.id
+  }
+
+  /** A man on a live entry-level deal who is still on an amateur club's roster:
+   *  whose contract it is and where that leaves him today. Null for anyone else,
+   *  an unsigned pick above all. */
+  private signedProspectStatus(p: Player): { orgId: string; orgName: string; isYours: boolean; line: string } | null {
+    if (!p.rightsTeamId || !this.signedEntryLevel(p)) return null
+    const home = this.amateurHomeOf(p)
+    const org = this.data.teams.get(p.rightsTeamId)
+    if (!home || !org) return null
+    const ours = (org.id as string) === (this.userTeamId as string)
+    const camp = this.trainingCamp
+    const atCamp = ours && !!camp && !camp.resolved && camp.decisions.some((d) => d.playerId === (p.id as string))
+    const state = atCamp ? 'camp' : this.phase === 'offseason' ? 'untilCamp' : 'season'
+    const season = `${this.year}-${String((this.year + 1) % 100).padStart(2, '0')}`
+    return {
+      orgId: org.id as string,
+      orgName: org.name,
+      isYours: ours,
+      line: signedProspectLine({ club: home.team.name, state, ...(state === 'season' ? { season } : {}) }),
+    }
+  }
+
+  /** A save from before signed juniors came to camp: bring each one into a camp
+   *  that is still open (off the coach's own bar: the battles are already named),
+   *  put his junior club on file, and tell the GM once where they are. */
+  private repairSignedJuniors(): void {
+    const kids = this.userJuniorSignees()
+    if (kids.length === 0) return
+    for (const { p, club } of kids) p.juniorReturnTeamId ??= club.id
+    const camp = this.trainingCamp
+    const campOpen = !!camp && !camp.resolved
+    if (camp && campOpen) {
+      for (const { p, club } of kids) {
+        const id = p.id as string
+        if (camp.decisions.some((d) => d.playerId === id)) continue
+        const plan: 'nhl' | 'ahl' = ratedOverall(p) >= this.orgNhlBar(this.userTeam, this.posGroup(p.position)) ? 'nhl' : 'ahl'
+        camp.decisions.push({
+          playerId: id, name: p.name, position: p.position, age: p.age,
+          ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+          current: 'ahl', coachPlan: plan, waiverRequired: false,
+          line: juniorCampLine(`${id}-${this.year}`, plan, { age: p.age, club: club.name }),
+          junior: { teamId: club.id as string, club: club.name },
+        })
+        if (camp.roster && !camp.roster.some((r) => r.playerId === id)) {
+          const blue = camp.roster.filter((r) => r.team === 'Blue').length
+          camp.roster.push({
+            playerId: id, name: p.name, position: p.position, age: p.age,
+            team: blue <= camp.roster.length - blue ? 'Blue' : 'Red', status: 'Signed junior',
+            ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+          })
+        }
+      }
+    }
+    const first = kids[0]!
+    const where = campOpen
+      ? `${kids.length === 1 ? 'He is' : 'They are'} in your camp now, and cut day decides: the big club, or back to junior.`
+      : `${kids.length === 1 ? 'He reports' : 'They report'} to your camp in September, and the call then is the big club or another year of junior.`
+    const rule = `Under twenty, a player signed out of major junior can't be assigned to the minors, so junior is where ${kids.length === 1 ? 'he plays' : 'they play'} until ${kids.length === 1 ? 'he makes' : 'they make'} your roster.`
+    if (kids.length === 1) {
+      this.pushNews('contract', `${first.p.name} is on his entry-level deal with ${first.club.name}`,
+        `${first.p.name} (${first.p.position}, ${first.p.age}) signed with you and is playing for ${first.club.name}. ${rule} ${where}`,
+        { playerId: first.p.id as string, teamId: this.userTeamId as string })
+      return
+    }
+    const list = kids.map(({ p, club }) => `${p.name} (${p.position}, ${p.age}): ${club.name}`)
+    this.pushNews('contract', `${kids.length} signed juniors are with their junior clubs`,
+      `These men have signed entry-level deals with you and are playing junior:\n\n• ${list.join('\n• ')}\n\n${rule} ${where}`,
+      { teamId: this.userTeamId as string })
   }
 
   /** Open the user's camp: the coach's opening depth chart, the contested
@@ -18415,15 +18774,20 @@ export class Career {
 
     const cands: CampCandidate[] = []
     const seen = new Set<string>()
-    const add = (id: string, current: 'nhl' | 'ahl', tryout: boolean): void => {
+    const add = (id: string, current: 'nhl' | 'ahl', tryout: boolean, junior?: string): void => {
       if (seen.has(id)) return
       const p = this.data.players.get(asPlayerId(id))
       if (!p) return
       seen.add(id)
-      cands.push(this.campCandidate(p, current, tryout))
+      cands.push(this.campCandidate(p, current, tryout, junior))
     }
     for (const id of team.roster) add(id as string, 'nhl', false)
     for (const id of ahl.roster) add(id as string, 'ahl', false)
+    // Signed teenagers still on a major-junior ticket report too: a kid with a
+    // contract is at his club's camp, and cut day is where the GM decides.
+    const juniors = this.userJuniorSignees()
+    const juniorClub = new Map(juniors.map((j) => [j.p.id as string, j.club] as const))
+    for (const j of juniors) add(j.p.id as string, 'ahl', false, j.club.name)
     for (const id of inviteIds) add(id, 'ahl', true)
 
     // The coach's chart has to fit the cap. If signing tryouts would break it,
@@ -18459,13 +18823,18 @@ export class Career {
     for (const c of cands) {
       const plan: 'nhl' | 'ahl' = inNhl.has(c.playerId) ? 'nhl' : 'ahl'
       const bid = battleOf.get(c.playerId)
-      if (!bid && !c.tryout && plan === c.current) continue
+      const jr = juniorClub.get(c.playerId)
+      // A signed junior always gets a call: he is not on either pro roster, so
+      // "no change" would leave him out of his own camp.
+      if (!bid && !c.tryout && !jr && plan === c.current) continue
       const line = c.tryout
         ? plan === 'nhl'
           ? 'In on a tryout and good enough to make it outright. Worth a contract.'
           : ptoBlocked
             ? 'In on a tryout, but there is no cap room to sign him without moving money first.'
             : 'In on a tryout as a camp body. Not pushing for a roster spot.'
+        : jr
+          ? juniorCampLine(`${c.playerId}-${this.year}`, plan, { age: c.age, club: jr.name })
         : plan === 'nhl'
           ? 'A clear call: he has outgrown the farm and walks onto the roster.'
           : c.waiverRequired
@@ -18484,6 +18853,7 @@ export class Career {
         ...(c.tryout ? { tryout: true } : {}),
         ...(bid ? { battleId: bid } : {}),
         ...(c.claimedBy ? { claimedBy: c.claimedBy } : {}),
+        ...(jr ? { junior: { teamId: jr.id as string, club: jr.name } } : {}),
       })
     }
 
@@ -18495,10 +18865,13 @@ export class Career {
     const bodies = this.trainingCamp.roster?.length ?? cands.length
     const named = depth.battles.map((b) => `• ${b.label}: ${b.contenders.map((c) => c.name).join(', ')}${b.waiverTrap ? ' (a waiver trap)' : ''}`)
     const [o1, o2] = this.campOpponents()
+    const signedJuniors = juniors.length > 0
+      ? `, ${juniors.length === 1 ? `${juniors[0]!.p.name} in from ${juniors[0]!.club.name} on his entry-level deal` : `${juniors.length} signed juniors`}`
+      : ''
     this.pushNews(
       'contract',
       'Training camp opens',
-      `${bodies} players reported for camp — the big club, the farm club and ${inviteIds.length > 0 ? `${inviteIds.length} tryout${inviteIds.length === 1 ? '' : 's'}` : 'no tryouts'}. ` +
+      `${bodies} players reported for camp — the big club, the farm club${signedJuniors} and ${inviteIds.length > 0 ? `${inviteIds.length} tryout${inviteIds.length === 1 ? '' : 's'}` : 'no tryouts'}. ` +
       (named.length > 0
         ? `${coachName} has ${named.length} real battle${named.length === 1 ? '' : 's'} on his board:\n\n${named.join('\n')}\n\n`
         : `${coachName}'s depth chart is settled; camp is about sharpness, not jobs.\n\n`) +
@@ -18538,6 +18911,7 @@ export class Career {
     camp.campDay = 1
     const { blue, red } = this.campSquads()
     const ptoSet = new Set(camp.decisions.filter((d) => d.tryout).map((d) => d.playerId))
+    const juniorSet = new Set(camp.decisions.filter((d) => d.junior).map((d) => d.playerId))
     const nhlSet = new Set(this.userTeam.roster.map((id) => id as string))
     camp.roster = [...blue.map((id) => [id, 'Blue'] as const), ...red.map((id) => [id, 'Red'] as const)]
       .map(([id, side]) => {
@@ -18548,7 +18922,7 @@ export class Career {
           position: p.position,
           age: p.age,
           team: side,
-          status: ptoSet.has(id) ? 'PTO' : nhlSet.has(id) ? 'On Roster' : 'Farm invite',
+          status: ptoSet.has(id) ? 'PTO' : juniorSet.has(id) ? 'Signed junior' : nhlSet.has(id) ? 'On Roster' : 'Farm invite',
           ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
         }
       })
@@ -18863,9 +19237,11 @@ export class Career {
           ? ` Sending him down needs waivers — ${c.claimedBy} would claim him.`
           : ' Sending him down needs waivers, but no club would put in a claim.'
         : ''
+      // A signed junior has no farm to fall back on: losing means junior.
+      const juniorNote = d.junior && !c.winning ? ` He goes back to ${d.junior.club} if it stays that way.` : ''
       d.line = played
-        ? `${c.winning ? 'Winning' : 'Losing'} ${label}: he ${c.cite ?? 'has played'}.${waiverNote}`
-        : `${c.winning ? 'Holds a spot in' : 'Chasing a spot in'} ${label} on the coach's opening chart.${waiverNote}`
+        ? `${c.winning ? 'Winning' : 'Losing'} ${label}: he ${c.cite ?? 'has played'}.${waiverNote}${juniorNote}`
+        : `${c.winning ? 'Holds a spot in' : 'Chasing a spot in'} ${label} on the coach's opening chart.${waiverNote}${juniorNote}`
     }
   }
 
@@ -18885,6 +19261,8 @@ export class Career {
         const won = c.winning
         verdict = `${coachName}: ${d.name} ${won ? 'won' : 'lost'} “${b.label}”. He ${c.cite ?? 'did not get into a game'}.`
         if (won && d.tryout) verdict += ' He has earned a league-minimum deal.'
+        else if (won && d.junior) verdict += ` He has taken a job at ${d.age}, and ${d.junior.club} will have to do without him.`
+        else if (!won && d.junior) verdict += ` He goes back to ${d.junior.club}; the minors are shut to him until he is twenty.`
         else if (won && d.current === 'ahl') verdict += ' He has taken the job from the outside.'
         else if (!won && d.current === 'nhl') {
           verdict += d.waiverRequired
@@ -18896,6 +19274,10 @@ export class Career {
           ? d.coachPlan === 'nhl'
             ? `${coachName}: ${d.name} was never in doubt on his tryout. Worth a league-minimum deal.`
             : `${coachName}: ${d.name} was a useful camp body on his tryout, not a roster player.`
+          : d.junior
+            ? d.coachPlan === 'nhl'
+              ? `${coachName}: ${d.name} is ${d.age} and already better than the men he would replace. Keep him here.`
+              : `${coachName}: ${d.name} is not ready for this league at ${d.age}. He goes back to ${d.junior.club} on his deal.`
           : d.coachPlan === 'nhl'
             ? `${coachName}: ${d.name} was not part of any battle — he is simply better than the men he replaces.`
             : `${coachName}: ${d.name} is below the cut line and was never in the fight.${d.waiverRequired ? d.claimedBy ? ` Waivers: ${d.claimedBy} would claim him.` : ' He would clear waivers.' : ''}`
@@ -19232,8 +19614,10 @@ export class Career {
     // A no-move man already on the big club is not the coach's to send down. A
     // proven one-way pro gets the same modest lean every opening chart gives him
     // (the full waiverProtection here was a 16–40 point wall no kid could climb).
+    // Nor is a teenager on a junior ticket: the farm is shut to him, so taking
+    // him off the big club means junior, and that call is the GM's own.
     const keep = (p: Player): number =>
-      (holdsNoMove(p) && wasNhl.has(p.id as string) ? 1e6 : 0) + coachAdjustedScore(p, coach) + this.openingChartLean(p)
+      ((holdsNoMove(p) || this.juniorTicketClub(p) !== null) && wasNhl.has(p.id as string) ? 1e6 : 0) + coachAdjustedScore(p, coach) + this.openingChartLean(p)
     for (const key of ['F', 'D', 'G'] as const) byGroup[key].sort((a, b) => keep(b) - keep(a))
 
     const newNhl: PlayerId[] = []
@@ -19402,6 +19786,26 @@ export class Career {
     }
 
     const isUser = nhlTeam.id === this.userTeamId
+
+    // The GM's teenager on a major-junior ticket: the minors are closed to him
+    // until he's twenty, so "down" is back to his junior club. The Actions menu
+    // says so before he clicks. (AI clubs: see returnJuniorBoundTeens.)
+    const juniorClub = isUser ? this.juniorTicketClub(p) : null
+    if (juniorClub) {
+      this.returnSigneeToJunior(p, juniorClub)
+      this.pushNews(
+        'contract',
+        `${p.name} returned to ${juniorClub.name}`,
+        juniorSentBody(`${playerId}-${this.year}-${this.currentDay}`, { name: p.name, pos: p.position, age: p.age, club: juniorClub.name }),
+        { playerId, teamId: this.userTeamId as string }
+      )
+      const tx = recordTransaction(this.transactionLedger, {
+        day: this.currentDay, year: this.year, kind: 'release', teamIds: [nhlTeam.id as string],
+        summary: `${nhlTeam.abbreviation} return ${p.name} to ${juniorClub.name}.`,
+      })
+      this.transactionLedger = tx.ledger
+      return { ok: true, note: juniorReturnNote(`${playerId}-${this.year}`, { name: p.name, club: juniorClub.name }) }
+    }
 
     // Waiver wire: a one-way veteran must clear waivers to be assigned. If a club
     // claims him, he's gone — his contract goes with him.
@@ -19716,8 +20120,11 @@ export class Career {
         if (nhlTeam.roster.length <= NHL_TARGET) return
         const nhlPlayers = nhlTeam.roster.map((id) => {
           const p = this.data.players.get(id)
-          // A no-move man is never part of the trim.
-          return p && !holdsNoMove(p) ? { id, ovr: overall(p.composites, p.position), k: p.position === 'G' ? 'g' as const : p.position === 'D' ? 'd' as const : 'f' as const } : null
+          // A no-move man is never part of the trim. Nor is the GM's teenager on
+          // a junior ticket: the farm is shut to him, and sending him back to
+          // junior is the GM's own call, never the roster rule's.
+          const pinned = !!p && (holdsNoMove(p) || (nhlTeamId === this.userTeamId && this.juniorTicketClub(p) !== null))
+          return p && !pinned ? { id, ovr: overall(p.composites, p.position), k: p.position === 'G' ? 'g' as const : p.position === 'D' ? 'd' as const : 'f' as const } : null
         }).filter((x): x is { id: PlayerId; ovr: number; k: 'f' | 'd' | 'g' } => x !== null)
         nhlPlayers.sort((a, b) => a.ovr - b.ovr || (a.id < b.id ? -1 : 1))
         const excess = nhlTeam.roster.length - NHL_TARGET
@@ -20305,7 +20712,10 @@ export class Career {
       `Nothing is tendered until you do it, and the deadline is July 1. ` +
       `A qualifying offer keeps his restricted rights: he can accept it as a one-year deal, file for arbitration, ` +
       `or be offer-sheeted by a rival. No tender and he's an unrestricted free agent, for nothing.`
-    this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {})
+    this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {
+      teamId: this.userTeamId as string,
+      action: { label: 'Open the offseason desk', screen: 'offseason' },
+    })
   }
 
   /** The last press before July 1, with RFAs nobody has decided on: their names,
@@ -23232,7 +23642,7 @@ export class Career {
         ? `Your rights run out on ${rightsDeadlineDate(deadline, this.prospectHomeOf(player)?.path)}.`
         : `No club holds his rights.`,
       reportsTo: home && home.path === 'junior' && player.age < 20
-        ? `He goes back to ${home.team.name} after signing.`
+        ? `He goes back to ${home.team.name} after signing, and comes to your camp in the fall.`
         : `He reports to your farm club after signing.`,
     }
   }
@@ -29415,7 +29825,7 @@ export class Career {
         return `Continue to ${MONTHS[parseInt(m ?? '1', 10) - 1]} ${parseInt(d ?? '1', 10)}`
       }
       if (this.phase === 'playoffs') {
-        return this.userOutOfPlayoffs() ? 'Continue — sim to the end of the playoffs' : 'Continue — next playoff games'
+        return this.userOutOfPlayoffs() ? 'Continue — tonight in the playoffs' : 'Continue — next playoff games'
       }
       // E3: dismissed — nothing moves until he takes a new chair.
       if (this.boardState.firedAtYear !== null) return 'Take a new job to continue'
@@ -29542,6 +29952,7 @@ export class Career {
           ? this.offseasonDateISO()
           : this.preseasonDateISO() ?? dayToDateISO(this.year, Math.max(1, this.currentDay)),
       continueLabel,
+      ...(this.playoffSkipOptions() ? { playoffSkip: this.playoffSkipOptions()! } : {}),
       draftPending: this.draftPending(),
       captainsPending: this.captainsPending(),
       ...(() => {
@@ -29557,8 +29968,11 @@ export class Career {
         ? { scoutDigestNewsId: this.scoutDigestNewsId }
         : {}),
       devCampPending: this.devCampShowable(),
+      ...(this.summerEvent() === 'lottery' ? { lotteryPending: true } : {}),
+      ...(this.summerEvent() === 'combine' ? { combinePending: true } : {}),
       ...(this.phase === 'offseason' && this.offseason
         ? {
+            offseasonDecisions: this.offseasonDecisions().filter((d) => d.id !== 'unsigned').reduce((sum, d) => sum + d.count, 0),
             offseasonStageLabel: (
               {
                 awards: 'Season awards',
@@ -29639,10 +30053,16 @@ export class Career {
 
   getSquad(): SquadView {
     const scratchedSet = new Set(this.practiceState.scratched)
-    return this.withClubStatus(buildSquadView(this.ctx(), {
+    const view = this.withClubStatus(buildSquadView(this.ctx(), {
       playerRatings: this.playerRatings,
       scratched: scratchedSet,
     }), this.userTeamId as string)
+    for (const row of view.rows) {
+      const p = this.data.players.get(asPlayerId(row.playerId))
+      const club = p ? this.juniorTicketClub(p) : null
+      if (club) row.juniorTicket = club.name
+    }
+    return view
   }
 
   getPlayer(playerId: string): PlayerProfileView {
@@ -29693,6 +30113,14 @@ export class Career {
       profile.unsignedPick = true
       profile.profileContract ??= { salary: 0, yearsRemaining: 0, expiryYear: 0, noTradeClause: false, twoWay: false, capHit: 0, freeAgentStatus: null, amateur: true }
     }
+    // Signed, and still with his amateur club: say whose man he is and where
+    // that leaves him, so a signed kid never reads as an unsigned one.
+    if (playerForLeague) {
+      const status = this.signedProspectStatus(playerForLeague)
+      if (status) profile.signedProspect = status
+      const drafted = this.draftLineFor(playerForLeague)
+      if (drafted) profile.draftLine = drafted
+    }
 
     // Career honours — trophies won during this career (Hart, Cup, medals, etc.),
     // shown as badges on the History tab, plus pre-career honours imported from the
@@ -29732,6 +30160,16 @@ export class Career {
       if (detail) profile.profileContract.detail = detail
       const rights = this.prospectRightsFor(playerForLeague)
       if (rights) profile.profileContract.prospectRights = rights
+      // A signed man playing junior has a real deal: the amateur block is
+      // zeroed for kids with no contract, and his tab read "$0, 0 years left".
+      if (profile.signedProspect) {
+        const c = playerForLeague.contract
+        Object.assign(profile.profileContract, {
+          salary: c.salary, capHit: c.salary, yearsRemaining: c.yearsRemaining,
+          expiryYear: contractExpiryYear(c, this.dealYear), twoWay: c.twoWay,
+          rightsStatus: contractStatus(playerForLeague),
+        })
+      }
     }
 
     /* ── E2: extensions. What the club has already committed to, and whether it
@@ -30141,6 +30579,10 @@ export class Career {
       } : {}),
       ...(p?.contract.clause === 'full' && !p.ntcWaived ? { noMove: true } : {}),
       needsWaivers: p ? this.requiresWaivers(p) : false,
+      ...(() => {
+        const club = p && onNhlRoster ? this.juniorTicketClub(p) : null
+        return club ? { juniorTicket: { club: club.name } } : {}
+      })(),
       buyoutOpen,
       ...(buyoutClosedReason !== undefined ? { buyoutClosedReason } : {}),
       ...(buyoutDeadCapPerYear !== undefined && buyoutDeadCapYears !== undefined ? { buyoutDeadCapPerYear, buyoutDeadCapYears } : {}),
@@ -34620,37 +35062,155 @@ export class Career {
     return (sched.homeTeamId === this.userTeamId ? sched.awayTeamId : sched.homeTeamId) as string
   }
 
-  /** Daily pass: surface newly-discovered prospects into the Scouting Centre.
-   *  A player is evaluated once, the first time his knowledge crosses the
-   *  discovery threshold during play — so the list starts empty and fills up. */
+  /** Daily pass: a newly-known prospect who clears the bar goes into the scouts'
+   *  NOTEBOOK, not onto the GM's desk. Each is evaluated once, the first time his
+   *  knowledge crosses the discovery threshold. The desk is supplied weekly from
+   *  the notebook ({@link fileScoutReports}). */
   private surfaceScoutFinds(day: number): void {
     const st = this.scouting
     if (!st.recommendations) st.recommendations = []
     if (!st.seen) st.seen = []
+    if (!st.notebook) st.notebook = []
     // `seen` = players we will NOT surface (known at start, our own org, or
-    // evaluated-and-rejected). Players we ACCEPT live in `recommendations`, not
-    // `seen`, so the cap below can never permanently bury an accepted find.
+    // evaluated-and-rejected). Names we ACCEPT live in the notebook and then in
+    // `recommendations`, never in `seen`.
     const seen = new Set(st.seen)
     const dismissed = new Set(st.dismissed ?? [])
-    const recIds = new Set(st.recommendations.map((r) => r.playerId))
+    const held = new Set([...st.recommendations.map((r) => r.playerId), ...st.notebook.map((n) => n.playerId)])
     const own = this.ownOrgIds()
-    let added = false
     for (const [pid, k] of st.knowledge) {
-      if (k < DISCOVERY_THRESHOLD || seen.has(pid) || recIds.has(pid) || dismissed.has(pid)) continue
+      if (k < DISCOVERY_THRESHOLD || seen.has(pid) || held.has(pid) || dismissed.has(pid)) continue
       if (own.has(pid)) { seen.add(pid); continue } // don't "discover" our own org
       const p = this.data.players.get(asPlayerId(pid))
       if (!p) { seen.add(pid); continue }
       const rec = this.evaluateForRecommendation(p, day)
-      if (rec) { st.recommendations.push(rec); recIds.add(pid); added = true }
+      if (rec) { st.notebook.push({ playerId: pid, ...(rec.scoutId ? { scoutId: rec.scoutId } : {}) }); held.add(pid) }
       else seen.add(pid)
     }
-    if (added) {
-      const rank = { 'A+': 0, A: 1, B: 2, C: 3 } as const
-      st.recommendations.sort((a, b) => rank[a.grade] - rank[b.grade])
-      // Cap generously; dropped finds are NOT marked seen, so they can return.
-      if (st.recommendations.length > 120) st.recommendations.length = 120
-    }
     st.seen = [...seen]
+  }
+
+  /** The roster's thin position groups, as the Reports tab flags them. */
+  private scoutNeedGroups(): Set<ScoutNeedGroup> {
+    return rosterNeedGroups(this.userTeam.roster.flatMap((id) => {
+      const p = this.data.players.get(id)
+      return p ? [{ position: p.position, overall: ratedOverall(p) }] : []
+    }))
+  }
+
+  /**
+   * Weekly: what reaches the GM's desk (scoutSupply.ts holds the rules).
+   *  - a report nobody answered goes stale and leaves on its own;
+   *  - a report on a man who has joined our own organisation is closed;
+   *  - second looks that are done come back as an updated report;
+   *  - each scout files his best one or two names from the notebook, up to the
+   *    department's weekly number and the room left on the desk.
+   * Returns what changed, for the digest and the measure.
+   */
+  private fileScoutReports(day: number): { filed: number; expired: number; returned: number } {
+    const st = this.scouting
+    if (!st.recommendations) st.recommendations = []
+    if (!st.notebook) st.notebook = []
+    if (!st.seen) st.seen = []
+    const today = dayToDateISO(this.year, day)
+    const shortlisted = new Set(st.shortlist ?? [])
+    const dismissed = new Set(st.dismissed ?? [])
+    const own = this.ownOrgIds()
+    const seen = new Set(st.seen)
+    const out = { filed: 0, expired: 0, returned: 0 }
+
+    // Second looks that are done: re-read him and put the report back.
+    const stillOut: NonNullable<ScoutingState['relook']> = []
+    for (const r of st.relook ?? []) {
+      const rec = st.recommendations.find((x) => x.playerId === r.playerId)
+      if (!rec || shortlisted.has(r.playerId)) continue
+      const done = daysBetweenISO(r.sent, today) >= SECOND_LOOK_DAYS || knowledgeOf(st, r.playerId) >= 95
+      if (!done) { stillOut.push(r); continue }
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      const fresh = p ? this.evaluateForRecommendation(p, day) : null
+      if (!fresh) {
+        // The closer look talked the scout out of him.
+        st.recommendations = st.recommendations.filter((x) => x.playerId !== r.playerId)
+        seen.add(r.playerId)
+        continue
+      }
+      Object.assign(rec, fresh, { secondLook: true })
+      out.returned++
+    }
+    st.relook = stillOut
+    const outNow = new Set(stillOut.map((r) => r.playerId))
+
+    // Stale and closed reports leave the desk.
+    st.recommendations = st.recommendations.filter((r) => {
+      if (shortlisted.has(r.playerId) || outNow.has(r.playerId)) return true
+      if (own.has(r.playerId) || !this.data.players.has(asPlayerId(r.playerId))) { seen.add(r.playerId); return false }
+      if (reportExpired(r.grade, daysBetweenISO(r.foundDate, today))) { seen.add(r.playerId); out.expired++; return false }
+      return true
+    })
+
+    // This week's filings, best first, each scout to his quota.
+    const filedIds = new Set(st.recommendations.map((r) => r.playerId))
+    st.notebook = st.notebook.filter((n) =>
+      !filedIds.has(n.playerId) && !dismissed.has(n.playerId) && !own.has(n.playerId) && this.data.players.has(asPlayerId(n.playerId)))
+    const needs = this.scoutNeedGroups()
+    const scored: NotebookEntry[] = st.notebook.map((n) => {
+      const p = this.data.players.get(asPlayerId(n.playerId))!
+      const ceiling = this.scoutedCeilingOf(p)
+      return {
+        playerId: n.playerId,
+        ...(n.scoutId ? { scoutId: n.scoutId } : {}),
+        score: findScore({ ceiling, knowledge: knowledgeOf(st, n.playerId), sleeper: false, fitsNeed: needs.has(needGroupOf(p.position)) }),
+      }
+    })
+    const waiting = st.recommendations.filter((r) => !shortlisted.has(r.playerId) && !outNow.has(r.playerId)).length
+    const picks = pickWeeklyFilings({ notebook: scored, scouts: st.assignments, waiting })
+    const gone = new Set<string>()
+    for (const pick of picks) {
+      gone.add(pick.playerId)
+      const p = this.data.players.get(asPlayerId(pick.playerId))!
+      const rec = this.evaluateForRecommendation(p, day)
+      if (rec) { st.recommendations.push(rec); out.filed++ }
+      else seen.add(pick.playerId) // he no longer clears the bar
+    }
+    st.notebook = st.notebook.filter((n) => !gone.has(n.playerId))
+    // A notebook is a season's working list, not an archive: keep the best.
+    if (st.notebook.length > 240) {
+      const rank = new Map(scored.map((x) => [x.playerId, x.score]))
+      st.notebook = [...st.notebook].sort((a, b) => (rank.get(b.playerId) ?? 0) - (rank.get(a.playerId) ?? 0)).slice(0, 240)
+    }
+    const order = { 'A+': 0, A: 1, B: 2, C: 3 } as const
+    st.recommendations.sort((a, b) => order[a.grade] - order[b.grade])
+    st.seen = [...seen]
+    return out
+  }
+
+  /**
+   * An older save carries the old backlog: every name filed the day it turned
+   * up, most of them graded A. Keep what the GM shortlisted, re-grade the rest
+   * on today's rules, leave the best on a full desk and hand the others back to
+   * the scouts' notebook to be filed a few a week.
+   */
+  private migrateScoutSupply(): void {
+    const st = this.scouting
+    const recs = st.recommendations ?? []
+    const shortlisted = new Set(st.shortlist ?? [])
+    const needs = this.scoutNeedGroups()
+    const keep: ScoutRecommendation[] = []
+    const queue: Array<{ rec: ScoutRecommendation; score: number }> = []
+    for (const r of recs) {
+      const p = this.data.players.get(asPlayerId(r.playerId))
+      if (!p) continue
+      const ceiling = this.scoutedCeilingOf(p)
+      const facts = { ceiling, knowledge: knowledgeOf(st, r.playerId), sleeper: r.reason.startsWith('Undervalued'), fitsNeed: needs.has(needGroupOf(p.position)) }
+      r.grade = gradeFind(facts)
+      if (shortlisted.has(r.playerId)) keep.push(r)
+      else queue.push({ rec: r, score: findScore(facts) })
+    }
+    queue.sort((a, b) => b.score - a.score)
+    const today = dayToDateISO(this.year, this.currentDay)
+    const desk = queue.slice(0, DESK_ROOM).map((q) => ({ ...q.rec, foundDate: today }))
+    st.notebook = [...(st.notebook ?? []), ...queue.slice(DESK_ROOM).map((q) => ({ playerId: q.rec.playerId, ...(q.rec.scoutId ? { scoutId: q.rec.scoutId } : {}) }))]
+    st.recommendations = [...keep, ...desk]
   }
 
   /* ─────────────────── Scouting Centre triage (FM-style) ─────────────────── */
@@ -34692,6 +35252,8 @@ export class Career {
     st.dismissed = [...dis]
     if (st.recommendations) st.recommendations = st.recommendations.filter((r) => r.playerId !== playerId)
     if (st.shortlist) st.shortlist = st.shortlist.filter((id) => id !== playerId)
+    if (st.relook) st.relook = st.relook.filter((r) => r.playerId !== playerId)
+    if (st.notebook) st.notebook = st.notebook.filter((n) => n.playerId !== playerId)
     this.unwatchPlayer(playerId)
     return { ok: true }
   }
@@ -34898,6 +35460,10 @@ export class Career {
     })
     const scout = ranked[0]!
     this.assignScoutTarget(scout.scoutId, { kind: 'player', playerId }, 'all')
+    // The report leaves the desk until he is back with a closer read.
+    const st = this.scouting
+    const sent = dayToDateISO(this.year, this.currentDay)
+    st.relook = [...(st.relook ?? []).filter((r) => r.playerId !== playerId), { playerId, sent }]
     return { ok: true, scoutName: scout.name }
   }
 
@@ -34942,7 +35508,8 @@ export class Career {
     // save-compat belt-and-braces.)
     const shortlisted = new Set(st.shortlist ?? [])
     const dismissed = new Set(st.dismissed ?? [])
-    const untriagedRecs = recs.filter((r) => !shortlisted.has(r.playerId) && !dismissed.has(r.playerId))
+    const outForLook = new Set((st.relook ?? []).map((r) => r.playerId))
+    const untriagedRecs = recs.filter((r) => !shortlisted.has(r.playerId) && !dismissed.has(r.playerId) && !outForLook.has(r.playerId))
     const untriaged = untriagedRecs.length
     // The embedded cards: best-graded untriaged prospects, capped so the mail
     // stays a briefing rather than the whole Scouting Centre.
@@ -35050,7 +35617,8 @@ export class Career {
     if (scout && potStars < scout.minPotentialStars) return null
 
     const role = ceilingRoleShort(ourCeiling, p.position)
-    const grade: ScoutRecommendation['grade'] = potStars >= 4.5 ? 'A+' : potStars >= 4 ? 'A' : potStars >= 3 ? 'B' : 'C'
+    // A grade is how hard the scout is pushing, and A is rare (scoutSupply.ts).
+    const grade = gradeFind({ ceiling: ourCeiling, knowledge: knowledgeOf(this.scouting, p.id as string), sleeper })
     // The scout's note, in a scout's words. It used to read "High-upside
     // prospect — projects as a Middle-six F" for every find — a UI chip in a
     // sentence, and "high upside" stamped on third-pair defencemen. The band
@@ -37137,7 +37705,196 @@ export class Career {
       }),
       capUsed,
       salaryCap: team.finances.salaryCap,
+      decisions: this.offseasonDecisions(),
+      expiringRights: os.stage === 'resign' || os.stage === 'freeAgency' || os.stage === 'draft' ? this.rightsRunningOut() : [],
     }
+  }
+
+  /** Unsigned picks of ours whose rights run out at the next deadline, best
+   *  prospect first, each with the staff's call as a label. */
+  private rightsRunningOut(): NonNullable<OffseasonView['expiringRights']> {
+    const ranks = this.orgProspectRanks()
+    const rows: Array<{ rank: number; row: NonNullable<OffseasonView['expiringRights']>[number] }> = []
+    for (const [id, home] of this.rightsHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      const call = this.prospectCallFor(p, home)
+      if (!call || !call.finalYear) continue
+      rows.push({
+        rank: ranks.get(id) ?? 999,
+        row: { playerId: id, name: p.name, position: p.position, age: p.age, club: home.team.name, date: call.date, advice: ADVICE_LABEL[call.advice] },
+      })
+    }
+    return rows.sort((a, b) => a.rank - b.rank || a.row.name.localeCompare(b.row.name)).map((r) => r.row)
+  }
+
+  /**
+   * What on the offseason desk is waiting on the GM himself, in the order the
+   * summer runs. Staff advise and the GM acts, so each of these stays open
+   * until he answers it; `ifLeft` says what the calendar does otherwise.
+   */
+  private offseasonDecisions(): OffseasonDecisionView[] {
+    const os = this.offseason
+    if (!os || this.phase !== 'offseason') return []
+    const out: OffseasonDecisionView[] = []
+    const n = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
+    if (this.draftPending()) {
+      out.push({ id: 'draft', label: 'The entry draft is on', count: 1, ifLeft: 'Nothing moves until every pick is in', anchor: 'draft' })
+    }
+    if (os.stage === 'resign') {
+      if (this.offerSheets.length > 0) {
+        out.push({ id: 'offerSheets', label: n(this.offerSheets.length, 'offer sheet on your player', 'offer sheets on your players'), count: this.offerSheets.length, ifLeft: 'Unmatched, he leaves for the draft picks', anchor: 'offerSheets' })
+      }
+      const farmDepth = (id: string): boolean => this.isFarmDepth(asPlayerId(id))
+      const counters = this.resignOffers.filter((o) => o.status === 'countered' && !farmDepth(o.playerId)).length
+      if (counters > 0) out.push({ id: 'counters', label: n(counters, 'counter-offer to answer', 'counter-offers to answer'), count: counters, ifLeft: 'His camp waits, and its patience runs down', anchor: 'resign' })
+      const undecided = this.undecidedRfas().length
+      if (undecided > 0) out.push({ id: 'qualifying', label: n(undecided, 'qualifying offer undecided', 'qualifying offers undecided'), count: undecided, ifLeft: 'No tender by July 1 and he walks, unrestricted', anchor: 'resign' })
+      const talking = new Set(this.resignOffers.filter((o) => o.status === 'pending' || o.status === 'countered').map((o) => o.playerId))
+      const rows = new Map(this.resignStatus)
+      for (const id of this.orgExpiring()) if (!rows.has(id)) rows.set(id, 'pending')
+      const open = [...rows].filter(([id, st]) => st === 'pending' && !talking.has(id as string) && !this.isFarmDepth(id)).length
+      if (open > 0) out.push({ id: 'unsigned', label: n(open, 'expiring player with no offer out', 'expiring players with no offer out'), count: open, ifLeft: 'Unsigned on July 1, they go to market', anchor: 'resign' })
+    }
+    if (os.stage === 'resign' || os.stage === 'freeAgency') {
+      const rights = this.rightsRunningOut().length
+      if (rights > 0) out.push({ id: 'rights', label: n(rights, 'draft pick whose rights run out', 'draft picks whose rights run out'), count: rights, ifLeft: 'Unsigned at the deadline, the rights lapse', anchor: 'rights' })
+    }
+    if (os.stage === 'freeAgency') {
+      const sealed = this.arbitrationCases.filter((c) => c.heard === false).length
+      if (sealed > 0) out.push({ id: 'arbitrationSettle', label: n(sealed, 'arbitration case you can still settle', 'arbitration cases you can still settle'), count: sealed, ifLeft: `It goes to a hearing on July ${ARB_HEARING_DAY}`, anchor: 'arbitration' })
+      const awards = this.arbitrationCases.filter((c) => c.heard !== false).length
+      if (awards > 0) out.push({ id: 'arbitrationAward', label: n(awards, 'arbitration award to accept or walk from', 'arbitration awards to accept or walk from'), count: awards, ifLeft: 'Unanswered, the award binds the club', anchor: 'arbitration' })
+      if (this.rosterStop() !== null) out.push({ id: 'roster', label: 'Your roster is short', count: 1, ifLeft: 'The summer cannot end until it is filled', anchor: 'market' })
+    }
+    return out
+  }
+
+  /** The summer press the calendar is standing on, when it is one with an
+   *  event screen: the draft lottery (early May) or the combine (June 1). */
+  private summerEvent(): 'lottery' | 'combine' | null {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || !os || os.stage !== 'awards' || this.boardState.firedAtYear !== null) return null
+    const beat = os.summerBeat ?? 0
+    if (beat === 1 && this.lastLottery?.winnerTeamId) return 'lottery'
+    if (beat === 2 && (this.tentpoles.combine?.rows.length ?? 0) > 0) return 'combine'
+    return null
+  }
+
+  /** The draft lottery exactly as it was drawn. The show reveals this and can
+   *  never change it. Null until this summer's draw has been made. */
+  getDraftLottery(): DraftLotteryView | null {
+    const l = this.lastLottery
+    if (!l?.orderTeamIds || !l.seedTeamIds || !l.winnerTeamId) return null
+    const seedOf = new Map(l.seedTeamIds.map((id, i) => [id, i + 1]))
+    const pickOf = new Map(l.orderTeamIds.map((id, i) => [id, i + 1]))
+    const oddsOf = new Map((l.pool ?? []).map((x) => [x.teamId, x.odds]))
+    const club = (id: string): LotteryClubView | null => {
+      const t = this.data.teams.get(asTeamId(id))
+      if (!t) return null
+      const odds = oddsOf.get(id)
+      return {
+        teamId: id, name: t.name, abbr: t.abbreviation, colors: { primary: t.colors.primary, secondary: t.colors.secondary },
+        isUser: id === (this.userTeamId as string), seed: seedOf.get(id) ?? 0, pick: pickOf.get(id) ?? 0,
+        ...(odds !== undefined ? { odds } : {}),
+      }
+    }
+    const order = l.orderTeamIds.map(club).filter((c): c is LotteryClubView => c !== null)
+    const pool = (l.pool ?? []).map((x) => club(x.teamId)).filter((c): c is LotteryClubView => c !== null)
+    const year = l.year ?? this.year + 1
+    const top = this.data.league.draftClasses.find((c) => c.year === year)?.prospects[0]
+    const topP = top ? this.data.players.get(top.playerId) : undefined
+    const topClub = topP ? this.worldClubInfoByPid().get(topP.id as string)?.club : undefined
+    return {
+      year, order, pool, winnerTeamId: l.winnerTeamId, userTeamId: this.userTeamId as string,
+      ...(topP ? { topProspect: { playerId: topP.id as string, name: topP.name, position: topP.position, ...(topClub ? { club: topClub } : {}) } } : {}),
+    }
+  }
+
+  /** The combine as the sim ran it: the tests, who moved and why, the GM's own
+   *  targets, and what the week added to his scouts' files. */
+  getCombine(): CombineEventView | null {
+    const combine = this.tentpoles.combine
+    if (!combine || combine.rows.length === 0) return null
+    const year = this.offseason?.draft?.year ?? this.year + 1
+    const cls = this.data.league.draftClasses.find((c) => c.year === year)
+    const rankOf = new Map((cls?.prospects ?? []).map((p) => [p.playerId as string, p.rank]))
+    const ranks = testRanks(combine.rows)
+    const clubInfo = this.worldClubInfoByPid()
+    const shortlist = new Set(this.scouting.shortlist ?? [])
+    const pinned = new Set((this.scouting.watchList ?? []).map((w) => w.playerId))
+    const board = new Set(this.getDraftRankings().scoutBoard.filter((r) => r.seen).slice(0, 12).map((r) => r.playerId))
+    const interviewed = new Set(combine.interviewed ?? [])
+    const field = combine.rows.length
+    const rows: CombineEventRowView[] = []
+    for (const row of combine.rows) {
+      const p = this.data.players.get(asPlayerId(row.playerId))
+      if (!p) continue
+      const pid = row.playerId
+      const after = row.knowAfter ?? knowledgeOf(this.scouting, pid)
+      const before = row.knowBefore ?? after
+      const nowKnown = knowledgeOf(this.scouting, pid)
+      const testRank = ranks.get(pid) ?? field
+      const publicRank = rankOf.get(pid) ?? 0
+      const why = moveReason({ row, publicRank, testRank, field })
+      const target = shortlist.has(pid) ? 'shortlist' as const : pinned.has(pid) ? 'pinned' as const : board.has(pid) ? 'board' as const : undefined
+      const asked = this.interviews.get(pid) ?? []
+      const info = clubInfo.get(pid)
+      rows.push({
+        playerId: pid, name: p.name, position: p.position, age: p.age,
+        ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
+        ...(info ? { club: info.club, leagueAbbr: info.leagueAbbr } : {}),
+        rank: publicRank,
+        ...(p.heightCm !== undefined ? { heightCm: p.heightCm } : {}),
+        ...(p.weightKg !== undefined ? { weightKg: p.weightKg } : {}),
+        sprint: row.sprint, agility: row.agility, strength: row.strength, testRank,
+        interview: row.interview, riser: row.riser, faller: row.faller,
+        ...(why ? { moveWhy: why } : {}),
+        ...(target ? { target } : {}),
+        knowBefore: Math.round(before), knowAfter: Math.round(Math.max(after, nowKnown)),
+        readBefore: READ_BAND_LABEL[readBandOf(before)], readAfter: READ_BAND_LABEL[readBandOf(Math.max(after, nowKnown))],
+        ...(interviewed.has(pid)
+          ? { answers: asked.map((qid) => answerInterviewQuestion(p, qid)).filter((a): a is NonNullable<typeof a> => a !== null) }
+          : {}),
+        questionsLeft: Math.max(0, INTERVIEW_QUESTIONS.length - asked.length),
+      })
+    }
+    rows.sort((a, b) => (a.rank || 9999) - (b.rank || 9999))
+    return {
+      year, attendees: field, rows,
+      interviewSlots: COMBINE_INTERVIEW_SLOTS,
+      interviewsLeft: Math.max(0, COMBINE_INTERVIEW_SLOTS - interviewed.size),
+      gains: knowledgeGains(combine.rows.flatMap((r) => (r.knowBefore !== undefined && r.knowAfter !== undefined
+        ? [{ before: r.knowBefore, after: r.knowAfter, bandBefore: readBandOf(r.knowBefore), bandAfter: readBandOf(r.knowAfter) }]
+        : []))),
+    }
+  }
+
+  /** Sit down with a prospect at the combine: up to three questions he has not
+   *  been asked, answered on the spot. The club gets a handful of these, and
+   *  each one sharpens the file the way any interview does. */
+  combineInterview(playerId: string): { ok: boolean; message?: string } {
+    const combine = this.tentpoles.combine
+    if (!combine || this.phase !== 'offseason' || this.draftPending() || (this.offseason?.stage !== 'awards')) {
+      return { ok: false, message: 'The combine is over.' }
+    }
+    if (!combine.rows.some((r) => r.playerId === playerId)) return { ok: false, message: 'He was not at the combine.' }
+    const done = combine.interviewed ?? []
+    if (done.includes(playerId)) return { ok: false, message: 'You have already sat down with him this week.' }
+    if (done.length >= COMBINE_INTERVIEW_SLOTS) return { ok: false, message: `All ${COMBINE_INTERVIEW_SLOTS} of your interview slots are used.` }
+    const player = this.data.players.get(asPlayerId(playerId))
+    if (!player) return { ok: false, message: 'Player not found.' }
+    const asked = this.interviews.get(playerId) ?? []
+    const fresh = INTERVIEW_QUESTIONS.filter((q) => !asked.includes(q.id)).slice(0, 3)
+    if (fresh.length === 0) return { ok: false, message: 'Your staff have already interviewed him thoroughly.' }
+    for (const q of fresh) asked.push(q.id)
+    this.interviews.set(playerId, asked)
+    this.pendingInterviews = this.pendingInterviews.filter((i) => i.playerId !== playerId)
+    addKnowledge(this.scouting, playerId, 10)
+    combine.interviewed = [...done, playerId]
+    this.draftRankCache = null
+    return { ok: true }
   }
 
   private computeAwards(): Array<{ award: string; winner: ReturnType<typeof badge> & { teamAbbr: string } }> {
@@ -38577,6 +39334,8 @@ export class Career {
         knowledge: [...this.scouting.knowledge],
         assignments: [...this.scouting.assignments],
         recommendations: [...(this.scouting.recommendations ?? [])],
+        notebook: (this.scouting.notebook ?? []).map((n) => ({ ...n })),
+        relook: (this.scouting.relook ?? []).map((r) => ({ ...r })),
         seen: [...(this.scouting.seen ?? [])],
         judgment: [...(this.scouting.judgment ?? [])],
         scoutHistory: (this.scouting.scoutHistory ?? []).map(([sid, pids]) => [sid, [...pids]] as [string, string[]]),
@@ -38668,6 +39427,8 @@ export class Career {
       elcAgmSigns: [...this.elcAgmSigns],
       gmSignsRule: true,
       worldMarketRule: true,
+      juniorCampRule: true,
+      scoutSupplyRule: true,
       resignDismissed: [...this.resignStatus].filter(([, s]) => s === 'dismissed').map(([id]) => id as string),
       elcWarned: [...this.elcWarned],
       campPromises: this.campPromises.map((c) => ({ ...c })),
@@ -38816,6 +39577,8 @@ export class Career {
         knowledge: [...snapshot.scouting.knowledge],
         assignments: [...snapshot.scouting.assignments],
         recommendations: [...(snapshot.scouting.recommendations ?? [])],
+        notebook: [...(snapshot.scouting.notebook ?? [])],
+        relook: [...(snapshot.scouting.relook ?? [])],
         seen: [...(snapshot.scouting.seen ?? [])],
         judgment: [...(snapshot.scouting.judgment ?? [])],
         scoutHistory: [...(snapshot.scouting.scoutHistory ?? [])],
@@ -39210,6 +39973,8 @@ export class Career {
     career.evaluateClubStatusNow(true)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
+    if (!snapshot.juniorCampRule) career.repairSignedJuniors()
+    if (!snapshot.scoutSupplyRule) career.migrateScoutSupply()
     return career
   }
 

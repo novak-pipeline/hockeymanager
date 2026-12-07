@@ -134,4 +134,33 @@ describe('scene ledger — live rooms the GM never saw open themselves (loop aud
   it('the scout digest is mail, never an unseen scene', () => {
     expect(new SceneLedger().unseen({ scoutDigestPending: true, scoutDigestNewsId: 'n1' })).toBeNull()
   })
+  it('the lottery and the combine are shows: they open themselves and last one press', () => {
+    const led = new SceneLedger()
+    const before: GateFlags = {}
+    const lottery: GateFlags = { lotteryPending: true, continueLabel: 'Continue to the combine' }
+    expect(led.afterPress(lottery, before)?.screen).toBe('draftLottery')
+    // In the room, Continue moves the summer on.
+    expect(routeContinue({ dashboard: lottery, screen: 'draftLottery', lastRoute: null }).kind).toBe('spend')
+    // Anywhere else, Continue still advances: the show is never forced.
+    expect(routeContinue({ dashboard: lottery, screen: 'dashboard', lastRoute: null }).kind).toBe('advance')
+    const combine: GateFlags = { combinePending: true, continueLabel: 'Continue to awards night' }
+    expect(led.afterPress(combine, lottery)?.screen).toBe('combine')
+  })
+
+  it('a show that shares its press with the season review is not lost behind it', () => {
+    const both: GateFlags = { reviewPending: true, lotteryPending: true, continueLabel: 'Continue to the combine' }
+    const led = new SceneLedger()
+    // The review opens first...
+    expect(led.afterPress(both, {})?.key).toBe('seasonReview')
+    // ...and Continue from that room walks to the lottery once, instead of past it.
+    const first = routeContinue({ dashboard: both, screen: 'seasonReview', lastRoute: null })
+    expect(first.kind).toBe('route')
+    expect(first.kind === 'route' && first.gate.screen).toBe('draftLottery')
+    // Then it spends: from the show, and from the review if he walks back (no ping-pong).
+    expect(routeContinue({ dashboard: both, screen: 'draftLottery', lastRoute: { screen: 'draftLottery', label: both.continueLabel! } }).kind).toBe('spend')
+    expect(routeContinue({ dashboard: both, screen: 'seasonReview', lastRoute: { screen: 'draftLottery', label: both.continueLabel! } }).kind).toBe('spend')
+    // A review he answered properly leaves the lottery as the next unseen room.
+    led.markShown('seasonReview')
+    expect(led.unseen({ lotteryPending: true })?.key).toBe('draftLottery')
+  })
 })

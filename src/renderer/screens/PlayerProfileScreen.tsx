@@ -1101,6 +1101,7 @@ function TabProfile({
           )}
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
+          {d.draftLine && <div className="pp-band-row small" data-testid="pp-draft-line">{d.draftLine}</div>}
           {d.clubStatus?.map((c) => (
             <div key={c.teamId} className="pp-band-row small" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               <ClubStatusBadge tier={c.tier} note={c.story} />
@@ -1117,7 +1118,28 @@ function TabProfile({
         {/* Contract */}
         <div className="pp-band-col">
           <div className="pp-band-label">Contract</div>
-          {d.profileContract?.amateur
+          {d.signedProspect
+            ? (
+              // Signed and playing for his amateur club: the deal first, then
+              // where that leaves him, so he never reads as an unsigned pick.
+              <>
+                <div className="pp-band-row">
+                  <span className="chip chip-accent" style={{ fontSize: 10 }}>Signed · entry-level deal</span>
+                </div>
+                <div className="pp-band-row small">
+                  With <TeamLink teamId={d.signedProspect.orgId} name={d.signedProspect.orgName} />
+                  {d.signedProspect.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}
+                </div>
+                {d.profileContract?.detail && (
+                  <div className="pp-band-row">
+                    <strong>{fmtMoney(d.profileContract.detail.years[0]?.capHit ?? d.profileContract.salary)}</strong>
+                    <span className="muted small"> /yr · through {d.profileContract.detail.years[d.profileContract.detail.years.length - 1]?.season}</span>
+                  </div>
+                )}
+                <div className="pp-band-row small">{d.signedProspect.line}</div>
+              </>
+            )
+            : d.profileContract?.amateur
             ? (
               <>
                 {d.teamName
@@ -1685,6 +1707,12 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
   return (
     <div className="stack">
       <Panel title="Contract Details">
+        {d.signedProspect && (
+          <>
+            <InfoRow label="Status" value={`Signed, entry-level deal with ${d.signedProspect.orgName}`} />
+            <InfoRow label="Where he is" value={d.signedProspect.line} />
+          </>
+        )}
         <InfoRow label="Annual salary" value={fmtMoney(salary)} />
         <InfoRow label="Cap hit" value={fmtMoney(capHit)} />
         {pc?.buriedCapHit !== undefined && (

@@ -92,7 +92,7 @@ export interface NewsItem {
    * A way to act on this mail: the inbox renders it as a button to that screen.
    * Additive/optional for save compat.
    */
-  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' }
+  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' }
   /**
    * A8 — how far this beat is allowed to travel.
    *

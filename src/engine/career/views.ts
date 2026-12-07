@@ -147,6 +147,10 @@ export interface TrainingCampState {
     /** Abbreviation of the club first in line to claim him on waivers (a real
      *  dry run of the claim logic). Absent = he would clear. */
     claimedBy?: string
+    /** A signed teenager in camp on a major-junior ticket (additive). The minors
+     *  are closed to him until he is twenty, so the call is the big club ('nhl')
+     *  or back to this junior club ('ahl' here means "not the big club"). */
+    junior?: { teamId: string; club: string }
   }>
   resolved: boolean
   /* ── Camp Battles (depth audit §5), all additive/optional ── */
@@ -234,6 +238,8 @@ export interface CampBattleContender {
   faceId?: string
   current: 'nhl' | 'ahl'
   tryout?: boolean
+  /** The junior club a signed teenager goes back to if he loses (additive). */
+  junior?: string
   waiverRequired: boolean
   /** First club in line to claim him if he is sent down (dry run). */
   claimedBy?: string
@@ -598,6 +604,10 @@ export interface DashboardView {
   date: string
   /** Label for the Continue button, e.g. "Continue to 12 Oct" or "Start draft". */
   continueLabel: string
+  /** Present while the playoffs run without the GM's club: Continue plays one
+   *  night, and these are the labelled ways to skip ahead instead (the round
+   *  being played, by name). Optional/additive. */
+  playoffSkip?: { round: string; lastRound: boolean }
   /** True on draft day: the offseason is parked on an unfinished entry draft.
    *  The UI must route the GM into the Draft screen — Continue can't sim past it. */
   draftPending?: boolean
@@ -618,6 +628,13 @@ export interface DashboardView {
   scoutDigestNewsId?: string
   /** Offseason: human stage label for headers ('Free agency — day 3'). Optional/additive. */
   offseasonStageLabel?: string
+  /** Offseason: how many things on the desk wait on the GM's own decision (the
+   *  number on the sidebar's Offseason item). Optional/additive. */
+  offseasonDecisions?: number
+  /** The summer press that lands on the draft lottery / the scouting combine:
+   *  the event screen opens itself. Optional/additive. */
+  lotteryPending?: boolean
+  combinePending?: boolean
   /** M3: development camp is on the calendar — Continue walks you in. Optional/additive. */
   devCampPending?: boolean
   /** M3: cut day — training camp decisions await before opening night. Optional/additive. */
@@ -734,6 +751,9 @@ export interface SquadRowView extends PlayerBadge {
   /** True if sending him to the AHL means clearing waivers (claimable for
    *  nothing) — the training-camp trap, surfaced EHM-style. Optional/additive. */
   waiverRequired?: boolean
+  /** A signed teenager on a major-junior ticket: sending him down returns him to
+   *  this junior club, because the minors are closed to him. Optional/additive. */
+  juniorTicket?: string
   /** EHM-style form string from last 5 game ratings, e.g. "BABCA" newest-first. */
   gameRatingForm: string
   /** Season average game rating (0 = no games played). */
@@ -1003,6 +1023,13 @@ export interface PlayerProfileView extends PlayerBadge {
   rightsTeam?: { id: string; name: string; isYours: boolean }
   /** Rights held and never signed, on an amateur club or on none. Optional/additive. */
   unsignedPick?: boolean
+  /** Signed to an entry-level deal and playing for his amateur club: who holds
+   *  the contract and where that leaves him today, in plain words ("Returned to
+   *  Everett for 2026-27"). Never present on an unsigned man. Optional/additive. */
+  signedProspect?: { orgId: string; orgName: string; isYours: boolean; line: string }
+  /** Where he was drafted, in one line ("Drafted 2027, round 3, 72nd overall,
+   *  Pittsburgh"), or that he never was ("Undrafted"). Optional/additive. */
+  draftLine?: string
   /** Scout-generated prose report (fog-aware). */
   scoutReport: import('@engine/career/scoutReport').ScoutReportView
   /**
@@ -1239,6 +1266,9 @@ export interface PlayerActionFacts {
   contractTalksReason?: string
   /** Sending him down runs him through waivers. */
   needsWaivers: boolean
+  /** A signed teenager on a major-junior ticket: the minors are closed to him
+   *  until twenty, so "down" is back to this junior club. Optional/additive. */
+  juniorTicket?: { club: string }
   /** Buyout window open for him today. */
   buyoutOpen: boolean
   buyoutClosedReason?: string
@@ -2165,7 +2195,7 @@ export interface DraftAdviceView {
   role: string
   faceId?: string
   /** The angle this advisor argues from. */
-  kind: 'bpa' | 'need' | 'fit' | 'ceiling' | 'safe'
+  kind: 'bpa' | 'need' | 'fit' | 'ceiling' | 'safe' | 'faller' | 'conviction'
   /** Short tag for the chip, e.g. "Best available", "Team need", "System fit". */
   angle: string
   /** The prospect he's pushing for. */
@@ -2825,6 +2855,33 @@ export interface OffseasonView {
   }>
   capUsed: number
   salaryCap: number
+  /** What needs the GM's own decision today, in the order the summer runs.
+   *  `anchor` names the section of the desk that holds it. Empty when nothing
+   *  is waiting. Optional/additive. */
+  decisions?: OffseasonDecisionView[]
+  /** Unsigned draft picks whose rights run out this summer, with the staff's
+   *  one-line call beside each. Optional/additive. */
+  expiringRights?: Array<{
+    playerId: string; name: string; position: string; age: number
+    /** Where he plays. */
+    club: string
+    /** The day the rights run out, as the profile prints it. */
+    date: string
+    /** The staff's call, as a label ("Sign him now"). A hint, never an action. */
+    advice: string
+  }>
+}
+
+/** One thing on the offseason desk that is waiting on the GM. */
+export interface OffseasonDecisionView {
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster'
+  /** "2 qualifying offers undecided". */
+  label: string
+  count: number
+  /** What happens if it is left alone, in a few words. */
+  ifLeft: string
+  /** Section of the desk: 'draft' | 'offerSheets' | 'resign' | 'rights' | 'arbitration' | 'market'. */
+  anchor: string
 }
 
 export interface PayrollRowView extends PlayerBadge {
@@ -3470,6 +3527,12 @@ export interface CareerSnapshot {
   /** Written by every save since world clubs stopped shedding lapsed stubs. Its
    *  absence tells the loader to find clubs for the amateurs an old save stranded. */
   worldMarketRule?: boolean
+  /** Written by every save since signed juniors report to the GM's camp. Its
+   *  absence tells the loader to bring an old save's signed juniors up to date. */
+  juniorCampRule?: boolean
+  /** Written by every save since scouts file a few graded reports a week. Its
+   *  absence tells the loader to cut an old save's backlog down to a desk. */
+  scoutSupplyRule?: boolean
   /** Farm depth the GM has cleared off this summer's re-sign list. */
   resignDismissed?: string[]
   /** Rights mail already sent. Optional/additive. */
@@ -3537,6 +3600,12 @@ export interface CareerSnapshot {
     lastLottery: {
       orderAbbrs: string[]
       movedUp: { teamAbbr: string; from: number; to: number } | null
+      /** The draw itself, for the lottery show. Optional/additive. */
+      year?: number
+      orderTeamIds?: string[]
+      seedTeamIds?: string[]
+      winnerTeamId?: string
+      pool?: Array<{ teamId: string; odds: number }>
     } | null
     /** Persisted press schedule state (Task #39); optional for older saves. */
     pressSchedule?: import('@engine/story/pressSchedule').PressScheduleState
@@ -3769,6 +3838,11 @@ export interface ScoutFindView {
   draftLabel?: string
   /** True when the GM has tracked him — he sits on the shortlist, not the queue. */
   shortlisted?: boolean
+  /** Back on the desk after a second look the GM asked for. Optional/additive. */
+  secondLook?: boolean
+  /** Days this report still waits for an answer before it leaves the desk on
+   *  its own. Absent once shortlisted. Optional/additive. */
+  expiresInDays?: number
   /** WHY the scout graded him this way — standout strengths, in the scout's own
    *  words (fog-hedged; fewer at low knowledge). Additive, playtest #17. */
   pros?: string[]
@@ -3879,6 +3953,9 @@ export interface PlayerSearchQuery {
   scoutedOnly?: boolean
   /** Only players on the GM's watch list. */
   watchedOnly?: boolean
+  /** Only the GM's shortlist: reports he chose to pursue and players he pinned.
+   *  The Shortlist tab runs the same search with this set. Optional/additive. */
+  shortlistOnly?: boolean
   /** Only current-class draft eligibles. */
   draftEligibleOnly?: boolean
   /** Drop our own org from the results. */
@@ -4109,6 +4186,10 @@ export interface ScoutingView {
   /** How many flagged prospects the GM has passed on all-time — lets the Centre
    *  close the triage stack with a real tally. Additive, playtest #17. */
   dismissedCount?: number
+  /** How the desk is supplied: scouts whose brief produces reports, the most the
+   *  department files in a week, and reports out for a second look (off the
+   *  desk until the scout is back). Optional/additive. */
+  reportSupply?: { filing: number; scouts: number; perWeek: number; deskRoom: number; secondLooks: Array<{ playerId: string; name: string; dueInDays: number }> }
   /** Position groups your roster is currently thin at (e.g. ['Defense','Centre']). */
   rosterNeeds: string[]
   /** Whether draft-class assignment is currently meaningful (draft class exists). */
@@ -4537,6 +4618,82 @@ export interface CombineRowView {
   interview: 'impressive' | 'solid' | 'concerning'
   riser: boolean
   faller: boolean
+}
+
+/** One club in the draft lottery show. */
+export interface LotteryClubView {
+  teamId: string
+  name: string
+  abbr: string
+  colors: { primary: number; secondary: number }
+  isUser: boolean
+  /** Where its record put it: 1 = worst record. */
+  seed: number
+  /** Where it picks after the draw. */
+  pick: number
+  /** Share of the draw, percent. Absent for a club outside the draw. */
+  odds?: number
+}
+
+/** The draft lottery, as the sim drew it. The show only reveals this. */
+export interface DraftLotteryView {
+  year: number
+  /** Every club that missed the playoffs, by final pick (index 0 picks first). */
+  order: LotteryClubView[]
+  /** The clubs in the draw, worst record first. */
+  pool: LotteryClubView[]
+  winnerTeamId: string
+  userTeamId: string
+  /** The class's top-ranked prospect on the public lists. */
+  topProspect?: { playerId: string; name: string; position: string; club?: string }
+}
+
+/** One prospect at the scouting combine. */
+export interface CombineEventRowView {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  faceId?: string
+  nationality?: string
+  club?: string
+  leagueAbbr?: string
+  /** Public rank going in. */
+  rank: number
+  heightCm?: number
+  weightKg?: number
+  sprint: number
+  agility: number
+  strength: number
+  /** Place in the testing, 1 = best. */
+  testRank: number
+  interview: 'impressive' | 'solid' | 'concerning'
+  riser: boolean
+  faller: boolean
+  /** Why he moved, from the numbers that moved him. */
+  moveWhy?: string
+  /** One of the GM's own: shortlisted, pinned, or high on his scouts' board. */
+  target?: 'shortlist' | 'pinned' | 'board'
+  /** Our knowledge of him before and after the week (0-100), and the read
+   *  that makes ("Name only" to "Partial read"). */
+  knowBefore: number
+  knowAfter: number
+  readBefore: string
+  readAfter: string
+  /** Our own sit-down with him this week, when there was one. */
+  answers?: InterviewAnswerView[]
+  /** Questions still unasked (0 = nothing left to learn in the room). */
+  questionsLeft: number
+}
+
+/** The scouting combine event screen. Everything is the sim's own data. */
+export interface CombineEventView {
+  year: number
+  attendees: number
+  rows: CombineEventRowView[]
+  interviewSlots: number
+  interviewsLeft: number
+  gains: { players: number; avgGain: number; movedUpABand: number; firstRealRead: number }
 }
 
 /** Season tentpole events: rumor mill, deadline recap, lottery, combine, worlds. */

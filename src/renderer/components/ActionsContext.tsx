@@ -15,6 +15,8 @@ export interface ShellActions {
   deadlineAdvance: (to: 'block' | 'buzzer' | number) => void
   advanceDays: (days: number) => void
   toNextGame: () => void
+  /** Out of the playoffs: the GM's own choice to skip ahead. */
+  skipPlayoffs: (to: 'round' | 'cup' | 'draft') => void
   /**
    * Play the user's next fixture with the full engine and open it.
    *

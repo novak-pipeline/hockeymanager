@@ -328,7 +328,7 @@ const ARCHETYPE_COMPS: Record<string, Array<{ name: string; blurb: string }>> = 
   ],
   playmaker: [
     { name: 'Sven Holmberg', blurb: 'elite vision, threads passes into impossible lanes' },
-    { name: 'Tyler Cassidy', blurb: 'creative playmaker, elevates his linemates' },
+    { name: 'Tyler Cassidy', blurb: 'creative playmaker, makes his linemates better' },
     { name: 'Dmitri Volkov', blurb: 'calm under pressure, outstanding hockey sense' },
   ],
   powerForward: [

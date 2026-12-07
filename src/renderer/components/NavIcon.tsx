@@ -23,6 +23,7 @@ import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { BriefcaseIcon } from '@phosphor-icons/react/dist/csr/Briefcase'
 import { CoinsIcon } from '@phosphor-icons/react/dist/csr/Coins'
 import { HockeyIcon } from '@phosphor-icons/react/dist/csr/Hockey'
+import { SignatureIcon } from '@phosphor-icons/react/dist/csr/Signature'
 
 /**
  * Nav-rail glyphs. These were hand-drawn line art (a leaf for the Dev. Center,
@@ -56,6 +57,7 @@ const GLYPH: Record<IconKey, PhIcon> = {
   gmCareer: BriefcaseIcon,
   finances: CoinsIcon,
   match: HockeyIcon,
+  offseason: SignatureIcon,
 }
 
 export function NavIcon({ name, size = 20, active = false }: { name: IconKey; size?: number; active?: boolean }): JSX.Element {

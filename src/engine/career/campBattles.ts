@@ -43,6 +43,9 @@ export interface CampCandidate {
   coachEye: number
   current: 'nhl' | 'ahl'
   tryout?: boolean
+  /** A signed teenager on a major-junior ticket: the club he goes back to if he
+   *  does not make the team (the minors are closed to him until twenty). */
+  junior?: string
   waiverRequired: boolean
   /** Abbreviation of the club first in line to claim him if he goes down. */
   claimedBy?: string
@@ -150,6 +153,7 @@ function contenderFrom(c: CampCandidate, inside: boolean): CampBattleContender {
     ...(c.faceId !== undefined ? { faceId: c.faceId } : {}),
     current: c.current,
     ...(c.tryout ? { tryout: true } : {}),
+    ...(c.junior ? { junior: c.junior } : {}),
     waiverRequired: c.waiverRequired,
     ...(c.claimedBy ? { claimedBy: c.claimedBy } : {}),
     ...(c.claimants !== undefined ? { claimants: c.claimants } : {}),

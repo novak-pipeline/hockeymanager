@@ -273,6 +273,9 @@ export type WorkerRequestBody =
   | { type: 'advance'; days?: number }
   /** Advance through match days until the user's next fixture has been played. */
   | { type: 'advanceToNextGame' }
+  /** The GM's own choice once his club is out of the playoffs: skip to the end
+   *  of the round, to the Cup (the lottery is next), or to the entry draft. */
+  | { type: 'skipPlayoffs'; to: 'round' | 'cup' | 'draft' }
   /** Smart continue: next meaningful stop (game day, playoff game, offseason stage). */
   | { type: 'continue' }
   /** Play the user's next fixture with the full engine and return its stream. */
@@ -411,6 +414,12 @@ export type WorkerRequestBody =
   | { type: 'discussAgendaItem'; itemId: string }
   | { type: 'getPlayoffs' }
   | { type: 'getOffseason' }
+  /** The draft lottery as drawn, for its event screen (null before the draw). */
+  | { type: 'getDraftLottery' }
+  /** The scouting combine, for its event screen (null before it is held). */
+  | { type: 'getCombine' }
+  /** Sit down with a prospect at the combine (rationed). */
+  | { type: 'combineInterview'; playerId: string }
   /** Box score of the most recently played user game, if any. */
   | { type: 'getLastBoxScore' }
   /** B6.1: the compact match-day frame when the next day to sim has a user game. */
@@ -738,6 +747,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'discussion'; result: DiscussionResult }
   | { type: 'playoffs'; playoffs: PlayoffBracketView | null }
   | { type: 'offseason'; offseason: OffseasonView | null }
+  | { type: 'draftLottery'; lottery: import('../engine/career/views').DraftLotteryView | null }
+  | { type: 'combine'; combine: import('../engine/career/views').CombineEventView | null; message?: string }
   | { type: 'boxScore'; boxScore: BoxScoreView | null }
   /** B6.1: null when the next day to sim has no user game. */
   | { type: 'matchDayPreview'; preview: MatchDayPreviewView | null }

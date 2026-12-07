@@ -20,6 +20,7 @@ import {
   type AttrRule, type KeyValueStore, type SavedSearch, type SearchFilters, type SearchOrigin, type SortKey,
 } from '../lib/playerSearchFilters'
 import type { ScoutTarget, ScoutFocus } from '@domain/scouting'
+import { DESK_ROOM } from '../../engine/league/scoutSupply'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate, fmtMoney } from '../components/format'
@@ -588,88 +589,6 @@ const FIT_TONE_COLOR: Record<'plus' | 'minus' | 'note', string> = {
 }
 const FIT_TONE_MARK: Record<'plus' | 'minus' | 'note', string> = { plus: '▲', minus: '▼', note: '◆' }
 
-/** The scout's WHY — his standout pros/cons behind the letter grade (#17). */
-function ProsConsBlock({ find }: { find: ScoutFindView }): JSX.Element | null {
-  const pros = find.pros ?? []
-  const cons = find.cons ?? []
-  if (pros.length === 0 && cons.length === 0) return null
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: cons.length > 0 ? '1fr 1fr' : '1fr', gap: 'var(--sp-3)', margin: '8px 0 2px' }}>
-      <div>
-        {pros.map((s, i) => (
-          <div key={i} className="small" style={{ display: 'flex', gap: 6, marginBottom: 3, lineHeight: 1.45 }}>
-            <span style={{ color: 'var(--success)', fontWeight: 700 }}>+</span><span>{s}</span>
-          </div>
-        ))}
-      </div>
-      {cons.length > 0 && (
-        <div>
-          {cons.map((s, i) => (
-            <div key={i} className="small" style={{ display: 'flex', gap: 6, marginBottom: 3, lineHeight: 1.45 }}>
-              <span style={{ color: 'var(--danger, #d8584f)', fontWeight: 700 }}>−</span><span>{s}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Squad-weighted verdict lines — would he actually play HERE? (#17) */
-function FitNotesBlock({ find }: { find: ScoutFindView }): JSX.Element | null {
-  const notes = find.fitNotes ?? []
-  if (notes.length === 0) return null
-  return (
-    <div style={{ borderTop: '1px dashed var(--line)', marginTop: 6, paddingTop: 6 }}>
-      <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 3 }}>Fit with our squad</div>
-      {notes.map((n, i) => (
-        <div key={i} className="small" style={{ display: 'flex', gap: 6, marginBottom: 3, lineHeight: 1.45 }}>
-          <span style={{ color: FIT_TONE_COLOR[n.tone], fontSize: 9, paddingTop: 2 }}>{FIT_TONE_MARK[n.tone]}</span>
-          <span>{n.text}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** The full single-prospect report shown at the top of the triage flow. */
-function ReportCard({ find }: { find: ScoutFindView }): JSX.Element {
-  const f = find
-  const color = REC_COLOR[f.grade]
-  return (
-    <div className="panel" style={{ background: 'var(--bg2)', padding: 'var(--sp-4)', display: 'flex', gap: 'var(--sp-4)' }}>
-      <PlayerFace faceId={f.faceId} name={f.name} size={72} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 18, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              {f.nationality && <FlagIcon nationality={f.nationality} size={16} />}
-              <PlayerLink playerId={f.playerId} name={f.name} />
-            </div>
-            <div className="muted small" style={{ marginTop: 2 }}>
-              {f.age} · {f.position} · {f.teamAbbr}
-              {f.draftLabel && <> · <span style={{ color: 'var(--accent2, #e0b341)' }}>{f.draftLabel}</span></>}
-              {f.fitsNeed && <> · <span style={{ color: 'var(--success)' }}>fills a need</span></>}
-            </div>
-          </div>
-          <div style={{ fontWeight: 900, fontSize: 30, color, lineHeight: 1 }} title={`The scout's grade — his reasons are spelled out below`}>{f.grade}</div>
-        </div>
-        <div style={{ display: 'flex', gap: 'var(--sp-5)', margin: '10px 0' }}>
-          <div><div className="muted" style={{ fontSize: 10 }}>CURRENT</div><div><StarRating value={f.currentStars} /></div></div>
-          <div><div className="muted" style={{ fontSize: 10 }}>POTENTIAL</div><div><PotentialStars stars={f.potentialStars} /></div></div>
-          <div><div className="muted" style={{ fontSize: 10 }}>KNOWLEDGE</div><div style={{ fontWeight: 700 }}>{f.knowledge}%</div></div>
-        </div>
-        <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>{f.reason}</div>
-        <ProsConsBlock find={f} />
-        <FitNotesBlock find={f} />
-        <div className="muted small" style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 6 }}>
-          Flagged by {f.scoutName} · {f.foundDate}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 /**
  * FM-style Scouting Centre: triage one report at a time — Track it, Pass, or send
  * a scout back for another look — rather than a wall of cards. Tracked prospects
@@ -840,171 +759,251 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
   )
 }
 
-const GRADE_ORDER: Record<string, number> = { A: 0, B: 1, C: 2, D: 3, E: 4 }
+const GRADE_ORDER: Record<string, number> = { 'A+': 0, A: 1, B: 2, C: 3 }
+/** Reports that may wait at once (the engine's DESK_ROOM). */
+const DESK_LIMIT = DESK_ROOM
 
-/** The reports you chose to pursue (Shortlist from Reports), one table. */
-function TrackedReportsPanel({ finds, onUntrack }: { finds: ScoutFindView[]; onUntrack: (playerId: string) => void }): JSX.Element {
+/** One line of evidence at reading size: a mark and the scout's sentence. */
+function ReportLine({ mark, color, text }: { mark: string; color: string; text: string }): JSX.Element {
   return (
-    <Panel title={`Shortlisted reports${finds.length ? ` (${finds.length})` : ''}`}>
-      {finds.length === 0 ? (
-        <p className="muted small" style={{ margin: 0 }}>
-          Nobody yet. Hit <b>Shortlist him</b> on a report under Reports and he lands here.
-        </p>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Gr</th><th>Player</th><th className="num">Age</th><th>Club</th><th>Current</th><th>Potential</th><th className="num">Known</th><th>Scout</th><th></th></tr></thead>
-            <tbody>
-              {[...finds].sort((a, b) => (GRADE_ORDER[a.grade] ?? 9) - (GRADE_ORDER[b.grade] ?? 9)).map((f) => (
-                <tr key={f.playerId}>
-                  <td style={{ fontWeight: 800, color: REC_COLOR[f.grade] }}>{f.grade}</td>
-                  <td>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      {f.nationality && <FlagIcon nationality={f.nationality} size={14} />}
-                      <PlayerLink playerId={f.playerId} name={f.name} />
-                    </span>
-                    <div className="muted" style={{ fontSize: 10.5 }}>{f.position}{f.draftLabel ? ` · ${f.draftLabel}` : ''}{f.fitsNeed ? ' · fills a need' : ''}</div>
-                  </td>
-                  <td className="num muted">{f.age}</td>
-                  <td className="muted small">{f.teamAbbr}</td>
-                  <td><StarRating value={f.currentStars} /></td>
-                  <td><PotentialStars stars={f.potentialStars} /></td>
-                  <td className="num small">{f.knowledge}%</td>
-                  <td className="muted small">{f.scoutName}</td>
-                  <td className="num"><button className="btn btn-ghost btn-sm" title="Take him off the shortlist" onClick={() => onUntrack(f.playerId)}>✕</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
+    <div style={{ display: 'flex', gap: 9, fontSize: 14.5, lineHeight: 1.5, marginBottom: 6 }}>
+      <span style={{ color, fontWeight: 800, width: 12, flex: 'none', textAlign: 'center' }}>{mark}</span>
+      <span>{text}</span>
+    </div>
   )
 }
 
+const REPORT_LABEL: React.CSSProperties = { fontSize: 10.5, letterSpacing: 0.7, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6, fontWeight: 700 }
+
 /**
- * Reports: every report awaiting a call in one sortable list, and the selected
- * one in full beside it. Track, re-scout or pass without losing your place.
+ * One scout's report, as the main thing on the screen: who he is, the grade and
+ * the sentence behind it, what the scout liked and did not, and how he fits
+ * this squad. Reading size, no table.
  */
-function ReportsTab({ finds, dismissedCount, onTriage }: {
+function ReportSheet({ find }: { find: ScoutFindView }): JSX.Element {
+  const f = find
+  const color = REC_COLOR[f.grade]
+  const pros = f.pros ?? []
+  const cons = f.cons ?? []
+  const notes = f.fitNotes ?? []
+  return (
+    <div className="panel" data-testid="report-sheet" style={{ background: 'var(--bg2)', padding: 'var(--sp-5)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)', minHeight: 0 }}>
+      <div style={{ display: 'flex', gap: 'var(--sp-4)', alignItems: 'center' }}>
+        <PlayerFace faceId={f.faceId} name={f.name} size={84} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 26, lineHeight: 1.15, display: 'flex', alignItems: 'center', gap: 8 }}>
+            {f.nationality && <FlagIcon nationality={f.nationality} size={20} />}
+            <PlayerLink playerId={f.playerId} name={f.name} />
+          </div>
+          <div style={{ fontSize: 14, marginTop: 4 }} className="muted">
+            {f.age} years old · {f.position} · {f.teamAbbr}
+            {f.draftLabel && <> · <span style={{ color: 'var(--accent2, #e0b341)' }}>{f.draftLabel}</span></>}
+            {f.fitsNeed && <> · <span style={{ color: 'var(--success)' }}>fills a need</span></>}
+          </div>
+          <div className="row" style={{ gap: 'var(--sp-5)', marginTop: 10, alignItems: 'flex-end' }}>
+            <div><div style={REPORT_LABEL}>Current</div><StarRating value={f.currentStars} /></div>
+            <div><div style={REPORT_LABEL}>Potential</div><PotentialStars stars={f.potentialStars} /></div>
+            <div>
+              <div style={REPORT_LABEL}>How well we know him</div>
+              <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <div style={{ width: 120, height: 6, borderRadius: 3, background: 'var(--bg0)', overflow: 'hidden' }}>
+                  <div style={{ width: `${f.knowledge}%`, height: '100%', background: f.knowledge >= 75 ? 'var(--success)' : 'var(--accent, #f5b301)' }} />
+                </div>
+                <span style={{ fontWeight: 700, fontSize: 13 }}>{f.knowledge}%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', minWidth: 96 }} title="How hard the scout is pushing. A is rare: it takes a top projection off a thick file.">
+          <div style={{ fontWeight: 900, fontSize: 56, color, lineHeight: 1 }}>{f.grade}</div>
+          <div style={{ fontSize: 10.5, letterSpacing: 0.7, textTransform: 'uppercase' }} className="muted">scout&apos;s grade</div>
+        </div>
+      </div>
+
+      <div style={{ fontSize: 17, lineHeight: 1.5, fontWeight: 500, borderLeft: `3px solid ${color}`, paddingLeft: 'var(--sp-3)' }}>
+        {f.secondLook && <span className="chip chip-accent" style={{ fontSize: 10, marginRight: 8, verticalAlign: 'middle' }}>Second look</span>}
+        {f.reason}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: notes.length > 0 ? '1fr 1fr 1fr' : '1fr 1fr', gap: 'var(--sp-5)' }}>
+        <div>
+          <div style={REPORT_LABEL}>What he liked</div>
+          {pros.length > 0 ? pros.map((s, i) => <ReportLine key={i} mark="+" color="var(--success)" text={s} />) : <div className="muted" style={{ fontSize: 13.5 }}>Not enough viewings to single anything out.</div>}
+        </div>
+        <div>
+          <div style={REPORT_LABEL}>What worries him</div>
+          {cons.length > 0 ? cons.map((s, i) => <ReportLine key={i} mark="−" color="var(--danger, #d8584f)" text={s} />) : <div className="muted" style={{ fontSize: 13.5 }}>Nothing flagged so far.</div>}
+        </div>
+        {notes.length > 0 && (
+          <div>
+            <div style={REPORT_LABEL}>Fit with our squad</div>
+            {notes.map((n, i) => <ReportLine key={i} mark={FIT_TONE_MARK[n.tone]} color={FIT_TONE_COLOR[n.tone]} text={n.text} />)}
+          </div>
+        )}
+      </div>
+
+      <div className="muted" style={{ fontSize: 12.5, borderTop: '1px solid var(--line)', paddingTop: 8, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        <span>Filed by {f.scoutName} · {f.foundDate}</span>
+        {f.expiresInDays !== undefined && (
+          <span style={f.expiresInDays <= 5 ? { color: 'var(--amber, #f59e0b)' } : undefined}>
+            {f.expiresInDays <= 0 ? 'Leaves the desk this week if nobody answers' : `Waits ${f.expiresInDays} more day${f.expiresInDays === 1 ? '' : 's'} for an answer`}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A key cap beside a button label. */
+function Key({ k }: { k: string }): JSX.Element {
+  return <kbd style={{ fontSize: 10.5, fontFamily: 'inherit', fontWeight: 700, padding: '1px 5px', borderRadius: 4, border: '1px solid currentColor', opacity: 0.7, marginLeft: 8 }}>{k}</kbd>
+}
+
+/**
+ * Reports: one report at a time, at reading size, and the queue as a strip of
+ * names above it. Every decision (Shortlist, Take another look, Pass) moves to
+ * the next report. Keys: S, L, P decide; the arrows move; Enter opens him.
+ */
+function ReportsTab({ finds, dismissedCount, supply, onTriage }: {
   finds: ScoutFindView[]
   /** All-time count of prospects the GM has passed on. */
   dismissedCount: number
+  supply: ScoutingView['reportSupply']
   onTriage: (action: TriageAction, playerId: string) => void | Promise<void>
 }): JSX.Element {
   const nav = useNav()
   const [posFilter, setPosFilter] = useState<'ALL' | 'F' | 'D' | 'G'>('ALL')
-  const [needOnly, setNeedOnly] = useState(false)
-  const [sort, setSort] = useState<'grade' | 'knowledge' | 'age' | 'date'>('grade')
   const [selected, setSelected] = useState<string | null>(null)
+  // Answered this visit: off the strip at once, before the worker replies.
+  const [acted, setActed] = useState<ReadonlySet<string>>(() => new Set())
 
   const isPos = (pos: string, f: 'F' | 'D' | 'G'): boolean => {
     const isG = pos === 'G', isD = pos === 'D' || pos === 'LD' || pos === 'RD'
     return f === 'G' ? isG : f === 'D' ? isD : (!isG && !isD)
   }
   const tracked = finds.filter((f) => f.shortlisted).length
-  const list = finds
-    .filter((f) => !f.shortlisted)
+  const waiting = finds.filter((f) => !f.shortlisted && !acted.has(f.playerId))
+  const list = waiting
     .filter((f) => posFilter === 'ALL' || isPos(f.position, posFilter))
-    .filter((f) => !needOnly || f.fitsNeed)
-    .sort((a, b) =>
-      sort === 'grade' ? (GRADE_ORDER[a.grade] ?? 9) - (GRADE_ORDER[b.grade] ?? 9) || b.potentialStars - a.potentialStars
-      : sort === 'knowledge' ? b.knowledge - a.knowledge
-      : sort === 'age' ? a.age - b.age
-      : b.foundDate.localeCompare(a.foundDate))
-  const current = list.find((f) => f.playerId === selected) ?? list[0]
-  const next = (): void => {
-    if (!current) return
-    const i = list.indexOf(current)
-    setSelected(list[i + 1]?.playerId ?? list[i - 1]?.playerId ?? null)
+    .sort((a, b) => (GRADE_ORDER[a.grade] ?? 9) - (GRADE_ORDER[b.grade] ?? 9) || b.potentialStars - a.potentialStars || a.name.localeCompare(b.name))
+  const index = Math.max(0, list.findIndex((f) => f.playerId === selected))
+  const current = list[index]
+  const move = (delta: number): void => {
+    const next = list[Math.max(0, Math.min(list.length - 1, index + delta))]
+    if (next) setSelected(next.playerId)
   }
   const act = (action: TriageAction, pid: string): void => {
-    if (action !== 'rescout') next()
+    // Whatever the call, the next report comes up.
+    setSelected(list[index + 1]?.playerId ?? list[index - 1]?.playerId ?? null)
+    setActed((s) => new Set(s).add(pid))
     void onTriage(action, pid)
   }
 
-  if (finds.length === 0) {
-    return (
-      <Panel title="Reports">
-        <div className="muted" style={{ padding: '24px 8px', textAlign: 'center', lineHeight: 1.6 }}>
-          <div style={{ marginBottom: 6 }}><Icon size={24} color="var(--muted)"><Icons.Scouting /></Icon></div>
-          Your scouts haven't filed on anyone yet. Point them at youth leagues and the draft class
-          under <b>Scouts &amp; Coverage</b>; their reports arrive here, and in a weekly digest in your inbox.
-        </div>
-      </Panel>
-    )
-  }
+  // Keyboard: one key per decision. Ignored while typing in a field.
+  const live = useRef({ current, act, move, nav })
+  live.current = { current, act, move, nav }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const { current: cur, act: doAct, move: doMove, nav: n } = live.current
+      const k = e.key.toLowerCase()
+      if (k === 'arrowright' || k === 'arrowdown') { e.preventDefault(); doMove(1) }
+      else if (k === 'arrowleft' || k === 'arrowup') { e.preventDefault(); doMove(-1) }
+      else if (!cur) return
+      else if (k === 's') { e.preventDefault(); doAct('shortlist', cur.playerId) }
+      else if (k === 'l') { e.preventDefault(); doAct('rescout', cur.playerId) }
+      else if (k === 'p') { e.preventDefault(); doAct('pass', cur.playerId) }
+      else if (k === 'enter') { e.preventDefault(); n.navigate('player', { playerId: cur.playerId }) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const out = supply?.secondLooks ?? []
+  const supplyNote = supply
+    ? supply.filing === 0
+      ? 'None of your scouts is on a brief that turns up new names.'
+      : `${supply.filing} of your ${supply.scouts} scout${supply.scouts === 1 ? '' : 's'} ${supply.filing === 1 ? 'is' : 'are'} looking for names; the department files up to ${supply.perWeek} report${supply.perWeek === 1 ? '' : 's'} a week and holds the rest while ${DESK_LIMIT} are waiting.`
+    : ''
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 1fr) minmax(420px, 1.25fr)', gap: 'var(--sp-4)', alignItems: 'start' }}>
-      <Panel title={`Awaiting a call (${list.length})`}>
-        <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginBottom: 8, alignItems: 'center' }}>
+    <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+      {/* The queue: a strip, not a table. */}
+      <div className="panel" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <div style={{ flex: 'none' }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }} data-testid="reports-waiting">{waiting.length} waiting</div>
+          <div className="muted" style={{ fontSize: 11 }}>{tracked} shortlisted · {dismissedCount} passed</div>
+        </div>
+        <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
+        <div className="row" style={{ gap: 4, flex: 'none' }}>
           {(['ALL', 'F', 'D', 'G'] as const).map((p) => (
             <button key={p} className={`chip${posFilter === p ? ' chip-accent' : ''}`} style={{ cursor: 'pointer', border: 'none', fontSize: 11 }} onClick={() => setPosFilter(p)}>{p}</button>
           ))}
-          <button className={`chip${needOnly ? ' chip-accent' : ''}`} style={{ cursor: 'pointer', border: 'none', fontSize: 11 }} onClick={() => setNeedOnly((v) => !v)}>Fills a need</button>
-          <select className="select select-sm" style={{ marginLeft: 'auto', width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-            <option value="grade">Sort: grade</option>
-            <option value="knowledge">Sort: how well we know him</option>
-            <option value="age">Sort: youngest</option>
-            <option value="date">Sort: newest</option>
-          </select>
         </div>
-        {list.length === 0 ? (
-          <div className="muted small" style={{ padding: '14px 4px', lineHeight: 1.6 }}>
-            Nothing waiting{posFilter !== 'ALL' || needOnly ? ' under this filter' : ''}. <b>{tracked}</b> tracked,
-            <b> {dismissedCount}</b> passed on. New reports arrive as your scouts get to know players.
-          </div>
-        ) : (
-          <div className="table-wrap" style={{ maxHeight: 560, overflowY: 'auto' }}>
-            <table className="table">
-              <thead><tr><th>Gr</th><th>Player</th><th className="num">Age</th><th>Club</th><th>Scout</th><th className="num">Known</th></tr></thead>
-              <tbody>
-                {list.map((f) => (
-                  <tr
-                    key={f.playerId}
-                    onClick={() => setSelected(f.playerId)}
-                    style={{ cursor: 'pointer', background: current?.playerId === f.playerId ? 'rgba(var(--accent-rgb, 108,92,231), 0.13)' : undefined }}
-                  >
-                    <td style={{ fontWeight: 800, color: REC_COLOR[f.grade] }}>{f.grade}</td>
-                    <td>
-                      <span style={{ fontWeight: 600 }}>{f.name}</span>
-                      <div className="muted" style={{ fontSize: 10.5 }}>
-                        {f.position}{f.draftLabel ? ` · ${f.draftLabel}` : ''}{f.fitsNeed ? ' · fills a need' : ''}
-                      </div>
-                    </td>
-                    <td className="num muted">{f.age}</td>
-                    <td className="muted small">{f.teamAbbr}</td>
-                    <td className="muted small">{f.scoutName}</td>
-                    <td className="num small">{f.knowledge}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
-      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-        {current ? (
-          <>
-            <ReportCard find={current} />
-            <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+        <div className="row" role="listbox" aria-label="Reports waiting" style={{ gap: 6, flex: 1, minWidth: 0, overflowX: 'auto', paddingBottom: 2 }}>
+          {list.map((f) => {
+            const on = current?.playerId === f.playerId
+            return (
               <button
-                className="btn btn-primary"
-                title="Adds him to your Shortlist: his file stops decaying and your scouts prioritise him"
-                onClick={() => act('shortlist', current.playerId)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              ><Icon size={14}><Icons.Star /></Icon> Shortlist him</button>
-              <button className="btn" onClick={() => act('rescout', current.playerId)} title="Send your best-fit scout back for a deeper read" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon size={14}><Icons.Scouting /></Icon> Take another look</button>
-              <button className="btn btn-ghost" style={{ color: 'var(--danger, #d8584f)' }} onClick={() => act('pass', current.playerId)}>Pass</button>
-              <button className="btn btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => nav.navigate('player', { playerId: current.playerId })}>Full profile →</button>
-            </div>
-          </>
-        ) : (
-          <Panel title="Report">
-            <div className="muted small">Pick a report on the left.</div>
-          </Panel>
+                key={f.playerId} type="button" role="option" aria-selected={on} onClick={() => setSelected(f.playerId)}
+                title={`${f.name} · ${f.position} · ${f.age} · ${f.teamAbbr}`}
+                style={{
+                  flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', padding: '4px 10px', borderRadius: 14,
+                  border: `1px solid ${on ? 'var(--accent)' : 'var(--line)'}`, background: on ? 'rgba(var(--accent-rgb, 108,92,231), 0.16)' : 'var(--bg1)',
+                  color: 'var(--text)', fontSize: 12.5, fontWeight: on ? 700 : 500,
+                }}
+              >
+                <span style={{ fontWeight: 900, color: REC_COLOR[f.grade] }}>{f.grade}</span>
+                {f.name.split(' ').slice(-1)[0]}
+                <span className="muted" style={{ fontSize: 11 }}>{f.position}</span>
+              </button>
+            )
+          })}
+          {list.length === 0 && <span className="muted small">{waiting.length > 0 ? 'Nothing waiting at this position.' : 'The desk is clear.'}</span>}
+        </div>
+      </div>
+
+      {current ? (
+        <>
+          <ReportSheet find={current} />
+          <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-primary" title="On your Shortlist his file stops going stale and your scouts keep him at the front of their day"
+              onClick={() => act('shortlist', current.playerId)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, padding: '9px 16px' }}
+            ><Icon size={16}><Icons.Star /></Icon> Shortlist him<Key k="S" /></button>
+            <button
+              className="btn" title="Send your best-fit scout back. The report leaves the desk and comes back when he has a closer read."
+              onClick={() => act('rescout', current.playerId)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, padding: '9px 16px' }}
+            ><Icon size={16}><Icons.Scouting /></Icon> Take another look<Key k="L" /></button>
+            <button className="btn btn-ghost" style={{ color: 'var(--danger, #d8584f)', fontSize: 14, padding: '9px 16px' }} onClick={() => act('pass', current.playerId)}>Pass<Key k="P" /></button>
+            <span className="muted" style={{ fontSize: 12.5, marginLeft: 8 }}>Report {index + 1} of {list.length}</span>
+            <button className="btn btn-ghost btn-sm" disabled={index === 0} onClick={() => move(-1)} aria-label="Previous report">←</button>
+            <button className="btn btn-ghost btn-sm" disabled={index >= list.length - 1} onClick={() => move(1)} aria-label="Next report">→</button>
+            <button className="btn btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => nav.navigate('player', { playerId: current.playerId })}>Full profile<Key k="Enter" /></button>
+          </div>
+        </>
+      ) : (
+        <div className="panel" style={{ padding: 'var(--sp-5)', textAlign: 'center' }}>
+          <div style={{ marginBottom: 8 }}><Icon size={24} color="var(--muted)"><Icons.Scouting /></Icon></div>
+          <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{waiting.length > 0 ? 'Nothing waiting at this position' : 'No reports waiting for your call'}</div>
+          <div className="muted" style={{ fontSize: 14, lineHeight: 1.6, maxWidth: 640, margin: '0 auto' }}>
+            {supply && supply.filing === 0
+              ? <>Point a scout at a league, a nation or the draft class under <b>Scouts &amp; Coverage</b> and his reports arrive here.</>
+              : <>New reports come in once a week, with the scouting digest in your inbox.</>}
+          </div>
+        </div>
+      )}
+
+      <div className="muted" style={{ fontSize: 12, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        <span>{supplyNote}</span>
+        {out.length > 0 && (
+          <span data-testid="second-looks">
+            Out for a second look: {out.map((o, i) => (
+              <span key={o.playerId}>{i > 0 ? ', ' : ''}<PlayerLink playerId={o.playerId} name={o.name} /> ({o.dueInDays <= 0 ? 'due back this week' : `${o.dueInDays} day${o.dueInDays === 1 ? '' : 's'}`})</span>
+            ))}
+          </span>
         )}
       </div>
     </div>
@@ -1066,6 +1065,9 @@ function NumField({ label, value, onChange, width = 62, placeholder }: {
  *  filters are where you left them. `nonce` is the last preset applied, so a
  *  back-navigation onto the same route params does not re-apply it. */
 let lastSearch: { filters: SearchFilters; page: number; origin?: SearchOrigin; nonce?: number } = { filters: DEFAULT_FILTERS, page: 0 }
+/** The Shortlist keeps its own filters between visits. Your own men can be on it. */
+const SHORTLIST_FILTERS: SearchFilters = { ...DEFAULT_FILTERS, excludeOwn: false }
+let lastShortlist: { filters: SearchFilters; page: number; origin?: SearchOrigin } = { filters: SHORTLIST_FILTERS, page: 0 }
 
 const ARCHETYPE_OPTIONS = (Object.keys(ARCHETYPE_META) as Archetype[]).map((k) => ({ key: k, label: ARCHETYPE_META[k].label }))
 const archetypeLabel = (k: string): string => ARCHETYPE_META[k as Archetype]?.label ?? k
@@ -1083,19 +1085,24 @@ const SEP = <span style={{ width: 1, height: 16, background: 'var(--line)' }} />
  * unscouted player shows a dash where his grades would be, and the footer says
  * out loud how much of the result set you are actually able to judge.
  */
-function PlayerSearchTab({ onToggleWatch }: {
+function PlayerSearchTab({ onToggleWatch, shortlist }: {
   onToggleWatch: (playerId: string) => void
+  /** The Shortlist tab: the same search, filters and table, over the players the
+   *  GM shortlisted or pinned, with the report's grade and a way off the list. */
+  shortlist?: { finds: ScoutFindView[]; onUntrack: (playerId: string) => void }
 }): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const preset = nav.params.searchPreset
+  const preset = shortlist ? undefined : nav.params.searchPreset
+  const baseFilters = shortlist ? SHORTLIST_FILTERS : DEFAULT_FILTERS
+  const findById = useMemo(() => new Map((shortlist?.finds ?? []).map((x) => [x.playerId, x])), [shortlist?.finds])
   // A fresh preset (a new "See more" click) replaces the filters; anything else
   // restores the last search.
   const [init] = useState(() => {
     if (preset && preset.nonce !== lastSearch.nonce) {
       lastSearch = { filters: preset.filters, page: 0, ...(preset.origin ? { origin: preset.origin } : {}), nonce: preset.nonce }
     }
-    return lastSearch
+    return shortlist ? lastShortlist : lastSearch
   })
   const [f, setF] = useState<SearchFilters>(init.filters)
   const [origin, setOrigin] = useState<SearchOrigin | undefined>(init.origin)
@@ -1116,11 +1123,12 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [preset])
 
   useEffect(() => {
+    if (shortlist) { lastShortlist = { filters: f, page }; return }
     const next: typeof lastSearch = { filters: f, page }
     if (origin) next.origin = origin
     if (lastSearch.nonce !== undefined) next.nonce = lastSearch.nonce
     lastSearch = next
-  }, [f, page, origin])
+  }, [f, page, origin, shortlist])
 
   /** Change filters (and go back to page one). */
   const set = (patch: Partial<SearchFilters>): void => { setF((x) => ({ ...x, ...patch })); setPage(0) }
@@ -1139,8 +1147,8 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [careerKey])
 
   const query = useMemo<PlayerSearchQuery>(
-    () => ({ ...filtersToQuery(f, needs ?? []), offset: page * 60, limit: 60 }),
-    [f, needs, page],
+    () => ({ ...filtersToQuery(f, needs ?? []), ...(shortlist ? { shortlistOnly: true } : {}), offset: page * 60, limit: 60 }),
+    [f, needs, page, !!shortlist],
   )
   // The serialized query IS the dependency — every filter feeds into it.
   // `version` is the global refresh bus: pinning a player has to re-run the search.
@@ -1165,7 +1173,7 @@ function PlayerSearchTab({ onToggleWatch }: {
   }, [key, client])
 
   const toggleIn = <T,>(arr: T[], v: T): T[] => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
-  const reset = (): void => { setF(DEFAULT_FILTERS); setOrigin(undefined); setPage(0) }
+  const reset = (): void => { setF(baseFilters); setOrigin(undefined); setPage(0) }
   const saveCurrent = (): void => {
     const name = saveName.trim()
     if (!careerKey || !name) return
@@ -1200,12 +1208,18 @@ function PlayerSearchTab({ onToggleWatch }: {
 
   return (
     <div className="stack">
-      <Panel title="Player Search">
+      <Panel title={shortlist ? 'Shortlist' : 'Player Search'}>
+        {shortlist ? (
+          <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
+            The reports you chose to pursue and the players you pinned, with every filter and sort the search has.
+          </p>
+        ) : (
         <p className="muted small" style={{ marginTop: -4, marginBottom: 10 }}>
           Every player in the database, on your terms. What you can <i>judge</i> is another matter:
           ability and ceiling are your department&apos;s read, so a player nobody has watched comes
           back as a name, an age and a scoresheet.
         </p>
+        )}
 
         {/* Applied filters as removable chips; a search opened from a need says so. */}
         {(origin || chips.length > 0) && (
@@ -1275,7 +1289,7 @@ function PlayerSearchTab({ onToggleWatch }: {
           {field('Min potential ★', 'minPot', 46)}
           {field('Min current ★', 'minCur', 46)}
           <Chip on={f.scoutedOnly} label="Scouted only" title="Hide players we have no real read on" onClick={() => set({ scoutedOnly: !f.scoutedOnly })} />
-          <Chip on={f.watchedOnly} label="On my watch list" onClick={() => set({ watchedOnly: !f.watchedOnly })} />
+          <Chip on={f.watchedOnly} label={shortlist ? 'Pinned only' : 'On my watch list'} onClick={() => set({ watchedOnly: !f.watchedOnly })} />
           <Chip on={f.draftOnly} label="Draft eligible" onClick={() => set({ draftOnly: !f.draftOnly })} />
           <Chip on={f.excludeOwn} label="Exclude my org" onClick={() => set({ excludeOwn: !f.excludeOwn })} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMore((m) => !m)} aria-expanded={more}>
@@ -1378,15 +1392,21 @@ function PlayerSearchTab({ onToggleWatch }: {
         </div>
       </Panel>
 
-      <Panel title={`Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
-        {view && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
+      <Panel title={shortlist ? `On your shortlist${view ? ` (${total.toLocaleString()})` : ''}` : `Results${view ? ` — ${total.toLocaleString()} match${total === 1 ? '' : 'es'}` : ''}`}>
+        {view && !shortlist && <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>{view.fogNote}</p>}
         {unread > 0 && (
           <p className="muted small" style={{ marginTop: -4, marginBottom: 8 }}>
             {unread.toLocaleString()} more {unread === 1 ? 'player fits' : 'players fit'} the other filters, but nobody has scouted {unread === 1 ? 'him' : 'them'}, so the attribute filter leaves {unread === 1 ? 'him' : 'them'} out.
           </p>
         )}
         {busy && !view && <p className="muted small">Searching the database…</p>}
-        {view && view.rows.length === 0 && <p className="muted small">Nothing matches. Loosen a filter.</p>}
+        {view && view.rows.length === 0 && (
+          <p className="muted small">
+            {shortlist && chips.length === 0
+              ? <>Nobody yet. Hit <b>Shortlist him</b> on a report under Reports, or pin a player with the eye, and he lands here.</>
+              : 'Nothing matches. Loosen a filter.'}
+          </p>
+        )}
         {view && view.rows.length > 0 && (
           <>
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
@@ -1394,6 +1414,7 @@ function PlayerSearchTab({ onToggleWatch }: {
                 <thead>
                   <tr>
                     <th></th>
+                    {shortlist && <th title="The grade on our scout's report">Gr</th>}
                     <SortTh col="name">Player</SortTh>
                     <th className="num">Pos</th>
                     <SortTh col="age" num>Age</SortTh>
@@ -1408,6 +1429,8 @@ function PlayerSearchTab({ onToggleWatch }: {
                     <SortTh col="current">Current</SortTh>
                     <SortTh col="potential">Potential</SortTh>
                     <SortTh col="knowledge">Our read</SortTh>
+                    {shortlist && <th>Scout</th>}
+                    {shortlist && <th></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1421,6 +1444,7 @@ function PlayerSearchTab({ onToggleWatch }: {
                          aria-label={r.watched ? 'Remove from watch list' : 'Add to watch list'}
                         ><Icon size={16}>{r.watched ? <Icons.Watch weight="fill" /> : <Icons.Watch />}</Icon></button>
                       </td>
+                      {shortlist && (() => { const g = findById.get(r.playerId)?.grade; return <td style={{ fontWeight: 800, color: g ? REC_COLOR[g] : 'var(--muted)' }}>{g ?? '—'}</td> })()}
                       <td>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                           {r.nationality && <FlagIcon nationality={r.nationality} size={15} />}
@@ -1444,6 +1468,14 @@ function PlayerSearchTab({ onToggleWatch }: {
                       <td><ReadStars value={r.currentStars} /></td>
                       <td><ReadStars value={r.potentialStars} accent /></td>
                       <td className="small" style={{ color: READ_COLOR[r.read] }} title={`${r.knowledge}% knowledge`}>{r.readLabel}</td>
+                      {shortlist && <td className="muted small">{findById.get(r.playerId)?.scoutName ?? '—'}</td>}
+                      {shortlist && (
+                        <td className="num">
+                          {findById.get(r.playerId)?.shortlisted && (
+                            <button className="btn btn-ghost btn-sm" title="Take him off the shortlist" aria-label="Take him off the shortlist" onClick={() => shortlist.onUntrack(r.playerId)}>✕</button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1886,18 +1918,26 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
 
       {data && tab === 'shortlist' && (
         <div className="stack">
-          <TrackedReportsPanel
-            finds={data.recommendations.filter((f) => f.shortlisted)}
-            onUntrack={async (pid) => {
-              const res = await client.unshortlistProspect(pid)
-              if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
+          <PlayerSearchTab
+            onToggleWatch={(pid) => { void handleToggleWatch(pid) }}
+            shortlist={{
+              finds: data.recommendations,
+              onUntrack: async (pid) => {
+                const res = await client.unshortlistProspect(pid)
+                if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
+              },
             }}
           />
-          <WatchListPanel
-            data={data}
-            onUnwatch={(pid) => { void handleToggleWatch(pid) }}
-            onNote={(pid, note) => { void handleWatchNote(pid, note) }}
-          />
+          {data.watchList.length > 0 && (
+            <details>
+              <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Your pins: notes and how the read is coming along ({data.watchList.length}/{data.watchCap})</summary>
+              <WatchListPanel
+                data={data}
+                onUnwatch={(pid) => { void handleToggleWatch(pid) }}
+                onNote={(pid, note) => { void handleWatchNote(pid, note) }}
+              />
+            </details>
+          )}
         </div>
       )}
 
@@ -1905,6 +1945,7 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
         <ReportsTab
           finds={data.recommendations}
           dismissedCount={data.dismissedCount ?? 0}
+          supply={data.reportSupply}
           onTriage={async (action, playerId) => {
             const res = await (
               action === 'shortlist' ? client.shortlistProspect(playerId)
@@ -1913,7 +1954,7 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
               : client.rescoutProspect(playerId)
             )
             if (res.type === 'error') { toast(res.message, 'error') } else {
-              if (action === 'rescout') toast('Sent a scout back for a closer look.', 'success')
+              if (action === 'rescout') toast('Scout sent back. His report returns when he has a closer read.', 'success')
               bumpRefresh(); refetch()
             }
           }}

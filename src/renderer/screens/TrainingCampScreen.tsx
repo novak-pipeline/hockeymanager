@@ -170,7 +170,7 @@ export function TrainingCampScreen(): JSX.Element {
           <div className="stack" style={{ gap: 6, maxWidth: 760, marginBottom: 'var(--sp-4)' }}>
             {notes.map((n, i) => {
               const bad = /claimed|could not|stays with the farm|without a deal/.test(n)
-              const good = /won “|makes the team|earns a contract/.test(n)
+              const good = /won “|makes the team|earns a contract|stays with the big club|opening-night roster/.test(n)
               return (
                 <div key={i} className="row" style={{ ...CARD, padding: '8px 12px', fontSize: 13, gap: 8, alignItems: 'flex-start', borderColor: bad ? BAD : CARD.border as string }}>
                   <Icon size={16} color={bad ? BAD : good ? GOOD : 'var(--muted)'}>{bad ? <Icons.Warning /> : good ? <Icons.Check /> : <Icons.Dot />}</Icon>
@@ -448,8 +448,12 @@ function ContenderRow(props: {
         <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <PlayerLink playerId={c.playerId} name={c.name} />
           <span className="muted small">{c.position} · {c.age}</span>
-          <span className={`chip${c.tryout ? ' chip-violet' : c.current === 'nhl' ? '' : ' chip-accent'}`} style={{ fontSize: 9 }}>
-            {c.tryout ? 'PTO' : c.current === 'nhl' ? 'Pro' : 'Farm'}
+          <span
+            className={`chip${c.tryout ? ' chip-violet' : c.junior ? ' chip-warn' : c.current === 'nhl' ? '' : ' chip-accent'}`}
+            style={{ fontSize: 9 }}
+            title={c.junior ? `Signed, and too young for the minors: if he doesn't make it he goes back to ${c.junior}` : undefined}
+          >
+            {c.tryout ? 'PTO' : c.junior ? 'Junior' : c.current === 'nhl' ? 'Pro' : 'Farm'}
           </span>
           {c.current === 'nhl' && c.waiverRequired && (
             <span className={`chip ${c.claimedBy ? 'chip-danger' : ''}`} style={{ fontSize: 9 }} title={c.claimedBy ? `Needs waivers — ${c.claimedBy} is first in line to claim him (${c.claimants ?? 1} club${(c.claimants ?? 1) === 1 ? '' : 's'} would)` : 'Needs waivers — no club would claim him today'}>
@@ -487,8 +491,8 @@ function ContenderRow(props: {
             <button className={`btn btn-sm${place === 'nhl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('nhl')} title={c.tryout ? 'Sign him to a one-year, league-minimum deal' : 'He makes the team'}>
               {c.tryout ? 'Sign' : 'In'}
             </button>
-            <button className={`btn btn-sm${place === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('ahl')} title={c.tryout ? 'End the tryout' : c.current === 'nhl' && c.waiverRequired ? (c.claimedBy ? `Waivers: ${c.claimedBy} would claim him` : 'Waivers: he would clear') : 'To the farm'}>
-              {c.tryout ? 'Release' : 'Out'}
+            <button className={`btn btn-sm${place === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace('ahl')} title={c.tryout ? 'End the tryout' : c.junior ? `Back to ${c.junior} on his entry-level deal` : c.current === 'nhl' && c.waiverRequired ? (c.claimedBy ? `Waivers: ${c.claimedBy} would claim him` : 'Waivers: he would clear') : 'To the farm'}>
+              {c.tryout ? 'Release' : c.junior ? 'Junior' : 'Out'}
             </button>
           </div>
         ) : (
@@ -550,6 +554,7 @@ function OtherCalls(props: { decisions: Decision[]; atCutDay: boolean; placement
                   <PlayerLink playerId={d.playerId} name={d.name} />
                   <span className="muted small">{d.position} · {d.age}</span>
                   {d.tryout && <span className="chip chip-violet" style={{ fontSize: 9 }}>PTO</span>}
+                  {d.junior && <span className="chip chip-warn" style={{ fontSize: 9 }} title={`Signed, and too young for the minors: the big club or back to ${d.junior.club}`}>Signed junior</span>}
                   {d.waiverRequired && d.current === 'nhl' && <span className={`chip ${d.claimedBy ? 'chip-danger' : ''}`} style={{ fontSize: 9 }}>WV{d.claimedBy ? ` · ${d.claimedBy}` : ''}</span>}
                 </div>
                 <div className="small muted" style={{ lineHeight: 1.4, marginTop: 2 }}>{d.line}</div>
@@ -557,11 +562,11 @@ function OtherCalls(props: { decisions: Decision[]; atCutDay: boolean; placement
               {props.atCutDay ? (
                 <div className="row" style={{ gap: 4 }}>
                   <button className={`btn btn-sm${want === 'nhl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'nhl')}>{d.tryout ? 'Sign' : 'Big club'}</button>
-                  <button className={`btn btn-sm${want === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'ahl')}>{d.tryout ? 'Release' : 'Farm'}</button>
+                  <button className={`btn btn-sm${want === 'ahl' ? ' btn-primary' : ''}`} onClick={() => props.setPlace(d.playerId, 'ahl')} title={d.junior ? `Back to ${d.junior.club} on his entry-level deal` : undefined}>{d.tryout ? 'Release' : d.junior ? 'Junior' : 'Farm'}</button>
                 </div>
               ) : (
                 <span className="small" style={{ fontWeight: 700, color: d.coachPlan === 'nhl' ? GOOD : 'var(--muted)', whiteSpace: 'nowrap' }}>
-                  {d.tryout ? (d.coachPlan === 'nhl' ? 'Sign' : 'Release') : d.coachPlan === 'nhl' ? 'Up' : 'Down'}
+                  {d.tryout ? (d.coachPlan === 'nhl' ? 'Sign' : 'Release') : d.coachPlan === 'nhl' ? 'Up' : d.junior ? 'Junior' : 'Down'}
                 </span>
               )}
             </div>

@@ -182,6 +182,10 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
   const facetNations = new Set<string>()
   const facetLeagues = new Map<string, string>()
 
+  // The Shortlist tab: the reports the GM chose to pursue plus his pins.
+  const shortlistSet = q.shortlistOnly
+    ? new Set<string>([...(scouting.shortlist ?? []), ...(scouting.watchList ?? []).map((w) => w.playerId)])
+    : null
   for (const [pidRaw, p] of players) {
     const pid = pidRaw as string
     if (p.nationality) facetNations.add(p.nationality)
@@ -220,6 +224,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     if (q.minKnowledge !== undefined && k < q.minKnowledge) continue
     if (q.scoutedOnly && k < SCOUT_SEEN_THRESHOLD) continue
     if (q.watchedOnly && !(scouting.watchList ?? []).some((w) => w.playerId === pid)) continue
+    if (shortlistSet && !shortlistSet.has(pid)) continue
 
     // Ability is the department's read — and there is no read below the floor.
     // This is the whole point of the tool respecting fog: an unscouted 17-year-old

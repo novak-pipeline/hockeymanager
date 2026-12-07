@@ -54,6 +54,8 @@ export type BeatScreen =
   | 'staffBriefing'
   | 'scoutMeeting'
   | 'inbox'
+  | 'draftLottery'
+  | 'combine'
 
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
@@ -77,6 +79,9 @@ export interface GateFlags {
   boardMeetingPending?: boolean
   reviewPending?: boolean
   deadlinePending?: boolean
+  /** The summer press standing on the draft lottery / the scouting combine. */
+  lotteryPending?: boolean
+  combinePending?: boolean
   tradeOffersPending?: number
   staffMeetingDue?: boolean
   scoutMeetingDue?: boolean
@@ -125,6 +130,10 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
   if (d.devCampPending) gates.push({ key: 'devCamp', screen: 'devCamp' })
   if (d.boardMeetingPending) gates.push({ key: 'boardMeeting', screen: 'boardMeeting' })
   if (d.reviewPending) gates.push({ key: 'seasonReview', screen: 'seasonReview' })
+  // The summer's two shows. Each stands for one press and opens itself;
+  // Continue from the room (or from anywhere else) moves the summer on.
+  if (d.lotteryPending) gates.push({ key: 'draftLottery', screen: 'draftLottery' })
+  if (d.combinePending) gates.push({ key: 'combine', screen: 'combine' })
   if (d.deadlinePending) gates.push({ key: 'deadline', screen: 'deadlineDay' })
   if ((d.tradeOffersPending ?? 0) > 0) gates.push({ key: 'tradeOffers', screen: 'trades' })
   if (d.staffMeetingDue) gates.push({ key: 'staffMeeting', screen: 'staffBriefing' })
@@ -138,6 +147,9 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
   }
   return gates
 }
+
+/** Gates that are a show: on for one press, opened once, never a decision. */
+const SHOW_GATES: ReadonlySet<string> = new Set(['draftLottery', 'combine'])
 
 /** What Continue says on the draft floor while picks are still owed. */
 export const DRAFT_WAITING = 'The draft is still on. Make your pick, or sim the rest of the draft.'
@@ -200,6 +212,14 @@ export function routeContinue(args: {
   // Attending. Standing in ANY live beat's room, Continue spends it (advances
   // in place — no overlay; the room IS the stop).
   const attending = gates.find((g) => g.screen === screen)
+  // The summer's shows (the lottery, the combine) last one press. Leaving
+  // another room that shares the press, the GM is walked into the show once
+  // before the calendar moves past it; from the show itself, Continue spends.
+  const show = gates.find((g) => SHOW_GATES.has(g.key))
+  if (attending && show && attending.key !== show.key
+    && !(lastRoute && lastRoute.screen === show.screen && lastRoute.label === (d?.continueLabel ?? ''))) {
+    return { kind: 'route', gate: show }
+  }
   if (attending) return { kind: 'spend', gate: attending, reason: 'attending' }
 
   // PHASE 0: not in the room → Continue simply advances. The engine delegates

@@ -150,6 +150,140 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — live story layer', () => {
   }, 3_600_000)
 })
 
+/**
+ * The draft war room (career.draftAdvice): what the head scout, the AGM, the
+ * coach and the regional scouts say while the GM is on the clock. It is view
+ * text, so it never reaches the inbox audit above; this block walks whole
+ * seven-round drafts and reads every card the GM would have read.
+ *
+ * Owner, 2026-12-06: "they keep saying 'we're thin in goal'", on a card
+ * recommending a defenceman. Two numbers answer that: how often one advisor
+ * opens two picks running with the same sentence, and how often a card that
+ * argues need names a position the man it recommends does not play.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts \
+ *     --no-file-parallelism -t "draft war room"      (PA_DRAFTS, default 4)
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — draft war room', () => {
+  it('measures the advice across whole drafts', () => {
+    const drafts = Number(process.env.PA_DRAFTS ?? 4)
+    type Card = { draft: number; pick: number; step: number; staffId: string; role: string; kind: string; pos: string; player: string; text: string }
+    const cards: Card[] = []
+    let source = ''
+    for (let d = 0; d < drafts; d++) {
+      const loaded = loadLeague()
+      source = loaded.source
+      const { data } = loaded
+      const team = data.league.teams[(3 + d * 7) % data.league.teams.length]!
+      const career = new Career(data, SEED + d, team)
+      // A career that starts in the summer has already held that year's draft,
+      // so the season is played first: the prospects' lines are live ones.
+      for (let i = 0; i < 400 && career.seasonPhase === 'regularSeason'; i++) career.step()
+      for (let i = 0; i < 200 && career.seasonPhase === 'playoffs'; i++) career.step()
+      for (let i = 0; i < 12 && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason()
+      if (!career.draftPending()) continue
+      let step = 0
+      for (let guard = 0; guard < 400; guard++) {
+        career.advanceDraft()
+        const view = career.getDraft()
+        if (!view || view.complete || !view.userIsOnClock) break
+        const advice = view.advice ?? []
+        for (const a of advice) {
+          cards.push({ draft: d, pick: view.onClockIndex + 1, step, staffId: a.staffId, role: a.role, kind: a.kind, pos: a.position, player: a.playerName, text: a.reason })
+        }
+        // Take a different advisor's man each time, so the board the room
+        // argues over changes the way a GM's own picks would change it.
+        const choice = advice[step % Math.max(1, advice.length)]?.playerId ?? view.prospects.find((p) => !p.drafted)?.playerId
+        if (!choice) break
+        career.draftPlayer(choice)
+        step++
+      }
+    }
+    const grpOf = (pos: string): 'F' | 'D' | 'G' => (pos === 'G' ? 'G' : pos === 'D' ? 'D' : 'F')
+    const groupNamed = (s: string): 'F' | 'D' | 'G' | null => {
+      const hits: Array<['F' | 'D' | 'G', number]> = [
+        ['G', s.search(/\bin goal\b|\bgoal(?:ie|tender)s?\b|\bthe crease\b/i)],
+        ['D', s.search(/\bblue line\b|\bdefence(?:man|men)?\b|\bback end\b/i)],
+        ['F', s.search(/\bup front\b|\bforwards?\b|\bwing(?:er)?s?\b|\bcentres?\b/i)],
+      ]
+      const found = hits.filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1])
+      return found[0]?.[0] ?? null
+    }
+    const opener = (s: string): string => skeleton(sentences(s)[0] ?? s)
+    const needCards = cards.filter((c) => c.kind === 'need')
+    const needWrong = needCards.filter((c) => { const g = groupNamed(sentences(c.text)[0] ?? c.text); return g !== null && g !== grpOf(c.pos) })
+    // The same advisor opening consecutive picks of one draft with one sentence.
+    let backToBack = 0
+    let pairs = 0
+    const byAdvisor = new Map<string, Card[]>()
+    for (const c of cards) { const k = `${c.draft}|${c.staffId}`; byAdvisor.set(k, [...(byAdvisor.get(k) ?? []), c]) }
+    for (const list of byAdvisor.values()) {
+      for (let i = 1; i < list.length; i++) { pairs++; if (opener(list[i]!.text) === opener(list[i - 1]!.text)) backToBack++ }
+    }
+    const openers = new Map<string, { n: number; sample: string }>()
+    for (const c of cards) {
+      const k = opener(c.text)
+      const prev = openers.get(k)
+      if (prev) prev.n++
+      else openers.set(k, { n: 1, sample: sentences(c.text)[0] ?? c.text })
+    }
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const c of cards) for (const s of sentences(c.text)) {
+      const k = skeleton(s)
+      const prev = sent.get(k)
+      if (prev) prev.n++
+      else sent.set(k, { n: 1, sample: s })
+    }
+    const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+    const texts = cards.map((c) => c.text)
+    const words = texts.reduce((n, t) => n + (t.match(/\S+/g)?.length ?? 0), 0)
+    const dashes = texts.reduce((n, t) => n + (t.match(/—/g)?.length ?? 0), 0)
+    const countRe = (re: RegExp): number => texts.reduce((n, t) => n + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const gates: Array<[string, number]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(/\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', countRe(/\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: a/an before 8, 11, 18, A', countRe(/\b[Aa] (?:8\d*|11|18|A[+-]?)(?=[\s\-.,])/)],
+      ['bug: "1 points"-style plural', countRe(/(?<![\d.,])\b1 (?:points|goals|games|assists|wins|seasons|days|weeks)\b/)],
+      ['need cited for a position the man does not play', needWrong.length],
+    ]
+    const byKind = new Map<string, number>()
+    for (const c of cards) byKind.set(c.kind, (byKind.get(c.kind) ?? 0) + 1)
+    const topOpener = [...openers.values()].sort((a, b) => b.n - a.n)[0]
+
+    const L: string[] = []
+    L.push(`# Prose audit (draft war room) — ${source} · seed ${SEED} · ${drafts} draft(s)`, '')
+    L.push(`- cards read: **${cards.length}** over **${new Set(cards.map((c) => `${c.draft}|${c.pick}`)).size}** GM picks`)
+    L.push(`- sentences **${total}**, distinct skeletons **${sent.size}**, repetition index **${(total / Math.max(1, sent.size)).toFixed(2)}**`)
+    L.push(`- opening sentences: **${openers.size}** distinct in ${cards.length} cards; the commonest opens **${topOpener?.n ?? 0}** cards (${((100 * (topOpener?.n ?? 0)) / Math.max(1, cards.length)).toFixed(0)}%)`)
+    L.push(`- same advisor, same opener, two picks running: **${backToBack}** of ${pairs} consecutive pairs (${((100 * backToBack) / Math.max(1, pairs)).toFixed(0)}%)`)
+    L.push(`- cards arguing need: **${needCards.length}**; naming a position the recommended man does not play: **${needWrong.length}**`)
+    L.push(`- em-dashes: **${dashes}** in ${words} words (${((100 * dashes) / Math.max(1, words)).toFixed(2)} per 100)`, '')
+    L.push('| reason on the chip | n |', '|---|---:|')
+    for (const [k, n] of [...byKind].sort((a, b) => b[1] - a[1])) L.push(`| ${k} | ${n} |`)
+    L.push('', '| gate | hits |', '|---|---:|')
+    for (const [g, n] of gates) L.push(`| ${g} | ${n} |`)
+    L.push('', '## Most repeated opening sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...openers.values()].sort((a, b) => b.n - a.n).slice(0, 15)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    L.push('', '## Most repeated sentences', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...sent.values()].sort((a, b) => b.n - a.n).slice(0, 20)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    if (needWrong.length > 0) {
+      L.push('', '## Need cited for the wrong position', '')
+      for (const c of needWrong.slice(0, 20)) L.push(`- pick ${c.pick}, ${c.role}, ${c.player} (${c.pos}): ${c.text}`)
+    }
+    L.push('', '## Every card', '')
+    for (const c of cards) L.push(`- \`d${c.draft} #${c.pick} ${c.role} · ${c.kind}\` **${c.player}** (${c.pos}): ${c.text}`)
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-draft-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.slice(0, 48).join('\n'))
+    expect(cards.length).toBeGreaterThan(0)
+    if (process.env.PA_STRICT) {
+      for (const [g, n] of gates) expect(n, g).toBe(0)
+      expect(backToBack).toBe(0)
+    }
+  }, 3_600_000)
+})
+
 describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
   it(`measures repetition across ${SEASONS} season(s)`, () => {
     const { data, source } = loadLeague()

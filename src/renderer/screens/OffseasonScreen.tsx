@@ -130,8 +130,8 @@ function ArbitrationPanel({ view, onRefetch }: { view: OffseasonView; onRefetch:
           return (
             <div key={c.playerId} className="row" style={{ gap: 12, alignItems: 'center', padding: '8px 10px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                <PlayerLink playerId={c.playerId} name={c.name} /> <span className="muted small">{c.position} · {c.age}</span>
-                <div className="small muted">
+                <span style={{ fontSize: 15 }}><PlayerLink playerId={c.playerId} name={c.name} /></span> <span className="muted" style={{ fontSize: 13 }}>{c.position} · {c.age}</span>
+                <div className="muted" style={{ fontSize: 13.5 }}>
                   {sealed
                     ? <>Hearing <b style={{ color: 'var(--text)' }}>July {c.hearingDay ?? 6}</b> · his camp filed <span className="mono">{fmtMoney(c.playerFiling ?? 0)}</span>, the club <span className="mono">{fmtMoney(c.clubFiling ?? 0)}</span></>
                     : <>The arbitrator awarded <b className="mono" style={{ color: 'var(--text)' }}>{fmtMoney(c.salary)}</b> × {c.years}{c.clubFiling !== undefined ? <> (filings: {fmtMoney(c.clubFiling)} – {fmtMoney(c.playerFiling ?? 0)})</> : null}</>}
@@ -582,11 +582,11 @@ function ResignRow(props: {
         <td style={{ color: 'var(--muted)' }}>{row.position} · {row.age}</td>
         <td className="num"><OverallStars value={row.overall} /></td>
         <td className="num">{fmtMoney(row.currentSalary)}</td>
-        <td style={{ fontSize: 12 }}>
+        <td style={{ fontSize: 14 }}>
           {fmtMoney(row.askSalary)} × {row.askYears}yr
-          {row.agentName ? <div className="muted" style={{ fontSize: 11 }}>{row.agentName}</div> : null}
+          {row.agentName ? <div className="muted" style={{ fontSize: 12 }}>{row.agentName}</div> : null}
         </td>
-        <td style={{ color: moraleColor, fontSize: 12 }}>
+        <td style={{ color: moraleColor, fontSize: 13.5 }}>
           {morale >= 75 ? 'Happy' : morale >= 40 ? 'Content' : 'Unsettled'}
           {row.patience !== undefined && row.patience <= 25
             ? <div style={{ color: 'var(--danger)', fontSize: 11 }}>camp losing patience</div>
@@ -596,7 +596,7 @@ function ResignRow(props: {
           <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
             <button
               className="btn"
-              style={{ padding: '3px 10px', fontSize: 12 }}
+              style={{ padding: '5px 12px', fontSize: 13.5 }}
               disabled={!!row.pendingOffer}
               onClick={() => setOpen((v) => !v)}
             >
@@ -604,7 +604,7 @@ function ResignRow(props: {
             </button>
             <button
               className="btn btn-primary"
-              style={{ padding: '3px 10px', fontSize: 12 }}
+              style={{ padding: '5px 12px', fontSize: 13.5 }}
               onClick={() => nav.navigate('negotiation', { playerId: row.playerId })}
             >
               Sit down →
@@ -617,7 +617,7 @@ function ResignRow(props: {
       {row.qoStatus ? (
         <tr>
           <td colSpan={7} style={{ paddingTop: 0, borderTop: 'none' }}>
-            <div className="row small" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5 }}>
               <span className="muted">Qualifying offer {row.qualifyingOffer ? fmtMoney(row.qualifyingOffer) : ''}:</span>
               {row.qoStatus === 'tendered' ? (
                 <span className="chip chip-success">Tendered — his rights are yours</span>
@@ -626,10 +626,10 @@ function ResignRow(props: {
               ) : (
                 <>
                   <span className="chip chip-warn">Undecided</span>
-                  {row.qoAdvice && <span className="muted">{row.qoAdvice === 'tender' ? 'The AGM would tender' : 'The AGM would let him go'}</span>}
-                  <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} disabled={busy}
+                  {row.qoAdvice && <StaffHint who="AGM" text={row.qoAdvice === 'tender' ? 'would tender' : 'would let him go'} />}
+                  <button className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }} disabled={busy}
                     onClick={() => void act(() => client.tenderQualifyingOffer(row.playerId), 'success')}>Tender</button>
-                  <button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} disabled={busy}
+                  <button className="btn" style={{ padding: '4px 12px', fontSize: 13 }} disabled={busy}
                     onClick={() => void act(() => client.declineQualifyingOffer(row.playerId), 'info')}>Walk away</button>
                 </>
               )}
@@ -642,7 +642,7 @@ function ResignRow(props: {
       {row.pendingOffer ? (
         <tr>
           <td colSpan={7} style={{ paddingTop: 0, borderTop: 'none' }}>
-            <div className="small" style={{ color: 'var(--accent2)' }}>
+            <div style={{ color: 'var(--accent2)', fontSize: 13.5 }}>
               Tabled: <strong>{fmtMoney(row.pendingOffer.salary)} × {row.pendingOffer.years}</strong> —{' '}
               {row.pendingOffer.daysLeft <= 0
                 ? 'his camp answers today.'
@@ -658,10 +658,10 @@ function ResignRow(props: {
         <tr>
           <td colSpan={7} style={{ paddingTop: 0, borderTop: 'none' }}>
             <div className="stack" style={{ gap: 4, padding: '6px 8px', background: 'var(--bg1)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' }}>
-              <div className="small" style={{ fontStyle: 'italic' }}>{row.counter.note}</div>
+              <div style={{ fontStyle: 'italic', fontSize: 13.5 }}>{row.counter.note}</div>
               <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                <span className="small">Their counter: <strong>{fmtMoney(row.counter.salary)} × {row.counter.years}</strong></span>
-                <button className="btn btn-primary" style={{ padding: '2px 10px', fontSize: 11 }} disabled={busy}
+                <span style={{ fontSize: 14.5 }}>Their counter: <strong>{fmtMoney(row.counter.salary)} × {row.counter.years}</strong></span>
+                <button className="btn btn-primary" style={{ padding: '4px 12px', fontSize: 13 }} disabled={busy}
                   onClick={() => void act(() => client.acceptResignCounter(row.playerId), 'success')}>Accept as written</button>
               </div>
             </div>
@@ -877,6 +877,100 @@ function FreeAgencyPanel(props: { view: OffseasonView; onRefetch: () => void }):
   )
 }
 
+// ─── what needs the GM, and the rights that are running out ─────────────────
+
+/** Scroll the desk to one of its sections. */
+function goToSection(anchor: string): void {
+  document.getElementById(`desk-${anchor}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/**
+ * The top of the desk: the stage the summer is at and, under it, everything
+ * that waits on the GM's own decision, in the order the summer runs. Each line
+ * says what the calendar does if it is left alone and jumps to its section.
+ */
+function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMarket: () => void }): JSX.Element {
+  const { view } = props
+  const list = view.decisions ?? []
+  const open = (anchor: string): void => {
+    if (anchor === 'draft') props.onDraft()
+    else if (anchor === 'market') props.onMarket()
+    else goToSection(anchor)
+  }
+  return (
+    <div className="panel" data-testid="offseason-decisions" style={{ padding: 'var(--sp-4)' }}>
+      <StageStepper stage={view.stage} stageLabel={view.stageLabel} />
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: 'var(--sp-3)', paddingTop: 'var(--sp-3)' }}>
+        <div className="row-between" style={{ alignItems: 'baseline', marginBottom: 8 }}>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>
+            {list.length > 0 ? 'Waiting on your decision' : 'Nothing is waiting on you today'}
+          </div>
+          <div className="muted" style={{ fontSize: 13 }}>{view.stageLabel}</div>
+        </div>
+        {list.length === 0 ? (
+          <div className="muted" style={{ fontSize: 14, lineHeight: 1.5 }}>
+            Your staff advise and you sign: nothing on this desk is done for you. Continue moves the summer on.
+          </div>
+        ) : (
+          <div className="stack" style={{ gap: 6 }}>
+            {list.map((d) => (
+              <button
+                key={d.id} type="button" onClick={() => open(d.anchor)}
+                className="row"
+                style={{ gap: 12, alignItems: 'center', textAlign: 'left', cursor: 'pointer', padding: '9px 12px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', color: 'var(--text)', width: '100%' }}
+              >
+                <span style={{ fontSize: 20, fontWeight: 800, minWidth: 28, textAlign: 'center', color: d.id === 'unsigned' ? 'var(--muted)' : 'var(--amber, #f59e0b)' }}>{d.count}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{d.label.replace(/^\d+ /, '')}</span>
+                  <span className="muted" style={{ fontSize: 13, marginLeft: 10 }}>{d.ifLeft}</span>
+                </span>
+                <span className="muted" style={{ fontSize: 13 }}>{d.anchor === 'draft' ? 'Go to the draft →' : d.anchor === 'market' ? 'Open the market →' : 'Show ↓'}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Unsigned draft picks whose rights run out this summer. The staff's call sits
+ *  beside each name as a hint; signing him is the GM's own sit-down. */
+function ExpiringRightsPanel(props: { view: OffseasonView }): JSX.Element | null {
+  const nav = useNav()
+  const rows = props.view.expiringRights ?? []
+  if (rows.length === 0) return null
+  return (
+    <Panel title={`Draft rights running out (${rows.length})`}>
+      <p className="muted" style={{ fontSize: 13.5, marginTop: -4, marginBottom: 8, lineHeight: 1.5 }}>
+        Unsigned at the deadline, a pick's rights lapse and he is somebody else's to sign. Nobody is signed for you.
+      </p>
+      <div className="stack" style={{ gap: 6 }}>
+        {rows.map((r) => (
+          <div key={r.playerId} className="row" style={{ gap: 12, alignItems: 'center', padding: '8px 10px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 260px', minWidth: 0, fontSize: 14.5 }}>
+              <PlayerLink playerId={r.playerId} name={r.name} /> <span className="muted" style={{ fontSize: 13 }}>{r.position} · {r.age} · {r.club}</span>
+              <div className="muted" style={{ fontSize: 13 }}>Rights to <b style={{ color: 'var(--text)' }}>{r.date}</b></div>
+            </div>
+            <StaffHint text={r.advice.replace(/^Staff /, '')} />
+            <button className="btn btn-primary btn-sm" onClick={() => nav.navigate('negotiation', { playerId: r.playerId })}>Sit down →</button>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+/** A staff recommendation, drawn as what it is: a note beside the decision. */
+function StaffHint(props: { text: string; who?: string }): JSX.Element {
+  return (
+    <span className="muted" style={{ fontSize: 12.5, fontStyle: 'italic', display: 'inline-flex', alignItems: 'center', gap: 5 }} title="Advice from your staff. The decision is yours.">
+      <Icon size={14} color="var(--muted)"><Icons.Person /></Icon>
+      {props.who ?? 'Staff'}: {props.text}
+    </span>
+  )
+}
+
 // ─── main screen ──────────────────────────────────────────────────────────────
 
 export function OffseasonScreen(): JSX.Element {
@@ -906,19 +1000,19 @@ export function OffseasonScreen(): JSX.Element {
       />
 
       {data && (
-        <div className="stack">
-          {/* stepper */}
-          <Panel>
-            <StageStepper stage={data.stage} stageLabel={data.stageLabel} />
-          </Panel>
+        <div className="stack offseason-desk">
+          {/* The stage, and what waits on the GM. Always first. */}
+          <DecisionsPanel view={data} onDraft={() => nav.navigate('draft')} onMarket={() => nav.navigate('faMarket')} />
 
-          {/* stage content */}
+          {/* Then the decisions themselves and their outcomes, in the order the
+              summer runs. Staff advice is a hint beside the row it concerns, or
+              the folded strip at the foot of the desk; never a block above. */}
           {data.stage === 'awards' && <AwardsPanel view={data} />}
 
           {data.stage === 'draft' && (
             <Panel>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontWeight: 600 }}>
+              <div id="desk-draft" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 600, fontSize: 15 }}>
                   The {data.year} Entry Draft is ready.
                 </span>
                 <button
@@ -931,28 +1025,43 @@ export function OffseasonScreen(): JSX.Element {
             </Panel>
           )}
 
-          {/* Offseason 3.0: the summer opens on what next season's roster is
-              MISSING, each hole with real answers — not on a list of names. */}
-          {(data.stage === 'resign' || data.stage === 'freeAgency') && (
-            <NeedsBoard context="all" compact onBrowse={() => nav.navigate('faMarket')} browseLabel="Browse all free agents" />
-          )}
-
           {data.stage === 'resign' && data.offerSheets && data.offerSheets.length > 0 && (
-            <OfferSheetPanel sheets={data.offerSheets} onRefetch={refetch} />
+            <div id="desk-offerSheets"><OfferSheetPanel sheets={data.offerSheets} onRefetch={refetch} /></div>
           )}
           {data.stage === 'resign' && (
-            <ResignPanel view={data} onRefetch={refetch} />
+            <div id="desk-resign"><ResignPanel view={data} onRefetch={refetch} /></div>
           )}
-          {(data.stage === 'resign' || data.stage === 'freeAgency') && (
-            <BuyoutPanel onRefetch={refetch} />
+
+          {data.stage === 'freeAgency' && (
+            <div id="desk-arbitration"><ArbitrationPanel view={data} onRefetch={refetch} /></div>
+          )}
+
+          {(data.stage === 'resign' || data.stage === 'freeAgency' || data.stage === 'draft') && (
+            <div id="desk-rights"><ExpiringRightsPanel view={data} /></div>
           )}
 
           {data.stage === 'freeAgency' && (
             <>
-              <ArbitrationPanel view={data} onRefetch={refetch} />
-              <FreeAgencyPanel view={data} onRefetch={refetch} />
+              <div id="desk-market"><FreeAgencyPanel view={data} onRefetch={refetch} /></div>
               <CampInvitesPanel />
             </>
+          )}
+
+          {(data.stage === 'resign' || data.stage === 'freeAgency') && (
+            <BuyoutPanel onRefetch={refetch} />
+          )}
+
+          {/* Staff view: what next season's roster is missing. Secondary, and
+              folded until asked for. */}
+          {(data.stage === 'resign' || data.stage === 'freeAgency') && (
+            <details data-testid="offseason-staff-view">
+              <summary className="muted" style={{ cursor: 'pointer', padding: '6px 2px', fontSize: 13.5 }}>
+                Staff view: what next season&apos;s roster is missing, and who could fill it
+              </summary>
+              <div style={{ marginTop: 'var(--sp-2)' }}>
+                <NeedsBoard context="all" compact onBrowse={() => nav.navigate('faMarket')} browseLabel="Browse all free agents" />
+              </div>
+            </details>
           )}
 
           {data.stage === 'preseason' && (
