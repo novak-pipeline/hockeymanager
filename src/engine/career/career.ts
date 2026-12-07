@@ -863,6 +863,8 @@ import {
   marketPackageValue,
   availabilityOf,
   blockReasonOf,
+  classTiltedSlotValues,
+  slotMarketValue,
   MIN_SHOP_VALUE,
   keepValue,
   MOOD_FIRMEST,
@@ -14050,7 +14052,9 @@ export class Career {
           standingsWorstFirst: worstFirst,
         })
         // The draft floor: AI clubs move up and down before the first pick.
+        this.stampDraftSlots()
         this.draftFloorMarket(os.draft)
+        this.stampDraftSlots()
         // The scouts' calls go on file the morning of the draft, to be judged
         // in two seasons against how the kids actually turned out.
         this.fileDraftCalls(draftYear)
@@ -14600,6 +14604,51 @@ export class Career {
 
   /* ────────────────────────── draft mechanics ────────────────────────── */
 
+  /**
+   * THE ORDER IS KNOWN: a pick is its slot (owner, 2026-12-06: "i went from
+   * 6th overall to 2nd overall just by adding in a 6th round pick ...
+   * difference in value in these picks should be based on available players
+   * in the draft that they could have gotten").
+   *
+   * Once the lottery has run and the order is built, every pick of that draft
+   * carries its overall number and its value AT that slot: the Perri table,
+   * tilted by the men the board expects to be there (`classTiltedSlotValues`).
+   * Before that a pick is valued by projection, as it always was. Restamped
+   * after every selection, because who is left changes what a slot is worth.
+   */
+  private stampDraftSlots(): void {
+    const d = this.offseason?.draft
+    if (!d) return
+    const made = d.selections.length
+    const roundSize = new Map<number, number>()
+    for (const p of d.order) roundSize.set(p.round, (roundSize.get(p.round) ?? 0) + 1)
+    const seen = new Map<number, number>()
+    const table = d.order.map((p) => {
+      const n = (seen.get(p.round) ?? 0) + 1
+      seen.set(p.round, n)
+      return slotMarketValue(p.round, n, roundSize.get(p.round) ?? 32)
+    })
+    const board = this.remainingProspects().slice().sort((a, b) => a.rank - b.rank)
+    const talent = board.map((r) => {
+      const p = this.data.players.get(r.playerId)
+      return p ? Math.max(0, playerValue(p)) : 0
+    })
+    const values = classTiltedSlotValues(table.slice(made), talent)
+    const key = (p: DraftPick): string => `${p.year}:${p.round}:${p.originalTeamId as string}`
+    const stamp = new Map<string, { overall: number; value: number }>()
+    d.order.forEach((p, i) => {
+      if (i < made) return
+      stamp.set(key(p), { overall: i + 1, value: Math.round(values[i - made]! * 10) / 10 })
+    })
+    // The order and the pick ledger can hold different objects for one pick
+    // (after a load), so both are stamped by key.
+    for (const p of [...d.order.slice(made), ...this.picks]) {
+      if (p.year !== d.year) continue
+      const s = stamp.get(key(p))
+      if (s) { p.overall = s.overall; p.slotValue = s.value } else { delete p.overall; delete p.slotValue }
+    }
+  }
+
   private remainingProspects(): { playerId: PlayerId; rank: number }[] {
     const os = this.offseason
     if (!os?.draft) return []
@@ -14620,6 +14669,8 @@ export class Career {
     const team = this.data.teams.get(pick.ownerTeamId)!
     const player = this.resolve(playerId)
     d.selections.push({ overallPick: idx + 1, teamId: pick.ownerTeamId, playerId })
+    // Who is left changes what every later slot is worth.
+    this.stampDraftSlots()
     // Record the rights + draft pedigree on the player so his profile reflects how
     // he entered the league (previously only imported players carried this) and so
     // the org that drafted him holds his rights wherever he plays.
@@ -23956,8 +24007,9 @@ export class Career {
       const ord = pk.round === 1 ? '1st' : pk.round === 2 ? '2nd' : pk.round === 3 ? '3rd' : `${pk.round}th`
       return {
         key: this.pickId(pk),
-        name: `${pk.year} ${ord}`,
+        name: pk.overall !== undefined ? `${pk.year} ${ord} · ${Career.nth(pk.overall)} overall` : `${pk.year} ${ord}`,
         kind: 'pick',
+        ...(pk.overall !== undefined ? { overall: pk.overall } : {}),
         ...(via ? { viaAbbr: via } : {}),
         pickRound: pk.round,
         value: r1(value),
@@ -36707,6 +36759,13 @@ export class Career {
     return this.chronicle.events.filter((e) => e.details?.moment !== undefined).length
   }
 
+  /** 1 → "1st", 22 → "22nd", 113 → "113th". */
+  private static nth(n: number): string {
+    const t = n % 100
+    if (t >= 11 && t <= 13) return `${n}th`
+    return `${n}${['th', 'st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th', 'th'][n % 10]}`
+  }
+
   private pickAsset(p: DraftPick): PickAssetView {
     const { value, drivers } = describePickValue(p, { year: this.year })
     const origAbbr = this.data.teams.get(p.originalTeamId)!.abbreviation
@@ -36719,7 +36778,9 @@ export class Career {
       year: p.year,
       round: p.round,
       originalTeamAbbr: origAbbr,
-      label: `${p.year} ${ord}`,
+      // The order is known: the chip says which pick it actually is.
+      label: p.overall !== undefined ? `${p.year} ${ord} · ${Career.nth(p.overall)} overall` : `${p.year} ${ord}`,
+      ...(p.overall !== undefined ? { overall: p.overall } : {}),
       value: Math.round(value * 10) / 10,
       ...(via ? { viaAbbr: via } : {}),
       isOwnPick: p.originalTeamId === p.ownerTeamId,

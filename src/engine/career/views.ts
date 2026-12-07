@@ -1765,6 +1765,9 @@ export interface PickAssetView {
   label: string
   /** Perri-curve value on the 0–100 scale (rounded to 1 decimal). */
   value: number
+  /** The overall number, once that draft's order is known (the label carries
+   *  it too: "2028 1st · 6th overall"). Additive (2026-12). */
+  overall?: number
   /** Provenance: the ORIGINAL team's abbr when this pick was acquired via trade
    *  (mirrors the draft board's "VAN 1st (via MTL)"). Absent for own picks. */
   viaAbbr?: string
@@ -1975,6 +1978,8 @@ export interface TradeDraftAsset {
   /** A pick's round (1-7). Additive (2026-12): a pick in the first two rounds
    *  is quality in its own class when a package is added up. */
   pickRound?: number
+  /** A pick's overall number, once that draft's order is known. Additive. */
+  overall?: number
   /** Market value in trade points (rounded 1dp) — the average of thirty-two
    *  opinions, and what the meter reads by default. */
   value: number

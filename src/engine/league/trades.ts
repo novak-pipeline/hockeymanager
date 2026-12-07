@@ -353,10 +353,61 @@ export function pickValue(
   pick: DraftPick,
   args: { year: number; teamStrengthRank?: number }
 ): number {
+  // The order is known: the pick IS its slot. 2nd overall and 6th overall are
+  // different assets, however alike "a first" they looked in February.
+  if (pick.slotValue !== undefined) return pick.slotValue
   const overallPick = expectedOverallPick(pick.round, args.teamStrengthRank)
   const base = perriPickValue(overallPick) * (LATE_ROUND_FACTOR[pick.round] ?? LATE_ROUND_FACTOR[7]!)
   const yearsOut = Math.max(0, pick.year - args.year)
   return base * Math.pow(FUTURE_YEAR_DISCOUNT, yearsOut)
+}
+
+/**
+ * A pick's market value at a KNOWN slot: the Perri table at its overall
+ * number, counted on a 32-club round so a smaller league's 2nd round is still
+ * a 2nd round (`posInRound` of `roundSize`), with the same late-round factor
+ * as a projected pick. 1st overall 100, 2nd 72.7, 6th 43.8, 16th 27.9, 32nd 20.3.
+ */
+export function slotMarketValue(round: number, posInRound: number, roundSize: number): number {
+  const size = Math.max(1, roundSize)
+  const eq = (round - 1) * 32 + Math.max(1, Math.ceil((clamp(posInRound, 1, size) * 32) / size))
+  return perriPickValue(eq) * (LATE_ROUND_FACTOR[round] ?? LATE_ROUND_FACTOR[7]!)
+}
+
+/** How far the class can tilt a slot off the table, either way. */
+export const CLASS_TILT_MIN = 0.85
+export const CLASS_TILT_MAX = 1.15
+
+/**
+ * Slot values for the picks still to be made, in order. `base[i]` is the table
+ * value of the i-th remaining pick; `talent[i]` is how good the man expected
+ * to be there is (any monotone scale; the best remaining prospect first).
+ *
+ * The table says how much a slot is worth in an ordinary year. The class says
+ * whether THIS year's slot is ordinary: where the talent falls away faster
+ * than the table expects, the slots before the drop are worth more and the
+ * ones after it less (and the reverse in a deep class). An earlier pick is
+ * never worth less than a later one.
+ */
+export function classTiltedSlotValues(base: ReadonlyArray<number>, talent: ReadonlyArray<number>): number[] {
+  const n = base.length
+  if (n === 0) return []
+  const b0 = base[0]!, t0 = talent[0] ?? 0
+  const rel = (i: number): number => {
+    const t = talent[i] ?? 0
+    return t0 > 0 && b0 > 0 && base[i]! > 0 ? (t / t0) / (base[i]! / b0) : 1
+  }
+  const sample = Array.from({ length: Math.min(32, n) }, (_, i) => rel(i)).sort((a, b) => a - b)
+  const median = sample[Math.floor(sample.length / 2)] || 1
+  const out: number[] = []
+  let ceiling = Infinity
+  for (let i = 0; i < n; i++) {
+    const tilt = t0 > 0 ? clamp(Math.sqrt(rel(i) / median), CLASS_TILT_MIN, CLASS_TILT_MAX) : 1
+    const v = Math.min(base[i]! * tilt, ceiling)
+    ceiling = v
+    out.push(v)
+  }
+  return out
 }
 
 /* ────────────────────────── unified asset value ────────────────────────── */
@@ -459,6 +510,11 @@ export function describePickValue(
     label: `${roundOrdinal(pick.round)}-round pick`,
     tone: pick.round <= 1 ? 'up' : pick.round >= 5 ? 'down' : 'flat',
   })
+  if (pick.overall !== undefined && pick.slotValue !== undefined) {
+    // The order is set: say the slot, not a projection.
+    drivers.push({ label: `#${pick.overall} overall`, tone: pick.overall <= 10 ? 'up' : 'flat' })
+    return { value, drivers }
+  }
   const slot = Math.round(expectedOverallPick(pick.round, args.teamStrengthRank))
   drivers.push({ label: `~#${slot} projected`, tone: 'flat' })
   const yearsOut = Math.max(0, pick.year - args.year)
