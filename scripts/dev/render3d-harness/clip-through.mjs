@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 const flags = process.argv.slice(2)
 const flag = (k, d) => { const f = flags.find((a) => a.startsWith(`--${k}=`)); return f ? f.slice(k.length + 3) : d }
 const secs = Number(flag('secs', 30)), deep = Number(flag('deep', 0.12))
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
 const page = await b.newPage({ viewport: { width: 900, height: 600 } })
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&arena=0&seed=${flag('seed', 3)}&engine=agent&model=${flag('model', 'owner')}&t=${flag('from', 0.3)}&play=1`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })

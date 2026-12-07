@@ -8,7 +8,7 @@ const opt = (k, d) => { const f = flags.find((x) => x.startsWith(`--${k}=`)); re
 const port = Number(process.env.R3D_PORT ?? 5175)
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
-  args: ['--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  args: ['--mute-audio', '--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.goto(`http://localhost:${port}/?viewer=1&reel=1&model=${opt('model', 'owner')}&engine=agent&seed=3&t=0.3&arena=0&vspeed=${opt('speed', 0.5)}&vaz=${opt('az', 0.9)}&vdist=${opt('dist', 12)}`)

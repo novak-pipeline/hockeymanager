@@ -25,7 +25,7 @@ const opt = (k, d) => { const f = flags.find((x) => x.startsWith(`--${k}=`)); re
 const secs = Number(opt('secs', 15)), port = Number(opt('port', process.env.R3D_PORT ?? 5175))
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
-  args: ['--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  args: ['--mute-audio', '--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.goto(`http://localhost:${port}/?hud=0&play=1&${query}`)

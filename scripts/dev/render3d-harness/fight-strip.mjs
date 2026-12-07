@@ -29,7 +29,7 @@ mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: [`--window-size=${W + 40},${H + 120}`, '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  args: ['--mute-audio', `--window-size=${W + 40},${H + 120}`, '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 })
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } })

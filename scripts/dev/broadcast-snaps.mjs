@@ -21,7 +21,7 @@ const r = arg('r', '2d')
 const chrome = arg('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe')
 const suffix = r === '3d' ? '-3d' : '-2d'
 
-const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ executablePath: chrome, headless: true, args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] })
 const page = await browser.newPage({ viewport: { width: 1440, height: 820 }, deviceScaleFactor: 1 })
 page.on('console', (m) => { if (m.type() === 'error') console.log('[page]', m.text()) })
 await page.goto(`http://localhost:5179/dev/broadcast-harness.html?story=demo&r=${r}`, { waitUntil: 'load', timeout: 180_000 })

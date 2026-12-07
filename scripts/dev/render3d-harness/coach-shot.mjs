@@ -7,7 +7,7 @@ const [out = 'coach', team = 'home', extra = ''] = process.argv.slice(2)
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--window-size=1960,1180', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+  args: ['--mute-audio', '--window-size=1960,1180', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
 })
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })

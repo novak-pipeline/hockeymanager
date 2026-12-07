@@ -14,7 +14,7 @@ const port = process.env.R3D_PORT ?? 5175
 mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
-  args: ['--window-size=1320,820', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  args: ['--mute-audio', '--window-size=1320,820', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 const errs = []

@@ -27,7 +27,7 @@ mkdirSync(join(outDir, 'stills'), { recursive: true })
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--window-size=1300,760', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+  args: ['--mute-audio', '--window-size=1300,760', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
 })
 const total = { carrier: 0, carrierLance: 0, carrierOne: 0, carrierBlade: 0, all: 0, allLance: 0, allOne: 0, states: {} }
 for (const seed of seeds) {

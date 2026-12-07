@@ -59,6 +59,9 @@ app.on('child-process-gone', (_e, details) => {
  */
 const viewerProbe = !app.isPackaged && process.env.HOCKEY_VIEWER_PROBE === '1'
 const offscreen = !app.isPackaged && process.env.HOCKEY_OFFSCREEN === '1'
+// A test run is silent (the owner, 2026-12-07: "dont play any audio from the game while testing"): off-screen,
+// probe and scratch-profile runs of an unpackaged build never open the sound device. HOCKEY_MUTE=1 forces it.
+if (!app.isPackaged && (offscreen || viewerProbe || !!process.env.HOCKEY_USER_DATA || process.env.HOCKEY_MUTE === '1')) app.commandLine.appendSwitch('mute-audio')
 ipcMain.on('dev:viewerProbe', (e) => { e.returnValue = viewerProbe })
 
 function createWindow(): void {
