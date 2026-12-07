@@ -219,8 +219,13 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 // ── Orientation turn-rate clamp ─────────────────────────────────────────────
 // Max body rotation speed: ~200°/s. Prevents whips on direction reversal and the
 // twitch that the sim's constant micro-steering caused at 270°/s.
-/** A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). */
-export const WATCH_PACE = 0.85
+/**
+ * A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). 0.85 from 2026-12-05 (the owner:
+ * "try .85") to 2026-12-07; back to real time after the owner set the game beside an NHL broadcast clip and found
+ * ours "way too slow". Measured the same way on both pictures the skaters were not slower than the broadcast's;
+ * the 15% was all playback.
+ */
+export const WATCH_PACE = 1
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180

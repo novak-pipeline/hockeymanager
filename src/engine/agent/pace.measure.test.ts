@@ -1,0 +1,102 @@
+/**
+ * Pace measure (dev only, skipped unless PACE_MEASURE=1): how fast the game moves while the puck is in
+ * an end zone, in the terms a viewer feels and a broadcast clip can be read in: how fast the ten skaters
+ * are moving, how long one man has the puck before it moves on, and how often the puck changes sticks.
+ *
+ *   PACE_MEASURE=1 PACE_GAMES=8 npx vitest run src/engine/agent/pace.measure.test.ts
+ *
+ * Writes .cache/pace.txt. Speeds are from consecutive stream frames (4 a second).
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { it } from 'vitest'
+import type { FrameEvent, Player, PlayerId } from '@domain'
+import { playAbsT } from '@domain'
+import { generateLeague } from '@data/generate'
+import { agentSimGame } from './agentSim'
+
+const pct = (a: number[], p: number): number => {
+  if (a.length === 0) return 0
+  const s = [...a].sort((x, y) => x - y)
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))]!
+}
+
+it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
+  const games = Number(process.env.PACE_GAMES ?? 8)
+  const data = generateLeague({ seed: 99 })
+  const res = (id: PlayerId): Player => data.players.get(id)!
+  const teams = data.league.teams
+  const team = (i: number) => data.teams.get(teams[i % teams.length]!)!
+  const speeds: number[] = []
+  const speedsNear: number[] = []
+  const carrierSpeeds: number[] = []
+  const touches: number[] = []
+  const looseSpeeds: number[] = []
+  let ozS = 0
+  let changes = 0
+  let passes = 0
+  let shots = 0
+  for (let g = 0; g < games; g++) {
+    const out = agentSimGame(team(g), team(g + 1), res, { seed: 5000 + g })
+    let prev: FrameEvent | null = null
+    let holder: string | null = null
+    let since = 0
+    let lastOzT = -1
+    for (const e of out.stream) {
+      if (e.type === 'pass' || e.type === 'shot') {
+        if (playAbsT(e) - lastOzT < 0.6) {
+          if (e.type === 'pass') passes++
+          else shots++
+        }
+        continue
+      }
+      if (e.type !== 'frame') continue
+      const t = playAbsT(e)
+      const dt = prev ? t - playAbsT(prev) : 0
+      const oz = Math.abs(e.puck.x * 100) > 30
+      // live play only: consecutive frames a quarter second apart
+      if (prev && dt > 0.2 && dt < 0.3 && oz) {
+        ozS += dt
+        lastOzT = t
+        const px = e.puck.x * 100
+        const py = e.puck.y * 42.5
+        for (const [now, was] of [[e.home, prev.home], [e.away, prev.away]] as const) {
+          for (const s of now) {
+            const w = was.find((q) => q.player === s.player)
+            if (!w) continue
+            const v = Math.hypot((s.pos.x - w.pos.x) * 100, (s.pos.y - w.pos.y) * 42.5) / dt
+            if (v > 45) continue
+            speeds.push(v)
+            if (Math.hypot(s.pos.x * 100 - px, s.pos.y * 42.5 - py) < 25) speedsNear.push(v)
+            if (e.puckCarrier === s.player) carrierSpeeds.push(v)
+          }
+        }
+        if (e.puckCarrier === null && prev.puckCarrier === null) {
+          const v = Math.hypot((e.puck.x - prev.puck.x) * 100, (e.puck.y - prev.puck.y) * 42.5) / dt
+          if (v > 3 && v < 160) looseSpeeds.push(v)
+        }
+        const c = (e.puckCarrier as string | null) ?? null
+        if (c !== holder) {
+          if (holder !== null) touches.push(t - since)
+          if (c !== null) changes++
+          holder = c
+          since = t
+        }
+      } else if (!oz || !prev || dt >= 0.3) {
+        holder = null
+      }
+      prev = e
+    }
+  }
+  const f1 = (x: number): string => x.toFixed(1)
+  const lines = [
+    `games ${games}: end-zone live play ${(ozS / games / 60).toFixed(1)} min a game`,
+    `all skaters ft/s: p25 ${f1(pct(speeds, 0.25))} median ${f1(pct(speeds, 0.5))} p75 ${f1(pct(speeds, 0.75))} p90 ${f1(pct(speeds, 0.9))} mean ${f1(speeds.reduce((a, b) => a + b, 0) / Math.max(1, speeds.length))} | under 5: ${(100 * speeds.filter((v) => v < 5).length / Math.max(1, speeds.length)).toFixed(0)}% over 15: ${(100 * speeds.filter((v) => v > 15).length / Math.max(1, speeds.length)).toFixed(0)}% over 20: ${(100 * speeds.filter((v) => v > 20).length / Math.max(1, speeds.length)).toFixed(0)}%`,
+    `skaters within 25 ft of the puck ft/s: p25 ${f1(pct(speedsNear, 0.25))} median ${f1(pct(speedsNear, 0.5))} p75 ${f1(pct(speedsNear, 0.75))} p90 ${f1(pct(speedsNear, 0.9))} | under 5: ${(100 * speedsNear.filter((v) => v < 5).length / Math.max(1, speedsNear.length)).toFixed(0)}%`,
+    `the carrier ft/s: p25 ${f1(pct(carrierSpeeds, 0.25))} median ${f1(pct(carrierSpeeds, 0.5))} p75 ${f1(pct(carrierSpeeds, 0.75))} | under 5: ${(100 * carrierSpeeds.filter((v) => v < 5).length / Math.max(1, carrierSpeeds.length)).toFixed(0)}%`,
+    `one man's touch s: p25 ${pct(touches, 0.25).toFixed(2)} median ${pct(touches, 0.5).toFixed(2)} p75 ${pct(touches, 0.75).toFixed(2)} p90 ${pct(touches, 0.9).toFixed(2)}`,
+    `per 10 s of end-zone play: new carriers ${f1(changes / ozS * 10)} passes ${f1(passes / ozS * 10)} shots ${f1(shots / ozS * 10)}`,
+    `loose puck ft/s: median ${f1(pct(looseSpeeds, 0.5))} p75 ${f1(pct(looseSpeeds, 0.75))} p90 ${f1(pct(looseSpeeds, 0.9))}`,
+  ]
+  mkdirSync('.cache', { recursive: true })
+  writeFileSync('.cache/pace.txt', lines.join(String.fromCharCode(10)) + String.fromCharCode(10))
+}, 3_600_000)
