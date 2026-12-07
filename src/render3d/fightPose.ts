@@ -33,8 +33,8 @@ import { solveTwoBone } from './pose'
 import { loadRapier } from './hitPhysics'
 import { PunchBody } from './punchPhysics'
 import {
-  BODY_POSES, STANCE, bodyAt, clinchWeight, evalTrack, footHome, gapAt, hitShake, newFoot, otherSide, pairTurn, reachAt,
-  scriptFight, smoothstep, solverWeights, stepFeet,
+  BODY_POSES, STANCE, bodyAt, clinchWeight, evalTrack, fatigue, footHome, gapAt, hitShake, newFoot, otherSide, pairDrift, pairTurn, reachAt,
+  scriptFight, slipAt, smoothstep, solverWeights, stepFeet, workBody,
   type ArmPose, type BodyParams, type FightScript, type FightSide, type FootSpot, type FootState, type Hand, type HitShake, type Key, type PunchPlan,
 } from './fightMotion'
 
@@ -82,7 +82,7 @@ const ARM = {
   // (the rear fist rides in front of its own shoulder at the cheek, clear of the other man's arm to this collar)
   guard: { L: [-0.1, 0.24, 1.02], R: [0.1, 0.4, 0.6] },
   // (loaded: the fist up beside the helmet with the elbow drawn back; in front of the chin; out wide)
-  cock: { overhand: [-0.03, 0.62, 0.12], straight: [-0.08, 0.42, 0.58], hook: [0.45, 0.25, 0.5] },
+  cock: { overhand: [-0.03, 0.62, 0.12], straight: [-0.08, 0.42, 0.58], hook: [0.45, 0.25, 0.5], uppercut: [0.3, -0.5, 0.52] },
   low: [0.05, -0.32, 0.78],
   apart: [0.18, -1.0, 0.38],
   /** On the other man, from HIS shoulder joint: the collar on the near side; behind his neck (over his shoulder); his far shoulder blade (under his arm). */
@@ -97,15 +97,22 @@ const ARM = {
  */
 const POLE = {
   guard: [0.35, -1, -0.15], hold: [0.6, -1, 0], low: [0.6, -1, -0.2], apart: [0.5, -1, -0.5],
-  cock: { overhand: [0.7, 0.1, -1], straight: [0.25, -1, -0.2], hook: [1, -0.1, -0.5] },
-  strike: { overhand: [0.9, 0.55, -0.2], straight: [0.6, -0.6, 0], hook: [1, 0.15, 0.1] },
+  cock: { overhand: [0.7, 0.1, -1], straight: [0.25, -1, -0.2], hook: [1, -0.1, -0.5], uppercut: [0.5, -0.2, -1] },
+  strike: { overhand: [0.9, 0.55, -0.2], straight: [0.6, -0.6, 0], hook: [1, 0.15, 0.1], uppercut: [0.55, -1, 0.1] },
   tieL: [0.8, 0.45, 0], tieR: [0.9, -0.6, -0.2],
 } as const
 /** Where a punch meets the helmet: toward the puncher, toward the side it comes from, up. */
-const LAND = { overhand: [0.7, 0.5, 0.45], straight: [0.95, 0.2, 0.1], hook: [0.4, 0.9, 0.05] } as const
+const LAND = { overhand: [0.7, 0.5, 0.45], straight: [0.95, 0.2, 0.1], hook: [0.4, 0.9, 0.05], uppercut: [0.72, 0.18, -0.67] } as const
 /** A punch that misses passes this far beside the helmet's middle, or stops this far short of it (ft). */
-const MISS_SIDE = 0.78
-const MISS_SHORT = 0.74
+const MISS_SIDE = 0.9
+const MISS_SHORT = 0.82
+const MISS_OVER = 0.9
+/** Spent arms: the guard fist comes down this far by the end (ft). */
+const GUARD_DROP = 0.14
+/** A missed punch's fist keeps this far from the middle of the helmet it missed (ft). */
+const MISS_CLEAR = HEAD_R + FIST_R + 0.16
+/** A slipping skate goes this far out to its own side and back (ft), and turns this much (rad). */
+const SLIP_FT = { out: 0.34, back: 0.26, yaw: 0.28 } as const
 
 /**
  * World rotations of a two-bone limb whose bones run along their own -Y and
@@ -456,6 +463,8 @@ export class FightSolver {
   gloves = true
   /** A landed punch is a physical impact on the man hit (punchPhysics.ts). Off, or no Rapier: the keyed rock of fightMotion.ts hitShake. */
   physics = true
+  /** A punch just landed, here (world): the building reacts (the renderer's crowd). */
+  onLand: ((x: number, z: number, heavy: boolean) => void) | null = null
   private rapier: Awaited<ReturnType<typeof loadRapier>> = null
   /** The last punch that landed on each man: the way the fist was travelling over the ice, and when (a punch knockdown falls that way). */
   private readonly lastHit: Record<FightSide, { dirX: number; dirZ: number; tau: number } | null> = { home: null, away: null }
@@ -636,6 +645,10 @@ export class FightSolver {
     const ang = this.ang + pairTurn(s, tau)
     const ux = Math.sin(ang)
     const uz = Math.cos(ang)
+    // they do not stand on one spot: the pair's middle wanders as they haul on each other
+    const drift = pairDrift(s, tau, { along: 0, across: 0 })
+    const px = this.cx + ux * drift.along + uz * drift.across
+    const pz = this.cz + uz * drift.along - ux * drift.across
     const tl = tau - s.grabAt
     for (const side of ['home', 'away'] as const) {
       const m = men[side]
@@ -659,13 +672,14 @@ export class FightSolver {
       m.body.yaw += 0.03 * Math.sin(0.7 * tl + ph) + m.shake.yaw
       m.body.crouch += 0.02 * Math.sin((2.2 + 2.6 * tired) * tl + ph + 1) + 0.08 * tired
       m.body.hipZ += m.lunge
+      workBody(s, side, tau, m.body)
       // he faces his man down the pair's line; stands half the gap from its middle, off it to his left by `lat`
       m.yaw = Math.atan2(-ux * sgn, -uz * sgn)
       const back = gap / 2 + m.shake.back
       const lx = Math.cos(m.yaw)
       const lz = -Math.sin(m.yaw)
-      m.x = this.cx + ux * sgn * back + lx * m.body.lat + m.clearX + (m.phys?.stagger.x ?? 0)
-      m.z = this.cz + uz * sgn * back + lz * m.body.lat + m.clearZ + (m.phys?.stagger.z ?? 0)
+      m.x = px + ux * sgn * back + lx * m.body.lat + m.clearX + (m.phys?.stagger.x ?? 0)
+      m.z = pz + uz * sgn * back + lz * m.body.lat + m.clearZ + (m.phys?.stagger.z ?? 0)
     }
     this.keepClear(s, tau)
   }
@@ -832,6 +846,15 @@ export class FightSolver {
     const foot = Bn[`foot_${h}`]
     const hip = v3().setFromMatrixPosition(thigh.matrixWorld)
     const ankle = v3(f.x, d.skate + f.lift, f.z)
+    // a skate that loses the ice: out to its side and back from under him, then pulled in again
+    const slip = slipAt(this.script!, m.side, this.tau)
+    let footYaw = f.yaw
+    if (slip && slip.foot === h && m.wPose > 0.5) {
+      const sd = h === 'L' ? 1 : -1
+      ankle.x += (Math.cos(yaw) * sd * SLIP_FT.out - Math.sin(yaw) * SLIP_FT.back) * slip.k
+      ankle.z += (-Math.sin(yaw) * sd * SLIP_FT.out - Math.cos(yaw) * SLIP_FT.back) * slip.k
+      footYaw += sd * SLIP_FT.yaw * slip.k
+    }
     // the knee goes out over the toe (a skate boot does not let the ankle bend sideways), a little the way he faces
     const fwd = v3(Math.sin(yaw) * 0.3 + Math.sin(f.yaw), 0, Math.cos(yaw) * 0.3 + Math.cos(f.yaw)).normalize()
     const pole = hip.clone().add(ankle).multiplyScalar(0.5).addScaledVector(fwd, 3)
@@ -845,7 +868,7 @@ export class FightSolver {
     thigh.quaternion.copy(parentQ.invert()).multiply(Wt)
     shin.quaternion.copy(_qb.copy(Wt).invert()).multiply(Ws)
     // the skate flat on the ice, pointing where its plant points
-    foot.quaternion.copy(_qb.copy(Ws).invert()).multiply(_qc.setFromAxisAngle(AY, f.yaw))
+    foot.quaternion.copy(_qb.copy(Ws).invert()).multiply(_qc.setFromAxisAngle(AY, footYaw))
   }
 
   /**
@@ -981,6 +1004,7 @@ export class FightSolver {
         if (dir.lengthSq() < 1e-6 || dir.dot(through) <= 0) dir.copy(through)
         dir.normalize()
         on.phys.hit(at, dir, p.heavy)
+        this.onLand?.(at.x, at.z, p.heavy)
         const n = Math.hypot(dir.x, dir.z)
         // over the ice it goes mostly away from the puncher (a hook's sideways part turns the fall, it does not aim it)
         const away = through.setY(0).normalize()
@@ -1014,6 +1038,8 @@ export class FightSolver {
     switch (key.pose) {
       case 'guard':
         this.fromShoulder(A, h, ARM.guard[h], palm)
+        // spent arms hang: the fists come down off the cheek as the fight goes on
+        if (GUARD_DROP > 0) palm.y -= GUARD_DROP * fatigue(this.script!, this.tau)
         dirIn(A, POLE.guard)
         return
       case 'low':
@@ -1052,7 +1078,15 @@ export class FightSolver {
         const from = v3(-toMe.z * side, 0, toMe.x * side)
         if (p && !p.landed) {
           const through = key.pose === 'follow'
-          if (p.index % 2 === 0) {
+          if (p.dodge === 'duck') {
+            // over the top of a man who has gone under it, and on past
+            palm.copy(O.head).addScaledVector(toMe, through ? -0.4 : 0.12).addScaledVector(from, through ? -0.1 : 0.1)
+            palm.y += MISS_OVER - (through ? 0.1 : 0)
+          } else if (p.dodge === 'smother') {
+            // he has come in under it: the arm goes over his shoulder and lands across his back
+            palm.copy(O.head).addScaledVector(toMe, through ? -0.75 : -0.5).addScaledVector(from, 0.3)
+            palm.y += through ? 0.28 : 0.52
+          } else if (p.index % 2 === 0) {
             // it falls short as he pulls his head back, and swings on across in front of his face
             palm.copy(O.head).addScaledVector(toMe, through ? 0.6 : MISS_SHORT).addScaledVector(from, through ? -0.5 : 0.22)
             palm.y += through ? -0.3 : 0.04
@@ -1089,7 +1123,15 @@ export class FightSolver {
       // an overhand comes over the top; a reach for the sweater comes up to it
       const style = b.punch !== undefined ? s.punches[b.punch]?.style : undefined
       if (b.pose === 'strike' && style === 'overhand') palm.y += 0.22 * Math.sin(Math.PI * u)
+      else if (b.pose === 'strike' && style === 'uppercut') palm.y -= 0.16 * Math.sin(Math.PI * u)
       else if (b.pose === 'hold' && a.pose !== 'tie') palm.y += 0.1 * Math.sin(Math.PI * u)
+    }
+    // a punch that misses never passes through the helmet it missed on its way there
+    const pb = b.punch !== undefined ? s.punches[b.punch] : undefined
+    if (pb && !pb.landed) {
+      const off = palm.clone().sub(o.anchors.head)
+      const dist = off.length()
+      if (dist < MISS_CLEAR && dist > 1e-4) palm.addScaledVector(off, MISS_CLEAR / dist - 1)
     }
     const upper = Bn[`upperarm_${h}`]
     const fore = Bn[`forearm_${h}`]

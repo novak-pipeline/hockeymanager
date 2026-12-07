@@ -285,6 +285,9 @@ const FIGHT_AXIS_TAU_S = 1.2
 const FIGHT_LENS_TAU_S = 0.5
 /** How far ahead the fight lens looks at a skater's path for its clearance (s). */
 const FIGHT_LENS_LOOKAHEAD_S = 0.7
+/** The fight close-up drifts this far each way round the pair (deg), one way and back in about 2 pi times this (wall s). */
+const FIGHT_ORBIT_DEG = 9
+const FIGHT_ORBIT_S = 4.5
 /** The drawn puck's track key once a goal is in (a dead puck finishes its path into the net; puckTrackStep's free-puck speed cap is for live play). */
 const GOAL_PUCK_KEY = '#goal'
 /**
@@ -1444,6 +1447,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       )
       this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, this.fightSolver?.aimBlow(b) ?? b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll (FIGHT-POSE hook: a punch knockdown falls the way the punch went)
       this.fightSolver = new FightSolver() // FIGHT-POSE hook
+      this.fightSolver.onLand = (x, z, heavy) => this.crowdReactHit(x, z, heavy ? 1 : 0.6) // FIGHT-POSE hook: the fans nearest the fight come up on a punch that lands
     }
 
     if (this.assets && this.directorFix) this.buildBench(rigs, own, ownClips?.skater ?? blenderClips.skater ?? this.assets.skater.clips)
@@ -2607,7 +2611,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The fight close-up's eased line between the two men and the side it shoots from (cutTarget). */
-  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number } | null = null
+  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
@@ -2681,7 +2685,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           c.lens.lift += (want.lens.lift - c.lens.lift) * k
         }
         c.lensWall = now
-        const r = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { at: c.lens })
+        // (never a locked-off shot: the lens drifts slowly round the pair, inside the arc it was cleared for)
+        const orbit = FIGHT_ORBIT_DEG * Math.sin((now - (c.t0 ??= now)) / FIGHT_ORBIT_S)
+        const r = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { at: { ...c.lens, arc: c.lens.arc + orbit } })
         return r.pose
       }
     }

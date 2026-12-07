@@ -183,7 +183,7 @@ function measureFight({ fi, deep, trace }) {
     frames: 0, lockedFrames: 0, solver: false,
     grab: { n: 0, on: 0, air: 0, through: 0, absd: [], err: [] },
     punches,
-    pen: { torsoTorso: 0, headTorso: 0, headHead: 0, foreOther: 0, foreOwn: 0, handOwnHead: 0, torsoGap: [] },
+    pen: { torsoTorso: 0, headTorso: 0, headHead: 0, foreOther: 0, foreBy: {}, foreOwn: 0, handOwnHead: 0, torsoGap: [] },
     joints: { n: 0, elbowOut: 0, bendOver: 0, twistOver: 0, elbowMin: 180, elbowMax: 0, bendMax: 0, twistMax: 0 },
     pops: { spikes: 0, armProbe: 0, core: 0, coreBy: {}, coreAt: [], rootJumps: 0, manSec: 0, armW: [] },
     feet: { n: 0, manFrames: 0, latOver: 0, under: 0, float: 0, slide: [], lateral: [] },
@@ -322,7 +322,7 @@ function measureFight({ fi, deep, trace }) {
         let hit = false
         for (const [a, b, r] of hisT) if (segSeg(E, W, a, b) < FORE_R + r - deep) hit = true
         if (ptSeg(hisH, E, W) < FORE_R + HEAD_R - deep) hit = true
-        if (hit) out.pen.foreOther++
+        if (hit) { out.pen.foreOther++; if (locked) { const k = h + (clinch ? ':tied' : ''); out.pen.foreBy[k] = (out.pen.foreBy[k] ?? 0) + 1 } }
         let own = false
         for (const [a, b, r] of myT) if (segSeg(E, W, a, b) < FORE_R + r - deep) own = true
         if (ptSeg(myH, E, W) < FORE_R + HEAD_R - deep) own = true
