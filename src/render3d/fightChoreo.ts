@@ -7,6 +7,11 @@
  * director cut the renderer asks for: camera/cuts.ts requestCut).
  * It reads only the stream; nothing here decides an outcome.
  *
+ * With the two-body solver on (fightPose.ts, the default) the stager plays only
+ * what the solver does not pose: the gloves coming off, the guard on the way in,
+ * the fall, and the arms at rest once they are parted. The solo clips below are
+ * the fallback (`solver` off).
+ *
  * Clips (scripts/blender/clips.py, upper body over the skating legs):
  *   fight_drop → fight_stance (circling) → fight_grab (locked on) with
  *   fight_punch_R / fight_punch_L timed so the fist lands on the punch beat and
@@ -86,6 +91,44 @@ export function fightAt(fights: readonly StagedFight[], t: number): StagedFight 
 
 export type FightLoop = 'fight_stance' | 'fight_grab' | 'fight_clinch'
 export const FIGHT_LOOPS: readonly FightLoop[] = ['fight_stance', 'fight_grab', 'fight_clinch']
+/** The one-shots the two-body solver replaces: it throws the punches and takes them itself. */
+export const SOLVED_SHOTS: ReadonlySet<string> = new Set(['fight_punch_R', 'fight_punch_L', 'fight_hit_react'])
+/** Once the linesmen have them apart a fighter skates off with his arms at rest (his stick lies on the ice). */
+export const FIGHT_REST = 'official_arms'
+/** How long before the end of the walk to the box the rest loop is let go (his rig may be handed on after it). */
+const REST_END_S = 3.2
+
+/** Is a fighter being led off at `tau` (arms at rest)? */
+export function restingAt(f: StagedFight, tau: number): boolean {
+  return tau >= f.separateAt && tau < f.boxAt + ESCORT_WALK_S - REST_END_S
+}
+
+/**
+ * A spot moved out of `clear` ft of every point (the body of a man lying on the
+ * ice), straight away from each: nobody stands on a man who is down.
+ */
+export function clearOf(spot: { x: number; z: number }, pts: ReadonlyArray<{ x: number; z: number }>, clear: number, awayX = 1, awayZ = 0): { x: number; z: number } {
+  let x = spot.x
+  let z = spot.z
+  for (let it = 0; it < 4; it++) {
+    let moved = false
+    for (const p of pts) {
+      const ex = x - p.x
+      const ez = z - p.z
+      const d = Math.hypot(ex, ez)
+      if (d >= clear) continue
+      // (dead on top of a point: the way the caller says is away)
+      const al = Math.hypot(awayX, awayZ) || 1
+      const nx = d > 1e-3 ? ex / d : awayX / al
+      const nz = d > 1e-3 ? ez / d : awayZ / al
+      x += nx * (clear - d)
+      z += nz * (clear - d)
+      moved = true
+    }
+    if (!moved) break
+  }
+  return { x, z }
+}
 
 /** The loop a fighter holds `tau` s after the drop between one-shots (null: none, or he is down). */
 export function loopAt(f: StagedFight, tau: number, side: FightSide): FightLoop | null {
@@ -240,8 +283,12 @@ export class FightStager {
   private fights: StagedFight[] = []
   private shots: Array<{ f: StagedFight; s: FightShot; at: number }> = []
   private busy = new Map<string, number>()
+  /** The two-body solver poses the pair (fightPose.ts): no punch, reaction, grab or clinch clips, and no punch blows. */
+  solver = false
+  /** Fighters whose arms were put at rest for the walk off, by actor (his rig may be another player's by the end). */
+  private resting = new Map<FightActor, string>()
   /** A punch landed / a man went down, at its moment (the renderer hands it to the hit physics). */
-  onBlow: ((b: { kind: 'punch' | 'down'; on: string; by: string; heavy: boolean }) => void) | null = null
+  onBlow: ((b: { kind: 'punch' | 'down'; on: string; by: string; heavy: boolean; takedown?: boolean }) => void) | null = null
 
   constructor(
     private readonly find: (id: string) => FightActor | null,
@@ -257,6 +304,7 @@ export class FightStager {
 
   reset(): void {
     this.busy.clear()
+    this.resting.clear()
   }
 
   get list(): readonly StagedFight[] {
@@ -268,6 +316,7 @@ export class FightStager {
     for (const x of this.shots) {
       if (x.at <= prev) continue
       if (x.at > now) break
+      if (this.solver && SOLVED_SHOTS.has(x.s.clip)) continue
       const id = x.s.side === 'home' ? x.f.home : x.f.away
       const a = this.find(id)
       if (!a?.layer) continue
@@ -275,22 +324,34 @@ export class FightStager {
       // a landed punch / the fall, as it happens: the physics takes the blow (fightPhysics.ts)
       if (this.onBlow && (x.s.clip === 'fight_hit_react' || x.s.clip === 'hit_fall')) {
         const by = x.s.side === 'home' ? x.f.away : x.f.home
-        this.onBlow({ kind: x.s.clip === 'hit_fall' ? 'down' : 'punch', on: id, by, heavy: (x.s.weight ?? 1) >= 1 })
+        const down = x.s.clip === 'hit_fall'
+        const takedown = down && x.f.beats.some((b) => b.kind === 'down' && b.how === 'takedown')
+        this.onBlow({ kind: down ? 'down' : 'punch', on: id, by, heavy: (x.s.weight ?? 1) >= 1, ...(takedown ? { takedown } : {}) })
       }
       const meta = CLIPS[x.s.clip]
       this.busy.set(id, x.at + this.durationOf(x.s.clip) + (meta?.hold ?? 0) - (meta?.fadeOut ?? 0.2))
     }
     const f = fightAt(this.fights, now)
+    const tau = f ? now - f.absT : 0
+    // the walk off is over (or the rig is no longer that fighter's): the arms are his own again
+    for (const [actor, id] of this.resting) {
+      if (f && (id === f.home || id === f.away) && this.find(id) === actor && restingAt(f, tau)) continue
+      actor.layer?.stop(FIGHT_REST)
+      this.resting.delete(actor)
+    }
     if (!f) return
-    const tau = now - f.absT
     for (const side of ['home', 'away'] as const) {
       const id = side === 'home' ? f.home : f.away
       const a = this.find(id)
       if (!a?.layer) continue
-      const want = loopAt(f, tau, side)
+      const loop = loopAt(f, tau, side)
+      // (the solver poses the grab, the punches and the tie-up: under it the guard is all the clips hold)
+      const want = loop !== null && this.solver ? 'fight_stance' : loop
       const playing = a.layer.playing
       if (want === null) {
         for (const l of FIGHT_LOOPS) if (playing.includes(l)) a.layer.stop(l)
+        // led off: arms at rest (not over the fall or the get-up of the man who went down)
+        if (restingAt(f, tau) && !this.resting.has(a) && !playing.some((n) => n.startsWith('hit_') || n.startsWith('getup')) && a.layer.play(FIGHT_REST)) this.resting.set(a, id)
         continue
       }
       if (now < (this.busy.get(id) ?? -1)) continue
