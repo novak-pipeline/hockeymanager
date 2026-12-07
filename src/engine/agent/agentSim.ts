@@ -120,13 +120,22 @@ const RECV_SPEED = 30
  * circle, PUCK_BODY.skateR, plus half a foot).
  */
 const RECV_CLEAR_FT = PUCK_BODY.skateR + 0.5
+/** ...and the arc (rad) of his skate circle one waypoint takes it round. */
+const RECV_ARC_RAD = 0.8
 /** Where a received puck at `p` heads next on its way to the blade `bp`: the blade, or first the side of him it is on. */
 function recvWaypoint(c: Body, bp: { x: number; y: number }, p: { x: number; y: number }): { x: number; y: number } {
   if (segDist(p.x - c.x, p.y - c.y, bp.x - c.x, bp.y - c.y) >= RECV_CLEAR_FT) return bp
-  const rx = p.x - c.x
-  const ry = p.y - c.y
-  const side = c.hx * ry - c.hy * rx < 0 ? -1 : 1
-  return { x: c.x - c.hy * side * (RECV_CLEAR_FT + 0.3) + c.hx * 0.5, y: c.y + c.hx * side * (RECV_CLEAR_FT + 0.3) + c.hy * 0.5 }
+  // Round him the SHORT way toward the blade, a step of arc at a time (the
+  // blade rides on his forehand side since 2026-12-06: "the side the puck is
+  // on" sent a puck from his backhand side to a spot it could never leave,
+  // the straight line from there to the blade crossing his skates).
+  const ap = Math.atan2(p.y - c.y, p.x - c.x)
+  let d = Math.atan2(bp.y - c.y, bp.x - c.x) - ap
+  if (d > Math.PI) d -= 2 * Math.PI
+  else if (d < -Math.PI) d += 2 * Math.PI
+  const a = ap + clamp(d, -RECV_ARC_RAD, RECV_ARC_RAD)
+  const R = RECV_CLEAR_FT + 0.3
+  return { x: c.x + Math.cos(a) * R, y: c.y + Math.sin(a) * R }
 }
 /**
  * One substep of a received puck sliding onto the blade `bp` (W3 S10): it moves
