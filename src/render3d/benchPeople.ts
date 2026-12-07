@@ -207,8 +207,14 @@ export interface BenchLook {
   stick: 'held' | 'none' | 'rest'
   /** On his feet (where his head is, for the camera). */
   standing: boolean
-  /** Arm turns on top of the frame (a raised stick, arms up, a point, a fist bump). */
+  /** Arm turns on top of the frame (a raised stick, arms up, a point). */
   arms?: readonly BenchArm[]
+  /**
+   * One glove reached out over the boards (the scoring line going past the bench): which hand, how far
+   * along the boards from where he stands (ft, world x), how high (ft) and how far out over the ice (ft).
+   * Solved as an arm (elbow down and out) by the rig, not turned bone by bone.
+   */
+  reach?: { hand: 'L' | 'R'; dx: number; y: number; over: number }
 }
 
 /** The standing frame the arm looks are built on (bench_standup's end: up, arms at his sides). */
@@ -227,7 +233,7 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
  */
 export function benchLook(
   pose: BenchPoseKind, variant: number, mood: BenchMood, id: string, lookYaw: number, t: number, act: BenchAct | null = null,
-  opts: { celly?: Celly; dejected?: Dejected; bump?: boolean } = {},
+  opts: { celly?: Celly; dejected?: Dejected; bump?: boolean; bumpDx?: number } = {},
 ): BenchLook {
   const h = benchHash(id)
   const watch = clamp(lookYaw, -1.1, 1.1) * 0.75
@@ -246,7 +252,12 @@ export function benchLook(
   if (pose === 'coach') return coachLook(mood, h, watch, t)
   if (mood === 'celebrate') {
     // the scorer's line coming past the door: a fist out over the boards
-    if (opts.bump) return { ...UP, lean: 0.38, yaw: 0, headYaw: 0, headPitch: 0.2, stick: 'none', standing: true, arms: [['upperarm_R', 'side', -1.3], ['forearm_R', 'side', 0.9]] }
+    // (a glove reached out to him, on the side he is coming from: he faces the ice, so his RIGHT hand is toward +x)
+    if (opts.bump) {
+      const dx = clamp(opts.bumpDx ?? 0, -1.1, 1.1)
+      // (leaning only a little: his head stays behind the boards, where the glove camera sits)
+      return { ...UP, lean: 0.2, yaw: 0, headYaw: clamp(-dx * 0.5, -0.5, 0.5), headPitch: 0.15, stick: 'none', standing: true, reach: { hand: dx >= 0 ? 'R' : 'L', dx: dx * 0.8, y: 4.3 + 0.2 * (h - 0.5), over: 0.9 + 0.3 * h } }
+    }
     return cellyLook(opts.celly ?? CELLYS[Math.floor(h * CELLYS.length) % CELLYS.length]!, h, t, sway, watch)
   }
   if (pose === 'standing') {

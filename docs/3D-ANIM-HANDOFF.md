@@ -365,6 +365,57 @@ so the league numbers stay NHL-like.)
 - `import_owner.mjs` had a broken string (a raw line break inside quotes) since the civilian step was added, so
   `npm run import:owner-assets` could not start; fixed.
 
+## WIP, stopped at a usage limit (2026-12-06): the stick rides in the hands (branch `wip/stick-rides-in-hands`)
+
+NOT merged into `improve-loop`; one engine test fails on this branch (see below). What it does:
+- `src/render3d/rideGrip.ts` + `AthleteRig.rideGrips` / `followArm` (athlete.ts): for owner models the stick is put in the
+  TOP hand exactly as the playing clips hold it, the blade is brought to the ice / the puck by turning the stick about that
+  hand, the low hand rides the stick, both arms keep the clip's own elbow shape. Replaces `lockGrips` for owner rigs
+  (harness `?ride=0` = the old lock). The pack's clips hold the pack's 5.6 ft stick: the drawn 5 ft stick slides up into the
+  top hand and the low hand closes up in proportion.
+- `hold_two` / `hold_carry` are BASE holds (`animCatalog` `base`): always on, under every action clip. The carrier keeps
+  `hold_two` (`Rink3dRenderer.carryHold` false; `?carryhold=1` for the keyed one). The keyed `stickhandle` loop is off for
+  owner rigs (it stood the stick up like a cane).
+- The frame loop ignores a timestamp that runs backwards (every probe stepped the clock back once and switched the hold
+  off for a quarter of the skaters for 5-6 s: older probe readings are polluted by that).
+- Engine: `physics.ts` `CARRY_AHEAD_FT` 2.9 (was 2.3) and `CARRY_FORE_FT` 0.9 (the puck is carried on his forehand side by
+  handedness). `math.ts` `CARRY_DRAW` ahead 0.15, sideMin 1.5. FAILING: `agentSim.test` "carried puck on the blade":
+  `src/engine/analysis/analyze.ts` still measures against `BLADE_REACH_FT` dead ahead; it must use the new blade point
+  (then re-run the engine suite and `flow.measure` for the calibration bands; not done).
+- New probe: `R3D_PORT=5183 node scripts/dev/render3d-harness/ride-probe.mjs --secs=45 --from=0.12`.
+- Measured with holds as upper-body clips (owner model, seed 3): elbow pops 0.25-0.37 a skater-second (old lock 0.65 on
+  the same reading), forearm through torso 1.6%, stick through a thigh 3.1%, forearm through a thigh 1.7%.
+- Tried last and BACKED OUT in this commit: holds as arms-only clips (mask 'arms', torso left to the skating clip) with
+  the hold keeping its tilt (`RIDE.leanKeep`): stick through a thigh went to 28%. The mask type and the tilt code are still
+  there; the holds are back on 'upper'. NOT re-measured after backing out.
+- Still open: hold under `skate_start` / `hockey_stop` (stick through thigh 20%, blade up to 1.7 ft off the ice on a
+  start), poke / pass / check clips still pop, `npm run code-map` not run for the new files, owner clips were rebuilt with a
+  re-keyed `hold_carry` (git-ignored glb in the main checkout).
+
+### Stopped again at a usage limit (2026-12-06, evening), still on `wip/stick-rides-in-hands`
+
+- DONE since the note above: the analysis measure follows the new blade point (engine suite 56/56 with the forehand-side carry);
+  holds re-measured after backing out the arms-only experiment (pops 0.34 a skater-second; stick through thigh 4.5%, mostly
+  `skate_start`); `rideGrip.test.ts` (4 tests); render3d suite green.
+- IN THE TREE BUT NOT TESTED: the post-goal sequence in `agentSim.ts` (`GOAL_HUG_S` 3.6, `GOAL_GO_S` 3.8, `GOAL_TAPS_S` 2.8:
+  gather on the scorer, skate to the end of their own bench, along it with the scorer first, THEN the change; direction by the
+  scorer's handedness so his bottom hand is on the bench side). Engine suite and typecheck NOT run on it.
+  `benchPeople.ts` `reach` + `AthleteRig.reachHand` (a bench man's glove over the boards by a real arm solve) are written but
+  nothing calls them yet. `rink3dRenderer.ts` has a first `GOAL_SEQ` retime and a bench fly-by camera that must be REPLACED.
+  `stickMoves.ts` (pass and dekes as blade movements over the hold) is written, unwired, untested.
+- OWNER'S DIRECTION for the bench cut after a goal (2026-12-06): "fix how the camera cuts to the bench and they all do that
+  weird bent arm thing... or just remove it, or a shot of the player that scored cam on him skating past bench taping gloves
+  of people on bench... but cam in a way you only see their gloves to avoid jank". Plan: remove the director's `benchReaction`
+  shot on goals (`render2d/broadcast/director.ts` goalSequence); goal sequence = scorer close-up (camera higher, it was inside
+  the huddle) -> tracking shot while they skate to the bench -> glove cam: camera ON the boards (z = half-width - 0.2, y 4.9,
+  fov 46, aimed along the bench and out to the ice) so bench bodies are outside the frame and only reaching gloves enter it;
+  bench men at the boards use `look.reach`; the scorer's bottom hand reaches out (`GripInput.free`, to add in rideGrips);
+  cut (never fly) between the shots; `GOAL_STOPPAGE_SHOWN_S` (playbackDirector) and `GOAL_SEQ_S` (viewerTruth) follow the new
+  length (~10.5 s). The renderer already has a `lap` for departing scorers (rink3dRenderer ~3866-3928): switch it off when
+  the engine has already brought them past the bench.
+- Then: merge this branch (engine suite + `flow.measure` calibration first), stick moves, shootouts in 3D (the shared
+  `shootout()` in fullSim.ts is a bare RNG tally with one nominal goal event: needs per-attempt events and frames), bench
+  moments / player-feelings strip.
 ## Fights as a two-man interaction (2026-12-06 / 07)
 
 The owner on the old fights: "fights look bad. just arms flopping". Two causes, both fixed on the fight branch
@@ -522,3 +573,66 @@ Still wrong (blunt):
   kind: their honest reason is thin ("after the whistle") unless the score, an earlier hit or carried heat says more.
 - The reason is on the card only. The story layer already reads fights (liveStory, rivalryHeat, heatLedger) but
   does not yet quote `why`.
+
+### State at the usage limit, 2026-12-07 (branch `wip/stick-rides-in-hands`, NOT merged)
+
+- Has `improve-loop` merged in (fights, officials, pace). Post-goal sequence works: gather, skate to own bench, along it with
+  the bench reaching (`GOAL_HUG_S` 3.6 / `GOAL_GO_S` 4.6 / `GOAL_TAPS_S` 3.4; `GOAL_SEQ`; replay after it; no whole-bench cut).
+  A power-play goal no longer swaps the units on the spot (the scorer vanished): `syncStrength` waits for the celebration.
+- Carry is 2.6 ft ahead, 0.9 ft forehand (2.9 failed the S1 coverage gate).
+- STILL FAILING (engine + render3d + render2d run, 642 pass): `agentSim.test` "the carrier makes plays (W3 S5)" (expected 0, got 1)
+  and `recvGlide.test` "takes a puck from behind round his skates" (2.0 s against 0.35): both from the carry point moving.
+  Fix those (never widen the bounds), then merge.
+- Open on the sequence: skaters keep both hands on the stick (no tap), the five bunch at the end of the bench, the camera is
+  from the ice side (the owner's "only gloves" lens on the boards put the scorer out of frame).
+- Three agent branches are finished and unmerged: `worktree-agent-a3d456c5cedb07d27` (trades), `worktree-agent-a9c74202e64d5e9f3`
+  (draft / scouting / offseason), `worktree-agent-a72d39076fc0579c3` (free agents + logic audit). All touch `career.ts`.
+  Each reports `sfxPlan.test.ts` failing (242.5 against 240) in code it did not touch; delete the scratch tests they left
+  (`zzDbg.test.ts`, `_dbg.test.ts`, `_scratchFa.test.ts`). Run the whole suite after merging.
+- Owner asked for a MATCH-LOGIC agent (not started): goalie moves across and is visibly beaten (breakaways, one-timers);
+  net-front shots / tie-ups / scrums that do not float; no breakaways from a whole team changing at once; a teammate
+  supporting the man on the wall (the pace finding; `TEMPO` lever is off, see brain.ts).
+
+## Match logic: goalie, net front, line changes, wall support (2026-12-07, branch `worktree-agent-a48877164c397459c`)
+
+Measures: `ML_MEASURE=1 ML_GAMES=32 npx vitest run src/engine/agent/matchLogic.measure.test.ts` (writes `.cache/matchlogic.txt`;
+judges in `src/engine/analysis/matchLogic.ts`; `ML_SET=GOALIE_PLAY.on=0,...` reads the old play). Goals to record by cause:
+`R3D_PORT=5192 node scripts/dev/render3d-harness/goal-causes.mjs --seed=7`. Every table has `on: false` = the old behaviour.
+
+- **Merged `wip/stick-rides-in-hands`.** `recvGlide` sent a puck arriving on the backhand side to a waypoint it could never
+  leave (the blade now rides on the forehand side): it goes round him the short way, an arc at a time (`RECV_ARC_RAD`).
+- **Goalie (`GOALIE_PLAY`, agentSim.ts).** A shot on target is weighed by the share of the mouth his body leaves open from the
+  puck over what he would leave from his set spot (`netOpen`, x `openK`), he comes out to challenge (`depth*`), pushes across at
+  10-15 ft/s and 36-52 ft/s2 (was 11-18 at 70), and during a shot's flight pushes to its line (a save: he gets there; a goal:
+  he stops short of it). A goal goes in through the bigger opening. `GoalEvent.beat` says how (moving / screened / deked /
+  downAndOut / tipped / cleanBeat / emptyNet), which side, where it crossed; `ShotEvent.goalieOffFt / goalieGap`, a real
+  `target.y`; `SaveEvent.at`; goalie snapshots carry `facing`. Puck behind the goal line: chest never more than 65 deg off up
+  the ice, the head does the looking (`goalieLook`, rink3dRenderer). Renderer: `beatenClipFor` plays the reach that matches.
+  32 games, old -> new: clean beats 48% -> 30% of goals, "still moving" 24% -> 44%; shooting % by extra net open (none / to 10%
+  / 10-30% / over 30%) 7.5 / 11.9 / 13.3 / 13.4 -> 6.2 / 8.7 / 14.7 / 21.3; one-timers off a pass across the slot find him
+  0.7 -> 1.2 ft off his spot (median). The move on the goalie used to start beside the net 12-14 times a game and end behind
+  the goal line nine times in ten (no shot); it now needs 9 ft of room in front (`DEKE.outFt`).
+  OPEN, bluntly: the breakaway deke is now RARE (0.4 a game tried; `RUSH_PLAY.finishFt` 32 has him shoot first) so "deked"
+  goals are ~1 in 100; the goalie's reach on a goal is hard to read in the picture and he stands bolt upright after it
+  (`g_dejected`); cross-slot one-timers score 10% (unchanged) - he is off his spot but only by a foot.
+- **Line changes (`CHANGE_PLAY`).** On the fly in ones and twos (`releaseChangers`): at most two men going, forwards nearest
+  the door first, a defenceman only after a forward is over and never with his partner, each released only when safe
+  (`changeSafe`), turned back if they take the puck (`abandonFt`). 32 games: breakaways against a change 9.3 -> 3.2 a game
+  (against 3+ changing 5.8 -> 0.16), goals within 8 s of a rush against a change 0.66 -> 0.06, five-at-once changes 62 -> 0 a
+  game, both defencemen at once 128 -> 0. Shift medians 34 -> 40 s (forwards), 36 -> 45 s (defence); the long tenth is 88 /
+  101 s (was 78 / 90: hemmed-in shifts wait for a safe moment). S5's breakaways fell 118 -> ~25 in 40 games: most WERE changes.
+- **Net front (`NET_FRONT`).** A box-out is a 1.3 s tie-up: both planted, the defender goal-side `gapFt` off, the loser walked
+  `giveFt` off the spot instead of thrown at 5 ft/s; nobody in front of a net keeps more than `sideV` ft/s across his own
+  facing. Sliding sideways over 9 ft/s in the box: 338 -> 72 man-seconds a game (5.7% -> 1.2%). NOT done: the pair's pose in the
+  renderer (arms and sticks on each other), whacking at rebounds, the pile and the freeze. Bodies never overlapped in the sim
+  (0.0 pair-s inside 2.2 ft); what reads as overlap is the picture.
+- **Wall support (`SUPPORT_PLAY`, brain.ts).** The low forward comes to the wall carrier, the point slides down, a short pass
+  to an open mate is worth more and holding it costs once such a man exists. 24 games: longest tenth of touches 4.25 -> 3.75 s,
+  passes per 10 s of end-zone play 1.8 -> 2.0. TARGET MISSED: long wall carries 105 -> 104 a game, behind the net 51 -> 51.
+  Why: a supporter (within 40 ft, 2.5 ft of ice, a lane) exists on 14% of wall thinks - the defence's man coverage sits on him
+  and the carrier skates away from him round the perimeter. Next lever: the checker has to STOP the wall carrier (angle him to
+  the boards) so the cycle pass is the only play; pricing the carry does not do it.
+- Calibration (48 games, per team-game): goals 2.78, shots 26.4, hits 22.5, penalties 4.3, save% 0.906, PP% 16.4
+  (`GOALIE_PLAY.finishK` 0.74 holds goals; before: 2.90 / 28.1 / 23.3 / 4.2 / 0.906 / 16.1).
+- The 6- and 12-game VT15 gates in agentSim.test move with any change to the sim's random path (collapse lead read 0.089 /
+  0.231 / 0.123 / 0.188 across four states of this branch). They are not a property of the play.

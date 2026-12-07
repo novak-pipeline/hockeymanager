@@ -87,6 +87,9 @@ export interface PosSnapshot {
   /** Body facing per skater index, radians in rink feet (agent engine; absent = infer from travel). */
   homeFacing?: (number | undefined)[]
   awayFacing?: (number | undefined)[]
+  /** The goalies' chest facing, radians in rink feet (agent engine since 2026-12-07; absent = face the puck). */
+  homeGoalieFacing?: number
+  awayGoalieFacing?: number
   /** The agent engine's job per skater index (W3: "puck", "chase", "mark:<id>"…; absent = not emitted). */
   homeJobs?: (string | undefined)[]
   awayJobs?: (string | undefined)[]
@@ -394,6 +397,9 @@ export class MatchTimeline {
         ? { puckZ: stoppageT !== null ? (absT < stoppageT ? a.puckZ ?? 0 : b.puckZ ?? 0) : (a.puckZ ?? 0) + ((b.puckZ ?? 0) - (a.puckZ ?? 0)) * f }
         : {}),
       ...(dom.home.some((s) => s.facing !== undefined) ? { homeFacing: blendFacing(a.home, b.home, f), awayFacing: blendFacing(a.away, b.away, f) } : {}),
+      ...(dom.homeGoalie.facing !== undefined && dom.awayGoalie.facing !== undefined
+        ? { homeGoalieFacing: blendFacing([a.homeGoalie], [b.homeGoalie], f)[0] ?? dom.homeGoalie.facing, awayGoalieFacing: blendFacing([a.awayGoalie], [b.awayGoalie], f)[0] ?? dom.awayGoalie.facing }
+        : {}),
       ...jobsOf(dom),
       ...focusOf(a, b, f, stoppageT),
     }
@@ -557,6 +563,7 @@ function snapshotOf(frame: FrameEvent): PosSnapshot {
     awayGoalieId: frame.awayGoalie.player,
     ...(frame.puckZ !== undefined ? { puckZ: frame.puckZ } : {}),
     ...(frame.home.some((s) => s.facing !== undefined) ? { homeFacing: frame.home.map((s) => s.facing), awayFacing: frame.away.map((s) => s.facing) } : {}),
+    ...(frame.homeGoalie.facing !== undefined && frame.awayGoalie.facing !== undefined ? { homeGoalieFacing: frame.homeGoalie.facing, awayGoalieFacing: frame.awayGoalie.facing } : {}),
     ...jobsOf(frame),
     ...(frame.focus ? { focus: { ...frame.focus } } : {}),
   }

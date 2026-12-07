@@ -19,6 +19,8 @@ import * as THREE from 'three'
 import type { BakedClip } from './gltfAthlete'
 import { CLIP_FPS } from './gltfAthlete'
 import { CLIPS, envelope, maskWeight, isArmBone, type ClipMask, type ClipMeta } from './animCatalog'
+import { blendRide, clipRide, newRideSample, type RideSample } from './rideGrip'
+import type { BoneName } from './athlete'
 
 type Bones = Record<string, THREE.Bone>
 
@@ -165,11 +167,37 @@ export class ActionLayer {
     const meta = CLIPS[name]
     if (!clip || !meta) return false
     const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless }
+    if (meta.base) {
+      // A base hold goes in UNDER every other clip, above the base it replaces (which holds its pose under it
+      // until this one is fully in). Actions never take a base out: they play over it, so each fades in from
+      // the hold and back out to it. (A stop or a start used to cover the hold, drop it and let it fade back
+      // in ON TOP of the stop: the arms went to the live solve and back, and the hold's torso wiped out the
+      // stop's own turn.)
+      let at = 0
+      for (let i = 0; i < this.active.length; i++) {
+        const a = this.active[i]!
+        if (!a.meta.base) continue
+        at = i + 1
+        if (a.release === null && a.supersededBy === null) a.supersededBy = next
+      }
+      this.active.splice(at, 0, next)
+      return true
+    }
     for (const a of this.active) {
+      if (a.meta.base) continue
       if (a.release === null && a.supersededBy === null && overlaps(a.meta.mask, meta.mask) && covers(meta.mask, a.meta.mask)) a.supersededBy = next
     }
     this.active.push(next)
     return true
+  }
+
+  /** The base hold that is on (not being replaced or faded out), or null. */
+  get base(): string | null {
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const a = this.active[i]!
+      if (a.meta.base && a.release === null && a.supersededBy === null) return a.name
+    }
+    return null
   }
 
   /** Fade a clip (or every clip) out. */
@@ -270,10 +298,38 @@ export class ActionLayer {
     }
   }
 
-  /** Weight of active clips driving the arms (upper / full body). */
+  private readonly rideOut = newRideSample()
+
+  /**
+   * The stick as the playing clips hold it in the hands (rideGrip.ts), blended
+   * the way their bones are. Null when no stick-hands clip is on. `off` = the
+   * rig's rest offsets.
+   */
+  ride(off: Record<BoneName, [number, number, number]>): RideSample | null {
+    const out = this.rideOut
+    out.kR = 0
+    out.kL = 0
+    for (const a of this.active) {
+      if (a.meta.mask === 'lower' || a.meta.bodyOnly) continue
+      if (a.meta.hands !== 'stick') {
+        // a clip that takes the arms off the stick (a fall, fists, a celebration) over a hold
+        const w = Math.min(1, this.weight(a))
+        out.kR *= 1 - w
+        out.kL *= 1 - w
+        continue
+      }
+      const r = clipRide(a.clip, off)
+      if (!r) continue
+      const k = a.name === 'stickhandle' ? 1 - STICKHANDLE_HOLD * this.puckHold : 1
+      blendRide(out, r, a.clip, this.time(a), !!a.meta.loop, Math.min(1, this.weight(a) * k), a.meta.grip !== 'R')
+    }
+    return out.kR > 0.001 ? out : null
+  }
+
+  /** Weight of active clips that own the torso and arms (upper / full body; a base hold is arms only and does not). */
   armsWeight(): number {
     let w = 0
-    for (const a of this.active) if (a.meta.mask !== 'lower') w = Math.max(w, this.weight(a))
+    for (const a of this.active) if (a.meta.mask !== 'lower' && a.meta.mask !== 'arms') w = Math.max(w, this.weight(a))
     return w
   }
 

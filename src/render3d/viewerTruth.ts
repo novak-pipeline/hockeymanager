@@ -362,7 +362,7 @@ export function vt5Replay(inp: VTInput): VTResult {
 
 /* ── VT6 one clock per moment ────────────────────────────────────────────── */
 /** The renderer's on-ice goal sequence length, game seconds (rink3dRenderer GOAL_SEQ.end). */
-const GOAL_SEQ_S = 8
+const GOAL_SEQ_S = 11.7
 export function vt6Clocks(inp: VTInput): VTResult {
   const ev: string[] = []
   let bad = 0

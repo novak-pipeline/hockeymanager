@@ -971,8 +971,10 @@ def measure_grip(tr):
     return out, dist
 
 
-# What stickMesh.ts draws (STICK_LEN_FT): the clips are solved for the stick the
+# What stickMesh.ts draws (STICK_LEN_FT): the KEYED clips are solved for the stick the
 # game shows, not the source stick (a top hand 0.6 ft past the drawn knob held air).
+# The pack's own clips keep their own stick's track (5.63 ft on the Fab player): the
+# runtime puts the shorter drawn stick in those hands (athlete.ts rideGrips).
 DRAWN_STICK_FT = 5.0
 
 

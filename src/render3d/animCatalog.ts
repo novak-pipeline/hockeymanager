@@ -15,7 +15,8 @@
  *                   pumps, arms up, falls)
  */
 
-export type ClipMask = 'upper' | 'lower' | 'full'
+/** 'arms' = the shoulders, arms, hands and the stick only (a base hold: the torso stays the skating clip's own). */
+export type ClipMask = 'upper' | 'lower' | 'full' | 'arms'
 export type ClipHands = 'stick' | 'clip'
 
 export interface ClipMeta {
@@ -44,6 +45,12 @@ export interface ClipMeta {
    * front like a lance on every start and stop.
    */
   bodyOnly?: boolean
+  /**
+   * A base hold (the two-handed skating hold, the carrier's hold): it sits UNDER
+   * every other clip and stays on, so an action fades in from it and back out to
+   * it (animLayer.ts play). Only another base replaces it.
+   */
+  base?: boolean
   goalie?: boolean
   /**
    * Slot only an OWNER import fills (scripts/blender/import_owner_assets.py);
@@ -143,9 +150,11 @@ export const CLIPS: Record<string, ClipMeta> = {
   // frames 25-29 as the reference, 2026-12-05): hands 2.4 ft apart and out in front of the hips. Played under
   // everything while he skates with both hands on the stick; the live arm solve could not make this pose
   // (it bunched the hands in his lap, the stick through his thighs).
-  hold_two: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.25, ownerOnly: true },
+  // (arms only since 2026-12-06: as an upper-body clip it froze the torso and head in the pack's shooting
+  // stance over the skating legs; the stick rides in its hands and keeps its own tilt - rideGrip.ts)
+  hold_two: { mask: 'upper', hands: 'stick', loop: true, base: true, fadeIn: 0.3, fadeOut: 0.25, ownerOnly: true },
   // the carrier's hold (clips.py hold_carry): the top hand back at his hip so the blade reaches the puck
-  hold_carry: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.25, fadeOut: 0.2 },
+  hold_carry: { mask: 'upper', hands: 'stick', loop: true, base: true, fadeIn: 0.25, fadeOut: 0.2 },
   g_pad_save_L: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_pad_save_R: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_skate_fwd: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3, goalie: true, ownerOnly: true },
@@ -197,6 +206,7 @@ export function maskWeight(mask: ClipMask, bone: string): number {
   if (bone === 'root') return 0
   if (mask === 'full') return 1
   if (mask === 'upper') return UPPER.has(bone) ? 1 : 0
+  if (mask === 'arms') return ARMS.has(bone) || bone === 'stick' || bone === 'stick_blade' ? 1 : 0
   return LOWER.has(bone) ? 1 : 0
 }
 
@@ -395,6 +405,19 @@ export function locomotionWeights(s: LocoState): Record<'skate_stride' | 'skate_
 /** A hard stop: decelerating fast from speed. */
 export function wantsHockeyStop(speedFtS: number, decelFtS2: number): boolean {
   return speedFtS > 16 && decelFtS2 > 30
+}
+
+/**
+ * The goalie's clip on a GOAL (2026-12-07): the attempt that matches how the
+ * sim says he was beaten (GoalBeat.how). `lateralFt`: where the puck went in,
+ * to his LEFT (catching glove) in feet. `has` says which clips the rig carries.
+ */
+export function beatenClipFor(how: string, lateralFt: number, has: (clip: string) => boolean = () => false): string {
+  const pad = has('g_pad_save_L') ? (lateralFt > 0 ? 'g_pad_save_L' : 'g_pad_save_R') : 'g_pad_save'
+  if (how === 'downAndOut') return 'g_scramble'
+  if (how === 'moving' || how === 'deked') return pad
+  if (how === 'screened' || how === 'tipped') return 'g_butterfly'
+  return lateralFt > 0 ? 'g_glove_save' : 'g_blocker_save'
 }
 
 /**
