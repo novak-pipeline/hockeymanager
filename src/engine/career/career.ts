@@ -851,7 +851,7 @@ import {
   pickValue,
   shortfallWords,
   judgePackages,
-  consolidatedValue,
+  marketPackageValue,
   clubRoleOf,
   contractBurden,
   fairSalaryFor,
@@ -862,12 +862,13 @@ import {
   askingPriceText,
   MIN_SHOP_VALUE,
   type ClubLens,
+  type ProposalCode,
   type StoredTradeOffer,
   type TradeAsset,
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadReason } from '@engine/league/tradeRead'
+import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -23761,10 +23762,11 @@ export class Career {
       }
     }
 
-    // Packages are judged the way a GM adds them up — the best piece first, the
-    // rest steeply less (`consolidatedValue`) — so three spare parts never read
-    // as "fair" against one good player. Their men are valued off your scouts'
-    // read, never the hidden rating.
+    // Packages are judged the way a GM adds them up (`marketPackageValue`):
+    // quality (a pick in the first two rounds, an everyday player) adds up,
+    // spare parts barely do, so three depth men never read as "fair" against
+    // one good player and three 1sts never read as two-and-a-bit pieces. Their
+    // men are valued off your scouts' read, never the hidden rating.
     const fog = this.fogCtx()
     const seen = (p: Player): number => {
       const b = badge(p, fog)
@@ -23773,13 +23775,13 @@ export class Career {
     }
     const givePicks = this.pickByIds(proposal.givePickIds)
     const receivePicks = this.pickByIds(proposal.receivePickIds)
-    const giveW = consolidatedValue([
-      ...givePlayers.map((p) => playerValue(p)),
-      ...givePicks.map((p) => pickValue(p, { year })),
+    const giveW = marketPackageValue([
+      ...givePlayers.map((p) => ({ value: playerValue(p) })),
+      ...givePicks.map((p) => ({ value: pickValue(p, { year }), pickRound: p.round })),
     ])
-    const receiveW = consolidatedValue([
-      ...receivePlayers.map(seen),
-      ...receivePicks.map((p) => pickValue(p, { year })),
+    const receiveW = marketPackageValue([
+      ...receivePlayers.map((p) => ({ value: seen(p) })),
+      ...receivePicks.map((p) => ({ value: pickValue(p, { year }), pickRound: p.round })),
     ])
     const denom = Math.max(giveW, receiveW)
     const rel = denom > 0 ? (receiveW - giveW) / denom : 0
@@ -23790,14 +23792,28 @@ export class Career {
     const tone: TradeAssessmentView['tone'] =
       rel > 0.30 ? 'love' : rel > 0.12 ? 'good' : rel >= -0.12 ? 'fair' : rel >= -0.30 ? 'caution' : 'lopsided'
 
-    // The one hockey fact that decides it, read off the partner's own package
-    // judgement (the same one `evaluateProposal` answers with).
+    // THE READ FOLLOWS THE ANSWER. He projects what the other GM will say (the
+    // same dry run the chip beside his words prints) and talks about THAT: a
+    // yes, a counter, a no on price, or the rule that makes it a no whatever
+    // the price. The rule is `evaluateProposal`'s own code, never re-derived
+    // here, so his words cannot promise what the chip denies.
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
-    let reason: ReadReason | undefined
-    let target: string | undefined
+    const projected = this.partnerDraftVerdict(proposal, true, true)
+    let answer: ReadAnswer | undefined
+    let block: ReadBlock | undefined
+    let fact: string | undefined
+    let note: ReadNote | undefined
+    let target: string | undefined = projected.about
     let piece: string | undefined
-    if (partner) {
+    if (projected.partnerVerdict === 'accept' || projected.partnerVerdict === 'counter') answer = projected.partnerVerdict
+    else if (projected.partnerVerdict === 'reject' || projected.partnerVerdict === 'blocked') {
+      answer = 'reject'
+      const code = projected.code
+      if (code === 'class' || code === 'cornerstone' || code === 'winNowCore' || code === 'justSigned') block = code
+      else if (code && code !== 'value') fact = projected.message
+    }
+    if (partner && !block && !fact) {
       const farm = this.farmIdsIn(givePlayers, receivePlayers, partnerId)
       const j = judgePackages({
         give: { players: givePlayers, picks: givePicks },
@@ -23810,9 +23826,7 @@ export class Career {
         partnerCapUsed: rosterCapUsed(partner, this.data.players),
         outgoingSalary: receivePlayers.filter((p) => !farm.has(p.id as string)).reduce((s, p) => s + p.contract.salary, 0),
       })
-      target = j.bestOutPlayer?.name
-      const coreOut = j.bestOutRole === 'key' || j.bestOutRole === 'core'
-      const outgrown = j.bestOut >= 12 && j.bestIn < j.bestOut * (coreOut ? 0.66 : 0.62)
+      target ??= j.bestOutPlayer?.name
       const userTeam = this.userTeam
       const ourCore = givePlayers.find((p) => {
         if (!userTeam.roster.includes(p.id)) return false
@@ -23820,24 +23834,25 @@ export class Career {
         return r === 'key' || r === 'core'
       })
       const dead = givePlayers.find((p) => userTeam.roster.includes(p.id) && contractBurden(p) >= 6 && playerValue(p) <= 0)
-      if (outgrown && coreOut && target) reason = 'theirCore'
-      else if (outgrown && givePlayers.length + givePicks.length >= 2 && target) reason = 'quantity'
-      else if (dead) { reason = 'deadMoney'; piece = dead.name }
-      else if (j.noRoleArrivals.length > 0) { reason = 'noRole'; piece = j.noRoleArrivals[0]!.name }
-      else if (ourCore && tone !== 'lopsided') { reason = 'ourCore'; piece = ourCore.name }
+      if (dead) { note = 'deadMoney'; piece = dead.name }
+      else if (j.noRoleArrivals.length > 0) { note = 'noRole'; piece = j.noRoleArrivals[0]!.name }
+      else if (ourCore && tone !== 'lopsided') { note = 'ourCore'; piece = ourCore.name }
     }
     const key = [...proposal.givePlayerIds, ...proposal.givePickIds, '>', ...proposal.receivePlayerIds, ...proposal.receivePickIds].join(',')
     const line = agmTradeRead({
       tone,
       team: partner?.name ?? 'They',
-      ...(reason ? { reason } : {}),
+      ...(answer ? { answer } : {}),
+      ...(block ? { block } : {}),
+      ...(fact ? { fact } : {}),
+      ...(note ? { note } : {}),
       ...(target ? { target } : {}),
       ...(piece ? { piece } : {}),
     }, key)
-    // A deal that wins on paper but cannot happen is not a green light: the
+    // A deal that wins on paper but will not happen is not a green light: the
     // colour follows the advice, not the arithmetic.
     const shown: TradeAssessmentView['tone'] =
-      (reason === 'theirCore' || reason === 'quantity') && (tone === 'love' || tone === 'good') ? 'caution' : tone
+      answer === 'reject' && (tone === 'love' || tone === 'good' || tone === 'fair') ? 'caution' : tone
     return { agmName, tone: shown, line, ...shares }
   }
 
@@ -23919,6 +23934,7 @@ export class Career {
         name: `${pk.year} ${ord}`,
         kind: 'pick',
         ...(via ? { viaAbbr: via } : {}),
+        pickRound: pk.round,
         value: r1(value),
         drivers,
         ...(throughLens({ kind: 'pick', pick: pk }) ?? {}),
@@ -23948,8 +23964,8 @@ export class Career {
     // A side is empty when nothing is ON it. A selected asset that happens to
     // grade at ~0 (a fringe prospect, a 7th-rounder) still gets a real read.
     if (give.length > 0 && receive.length > 0) {
-      const giveW = consolidatedValue(give.map((a) => a.value))
-      const receiveW = consolidatedValue(receive.map((a) => a.value))
+      const giveW = marketPackageValue(give)
+      const receiveW = marketPackageValue(receive)
       const denom = Math.max(giveW, receiveW)
       const rel = denom > 0 ? (receiveW - giveW) / denom : 0
       marketVerdict = Math.abs(rel) <= 0.1 ? 'fair' : rel < 0 ? 'overpay' : 'fleece'
@@ -23981,7 +23997,7 @@ export class Career {
       partnerReceiveTotal = r1(j.loss)
       const POSTURE_WORD = { contend: 'chasing a Cup', retool: 'retooling on the fly', rebuild: 'rebuilding' } as const
       const stance = POSTURE_WORD[this.clubPostureFor(partnerId).posture]
-      const marketGive = consolidatedValue(give.map((a) => a.value))
+      const marketGive = marketPackageValue(give)
       if (marketGive > 0) lensLine = lensLineFor(partnerClub.name, stance, (j.gain - marketGive) / marketGive)
     }
 
@@ -24074,7 +24090,16 @@ export class Career {
     proposal: TradeProposal,
     hasGive: boolean,
     hasReceive: boolean,
-  ): { partnerVerdict: TradeDraftView['partnerVerdict']; partnerLine: string } {
+  ): {
+    partnerVerdict: TradeDraftView['partnerVerdict']
+    partnerLine: string
+    /** The rule that decided it (`evaluateProposal`'s own code). */
+    code?: ProposalCode
+    /** The other GM's own sentence for it. */
+    message?: string
+    /** The man the rule was about. */
+    about?: string
+  } {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
     const name = partner?.name ?? 'The club'
@@ -24127,10 +24152,15 @@ export class Career {
     const hedge = sigma >= 22
       ? ` ${gm.name} is hard to read — I'd be guessing.`
       : sigma >= 14 ? ` That's my read of ${gm.name}; I've been wrong before.` : ` I'd be surprised if I'm wrong about ${gm.name}.`
-    if (evaln.verdict === 'reject' && evaln.counterAskValue <= 0) return { partnerVerdict: 'blocked', partnerLine: evaln.message }
-    if (evaln.verdict === 'accept') return { partnerVerdict: 'accept', partnerLine: `${agmName}: ${name} likely take this.${hedge}` }
-    if (evaln.verdict === 'counter') return { partnerVerdict: 'counter', partnerLine: `${agmName}: it's a maybe — ${name} may want a bit more.${hedge}` }
-    return { partnerVerdict: 'reject', partnerLine: `${agmName}: long shot — I don't see ${name} saying yes to that.${hedge}` }
+    const why = {
+      ...(evaln.code ? { code: evaln.code } : {}),
+      message: evaln.message,
+      ...(evaln.about ? { about: evaln.about.name } : {}),
+    }
+    if (evaln.verdict === 'reject' && evaln.counterAskValue <= 0) return { partnerVerdict: 'blocked', partnerLine: evaln.message, ...why }
+    if (evaln.verdict === 'accept') return { partnerVerdict: 'accept', partnerLine: `${agmName}: ${name} likely take this.${hedge}`, ...why }
+    if (evaln.verdict === 'counter') return { partnerVerdict: 'counter', partnerLine: `${agmName}: it's a maybe — ${name} may want a bit more.${hedge}`, ...why }
+    return { partnerVerdict: 'reject', partnerLine: `${agmName}: long shot — I don't see ${name} saying yes to that.${hedge}`, ...why }
   }
 
   /**
@@ -24196,7 +24226,8 @@ export class Career {
     // same club a third time should not get you the first answer again.
     if (evaln.verdict === 'reject' && evaln.counterAskValue <= 0) {
       // Hard dealbreaker (NTC / cap / roster-gutting) — surface the concrete reason.
-      return { gmName, lean: 'blocked', line: `${gmName}: "${evaln.message}"` }
+      const tired = call === 'warn' ? ` And look — that's a few calls this week. I have a club to run.` : ''
+      return { gmName, lean: 'blocked', line: `${gmName}: "${evaln.message}${tired}"` }
     }
     const lean: 'warm' | 'tepid' | 'cool' =
       evaln.verdict === 'accept' ? 'warm' : evaln.verdict === 'counter' ? 'tepid' : 'cool'

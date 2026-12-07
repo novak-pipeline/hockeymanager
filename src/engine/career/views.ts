@@ -1924,6 +1924,9 @@ export interface TradeDraftAsset {
   faceId?: string
   /** Provenance for acquired picks — "(via MTL)". */
   viaAbbr?: string
+  /** A pick's round (1-7). Additive (2026-12): a pick in the first two rounds
+   *  is quality in its own class when a package is added up. */
+  pickRound?: number
   /** Market value in trade points (rounded 1dp) — the average of thirty-two
    *  opinions, and what the meter reads by default. */
   value: number

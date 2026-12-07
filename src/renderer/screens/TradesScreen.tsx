@@ -11,7 +11,7 @@ import type {
   TradePartnerView,
   TradeRumorView,
 } from '../../engine/career/views'
-import { assetValueTier, consolidatedValue } from '../../engine/league/trades'
+import { assetValueTier, marketPackageValue } from '../../engine/league/trades'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { PlayerFace } from '../components/PlayerFace'
@@ -1353,10 +1353,10 @@ function DealDeskPanel(props: {
   onGauge: () => void
 }): JSX.Element {
   const { draft, interest } = props
-  // The bar splits the packages the way a GM adds them up (best piece first),
-  // the same consolidation the AGM read and the AI use.
-  const giveW = draft ? Math.max(0, consolidatedValue(draft.give.map((a) => a.value))) : 0
-  const receiveW = draft ? Math.max(0, consolidatedValue(draft.receive.map((a) => a.value))) : 0
+  // The bar splits the packages the way a GM adds them up (quality adds up,
+  // spare parts barely do), the same sum the AGM read uses.
+  const giveW = draft ? Math.max(0, marketPackageValue(draft.give)) : 0
+  const receiveW = draft ? Math.max(0, marketPackageValue(draft.receive)) : 0
   const total = giveW + receiveW
   return (
     <Panel title="Deal balance">
