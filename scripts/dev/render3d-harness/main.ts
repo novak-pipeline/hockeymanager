@@ -210,6 +210,8 @@ if (q.get('carryhold') === '1') (r as unknown as { carryHold: boolean }).carryHo
 if (q.get('ride') === '0') AthleteRig.rideOff = true
 // ?dyn=0: body dynamics off (before/after clips)
 if (q.get('dyn') === '0') r.bodyDynamics = false
+// ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
+if (q.get('fightpose') === '0') r.fightPose = false
 win.__stream = out.stream
 win.__duration = tl.duration
 win.__goals = out.stream

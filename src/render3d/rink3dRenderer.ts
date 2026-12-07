@@ -87,7 +87,8 @@ import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLa
 import { HitPhysics } from './hitPhysics'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
-import { FightStager, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
+import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
+import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { kitFor, type Kit } from './palette'
 import { ATLAS_GRID, ATLAS_REGIONS, buildAtlasCanvas, paintJerseySlot, paintOfficialSlot, paintSuitSlot } from './textures'
 import { ICE_DOTS, RINK_HALF_W } from './iceCanvas'
@@ -219,8 +220,13 @@ const PLAY_FOCUS_DEADZONE_Z = 5.0   // ft on the width axis
 // ── Orientation turn-rate clamp ─────────────────────────────────────────────
 // Max body rotation speed: ~200°/s. Prevents whips on direction reversal and the
 // twitch that the sim's constant micro-steering caused at 270°/s.
-/** A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). */
-export const WATCH_PACE = 0.85
+/**
+ * A watched game runs at this share of real time at "1x" (Rink3dRenderer.pace). 0.85 from 2026-12-05 (the owner:
+ * "try .85") to 2026-12-07; back to real time after the owner set the game beside an NHL broadcast clip and found
+ * ours "way too slow". Measured the same way on both pictures the skaters were not slower than the broadcast's;
+ * the 15% was all playback.
+ */
+export const WATCH_PACE = 1
 const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 /** ... and while he swings (a shot, a pass, a deke): his body keeps its line. */
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
@@ -406,13 +412,19 @@ const GOAL_PACE_TAIL_S = 0.3
 const GOAL_PACE_EASE_S = 0.35
 /** As far as an official turns to watch the puck over his shoulder (rad, chest + neck + head). */
 const OFFICIAL_LOOK_MAX = 1.9
+/** How far an official's back is stood up out of the players' skating lean (rad). */
+const OFFICIAL_UPRIGHT = 0.24
 /** How quickly a man on the bench turns his head after the puck (s). */
 const BENCH_LOOK_TAU = 0.35
 const OFFICIAL_KIT: Kit = { jersey: 0xf2f2ee, trim: 0x121212, trim2: 0x121212, number: 0x121212, numberOutline: 0xf2f2ee, pants: 0x121212, helmet: 0x121212, gloves: 0x121212, socks: 0x121212 }
 /** He waits along the far boards (the benches are on +Z). */
 const LINESMAN_BOARDS_Z = 38
+/** A linesman's skates keep this far from the body of a fighter who is down (ft). */
+const LINESMAN_CLEAR_FT = 2.4
 
 interface PlayerPose {
+  /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
+  official?: boolean
   /** Going off after his team scored: 1 = skating to the far end of his bench, 2 = along it past the men there to the door (fist bumps). */
   lap?: 0 | 1 | 2
   worldX: Spring1D
@@ -635,10 +647,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private faceoffs: Array<{ t: number; set: number; x: number; z: number; deadFrom: number }> = []
   /** The linesman: a stick-less skater rig in stripes who drops the puck (null without authored athletes). */
   private linesman: PlayerPose | null = null
+  /** The officials' gear material (owner models): black gloves and trim, never a team's colour. */
+  private officialGear: THREE.MeshStandardMaterial | null = null
   /** The second linesman: he only comes out to break up a fight (fightChoreo.ts). */
   private linesman2: PlayerPose | null = null
   /** Fights (agent engine `fight` events): clips on the fighters, the linesmen, gear on the ice, the close shot. */
   private fightStager: FightStager | null = null
+  /** FIGHT-POSE hook: the two men of a fight posed together (fightPose.ts). `fightPose` off = the solo clips (harness ?fightpose=0). */
+  private fightSolver: FightSolver | null = null
+  fightPose = true
   private fights: StagedFight[] = []
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh }> = []
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
@@ -1335,6 +1352,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.updateOwnerAccents()
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear[`${team}:${goalie ? 'goalie' : 'skater'}`]!, visor]
+      // the officials' gear: black where the players' is in the team colour (a linesman wore the home side's blue gloves)
+      this.officialGear = gearMaterial(T.skater.gearD, T.skater.gearN, 0x141414)
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
     const blenderClips = { skater: mocap(this.assets?.skater.clips ?? null), goalie: this.assets?.goalie.clips ?? null }
@@ -1417,6 +1436,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       l2.rig.bones.stick_blade.scale.setScalar(1e-4)
       l2.rig.visible = false
       this.linesman2 = l2
+      for (const o of [l, l2]) {
+        o.official = true
+        if (this.officialGear && Array.isArray(o.rig.mesh.material)) o.rig.mesh.material = [o.rig.mesh.material[0]!, this.officialGear, ...o.rig.mesh.material.slice(2)]
+      }
       this.paintOfficial()
     }
 
@@ -1442,6 +1465,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         (clip) => fightClips?.get(clip)?.duration ?? 0.6,
       )
       this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll
+      this.fightSolver = new FightSolver() // FIGHT-POSE hook
     }
 
     if (this.assets && this.directorFix) this.buildBench(rigs, own, ownClips?.skater ?? blenderClips.skater ?? this.assets.skater.clips)
@@ -2049,6 +2073,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const want = Math.max(-OFFICIAL_LOOK_MAX, Math.min(OFFICIAL_LOOK_MAX, off))
     this.officialLook = !(dt > 0) ? want : this.officialLook + (want - this.officialLook) * Math.min(1, 1 - Math.exp(-dt / 0.3))
     const B = l.rig.bones
+    // an official skates upright, hands low: the players' skating clip has him bent over like a forward on a rush
+    const side = this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle))
+    this.turnBone(B.spine, side, -OFFICIAL_UPRIGHT * 0.65, l.rig)
+    this.turnBone(B.chest, side, -OFFICIAL_UPRIGHT * 0.35, l.rig)
+    this.turnBone(B.neck, side, OFFICIAL_UPRIGHT * 0.8, l.rig)
     this.turnBone(B.chest, this.benchUp3, this.officialLook * 0.2, l.rig)
     this.turnBone(B.neck, this.benchUp3, this.officialLook * 0.35, l.rig)
     this.turnBone(B.head, this.benchUp3, this.officialLook * 0.45, l.rig)
@@ -2098,6 +2127,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return this.fightPair(t) !== null
   }
 
+  /** FIGHT-POSE hook: this frame's fight for the two-body solver (fightPose.ts): which, when, and where the sim has the two men. */
+  private fightFrame(absT: number, snap: PosSnapshot, simDt: number, seek: boolean): void {
+    const s = this.fightSolver
+    if (!s) return
+    s.enabled = this.fightPose
+    if (this.fightStager) this.fightStager.solver = this.fightPose
+    const fp = this.fightPair(absT)
+    const at = (id: string, ids: PosSnapshot['homeIds'], pos: PosSnapshot['home']): { x: number; z: number } | null => {
+      const p = pos[(ids ?? []).findIndex((i) => (i as string | undefined) === id)]
+      return p ? { x: normXtoWorld(p.x), z: normYtoWorld(p.y) } : null
+    }
+    const h = fp ? at(fp.f.home, snap.homeIds, snap.home) : null
+    const a = fp ? at(fp.f.away, snap.awayIds, snap.away) : null
+    s.begin(fp && h && a ? { f: fp.f, tau: absT - fp.f.absT, home: { rig: fp.h.rig, x: h.x, z: h.z }, away: { rig: fp.a.rig, x: a.x, z: a.z } } : null, simDt, seek)
+  }
+
   /**
    * Per frame during a fight: no sticks in the fighters' hands (theirs lie on
    * the ice with the gloves), both linesmen hover, step in, part them and walk
@@ -2105,6 +2150,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     for (const g of this.fightGear) g.mesh.visible = absT >= g.prop.from && absT < g.prop.until
+    this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
     const fighting = new Set<PlayerPose>()
     if (fp && absT - fp.f.absT >= 0.1 && absT - fp.f.absT < fp.f.boxAt + 6) {
@@ -2145,8 +2191,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const spots = linesmenSpots(fp.f, absT - fp.f.absT, { x: fp.h.worldX.pos, z: fp.h.worldZ.pos }, { x: fp.a.worldX.pos, z: fp.a.worldZ.pos })
     if (!spots) return
     const lines = l2 ? [l1, l2] : [l1]
+    // FIGHT-POSE hook: nobody stands on a man who is down: the linesmen keep off his body
+    const lying = fp.f.down ? lyingPoints((fp.f.down === 'home' ? fp.h : fp.a).rig) : []
     lines.forEach((l, i) => {
-      const sp = spots[i]!
+      let sp = spots[i]!
+      if (lying.length) sp = { ...sp, ...clearOf(sp, lying, LINESMAN_CLEAR_FT, sp.x - (fp.h.worldX.pos + fp.a.worldX.pos) / 2, sp.z - (fp.h.worldZ.pos + fp.a.worldZ.pos) / 2) }
       if (!l.rig.visible || dt === 0) {
         // the second linesman skates in from the far boards
         if (!l.rig.visible) {
@@ -3314,6 +3363,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const puckWx = normXtoWorld(snap.puck.x)
     const puckWz = normYtoWorld(snap.puck.y)
 
+    this.fightFrame(absT, snap, simDt, dt === 0) // FIGHT-POSE hook: the pair's frame, before the two men are posed
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
@@ -3634,7 +3684,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private skateHeading(pose: PlayerPose, dt: number, simDt: number): void {
     const rig = pose.rig
-    if (!rig.visible || rig.goalie || pose.mode === 'idle' || dt <= 0 || simDt <= 0) {
+    if (!rig.visible || rig.goalie || pose.mode === 'idle' || dt <= 0 || simDt <= 0 || this.fightSolver?.owns(rig)) { // FIGHT-POSE hook: a fighter's skates are planted by the solver
       this.skates.delete(pose)
       return
     }
@@ -4175,12 +4225,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (pose.layer) {
       pose.layer.update(simDt)
       // (velocities are already game ft/s: game-time dt, no playback correction)
-      this.choreo?.locomotionEvents(pose, simDt, 1)
+      // (not an official: the players' push-off and hockey-stop clips threw a linesman into a racing crouch every time he moved)
+      if (!pose.official) this.choreo?.locomotionEvents(pose, simDt, 1)
     }
     // handedness: a rig handed to a player who shoots the other way eases into the mirror
     const mw = pose.rig.rightHanded ? 1 : 0
     pose.rig.mirrorW = dt === 0 ? mw : pose.rig.mirrorW + (mw - pose.rig.mirrorW) * (1 - Math.exp(-dt / 0.08))
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, this.gripFor(pose, dt, simDt))
+    this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
     pose.rig.settleTwist()
@@ -4208,8 +4260,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // its hands (rideGrip.ts). (It used to be stopped for every action and for a pass coming, and the arms
     // went to the live solve and back each time.)
     if (this.neutralHold && pose.layer && pose.layer.has('hold_two')) {
-      const want = this.carryHold && carrying && pose.layer.has('hold_carry') ? 'hold_carry' : 'hold_two'
-      if (pose.layer.base !== want) pose.layer.play(want)
+      // (never on a man with no stick in his hands: a fighter with his gloves off, a linesman. The hold and the
+      // fight clips took the upper body from each other every third of a second, the owner's "arms flopping")
+      if (pose.rig.bones.stick.scale.x < 0.5) {
+        for (const n of ['hold_two', 'hold_carry']) if (playing.includes(n)) pose.layer.stop(n)
+      } else {
+        const want = this.carryHold && carrying && pose.layer.has('hold_carry') ? 'hold_carry' : 'hold_two'
+        if (pose.layer.base !== want) pose.layer.play(want)
+      }
     }
     const target = chooseGrip(
       {

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AthleteRig } from './athlete'
 import { skaterPose } from './pose'
 import { HitPhysics } from './hitPhysics'
-import { PUNCH_HOLD_S, applyFightBlow, fightBlowImpact, type BlowActor } from './fightPhysics'
+import { DOWN_KICK, PUNCH_HOLD_S, applyFightBlow, fightBlowImpact, type BlowActor } from './fightPhysics'
 import { FightStager, type StagedFight } from './fightChoreo'
 
 function actor(x: number, z: number): BlowActor {
@@ -23,6 +23,13 @@ describe('fight blows → hit physics', () => {
     expect(down).toMatchObject({ punch: false, knockdown: true })
     expect(down.holdS).toBeCloseTo(1.45, 6)
     expect(down.other).toBe(by.rig)
+    // a man dropped in a fight is not thrown across the ice; a takedown hauls him over sideways
+    expect(down.kick).toBe(DOWN_KICK.punch)
+    const hauled = fightBlowImpact({ kind: 'down', on: 'a', by: 'b', heavy: true, takedown: true }, on, by, 10)
+    expect(hauled.kick).toBe(DOWN_KICK.takedown)
+    expect(DOWN_KICK.takedown).toBeLessThan(DOWN_KICK.punch)
+    expect(Math.abs(hauled.dirX)).toBeGreaterThan(Math.abs(hauled.dirZ))
+    expect(punch.kick).toBeUndefined()
     // once he is down the get-up is turned to the way he lies: head behind him
     down.onGather!(0)
     expect(Math.abs(on.faceOverride!.angle)).toBeCloseTo(Math.PI, 6)

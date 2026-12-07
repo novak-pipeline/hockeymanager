@@ -416,3 +416,72 @@ NOT merged into `improve-loop`; one engine test fails on this branch (see below)
 - Then: merge this branch (engine suite + `flow.measure` calibration first), stick moves, shootouts in 3D (the shared
   `shootout()` in fullSim.ts is a bare RNG tally with one nominal goal event: needs per-attempt events and frames), bench
   moments / player-feelings strip.
+## Fights as a two-man interaction (2026-12-06 / 07)
+
+The owner on the old fights: "fights look bad. just arms flopping". Two causes, both fixed on the fight branch
+(`worktree-agent-ac1ca9473f023f09a`):
+
+- **The flopping** was the baked neutral hold (`hold_two`) being started on the two fighters (and the linesmen),
+  whose sticks are hidden: it and the fight clips replaced each other every third of a second (elbows swung
+  50 degrees a frame). It no longer plays on a rig whose stick is hidden.
+- **Two solo clips** on two men who happened to stand close: a grab that held nothing, punches at the air, chest
+  inside chest. Replaced by a two-body solver. The solo clips are the fallback (`Rink3dRenderer.fightPose = false`,
+  harness `?fightpose=0`).
+
+How it works now:
+
+- `src/render3d/fightMotion.ts` (pure, no THREE, unit-tested): the sim's beats become a script: keyed tracks per
+  arm (guard, hold of the sweater, cock, strike ON the beat, follow through, tie-up) and per body (stance, load
+  and drive of a punch, the slip of a miss, tie, takedown throw / tipped), the pair's gap and turn, the rock of
+  a man hit (`hitShake`), planted skates that step after the body (`stepFeet`). All a function of the beats and
+  the time: a seek or replay shows the same fight. Nothing decides an outcome.
+- `src/render3d/fightPose.ts` (`FightSolver`): writes the bones. `begin()` before the skaters are posed (the pair's
+  frame from the sim's two men; they stand a bent arm's reach apart, measured from the two bodies), `pose(rig)`
+  right after a fighter's `AthleteRig.apply()` (root, legs by IK onto the planted skates, trunk), `finish()` once
+  both are posed (head, and the hands by two-bone IK onto the OTHER man: collar, helmet, round his back),
+  then `settleTwist()` last. Gloves come off (`bareHands`: the glove verts shrink to a fist in his skin texel).
+  A man the ragdoll owns is left to it. The hooks in `rink3dRenderer.ts` are all marked `FIGHT-POSE hook`;
+  `athlete.ts` is NOT changed.
+- A landed punch no longer goes to the ragdoll under the solver (the solver rocks the head and trunk itself, the
+  arms stay on their targets); only the fall does. The fall's launch is scaled (`HitImpact.kick`, new optional
+  field; `DOWN_KICK` in `fightPhysics.ts`: 0.6 for a punch, 0.42 for a takedown, which also goes over sideways):
+  he lands by the other man's skates, not 5 ft away. The man left standing steps back off him
+  (`FightSolver.keepClear`), the linesmen's spots are pushed off his body (`clearOf`, `lyingPoints`).
+
+Tools: `fight-meter.mjs` (the numbers below; `--q=fightpose=0` for the old clips, `--trace=1`), `fight-strip.mjs`
+(the fight frozen at chosen moments from a side / front / top camera, tiled: the pose-and-check loop).
+Fights after the knockdown change (`downDv` 8): seed 5 at 457.5 s (41 s, nobody down), seed 7 at 583.25 s
+(39 s, a takedown at +30.7 s); seed 4 has none now.
+
+Meter, owner model, seeds 5 + 7 (66 s of fighting), old clips -> solver:
+
+| | old clips | solver |
+|---|---|---|
+| grab hand on the sweater (share of hold frames) | 55% (39% in the air, 5% through him) | 99.9% |
+| landed punch: fist to helmet at the beat, worst | 0.27 ft (14 of 24 within 0.15 ft) | 0.03 ft (24 of 24) |
+| missed punch passes cleanly beside the head | 2 of 25 (median 0.2 ft INSIDE the helmet) | 25 of 25 (0.11 to 0.29 ft) |
+| forearm inside the other man / inside his own body | 23.9% / 46.2% | 0.2% / 0% |
+| elbow outside 30..170 deg; wrist bend / turn past limit | 20.4%; 16.4% / 18.3% | 0%; 0% / 0% |
+| arm one-frame spikes | 569 (3.95 a man-second) | 0 |
+| arm speed p99 / max | 45.6 / 187.8 rad/s | 12.8 / 30.6 rad/s |
+| core bones over 12 rad/s | 32 | 21 |
+| skate under the ice | 6.9% of frames | 0% |
+| skate skid across the blade over 1 ft/s | 0.4% | 1.2% (the steps of the shuffle) |
+| standing on the man who is down: other fighter / a linesman | 0 / 3 frames | 0 / 5 frames |
+
+Still wrong (blunt):
+
+- The hands are fists on the end of the forearm (the hand bone is left at identity): the grab hand lies ON the
+  collar, it does not close on cloth, and no sweater is pulled (no cloth).
+- The tie-up is still a bit of an arch (both men bent at the hips, arms long over the other's back). More upright
+  than it was (lean 0.74 -> 0.56, gap 2.4 -> 2.0 ft); closer than that and helmets meet (head in head 0.4% of
+  frames in seed 7 now).
+- "arm-probe pops" inside a fight read 4.5 a man-second: that probe counts any elbow over 12 ft/s, and a punch IS
+  that fast. The honest pop number is the one-frame spikes (0).
+- A linesman's skate is on the fallen man for 5 frames (0.08 s) as he arrives; linesmen still wear players' gloves
+  and stand hunched (not touched here).
+- The get-up after the fall and the walk to the box are the old clips.
+- Only two fights exist in seeds 4, 5, 7 now; a punch knockdown (not a takedown) was not seen after the sim change,
+  only its launch scale was unit-tested.
+- Left punches are rare in the beats, so fights are mostly rights; variety comes from three punch styles
+  (overhand, straight, hook) picked by a hash of the fight.

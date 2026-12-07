@@ -486,6 +486,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     delayedOffside: null,
     possSince: 0,
     possStartAdv: 0,
+    carrierSince: 0,
     nearSince: -1,
     closedSince: -1,
     closedBy: null,
@@ -1304,6 +1305,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     w.fedBy = flightKindAtGain === 'pass' && flight?.from && flight.from !== b
       ? { b: flight.from, t: now, x: flight.passEv ? flight.passEv.a.x * HALF_X : flight.from.x, y: flight.passEv ? flight.passEv.a.y * HALF_Y : flight.from.y }
       : null
+    if (w.carrier !== b) w.carrierSince = now
     w.carrier = b
     puck.carrier = b
     w.control = s
