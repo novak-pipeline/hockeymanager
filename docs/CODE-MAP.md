@@ -211,7 +211,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/domain
 
 - `draft.ts` (102) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
-- `events.ts` (485) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +32
+- `events.ts` (500) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +33
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (15) Barrel for the domain model.
@@ -228,7 +228,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (3697) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +9
+- `agentSim.ts` (3726) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +9
 - `brain.ts` (2362) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +43
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
@@ -522,8 +522,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `audioScheduler.ts` (171) COMMENTARY SCHEDULER — plays the booth's pre-rendered clips ON the moment. · ClipRef, ClipLookup, AudioSink, SchedulerStats, STITCH_GAP_MS, resolveParts +1
 - `clipManifest.ts` (46) CLIP MANIFEST + NAME-BANK INDEX — the formats the offline booth renderer (scripts/booth/) writes and the app reads. · ClipManifestEntry, ClipManifest, NameBankIndex
 - `commentaryLibrary.ts` (282) THE BOOTH'S LINE LIBRARY — name-agnostic stems, keyed by moment + intensity. · BoothMoment, BoothLine, BOOTH_LINES, linesFor, nameSlotPosition, stemText +3
-- `director.ts` (699) THE PRESENTATION DIRECTOR — reads the game and tonight's storylines, calls the broadcast. · PresentationLevel, DirectorOptions, stableSeed, BoothPicker, elapsedLabel, PowerPlayWindow +11
-- `fightCard.ts` (95) The FIGHT lower-third's result line (broadcast overlay). · FightCardFacts, fightResultLine, fightCardFacts
+- `director.ts` (708) THE PRESENTATION DIRECTOR — reads the game and tonight's storylines, calls the broadcast. · PresentationLevel, DirectorOptions, stableSeed, BoothPicker, elapsedLabel, PowerPlayWindow +11
+- `fightCard.ts` (236) The FIGHT lower-third's result line (broadcast overlay). · FightCardFacts, fightResultLine, fightCardFacts, FightReasonFacts, FightReasonKind, HEAVY_HITS +4
 - `pronunciation.ts` (255) PRONUNCIATION — how the booth says a player's name. · NameInput, PronunciationFile, DEFAULT_WORD_OVERRIDES, DEFAULT_FULL_OVERRIDES, applyLetterRules, surnameOf +3
 - `replayPackage.ts` (326) THE REPLAY PACKAGE — what the broadcast shows again, from where, and when. · ReplayAngleId, ReplayKind, ReplayClip, GOAL_REPLAY, EXTRA_ANGLE, WING_Y +11
 - `types.ts` (292) BROADCAST PACKAGE — the presentation-cue vocabulary. · CueClock, ShotKind, ShotCue, MomentKind, MomentCue, OverlayKind +16
@@ -565,9 +565,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `choreo.ts` (878) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +12
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `fightChoreo.ts` (362) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15
-- `fightMotion.ts` (545) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +34
+- `fightMotion.ts` (684) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +43
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
-- `fightPose.ts` (1139) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, limbQuats, lyingPoints, BARE, bareVertex, bareHands +3
+- `fightPose.ts` (1181) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, limbQuats, lyingPoints, BARE, bareVertex, bareHands +3
 - `gltfAthlete.ts` (435) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, bakeClips +8
 - `gripState.ts` (207) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +12
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
@@ -580,7 +580,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `palette.ts` (107) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, rgb, fromRgb, luminance, shade, mix +2
 - `pose.ts` (280) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, STRIDE_CYCLE_FT +9
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
-- `rink3dRenderer.ts` (4838) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, WATCH_PACE, GOAL_SEQ, Rink3dRenderer
+- `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
+- `rink3dRenderer.ts` (4844) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, WATCH_PACE, GOAL_SEQ, Rink3dRenderer
 - `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `stickMesh.ts` (268) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +11

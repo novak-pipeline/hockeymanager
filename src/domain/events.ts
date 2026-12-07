@@ -369,6 +369,21 @@ export type FightEvent = GameEventBase & {
   injured: PlayerRef | null
   /** Why it started: answering a hit (the code) or a game that boiled over. */
   cause: 'code' | 'boilover'
+  /** Additive (agent engine): the facts behind `cause`, all from this game's own stream, for the broadcast to say why. */
+  why?: FightWhy
+}
+/** What the game knew when the gloves dropped (every field a fact already in the stream). */
+export interface FightWhy {
+  /** A `code` fight: the hit being answered (its `hit` event is earlier in the stream), and who answers for it. */
+  hit?: { by: PlayerRef; on: PlayerRef; period: number; t: number; penalty?: string; knockdown?: boolean }
+  /** The last hit one of the two fighters threw on the other tonight before this (not the hit above), and how many there were. */
+  between?: { by: PlayerRef; on: PlayerRef; period: number; t: number; count: number }
+  /** The score when they dropped them. */
+  score: { home: number; away: number }
+  /** Hits thrown by both clubs so far tonight. */
+  hits: number
+  /** The heat the two clubs carried into tonight from their rivalry and earlier meetings (0 none .. 1), as the shell handed it in. */
+  carried?: number
 }
 
 /** One skater's position at a single tick. */

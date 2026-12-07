@@ -135,7 +135,7 @@ export type OverlayData =
   /** The call (W2, owner: "there's a penalty and I don't know what it's for"): who, what, how long. */
   | { kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number }
   /** A fight (agent engine): both men, and the result line (fightCard.ts), up as the linesmen part them. */
-  | { kind: 'fightCard'; homeId: string; awayId: string; winnerId: string | null; result: string }
+  | { kind: 'fightCard'; homeId: string; awayId: string; winnerId: string | null; result: string; /** Additive: the card at the drop says why they are going instead of the result (fightCard.ts fightReasonLine). */ reason?: string }
 
 export interface OverlayCue {
   channel: 'overlay'

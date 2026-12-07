@@ -26,6 +26,7 @@
  * goalie caught moving after a cross-ice pass is beaten more often).
  */
 import type {
+  FightWhy,
   GameEvent,
   PassEvent,
   PassKind,
@@ -525,9 +526,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // The carrier took the puck while he was already over the line (see gainControl).
   let aheadAtGain: Body | null = null
   const hitIntent = new Map<Body, HitIntent>()
-  let codeDue: { answerer: Body; hitter: Body; side: Side } | null = null
+  let codeDue: { answerer: Body; hitter: Body; victim: Body; penalty: string | null; side: Side } | null = null
   // A fight at this stoppage (fight.ts): due at the whistle, then the bout holds the drop until both are led off.
-  let boutDue: { h: Body; a: Body; cause: 'code' | 'boilover'; rng: Rng } | null = null
+  let boutDue: { h: Body; a: Body; cause: 'code' | 'boilover'; rng: Rng; hit?: { by: Body; on: Body; penalty: string | null } } | null = null
   let bout: { plan: FightPlan; start: number; ang: number; spot: { x: number; y: number }; h: Body; a: Body } | null = null
   let battle: { start: number; x: number; y: number; kind: 'boards' | 'netFront' | 'loosePuck'; players: Set<Body>; last: number } | null = null
   let gotAt = 0
@@ -3256,7 +3257,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // (a hot night makes an answer likelier: the heat over an ordinary night's, HEAT_PLAY.codeOdds at most)
     const hot = Math.min(HEAT_PLAY.codeOdds, Math.max(1, heatT.scrumOdds(P()) - SCRUM_ODDS_ORDINARY + 1))
     const p = clamp((best / 160) * (dirty ? 0.3 : 0.1) * (1 + (ctx.intensity ?? 0) * 0.8) * hot, 0, 0.6)
-    if (rng.chance(p)) codeDue = { answerer: ans, hitter: r.hitter, side: vs }
+    if (rng.chance(p)) codeDue = { answerer: ans, hitter: r.hitter, victim: r.victim, penalty: r.penalty, side: vs }
   }
   /**
    * Rivalry heat after the whistle (HEAT_PLAY): the hottest pair on the ice,
@@ -3324,7 +3325,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // (its own rng for the bout, hashed from the moment and the two men: the game's main stream is untouched)
       const idHash = (id: string): number => { let h = 2166136261; for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 16777619); return h >>> 0 }
       const brng = new Rng(deriveSeed(Math.round(absNow * 100), idHash(c.hitter.player.id as string), idHash(c.answerer.player.id as string)))
-      boutDue = c.side === H ? { h: c.answerer, a: c.hitter, cause: 'code', rng: brng } : { h: c.hitter, a: c.answerer, cause: 'code', rng: brng }
+      const hit = { by: c.hitter, on: c.victim, penalty: c.penalty }
+      boutDue = c.side === H ? { h: c.answerer, a: c.hitter, cause: 'code', rng: brng, hit } : { h: c.hitter, a: c.answerer, cause: 'code', rng: brng, hit }
     } else {
       c.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: c.answerer.player.id })
       stat(ctx, c.answerer.player.id).penaltyMinutes += 2
@@ -3333,6 +3335,32 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     }
     if (tm) tm.codeAnswers++
     return true
+  }
+
+  /** Why these two are going, read back from what this game's stream already holds (FightEvent.why; nothing is decided here). */
+  function fightWhy(d: NonNullable<typeof boutDue>): FightWhy {
+    const hId = d.h.player.id as string
+    const aId = d.a.player.id as string
+    const why: FightWhy = { score: { home: H.sim.goals, away: A.sim.goals }, hits: 0, ...(ctx.heat ? { carried: ctx.heat } : {}) }
+    let answered: Extract<GameEvent, { type: 'hit' }> | null = null
+    for (const e of ctx.stream) {
+      if (e.type !== 'hit') continue
+      why.hits++
+      if (d.hit && (e.by as string) === (d.hit.by.player.id as string) && (e.on as string) === (d.hit.on.player.id as string)) answered = e
+    }
+    if (d.hit && answered) {
+      why.hit = { by: answered.by, on: answered.on, period: answered.period, t: answered.t, ...(d.hit.penalty ? { penalty: d.hit.penalty } : {}), ...(answered.knockdown ? { knockdown: true } : {}) }
+    }
+    let count = 0
+    let last: Extract<GameEvent, { type: 'hit' }> | null = null
+    for (const e of ctx.stream) {
+      if (e.type !== 'hit' || e === answered) continue
+      const by = e.by as string
+      const on = e.on as string
+      if ((by === hId && on === aId) || (by === aId && on === hId)) { count++; last = e }
+    }
+    if (last) why.between = { by: last.by, on: last.on, period: last.period, t: last.t, count }
+    return why
   }
 
   // --- A fight at the stoppage (fight.ts): the whole bout is planned at the drop. ---
@@ -3360,7 +3388,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     ev({
       t: T(), period, type: 'fight', home: d.h.player.id, away: d.a.player.id, pos: { x: spot.x / HALF_X, y: spot.y / HALF_Y },
       beats: plan.beats, separateAt: plan.separateAt, boxAt: plan.boxAt, durationS: plan.durationS, ending: plan.ending,
-      winner: ref(plan.winner), down: ref(plan.down), thrown: plan.thrown, landed: plan.landed, injured: ref(plan.injured), cause: d.cause
+      winner: ref(plan.winner), down: ref(plan.down), thrown: plan.thrown, landed: plan.landed, injured: ref(plan.injured), cause: d.cause,
+      why: fightWhy(d)
     })
   }
   function stepBout(): void {

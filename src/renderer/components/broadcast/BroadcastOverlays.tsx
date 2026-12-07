@@ -319,7 +319,7 @@ export function PenaltyCall(props: { ctx: BroadcastContext; playerId: string; in
 }
 
 /** The FIGHT card: both men (home first), and the result as the scorebug prints it. */
-export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId: string; winnerId: string | null; result: string }): JSX.Element {
+export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId: string; winnerId: string | null; result: string; reason?: string | undefined }): JSX.Element {
   const hp = props.ctx.players[props.homeId]
   const ap = props.ctx.players[props.awayId]
   const lead = props.winnerId === props.awayId ? ap : hp
@@ -330,7 +330,7 @@ export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId
       {lead && <FaceCutout player={lead} color={c.main} className="face" />}
       <div className="txt">
         <div className="k">FIGHT · {tag(ap, props.ctx.awayAbbr)} vs {tag(hp, props.ctx.homeAbbr)}</div>
-        <div className="d">{props.result}. Five-minute majors</div>
+        <div className="d">{props.reason ?? `${props.result}. Five-minute majors`}</div>
       </div>
     </div>
   )
@@ -488,7 +488,7 @@ export function BroadcastOverlayLayer(props: {
           }
           case 'powerPlay': node = null; break
           case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} />; break
-          case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} />; break
+          case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} reason={d.reason} />; break
         }
         if (!node) return null
         return (
