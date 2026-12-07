@@ -19971,12 +19971,17 @@ export class Career {
    *  your 1st next year AND the year after (the real NHL rule). e.g. [1,1,2,3] ->
    *  {y+1,1st} {y+2,1st} {y+1,2nd} {y+1,3rd}. */
   private offerSheetCompSlots(salary: number): Array<{ year: number; round: number }> {
+    // The next draft still to be held. In the summer after the draft that is
+    // NEXT June's: this year's picks are used and gone (they were offered as
+    // compensation until 2026-12, the same used-pick fault as the trade desk).
+    const next = this.picks.reduce((m, p) => Math.min(m, p.year), Infinity)
+    const base = Number.isFinite(next) ? Math.max(next, this.year + 1) : this.year + 1
     const seenPerRound = new Map<number, number>()
     const slots: Array<{ year: number; round: number }> = []
     for (const r of this.offerSheetComp(salary)) {
       const k = seenPerRound.get(r) ?? 0
       seenPerRound.set(r, k + 1)
-      slots.push({ year: this.year + 1 + k, round: r })
+      slots.push({ year: base + k, round: r })
     }
     return slots
   }
@@ -24745,7 +24750,8 @@ export class Career {
     if (teamId === AGM_THREAD) {
       // The assistant GM's thread: what he found when he called round.
       const agm = this.getTeamStaff(this.userTeamId as string).assistantGM
-      const pending = this.pendingTradeOffers().length
+      // Every offer on the desk for one of our men, in season or in the summer.
+      const pending = this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0 || o.userGivesPicks.length > 0).length
       return {
         teamId,
         teamName: this.userTeam.name,
