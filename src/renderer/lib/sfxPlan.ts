@@ -279,6 +279,8 @@ interface SkaterState { x: number; y: number; t: number; v: number; v2: number; 
 /** Per-skater speed/heading from consecutive frames → stops, crossovers, strides. */
 /** At most this many skate cues in any clock second (a rink full of strides is a wash, not a mix). */
 const SKATE_PER_S = 7
+/** ... and this many over any five (under 4 a second on average, with room for a burst). */
+const SKATE_PER_5S = 18
 
 export class SkateTracker {
   private s = new Map<string, SkaterState>()
@@ -286,7 +288,13 @@ export class SkateTracker {
   private perSecond = new Map<number, number>()
 
   private room(at: number): boolean {
-    return (this.perSecond.get(Math.floor(at)) ?? 0) < SKATE_PER_S
+    const k = Math.floor(at)
+    if ((this.perSecond.get(k) ?? 0) >= SKATE_PER_S) return false
+    // ... and no more than SKATE_PER_5S over the five seconds to here: a long sustained rush (the puck carried
+    // on the forehand, more men at speed near it) kept every second near its cap and the bed turned to hiss
+    let n = 0
+    for (let i = 0; i < 5; i++) n += this.perSecond.get(k - i) ?? 0
+    return n < SKATE_PER_5S
   }
   private take(at: number): void {
     const k = Math.floor(at)
