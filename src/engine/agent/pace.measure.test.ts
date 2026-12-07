@@ -13,6 +13,7 @@ import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
+import { TEMPO } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -22,6 +23,14 @@ const pct = (a: number[], p: number): number => {
 
 it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   const games = Number(process.env.PACE_GAMES ?? 8)
+  // PACE_SET=k=0.01,afterS=1 tries tempo values without editing source
+  for (const kv of (process.env.PACE_SET ?? '').split(',').filter(Boolean)) {
+    const [k, v] = kv.split('=')
+    ;(TEMPO as unknown as Record<string, number | boolean>)[k!] = k === 'on' ? v === '1' : Number(v)
+  }
+  let goals = 0
+  let allShots = 0
+  let give = 0
   const data = generateLeague({ seed: 99 })
   const res = (id: PlayerId): Player => data.players.get(id)!
   const teams = data.league.teams
@@ -32,6 +41,9 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   const touches: number[] = []
   const looseSpeeds: number[] = []
   let ozS = 0
+  // long touches (over 2 s): where, and how fast the man was going
+  const longBy: Record<string, { n: number; s: number; v: number }> = {}
+  let heldS = 0
   let changes = 0
   let passes = 0
   let shots = 0
@@ -40,8 +52,14 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     let prev: FrameEvent | null = null
     let holder: string | null = null
     let since = 0
+    let vSum = 0
+    let vN = 0
+    let area = ''
     let lastOzT = -1
     for (const e of out.stream) {
+      if (e.type === 'goal') goals++
+      if (e.type === 'shot') allShots++
+      if (e.type === 'giveaway') give++
       if (e.type === 'pass' || e.type === 'shot') {
         if (playAbsT(e) - lastOzT < 0.6) {
           if (e.type === 'pass') passes++
@@ -67,7 +85,14 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
             if (v > 45) continue
             speeds.push(v)
             if (Math.hypot(s.pos.x * 100 - px, s.pos.y * 42.5 - py) < 25) speedsNear.push(v)
-            if (e.puckCarrier === s.player) carrierSpeeds.push(v)
+            if (e.puckCarrier === s.player) {
+              carrierSpeeds.push(v)
+              vSum += v
+              vN++
+              const ax = Math.abs(s.pos.x * 100)
+              const ay = Math.abs(s.pos.y * 42.5)
+              area = ax > 89 ? 'behind the net' : ay > 33 ? 'on the wall' : ax < 62 ? 'at the point' : ay < 16 ? 'slot' : 'circles'
+            }
           }
         }
         if (e.puckCarrier === null && prev.puckCarrier === null) {
@@ -76,7 +101,19 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
         }
         const c = (e.puckCarrier as string | null) ?? null
         if (c !== holder) {
-          if (holder !== null) touches.push(t - since)
+          if (holder !== null) {
+            const len = t - since
+            touches.push(len)
+            heldS += len
+            if (len > 2 && vN > 0) {
+              const b = (longBy[area] ??= { n: 0, s: 0, v: 0 })
+              b.n++
+              b.s += len
+              b.v += vSum / vN
+            }
+          }
+          vSum = 0
+          vN = 0
           if (c !== null) changes++
           holder = c
           since = t
@@ -95,6 +132,8 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     `the carrier ft/s: p25 ${f1(pct(carrierSpeeds, 0.25))} median ${f1(pct(carrierSpeeds, 0.5))} p75 ${f1(pct(carrierSpeeds, 0.75))} | under 5: ${(100 * carrierSpeeds.filter((v) => v < 5).length / Math.max(1, carrierSpeeds.length)).toFixed(0)}%`,
     `one man's touch s: p25 ${pct(touches, 0.25).toFixed(2)} median ${pct(touches, 0.5).toFixed(2)} p75 ${pct(touches, 0.75).toFixed(2)} p90 ${pct(touches, 0.9).toFixed(2)}`,
     `per 10 s of end-zone play: new carriers ${f1(changes / ozS * 10)} passes ${f1(passes / ozS * 10)} shots ${f1(shots / ozS * 10)}`,
+    `long touches (over 2 s) by where: ${Object.entries(longBy).sort((a, b) => b[1].s - a[1].s).map(([k, b]) => `${k} ${(b.n / games).toFixed(0)} a game, ${(100 * b.s / Math.max(1, heldS)).toFixed(0)}% of held time, mean ${(b.s / b.n).toFixed(1)} s at ${(b.v / b.n).toFixed(0)} ft/s`).join(' | ')}`,
+    `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)}`,
     `loose puck ft/s: median ${f1(pct(looseSpeeds, 0.5))} p75 ${f1(pct(looseSpeeds, 0.75))} p90 ${f1(pct(looseSpeeds, 0.9))}`,
   ]
   mkdirSync('.cache', { recursive: true })

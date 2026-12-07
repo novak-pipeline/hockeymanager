@@ -264,6 +264,16 @@ export const DEKE_PLAY = { creditK: 1, pastV: 0.1, entryFt: 10, handsMin: 0.8, b
 export const FLOW_PLAY = { on: true, danger: true, shape: true, faceShot: true, dekes: true, clearSense: true, commit: true, escape: true, closed: true, rim: true, tieChain: true, netRoute: true, backSense: true, lineDrag: true, forced: true, lineSafe: true, closedV: 6, closedFt: 8, actS: 0.75, tieFt: 6, tieV: 7.3, tieFreeS: 1.5, rimWallFt: 12 }
 /** Defending the house: the on-puck man engages (no containing) inside this radius of our net (ft). */
 export const DZ = { engageFt: 30 }
+/**
+ * Tempo (the owner, 2026-12-07, beside an NHL broadcast clip: "the pace of play in our game is way too slow
+ * compared to the flow and pace i see in this clip"). The skaters were not slower than the broadcast's; the
+ * puck was: a man skated it along the wall for over 2 s 109 times a game (4.0 s on average) and behind the
+ * net 46 times (4.6 s) - two thirds of all the time the puck was on a stick (pace.measure.test.ts). A real
+ * player has it for a second or two and it is gone. So keeping it is worth less the longer he has had it:
+ * past `afterS` every carry loses `k` a second (to `max`), and the pass, the shot, the rim and the chip win
+ * sooner. Not on a breakaway or a rush (he is going somewhere), nor the power play's set-up.
+ */
+export const TEMPO = { on: false, afterS: 1.0, k: 0.02, max: 0.08 }
 /** Seconds after a zone entry that play is still a "rush". */
 const RUSH_WINDOW = 4.5
 /** Stick reach from the body centre, ft. */
@@ -705,6 +715,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // a rush: from the red line to the top of their circles, coming in (not a set play in their zone)
   const live = S5_DEV.rush && !opp.pulled && !me.powerPlay && adv > -10 && adv < GOAL_X - 4 && c.vx * a > 4
   const breakaway = live && netSideN === 0 && goalSideN === 0
+  const heldS = w.carrier === c ? w.t - w.carrierSince : 0
+  const tempoCost = TEMPO.on && !breakaway && !me.powerPlay && !(w.t - w.possSince < RUSH_WINDOW && adv > 0) ? clamp((heldS - TEMPO.afterS) * TEMPO.k, 0, TEMPO.max) : 0
   const oddMan = live && !breakaway && adv < GOAL_X - RUSH_PLAY.slotFt && netSideN <= 2 && inOnIt > netSideN && (adv < BLUE_X || w.t - me.entryAt < RUSH_PLAY.window)
   const inCorner = (x: number, y: number): boolean => (x * a > RUSH_PLAY.cornerAdv && Math.abs(y) > RUSH_PLAY.cornerY) || x * a > GOAL_X - 2
   // W3 S8, special teams: the power play moves the puck the way its set-up
@@ -901,7 +913,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // the wheel: the D skates it round the net and up out of our end
       const wheel = bo === 'wheel' && c.player.position === 'D' && (qx - c.x) * a > 3 ? SYSTEM_TILT.wheelCarry : 0
       opts.push({
-        ev: ev + keep + wheel + (protect ? -0.002 : 0),
+        ev: ev + keep + wheel + (protect ? -0.002 : 0) - tempoCost,
         act: {
           kind: 'carry',
           protect,
