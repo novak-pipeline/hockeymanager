@@ -6,7 +6,7 @@ const query = process.argv[2] ?? 't=0.42&play=1'
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--window-size=1320,820', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
+  args: ['--mute-audio', '--window-size=1320,820', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&${query}`)

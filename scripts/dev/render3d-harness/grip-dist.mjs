@@ -3,7 +3,7 @@
 import { chromium } from 'playwright-core'
 const query = process.argv[2] ?? 'engine=agent&model=owner&seed=5&t=0.12&play=1'
 const secs = Number(process.argv[3] ?? 8)
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--window-position=-4000,-4000'] })
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000'] })
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } })
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&${query}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 90000 })
