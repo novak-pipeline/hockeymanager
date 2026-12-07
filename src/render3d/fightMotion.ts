@@ -307,8 +307,8 @@ export const BODY_POSES: Record<BodyPoseName, BodyParams> = {
   slipR: B({ yaw: -0.12, hipYaw: -0.08, lean: 0.34, side: -0.22, crouch: 0.14, hipZ: -0.4, headYaw: -0.3, headPitch: 0.22, headRoll: -0.12, shrugL: 0.14 }),
   slipL: B({ yaw: -0.46, hipYaw: -0.18, lean: 0.34, side: 0.22, crouch: 0.14, hipZ: -0.4, headYaw: 0.3, headPitch: 0.22, headRoll: 0.12, shrugR: 0.14 }),
   // tied up: chests together, hips back, his head beside the other man's (each over the other's right shoulder)
-  tie: B({ yaw: -0.05, hipYaw: -0.03, lean: 0.74, crouch: 0.1, hipZ: -0.5, lat: 0.3, headYaw: -0.25, headPitch: 0.2, headRoll: 0.1 }),
-  tired: B({ yaw: 0, lean: 0.84, crouch: 0.18, hipZ: -0.58, lat: 0.3, headYaw: -0.2, headPitch: 0.34, headRoll: 0.12 }),
+  tie: B({ yaw: -0.05, hipYaw: -0.03, lean: 0.56, crouch: 0.1, hipZ: -0.38, lat: 0.3, headYaw: -0.25, headPitch: 0.2, headRoll: 0.1 }),
+  tired: B({ yaw: 0, lean: 0.7, crouch: 0.18, hipZ: -0.48, lat: 0.3, headYaw: -0.2, headPitch: 0.34, headRoll: 0.12 }),
   // the takedown: he turns and hauls his man over his lead leg / the man going over
   throw: B({ yaw: 0.5, hipYaw: 0.3, lean: 0.74, side: 0.16, crouch: 0.1, hipZ: -0.25, lat: 0.25 }),
   tipped: B({ yaw: -0.3, lean: 0.95, side: -0.34, crouch: 0.3, hipX: -0.25, hipZ: -0.2, lat: 0.25, headPitch: 0.3 }),

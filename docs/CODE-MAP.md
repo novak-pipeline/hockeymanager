@@ -141,6 +141,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `crowd-react.mjs` (61) Arena art check: stills of the crowd at rest, after a goal and after a big hit, broadcast camera, frame-stepped at 60 Hz (headless Chrome, real GPU;…
 - `event-strips.mjs` (189) Animation gym, in-context half: close-up film strips of the REAL renderer around real stream events (shots, passes, receptions, hits), stepped frame…
 - `fight-meter.mjs` (397) Fight meter: does a fight in the 3D view read as two men fighting EACH OTHER?
+- `fight-strip.mjs` (103) Fight strip: a fight frozen at chosen moments on the real renderer (fixed 60 Hz clock), from a camera square to the pair: the pose-and-check loop…
 - `gait.ts` (108) Gait lab (bake-off for LOCOMOTION): one skating cycle sampled at N evenly spaced phases, side view, one row per source — the same phase and speed…
 - `gaitshot.mjs` (14) Screenshot the gait lab: node scripts/dev/render3d-harness/gaitshot.mjs out.png "speed=0.9&rows=proc,code,clip"
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
@@ -233,7 +234,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `fight.ts` (333) A fight, as a timed sequence (agent engine). · FightSide, FightPlan, Fighter, fighterOf, approachSeconds, planFight +7
 - `focus.ts` (90) W3 S7 — THE PLAY'S FOCUS (docs/gameplan-2026-09-28/W3-DESIGN.md item 7). · FOCUS, FocusInput, playFocus
-- `physical.ts` (351) M3 — THE PHYSICAL GAME: hits come from real collisions. · HIT_TUNING, HIT_PHYS, HEAT_PLAY, HitIntent, HitResult, hitAppetite +2
+- `physical.ts` (357) M3 — THE PHYSICAL GAME: hits come from real collisions. · HIT_TUNING, HIT_PHYS, HEAT_PLAY, HitIntent, HitResult, hitAppetite +2
 - `physics.ts` (659) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, Body, makeBody +18
 - `plans.ts` (141) W3 slice S1 — INTENT AND COVERAGE (docs/gameplan-2026-09-28/W3-DESIGN.md §2 item 2). · JobKind, Plan, TeamPlan, PLAN, newTeamPlan, planOf +2
 - `puckPath.ts` (77) W3 S6 — THE PUCK PATH PREDICTOR (docs/gameplan-2026-09-28/W3-DESIGN.md item 5). · PuckPathSample, PuckPath, PUCK_PATH, predictPuck, pathAt, pathZ
@@ -563,12 +564,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
 - `choreo.ts` (878) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +12
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
-- `fightChoreo.ts` (360) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15
-- `fightPhysics.ts` (68) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, fightBlowImpact, applyFightBlow
+- `fightChoreo.ts` (362) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15
+- `fightMotion.ts` (545) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +34
+- `fightPhysics.ts` (81) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
+- `fightPose.ts` (906) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, limbQuats, lyingPoints, bareHands, FightFrame, FightDebug +1
 - `gltfAthlete.ts` (435) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, bakeClips +8
 - `gripState.ts` (207) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +12
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
-- `hitPhysics.ts` (1046) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, HitImpact, motorStrength +4
+- `hitPhysics.ts` (1048) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, HitImpact, motorStrength +4
 - `iceCanvas.ts` (357) Paints the ice sheet — NHL markings at true scale plus the "lived-in" layer (painted-under-ice softness, skate scuffs, snow at the boards) — to… · ICE_PX_PER_FT, RINK_HALF_L, RINK_HALF_W, ICE_DOTS, RINK_CORNER_R, buildIceCanvas +1
 - `index.ts` (4) Barrel for the 3D renderer.
 - `lineChange.ts` (117) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep

@@ -157,6 +157,8 @@ export interface HitImpact {
   seed?: number
   /** KNOCKDOWN: called once when he has landed, with the way his head lies from his hips (atan2(dx, dz)). */
   onGather?: (headYaw: number) => void
+  /** KNOCKDOWN: scales the launch speed (default 1; a man dropped in a fight falls where he stood, he is not thrown across the ice). */
+  kick?: number
 }
 
 /** The motor strength schedule (0 = limp, 1 = the animation) at game time t into a reaction. */
@@ -534,7 +536,7 @@ export class HitPhysics {
     const dx = (imp.dirX / n) * cs - (imp.dirZ / n) * sn
     const dz = (imp.dirX / n) * sn + (imp.dirZ / n) * cs
     const f = Math.min(1, Math.max(0, imp.force))
-    const dv = imp.punch ? 3 + 7 * f : free ? (7.5 + 5 * f) * (0.9 + 0.2 * rnd()) : 2.5 + 9 * f
+    const dv = imp.punch ? 3 + 7 * f : free ? (7.5 + 5 * f) * (0.9 + 0.2 * rnd()) * (imp.kick ?? 1) : 2.5 + 9 * f
     const lift = free ? 0.1 + 0.25 * rnd() : 0.15
     const side = free ? (rnd() - 0.5) * 1.2 : 0
     SEGS.forEach((seg, i) => {

@@ -17,6 +17,8 @@ export interface FightBlow {
   /** The other fighter. */
   by: string
   heavy: boolean
+  /** The fall is a wrestled takedown (he is hauled over sideways), not a punch. */
+  takedown?: boolean
 }
 
 /** What the physics needs of a fighter (the renderer's PlayerPose fits). */
@@ -33,6 +35,8 @@ export interface BlowActor {
 
 /** How long a punch owns the head and torso before the clip has him back (s). */
 export const PUNCH_HOLD_S = 0.38
+/** The launch of a fight's fall against a knockdown hit's: dropped by a punch / hauled down. He lands by the other man's skates. */
+export const DOWN_KICK = { punch: 0.6, takedown: 0.42 } as const
 
 /** The impact for one blow: from the puncher into the man hit. */
 export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | null, clock = 0): HitImpact {
@@ -44,6 +48,14 @@ export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | 
     dz = -Math.cos(on.rig.root.rotation.y)
   }
   const down = blow.kind === 'down'
+  if (down && blow.takedown) {
+    // hauled over the other man's lead leg: mostly to that man's left, a little back
+    const n = Math.hypot(dx, dz) || 1
+    const bx = dx / n
+    const bz = dz / n
+    dx = 0.35 * bx + bz
+    dz = 0.35 * bz - bx
+  }
   return {
     force: down ? 0.85 : blow.heavy ? 1 : 0.55,
     dirX: dx, dirZ: dz, x: on.worldX.pos, z: on.worldZ.pos,
@@ -52,6 +64,7 @@ export function fightBlowImpact(blow: FightBlow, on: BlowActor, by: BlowActor | 
     holdS: down ? Math.max(0.5, (on.layer?.span('hit_fall') ?? 1.5) - 0.15) : PUNCH_HOLD_S,
     vx: on.vx, vz: on.vz,
     punch: !down,
+    ...(down ? { kick: blow.takedown ? DOWN_KICK.takedown : DOWN_KICK.punch } : {}),
     other: by?.rig ?? null,
     // the get-up plays the way he lies (on his back: his head is behind him), as for a knockdown hit
     ...(down ? { onGather: (headYaw: number) => { on.faceOverride = { angle: Math.atan2(Math.sin(headYaw + Math.PI), Math.cos(headYaw + Math.PI)), until: clock + 3.2 } } } : {}),

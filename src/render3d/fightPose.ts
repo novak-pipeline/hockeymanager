@@ -56,7 +56,7 @@ const HEAD_R = 0.36
 const FIST_R = 0.1
 const HEAD_C = v3(0, 0.3, 0.05)
 /** Tied up they stand this near, root to root (ft). */
-const CLINCH_GAP = 2.4
+const CLINCH_GAP = 2.0
 /** Hip joints above the ice in the stance, as a share of the straight leg. */
 const STANCE_LEG = 0.93
 /** Holding the sweater the elbow sits at about this (deg): the pair stands that reach apart. */
@@ -66,8 +66,8 @@ const HOLD_TAUT = 150
 /** The lean's shares: pelvis, lower back, chest. */
 const LEAN_SHARE = [0.42, 0.33, 0.25] as const
 /** A man standing keeps his skates this far from the body of the man who is down (ft), moving at most this fast. */
-const CLEAR_FT = 2.0
-const CLEAR_SPEED = 4
+const CLEAR_FT = 2.3
+const CLEAR_SPEED = 6
 /** The gloves are on the ice this long after the drop (fightChoreo.ts fightProps): from then the hands are bare. */
 const GLOVES_OFF_S = 0.4
 /** The most a taut hold draws the pair together (ft). */
@@ -520,7 +520,7 @@ export class FightSolver {
       const o = men[otherSide(side)]
       let wantX = 0
       let wantZ = 0
-      if (s.down && s.down.side !== side && tau > s.down.at + 0.15) {
+      if (s.down && s.down.side !== side && tau > s.down.at + 0.05) {
         const pts = lyingPoints(o.rig)
         if (pts.length) {
           const at = { x: m.x - m.clearX, z: m.z - m.clearZ }
