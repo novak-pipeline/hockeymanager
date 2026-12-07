@@ -1203,6 +1203,22 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       continue
     }
     if (dash.captainsPending) { doCaptain(ctx); continue }
+    // A rival's counter to our own offer holds the calendar: answer it the way
+    // a GM would (take a clear win, pass on the rest), then move on.
+    if (dash.counterOfferGate) {
+      reviewIncoming(ctx)
+      const still = ctx.career.counterOfferGate()
+      if (still) {
+        guarded(ctx, 'rejectTrade', () => { ctx.career.rejectTrade(still.offerId); return true })
+        log(ctx, { kind: 'trade-in', summary: 'Declined a counter-offer', drivers: ['not a clear win on paper'], result: 'declined', ok: true })
+      }
+      if (ctx.career.counterOfferGate()) {
+        issue(ctx, 'critical', 'softlock', 'a counter-offer would not clear by accepting or declining it')
+        trace.summary.endedEarly = true; trace.summary.endReason = 'counter-offer gate dead-lock'
+        break
+      }
+      continue
+    }
     // Free agency closed with the roster short: press the GM's emergency fill,
     // the same button he has. It always resolves the stop.
     if (dash.rosterStop) {

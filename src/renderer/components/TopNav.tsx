@@ -82,8 +82,17 @@ export function TopNav(props: {
               visible up here too, and clicking it goes straight to the desk that
               can clear it. The button already names the beat — this says it is
               still standing after you've navigated away. */}
-          {(d?.deadlinePending || (d?.tradeOffersPending ?? 0) > 0) && (
+          {(d?.deadlinePending || (d?.tradeOffersPending ?? 0) > 0 || d?.counterOfferGate) && (
             <div className="topnav-beats">
+              {d?.counterOfferGate && (
+                <button
+                  className="chip chip-danger topnav-beat"
+                  onClick={() => nav.navigate('trades')}
+                  title={d.counterOfferGate}
+                >
+                  Answer the counter-offer
+                </button>
+              )}
               {d?.deadlinePending && (
                 <button
                   className="chip chip-danger topnav-beat"
@@ -93,7 +102,7 @@ export function TopNav(props: {
                   Deadline day
                 </button>
               )}
-              {(d?.tradeOffersPending ?? 0) > 0 && (
+              {(d?.tradeOffersPending ?? 0) > 0 && !d?.counterOfferGate && (
                 <button
                   className="chip chip-warn topnav-beat"
                   onClick={() => nav.navigate('trades')}

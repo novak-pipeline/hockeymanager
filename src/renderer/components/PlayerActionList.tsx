@@ -4,6 +4,7 @@ import type { PracticeFocus } from '../../engine/league/practice'
 import { useClient } from '../hooks/useSim'
 import { useNav } from './NavContext'
 import { toast, bumpRefresh } from './store'
+import { openPhoneTexts } from '../lib/phoneTexts'
 import { askChoice } from './ChoiceDialog'
 import { fmtMoney } from './format'
 import { Icon } from './primitives'
@@ -153,6 +154,26 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
         const res = await client.buyoutPlayer(id)
         if (res.type === 'error') toast(res.message, 'error')
         else { toast(res.type === 'ok' && res.note ? res.note : `${name} bought out.`, 'success'); bumpRefresh(); props.onChanged?.() }
+        return
+      }
+      case 'shopAround': {
+        if (busy) return
+        setBusy(true)
+        try {
+          const res = await client.shopAround(id)
+          if (res.type === 'tradeTexts') { openPhoneTexts(res.thread); bumpRefresh(); props.onChanged?.() }
+          else if (res.type === 'error') toast(res.message, 'error')
+        } finally { setBusy(false); onClose() }
+        return
+      }
+      case 'askAbout': {
+        if (busy) return
+        setBusy(true)
+        try {
+          const res = await client.askAboutPlayer(id)
+          if (res.type === 'tradeTexts') { openPhoneTexts(res.thread); bumpRefresh() }
+          else if (res.type === 'error') toast(res.message, 'error')
+        } finally { setBusy(false); onClose() }
         return
       }
       case 'askNtcWaive': {

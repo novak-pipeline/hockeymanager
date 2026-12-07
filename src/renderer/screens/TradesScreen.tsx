@@ -11,7 +11,8 @@ import type {
   TradePartnerView,
   TradeRumorView,
 } from '../../engine/career/views'
-import { assetValueTier, consolidatedValue } from '../../engine/league/trades'
+import { assetValueTier, marketPackageValue } from '../../engine/league/trades'
+import { openPhoneTexts } from '../lib/phoneTexts'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { PlayerFace } from '../components/PlayerFace'
@@ -1021,11 +1022,13 @@ function ProposeTab(props: {
   async function handleShop(playerId: string) {
     setBusy(true)
     setErr(null)
-    const r = await client.shopPlayer(playerId)
+    // The same round of calls as the player menu's "Shop him around": the
+    // assistant GM texts back what the league said.
+    const r = await client.shopAround(playerId)
     setBusy(false)
     if (r.type === 'error') { setErr(r.message); return }
-    if (r.type === 'shopResult') {
-      toast(r.message, r.count > 0 ? 'success' : 'info')
+    if (r.type === 'tradeTexts') {
+      openPhoneTexts(r.thread)
       props.onRefetch()
     }
   }
@@ -1353,10 +1356,10 @@ function DealDeskPanel(props: {
   onGauge: () => void
 }): JSX.Element {
   const { draft, interest } = props
-  // The bar splits the packages the way a GM adds them up (best piece first),
-  // the same consolidation the AGM read and the AI use.
-  const giveW = draft ? Math.max(0, consolidatedValue(draft.give.map((a) => a.value))) : 0
-  const receiveW = draft ? Math.max(0, consolidatedValue(draft.receive.map((a) => a.value))) : 0
+  // The bar splits the packages the way a GM adds them up (quality adds up,
+  // spare parts barely do), the same sum the AGM read uses.
+  const giveW = draft ? Math.max(0, marketPackageValue(draft.give)) : 0
+  const receiveW = draft ? Math.max(0, marketPackageValue(draft.receive)) : 0
   const total = giveW + receiveW
   return (
     <Panel title="Deal balance">
@@ -1920,11 +1923,13 @@ export function TradesScreen(): JSX.Element {
     const pid = nav.params.playerId
     if (!pid || !data?.tradingOpen) return
     const tid = nav.params.teamId
+    // A package a rival GM named in a text comes pre-loaded on my side.
+    const ids = (s: string | undefined): string[] => (s ? s.split(',').filter(Boolean) : [])
     setSeed(tid
-      ? { reason: 'enquiry', partnerId: tid, myPlayerIds: [], myPickIds: [], theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
+      ? { reason: 'enquiry', partnerId: tid, myPlayerIds: ids(nav.params.give), myPickIds: ids(nav.params.givePicks), theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
       : { reason: 'enquiry', partnerId: data.partners[0]?.teamId ?? '', myPlayerIds: [pid], myPickIds: [], theirPlayerIds: [], theirPickIds: [], nonce: Date.now() })
     setTab('build')
-  }, [nav.params.playerId, nav.params.teamId, data?.tradingOpen])
+  }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, data?.tradingOpen])
 
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */

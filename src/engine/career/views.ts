@@ -664,6 +664,12 @@ export interface DashboardView {
   /** Playtest A6: how many standing inbound offers are waiting on a yes or a no.
    *  Non-zero holds Continue on the trade desk and flags the topbar. Additive. */
   tradeOffersPending?: number
+  /** A rival's counter to an offer the GM made is unanswered: the calendar is
+   *  held (Continue, Sim day, +7d, To game) until he answers it on the trade
+   *  desk. The sentence says who is waiting. Additive (2026-12). */
+  counterOfferGate?: string
+  /** The club whose counter is waiting, for the deep link. Additive. */
+  counterOfferPartnerId?: string
   /** PHASE 0: staff-meeting Responsibilities setting. Additive. */
   staffMeetingMode?: 'weekly' | 'onDemand' | 'delegate'
   /** PHASE 0: the staff's info-only briefings for the week ahead (the timer
@@ -1789,6 +1795,9 @@ export interface PickAssetView {
   label: string
   /** Perri-curve value on the 0–100 scale (rounded to 1 decimal). */
   value: number
+  /** The overall number, once that draft's order is known (the label carries
+   *  it too: "2028 1st · 6th overall"). Additive (2026-12). */
+  overall?: number
   /** Provenance: the ORIGINAL team's abbr when this pick was acquired via trade
    *  (mirrors the draft board's "VAN 1st (via MTL)"). Absent for own picks. */
   viaAbbr?: string
@@ -1850,6 +1859,9 @@ export interface TradeOfferView {
    *  standing offer is answered by the AGM on the next Continue, whatever its
    *  nominal clock says, so the card says exactly that. */
   expiryLabel?: string
+  /** His answer to an offer the GM made himself: it holds the calendar until
+   *  answered. Additive (2026-12). */
+  counter?: boolean
   /** Why this deal cannot be completed RIGHT NOW (cap room, roster limit), in
    *  plain English. The offer stays on the desk — the club could shed salary and
    *  make it legal — but Accept must be disabled while this is set. Absent when
@@ -1906,6 +1918,45 @@ export interface TradeInterestView {
   lean: 'warm' | 'tepid' | 'cool' | 'blocked'
 }
 
+/** One question put to a rival GM about one of his men, and his texted answer.
+ *  Stored on the career (additive on CareerSnapshot). */
+export interface TradeEnquiryRecord {
+  teamId: string
+  playerId: string
+  playerName: string
+  year: number
+  day: number
+  dateISO: string
+  /** The window the answer stands for (a fortnight in season). */
+  window: string
+  kind: string
+  /** What the GM typed, and what came back. */
+  me: string
+  them: string
+  /** One line recalling the answer, for a second ask in the same window. */
+  recap?: string
+  /** The packages he named, as asset ids: offer one and it is a deal. */
+  options?: Array<{ givePlayerIds: string[]; givePickIds: string[]; label: string; classes: string }>
+}
+
+/** A text thread with one rival GM (worker → UI). */
+export interface TradeTextThreadView {
+  teamId: string
+  teamName: string
+  teamAbbr: string
+  gmName: string
+  gmStyle: string
+  messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
+  /** A place to go from here (the assistant GM's thread: the offers on the desk). */
+  action?: { label: string; screen: 'trades' }
+  /** The ask he named most recently in this window, ready for the builder. */
+  offer?: {
+    playerId: string
+    playerName: string
+    options: Array<{ givePlayerIds: string[]; givePickIds: string[]; label: string; classes: string }>
+  }
+}
+
 export interface TradePartnerView {
   teamId: string
   teamName: string
@@ -1954,6 +2005,11 @@ export interface TradeDraftAsset {
   faceId?: string
   /** Provenance for acquired picks — "(via MTL)". */
   viaAbbr?: string
+  /** A pick's round (1-7). Additive (2026-12): a pick in the first two rounds
+   *  is quality in its own class when a package is added up. */
+  pickRound?: number
+  /** A pick's overall number, once that draft's order is known. Additive. */
+  overall?: number
   /** Market value in trade points (rounded 1dp) — the average of thirty-two
    *  opinions, and what the meter reads by default. */
   value: number
@@ -2041,8 +2097,19 @@ export interface ShoppedPlayerView extends PlayerBadge {
   rental: boolean
   /** Perri-scale trade value (rounded), for sorting + a value chip. */
   value: number
-  /** Plain-English asking price ("a 1st-round pick and a mid-round pick"). */
+  /** The asking price in words. It is the same ask a text to his GM gets: a
+   *  package out of YOUR organisation that club says yes to ("a 1st-round pick
+   *  and a real prospect, or a top-six winger who can help now"). */
   asking: string
+  /** False when nothing you own gets him (the words then say what stands in
+   *  the way). Additive (2026-12). */
+  askPayable?: boolean
+  /** The cheapest ask as asset ids: offer exactly this and it is a deal. Additive. */
+  askGive?: { playerIds: string[]; pickIds: string[] }
+  /** Why his club is shopping him. Every row has one. Additive. */
+  reason?: 'unhappy' | 'capSqueeze' | 'expiring' | 'decline' | 'logjam'
+  reasonLabel?: string
+  reasonLine?: string
   /** The GM has flagged him: he cannot go without a warning. */
   watching?: boolean
 }
@@ -3480,6 +3547,10 @@ export interface CareerSnapshot {
   /** Live trade conversations — round, positions, movement, patience — so a
    *  negotiation in progress survives a reload. Optional/additive. */
   tradeThreads?: import('./tradeThread').TradeThread[]
+  /** Questions put to rival GMs and their texted answers. Optional/additive. */
+  tradeEnquiries?: TradeEnquiryRecord[]
+  /** Rounds of calls made shopping the GM's own men. Optional/additive. */
+  shopCalls?: Array<{ playerId: string; year: number; day: number; phase: string }>
   /** Open decision events: interactionId → event id, so a dilemma saved
    *  mid-scene still applies its AUTHORED effects on load rather than
    *  silently falling back to the generic tone model. Optional/additive. */

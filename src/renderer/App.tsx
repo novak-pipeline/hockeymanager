@@ -46,6 +46,7 @@ import { StaffBriefingScreen } from './screens/StaffBriefingScreen'
 import { ScoutMeetingScreen } from './screens/ScoutMeetingScreen'
 import { CommandPalette } from './components/CommandPalette'
 import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
+import { PhoneTextOverlay } from './components/PhoneTextOverlay'
 import { PressConference } from './components/PressConference'
 import { WarRoomScreen } from './screens/WarRoomScreen'
 import { DeadlineDayScreen } from './screens/DeadlineDayScreen'
@@ -362,6 +363,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   /** Loop audit F4: one modal layer at a time. A phone call and a presser wait
    *  behind an open scene room, the processing overlay, and each other. */
   const [phoneLive, setPhoneLive] = useState(false)
+  /** A text thread is open on the phone: nobody rings over it. */
+  const [textsLive, setTextsLive] = useState(false)
   const [presserLive, setPresserLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
@@ -705,6 +708,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           })
           return
         }
+        // A rival's counter to your own offer: say who is waiting, and open
+        // the trade desk on it.
+        if (decision.screen === 'trades') {
+          toast(decision.message ?? 'A counter-offer is waiting on your answer.', 'error')
+          if (!decision.alreadyThere) navigate('trades')
+          return
+        }
         if (!decision.alreadyThere) navigate(decision.screen)
         else if (decision.screen === 'leadership')
           toast('Name a captain to open the season — pick the C on this screen.')
@@ -750,6 +760,16 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     advanceWithOverlay({ before: fresh })
   }, [client, dashboard, run, navigate, advanceWithOverlay])
 
+  /** The counter-offer gate for the sim buttons: toast who is waiting and open
+   *  the trade desk. True when the press was stopped. */
+  const counterGateStop = useCallback((): boolean => {
+    const msg = dashboard?.counterOfferGate
+    if (!msg) return false
+    toast(msg, 'error')
+    if (navScreenRef.current !== 'trades') navigate('trades')
+    return true
+  }, [dashboard, navigate])
+
   const actions = useMemo<ShellActions>(
     () => ({
       busy,
@@ -767,10 +787,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       deadlineAdvance: (to) => {
         void run(() => client.deadlineAdvance(to))
       },
+      // Sim day / +7d / To game obey the counter-offer gate the same way
+      // Continue does: the pointer first, never a silent no-op. (The engine
+      // refuses the advance too; this just says it before the round trip.)
       advanceDays: (days: number) => {
+        if (counterGateStop()) return
         void run(() => client.advance(days))
       },
       toNextGame: () => {
+        if (counterGateStop()) return
         void run(() => client.advanceToNextGame())
       },
       skipPlayoffs: (to) => {
@@ -787,7 +812,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
         })()
       },
     }),
-    [busy, client, run, continueOnce]
+    [busy, client, run, continueOnce, counterGateStop]
   )
 
   // Spacebar advances the game (FM-style) — unless a match is open, the user is
@@ -984,13 +1009,14 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
                 {nav.screen === 'dashboard' && <LeagueTicker />}
                 <CommandPalette />
                 <PhoneCallOverlay
-                  hold={overlayHold || presserLive || (officeOpen && !officePhone)}
+                  hold={overlayHold || presserLive || textsLive || (officeOpen && !officePhone)}
                   onLive={setPhoneLive}
                   onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
                 />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
                   * a named situation, and one click to send the PR director. */}
-                <PressConference hold={overlayHold || phoneLive} onLive={setPresserLive} />
+                <PhoneTextOverlay onLive={setTextsLive} />
+                <PressConference hold={overlayHold || phoneLive || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
                   <MotionConfig reducedMotion="user">

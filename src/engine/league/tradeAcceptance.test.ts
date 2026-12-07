@@ -20,7 +20,7 @@ import {
   playerValue,
   shortfallWords,
 } from './trades'
-import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type ReadReason, type ReadTone } from './tradeRead'
+import { agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type ReadNote, type ReadTone } from './tradeRead'
 import { makePick, makePlayer, makeTeam } from './trades.test.fixtures'
 
 /** An NHL-shaped club: 13 F, 7 D (one a young core piece), 2 G, ~22 bodies. */
@@ -229,10 +229,10 @@ describe('package consolidation', () => {
 
 describe('no percentages in the trade desk or the AGM read', () => {
   const tones: ReadTone[] = ['love', 'good', 'fair', 'caution', 'lopsided']
-  const reasons: Array<ReadReason | undefined> = [undefined, 'theirCore', 'quantity', 'noRole', 'deadMoney', 'ourCore']
+  const reasons: Array<ReadNote | undefined> = [undefined, 'noRole', 'deadMoney', 'ourCore']
   it('every AGM read, market line and lens line is free of "%"', () => {
     for (const tone of tones) for (const reason of reasons) for (let k = 0; k < 12; k++) {
-      const line = agmTradeRead({ tone, ...(reason ? { reason } : {}), team: 'Buffalo Sabres', target: 'Olen Zellweger', piece: 'Declan Carlile' }, `k${k}`)
+      const line = agmTradeRead({ tone, ...(reason ? { note: reason } : {}), team: 'Buffalo Sabres', target: 'Olen Zellweger', piece: 'Declan Carlile' }, `k${k}`)
       expect(line).not.toMatch(/%/)
       expect(line).not.toMatch(/\{|\}|undefined/)
     }

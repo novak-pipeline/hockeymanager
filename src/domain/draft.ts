@@ -14,6 +14,13 @@ export interface DraftPick {
   originalTeamId: TeamId
   /** Current owner (changes via trades). */
   ownerTeamId: TeamId
+  /** Set once this draft's order is known (after the lottery): the pick's
+   *  overall number. Absent before that and on every future-year pick. */
+  overall?: number
+  /** With the order known, what the pick is worth at that slot on the trade
+   *  currency: steep at the top (the Perri table), tilted by how good the men
+   *  expected to be there are. `pickValue` returns it as is. */
+  slotValue?: number
 }
 
 export interface DraftSelection {

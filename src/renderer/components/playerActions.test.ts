@@ -137,7 +137,7 @@ describe('buildPlayerActions gating', () => {
   it("another club's player: make an offer, shortlist, scout; no roster moves", () => {
     const s = subject({ actionFacts: facts({ tradePartnerId: 't9' }) })
     const list = ids(s)
-    expect(list).toEqual(expect.arrayContaining(['makeOffer', 'shortlist', 'scout', 'watch', 'compare']))
+    expect(list).toEqual(expect.arrayContaining(['makeOffer', 'askAbout', 'shortlist', 'scout', 'watch', 'compare']))
     for (const id of ['shopTrade', 'sendDown', 'recall', 'squadRole', 'captain', 'trainingFocus', 'buyout', 'contract']) {
       expect(list).not.toContain(id)
     }

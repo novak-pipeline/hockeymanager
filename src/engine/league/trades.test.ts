@@ -367,13 +367,16 @@ describe('evaluateProposal', () => {
     const { partnerTeam, partnerPlayers } = partnerFixture()
     for (let seed = 1; seed <= 20; seed++) {
       // Perri curve, pick-only (so the club's lens multipliers cancel on both
-      // sides), both packages consolidated: gain = r1 + 0.75·r1 + 0.5·(0.32·r7)
-      // ≈ 50.2; loss = r1 + 0.9·r1 ≈ 53.0 → ratio ≈ 0.947.
+      // sides). Firsts and seconds are quality and add up on the same gentle
+      // ladder on both sides (2026-12: they used to be consolidated harder
+      // coming in than going out, so two 1sts and a 7th for two 1sts was
+      // "short"). A 1st and NEXT year's 2nd for a 1st and this year's 2nd:
+      // gain = r1 + 0.9·(0.82·r2) ≈ 40.5; loss = r1 + 0.9·r2 ≈ 43.3 → 0.935.
       // Counter zone: ratio in [threshold-0.15, threshold) = worst case
-      // [0.84, 0.99) … [0.92, 1.07). 0.947 sits inside for every seed.
+      // [0.84, 0.99) … [0.92, 1.07). 0.935 sits inside for every seed.
       const result = evaluateProposal({
-        give: { players: [], picks: [makePick(2026, 1, 'u'), makePick(2026, 1, 'u2'), makePick(2026, 7, 'u')] },
-        receive: { players: [], picks: [makePick(2026, 1, 'pt'), makePick(2026, 1, 'pt')] },
+        give: { players: [], picks: [makePick(2026, 1, 'u'), makePick(2027, 2, 'u')] },
+        receive: { players: [], picks: [makePick(2026, 1, 'pt'), makePick(2026, 2, 'pt')] },
         partnerTeam,
         partnerPlayers,
         rng: new Rng(seed)
