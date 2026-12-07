@@ -92,6 +92,9 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
               const ax = Math.abs(s.pos.x * 100)
               const ay = Math.abs(s.pos.y * 42.5)
               area = ax > 89 ? 'behind the net' : ay > 33 ? 'on the wall' : ax < 62 ? 'at the point' : ay < 16 ? 'slot' : 'circles'
+              // (which end: his own or theirs - home attacks toward the away goalie)
+              const atk = (now === e.home ? 1 : -1) * Math.sign(e.awayGoalie.pos.x || 1)
+              area += s.pos.x * atk > 0 ? ' (their end)' : ' (own end)'
             }
           }
         }

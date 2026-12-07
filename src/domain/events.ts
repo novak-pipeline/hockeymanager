@@ -114,6 +114,32 @@ export type ShotEvent = GameEventBase & {
   tippedFrom?: TipSource
   /** Additive (agent engine): on a tip, seconds from this event (the original release) until the puck reaches the tipper's stick at `from`. */
   tipAfterS?: number
+  /**
+   * Additive (agent engine, 2026-12-07): the goalie at the release - how far (ft) he was from the
+   * spot that squares him to this puck, and the share (0..1) of the mouth that left open over what
+   * he would leave from there. (`target.y` is now where the shot is going on the goal line.)
+   */
+  goalieOffFt?: number
+  goalieGap?: number
+}
+
+/**
+ * Additive (agent engine, 2026-12-07): HOW a goal beat the goalie, so the picture can show the cause.
+ *   - `moving`: he was still travelling across (a pass through the slot, a one-timer): the open side of the net;
+ *   - `deked`: he went with the fake and the puck went the other way;
+ *   - `screened`: bodies on his sightline at the release;
+ *   - `downAndOut`: a rebound while he was still down from the first save;
+ *   - `tipped`: redirected in front of him;
+ *   - `cleanBeat`: set and square, beaten by the shot;
+ *   - `emptyNet`: nobody home.
+ * `side`: which way it went by him across the rink (+1 toward +y, -1 toward -y); `y`: where it
+ * crossed the goal line (normalized like every y); `goalieOffFt`: how far he was from his set spot.
+ */
+export interface GoalBeat {
+  how: 'moving' | 'deked' | 'screened' | 'downAndOut' | 'tipped' | 'cleanBeat' | 'emptyNet'
+  side: 1 | -1
+  y: number
+  goalieOffFt: number
 }
 
 /**
@@ -209,6 +235,8 @@ export type SaveEvent = GameEventBase & {
   goalie: PlayerRef
   rebound: boolean
   pos: XY
+  /** Additive (agent engine, 2026-12-07): where the puck met him (`pos` is his middle): the side he reached to. */
+  at?: XY
 }
 
 export type GoalEvent = GameEventBase & {
@@ -217,6 +245,8 @@ export type GoalEvent = GameEventBase & {
   assists: PlayerRef[]
   strength: GoalStrength
   pos: XY
+  /** Additive (agent engine, 2026-12-07): how the goalie was beaten. */
+  beat?: GoalBeat
 }
 
 /** What kind of check it was (additive; agent engine). */

@@ -592,3 +592,47 @@ Still wrong (blunt):
 - Owner asked for a MATCH-LOGIC agent (not started): goalie moves across and is visibly beaten (breakaways, one-timers);
   net-front shots / tie-ups / scrums that do not float; no breakaways from a whole team changing at once; a teammate
   supporting the man on the wall (the pace finding; `TEMPO` lever is off, see brain.ts).
+
+## Match logic: goalie, net front, line changes, wall support (2026-12-07, branch `worktree-agent-a48877164c397459c`)
+
+Measures: `ML_MEASURE=1 ML_GAMES=32 npx vitest run src/engine/agent/matchLogic.measure.test.ts` (writes `.cache/matchlogic.txt`;
+judges in `src/engine/analysis/matchLogic.ts`; `ML_SET=GOALIE_PLAY.on=0,...` reads the old play). Goals to record by cause:
+`R3D_PORT=5192 node scripts/dev/render3d-harness/goal-causes.mjs --seed=7`. Every table has `on: false` = the old behaviour.
+
+- **Merged `wip/stick-rides-in-hands`.** `recvGlide` sent a puck arriving on the backhand side to a waypoint it could never
+  leave (the blade now rides on the forehand side): it goes round him the short way, an arc at a time (`RECV_ARC_RAD`).
+- **Goalie (`GOALIE_PLAY`, agentSim.ts).** A shot on target is weighed by the share of the mouth his body leaves open from the
+  puck over what he would leave from his set spot (`netOpen`, x `openK`), he comes out to challenge (`depth*`), pushes across at
+  10-15 ft/s and 36-52 ft/s2 (was 11-18 at 70), and during a shot's flight pushes to its line (a save: he gets there; a goal:
+  he stops short of it). A goal goes in through the bigger opening. `GoalEvent.beat` says how (moving / screened / deked /
+  downAndOut / tipped / cleanBeat / emptyNet), which side, where it crossed; `ShotEvent.goalieOffFt / goalieGap`, a real
+  `target.y`; `SaveEvent.at`; goalie snapshots carry `facing`. Puck behind the goal line: chest never more than 65 deg off up
+  the ice, the head does the looking (`goalieLook`, rink3dRenderer). Renderer: `beatenClipFor` plays the reach that matches.
+  32 games, old -> new: clean beats 48% -> 30% of goals, "still moving" 24% -> 44%; shooting % by extra net open (none / to 10%
+  / 10-30% / over 30%) 7.5 / 11.9 / 13.3 / 13.4 -> 6.2 / 8.7 / 14.7 / 21.3; one-timers off a pass across the slot find him
+  0.7 -> 1.2 ft off his spot (median). The move on the goalie used to start beside the net 12-14 times a game and end behind
+  the goal line nine times in ten (no shot); it now needs 9 ft of room in front (`DEKE.outFt`).
+  OPEN, bluntly: the breakaway deke is now RARE (0.4 a game tried; `RUSH_PLAY.finishFt` 32 has him shoot first) so "deked"
+  goals are ~1 in 100; the goalie's reach on a goal is hard to read in the picture and he stands bolt upright after it
+  (`g_dejected`); cross-slot one-timers score 10% (unchanged) - he is off his spot but only by a foot.
+- **Line changes (`CHANGE_PLAY`).** On the fly in ones and twos (`releaseChangers`): at most two men going, forwards nearest
+  the door first, a defenceman only after a forward is over and never with his partner, each released only when safe
+  (`changeSafe`), turned back if they take the puck (`abandonFt`). 32 games: breakaways against a change 9.3 -> 3.2 a game
+  (against 3+ changing 5.8 -> 0.16), goals within 8 s of a rush against a change 0.66 -> 0.06, five-at-once changes 62 -> 0 a
+  game, both defencemen at once 128 -> 0. Shift medians 34 -> 40 s (forwards), 36 -> 45 s (defence); the long tenth is 88 /
+  101 s (was 78 / 90: hemmed-in shifts wait for a safe moment). S5's breakaways fell 118 -> ~25 in 40 games: most WERE changes.
+- **Net front (`NET_FRONT`).** A box-out is a 1.3 s tie-up: both planted, the defender goal-side `gapFt` off, the loser walked
+  `giveFt` off the spot instead of thrown at 5 ft/s; nobody in front of a net keeps more than `sideV` ft/s across his own
+  facing. Sliding sideways over 9 ft/s in the box: 338 -> 72 man-seconds a game (5.7% -> 1.2%). NOT done: the pair's pose in the
+  renderer (arms and sticks on each other), whacking at rebounds, the pile and the freeze. Bodies never overlapped in the sim
+  (0.0 pair-s inside 2.2 ft); what reads as overlap is the picture.
+- **Wall support (`SUPPORT_PLAY`, brain.ts).** The low forward comes to the wall carrier, the point slides down, a short pass
+  to an open mate is worth more and holding it costs once such a man exists. 24 games: longest tenth of touches 4.25 -> 3.75 s,
+  passes per 10 s of end-zone play 1.8 -> 2.0. TARGET MISSED: long wall carries 105 -> 104 a game, behind the net 51 -> 51.
+  Why: a supporter (within 40 ft, 2.5 ft of ice, a lane) exists on 14% of wall thinks - the defence's man coverage sits on him
+  and the carrier skates away from him round the perimeter. Next lever: the checker has to STOP the wall carrier (angle him to
+  the boards) so the cycle pass is the only play; pricing the carry does not do it.
+- Calibration (48 games, per team-game): goals 2.78, shots 26.4, hits 22.5, penalties 4.3, save% 0.906, PP% 16.4
+  (`GOALIE_PLAY.finishK` 0.74 holds goals; before: 2.90 / 28.1 / 23.3 / 4.2 / 0.906 / 16.1).
+- The 6- and 12-game VT15 gates in agentSim.test move with any change to the sim's random path (collapse lead read 0.089 /
+  0.231 / 0.123 / 0.188 across four states of this branch). They are not a property of the play.

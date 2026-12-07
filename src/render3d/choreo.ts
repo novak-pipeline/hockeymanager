@@ -36,13 +36,14 @@ import {
   hash01,
   locomotionWeights,
   saveClipFor,
+  beatenClipFor,
   shotClipFor,
   wantsHockeyStop,
 } from './animCatalog'
 import type { BoneName, PoseOverlay } from './athlete'
 import type * as THREE from 'three'
 
-export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff' | 'deke' | 'poke'
+export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff' | 'deke' | 'poke' | 'beaten'
 
 export interface ActionCue {
   kind: ActionKind
@@ -58,6 +59,11 @@ export interface ActionCue {
   shotFrom?: { x: number; y: number }
   shotTarget?: { x: number; y: number }
   rebound?: boolean
+  /** save (agent engine, 2026-12-07): where the puck met the goalie (his reach), normalized */
+  saveAt?: { x: number; y: number }
+  /** beaten (agent engine, 2026-12-07): the goalie on a goal - how he was beaten, and which way the puck went by him across the rink (+1 = +y) */
+  beatHow?: string
+  beatSide?: 1 | -1
   /** hit (agent engine): impact 0..1 and where it happened */
   force?: number
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
@@ -152,6 +158,8 @@ export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
   }
   return out
 }
+/** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
+const BEATEN_REACT_S = 0.08
 /** A "tip" from closer than this is the tipper's own shot (ft). */
 const TIP_MIN_FT = 8
 
@@ -159,11 +167,11 @@ const TIP_MIN_FT = 8
 export function extractActionCues(stream: GameStream): ActionCue[] {
   const out: ActionCue[] = []
   let pendingSet: number | null = null
-  let lastShot: { x: number; y: number; tx: number; ty: number } | null = null
+  let lastShot: { x: number; y: number; tx: number; ty: number; t: number } | null = null
   const tips = tipSplits(stream)
   for (const ev of stream) {
     if (isEvent(ev, 'shot')) {
-      lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y }
+      lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y, t: playAbsT(ev) }
       const tip = tips.get(ev)
       if (tip) {
         // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
@@ -188,8 +196,13 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       out.push({
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
         ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y }, shotTarget: { x: lastShot.tx, y: lastShot.ty } } : {}),
+        ...(ev.at ? { saveAt: { x: ev.at.x, y: ev.at.y } } : {}),
       })
     } else if (isEvent(ev, 'goal')) {
+      // the goalie's side of a goal: the reach that does not get there (the puck is by him at the goal's own time)
+      if (ev.beat && ev.beat.how !== 'emptyNet') {
+        out.push({ kind: 'beaten', absT: lastShot && playAbsT(ev) - lastShot.t < 1.5 ? Math.min(playAbsT(ev), lastShot.t + BEATEN_REACT_S) : playAbsT(ev), nx: lastShot ? Math.sign(lastShot.tx || ev.pos.x) * 0.89 : ev.pos.x, ny: ev.beat.y, actorId: '', beatHow: ev.beat.how, beatSide: ev.beat.side, ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y } } : {}) })
+      }
       out.push({ kind: 'goal', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.scorer, assists: [...ev.assists] })
     } else if (isEvent(ev, 'hit')) {
       const kd = (ev as unknown as { knockdown?: unknown }).knockdown
@@ -314,6 +327,9 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
       lead = cue.setT !== undefined ? Math.min(4, Math.max(0.6, cue.absT - cue.setT)) : FACEOFF_LEAD_S
     } else if (cue.kind === 'save') {
       lead = contact('g_glove_save')
+    } else if (cue.kind === 'beaten') {
+      // (the reach starts a reaction after the release: he is still going as it crosses the line)
+      lead = 0.05
     }
     if (clip && cue.kind !== 'faceoff') lead = contact(clip)
     // A shot's swing spans the sim's real wind-up (W2): the clip plays slower
@@ -563,6 +579,15 @@ export class Choreographer {
       }
       return
     }
+    if (c.kind === 'beaten') {
+      const g = this.goalieDefending(c.nx < 0 ? 'left' : 'right')
+      if (!g?.layer) return
+      const clip = this.beatenClip(g, c)
+      const ct = this.locoClips.goalie?.get(clip)?.contact ?? CLIPS[clip]?.contact ?? 0
+      g.layer.play(clip, { at: Math.max(0, late) })
+      void ct
+      return
+    }
     if (c.kind === 'save') {
       const g = this.find(c.actorId) ?? this.goalieDefending(c.nx < 0 ? 'left' : 'right')
       if (!g?.layer) return
@@ -677,9 +702,28 @@ export class Choreographer {
     if (g?.layer) this.pending.push({ at: this.clock + 0.7, run: () => g.layer?.play('g_dejected') })
   }
 
+  /**
+   * The goalie on a goal (2026-12-07): the try that matches how he was beaten.
+   * Still travelling, down from the first save, or gone with a deke: the pad
+   * kicked out toward the side it went in (he is stretching back). Screened or
+   * tipped: he drops where he stands. Set and beaten clean: the glove or the
+   * blocker on that side, a beat late.
+   */
+  private beatenClip(g: ChoreoActor, c: ActionCue): string {
+    // the puck's side as the goalie sees it: his left is the catching glove
+    const dz = normYtoWorld(c.ny) - g.worldZ.pos
+    const dx = normXtoWorld(c.nx) - g.worldX.pos
+    const lateral = dx * Math.cos(g.angle) - dz * Math.sin(g.angle)
+    this.lastLateral = lateral
+    return beatenClipFor(c.beatHow ?? 'cleanBeat', lateral, (n) => !!g.layer?.has(n))
+  }
+
   private saveClip(g: ChoreoActor, c: ActionCue): string {
-    const tx = c.shotTarget ? normXtoWorld(c.shotTarget.x) : normXtoWorld(c.nx)
-    const tz = c.shotTarget ? normYtoWorld(c.shotTarget.y) : normYtoWorld(c.ny)
+    // (the sim says where the puck met him since 2026-12-07: the reach is to that side;
+    // the shot's target used to be the middle of the goal line, 11 ft behind him)
+    const aim = c.saveAt ?? c.shotTarget
+    const tx = aim ? normXtoWorld(aim.x) : normXtoWorld(c.nx)
+    const tz = aim ? normYtoWorld(aim.y) : normYtoWorld(c.ny)
     const dx = tx - g.worldX.pos
     const dz = tz - g.worldZ.pos
     // the goalie's left (catching glove) in world space

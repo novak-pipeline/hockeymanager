@@ -12,6 +12,7 @@ import {
   shotClipFor,
   SHOT_VARIANTS,
   saveClipFor,
+  beatenClipFor,
   distToBoards,
   hitPlan,
   hitPushDir,
@@ -358,5 +359,18 @@ describe('video-mocap pilot clips', () => {
     expect(base.get('skate_stride')!.id).toBe('authored stride')
     // a slot without its mocap clip keeps the authored one
     expect(withMocapClips(new Map<string, { id: string; contact?: number }>([['stickhandle', { id: 'authored' }]])).get('stickhandle')!.id).toBe('authored')
+  })
+})
+
+describe('the goalie on a goal (GoalBeat, 2026-12-07)', () => {
+  it('the goalie on a goal plays the reach that matches how he was beaten', () => {
+    const has = (n: string): boolean => n === 'g_pad_save_L' || n === 'g_pad_save_R'
+    expect(beatenClipFor('moving', 2, has)).toBe('g_pad_save_L')
+    expect(beatenClipFor('deked', -2, has)).toBe('g_pad_save_R')
+    expect(beatenClipFor('moving', 2)).toBe('g_pad_save')
+    expect(beatenClipFor('downAndOut', 1)).toBe('g_scramble')
+    expect(beatenClipFor('screened', 1)).toBe('g_butterfly')
+    expect(beatenClipFor('cleanBeat', 1)).toBe('g_glove_save')
+    expect(beatenClipFor('cleanBeat', -1)).toBe('g_blocker_save')
   })
 })

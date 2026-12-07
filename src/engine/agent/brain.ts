@@ -162,6 +162,23 @@ export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
  * the seconds he may hold it there before he must act, the per-second cost of
  * holding, and his minimum carry speed there (share of top speed).
  */
+/**
+ * Support for the man with the puck on the wall or behind the net (2026-12-07;
+ * the pace finding in the TEMPO note: he carried it there for over 2 s ~155
+ * times a game because he had nowhere to put it). Settled in their zone, at
+ * even strength:
+ *   - the low forward COMES TO HIM: `lowFt` down the wall below him (the low
+ *     cycle), or - with the carrier already deep or behind the net - to the
+ *     near side of the low slot (`bumperAdv`, `bumperY`); the strong-side point
+ *     man slides down the wall to be the outlet above him (`pointBackFt`);
+ *   - a pass to a mate within `shortFt` who has `openFt` of ice and a lane
+ *     (`lane`) is worth `bonus` more and needs no other gain (moving it IS the
+ *     gain) - not straight back to the man who just fed him;
+ *   - and with such a man there, keeping it costs `k` a second past `afterS`
+ *     (to `max`): the tax TEMPO put on every carry, here only when he has
+ *     somewhere to put it.
+ */
+export const SUPPORT_PLAY = { on: true, wallY: 30, afterS: 0.8, k: 0.05, max: 0.15, shortFt: 40, minFt: 8, openFt: 2.5, lane: 0.45, bonus: 0.05, lowFt: 15, deepAdv: 74, bumperAdv: 77, bumperY: 15, pointBackFt: 28 }
 export const INCLOSE = { radius: IN_TIGHT.radiusFt, deadline: IN_TIGHT.capS, holdCost: 0.02, minSpeed: 0.8, protectSpeed: 0.72 }
 /**
  * W3 S5, the carrier's pass has to GAIN something (owner: "pass ping-pong").
@@ -185,7 +202,9 @@ export const PROGRESS = { gainFt: 10, valueGain: 0.08, openGainFt: 6, reliefPres
  * a chaser behind (not goal-side) and is worth `dekeK` more; inside `finishFt`
  * of the net on a breakaway he finishes (shoot or deke) rather than skating on.
  */
-export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 1.5, finishFt: 24, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
+// 2026-12-07: finishFt 24 -> 32 (with line changes in ones and twos the breakaways left are the contested ones, a man on the carrier's heels: skating on to 24 ft he was caught and stripped one time in seven - S5's net-attack share 0.81; finishing from 32 it reads 0.96).
+// 2026-12-07: dekeK 1.5 -> 5 with DEKE.outFt (the move on the goalie is now a breakaway's play from out front: 3 a game, one in three beats him; it was 12-14 a game from beside the net, nine in ten ending behind the goal line).
+export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 5, finishFt: 32, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
 // W3 S10: RUSH_PLAY.netK 0.8 -> 1.0 compensates for the weak-side lane (S10_DEV.weakLane):
 // a breakaway now has a man of theirs nearer the middle, and the carrier lost it more
 // (generated league, 96 games: net-attack 0.947 -> 0.912; netK 1.0 -> 0.918, 1.2 -> 0.932
@@ -570,7 +589,8 @@ export function shotValue(me: Side, opps: readonly Body[], c: Body, x: number, y
  * a move is to the carrier (the frequency lever); `beatG` is the finish
  * multiplier on a goalie who bit.
  */
-export const DEKE = { base: -2.8, baseG: -1.6, k: 7, lunge: 0.02, belief: 0.25, valueS: 1.1, valueG: 0.35, goalieRoom: 10, beatG: 1.6, minS: ACTION_FLOOR.stick.deke.min, maxS: ACTION_FLOOR.stick.deke.max, creaseRet: 0.6, tightShot: 0.85 }
+/** (`outFt`, 2026-12-07: a move on the goalie starts at least this far out from the goal line - from beside the net it ended behind it, with no shot.) */
+export const DEKE = { base: -2.8, baseG: -1.6, k: 7, lunge: 0.02, belief: 0.25, valueS: 1.1, valueG: 0.35, goalieRoom: 10, beatG: 1.6, minS: ACTION_FLOOR.stick.deke.min, maxS: ACTION_FLOOR.stick.deke.max, creaseRet: 0.6, tightShot: 0.85, outFt: 9 }
 
 /** The carrier's hands for a 1-on-1 move (0..1): stickhandling first, then feet and hockey sense. */
 export function dekeSkill(c: Body): number {
@@ -721,7 +741,19 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const live = S5_DEV.rush && !opp.pulled && !me.powerPlay && adv > -10 && adv < GOAL_X - 4 && c.vx * a > 4
   const breakaway = live && netSideN === 0 && goalSideN === 0
   const heldS = w.carrier === c ? w.t - w.carrierSince : 0
-  const tempoCost = TEMPO.on && !breakaway && !me.powerPlay && !(w.t - w.possSince < RUSH_WINDOW && adv > 0) ? clamp((heldS - TEMPO.afterS) * TEMPO.k, 0, TEMPO.max) : 0
+  let tempoCost = TEMPO.on && !breakaway && !me.powerPlay && !(w.t - w.possSince < RUSH_WINDOW && adv > 0) ? clamp((heldS - TEMPO.afterS) * TEMPO.k, 0, TEMPO.max) : 0
+  // Support (SUPPORT_PLAY): on the wall or behind their net with a mate close, open and down a clear lane
+  const onWall = SUPPORT_PLAY.on && !me.powerPlay && !opp.pulled && !breakaway && adv > BLUE_X + 4 && (Math.abs(c.y) > SUPPORT_PLAY.wallY || adv > GOAL_X - 1)
+  const supportOf = (r: Body): boolean => {
+    if (!onWall || r === c || me.leaving.has(r)) return false
+    const d0 = Math.hypot(r.x - c.x, r.y - c.y)
+    if (d0 < SUPPORT_PLAY.minFt || d0 > SUPPORT_PLAY.shortFt || r.x * a < BLUE_X + 6) return false
+    if (w.fedBy && w.fedBy.b === r && w.t - w.fedBy.t < PROGRESS.backS) return false
+    if (nearestTo(opps, r.x, r.y).d <= SUPPORT_PLAY.openFt) return false
+    return passCompletion({ x: c.x, y: c.y }, { x: r.x, y: r.y }, 50, c, opps) >= SUPPORT_PLAY.lane
+  }
+  const supporters = onWall && heldS > SUPPORT_PLAY.afterS * 0.5 ? me.skaters.filter(supportOf) : []
+  if (supporters.length > 0) tempoCost += clamp((heldS - SUPPORT_PLAY.afterS) * SUPPORT_PLAY.k, 0, SUPPORT_PLAY.max)
   const oddMan = live && !breakaway && adv < GOAL_X - RUSH_PLAY.slotFt && netSideN <= 2 && inOnIt > netSideN && (adv < BLUE_X || w.t - me.entryAt < RUSH_PLAY.window)
   const inCorner = (x: number, y: number): boolean => (x * a > RUSH_PLAY.cornerAdv && Math.abs(y) > RUSH_PLAY.cornerY) || x * a > GOAL_X - 2
   // W3 S8, special teams: the power play moves the puck the way its set-up
@@ -990,7 +1022,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     let nearAny = Infinity
     for (const o of opps) nearAny = Math.min(nearAny, Math.hypot(o.x - c.x, o.y - c.y))
     // (W3 S5: alone with a chaser behind him - nobody goal-side - the move is still on)
-    if (inZone && dNet < 22 && dNet > 7 && Math.abs(c.y) < 20 && (nearAny > DEKE.goalieRoom || breakaway)) {
+    if (inZone && dNet < 22 && dNet > 7 && Math.abs(c.y) < 20 && GOAL_X - c.x * a > DEKE.outFt && (nearAny > DEKE.goalieRoom || breakaway)) {
       const p = dekeChance(c, g, true)
       // A goalie who bit is out of his net: the finish is from the doorstep.
       const xgIn = xgAt(a * (GOAL_X - 7), c.y >= 0 ? -3 : 3, a)
@@ -1137,8 +1169,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // W3 S5: does this pass GAIN anything (PROGRESS)? Territory, a better
       // stick for the puck to be on, a man more open than he is while he is
       // being closed down, or the bail-out under real pressure.
+      const supportPass = supporters.includes(f.r)
       const gains =
         !S5_DEV.progress ||
+        supportPass ||
         (f.R.x - c.x) * a >= PROGRESS.gainFt ||
         v >= curV * (1 + PROGRESS.valueGain) + 0.001 ||
         (myOpen < 12 && f.open - myOpen >= PROGRESS.openGainFt) ||
@@ -1156,6 +1190,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         // straight back to the man who just gave it to him: the ping-pong
         if (w.fedBy && w.fedBy.b === f.r && w.t - w.fedBy.t < PROGRESS.backS) ev -= PROGRESS.pingBackK * tilt.progress * Math.max(v, 0)
       }
+      if (supportPass) ev += SUPPORT_PLAY.bonus
       ev = tilted(ev, tilt.pass)
       if (f.back) ev -= transition ? VAL.transBack : adv > BLUE_X ? VAL.ozBack : VAL.nzBack
       // W3 S4: the system's play — the breakout's outlet, the stretch man
@@ -1905,6 +1940,23 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
   const table = pickTable(w, me, shapeWithPuck)
   const targets = new Map<string, XY>()
   for (const s of table) targets.set(s.role, spotTarget(s, a, side, puck.x, puck.y))
+  // Support (SUPPORT_PLAY): our man has it on the wall or behind their net - the
+  // low forward comes to him and the strong-side point slides down to be his outlet.
+  if (SUPPORT_PLAY.on && weHaveIt && carrier && !me.powerPlay && targets.has('LOW_SUPPORT')) {
+    const SP = SUPPORT_PLAY
+    const cadv = carrier.x * a
+    const sy = carrier.y >= 0 ? 1 : -1
+    const wall = Math.abs(carrier.y) > SP.wallY
+    if (cadv > BLUE_X + 4 && (wall || cadv > GOAL_X - 1)) {
+      // (where he is GOING: a man skating down the wall is met below him, a man coming up it is trailed)
+      const down = carrier.vx * a > -3
+      const low = wall && cadv < SP.deepAdv
+        ? { x: a * clamp(cadv + (down ? SP.lowFt + Math.max(0, carrier.vx * a) * 0.6 : -SP.lowFt * 0.8), BLUE_X + 8, GOAL_X - 4), y: sy * Math.min(Math.abs(carrier.y) + 1, 38) }
+        : { x: a * SP.bumperAdv, y: sy * SP.bumperY }
+      targets.set('LOW_SUPPORT', low)
+      if (targets.has('POINT_S') && wall) targets.set('POINT_S', { x: a * clamp(cadv - (down ? SP.pointBackFt : SP.pointBackFt * 0.7), BLUE_X + 5, 56), y: sy * 36 })
+    }
+  }
   // The man on the puck (and the man back on an odd-man rush) vacate the
   // role nearest them, so the others keep the jobs that are left.
   let used: readonly RoleSpot[] = table

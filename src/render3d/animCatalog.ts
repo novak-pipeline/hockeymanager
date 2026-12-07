@@ -408,6 +408,19 @@ export function wantsHockeyStop(speedFtS: number, decelFtS2: number): boolean {
 }
 
 /**
+ * The goalie's clip on a GOAL (2026-12-07): the attempt that matches how the
+ * sim says he was beaten (GoalBeat.how). `lateralFt`: where the puck went in,
+ * to his LEFT (catching glove) in feet. `has` says which clips the rig carries.
+ */
+export function beatenClipFor(how: string, lateralFt: number, has: (clip: string) => boolean = () => false): string {
+  const pad = has('g_pad_save_L') ? (lateralFt > 0 ? 'g_pad_save_L' : 'g_pad_save_R') : 'g_pad_save'
+  if (how === 'downAndOut') return 'g_scramble'
+  if (how === 'moving' || how === 'deked') return pad
+  if (how === 'screened' || how === 'tipped') return 'g_butterfly'
+  return lateralFt > 0 ? 'g_glove_save' : 'g_blocker_save'
+}
+
+/**
  * Goalie locomotion weights for owner imports (sum = 1): the stance loop at
  * rest, forward / backward skating or a lateral shuffle by the direction of
  * the velocity relative to his facing. `fwd`/`lat` are -1..1 shares.

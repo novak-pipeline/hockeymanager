@@ -444,6 +444,8 @@ interface PlayerPose {
   stridePhase: number
   animTime: number
   butterflyTimer: number
+  /** Goalie: how far (rad) his head is turned off his chest to the puck (the look over the shoulder), eased. */
+  goalieLook?: number
   butterfly: number        // smoothed 0..1 butterfly blend
   armsTimer: number        // scorer celebration
   staggerTimer: number     // hit reaction
@@ -3376,11 +3378,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Goalies
     if (this.homeGoaliePose) {
       this.updatePoseLabelForPlayer(this.homeGoaliePose, snap.homeGoalieId)
-      this.updateGoaliePose(this.homeGoaliePose, snap.homeGoalie.x, snap.homeGoalie.y, snap.puck, dt, simDt)
+      this.updateGoaliePose(this.homeGoaliePose, snap.homeGoalie.x, snap.homeGoalie.y, snap.puck, dt, simDt, snap.homeGoalieFacing)
     }
     if (this.awayGoaliePose) {
       this.updatePoseLabelForPlayer(this.awayGoaliePose, snap.awayGoalieId)
-      this.updateGoaliePose(this.awayGoaliePose, snap.awayGoalie.x, snap.awayGoalie.y, snap.puck, dt, simDt)
+      this.updateGoaliePose(this.awayGoaliePose, snap.awayGoalie.x, snap.awayGoalie.y, snap.puck, dt, simDt, snap.awayGoalieFacing)
     }
 
     this.updateLinesman(absT, dt, simDt, puckWx, puckWz)
@@ -4419,7 +4421,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     ny: number,
     puck: { x: number; y: number },
     dt: number,
-    simDt: number
+    simDt: number,
+    simFacing?: number
   ): void {
     const wx = normXtoWorld(nx)
     const wz = normYtoWorld(ny)
@@ -4443,12 +4446,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const pWz = normYtoWorld(puck.y)
     const dx = pWx - pose.worldX.pos
     const dz = pWz - pose.worldZ.pos
-    if (dx * dx + dz * dz > 0.1 && dt > 0) {
-      const targetAngle = Math.atan2(dx, dz)
-      pose.angle = clampTurnRate(pose.angle, targetAngle, dt, MAX_TURN_RATE_RAD_PER_SEC * 1.5)
+    // (the sim's own chest facing when the stream has one: with the puck behind
+    // his goal line he stays turned to the ice in front of him, on his post -
+    // "he must not turn his back to the play" - and the head does the looking)
+    const want = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : Math.atan2(dx, dz)
+    if ((simFacing !== undefined || dx * dx + dz * dz > 0.1) && dt > 0) {
+      pose.angle = clampTurnRate(pose.angle, want, dt, MAX_TURN_RATE_RAD_PER_SEC * 1.5)
     } else if (dt === 0) {
-      pose.angle = Math.atan2(dx, dz)
+      pose.angle = want
     }
+    // the look over the shoulder: how far the puck is off his chest's facing
+    const off = wrapAngle(Math.atan2(dx, dz) - pose.angle)
+    const lookRaw = simFacing !== undefined && Math.abs(off) > 0.35 ? Math.max(-1.3, Math.min(1.3, off)) : 0
+    pose.goalieLook = dt > 0 ? (pose.goalieLook ?? 0) + (lookRaw - (pose.goalieLook ?? 0)) * (1 - Math.exp(-dt / 0.12)) : lookRaw
 
     pose.animTime += simDt
     const wantDown = pose.butterflyTimer > 0 ? 1 : 0
@@ -4460,6 +4470,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const body = goaliePose(pose.butterfly)
     pose.layer?.update(simDt)
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, { mode: 'carry' }, pose.overlay)
+    if (Math.abs(pose.goalieLook ?? 0) > 0.02 && pose.rig.visible) {
+      // head and neck turn to the puck over his shoulder, on top of whatever clip is on the bones
+      pose.rig.root.updateMatrixWorld(true)
+      this.turnBone(pose.rig.bones.neck, this.benchUp3, pose.goalieLook! * 0.45, pose.rig)
+      this.turnBone(pose.rig.bones.head, this.benchUp3, pose.goalieLook! * 0.55, pose.rig)
+    }
 
     pose.labelY = body.hipHeight + 3.6
     pose.labelOn = true
