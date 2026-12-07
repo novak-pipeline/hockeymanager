@@ -15,10 +15,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `build.mjs` (38) Rebuild the Blender-authored athletes (src/render3d/assets/skater.glb + goalie.glb) fully headless.
 - `build_athletes.py` (214) Build the rigged hockey athletes (skater + goalie) and their animation clips, fully headless: · reset_scene, make_armature, make_athlete, set_local, set_hips, clear_pose +4
 - `clip_lint.py` (227) Clip lint: measure every action on a game-skeleton armature, frame by frame, for the things that read as a bad stick hold. · b2r, r2b, measure, lint, table, main
-- `clips.py` (704) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, write_report, author, author_fks, stride_leg +5
+- `clips.py` (707) The animation catalogue, authored as KEY POSES in the renderer's own pose semantics (posekit.py) and keyed into Blender actions (Bezier, 30 fps). · P, mirror_leg, write_report, author, author_fks, stride_leg +5
 - `contact_sheet.py` (21) Dev helper (system Python + Pillow, not Blender): tile build/blender/pose-*.png into one sheet.
 - `import_owner.mjs` (66) Import the OWNER-SUPPLIED athletes (assets/3d/incoming/{skater,goalie}/…) onto the renderer's skeleton + bake their kit textures, fully headless:…
-- `import_owner_assets.py` (1330) Import OWNER-SUPPLIED rigged athletes (FBX / glTF / .blend) onto the renderer's named skeleton, fully headless: · arg, warn, import_any, main_armature, skinned_meshes, delete +33
+- `import_owner_assets.py` (1332) Import OWNER-SUPPLIED rigged athletes (FBX / glTF / .blend) onto the renderer's named skeleton, fully headless: · arg, warn, import_any, main_armature, skinned_meshes, delete +33
 - `meshkit.py` (299) Tiny mesh-building kit for the athlete scripts. · smooth, lerp, Part, rigid, loft, ring +7
 - `mocap.py` (256) Video-mocap clips: solve the cleaned joint tracks in scripts/blender/mocap/*.json (written by scripts/mocap/process.py from MediaPipe world… · frame_xy, frame_yx, frame_zx, slerp_id, limit, smooth01 +9
 - `owner_civilian.py` (175) A man in street clothes from the owner's own skater (coaches, fans), headless: · quadrant, main, preview
@@ -65,8 +65,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) —
-- `autopilot-watch.mjs` (58) —
+- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
+- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
 - `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
@@ -76,7 +76,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `contracts-snap.mjs` (126) One-off: photograph the contract screens in the REAL app, on a prepared save.
 - `deadline-snap.mjs` (122) Deadline-day photo walk: launch the real built app off a throwaway user-data folder, resume a save held on deadline day, and photograph the day.
 - `draft-grades-snap.mjs` (84) One-off: load an autopilot career into the REAL app (isolated user data, off-screen) and photograph the draft grades: the History tab, each piece…
-- `draftside-snap.mjs` (187) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
+- `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
 - `hall-snap.mjs` (110) One-off: load a save into the REAL app (isolated user data, off-screen) and photograph the Hall tab, the Job Market's former players, a retired…
 - `import_ehm.py` (1435) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, map_role +27
 - `import_logos.py` (103) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
@@ -146,6 +146,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `fight-strip.mjs` (103) Fight strip: a fight frozen at chosen moments on the real renderer (fixed 60 Hz clock), from a camera square to the pair: the pose-and-check loop…
 - `gait.ts` (108) Gait lab (bake-off for LOCOMOTION): one skating cycle sampled at N evenly spaced phases, side view, one row per source — the same phase and speed…
 - `gaitshot.mjs` (14) Screenshot the gait lab: node scripts/dev/render3d-harness/gaitshot.mjs out.png "speed=0.9&rows=proc,code,clip"
+- `goal-causes.mjs` (25) Every goal of a harness game with HOW the goalie was beaten (GoalEvent.beat), the shot behind it and its playback time and fraction (for `t=`): pick…
+- `goal-times.mjs` (11) Goal times of a harness game (playback seconds) and its length: {"d":..., "goals":[...]}.
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
 - `grip-dist.mjs` (36) Dev: distribution of the grip measures (gripTruth.ts) over a few seconds of play — for setting VT17's thresholds.
 - `grip-probe.mjs` (135) Grip probe (VT17's measure on the harness): how the DRAWN skaters hold their sticks over a stretch of play, plus close-up stills of each grip state.
@@ -155,12 +157,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (390) —
+- `main.ts` (395) —
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
 - `official-shot.mjs` (35) Official shots: close stills of the linesman at several moments of a game (in play along the boards, at a faceoff set, at the drop, just after), on…
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
 - `reel-record.mjs` (40) Record the viewer's clip reel (?viewer=1&reel=1): every clip the rig has, one after another on one skater, and write the schedule beside the video…
+- `ride-probe.mjs` (74) Ride probe: what athlete.ts rideGrips does to each skater's hold over a stretch of real play, on a fixed 60 Hz clock, grouped by what he is doing…
 - `shot-facing.mjs` (38) At every shot: how is the shooter DRAWN at the release?
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
 - `strip-tile.py` (36) Tile event-strips.mjs frames into one film strip per event (system Python + Pillow).
@@ -214,7 +217,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/domain
 
 - `draft.ts` (113) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
-- `events.ts` (500) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +33
+- `events.ts` (530) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +34
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (15) Barrel for the domain model.
@@ -231,14 +234,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (3726) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +9
-- `brain.ts` (2362) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +43
+- `agentSim.ts` (4090) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +13
+- `brain.ts` (2414) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +44
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `fight.ts` (333) A fight, as a timed sequence (agent engine). · FightSide, FightPlan, Fighter, fighterOf, approachSeconds, planFight +7
 - `focus.ts` (90) W3 S7 — THE PLAY'S FOCUS (docs/gameplan-2026-09-28/W3-DESIGN.md item 7). · FOCUS, FocusInput, playFocus
 - `physical.ts` (357) M3 — THE PHYSICAL GAME: hits come from real collisions. · HIT_TUNING, HIT_PHYS, HEAT_PLAY, HitIntent, HitResult, hitAppetite +2
-- `physics.ts` (659) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, Body, makeBody +18
+- `physics.ts` (677) M1 — PHYSICS & MOVEMENT for the agent engine (feet, seconds). · Caps, MIN_TOP_FT, MAX_TOP_FT, capsFor, Body, makeBody +20
 - `plans.ts` (141) W3 slice S1 — INTENT AND COVERAGE (docs/gameplan-2026-09-28/W3-DESIGN.md §2 item 2). · JobKind, Plan, TeamPlan, PLAN, newTeamPlan, planOf +2
 - `puckPath.ts` (77) W3 S6 — THE PUCK PATH PREDICTOR (docs/gameplan-2026-09-28/W3-DESIGN.md item 5). · PuckPathSample, PuckPath, PUCK_PATH, predictPuck, pathAt, pathZ
 - `rink.ts` (205) Rink geometry for the agent engine, in real FEET (origin at center ice, x goal-to-goal ±100, y boards-to-boards ±42.5) — the same orientation as the… · HALF_X, HALF_Y, CORNER_R, GOAL_X, NET_HALF_W, NET_DEPTH +16
@@ -251,7 +254,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/analysis
 
 - `actions.ts` (250) VT12 action floor and the contact-pair check (W3 S2, W3-DESIGN.md item 1), judged on the sim stream. · FloorCase, ActionFloorReport, ContactReport, CONTACT_AFTER_S, judgeActionFloor, judgeContacts
-- `analyze.ts` (953) THE MATCH ANALYZER (M0 realism scorecard, docs/MATCH-ENGINE-PLAN.md). · GameMeta, GameMetrics, DEFAULT_DISTANCE_EDGES, DEFAULT_ANGLE_EDGES, HIST_SPECS, emptyMetrics +2
+- `analyze.ts` (963) THE MATCH ANALYZER (M0 realism scorecard, docs/MATCH-ENGINE-PLAN.md). · GameMeta, GameMetrics, DEFAULT_DISTANCE_EDGES, DEFAULT_ANGLE_EDGES, HIST_SPECS, emptyMetrics +2
 - `carrierPlay.ts` (300) W3 S5 detectors: the puck carrier (W3-DESIGN item 4), read off the event stream. · PING, BREAKAWAY, ODD, BREAKAWAY_NET_SIDE, CarrierPlayReport, DIST_EDGES +3
 - `compare.ts` (211) compare(distributions, targets) → Scorecard: every metric with our value, the target, its pass band, pass/fail, and the trend against the previous… · Confidence, MetricTarget, MatchTargets, Verdict, ScorecardRow, Scorecard +2
 - `danger.ts` (286) DANGER AREAS AND HOCKEY SENSE, read off the event stream (owner, 2026-12-05: "there needs to be an understanding of the danger areas like the slot:… · DANGER, inSlot, DangerKey, SWARM, SwarmReport, DangerReport +2
@@ -261,6 +264,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goldenScenarios.ts` (583) Golden-scenario finder (W0/W1 viewer-truth reel, docs/gameplan-2026-09-28). · ScenarioKind, SCENARIO_KINDS, SCENARIO_META, EXIT_PERIOD, ScenarioHit, periodBaseMap +4
 - `hist.ts` (127) Additive fixed-bin histograms — the analyzer's distribution currency. · Hist, newHist, addSample, mergeHist, cloneHist, histMean +6
 - `index.ts` (24) Match analysis — the M0 realism scorecard (docs/MATCH-ENGINE-PLAN.md).
+- `matchLogic.ts` (342) Match-logic judges (2026-12-07, the owner's four notes on the watched game), read off the event stream; pure geometry, no sim. · ML, GoalieReport, emptyGoalie, judgeGoalie, NetFrontReport, emptyNetFront +4
 - `metrics.ts` (276) Metric registry: turns aggregated GameMetrics into the named numbers the scorecard compares against targets. · MetricGroup, MetricDef, UnobservableDef, METRICS, UNOBSERVABLE
 - `offside.ts` (296) Offside truth (W3 S2, owner's reel-S1 note on ozCycleShot: "he was offside"). · OFFSIDE, OffsideWhistle, OffsideCase, OffsideReport, OffsideTouch, judgeOffside +3
 - `puckPlay.ts` (280) W3 S6 puck detectors (docs/gameplan-2026-09-28/W3-DESIGN.md items 5-6), one judge for the sim stream (vitest gate, measure harness) and the drawn… · PPSkater, PPFrame, PPEvent, PPCase, PuckPlayReport, PUCK_PLAY_RULE +4
@@ -515,7 +519,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `booth.ts` (137) THE BOOTH's audio files, for the renderer (main process, read-only). · NameBankListing, registerBoothIpc
 - `feedModel.ts` (206) Feed C runtime (#149) — the main-process local-model adapter. · registerFeedModelIpc
-- `index.ts` (167) —
+- `index.ts` (170) —
 - `mods.ts` (328) Mod discovery and face-image IO for the main process. · ModListEntry, modsDirs, listMods, readModDatabase, readFace, readLogo +2
 - `musicArt.ts` (64) The soundtrack's audio files (main process, read-only). · MUSIC_FILE, musicDirs, listTracks, resolveMusicDir, registerMusicIpc
 - `officeArt.ts` (57) The Office's baked art, for the renderer (main process, read-only). · officeArtDirs, resolveOfficeDir, registerOfficeIpc
@@ -533,7 +537,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `audioScheduler.ts` (171) COMMENTARY SCHEDULER — plays the booth's pre-rendered clips ON the moment. · ClipRef, ClipLookup, AudioSink, SchedulerStats, STITCH_GAP_MS, resolveParts +1
 - `clipManifest.ts` (46) CLIP MANIFEST + NAME-BANK INDEX — the formats the offline booth renderer (scripts/booth/) writes and the app reads. · ClipManifestEntry, ClipManifest, NameBankIndex
 - `commentaryLibrary.ts` (282) THE BOOTH'S LINE LIBRARY — name-agnostic stems, keyed by moment + intensity. · BoothMoment, BoothLine, BOOTH_LINES, linesFor, nameSlotPosition, stemText +3
-- `director.ts` (708) THE PRESENTATION DIRECTOR — reads the game and tonight's storylines, calls the broadcast. · PresentationLevel, DirectorOptions, stableSeed, BoothPicker, elapsedLabel, PowerPlayWindow +11
+- `director.ts` (709) THE PRESENTATION DIRECTOR — reads the game and tonight's storylines, calls the broadcast. · PresentationLevel, DirectorOptions, stableSeed, BoothPicker, elapsedLabel, PowerPlayWindow +11
 - `fightCard.ts` (236) The FIGHT lower-third's result line (broadcast overlay). · FightCardFacts, fightResultLine, fightCardFacts, FightReasonFacts, FightReasonKind, HEAVY_HITS +4
 - `pronunciation.ts` (255) PRONUNCIATION — how the booth says a player's name. · NameInput, PronunciationFile, DEFAULT_WORD_OVERRIDES, DEFAULT_FULL_OVERRIDES, applyLetterRules, surnameOf +3
 - `replayPackage.ts` (326) THE REPLAY PACKAGE — what the broadcast shows again, from where, and when. · ReplayAngleId, ReplayKind, ReplayClip, GOAL_REPLAY, EXTRA_ANGLE, WING_Y +11
@@ -551,7 +555,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playbackDirector.ts` (274) playbackDirector.ts — Pure, node-testable speed-plan generator for the condensed broadcast watch experience. · GOAL_STOPPAGE_SHOWN_S, SKIP_SPEED, SpeedSegment, planFor, WatchMode, estimateWallSeconds +2
 - `rendererContract.ts` (71) — · RinkColors, PlayerLabel, PlayerLabels, MatchView, MatchRenderer
 - `rinkRenderer.ts` (428) PixiJS 2D rink renderer (build step #4 — "this proves it's fun"). · RinkRenderer
-- `timeline.ts` (629) Playback model for a watched game (build step #4, the renderer half). · absTime, periodBases, PosSnapshot, ClockLabel, MatchTimeline
+- `timeline.ts` (636) Playback model for a watched game (build step #4, the renderer half). · absTime, periodBases, PosSnapshot, ClockLabel, MatchTimeline
 
 ## src/render2d/matchday
 
@@ -564,16 +568,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d
 
-- `animCatalog.ts` (420) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +20
-- `animLayer.ts` (303) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, samplePos, blendClip, ActionLayer
+- `animCatalog.ts` (443) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +21
+- `animLayer.ts` (359) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, samplePos, blendClip, ActionLayer
 - `arena.ts` (1111) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER, Arena
 - `arenaArt.ts` (98) The arena art (npm run build:arena): a crowd impostor atlas + CC0 bowl textures, built locally and kept out of git. · CrowdAtlasLayout, ArenaManifest, ArenaArt, loadArenaArt
 - `artStyle.ts` (284) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (2229) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +20
+- `athlete.ts` (2756) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
-- `benchPeople.ts` (332) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
+- `benchPeople.ts` (343) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
 - `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
-- `choreo.ts` (878) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +12
+- `choreo.ts` (924) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +12
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
 - `fightChoreo.ts` (362) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15
 - `fightMotion.ts` (684) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +43
@@ -586,16 +590,18 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `iceCanvas.ts` (357) Paints the ice sheet — NHL markings at true scale plus the "lived-in" layer (painted-under-ice softness, skate scuffs, snow at the boards) — to… · ICE_PX_PER_FT, RINK_HALF_L, RINK_HALF_W, ICE_DOTS, RINK_CORNER_R, buildIceCanvas +1
 - `index.ts` (4) Barrel for the 3D renderer.
 - `lineChange.ts` (117) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
-- `math.ts` (797) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +39
+- `math.ts` (800) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +39
 - `ownerKit.ts` (314) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, OwnerKitPainter, buildOwnerAtlasCanvas, loadTexture, gearMaterial, clothesMaterial +1
 - `palette.ts` (107) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, rgb, fromRgb, luminance, shade, mix +2
 - `pose.ts` (280) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, STRIDE_CYCLE_FT +9
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
-- `rink3dRenderer.ts` (4862) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, WATCH_PACE, GOAL_SEQ, Rink3dRenderer
+- `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
+- `rink3dRenderer.ts` (4903) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, WATCH_PACE, GOAL_SEQ, Rink3dRenderer
 - `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `stickMesh.ts` (268) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +11
+- `stickMoves.ts` (109) Stick moves: a pass and the dekes as MOVEMENTS OF THE BLADE over the hold he is already in (owner models, where the stick rides in the hands:… · MoveKind, MovePose, PASS_MOVE, DEKE_MOVE, movePose
 - `textures.ts` (514) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `viewerProbe.ts` (196) Viewer-truth probe (docs/gameplan-2026-09-28 W1, ROOT-CAUSES §2.1). · ProbeRig, ProbePosture, ProbeContact, LABEL_BOARDS_FT, plateOnIce, ProbeViewerState +4
 - `viewerTruth.ts` (1553) Viewer-truth detectors VT1–VT11 (docs/gameplan-2026-09-28/ROOT-CAUSES.md §2.1) plus the W3 team-play detectors VT13, VT14, VT16 (W3-DESIGN.md §2),… · VTEvent, VTCue, VTTimer, VTGoal, VTInput, VTStatus +49
@@ -727,7 +733,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `press.ts` (172) Renderer-side press corps bridge and press pump. · PressApi, HockeyBridgeWithPress, getPressSettings, setPressSettings, pollPress
 - `saves.ts` (93) Renderer-side save helpers. · SaveHeader, SaveListEntry, HockeyBridge, CareerSaveInfo, saveCareer, loadCareer +2
 - `sfx.ts` (821) MatchSfx — the watched game's soundscape (Web Audio). · adsrValue, clamp, dangerToSnapGain, dangerToWhooshGain, crowdFrequency, loadRecordedSfx +4
-- `sfxPlan.ts` (461) The watched game's sound plan — pure, DOM-free, computed once per game. · SFX_KEYS, SfxKey, BED_KEYS, EVENT_SFX, SfxBus, PlannedCue +13
+- `sfxPlan.ts` (469) The watched game's sound plan — pure, DOM-free, computed once per game. · SFX_KEYS, SfxKey, BED_KEYS, EVENT_SFX, SfxBus, PlannedCue +13
 - `soundtrack.ts` (175) The soundtrack: track list, the listener's settings, and the shuffle order (pure, DOM-free). · Track, TRACKS, availableTracks, MUSIC_EVENT, MusicPrefs, DEFAULT_MUSIC +7
 - `speak.ts` (283) speak.ts — one place any screen can voice a line in a cast voice. · setAutoNeuralEnabled, isAutoNeuralEnabled, isAutoplayEnabled, setAutoplayEnabled, sharedAnnouncer, isVoiceEnabled +7
 - `speechChunks.ts` (67) speechChunks.ts — split a line of dialogue into speakable chunks. · chunkForSpeech
