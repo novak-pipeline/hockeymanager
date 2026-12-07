@@ -272,6 +272,11 @@ export const DZ = { engageFt: 30 }
  * player has it for a second or two and it is gone. So keeping it is worth less the longer he has had it:
  * past `afterS` every carry loses `k` a second (to `max`), and the pass, the shot, the rim and the chip win
  * sooner. Not on a breakaway or a rush (he is going somewhere), nor the power play's set-up.
+ *
+ * OFF. Measured on 24 games (off / k 0.02 / k 0.03): longest tenth of touches 4.25 / 3.0 / 2.75 s, long wall
+ * carries 106 / 95 / 86 a game, but goals 5.08 / 6.96 / 7.21 a game, and at 0.02 two gates fail (S1 job changes
+ * 28.5 against 28; an S5 carrier case). Pricing the carry up only pushes the puck to the net: the wall carrier
+ * needs somewhere to put it (a cycle pass low, a man coming to him), not a tax on keeping it.
  */
 export const TEMPO = { on: false, afterS: 1.0, k: 0.02, max: 0.08 }
 /** Seconds after a zone entry that play is still a "rush". */
