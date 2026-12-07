@@ -2089,6 +2089,9 @@ export interface StoredTradeOffer {
   userGivesPicks: DraftPick[]
   message: string
   expiresOnDay: number
+  /** His answer to an offer the GM made himself (a counter or a final offer).
+   *  It holds the calendar until the GM answers it: he asked the question. */
+  counter?: boolean
 }
 
 type Asset =

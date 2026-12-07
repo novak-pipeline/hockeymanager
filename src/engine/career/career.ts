@@ -12562,6 +12562,8 @@ export class Career {
     for (let i = 0; i < days; i++) {
       // A batch never runs past the RFA prompt; Continue asks first.
       if (this.julyFirstPrompt()) break
+      // A counter-offer that landed during this batch stops it where it landed.
+      if (i > 0 && this.counterOfferGate()) break
       if (!this.step()) break
       played++
       // Playtest A7 (bar B3.2): the trade deadline is the season's biggest
@@ -12583,6 +12585,8 @@ export class Career {
   }
 
   private stepInner(): boolean {
+    const counterGate = this.counterOfferGate()
+    if (counterGate) throw new Error(counterGate.message)
     this.installEconomy()
     if (this.phase === 'regularSeason') return this.advanceDay()
     if (this.phase === 'playoffs') {
@@ -12709,6 +12713,7 @@ export class Career {
   advanceToNextGame(): void {
     const before = this.userGamesPlayed()
     for (let guard = 0; guard < 200; guard++) {
+      if (guard > 0 && this.counterOfferGate()) return
       if (!this.step()) return
       if (this.userGamesPlayed() > before) return
       if (this.phase === 'offseason') return
@@ -24462,6 +24467,8 @@ export class Career {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
     if (!partner) throw new Error('unknown partner team')
+    // A new offer to a club is the GM's answer to that club's standing counter.
+    this.tradeOffers = this.tradeOffers.filter((o) => !(o.counter === true && o.partnerTeamId === partnerId))
     const give = {
       players: proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id))),
       picks: this.pickByIds(proposal.givePickIds),
@@ -25031,6 +25038,32 @@ export class Career {
       message,
       // A final offer is a short clock by definition.
       expiresOnDay: this.currentDay + (talk?.final ? 2 : 3),
+      counter: true,
+    }
+  }
+
+  /**
+   * THE COUNTER-OFFER GATE (owner, 2026-12-06: "if a team sends a trade counter
+   * offer, it should forbid you from simming forward"). A rival's answer to an
+   * offer the GM made himself is a question put back to him, and the calendar
+   * does not move until he answers it: accept it, decline it, or put a new
+   * offer to that club (which is an answer). A hard gate like the short lineup:
+   * the dashboard flags it, the shell routes Continue to the trade desk, and
+   * the engine refuses the advance as the backstop.
+   *
+   * Deadline day keeps its own clock: there the hours are the pressure, and the
+   * 2:30 last call already stops the GM on any paper still on his desk.
+   */
+  counterOfferGate(): { message: string; partnerTeamId: string; offerId: string } | null {
+    if (this.deadlineHold && this.deadlineClock && !this.deadlineClock.closed) return null
+    const o = this.tradeOffers.find((x) => x.counter === true && this.offerDeadReason(x) === null)
+    if (!o) return null
+    const club = this.data.teams.get(o.partnerTeamId)
+    const gm = this.gmPersonaFor(o.partnerTeamId)
+    return {
+      message: `${gm.name} of the ${club?.name ?? 'other club'} is waiting on your answer to his counter-offer. Accept it, decline it or send him a new offer on the Trades screen, then continue.`,
+      partnerTeamId: o.partnerTeamId as string,
+      offerId: o.offerId,
     }
   }
 
@@ -27073,7 +27106,7 @@ export class Career {
       agmName: staff.assistantGM?.name ?? 'Your Assistant GM',
       buying,
       // Only offers where you'd move one of YOUR players — the real "calls".
-      incoming: this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0).map((o) => this.offerView(o)),
+      incoming: this.tradeOffers.filter((o) => o.userGivesPlayerIds.length > 0 || o.counter === true).map((o) => this.offerView(o)),
       shopped: this.buildShoppedBoard(ranks).map((s) => (
         this.deadlineClock?.watching.includes(s.playerId) ? { ...s, watching: true } : s
       )),
@@ -28915,12 +28948,15 @@ export class Career {
     // Asked once and reused: the label and the dashboard flag must agree, and
     // the question walks the schedule.
     const lineupGate = this.lineupGateMessage()
+    const counterGate = this.counterOfferGate()
     // PHASE 0 (interruption diet): Continue ALWAYS advances time, so the label
     // names WHERE TIME GOES (the next date, the next camp day, the next summer
     // beat) and never a destination room. Real moments open themselves as
     // scenes when they arrive (beatGates.sceneToOpen); only the hard gates —
     // which genuinely stop the clock — say what they need.
     const continueLabel = (() => {
+      // A rival's counter to the GM's own offer holds the calendar in any phase.
+      if (counterGate) return 'Continue — answer the counter-offer'
       if (this.phase === 'regularSeason') {
         if (this.trainingCamp && !this.trainingCamp.resolved) {
           const cd = this.trainingCamp.campDay ?? 1
@@ -29116,6 +29152,7 @@ export class Career {
         },
       } : {}),
       ...(lineupGate !== null ? { lineupShortfall: lineupGate } : {}),
+      ...(counterGate ? { counterOfferGate: counterGate.message, counterOfferPartnerId: counterGate.partnerTeamId } : {}),
       ...(this.phase === 'playoffs' && this.userSeasonLive() && this.userLineupShortfall() !== null ? { lineupWarning: this.userLineupShortfall()! } : {}),
       tradeOffersPending: this.pendingTradeOffers().length,
       staffMeetingMode: this.staffMeetingMode,
@@ -36232,7 +36269,8 @@ export class Career {
       gmName: gm.name,
       ...(this.offerPitch(o, receive, give, gm) ?? {}),
       expiresOnDay: o.expiresOnDay,
-      expiryLabel: this.offerExpiryLabel(),
+      expiryLabel: o.counter ? 'His counter: the calendar waits on your answer' : this.offerExpiryLabel(),
+      ...(o.counter ? { counter: true } : {}),
       ...(blocked ? { blockedReason: blocked } : {}),
     }
   }

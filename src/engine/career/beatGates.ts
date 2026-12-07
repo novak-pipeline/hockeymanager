@@ -8,7 +8,8 @@
  * ({@link sceneToOpen}); standing in that room, the next Continue spends it and
  * moves on. Walk away from it and Continue still advances — the engine
  * delegates the beat, exactly as it always did for a beat simmed past. Only the
- * HARD gates (draft, captain, an illegal lineup, a dismissed GM) stop the
+ * HARD gates (draft, captain, an illegal lineup, a rival's unanswered counter,
+ * a dismissed GM) stop the
  * clock, because the engine genuinely cannot move without an action.
  *
  * The text below is the original law; its softlock guarantees still hold (an
@@ -58,7 +59,7 @@ export type BeatScreen =
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
  *  AGM sign emergency cover"). */
-export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason'
+export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades'
 
 export interface BeatGate {
   /** Stable id, for tests and telemetry. */
@@ -88,6 +89,10 @@ export interface GateFlags {
   /** Free agency closed with the roster short: the engine holds until the GM
    *  fills it or presses the emergency fill himself. */
   rosterStop?: string
+  /** A rival's counter to the GM's own offer is unanswered. The engine refuses
+   *  the advance until he answers it on the trade desk (accept, decline, or a
+   *  new offer to that club). */
+  counterOfferGate?: string
   /** RFAs with no decision on the last press before July 1. Continue asks. */
   julyFirstPrompt?: Array<{ name: string }>
   /** E3: the GM was dismissed. Nothing moves until he takes a new chair; the
@@ -189,6 +194,10 @@ export function routeContinue(args: {
   }
   if (d?.rosterStop) {
     return { kind: 'hardGate', screen: 'faMarket', alreadyThere: screen === 'faMarket', message: d.rosterStop }
+  }
+  // He asked a rival GM a question and got one back: answer it first.
+  if (d?.counterOfferGate) {
+    return { kind: 'hardGate', screen: 'trades', alreadyThere: screen === 'trades', message: d.counterOfferGate }
   }
   if (d?.julyFirstPrompt && d.julyFirstPrompt.length > 0) {
     return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason' }

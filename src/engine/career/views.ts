@@ -647,6 +647,12 @@ export interface DashboardView {
   /** Playtest A6: how many standing inbound offers are waiting on a yes or a no.
    *  Non-zero holds Continue on the trade desk and flags the topbar. Additive. */
   tradeOffersPending?: number
+  /** A rival's counter to an offer the GM made is unanswered: the calendar is
+   *  held (Continue, Sim day, +7d, To game) until he answers it on the trade
+   *  desk. The sentence says who is waiting. Additive (2026-12). */
+  counterOfferGate?: string
+  /** The club whose counter is waiting, for the deep link. Additive. */
+  counterOfferPartnerId?: string
   /** PHASE 0: staff-meeting Responsibilities setting. Additive. */
   staffMeetingMode?: 'weekly' | 'onDemand' | 'delegate'
   /** PHASE 0: the staff's info-only briefings for the week ahead (the timer
@@ -1820,6 +1826,9 @@ export interface TradeOfferView {
    *  standing offer is answered by the AGM on the next Continue, whatever its
    *  nominal clock says, so the card says exactly that. */
   expiryLabel?: string
+  /** His answer to an offer the GM made himself: it holds the calendar until
+   *  answered. Additive (2026-12). */
+  counter?: boolean
   /** Why this deal cannot be completed RIGHT NOW (cap room, roster limit), in
    *  plain English. The offer stays on the desk — the club could shed salary and
    *  make it legal — but Accept must be disabled while this is set. Absent when
