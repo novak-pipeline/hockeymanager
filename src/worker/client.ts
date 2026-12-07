@@ -610,6 +610,10 @@ export class SimClient {
     return this.send({ type: 'askAboutPlayer', playerId })
   }
 
+  shopAround(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'shopAround', playerId })
+  }
+
   getTradeTexts(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTradeTexts', teamId })
   }

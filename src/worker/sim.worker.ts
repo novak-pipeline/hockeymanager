@@ -508,6 +508,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'tradeInterestRead', read: must().gaugeTradeInterest(req.proposal) }
     case 'askAboutPlayer':
       return { id: req.id, type: 'tradeTexts', thread: must().askAboutPlayer(req.playerId) }
+    case 'shopAround':
+      return { id: req.id, type: 'tradeTexts', thread: must().shopAround(req.playerId) }
     case 'getTradeTexts':
       return { id: req.id, type: 'tradeTexts', thread: must().getTradeTexts(req.teamId) }
     case 'shopPlayer': {

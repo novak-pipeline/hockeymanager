@@ -620,7 +620,11 @@ import {
   type TalkCtx,
   type TalkSlots,
 } from '@engine/story/tradeTalk'
-import { enquiryText, priceSizeWords, replyText, type TextKind, type TextSlots } from '@engine/story/tradeTexts'
+import {
+  enquiryText, priceSizeWords, replyText, shopReportText, shopRequestText,
+  AGM_THREAD, SHOP_FREE_ROUNDS, SHOP_MONTH_DAYS, SHOP_REPEAT_MORALE,
+  type NoTakersReason, type TextKind, type TextSlots,
+} from '@engine/story/tradeTexts'
 import {
   buildAsk, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
@@ -860,6 +864,7 @@ import {
   availabilityOf,
   keepValue,
   MOOD_FIRMEST,
+  type ShopPass,
   type Availability,
   type PositionGroup,
   clubRoleOf,
@@ -24489,13 +24494,142 @@ export class Career {
     return this.getTradeTexts(partnerId as string)
   }
 
+
+  /* ───────────────────────── shop him around ─────────────────────────
+   * Owner (2026-12-06): "i want in actions for a player ability to 'shop
+   * around the league' where the agm will shop them and you'll get instant
+   * trade offers (if people are interested)."
+   *
+   * The assistant GM calls round and texts back at once. The offers are the
+   * real paper `shopPlayer` tables (each club builds its own bid off its own
+   * book and signs it off through `evaluateProposal`), best first, on the
+   * desk to accept, counter or decline. Forgiving by design: shopping a man
+   * once or twice in a month costs nothing; the third round of calls is told
+   * to you before it happens, and only then does he hear about it.
+   */
+
+  /** Rounds of calls made on each of the GM's men (the exploit guard's memory). */
+  private shopCalls: Array<{ playerId: string; year: number; day: number; phase: string }> = []
+
+  /** How many times this man has been shopped in the last month. */
+  private shopsThisMonth(playerId: string): number {
+    return this.shopCalls.filter((s) =>
+      s.playerId === playerId && s.year === this.year && s.phase === this.phase &&
+      (this.phase !== 'regularSeason' || this.currentDay - s.day <= SHOP_MONTH_DAYS)).length
+  }
+
+  shopAround(playerId: string): TradeTextThreadView {
+    const id = asPlayerId(playerId)
+    if (!this.userTeam.roster.includes(id)) throw new Error('that player is not on your roster')
+    if (!this.tradingOpen()) throw new Error('the trade market is closed')
+    const player = this.resolve(id)
+    const key = `shop|${playerId}|${this.year}|${this.currentDay}|${this.shopCalls.length}`
+    const say = (them: string): TradeTextThreadView => {
+      this.tradeEnquiries.push({
+        teamId: AGM_THREAD, playerId, playerName: player.name, year: this.year, day: this.currentDay,
+        dateISO: dayToDateISO(this.year, this.currentDay), window: this.enquiryWindow(), kind: 'shop',
+        me: shopRequestText(player.name, key), them,
+      })
+      if (this.tradeEnquiries.length > 120) this.tradeEnquiries.splice(0, this.tradeEnquiries.length - 120)
+      return this.getTradeTexts(AGM_THREAD)
+    }
+    // A no-trade clause: he waives it, or only the clubs he would go to answer.
+    let allow: ((teamId: TeamId) => boolean) | undefined
+    let listNote = ''
+    if (player.contract.noTradeClause && !player.ntcWaived) {
+      const open = this.data.league.teams.filter((t) => t !== this.userTeamId && this.playerWaivesTo(player, t))
+      if (open.length === 0) {
+        return say(`${player.name} has a no-trade clause and has not waived it. I cannot call anyone until he does. Ask his agent first.`)
+      }
+      allow = (t) => this.playerWaivesTo(player, t)
+      listNote = `His no-trade clause leaves ${open.length === 1 ? 'one club' : `${open.length} clubs`} he would go to, so those are the only calls I made.`
+    }
+    const times = this.shopsThisMonth(playerId) + 1
+    this.shopCalls.push({ playerId, year: this.year, day: this.currentDay, phase: this.phase })
+    if (this.shopCalls.length > 200) this.shopCalls.splice(0, this.shopCalls.length - 200)
+    const cost = times >= SHOP_FREE_ROUNDS + 1
+    const passes: Record<ShopPass, number> = { noRole: 0, noValue: 0, noPackage: 0, cap: 0, yourCap: 0 }
+    const onClock = !!this.deadlineClock && !this.deadlineClock.closed
+    const res = this.shopPlayer(playerId, {
+      discreet: !cost,
+      ...(allow ? { allow } : {}),
+      why: (r) => { passes[r]++ },
+    })
+    if (cost) {
+      // The stated price of shopping the same man again and again.
+      player.morale = Math.max(0, player.morale - SHOP_REPEAT_MORALE)
+    }
+    if (onClock) {
+      return say(`${player.name}'s name is out. It is deadline day, so the answers come back on the clock, not all at once.${listNote ? `\n${listNote}` : ''}`)
+    }
+    const offers0 = this.tradeOffers
+      .filter((o) => !o.counter && o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === playerId && o.userGivesPicks.length === 0)
+    // Best first as OUR staff read it (their men through the scouts' eyes, the
+    // same numbers the offer cards show), never the hidden ratings.
+    const read = new Map(offers0.map((o) => {
+      const side = this.tradeSide(o.partnerTeamId, o.userReceivesPlayerIds, o.userReceivesPicks)
+      return [o.offerId, side.players.reduce((n, p) => n + (p.tradeValue ?? 0), 0) + side.picks.reduce((n, p) => n + p.value, 0)] as const
+    }))
+    const offers = [...offers0].sort((a, b) => (read.get(b.offerId) ?? 0) - (read.get(a.offerId) ?? 0) || (a.offerId < b.offerId ? -1 : 1))
+    const lines = offers.map((o) => {
+      const club = this.data.teams.get(o.partnerTeamId)?.name ?? 'A club'
+      const pieces = [
+        ...o.userReceivesPlayerIds.map((pid) => this.data.players.get(pid)?.name ?? 'a player'),
+        ...o.userReceivesPicks.map((pk) => `a ${Career.pickPhrase(pk)}`),
+      ]
+      return `${club}: ${Career.assetPhrase(pieces)}`
+    })
+    // Nobody bit: the most telling reason the calls actually turned up.
+    let reason: NoTakersReason = 'nothing'
+    const answered = passes.noValue + passes.noPackage + passes.cap + passes.yourCap
+    if (res.count === 0) {
+      if (passes.yourCap > 0 && passes.yourCap >= passes.cap) reason = 'yourCap'
+      else if (passes.cap > 0 && passes.cap >= passes.noValue + passes.noPackage) reason = 'cap'
+      else if (answered === 0) reason = 'position'
+      else if (contractBurden(player) >= 3) reason = 'contract'
+      else if (player.age >= 33) reason = 'age'
+    }
+    const where = player.position === 'G' ? 'in goal' : player.position === 'D' ? 'on the blue line' : player.position === 'C' ? 'at centre' : 'on the wing'
+    const yrs = player.contract.yearsRemaining
+    const report = shopReportText({
+      name: player.name,
+      offers: lines,
+      reason,
+      cap: `$${(player.contract.salary / 1e6).toFixed(1)} million`,
+      term: yrs <= 1 ? 'the rest of this season' : `${yrs} more years`,
+      age: String(player.age),
+      where,
+      clubs: passes.cap,
+      timesThisMonth: times,
+      cost,
+    }, key)
+    return say(listNote ? `${report}\n${listNote}` : report)
+  }
+
   /** The text thread with one rival GM: every question put to him and what he
    *  typed back, oldest first, with the latest ask ready to load into the builder. */
   getTradeTexts(teamId: string): TradeTextThreadView {
+    const mine = this.tradeEnquiries.filter((e) => e.teamId === teamId)
+    if (teamId === AGM_THREAD) {
+      // The assistant GM's thread: what he found when he called round.
+      const agm = this.getTeamStaff(this.userTeamId as string).assistantGM
+      const pending = this.pendingTradeOffers().length
+      return {
+        teamId,
+        teamName: this.userTeam.name,
+        teamAbbr: this.userTeam.abbreviation,
+        gmName: agm?.name ?? 'Assistant GM',
+        gmStyle: 'your assistant GM',
+        messages: mine.flatMap((e) => [
+          { from: 'me' as const, text: e.me, dateISO: e.dateISO, playerId: e.playerId },
+          { from: 'them' as const, text: e.them, dateISO: e.dateISO, playerId: e.playerId },
+        ]),
+        ...(pending > 0 ? { action: { label: pending === 1 ? 'See the offer' : `See the ${pending} offers`, screen: 'trades' as const } } : {}),
+      }
+    }
     const tid = asTeamId(teamId)
     const club = this.data.teams.get(tid)
     const gm = this.gmPersonaFor(tid)
-    const mine = this.tradeEnquiries.filter((e) => e.teamId === teamId)
     const messages: TradeTextThreadView['messages'] = []
     for (const e of mine) {
       messages.push({ from: 'me', text: e.me, dateISO: e.dateISO, playerId: e.playerId })
@@ -25329,7 +25463,17 @@ export class Career {
   /** DEPTH 3: actively shop a player. Every AI club thin at his position group
    *  tables its best package; the strongest few land in the trade centre as
    *  real incoming offers. Replaces any earlier offers for the same player. */
-  shopPlayer(playerId: string, opts: { immediate?: boolean } = {}): { count: number; message: string } {
+  shopPlayer(
+    playerId: string,
+    opts: {
+      immediate?: boolean
+      /** Called round by the assistant GM, quietly: nothing leaks from it. */
+      discreet?: boolean
+      /** Only these clubs answer (a limited no-trade list). */
+      allow?: (teamId: TeamId) => boolean
+      why?: (reason: ShopPass) => void
+    } = {},
+  ): { count: number; message: string } {
     if (!this.tradingOpen()) throw new Error('the trade market is closed')
     const id = asPlayerId(playerId)
     if (!this.userTeam.roster.includes(id)) throw new Error('that player is not on your roster')
@@ -25337,7 +25481,7 @@ export class Career {
     // #186: a no-trade clause blocks shopping unless he's granted a full waive.
     // A partial (acceptable-teams) waive doesn't open the whole market — propose
     // to those clubs directly.
-    if (player.contract.noTradeClause && !player.ntcWaived) {
+    if (player.contract.noTradeClause && !player.ntcWaived && !opts.allow) {
       return { count: 0, message: `${player.name} holds a no-trade clause — get his agent to waive it (or ask which clubs he'd accept) before shopping him.` }
     }
     // Deadline day: the name goes out now and the answers come back on the clock.
@@ -25362,6 +25506,8 @@ export class Career {
       postureOf: (tid) => this.clubPostureFor(tid).posture,
       deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
       maxOffers: 4,
+      ...(opts.allow ? { allow: opts.allow } : {}),
+      ...(opts.why ? { why: opts.why } : {}),
     })
     for (const o of offers) {
       this.voiceIncomingOffer(o)
@@ -25369,7 +25515,8 @@ export class Career {
     }
     // Living Ledger: his name is in other GMs' mouths now. Quiet feelers can
     // leak — and if they do, expect him in your office (docs/NARRATIVE-ENGINE.md).
-    this.recordWorldAction('shopped', playerId, 'quiet')
+    // A discreet round by the assistant GM does not: shopping a man once is free.
+    if (!opts.discreet) this.recordWorldAction('shopped', playerId, 'quiet')
     if (offers.length === 0) {
       this.pushNews(
         'trade',
@@ -38496,6 +38643,7 @@ export class Career {
       pendingTrades: this.pendingTrades.map((o) => ({ ...o, proposal: { ...o.proposal } })),
       tradeThreads: this.tradeThreads.map((t) => ({ ...t })),
       ...(this.tradeEnquiries.length > 0 ? { tradeEnquiries: structuredClone(this.tradeEnquiries) } : {}),
+      ...(this.shopCalls.length > 0 ? { shopCalls: structuredClone(this.shopCalls) } : {}),
       interviews: [...this.interviews.entries()].map(([k, v]) => [k, [...v]] as [string, string[]]),
       pendingInterviews: this.pendingInterviews.map((i) => ({ ...i })),
       prevDraftBoard: [...this.prevDraftBoard.entries()],
@@ -38769,6 +38917,7 @@ export class Career {
     // reached, what he conceded, and how much patience he has left.
     if (snapshot.tradeThreads) career.tradeThreads = snapshot.tradeThreads.map((t) => ({ ...t }))
     if (snapshot.tradeEnquiries) career.tradeEnquiries = structuredClone(snapshot.tradeEnquiries)
+    if (snapshot.shopCalls) career.shopCalls = structuredClone(snapshot.shopCalls)
     if (snapshot.interviews) {
       career.interviews = new Map(snapshot.interviews.map(([k, v]) => [k, [...v]]))
     }

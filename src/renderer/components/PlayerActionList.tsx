@@ -156,6 +156,16 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
         else { toast(res.type === 'ok' && res.note ? res.note : `${name} bought out.`, 'success'); bumpRefresh(); props.onChanged?.() }
         return
       }
+      case 'shopAround': {
+        if (busy) return
+        setBusy(true)
+        try {
+          const res = await client.shopAround(id)
+          if (res.type === 'tradeTexts') { openPhoneTexts(res.thread); bumpRefresh(); props.onChanged?.() }
+          else if (res.type === 'error') toast(res.message, 'error')
+        } finally { setBusy(false); onClose() }
+        return
+      }
       case 'askAbout': {
         if (busy) return
         setBusy(true)

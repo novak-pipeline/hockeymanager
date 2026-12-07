@@ -106,6 +106,16 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
           )}
         </div>
 
+        {!typing && thread.action && (
+          <div className="row" style={{ gap: 8, marginTop: 10 }}>
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => { const a = thread.action!; closePhoneTexts(); nav.navigate(a.screen) }}
+            >
+              {thread.action.label}
+            </button>
+          </div>
+        )}
         {offer && (
           <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
             {offer.options.map((o, i) => (

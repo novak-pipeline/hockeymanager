@@ -2465,6 +2465,19 @@ function wouldCrackLineup(target: Player, team: Team, players: Map<PlayerId, Pla
   return last === undefined || ratedOverall(target) > last
 }
 
+/** Why a club stayed out when a man was shopped to it. */
+export type ShopPass =
+  /** No hole at his position, and he would not crack its lineup. */
+  | 'noRole'
+  /** On its book he is not worth a bid (his age, his contract). */
+  | 'noValue'
+  /** It had nothing it would part with that came near him. */
+  | 'noPackage'
+  /** It could not fit his cap hit. */
+  | 'cap'
+  /** Its package would have put the shopping club over the cap. */
+  | 'yourCap'
+
 export function solicitOffersForPlayer(args: {
   target: Player
   userTeamId: TeamId
@@ -2484,6 +2497,10 @@ export function solicitOffersForPlayer(args: {
   maxOffers?: number
   /** The user's buyout dead cap, counted against his ceiling. Absent → 0. */
   userDeadCap?: number
+  /** Clubs that may answer at all (a limited no-trade list). Default: every club. */
+  allow?: (teamId: TeamId) => boolean
+  /** Told why each club that did not bid stayed out, for the report back. */
+  why?: (reason: ShopPass) => void
 }): StoredTradeOffer[] {
   const { target, userTeamId, teams, players, picks, rng, nextOfferId, expiresOnDay } = args
   const user = teams.get(userTeamId)
@@ -2495,11 +2512,12 @@ export function solicitOffersForPlayer(args: {
   const built: Array<{ offer: StoredTradeOffer; total: number }> = []
   for (const partner of teams.values()) {
     if (partner.id === userTeamId) continue
+    if (args.allow && !args.allow(partner.id)) continue
     // Interested if this club has a hole at his group, or if he would crack its
     // lineup. Depth alone shut every healthy NHL club out: they all carry a full
     // group, so only a thin farm club ever bid.
     const hasHole = groupCounts(partner, players, [])[tgtGroup] < GROUP_TARGET[tgtGroup]
-    if (!hasHole && !wouldCrackLineup(target, partner, players)) continue
+    if (!hasHole && !wouldCrackLineup(target, partner, players)) { args.why?.('noRole'); continue }
 
     const aggression = args.aggressionOf?.(partner.id)
 
@@ -2514,23 +2532,23 @@ export function solicitOffersForPlayer(args: {
     }
     const myValueOfTarget = arrivalValue(target, partner, players, bidLens)
     // A deal he would have to be paid to take is no bid at all.
-    if (myValueOfTarget < MIN_BID_VALUE) continue
+    if (myValueOfTarget < MIN_BID_VALUE) { args.why?.('noValue'); continue }
     const aim = openingBid(rng, myValueOfTarget, aggression)
 
     const { chosen, total } = buildBidPackage({
       bidder: partner, lens: bidLens, keepHome: tgtGroup, aim, players, picks, ranks, year: currentYear,
     })
-    if (chosen.length === 0 || total < myValueOfTarget * 0.8) continue
-    if (!bidderSignsOff({ target, chosen, bidder: partner, players, rng, lens: bidLens, year: currentYear, aggression })) continue
+    if (chosen.length === 0 || total < myValueOfTarget * 0.8) { args.why?.('noPackage'); continue }
+    if (!bidderSignsOff({ target, chosen, bidder: partner, players, rng, lens: bidLens, year: currentYear, aggression })) { args.why?.('noPackage'); continue }
 
     const salaryOut = chosen.reduce((s, c) => s + (c.kind === 'player' ? c.player.contract.salary : 0), 0)
-    if (partner.finances.capUsed + target.contract.salary - salaryOut > partner.finances.salaryCap) continue
+    if (partner.finances.capUsed + target.contract.salary - salaryOut > partner.finances.salaryCap) { args.why?.('cap'); continue }
     // Both cap sheets have to work — an offer the user could not legally accept
     // is noise on his desk (see generateAiOffers).
     if (user) {
       const userCapAfter =
         rosterCapUsed(user, players) + (args.userDeadCap ?? 0) + salaryOut - target.contract.salary
-      if (userCapAfter > user.finances.salaryCap) continue
+      if (userCapAfter > user.finances.salaryCap) { args.why?.('yourCap'); continue }
     }
 
     built.push({

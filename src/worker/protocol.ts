@@ -442,6 +442,8 @@ export type WorkerRequestBody =
   | { type: 'shopPlayer'; playerId: string }
   /** Ask a rival GM about one of his men; he texts back. Additive (2026-12). */
   | { type: 'askAboutPlayer'; playerId: string }
+  /** The assistant GM shops one of the GM's men round the league. Additive. */
+  | { type: 'shopAround'; playerId: string }
   | { type: 'getTradeTexts'; teamId: string }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }

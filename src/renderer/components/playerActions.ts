@@ -24,6 +24,7 @@ export type PlayerActionId =
   | 'shopTrade'
   | 'makeOffer'
   | 'askAbout'
+  | 'shopAround'
   | 'tradeStatus'
   | 'askNtcWaive'
   | 'recall'
@@ -207,6 +208,13 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     out.push({
       id: 'shopTrade', label: 'Trade him…', group: 'trade',
       hint: 'Opens the trade builder with him on your side',
+      ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
+    })
+  }
+  if (f?.onNhlRoster) {
+    out.push({
+      id: 'shopAround', label: 'Shop him around', group: 'trade',
+      hint: 'Your assistant GM calls round the league and texts you the offers',
       ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
     })
   }

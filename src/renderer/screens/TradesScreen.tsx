@@ -12,6 +12,7 @@ import type {
   TradeRumorView,
 } from '../../engine/career/views'
 import { assetValueTier, marketPackageValue } from '../../engine/league/trades'
+import { openPhoneTexts } from '../lib/phoneTexts'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { PlayerFace } from '../components/PlayerFace'
@@ -1021,11 +1022,13 @@ function ProposeTab(props: {
   async function handleShop(playerId: string) {
     setBusy(true)
     setErr(null)
-    const r = await client.shopPlayer(playerId)
+    // The same round of calls as the player menu's "Shop him around": the
+    // assistant GM texts back what the league said.
+    const r = await client.shopAround(playerId)
     setBusy(false)
     if (r.type === 'error') { setErr(r.message); return }
-    if (r.type === 'shopResult') {
-      toast(r.message, r.count > 0 ? 'success' : 'info')
+    if (r.type === 'tradeTexts') {
+      openPhoneTexts(r.thread)
       props.onRefetch()
     }
   }

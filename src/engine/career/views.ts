@@ -1914,6 +1914,8 @@ export interface TradeTextThreadView {
   gmName: string
   gmStyle: string
   messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
+  /** A place to go from here (the assistant GM's thread: the offers on the desk). */
+  action?: { label: string; screen: 'trades' }
   /** The ask he named most recently in this window, ready for the builder. */
   offer?: {
     playerId: string
@@ -3426,6 +3428,8 @@ export interface CareerSnapshot {
   tradeThreads?: import('./tradeThread').TradeThread[]
   /** Questions put to rival GMs and their texted answers. Optional/additive. */
   tradeEnquiries?: TradeEnquiryRecord[]
+  /** Rounds of calls made shopping the GM's own men. Optional/additive. */
+  shopCalls?: Array<{ playerId: string; year: number; day: number; phase: string }>
   /** Open decision events: interactionId → event id, so a dilemma saved
    *  mid-scene still applies its AUTHORED effects on load rather than
    *  silently falling back to the generic tone model. Optional/additive. */

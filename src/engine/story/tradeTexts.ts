@@ -279,6 +279,129 @@ export function replyText(kind: TextKind, persona: TalkPersona, slots: TextSlots
   return text.replace(/(^|[.!?]\s+)([a-z])/g, (_m, a: string, b: string) => `${a}${b.toUpperCase()}`)
 }
 
+/* ───────────────────── the assistant GM reports back ─────────────────────
+ * "Shop him around": your assistant GM calls round and texts what came back.
+ * Clipped and practical; the offers themselves are real paper on the desk.
+ */
+
+/** The thread id of the assistant GM's own texts. */
+export const AGM_THREAD = 'agm'
+/** A "month" of shopping, in season days. */
+export const SHOP_MONTH_DAYS = 30
+/** Rounds of calls on one man inside a month that cost nothing. */
+export const SHOP_FREE_ROUNDS = 2
+/** Morale lost by a man shopped past the free rounds (0-100 scale), each time. */
+export const SHOP_REPEAT_MORALE = 3
+
+/** Why nobody bid, most telling first. Each is a fact the caller measured. */
+export type NoTakersReason = 'contract' | 'age' | 'cap' | 'yourCap' | 'position' | 'nothing'
+
+export interface ShopReportFacts {
+  name: string
+  /** One line per offer, best first: "Detroit: Anton Lundell and a 2028 second-round pick". */
+  offers: string[]
+  /** When no offers: why. */
+  reason?: NoTakersReason
+  /** "$6.5 million", "2 more years", "34", "on the blue line", for the reason. */
+  cap?: string
+  term?: string
+  age?: string
+  where?: string
+  /** How many clubs liked him and could not fit him (reason 'cap'). */
+  clubs?: number
+  /** How many times his name has gone out in the last month, this one included. */
+  timesThisMonth: number
+  /** True when this round cost a little with the man himself (third time on). */
+  cost: boolean
+}
+
+const SHOP_HEAD_ONE: ContentVariant[] = [
+  v('sh.one.1', 'One club came back on {name}.'),
+  v('sh.one.2', 'I called round on {name}. One real offer.'),
+  v('sh.one.3', 'One bite on {name}.'),
+]
+const SHOP_HEAD_MANY: ContentVariant[] = [
+  v('sh.many.1', '{n} clubs came back on {name}. Best first.'),
+  v('sh.many.2', 'I called round on {name}. {n} offers, best one on top.'),
+  v('sh.many.3', '{n} offers for {name}, in the order I would take them.'),
+]
+const SHOP_TAIL: ContentVariant[] = [
+  v('sh.tail.1', 'They are on your desk. Take one, counter it or pass.'),
+  v('sh.tail.2', 'All of it is on your desk to accept, counter or decline.'),
+  v('sh.tail.3', 'The paper is on your desk.'),
+]
+const SHOP_NONE: Record<NoTakersReason, ContentVariant[]> = {
+  contract: [
+    v('sh.none.con1', 'Nobody bit on {name}. It is the contract: {cap} for {term}, and no club wants to carry it.'),
+    v('sh.none.con2', 'No takers for {name}. Every call ended at the same place, {cap} for {term}.'),
+  ],
+  age: [
+    v('sh.none.age1', 'Nobody bit on {name}. At {age}, clubs do not see enough hockey left in him to pay for it.'),
+    v('sh.none.age2', 'No takers for {name}. He is {age}, and nobody is giving up an asset for what is left.'),
+  ],
+  cap: [
+    v('sh.none.cap1', 'No offers for {name}. {clubs} liked him and could not fit {cap} under the cap.'),
+    v('sh.none.cap2', 'Nobody could make {name} work. The interest was there; the cap room for {cap} was not.'),
+  ],
+  yourCap: [
+    v('sh.none.our1', 'Nothing I can bring you on {name}. What came back would have put us over the cap.'),
+    v('sh.none.our2', 'Clubs wanted {name}, but every package had more money coming back than we can fit.'),
+  ],
+  position: [
+    v('sh.none.pos1', 'Nobody bit on {name}. No club has a job open {where} right now.'),
+    v('sh.none.pos2', 'No takers for {name}. Everybody I called is full {where}.'),
+  ],
+  nothing: [
+    v('sh.none.any1', 'A few clubs listened on {name}. None would put up anything worth bringing you.'),
+    v('sh.none.any2', 'No offers for {name}. There was interest, but nobody would part with a real piece for him.'),
+  ],
+}
+const SHOP_WARN: ContentVariant[] = [
+  v('sh.warn.1', 'That is twice this month his name has gone out. Once more and he hears about it.'),
+  v('sh.warn.2', 'Second round of calls on him this month. A third and it gets back to him.'),
+]
+const SHOP_COST: ContentVariant[] = [
+  v('sh.cost.1', 'That is {times} times this month. {name} has heard, and it has cost us a little with him.'),
+  v('sh.cost.2', '{name} knows we keep shopping him. {times} times in a month. He is not happy about it.'),
+]
+
+const TIMES = ['', 'once', 'twice', 'three', 'four', 'five', 'six']
+
+/** What the GM types to his assistant. */
+export function shopRequestText(name: string, key: string): string {
+  return renderStable([
+    v('sh.me.1', 'Shop {name} around. See what comes back.'),
+    v('sh.me.2', 'Call round on {name}. I want to know what he is worth.'),
+    v('sh.me.3', 'Put {name} out there and tell me who bites.'),
+  ], {}, `${key}#me`, { name })
+}
+
+/** The assistant GM's report: the offers best first, or why there are none,
+ *  and (only when it applies) what shopping him again has cost. */
+export function shopReportText(f: ShopReportFacts, key: string): string {
+  const slots: Record<string, string> = {
+    name: f.name,
+    n: String(f.offers.length),
+    cap: f.cap ?? '',
+    term: f.term ?? '',
+    age: f.age ?? '',
+    where: f.where ?? '',
+    clubs: f.clubs === 1 ? 'One club' : `${f.clubs ?? 0} clubs`,
+    times: TIMES[f.timesThisMonth] ?? String(f.timesThisMonth),
+  }
+  const parts: string[] = []
+  if (f.offers.length > 0) {
+    parts.push(renderStable(f.offers.length === 1 ? SHOP_HEAD_ONE : SHOP_HEAD_MANY, {}, `${key}#h`, slots))
+    for (const o of f.offers) parts.push(`${o}.`)
+    parts.push(renderStable(SHOP_TAIL, {}, `${key}#t`, slots))
+  } else {
+    parts.push(renderStable(SHOP_NONE[f.reason ?? 'nothing'], {}, `${key}#n`, slots))
+  }
+  if (f.cost) parts.push(renderStable(SHOP_COST, {}, `${key}#c`, slots))
+  else if (f.timesThisMonth === 2) parts.push(renderStable(SHOP_WARN, {}, `${key}#w`, slots))
+  return parts.join('\n')
+}
+
 /** Every reply template, for the tests (no unfilled slot, no banned tell). */
 export const TRADE_TEXT_POOLS: Readonly<Record<TextKind, Record<TalkPersona, ContentVariant[]>>> = POOLS
 
