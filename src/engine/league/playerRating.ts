@@ -251,8 +251,11 @@ export interface TeamLeadersRowInput {
 function topN(
   entries: TeamLeadersRowInput[],
   score: (e: TeamLeadersRowInput) => number,
-  n = 3
+  n = 3,
+  /** Decimal places kept in `value`. Two for most; a save percentage needs three. */
+  digits = 2
 ): TeamLeadersEntry[] {
+  const unit = 10 ** digits
   return [...entries]
     .sort((a, b) => score(b) - score(a))
     .slice(0, n)
@@ -261,7 +264,7 @@ function topN(
       name: e.name,
       teamAbbr: e.teamAbbr,
       position: e.position,
-      value: Math.round(score(e) * 100) / 100,
+      value: Math.round(score(e) * unit) / unit,
     }))
 }
 
@@ -311,10 +314,9 @@ export function teamLeaders(args: {
     savePct: {
       label: 'Save %',
       unit: 'SV%',
-      entries: topN(qualifiedGoalies, (e) => e.savePct ?? 0).map((e) => ({
-        ...e,
-        value: Math.round((e.value || 0) * 1000) / 1000,
-      })),
+      // Three places: at two, .905 and .914 both read ".910" and every goalie
+      // on the club has the same save percentage.
+      entries: topN(qualifiedGoalies, (e) => e.savePct ?? 0, 3, 3),
     },
     goalsAgainstAvg: {
       label: 'GAA',

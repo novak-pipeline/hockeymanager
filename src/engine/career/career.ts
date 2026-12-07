@@ -11264,6 +11264,11 @@ export class Career {
     }
     // ────────────────────────────────────────────────────────────────────
     this.finishDay(nextDay, played, outcomes)
+    // Once the day is fully booked (results in, the healed cleared), the
+    // briefing lines on the dashboard are re-read if they have gone stale: a
+    // record two games old, or an "out a week" for a man who is back, sat
+    // beside the live numbers and contradicted them.
+    this.refreshStaffBrief(nextDay)
     return true
   }
 
@@ -12905,6 +12910,7 @@ export class Career {
     this.tickWorld(nextDay)
     // ─────────────────────────────────────────────────────────────────
     this.finishDay(nextDay, played, outcomes)
+    this.refreshStaffBrief(nextDay)
     return watched
   }
 
@@ -31936,6 +31942,35 @@ export class Career {
     return { ok: true }
   }
 
+  /** The info-only briefings of a staff read, as the dashboard prints them. */
+  private static briefLines(scene: { proposals: Array<{ info?: boolean; title: string; facts?: string[] }> } | null): string[] {
+    return (scene?.proposals ?? []).filter((p) => p.info).map((p) => p.facts?.[0] ? `${p.title} — ${p.facts[0]}` : p.title).slice(0, 4)
+  }
+
+  /** What the briefing lines were last read against: the record and who was hurt. */
+  private staffBriefFacts = ''
+
+  private staffBriefFactsNow(): string {
+    const r = this.userRecordTriple()
+    const hurt = this.userTeam.roster.filter((id) => this.data.players.get(id)?.injuryStatus).join(',')
+    return `${r.w}-${r.l}-${r.otl}|${hurt}`
+  }
+
+  /** Re-read the briefing lines from today's roster and record (no meeting is
+   *  convened). Only when the record or the injury list has moved since. */
+  private refreshStaffBrief(day: number): void {
+    if (this.staffBrief.length === 0) return
+    const facts = this.staffBriefFactsNow()
+    if (facts === this.staffBriefFacts) return
+    this.staffBriefFacts = facts
+    const findings = this.buildStaffFindings()
+    this.staffBrief = Career.briefLines(
+      findings.length > 0
+        ? buildStaffMeetingScene({ findings, cast: this.staffCast(), day, year: this.year, record: this.userRecordTriple() })
+        : null,
+    )
+  }
+
   private maybeConveneStaffMeeting(day: number): void {
     const findings = this.buildStaffFindings()
     const decisions = findings.filter((f) => !isInfoFinding(f))
@@ -31944,7 +31979,8 @@ export class Career {
       ? buildStaffMeetingScene({ findings, cast: this.staffCast(), day, year: this.year, record: this.userRecordTriple() })
       : null
     // The week ahead gets the info briefings either way.
-    this.staffBrief = (scene?.proposals ?? []).filter((p) => p.info).map((p) => p.facts?.[0] ? `${p.title} — ${p.facts[0]}` : p.title).slice(0, 4)
+    this.staffBrief = Career.briefLines(scene)
+    this.staffBriefFacts = this.staffBriefFactsNow()
     if (!scene) return
     const last = this.lastStaffMeeting
     const since = last && last.year === this.year ? day - last.day : 999
