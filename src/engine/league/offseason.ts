@@ -992,15 +992,19 @@ export function buildDraftOrder(args: {
   rounds: number
   picks: DraftPick[]
   standingsWorstFirst: TeamId[]
+  /** The order for rounds two and later, when it differs from the first
+   *  round's (the lottery moves first-round picks only). */
+  laterRoundsWorstFirst?: TeamId[]
 }): DraftState {
   const { year, rounds, picks, standingsWorstFirst } = args
   const slot = new Map<TeamId, number>(standingsWorstFirst.map((t, i) => [t, i]))
-  const slotOf = (teamId: TeamId): number => slot.get(teamId) ?? Number.MAX_SAFE_INTEGER
+  const later = new Map<TeamId, number>((args.laterRoundsWorstFirst ?? standingsWorstFirst).map((t, i) => [t, i]))
+  const slotOf = (teamId: TeamId, round = 1): number => (round === 1 ? slot : later).get(teamId) ?? Number.MAX_SAFE_INTEGER
 
   const order = picks
     .filter((p) => p.year === year && p.round >= 1 && p.round <= rounds)
     .slice()
-    .sort((a, b) => a.round - b.round || slotOf(a.originalTeamId) - slotOf(b.originalTeamId))
+    .sort((a, b) => a.round - b.round || slotOf(a.originalTeamId, a.round) - slotOf(b.originalTeamId, b.round))
 
   return { year, order, selections: [] }
 }

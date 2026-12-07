@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TentpoleView, TradeEvaluation, TradesView } from '../../worker/protocol'
 import type {
+  ClubNeedView,
+  ClubNeedsView,
   PickAssetView,
   PlayerBadge,
   TradeAssessmentView,
@@ -247,6 +249,13 @@ function TradeAssetBrowser(props: {
   onTogglePick: (id: string) => void
   /** Show our scouts' star read on each row (the other club's men). */
   showRead?: boolean
+  /** Assets (player id / pick id) that answer a need of the club receiving
+   *  them, with the need ("top-six centre"). */
+  needTags?: Record<string, string>
+  /** What the tag means on this list ("Buffalo need this" / "You need this"). */
+  needTagTitle?: string
+  /** The needs these tags are read against, shown above the list. */
+  needs?: { title: string; view: ClubNeedsView }
 }): JSX.Element {
   const [f, setF] = useState<AssetFilters>(DEFAULT_ASSET_FILTERS)
   const [showFilters, setShowFilters] = useState(false)
@@ -264,6 +273,7 @@ function TradeAssetBrowser(props: {
 
   return (
     <div className="stack" style={{ gap: 8 }}>
+      {props.needs && <NeedsStrip title={props.needs.title} view={props.needs.view} />}
       {/* controls */}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <input value={f.search} onChange={(e) => set({ search: e.target.value })} placeholder="Find a player…"
@@ -318,7 +328,8 @@ function TradeAssetBrowser(props: {
               <div className="stack" style={{ gap: compact ? 2 : 4, marginTop: 4 }}>
                 {g.rows.map((p) => (
                   <AssetRowButton key={p.playerId} p={p} selected={props.selectedPlayers.has(p.playerId)} compact={compact}
-                    showRead={props.showRead === true} onToggle={() => props.onTogglePlayer(p.playerId)} />
+                    showRead={props.showRead === true} onToggle={() => props.onTogglePlayer(p.playerId)}
+                    {...(props.needTags?.[p.playerId] ? { need: props.needTags[p.playerId]!, needTitle: props.needTagTitle ?? '' } : {})} />
                 ))}
               </div>
             )}
@@ -355,6 +366,7 @@ function TradeAssetBrowser(props: {
                     <span style={{ marginLeft: 5, display: 'inline-flex', verticalAlign: 'middle' }}>
                       <ValueMeter value={pk.value} compact />
                     </span>
+                    {props.needTags?.[pk.id] && <NeedTag label={props.needTags[pk.id]!} title={`${props.needTagTitle ?? ''}: ${props.needTags[pk.id]}`} />}
                   </span>
                 </button>
               )
@@ -384,7 +396,60 @@ function TradeStars(props: { p: PlayerBadge & { potentialStars?: number }; size?
 }
 
 /** One player in the browser: click to put him in (or take him out of) the deal. */
-function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolean; showRead: boolean; onToggle: () => void }): JSX.Element {
+/** The small tag on an asset that answers a need of the club receiving it. */
+function NeedTag(props: { label: string; title: string }): JSX.Element {
+  return (
+    <span
+      data-testid="need-tag"
+      title={props.title}
+      style={{
+        marginLeft: 6, padding: '0 5px', borderRadius: 3, fontSize: 9.5, fontWeight: 700, letterSpacing: 0.3,
+        color: 'var(--success)', border: '1px solid var(--success)', whiteSpace: 'nowrap', verticalAlign: 'middle', textTransform: 'uppercase',
+      }}
+    >
+      need · {props.label}
+    </span>
+  )
+}
+
+const NEED_URGENCY_COLOR: Record<ClubNeedView['urgency'], string> = {
+  pressing: 'var(--danger)', real: 'var(--amber, #f59e0b)', mild: 'var(--muted)',
+}
+
+/** A club's needs in one tight block: what it is short of, most pressing
+ *  first, each with the fact behind it; and the men it would move. */
+function NeedsStrip(props: { title: string; view: ClubNeedsView; roomy?: boolean }): JSX.Element {
+  const { view } = props
+  return (
+    <div data-testid="needs-strip" style={{ padding: props.roomy ? 0 : '6px 8px', border: props.roomy ? 'none' : '1px solid var(--line)', borderRadius: 6, background: props.roomy ? 'none' : 'var(--bg0)' }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.7, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 4 }}>
+        {props.title} <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: 'none' }}>· {view.stance}</span>
+      </div>
+      <div className="stack" style={{ gap: 2 }}>
+        {view.needs.map((n) => (
+          <div key={n.key} data-need={n.key} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: props.roomy ? 13 : 12 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: NEED_URGENCY_COLOR[n.urgency], flex: 'none', alignSelf: 'center' }} title={`${n.urgency} need`} />
+            <span style={{ fontWeight: 650, whiteSpace: 'nowrap' }}>{n.label.replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase())}</span>
+            <span className="muted" style={{ fontSize: props.roomy ? 12 : 11, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={n.why}>{n.why}</span>
+          </div>
+        ))}
+      </div>
+      {view.wouldMove.length > 0 && (
+        <div style={{ marginTop: 5, fontSize: props.roomy ? 12 : 11 }}>
+          <span className="muted">Would move: </span>
+          {view.wouldMove.map((m, i) => (
+            <span key={m.playerId}>
+              {i > 0 && ', '}
+              <PlayerLink playerId={m.playerId} name={m.name} /> <span className="muted">({m.reason})</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolean; showRead: boolean; onToggle: () => void; need?: string; needTitle?: string }): JSX.Element {
   const { p, selected, compact } = props
   const ntc = p.noTradeClause
   return (
@@ -421,6 +486,7 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
           {/* Ability (solid) + ceiling (outlined) on BOTH lists: your own men
               read exactly, the other club's through your scouts. */}
           <TradeStars p={p} size={compact ? 10 : 11} />
+          {props.need && <NeedTag label={props.need} title={`${props.needTitle ?? ''}: ${props.need}`} />}
         </span>
       </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
@@ -1108,15 +1174,12 @@ function ProposeTab(props: {
                 {partner.capSpace >= 0 ? '+' : ''}{fmtMoney(partner.capSpace)}
               </span>
             </div>
-            <div>
-              <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Needs</span>
-              {partner.needs.length === 0
-                ? <span className="muted small">None identified</span>
-                : partner.needs.map((n) => (
-                  <span key={n} className="chip chip-warn" style={{ fontSize: 10, marginRight: 4 }}>{n}</span>
-                ))}
-            </div>
           </div>
+          {partner.needsDetail && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }} data-testid="partner-needs">
+              <NeedsStrip title={`What ${partner.teamName} need`} view={partner.needsDetail} roomy />
+            </div>
+          )}
         </Panel>
       )}
 
@@ -1132,6 +1195,8 @@ function ProposeTab(props: {
                 selectedPicks={myPickIds}
                 onTogglePlayer={(id) => setMyPlayerIds(toggleSet(myPlayerIds, id))}
                 onTogglePick={(id) => setMyPickIds(toggleSet(myPickIds, id))}
+                {...(partner.myAssetsMeeting ? { needTags: partner.myAssetsMeeting, needTagTitle: `${partner.teamAbbr} need this` } : {})}
+                {...(data.myNeeds ? { needs: { title: 'What you need', view: data.myNeeds } } : {})}
               />
               {/* DEPTH 3: shop the one selected player around the whole league */}
               {myPlayerIds.size === 1 && (() => {
@@ -1167,6 +1232,7 @@ function ProposeTab(props: {
               onTogglePlayer={(id) => setTheirPlayerIds(toggleSet(theirPlayerIds, id))}
               onTogglePick={(id) => setTheirPickIds(toggleSet(theirPickIds, id))}
               showRead
+              {...(partner.theirAssetsMeeting ? { needTags: partner.theirAssetsMeeting, needTagTitle: 'You need this' } : {})}
             />
           </Panel>
         </div>
@@ -1289,6 +1355,8 @@ function DealColumn(props: {
   color: string
   assets: TradeDraftAsset[]
   total: number
+  /** What a need tag on this side means. */
+  needTitle: string
 }): JSX.Element {
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1309,6 +1377,7 @@ function DealColumn(props: {
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {a.name}
                 {a.viaAbbr && <span className="muted" style={{ fontSize: 10 }}> (via {a.viaAbbr})</span>}
+                {a.meetsNeed && <NeedTag label={a.meetsNeed} title={`${props.needTitle}: ${a.meetsNeed}`} />}
               </span>
             </span>
             <span className="row" style={{ gap: 6, alignItems: 'center', flexShrink: 0 }}>
@@ -1366,10 +1435,25 @@ function DealDeskPanel(props: {
       {draft && (
         <>
           <div style={{ display: 'flex', gap: 14 }}>
-            <DealColumn label="You give" color="var(--danger)" assets={draft.give} total={draft.giveTotal} />
+            <DealColumn label="You give" color="var(--danger)" assets={draft.give} total={draft.giveTotal} needTitle="They need this" />
             <div style={{ width: 1, background: 'var(--line)', alignSelf: 'stretch' }} />
-            <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} />
+            <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} needTitle="You need this" />
           </div>
+
+          {/* What they need, against this package: answered or still open. */}
+          {draft.partnerNeeds && draft.partnerNeeds.length > 0 && (
+            <div data-testid="deal-needs" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--muted)', marginBottom: 4 }}>THEIR NEEDS</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {draft.partnerNeeds.map((n) => (
+                  <span key={n.key} className="chip" title={n.metBy ? `Answered by ${n.metBy}` : `Nothing in your side answers it (${n.urgency} need)`}
+                    style={{ fontSize: 11, color: n.metBy ? 'var(--success)' : NEED_URGENCY_COLOR[n.urgency], borderColor: n.metBy ? 'var(--success)' : 'var(--line)' }}>
+                    {n.metBy ? '✓ ' : ''}{n.label.replace(/^an? /, '')}{n.metBy ? <span className="muted" style={{ marginLeft: 5 }}>{n.metBy}</span> : null}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* THE HEADLINE is the partner's book (judgePackages), capped by the
               projected answer: a deal they'd reject is never headlined green. */}
@@ -1415,6 +1499,7 @@ function DealDeskPanel(props: {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>{draft.agmName} · your read</div>
                 <div style={{ fontSize: 13, color: ASSESS_TONE[draft.agmTone], fontWeight: 500 }}>{draft.agmLine}</div>
+                {draft.needsLine && <div data-testid="agm-needs-line" style={{ fontSize: 13, marginTop: 2 }}>{draft.needsLine}</div>}
               </div>
             </div>
           )}

@@ -6,13 +6,13 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { COMBINE_INTERVIEW_SLOTS, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
-import { LOTTERY_ODDS } from '@engine/league/tentpoles'
+import { lotteryOdds } from '@engine/league/tentpoles'
 import { Career } from './career'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function toSummer(seed: number): { career: Career; c: any } {
+function toSummer(seed: number, teamIdx = 5): { career: Career; c: any } {
   const data = generateLeague({ seed })
-  const career = new Career(data, seed, data.league.teams[5]!)
+  const career = new Career(data, seed, data.league.teams[teamIdx]!)
   const c = career as any
   c.trainingCamp = null
   c.boardMeetingYear = null
@@ -21,33 +21,97 @@ function toSummer(seed: number): { career: Career; c: any } {
 }
 
 describe('the draft lottery show', () => {
-  it('opens on the lottery press and shows exactly the draw the sim made', () => {
-    const { career, c } = toSummer(7301)
-    expect(career.getDashboard().lotteryPending).toBeUndefined()
-    career.step() // the season closes; the lottery is drawn
-    expect(career.getDashboard().lotteryPending).toBe(true)
-    const view = career.getDraftLottery()!
-    // The same order the draft is built from.
-    expect(view.order.map((x) => x.abbr)).toEqual(c.lastLottery.orderAbbrs)
-    expect(view.order[0]!.teamId).toBe(view.winnerTeamId)
-    expect(view.order.map((x) => x.pick)).toEqual(view.order.map((_, i) => i + 1))
-    // One ball for the first pick: the winner jumps, the clubs it passed drop one.
-    const w = view.order[0]!.seed
-    expect(w).toBeLessThanOrEqual(LOTTERY_ODDS.length)
-    for (const club of view.order.slice(1)) expect(club.seed).toBe(club.pick <= w ? club.pick - 1 : club.pick)
-    // The draw's shares are the sim's own odds, worst record first.
-    expect(view.pool.map((x) => x.seed)).toEqual(view.pool.map((_, i) => i + 1))
-    expect(view.pool.map((x) => x.odds)).toEqual(LOTTERY_ODDS.slice(0, view.pool.length).map((o) => Math.round((o / LOTTERY_ODDS.slice(0, view.pool.length).reduce((a, b) => a + b, 0)) * 1000) / 10))
-    expect(view.order.filter((x) => x.isUser).length).toBeLessThanOrEqual(1)
-    // Watching it changes nothing.
-    const again = JSON.stringify(career.getDraftLottery())
-    for (let i = 0; i < 5; i++) career.getDraftLottery()
-    expect(JSON.stringify(career.getDraftLottery())).toBe(again)
-    // The draft that follows picks in that order (picks that were not traded).
-    const first = view.order[0]!
-    const snap = career.exportSnapshot('t', new Date(0).toISOString())
-    const loaded = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
-    expect(loaded.getDraftLottery()?.winnerTeamId).toBe(first.teamId)
+  // Several seasons and several clubs in the user's chair, so the show is
+  // checked both for a club in the lottery and for one that made the playoffs.
+  for (const [seed, teamIdx] of [[7301, 5], [7304, 0], [7305, 11], [7306, 8]] as const) {
+    it(`holds only the clubs that missed the playoffs, and reveals the draw the sim made (seed ${seed})`, () => {
+      const { career, c } = toSummer(seed, teamIdx)
+      expect(career.getDashboard().lotteryPending).toBeUndefined()
+      const playoffClubs = new Set<string>()
+      for (const s of c.playoffs.rounds[0].series) { playoffClubs.add(s.highSeedTeamId); playoffClubs.add(s.lowSeedTeamId) }
+      expect(playoffClubs.size).toBeGreaterThan(0)
+      career.step() // the season closes; the lottery is drawn
+      expect(career.getDashboard().lotteryPending).toBe(true)
+      const view = career.getDraftLottery()!
+      const allClubs = (c.data.league.teams as string[]).map(String)
+      const missed = allClubs.filter((id) => !playoffClubs.has(id)).sort()
+
+      // The drum, the odds table and the board are the same clubs: every club
+      // that missed the playoffs and nobody else.
+      expect(view.pool.map((x) => x.teamId).sort()).toEqual(missed)
+      expect(view.order.map((x) => x.teamId).sort()).toEqual(missed)
+      for (const x of [...view.pool, ...view.order]) expect(playoffClubs.has(x.teamId)).toBe(false)
+      for (const d of view.draws!) {
+        expect(playoffClubs.has(d.teamId)).toBe(false)
+        const club = view.order.find((x) => x.teamId === d.teamId)!
+        expect([club.seed, club.pick]).toEqual([d.seed, d.pick])
+        expect(d.seed - d.pick).toBeLessThanOrEqual(view.maxJump!)
+        // (the worst record, jumped by the first winner, can win the second draw and pick second)
+        expect(d.seed - d.pick).toBeGreaterThanOrEqual(d.seed === 1 ? -1 : 0)
+      }
+      expect(view.draws![0]!.teamId).toBe(view.winnerTeamId)
+
+      // The same order the draft is built from.
+      expect(view.order.map((x) => x.abbr)).toEqual(c.lastLottery.orderAbbrs)
+      expect(view.order.map((x) => x.pick)).toEqual(view.order.map((_, i) => i + 1))
+      for (const club of view.order) expect(club.pick - club.seed).toBeLessThanOrEqual(2)
+      const firstRound = c.offseason.draft.order.filter((p: any) => p.round === 1).map((p: any) => p.originalTeamId as string)
+      expect(firstRound.slice(0, view.order.length)).toEqual(view.order.map((x) => x.teamId))
+      for (const id of firstRound.slice(view.order.length)) expect(playoffClubs.has(id)).toBe(true)
+      // The lottery moves first-round picks only: round two runs by record.
+      const secondRound = c.offseason.draft.order.filter((p: any) => p.round === 2).map((p: any) => p.originalTeamId as string)
+      expect(secondRound.slice(0, view.pool.length)).toEqual(view.pool.map((x) => x.teamId))
+
+      // The stated odds are the sim's own, worst record first, and sum to 100%.
+      expect(view.pool.map((x) => x.seed)).toEqual(view.pool.map((_, i) => i + 1))
+      const odds = lotteryOdds(view.pool.length)
+      expect(view.pool.map((x) => x.odds)).toEqual(odds.draw)
+      expect(view.pool.map((x) => x.oddsFirst)).toEqual(odds.first)
+      expect(view.pool.map((x) => x.oddsSecond)).toEqual(odds.second)
+      expect(Math.round(view.pool.reduce((s, x) => s + x.odds!, 0) * 10) / 10).toBe(100)
+
+      // The user's club is marked whether it is in the lottery or not.
+      const uid = c.userTeamId as string
+      if (playoffClubs.has(uid)) {
+        expect(view.order.some((x) => x.isUser)).toBe(false)
+        expect(view.userOutside).toBeDefined()
+        expect(view.userOutside!.slot).toBe(firstRound.indexOf(uid) + 1)
+        expect(view.userOutside!.slot).toBeGreaterThan(view.order.length)
+      } else {
+        expect(view.order.filter((x) => x.isUser)).toHaveLength(1)
+        expect(view.pool.filter((x) => x.isUser)).toHaveLength(1)
+        expect(view.userOutside).toBeUndefined()
+      }
+
+      // Watching it changes nothing, and it survives a save.
+      const again = JSON.stringify(career.getDraftLottery())
+      for (let i = 0; i < 5; i++) career.getDraftLottery()
+      expect(JSON.stringify(career.getDraftLottery())).toBe(again)
+      const snap = career.exportSnapshot('t', new Date(0).toISOString())
+      const loaded = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
+      expect(JSON.stringify(loaded.getDraftLottery())).toBe(again)
+    }, 240_000)
+  }
+
+  it('a save from before the two-draw lottery still opens: the show gets the eight clubs that were in that draw', () => {
+    const { career, c } = toSummer(7301, 5)
+    career.step()
+    const l = c.lastLottery
+    // The old shape: an eight-club pool, one winner first, no draws on file.
+    const seeds: string[] = l.seedTeamIds
+    const winner = seeds[3]!
+    c.lastLottery = {
+      orderAbbrs: l.orderAbbrs, movedUp: null, year: l.year, seedTeamIds: seeds,
+      orderTeamIds: [winner, ...seeds.filter((id) => id !== winner)],
+      winnerTeamId: winner,
+      pool: seeds.slice(0, 8).map((teamId, i) => ({ teamId, odds: [25, 19.5, 15.6, 11.5, 8.5, 6.2, 4.5, 3.2][i]! })),
+    }
+    const loaded = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', new Date(0).toISOString()))))
+    const view = loaded.getDraftLottery()!
+    expect(view.pool).toHaveLength(8)
+    expect(view.order.map((x) => x.teamId).sort()).toEqual(view.pool.map((x) => x.teamId).sort())
+    expect(view.draws).toEqual([{ teamId: winner, seed: 4, pick: 1 }])
+    expect(view.order[0]!.teamId).toBe(winner)
   }, 240_000)
 
   it('the combine press follows, and the lottery stands down', () => {

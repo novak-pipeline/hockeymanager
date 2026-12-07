@@ -30,6 +30,11 @@ import {
   runCombine,
   runDeadlineDay,
   runLottery,
+  lotteryOdds,
+  lotteryDrawOdds,
+  lotteryOrder,
+  LOTTERY_ODDS,
+  LOTTERY_MAX_JUMP,
   runTournament,
   tickRumors,
   type TentpolesState
@@ -489,99 +494,129 @@ describe('runDeadlineDay', () => {
 /* ═══════════════════════════════════════════════════ runLottery */
 
 describe('runLottery', () => {
+  const ids = (n: number): TeamId[] => Array.from({ length: n }, (_, i) => asTeamId(`t${i + 1}`))
+
   it('names the winner in its news, never a raw team id (owner, 2026-11-05)', () => {
-    const ids = Array.from({ length: 8 }, (_, i) => asTeamId(`t${i + 1}`))
-    for (let seed = 1; seed <= 40; seed++) {
-      const r = runLottery({ nonPlayoffTeamIds: ids, rng: new Rng(seed), year: 2027, nameOf: (id) => `Club ${id as string}` })
-      expect(r.newsSeeds.length).toBeGreaterThan(0)
-      for (const n of r.newsSeeds) {
-        expect(`${n.headline} ${n.body}`).toMatch(/Club t\d/)
-        expect(`${n.headline} ${n.body}`.replaceAll(/Club t\d/g, '')).not.toMatch(/\bt\d+\b/)
-        expect(n.headline).not.toMatch(/\b(1|2|3)th\b/)
+    for (const n of [8, 16]) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const r = runLottery({ nonPlayoffTeamIds: ids(n), rng: new Rng(seed), year: 2027, nameOf: (id) => `Club ${id as string}` })
+        expect(r.newsSeeds.length).toBeGreaterThan(0)
+        for (const s of r.newsSeeds) {
+          expect(`${s.headline} ${s.body}`).toMatch(/Club t\d/)
+          expect(`${s.headline} ${s.body}`.replaceAll(/Club t\d+/g, '')).not.toMatch(/\bt\d+\b/)
+          expect(`${s.headline} ${s.body}`).not.toMatch(/\b(1|2|3)th\b|undefined|NaN/)
+        }
       }
     }
   })
 
-  const teams8: TeamId[] = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'].map(
-    (id) => asTeamId(id)
-  )
+  it('the stated odds sum to 100% for any number of lottery clubs, worst record best', () => {
+    for (let n = 1; n <= 20; n++) {
+      const o = lotteryOdds(n)
+      const sum = (xs: number[]): number => Math.round(xs.reduce((a, b) => a + b, 0) * 10) / 10
+      expect(o.draw).toHaveLength(n)
+      expect(sum(o.draw)).toBe(100)
+      expect(Math.abs(sum(o.first) - 100)).toBeLessThanOrEqual(0.5)
+      if (n > 1) expect(Math.abs(sum(o.second) - 100)).toBeLessThanOrEqual(0.5)
+      for (let i = 1; i < n; i++) expect(o.draw[i]!).toBeLessThanOrEqual(o.draw[i - 1]!)
+      for (const x of o.draw) expect(x).toBeGreaterThan(0)
+    }
+    expect(lotteryDrawOdds(16)).toEqual([...LOTTERY_ODDS])
+    // Steep: the worst record holds more than a third of what the bottom five do
+    // between them, and thirty-seven times the best record's share.
+    expect(LOTTERY_ODDS[0]! / LOTTERY_ODDS[15]!).toBe(37)
+  })
 
-  it('returns an order covering all input teams', () => {
-    const rng = new Rng(1)
-    const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-    expect(result.order).toHaveLength(8)
-    for (const id of teams8) {
-      expect(result.order).toContain(id)
+  it('only the eleven worst records can pick first; the worst inherits what the rest win', () => {
+    const o = lotteryOdds(16)
+    for (let i = 11; i < 16; i++) expect(o.first[i]).toBe(0)
+    for (let i = 0; i < 11; i++) expect(o.first[i]!).toBeGreaterThan(0)
+    // 18.5 of its own plus the 7.0 held by the 12th to 16th records.
+    expect(o.first[0]).toBe(25.5)
+    for (let i = 1; i < 11; i++) expect(o.first[i]).toBe(LOTTERY_ODDS[i])
+  })
+
+  it('every club is in the order once, a winner moves up ten places at most and nobody drops more than two', () => {
+    for (const n of [1, 2, 3, 8, 14, 16]) {
+      const teams = ids(n)
+      for (let seed = 0; seed < 600; seed++) {
+        const r = runLottery({ nonPlayoffTeamIds: teams, rng: new Rng(seed), year: 2026 })
+        expect(r.order).toHaveLength(n)
+        expect(new Set(r.order.map((id) => id as string)).size).toBe(n)
+        expect(r.pool!.map((x) => x.teamId)).toEqual(teams)
+        const won = new Set(r.draws!.map((d) => d.teamId as string))
+        expect(r.draws!.length).toBe(n >= 3 ? 2 : n === 2 ? 2 : 1)
+        expect(r.winner).toBe(r.draws![0]!.teamId)
+        r.order.forEach((id, i) => {
+          const from = teams.indexOf(id)
+          expect(from - i).toBeLessThanOrEqual(LOTTERY_MAX_JUMP)
+          expect(i - from).toBeLessThanOrEqual(2)
+          // Only a draw winner ever moves up.
+          if (i < from) expect(won.has(id as string)).toBe(true)
+        })
+        for (const d of r.draws!) {
+          expect(d.seed).toBe(teams.indexOf(d.teamId) + 1)
+          expect(d.pick).toBe(r.order.indexOf(d.teamId) + 1)
+          // (the worst record can win the second draw after being jumped: it picks second)
+          expect(d.pick).toBeLessThanOrEqual(d.seed + 1)
+        }
+        if (r.movedUp) {
+          expect(r.movedUp.to).toBe(r.order.indexOf(r.movedUp.teamId) + 1)
+          expect(r.movedUp.from - r.movedUp.to).toBeGreaterThanOrEqual(3)
+        }
+      }
     }
   })
 
-  it('order has no duplicates', () => {
-    const rng = new Rng(2)
-    const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-    const unique = new Set(result.order.map((id) => id as string))
-    expect(unique.size).toBe(result.order.length)
-  })
-
-  it('emits at least one news seed', () => {
-    const rng = new Rng(3)
-    const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-    expect(result.newsSeeds.length).toBeGreaterThanOrEqual(1)
-  })
-
-  it('bottom-weighted team wins more often over many seeds', () => {
-    const many = 2000
-    let worstWins = 0
+  it('frequencies over many lotteries match the stated odds, draw by draw and slot by slot', () => {
+    const n = 16
+    const teams = ids(n)
+    const many = 40_000
+    const draw1 = new Array<number>(n).fill(0)
+    const first = new Array<number>(n).fill(0)
+    const second = new Array<number>(n).fill(0)
     for (let seed = 0; seed < many; seed++) {
-      const rng = new Rng(seed)
-      const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-      if (result.order[0] === teams8[0]) worstWins++
+      const r = runLottery({ nonPlayoffTeamIds: teams, rng: new Rng(seed * 31 + 7), year: 2026 })
+      draw1[teams.indexOf(r.winner!)]!++
+      first[teams.indexOf(r.order[0]!)]!++
+      second[teams.indexOf(r.order[1]!)]!++
     }
-    const rate = worstWins / many
-    // Worst team has 25% odds — expect ~20–30% empirically
-    expect(rate).toBeGreaterThan(0.18)
-    expect(rate).toBeLessThan(0.33)
+    const o = lotteryOdds(n)
+    for (let i = 0; i < n; i++) {
+      // Within 0.8 of a percentage point: more than four standard errors at 40,000 draws.
+      expect(Math.abs((draw1[i]! / many) * 100 - o.draw[i]!)).toBeLessThan(0.8)
+      expect(Math.abs((first[i]! / many) * 100 - o.first[i]!)).toBeLessThan(0.8)
+      expect(Math.abs((second[i]! / many) * 100 - o.second[i]!)).toBeLessThan(0.8)
+    }
   })
 
-  it('sets movedUp when a low-odds team wins', () => {
-    // Try enough seeds to find a case where a team at index >= 3 wins
-    let found = false
-    for (let seed = 0; seed < 500 && !found; seed++) {
-      const rng = new Rng(seed)
-      const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-      if (result.movedUp !== null) {
-        expect(result.movedUp.to).toBe(1)
-        expect(result.movedUp.from).toBeGreaterThanOrEqual(4)
-        found = true
-      }
+  it('is the same draw for the same seed', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const a = runLottery({ nonPlayoffTeamIds: ids(16), rng: new Rng(seed), year: 2026 })
+      const b = runLottery({ nonPlayoffTeamIds: ids(16), rng: new Rng(seed), year: 2026 })
+      expect(a.order).toEqual(b.order)
+      expect(a.draws).toEqual(b.draws)
     }
-    // This will very likely find one in 500 seeds given ~40% chance per run
+  })
+
+  it('a first-draw winner outside the bottom eleven moves up ten and the worst record keeps first', () => {
+    expect(lotteryOrder(16, 12, null).slice(0, 4)).toEqual([0, 1, 12, 2])
+    expect(lotteryOrder(16, 11, null).slice(0, 3)).toEqual([0, 11, 1])
+    expect(lotteryOrder(16, 10, null).slice(0, 3)).toEqual([10, 0, 1])
+    // The second winner never jumps the first.
+    expect(lotteryOrder(16, 11, 4).slice(0, 4)).toEqual([0, 11, 4, 1])
+    expect(lotteryOrder(16, 3, 15).slice(0, 7)).toEqual([3, 0, 1, 2, 4, 15, 5])
   })
 
   it('handles a single team gracefully', () => {
-    const rng = new Rng(5)
-    const result = runLottery({ nonPlayoffTeamIds: [asTeamId('solo')], rng, year: 2026 })
-    expect(result.order).toHaveLength(1)
-    expect(result.order[0]).toBe(asTeamId('solo'))
+    const result = runLottery({ nonPlayoffTeamIds: [asTeamId('solo')], rng: new Rng(5), year: 2026 })
+    expect(result.order).toEqual([asTeamId('solo')])
   })
 
   it('returns empty order for empty input', () => {
-    const rng = new Rng(6)
-    const result = runLottery({ nonPlayoffTeamIds: [], rng, year: 2026 })
+    const result = runLottery({ nonPlayoffTeamIds: [], rng: new Rng(6), year: 2026 })
     expect(result.order).toHaveLength(0)
     expect(result.movedUp).toBeNull()
-  })
-
-  it('worst team appears first more often than 8th-worst with equal length teams', () => {
-    // Extra: confirm worst > 8th worst across 1000 seeds
-    const many = 1000
-    let firstWins = 0, eighthWins = 0
-    for (let seed = 0; seed < many; seed++) {
-      const rng = new Rng(seed * 17 + 3)
-      const result = runLottery({ nonPlayoffTeamIds: teams8, rng, year: 2026 })
-      if (result.order[0] === teams8[0]) firstWins++
-      if (result.order[0] === teams8[7]) eighthWins++
-    }
-    expect(firstWins).toBeGreaterThan(eighthWins * 2)
   })
 })
 

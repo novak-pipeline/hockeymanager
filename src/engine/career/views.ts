@@ -1957,6 +1957,28 @@ export interface TradeTextThreadView {
   }
 }
 
+/** One thing a club is short of, as its trade evaluation reads it (clubNeeds.ts). */
+export interface ClubNeedView {
+  /** Stable id: "C:top", "RD:middle", "picks", "prospects", "capRoom". */
+  key: string
+  kind: 'player' | 'picks' | 'prospects' | 'capRoom'
+  /** "a top-six centre", "draft picks". */
+  label: string
+  /** The fact behind it ("Erik Haula is playing in the top six"). */
+  why: string
+  urgency: 'pressing' | 'real' | 'mild'
+}
+
+/** A club's needs and what it would move, for the trade desk. */
+export interface ClubNeedsView {
+  /** "Chasing a Cup" / "Retooling" / "Rebuilding". */
+  stance: string
+  /** Most pressing first. Never empty. */
+  needs: ClubNeedView[]
+  /** Men the club has a reason to move (the same test as the league block). */
+  wouldMove: Array<{ playerId: string; name: string; position: string; reason: string }>
+}
+
 export interface TradePartnerView {
   teamId: string
   teamName: string
@@ -1967,6 +1989,15 @@ export interface TradePartnerView {
   capSpace: number
   /** Position groups the partner is thin on (below target depth). */
   needs: string[]
+  /** What the club is short of and what it would move: the list its trade
+   *  evaluation reads. Additive (2026-12); supersedes `needs` on the desk. */
+  needsDetail?: ClubNeedsView
+  /** The GM's own assets (player id or pick id) that answer one of this
+   *  club's needs, with the need's label. Additive. */
+  myAssetsMeeting?: Record<string, string>
+  /** This club's players (player id) who answer one of the GM's own needs,
+   *  on his scouts' read of them. Additive. */
+  theirAssetsMeeting?: Record<string, string>
   /** Philosophy label shown in the UI. */
   philosophy: string
   /** The club's named GM (Living World LW2). Optional/additive. */
@@ -1993,6 +2024,8 @@ export interface TradesView {
   deadlineLive?: { label: string; leftLabel: string }
   /** User team's current cap space. */
   myCapSpace: number
+  /** The GM's own club, read the same way as every partner. Additive. */
+  myNeeds?: ClubNeedsView
 }
 
 /** One asset (player or pick) in the live trade-builder balance breakdown. */
@@ -2023,6 +2056,9 @@ export interface TradeDraftAsset {
   /** Why the partner lands where it does ("Rebuilding club", "Thin at R-shot
    *  defence", "Below market by ~22%"). */
   partnerDrivers?: ValueDriver[]
+  /** The need this asset answers for the club RECEIVING it (the partner's
+   *  need for a piece you give, your own for a piece you get). Additive. */
+  meetsNeed?: string
 }
 
 /**
@@ -2079,6 +2115,11 @@ export interface TradeDraftView {
   callsLine?: string
   /** True when the next call or two reaches the line. */
   callsNear?: boolean
+  /** The partner's needs against this package: which are answered and by
+   *  what, and which are not. Additive (2026-12). */
+  partnerNeeds?: Array<{ key: string; label: string; urgency: 'pressing' | 'real' | 'mild'; metBy?: string }>
+  /** The assistant GM on whether the package addresses what they need. */
+  needsLine?: string
 }
 
 /* ────────────────────────── deadline day hub ────────────────────────── */
@@ -3676,7 +3717,9 @@ export interface CareerSnapshot {
       orderTeamIds?: string[]
       seedTeamIds?: string[]
       winnerTeamId?: string
-      pool?: Array<{ teamId: string; odds: number }>
+      pool?: Array<{ teamId: string; odds: number; first?: number; second?: number }>
+      draws?: Array<{ teamId: string; seed: number; pick: number }>
+      playoffTeamIds?: string[]
     } | null
     /** Persisted press schedule state (Task #39); optional for older saves. */
     pressSchedule?: import('@engine/story/pressSchedule').PressScheduleState
@@ -4704,17 +4747,31 @@ export interface LotteryClubView {
   pick: number
   /** Share of the draw, percent. Absent for a club outside the draw. */
   odds?: number
+  /** True chance of leaving the lottery with the first / second overall pick, percent. */
+  oddsFirst?: number
+  oddsSecond?: number
 }
 
 /** The draft lottery, as the sim drew it. The show only reveals this. */
 export interface DraftLotteryView {
   year: number
-  /** Every club that missed the playoffs, by final pick (index 0 picks first). */
+  /** Every club in the lottery, by final pick (index 0 picks first). Lottery
+   *  clubs only: a club that made the playoffs is never in this list. */
   order: LotteryClubView[]
-  /** The clubs in the draw, worst record first. */
+  /** The clubs in the draw, worst record first. The same clubs as `order`. */
   pool: LotteryClubView[]
+  /** The winner of the first draw. */
   winnerTeamId: string
   userTeamId: string
+  /** The draws as made, first draw first. `seed` = where its record had the
+   *  winner (1 = worst), `pick` = where it picks. Additive. */
+  draws?: Array<{ teamId: string; seed: number; pick: number }>
+  /** A winner moves up at most this many places. */
+  maxJump?: number
+  /** Set when the user's club made the playoffs and is not in the lottery:
+   *  the first-round slot its record gives it, and whether it still holds
+   *  that pick. */
+  userOutside?: { name: string; abbr: string; slot: number; ownsPick: boolean }
   /** The class's top-ranked prospect on the public lists. */
   topProspect?: { playerId: string; name: string; position: string; club?: string }
 }

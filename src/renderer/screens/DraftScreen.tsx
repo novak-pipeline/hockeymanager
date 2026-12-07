@@ -373,10 +373,10 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
             {movedUp.teamAbbr}
           </span>
           <span>
-            wins the lottery, jumps from{' '}
+            won the first lottery draw, up from{' '}
             <strong style={{ color: 'var(--amber)' }}>{movedUp.from}{getOrdinalSuffixD(movedUp.from)}</strong>
             {' '}to{' '}
-            <strong style={{ color: 'var(--green)' }}>1st overall</strong>!
+            <strong style={{ color: 'var(--green)' }}>{movedUp.to}{getOrdinalSuffixD(movedUp.to)} overall</strong>
           </span>
         </div>
       )}

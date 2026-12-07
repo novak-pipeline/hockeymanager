@@ -34,6 +34,7 @@ import type { DraftPick, Handedness, Player, PlayerId, Position, Team, TeamId } 
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
 import { payTolerance, talentShift, wageIndex } from './economy'
+import { clubNeeds, needFitMultiplier, type ClubNeed } from './clubNeeds'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 
@@ -737,6 +738,23 @@ export interface ClubLens {
   capSpace: number
   /** 0 = October … 1 = the final hours before the deadline. */
   deadlineProximity: number
+  /** What the club is short of (clubNeeds.ts), read off the same roster as
+   *  `depth`. A man who answers one is worth more to it. Absent → no need
+   *  premium (tests and callers that build a bare lens). */
+  needs?: ReadonlyArray<ClubNeed>
+}
+
+/** The lens's stated needs, from the same roster, stance and cap it prices with. */
+export function lensNeeds(
+  team: Team,
+  players: Map<PlayerId, Player>,
+  lens: Pick<ClubLens, 'posture' | 'philosophy' | 'capSpace' | 'deadlineProximity'>,
+  leaving: ReadonlyArray<Player> = [],
+): ClubNeed[] {
+  return clubNeeds(team, players, {
+    posture: lens.posture, philosophy: lens.philosophy, capSpace: lens.capSpace,
+    deadlineProximity: lens.deadlineProximity, leaving,
+  }).needs
 }
 
 /**
@@ -845,6 +863,9 @@ export function positionalFitMultiplier(player: Player, lens: ClubLens, placemen
     else if (side < DEFENCE_SIDE_TARGET) m *= 1.06
     else if (side >= DEFENCE_SIDE_TARGET + 2) m *= 0.92
   }
+  // The club's stated needs (clubNeeds.ts): the man who takes the job it is
+  // short of is worth more to it than his book value.
+  m *= needFitMultiplier(player, lens.needs)
   return m
 }
 
@@ -1856,6 +1877,9 @@ export function evaluateProposal(args: {
    * Measured on the imported 32-club league, two seasons, seed 2029: with the
    * guards on between AI clubs the league made 65 trades a season (band
    * 70-130, hockey trades 43 -> 16); with them off 79.5 (84.5 before 2026-12).
+   * (Those are one seed. Over three seeds the level was about 80 either way;
+   * see docs/LIVING-WORLD-ECONOMY-AND-AI.md section 6 for the measurement and
+   * for how the market reached about 100 with these rules unchanged.)
    * Every deal with the GM's own club leaves this off.
    */
   betweenClubs?: boolean
@@ -1966,6 +1990,9 @@ export function evaluateProposal(args: {
     capSpace: partnerTeam.finances.salaryCap - partnerCapUsed,
     deadlineProximity: ctx?.deadlineProximity ?? 0,
   }
+  // Its needs, read after the men it is sending out have left: the hole a
+  // departure opens is a need the deal has to answer.
+  lens.needs = lensNeeds(partnerTeam, partnerPlayers, lens, receive.players)
   const lensCtx: AssetValueContext = { year }
   // Every lens read of a player goes through here, so the farm flag reaches the
   // valuation on BOTH sides of the deal — the prospect the partner is buying and
@@ -2464,6 +2491,7 @@ export function generateAiOffers(args: {
     deadlineProximity:
       daysLeft !== undefined && daysLeft >= 0 && daysLeft <= 45 ? 1 - daysLeft / 45 : 0,
   }
+  offerLens.needs = lensNeeds(partner, players, offerLens)
 
   // Target one of the user's best few players at the need group. NTC players
   // would veto the move and injured players don't get shopped for.
@@ -2639,6 +2667,7 @@ export function solicitOffersForPlayer(args: {
       capSpace: partner.finances.salaryCap - rosterCapUsed(partner, players),
       deadlineProximity: args.deadlineProximity ?? 0,
     }
+    bidLens.needs = lensNeeds(partner, players, bidLens)
     const myValueOfTarget = arrivalValue(target, partner, players, bidLens)
     // A deal he would have to be paid to take is no bid at all.
     if (myValueOfTarget < MIN_BID_VALUE) { args.why?.('noValue'); continue }

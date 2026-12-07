@@ -161,5 +161,13 @@ export interface League {
      *  fictional league whose top end sits lower on the same scale is priced by
      *  standing). Optional — calibrated the first time the economy installs. */
     priceShift?: number
+    /** This season's anchors, measured once when the year opens and held for
+     *  the year: the league's top-end talent and its pay tolerance. Saved so a
+     *  career prices men the same before and after a reload (measured again
+     *  mid-season they come out different, and every trade value moves). */
+    talentYear?: number
+    talentNow?: number
+    payYear?: number
+    payToleranceNow?: number
   }
 }

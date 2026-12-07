@@ -201,12 +201,13 @@ export function pickClassWords(round: number): string {
   return 'a late pick'
 }
 
-/** The league-block column's wording of the same class. */
+/** The league-block column's wording: the round itself. The ask is a real
+ *  pick the club would take, so the column says which one. A board that reads
+ *  "a late pick" down every depth row tells the GM nothing about which man is
+ *  the cheaper one. */
 export function pickClassLong(round: number): string {
-  if (round === 1) return 'a 1st-round pick'
-  if (round === 2) return 'a 2nd-round pick'
-  if (round <= 4) return 'a mid-round pick'
-  return 'a late pick'
+  const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'][round - 1] ?? `${round}th`
+  return `a ${ord}-round pick`
 }
 
 /** An arriving roster player by the job the asking club would give him. */
