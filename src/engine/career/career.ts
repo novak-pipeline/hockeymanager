@@ -1123,6 +1123,7 @@ import {
   type LinesUpdate,
   type LockerRoomView,
   type OffseasonView,
+  type OffseasonDecisionView,
   type ContractDetailView,
   type NegotiationOfferRead,
   type NegotiationView,
@@ -14361,7 +14362,7 @@ export class Career {
             `The club's: $${(clubFiling / 1e6).toFixed(2)}M. The hearing is July ${ARB_HEARING_DAY}; the arbitrator's award will land somewhere between.\n\n` +
             `Settle at the door — $${(r25((clubFiling + playerFiling) / 2) / 1e6).toFixed(2)}M, one or two years — and nobody has to hear the club argue his case down. ` +
             `Go to the hearing and you get the arbitrator's number, and the room remembers what was said about him. After the award you may still walk away.`,
-            { playerId: e.playerId as string, teamId: this.userTeamId as string }
+            { playerId: e.playerId as string, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } }
           )
         }
         // A tender is a contract he can take. A qualified man who reaches July 1
@@ -16996,7 +16997,7 @@ export class Career {
       this.pushNews('contract', `Arbitration: ${p.name} is awarded $${(c.salary / 1e6).toFixed(2)}M`,
         `The arbitrator has ruled on ${p.name}: $${(c.salary / 1e6).toFixed(2)}M × ${c.years} — ${lean}. ` +
         `He sat through the club's case against him, and it stung.\n\nAccept the award, or walk away and he is an unrestricted free agent. An unanswered award binds the club when the window closes.`,
-        { playerId: c.playerId, teamId: this.userTeamId as string })
+        { playerId: c.playerId, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } })
     }
   }
 
@@ -20653,7 +20654,10 @@ export class Career {
       `Nothing is tendered until you do it, and the deadline is July 1. ` +
       `A qualifying offer keeps his restricted rights: he can accept it as a one-year deal, file for arbitration, ` +
       `or be offer-sheeted by a rival. No tender and he's an unrestricted free agent, for nothing.`
-    this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {})
+    this.pushNews('contract', `Qualifying offers due: ${rfas.length} restricted free agent${rfas.length > 1 ? 's' : ''}`, body, {
+      teamId: this.userTeamId as string,
+      action: { label: 'Open the offseason desk', screen: 'offseason' },
+    })
   }
 
   /** The last press before July 1, with RFAs nobody has decided on: their names,
@@ -29439,6 +29443,7 @@ export class Career {
       devCampPending: this.devCampShowable(),
       ...(this.phase === 'offseason' && this.offseason
         ? {
+            offseasonDecisions: this.offseasonDecisions().filter((d) => d.id !== 'unsigned').reduce((sum, d) => sum + d.count, 0),
             offseasonStageLabel: (
               {
                 awards: 'Season awards',
@@ -37157,7 +37162,69 @@ export class Career {
       }),
       capUsed,
       salaryCap: team.finances.salaryCap,
+      decisions: this.offseasonDecisions(),
+      expiringRights: os.stage === 'resign' || os.stage === 'freeAgency' || os.stage === 'draft' ? this.rightsRunningOut() : [],
     }
+  }
+
+  /** Unsigned picks of ours whose rights run out at the next deadline, best
+   *  prospect first, each with the staff's call as a label. */
+  private rightsRunningOut(): NonNullable<OffseasonView['expiringRights']> {
+    const ranks = this.orgProspectRanks()
+    const rows: Array<{ rank: number; row: NonNullable<OffseasonView['expiringRights']>[number] }> = []
+    for (const [id, home] of this.rightsHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      const call = this.prospectCallFor(p, home)
+      if (!call || !call.finalYear) continue
+      rows.push({
+        rank: ranks.get(id) ?? 999,
+        row: { playerId: id, name: p.name, position: p.position, age: p.age, club: home.team.name, date: call.date, advice: ADVICE_LABEL[call.advice] },
+      })
+    }
+    return rows.sort((a, b) => a.rank - b.rank || a.row.name.localeCompare(b.row.name)).map((r) => r.row)
+  }
+
+  /**
+   * What on the offseason desk is waiting on the GM himself, in the order the
+   * summer runs. Staff advise and the GM acts, so each of these stays open
+   * until he answers it; `ifLeft` says what the calendar does otherwise.
+   */
+  private offseasonDecisions(): OffseasonDecisionView[] {
+    const os = this.offseason
+    if (!os || this.phase !== 'offseason') return []
+    const out: OffseasonDecisionView[] = []
+    const n = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
+    if (this.draftPending()) {
+      out.push({ id: 'draft', label: 'The entry draft is on', count: 1, ifLeft: 'Nothing moves until every pick is in', anchor: 'draft' })
+    }
+    if (os.stage === 'resign') {
+      if (this.offerSheets.length > 0) {
+        out.push({ id: 'offerSheets', label: n(this.offerSheets.length, 'offer sheet on your player', 'offer sheets on your players'), count: this.offerSheets.length, ifLeft: 'Unmatched, he leaves for the draft picks', anchor: 'offerSheets' })
+      }
+      const farmDepth = (id: string): boolean => this.isFarmDepth(asPlayerId(id))
+      const counters = this.resignOffers.filter((o) => o.status === 'countered' && !farmDepth(o.playerId)).length
+      if (counters > 0) out.push({ id: 'counters', label: n(counters, 'counter-offer to answer', 'counter-offers to answer'), count: counters, ifLeft: 'His camp waits, and its patience runs down', anchor: 'resign' })
+      const undecided = this.undecidedRfas().length
+      if (undecided > 0) out.push({ id: 'qualifying', label: n(undecided, 'qualifying offer undecided', 'qualifying offers undecided'), count: undecided, ifLeft: 'No tender by July 1 and he walks, unrestricted', anchor: 'resign' })
+      const talking = new Set(this.resignOffers.filter((o) => o.status === 'pending' || o.status === 'countered').map((o) => o.playerId))
+      const rows = new Map(this.resignStatus)
+      for (const id of this.orgExpiring()) if (!rows.has(id)) rows.set(id, 'pending')
+      const open = [...rows].filter(([id, st]) => st === 'pending' && !talking.has(id as string) && !this.isFarmDepth(id)).length
+      if (open > 0) out.push({ id: 'unsigned', label: n(open, 'expiring player with no offer out', 'expiring players with no offer out'), count: open, ifLeft: 'Unsigned on July 1, they go to market', anchor: 'resign' })
+    }
+    if (os.stage === 'resign' || os.stage === 'freeAgency') {
+      const rights = this.rightsRunningOut().length
+      if (rights > 0) out.push({ id: 'rights', label: n(rights, 'draft pick whose rights run out', 'draft picks whose rights run out'), count: rights, ifLeft: 'Unsigned at the deadline, the rights lapse', anchor: 'rights' })
+    }
+    if (os.stage === 'freeAgency') {
+      const sealed = this.arbitrationCases.filter((c) => c.heard === false).length
+      if (sealed > 0) out.push({ id: 'arbitrationSettle', label: n(sealed, 'arbitration case you can still settle', 'arbitration cases you can still settle'), count: sealed, ifLeft: `It goes to a hearing on July ${ARB_HEARING_DAY}`, anchor: 'arbitration' })
+      const awards = this.arbitrationCases.filter((c) => c.heard !== false).length
+      if (awards > 0) out.push({ id: 'arbitrationAward', label: n(awards, 'arbitration award to accept or walk from', 'arbitration awards to accept or walk from'), count: awards, ifLeft: 'Unanswered, the award binds the club', anchor: 'arbitration' })
+      if (this.rosterStop() !== null) out.push({ id: 'roster', label: 'Your roster is short', count: 1, ifLeft: 'The summer cannot end until it is filled', anchor: 'market' })
+    }
+    return out
   }
 
   private computeAwards(): Array<{ award: string; winner: ReturnType<typeof badge> & { teamAbbr: string } }> {

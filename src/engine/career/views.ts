@@ -628,6 +628,9 @@ export interface DashboardView {
   scoutDigestNewsId?: string
   /** Offseason: human stage label for headers ('Free agency — day 3'). Optional/additive. */
   offseasonStageLabel?: string
+  /** Offseason: how many things on the desk wait on the GM's own decision (the
+   *  number on the sidebar's Offseason item). Optional/additive. */
+  offseasonDecisions?: number
   /** M3: development camp is on the calendar — Continue walks you in. Optional/additive. */
   devCampPending?: boolean
   /** M3: cut day — training camp decisions await before opening night. Optional/additive. */
@@ -2800,6 +2803,33 @@ export interface OffseasonView {
   }>
   capUsed: number
   salaryCap: number
+  /** What needs the GM's own decision today, in the order the summer runs.
+   *  `anchor` names the section of the desk that holds it. Empty when nothing
+   *  is waiting. Optional/additive. */
+  decisions?: OffseasonDecisionView[]
+  /** Unsigned draft picks whose rights run out this summer, with the staff's
+   *  one-line call beside each. Optional/additive. */
+  expiringRights?: Array<{
+    playerId: string; name: string; position: string; age: number
+    /** Where he plays. */
+    club: string
+    /** The day the rights run out, as the profile prints it. */
+    date: string
+    /** The staff's call, as a label ("Sign him now"). A hint, never an action. */
+    advice: string
+  }>
+}
+
+/** One thing on the offseason desk that is waiting on the GM. */
+export interface OffseasonDecisionView {
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster'
+  /** "2 qualifying offers undecided". */
+  label: string
+  count: number
+  /** What happens if it is left alone, in a few words. */
+  ifLeft: string
+  /** Section of the desk: 'draft' | 'offerSheets' | 'resign' | 'rights' | 'arbitration' | 'market'. */
+  anchor: string
 }
 
 export interface PayrollRowView extends PlayerBadge {

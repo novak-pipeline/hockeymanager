@@ -6,7 +6,7 @@ export type IconKey =
   | 'home' | 'inbox' | 'feed' | 'squad' | 'squadPlanner' | 'dynamics' | 'tactics'
   | 'dataHub' | 'staff' | 'training' | 'medical' | 'devCenter'
   | 'schedule' | 'competitions' | 'world' | 'scouting' | 'transfers'
-  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'freeAgents' | 'gmCareer'
+  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'freeAgents' | 'gmCareer' | 'offseason'
 
 export interface SubTab { id: ScreenId; label: string }
 
@@ -26,22 +26,28 @@ export interface NavItem {
   match: ScreenId[]
   /** Optional in-page tabs shown under the topbar. */
   subTabs?: SubTab[]
-  /** Render an unread badge from dashboard.unreadNews. */
-  badge?: 'unread'
+  /** Render a badge: unread mail (dashboard.unreadNews), or how many things on
+   *  the offseason desk wait on the GM (dashboard.offseasonDecisions). */
+  badge?: 'unread' | 'offseason'
 }
 
 /** Build the full FM-style sidebar (phase adds Draft/Offseason/Playoffs to Competitions). */
 export function buildNav(phase: DashboardView['phase']): NavItem[] {
   const compExtra: SubTab[] = []
   if (phase === 'playoffs') compExtra.push({ id: 'playoffs', label: 'Playoffs' })
-  if (phase === 'offseason') {
-    compExtra.push({ id: 'draft', label: 'Draft' })
-    compExtra.push({ id: 'offseason', label: 'Offseason' })
-  }
+  // The summer has its own place in the rail, right under the inbox, for as
+  // long as it runs: the desk and the draft. (It used to be the last sub-tab
+  // of Competitions, which is where nobody looks for a contract decision.)
+  const summer: NavItem[] = phase === 'offseason'
+    ? [{ id: 'offseason', label: 'Offseason', icon: 'offseason', section: 'overview', screen: 'offseason', match: ['offseason', 'draft'], badge: 'offseason',
+        subTabs: [{ id: 'offseason', label: 'The desk' }, { id: 'draft', label: 'Draft' }] }]
+    : []
+  const compSummer: ScreenId[] = phase === 'offseason' ? [] : ['draft', 'offseason']
   return [
     { id: 'home', label: 'Home', icon: 'home', section: 'overview', screen: 'dashboard', match: ['dashboard', 'staffMeeting'],
       subTabs: [{ id: 'dashboard', label: 'Overview' }, { id: 'staffMeeting', label: 'Staff Meeting' }] },
     { id: 'inbox', label: 'Inbox', icon: 'inbox', section: 'overview', screen: 'inbox', match: ['inbox'], badge: 'unread' },
+    ...summer,
     // Playtest #9 — the Feed used to be a SUB-TAB of the Inbox, which framed it
     // as exactly the thing it must not be: a second inbox. It isn't your mail;
     // it's the league talking, and you browse it because you want to, not
@@ -63,7 +69,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'schedule', label: 'Schedule', icon: 'schedule', section: 'competition', screen: 'calendar', match: ['calendar', 'matchcenter'],
       subTabs: [{ id: 'calendar', label: 'Calendar' }, { id: 'matchcenter', label: 'Match' }] },
     { id: 'competitions', label: 'Competitions', icon: 'competitions', section: 'competition', screen: 'leagueOverview',
-      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', 'draft', 'offseason', 'playoffs'],
+      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', 'playoffs', ...compSummer],
       subTabs: [
         { id: 'leagueOverview', label: 'Overview' },
         { id: 'standings', label: 'Standings' },
