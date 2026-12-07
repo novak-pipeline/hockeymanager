@@ -365,6 +365,57 @@ so the league numbers stay NHL-like.)
 - `import_owner.mjs` had a broken string (a raw line break inside quotes) since the civilian step was added, so
   `npm run import:owner-assets` could not start; fixed.
 
+## WIP, stopped at a usage limit (2026-12-06): the stick rides in the hands (branch `wip/stick-rides-in-hands`)
+
+NOT merged into `improve-loop`; one engine test fails on this branch (see below). What it does:
+- `src/render3d/rideGrip.ts` + `AthleteRig.rideGrips` / `followArm` (athlete.ts): for owner models the stick is put in the
+  TOP hand exactly as the playing clips hold it, the blade is brought to the ice / the puck by turning the stick about that
+  hand, the low hand rides the stick, both arms keep the clip's own elbow shape. Replaces `lockGrips` for owner rigs
+  (harness `?ride=0` = the old lock). The pack's clips hold the pack's 5.6 ft stick: the drawn 5 ft stick slides up into the
+  top hand and the low hand closes up in proportion.
+- `hold_two` / `hold_carry` are BASE holds (`animCatalog` `base`): always on, under every action clip. The carrier keeps
+  `hold_two` (`Rink3dRenderer.carryHold` false; `?carryhold=1` for the keyed one). The keyed `stickhandle` loop is off for
+  owner rigs (it stood the stick up like a cane).
+- The frame loop ignores a timestamp that runs backwards (every probe stepped the clock back once and switched the hold
+  off for a quarter of the skaters for 5-6 s: older probe readings are polluted by that).
+- Engine: `physics.ts` `CARRY_AHEAD_FT` 2.9 (was 2.3) and `CARRY_FORE_FT` 0.9 (the puck is carried on his forehand side by
+  handedness). `math.ts` `CARRY_DRAW` ahead 0.15, sideMin 1.5. FAILING: `agentSim.test` "carried puck on the blade":
+  `src/engine/analysis/analyze.ts` still measures against `BLADE_REACH_FT` dead ahead; it must use the new blade point
+  (then re-run the engine suite and `flow.measure` for the calibration bands; not done).
+- New probe: `R3D_PORT=5183 node scripts/dev/render3d-harness/ride-probe.mjs --secs=45 --from=0.12`.
+- Measured with holds as upper-body clips (owner model, seed 3): elbow pops 0.25-0.37 a skater-second (old lock 0.65 on
+  the same reading), forearm through torso 1.6%, stick through a thigh 3.1%, forearm through a thigh 1.7%.
+- Tried last and BACKED OUT in this commit: holds as arms-only clips (mask 'arms', torso left to the skating clip) with
+  the hold keeping its tilt (`RIDE.leanKeep`): stick through a thigh went to 28%. The mask type and the tilt code are still
+  there; the holds are back on 'upper'. NOT re-measured after backing out.
+- Still open: hold under `skate_start` / `hockey_stop` (stick through thigh 20%, blade up to 1.7 ft off the ice on a
+  start), poke / pass / check clips still pop, `npm run code-map` not run for the new files, owner clips were rebuilt with a
+  re-keyed `hold_carry` (git-ignored glb in the main checkout).
+
+### Stopped again at a usage limit (2026-12-06, evening), still on `wip/stick-rides-in-hands`
+
+- DONE since the note above: the analysis measure follows the new blade point (engine suite 56/56 with the forehand-side carry);
+  holds re-measured after backing out the arms-only experiment (pops 0.34 a skater-second; stick through thigh 4.5%, mostly
+  `skate_start`); `rideGrip.test.ts` (4 tests); render3d suite green.
+- IN THE TREE BUT NOT TESTED: the post-goal sequence in `agentSim.ts` (`GOAL_HUG_S` 3.6, `GOAL_GO_S` 3.8, `GOAL_TAPS_S` 2.8:
+  gather on the scorer, skate to the end of their own bench, along it with the scorer first, THEN the change; direction by the
+  scorer's handedness so his bottom hand is on the bench side). Engine suite and typecheck NOT run on it.
+  `benchPeople.ts` `reach` + `AthleteRig.reachHand` (a bench man's glove over the boards by a real arm solve) are written but
+  nothing calls them yet. `rink3dRenderer.ts` has a first `GOAL_SEQ` retime and a bench fly-by camera that must be REPLACED.
+  `stickMoves.ts` (pass and dekes as blade movements over the hold) is written, unwired, untested.
+- OWNER'S DIRECTION for the bench cut after a goal (2026-12-06): "fix how the camera cuts to the bench and they all do that
+  weird bent arm thing... or just remove it, or a shot of the player that scored cam on him skating past bench taping gloves
+  of people on bench... but cam in a way you only see their gloves to avoid jank". Plan: remove the director's `benchReaction`
+  shot on goals (`render2d/broadcast/director.ts` goalSequence); goal sequence = scorer close-up (camera higher, it was inside
+  the huddle) -> tracking shot while they skate to the bench -> glove cam: camera ON the boards (z = half-width - 0.2, y 4.9,
+  fov 46, aimed along the bench and out to the ice) so bench bodies are outside the frame and only reaching gloves enter it;
+  bench men at the boards use `look.reach`; the scorer's bottom hand reaches out (`GripInput.free`, to add in rideGrips);
+  cut (never fly) between the shots; `GOAL_STOPPAGE_SHOWN_S` (playbackDirector) and `GOAL_SEQ_S` (viewerTruth) follow the new
+  length (~10.5 s). The renderer already has a `lap` for departing scorers (rink3dRenderer ~3866-3928): switch it off when
+  the engine has already brought them past the bench.
+- Then: merge this branch (engine suite + `flow.measure` calibration first), stick moves, shootouts in 3D (the shared
+  `shootout()` in fullSim.ts is a bare RNG tally with one nominal goal event: needs per-attempt events and frames), bench
+  moments / player-feelings strip.
 ## Fights as a two-man interaction (2026-12-06 / 07)
 
 The owner on the old fights: "fights look bad. just arms flopping". Two causes, both fixed on the fight branch
@@ -522,3 +573,22 @@ Still wrong (blunt):
   kind: their honest reason is thin ("after the whistle") unless the score, an earlier hit or carried heat says more.
 - The reason is on the card only. The story layer already reads fights (liveStory, rivalryHeat, heatLedger) but
   does not yet quote `why`.
+
+### State at the usage limit, 2026-12-07 (branch `wip/stick-rides-in-hands`, NOT merged)
+
+- Has `improve-loop` merged in (fights, officials, pace). Post-goal sequence works: gather, skate to own bench, along it with
+  the bench reaching (`GOAL_HUG_S` 3.6 / `GOAL_GO_S` 4.6 / `GOAL_TAPS_S` 3.4; `GOAL_SEQ`; replay after it; no whole-bench cut).
+  A power-play goal no longer swaps the units on the spot (the scorer vanished): `syncStrength` waits for the celebration.
+- Carry is 2.6 ft ahead, 0.9 ft forehand (2.9 failed the S1 coverage gate).
+- STILL FAILING (engine + render3d + render2d run, 642 pass): `agentSim.test` "the carrier makes plays (W3 S5)" (expected 0, got 1)
+  and `recvGlide.test` "takes a puck from behind round his skates" (2.0 s against 0.35): both from the carry point moving.
+  Fix those (never widen the bounds), then merge.
+- Open on the sequence: skaters keep both hands on the stick (no tap), the five bunch at the end of the bench, the camera is
+  from the ice side (the owner's "only gloves" lens on the boards put the scorer out of frame).
+- Three agent branches are finished and unmerged: `worktree-agent-a3d456c5cedb07d27` (trades), `worktree-agent-a9c74202e64d5e9f3`
+  (draft / scouting / offseason), `worktree-agent-a72d39076fc0579c3` (free agents + logic audit). All touch `career.ts`.
+  Each reports `sfxPlan.test.ts` failing (242.5 against 240) in code it did not touch; delete the scratch tests they left
+  (`zzDbg.test.ts`, `_dbg.test.ts`, `_scratchFa.test.ts`). Run the whole suite after merging.
+- Owner asked for a MATCH-LOGIC agent (not started): goalie moves across and is visibly beaten (breakaways, one-timers);
+  net-front shots / tie-ups / scrums that do not float; no breakaways from a whole team changing at once; a teammate
+  supporting the man on the wall (the pace finding; `TEMPO` lever is off, see brain.ts).

@@ -257,7 +257,22 @@ const INTO_ICE = -Math.sign(BENCH_GATE.y)
  * stream shifted onto a pair the planned approach could not bring together.)
  */
 const DOOR_HANDOVER_FT = 6
-const GOAL_CELEBRATION_S = 4
+/**
+ * After a goal (the owner, 2026-12-06: "after a goal they instantly skate away
+ * for a line change"; and for the glove taps: "a shot of the player that scored
+ * ... skating past bench taping gloves"). The scoring five gather on the
+ * scorer, skate to the end of their own bench (paced so they get there
+ * together whatever end they scored at), and go along it a stride off the
+ * boards, the scorer first, gloves out to the men leaning over. Only then does
+ * anyone change. Fixed lengths, so the broadcast can cut on them. It was 4 s on
+ * the scorer and straight to the door.
+ */
+const GOAL_HUG_S = 3.6
+const GOAL_GO_S = 4.6
+const GOAL_TAPS_S = 3.4
+/** Half the bench's length either side of its middle (ft), and the middle (the benches are 30 ft, centred at x -/+26). */
+const BENCH_HALF_FT = 13
+const BENCH_MID_X = 26
 const FACEOFF_MIN_WAIT = 1.5
 const FACEOFF_MAX_WAIT = 12
 /**
@@ -495,7 +510,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let linedAt = null as number | null
   let foHold = 0
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
-  let celebration = null as { scorer: Body; side: Side; until: number } | null
+  let celebration = null as { scorer: Body; side: Side; flyAt: number; tapAt: number; until: number } | null
   let delayed: DelayedPenalty | null = null
   const touches: { b: Body; side: Side; t: number }[] = []
   let poke: { by: Body; from: Body; side: Side; t: number } | null = null
@@ -941,6 +956,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           continue
         }
         if (bout) continue // (the new strength goes out when the fighters are led off: endBout)
+        // (... and after a goal, when the celebration is over: a power-play goal ended the penalty, the units were
+        // swapped for five-on-five lines that instant, and the man who had just scored vanished from the ice)
+        if (celebration) continue
         creditShift(s, now)
         deploySide(s, true)
       }
@@ -2000,7 +2018,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       w.control = null
       flight = null
       puck.vx = puck.vy = 0
-      celebration = { scorer: sp.shooter, side: s, until: now + GOAL_CELEBRATION_S }
+      celebration = { scorer: sp.shooter, side: s, flyAt: now + GOAL_HUG_S, tapAt: now + GOAL_HUG_S + GOAL_GO_S, until: now + GOAL_HUG_S + GOAL_GO_S + GOAL_TAPS_S }
       return
     }
     // Save.
@@ -2307,9 +2325,29 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     let cWhy = ''
     if (celebration) {
       const cel = celebration
+      // The way they go along the bench: so the scorer's bottom hand is on the bench side (the hand he can
+      // take off his stick). The benches are on +y; skating toward -x a man's left is toward +y.
+      const gate = gateOf(cel.side)
+      const along = cel.scorer.player.handedness === 'R' ? 1 : -1
+      const mid = Math.sign(gate.x) * BENCH_MID_X
+      const benchY = BENCH_GATE.y + INTO_ICE * 1.1
+      // the scorer first, then the others as near as they are
+      const file = [...cel.side.skaters].sort((p, q) => (p === cel.scorer ? -1 : q === cel.scorer ? 1 : Math.hypot(p.x - mid, p.y - benchY) - Math.hypot(q.x - mid, q.y - benchY)))
       for (const s of sides) {
         s.skaters.forEach((b, i) => {
           if (s === cel.side) {
+            if (now >= cel.flyAt) {
+              const k = file.indexOf(b)
+              if (now < cel.tapAt) {
+                // to the end of the bench they will come along, each in his place in the file, to be there together
+                const tx = mid - along * (BENCH_HALF_FT + 2 + k * 4.2)
+                const d = Math.hypot(tx - b.x, benchY - b.y)
+                cmds.set(b, { tx, ty: benchY, speed: clamp(d / Math.max(0.4, cel.tapAt - now), 9, 30), arrive: false, urgency: 0.75 })
+              } else {
+                cmds.set(b, { tx: mid + along * (BENCH_HALF_FT + 6 - k * 4.2), ty: benchY, speed: 11.5, arrive: true, urgency: 0.5 })
+              }
+              return
+            }
             const ang = (i / Math.max(1, s.skaters.length - 1)) * Math.PI - Math.PI / 2
             cmds.set(b, { tx: cel.scorer.x + Math.cos(ang) * 4, ty: cel.scorer.y + Math.sin(ang) * 3, speed: 18, arrive: true, urgency: 0.6 })
           } else {

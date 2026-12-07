@@ -601,9 +601,10 @@ export function directBroadcast(
           label: i === 0 ? '1ST ASSIST' : '2ND ASSIST',
         }, 450)
       })
-      shot(out, 'game', at, 2500, 'benchReaction', { side, delayMs: 1800 })
+      // (no cut to the whole bench after a goal: the owner, 2026-12-06 - "they all do that weird bent arm thing".
+      // The 3D goal sequence shows the scorer, then the glove taps along the bench from inside it.)
       if (lateTie || ev.period >= 4) shot(out, 'game', at, 2000, 'coachCloseup', { side: side === 'home' ? 'away' : 'home', delayMs: 3000 })
-      shot(out, 'game', at, 8000, 'goalReplay', { delayMs: 4500, replay: { fromAbsT: Math.max(0, at - 8), toAbsT: at + 0.5 } })
+      shot(out, 'game', at, 8000, 'goalReplay', { delayMs: 11800, replay: { fromAbsT: Math.max(0, at - 8), toAbsT: at + 0.5 } })
       // The lower third lands once the tags have cleared.
       const detail: GoalDetail = {
         scorerId: ev.scorer, assistIds: ev.assists.slice(0, 2), strength: ev.strength,

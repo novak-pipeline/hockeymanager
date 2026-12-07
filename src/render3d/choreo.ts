@@ -335,7 +335,7 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
 export interface ChoreoActor {
   playerId: string | null
   team: 'home' | 'away'
-  rig: { goalie: boolean; visible: boolean }
+  rig: { goalie: boolean; visible: boolean; restOff?: Record<BoneName, [number, number, number]> }
   worldX: { pos: number }
   worldZ: { pos: number }
   /** Smoothed velocity (ft/s). */
@@ -790,6 +790,8 @@ export class Choreographer {
         actor.layer?.blendArms(B)
       },
       grip: () => actor.layer?.gripWeights() ?? NO_GRIP,
+      // the stick as the playing clips hold it in the hands (rideGrip.ts; skaters with glove data use it)
+      ride: () => (actor.rig.goalie || !actor.layer || !actor.rig.restOff ? null : actor.layer.ride(actor.rig.restOff)),
     }
   }
 }

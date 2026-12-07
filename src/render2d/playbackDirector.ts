@@ -43,7 +43,7 @@ const STOPPAGE_SHOWN_S = 3
  * (celebration → bench → crowd; rink3dRenderer GOAL_SEQ ends at 8 s) and the
  * instant replay starts from the end of it, on this same game clock.
  */
-export const GOAL_STOPPAGE_SHOWN_S = 8.5
+export const GOAL_STOPPAGE_SHOWN_S = 12.2
 
 /** The cut lands this long before the drop: the set and the drop play at 1×. */
 const PRE_DROP_S = 4
