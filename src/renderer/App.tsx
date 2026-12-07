@@ -49,6 +49,8 @@ import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
 import { PressConference } from './components/PressConference'
 import { WarRoomScreen } from './screens/WarRoomScreen'
 import { DeadlineDayScreen } from './screens/DeadlineDayScreen'
+import { DraftLotteryScreen } from './screens/DraftLotteryScreen'
+import { CombineScreen } from './screens/CombineScreen'
 import { GMCareerScreen } from './screens/GMCareerScreen'
 import { MediaCircuitScreen } from './screens/MediaCircuitScreen'
 import { MentorshipScreen } from './screens/MentorshipScreen'
@@ -1236,6 +1238,10 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <WarRoomScreen />
     case 'deadlineDay':
       return <DeadlineDayScreen />
+    case 'draftLottery':
+      return <DraftLotteryScreen />
+    case 'combine':
+      return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
     case 'mediaCircuit':

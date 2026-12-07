@@ -202,6 +202,8 @@ import { projectProspect, hashSigned, type ProspectProjection } from '@engine/ca
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { playoffNight } from '@engine/league/playoffNight'
+import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
+import { readBandOf } from '@engine/career/playerSearch'
 import { DESK_ROOM, SECOND_LOOK_DAYS, daysBetweenISO, findScore, gradeFind, needGroupOf, pickWeeklyFilings, reportExpired, rosterNeedGroups, type NeedGroup as ScoutNeedGroup, type NotebookEntry } from '@engine/league/scoutSupply'
 import { PIPELINE_MAX_AGE, REASON_META, adviceReason, groupOf as draftGroupOf, isFaller, needBonus as draftNeedBonus, pipelineDeficit, writeDraftAdvice, type AdviceLens, type AdviceVoice, type DraftAdviceInput, type DraftGroup } from '@engine/career/draftAdvice'
 import { selectNationalTeam, nationInfo, runWorldChampionship } from '@engine/league/nationalTeam'
@@ -1124,6 +1126,10 @@ import {
   type LockerRoomView,
   type OffseasonView,
   type OffseasonDecisionView,
+  type DraftLotteryView,
+  type LotteryClubView,
+  type CombineEventView,
+  type CombineEventRowView,
   type ContractDetailView,
   type NegotiationOfferRead,
   type NegotiationView,
@@ -1909,6 +1915,11 @@ export class Career {
   private lastLottery: {
     orderAbbrs: string[]
     movedUp: { teamAbbr: string; from: number; to: number } | null
+    year?: number
+    orderTeamIds?: string[]
+    seedTeamIds?: string[]
+    winnerTeamId?: string
+    pool?: Array<{ teamId: string; odds: number }>
   } | null = null
 
   /* ── franchise drama + League hub (Wave 4) ── */
@@ -14156,6 +14167,12 @@ export class Career {
                 to: lottery.movedUp.to,
               }
             : null,
+          // The draw itself, kept so the lottery show can reveal exactly this.
+          year: draftYear,
+          orderTeamIds: lottery.order.map((id) => id as string),
+          seedTeamIds: nonPlayoffWorstFirst.map((id) => id as string),
+          ...(lottery.winner ? { winnerTeamId: lottery.winner as string } : {}),
+          ...(lottery.pool ? { pool: lottery.pool.map((x) => ({ teamId: x.teamId as string, odds: x.odds })) } : {}),
         }
         const worstFirst =
           lottery.order.length > 0
@@ -14187,8 +14204,14 @@ export class Career {
         this.tentpoles.combine = combine.combine
         this.pushSeeds(combine.newsSeeds)
         const knowledge = new Map(this.scouting.knowledge)
+        const combineRowOf = new Map(combine.combine.rows.map((r) => [r.playerId, r]))
         for (const [pid, boost] of combine.knowledgeBoosts) {
-          knowledge.set(pid, Math.min(100, (knowledge.get(pid) ?? 0) + boost))
+          const before = knowledge.get(pid) ?? 0
+          const after = Math.min(100, before + boost)
+          knowledge.set(pid, after)
+          // What the week really added to our file, for the combine screen.
+          const row = combineRowOf.get(pid)
+          if (row) { row.knowBefore = before; row.knowAfter = after }
         }
         this.scouting.knowledge = [...knowledge.entries()]
 
@@ -29441,6 +29464,8 @@ export class Career {
         ? { scoutDigestNewsId: this.scoutDigestNewsId }
         : {}),
       devCampPending: this.devCampShowable(),
+      ...(this.summerEvent() === 'lottery' ? { lotteryPending: true } : {}),
+      ...(this.summerEvent() === 'combine' ? { combinePending: true } : {}),
       ...(this.phase === 'offseason' && this.offseason
         ? {
             offseasonDecisions: this.offseasonDecisions().filter((d) => d.id !== 'unsigned').reduce((sum, d) => sum + d.count, 0),
@@ -37225,6 +37250,133 @@ export class Career {
       if (this.rosterStop() !== null) out.push({ id: 'roster', label: 'Your roster is short', count: 1, ifLeft: 'The summer cannot end until it is filled', anchor: 'market' })
     }
     return out
+  }
+
+  /** The summer press the calendar is standing on, when it is one with an
+   *  event screen: the draft lottery (early May) or the combine (June 1). */
+  private summerEvent(): 'lottery' | 'combine' | null {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || !os || os.stage !== 'awards' || this.boardState.firedAtYear !== null) return null
+    const beat = os.summerBeat ?? 0
+    if (beat === 1 && this.lastLottery?.winnerTeamId) return 'lottery'
+    if (beat === 2 && (this.tentpoles.combine?.rows.length ?? 0) > 0) return 'combine'
+    return null
+  }
+
+  /** The draft lottery exactly as it was drawn. The show reveals this and can
+   *  never change it. Null until this summer's draw has been made. */
+  getDraftLottery(): DraftLotteryView | null {
+    const l = this.lastLottery
+    if (!l?.orderTeamIds || !l.seedTeamIds || !l.winnerTeamId) return null
+    const seedOf = new Map(l.seedTeamIds.map((id, i) => [id, i + 1]))
+    const pickOf = new Map(l.orderTeamIds.map((id, i) => [id, i + 1]))
+    const oddsOf = new Map((l.pool ?? []).map((x) => [x.teamId, x.odds]))
+    const club = (id: string): LotteryClubView | null => {
+      const t = this.data.teams.get(asTeamId(id))
+      if (!t) return null
+      const odds = oddsOf.get(id)
+      return {
+        teamId: id, name: t.name, abbr: t.abbreviation, colors: { primary: t.colors.primary, secondary: t.colors.secondary },
+        isUser: id === (this.userTeamId as string), seed: seedOf.get(id) ?? 0, pick: pickOf.get(id) ?? 0,
+        ...(odds !== undefined ? { odds } : {}),
+      }
+    }
+    const order = l.orderTeamIds.map(club).filter((c): c is LotteryClubView => c !== null)
+    const pool = (l.pool ?? []).map((x) => club(x.teamId)).filter((c): c is LotteryClubView => c !== null)
+    const year = l.year ?? this.year + 1
+    const top = this.data.league.draftClasses.find((c) => c.year === year)?.prospects[0]
+    const topP = top ? this.data.players.get(top.playerId) : undefined
+    const topClub = topP ? this.worldClubInfoByPid().get(topP.id as string)?.club : undefined
+    return {
+      year, order, pool, winnerTeamId: l.winnerTeamId, userTeamId: this.userTeamId as string,
+      ...(topP ? { topProspect: { playerId: topP.id as string, name: topP.name, position: topP.position, ...(topClub ? { club: topClub } : {}) } } : {}),
+    }
+  }
+
+  /** The combine as the sim ran it: the tests, who moved and why, the GM's own
+   *  targets, and what the week added to his scouts' files. */
+  getCombine(): CombineEventView | null {
+    const combine = this.tentpoles.combine
+    if (!combine || combine.rows.length === 0) return null
+    const year = this.offseason?.draft?.year ?? this.year + 1
+    const cls = this.data.league.draftClasses.find((c) => c.year === year)
+    const rankOf = new Map((cls?.prospects ?? []).map((p) => [p.playerId as string, p.rank]))
+    const ranks = testRanks(combine.rows)
+    const clubInfo = this.worldClubInfoByPid()
+    const shortlist = new Set(this.scouting.shortlist ?? [])
+    const pinned = new Set((this.scouting.watchList ?? []).map((w) => w.playerId))
+    const board = new Set(this.getDraftRankings().scoutBoard.filter((r) => r.seen).slice(0, 12).map((r) => r.playerId))
+    const interviewed = new Set(combine.interviewed ?? [])
+    const field = combine.rows.length
+    const rows: CombineEventRowView[] = []
+    for (const row of combine.rows) {
+      const p = this.data.players.get(asPlayerId(row.playerId))
+      if (!p) continue
+      const pid = row.playerId
+      const after = row.knowAfter ?? knowledgeOf(this.scouting, pid)
+      const before = row.knowBefore ?? after
+      const nowKnown = knowledgeOf(this.scouting, pid)
+      const testRank = ranks.get(pid) ?? field
+      const publicRank = rankOf.get(pid) ?? 0
+      const why = moveReason({ row, publicRank, testRank, field })
+      const target = shortlist.has(pid) ? 'shortlist' as const : pinned.has(pid) ? 'pinned' as const : board.has(pid) ? 'board' as const : undefined
+      const asked = this.interviews.get(pid) ?? []
+      const info = clubInfo.get(pid)
+      rows.push({
+        playerId: pid, name: p.name, position: p.position, age: p.age,
+        ...(p.faceId !== undefined ? { faceId: p.faceId } : {}),
+        ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
+        ...(info ? { club: info.club, leagueAbbr: info.leagueAbbr } : {}),
+        rank: publicRank,
+        ...(p.heightCm !== undefined ? { heightCm: p.heightCm } : {}),
+        ...(p.weightKg !== undefined ? { weightKg: p.weightKg } : {}),
+        sprint: row.sprint, agility: row.agility, strength: row.strength, testRank,
+        interview: row.interview, riser: row.riser, faller: row.faller,
+        ...(why ? { moveWhy: why } : {}),
+        ...(target ? { target } : {}),
+        knowBefore: Math.round(before), knowAfter: Math.round(Math.max(after, nowKnown)),
+        readBefore: READ_BAND_LABEL[readBandOf(before)], readAfter: READ_BAND_LABEL[readBandOf(Math.max(after, nowKnown))],
+        ...(interviewed.has(pid)
+          ? { answers: asked.map((qid) => answerInterviewQuestion(p, qid)).filter((a): a is NonNullable<typeof a> => a !== null) }
+          : {}),
+        questionsLeft: Math.max(0, INTERVIEW_QUESTIONS.length - asked.length),
+      })
+    }
+    rows.sort((a, b) => (a.rank || 9999) - (b.rank || 9999))
+    return {
+      year, attendees: field, rows,
+      interviewSlots: COMBINE_INTERVIEW_SLOTS,
+      interviewsLeft: Math.max(0, COMBINE_INTERVIEW_SLOTS - interviewed.size),
+      gains: knowledgeGains(combine.rows.flatMap((r) => (r.knowBefore !== undefined && r.knowAfter !== undefined
+        ? [{ before: r.knowBefore, after: r.knowAfter, bandBefore: readBandOf(r.knowBefore), bandAfter: readBandOf(r.knowAfter) }]
+        : []))),
+    }
+  }
+
+  /** Sit down with a prospect at the combine: up to three questions he has not
+   *  been asked, answered on the spot. The club gets a handful of these, and
+   *  each one sharpens the file the way any interview does. */
+  combineInterview(playerId: string): { ok: boolean; message?: string } {
+    const combine = this.tentpoles.combine
+    if (!combine || this.phase !== 'offseason' || this.draftPending() || (this.offseason?.stage !== 'awards')) {
+      return { ok: false, message: 'The combine is over.' }
+    }
+    if (!combine.rows.some((r) => r.playerId === playerId)) return { ok: false, message: 'He was not at the combine.' }
+    const done = combine.interviewed ?? []
+    if (done.includes(playerId)) return { ok: false, message: 'You have already sat down with him this week.' }
+    if (done.length >= COMBINE_INTERVIEW_SLOTS) return { ok: false, message: `All ${COMBINE_INTERVIEW_SLOTS} of your interview slots are used.` }
+    const player = this.data.players.get(asPlayerId(playerId))
+    if (!player) return { ok: false, message: 'Player not found.' }
+    const asked = this.interviews.get(playerId) ?? []
+    const fresh = INTERVIEW_QUESTIONS.filter((q) => !asked.includes(q.id)).slice(0, 3)
+    if (fresh.length === 0) return { ok: false, message: 'Your staff have already interviewed him thoroughly.' }
+    for (const q of fresh) asked.push(q.id)
+    this.interviews.set(playerId, asked)
+    this.pendingInterviews = this.pendingInterviews.filter((i) => i.playerId !== playerId)
+    addKnowledge(this.scouting, playerId, 10)
+    combine.interviewed = [...done, playerId]
+    this.draftRankCache = null
+    return { ok: true }
   }
 
   private computeAwards(): Array<{ award: string; winner: ReturnType<typeof badge> & { teamAbbr: string } }> {

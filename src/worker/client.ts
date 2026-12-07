@@ -220,6 +220,18 @@ export class SimClient {
     return this.send({ type: 'getOffseason' })
   }
 
+  getDraftLottery(): Promise<WorkerResponse> {
+    return this.send({ type: 'getDraftLottery' })
+  }
+
+  getCombine(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCombine' })
+  }
+
+  combineInterview(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'combineInterview', playerId })
+  }
+
   getLastBoxScore(): Promise<WorkerResponse> {
     return this.send({ type: 'getLastBoxScore' })
   }

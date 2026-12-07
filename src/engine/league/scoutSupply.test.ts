@@ -79,15 +79,17 @@ describe('the grade is a recommendation, and A is rare', () => {
 
   it('a thin file marks the projection down', () => {
     expect(standBehind({ ceiling: 90, knowledge: 100, sleeper: false })).toBe(90)
-    expect(standBehind({ ceiling: 90, knowledge: 60, sleeper: false })).toBe(84)
-    expect(standBehind({ ceiling: 90, knowledge: 60, sleeper: true })).toBe(87)
+    expect(standBehind({ ceiling: 90, knowledge: 60, sleeper: false })).toBe(82)
+    expect(standBehind({ ceiling: 90, knowledge: 60, sleeper: true })).toBe(85)
   })
 
   it('A+ needs a franchise projection the scout can stand behind', () => {
     expect(f(89, 100)).toBe('A+')
-    // The same five-star guess the week he turned up is an A at most.
-    expect(f(89, 55)).toBe('A')
-    expect(f(96, 55)).toBe('A+')
+    // The same five-star guess the week he turned up is a B, and even the best
+    // projection in the class is an A at most until the file is thicker.
+    expect(f(89, 55)).toBe('B')
+    expect(f(96, 55)).toBe('A')
+    expect(f(96, 100)).toBe('A+')
   })
 
   it('a top-six projection off a new file is a C; a second look can make it a B', () => {

@@ -952,7 +952,7 @@ function ExpiringRightsPanel(props: { view: OffseasonView }): JSX.Element | null
               <PlayerLink playerId={r.playerId} name={r.name} /> <span className="muted" style={{ fontSize: 13 }}>{r.position} · {r.age} · {r.club}</span>
               <div className="muted" style={{ fontSize: 13 }}>Rights to <b style={{ color: 'var(--text)' }}>{r.date}</b></div>
             </div>
-            <StaffHint text={r.advice} />
+            <StaffHint text={r.advice.replace(/^Staff /, '')} />
             <button className="btn btn-primary btn-sm" onClick={() => nav.navigate('negotiation', { playerId: r.playerId })}>Sit down →</button>
           </div>
         ))}

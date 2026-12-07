@@ -631,6 +631,10 @@ export interface DashboardView {
   /** Offseason: how many things on the desk wait on the GM's own decision (the
    *  number on the sidebar's Offseason item). Optional/additive. */
   offseasonDecisions?: number
+  /** The summer press that lands on the draft lottery / the scouting combine:
+   *  the event screen opens itself. Optional/additive. */
+  lotteryPending?: boolean
+  combinePending?: boolean
   /** M3: development camp is on the calendar — Continue walks you in. Optional/additive. */
   devCampPending?: boolean
   /** M3: cut day — training camp decisions await before opening night. Optional/additive. */
@@ -3548,6 +3552,12 @@ export interface CareerSnapshot {
     lastLottery: {
       orderAbbrs: string[]
       movedUp: { teamAbbr: string; from: number; to: number } | null
+      /** The draw itself, for the lottery show. Optional/additive. */
+      year?: number
+      orderTeamIds?: string[]
+      seedTeamIds?: string[]
+      winnerTeamId?: string
+      pool?: Array<{ teamId: string; odds: number }>
     } | null
     /** Persisted press schedule state (Task #39); optional for older saves. */
     pressSchedule?: import('@engine/story/pressSchedule').PressScheduleState
@@ -4560,6 +4570,82 @@ export interface CombineRowView {
   interview: 'impressive' | 'solid' | 'concerning'
   riser: boolean
   faller: boolean
+}
+
+/** One club in the draft lottery show. */
+export interface LotteryClubView {
+  teamId: string
+  name: string
+  abbr: string
+  colors: { primary: number; secondary: number }
+  isUser: boolean
+  /** Where its record put it: 1 = worst record. */
+  seed: number
+  /** Where it picks after the draw. */
+  pick: number
+  /** Share of the draw, percent. Absent for a club outside the draw. */
+  odds?: number
+}
+
+/** The draft lottery, as the sim drew it. The show only reveals this. */
+export interface DraftLotteryView {
+  year: number
+  /** Every club that missed the playoffs, by final pick (index 0 picks first). */
+  order: LotteryClubView[]
+  /** The clubs in the draw, worst record first. */
+  pool: LotteryClubView[]
+  winnerTeamId: string
+  userTeamId: string
+  /** The class's top-ranked prospect on the public lists. */
+  topProspect?: { playerId: string; name: string; position: string; club?: string }
+}
+
+/** One prospect at the scouting combine. */
+export interface CombineEventRowView {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  faceId?: string
+  nationality?: string
+  club?: string
+  leagueAbbr?: string
+  /** Public rank going in. */
+  rank: number
+  heightCm?: number
+  weightKg?: number
+  sprint: number
+  agility: number
+  strength: number
+  /** Place in the testing, 1 = best. */
+  testRank: number
+  interview: 'impressive' | 'solid' | 'concerning'
+  riser: boolean
+  faller: boolean
+  /** Why he moved, from the numbers that moved him. */
+  moveWhy?: string
+  /** One of the GM's own: shortlisted, pinned, or high on his scouts' board. */
+  target?: 'shortlist' | 'pinned' | 'board'
+  /** Our knowledge of him before and after the week (0-100), and the read
+   *  that makes ("Name only" to "Partial read"). */
+  knowBefore: number
+  knowAfter: number
+  readBefore: string
+  readAfter: string
+  /** Our own sit-down with him this week, when there was one. */
+  answers?: InterviewAnswerView[]
+  /** Questions still unasked (0 = nothing left to learn in the room). */
+  questionsLeft: number
+}
+
+/** The scouting combine event screen. Everything is the sim's own data. */
+export interface CombineEventView {
+  year: number
+  attendees: number
+  rows: CombineEventRowView[]
+  interviewSlots: number
+  interviewsLeft: number
+  gains: { players: number; avgGain: number; movedUpABand: number; firstRealRead: number }
 }
 
 /** Season tentpole events: rumor mill, deadline recap, lottery, combine, worlds. */

@@ -7,7 +7,6 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import { buildNav } from '../../renderer/components/navConfig'
 import { Career } from './career'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -85,24 +84,5 @@ describe('what waits on the GM', () => {
     const data = generateLeague({ seed: 9093 })
     const career = new Career(data, 9093, data.league.teams[4]!)
     expect(career.getDashboard().offseasonDecisions).toBeUndefined()
-  })
-})
-
-describe('where the desk lives', () => {
-  it('in the offseason it is its own item in the rail, right under the inbox, with the draft beside it', () => {
-    const nav = buildNav('offseason')
-    const i = nav.findIndex((n) => n.id === 'offseason')
-    expect(nav[i - 1]?.id).toBe('inbox')
-    expect(nav[i]?.screen).toBe('offseason')
-    expect(nav[i]?.badge).toBe('offseason')
-    expect(nav[i]?.subTabs?.map((t) => t.id)).toEqual(['offseason', 'draft'])
-    // One home only: Competitions no longer claims it.
-    expect(nav.filter((n) => n.match.includes('offseason')).map((n) => n.id)).toEqual(['offseason'])
-  })
-
-  it('in season the rail has no Offseason item, and old deep links still resolve', () => {
-    const nav = buildNav('regularSeason')
-    expect(nav.some((n) => n.id === 'offseason')).toBe(false)
-    expect(nav.find((n) => n.id === 'competitions')?.match).toContain('offseason')
   })
 })

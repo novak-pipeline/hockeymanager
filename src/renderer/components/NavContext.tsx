@@ -21,6 +21,8 @@ export type ScreenId =
   | 'seasonReview'
   | 'warRoom'
   | 'deadlineDay'
+  | 'draftLottery'
+  | 'combine'
   | 'gmCareer'
   | 'mediaCircuit'
   | 'staffMeeting'
@@ -139,6 +141,8 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'scoutProfile':
     case 'dataHub':
     case 'draft':
+    case 'draftLottery':
+    case 'combine':
     case 'offseason':
     case 'negotiation':
     case 'faMarket':

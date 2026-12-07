@@ -68,12 +68,13 @@ export interface FindFacts {
 }
 
 /** Points of projection a scout gives back for each point of knowledge he lacks. */
-export const THIN_FILE_DISCOUNT = 0.15
+export const THIN_FILE_DISCOUNT = 0.2
 /** What being ahead of the public lists is worth on the grade. */
 export const SLEEPER_BONUS = 3
-/** The projection each grade asks for, after the thin-file discount: the same
- *  lines the star bands use (5, 4.5 and 4 stars). */
-export const GRADE_LINES: { 'A+': number; A: number; B: number } = { 'A+': 88, A: 82, B: 76 }
+/** The projection each grade asks for, after the thin-file discount. A+ and A
+ *  are the star bands' own lines (5 and 4.5 stars); B sits a little under the
+ *  4-star line so a top-six projection off a new file still earns it. */
+export const GRADE_LINES: { 'A+': number; A: number; B: number } = { 'A+': 88, A: 82, B: 74 }
 
 /**
  * The projection a scout will put his name to: what he sees, marked down for

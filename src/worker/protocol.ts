@@ -413,6 +413,12 @@ export type WorkerRequestBody =
   | { type: 'discussAgendaItem'; itemId: string }
   | { type: 'getPlayoffs' }
   | { type: 'getOffseason' }
+  /** The draft lottery as drawn, for its event screen (null before the draw). */
+  | { type: 'getDraftLottery' }
+  /** The scouting combine, for its event screen (null before it is held). */
+  | { type: 'getCombine' }
+  /** Sit down with a prospect at the combine (rationed). */
+  | { type: 'combineInterview'; playerId: string }
   /** Box score of the most recently played user game, if any. */
   | { type: 'getLastBoxScore' }
   /** B6.1: the compact match-day frame when the next day to sim has a user game. */
@@ -740,6 +746,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'discussion'; result: DiscussionResult }
   | { type: 'playoffs'; playoffs: PlayoffBracketView | null }
   | { type: 'offseason'; offseason: OffseasonView | null }
+  | { type: 'draftLottery'; lottery: import('../engine/career/views').DraftLotteryView | null }
+  | { type: 'combine'; combine: import('../engine/career/views').CombineEventView | null; message?: string }
   | { type: 'boxScore'; boxScore: BoxScoreView | null }
   /** B6.1: null when the next day to sim has no user game. */
   | { type: 'matchDayPreview'; preview: MatchDayPreviewView | null }

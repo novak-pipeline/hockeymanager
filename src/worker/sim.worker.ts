@@ -199,6 +199,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'playoffs', playoffs: must().getPlayoffs() }
     case 'getOffseason':
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
+    case 'getDraftLottery':
+      return { id: req.id, type: 'draftLottery', lottery: must().getDraftLottery() }
+    case 'getCombine':
+      return { id: req.id, type: 'combine', combine: must().getCombine() }
+    case 'combineInterview': {
+      const c = must()
+      const res = c.combineInterview(req.playerId)
+      if (!res.ok) throw new Error(res.message ?? 'That interview could not be held.')
+      return { id: req.id, type: 'combine', combine: c.getCombine() }
+    }
     case 'getLastBoxScore':
       return { id: req.id, type: 'boxScore', boxScore: must().getLastBoxScore() }
     case 'getMatchDayPreview':

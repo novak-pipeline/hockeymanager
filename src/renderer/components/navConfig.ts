@@ -39,8 +39,8 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
   // long as it runs: the desk and the draft. (It used to be the last sub-tab
   // of Competitions, which is where nobody looks for a contract decision.)
   const summer: NavItem[] = phase === 'offseason'
-    ? [{ id: 'offseason', label: 'Offseason', icon: 'offseason', section: 'overview', screen: 'offseason', match: ['offseason', 'draft'], badge: 'offseason',
-        subTabs: [{ id: 'offseason', label: 'The desk' }, { id: 'draft', label: 'Draft' }] }]
+    ? [{ id: 'offseason', label: 'Offseason', icon: 'offseason', section: 'overview', screen: 'offseason', match: ['offseason', 'draftLottery', 'combine', 'draft'], badge: 'offseason',
+        subTabs: [{ id: 'offseason', label: 'The desk' }, { id: 'draftLottery', label: 'Lottery' }, { id: 'combine', label: 'Combine' }, { id: 'draft', label: 'Draft' }] }]
     : []
   const compSummer: ScreenId[] = phase === 'offseason' ? [] : ['draft', 'offseason']
   return [
