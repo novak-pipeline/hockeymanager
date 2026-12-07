@@ -343,6 +343,31 @@ describe('loadModDatabase', () => {
     expect(g.composites.goaltending).toBeCloseTo(62, 0)
   })
 
+  it('a farm man with no contract in the database gets one term, and the expiry it implies', () => {
+    const db = makeFixtureMod(4)
+    const players: ModPlayer[] = []
+    for (let i = 0; i < 3; i++) players.push(makeSkater(600 + i, 'C'))
+    for (let i = 0; i < 9; i++) players.push(makeSkater(610 + i, 'W'))
+    for (let i = 0; i < 6; i++) players.push(makeSkater(620 + i, 'D'))
+    players.push(makeGoalie(630), makeGoalie(631))
+    const bare = players.map((p) => {
+      const { contract: _contract, ...rest } = p
+      return rest as ModPlayer
+    })
+    db.conferences[0].divisions[0].teams[0].affiliate = {
+      city: 'Springfield', nickname: 'Ice Cats', abbreviation: 'SIC', primary: '#AA0000', secondary: '#FFFFFF', players: bare,
+    }
+    for (const seed of [1, 7, 77]) {
+      const data = loadModDatabase(validateModDatabase(db), { seed, startYear: 2025 })
+      const farm = [...data.teams.values()].find((t) => t.abbreviation === 'SIC')!
+      const deals = farm.roster.map((id) => data.players.get(id)!.contract)
+      expect(deals.length).toBeGreaterThanOrEqual(20)
+      // Each deal is internally consistent, and the terms are not all the same.
+      expect(deals.filter((c) => c.expiryYear !== 2025 + c.yearsRemaining)).toEqual([])
+      expect(new Set(deals.map((c) => c.yearsRemaining)).size).toBeGreaterThan(1)
+    }
+  })
+
   it('produces sim-able LeagueData (quickSimGame runs without throwing)', () => {
     const db = validateModDatabase(makeFixtureMod(4))
     const data = loadModDatabase(db, { seed: 42 })

@@ -202,7 +202,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `generate.ts` (978) League generation (build step #2). · LeagueData, GenerateOptions, DEFAULT_TACTICS, buildSchedule, ScheduleTeam, WeightedScheduleOptions +5
 - `index.ts` (5) Barrel for the data layer.
 - `leagueWorld.ts` (122) Builds the wider hockey world: turns parsed league/club membership into `Competition[]` — the NHL's feeders (AHL/ECHL/CHL/USHL/NCAA) and the… · RawCompetition, defaultTier, BuildCompetitionsArgs, buildCompetitions
-- `modSchema.ts` (1994) Mod database format, validator, and loader. · clubDisplayName, ModPlayerAttributes, ModContract, ModPlayer, ModCareerSeason, ModStaff +12
+- `modSchema.ts` (1998) Mod database format, validator, and loader. · clubDisplayName, ModPlayerAttributes, ModContract, ModPlayer, ModCareerSeason, ModStaff +12
 - `names.ts` (54) Fictional name pools. · FIRST_NAMES, LAST_NAMES, CityName, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
 - `nationNames.ts` (397) Per-nation name + hometown pools for generated players (youth intake, fallback draft classes). · NamePicker, FAMOUS_HOCKEY_SURNAMES, NationPool, NATION_POOLS, poolFor, generateNationName
 
@@ -289,7 +289,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildViews.ts` (2336) Stateless view builders for the management screens. · ViewCtx, FogCtx, badge, standingRowView, buildStandingsView, buildSquadView +19
 - `callups.ts` (69) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (336) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
-- `career.ts` (39195) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (39212) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (465) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `deadlineClock.ts` (314) Deadline Day: the intra-day clock. · DEADLINE_OPEN_MIN, DEADLINE_CLOSE_MIN, DEADLINE_BLOCK_MIN, DEADLINE_BLOCKS, DEADLINE_LAST_MIN, DEADLINE_WATCH_MAX +32
@@ -366,13 +366,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `consistency.ts` (69) Hidden "Consistency" trait (EHM-style, 1–20). · deriveConsistency, applyConsistency, consistencyLabel
 - `contractProse.ts` (552) What contract talks sound like: the agent across the table on a first deal, the live read on an offer, the mail about rights running out. · OfferBand, elcOpeningLine, elcRoundLine, offerReadLine, ValueKey, VALUE_LABEL +20
 - `contractStructure.ts` (330) Contract structure — what a deal actually pays, year by year. · MAX_YEAR_STEP, MIN_YEAR_RATIO, MAX_BONUS_SHARE, VETERAN_DEAL_AGE, StructureShape, yearTotal +22
-- `contracts.ts` (1245) Salary cap, contract negotiation, and free agency. · leagueMinSalary, entryLevelSalary, twoWayCeiling, MAX_ROSTER_SIZE, CAP_GROWTH, grownCap +49
+- `contracts.ts` (1267) Salary cap, contract negotiation, and free agency. · leagueMinSalary, entryLevelSalary, twoWayCeiling, MAX_ROSTER_SIZE, CAP_GROWTH, grownCap +51
 - `deployment.ts` (131) Deployment roles (#73) — an EHM/FM-style read on how a skater should be USED, distinct from his innate archetype (playing style) and his squad… · RoleSuitability, DeploymentProfile, deploymentProfile
 - `deploymentValue.ts` (155) DEPLOYMENT VALUE (#154) — what the GM's line board is actually worth. · FWD_LINE_SHARES, DEF_PAIR_SHARES, DeploymentValue, POINTS_PER_WEIGHTED_RATING, deploymentValue
 - `draftRankings.ts` (420) NHL analyst draft rankings. · DraftRankPhase, DraftEligibility, draftEligibility, RankInput, analystEdge, OVERLOOKED_SHARE +16
 - `economy.ts` (106) THE WAGE INDEX — the league economy moves with the cap (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · talentShift, setTalentShift, payTolerance, setPayTolerance, wageIndex, setWageIndex +6
 - `entryLevel.ts` (350) Entry-level contracts and draft rights. · ProspectPath, RIGHTS_YEARS, pathForLeague, rightsDeadline, rightsDeadlineDate, elcTermForAge +28
 - `extension.ts` (217) IN-SEASON CONTRACT EXTENSIONS — the promise the game used to break. · MAX_EXTENSION_YEARS, PendingExtension, ExtensionDiscount, ExtensionBlock, ExtensionEligibility, extensionBlockReason +6
+- `faDecision.ts` (164) How a free agent answers an offer: the days between "that works" and a signature. · FaStature, TOP_ASK_SHARE, MIDDLE_ASK_SHARE, faStature, MAX_WAIT_DAYS, OPENING_MARKET_DAYS +8
 - `fanbase.ts` (58) Fanbase / attendance flywheel: how engaged the club's supporters are (0–100). · FanSeasonInput, fanInterestDelta, budgetFactor, fanInterestLabel
 - `farmDepth.ts` (117) Farm-club depth: every affiliate opens the season able to dress a team. · FARM_TARGETS, FARM_RATING_BAR, renewFarmDepth, stockFarms
 - `farmPlayoffs.ts` (208) THE AFFILIATE'S PLAYOFF RUN. · FarmSeed, FarmSeries, FarmPlayoffResult, FarmFinish, FARM_SERIES_WINS, FARM_FIELD_SIZE +3

@@ -66,6 +66,14 @@ export function answerWaitDays(args: { stature: FaStature; rivals: number; daysT
 
 /** Ahead by more than this, an offer is the clear best: he signs it. */
 export const CLEAR_MARGIN = 0.03
+/**
+ * The AI market's own measure of a race too close to call on the day. Its bids
+ * each carry up to {@link CLEAR_MARGIN} of daily jitter (how hard a club sells
+ * that morning), so two offers inside the full margin are an ordinary race, and
+ * most of July 1 would sleep on it. Inside a third of it, the race is a coin
+ * flip: that is the one a top name takes a night over. July 1 stays a frenzy.
+ */
+export const COIN_FLIP_MARGIN = CLEAR_MARGIN / 3
 /** The most "a little more" can mean, as a share of the offer on the table. */
 export const LITTLE_MORE = 0.1
 

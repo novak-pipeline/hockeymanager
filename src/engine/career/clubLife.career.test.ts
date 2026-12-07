@@ -148,6 +148,19 @@ describe('E1 — the role conversation happens BEFORE he signs', () => {
       })
       signed = r.signed
     }
+    // With other clubs in on him his camp takes the offer to him and he answers
+    // on his own day (faAnswer.test.ts). A generous offer wins that; if his
+    // agent comes back with a rival's number, the GM meets it.
+    for (let press = 0; press < 6 && !signed; press++) {
+      const v = career.getNegotiation(pid)!
+      if (v.status === 'signed') { signed = true; break }
+      if (v.status !== 'open' || !v.awaiting) break
+      if (v.awaiting.price !== undefined) {
+        signed = career.submitNegotiationOffer(pid, { salary: v.awaiting.price, years: v.awaiting.years, signingBonusPct: 0, clause: 'none', twoWay: false }).signed
+      } else {
+        career.advanceOffseason()
+      }
+    }
     expect(signed).toBe(true)
     const promises = career.getTeamDynamics(career.view().userTeam.teamId).promises ?? []
     expect(

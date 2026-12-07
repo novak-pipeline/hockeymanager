@@ -32,7 +32,7 @@ import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askModifierFor, indexed, maxContract, talentShift, wageIndex } from './economy'
-import { CLEAR_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
+import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
 
 /** Cheapest legal contract in BASE-YEAR dollars; asks never fall below the
  *  indexed value ({@link leagueMinSalary}). */
@@ -204,6 +204,28 @@ export function capUsedFor(team: Team, players: Map<PlayerId, Player>): number {
   for (const slot of team.finances.retained ?? []) sum += slot.amount
   return sum
 }
+
+/**
+ * A man on the big club's roster is on the NHL side of his deal: at least the
+ * league minimum, which is what he counts against the cap. A farm contract
+ * carries only its minor-league pay ($70K-$750K), so a recalled farm man used
+ * to sit on an NHL roster for a few tens of thousands of cap: a 23-man roster
+ * of them was nearly free. The first day he is up, his deal becomes the
+ * two-way it always was in name: the league minimum up top, his old pay in
+ * the minors. Returns true when the deal changed.
+ */
+export function onNhlSideOfDeal(player: Player): boolean {
+  const c = player.contract
+  const min = leagueMinSalary()
+  if (c.salary >= min) return false
+  if (c.minorSalary === undefined) c.minorSalary = c.salary
+  c.salary = min
+  c.twoWay = true
+  return true
+}
+
+/** What a man would count against the cap on the big club today (see {@link onNhlSideOfDeal}). */
+export const nhlCapHit = (player: Player): number => Math.max(player.contract.salary, leagueMinSalary())
 
 /** Remaining cap room, computed from the live roster (not the cached value). */
 export function capSpace(team: Team, players: Map<PlayerId, Player>): number {
@@ -1161,7 +1183,7 @@ function marketFreeAgencyDay(args: {
       const cap = userTeam?.finances.salaryCap ?? 88e6
       if (
         !m.extended && faDay <= OPENING_MARKET_DAYS && faStature(askSalary, cap) === 'top' &&
-        ranked[0]!.utility - ranked[1]!.utility <= CLEAR_MARGIN
+        ranked[0]!.utility - ranked[1]!.utility <= COIN_FLIP_MARGIN
       ) {
         m.extended = true
         continue

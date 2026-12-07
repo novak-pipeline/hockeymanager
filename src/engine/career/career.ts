@@ -712,6 +712,8 @@ import {
   type FaUserOutcome,
   type FaSigning,
   type FaMarketBid,
+  onNhlSideOfDeal,
+  nhlCapHit,
   faMoneyWeight,
   aiResignDay,
   aiResignFarmDay,
@@ -9736,6 +9738,11 @@ export class Career {
     // graduations) and a stale value corrupts cap checks and the finances screen.
     for (const team of this.data.teams.values()) {
       if (team.tier === 'ahl' || team.tier === 'world') continue
+      // Whoever is up is on the NHL side of his deal (the league minimum at least).
+      for (const id of team.roster) {
+        const p = this.data.players.get(id)
+        if (p) onNhlSideOfDeal(p)
+      }
       team.finances.capUsed = capUsedFor(team, this.data.players)
     }
     for (const team of this.data.teams.values()) repairLines(team, this.data.players)
@@ -10240,7 +10247,7 @@ export class Career {
     // Only a man who took the club over the ceiling is news: a club already over
     // it stays over with or without him, and the mail must not blame the kid.
     const over = this.userCapUsed() + this.userDeadCap - nhl.finances.salaryCap
-    if (over > 0 && over <= p.contract.salary) this.pendingCallups.crossedCap = true
+    if (over > 0 && over <= nhlCapHit(p)) this.pendingCallups.crossedCap = true
     if (forMan && !this.pendingCallups.firstFor) this.pendingCallups.firstFor = forMan.name
     this.pendingCallups.farm = farmName(ahl)
     this.transactionLedger = recordTransaction(this.transactionLedger, {
@@ -19310,16 +19317,19 @@ export class Career {
     }
     const deadCap = nhlTeam.id === this.userTeamId ? this.userDeadCap : 0
     const capRoom = nhlTeam.finances.salaryCap - capUsedFor(nhlTeam, this.data.players) - deadCap
-    if (p.contract.salary > capRoom) {
+    // Up here he is paid the NHL side of his deal: the league minimum at least.
+    const hit = nhlCapHit(p)
+    if (hit > capRoom) {
       return {
         ok: false,
-        reason: `No cap room for ${p.name} — his $${(p.contract.salary / 1e6).toFixed(2)}M needs $${((p.contract.salary - capRoom) / 1e6).toFixed(2)}M more space.`,
+        reason: `No cap room for ${p.name} — his $${(hit / 1e6).toFixed(2)}M needs $${((hit - capRoom) / 1e6).toFixed(2)}M more space.`,
       }
     }
 
     // Move the player.
     ahlTeam.roster = ahlTeam.roster.filter((id) => id !== pid)
     nhlTeam.roster.push(pid)
+    onNhlSideOfDeal(p)
     repairLines(ahlTeam, this.data.players)
     repairLines(nhlTeam, this.data.players)
 
@@ -21828,19 +21838,26 @@ export class Career {
       }
       return { ok: true, message: `Offer raised. ${moneyWords(prior.price)} a season is still the number that signs him, by ${this.faAnswerByLabel(rec.clock ?? 'fa', rec.decideDay)}.` }
     }
-    // He decides on HIS market day (July 1 for the big names), weighing your
-    // money against the real bids on the table — never before tomorrow.
-    const decideDay = Math.max(os.faDay + 1, this.faDecisionDayFor(player))
+    // He answers the way any free agent answers the GM (faDecision.ts): a name
+    // on his market day, nobody later than a few days out, and never after
+    // the market shuts. Never before tomorrow: the offer has to reach him.
+    const wait = answerWaitDays({
+      stature: faStature(askTerms(player, this.year).salary, this.userTeam.finances.salaryCap),
+      rivals,
+      daysToMarketDay: this.faDecisionDayFor(player) - os.faDay,
+    })
+    const decideDay = Math.min(os.faDay + Math.max(1, wait), Math.max(os.faDay + 1, FA_WINDOW_DAYS))
     this.faPendingOffers.push({ playerId, salary, years, decideDay })
     const agent = agentFor(player)
+    const by = this.faAnswerByLabel('fa', decideDay)
     this.pushNews(
       'contract',
       this.offerTabledHeadline(player, salary, years, agent.name),
       `You've put ${years} year${years === 1 ? '' : 's'} at ${moneyWords(salary)} a season on the table for ${player.name}. ` +
-      `${agent.name} says his client will weigh it${rivals > 0 ? ` against ${rivals} other offer${rivals > 1 ? 's' : ''}` : ''} and decide on ${decideDay <= 1 ? 'July 1' : `market day ${decideDay}`}.`,
+      `${agent.name} says his client will weigh it${rivals > 0 ? ` against ${rivals} other offer${rivals > 1 ? 's' : ''}` : ''} and answer by ${by}.`,
       { playerId, teamId: this.userTeamId as string }
     )
-    return { ok: true, message: `Offer tabled — ${player.name} decides ${decideDay <= 1 ? 'on July 1' : `on market day ${decideDay}`}, against the real bids.` }
+    return { ok: true, message: `Offer tabled. ${player.name} answers by ${by}, against the real bids.` }
   }
 
   getFaHub(): FaHubView {

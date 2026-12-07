@@ -139,18 +139,28 @@ describe('the AI clubs sign by the same rule', () => {
     return { teams: data.teams, players: data.players, star, user, market, year: data.league.season.year }
   }
 
-  it('a top name with a close race takes his one extra night, then signs the next day', () => {
-    const w = marketWithAStar(31)
-    expect(faStature(askTerms(w.star, w.year).salary, w.teams.get(w.user)!.finances.salaryCap)).toBe('top')
-    const memo: FaMarketMemo = {}
-    const day = (faDay: number, decisionDay: number): number => aiFreeAgencyDay({
-      teams: w.teams, players: w.players, freeAgentIds: [w.star.id], userTeamId: w.user, year: w.year,
-      rng: new Rng(faDay), faDay, market: w.market, decisionDayOf: () => decisionDay, memo,
-    }).signings.length
-    expect(day(1, 1)).toBe(0)
-    expect(memo[w.star.id as string]).toEqual({ leveraged: true, extended: true })
-    // The career moves his day on by one; the same memo means no second night.
-    expect(day(2, 2)).toBe(1)
+  it('a top name in a coin-flip race takes his one extra night, then signs the next day; an ordinary race signs on the day', () => {
+    // The same man and the same clubs on 24 different mornings (the daily jitter
+    // in how hard each club sells): on some the top two offers are a coin flip.
+    let nights = 0
+    let sameDay = 0
+    for (let morning = 1; morning <= 24; morning++) {
+      const w = marketWithAStar(31)
+      expect(faStature(askTerms(w.star, w.year).salary, w.teams.get(w.user)!.finances.salaryCap)).toBe('top')
+      const memo: FaMarketMemo = {}
+      const day = (faDay: number, decisionDay: number): number => aiFreeAgencyDay({
+        teams: w.teams, players: w.players, freeAgentIds: [w.star.id], userTeamId: w.user, year: w.year,
+        rng: new Rng(morning * 100 + faDay), faDay, market: w.market, decisionDayOf: () => decisionDay, memo,
+      }).signings.length
+      if (day(1, 1) === 1) { sameDay++; continue }
+      nights++
+      expect(memo[w.star.id as string]).toEqual({ leveraged: true, extended: true })
+      // The career moves his day on by one; the same memo means no second night.
+      expect(day(2, 2)).toBe(1)
+    }
+    expect(nights).toBeGreaterThan(0)
+    // July 1 stays a frenzy: most races are settled on the day.
+    expect(sameDay).toBeGreaterThan(nights)
   })
 
   it('without a memo (older callers) he signs the best offer on his day, as before', () => {
