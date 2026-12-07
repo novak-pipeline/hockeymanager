@@ -646,6 +646,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** FIGHT-POSE hook: the two men of a fight posed together (fightPose.ts). `fightPose` off = the solo clips (harness ?fightpose=0). */
   private fightSolver: FightSolver | null = null
   fightPose = true
+  /** FIGHT-POSE hook: a landed punch is a physical impact on the man hit (punchPhysics.ts); off = the keyed rock (harness ?punchphys=0). */
+  fightPhysics = true
   private fights: StagedFight[] = []
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh }> = []
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
@@ -1440,7 +1442,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null,
         (clip) => fightClips?.get(clip)?.duration ?? 0.6,
       )
-      this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll
+      this.fightStager.onBlow = (b) => void applyFightBlow(this.hitPhys, (id) => all().find((p) => p.playerId === id && p.rig.visible) ?? null, this.fightSolver?.aimBlow(b) ?? b, this.choreo?.clock ?? 0) // PHYSICS-HITS hook: punches and the fall go to the ragdoll (FIGHT-POSE hook: a punch knockdown falls the way the punch went)
       this.fightSolver = new FightSolver() // FIGHT-POSE hook
     }
 
@@ -2102,6 +2104,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const s = this.fightSolver
     if (!s) return
     s.enabled = this.fightPose
+    s.physics = this.fightPhysics
     if (this.fightStager) this.fightStager.solver = this.fightPose
     const fp = this.fightPair(absT)
     const at = (id: string, ids: PosSnapshot['homeIds'], pos: PosSnapshot['home']): { x: number; z: number } | null => {

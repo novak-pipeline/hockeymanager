@@ -81,9 +81,14 @@ function print(r) {
   const land = r.punches.filter((p) => p.landed), miss = r.punches.filter((p) => !p.landed)
   console.log(`punches  landed ${land.length}: fist to helmet at the beat p50 ${q(land.map((p) => Math.abs(p.atBeat)), 0.5)} p90 ${q(land.map((p) => Math.abs(p.atBeat)), 0.9)} worst ${q(land.map((p) => Math.abs(p.atBeat)), 1)} ft; within 0.15 ft: ${land.filter((p) => Math.abs(p.atBeat) <= 0.15).length}`)
   console.log(`         missed ${miss.length}: nearest pass p50 ${q(miss.map((p) => p.near), 0.5)} min ${q(miss.map((p) => p.near), 0)} max ${q(miss.map((p) => p.near), 1)} ft; clean misses (0.1..1.2 ft): ${miss.filter((p) => p.near >= 0.1 && p.near <= 1.2).length}`)
+  if (land.some((p) => p.knock0 !== null)) {
+    const lt = land.filter((p) => !p.heavy), hv = land.filter((p) => p.heavy)
+    const f = (a, k) => (a.length ? `p50 ${q(a.map((p) => p[k]), 0.5)} max ${q(a.map((p) => p[k]), 1)}` : '-')
+    console.log(`knock    head off its pose after a landed punch (rad): light (${lt.length}) ${f(lt, 'knock')}; heavy (${hv.length}) ${f(hv, 'knock')}; after a miss (${miss.length}) max ${q(miss.map((p) => p.knock), 1)}  |  off his spot (ft): light ${f(lt, 'sway')}; heavy ${f(hv, 'sway')}`)
+  }
   console.log(`pen      torso in torso ${pct(pn.torsoTorso, r.lockedFrames)}%  head in torso ${pct(pn.headTorso, r.lockedFrames)}%  head in head ${pct(pn.headHead, r.lockedFrames)}%  forearm in his body ${pct(pn.foreOther, r.lockedFrames * 2)}%  forearm in own body ${pct(pn.foreOwn, r.lockedFrames * 2)}%  hand in own head ${pct(pn.handOwnHead, r.lockedFrames * 2)}%  closest torsos ${q(pn.torsoGap, 0)} ft (p50 ${q(pn.torsoGap, 0.5)})`)
   console.log(`joints   elbow outside 30..170: ${pct(j.elbowOut, j.n)}% (min ${j.elbowMin} max ${j.elbowMax} deg)  wrist bend > 0.95: ${pct(j.bendOver, j.n)}% (max ${j.bendMax})  wrist turn > 1.5: ${pct(j.twistOver, j.n)}% (max ${j.twistMax})`)
-  console.log(`pops     arm spikes ${pp.spikes} (${(pp.spikes / Math.max(1e-9, pp.manSec)).toFixed(2)} a man-second)  arm-probe pops ${(pp.armProbe / Math.max(1e-9, pp.manSec)).toFixed(2)} a man-second  core over 12 rad/s ${pp.core} (${(pp.core / Math.max(1e-9, pp.manSec)).toFixed(3)} a man-second)  root jumps ${pp.rootJumps}  arm p99 ${q(pp.armW, 0.99)} max ${q(pp.armW, 1)} rad/s`)
+  console.log(`pops     arm spikes ${pp.spikes} (${(pp.spikes / Math.max(1e-9, pp.manSec)).toFixed(2)} a man-second)  arm-probe pops ${(pp.armProbe / Math.max(1e-9, pp.manSec)).toFixed(2)} a man-second  core over 12 rad/s ${pp.core} (${(pp.core / Math.max(1e-9, pp.manSec)).toFixed(3)} a man-second)  ${JSON.stringify(pp.coreBy ?? {})}  root jumps ${pp.rootJumps}  arm p99 ${q(pp.armW, 0.99)} max ${q(pp.armW, 1)} rad/s`)
   console.log(`feet     slide p50 ${q(ft.slide, 0.5)} p90 ${q(ft.slide, 0.9)} max ${q(ft.slide, 1)} ft/s  across the blade p50 ${q(ft.lateral, 0.5)} p90 ${q(ft.lateral, 0.9)} max ${q(ft.lateral, 1)} ft/s  skid > 1 ft/s ${pct(ft.latOver, ft.n)}%  under the ice ${pct(ft.under, ft.n)}%  both skates off the ice ${pct(ft.float, ft.manFrames)}%`)
   console.log(`down     he lies ${d.frames} frames; the other man stands on him ${d.other} frames (closest ${d.otherMin ?? '-'} ft), a linesman ${d.linesmen} frames (closest ${d.linesMin ?? '-'} ft)`)
   if (r.worstPops?.length) console.log('         worst spikes: ' + r.worstPops.map((w) => `${w.bone}@${w.tau} ${w.rad}rad`).join('  '))
@@ -98,7 +103,7 @@ function total(list) {
     punches: cat((r) => r.punches),
     pen: { torsoTorso: sum((r) => r.pen.torsoTorso), headTorso: sum((r) => r.pen.headTorso), headHead: sum((r) => r.pen.headHead), foreOther: sum((r) => r.pen.foreOther), foreOwn: sum((r) => r.pen.foreOwn), handOwnHead: sum((r) => r.pen.handOwnHead), torsoGap: cat((r) => r.pen.torsoGap) },
     joints: { n: sum((r) => r.joints.n), elbowOut: sum((r) => r.joints.elbowOut), bendOver: sum((r) => r.joints.bendOver), twistOver: sum((r) => r.joints.twistOver), elbowMin: Math.min(...list.map((r) => r.joints.elbowMin)), elbowMax: Math.max(...list.map((r) => r.joints.elbowMax)), bendMax: Math.max(...list.map((r) => r.joints.bendMax)), twistMax: Math.max(...list.map((r) => r.joints.twistMax)) },
-    pops: { spikes: sum((r) => r.pops.spikes), armProbe: sum((r) => r.pops.armProbe), core: sum((r) => r.pops.core), rootJumps: sum((r) => r.pops.rootJumps), manSec: sum((r) => r.pops.manSec), armW: cat((r) => r.pops.armW) },
+    pops: { spikes: sum((r) => r.pops.spikes), armProbe: sum((r) => r.pops.armProbe), core: sum((r) => r.pops.core), coreBy: Object.fromEntries(['hips', 'spine', 'chest', 'head'].map((b) => [b, sum((r) => r.pops.coreBy?.[b] ?? 0)])), coreAt: [], rootJumps: sum((r) => r.pops.rootJumps), manSec: sum((r) => r.pops.manSec), armW: cat((r) => r.pops.armW) },
     feet: { n: sum((r) => r.feet.n), manFrames: sum((r) => r.feet.manFrames), latOver: sum((r) => r.feet.latOver), under: sum((r) => r.feet.under), float: sum((r) => r.feet.float), slide: cat((r) => r.feet.slide), lateral: cat((r) => r.feet.lateral) },
     down: { frames: sum((r) => r.down.frames), other: sum((r) => r.down.other), linesmen: sum((r) => r.down.linesmen), otherMin: Math.min(...list.map((r) => r.down.otherMin ?? 99)), linesMin: Math.min(...list.map((r) => r.down.linesMin ?? 99)) },
   }
@@ -135,7 +140,8 @@ function measureFight({ fi, deep, trace }) {
   }
   const HEAD_R = 0.36, FORE_R = 0.16
   const headC = (rig) => P(rig.bones.head.matrixWorld, 0, 0.3, 0.05)
-  const palmOf = (rig, h) => { const g = rig.gripPalm?.[h]; const b = rig.bones['hand_' + h]; return g && (g.x || g.y || g.z) ? P(b.matrixWorld, g.x, g.y, g.z) : P(b.matrixWorld, 0, -0.3, 0) }
+  // (a bare fist is smaller than the glove: the solver says how the hand is drawn)
+  const palmOf = (rig, h) => { const g = rig.gripPalm?.[h]; const b = rig.bones['hand_' + h]; const k = R.fightSolver?.handScaleOf ? R.fightSolver.handScaleOf(rig) : 1; return g && (g.x || g.y || g.z) ? P(b.matrixWorld, g.x * k, g.y * k, g.z * k) : P(b.matrixWorld, 0, -0.3 * k, 0) }
   // (the top capsule stops at the shoulder line: its round end is the slope of the shoulders, not a ball round the neck)
   const torso = (rig) => { const a = J(rig, 'hips'), b = J(rig, 'spine'), c = J(rig, 'chest'), d = J(rig, 'neck'); return [[a, b, 0.4], [b, c, 0.42], [c, lerp(c, d, 0.75), 0.44]] }
   // the sweater a hand can take hold of: the trunk (a rounded box in the chest's frame, down to the hips), the shoulder caps, the sleeves
@@ -170,7 +176,7 @@ function measureFight({ fi, deep, trace }) {
   const downB = beats.find((b) => b.kind === 'down') ?? null
   const endAt = downB ? downB.at : f.separateAt
   const clinchAt = (tau) => { let c = false; for (const b of beats) { if (b.at > tau) break; if (b.kind === 'clinch' || b.kind === 'tired') c = true; else if (b.kind === 'grab' || b.kind === 'punch') c = false } return c }
-  const punches = beats.filter((b) => b.kind === 'punch').map((b) => ({ tau: b.at, by: b.by, hand: b.hand, landed: !!b.landed, heavy: !!b.heavy, atBeat: null, near: Infinity, nearHand: null, done: false }))
+  const punches = beats.filter((b) => b.kind === 'punch').map((b) => ({ tau: b.at, by: b.by, hand: b.hand, landed: !!b.landed, heavy: !!b.heavy, atBeat: null, near: Infinity, nearHand: null, done: false, knock0: null, knock: 0, sway: 0 }))
 
   const out = {
     label: `fight #${fi} t=${f.absT.toFixed(1)} (${f.durationS.toFixed(0)} s, ${downB ? downB.how + ': ' + downB.by + ' down' : 'nobody down'})`,
@@ -179,7 +185,7 @@ function measureFight({ fi, deep, trace }) {
     punches,
     pen: { torsoTorso: 0, headTorso: 0, headHead: 0, foreOther: 0, foreOwn: 0, handOwnHead: 0, torsoGap: [] },
     joints: { n: 0, elbowOut: 0, bendOver: 0, twistOver: 0, elbowMin: 180, elbowMax: 0, bendMax: 0, twistMax: 0 },
-    pops: { spikes: 0, armProbe: 0, core: 0, rootJumps: 0, manSec: 0, armW: [] },
+    pops: { spikes: 0, armProbe: 0, core: 0, coreBy: {}, coreAt: [], rootJumps: 0, manSec: 0, armW: [] },
     feet: { n: 0, manFrames: 0, latOver: 0, under: 0, float: 0, slide: [], lateral: [] },
     down: { frames: 0, other: 0, linesmen: 0, otherMin: null, linesMin: null },
     worstPops: [], trace: [],
@@ -253,7 +259,7 @@ function measureFight({ fi, deep, trace }) {
             const st = m.steps[bn] ?? (m.steps[bn] = [0, 0])
             const isArm = !isCore
             if (isArm) out.pops.armW.push(s2 * 60)
-            else if (s2 * 60 > 12) out.pops.core++
+            else if (s2 * 60 > 12) { out.pops.core++; out.pops.coreBy[bn] = (out.pops.coreBy[bn] ?? 0) + 1; if (out.pops.coreAt.length < 40) out.pops.coreAt.push(side[0] + ':' + bn + '@' + tau.toFixed(2)) }
             // a one-frame spike: last frame's step stood well over its neighbours'
             if (isArm && st[1] > 0.2 && st[1] > 2.5 * Math.max(st[0], s2) + 0.05) {
               out.pops.spikes++
@@ -349,6 +355,15 @@ function measureFight({ fi, deep, trace }) {
       if (best < p.near) { p.near = +best.toFixed(2); p.nearHand = hand }
       if (p.atBeat === null && tau >= p.tau - 0.008) { p.atBeat = +best.toFixed(2); p.beatHand = hand }
       if (tau > p.tau + 0.09) p.done = true
+    }
+    // what each punch does to the man it is thrown at: his head knocked off its pose (rad) and he off his spot (ft), in the half second after
+    if (solver) for (const p of punches) {
+      if (tau < p.tau - 0.02 || tau > p.tau + 0.5) continue
+      const d = solver[p.by === 'home' ? 'away' : 'home']
+      if (!d || d.knock === undefined) continue
+      if (p.knock0 === null) p.knock0 = d.knock
+      p.knock = Math.max(p.knock, +(d.knock - p.knock0).toFixed(3))
+      p.sway = Math.max(p.sway, +d.sway.toFixed(2))
     }
     // a man down: nobody stands on him
     if (downB && tau >= downB.at) {

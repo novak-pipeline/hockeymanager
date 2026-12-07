@@ -207,6 +207,8 @@ if (q.get('hold') === '0') (r as unknown as { neutralHold: boolean }).neutralHol
 if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
+// ?punchphys=0: a landed punch is the keyed rock, not a physical impact (before/after)
+if (q.get('punchphys') === '0') r.fightPhysics = false
 win.__stream = out.stream
 win.__duration = tl.duration
 win.__goals = out.stream
