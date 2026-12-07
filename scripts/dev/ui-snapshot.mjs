@@ -168,7 +168,7 @@ async function snap(win, slug) {
 }
 
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js')],
+  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
   cwd: root,
 })
 const win = await app.firstWindow()

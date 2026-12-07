@@ -36,7 +36,7 @@ const userData = join(OUT, `userdata-${Date.now()}`)
 mkdirSync(join(userData, 'saves'), { recursive: true })
 
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js')],
+  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
   cwd: root,
   env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_OFFSCREEN: '1' },
 })

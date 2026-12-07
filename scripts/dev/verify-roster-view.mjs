@@ -15,7 +15,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root })
 const win = await app.firstWindow()
 const failures = []
 

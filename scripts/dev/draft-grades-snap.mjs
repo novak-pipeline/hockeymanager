@@ -16,7 +16,7 @@ mkdirSync(outDir, { recursive: true })
 if (!process.env.HOCKEY_USER_DATA || process.env.HOCKEY_OFFSCREEN !== '1') throw new Error('Set HOCKEY_USER_DATA and HOCKEY_OFFSCREEN=1')
 const errors = []
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root, env: { ...process.env } })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root, env: { ...process.env } })
 const win = await app.firstWindow()
 try {
   const bw = await app.browserWindow(win)

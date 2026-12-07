@@ -17,7 +17,7 @@ mkdirSync(outDir, { recursive: true })
 const errors = []
 const facts = {}
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root, env: { ...process.env } })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root, env: { ...process.env } })
 const win = await app.firstWindow()
 try {
   const bw = await app.browserWindow(win)

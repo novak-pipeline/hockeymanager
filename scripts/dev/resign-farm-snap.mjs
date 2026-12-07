@@ -14,7 +14,7 @@ const [outDir, saveName] = process.argv.slice(2)
 mkdirSync(outDir, { recursive: true })
 const errors = []
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root, env: { ...process.env } })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root, env: { ...process.env } })
 const win = await app.firstWindow()
 win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 win.on('pageerror', (e) => errors.push(String(e)))

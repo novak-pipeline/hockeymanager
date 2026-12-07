@@ -25,7 +25,7 @@ const outDir = process.env.INTL_SNAP_OUT ?? join(root, 'scripts', 'dev', 'ui-sna
 mkdirSync(outDir, { recursive: true })
 
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js')],
+  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
   cwd: root,
   env: { ...process.env, HOCKEY_OFFSCREEN: '1' },
 })
