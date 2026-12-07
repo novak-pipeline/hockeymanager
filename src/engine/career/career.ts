@@ -27239,9 +27239,18 @@ export class Career {
     if (!league.economy || !(league.economy.baseCap > 0)) league.economy = { baseCap: cap }
     setWageIndex(cap / league.economy.baseCap)
     setCeiling(cap)
+    // The year's anchors live in the save (league.economy), not on the Career:
+    // a reload must not measure them again from mid-season rosters.
     if (this.talentYear !== this.year) {
+      const e = league.economy
+      if (e.talentYear === this.year && e.talentNow !== undefined && Number.isFinite(e.talentNow)) {
+        this.talentNow = e.talentNow
+      } else {
+        this.talentNow = this.leagueTopTalent()
+        e.talentYear = this.year
+        e.talentNow = this.talentNow
+      }
       this.talentYear = this.year
-      this.talentNow = this.leagueTopTalent()
     }
     if (league.economy.priceShift === undefined || !Number.isFinite(league.economy.priceShift)) {
       // First install (a new career, or a save from before the calibration):
@@ -27259,8 +27268,15 @@ export class Career {
     setAskModifier((p) => this.askPerformanceFactor(p))
     setRightsShare((p) => this.tradeRightsShare(p))
     if (this.payYear !== this.year) {
+      const e = league.economy
+      if (e.payYear === this.year && e.payToleranceNow !== undefined && Number.isFinite(e.payToleranceNow)) {
+        this.payToleranceNow = e.payToleranceNow
+      } else {
+        this.payToleranceNow = this.leaguePayTolerance()
+        e.payYear = this.year
+        e.payToleranceNow = this.payToleranceNow
+      }
       this.payYear = this.year
-      this.payToleranceNow = this.leaguePayTolerance()
     }
     setPayTolerance(this.payToleranceNow)
   }
@@ -28564,7 +28580,11 @@ export class Career {
    *  see them as your scouts do). Best value first. */
   private buildShoppedBoard(ranks: Map<string, number>): ShoppedPlayerView[] {
     const fog = this.fogCtx()
-    return this.blockRows(ranks).map(({ player: p, teamId: tid, reason }) => {
+    // Best first by the value the GM is SHOWN (his scouts' read under fog), not
+    // by the hidden one: a board ordered by the true value reads out of order
+    // and leaks the real ranking through the fog.
+    const byShown = (a: ShoppedPlayerView, b: ShoppedPlayerView): number => b.value - a.value || (a.playerId < b.playerId ? -1 : 1)
+    return this.blockRows(ranks).map(({ player: p, teamId: tid, reason }): ShoppedPlayerView => {
       const team = this.data.teams.get(tid)!
       const why = this.blockReasonWords(reason, p, team)
       const ask = this.blockAsk(tid, p)
@@ -28588,7 +28608,7 @@ export class Career {
         reasonLabel: why.label,
         reasonLine: why.line,
       }
-    })
+    }).sort(byShown)
   }
 
   /** The live deadline wire: recent completed trades (AI-to-AI + your own),
