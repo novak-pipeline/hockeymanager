@@ -662,15 +662,18 @@ someone within a few frames). Clip-through (wall clock, whole play, noisy): fore
 Still not good enough: the own-trunk / other-man forearm numbers went UP; the forward has no arm on the defender; the
 pile and the freeze after a goalie covers are not touched; drift p90 4 ft/s is the sim walking the pair.
 
-**Post-goal (`gloveTaps`, benchPeople bump, agentSim `GOAL_FILE_FT`).** The bench men's reach is shorter (over the boards
-0.45-0.7 ft, was 0.9-1.2: their elbows locked straight); a skater going past puts his BOTTOM hand (only if it is the one
-on the bench side; the top hand keeps the stick) out to the nearest reaching glove, glove to glove (`GLOVE_TAP`). Engine
-(one constant, the other agent's file): the line goes along the bench 7 ft apart (was 4.2). The tap lens is a CUT once he
-is skating along the boards, from 21 ft out at 22 deg (at 13 ft a teammate on the inside filled the frame), held for the
-phase. Seed 5 goals, before -> after: gloves that meet 0 of 17 skaters past -> 2-3 of 6 on the goal whose bench stands
-(none on goals where the bench men sit: only STANDING spots reach); elbows out of range 237 of 838 -> 44 of 697 (all
-skaters'); spread p50 3.5 -> 4.8 ft, bunched frames 50-88% -> 44-53%. Still: the five still read as a clump from the
-side camera half the time; seated bench men never reach.
+**Post-goal (`gloveTaps`, benchPeople bump).** The bench men's reach is shorter (over the boards 0.45-0.7 ft, was
+0.9-1.2: their elbows locked straight); a skater going past puts his BOTTOM hand (only if it is the one on the bench
+side; the top hand keeps the stick) out to the nearest reaching glove, glove to glove (`GLOVE_TAP`). The tap lens is a
+CUT once he is skating along the boards, from 21 ft out at 22 deg (at 13 ft a teammate on the inside filled the
+frame), held for the phase. Seed 5, first 3 goals, before -> after: elbows out of range 237 of 838 -> 7-11 of 659
+(skaters'); closest wrist-to-wrist with a bench glove 1.7 ft -> 0.75 ft on the goal whose bench stands (gloves about
+touching, but his arm is at full stretch: the line skates ~3 ft off the boards, so the probe's 0.6 ft "met" is never
+reached); goals whose bench men sit get nothing (only STANDING spots reach). The line bunching is the ENGINE's file
+(agentSim celebration, 4.2 ft apart): 7 ft spread it (bunched frames 50-88% -> 44-53%) but moved the sim's random path
+and VT15's PP% gate read 0.119 against 0.12, so it is backed out and left to the engine owner (ask: 7 ft file, and a
+lane 2 ft nearer the boards so the glove reaches). Also seen: a referee holding his dead-time spot by the bench gate
+can stand in the line's lane.
 
 **Officials (`officials.ts`, `updateOfficials`, `officialPosture`).** Four on the ice: linesmen L1 (-z boards, -x blue
 line) and L2 (+z, +x), referees R1 / R2 deep at the goal line by the boards in their end and trailing at the far blue
