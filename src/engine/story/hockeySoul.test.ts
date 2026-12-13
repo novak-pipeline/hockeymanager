@@ -135,5 +135,38 @@ describe('named lines in the career', () => {
     expect(inner.namedLines[0]!.active).toBe(false)
     const after = [trio[0]!, trio[1]!, t].map((id) => inner.data.players.get(id)!.morale)
     expect(after.reduce((a, b) => a + b, 0)).toBeLessThan(before.reduce((a, b) => a + b, 0))
+    // Two games apart, then back together: one reunion story that says so.
+    const swapped = [trio[0]!, trio[1]!, trio[2]!]
+    const others = new Map(swapped.map((id) => [id, { toi: 900, goals: 0, assists: 0, hits: 0, penaltyMinutes: 0, saves: 0, shotsAgainst: 0 }]) as never)
+    inner.trackNamedLines({ playerStats: others })
+    inner.trackNamedLines({ playerStats: others })
+    second[2] = trio[2]!; trio[2] = t
+    inner.trackNamedLines({ playerStats: stats })
+    const reunions = c.getInbox().items.filter((n) => /reunited/.test(n.headline))
+    expect(reunions).toHaveLength(1)
+    expect(reunions[0]!.body).toMatch(/after 2 games apart/)
+  })
+
+  it('a line split by an injury comes back together without a reunion story (bug hunt 2026-12-13)', () => {
+    const { c, inner } = toOpeningDay()
+    const team = inner.data.teams.get(inner.userTeamId)!
+    const trio = team.lines.forwards[0]!
+    const stats = new Map(trio.map((id) => [id, { toi: 900, goals: 1, assists: 1, hits: 0, penaltyMinutes: 0, saves: 0, shotsAgainst: 0 }]) as never)
+    for (let i = 0; i < 15; i++) inner.trackNamedLines({ playerStats: stats })
+    expect(inner.namedLines).toHaveLength(1)
+    // Twice in a season the winger is hurt, the line is broken, and he returns.
+    for (let round = 0; round < 2; round++) {
+      const second = team.lines.forwards[1]!
+      const hurt = inner.data.players.get(trio[2]!) as unknown as { injuryStatus: unknown }
+      hurt.injuryStatus = { kind: 'upperBody', gamesRemaining: 3, description: 'upper body', totalGames: 3 }
+      const t = trio[2]!; trio[2] = second[2]!; second[2] = t
+      inner.checkNamedLineBreakups()
+      expect(inner.namedLines[0]!.active).toBe(false)
+      hurt.injuryStatus = null
+      second[2] = trio[2]!; trio[2] = t
+      inner.trackNamedLines({ playerStats: stats })
+      expect(inner.namedLines[0]!.active).toBe(true)
+    }
+    expect(c.getInbox().items.filter((n) => /reunited|broken up/.test(n.headline))).toHaveLength(0)
   })
 })

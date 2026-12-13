@@ -29920,7 +29920,7 @@ export class Career {
   /** Games and points per forward trio this season (key = sorted ids). */
   private lineTogether = new Map<string, { gp: number; pts: number }>()
   /** Lines the room (or the city) has named. */
-  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean }> = []
+  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean; gamesApart?: number; splitAnnounced?: boolean }> = []
   /** Playoff lines this spring, for the Conn Smythe. */
   private playoffLinesAcc = new Map<string, PlayoffLine>()
   /** Players queued for their day with the Cup (released through July). */
@@ -30119,8 +30119,21 @@ export class Career {
       if (named) {
         if (!named.active) {
           named.active = true
-          this.pushNews('result', `${named.name.charAt(0).toUpperCase()}${named.name.slice(1)}, reunited`,
-            `Back together, and it looked like they had never been apart.`, { teamId: this.userTeamId as string, salience: 45 })
+          // Only a split the papers reported earns a reunion story. A line broken
+          // by an injury or a trade split silently, and announcing every return
+          // printed the same sentence each time a winger came back.
+          if (named.splitAnnounced) {
+            const apart = named.gamesApart ?? 0
+            const Name = `${named.name.charAt(0).toUpperCase()}${named.name.slice(1)}`
+            const pts = ids.reduce((n, id) => { const s = stat.get(asPlayerId(id)); return n + (s ? s.goals + s.assists : 0) }, 0)
+            this.pushNews('result', `${Name}, reunited`,
+              apart > 0
+                ? `Back together after ${apart} ${apart === 1 ? 'game' : 'games'} apart${pts > 0 ? `, and ${pts} ${pts === 1 ? 'point' : 'points'} between them on the first night back` : ''}.`
+                : `Back together the next night${pts > 0 ? `, with ${pts} ${pts === 1 ? 'point' : 'points'} between them` : ''}.`,
+              { teamId: this.userTeamId as string, salience: 45 })
+          }
+          named.splitAnnounced = false
+          named.gamesApart = undefined
         }
         continue
       }
@@ -30137,6 +30150,7 @@ export class Career {
         `${mates.map((p) => p.name).join(', ')}: ${cur.pts} points in ${cur.gp} games together. The city has started calling them by a nickname. Break them up and people will ask why.`,
         { teamId: this.userTeamId as string, salience: 62 })
     }
+    for (const l of this.namedLines) if (!l.active && l.gamesApart !== undefined) l.gamesApart++
   }
 
   /** A named line broken up by the GM (all three healthy and still here) is
@@ -30149,6 +30163,8 @@ export class Career {
       const ps = l.ids.map((id) => this.data.players.get(asPlayerId(id)))
       const allHere = ps.every((p) => !!p && roster.has(p.id as string) && p.injuryStatus === null)
       l.active = false
+      l.gamesApart = 0
+      l.splitAnnounced = allHere
       if (!allHere) continue // injuries and trades break lines; that is nobody's decision
       for (const p of ps) if (p) p.morale = Math.max(0, p.morale - 3)
       this.pushNews('result', `${l.name.charAt(0).toUpperCase()}${l.name.slice(1)} is broken up`,
