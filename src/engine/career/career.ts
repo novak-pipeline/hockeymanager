@@ -1612,6 +1612,9 @@ function svPctText(l: { sv?: number; sa?: number }): string {
   return v.toFixed(3).replace(/^0/, '')
 }
 
+/** Headlines of the ceiling re-read mail (CEILING_POOL), to find the last one sent about a man. */
+const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|outgrowing|Good news on|revise .* upward|Scouts cool on|has stalled|Staff temper expectations|Concern over/i
+
 /** Days after a trade before the league market will move the same man again. */
 const TRADE_COOLDOWN_DAYS = 30
 
@@ -11050,6 +11053,12 @@ export class Career {
       for (const s of ordered) {
         const p = this.data.players.get(asPlayerId(s.playerId))
         if (!p) continue
+        const role = roleInWords(ceilingRoleShort(this.scoutedCeilingOf(p), p.position))
+        // The mail reports the projection in words. When the star read moved but
+        // the words did not, the GM was told this already: "New projection for
+        // Luneau: a third-pair defenceman", twice, months apart, is no news.
+        const lastRead = this.news.find((n) => n.category === 'scouting' && n.playerId === s.playerId && n.year >= this.year - 1 && CEILING_HEADS.test(n.headline))
+        if (lastRead && lastRead.body.includes(role)) continue
         const written = writeBeat({
           pool: CEILING_POOL,
           ctx: { dir: s.direction, own: s.ownOrg },
@@ -11057,7 +11066,7 @@ export class Career {
             name: p.name,
             namePoss: possessive(p.name),
             age: String(p.age),
-            role: roleInWords(ceilingRoleShort(this.scoutedCeilingOf(p), p.position)),
+            role,
           },
           key: `ceil|${s.playerId}|${this.year}|${day}`,
           ledger: this.contentLedger,
