@@ -169,6 +169,21 @@ export function PreDraftMeetingScreen(): JSX.Element {
                   const chosen = p.options.find((o) => o.id === picks[p.id])
                   return chosen ? <div className="muted" style={{ fontSize: 11.5 }}>→ {chosen.detail}</div> : null
                 })()}
+                {/* The AGM's pick swaps: "make the call" opens the trade builder with it loaded. */}
+                {p.info && p.title === 'If we move' && view.moves && view.moves.length > 0 && (
+                  <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap', marginTop: 4 }}>
+                    {view.moves.map((m) => (
+                      <button
+                        key={m.kind}
+                        className="btn btn-sm"
+                        title={m.detail}
+                        onClick={() => nav.navigate('trades', { teamId: m.teamId, givePicks: m.givePicks.join(','), receivePicks: m.receivePicks.join(',') })}
+                      >
+                        Make the call: {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

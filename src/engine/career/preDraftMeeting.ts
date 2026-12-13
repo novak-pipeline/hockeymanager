@@ -65,6 +65,28 @@ export interface PreDraftPick {
   round: number
   /** Original owner when it came to us in a trade ("via BOS"). */
   via?: string
+  /** The trade desk's id for this pick (so "make the call" can load it). */
+  pickId?: string
+}
+
+/** Who holds each slot, for building a real pick swap. */
+export interface PreDraftSlot {
+  overall: number
+  round: number
+  teamId: string
+  abbr: string
+  pickId: string
+}
+
+/** A pick swap the AGM laid out, ready to load into the trade builder. */
+export interface PreDraftMove {
+  kind: 'up' | 'down'
+  label: string
+  detail: string
+  teamId: string
+  teamAbbr: string
+  givePicks: string[]
+  receivePicks: string[]
 }
 
 export interface PreDraftInput {
@@ -89,6 +111,10 @@ export interface PreDraftInput {
   slotValues: number[]
   /** Variant ids used in earlier years' war rooms. */
   recentLines?: readonly string[]
+  /** Every slot's holder (first rounds at least), for real pick swaps. */
+  order?: PreDraftSlot[]
+  /** Our club's id, so we never "trade" with ourselves. */
+  userTeamId?: string
 }
 
 /** What a GM call in this room does to the club's draft plan. */
@@ -161,6 +187,8 @@ export interface PreDraftScene {
   board: PreDraftBoardRow[]
   items: PreDraftItem[]
   usedLines: string[]
+  /** Trade-up/down swaps the GM can take to the trade desk. */
+  moves?: PreDraftMove[]
 }
 
 /* ────────────────────────── helpers ────────────────────────── */
@@ -392,22 +420,46 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     })
   }
 
-  // ── 5. the trade chart (AGM, info) ──
+  // ── 5. the trade chart (AGM, info), with the calls ready to make ──
+  const moves: PreDraftMove[] = []
   if (first && input.slotValues.length > 0) {
     const v = (o: number): number => input.slotValues[o - 1] ?? 0
     const facts: string[] = []
     const lead = top[0]
+    const slotAt = (o: number): PreDraftSlot | undefined => input.order?.find((x) => x.overall === o)
+    const uid = input.userTeamId
     if (lead && lead.consensusRank < firstPick - 1 && lead.consensusRank >= 1) {
       const target = Math.max(1, lead.consensusRank - 1)
       const cost = v(target) - v(firstPick)
       const covering = picks.slice(1).find((p) => v(p.overall) >= cost * 0.9)
       facts.push(`Up to ${ord(target)} for ${last(lead.name)}: ${covering ? `our ${ord(covering.overall)} on top of the ${ord(firstPick)} covers it on the chart` : `none of our other picks covers the gap on the chart`}`)
+      const there = slotAt(target)
+      if (covering && there && there.teamId !== uid && first.pickId && covering.pickId) {
+        moves.push({
+          kind: 'up', teamId: there.teamId, teamAbbr: there.abbr,
+          label: `Call ${there.abbr} about ${ord(target)}`,
+          detail: `Our ${ord(firstPick)} and ${ord(covering.overall)} for their ${ord(target)}`,
+          givePicks: [first.pickId, covering.pickId], receivePicks: [there.pickId],
+        })
+      }
     }
     const down = Math.min(firstPick + 6, input.slotValues.length)
     if (down > firstPick) {
       const gain = v(firstPick) - v(down)
       const like = slotNear(input.slotValues, gain)
       facts.push(`Down to ${ord(down)}: the chart says we'd get back about the value of the ${ord(like)} pick`)
+      const there = slotAt(down)
+      if (there && there.teamId !== uid && first.pickId) {
+        // The sweetener: their pick closest to the gap on the chart.
+        const theirs = (input.order ?? []).filter((x) => x.teamId === there.teamId && x.overall > down)
+        const sweet = theirs.sort((a, b) => Math.abs(v(a.overall) - gain) - Math.abs(v(b.overall) - gain))[0]
+        moves.push({
+          kind: 'down', teamId: there.teamId, teamAbbr: there.abbr,
+          label: `Call ${there.abbr} about moving back to ${ord(down)}`,
+          detail: `Our ${ord(firstPick)} for their ${ord(down)}${sweet ? ` and ${ord(sweet.overall)}` : ''}`,
+          givePicks: [first.pickId], receivePicks: [there.pickId, ...(sweet ? [sweet.pickId] : [])],
+        })
+      }
     }
     if (facts.length > 0) {
       items.push({
@@ -435,6 +487,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     board: rows,
     items,
     usedLines: [...used],
+    ...(moves.length ? { moves } : {}),
   }
 }
 

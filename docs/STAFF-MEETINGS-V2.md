@@ -24,9 +24,13 @@ numbers masked) that already appeared in the previous meeting.
 
 | run | spoken repeats, exact | spoken near-dupes | overlap with previous meeting | relevance | follow-ups | second voice | raw "/100" ratings |
 |---|---|---|---|---|---|---|---|
-| vanilla seed 2031, 2 seasons | 33.9% → **10.3%** | 77.4% → **17.2%** | 74.6% → **37.1%** | 13/19 → **18/19** | 0 → **11** | 0 → **13** | 8 → **0** |
-| vanilla seed 77, 2 seasons | 23.7% → **0%** | 60.5% → **0%** | 62.7% → **28.4%** | 8/8 → **9/10** | 0 → **5** | 0 → **6** | 4 → **0** |
+| vanilla seed 2031, 2 seasons | 33.9% → **7.1%** | 77.4% → **18.8%** | 74.6% → **36.4%** | 13/19 → **17/19** | 0 → **11** | 0 → **12** | 8 → **0** |
+| vanilla seed 77, 2 seasons | 23.7% → **0%** | 60.5% → **2.3%** | 62.7% → **32.7%** | 8/8 → **7/8** | 0 → **2** | 0 → **7** | 4 → **0** |
 | imported NHL league, 1 season | 26.5% → **9.4%** | 65.3% → **15.6%** | 60.7% → **38.3%** | 7/9 → **10/14** | 0 → **3** | 0 → **9** | 6 → **0** |
+
+The two vanilla rows were re-run after round 2. The imported row is from round 1; the round-2 imported numbers are
+in the round-2 table below. Seed 77's relevance moved from 9/10 to 7/8 because the rest fix changed which
+meetings convened, so a different set of facts was being judged; the one miss is a win streak.
 
 Gates over every line (war rooms included): AI vocabulary 0, stock phrases 0, unfilled slots 0, "1 points"
 plurals 0. Padded briefings ("we've got some flexibility", "steady as she goes") went from 1–2 per save to 0.
@@ -111,12 +115,77 @@ on board rows, dashboard `preDraftMeetingPending`, snapshot `staffMeetingMemory`
 `preDraftPlan` / `preDraftLines`), and `protocol.ts` (`get/submit/delegatePreDraftMeeting`). Old saves load with
 a blank memory and no plan.
 
+## Round 2 (2026-12-13, "continue on all")
+
+Measured with the same harness, now with three more counters:
+- the coach's postgame quote on every game;
+- the podium headlines that reach the inbox after big wins and losses;
+- the board's mail.
+
+`SM_DELEGATE=1` lets the AGM take every meeting (the autopilot's path). Baseline is `improve-loop` @ 28e30015.
+
+| run | postgame quote repeated within a season | most-used quote per season | podium headline repeats | board mail repeated word for word |
+|---|---|---|---|---|
+| vanilla seed 2031, 3 seasons | 65 → **9** (of 185) | 3× → **2×** | 22 → **18** (of 105) | 6 → **1** (of 20 / 16) |
+| imported league, 2 seasons, AGM runs every meeting | 90 → **7** (of 176) | 4× → **3×** | 16 → **10** (of 93) | 0 → **0** |
+
+**Bugs handed over by the career bug hunt**
+- *The AGM rested the same man every couple of weeks.* The physio's rest item read the modelled injury risk.
+  That risk is mostly structural (proneness, age, balance) and clamps at 100, so a fragile veteran read "high
+  risk" fresh or tired. The delegated default (rest) sat him, he came back fresh, and he was flagged again. Now
+  the physio raises a rest only for the part a rest fixes: fatigue that multiplies his risk by 1.2× or more. He
+  never raises it for a man already resting, and not again within five weeks of a rest
+  (`staffRest.test.ts`). Neither baseline run reproduced the cadence: neither league produced a single
+  rest-through-meeting. So the fix is proven at unit level, not by the harness.
+- *Board mails word for word every season.* The AGM-sat meeting, the minutes headline, the deadline
+  checkpoint, the season-review headline and the skipped-review note now come from `boardMail.ts` pools of three
+  or more per state. `pickSeasonal` skips any variant used in the last three seasons. The AGM-sat meeting used to
+  send two mails (a fixed "handled" note plus the GM-voiced minutes, "You accepted the objective"); it now sends
+  one, in the AGM's name.
+- *Coach postgame quotes.* The big-win and big-loss buckets were 8 deep against about a dozen such nights a
+  season; quotes and headlines are now 12–13 deep. Every postgame quote can also carry a second sentence
+  anchored in the game: the skater with 2+ points, or a goalie who faced 30+ shots at .930 or better. ("{star}
+  scored two. When he plays like that we are a different team." / "We hung {goalie} out to dry. 34 saves and
+  he still took the loss.")
+
+**Own shortfalls**
+- *Follow-ups for development plans* (a month or more on, judged by whether he has actually improved, said in
+  words: "It's showing: he's a better player than when we started" / "Nothing to show for it yet").
+- *Follow-ups for one-game scratches that became several:* "He's dressed for 1 of our 7 games since. That's
+  longer than we talked about."
+- *A track record.* Every follow-up that proves its man right or wrong moves his score (−3..3, saved in
+  `staffMeetingMemory.trackRecord`).
+  - A voice at +2 leans on it: "You saw how Mason Eriksson went. Trust me on this one too."
+  - A voice at −2 owns it: "Take it with a grain of salt after Kasper Ulmer, but that's my read."
+  - A head coach whose calls went wrong stops pushing back; one who has been right argues past his usual line.
+- *More traits feeding disagreement:*
+  - a firm physio (physiotherapy) answers a coach who wants a flagged man in ("If he plays, it's against my
+    advice, and I want that on the record");
+  - an assistant coach's tactics rating sides with or against a system change.
+- *The cap when it matters, at most once a month.*
+  - When it binds (under $1M).
+  - In the last five weeks before re-signing season, with next year's room and the deals running out: "I want
+    you thinking about next year's cap now. $18.1 million free, 4 contracts expiring."
+  - In deadline weeks the deadline item carries it.
+  - Remaining miss: on the imported run the cap squeeze was raised 1 of 3 times. The monthly cap keeps it from
+    being padding, and two of those meetings fell inside the month after it was raised.
+- *The war room's trade-up and trade-down are real actions.* Each scenario is built against the real slot holder
+  and our pick ids (`PreDraftMove`). "Make the call" opens the trade builder on that club with the picks loaded
+  on both sides. It reuses the existing trades deep link (`givePicks` plus a new `receivePicks`); there is no
+  second builder. A trade-up is offered only when one of our other picks covers the gap on the chart.
+- Small fixes:
+  - a sour player now rides above routine briefings;
+  - "the Iron Lake Forge" is capitalised when it opens a sentence;
+  - "six weeks ago" is spelled out.
+
 ## Still short
 
-- Cap squeeze is under-raised on capped-out clubs (see above).
-- Follow-ups cover line moves, call-ups, rests, goalie swaps and the system. They do not cover development plans
-  (nothing visible inside a fortnight) or scratches beyond the one game.
-- Staff leanings come from four traits. Staff do not yet carry a track record into how strongly they argue.
-- The war room's trade scenarios are information only. The GM still makes the deal on the trade desk.
+- The cap squeeze is still under-raised when it binds all season (once a month by design).
+- The rest-cadence bug did not reproduce in any harness run, before or after. The fix is covered by unit tests,
+  not by a reproduction.
+- Podium headline repeats only fell 22 → 18 on the vanilla run. The streak and milestone headline pools (flat,
+  8 deep) now carry most of the remaining repeats.
+- After "make the call", the war room stays pending. The GM returns to it with Back, or Continue hands it to
+  the head scout. A trade made on the desk does not re-cut the war room's pick list until next season.
 - Vanilla generated leagues have no amateur feeder leagues, so the war room there is mostly the public book.
   It says so honestly, but it is thin. The imported league is where it shines.

@@ -2786,6 +2786,8 @@ export interface PreDraftMeetingView {
   needsLine: string
   board: PreDraftBoardRowView[]
   items: StaffMeetingProposalView[]
+  /** Pick swaps the AGM laid out; "make the call" loads one into the trade builder. Additive. */
+  moves?: Array<{ kind: 'up' | 'down'; label: string; detail: string; teamId: string; teamAbbr: string; givePicks: string[]; receivePicks: string[] }>
 }
 /** The war room's calls as draft day reads them. Additive. */
 export interface PreDraftPlanView {

@@ -71,7 +71,7 @@ function salientFacts(c: Any): Salient[] {
     let n = 0
     for (let i = res.length - 1; i >= 0 && res[i] === last; i--) n++
     if (n >= 3 && last === 'W') out.push({ key: 'win streak', hit: /won \d+|streak|straight|rolling|win/i })
-    if (n >= 3 && last !== 'W') out.push({ key: 'losing skid', hit: /lost \d+|skid|straight|slide|without a win|losing/i })
+    if (n >= 3 && last !== 'W') out.push({ key: 'losing skid', hit: /lost \d+|skid|straight|slide|without a win|losing|in a row/i })
   }
   const team = c.data.teams.get(uid)
   const roster = team.roster.map((id: Any) => c.data.players.get(id)).filter(Boolean)
@@ -111,9 +111,20 @@ describe.skipIf(!process.env.SM_RUN)('staff meeting audit', () => {
     // Intercept the autopilot's delegate: read the meeting as the GM would see
     // it, then make real GM calls (alternate: back the staff, or leave it) so
     // consequences and follow-ups get exercised.
+    const DELEGATE = !!process.env.SM_DELEGATE
+    const origDelegate = career.delegateStaffMeeting.bind(career)
+    const applied: Array<{ year: number; text: string }> = []
     career.delegateStaffMeeting = () => {
       const view = career.getStaffMeeting()
       if (!view) return { applied: [], summary: 'none' }
+      if (DELEGATE) {
+        // SM_DELEGATE=1: the AGM takes every meeting (the autopilot's own path).
+        const st0 = c.standings.get(c.userTeamId)
+        meetings.push({ day: view.day, year: view.year, view, salient: salientFacts(c), choices: {}, live: `live day ${c.currentDay}, ${st0?.wins}-${st0?.losses}-${st0?.overtimeLosses}` })
+        const r = origDelegate()
+        for (const t of r.applied) applied.push({ year: view.year, text: t })
+        return r
+      }
       const choices: Record<string, string> = {}
       for (const p of view.proposals) {
         if (p.options.length === 0) continue
@@ -123,7 +134,9 @@ describe.skipIf(!process.env.SM_RUN)('staff meeting audit', () => {
       const st = c.standings.get(c.userTeamId)
       const live = `live day ${c.currentDay}, ${st?.wins}-${st?.losses}-${st?.overtimeLosses} in ${st?.gamesPlayed} GP`
       meetings.push({ day: view.day, year: view.year, view, salient: salientFacts(c), choices, live })
-      return career.submitStaffMeeting(choices)
+      const r = career.submitStaffMeeting(choices)
+      for (const t of r.applied) applied.push({ year: view.year, text: t })
+      return r
     }
     // The pre-draft war room: the engine hands a walked-past room to the head
     // scout; read it first so the report shows what the GM would have seen.
@@ -136,7 +149,29 @@ describe.skipIf(!process.env.SM_RUN)('staff meeting audit', () => {
         return orig()
       }
     }
-    runAutopilot(career, { seasons: SEASONS, source: 'staff-audit' })
+    // Round 2: what else repeats season over season — the coach's postgame
+    // quote on every game, and the board's mail.
+    const quotes: Array<{ year: number; text: string }> = []
+    let lastReceipt: unknown = null
+    const boardMail: Array<{ year: number; text: string }> = []
+    const coachHeads: Array<{ year: number; text: string }> = []
+    const origPush = c.pushNews.bind(career)
+    c.pushNews = (cat: string, headline: string, body: string, opts?: unknown) => {
+      if (/board/i.test(headline)) boardMail.push({ year: c.year, text: `${headline} || ${body}` })
+      if ((opts as { speaker?: string } | undefined)?.speaker && cat === 'result') coachHeads.push({ year: c.year, text: headline })
+      return origPush(cat, headline, body, opts)
+    }
+    runAutopilot(career, {
+      seasons: SEASONS,
+      source: 'staff-audit',
+      onStep: () => {
+        const r = c.lastReceipt
+        if (r && r !== lastReceipt) {
+          lastReceipt = r
+          if (r.quote?.text) quotes.push({ year: c.year, text: r.quote.text })
+        }
+      },
+    })
 
     /* ── metrics ── */
     const lines: Array<{ m: number; text: string; spoken: boolean }> = []
@@ -222,6 +257,29 @@ describe.skipIf(!process.env.SM_RUN)('staff meeting audit', () => {
     const allText = [...lines.map((l) => l.text), ...warText]
     const gate = (re: RegExp): number => allText.filter((t) => re.test(t)).length
     L.push(`- gates over ${allText.length} lines: AI vocabulary **${gate(/\b(?:delve|testament|tapestry|realm|showcas\w*|underscor\w*|foster\w*|bolster\w*|garner\w*|pivotal|crucial|robust|meticulous|intricate|vibrant|enduring|invaluable|seamless\w*|elevat\w*)\b/i)}**, stock phrases **${gate(/it'?s worth noting|at the end of the day|only time will tell|remains to be seen|speaks volumes|sends? a message/i)}**, unfilled slots **${gate(/\{[a-zA-Z.]+\}|\bundefined\b|\bNaN\b/)}**, "1 points" plurals **${gate(/(?<![\d.,])\b1 (?:points|goals|games|weeks|days)\b/)}**, raw "/100" ratings **${gate(/\d+\/100/)}**`, '')
+    // Round 2 measures.
+    const maxRepeat = (xs: Array<{ year: number; text: string }>): { max: number; repeats: number; n: number; sample: string } => {
+      const m = new Map<string, number>()
+      for (const x of xs) m.set(`${x.year}|${x.text}`, (m.get(`${x.year}|${x.text}`) ?? 0) + 1)
+      let max = 0, sample = '', repeats = 0
+      for (const [k, v] of m) { repeats += v - 1; if (v > max) { max = v; sample = k.split('|').slice(1).join('|') } }
+      return { max, repeats, n: xs.length, sample }
+    }
+    const q = maxRepeat(quotes)
+    L.push(`- coach postgame quotes: **${q.n}**; same quote twice in a season: **${q.repeats}** repeats; most-used quote in one season: **${q.max}×** ("${q.sample.slice(0, 90)}")`)
+    const h = maxRepeat(coachHeads)
+    L.push(`- coach podium headlines (big wins/losses, to the inbox): **${h.n}**; repeated within a season: **${h.repeats}**; most-used in one season: **${h.max}×**`)
+    const restOf = new Map<string, number>()
+    for (const a of applied) {
+      const m = /^(.+?) is being rested\./.exec(a.text)
+      if (m) restOf.set(`${a.year}|${m[1]}`, (restOf.get(`${a.year}|${m[1]}`) ?? 0) + 1)
+    }
+    const restMax = Math.max(0, ...restOf.values())
+    L.push(`- rests ordered through meetings: **${[...restOf.values()].reduce((a, b) => a + b, 0)}**; most rests of one player in one season: **${restMax}**`)
+    const boardText = new Map<string, number>()
+    for (const b of boardMail) boardText.set(b.text.replace(/\d+/g, '#'), (boardText.get(b.text.replace(/\d+/g, '#')) ?? 0) + 1)
+    const boardRepeats = [...boardText.values()].reduce((n, v) => n + (v - 1), 0)
+    L.push(`- board mails: **${boardMail.length}**; repeated word for word (numbers masked): **${boardRepeats}**`, '')
     L.push('| salient fact | true at a meeting | raised |', '|---|---:|---:|')
     for (const [key, [n, h]] of [...missedBy].sort((a, b) => b[1][0] - a[1][0])) L.push(`| ${key} | ${n} | ${h} |`)
     L.push('', '## Most repeated spoken lines', '', '| n | sample |', '|---:|---|')
