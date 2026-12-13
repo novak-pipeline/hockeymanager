@@ -110,14 +110,15 @@ describe('coachQuote', () => {
     const coach = makeCoach('fiery')
     const ledger: ContentUse[] = []
     const facts: CoachQuoteFacts = { opponentAbbr: 'TOR', goalDiff: 4 }
-    // Eight big wins with the SAME seed: without the ledger these would all be
-    // the identical line; with it, the pool rotates through all eight variants.
-    const quotes = Array.from({ length: 8 }, (_, day) =>
+    // Twelve big wins with the SAME seed (a season's worth; round 2 deepened
+    // the bucket from 8 to 12): without the ledger these would all be the
+    // identical line; with it, the pool rotates through every variant.
+    const quotes = Array.from({ length: 12 }, (_, day) =>
       coachQuote(coach, 'postBigWin', facts, 12345, { ledger, year: 2025, day })
     )
-    expect(new Set(quotes).size).toBe(8)
-    // Ninth quote: pool exhausted — repeats rather than going silent.
-    const ninth = coachQuote(coach, 'postBigWin', facts, 12345, { ledger, year: 2025, day: 9 })
+    expect(new Set(quotes).size).toBe(12)
+    // Thirteenth quote: pool exhausted — repeats rather than going silent.
+    const ninth = coachQuote(coach, 'postBigWin', facts, 12345, { ledger, year: 2025, day: 13 })
     expect(quotes).toContain(ninth)
     // New season: the pool is fresh again.
     const nextYear = coachQuote(coach, 'postBigWin', facts, 12345, { ledger, year: 2026, day: 1 })
@@ -149,5 +150,24 @@ describe('coachQuote', () => {
     }
     const q = coachQuote(coach, 'postBigWin', {}, 1)
     expect(q.length).toBeGreaterThan(10)
+  })
+})
+
+describe('postgame quotes carry the night (round 2)', () => {
+  const coach: StaffMember = { id: 'c', name: 'Coach', role: 'headCoach', rating: 60, judgment: 60, demeanor: 'calm' }
+  it('a game with a star or a busy goalie gets a second sentence built from it, and a season repeats far less', () => {
+    const ledger: ContentUse[] = []
+    const out: string[] = []
+    for (let g = 0; g < 82; g++) {
+      const facts: CoachQuoteFacts = g % 3 === 0
+        ? { opponentAbbr: 'BOS', score: '3-2', starName: `Skater ${g}`, starGoals: g % 2 + 1, starPoints: 2 + (g % 2) }
+        : g % 3 === 1 ? { opponentAbbr: 'TOR', score: '2-1', goalieName: `Goalie ${g}`, saves: 33, shotsAgainst: 35 } : { opponentAbbr: 'MTL', score: '4-3' }
+      out.push(coachQuote(coach, g % 2 ? 'postWin' : 'postLoss', facts, 1000 + g, { ledger, year: 2025, day: g }))
+    }
+    expect(out.filter((q) => /Skater \d+|Goalie \d+/.test(q)).length).toBeGreaterThan(40)
+    const counts = new Map<string, number>()
+    for (const q of out) counts.set(q, (counts.get(q) ?? 0) + 1)
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(3)
+    expect(out.join(' ')).not.toMatch(/\{[a-z]+\}|undefined|NaN/)
   })
 })

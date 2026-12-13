@@ -2006,15 +2006,21 @@ export function TradesScreen(): JSX.Element {
   // with him asked for; "Shop him" opens it with your man on the table.
   useEffect(() => {
     const pid = nav.params.playerId
-    if (!pid || !data?.tradingOpen) return
     const tid = nav.params.teamId
     // A package a rival GM named in a text comes pre-loaded on my side.
     const ids = (s: string | undefined): string[] => (s ? s.split(',').filter(Boolean) : [])
+    // The pre-draft war room's "make the call": a pick swap with one club.
+    if (!pid && tid && nav.params.receivePicks && data?.tradingOpen) {
+      setSeed({ reason: 'enquiry', partnerId: tid, myPlayerIds: [], myPickIds: ids(nav.params.givePicks), theirPlayerIds: [], theirPickIds: ids(nav.params.receivePicks), nonce: Date.now() })
+      setTab('build')
+      return
+    }
+    if (!pid || !data?.tradingOpen) return
     setSeed(tid
       ? { reason: 'enquiry', partnerId: tid, myPlayerIds: ids(nav.params.give), myPickIds: ids(nav.params.givePicks), theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
       : { reason: 'enquiry', partnerId: data.partners[0]?.teamId ?? '', myPlayerIds: [pid], myPickIds: [], theirPlayerIds: [], theirPickIds: [], nonce: Date.now() })
     setTab('build')
-  }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, data?.tradingOpen])
+  }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, nav.params.receivePicks, data?.tradingOpen])
 
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */

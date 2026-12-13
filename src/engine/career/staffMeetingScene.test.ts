@@ -247,3 +247,60 @@ describe('staff V2', () => {
     expect(all).not.toMatch(/\{[a-zA-Z]+\}|undefined|NaN/)
   })
 })
+
+/* ── Round 2: track record, more traits, cap windows, new follow-ups ── */
+describe('staff V2 round 2', () => {
+  const COLD: StaffFinding = { kind: 'coldTopSix', playerId: 'p1', name: 'Nyberg', lineIdx: 0, form: -3, points: 2, games: 13 }
+  const PROSPECT: StaffFinding = { kind: 'prospectReady', playerId: 'p3', name: 'Halonen', overall: 74, weakestName: 'Dobbs', ahlPoints: 20, ahlGames: 25 }
+  const base = { cast: CAST, day: 100, year: 2025, record: REC }
+
+  it('a voice that was right leans on it; one that was wrong owns it', () => {
+    const hot = buildStaffMeetingScene({ ...base, findings: [COLD], trackRecord: { asstCoach: { score: 2, lastName: 'Kasper Ulmer' } } })
+    const cold = buildStaffMeetingScene({ ...base, findings: [COLD], trackRecord: { asstCoach: { score: -2, lastName: 'Kasper Ulmer' } } })
+    const even = buildStaffMeetingScene({ ...base, findings: [COLD] })
+    expect(hot.proposals[0]!.intro[0]!.text).toContain('Kasper Ulmer')
+    expect(cold.proposals[0]!.intro[0]!.text).toContain('Kasper Ulmer')
+    expect(hot.proposals[0]!.intro[0]!.text).not.toBe(cold.proposals[0]!.intro[0]!.text)
+    expect(even.proposals[0]!.intro[0]!.text).not.toContain('Kasper Ulmer')
+  })
+
+  it('a head coach whose last calls went wrong stops arguing; one who was right argues past his usual line', () => {
+    const lean = { hcYouth: 11, hcPatience: 11, hcPlaysHurt: false, agmCaution: 11 }
+    const quiet = buildStaffMeetingScene({ ...base, findings: [PROSPECT], leanings: { ...lean, hcYouth: 7 }, trackRecord: { headCoach: { score: -3 } } })
+    expect(quiet.proposals[0]!.replies ?? []).toHaveLength(0)
+    const loud = buildStaffMeetingScene({ ...base, findings: [PROSPECT], leanings: { ...lean, hcYouth: 12 }, trackRecord: { headCoach: { score: 3 } } })
+    expect(loud.proposals[0]!.replies?.[0]?.speakerId).toBe('hc')
+    const usual = buildStaffMeetingScene({ ...base, findings: [PROSPECT], leanings: { ...lean, hcYouth: 12 } })
+    expect(usual.proposals[0]!.replies ?? []).toHaveLength(0)
+  })
+
+  it('a firm physio answers a coach who wants a flagged man in; a systems-minded assistant weighs in on the system', () => {
+    const lean = { hcYouth: 11, hcPatience: 11, hcPlaysHurt: true, agmCaution: 11, physioFirm: 16, acTactics: 16 }
+    const s = buildStaffMeetingScene({ ...base, findings: [
+      { kind: 'injuryRisk', playerId: 'b', name: 'Bergeron', risk: 70, ltirEligible: false },
+      { kind: 'tacticMisfit', coachFit: 45, direction: 'fitRoster' },
+    ], leanings: lean })
+    const ir = s.proposals.find((p) => p.title.includes('injury risk'))!
+    expect(ir.replies?.map((r) => r.speakerId)).toEqual(['hc', 'py'])
+    const sys = s.proposals.find((p) => p.title.includes('system'))!
+    expect(sys.replies?.[0]?.speakerId).toBe('ac')
+  })
+
+  it('before re-signing season the AGM puts next year\'s cap on the table', () => {
+    const s = scene([{ kind: 'capRosterInfo', capSpaceM: 2.1, usedPct: 97, rosterSize: 23, why: 'resign', expiring: ['A Guy', 'B Guy'], nextYearSpaceM: 6.4 }])
+    const p = s.proposals[0]!
+    expect(p.title).toBe("Next year's cap")
+    expect(p.intro[0]!.text).toMatch(/\$6\.4 million/)
+    expect(p.facts!.some((f) => f.includes('A Guy'))).toBe(true)
+  })
+
+  it('a development plan and a one-game scratch that became several both come back', () => {
+    const plan: StaffFinding = { kind: 'followUpInfo', key: 'd1', speaker: 'asstCoach', name: 'Lane Hutson', what: "put Lane Hutson's practice on his skating", whatHim: 'pointed his practice at his skating', stat: '', team: false, hurtNow: false, verdict: 'worked', backed: true, weeksAgo: 5, lastMeeting: false, facts: [], plan: true }
+    const bench: StaffFinding = { kind: 'followUpInfo', key: 'd2', speaker: 'asstCoach', name: 'Samu Berg', what: 'sat Samu Berg for a game', whatHim: 'sat him', stat: '1 of our 7 games', team: false, hurtNow: false, verdict: 'mixed', backed: true, weeksAgo: 3, lastMeeting: true, facts: [], benched: true }
+    const s = scene([plan, bench])
+    const texts = s.proposals.map((p) => p.intro[0]!.text)
+    expect(texts.some((t) => /skating/.test(t) && /step|better player|showing|paying off/.test(t))).toBe(true)
+    expect(texts.some((t) => t.includes('1 of our 7 games'))).toBe(true)
+    expect(s.proposals[0]!.followMeta).toBeTruthy()
+  })
+})

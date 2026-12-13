@@ -52,7 +52,8 @@ export function sayFresh(
   // pass that closes " ." gaps; carry the point through as a marker.
   const safe: Record<string, string> = {}
   for (const [k, val] of Object.entries(slots)) safe[k] = /^\.\d/.test(val) ? `\u0001${val.slice(1)}` : val
-  return capFirst(renderTemplate(v.text, safe).replace(/\u0001/g, '.'))
+  // A club name opening a sentence ('the Iron Lake Forge…') takes a capital.
+  return capFirst(renderTemplate(v.text, safe).replace(/\u0001/g, '.').replace(/([.!?] )the /g, '$1The '))
 }
 
 export function capFirst(s: string): string {
@@ -315,6 +316,15 @@ export const REPLY_POOL: ContentVariant[] = [
   { id: 'rp.gk.3', conditions: { topic: 'goalie', stance: 'against' }, text: `One bad month doesn't make {backup} a starter. I'd be careful.` },
   { id: 'rp.gk.4', conditions: { topic: 'goalie', stance: 'against' }, text: `Goalies come out of these. I'd give {name} one more start.` },
   // AGM on a hot depth man
+  { id: 'rp.rp.1', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `If {name} plays, it's against my advice, and I want that on the record.` },
+  { id: 'rp.rp.2', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `I'm not budging on {name}. One night now or a month later.` },
+  { id: 'rp.rp.3', conditions: { topic: 'riskPhysio', stance: 'for' }, text: `With respect, coach, sit {name}. I've seen how this ends.` },
+  { id: 'rp.tc.f.1', conditions: { topic: 'tactic', stance: 'for' }, text: `I've charted it. Our forecheck asks for legs this group doesn't have. Adjust.` },
+  { id: 'rp.tc.f.2', conditions: { topic: 'tactic', stance: 'for' }, text: `Agreed. We're asking guys to play a role they've never played.` },
+  { id: 'rp.tc.f.3', conditions: { topic: 'tactic', stance: 'for' }, text: `The video backs it up. Change it.` },
+  { id: 'rp.tc.a.1', conditions: { topic: 'tactic', stance: 'against' }, text: `Give it another week. Systems take time to settle.` },
+  { id: 'rp.tc.a.2', conditions: { topic: 'tactic', stance: 'against' }, text: `If we change the system every time we lose, we never learn one.` },
+  { id: 'rp.tc.a.3', conditions: { topic: 'tactic', stance: 'against' }, text: `I'd rather fix the details than the whole thing.` },
   { id: 'rp.hot.1', conditions: { topic: 'hot', stance: 'against' }, text: `Careful. He's doing it against other teams' depth, in easier minutes.` },
   { id: 'rp.hot.2', conditions: { topic: 'hot', stance: 'against' }, text: `He's good where he is. Move him up and two lines change, not one.` },
   { id: 'rp.hot.3', conditions: { topic: 'hot', stance: 'against' }, text: `I like him in the role. I wouldn't break up a line that's working.` },
@@ -339,4 +349,55 @@ export const SLUMP_POOL: ContentVariant[] = [
   { id: 'sl.2', text: `{pace} for {name}. That's light for what we ask of him.` },
   { id: 'sl.3', text: `I want to keep an eye on {name}. {pace}, and he knows it.` },
   { id: 'sl.4', text: `{name} is grinding. {pace}. I'm not moving him, but I'm watching.` },
+]
+
+/** The speaker's track record, said as a coda to his pitch. ctx: st ('hot'|'cold'). */
+export const TRACK_POOL: ContentVariant[] = [
+  { id: 'tr.h.1', conditions: { st: 'hot' }, text: `I was right about {last}. I'm right about this.` },
+  { id: 'tr.h.2', conditions: { st: 'hot' }, text: `You saw how {last} went. Trust me on this one too.` },
+  { id: 'tr.h.3', conditions: { st: 'hot' }, text: `Same as with {last}: I wouldn't raise it if I wasn't sure.` },
+  { id: 'tr.c.1', conditions: { st: 'cold' }, text: `I know I got {last} wrong. I still think this is the call.` },
+  { id: 'tr.c.2', conditions: { st: 'cold' }, text: `Take it with a grain of salt after {last}, but that's my read.` },
+  { id: 'tr.c.3', conditions: { st: 'cold' }, text: `I've missed lately, {last} included. Your call.` },
+]
+
+/** The cap, when it matters. ctx: why ('tight'|'snug'|'resign'). */
+export const CAP_POOL: ContentVariant[] = [
+  { id: 'cap.t.1', conditions: { why: 'tight' }, text: `We're right up against the cap: {space} of room. Nothing comes in without money going out.` },
+  { id: 'cap.t.2', conditions: { why: 'tight' }, text: `{space} in space. If you want to add, tell me who goes the other way.` },
+  { id: 'cap.t.3', conditions: { why: 'tight' }, text: `The cap is the story: {space} left. Any call-up has to fit under it.` },
+  { id: 'cap.s.1', conditions: { why: 'snug' }, text: `The cap is tight enough that any add needs planning. {space} left.` },
+  { id: 'cap.s.2', conditions: { why: 'snug' }, text: `We have {space} to work with. Not nothing, not much.` },
+  { id: 'cap.s.3', conditions: { why: 'snug' }, text: `{space} of room. Enough for a depth piece, not a difference-maker.` },
+  { id: 'cap.r.1', conditions: { why: 'resign' }, text: `Re-signing season is coming. {n} deals run out, and what's already committed leaves {next} for next year.` },
+  { id: 'cap.r.2', conditions: { why: 'resign' }, text: `Before the summer: {next} of room next season once the signed deals count, and {n} of ours to decide on.` },
+  { id: 'cap.r.3', conditions: { why: 'resign' }, text: `I want you thinking about next year's cap now. {next} free, {n} contracts expiring.` },
+]
+
+/** A development plan, a month or more on. ctx: verdict. slots: what, when, name, stat. */
+export const FOLLOW_PLAN_POOL: ContentVariant[] = [
+  { id: 'fp.w.1', conditions: { verdict: 'worked' }, text: `{when}, we {what}. It's showing: he's a better player than when we started.` },
+  { id: 'fp.w.2', conditions: { verdict: 'worked' }, text: `The work on {name} is paying off. Since we {whatHim} {whenLower}, you can see it in practice and in games.` },
+  { id: 'fp.w.3', conditions: { verdict: 'worked' }, text: `On {name}'s plan: we {whatHim} {whenLower}, and he's taken a step.` },
+  { id: 'fp.d.1', conditions: { verdict: 'didnt' }, text: `{when}, we {what}. Nothing to show for it yet.` },
+  { id: 'fp.d.2', conditions: { verdict: 'didnt' }, text: `The plan for {name} hasn't moved him yet. We {whatHim} {whenLower}.` },
+  { id: 'fp.d.3', conditions: { verdict: 'didnt' }, text: `I'll be honest about {name}: we {whatHim} {whenLower} and he's the same player.` },
+  { id: 'fp.m.1', conditions: { verdict: 'mixed' }, text: `{when}, we {what}. Small steps so far.` },
+  { id: 'fp.m.2', conditions: { verdict: 'mixed' }, text: `{name}'s plan is moving slowly. We {whatHim} {whenLower}.` },
+  { id: 'fp.m.3', conditions: { verdict: 'mixed' }, text: `Some progress with {name} since we {whatHim}. Not a lot.` },
+]
+
+/** A one-game scratch that turned into a spell in the press box. slots: what, when, name, stat. */
+export const FOLLOW_BENCH_POOL: ContentVariant[] = [
+  { id: 'fb.1', text: `{when}, we sat {name} for a game. He's dressed for {stat} since. That's longer than we talked about.` },
+  { id: 'fb.2', text: `{name} was meant to sit one. He's played {stat} since we {whatHim} {whenLower}. Worth a look at the lineup.` },
+  { id: 'fb.3', text: `For the record: {name} has dressed for {stat} since we {whatHim}. One game became a few.` },
+]
+
+/** A young player with no development plan. slots: name, where, area. */
+export const DEVPLAN_POOL: ContentVariant[] = [
+  { id: 'dv.1', text: `We've got {name} {where} and nobody is steering his work. He's worth the time. I'd put his practice on {area}.` },
+  { id: 'dv.2', text: `{name} is {where} without a plan. I'd point his practice at {area} and see where it takes him.` },
+  { id: 'dv.3', text: `Nobody's working on {name} specifically. I want his practice on {area}.` },
+  { id: 'dv.4', text: `{name} has upside and no plan. Give me {area} with him and I'll show you something by spring.` },
 ]

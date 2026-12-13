@@ -28,7 +28,7 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 import {
   OPENING_POOL, FORM_LEAD_POOL, FOLLOW_LEAD_POOL, FOLLOW_VERDICT_POOL, COLD_POOL, HOT_POOL, PROSPECT_POOL,
   INJURY_RISK_POOL, FATIGUE_POOL, GOALIE_POOL, INJURY_LEAD_POOL, STRETCH_LEAD_POOL, DEADLINE_POOL, MORALE_POOL,
-  REPLY_POOL, FARM_LEAD_POOL, CHEM_LEAD_POOL, SLUMP_POOL, sayFresh, capFirst,
+  REPLY_POOL, FARM_LEAD_POOL, CHEM_LEAD_POOL, SLUMP_POOL, TRACK_POOL, CAP_POOL, FOLLOW_PLAN_POOL, FOLLOW_BENCH_POOL, DEVPLAN_POOL, sayFresh, capFirst,
 } from './staffMeetingLines'
 
 /* ────────────────────────── the executable action ────────────────────────── */
@@ -65,6 +65,8 @@ export interface StaffSubject {
   /** For a goalie item: the man who would take the net. */
   otherId?: string
   otherName?: string
+  /** Development plans: the area his practice was pointed at. */
+  area?: string
 }
 
 export interface StaffProposal {
@@ -92,6 +94,8 @@ export interface StaffProposal {
   subject?: StaffSubject
   /** Follow-up items: the decision record they report on. */
   followKey?: string
+  /** Follow-up items: whose call it was and how it went (feeds the track record). */
+  followMeta?: { speaker: keyof StaffCast; verdict: 'worked' | 'didnt' | 'mixed'; backed: boolean; name: string }
 }
 
 export interface StaffMeetingScene {
@@ -128,7 +132,7 @@ export type StaffFinding =
   | { kind: 'injuryOutlookInfo'; count: number; items: Array<{ name: string; weeks: number; desc: string }> }
   | { kind: 'toughStretchInfo'; games: number; oppNames: string[]; toughCount: number; avgRank: number; totalTeams: number; mode?: 'tough' | 'soft'; softCount?: number; cut?: number; backToBacks?: number }
   | { kind: 'lineChemistryInfo'; bestLine: string; bestScore: number; bestReason: string; worstLine: string; worstScore: number; worstReason: string }
-  | { kind: 'capRosterInfo'; capSpaceM: number; usedPct: number; rosterSize: number }
+  | { kind: 'capRosterInfo'; capSpaceM: number; usedPct: number; rosterSize: number; why?: 'tight' | 'resign'; expiring?: string[]; nextYearSpaceM?: number }
   | { kind: 'slumpingStarInfo'; name: string; ppg: number; expectedPpg: number; games: number; pointsBehind: number; points?: number; playerId?: string }
   // E1: the org's prospects, read out loud. A club is bigger than the twenty
   // men who dress, and the room should sound like it knows that.
@@ -155,6 +159,10 @@ export type StaffFinding =
       weeksAgo: number
       lastMeeting: boolean
       facts: string[]
+      /** A development plan: "stat" is a verdict in words, not a stat line. */
+      plan?: boolean
+      /** A one-game scratch that became several: he has barely dressed since. */
+      benched?: boolean
     }
 
 /** Info briefings are titled `*Info`; everything else is a decision the GM makes. */
@@ -182,7 +190,15 @@ export interface StaffLeanings {
   hcPlaysHurt: boolean
   /** AGM: wariness about reading a hot streak as a new level. */
   agmCaution: number
+  /** Physio: how hard he stands his ground on a flagged player (physiotherapy). Optional. */
+  physioFirm?: number
+  /** Assistant coach: his read of systems (tactics). Optional. */
+  acTactics?: number
 }
+
+/** How each voice's recent calls have aged: + right, - wrong (-3..3), and the
+ *  name of the last call it was judged on. From the follow-ups. */
+export type StaffTrackRecord = Partial<Record<keyof StaffCast, { score: number; lastName?: string }>>
 
 /** What the room knows about the moment, beyond the findings. */
 export interface StaffMeetingContext {
@@ -218,7 +234,8 @@ function severity(f: StaffFinding): number {
     case 'slumpingStarInfo':
       return 56 + Math.min(12, f.pointsBehind)
     case 'moraleInfo':
-      return 52
+      // A sour player is a room problem; it rides above the routine briefings.
+      return 61
     case 'prospectReady':
       return 50 + f.overall / 4
     case 'hotDepth':
@@ -228,8 +245,9 @@ function severity(f: StaffFinding): number {
     case 'tacticMisfit':
       return 40 + (65 - f.coachFit)
     case 'capRosterInfo':
-      // A cap that truly binds (under $1M) is a fact the room leads with.
-      return f.capSpaceM < 1 ? 64 : 36
+      // A cap that truly binds (under $1M), or the run-up to re-signing
+      // season, is a fact the room leads with; otherwise it waits its turn.
+      return f.why === 'resign' ? 67 : f.capSpaceM < 1 ? 64 : 36
     case 'devFocusUnset':
       return 35 + f.potential / 4
     // The system report is real content, not filler, but it never outranks a
@@ -265,6 +283,8 @@ export function buildStaffMeetingScene(args: {
   leanings?: StaffLeanings
   /** Variant ids spoken at recent meetings — picked around where possible. */
   recentLines?: readonly string[]
+  /** How each voice's last calls aged (louder when right, quieter when wrong). */
+  trackRecord?: StaffTrackRecord
 }): StaffMeetingScene {
   const { cast, day, year, record } = args
   const ctx = args.context ?? {}
@@ -293,6 +313,7 @@ export function buildStaffMeetingScene(args: {
     used: new Set<string>(),
     seed: `${year}:${day}`,
     record,
+    track: args.trackRecord ?? {},
   }
   const proposals = ranked.map((f, i) => proposalFor(f, room, i))
   const open = openingLine(room)
@@ -323,6 +344,32 @@ interface Room {
   used: Set<string>
   seed: string
   record: { w: number; l: number; otl: number }
+  track: StaffTrackRecord
+}
+
+/** The speaker's standing from his track record: 'hot' after calls that
+ *  came good, 'cold' after calls that didn't. */
+function standing(room: Room, key: keyof StaffCast): 'hot' | 'cold' | 'even' {
+  const t = room.track[key]?.score ?? 0
+  return t >= 2 ? 'hot' : t <= -2 ? 'cold' : 'even'
+}
+
+/** A decision pitch, with the speaker's track record in his voice: he leans
+ *  on a call that came good, or owns the ones that didn't. */
+function withRecord(room: Room, key: keyof StaffCast, text: string, subjectKey: string): string {
+  const st = standing(room, key)
+  if (st === 'even') return text
+  const coda = say(room, TRACK_POOL, { st }, `tr:${key}:${subjectKey}`, { last: room.track[key]?.lastName ?? 'the last one' })
+  return coda ? `${text} ${coda}` : text
+}
+
+/** How readily the head coach answers a pitch: one whose last calls went
+ *  wrong lets it go; one who has been right argues past his usual line. */
+function hcThreshold(room: Room, base: number, dir: 'high' | 'low'): number {
+  const st = standing(room, 'headCoach')
+  if (st === 'cold') return dir === 'high' ? 99 : -99
+  const shift = st === 'hot' ? 2 : 0
+  return dir === 'high' ? base - shift : base + shift
 }
 
 function say(room: Room, pool: ContentVariant[], c: Record<string, string | number | boolean>, key: string, slots: Record<string, string>): string {
@@ -401,16 +448,16 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
       const text = say(room, COLD_POOL, { hasPace }, `cold:${f.playerId}`, {
         name: f.name, line: lineName(f.lineIdx), pace: hasPace ? paceText(f.points!, f.games!) : '',
       })
-      const replies = leanings.hcPatience >= 13
+      const replies = leanings.hcPatience >= hcThreshold(room, 13, 'high')
         ? reply(room, cast.headCoach.id, 'cold', 'against', f.playerId, {})
-        : leanings.hcPatience <= 8
+        : leanings.hcPatience <= hcThreshold(room, 8, 'low')
           ? reply(room, cast.headCoach.id, 'cold', 'for', f.playerId, {})
           : []
       return {
         id,
         speakerId: cast.asstCoach.id,
         title: `${f.name} has gone cold`,
-        intro: [{ speakerId: cast.asstCoach.id, text }],
+        intro: [{ speakerId: cast.asstCoach.id, text: withRecord(room, 'asstCoach', text, f.playerId) }],
         ...(replies.length ? { replies } : {}),
         options: [
           { id: 'drop', label: 'Drop him to the third line', detail: `Move ${f.name} to the 3rd line to reset him`, action: { type: 'moveLine', playerId: f.playerId, toLine: 2 } },
@@ -424,12 +471,18 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
     }
     case 'injuryRisk': {
       const text = say(room, INJURY_RISK_POOL, {}, `ir:${f.playerId}`, { name: f.name, risk: String(Math.round(f.risk)) })
-      const replies = leanings.hcPlaysHurt ? reply(room, cast.headCoach.id, 'risk', 'against', f.playerId, {}) : []
+      const replies = leanings.hcPlaysHurt && standing(room, 'headCoach') !== 'cold'
+        ? [
+            ...reply(room, cast.headCoach.id, 'risk', 'against', f.playerId, {}),
+            // A firm physio stands his ground; a soft one lets the coach have it.
+            ...((leanings.physioFirm ?? 11) >= 14 ? reply(room, cast.physio.id, 'riskPhysio', 'for', f.playerId, { name: f.name }) : []),
+          ]
+        : []
       return {
         id,
         speakerId: cast.physio.id,
         title: `${f.name} is an injury risk`,
-        intro: [{ speakerId: cast.physio.id, text }],
+        intro: [{ speakerId: cast.physio.id, text: withRecord(room, 'physio', text, f.playerId) }],
         ...(replies.length ? { replies } : {}),
         options: [
           { id: 'rest', label: 'Rest him', detail: `Sit ${f.name} until he's right`, action: { type: 'rest', playerId: f.playerId } },
@@ -475,7 +528,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         id,
         speakerId: cast.asstCoach.id,
         title: `${f.name} is heating up`,
-        intro: [{ speakerId: cast.asstCoach.id, text }],
+        intro: [{ speakerId: cast.asstCoach.id, text: withRecord(room, 'asstCoach', text, f.playerId) }],
         ...(replies.length ? { replies } : {}),
         options: [
           { id: 'promote', label: `Promote him to the ${dest}`, detail: `Move ${f.name} up to the ${dest}`, action: { type: 'moveLine', playerId: f.playerId, toLine } },
@@ -493,16 +546,16 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
       const text = say(room, PROSPECT_POOL, { hasAhl }, `pr:${f.playerId}`, {
         name: f.name, weakest, ahl: hasAhl ? paceText(f.ahlPoints!, f.ahlGames!) : '',
       })
-      const replies = leanings.hcYouth <= 10
+      const replies = leanings.hcYouth <= hcThreshold(room, 10, 'low')
         ? reply(room, cast.headCoach.id, 'prospect', 'against', f.playerId, { weakest })
-        : leanings.hcYouth >= 14
+        : leanings.hcYouth >= hcThreshold(room, 14, 'high')
           ? reply(room, cast.headCoach.id, 'prospect', 'for', f.playerId, { weakest })
           : []
       return {
         id,
         speakerId: cast.asstGM.id,
         title: `${f.name} is ready`,
-        intro: [{ speakerId: cast.asstGM.id, text }],
+        intro: [{ speakerId: cast.asstGM.id, text: withRecord(room, 'asstGM', text, f.playerId) }],
         ...(replies.length ? { replies } : {}),
         options: [
           { id: 'up', label: 'Call him up', detail: `Recall ${f.name} to the big club`, action: { type: 'callUp', playerId: f.playerId } },
@@ -521,7 +574,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         id,
         speakerId: cast.headCoach.id,
         title: `${f.name} has lost his game`,
-        intro: [{ speakerId: cast.headCoach.id, text }],
+        intro: [{ speakerId: cast.headCoach.id, text: withRecord(room, 'headCoach', text, f.playerId) }],
         ...(replies.length ? { replies } : {}),
         options: [
           { id: 'swap', label: `Start ${f.backupName}`, detail: `${f.backupName} takes the net; ${f.name} backs up`, action: { type: 'swapGoalies' } },
@@ -540,7 +593,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         intro: [
           {
             speakerId: cast.asstCoach.id,
-            text: `We've got ${f.name} ${f.where} and nobody is steering his work. He's worth the time. I'd put his practice on ${f.suggested}.`,
+            text: say(room, DEVPLAN_POOL, {}, `dev:${f.playerId}`, { name: f.name, where: f.where, area: f.suggested }),
           },
         ],
         options: [
@@ -549,7 +602,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         ],
         defaultOptionId: 'set',
         proposedOptionId: 'set',
-        subject: { kind: f.kind, playerId: f.playerId, name: f.name },
+        subject: { kind: f.kind, playerId: f.playerId, name: f.name, area: f.suggested },
       }
     case 'tacticMisfit':
       return {
@@ -562,6 +615,9 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
             text: `We're asking these guys to play a game they don't have. I'd adjust how we play to suit what we've got.`,
           },
         ],
+        ...((leanings.acTactics ?? 11) >= 14 || (leanings.acTactics ?? 11) <= 8
+          ? { replies: reply(room, cast.asstCoach.id, 'tactic', (leanings.acTactics ?? 11) >= 14 ? 'for' : 'against', 'sys', {}) }
+          : {}),
         options: [
           { id: 'shift', label: 'Adjust to the roster', detail: 'Shift the system toward what the players do well', action: { type: 'tactic', direction: f.direction } },
           { id: 'stand', label: 'Stand pat', detail: 'Trust the system; make the players fit it', action: { type: 'none' } },
@@ -622,14 +678,17 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         `Best: ${f.bestLine} — ${f.bestReason}`,
       ])
     case 'capRosterInfo': {
-      const lead = f.capSpaceM < 1
-        ? `We're right up against the cap. Nothing comes in without money going out.`
-        : `The cap is tight enough that any add needs planning.`
-      return info(id, cast.asstGM.id, 'Cap & roster', lead, [
+      const lead = say(room, CAP_POOL, { why: f.why === 'resign' ? 'resign' : f.capSpaceM < 1 ? 'tight' : 'snug' }, 'cap', {
+        space: `$${f.capSpaceM.toFixed(1)} million`,
+        next: f.nextYearSpaceM !== undefined ? `$${f.nextYearSpaceM.toFixed(1)} million` : '',
+        n: String(f.expiring?.length ?? 0),
+      })
+      const p = info(id, cast.asstGM.id, f.why === 'resign' ? "Next year's cap" : 'Cap & roster', lead, [
         `Cap space: $${f.capSpaceM.toFixed(1)}M`,
-        `Cap used: ${f.usedPct}%`,
-        `Active roster: ${f.rosterSize}`,
+        ...(f.nextYearSpaceM !== undefined ? [`Committed for next season leaves $${f.nextYearSpaceM.toFixed(1)}M`] : [`Cap used: ${f.usedPct}%`]),
+        ...(f.expiring && f.expiring.length ? [`Deals running out: ${f.expiring.join(', ')}`] : [`Active roster: ${f.rosterSize}`]),
       ])
+      return { ...p, subject: { kind: f.kind, playerId: 'org' } }
     }
     case 'slumpingStarInfo': {
       const pts = f.points ?? Math.round(f.ppg * f.games)
@@ -662,10 +721,18 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
       const speaker = cast[f.speaker]
       const when = f.lastMeeting ? 'at the last meeting' : weeksText(f.weeksAgo)
       const slots = { when: capFirst(when), whenLower: when, what: f.what, whatHim: f.whatHim, stat: f.stat, name: f.name }
-      const lead = say(room, FOLLOW_LEAD_POOL, f.hurtNow ? { hurtNow: true } : f.team ? { team: true } : {}, `fu:${f.key}`, slots)
+      const lead = f.plan
+        ? say(room, FOLLOW_PLAN_POOL, { verdict: f.verdict }, `fu:${f.key}`, slots)
+        : f.benched
+          ? say(room, FOLLOW_BENCH_POOL, {}, `fu:${f.key}`, slots)
+          : say(room, FOLLOW_LEAD_POOL, f.hurtNow ? { hurtNow: true } : f.team ? { team: true } : {}, `fu:${f.key}`, slots)
       const verdict = say(room, FOLLOW_VERDICT_POOL, { backed: f.backed, verdict: f.verdict }, `fv:${f.key}`, slots)
       const title = f.team ? 'Since the last change' : `${f.name}, since`
-      return { ...info(id, speaker.id, title, `${lead} ${verdict}`.trim(), f.facts), followKey: f.key }
+      return {
+        ...info(id, speaker.id, title, f.benched || f.plan ? lead : `${lead} ${verdict}`.trim(), f.facts),
+        followKey: f.key,
+        followMeta: { speaker: f.speaker, verdict: f.verdict, backed: f.backed, name: f.name },
+      }
     }
   }
 }
@@ -686,7 +753,8 @@ function weeksText(weeks: number): string {
   if (weeks <= 1) return 'last week'
   if (weeks <= 3) return `${weeks === 2 ? 'two' : 'three'} weeks ago`
   if (weeks <= 5) return 'about a month ago'
-  return `${weeks} weeks ago`
+  const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+  return `${words[weeks] ?? String(weeks)} weeks ago`
 }
 
 /* ────────────────────────── the room's memory (persisted) ────────────────────────── */
@@ -710,7 +778,9 @@ export interface StaffDecisionRecord {
   toLine?: number
   otherId?: string
   otherName?: string
-  base: { gp: number; pts: number; goals: number; saves: number; sa: number; ahlGp: number; ahlPts: number; teamW: number; teamL: number; teamO: number }
+  base: { gp: number; pts: number; goals: number; saves: number; sa: number; ahlGp: number; ahlPts: number; teamW: number; teamL: number; teamO: number; ovr?: number }
+  /** Development plans: the area his practice was pointed at. */
+  area?: string
   /** Followed up already (each decision comes back once). */
   done?: boolean
 }
@@ -724,6 +794,8 @@ export interface StaffMeetingMemory {
   /** Briefings already given on a man (`kind:playerId`), so the room does
    *  not read the same slump or the same grievance out every meeting. */
   briefed?: Array<{ key: string; year: number; day: number }>
+  /** How each voice's calls have aged (follow-ups judged right or wrong). */
+  trackRecord?: StaffTrackRecord
 }
 
 export function emptyStaffMemory(): StaffMeetingMemory {
