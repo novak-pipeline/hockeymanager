@@ -161,6 +161,9 @@ describe('builders', () => {
     expect(g.get('a')!.startsWith('A') || g.get('a')!.startsWith('B')).toBe(true)
     expect(g.get('b')!.startsWith('A')).toBe(false)
     expect(a.headline).toContain('Two Goals')
+    // A loss prints the winner's total first (bug hunt 2026-12-13: "Loss 3-4 to …").
+    const lost = buildGrades(desk('gr'), { opp: { name: 'Boston Bruins', nick: 'Bruins' }, gf: 3, ga: 4, decidedBy: 'regulation', playoff: false, lines, next: 'the Bruins on Saturday' })!
+    expect(lost.dek).toMatch(/^Loss 4-3 to Boston Bruins/)
   })
 
   it('the letter scale is monotonic and a result leans on everyone', () => {
