@@ -9,6 +9,9 @@
 > (`docs/EXCELLENCE.md`). Phase 1 is scoped so it can ship as an **opt-in hub** that reads existing
 > state and changes no sim number.
 
+> **Next:** `docs/OFFICE-10X-PLAN.md` (2026-12-13) — the quality plan (window, items, collectible
+> rules and the puck case, room pass), waiting for the owner's approval.
+
 ---
 
 ## Phase 1 — as built (2026-10-30)
