@@ -38056,6 +38056,17 @@ export class Career {
       const t = this.data.teams.get(asTeamId(tid))
       if (t) teamInfo[tid] = { abbreviation: t.abbreviation, primaryColor: t.colors.primary }
     }
+    // A mail about a man the world no longer holds (a seeded historical Hall
+    // candidate, a long-forgotten retiree) keeps its words but loses the link:
+    // its "View player profile" button opened a profile that could not load.
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]!
+      if (it.playerId && !playerInfo[it.playerId]) {
+        const { playerId: _gone, ...rest } = it
+        void _gone
+        items[i] = rest as NewsItem
+      }
+    }
 
     // Coach-quote items carry speakerFaceId directly on the item — no extra lookup needed.
     // The InboxScreen reads item.speaker and item.speakerFaceId to render the quote card.
