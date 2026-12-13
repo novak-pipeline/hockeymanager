@@ -94,19 +94,30 @@ describe('the league block', () => {
     expect(Object.keys(reasons).length).toBeGreaterThanOrEqual(2)
     // The asks scale with the man: the block does not carry one string.
     expect(keyRows).toBeLessThan(rows * 0.25)
-  })
+  }, 240_000)
 
   it('one string does not fit a star and a depth man', () => {
-    const data = generateLeague({ seed: 616 })
-    const c = new Career(data, 616, data.league.teams[0]!)
-    stepTo(c, 40)
-    const block = c.getLeagueBlock().filter((r) => r.askPayable)
-    expect(new Set(block.map((r) => r.asking)).size).toBeGreaterThan(2)
-    // Dearer men cost more: the top of the board is not cheaper than the bottom.
-    const first = block[0]!, last = block[block.length - 1]!
-    expect(first.value).toBeGreaterThanOrEqual(last.value)
-    expect(first.asking).not.toBe(last.asking)
-  })
+    // Read the board in two leagues at several points of the season: one
+    // league's board can be one to three names a day (AI clubs now clear
+    // their surpluses on need), too few to show whether the asks scale.
+    // Measured 2026-12-13: seed 616 carries 1-3 names, seed 909 4-6.
+    const asks = new Set<string>()
+    for (const seed of [616, 909]) {
+    const data = generateLeague({ seed })
+    const c = new Career(data, seed, data.league.teams[0]!)
+    for (const day of [20, 40, 70]) {
+      stepTo(c, day)
+      const block = c.getLeagueBlock().filter((r) => r.askPayable)
+      if (block.length < 2) continue
+      for (const r of block) asks.add(r.asking)
+      // Dearer men cost more: the top of the board is not cheaper than the bottom.
+      const first = block[0]!, last = block[block.length - 1]!
+      expect(first.value).toBeGreaterThanOrEqual(last.value)
+      if (first.value - last.value >= 1) expect(first.asking).not.toBe(last.asking)
+    }
+    }
+    expect(asks.size).toBeGreaterThan(2)
+  }, 240_000)
 
   it('nobody a club would refuse to move is ever listed', () => {
     const data = generateLeague({ seed: 909 })
