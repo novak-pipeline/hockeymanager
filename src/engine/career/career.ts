@@ -9405,9 +9405,13 @@ export class Career {
     // the night's story is known: a dramatic game gets its write-up here, in
     // the mail the GM already opens, rather than as a second or third item.
     const scoreline = `${away.name} ${res.awayGoals} @ ${home.name} ${res.homeGoals}${suffix}.`
+    // Headed by the date the GM sees everywhere else ("Nov 23"), never the
+    // sim's internal day counter ("Day 54") that no other screen shows.
+    const resultDate = new Date(`${dayToDateISO(this.year, day)}T12:00:00Z`)
+    const resultWhen = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][resultDate.getUTCMonth()]} ${resultDate.getUTCDate()}`
     const resultItem = this.pushNews(
       'result',
-      `Day ${day}: ${outcome} ${us}-${them}${suffix} ${userIsHome ? 'vs' : '@'} ${opp.abbreviation}`,
+      `${resultWhen}: ${outcome} ${us}-${them}${suffix} ${userIsHome ? 'vs' : '@'} ${opp.abbreviation}`,
       scoreline,
       { teamId: opp.id as string }
     )

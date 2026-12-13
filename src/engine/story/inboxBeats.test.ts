@@ -224,6 +224,7 @@ describe('flavour audit — what counts as a story', () => {
       headline: 'Day 12: Win 3-2 vs BOS',
       body: 'Boston Bruins 2 @ Florida Panthers 3. Two points, honestly earned.',
     })).toBe(false)
+    expect(isBareScoreline({ headline: 'Nov 23: Win 4-2 vs PHI', body: 'Philadelphia Flyers 2 @ Columbus Blue Jackets 4.' })).toBe(true)
     expect(isBareScoreline({ headline: 'Down 2, back to win it: 3-2 over Boston Bruins', body: 'Boston Bruins 2 @ Florida Panthers 3.' })).toBe(false)
   })
 })
