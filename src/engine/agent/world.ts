@@ -39,6 +39,8 @@ export interface Side {
   pulled: boolean
   /** 3-on-3 overtime. */
   ot: boolean
+  /** Momentum: this side is surging (agentSim MOMENTUM_PUSH) - it presses harder and pinches deeper. */
+  surge?: boolean
 }
 
 export interface World {

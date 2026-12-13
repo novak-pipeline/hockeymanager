@@ -172,6 +172,8 @@ export type MissedShotEvent = GameEventBase & {
   /** Where it went by the net (goal-line coordinates). */
   target: XY
   result: 'wide' | 'high' | 'post'
+  /** Additive (agent engine, 2026-12-13): on `result: 'post'`, which iron it rang off. */
+  iron?: 'post' | 'crossbar'
   shotType?: ShotType
   speedMph?: number
   /** Additive (W2): seconds the shooter wound up (see ShotEvent.windupS). */
@@ -228,6 +230,8 @@ export type PokeCheckEvent = GameEventBase & {
   on: PlayerRef
   success: boolean
   pos: XY
+  /** Additive (agent engine, 2026-12-13): from behind a carrier with nobody else goal-side - the breakaway stick-lift. */
+  fromBehind?: boolean
 }
 
 export type SaveEvent = GameEventBase & {
@@ -237,6 +241,8 @@ export type SaveEvent = GameEventBase & {
   pos: XY
   /** Additive (agent engine, 2026-12-07): where the puck met him (`pos` is his middle): the side he reached to. */
   at?: XY
+  /** Additive (agent engine, 2026-12-13): feet he slid across between the release and the save (set from 3 ft: a sliding save). */
+  across?: number
 }
 
 export type GoalEvent = GameEventBase & {
@@ -298,6 +304,8 @@ export type BlockedShotEvent = GameEventBase & {
   shooter: PlayerRef
   blocker: PlayerRef
   pos: XY
+  /** Additive (agent engine, 2026-12-13): the blocker laid out in the lane, well out from the shooter. */
+  dive?: boolean
 }
 
 export type LineChangeEvent = GameEventBase & {
@@ -338,6 +346,10 @@ export type StoppageEvent = GameEventBase & {
   detail?: StoppageDetail
   /** Additive (agent engine, W3 S3): the team whose infraction it was (offside, icing, a penalty) or whose goalie froze it. */
   team?: TeamRef
+  /** Additive (agent engine, 2026-12-13): after a freeze, the men shoving round the net and for how long (dead time, s). */
+  scrum?: { players: PlayerRef[]; s: number }
+  /** Additive (agent engine, 2026-12-13): the man sent off has a word with the referee, for `s` seconds. */
+  jaw?: { player: PlayerRef; s: number }
 }
 
 /**
@@ -473,6 +485,8 @@ export type FrameEvent = GameEventBase & {
    */
   homeSystem?: string
   awaySystem?: string
+  /** Additive (agent engine, 2026-12-13): the side riding a momentum surge (after a goal, a big hit, a long spell pinning them in). */
+  surge?: 'home' | 'away'
   /**
    * Additive (agent engine, W3 S6): the player (skater or goalie) a free puck
    * bounced off since the previous frame - skates, shins, a body, the pads. A

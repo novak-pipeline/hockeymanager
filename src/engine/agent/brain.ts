@@ -192,6 +192,18 @@ export const SUPPORT_PLAY = { on: true, wallY: 30, afterS: 0.8, k: 0.05, max: 0.
  * on every carry (that pushed the puck at the net, ~7 goals a game), only the pinned man on the wall.
  */
 export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS: 0.45, gapFt: 2.2, speed: 1, pinFt: 4.2, pinBoardsFt: 8, pressFt: 11, carryK: 0.04, carryMax: 0.1, passK: 0.06, passMax: 0.15, passComp: 0.6 }
+/** Momentum surge (Side.surge, set by agentSim MOMENTUM_PUSH - these mirror it): extra puck pressure, deeper pinch (ft). */
+export const SURGE = { pressure: 0.2, pinchFt: 6 }
+/**
+ * Personality on the ice from the ratings (2026-12-13, owner): a forward whose scoring (league-relative, r01) is past
+ * `sniperFrom` is pulled toward the high slot (`slotFt` out, within `slotHalfW` of the middle) by up to `slotPull` of
+ * the way, in their zone without the puck; a carrier whose hands (dekeSkill) are past `starFrom` values the 1-on-1 move
+ * on a skater up to `dekeBonus` more. (Hitters already hit by their hitting composite: physical.ts hitAppetite.)
+ */
+// slotPull 0 (2026-12-13): pulls of 0.35 / 0.7 / 0.8 moved snipers' high-slot share of their offensive-zone time 15.7% -> 16.9 /
+// 18.2 / 17.0% and everyone else's with them (17.0 -> 16.1 / 18.0 / 17.0%): no separation - the role spots and getOpen decide where a
+// forward stands. The star's 1-on-1 works: dekes on a skater per 60, stars 8.5 -> 10.7, the rest 2.6 -> 2.3.
+export const PERSONA = { on: true, sniperFrom: 0.6, slotPull: 0, slotFt: 26, slotHalfW: 12, starFrom: 0.6, dekeBonus: 0.012 }
 export const INCLOSE = { radius: IN_TIGHT.radiusFt, deadline: IN_TIGHT.capS, holdCost: 0.02, minSpeed: 0.8, protectSpeed: 0.72 }
 /**
  * W3 S5, the carrier's pass has to GAIN something (owner: "pass ping-pong").
@@ -1058,7 +1070,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const roomOut = distToBoards(c.x, c.y) > 9
       const move: DekeKind =
         roomOut && Math.abs(man.y) < Math.abs(c.y) ? 'wide' : md < 6 ? 'toeDrag' : w.rng.next() < 0.5 ? 'shoulderFake' : 'forehandBackhand'
-      opts.push({ ev, act: { kind: 'deke', on: man, goalie: false, move, p, dir: move === 'wide' ? (c.y >= 0 ? 1 : -1) : side } })
+      // (PERSONA: a man with the hands looks for the 1-on-1 - the move is worth more to him the better his hands)
+      const star = PERSONA.on ? clamp((dekeSkill(c) - PERSONA.starFrom) / (1 - PERSONA.starFrom), 0, 1) : 0
+      opts.push({ ev: ev + PERSONA.dekeBonus * star, act: { kind: 'deke', on: man, goalie: false, move, p, dir: move === 'wide' ? (c.y >= 0 ? 1 : -1) : side } })
     }
     // The goalie: in close with nobody on him, or alone on a breakaway.
     const g = opp.goalie
@@ -1853,8 +1867,8 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         // Deep in their end the forwards forecheck (F1) and the D hold the line.
         // A D may pinch down the wall to the top of the circles, never below
         // it (a D chasing into their corner leaves nobody back).
-        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7
-        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
+        if (b.player.position === 'D' && threat.x * a > 10) tt += me.surge ? 0.35 : 0.7
+        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
         if (b === me.presser) tt -= 0.4
         if (tt < bestT) {
           bestT = tt
@@ -1892,7 +1906,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     const ux = (ownNetX - cx) / Math.max(dNet, 1)
     const uy = -cy / Math.max(dNet, 1)
     const cAdvForUs = cx * a // carrier position in OUR attack frame
-    const pp = me.tactics.puckPressure ?? 0.5
+    const pp = clamp((me.tactics.puckPressure ?? 0.5) + (me.surge ? SURGE.pressure : 0), 0, 1)
     const gc = me.tactics.gapControl ?? 0.5
     const isD = presser.player.position === 'D'
     const behind = (presser.x - cx) * a > 2
@@ -2434,6 +2448,15 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     // Any stick within reach of their puck can go for it.
     // (A second stick joins in on a carrier who is standing still.)
     if (theyHaveIt && carrier && speedOf(carrier) < 7 && Math.hypot(b.x - puck.x, b.y - puck.y) < REACH && out.pokes.length < 2) out.pokes.push(b)
+    // (PERSONA: a sniper without the puck in their zone drifts to the high slot - where the shot is - in proportion
+    // to how much of a shooter he is; not a screen or a set one-timer, not the power play's set-up)
+    if (PERSONA.on && weHaveIt && puck.x * a > BLUE_X && b.player.position !== 'D' && job !== 'screen' && job !== 'oneTimer' && !me.powerPlay && !me.shorthanded) {
+      const sn = clamp((r01(b.player.composites.scoring) - PERSONA.sniperFrom) / (1 - PERSONA.sniperFrom), 0, 1)
+      if (sn > 0) {
+        const k = PERSONA.slotPull * sn
+        t = { x: t.x + (a * (GOAL_X - PERSONA.slotFt) - t.x) * k, y: t.y + (clamp(t.y, -PERSONA.slotHalfW, PERSONA.slotHalfW) - t.y) * k }
+      }
+    }
     const h = boardsClamp(t.x, t.y, 2)
     const dist = Math.hypot(h.x - b.x, h.y - b.y)
     // Exit test: a man who cannot get near his job for a while re-plans.

@@ -15,8 +15,8 @@ import { it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { ODD, emptyChangeRush, emptyGoalie, emptyNetFront, emptyOdd, judgeChangeRush, judgeGoalie, judgeNetFront, judgeOdd } from '@engine/analysis/matchLogic'
-import { AGENT_TUNING, CHANGE_PLAY, GOALIE_PLAY, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { BREAKAWAY_DEKE, DEKE, RUSH_PLAY, SUPPORT_PLAY, WALL_PRESS } from './brain'
+import { AFTER_WHISTLE, AGENT_TUNING, BURST, CHANGE_PLAY, GOALIE_PLAY, MOMENTUM_PUSH, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
+import { BREAKAWAY_DEKE, DEKE, PERSONA, RUSH_PLAY, SUPPORT_PLAY, WALL_PRESS } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -30,7 +30,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   for (const kv of (process.env.ML_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE, BURST, MOMENTUM_PUSH, AFTER_WHISTLE, PERSONA } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
@@ -45,6 +45,12 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   let shots = 0
   let goals = 0
   const tm = emptyAgentTelemetry()
+  const aw = { scrums: 0, scrumMen: 0, scrumS: 0, jaws: 0, jawS: 0, freezes: 0, pens: 0 }
+  let surgeFrames = 0
+  let frames = 0
+  const surgeGoals = { surging: 0, other: 0 }
+  let curSurge: string | undefined
+  const nm = { post: 0, bar: 0, slide: 0, saves: 0, dive: 0, blocks: 0, lift: 0, liftWon: 0 }
   let ppGoals = 0
   let en = 0
   for (let i = 0; i < games; i++) {
@@ -55,6 +61,45 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
     judgeOdd(out.stream, od, `g${i}`)
     for (const e of out.stream) {
       if (e.type === 'shot') shots++
+      if (e.type === 'frame') {
+        frames++
+        if (e.surge) surgeFrames++
+        curSurge = e.surge
+      }
+      if (e.type === 'goal' && curSurge) {
+        const home = out.stream.find((f) => f.type === 'frame' && f.home.some((q) => q.player === e.scorer)) !== undefined
+        if ((curSurge === 'home') === home) surgeGoals.surging++
+        else surgeGoals.other++
+      }
+      if (e.type === 'whistle') {
+        if (e.detail === 'goalieFreeze') aw.freezes++
+        if (e.detail === 'penalty') aw.pens++
+        if (e.scrum) {
+          aw.scrums++
+          aw.scrumMen += e.scrum.players.length
+          aw.scrumS += e.scrum.s
+        }
+        if (e.jaw) {
+          aw.jaws++
+          aw.jawS += e.jaw.s
+        }
+      }
+      if (e.type === 'missedShot' && e.result === 'post') {
+        if (e.iron === 'crossbar') nm.bar++
+        else nm.post++
+      }
+      if (e.type === 'save') {
+        nm.saves++
+        if ((e.across ?? 0) >= 3) nm.slide++
+      }
+      if (e.type === 'blockedShot') {
+        nm.blocks++
+        if (e.dive) nm.dive++
+      }
+      if (e.type === 'pokeCheck' && e.fromBehind) {
+        nm.lift++
+        if (e.success) nm.liftWon++
+      }
       if (e.type === 'goal') {
         goals++
         if (e.strength === 'pp') ppGoals++
@@ -80,6 +125,9 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
     `SLOW APPROACH (inside ${ODD.nearFt} ft, under ${ODD.slowFtS} ft/s over the last ${ODD.windowS} s, nobody within ${ODD.checkFt} ft): shots ${f2(od.slowUncheckedShots / games)} a game of ${f2(od.shotsNear / games)} close shots (slow at all ${f2(od.slowShots / games)}), GOALS ${f2(od.slowUncheckedGoals / games)} a game of ${f2(od.goalsNear / games)} close goals | all slow close shots by nearest checker under 3.5 / 3.5-6 / over 6 ft: ${od.slowByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.slowGoalsByCheck.map((n) => f2(n / games)).join(' / ')} (slow close goals ${f2(od.slowGoals / games)} of ${f2(od.goalsNear / games)})`,
     `SLOW CARRY-IN (had it ${ODD.carryS}+ s of the window): shots by nearest checker under 3.5 / 3.5-6 / over 6 ft ${od.carryByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.carryGoalsByCheck.map((n) => f2(n / games)).join(' / ')} | origin ${Object.entries(od.carryOrigin).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
     `GOALIE 2.5 s after a goal (${od.goalieChecked}): still down or in a save ${share(od.goalieDown, od.goalieChecked)}, more than 6 ft from his crease ${share(od.goalieAway, od.goalieChecked)} | BREAKAWAY_DEKE ${JSON.stringify(BREAKAWAY_DEKE)}`,
+    `NEAR MISSES per game: off the post ${f2(nm.post / games)}, crossbar ${f2(nm.bar / games)} | sliding saves (3+ ft across) ${f2(nm.slide / games)} of ${f2(nm.saves / games)} saves | diving blocks ${f2(nm.dive / games)} of ${f2(nm.blocks / games)} | stick checks from behind on a man alone ${f2(nm.lift / games)}, won ${f2(nm.liftWon / games)}`,
+    `MOMENTUM: a side surging ${share(surgeFrames, frames)} of frames | goals while a side surges: by it ${f2(surgeGoals.surging / games)}, against it ${f2(surgeGoals.other / games)} a game | MOMENTUM_PUSH ${JSON.stringify(MOMENTUM_PUSH)}`,
+    `AFTER THE WHISTLE per game: freeze scrums ${f2(aw.scrums / games)} of ${f2(aw.freezes / games)} freezes (${f2(aw.scrumMen / Math.max(1, aw.scrums))} men, ${f2(aw.scrumS / Math.max(1, aw.scrums))} s) | a word with the ref ${f2(aw.jaws / games)} of ${f2(aw.pens / games)} penalty whistles (${f2(aw.jawS / Math.max(1, aw.jaws))} s) | BURST ${JSON.stringify(BURST)} AFTER_WHISTLE.on ${AFTER_WHISTLE.on} PERSONA.on ${PERSONA.on}`,
     `ODDITIES per game: stood ${ODD.standS} s beside a loose puck ${f2(od.standByPuck / games)} | idle ${ODD.idleS} s in live play ${f2(od.idle / games)} | free carrier skating back out of their zone ${f2(od.turnBack / games)}`,
     ...od.ex.slice(0, 16).map((x) => 'ODD ' + x),
   ]

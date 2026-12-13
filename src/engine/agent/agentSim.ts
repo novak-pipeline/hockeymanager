@@ -88,7 +88,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { WALL_PRESS, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -174,8 +174,9 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.4 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
-  // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality; SHOT_CONTEST takes some of the in-tight finish)
-  finishK: 1.1,
+  // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
+  // SHOT_CONTEST takes some of the in-tight finish), then -> 1.06 with MOMENTUM_PUSH on (it adds ~0.3 goals a team-game)
+  finishK: 1.06,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -379,6 +380,37 @@ export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 
  * `overdueS` over the shift target the wait is dropped (never in their own
  * zone). `on: false` is the five-at-once change.
  */
+/**
+ * Speed changes (2026-12-13, owner: "skaters burst from glide to top speed - the stretch pass, the D jumping into the
+ * rush, the backchecker diving for a stick-lift - and recover"). For `windowS` after a change of possession, a skater
+ * whose target is `minFt`+ away up the ice (the side that won it) or back toward his own net (the side that lost it)
+ * is sent at `speedK` of his top with full urgency. The energy model is the recovery.
+ */
+// OFF (2026-12-13): measured no change in speed - 2.4% of skater time at 85%+ of top, 0.90 / 0.89 bursts a skater-minute
+// off / on (pace.measure) - the limit is the physics (thrust tapers to nothing near top speed, the energy model), not the
+// command; and it added ~0.3 goals a team-game. A sprint needs a physics change (a burst thrust), not a louder command.
+export const BURST = { on: false, windowS: 2.5, minFt: 30, speedK: 1 }
+/**
+ * Near misses as the stream says them (2026-12-13, owner): a save where the goalie covered `acrossFt`+ across the
+ * shot (its flight, plus `slideS` of the push he was in at the release) carries `across` (he slid across for it); a
+ * block `diveFt`+ out from the shooter by a man moving `diveV`+ ft/s carries `dive` (he went down into the lane); a stick check from behind on a man with nobody else goal-side carries `fromBehind` (the
+ * breakaway stick-lift); a shot off the iron says `iron: 'post' | 'crossbar'` (`barShare` of them the bar).
+ */
+export const NEAR_MISS = { acrossFt: 3, slideS: 0.4, diveFt: 10, diveV: 9, barShare: 0.3 }
+/**
+ * Momentum swings (2026-12-13, owner): after a goal (`goalS`), a big hit (a knockdown or force over `hitForce`: `hitS`)
+ * or `pinnedS` live seconds of keeping the other side in its own end (`pinS`), a side SURGES (brain.ts SURGE): its man on the puck
+ * presses `pressure` harder and its defence may pinch `pinchFt` deeper (brain.ts reads Side.surge). One side at a
+ * time; the frame says which (`FrameEvent.surge`) for the renderer.
+ */
+export const MOMENTUM_PUSH = { on: true, goalS: 35, hitS: 20, hitForce: 22, pinnedS: 35, pinS: 25 }
+/**
+ * After the whistle (2026-12-13, owner): a goalie freeze with men of both sides within `creaseFt` of the net turns
+ * into a shove-and-jostle - `scrumShare` x (bodies - 1, at most 2) of the time, up to four men tied up for
+ * `scrumMinS`-`scrumMaxS` s of dead time (`StoppageEvent.scrum`); a man sent off has a word with the referee
+ * `jawShare` x (0.5 + temper) of the time, for `jawMinS`-`jawMaxS` s by temper (`StoppageEvent.jaw`). Hashed draws.
+ */
+export const AFTER_WHISTLE = { on: true, creaseFt: 12, scrumShare: 0.3, scrumMinS: 1.5, scrumMaxS: 3.5, jawShare: 0.35, jawMinS: 1.5, jawMaxS: 4 }
 export const CHANGE_PLAY = { on: true, maxAtOnce: 2, dGapS: 2.5, dAdv: 5, abandonFt: 16, overdueS: 22, overdueTheirs: true }
 /**
  * Bodies in front of the net (2026-12-07, owner: "tie ups / scuffles in front
@@ -502,6 +534,10 @@ interface ShotPlan {
   beat?: GoalBeat | undefined
   /** A save: where on the goalie's line the puck meets him (he pushes to it while it flies). */
   saveAt?: XY | undefined
+  /** The goalie at the release (near misses: how far he slid across to make the save). */
+  gAt0?: XY | undefined
+  /** ...and his speed across the shot line then (ft/s): a goalie already sliding when it left. */
+  gLat0?: number
 }
 
 interface DelayedPenalty {
@@ -576,6 +612,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const H = mkSide(home)
   const A = mkSide(away)
   const sides: [Side, Side] = [H, A]
+  // Momentum (MOMENTUM_PUSH): the surging side and until when (live seconds), and how long the puck has been in one end.
+  const surgeUntil = new Map<Side, number>()
+  let pinnedIn: { side: Side; since: number } | null = null
+  const startSurge = (s: Side | null | undefined, secs: number, why: string): void => {
+    if (!MOMENTUM_PUSH.on || !s) return
+    surgeUntil.delete(oppOf(s))
+    oppOf(s).surge = false
+    surgeUntil.set(s, Math.max(surgeUntil.get(s) ?? 0, now + secs))
+    s.surge = true
+    if (tm) tm.dbg['surge:' + why] = (tm.dbg['surge:' + why] ?? 0) + 1
+  }
   const oppOf = (s: Side): Side => (s === H ? A : H)
 
   const puck: Puck = { x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0, carrier: null }
@@ -1188,7 +1235,33 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // penalised side's end whatever stopped play (assessDelayed, rule 76.2).
     const penBy = delayed ? delayed.side : null
     const who = penBy ?? by
-    ev({ t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}) })
+    // After-whistle stuff (AFTER_WHISTLE; its own hashed draw - the game's dice are untouched): a freeze with bodies
+    // at the crease is a shove-and-jostle round the net; a man sent off has a word with the referee.
+    let scrum: { players: PlayerId[]; s: number } | undefined
+    let jaw: { player: PlayerId; s: number } | undefined
+    if (AFTER_WHISTLE.on && detail === 'goalieFreeze' && by) {
+      const nx = -by.a * GOAL_X
+      const near = (q: Body): boolean => Math.hypot(q.x - nx, q.y) < AFTER_WHISTLE.creaseFt
+      const atk = oppOf(by).skaters.filter(near)
+      const dfn = by.skaters.filter(near)
+      const d = stableDraw(now, (atk[0]?.player.id as string) ?? 'x')
+      if (atk.length > 0 && dfn.length > 0 && d < AFTER_WHISTLE.scrumShare * Math.min(2, atk.length + dfn.length - 1)) {
+        const men = [...atk, ...dfn].slice(0, 4)
+        const secs = Math.round((AFTER_WHISTLE.scrumMinS + (AFTER_WHISTLE.scrumMaxS - AFTER_WHISTLE.scrumMinS) * stableDraw(now + 1, 'scrum')) * 10) / 10
+        scrum = { players: men.map((q) => q.player.id), s: secs }
+        for (const q of men) setAct(q, 'tieUp', secs)
+        if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 0) + 1
+      }
+    }
+    if (AFTER_WHISTLE.on && delayed) {
+      const o = delayed.offender
+      const temper = r01(o.player.ratings.mental.aggression) * 0.6 + ((o.player.agitation ?? 50) / 100) * 0.4
+      if (stableDraw(now, o.player.id as string) < AFTER_WHISTLE.jawShare * (0.5 + temper)) {
+        jaw = { player: o.player.id, s: Math.round((AFTER_WHISTLE.jawMinS + (AFTER_WHISTLE.jawMaxS - AFTER_WHISTLE.jawMinS) * temper) * 10) / 10 }
+        if (tm) tm.dbg['jaw'] = (tm.dbg['jaw'] ?? 0) + 1
+      }
+    }
+    ev({ t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) })
     const relined = atStop()
     if (tm && reason) tm.stoppages[reason]++
     deadAt = { x: puck.x, y: puck.y }
@@ -1909,6 +1982,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           from: { x: shotFrom.x / HALF_X, y: shotFrom.y / HALF_Y },
           target: { x: a, y: clamp(wide / HALF_Y, -1, 1) },
           result: r < 0.08 ? 'post' : r < 0.38 ? 'high' : 'wide',
+          // (the iron: a stable draw off the release, so the sim's dice are untouched)
+          ...(r < 0.08 ? { iron: stableDraw(now, c.player.id as string) < NEAR_MISS.barShare ? ('crossbar' as const) : ('post' as const) } : {}),
           shotType: tipped ? 'tip' : shotType(),
           speedMph: Math.round(speed * 0.6818),
           ...(windupS !== undefined && !tipped ? { windupS: Math.round(windupS * 100) / 100 } : {}),
@@ -2084,7 +2159,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       releaseAdv: puck.x * a,
       untouched: true,
       tried: tries(c),
-      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}), beat, saveAt }
+      shot: { outcome, shooter: shooterB, side: s, blocker, at, travel, travelled: 0, from: shotFrom, xg, rebound: now - lastSaveAt < 1.6, miss: missKind, speed, ...(tipVia ? { via: tipVia, viaAt } : {}), beat, saveAt, gAt0: { x: opp.goalie.x, y: opp.goalie.y }, gLat0: Math.abs(-opp.goalie.vx * uy + opp.goalie.vy * ux) }
     }
   }
 
@@ -2169,7 +2244,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const opp = oppOf(s)
     const a = s.a
     if (sp.outcome === 'block' && sp.blocker) {
-      ev({ t: T(), period, type: 'blockedShot', shooter: sp.shooter.player.id, blocker: sp.blocker.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
+      // (near misses: a block well out from the shooter is a man who laid out in the lane)
+      const dive = Math.hypot(sp.blocker.x - sp.from.x, sp.blocker.y - sp.from.y) >= NEAR_MISS.diveFt && speedOf(sp.blocker) >= NEAR_MISS.diveV
+      ev({ t: T(), period, type: 'blockedShot', shooter: sp.shooter.player.id, blocker: sp.blocker.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(dive ? { dive: true } : {}) })
       if (tm) tm.blocked++
       loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
       return
@@ -2267,6 +2344,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       flight = null
       puck.vx = puck.vy = 0
       celebration = { scorer: sp.shooter, side: s, flyAt: now + GOAL_HUG_S, tapAt: now + GOAL_HUG_S + GOAL_GO_S, until: now + GOAL_HUG_S + GOAL_GO_S + GOAL_TAPS_S }
+      startSurge(s, MOMENTUM_PUSH.goalS, 'goal')
       return
     }
     // Save.
@@ -2277,7 +2355,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < 13) traffic++
     const pFreeze = clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
     const freeze = rng.chance(pFreeze)
-    ev({ t: T(), period, type: 'save', goalie: g.player.id, rebound: !freeze, pos: { x: g.x / HALF_X, y: g.y / HALF_Y }, at: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
+    // (the slide round the shot: what he covered in its flight plus the push he was already in when it left, over `slideS`)
+    const across = sp.gAt0 ? Math.round((Math.abs(g.y - sp.gAt0.y) + (sp.gLat0 ?? 0) * NEAR_MISS.slideS) * 10) / 10 : 0
+    ev({ t: T(), period, type: 'save', goalie: g.player.id, rebound: !freeze, pos: { x: g.x / HALF_X, y: g.y / HALF_Y }, at: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(across >= NEAR_MISS.acrossFt ? { across } : {}) })
     if (tm) tm.saves++
     // The shot / save pair (constraints.ts): the goalie's reaction holds him
     // on his spot - no push to a new one until it runs out.
@@ -2766,7 +2846,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK, 0.001, 0.6)
         if (tm) tm.pokeAttempts++
         const won = rng.chance(pSucc)
-        ev({ t: T(), period, type: 'pokeCheck', by: pk.player.id, on: c.player.id, success: won, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
+        // (near misses: from behind a man alone - nobody else of ours goal-side of him - it is the breakaway stick-lift)
+        const fromBehind = (pk.x - c.x) * w.control.a < 0 && !oppOf(w.control).skaters.some((o) => o !== pk && (o.x - c.x) * w.control!.a > 0)
+        ev({ t: T(), period, type: 'pokeCheck', by: pk.player.id, on: c.player.id, success: won, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(fromBehind ? { fromBehind: true } : {}) })
         if (won) {
           const s = w.control
           const ang = Math.atan2(puck.y - pk.y, puck.x - pk.x) + rng.float(-0.8, 0.8)
@@ -2940,6 +3022,36 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
 
     if (!celebration) stepChanges() // (at a whistle too: a change in dead time goes through the door - W3 S3)
 
+    // Momentum upkeep: a surge runs out; a side kept in its own end `pinnedS` live seconds hands the other one a surge.
+    if (MOMENTUM_PUSH.on && !pending && !celebration) {
+      for (const s of sides) if (s.surge && now > (surgeUntil.get(s) ?? 0)) s.surge = false
+      const inEnd = sides.find((s) => puck.x * s.a < -BLUE_X) ?? null
+      if (!inEnd) pinnedIn = null
+      else if (!pinnedIn || pinnedIn.side !== inEnd) pinnedIn = { side: inEnd, since: now }
+      else if (now - pinnedIn.since > MOMENTUM_PUSH.pinnedS && !oppOf(inEnd).surge) startSurge(oppOf(inEnd), MOMENTUM_PUSH.pinS, 'pinned')
+      if (tm) for (const s of sides) if (s.surge) tm.dbg['surgeS'] = (tm.dbg['surgeS'] ?? 0) + FRAME_DT
+    }
+
+    // Bursts (BURST): the first seconds after the puck changes hands, the men with ice to cover go flat out - the
+    // side that won it up the ice (the stretch man, the D jumping in), the side that lost it back (the backcheck).
+    if (BURST.on && !pending && !celebration && w.control && w.t - w.possSince < BURST.windowS) {
+      const gain = w.control
+      for (const s of sides) {
+        for (const b of s.skaters) {
+          if (b === w.carrier || s.leaving.has(b) || b.stun > 0) continue
+          const raw = cmds.get(b)
+          if (!raw || actOf(b)) continue
+          const dx = (raw.tx - b.x) * s.a
+          const far = Math.hypot(raw.tx - b.x, raw.ty - b.y)
+          if (far < BURST.minFt) continue
+          // up the ice for the side that won it, back toward his own net for the side that lost it
+          if (s === gain ? dx < far * 0.5 : dx > -far * 0.5) continue
+          cmds.set(b, { ...raw, speed: Math.max(raw.speed, b.caps.top * BURST.speedK), urgency: 1, arrive: raw.arrive && far < BURST.minFt * 1.5 })
+          if (tm) tm.dbg['burst'] = (tm.dbg['burst'] ?? 0) + FRAME_DT
+        }
+      }
+    }
+
     // Game flow: nobody skates into a cage - a line through a net goes round it.
     // (in a bout too: a fighter beside the cage skated at his man through its corner and stood there, fight.test seed 1)
     if (FLOW_PLAY.on && FLOW_PLAY.netRoute && (!pending || bout) && !celebration) {
@@ -3106,6 +3218,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           receiverS: Math.round(recvS * 100) / 100
         })
         if (tm) tm.noteHit(r)
+        // (momentum: a big hit lifts the hitter's bench)
+        if (r.knockdown || r.force > MOMENTUM_PUSH.hitForce) startSurge(sideOf(r.hitter), MOMENTUM_PUSH.hitS, 'hit')
         if (r.knockdown || r.pinned) downUntil.set(r.victim, now + recvS)
         if (r.loosePuck && w.carrier === r.victim) {
           const ang = Math.atan2(r.victim.vy, r.victim.vx) + rng.float(-1, 1)
@@ -3449,7 +3563,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       ...(bodyTouch ? { puckTouch: bodyTouch.player.id } : {}),
       ...(w.delayedOffside ? { delayedOffside: w.delayedOffside === H ? 'home' as const : 'away' as const } : {}),
       ...(fc ? { focus: { x: Math.round(clamp(fc.x / HALF_X, -1, 1) * 1000) / 1000, y: Math.round(clamp(fc.y / HALF_Y, -1, 1) * 1000) / 1000 } } : {}),
-      ...sysSnap()
+      ...sysSnap(),
+      ...(MOMENTUM_PUSH.on && H.surge ? { surge: 'home' as const } : MOMENTUM_PUSH.on && A.surge ? { surge: 'away' as const } : {})
     })
     bodyTouch = null
     lastFrameT = now
