@@ -1046,6 +1046,8 @@ export class AthleteRig {
       foot.rotation.set(-leg.ankle, 0, 0)
     }
     overlay?.body(B)
+    // the renderer's say over the body before the stick is placed (netFront.ts: a man braced in a tie-up)
+    this.preStick?.(this)
     // the grip's torso lean (gripState.ts GRIP_BEND, a target) and the head up the ice
     if (grip && !this.goalie) this.settleTorso(grip)
     r.updateMatrixWorld(true)
@@ -1671,6 +1673,12 @@ export class AthleteRig {
     this.root.updateMatrixWorld(true)
     this.settleTwist()
   }
+
+  /**
+   * Set by the renderer for one frame (cleared by it): runs on the posed body, after the clips and before the
+   * stick and hands are placed, so whatever it does to the trunk and legs the hold follows (netFront.ts braceRig).
+   */
+  preStick: ((rig: AthleteRig) => void) | null = null
 
   /** Dev switch (harness `?ride=0`): the old lock in place of the ride, for before / after readings. */
   static rideOff = false
