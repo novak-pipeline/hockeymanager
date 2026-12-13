@@ -65,9 +65,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) —
-- `autopilot-watch.mjs` (58) —
-- `broadcast-snaps.mjs` (69) —
+- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
+- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -220,7 +220,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/domain
 
 - `draft.ts` (113) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
-- `events.ts` (530) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +34
+- `events.ts` (544) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +34
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (15) Barrel for the domain model.
@@ -237,8 +237,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4092) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +13
-- `brain.ts` (2414) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +44
+- `agentSim.ts` (4233) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHOT_FACE, AGENT_TUNING, VAL_WINDUP, GOALIE_READ +18
+- `brain.ts` (2492) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +49
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `fight.ts` (333) A fight, as a timed sequence (agent engine). · FightSide, FightPlan, Fighter, fighterOf, approachSeconds, planFight +7
@@ -250,9 +250,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rink.ts` (205) Rink geometry for the agent engine, in real FEET (origin at center ice, x goal-to-goal ±100, y boards-to-boards ±42.5) — the same orientation as the… · HALF_X, HALF_Y, CORNER_R, GOAL_X, NET_HALF_W, NET_DEPTH +16
 - `specialTeams.ts` (306) W3 S8 — SPECIAL-TEAMS SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3, slice S8). · PpSystem, PP_SYSTEMS, PP_TABLES, ppShape, ppSystemOf, ppEntryShape +15
 - `systems.ts` (289) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
-- `telemetry.ts` (233) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
+- `telemetry.ts` (236) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
-- `world.ts` (149) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, World, BoardPlay, CarrierAction, sideOf, other +5
+- `world.ts` (151) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, World, BoardPlay, CarrierAction, sideOf, other +5
 
 ## src/engine/analysis
 
@@ -267,7 +267,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goldenScenarios.ts` (583) Golden-scenario finder (W0/W1 viewer-truth reel, docs/gameplan-2026-09-28). · ScenarioKind, SCENARIO_KINDS, SCENARIO_META, EXIT_PERIOD, ScenarioHit, periodBaseMap +4
 - `hist.ts` (127) Additive fixed-bin histograms — the analyzer's distribution currency. · Hist, newHist, addSample, mergeHist, cloneHist, histMean +6
 - `index.ts` (24) Match analysis — the M0 realism scorecard (docs/MATCH-ENGINE-PLAN.md).
-- `matchLogic.ts` (342) Match-logic judges (2026-12-07, the owner's four notes on the watched game), read off the event stream; pure geometry, no sim. · ML, GoalieReport, emptyGoalie, judgeGoalie, NetFrontReport, emptyNetFront +4
+- `matchLogic.ts` (545) Match-logic judges (2026-12-07, the owner's four notes on the watched game), read off the event stream; pure geometry, no sim. · ML, GoalieReport, emptyGoalie, judgeGoalie, NetFrontReport, emptyNetFront +8
 - `metrics.ts` (276) Metric registry: turns aggregated GameMetrics into the named numbers the scorecard compares against targets. · MetricGroup, MetricDef, UnobservableDef, METRICS, UNOBSERVABLE
 - `offside.ts` (296) Offside truth (W3 S2, owner's reel-S1 note on ozCycleShot: "he was offside"). · OFFSIDE, OffsideWhistle, OffsideCase, OffsideReport, OffsideTouch, judgeOffside +3
 - `puckPlay.ts` (280) W3 S6 puck detectors (docs/gameplan-2026-09-28/W3-DESIGN.md items 5-6), one judge for the sim stream (vitest gate, measure harness) and the drawn… · PPSkater, PPFrame, PPEvent, PPCase, PuckPlayReport, PUCK_PLAY_RULE +4
