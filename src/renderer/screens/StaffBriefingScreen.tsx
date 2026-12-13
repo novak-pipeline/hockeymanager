@@ -198,6 +198,17 @@ export function StaffBriefingScreen(): JSX.Element {
                     “{line}”
                   </div>
                 ))}
+                {/* Staff V2: a second voice answers the pitch (agrees or pushes back). */}
+                {p.replies?.map((r, i) => (
+                  <div key={`r${i}`} className="row" style={{ gap: 8, alignItems: 'flex-start', marginLeft: 4 }}>
+                    <PlayerFace faceId={r.speaker.faceId} name={r.speaker.name} size={26} />
+                    <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
+                      <span style={{ fontWeight: 700 }}>{r.speaker.name}</span>
+                      <span className="muted"> · {r.speaker.title}: </span>
+                      <span style={{ fontStyle: 'italic' }}>“{r.text}”</span>
+                    </div>
+                  </div>
+                ))}
                 {/* INFO briefing: cited numbers, no decision. */}
                 {p.info && p.facts && p.facts.length > 0 && (
                   <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>

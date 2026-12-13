@@ -182,6 +182,14 @@ function BestAvailable(props: {
                 </td>
                 <td>
                   <PlayerLink playerId={p.playerId} name={p.name} />
+                  {p.warRoom && (
+                    <span
+                      title={p.warRoom === 'locked' ? 'Locked at the top of our list in the war room' : p.warRoom === 'boosted' ? 'Moved up our list in the war room' : 'Taken off our board in the war room'}
+                      style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: p.warRoom === 'dnd' ? 'var(--danger)' : 'var(--success)', border: '1px solid currentColor', borderRadius: 4, padding: '0 4px' }}
+                    >
+                      {p.warRoom === 'locked' ? 'Locked' : p.warRoom === 'boosted' ? 'Moved up' : 'Off board'}
+                    </span>
+                  )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>

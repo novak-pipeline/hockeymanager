@@ -621,6 +621,8 @@ export interface DashboardView {
   staffMeetingDue?: boolean
   /** A convened recurring scout meeting is waiting (blocking gate). Optional/additive. */
   scoutMeetingDue?: boolean
+  /** The pre-draft war room is sitting (a soft gate on awards night). Optional/additive. */
+  preDraftMeetingPending?: boolean
   /** Playtest #10: the weekly scout digest holds the day until the GM triages
    *  its prospect cards (or delegates to the scouts). Soft gate. Optional/additive. */
   scoutDigestPending?: boolean
@@ -1647,6 +1649,8 @@ export interface ScoutBoardRowView extends DraftRankRowView {
   note: string
   /** On a scout's own board: where the staff consensus has him. Additive. */
   staffRank?: number
+  /** The pre-draft war room's call on him (locked at the top, moved up, off the board). Additive. */
+  warRoom?: 'locked' | 'boosted' | 'dnd'
 }
 
 /** How a scout's past draft boards have aged (the scout track record). */
@@ -2291,6 +2295,8 @@ export interface ProspectRowView extends PlayerBadge {
    *  sitting beside a ▼ is a scouting position, not a contradiction, and the row
    *  has to say which. */
   scoutNote?: string
+  /** The pre-draft war room's call on him. Additive. */
+  warRoom?: 'locked' | 'boosted' | 'dnd'
 }
 
 /** One key staff member's draft recommendation while the GM is on the clock.
@@ -2744,6 +2750,8 @@ export interface StaffMeetingProposalView {
   info?: boolean
   /** Cited data bullets shown under an INFO briefing. Optional/additive. */
   facts?: string[]
+  /** Another staff member's answer to the pitch. Optional/additive. */
+  replies?: Array<{ speaker: MeetingSpeaker; text: string }>
 }
 export interface StaffMeetingView {
   day: number
@@ -2751,6 +2759,43 @@ export interface StaffMeetingView {
   /** Head coach's opening line. */
   opening: string
   proposals: StaffMeetingProposalView[]
+}
+
+/* ── The pre-draft war room (once a year, before the draft). Additive. ── */
+export interface PreDraftBoardRowView {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  club: string
+  ourRank: number
+  consensusRank: number
+  seen: boolean
+  watchedBy: string[]
+  /** What our coverage actually has on him, in one line. */
+  evidence: string
+  /** At our first pick: likely gone, a coin flip, or should be there. */
+  availability: 'gone' | 'coinflip' | 'there'
+  flag?: 'character' | 'medical' | 'unseen'
+}
+export interface PreDraftMeetingView {
+  draftYear: number
+  host: MeetingSpeaker
+  opening: string
+  picksLine: string
+  needsLine: string
+  board: PreDraftBoardRowView[]
+  items: StaffMeetingProposalView[]
+}
+/** The war room's calls as draft day reads them. Additive. */
+export interface PreDraftPlanView {
+  draftYear: number
+  locked: string[]
+  boosted: string[]
+  dnd: string[]
+  plan: 'bpa' | 'need'
+  needGroup?: 'F' | 'D' | 'G'
+  delegated: boolean
 }
 
 /* ── Convened scout meeting (recurring recruitment briefing). Additive/optional. ── */
@@ -3530,6 +3575,13 @@ export interface CareerSnapshot {
   /** PHASE 0 staff-meeting Responsibilities + the cap's clock. Optional/additive. */
   staffMeetingMode?: 'weekly' | 'onDemand' | 'delegate'
   lastStaffMeeting?: { year: number; day: number } | null
+  /** Staff V2: what the room said and decided at earlier meetings (follow-ups,
+   *  no-repeat lines). Optional/additive — older saves start with a blank memory. */
+  staffMeetingMemory?: import('./staffMeetingScene').StaffMeetingMemory
+  /** The pre-draft war room, pending, and the plan it set. Optional/additive. */
+  preDraftScene?: unknown
+  preDraftPlan?: PreDraftPlanView | null
+  preDraftLines?: string[]
   /** THE WEEK: the GM's load override, the dev-multiplier log since the last
    *  development pass, the last day the load was applied, the coach's read.
    *  Optional/additive — older saves start fresh. */

@@ -28,6 +28,7 @@ export type ScreenId =
   | 'staffMeeting'
   | 'staffBriefing'
   | 'scoutMeeting'
+  | 'preDraftMeeting'
   // News section
   | 'inbox'
   // Team section

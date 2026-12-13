@@ -44,6 +44,7 @@ import { WaiverWireScreen } from './screens/WaiverWireScreen'
 import { BoardMeetingScreen } from './screens/BoardMeetingScreen'
 import { StaffBriefingScreen } from './screens/StaffBriefingScreen'
 import { ScoutMeetingScreen } from './screens/ScoutMeetingScreen'
+import { PreDraftMeetingScreen } from './screens/PreDraftMeetingScreen'
 import { CommandPalette } from './components/CommandPalette'
 import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
 import { PhoneTextOverlay } from './components/PhoneTextOverlay'
@@ -1260,6 +1261,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <StaffBriefingScreen />
     case 'scoutMeeting':
       return <ScoutMeetingScreen />
+    case 'preDraftMeeting':
+      return <PreDraftMeetingScreen />
     case 'warRoom':
       return <WarRoomScreen />
     case 'deadlineDay':

@@ -57,6 +57,7 @@ export type BeatScreen =
   | 'inbox'
   | 'draftLottery'
   | 'combine'
+  | 'preDraftMeeting'
 
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
@@ -83,6 +84,8 @@ export interface GateFlags {
   /** The summer press standing on the draft lottery / the scouting combine. */
   lotteryPending?: boolean
   combinePending?: boolean
+  /** The pre-draft war room is sitting (awards night, the week of the draft). */
+  preDraftMeetingPending?: boolean
   tradeOffersPending?: number
   staffMeetingDue?: boolean
   scoutMeetingDue?: boolean
@@ -139,6 +142,9 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
   // Continue from the room (or from anywhere else) moves the summer on.
   if (d.lotteryPending) gates.push({ key: 'draftLottery', screen: 'draftLottery' })
   if (d.combinePending) gates.push({ key: 'combine', screen: 'combine' })
+  // The war room: opens itself on awards night; Continue from it (or past it)
+  // lets the head scout run whatever the GM left.
+  if (d.preDraftMeetingPending) gates.push({ key: 'preDraftMeeting', screen: 'preDraftMeeting' })
   if (d.deadlinePending) gates.push({ key: 'deadline', screen: 'deadlineDay' })
   if ((d.tradeOffersPending ?? 0) > 0) gates.push({ key: 'tradeOffers', screen: 'trades' })
   if (d.staffMeetingDue) gates.push({ key: 'staffMeeting', screen: 'staffBriefing' })
