@@ -12,8 +12,8 @@ import { it } from 'vitest'
 import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
-import { agentSimGame } from './agentSim'
-import { TEMPO } from './brain'
+import { AGENT_TUNING, agentSimGame } from './agentSim'
+import { TEMPO, WALL_PRESS } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -26,7 +26,10 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   // PACE_SET=k=0.01,afterS=1 tries tempo values without editing source
   for (const kv of (process.env.PACE_SET ?? '').split(',').filter(Boolean)) {
     const [k, v] = kv.split('=')
-    ;(TEMPO as unknown as Record<string, number | boolean>)[k!] = k === 'on' ? v === '1' : Number(v)
+    // (TABLE.key=v reaches the wall press and the finish too: PACE_SET=WALL_PRESS.passK=0.06,AGENT_TUNING.finishK=1)
+    const [tn, tk] = k!.includes('.') ? k!.split('.') : ['TEMPO', k!]
+    const tbl = ({ TEMPO, WALL_PRESS, AGENT_TUNING } as unknown as Record<string, Record<string, number | boolean>>)[tn!]
+    if (tbl) tbl[tk!] = tk === 'on' ? v === '1' : Number(v)
   }
   let goals = 0
   let allShots = 0
@@ -136,7 +139,7 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     `one man's touch s: p25 ${pct(touches, 0.25).toFixed(2)} median ${pct(touches, 0.5).toFixed(2)} p75 ${pct(touches, 0.75).toFixed(2)} p90 ${pct(touches, 0.9).toFixed(2)}`,
     `per 10 s of end-zone play: new carriers ${f1(changes / ozS * 10)} passes ${f1(passes / ozS * 10)} shots ${f1(shots / ozS * 10)}`,
     `long touches (over 2 s) by where: ${Object.entries(longBy).sort((a, b) => b[1].s - a[1].s).map(([k, b]) => `${k} ${(b.n / games).toFixed(0)} a game, ${(100 * b.s / Math.max(1, heldS)).toFixed(0)}% of held time, mean ${(b.s / b.n).toFixed(1)} s at ${(b.v / b.n).toFixed(0)} ft/s`).join(' | ')}`,
-    `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)}`,
+    `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)} | WALL_PRESS ${JSON.stringify(WALL_PRESS)} finishK ${AGENT_TUNING.finishK}`,
     `loose puck ft/s: median ${f1(pct(looseSpeeds, 0.5))} p75 ${f1(pct(looseSpeeds, 0.75))} p90 ${f1(pct(looseSpeeds, 0.9))}`,
   ]
   mkdirSync('.cache', { recursive: true })

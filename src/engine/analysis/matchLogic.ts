@@ -196,6 +196,9 @@ export interface ChangeRushReport {
   oddManVsBig: number
   /** Goals within 8 s of a rush against a change. */
   goalsVsChange: number
+  /** Breakaways / odd-man rushes with a man of theirs actually on his way OFF (not only one just come on). */
+  breakawaysVsGoing: number
+  oddManVsGoing: number
   /** Change spells (a side with men going off) by the most men going at once: index = men (1..6). */
   wave: number[]
   /** Spells where both defencemen on the ice were going off at once (needs `isD`). */
@@ -208,7 +211,7 @@ export interface ChangeRushReport {
   shiftD: number[]
   ex: string[]
 }
-export const emptyChangeRush = (): ChangeRushReport => ({ games: 0, breakaways: 0, oddMan: 0, breakawaysVsChange: 0, oddManVsChange: 0, breakawaysVsBig: 0, oddManVsBig: 0, goalsVsChange: 0, wave: [0, 0, 0, 0, 0, 0, 0], bothD: 0, spells: 0, startState: {}, shiftF: [], shiftD: [], ex: [] })
+export const emptyChangeRush = (): ChangeRushReport => ({ games: 0, breakaways: 0, oddMan: 0, breakawaysVsChange: 0, oddManVsChange: 0, breakawaysVsBig: 0, oddManVsBig: 0, goalsVsChange: 0, breakawaysVsGoing: 0, oddManVsGoing: 0, wave: [0, 0, 0, 0, 0, 0, 0], bothD: 0, spells: 0, startState: {}, shiftF: [], shiftD: [], ex: [] })
 
 export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyChangeRush(), isD?: (id: PlayerRef) => boolean, tag = ''): ChangeRushReport {
   r.games++
@@ -220,7 +223,7 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
     ;(isD(id) ? r.shiftD : r.shiftF).push(to - from)
   }
   let prev: { t: number; pos: Map<PlayerRef, { x: number; y: number }>; carrier: PlayerRef | null } | null = null
-  let rush: { id: PlayerRef; minDef: number; odd: boolean; changers: number; t: number; side: 'home' | 'away'; lastBack: number } | null = null
+  let rush: { id: PlayerRef; minDef: number; odd: boolean; changers: number; going: number; t: number; side: 'home' | 'away'; lastBack: number } | null = null
   let lastVs: { t: number; side: 'home' | 'away' } | null = null
   const spell: Record<'home' | 'away', { max: number; bothD: boolean } | null> = { home: null, away: null }
   const endRush = (): void => {
@@ -230,7 +233,9 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
       r.breakaways++
       if (vs) r.breakawaysVsChange++
       if (rush.changers >= 3) r.breakawaysVsBig++
+      if (rush.going > 0) r.breakawaysVsGoing++
     } else if (rush.odd) {
+      if (rush.going > 0) r.oddManVsGoing++
       r.oddMan++
       if (vs) r.oddManVsChange++
       if (rush.changers >= 3) r.oddManVsBig++
@@ -310,11 +315,15 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
         const atks = e[cSide]
         let back = 0
         let changers = 0
+        let going = 0
         for (const d of defs) {
           const fresh = t - (firstSeen.get(d.player) ?? -99) < ML.freshS
           if (d.job === 'change' || fresh) {
             changers++
-            if (d.job === 'change') continue
+            if (d.job === 'change') {
+              going++
+              continue
+            }
           }
           if (d.pos.x * HX * a > adv + 2) back++
         }
@@ -322,12 +331,13 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
         for (const s of atks) if (s.job !== 'change' && s.pos.x * HX * a >= adv - ML.trailFt) up++
         // (a state counts once it has held two frames running)
         const held = Math.max(back, rush?.lastBack ?? back)
-        if (!rush) rush = { id: cId, minDef: 9, odd: false, changers: 0, t, side: cSide, lastBack: back }
+        if (!rush) rush = { id: cId, minDef: 9, odd: false, changers: 0, going: 0, t, side: cSide, lastBack: back }
         else {
           if (held < rush.minDef || (held === rush.minDef && up > held && !rush.odd)) {
             rush.minDef = held
             rush.odd = up > held
             rush.changers = Math.max(rush.changers, changers)
+            rush.going = Math.max(rush.going, going)
           }
           rush.lastBack = back
         }
@@ -370,9 +380,13 @@ export interface OddReport {
   carryGoalsByCheck: number[]
   /** Slow carried close shots by shot origin. */
   carryOrigin: Record<string, number>
+  /** Goals read 2.5 s later: the beaten goalie still down / in a save act, or more than 6 ft from his crease. */
+  goalieChecked: number
+  goalieDown: number
+  goalieAway: number
   ex: string[]
 }
-export const emptyOdd = (): OddReport => ({ games: 0, shotsNear: 0, slowShots: 0, slowUncheckedShots: 0, slowUncheckedGoals: 0, goalsNear: 0, standByPuck: 0, idle: 0, turnBack: 0, slowByCheck: [0, 0, 0], slowGoalsByCheck: [0, 0, 0], slowGoals: 0, carryByCheck: [0, 0, 0], carryGoalsByCheck: [0, 0, 0], carryOrigin: {}, ex: [] })
+export const emptyOdd = (): OddReport => ({ games: 0, shotsNear: 0, slowShots: 0, slowUncheckedShots: 0, slowUncheckedGoals: 0, goalsNear: 0, standByPuck: 0, idle: 0, turnBack: 0, slowByCheck: [0, 0, 0], slowGoalsByCheck: [0, 0, 0], slowGoals: 0, carryByCheck: [0, 0, 0], carryGoalsByCheck: [0, 0, 0], carryOrigin: {}, goalieChecked: 0, goalieDown: 0, goalieAway: 0, ex: [] })
 
 const span0 = (w: { t: number }[]): number => w[w.length - 1]!.t - w[0]!.t
 
@@ -386,7 +400,18 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
   let back: { id: PlayerRef; since: number; counted: boolean } | null = null
   let pendingShot: { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null = null
   let inPlay = false
+  let afterGoal: { t: number; sign: number } | null = null
   for (const e of stream) {
+    if (e.type === 'frame' && afterGoal && playAbsT(e) >= afterGoal.t + 2.5) {
+      const ag = afterGoal as { t: number; sign: number }
+      const g = [e.homeGoalie, e.awayGoalie].find((q) => q && Math.sign(q.pos.x) === ag.sign)
+      if (g) {
+        r.goalieChecked++
+        if (g.act === 'down' || g.act === 'save' || g.act === 'stagger') r.goalieDown++
+        if (Math.hypot(g.pos.x * HX - ag.sign * (GOAL_X - 3), g.pos.y * HY) > 6) r.goalieAway++
+      }
+      afterGoal = null
+    }
     if (e.type === 'faceoff') inPlay = true
     if (e.type === 'whistle' || e.type === 'periodEnd' || e.type === 'gameEnd') inPlay = false
     if (e.type === 'shot') {
@@ -439,6 +464,7 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
     }
     if (e.type === 'goal') {
       inPlay = false
+      if (e.strength !== 'en') afterGoal = { t: playAbsT(e), sign: Math.sign(e.pos.x) || 1 }
       const ps = pendingShot as { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null
       if (ps && ps.shooter === e.scorer && playAbsT(e) - ps.t < 3) {
         r.goalsNear++

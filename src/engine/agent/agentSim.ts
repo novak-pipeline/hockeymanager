@@ -88,7 +88,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { WALL_PRESS, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -174,7 +174,8 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.4 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
-  finishK: 0.97,
+  // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality; SHOT_CONTEST takes some of the in-tight finish)
+  finishK: 1.1,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -378,7 +379,7 @@ export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 
  * `overdueS` over the shift target the wait is dropped (never in their own
  * zone). `on: false` is the five-at-once change.
  */
-export const CHANGE_PLAY = { on: true, maxAtOnce: 2, dGapS: 2.5, dAdv: 5, abandonFt: 16, overdueS: 22 }
+export const CHANGE_PLAY = { on: true, maxAtOnce: 2, dGapS: 2.5, dAdv: 5, abandonFt: 16, overdueS: 22, overdueTheirs: true }
 /**
  * Bodies in front of the net (2026-12-07, owner: "tie ups / scuffles in front
  * of the net... the 'float around' weirdness"). The box-out was a 0.5 s tag and
@@ -888,7 +889,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     ch.nextTry = now + FRAME_DT - 1e-6
     const CP = CHANGE_PLAY
     const gate = gateOf(s)
-    const overdue = now - (lastShift.get(s) ?? 0) > SHIFT_TARGET + CP.overdueS && puck.x * s.a > -BLUE_X
+    // (overdue or not, nobody goes to the door while THEY have the puck: 2026-12-13, ~10 changes a game started so - CP.overdueTheirs)
+    const overdue = now - (lastShift.get(s) ?? 0) > SHIFT_TARGET + CP.overdueS && puck.x * s.a > -BLUE_X && !(CP.overdueTheirs && w.control === oppOf(s))
     ch.queue = ch.queue.filter((q) => s.skaters.includes(q.out))
     const dist = (q: { out: Body }): number => Math.hypot(q.out.x - gate.x, q.out.y - gate.y)
     const order = [...ch.queue].sort((p, q) => dist(p) - dist(q))
@@ -2974,7 +2976,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (b === w.carrier && w.control) {
           const cs = w.control
           for (const o of oppOf(cs).skaters) {
-            if ((o.x - b.x) * cs.a > 0 && Math.hypot(o.x - b.x, o.y - b.y) < 4.2) {
+            const od = Math.hypot(o.x - b.x, o.y - b.y)
+            // (WALL_PRESS: on the wall a checker on his inside pins him against the boards too - he has nowhere to go)
+            const wallPin = WALL_PRESS.on && od < WALL_PRESS.pinFt && distToBoards(b.x, b.y) < WALL_PRESS.pinBoardsFt && distToBoards(o.x, o.y) > distToBoards(b.x, b.y) + 0.5
+            if (((o.x - b.x) * cs.a > 0 && od < 4.2) || wallPin) {
               const str = r01(b.player.ratings.physical.strength) - r01(o.player.ratings.physical.strength)
               sf = clamp(0.45 + str * 0.4, 0.25, 0.75)
               break

@@ -186,9 +186,12 @@ export const SUPPORT_PLAY = { on: true, wallY: 30, afterS: 0.8, k: 0.05, max: 0.
  * end (`afterS` into their possession, `depthFt` inside our blue line), with him on the wall band (|y| >
  * `wallY`) or behind our net, the man on the puck does not contain: he takes the angle `leadS` ahead of where
  * the carrier is going, `gapFt` goal-side, at `speed` of his top - he angles him into the boards and pins him
- * there (the goal-side checker's slow-down in command shaping), so the bump pass or the cycle is the play.
+ * there (the goal-side checker's slow-down in command shaping; on the wall, within `pinBoardsFt` of the boards,
+ * a checker within `pinFt` on his inside pins him too), so the bump pass or the cycle is the play. And the carrier,
+ * with a checker within `pressFt`, prices a carry `carryK` a second past `afterS` (to `carryMax`): not the TEMPO tax
+ * on every carry (that pushed the puck at the net, ~7 goals a game), only the pinned man on the wall.
  */
-export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS: 0.45, gapFt: 2.2, speed: 1 }
+export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS: 0.45, gapFt: 2.2, speed: 1, pinFt: 4.2, pinBoardsFt: 8, pressFt: 11, carryK: 0.04, carryMax: 0.1, passK: 0.06, passMax: 0.15, passComp: 0.6 }
 export const INCLOSE = { radius: IN_TIGHT.radiusFt, deadline: IN_TIGHT.capS, holdCost: 0.02, minSpeed: 0.8, protectSpeed: 0.72 }
 /**
  * W3 S5, the carrier's pass has to GAIN something (owner: "pass ping-pong").
@@ -599,6 +602,23 @@ export function shotValue(me: Side, opps: readonly Body[], c: Body, x: number, y
  * a move is to the carrier (the frequency lever); `beatG` is the finish
  * multiplier on a goalie who bit.
  */
+/**
+ * The breakaway deke (2026-12-13; the move on the goalie was ~0.4 a game and "deked" ~1 goal in 100: inside
+ * `RUSH_PLAY.finishFt` (32 ft) every breakaway shot before the 22-ft move range). On a breakaway with his chaser
+ * more than `chaseFt` behind, a man means to take it in and make the move with a chance `share` x (0.4 + 1.2 x his
+ * hands, dekeSkill) - drawn once per possession. He then carries in to `finishFt` (not shooting from further out),
+ * and the move is worth `k` more to him than to a man who has not decided.
+ */
+export const BREAKAWAY_DEKE = { on: true, share: 0.45, chaseFt: 9, finishFt: 18, k: 2 }
+/** A stable 0..1 draw from a possession and a player (no RNG state touched: the sim's dice are unchanged). */
+export function stableDraw(t: number, id: string): number {
+  let h = Math.round(t * 1000) | 0
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x5bd1e995) >>> 0
+  h ^= h >>> 15
+  h = Math.imul(h, 0x27d4eb2d) >>> 0
+  h ^= h >>> 13
+  return (h >>> 0) / 4294967296
+}
 /** (`outFt`, 2026-12-07: a move on the goalie starts at least this far out from the goal line - from beside the net it ended behind it, with no shot.) */
 export const DEKE = { base: -2.8, baseG: -1.6, k: 7, lunge: 0.02, belief: 0.25, valueS: 1.1, valueG: 0.35, goalieRoom: 10, beatG: 1.6, minS: ACTION_FLOOR.stick.deke.min, maxS: ACTION_FLOOR.stick.deke.max, creaseRet: 0.6, tightShot: 0.85, outFt: 9 }
 
@@ -751,6 +771,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const live = S5_DEV.rush && !opp.pulled && !me.powerPlay && adv > -10 && adv < GOAL_X - 4 && c.vx * a > 4
   const breakaway = live && netSideN === 0 && goalSideN === 0
   const heldS = w.carrier === c ? w.t - w.carrierSince : 0
+  // Breakaway: a man with the hands means to take it to the goalie (BREAKAWAY_DEKE) - decided once per possession
+  // (a stable draw on it), and only with his chaser far enough behind to make the move.
+  let chaseD = Infinity
+  for (const o of opps) if (o.x * a < c.x * a) chaseD = Math.min(chaseD, Math.hypot(o.x - c.x, o.y - c.y))
+  const dekeMind = BREAKAWAY_DEKE.on && breakaway && chaseD > BREAKAWAY_DEKE.chaseFt && stableDraw(w.possSince, c.player.id as string) < BREAKAWAY_DEKE.share * (0.4 + 1.2 * dekeSkill(c))
+  const finishFt = dekeMind ? BREAKAWAY_DEKE.finishFt : RUSH_PLAY.finishFt
   let tempoCost = TEMPO.on && !breakaway && !me.powerPlay && !(w.t - w.possSince < RUSH_WINDOW && adv > 0) ? clamp((heldS - TEMPO.afterS) * TEMPO.k, 0, TEMPO.max) : 0
   // Support (SUPPORT_PLAY): on the wall or behind their net with a mate close, open and down a clear lane
   const onWall = SUPPORT_PLAY.on && !me.powerPlay && !opp.pulled && !breakaway && adv > BLUE_X + 4 && (Math.abs(c.y) > SUPPORT_PLAY.wallY || adv > GOAL_X - 1)
@@ -764,6 +790,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   const supporters = onWall && heldS > SUPPORT_PLAY.afterS * 0.5 ? me.skaters.filter(supportOf) : []
   if (supporters.length > 0) tempoCost += clamp((heldS - SUPPORT_PLAY.afterS) * SUPPORT_PLAY.k, 0, SUPPORT_PLAY.max)
+  // Wall press, the carrier's side (WALL_PRESS): pinned on their wall or behind their net with a checker on him, every
+  // carry loses `carryK` a second past `afterS` (to `carryMax`) - he moves it (bump, cycle, rim) instead of skating away.
+  // A pass on (completion `passComp`+) to a mate in their zone gains `passK` a second the same way (to `passMax`).
+  const wallPinned = WALL_PRESS.on && !me.powerPlay && !opp.pulled && !breakaway && adv > BLUE_X + 4 && (Math.abs(c.y) > WALL_PRESS.wallY || adv > GOAL_X - 1) && chkD < WALL_PRESS.pressFt
+  if (wallPinned) tempoCost += clamp((heldS - WALL_PRESS.afterS) * WALL_PRESS.carryK, 0, WALL_PRESS.carryMax)
+  const wallPassBonus = wallPinned ? clamp((heldS - WALL_PRESS.afterS) * WALL_PRESS.passK, 0, WALL_PRESS.passMax) : 0
   const oddMan = live && !breakaway && adv < GOAL_X - RUSH_PLAY.slotFt && netSideN <= 2 && inOnIt > netSideN && (adv < BLUE_X || w.t - me.entryAt < RUSH_PLAY.window)
   const inCorner = (x: number, y: number): boolean => (x * a > RUSH_PLAY.cornerAdv && Math.abs(y) > RUSH_PLAY.cornerY) || x * a > GOAL_X - 2
   // W3 S8, special teams: the power play moves the puck the way its set-up
@@ -823,6 +855,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     const ppLead = me.powerPlay && S8_DEV.pp ? windupFloor(Math.hypot(a * GOAL_X - c.x, c.y)) : 0
     // W3 S8: the power play does not shoot into the kill's shins - with no
     // lane he moves it (the set-up) and shoots when one opens.
+    // (a breakaway he means to deke is not shot from out at the finish range: he skates in to make the move)
+    if (!(dekeMind && Math.hypot(a * GOAL_X - c.x, c.y) > BREAKAWAY_DEKE.finishFt))
     if (!(ppLead > 0 && Math.hypot(a * GOAL_X - c.x, c.y) > PP_LANE.minFt && laneOpen(opps, c.x, c.y, a, ppLead) < PP_LANE.min))
     opts.push({ ev: tilted(shotValue(me, opps, c, c.x, c.y, eager, true, opp.goalie, ppLead) * (breakaway ? RUSH_PLAY.finishK : 1), tilt.shoot * patience), act: { kind: 'shoot' } })
   }
@@ -922,7 +956,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (mustAct && (S5_DEV.walkOut ? protect || (qClose && dq < dNetC + IN_TIGHT.walkOutFt) || qx * a > GOAL_X - 2 || (qCorner && dq < dNetC + IN_TIGHT.walkOutFt) : protect || qClose)) continue
       // A breakaway is not taken to the corner, and inside the finish range he
       // shoots or makes his move on the goalie rather than skating on (W3 S5).
-      if (breakaway && (qCorner || dNetC < RUSH_PLAY.finishFt)) continue
+      if (breakaway && (qCorner || dNetC < finishFt)) continue
       // ... and he never drifts wider on one: every stride is toward the middle
       if (breakaway && Math.abs(c.y) > 8 && Math.abs(qy) > Math.abs(c.y) + 1) continue
       let retEff = protect ? clamp(ret + 0.25 * puckSkill, 0, 0.97) : ret
@@ -1037,7 +1071,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // A goalie who bit is out of his net: the finish is from the doorstep.
       const xgIn = xgAt(a * (GOAL_X - 7), c.y >= 0 ? -3 : 3, a)
       const pb = clamp(p + DEKE.belief * (0.5 + dekeSkill(c)), 0, 0.97)
-      const ev = tilted((pb * xgIn * DEKE.beatG * VAL.shoot * (breakaway ? RUSH_PLAY.finishK : 1) + (1 - pb) * 0.15 * VAL.oz) * DEKE.valueG * (breakaway ? RUSH_PLAY.dekeK : 1), tilt.deke)
+      const ev = tilted((pb * xgIn * DEKE.beatG * VAL.shoot * (breakaway ? RUSH_PLAY.finishK : 1) + (1 - pb) * 0.15 * VAL.oz) * DEKE.valueG * (breakaway ? RUSH_PLAY.dekeK : 1), tilt.deke) * (dekeMind ? BREAKAWAY_DEKE.k : 1)
       const move: DekeKind = w.rng.next() < 0.6 ? 'forehandBackhand' : 'shoulderFake'
       opts.push({ ev, act: { kind: 'deke', on: g, goalie: true, move, p, dir: c.y >= 0 ? -1 : 1 } })
     }
@@ -1201,6 +1235,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         if (w.fedBy && w.fedBy.b === f.r && w.t - w.fedBy.t < PROGRESS.backS) ev -= PROGRESS.pingBackK * tilt.progress * Math.max(v, 0)
       }
       if (supportPass) ev += SUPPORT_PLAY.bonus
+      if (wallPassBonus > 0 && comp >= WALL_PRESS.passComp && f.R.x * a > BLUE_X + 2) ev += wallPassBonus
       ev = tilted(ev, tilt.pass)
       if (f.back) ev -= transition ? VAL.transBack : adv > BLUE_X ? VAL.ozBack : VAL.nzBack
       // W3 S4: the system's play — the breakout's outlet, the stretch man
