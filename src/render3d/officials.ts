@@ -110,6 +110,16 @@ export function clearSpot(s: Spot, bodies: readonly Spot[], lying: readonly Spot
       }
     }
     const c = clampToRink(x, z, inset)
+    // (pushed into the boards and held there: he slides along them instead, away from the man)
+    if (moved && Math.hypot(c.x - x, c.z - z) > 0.05) {
+      for (const p of bodies) {
+        const dz = c.z - p.z
+        const d = Math.hypot(c.x - p.x, dz)
+        if (d >= OFFICIALS.clearFt) continue
+        const need = Math.sqrt(Math.max(0, OFFICIALS.clearFt * OFFICIALS.clearFt - dz * dz))
+        c.x = p.x + (c.x >= p.x ? 1 : -1) * need
+      }
+    }
     x = c.x
     z = c.z
     if (!moved) break

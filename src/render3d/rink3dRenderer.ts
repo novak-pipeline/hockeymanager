@@ -107,7 +107,7 @@ import type { CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
-import { extractNetTies, extractRebounds, tieAt, braceRig, backPoint, jabTarget, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
+import { extractBlocks, blockWeight, BLOCK, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, backPoint, jabTarget, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
 // Only the carrier and the players near the puck get a name — like FM — at a
@@ -684,6 +684,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   gloveTap = true
   private netTies: NetTie[] = []
   private rebounds: number[] = []
+  private blocks: ShotBlock[] = []
   private readonly nfV = new THREE.Vector3()
   private readonly nfV2 = new THREE.Vector3()
   fightPose = true
@@ -2699,6 +2700,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId! }))
     this.netTies = extractNetTies(stream)
     this.rebounds = extractRebounds(stream)
+    this.blocks = extractBlocks(stream)
     if (viewerProbeEnabled()) {
       // DEV (viewer-truth runner): every hit with what the sim said about it, so the
       // reel can pin one of each kind (open ice / boards / glancing)
@@ -4391,7 +4393,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       nt.close = u * u * (3 - 2 * u)
     }
     pose.netTie = nt
-    pose.rig.preStick = nt
+    // a shot block (netFront.ts BLOCK): he goes down into the lane as the puck gets there
+    const bw = this.netFront && pose.playerId !== null && !pose.official && pose.mode === 'play' ? blockWeight(this.blocks, pose.playerId as string, this.clockPos) : 0
+    pose.rig.preStick = bw > 0.001
+      ? (rig) => braceRig(rig, BLOCK.drop, BLOCK.widen, BLOCK.lean, bw)
+      : nt
       ? (rig) => braceRig(rig, nt.role === 'd' ? NET_TIE.dropD : NET_TIE.dropF, nt.role === 'd' ? NET_TIE.widenD : NET_TIE.widenF, (nt.role === 'd' ? NET_TIE.leanD : NET_TIE.leanF) * (nt.close ?? 0), nt.w)
       : null
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, this.gripFor(pose, dt, simDt))

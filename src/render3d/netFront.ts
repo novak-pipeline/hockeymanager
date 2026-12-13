@@ -207,3 +207,27 @@ export const REBOUND_JAB_S = 1.3
 export const REBOUND_JAB_FT = 6
 /** ...and in front of him: no further round than this off his facing (rad); a puck behind him is not jabbed at. */
 export const REBOUND_JAB_ARC = 1.7
+
+/** Shot blocks (the agent engine's `blockedShot`): who blocked it and when, in time order. */
+export interface ShotBlock { id: string; t: number }
+export function extractBlocks(stream: GameStream): ShotBlock[] {
+  const out: ShotBlock[] = []
+  for (const ev of stream) if (ev.type === 'blockedShot') out.push({ id: ev.blocker as string, t: playAbsT(ev) })
+  return out.sort((a, b) => a.t - b.t)
+}
+
+/** A block: the man goes down into the lane - hips right down, skates wide, chest over the puck's line (ft, rad, s). */
+export const BLOCK = { drop: 0.95, widen: 0.42, lean: 0.38, inS: 0.22, holdS: 0.25, outS: 0.55 } as const
+
+/** 0..1: how far down `id` is for a block at `t` (down just before the puck gets there, up again after). */
+export function blockWeight(blocks: readonly ShotBlock[], id: string, t: number): number {
+  let w = 0
+  for (const b of blocks) {
+    if (b.t > t + BLOCK.inS) break
+    if (b.id !== id || t > b.t + BLOCK.holdS + BLOCK.outS) continue
+    const u = t < b.t ? 1 - (b.t - t) / BLOCK.inS : t < b.t + BLOCK.holdS ? 1 : 1 - (t - b.t - BLOCK.holdS) / BLOCK.outS
+    const k = Math.min(1, Math.max(0, u))
+    w = Math.max(w, k * k * (3 - 2 * k))
+  }
+  return w
+}

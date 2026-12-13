@@ -88,7 +88,7 @@ const ARM = {
   /** On the other man, from HIS shoulder joint: the collar on the near side; behind his neck (over his shoulder); his far shoulder blade (under his arm). */
   hold: [-0.24, -0.03, 0.37],
   tieL: [-0.26, 0.2, -0.3],
-  tieR: [-0.05, -0.45, -0.62],
+  tieR: [0.04, -0.45, -0.5],
 } as const
 /**
  * Elbow hints, same axes but LEVEL (up is up, forward is the way the chest faces
