@@ -40,6 +40,8 @@ const STEPS = [
   { name: 'soften', skipIf: ['gen/arena_matte_soft.jpg'], run: () => py('soften_matte.py') },
   { name: 'textures', skipIf: null, run: () => py('make_textures.py') },
   { name: 'build', skipIf: null, run: () => bl(null, 'build_office.py', []) },
+  // the item library (trophies, pucks, the puck case, docs/OFFICE-10X-PLAN.md P2): no bake, seconds
+  { name: 'items', skipIf: null, run: () => bl(null, 'build_items.py', []) },
   {
     name: 'bake', skipIf: null,
     run: () => bl(join(LAB, 'office.blend'), 'bake_export.py', [

@@ -63,7 +63,11 @@ export function officeNames(leagueName: string | undefined, overrides?: Record<s
 
 /* ────────────────────────── slots ────────────────────────── */
 
-export type SlotAffinity = 'puck' | 'centre' | 'trophy' | 'top' | 'wide' | 'frame' | 'shelf' | 'pennant' | 'desk'
+export type SlotAffinity = 'case' | 'puck' | 'centre' | 'trophy' | 'top' | 'wide' | 'frame' | 'shelf' | 'pennant' | 'desk'
+
+/** Stands in the puck case: 4 bays × 2 tiers × 4. Beyond this the case keeps the best and the hub lists all. */
+export const CASE_CAPACITY = 32
+export function caseSlotId(i: number): string { return `case_${String(i).padStart(2, '0')}` }
 
 /**
  * The canonical slot table. Positions live in the art's manifest (scripts/blender/office/
@@ -75,8 +79,10 @@ export const OFFICE_SLOTS: ReadonlyArray<{ id: string; affinity: SlotAffinity }>
   ...['trophy_00', 'trophy_01', 'trophy_30', 'trophy_31'].map((id) => ({ id, affinity: 'trophy' as const })),
   ...['top_00', 'top_01', 'top_30', 'top_31'].map((id) => ({ id, affinity: 'top' as const })),
   { id: 'wide', affinity: 'wide' },
-  // the middle niches first: from the trophy-wall shot the end niches sit at the frame's edges
-  ...[1, 2, 0, 3].flatMap((k) => [1, 0, 2].map((i) => ({ id: `rail_${k}${i}`, affinity: 'puck' as const }))),
+  // The puck case (docs/OFFICE-10X-PLAN.md §2.3): the bottom row of the trophy wall is one glass-front
+  // case, four bays of two tiers by four stands. Slots run in reading order (bay by bay, top tier
+  // first, left to right); placeItems fills them oldest first so a long career reads as a timeline.
+  ...Array.from({ length: CASE_CAPACITY }, (_, i) => ({ id: caseSlotId(i), affinity: 'case' as const })),
   ...[0, 1, 2, 3].map((i) => ({ id: `pennant_${i}`, affinity: 'pennant' as const })),
   ...[0, 1].map((i) => ({ id: `frame_${i}`, affinity: 'frame' as const })),
   ...[1, 0, 2].map((i) => ({ id: `shelf_${i}`, affinity: 'shelf' as const })),
@@ -103,7 +109,7 @@ export type CollectibleKind =
 export type ItemModel =
   | 'puck' | 'puckGold' | 'cup' | 'trophy' | 'shield' | 'pennant' | 'frame' | 'photo' | 'polaroid'
   | 'whiteboard' | 'sweater' | 'stick' | 'letter' | 'ringBox' | 'mask' | 'phone' | 'nameplates'
-  | 'lineupCard' | 'newspaper' | 'blueprint' | 'miniTrophy' | 'letterC'
+  | 'lineupCard' | 'newspaper' | 'blueprint' | 'miniTrophy' | 'letterC' | 'puckDome'
 
 export interface CollectibleItem {
   id: string
@@ -180,13 +186,17 @@ export interface OfficeState {
   /** Live runs. */
   teamRun: { n: number; startDay: number; startYear: number; firstOpp: string; lastDay: number }
   pointRuns: Array<[string, { n: number; startDay: number; g: number; a: number; lastDay: number }]>
-  shutoutRuns: Array<[string, { n: number; opps: string[]; saves: number }]>
+  shutoutRuns: Array<[string, { n: number; opps: string[]; saves: number; po?: boolean }]>
   /** Games managed (drives the day-one boxes). */
   gamesManaged: number
   /** Hindsight subjects already folded into stickers / challenge #5. */
   hindsightSeen: string[]
   /** The final's facts, held for the chronicle scan that writes the Cup item. */
   pendingCup?: CupFacts
+  /** Shutouts in the user's colours: pid → count (milestone share for the shutout tiers). */
+  soForYou?: Array<[string, number]>
+  /** Rolling trade values across seasons (the top-5% bar needs a sample before the 20th trade). */
+  tradeValuesAll?: number[]
 }
 
 export function emptyOffice(year: number): OfficeState {
@@ -232,7 +242,8 @@ export function seasonLabel(year: number): string {
 }
 
 const MODEL_AFFINITY: Record<ItemModel, SlotAffinity[]> = {
-  puck: ['puck', 'shelf'], puckGold: ['puck', 'shelf'], cup: ['centre', 'trophy'], trophy: ['trophy', 'top', 'shelf'],
+  // every milestone and first-goal puck lives in the puck case, nowhere else
+  puck: ['case'], puckGold: ['case'], puckDome: ['trophy', 'top', 'shelf'], cup: ['centre', 'trophy'], trophy: ['trophy', 'top', 'shelf'],
   shield: ['trophy', 'top', 'frame'], pennant: ['pennant', 'frame'], frame: ['frame', 'top', 'trophy', 'shelf'],
   photo: ['frame', 'top', 'trophy', 'shelf'], polaroid: ['shelf', 'top', 'frame'], whiteboard: ['frame', 'top', 'trophy', 'shelf'],
   sweater: ['wide', 'frame', 'top'], stick: ['wide', 'top'], letter: ['desk', 'shelf', 'frame'], ringBox: ['desk', 'shelf'],
@@ -254,6 +265,8 @@ interface EarnArgs {
   chronicleId?: string
   challengeId?: string
   colors?: { primary: number; secondary: number }
+  /** kept, browsable in the binder, never put on display */
+  binderOnly?: boolean
 }
 
 /** Earn an item once per key. Returns the item, or null when already earned. */
@@ -266,7 +279,7 @@ function earn(s: OfficeState, a: EarnArgs): CollectibleItem | null {
     id, kind: a.kind, year: a.year, day: a.day, playerIds: a.playerIds ?? [], teamIds: a.teamIds ?? [],
     ...(a.chronicleId ? { chronicleId: a.chronicleId } : {}),
     facts: { ...a.facts }, plaque: text.plaque, card: text.card, model: a.model,
-    affinity: MODEL_AFFINITY[a.model], rank: a.rank,
+    affinity: a.binderOnly ? [] : MODEL_AFFINITY[a.model], rank: a.rank,
     ...(a.challengeId ? { challengeId: a.challengeId } : {}),
     ...(a.colors ? { colors: a.colors } : {}),
   }
@@ -291,12 +304,49 @@ export function placeItems(s: OfficeState): void {
   }
   const slots: Record<string, string> = {}
   for (const it of order) {
+    if (it.affinity.includes('case')) continue
     for (const aff of it.affinity) {
       const l = free.get(aff)
       if (l && l.length) { slots[l.shift()!] = it.id; break }
     }
   }
+  // The puck case keeps the best CASE_CAPACITY pucks (historic tiers, then your picks, then the
+  // rest), laid out oldest first so the shelves read as a timeline. One puck per player per stat:
+  // a higher tier takes the lower one's stand (the lower one stays in the binder).
+  const best = casePucks(s).slice(0, CASE_CAPACITY)
+  best.sort((a, b) => a.year - b.year || a.day - b.day || (a.id < b.id ? -1 : 1))
+  best.forEach((it, i) => { slots[caseSlotId(i)] = it.id })
   s.slots = slots
+}
+
+/** Every puck that belongs in the case (superseded tiers left out), best first. */
+export function casePucks(s: OfficeState): CollectibleItem[] {
+  const top = new Map<string, number>()
+  for (const it of s.items) {
+    if (it.kind !== 'milestonePuck') continue
+    const k = `${it.playerIds[0] ?? ''}:${String(it.facts['stat'] ?? '')}`
+    top.set(k, Math.max(top.get(k) ?? 0, Number(it.facts['n'] ?? 0)))
+  }
+  const score = (it: CollectibleItem): number => it.rank + (it.model === 'puckGold' ? 40 : 0) + (it.playerIds.some((p) => isPick(s, p)) ? 20 : 0)
+  return s.items
+    .filter((it) => it.affinity.includes('case'))
+    .filter((it) => it.kind !== 'milestonePuck' || Number(it.facts['n'] ?? 0) >= (top.get(`${it.playerIds[0] ?? ''}:${String(it.facts['stat'] ?? '')}`) ?? 0))
+    .sort((a, b) => score(b) - score(a) || b.year - a.year || b.day - a.day || (a.id < b.id ? 1 : -1))
+}
+
+/**
+ * Bring a loaded office up to the current rules (docs/OFFICE-10X-PLAN.md §2.3). Nothing a GM earned
+ * is ever removed: pucks move from the old rail into the case, the challenge's game-7 puck goes under
+ * a dome on the wall, and every item's display affinity is re-derived from its model.
+ */
+export function normalizeOffice(s: OfficeState): void {
+  for (const it of s.items) {
+    if (it.kind === 'challenge' && it.challengeId === 'down31' && (it.model === 'puckGold' || it.model === 'puck')) it.model = 'puckDome'
+    if (it.kind === 'firstGoal' && it.model === 'puckGold') it.model = 'puck'
+    if (it.affinity.length === 0) continue // binder-only stays binder-only
+    it.affinity = [...MODEL_AFFINITY[it.model]]
+  }
+  placeItems(s)
 }
 
 function teamFacts(w: OfficeWorld): { teamName: string; colors?: { primary: number; secondary: number } } {
@@ -305,6 +355,27 @@ function teamFacts(w: OfficeWorld): { teamName: string; colors?: { primary: numb
 }
 
 const isPick = (s: OfficeState, pid: string): boolean => getMap(s.picks, pid) !== undefined
+
+/* The earning rules (docs/OFFICE-10X-PLAN.md §2.3, approved 2026-12-13): fewer, rarer, better. */
+/** A team win streak worth a whiteboard. */
+export const TEAM_STREAK_MIN = 12
+/** A skater point streak worth a whiteboard. */
+export const POINT_STREAK_MIN = 20
+/** Career tiers that earn a puck for anyone on the roster, however much of it was played elsewhere. */
+export function isHistoricTier(stat: 'g' | 'p' | 'gp' | 'so', n: number): boolean {
+  return stat === 'g' ? n >= 500 : stat === 'p' ? n >= 1000 : stat === 'gp' ? n >= 1000 : n >= 50
+}
+/** The first tier of each career count (a pick of yours reaching it always earns its puck). */
+const FIRST_TIER: Record<'g' | 'p' | 'gp' | 'so', number> = { g: 100, p: 500, gp: 500, so: 25 }
+
+/** Rounds 1–2, or the first pick you made in that draft: the picks whose firsts go on display. */
+function isFeaturedPick(s: OfficeState, pid: string): boolean {
+  const p = getMap(s.picks, pid)
+  if (!p) return false
+  if (p[1] >= 1 && p[1] <= 2) return true
+  const sameDraft = s.picks.filter(([, v]) => v[0] === p[0])
+  return sameDraft.length > 0 && Math.min(...sameDraft.map(([, v]) => v[2] || Infinity)) === p[2]
+}
 
 function pickFacts(s: OfficeState, pid: string): Facts {
   const p = getMap(s.picks, pid)
@@ -361,6 +432,7 @@ export function officeGame(s: OfficeState, w: OfficeWorld, g: OfficeGame): Colle
       const p = w.player(l.pid)
       if (p) add(earn(s, {
         key: `firstGame:${l.pid}`, kind: 'firstGame', copy: 'firstGame', model: 'lineupCard', rank: 38,
+        ...(isFeaturedPick(s, l.pid) ? {} : { binderOnly: true }),
         year: w.year, day: g.day, playerIds: [l.pid],
         facts: { name: p.name, date, opp: oppName, age: p.age, ...pickFacts(s, l.pid) },
         ...teamFacts(w),
@@ -378,13 +450,17 @@ export function officeGame(s: OfficeState, w: OfficeWorld, g: OfficeGame): Colle
       }
     }
 
-    // #12 back-to-back shutouts
+    // #12 back-to-back shutouts (playoffs only: in the regular season they come too often to frame)
     if (l.isGoalie && (l.started ?? l.shotsAgainst > 0)) {
-      const run = getMap(s.shutoutRuns, l.pid) ?? { n: 0, opps: [], saves: 0 }
+      // a run is regular season or playoffs, never both
+      const run0 = getMap(s.shutoutRuns, l.pid)
+      const run = run0 && !!run0.po === g.playoff ? run0 : { n: 0, opps: [], saves: 0, po: g.playoff }
       if (l.goalsAgainst === 0 && g.goalsAgainst === 0 && l.shotsAgainst > 0) {
-        const next = { n: run.n + 1, opps: [...run.opps, oppName].slice(-2), saves: (run.n >= 1 ? run.saves : 0) + l.saves }
+        s.soForYou ??= []
+        setMap(s.soForYou, l.pid, (getMap(s.soForYou, l.pid) ?? 0) + 1)
+        const next = { n: run.n + 1, opps: [...run.opps, oppName].slice(-2), saves: (run.n >= 1 ? run.saves : 0) + l.saves, po: g.playoff }
         setMap(s.shutoutRuns, l.pid, next)
-        if (next.n === 2) {
+        if (next.n === 2 && g.playoff) {
           const p = w.player(l.pid)
           if (p) add(earn(s, {
             key: `shutouts:${l.pid}:${w.year}:${g.day}`, kind: 'streak', copy: 'streak', model: 'whiteboard', rank: 36,
@@ -394,7 +470,7 @@ export function officeGame(s: OfficeState, w: OfficeWorld, g: OfficeGame): Colle
           }))
         }
       } else {
-        setMap(s.shutoutRuns, l.pid, { n: 0, opps: [], saves: 0 })
+        setMap(s.shutoutRuns, l.pid, { n: 0, opps: [], saves: 0, po: g.playoff })
       }
     }
   }
@@ -430,9 +506,15 @@ function closeTeamRun(s: OfficeState, w: OfficeWorld, endOpp: string, endScore: 
   const r = s.teamRun
   const n = r.n
   let it: CollectibleItem | null = null
-  if (n >= 8) {
+  // One item per run: a run that finished the Ten straight challenge is that challenge's whiteboard,
+  // now showing how far it went.
+  const ten = s.challenges['tenStraight']
+  const tenItem = ten?.itemId ? s.items.find((i) => i.id === ten.itemId) : undefined
+  const folded = !!tenItem && tenItem.year === r.startYear && tenItem.day >= r.startDay && tenItem.day <= r.lastDay
+  if (folded && n >= 10) tenItem!.facts = { ...tenItem!.facts, n }
+  if (n >= TEAM_STREAK_MIN && !folded) {
     it = earn(s, {
-      key: `teamRun:${r.startYear}:${r.startDay}`, kind: 'streak', copy: 'streak', model: 'whiteboard', rank: 40 + Math.min(10, n - 8),
+      key: `teamRun:${r.startYear}:${r.startDay}`, kind: 'streak', copy: 'streak', model: 'whiteboard', rank: 40 + Math.min(10, n - TEAM_STREAK_MIN),
       year: r.startYear, day: r.lastDay,
       facts: {
         type: 'team', n, plaqueLine: `${n} straight · ${seasonLabel(r.startYear)}`,
@@ -447,7 +529,7 @@ function closeTeamRun(s: OfficeState, w: OfficeWorld, endOpp: string, endScore: 
 }
 
 function closePointRun(s: OfficeState, w: OfficeWorld, pid: string, run: { n: number; startDay: number; g: number; a: number; lastDay: number }): CollectibleItem | null {
-  if (run.n < 12) return null
+  if (run.n < POINT_STREAK_MIN) return null
   const p = w.player(pid)
   if (!p) return null
   return earn(s, {
@@ -469,10 +551,15 @@ export function officeMilestone(s: OfficeState, w: OfficeWorld, m: { pid: string
   const noun = { g: 'goal', p: 'point', gp: 'game', so: 'shutout' }[m.stat]
   const fy = getMap(s.forYou, m.pid)
   const forYouN = m.stat === 'g' ? fy?.[1] : m.stat === 'p' ? (fy ? fy[1] + fy[2] : undefined) : m.stat === 'gp' ? fy?.[0] : undefined
+  const forYouCount = m.stat === 'so' ? (getMap(s.soForYou ?? [], m.pid) ?? 0) : (forYouN ?? 0)
+  const earned = isHistoricTier(m.stat, m.n)
+    || forYouCount * 2 >= m.n
+    || (isPick(s, m.pid) && m.n === FIRST_TIER[m.stat])
+  if (!earned) return null
   const opp = m.oppId ? w.team(m.oppId) : null
   return earn(s, {
-    key: `ms:${m.pid}:${m.stat}:${m.n}`, kind: 'milestonePuck', copy: 'milestonePuck', model: m.n >= 500 || (m.stat === 'gp' && m.n >= 1000) ? 'puckGold' : 'puck',
-    rank: 30 + Math.min(20, Math.round(m.n / (m.stat === 'g' ? 40 : m.stat === 'so' ? 5 : 100))),
+    key: `ms:${m.pid}:${m.stat}:${m.n}`, kind: 'milestonePuck', copy: 'milestonePuck', model: isHistoricTier(m.stat, m.n) ? 'puckGold' : 'puck',
+    rank: 30 + Math.min(20, Math.round(m.n / (m.stat === 'g' ? 40 : m.stat === 'so' ? 5 : 100))) + (isHistoricTier(m.stat, m.n) ? 12 : 0),
     year: w.year, day: m.day, playerIds: [m.pid],
     facts: {
       name: p.name, n: m.n, nth: ordinalOf(m.n), stat: noun, statSingular: noun, statPlural: `${noun}s`,
@@ -489,6 +576,8 @@ export function officeMilestone(s: OfficeState, w: OfficeWorld, m: { pid: string
 export interface ChronicleScanExtras {
   /** Value of the bigger side of a trade (assetValue units), or null if unknown. */
   tradeValue?(ev: ChronicleEvent): number | null
+  /** Is this player a top-six forward, top-four defenceman or the starting goalie on his club's depth chart? */
+  corePlayer?(pid: string): boolean
   /** Inside the trade-deadline window (the last week before the deadline). */
   isDeadline?(day: number): boolean
   /** Name of the other club's GM (persona). */
@@ -499,8 +588,6 @@ export interface ChronicleScanExtras {
 function seqOf(id: string): number {
   return Number(id.slice(id.lastIndexOf('-') + 1)) || 0
 }
-
-const FIRST_ROUND = /-R1-/
 
 export function officeScanChronicle(s: OfficeState, w: OfficeWorld, events: readonly ChronicleEvent[], x: ChronicleScanExtras = {}): CollectibleItem[] {
   const out: CollectibleItem[] = []
@@ -519,16 +606,21 @@ export function officeScanChronicle(s: OfficeState, w: OfficeWorld, events: read
       case 'trade': {
         const v = x.tradeValue?.(e) ?? null
         if (v !== null && e.year === s.season.year) s.season.tradeValues.push(v)
+        if (v !== null) { s.tradeValuesAll ??= []; s.tradeValuesAll.push(v); if (s.tradeValuesAll.length > 150) s.tradeValuesAll.splice(0, s.tradeValuesAll.length - 150) }
         if (!e.userInvolved) break
         const userIsA = e.teamIds[0] === user
         const incoming: ChronicleAsset[] = (userIsA ? e.details?.assetsIn : e.details?.assetsOut) ?? []
         const outgoing: ChronicleAsset[] = (userIsA ? e.details?.assetsOut : e.details?.assetsIn) ?? []
         const deadline = x.isDeadline?.(e.day) ? 1 : 0
         for (const a of incoming) if (a.kind === 'player' && a.playerId) setMap(s.acquired, a.playerId, [e.year, e.day, 'trade', deadline])
-        const firstRounder = [...incoming, ...outgoing].some((a) => a.kind === 'pick' && a.pickRef && FIRST_ROUND.test(a.pickRef))
-        const vals = s.season.tradeValues
+        // Big = a top-5% trade by value AND a core player moving either way (a pick-only swap is
+        // never framed). The value bar reads the rolling sample across seasons, so an October deal
+        // is judged against last year's trades rather than waiting for twenty this season.
+        const vals = (s.tradeValuesAll ?? []).length >= 20 ? s.tradeValuesAll! : s.season.tradeValues
         const p95 = vals.length >= 20 ? [...vals].sort((a, b) => a - b)[Math.floor(vals.length * 0.95)]! : Infinity
-        const big = firstRounder || (v !== null && v >= p95)
+        const players = [...incoming, ...outgoing].filter((a) => a.kind === 'player' && a.playerId).map((a) => a.playerId!)
+        const core = players.some((pid) => (x.corePlayer ? x.corePlayer(pid) : true))
+        const big = v !== null && v >= p95 && players.length > 0 && core
         if (!big) break
         const otherId = (userIsA ? e.teamIds[1] : e.teamIds[0]) ?? ''
         const other = w.team(otherId)
@@ -580,7 +672,8 @@ export function officeScanChronicle(s: OfficeState, w: OfficeWorld, events: read
         const oppId = e.teamIds.find((t) => t !== user)
         const opp = oppId ? w.team(oppId) : null
         if (p) add(earn(s, {
-          key: `firstGoal:${pid}`, kind: 'firstGoal', copy: 'firstGoal', model: 'puckGold', rank: 48,
+          key: `firstGoal:${pid}`, kind: 'firstGoal', copy: 'firstGoal', model: 'puck', rank: 48,
+          ...(isFeaturedPick(s, pid) ? {} : { binderOnly: true }),
           year: e.year, day: e.day, chronicleId: e.id, playerIds: [pid],
           facts: { name: p.name, date: w.dateLabel(e.year, e.day), ...(opp ? { opp: opp.short ?? opp.name } : {}), gamesIn: gamesIntoCareer(w.careerGp(pid)), ...pickFacts(s, pid) },
           ...teamFacts(w),
@@ -903,7 +996,7 @@ export function officeSeasonEnd(s: OfficeState, w: OfficeWorld, x: OfficeSeasonS
       key: `award:${a.awardId}:${w.year}`, kind: 'award', copy: 'award', model: 'trophy', rank: 80,
       year: w.year, day: x.day, playerIds: [a.pid],
       facts: {
-        award: w.names.award(a.awardId), name: p.name, value: a.value, season, pos: p.pos, posLong: POS_LONG[p.pos] ?? p.pos, age: p.age,
+        award: w.names.award(a.awardId), awardId: a.awardId, name: p.name, value: a.value, season, pos: p.pos, posLong: POS_LONG[p.pos] ?? p.pos, age: p.age,
         ...(a.signYear && a.contractYears ? { signYear: String(a.signYear), contractYears: a.contractYears } : {}),
       },
       ...t,
@@ -1058,7 +1151,7 @@ export const CHALLENGES: readonly ChallengeDef[] = [
   { id: 'captainsLetter', name: "Captain's letter", blurb: 'A captain named on your watch wears the C for five seasons.', reward: 'The game-worn C, framed', model: 'letterC', rank: 63 },
   { id: 'tenStraight', name: 'Ten straight', blurb: 'Win ten games in a row.', reward: 'The streak whiteboard, in gold marker', model: 'whiteboard', rank: 55 },
   { id: 'roadWarriors', name: 'Road warriors', blurb: 'Win a playoff series without home ice.', reward: 'The bus-trip photo', model: 'polaroid', rank: 52 },
-  { id: 'down31', name: 'Down 3–1', blurb: 'Win a playoff series after trailing 3–1.', reward: 'The game 7 puck', model: 'puckGold', rank: 68 },
+  { id: 'down31', name: 'Down 3–1', blurb: 'Win a playoff series after trailing 3–1.', reward: 'The game 7 puck, under glass', model: 'puckDome', rank: 68 },
   { id: 'quietRoom', name: 'Quiet room', blurb: 'A full season with no trade request and no open feud.', reward: 'Dressing-room nameplate set', model: 'nameplates', rank: 40 },
   { id: 'farmToTable', name: 'Farm to table', blurb: 'Three players from your farm each play 40+ games for you in one season.', reward: 'The affiliate pennant', model: 'pennant', rank: 54 },
   { id: 'rivalryOwned', name: 'Rivalry owned', blurb: 'Win the season series against your top rival three years running.', reward: "The rival's pennant, hung upside down", model: 'pennant', rank: 57 },
@@ -1142,9 +1235,26 @@ export function officeBadge(it: CollectibleItem): string | null {
     case 'milestonePuck': return typeof f['n'] === 'number' ? String(f['n']) : null
     case 'retiredNumber': return String(f['number'] ?? '')
     case 'streak': return typeof f['n'] === 'number' ? String(f['n']) : null
+    // the Ten straight whiteboard carries the run's length, not the year
+    case 'challenge': return it.challengeId === 'tenStraight' ? String(typeof f['n'] === 'number' ? f['n'] : 10) : String(it.year)
     case 'divisionTitle': case 'conferenceTitle': case 'bestRecord': case 'cup': return seasonLabel(it.year)
     default: return String(it.year)
   }
+}
+
+/** Award family for the trophy model (each family has its own silhouette in the item library). */
+const AWARD_VARIANT: Record<string, string> = {
+  'Most Valuable Player': 'mvp', 'Art Ross Trophy': 'scoring', 'Top Goal Scorer': 'goals', 'Best Playmaker': 'playmaker',
+  'Best Defenseman': 'defence', 'Best Goaltender': 'goalie', 'Rookie of the Year': 'rookie',
+}
+export function officeVariant(it: CollectibleItem): string | null {
+  if (it.kind !== 'award') return null
+  const byId = AWARD_VARIANT[String(it.facts['awardId'] ?? '')]
+  if (byId) return byId
+  // items earned before the id was stored: read the vanilla display name
+  const name = String(it.facts['award'] ?? '').toLowerCase()
+  return /goaltend|goalie/.test(name) ? 'goalie' : /rookie/.test(name) ? 'rookie' : /defen/.test(name) ? 'defence'
+    : /goal scorer/.test(name) ? 'goals' : /scoring/.test(name) ? 'scoring' : /playmak/.test(name) ? 'playmaker' : 'mvp'
 }
 
 export function nameplates(s: OfficeState): Record<string, string> {

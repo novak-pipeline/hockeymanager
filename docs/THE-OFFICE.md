@@ -9,10 +9,29 @@
 > (`docs/EXCELLENCE.md`). Phase 1 is scoped so it can ship as an **opt-in hub** that reads existing
 > state and changes no sim number.
 
-> **Next:** `docs/OFFICE-10X-PLAN.md` (2026-12-13) — the quality plan (window, items, collectible
-> rules and the puck case, room pass), waiting for the owner's approval.
+> **10x pass (2026-12-13):** `docs/OFFICE-10X-PLAN.md` — approved by the owner and P0–P3 built: the
+> earning rules tightened, every puck in one glass-front puck case, an item library built in Blender, and
+> the club's real arena through the window. The "10x pass" section below is the current state; the
+> Phase 1 text after it is kept as history where it differs.
 
 ---
+
+## 10x pass — as built (2026-12-13)
+
+| Piece | Where |
+|---|---|
+| Earning rules (plan §2.3): milestone pucks need half the count in your colours, a historic tier (500 G, 1,000 P, 1,000 GP, 50 SO) or a pick's first tier; one puck per player per stat (a higher tier takes the lower one's stand); first-goal pucks and first-game cards on display only for round 1–2 picks and the first pick of each draft (the rest go to the binder); win streaks 12+, point streaks 20+, back-to-back shutouts only in the playoffs; one item per run (a run that finished Ten straight is that whiteboard, showing the run's length); a framed trade needs a top-5% value (rolling sample across seasons) **and** a top-six F / top-four D / starting G moving; the game-7 puck (Down 3–1) sits under a dome on the wall | `src/engine/career/office.ts` (+ tests); `normalizeOffice()` brings a loaded save forward (nothing earned is removed) |
+| The puck case: the trophy wall's bottom row, four glass-front bays × two tiers × four stands = 32 (`CASE_CAPACITY`), filled oldest first (reading order from the room); beyond 32 the best stay on the stands (historic tiers, then your picks), all are listed | `office.ts` (`case_00…31`, `casePucks`), view `OfficeView.puckCase`; slots generated from the niche probes in `officeViewer.ts`; the **Puck case** panel in `OfficeHub.tsx` (search, pages of 12) |
+| Item library: every solid collectible (the cup, an award trophy per family, puck stands, the game-7 dome, the stick in a shadow box, the mask, ring box, phone, nameplates, the case bay), plates and puck faces engraved at runtime from the stored facts; ≤ 3k triangles each, a loose-part check in the build log | `scripts/blender/office/build_items.py` (headless, seconds) → `$OFFICE_LAB/export/office_items.glb` (out of git, CC0 by construction); loaded by `officeItems.ts` (`itemLibrary`, `buildItem`), procedural fallback when the file is missing |
+| The window: the match renderer's arena (`src/render3d/arena.ts`, imported read-only) at true scale from a club-level suite behind the end bowl, drawn first and clipped at the glass; the room drawn over it; a tinted pane with a fresnel reflection of the room; the club's colours, its rafter banners (titles, retired numbers, as on game night), a full house on game days, empty seats and house lights at work level otherwise | `src/render3d/office/officeWindow.ts` (+ test), `officeViewer.ts` (`windowArena` option); the Phase 1 matte stays in the GLB, hidden (`?view=matte` in the harness shows it) |
+| QA tools | `office.counts.harness.test.ts` (items per season by kind, fictional + mod DB), `scripts/dev/office-harness/parallax.mjs` (measured parallax on pixels), harness `?kit=0|45|90` (item contact sheet), `?pucks=N` (fill the case), `shoot-app.mjs --clip` |
+
+Engine numbers live as named constants in `office.ts` (`TEAM_STREAK_MIN`, `POINT_STREAK_MIN`,
+`isHistoricTier`, `CASE_CAPACITY`). The trophy-wall camera moved a step back and up (all four case bays
+clear the guest chair); niche nameplates are brass plates fixed flush to the shelf lip (no more loose
+wedges). Building the art: `npm run build:office` runs the new `items` step; on an existing art folder
+`blender -b --factory-startup -P scripts/blender/office/build_items.py` adds the library in seconds,
+no re-bake.
 
 ## Phase 1 — as built (2026-10-30)
 
@@ -112,18 +131,18 @@ to the user's org at the time).
 
 | # | Item | Exact trigger (existing state) | Display |
 |---|---|---|---|
-| 1 | **Milestone puck** | `emitCareerMilestones`: a key `${pid}:g|p|gp|so:${n}` fires for a player in `ownOrgIds()` (tiers `GOAL_MILES` 100…800, `POINT_MILES` 500…2000, `GAME_MILES` 500/1000/1500, `SHUTOUT_MILES` 25…100). One item per key. | Puck on a walnut stand in an acrylic cube, brass plate. Lives on the **puck rail** (lowest niche row), newest left. |
-| 2 | **First NHL goal (your pick)** | Chronicle `milestone` with `details.moment === 'firstGoal'` whose player's provenance has `draftedBy === userTeamId` **and** `draftYear` inside this GM's tenure. | The game puck, taped, with the date in marker. Puck rail, with a small gold band (your pick). |
+| 1 | **Milestone puck** | `emitCareerMilestones`: a key `${pid}:g|p|gp|so:${n}` fires for a player in `ownOrgIds()` (tiers `GOAL_MILES` 100…800, `POINT_MILES` 500…2000, `GAME_MILES` 500/1000/1500, `SHUTOUT_MILES` 25…100). **Since 2026-12-13:** only when at least half the count came in your colours, the tier is historic (500 G, 1,000 P, 1,000 GP, 50 SO), or it is a pick's first tier; one puck per player per stat. | Puck on an angled walnut stand with its number printed on the face, brass plate. Lives in the **puck case** (bottom row of the trophy wall), oldest first. |
+| 2 | **First NHL goal (your pick)** | Chronicle `milestone` with `details.moment === 'firstGoal'` whose player's provenance has `draftedBy === userTeamId` **and** `draftYear` inside this GM's tenure. **Since 2026-12-13:** on display only for round 1–2 picks and the first pick of each draft; later picks' firsts go to the binder. | The game puck, "1ST" on its face. In the puck case. |
 | 3 | **First NHL game (your pick)** | Chronicle `debut` (or first `gp` for the player) for a pick drafted on your watch. | Lineup card from that night, framed small. Desk drawer → wall when the pick reaches 100 GP. |
 | 4 | **Draft-day photo** | Chronicle `draftPick` for the user club, round 1 (or the first pick of each draft). | Framed photo: the kid in your sweater at the podium (Phase 2 portrait from the facepack; Phase 1 a crest card with his name). Wall frames. |
 | 5 | **Division title** | Season end: user club first in its division (standings at `archiveSeason`). | Felt pennant, team colours, year. Door-side wall, hung in a row. |
 | 6 | **Best record in the league** | `SeasonArchive.presidentsTeamName === userTeam.name`. | Silver plate on a walnut shield. Trophy wall. |
 | 7 | **Conference champions** | Chronicle `playoffSeries` won by the user club in the conference final round. | Pennant with the gold trim + a puck from the clinching game. |
 | 8 | **The Cup** | Chronicle `championship` with the user club in `teamIds`. | The replica (the prototype's centre piece) in the merged centre niche; a ring box on the desk the first summer. The real trophy name follows the league ruleset string, never hard-coded in the office. |
-| 9 | **Big trade** | Chronicle `trade` with `userInvolved`, where either side's `assetValue()` total is in the league's top 5% of trades that season, or a first-round pick moves. | Framed trade call sheet: both sides' `ChronicleAsset.label`s, date, the other GM's name. Wall frames. A **hindsight sticker** is added at the next Wrapped when HINDSIGHT has a verdict on it. |
+| 9 | **Big trade** | Chronicle `trade` with `userInvolved`, where the trade's value is in the league's top 5% (a rolling sample across seasons) **and** a top-six forward, top-four defenceman or starting goalie moves either way (since 2026-12-13; a first-round pick alone no longer frames it). | Framed trade call sheet: both sides' `ChronicleAsset.label`s, date, the other GM's name. Wall frames. A **hindsight sticker** is added at the next Wrapped when HINDSIGHT has a verdict on it. |
 | 10 | **Award (your player)** | `recordsState.awards` entry (NHL scope) whose player was on the user club that season. | Small trophy model per award family (MVP, scoring title, top goal scorer, best D, rookie, best goalie). Trophy wall. |
 | 11 | **Record broken** | Chronicle `recordBroken` with `userInvolved`. | Framed record-book page: the old mark, the new mark, the names. Trophy wall top row. |
-| 12 | **Streak** | User club `teamStreaks` reaches 8 straight wins (club record or not); a skater's `pointStreaks` reaches 12; a goalie posts back-to-back shutouts. | Whiteboard in the corner with the streak count in marker; the stick from the night it ended (signed). |
+| 12 | **Streak** | User club wins 12 straight; a skater's point streak reaches 20; a goalie posts back-to-back shutouts in the playoffs (since 2026-12-13; was 8 / 12 / any back-to-back). A run that completes Ten straight is that challenge's whiteboard. | Whiteboard in the corner with the streak count in marker; the stick from the night it ended (signed). |
 | 13 | **Retired number** | A `team.retiredNumbers` entry added during this GM's tenure for a player who played for him. | Framed sweater, the number, years. The south wall (becomes visible in later shots). |
 | 14 | **Hockey-soul moments** | `hockeySoul.ts` events that already fire: the Cup's day at a player's hometown (`dayWithTheCup`), the Conn Smythe (`connSmythe`), playoff beards (`beardsLine`). | Polaroids pinned to a corkboard on the credenza; the Conn Smythe photo framed. |
 | 15 | **Kept promise** | Chronicle `promise` resolved `met` (board meeting commitments). | The owner's letter, framed small, desk-side. A `missed` promise leaves nothing (no punishment items). |

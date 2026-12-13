@@ -3909,6 +3909,8 @@ export interface OfficeItemView {
   colors?: { primary: number; secondary: number }
   /** short label for the renderer's engraving (a number, a year, an abbreviation) */
   badge?: string
+  /** model variant (award family: 'mvp', 'scoring', 'goals', 'playmaker', 'defence', 'goalie', 'rookie') */
+  variant?: string
 }
 
 export interface OfficeChallengeView {
@@ -3941,6 +3943,10 @@ export interface OfficeView {
   playoffs: boolean
   /** the owner's letter sits unopened on the desk */
   hotSeat: boolean
+  /** every puck that belongs in the puck case, best first (the case shows the first 32) */
+  puckCase?: string[]
+  /** the club's banners in its arena's rafters (titles by season year, retired numbers), as on game night */
+  rafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
 }
 
 export interface SaveSlotInfo {

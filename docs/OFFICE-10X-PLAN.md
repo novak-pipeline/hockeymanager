@@ -1,6 +1,6 @@
 # THE OFFICE — the 10x plan (for owner approval)
 
-> Status: **proposal**, 2026-12-13. Nothing in this document is built yet. It sits on top of
+> Status: **approved 2026-12-13; P0–P3 built** (see §10). P4–P6 not started. It sits on top of
 > `docs/THE-OFFICE.md` (the Phase 1 design and what was built) and inside the feature freeze: the
 > office exists, so this is a quality campaign on an existing system, not a new one.
 >
@@ -435,3 +435,36 @@ report for the paths. The set: harness stills `office_{hero,computer,phone,troph
 215-frame glide and a 16-frame glide contact sheet; app stills `01`–`11` (desk, hero, trophy wall,
 wall list, card, door with meetings, phone, challenges, back at the desk) and a contact sheet. The
 app's visibility gate on the wall shot: 15 items, 14 visible (the framed stick hidden).
+
+---
+
+## 10. Decisions and build status
+
+**Owner decisions (2026-12-13, via the coordinator):** (1) the collectible rule table in §2.3 as
+written; (2) the 32-puck case with a paged, searchable list; (3) Approach A, the match renderer's arena
+in the window, with the three-depth-layer fallback if the frame cost is too high; (4) the cut list in §6.
+
+**Where the build differs from the text above (and why):**
+- The case is four glass-front bays (the trophy wall's four bottom niches) × two tiers × four stands,
+  not "4 shelves × 8": the bottom row is four niches, and two tiers per bay keep each puck big enough
+  to read from the wall shot. Still 32.
+- The case bays are part of the item library, lit by the niche light probes, not the room bake: no
+  re-bake was needed, and the case is furniture that shows empty on day one.
+- Streaks: "club record or 12+" is implemented as 12+ (the office has no club streak records to read).
+- A later pick's first goal still earns its puck, but into the binder (kept, browsable, never displayed).
+- The window shows the club's whole rafter history, the same banners as on game night (titles and
+  retired numbers), not only those this GM raised: the window should match the building.
+
+**Done-bars, measured:**
+
+| Phase | Bar | Result |
+|---|---|---|
+| P0 | counts harness, capture set, copy fixes | `office.counts.harness.test.ts`; the harness/app capture set (`shoot.mjs`, `shoot-app.mjs --clip`, `?kit`, `?pucks`); fixed: the space before a decimal ("put up .934", `contentEngine.renderTemplate`), "career..", the Ten straight whiteboard showing the year, "Mariners's" |
+| P1 | mod DB: ≤ 2 milestone pucks a season on average, never > 4; ≤ 8 new display items a season outside a title year | see the counts table below |
+| P1 | the case tidy at 0, 5, 32 and 80 pucks; every case puck visible from the wall shot | stills at all four counts; the real app's visibility gate passes 12 of 12 wall items (Phase 1: 14 of 15, the stick hidden) |
+| P2 | contact sheet front / ¾ / side; no loose parts; ≤ 3k triangles; families readable | `?kit=0|45|90` sheets; build log: no loose parts in any of 19 models, every model under 3k triangles (the largest, the MVP trophy, 2,926) |
+| P3 | measured parallax within 10% of the geometry; the matte ~0 relative motion | `parallax.mjs`, eye slid 0.5 m: arena landmarks moved −5 / −6 / −9 / −11 px against −4.9 / −6.3 / −9.5 / −11.1 predicted (all within 10%); the matte moved every landmark −8 px (near/far ratio 1.00) |
+| P3 | frame time with the arena in the window | not measured on mid-range hardware (only the dev machine, RTX 5090); it is P6's first job |
+
+**Counts (autopilot, 3 seasons per club, each club on a fresh league):** filled in below from
+`office.counts.harness.test.ts`.

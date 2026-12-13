@@ -1,8 +1,11 @@
-// The Office — procedural item kit for collectibles (docs/THE-OFFICE.md §2).
+// The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2).
 //
-// Items are NOT in the bake: each is built here at runtime from its kind/model and the facts the
-// career stored (plaque text, numbers, team colours), so engraving and paperwork always read the
-// real career. Every builder returns a Group whose origin is the slot's base point (or, for wall
+// Items are NOT in the bake. The solid ones (trophies, the cup, pucks on their stands, the stick in its
+// shadow box, the mask, the case) come from the item library built in Blender
+// (scripts/blender/office/build_items.py → office_items.glb); paperwork, photos and pennants are drawn
+// here. Either way the engraving and the paperwork are written at runtime from the facts the career
+// stored (plaque text, numbers, team colours), so they always read the real career. Without the
+// library (an older art build) the procedural fallbacks below are used. Every builder returns a Group whose origin is the slot's base point (or, for wall
 // mounts, its centre), facing +X, +Y up, in metres. The viewer rotates it to the slot's yaw and
 // lights it with that slot's baked light probe (envMap), plus a soft contact shadow.
 import * as THREE from 'three'
@@ -22,6 +25,141 @@ export interface ItemSpec {
   mount: string
   /** slot box (Blender x/y/z extents → depth, width, height) */
   size: [number, number, number]
+  /** model variant (award family: 'mvp', 'scoring', 'goals', 'playmaker', 'defence', 'goalie', 'rookie') */
+  variant?: string
+}
+
+/* ───────────────────── the item library (office_items.glb) ───────────────────── */
+
+/** Library roots by name ('trophy_mvp', 'puck_stand', 'case_bay', …). */
+export type ItemLibrary = Map<string, THREE.Object3D>
+
+/** Index a loaded office_items.glb scene. Each root sits at the origin, facing +X. */
+export function itemLibrary(scene: THREE.Object3D): ItemLibrary {
+  const lib: ItemLibrary = new Map()
+  for (const c of scene.children) {
+    c.position.set(0, 0, 0)
+    c.rotation.set(0, 0, 0)
+    c.updateMatrix()
+    lib.set(c.name, c)
+  }
+  return lib
+}
+
+/** Which library root draws a spec (null = drawn procedurally). */
+export function libraryName(spec: Pick<ItemSpec, 'model' | 'variant'>): string | null {
+  switch (spec.model) {
+    case 'puck': return 'puck_stand'
+    case 'puckGold': return 'puck_stand_gold'
+    case 'puckDome': return 'puck_dome'
+    case 'cup': return 'cup'
+    case 'trophy': return `trophy_${spec.variant ?? 'mvp'}`
+    case 'miniTrophy': return 'mini_trophy'
+    case 'shield': return 'shield'
+    case 'stick': return 'stick_case'
+    case 'mask': return 'mask'
+    case 'ringBox': return 'ring_box'
+    case 'phone': return 'phone'
+    case 'nameplates': return 'nameplates'
+    default: return null
+  }
+}
+
+/** Two engraved lines on a brass plate whose canvas matches the plate's own aspect. */
+export function engravedPlate(text: string, aspect: number): THREE.CanvasTexture {
+  const W = 1024
+  const H = Math.max(64, Math.min(512, Math.round(W / Math.max(1, aspect))))
+  const parts = text.split(' · ')
+  const lines = parts.length > 1 ? [parts[0]!, parts.slice(1).join(' · ')] : [text]
+  const t = canvasTex(W, H, (g) => {
+    const grd = g.createLinearGradient(0, 0, 0, H)
+    grd.addColorStop(0, '#d9b26c'); grd.addColorStop(0.55, '#bc914d'); grd.addColorStop(1, '#a57d3e')
+    g.fillStyle = grd; g.fillRect(0, 0, W, H)
+    // a thin bevel line just inside the edge
+    g.strokeStyle = 'rgba(70,48,18,0.55)'; g.lineWidth = Math.max(2, H * 0.04)
+    g.strokeRect(H * 0.08, H * 0.08, W - H * 0.16, H - H * 0.16)
+    g.fillStyle = '#2b1d0b'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    const n = lines.length
+    lines.forEach((l, i) => {
+      const px = fitText(g, l, (p) => `${i === 0 ? 700 : 500} ${p}px ${ENGRAVE}`, W * 0.88, H * (n > 1 ? 0.32 : 0.5))
+      g.font = `${i === 0 ? 700 : 500} ${px}px ${ENGRAVE}`
+      g.fillText(l, W / 2, H * (n > 1 ? (i === 0 ? 0.36 : 0.7) : 0.52))
+    })
+  })
+  t.flipY = false // the GLB plates carry glTF UVs
+  return t
+}
+
+/** A puck's printed face: the number, what it counts, whose. */
+function puckFaceTexture(spec: ItemSpec, gold: boolean): THREE.CanvasTexture {
+  const t = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, 256, 256)
+    const ink = gold ? '#e6b54a' : '#efeee8'
+    const first = spec.kind === 'firstGoal'
+    // the game-7 puck (Down 3–1): the game, not a count
+    const seven = spec.kind === 'challenge'
+    const big = first ? '1ST' : seven ? 'G7' : (spec.badge ?? '')
+    const stat = first ? 'GOAL' : seven ? 'DOWN 3–1' : (/CAREER ([A-Z]+)/.exec(spec.plaque)?.[1] ?? '').replace(/^(GOAL|POINT|GAME|SHUTOUT)$/, '$1S')
+    const name = seven ? spec.seasonLabel : (spec.plaque.split(' · ')[0] ?? '').split(' ').pop() ?? ''
+    g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.strokeStyle = ink; g.lineWidth = 4; g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.stroke()
+    g.fillStyle = ink
+    fitText(g, big, (px) => `800 ${px}px ${ENGRAVE}`, 170, 92)
+    g.fillText(big, 128, 126)
+    fitText(g, stat, (px) => `700 ${px}px ${ENGRAVE}`, 150, 30)
+    g.fillText(stat, 128, 186)
+    fitText(g, name, (px) => `600 ${px}px ${ENGRAVE}`, 150, 26)
+    g.fillText(name, 128, 66)
+  })
+  t.flipY = false
+  return t
+}
+
+/**
+ * Case and dome glass: black, nearly clear, so what is behind it keeps its colour and the pane only
+ * shows as a faint darkening and a reflection (a white tint read as frosted).
+ */
+export function clearGlass(mat: THREE.MeshStandardMaterial): void {
+  mat.color.setRGB(0, 0, 0)
+  mat.transparent = true
+  mat.opacity = 0.14
+  mat.depthWrite = false
+  mat.roughness = 0.03
+  mat.metalness = 0
+  mat.envMapIntensity = 1.2
+}
+
+/** Clone a library model for one item: own materials (each slot lights its own), the career's text. */
+function fromLibrary(spec: ItemSpec, lib: ItemLibrary): THREE.Group | null {
+  const name = libraryName(spec)
+  const src = name ? lib.get(name) : undefined
+  if (!src) return null
+  const g = new THREE.Group()
+  const c = src.clone(true)
+  c.position.set(0, 0, 0)
+  const gold = spec.model === 'puckGold' || spec.model === 'puckDome'
+  c.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    const mat = (m.material as THREE.MeshStandardMaterial).clone()
+    if (/plate$/.test(m.name)) {
+      m.geometry.computeBoundingBox()
+      const b = m.geometry.boundingBox!
+      const d = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].sort((x, y) => y - x)
+      m.material = new THREE.MeshStandardMaterial({ map: engravedPlate(spec.plaque, d[0]! / Math.max(1e-4, d[1]!)), metalness: 0.8, roughness: 0.32 })
+      return
+    }
+    if (/face$/.test(m.name)) {
+      m.material = new THREE.MeshStandardMaterial({ map: puckFaceTexture(spec, gold), roughness: 0.55 })
+      return
+    }
+    if (/^glass/.test(mat.name)) clearGlass(mat)
+    // the challenge mask is painted in the club's colours
+    if (mat.name === 'item_mask_paint' && spec.colors) mat.color.setHex(spec.colors.primary).convertSRGBToLinear()
+    m.material = mat
+  })
+  g.add(c)
+  return g
 }
 
 const hex = (n: number): string => `#${(n >>> 0).toString(16).padStart(6, '0').slice(-6)}`
@@ -453,10 +591,19 @@ export function cardboardBox(kit: Kit, w: number, d: number, h: number, label: s
   return g
 }
 
-/** Build the item for a slot. */
-export function buildItem(spec: ItemSpec, kit: Kit): THREE.Group {
+/** Build the item for a slot: the library model when there is one, else the procedural kit. */
+export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): THREE.Group {
   const [, sw, sh] = spec.size
   const m = spec.model
+  const fromLib = lib ? fromLibrary(spec, lib) : null
+  if (fromLib) {
+    // fit the slot: never taller or wider than the niche/shelf allows (the pucks and the case fit as built)
+    const box = new THREE.Box3().setFromObject(fromLib)
+    const size = box.getSize(new THREE.Vector3())
+    const k = Math.min(1, (sh - 0.01) / Math.max(1e-3, size.y), (sw - 0.02) / Math.max(1e-3, size.z))
+    if (k < 1) fromLib.scale.setScalar(k)
+    return fromLib
+  }
   switch (m) {
     case 'puck': case 'puckGold':
       return puckStand(spec, kit, m === 'puckGold')

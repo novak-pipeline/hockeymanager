@@ -21,6 +21,7 @@ import { OfficeViewer, type PlacedItem } from '@render3d/office/officeViewer'
 import type { OfficeShotName } from '@render3d/office/officeGlide'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { loadOfficeArt } from '../lib/officeArt'
+import { loadArenaArt } from '@render3d/arenaArt'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { pickCall } from '../lib/phoneCalls'
 import { readCallLog, seenSet } from './PhoneCallOverlay'
@@ -28,7 +29,12 @@ import type { NavParams, ScreenId } from './NavContext'
 import { fmtDate } from './format'
 import { toast } from './store'
 
-type Panel = 'none' | 'wall' | 'door' | 'calls' | 'challenges' | 'binder'
+type Panel = 'none' | 'wall' | 'door' | 'calls' | 'challenges' | 'binder' | 'case'
+
+/** The trophy wall proper: the puck case, the honours, the top row, the centre and wide niches. */
+const WALL_SLOT = /^(case|trophy|top|centre|wide)/
+/** Pucks per page in the puck case list. */
+const CASE_PAGE = 12
 
 const HINT: Record<OfficeShotName, string> = {
   hero: 'The computer, the phone, the trophy wall or the door · drag to look around, scroll to zoom',
@@ -80,9 +86,15 @@ export function OfficeHub(props: {
         const art = await loadOfficeArt()
         if (disposed) return
         if (!art || !hostRef.current) { toast('The office art is not installed — staying at the desk.', 'info'); props.onClose(); return }
+        // the club's own arena through the window (the match renderer's, at true scale); the arena
+        // art (impostor crowd, rafter banners) when it is installed, the procedural crowd when not
+        const arenaArt = await loadArenaArt()
+        if (disposed || !hostRef.current) return
         const v = await OfficeViewer.create(hostRef.current, {
           glbUrl: art.glbUrl, envUrl: art.envUrl, manifest: art.manifest, probeUrls: art.probeUrls,
+          ...(art.itemsUrl ? { itemsUrl: art.itemsUrl } : {}),
           width: window.innerWidth, height: window.innerHeight,
+          windowArena: { colors: { home: 0x1f3a6b, away: 0x8a8f99 }, art: arenaArt },
         })
         if (disposed) { v.dispose(); return }
         v.renderer.domElement.style.display = 'block'
@@ -129,7 +141,7 @@ export function OfficeHub(props: {
     if (!v || !ready || !office) return
     const placed: PlacedItem[] = office.items.filter((i) => i.slotId).map((i) => ({
       id: i.id, slotId: i.slotId!, model: i.model, kind: i.kind, plaque: i.plaque, card: i.card, seasonLabel: i.seasonLabel,
-      ...(i.badge ? { badge: i.badge } : {}), ...(i.colors ?? office.clubColors ? { colors: i.colors ?? office.clubColors! } : {}),
+      ...(i.badge ? { badge: i.badge } : {}), ...(i.variant ? { variant: i.variant } : {}), ...(i.colors ?? office.clubColors ? { colors: i.colors ?? office.clubColors! } : {}),
       ...(i.sticker ? { sticker: { gold: i.sticker.gold, text: i.sticker.text } } : {}),
     }))
     v.setItems(placed)
@@ -138,6 +150,14 @@ export function OfficeHub(props: {
     v.setDynasty(office.evolution.dynasty)
     v.setWindowLevel(office.gameDay ? 1 : 0.55)
     v.setWarmth(office.playoffs)
+    if (office.clubColors) v.setArenaColors({ home: office.clubColors.primary, away: 0x8a8f99 })
+    const r = office.rafters
+    if (r) {
+      v.setRafterBanners([
+        ...r.titles.map((year) => ({ kind: 'title' as const, year })),
+        ...r.retired.slice().sort((a, b) => a.number - b.number).map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
+      ])
+    }
   }, [office, ready])
 
   useEffect(() => {
@@ -180,7 +200,7 @@ export function OfficeHub(props: {
   useEffect(() => {
     if (!viewerProbeEnabled() || !ready) return
     const w = window as unknown as { __officeHub?: unknown }
-    w.__officeHub = { glide: (s: OfficeShotName) => glide(s), shot: () => viewerRef.current?.shotName ?? null, openCard: (id: string) => { const it = itemsById.get(id); if (it) setCard(it) }, panel: (p: Panel) => setPanel(p), visibility: () => viewerRef.current?.itemVisibility() ?? [], wall: () => (office?.items ?? []).filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).map((i) => ({ id: i.id, slot: i.slotId, model: i.model, plaque: i.plaque })) }
+    w.__officeHub = { glide: (s: OfficeShotName) => glide(s), shot: () => viewerRef.current?.shotName ?? null, openCard: (id: string) => { const it = itemsById.get(id); if (it) setCard(it) }, panel: (p: Panel) => setPanel(p), visibility: () => viewerRef.current?.itemVisibility() ?? [], wall: () => (office?.items ?? []).filter((i) => i.slotId && WALL_SLOT.test(i.slotId)).map((i) => ({ id: i.id, slot: i.slotId, model: i.model, plaque: i.plaque })) }
     return () => { delete w.__officeHub }
   }, [ready, glide, itemsById, office])
 
@@ -233,9 +253,19 @@ export function OfficeHub(props: {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [props, card, panel, shot, glide])
 
+  const [caseQuery, setCaseQuery] = useState('')
+  const [casePage, setCasePage] = useState(0)
+  const casePucks = useMemo(() => {
+    const ids = office?.puckCase ?? []
+    const q = caseQuery.trim().toLowerCase()
+    return ids.map((id) => itemsById.get(id)).filter((i): i is OfficeItemView => !!i)
+      .sort((a, b) => b.year - a.year || (a.id < b.id ? 1 : -1))
+      .filter((i) => !q || i.plaque.toLowerCase().includes(q) || i.card.toLowerCase().includes(q))
+  }, [office, itemsById, caseQuery])
+  const casePages = Math.max(1, Math.ceil(casePucks.length / CASE_PAGE))
   const markSeen = (): void => { void client.markOfficeSeen().then(() => refetchRef.current()) }
   // the trophy wall proper (the built-in): pucks, honours, the top row, the centre and wide niches
-  const wallCount = (office?.items ?? []).filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).length
+  const wallCount = (office?.items ?? []).filter((i) => i.slotId && WALL_SLOT.test(i.slotId)).length
   const fresh = (office?.items ?? []).filter((i) => i.isNew).reverse()
   const go = (screen: ScreenId, params?: NavParams): void => { props.onClose(); props.onNavigate(screen, params) }
 
@@ -263,6 +293,7 @@ export function OfficeHub(props: {
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               {shot === 'trophies' && <button className="office-btn" onClick={() => setPanel(panel === 'wall' ? 'none' : 'wall')}>On the wall ({wallCount})</button>}
+              {shot === 'trophies' && <button className="office-btn" onClick={() => { setPanel(panel === 'case' ? 'none' : 'case'); setCasePage(0) }}>Puck case ({office.puckCase?.length ?? 0})</button>}
               <button className="office-btn" onClick={() => setPanel(panel === 'challenges' ? 'none' : 'challenges')}>Challenges {office.challengesDone}/{office.challenges.length}</button>
               <button className="office-btn" onClick={() => setPanel(panel === 'binder' ? 'none' : 'binder')}>Archive binder ({office.binder.length})</button>
               <button className="office-btn office-btn-primary" onClick={() => void glide('computer')}>Back to the desk <kbd>Esc</kbd></button>
@@ -287,11 +318,34 @@ export function OfficeHub(props: {
             <div className="office-panel office-panel-right">
               <div className="office-kicker">The wall</div>
               {wallCount === 0 && <div className="office-empty">Nothing up yet. The career puts things here: milestones, titles, the deals that mattered.</div>}
-              {office.items.filter((i) => i.slotId && /^(rail|trophy|top|centre|wide)/.test(i.slotId)).sort((a, b) => b.year - a.year).map((i) => (
+              {office.items.filter((i) => i.slotId && WALL_SLOT.test(i.slotId)).sort((a, b) => b.year - a.year).map((i) => (
                 <div key={i.id} className="office-row" onClick={() => setCard(i)}>
                   <span>{i.plaque}</span><span className="office-muted">{i.seasonLabel}</span>
                 </div>
               ))}
+            </div>
+          )}
+          {panel === 'case' && (
+            <div className="office-panel office-panel-right">
+              <div className="office-kicker">The puck case · {Math.min(32, office.puckCase?.length ?? 0)} on the stands{(office.puckCase?.length ?? 0) > 32 ? `, ${(office.puckCase?.length ?? 0) - 32} more in the drawer` : ''}</div>
+              {(office.puckCase?.length ?? 0) === 0
+                ? <div className="office-empty">No pucks yet. A player who reaches a career milestone mostly in your colours, a historic one in anyone&apos;s, or one of your early picks scoring his first goal: that puck comes here.</div>
+                : <>
+                    <input className="office-search" placeholder="Find a player or a milestone" value={caseQuery} onChange={(e) => { setCaseQuery(e.target.value); setCasePage(0) }} aria-label="Search the puck case" />
+                    {casePucks.slice(casePage * CASE_PAGE, (casePage + 1) * CASE_PAGE).map((i) => (
+                      <div key={i.id} className="office-row" onClick={() => setCard(i)}>
+                        <span>{i.plaque}</span><span className="office-muted">{i.slotId ? 'on a stand' : 'in the drawer'}</span>
+                      </div>
+                    ))}
+                    {casePucks.length === 0 && <div className="office-empty">Nothing matches.</div>}
+                    {casePages > 1 && (
+                      <div className="office-pager">
+                        <button className="office-btn" disabled={casePage === 0} onClick={() => setCasePage(casePage - 1)}>Newer</button>
+                        <span className="office-muted">Page {casePage + 1} of {casePages}</span>
+                        <button className="office-btn" disabled={casePage >= casePages - 1} onClick={() => setCasePage(casePage + 1)}>Older</button>
+                      </div>
+                    )}
+                  </>}
             </div>
           )}
           {panel === 'door' && (
@@ -375,6 +429,9 @@ const CSS = `
 .office-row:hover { color: #fff; }
 .office-muted { color: rgba(233,236,242,0.55); white-space: nowrap; }
 .office-empty { color: rgba(233,236,242,0.65); line-height: 1.5; }
+.office-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.05); color: #eceff5; font: 12.5px Inter, sans-serif; }
+.office-pager { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.office-pager .office-btn:disabled { opacity: 0.4; cursor: default; }
 .office-room { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); color: #e9ecf2; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; font: 13px Inter, sans-serif; }
 .office-room span { color: rgba(233,236,242,0.6); font-size: 12px; }
 .office-room-live { border-color: rgba(245,170,60,0.8); box-shadow: 0 0 0 1px rgba(245,170,60,0.35) inset; }

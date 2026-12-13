@@ -568,7 +568,8 @@ describe('biography — craft', () => {
       expect(text, `unfilled slot for ${f.playerId}: ${text}`).not.toMatch(/\{[a-zA-Z]/)
       // No double spaces, no space before punctuation, no dangling article.
       expect(text).not.toMatch(/ {2}/)
-      expect(text).not.toMatch(/ [,.;]/)
+      // a space before a decimal ("stopped .930") is right; before punctuation it is a slot bug
+      expect(text).not.toMatch(/ [,;]| \.(?!\d)/)
       expect(text, `dangling article for ${f.playerId}: ${text}`).not.toMatch(/\bthe\s+[.,]/)
     }
   })

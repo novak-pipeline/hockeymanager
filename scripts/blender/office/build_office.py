@@ -606,7 +606,8 @@ CAMS = {
     'hero':     {'pos': (-1.85, -2.66, 1.62), 'target': (-0.2, 2.3, 1.1), 'fov': 64},
     'computer': {'pos': (DX - 0.3, DY - 0.78, 1.22), 'target': (MON.x + 0.03, MON.y + 0.02, 1.15), 'fov': 46},
     'phone':    {'pos': (PH.x - 0.42, PH.y - 0.62, 1.2), 'target': (PH.x + 0.04, PH.y + 0.05, DZ + 0.03), 'fov': 42},
-    'trophies': {'pos': (-0.35, -0.25, 1.62), 'target': (3.4, 0.05, 1.5), 'fov': 62},
+    # a step back and a touch higher than Phase 1: all four bays of the puck case clear the guest chair
+    'trophies': {'pos': (-0.6, -0.35, 1.68), 'target': (3.4, 0.05, 1.42), 'fov': 62},
     'door':     {'pos': (0.55, -0.2, 1.62), 'target': (-3.5, -0.35, 1.3), 'fov': 62},
 }
 for nm, c in CAMS.items():
