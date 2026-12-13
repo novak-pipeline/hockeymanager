@@ -321,3 +321,13 @@ describe('pressers are choices', () => {
     }
   })
 })
+
+describe('midseason grade article (bug hunt 2026-12-13)', () => {
+  it('"an A", "an F", "a B+" — never "a A"', async () => {
+    const { FT_HEAD, FT_LEDE } = await import('./beatPools') as unknown as Record<string, Array<{ text: string; conditions?: Record<string, unknown> }>>
+    const pools = [FT_HEAD, FT_LEDE].filter(Boolean).flat()
+    const mid = pools.filter((v) => v.conditions?.['feature'] === 'midseason')
+    expect(mid.length).toBeGreaterThan(0)
+    for (const v of mid) expect(v.text).not.toMatch(/\ba \{grade\}/)
+  })
+})

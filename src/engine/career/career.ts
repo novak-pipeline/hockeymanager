@@ -8058,7 +8058,7 @@ export class Career {
       return publish('midseason', {
         feature: 'midseason',
         ctx: {},
-        slots: { record, rank: `${ordinalWord(race.confRank)} in the conference`, grade },
+        slots: { record, rank: `${ordinalWord(race.confRank)} in the conference`, grade, aGrade: `${aOrAn(grade)} ${grade}` },
         paragraphs: [
           expected !== undefined
             ? `They were picked ${ordinalWord(expected)} in the league before the season. They are ${ordinalWord(rankNow)}.`
