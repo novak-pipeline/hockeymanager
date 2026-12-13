@@ -239,3 +239,23 @@ describe('buildScoutReport – low knowledge fog', () => {
     expect(r2.generalImpressions).toBeTruthy()
   })
 })
+
+describe('season point projection never reads backwards', () => {
+  // Bug hunt 2026-12-13: a fourth-liner on a one-point pace read
+  // "On pace for around 2–1 points this season" (the low end was floored at 2,
+  // the high end was not).
+  it('a one-point pace gives one honest number, not a reversed range', () => {
+    const p = makePlayer({ overall: 45, role: 'Fourth-line forward' })
+    for (const pace of [0.005, 0.0122, 0.02, 0.03]) {
+      const line = buildScoutReport(p, undefined, 2, undefined, pace).seasonProjection.line
+      const m = /(\d+)–(\d+)/.exec(line)
+      if (m) expect(Number(m[1])).toBeLessThan(Number(m[2]))
+      expect(line).not.toMatch(/\b1 points\b/)
+    }
+  })
+  it('the low model end does not print a "2–2" range', () => {
+    const line = buildScoutReport(makePlayer({ overall: 40, role: 'Fourth-line forward' }), undefined, 1).seasonProjection.line
+    const m = /(\d+)–(\d+)/.exec(line)
+    if (m) expect(Number(m[1])).toBeLessThan(Number(m[2]))
+  })
+})
