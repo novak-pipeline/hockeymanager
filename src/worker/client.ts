@@ -568,6 +568,18 @@ export class SimClient {
     return this.send({ type: 'delegateScoutMeeting' })
   }
 
+  getPreDraftMeeting(): Promise<WorkerResponse> {
+    return this.send({ type: 'getPreDraftMeeting' })
+  }
+
+  submitPreDraftMeeting(choices: Record<string, string>): Promise<WorkerResponse> {
+    return this.send({ type: 'submitPreDraftMeeting', choices })
+  }
+
+  delegatePreDraftMeeting(): Promise<WorkerResponse> {
+    return this.send({ type: 'delegatePreDraftMeeting' })
+  }
+
   getRetireeMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getRetireeMarket' })
   }

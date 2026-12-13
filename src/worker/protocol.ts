@@ -189,6 +189,8 @@ import type { StaffMeetingView } from '@engine/career/views'
 export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
 import type { ScoutMeetingView } from '@engine/career/views'
+export type { PreDraftMeetingView, PreDraftBoardRowView } from '@engine/career/views'
+import type { PreDraftMeetingView } from '@engine/career/views'
 export type { CoachMarketView, CoachMarketCandidateView, RetireeMarketView, RetireeMarketRow, RetireeRoleId, HallView } from '@engine/career/views'
 import type { CoachMarketView, RetireeMarketView, RetireeRoleId } from '@engine/career/views'
 export type { PlayoffOddsView, PlayoffOddsRow } from '@engine/career/views'
@@ -405,6 +407,9 @@ export type WorkerRequestBody =
   | { type: 'getScoutMeeting' }
   | { type: 'submitScoutMeeting'; choices: Record<string, string> }
   | { type: 'delegateScoutMeeting' }
+  | { type: 'getPreDraftMeeting' }
+  | { type: 'submitPreDraftMeeting'; choices: Record<string, string> }
+  | { type: 'delegatePreDraftMeeting' }
   | { type: 'getCoachMarket' }
   | { type: 'fireCoach' }
   | { type: 'hireCoach'; coachId: string }
@@ -745,6 +750,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'staffMeetingResult'; applied: string[]; summary: string }
   | { type: 'scoutMeeting'; scoutMeeting: ScoutMeetingView | null }
   | { type: 'scoutMeetingResult'; applied: string[]; summary: string }
+  | { type: 'preDraftMeeting'; preDraftMeeting: PreDraftMeetingView | null }
+  | { type: 'preDraftMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
   | { type: 'retireeMarket'; market: RetireeMarketView }

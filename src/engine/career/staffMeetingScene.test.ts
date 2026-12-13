@@ -168,3 +168,82 @@ describe('delegatedChoices', () => {
     for (const p of s.proposals) expect(d[p.id]).toBe(p.defaultOptionId)
   })
 })
+
+/* ── Staff V2: memory, follow-ups, a second voice, no repeats ── */
+import * as LINES from './staffMeetingLines'
+
+describe('staff V2', () => {
+  const FOLLOW: StaffFinding = {
+    kind: 'followUpInfo', key: 'k1', speaker: 'asstCoach', name: 'Kasper Ulmer',
+    what: 'moved Kasper Ulmer up to the second line', whatHim: 'moved him up', stat: '5 points in 7 games',
+    team: false, hurtNow: false, verdict: 'worked', backed: true, weeksAgo: 3, lastMeeting: true, facts: ['Ulmer: 5 points in 7 games since'],
+  }
+
+  it('a follow-up says what we did, what happened since, and who called it, in the voice of the man who raised it', () => {
+    const s = scene([FOLLOW])
+    const p = s.proposals[0]!
+    expect(p.speakerId).toBe('ac')
+    expect(p.info).toBe(true)
+    expect(p.followKey).toBe('k1')
+    const text = p.intro[0]!.text
+    expect(text).toContain('5 points in 7 games')
+    expect(text).toMatch(/at the last meeting|At the last meeting|Back to Kasper Ulmer|On Kasper Ulmer/)
+  })
+
+  it('when the GM went the other way and was right, the staff member says so (no penalty, just credit)', () => {
+    const s = scene([{ ...FOLLOW, backed: false }])
+    expect(s.proposals[0]!.intro[0]!.text).toMatch(/right|loss on it|answered it/)
+  })
+
+  it('a head coach wary of kids pushes back on a call-up; one who plays them backs it', () => {
+    const f: StaffFinding = { kind: 'prospectReady', playerId: 'p3', name: 'Halonen', overall: 74, weakestName: 'Dobbs', ahlPoints: 20, ahlGames: 25 }
+    const wary = buildStaffMeetingScene({ findings: [f], cast: CAST, day: 100, year: 2025, record: REC, leanings: { hcYouth: 7, hcPatience: 11, hcPlaysHurt: false, agmCaution: 11 } })
+    const keen = buildStaffMeetingScene({ findings: [f], cast: CAST, day: 100, year: 2025, record: REC, leanings: { hcYouth: 17, hcPatience: 11, hcPlaysHurt: false, agmCaution: 11 } })
+    expect(wary.proposals[0]!.replies?.[0]?.speakerId).toBe('hc')
+    expect(keen.proposals[0]!.replies?.[0]?.speakerId).toBe('hc')
+    expect(wary.proposals[0]!.replies![0]!.text).not.toBe(keen.proposals[0]!.replies![0]!.text)
+    expect(wary.proposals[0]!.intro[0]!.text).toContain('20 points in 25 games')
+  })
+
+  it('the room picks around lines it used at recent meetings', () => {
+    const findings: StaffFinding[] = [{ kind: 'teamFormInfo', record: '10-6-2', points: 22, lastTen: '6-3-1', gfPer: 3.2, gaPer: 2.7, streakText: 'won 3 straight', trend: 'up' }]
+    const ctx = { streak: { kind: 'W' as const, n: 3 }, gp: 18 }
+    const a = buildStaffMeetingScene({ findings, cast: CAST, day: 100, year: 2025, record: REC, context: ctx })
+    const b = buildStaffMeetingScene({ findings, cast: CAST, day: 100, year: 2025, record: REC, context: ctx, recentLines: a.usedLines ?? [] })
+    expect(b.opening[0]!.text).not.toBe(a.opening[0]!.text)
+    expect(b.proposals[0]!.intro[0]!.text).not.toBe(a.proposals[0]!.intro[0]!.text)
+  })
+
+  it('a goalie item flips the net for real and cites both save percentages with their leading point', () => {
+    const s = scene([{ kind: 'goalieStruggle', playerId: 'g1', name: 'Dmitri Anderson', gp: 14, svText: '.881', backupId: 'g2', backupName: 'Hayden Anderson', backupGp: 5, backupSvText: '.923', backupBetter: true }])
+    const p = s.proposals[0]!
+    expect(p.options.find((o) => o.id === 'swap')!.action).toEqual({ type: 'swapGoalies' })
+    expect(p.defaultOptionId).toBe('keep')
+    expect(p.intro[0]!.text).toMatch(/ \.881|^\.881/)
+    expect(p.intro[0]!.text).toContain('.923')
+  })
+
+  it('every pool keeps equal-specificity siblings and renders no unfilled slot or banned tell', () => {
+    for (const [name, pool] of Object.entries(LINES)) {
+      if (!Array.isArray(pool)) continue
+      const bySpec = new Map<string, number>()
+      for (const v of pool as Array<{ conditions?: Record<string, unknown> }>) {
+        const k = JSON.stringify(v.conditions ?? {})
+        bySpec.set(k, (bySpec.get(k) ?? 0) + 1)
+      }
+      // REPLY_POOL's goalie 'for' line is backed by real numbers only; one is enough there.
+      for (const [k, n] of bySpec) if (!(name === 'REPLY_POOL' && k.includes('goalie') && k.includes('"for"'))) expect(n, `${name} ${k}`).toBeGreaterThanOrEqual(2)
+      for (const v of pool as Array<{ text: string }>) {
+        expect(v.text).not.toMatch(/\b(?:delve|testament|showcase|underscore|pivotal|crucial|robust|it's worth noting|quietly)\b/i)
+      }
+    }
+    const s = scene([
+      FOLLOW,
+      { kind: 'deadlineInfo', days: 9, stance: 'hold', raceText: '2 points back of a playoff spot (9th in the conference)', capSpaceM: 3.1, expiring: ['A', 'B'] },
+      { kind: 'moraleInfo', playerId: 'm', name: 'Nyberg', why: 'scratched', note: 'Healthy-scratched twice since Nov 12' },
+      { kind: 'coldTopSix', playerId: 'p1', name: 'Nyberg', lineIdx: 1, form: -3, points: 2, games: 13 },
+    ])
+    const all = [s.opening[0]!.text, ...s.proposals.flatMap((p) => [...p.intro.map((l) => l.text), ...(p.replies ?? []).map((r) => r.text), ...(p.facts ?? [])])].join(' ')
+    expect(all).not.toMatch(/\{[a-zA-Z]+\}|undefined|NaN/)
+  })
+})

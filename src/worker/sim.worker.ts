@@ -459,6 +459,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().submitScoutMeeting(req.choices)
       return { id: req.id, type: 'scoutMeetingResult', applied: res.applied, summary: res.summary }
     }
+    case 'getPreDraftMeeting':
+      return { id: req.id, type: 'preDraftMeeting', preDraftMeeting: must().getPreDraftMeeting() }
+    case 'submitPreDraftMeeting': {
+      const res = must().submitPreDraftMeeting(req.choices)
+      return { id: req.id, type: 'preDraftMeetingResult', applied: res.applied, summary: res.summary }
+    }
+    case 'delegatePreDraftMeeting': {
+      const res = must().delegatePreDraftMeeting()
+      return { id: req.id, type: 'preDraftMeetingResult', applied: res.applied, summary: res.summary }
+    }
     case 'delegateScoutMeeting': {
       const res = must().delegateScoutMeeting()
       return { id: req.id, type: 'scoutMeetingResult', applied: res.applied, summary: res.summary }
