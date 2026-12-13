@@ -1,3 +1,4 @@
+import { NET_TIE } from '@render3d/netFront'
 import { CLIPS } from '@render3d/animCatalog'
 import { AthleteRig } from '@render3d/athlete'
 import * as THREE from 'three'
@@ -212,6 +213,11 @@ if (q.get('ride') === '0') AthleteRig.rideOff = true
 if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
+// ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.get('netfront') === '0') r.netFront = false
+if (q.get('glovetap') === '0') r.gloveTap = false
+// ?nftie=dropF:0,tipFt:3: try net-front numbers (netFront.ts NET_TIE) without a rebuild
+if (q.get('nftie')) for (const kv of q.get('nftie')!.split(',')) { const [k, v] = kv.split(':'); if (k && v !== undefined && k in NET_TIE) (NET_TIE as unknown as Record<string, number>)[k] = Number(v) }
 // ?punchphys=0: a landed punch is the keyed rock, not a physical impact (before/after)
 if (q.get('punchphys') === '0') r.fightPhysics = false
 win.__stream = out.stream

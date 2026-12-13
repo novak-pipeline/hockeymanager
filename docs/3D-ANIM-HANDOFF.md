@@ -720,3 +720,58 @@ Files: `src/engine/agent/agentSim.ts` (SHOT_CONTEST, GOALIE_PLAY, finishK, CHANG
 AFTER_WHISTLE, the wall pin in command shaping), `src/engine/agent/brain.ts` (WALL_PRESS, BREAKAWAY_DEKE + stableDraw, SURGE, PERSONA),
 `src/engine/agent/world.ts` (Side.surge), `src/domain/events.ts` (additive: iron, across, dive, fromBehind, surge, scrum, jaw),
 `src/engine/analysis/matchLogic.ts` (judgeOdd; change-rush split by men going off), measures as listed at the top.
+
+## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
+
+Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound
+save of a game: chests' gap, drift / slide, engaged, braced, pen, shaft lie, own-trunk clips by arm), `goal-tap-probe.mjs`
+(the post-goal walk along the bench: gloves that meet, the line's spread, elbows, the director's own frames),
+`officials-probe.mjs` (crew count, traffic, middle of the ice, crowding at the drop, head-to-puck, on a fallen man;
+`--fo=k` starts at the k-th faceoff). Harness switches: `?netfront=0`, `?glovetap=0`, `?nftie=key:value,...` (NET_TIE).
+NOTE seed 3 now has one goal (an OT winner at the very end): use seed 5 for goals.
+
+**Net front (`netFront.ts`, hooks marked in rink3dRenderer `netBlade` / `netFrontArms`, athlete.ts `preStick`).** The
+engine's `battle` kind 'netFront' (defender, forward, holdS) is read as a tie-up. Both men BRACE (`braceRig`: hips down,
+skates wider, legs re-solved onto the planted skates, run before the stick is placed so the hold comes down with him);
+the defender leans in (only once the forward is within 3-4 ft), his bottom glove comes off the stick into the forward's
+back on his own side (`backPoint`, a slow shove), his blade goes onto the forward's stick; the forward's blade sits on
+the ice 4.4 ft ahead and to one side (`tipSideFt` -1.8: measured, fewer low-arm clips). A rebound save: an attacker
+within 6 ft of the loose puck and facing it jabs at it (`jabTarget`). A `blockedShot`: the blocker drops into the lane
+(`BLOCK`, same brace, deeper). Seed 3, 20 tie-ups, `netfront=0` -> on:
+engaged (a glove or the shaft on the other man) 7.6% -> 47.9%; trunk in trunk 0 -> 0; shaft off the ice p50 44 -> 40 deg
+(no canes: p90 54); forearm through the OTHER man 3.1% -> 6.0%; a forearm through his OWN trunk 0% -> 4.7% (forward's
+low arm 41 frames, defender's reaching arm 32); braced (both skates planted) 34% -> 30%; box slide >4 ft/s 19.2% (the
+engine's motion, unchanged); rebound blade at the puck 17.7% -> 18.8% (the jab barely shows: the sim gives the puck to
+someone within a few frames). Clip-through (wall clock, whole play, noisy): forearm through torso 2.8 -> 3.3%.
+Still not good enough: the own-trunk / other-man forearm numbers went UP; the forward has no arm on the defender; the
+pile and the freeze after a goalie covers are not touched; drift p90 4 ft/s is the sim walking the pair.
+
+**Post-goal (`gloveTaps`, benchPeople bump).** The bench men's reach is shorter (over the boards 0.45-0.7 ft, was
+0.9-1.2: their elbows locked straight); a skater going past puts his BOTTOM hand (only if it is the one on the bench
+side; the top hand keeps the stick) out to the nearest reaching glove, glove to glove (`GLOVE_TAP`). The tap lens is a
+CUT once he is skating along the boards, from 21 ft out at 22 deg (at 13 ft a teammate on the inside filled the
+frame), held for the phase. Seed 5, first 3 goals, before -> after: elbows out of range 237 of 838 -> 7-11 of 659
+(skaters'); closest wrist-to-wrist with a bench glove 1.7 ft -> 0.75 ft on the goal whose bench stands (gloves about
+touching, but his arm is at full stretch: the line skates ~3 ft off the boards, so the probe's 0.6 ft "met" is never
+reached); goals whose bench men sit get nothing (only STANDING spots reach). The line bunching is the ENGINE's file
+(agentSim celebration, 4.2 ft apart): 7 ft spread it (bunched frames 50-88% -> 44-53%) but moved the sim's random path
+and VT15's PP% gate read 0.119 against 0.12, so it is backed out and left to the engine owner (ask: 7 ft file, and a
+lane 2 ft nearer the boards so the glove reaches). Also seen: a referee holding his dead-time spot by the bench gate
+can stand in the line's lane.
+
+**Officials (`officials.ts`, `updateOfficials`, `officialPosture`).** Four on the ice: linesmen L1 (-z boards, -x blue
+line) and L2 (+z, +x), referees R1 / R2 deep at the goal line by the boards in their end and trailing at the far blue
+line; every spot pushed clear of skaters (5 ft) and anyone lying (2.6 ft), along the boards when pinned (`clearSpot`),
+and off the circle at a faceoff (17 ft). The nearer linesman takes the puck to the dot from the whistle (he arrived late
+from 2.2 s before the set) and drops it; then the pair trade boards if he works the other side. FOUND: every official's
+facing was passed to `updatePose` as a renderer angle where it takes the sim's convention (`simFacingOf`); fight
+linesmen too. Referees share the linesmen's atlas cells (no spare cell: no orange armbands). Seed 5, before -> after:
+crew 1 -> 4; head off the puck p50/p90 10.7/69 -> 1.5/23 deg; traffic (within 3 ft of a skater) 1.3% -> 2.1%; middle of
+the ice 0 -> 4% (transit after drops); others within 12 ft at a drop 0; on a fallen man 0.
+Still: referees do not signal (penalty arm, goal point, washout); a linesman separating a fight still uses the old clip.
+
+**Fights.** `ARM.tieR` (the arm round his back in a clinch) less deep: forearm inside the other man 3.6% -> 1.4% (seeds 5
++ 7, 2 fights). Not done: the arch, fatigue posture, endings.
+
+**Coordinator's next list (not started):** A momentum (no engine signal in the stream yet), B near misses (posts are
+`missedShot.result === 'post'`; no net jiggle or ping exists; blocks done as above), C story lower-thirds, D stoppages.
