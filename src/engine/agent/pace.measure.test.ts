@@ -12,8 +12,9 @@ import { it } from 'vitest'
 import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
-import { agentSimGame } from './agentSim'
-import { TEMPO } from './brain'
+import { AGENT_TUNING, BURST, MOMENTUM_PUSH, agentSimGame } from './agentSim'
+import { capsFor } from './physics'
+import { PERSONA, TEMPO, WALL_PRESS } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -26,7 +27,10 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   // PACE_SET=k=0.01,afterS=1 tries tempo values without editing source
   for (const kv of (process.env.PACE_SET ?? '').split(',').filter(Boolean)) {
     const [k, v] = kv.split('=')
-    ;(TEMPO as unknown as Record<string, number | boolean>)[k!] = k === 'on' ? v === '1' : Number(v)
+    // (TABLE.key=v reaches the wall press and the finish too: PACE_SET=WALL_PRESS.passK=0.06,AGENT_TUNING.finishK=1)
+    const [tn, tk] = k!.includes('.') ? k!.split('.') : ['TEMPO', k!]
+    const tbl = ({ TEMPO, WALL_PRESS, AGENT_TUNING, BURST, MOMENTUM_PUSH, PERSONA } as unknown as Record<string, Record<string, number | boolean>>)[tn!]
+    if (tbl) tbl[tk!] = tk === 'on' ? v === '1' : Number(v)
   }
   let goals = 0
   let allShots = 0
@@ -47,7 +51,21 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   let changes = 0
   let passes = 0
   let shots = 0
+  // speed changes, all live ice: share of skater time at 85%+ of his top speed, bursts (from under half his top to
+  // 80%+ of it within 2 s; one per man per 3 s) per skater-minute
+  const topOf = new Map<string, number>()
+  const top = (id: string): number => {
+    let t = topOf.get(id)
+    if (t === undefined) topOf.set(id, (t = capsFor(res(id as PlayerId)).top))
+    return t
+  }
+  let skS = 0
+  let atTopS = 0
+  let bursts = 0
   for (let g = 0; g < games; g++) {
+    const hist = new Map<string, number[]>()
+    const lastBurst = new Map<string, number>()
+    let pf: FrameEvent | null = null
     const out = agentSimGame(team(g), team(g + 1), res, { seed: 5000 + g })
     let prev: FrameEvent | null = null
     let holder: string | null = null
@@ -70,6 +88,30 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
       if (e.type !== 'frame') continue
       const t = playAbsT(e)
       const dt = prev ? t - playAbsT(prev) : 0
+      if (pf && t - playAbsT(pf) > 0.2 && t - playAbsT(pf) < 0.3) {
+        const d2 = t - playAbsT(pf)
+        for (const [now, was] of [[e.home, pf.home], [e.away, pf.away]] as const) {
+          for (const s of now) {
+            const w = was.find((q) => q.player === s.player)
+            if (!w) continue
+            const v = Math.hypot((s.pos.x - w.pos.x) * 100, (s.pos.y - w.pos.y) * 42.5) / d2
+            if (v > 45) continue
+            const id = s.player as string
+            const tp = top(id)
+            skS += d2
+            if (v >= 0.85 * tp) atTopS += d2
+            const h = hist.get(id) ?? []
+            if (h.length > 0 && v >= 0.8 * tp && Math.min(...h) < 0.5 * tp && t - (lastBurst.get(id) ?? -99) > 3) {
+              bursts++
+              lastBurst.set(id, t)
+            }
+            h.push(v)
+            if (h.length > 8) h.shift()
+            hist.set(id, h)
+          }
+        }
+      } else if (pf) hist.clear()
+      pf = e
       const oz = Math.abs(e.puck.x * 100) > 30
       // live play only: consecutive frames a quarter second apart
       if (prev && dt > 0.2 && dt < 0.3 && oz) {
@@ -136,7 +178,8 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     `one man's touch s: p25 ${pct(touches, 0.25).toFixed(2)} median ${pct(touches, 0.5).toFixed(2)} p75 ${pct(touches, 0.75).toFixed(2)} p90 ${pct(touches, 0.9).toFixed(2)}`,
     `per 10 s of end-zone play: new carriers ${f1(changes / ozS * 10)} passes ${f1(passes / ozS * 10)} shots ${f1(shots / ozS * 10)}`,
     `long touches (over 2 s) by where: ${Object.entries(longBy).sort((a, b) => b[1].s - a[1].s).map(([k, b]) => `${k} ${(b.n / games).toFixed(0)} a game, ${(100 * b.s / Math.max(1, heldS)).toFixed(0)}% of held time, mean ${(b.s / b.n).toFixed(1)} s at ${(b.v / b.n).toFixed(0)} ft/s`).join(' | ')}`,
-    `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)}`,
+    `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)} | WALL_PRESS ${JSON.stringify(WALL_PRESS)} finishK ${AGENT_TUNING.finishK}`,
+    `SPEED CHANGES (all live ice): at 85%+ of his top ${(100 * atTopS / Math.max(1, skS)).toFixed(1)}% of skater time | bursts ${(bursts / Math.max(1, skS / 60)).toFixed(2)} per skater-minute | BURST ${JSON.stringify(BURST)}`,
     `loose puck ft/s: median ${f1(pct(looseSpeeds, 0.5))} p75 ${f1(pct(looseSpeeds, 0.75))} p90 ${f1(pct(looseSpeeds, 0.9))}`,
   ]
   mkdirSync('.cache', { recursive: true })
