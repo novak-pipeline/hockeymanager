@@ -65,9 +65,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) —
-- `autopilot-watch.mjs` (58) —
-- `broadcast-snaps.mjs` (69) —
+- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
+- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -86,6 +86,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `profile-match-2d.mjs` (253) 2D MATCH-VIEWER CPU PROFILER (playtest finding C2: "2× speed in the 2D view is laggy").
 - `resign-farm-snap.mjs` (62) One-off: photograph the re-sign screen in the REAL app, on a prepared save sitting in the June window with expiring farm men.
 - `story-overlay-snaps.mjs` (188) story-overlay-snaps.mjs — stills of the watched game's live story layer (story lower-thirds, bench cam, flow strip, big-chance pull-in, the room)…
+- `title-arena-snap.mjs` (40) —
 - `trade-desk-snap.mjs` (118) Trade-desk snapshot: loads a COPY of a save in the BUILT app, opens Trades → Build a Trade with a partner, puts a package on the desk and…
 - `trade-texts-snap.mjs` (125) Trade-texts snapshot: starts a fresh career in the BUILT app and photographs the 2026-12 trade surfaces: "Ask about him" (a rival GM's text thread),…
 - `ui-audit.mjs` (352) UI interaction audit — the half of the harness that CLICKS. · paneFingerprint, auditNav, auditHitTargets, countHitTargets, auditControls, formatFindings
@@ -713,6 +714,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `WrappedPreview.tsx` (48) DEV-ONLY preview of Season Wrapped (docs/SEASON-WRAPPED.md) — renders the Yearbook grid and the card deck from a JSON dump of WrappedYear[] (written… · WrappedPreview
 - `broadcastHarness.tsx` (69) DEV-ONLY broadcast harness (not in the production build: the renderer's rollup input is index.html only).
+- `titleArena.tsx` (131) DEV-ONLY title-art harness (not in the production build: the renderer's rollup input is index.html only).
 - `wrappedPreviewMain.tsx` (9) DEV-ONLY entry for /wrapped-preview.html (see WrappedPreview.tsx).
 
 ## src/renderer/hooks
