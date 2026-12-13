@@ -775,3 +775,120 @@ Still: referees do not signal (penalty arm, goal point, washout); a linesman sep
 
 **Coordinator's next list (not started):** A momentum (no engine signal in the stream yet), B near misses (posts are
 `missedShot.result === 'post'`; no net jiggle or ping exists; blocks done as above), C story lower-thirds, D stoppages.
+
+## Animation smoothness (2026-12-13, branch `worktree-agent-a79510008d846d3f1`)
+
+The owner's problem is keyframed jank, and mocap is not an option. The agreed plan: most jank is at clip hand-offs
+and contact, so (1) inertialization in place of cross-fades, (2) IK contact fixes after the clips, (3) procedural
+skating from the real speed and turn rate, (4) Rapier ragdoll for impacts with blend-back, (5) about 25-30 curated
+clips that each pass the lint, (6) a jank meter tracked like a test score. Phase 1 (this section) built the
+meter and the lint and took baselines. No renderer file has been changed yet.
+
+### Patent check (read 2026-12-13; not legal advice)
+
+- **US 12,403,400 (EA, to ~2042):** motion matching on a phase manifold learned by a periodic autoencoder. We do
+  no database search, no learned phases, and no matching, so it does not apply. Rule: no motion matching of any
+  kind, and no per-limb phase channels.
+- **US 10,765,944 (EA, to ~2038):** ML models trained on annotated replays predict an outcome (falls or not) that
+  triggers an animation. Our falls and reactions come from the sim's events and Rapier, with no trained predictor.
+  Rule: never train a model to decide hit or fall outcomes.
+- **US 11,620,781 (Take-Two, not EA, to ~2040):** a data-driven hierarchy that picks clips (motion blocks, then
+  motion-type blocks, then archetype blocks) with selection criteria from a blackboard. Our catalogue is flat,
+  and choreo picks clips from sim events by fixed rules. Rule: do not build an archetype/blackboard clip library.
+- **US 10,839,215 (EA):** an image-input AI controller. It is about the sim, not animation, and does not apply.
+- **The plan's techniques have prior art and are outside all of these.** Inertialization was published by
+  D. Bollo (GDC 2018, Gears of War 4) and ships in UE as the Inertialization node. Two-bone IK and foot or hand
+  contact correction are decades-old textbook methods. Speed-driven procedural locomotion (stride length and
+  cadence from speed, lean from turn rate) is also old. Ragdoll blend-back is in US 7,403,202, filed 2005 and
+  now expired. Re-check before Steam launch (memory note `reference_ea-patents`).
+
+### Tools
+
+- **Jank meter:** `R3D_PORT=5203 node scripts/dev/render3d-harness/jank-meter.mjs --seed=5 [--windows=6
+  --secs=40 --out=<dir outside repo> --calibrate]`. The pure part is `src/render3d/jankMeter.ts` (tested).
+  Uses the real renderer, the owner model and a fixed 60 Hz clock. It takes six 40 s windows across the game
+  (5% to 95%) and runs about 8-10 min a seed.
+  Per frame and per rig (goalies too) it measures:
+  - joint acceleration in the rig's own frame: hands, feet and head count toward the score; elbows, knees and the
+    blade are reported as extras;
+  - the root's own travel and turn;
+  - the pop at each switch: the largest second difference over 0.3 s after a clip starts or stops, the grip state
+    changes, the mode changes, the ragdoll or a fight takes over, or the shooting side flips;
+  - skate skid across the blade, and a skate sliding while the body stands still;
+  - each palm's distance from the shaft while a clip says that hand holds the stick.
+  Every fault is put down to one cause, in this order: ragdoll, fight, a switch in the last 0.3 s, the clip
+  playing, a net-front tie, a glove-tap lap, a grip blend, then plain skating.
+  **Score** = spikes on hands, feet and head per skater-minute (lower is better).
+- **Thresholds:** set on steady skating (only a base hold on, no switch for 0.6 s, no hard acceleration or
+  turn; 72k frames over both seeds). Each threshold is just over the steady p99.9: hand 210, head 220, foot 250,
+  elbow 210, knee 240, blade 180 m/s². **Steady skating is not smooth.** Its median is 2-17 m/s², but 10-13% of
+  its head and hand frames, and 30-40% of its foot frames, are over the plan's 25 m/s². The cause is the
+  procedural stride's cusp: at every push the head drops about 5 cm and bounces back in one frame (a V-shaped
+  bob, not a smooth one). The meter reports this apart as `strideRough`. Smoothing it is plan step 3. Once it is
+  smooth, lower the thresholds toward 25 and re-baseline.
+- **Clip lint:** `R3D_PORT=5203 node scripts/dev/render3d-harness/clip-lint.mjs [--out=<dir>] [--only=<text>]`.
+  The pure part is `src/render3d/clipLint.ts` (tested). It checks every runtime clip (the retargeted 30 fps
+  samples the renderer plays), each against its limit, and adds the overruns into a badness used for ranking:
+  - entry and exit poses against the neutral (base hold for arms and head, measured from the hips for
+    upper-body clips; glide for the feet);
+  - peak joint acceleration;
+  - a loop's seam;
+  - foot skid;
+  - kinks in the hand path;
+  - elbows inverted or off the hinge;
+  - hands off the clip's own shaft.
+
+### Baselines (owner model, 6 x 40 s windows, before any phase-2 change)
+
+| | seed 5 | seed 7 |
+|---|---|---|
+| **score** (hand/foot/head spikes per skater-min) | **17.1** | **14.1** |
+| extras per skater-min (elbow / knee / blade) | 28.0 | 24.9 |
+| root spikes per skater-min | 15.3 | 16.3 |
+| switches measured / mean pop | 1008 / 3.85 cm | 982 / 3.63 cm |
+| stride roughness, head / hand / foot (% steady frames > 25 m/s²) | 10.2 / 9.6 / 29.7 | 13.5 / 12.5 / 40.1 |
+| skate skid > 3 ft/s (on-ice frames) | 6.4% | 8.2% |
+| still body, skate sliding > 0.5 ft/s | 48.6% | 65.7% |
+| hand off the shaft > 0.3 ft (held frames) | 0.22% | 0.44% |
+
+Worst switches (both seeds, mean / max pop):
+- `+pass`: 13-14 / 20 cm, a spike in 94-98% of them. The worst single hand-off; 89 passes.
+- `grip receive>carry`: 7-11 / 21-45 cm.
+- `grip relaxed>carry`: 6 / 17-31 cm.
+- `+skate_start`: 3-4 / 18-41 cm.
+- `grip relaxed>faceoff` / `+faceoff_wing`: 6.4 cm.
+- `+faceoff_draw`: 33 cm.
+- `+poke`: 13 cm.
+- `tie on/off`: 7-11 cm.
+- `mirror`: 5 cm.
+- `+check_boards`: 29 cm.
+- `+pinned_boards` with `ragdoll on`: 62 cm.
+
+Worst causes by count: plain skating (`skating hold_two`) leads on time alone (11-13 spikes a minute, most at the
+blade while turning). Per minute, the worst are `+pass` and `in pass` (800-1300 a minute), the grip switches into
+carry, the grip blends, poke, check and the ragdoll.
+
+Clip lint, 75 clips, 16 clean. Worst by badness:
+- `shot_slap` / `shot_slap_b`: entry 10 ft at the blade (a full-body takeover from the hold), blade 632 m/s².
+- `shot_onetimer_knee`: hand 375, skid 13 ft/s, 7 kinks, hand off the shaft p90 1.2 ft.
+- `shot_onetimer`: entry 6.9 ft.
+- `hit_fall*`: exit 6.3 ft, skid 8-9 ft/s.
+- `shot_wrist_b`: exit 6.8 ft.
+- `shot_snap_b`: hand 427, 5 kinks, hand off 0.72 ft.
+- `fight_punch_R`: hand 407.
+- `shot_tip`, `poke`, `pinned_boards`: hand 515.
+- `check_boards`: skid 12 ft/s.
+
+The common pose 0.94 ft from the hold: nearly every action clip starts and ends at the same posekit neutral, which
+sits 0.94 ft (blade) or 0.84 ft (hands) from `hold_two`. Every action hand-off travels that gap. Locomotion
+loops: seams of 80 m/s² (`skate_stride`) and 185 m/s² (`g_skate_fwd`), and stride skid 8 ft/s.
+
+### Phase 2 order (each step re-measured with both tools)
+
+1. **Transitions.** Inertialization in `animLayer.ts` and on grip-state changes (the `+pass` and grip-into-carry
+   pops first).
+2. **Contact IK.** Planted skates (the still-skate slide), blade to puck, glove to glove, shoulder to chest, the
+   existing grips.
+3. **Procedural skating.** Remove the stride's V-bob, then lower the thresholds.
+4. **Ragdoll blend-back.**
+5. **Clip fixes,** worst lint first.
