@@ -281,6 +281,10 @@ export interface Player {
   nhlDraftEligible?: boolean
   /** Player has already been drafted. */
   nhlDrafted?: boolean
+  /** Date (ISO) he last changed clubs in a trade. The league market leaves a
+   *  man it just moved alone for a month: no GM flips a player the morning
+   *  after he arrives (bug hunt 2026-12-13). Optional/additive. */
+  lastTradedISO?: string
 
   /** Preferred junior league / development pathway string from source DB. */
   juniorPreference?: string
@@ -336,6 +340,8 @@ export interface Player {
    * player; it auto-clears once he's fresh again. Absent = available.
    */
   resting?: boolean
+  /** Match day the current rest began, for the return note ("sat 3 games"). Additive. */
+  restSince?: number
 
   /**
    * Match-rust counter: games still needed to shake off the ring rust after a

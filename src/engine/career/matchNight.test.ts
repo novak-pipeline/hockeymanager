@@ -167,6 +167,9 @@ describe('threeStars', () => {
     expect(stars[1]!.statLine).toContain('31 sv on 33')
     expect(stars[1]!.statLine).toContain('.939')
     expect(stars[2]!.statLine).toBe('2 A')
+    // A pointless star with one shot reads "1 shot" (bug hunt 2026-12-13: "1 shots").
+    const lone = threeStars([{ playerId: 'p9', name: 'One Shot', teamAbbr: 'AAA', isGoalie: false, goals: 0, assists: 0, shots: 1, saves: 0, shotsAgainst: 0, rating: 9 }])
+    expect(lone[0]!.statLine).toBe('1 shot')
   })
 
   it('breaks a saturated-rating tie on points, then GOALS (the scale caps at 9.5)', () => {

@@ -135,10 +135,8 @@ function skaterPointProjection(ovr: number, role: string, leagueFactor = 1, leag
   if (observed !== undefined && observed > 0) {
     const seasonGames = lf0 >= 0.95 ? 82 : 68
     const proj = Math.round(observed * seasonGames)
-    const lo = Math.max(2, Math.round(proj * 0.9))
-    const hi = Math.round(proj * 1.1)
     const where = leagueName && lf0 < 0.95 ? `in the ${leagueName} this season` : 'this season'
-    return { line: `On pace for around ${lo}–${hi} points ${where}` }
+    return { line: `On pace for ${pointRange(proj, 0.9, 1.1)} ${where}` }
   }
   // EHM-calibrated NHL-equivalent: an 80-overall top-liner ~80 pts, 50-overall depth ~12 pts.
   const base = Math.round(Math.pow(Math.max(0, (ovr - 40) / 60), 1.6) * 90)
@@ -152,10 +150,18 @@ function skaterPointProjection(ovr: number, role: string, leagueFactor = 1, leag
   // point totals (a junior star scores far more in the WHL than the NHL-equiv).
   const lf = Math.max(0.1, Math.min(1, leagueFactor))
   const proj = Math.round(nhlProj / lf)
-  const lo = Math.max(2, Math.round(proj * 0.85))
-  const hi = Math.round(proj * 1.15)
   const where = leagueName && lf < 0.95 ? `in the ${leagueName} this season` : 'this season'
-  return { line: `Projected for around ${lo}–${hi} points ${where}` }
+  return { line: `Projected for ${pointRange(proj, 0.85, 1.15)} ${where}` }
+}
+
+/** "around 55–65 points", or, when the band collapses at the bottom end, one
+ *  honest figure ("a point or two", "around 3 points") — never "2–1" or "2–2". */
+function pointRange(proj: number, loF: number, hiF: number): string {
+  const lo = Math.max(1, Math.round(proj * loF))
+  const hi = Math.max(lo, Math.round(proj * hiF))
+  if (hi <= 2) return 'a point or two'
+  if (hi === lo) return `around ${lo} points`
+  return `around ${lo}–${hi} points`
 }
 
 function goalieProjection(ovr: number): SeasonProjection {

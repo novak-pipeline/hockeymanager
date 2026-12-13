@@ -124,7 +124,8 @@ describe.skipIf(!process.env.LA_RUN)('logic audit', () => {
           const d = roster.filter((p) => p.position === 'D').length
           const g = roster.filter((p) => p.position === 'G').length
           const healthy = (pos: (p: Player) => boolean): number => roster.filter((p) => pos(p) && !(p as any).injury).length
-          if (roster.length > 26) flag('books: roster over the hard limit', `${who} ${roster.length}`)
+          // Injured men sit outside the 26 (injured reserve), as the game counts it.
+          if (healthy(() => true) > 26) flag('books: roster over the hard limit', `${who} ${healthy(() => true)} healthy of ${roster.length}`)
           if (f < 12 || d < 6 || g < 2) flag('books: roster short at a position', `${who} F${f} D${d} G${g}`)
           if (healthy((p) => p.position === 'G') < 1) flag('books: no healthy goalie', who)
           for (const p of roster) {

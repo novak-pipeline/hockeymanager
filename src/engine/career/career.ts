@@ -589,6 +589,8 @@ import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCall
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
+  CODE_SETTLED_POOL,
+  REST_RETURN_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -1611,6 +1613,12 @@ function svPctText(l: { sv?: number; sa?: number }): string {
   const v = (l.sa ?? 0) > 0 ? (l.sv ?? 0) / (l.sa ?? 1) : 0
   return v.toFixed(3).replace(/^0/, '')
 }
+
+/** Headlines of the ceiling re-read mail (CEILING_POOL), to find the last one sent about a man. */
+const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|outgrowing|Good news on|revise .* upward|Scouts cool on|has stalled|Staff temper expectations|Concern over/i
+
+/** Days after a trade before the league market will move the same man again. */
+const TRADE_COOLDOWN_DAYS = 30
 
 export class Career {
   readonly data: LeagueData
@@ -8051,7 +8059,7 @@ export class Career {
       return publish('midseason', {
         feature: 'midseason',
         ctx: {},
-        slots: { record, rank: `${ordinalWord(race.confRank)} in the conference`, grade },
+        slots: { record, rank: `${ordinalWord(race.confRank)} in the conference`, grade, aGrade: `${aOrAn(grade)} ${grade}` },
         paragraphs: [
           expected !== undefined
             ? `They were picked ${ordinalWord(expected)} in the league before the season. They are ${ordinalWord(rankNow)}.`
@@ -9405,9 +9413,13 @@ export class Career {
     // the night's story is known: a dramatic game gets its write-up here, in
     // the mail the GM already opens, rather than as a second or third item.
     const scoreline = `${away.name} ${res.awayGoals} @ ${home.name} ${res.homeGoals}${suffix}.`
+    // Headed by the date the GM sees everywhere else ("Nov 23"), never the
+    // sim's internal day counter ("Day 54") that no other screen shows.
+    const resultDate = new Date(`${dayToDateISO(this.year, day)}T12:00:00Z`)
+    const resultWhen = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][resultDate.getUTCMonth()]} ${resultDate.getUTCDate()}`
     const resultItem = this.pushNews(
       'result',
-      `Day ${day}: ${outcome} ${us}-${them}${suffix} ${userIsHome ? 'vs' : '@'} ${opp.abbreviation}`,
+      `${resultWhen}: ${outcome} ${us}-${them}${suffix} ${userIsHome ? 'vs' : '@'} ${opp.abbreviation}`,
       scoreline,
       { teamId: opp.id as string }
     )
@@ -10867,8 +10879,21 @@ export class Career {
       const p = this.data.players.get(id)
       if (p?.resting && p.fatigue <= 8) {
         p.resting = false
-        this.pushNews('injury', `${p.name} rested and ready`,
-          `${p.name} has been given his legs back after a spell of load management — he's fresh and available for selection.`,
+        // One fixed sentence used to arrive every time (six times verbatim in a
+        // season when the staff kept resting the same man): a pool, and the
+        // length of the rest.
+        const since = p.restSince
+        delete p.restSince
+        const sat = since === undefined ? 0 : this.data.league.schedule.filter((g) => g.result && g.day > since && g.day <= day &&
+          ((g.homeTeamId as string) === (this.userTeamId as string) || (g.awayTeamId as string) === (this.userTeamId as string))).length
+        const gamesWord = sat === 0 ? 'a few days' : sat === 1 ? 'one game' : `${sat} games`
+        const written = writeBeat({
+          pool: REST_RETURN_POOL, ctx: {}, slots: { name: p.name, gamesWord },
+          key: `rest|${id as string}|${this.year}|${day}`, ledger: this.contentLedger, year: this.year, day,
+        })
+        const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+        this.pushNews('injury', written?.headline ?? `${p.name} rested and ready`,
+          cap(written?.body ?? `${p.name} is fresh and available for selection.`),
           { playerId: id as string, teamId: this.userTeamId as string })
       }
     }
@@ -11043,6 +11068,12 @@ export class Career {
       for (const s of ordered) {
         const p = this.data.players.get(asPlayerId(s.playerId))
         if (!p) continue
+        const role = roleInWords(ceilingRoleShort(this.scoutedCeilingOf(p), p.position))
+        // The mail reports the projection in words. When the star read moved but
+        // the words did not, the GM was told this already: "New projection for
+        // Luneau: a third-pair defenceman", twice, months apart, is no news.
+        const lastRead = this.news.find((n) => n.category === 'scouting' && n.playerId === s.playerId && n.year >= this.year - 1 && CEILING_HEADS.test(n.headline))
+        if (lastRead && lastRead.body.includes(role)) continue
         const written = writeBeat({
           pool: CEILING_POOL,
           ctx: { dir: s.direction, own: s.ownOrg },
@@ -11050,7 +11081,7 @@ export class Career {
             name: p.name,
             namePoss: possessive(p.name),
             age: String(p.age),
-            role: roleInWords(ceilingRoleShort(this.scoutedCeilingOf(p), p.position)),
+            role,
           },
           key: `ceil|${s.playerId}|${this.year}|${day}`,
           ledger: this.contentLedger,
@@ -22458,6 +22489,11 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || ((a.id as string) < (b.id as string) ? -1 : 1))
 
     const book = this.faBook()
+    // Outside the July market nobody signs on these bids by himself: they are
+    // the clubs that would step in if the GM tables an offer. So there is no
+    // "leaning" and no clock running down — the July read used to freeze on the
+    // screen all autumn ("decides ~1d, leaning COL" from September to October).
+    const julyMarket = this.faAnswerClock()?.kind === 'fa'
 
     // Unsigned free agents soften their demands as the summer drags on — the same
     // decay the negotiation engine applies, surfaced so the market visibly cools
@@ -22509,7 +22545,7 @@ export class Career {
         inTalks: session !== undefined && session.year === this.year && session.status !== 'signed' && session.status !== 'walked',
         ...(rivals.length > 0 ? { rivals } : {}),
         ...(bids.length > 0 ? { bids } : {}),
-        ...(offers[0] ? { lean: `Leaning ${bids[0]!.teamAbbr}: ${offers[0].reason}.` } : {}),
+        ...(offers[0] && julyMarket ? { lean: `Leaning ${bids[0]!.teamAbbr}: ${offers[0].reason}.` } : {}),
       }
     })
 
@@ -26456,6 +26492,7 @@ export class Career {
         bGivesPicks: receive.picks,
         allPicks: this.picks,
       })
+      this.stampTraded([...give.players, ...receive.players].map((p) => p.id))
       this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : undefined }
@@ -26965,6 +27002,7 @@ export class Career {
       bGivesPicks: offer.userReceivesPicks,
       allPicks: this.picks,
     })
+    this.stampTraded([...offer.userGivesPlayerIds, ...offer.userReceivesPlayerIds])
     this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     for (const id of offer.userGivesPlayerIds) {
       if (farmIds.has(id as string)) this.moveProspectBetweenOrgs(id, this.userTeamId, offer.partnerTeamId)
@@ -27751,8 +27789,11 @@ export class Career {
     const clubs = this.marketClubs()
     const floorOf = (t: Team): number => capFloorFor(t.finances.salaryCap)
     const prospectsOf = (t: Team): Player[] => buyerProspects(t, this.data.teams, this.data.players)
+    // No club flips a man it acquired this month (a player was moving three
+    // times in three days: acquired at breakfast, retained-and-sold by dinner).
+    const justTraded = this.recentlyTradedIds()
     for (let i = 0; i < n; i++) {
-      const busy = new Set<string>()
+      const busy = new Set<string>(justTraded)
       for (const p of this.pendingLeagueDeals) {
         for (const id of [...p.deal.playerIds, ...(p.deal.buyerPlayerIds ?? []), ...p.deal.prospectIds]) busy.add(id as string)
       }
@@ -28016,6 +28057,25 @@ export class Career {
    * genuine roster piece — put it on your inbox. Shared by the daily rumour tick
    * and the deadline-day morning flurry so both read identically.
    */
+  /** Date-stamp the men who just changed clubs in a trade (see {@link TRADE_COOLDOWN_DAYS}). */
+  private stampTraded(ids: ReadonlyArray<PlayerId | string>): void {
+    const today = this.beatDateISO(this.currentDay)
+    for (const id of ids) {
+      const p = this.data.players.get(asPlayerId(id as string))
+      if (p) p.lastTradedISO = today
+    }
+  }
+
+  /** Men the league market leaves alone: traded within the last month. */
+  private recentlyTradedIds(): Set<string> {
+    const now = Date.parse(`${this.beatDateISO(this.currentDay)}T12:00:00Z`)
+    const out = new Set<string>()
+    for (const p of this.data.players.values()) {
+      if (p.lastTradedISO && now - Date.parse(`${p.lastTradedISO}T12:00:00Z`) < TRADE_COOLDOWN_DAYS * 86_400_000) out.add(p.id as string)
+    }
+    return out
+  }
+
   private executeAiAiDeal(aiDeal: AiAiTradeResult & { shape?: AiTradeShape; rationale?: { seller: string; buyer: string } }, day: number, windowHint?: 'deadlineDay'): void {
     // Value of the piece changing hands — gates whether this reaches your inbox.
     const movedValue = Math.max(
@@ -28033,6 +28093,7 @@ export class Career {
       bGivesPicks: aiDeal.picks,
       allPicks: this.picks,
     })
+    this.stampTraded([...aiDeal.playerIds, ...(aiDeal.buyerPlayerIds ?? []), ...aiDeal.prospectIds])
     // Retained salary (#157): the seller keeps paying part of the vet's hit so
     // the cap-tight buyer fits. The player carries `retainedByOthers` (so his
     // new club counts only the balance), and the seller books a retention slot
@@ -29920,7 +29981,7 @@ export class Career {
   /** Games and points per forward trio this season (key = sorted ids). */
   private lineTogether = new Map<string, { gp: number; pts: number }>()
   /** Lines the room (or the city) has named. */
-  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean }> = []
+  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean; gamesApart?: number | undefined; splitAnnounced?: boolean }> = []
   /** Playoff lines this spring, for the Conn Smythe. */
   private playoffLinesAcc = new Map<string, PlayoffLine>()
   /** Players queued for their day with the Cup (released through July). */
@@ -30095,11 +30156,21 @@ export class Career {
     const pim = [...res.playerStats].filter(([pid]) => this.userTeam.roster.includes(pid)).reduce((n, [, s]) => n + s.penaltyMinutes, 0)
     const hitter = this.data.players.get(asPlayerId(debt.hitterId))?.name ?? 'their man'
     if (!heated && !fought) return
-    this.pushNews('result', fought ? 'The code, honoured' : 'A message sent',
-      fought
-        ? `It took until the rematch, but it was answered. The gloves came off, the room stood up on the bench, and ${hitter} knows exactly why.`
-        : `No fight, but nobody on the other bench mistook it for a quiet night: ${pim} penalty minutes and every one of them on purpose.`,
-      { teamId: this.userTeamId as string, salience: 58 })
+    // A heated rematch with no fight and no penalties is a quiet night, not a
+    // "message sent" (it used to read "0 penalty minutes and every one of them
+    // on purpose").
+    if (!fought && pim <= 0) return
+    const written = writeBeat({
+      pool: CODE_SETTLED_POOL,
+      ctx: { fought },
+      slots: { hitter, pim: String(pim), opp: this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench' },
+      key: `code|${oppId}|${this.year}|${day}`,
+      ledger: this.contentLedger,
+      year: this.year,
+      day,
+    })
+    if (!written) return
+    this.pushNews('result', written.headline, written.body, { teamId: this.userTeamId as string, salience: 58 })
   }
 
   /** Line nicknames: a forward trio that plays together and produces earns a name. */
@@ -30119,8 +30190,21 @@ export class Career {
       if (named) {
         if (!named.active) {
           named.active = true
-          this.pushNews('result', `${named.name.charAt(0).toUpperCase()}${named.name.slice(1)}, reunited`,
-            `Back together, and it looked like they had never been apart.`, { teamId: this.userTeamId as string, salience: 45 })
+          // Only a split the papers reported earns a reunion story. A line broken
+          // by an injury or a trade split silently, and announcing every return
+          // printed the same sentence each time a winger came back.
+          if (named.splitAnnounced) {
+            const apart = named.gamesApart ?? 0
+            const Name = `${named.name.charAt(0).toUpperCase()}${named.name.slice(1)}`
+            const pts = ids.reduce((n, id) => { const s = stat.get(asPlayerId(id)); return n + (s ? s.goals + s.assists : 0) }, 0)
+            this.pushNews('result', `${Name}, reunited`,
+              apart > 0
+                ? `Back together after ${apart} ${apart === 1 ? 'game' : 'games'} apart${pts > 0 ? `, and ${pts} ${pts === 1 ? 'point' : 'points'} between them on the first night back` : ''}.`
+                : `Back together the next night${pts > 0 ? `, with ${pts} ${pts === 1 ? 'point' : 'points'} between them` : ''}.`,
+              { teamId: this.userTeamId as string, salience: 45 })
+          }
+          named.splitAnnounced = false
+          named.gamesApart = undefined
         }
         continue
       }
@@ -30137,6 +30221,7 @@ export class Career {
         `${mates.map((p) => p.name).join(', ')}: ${cur.pts} points in ${cur.gp} games together. The city has started calling them by a nickname. Break them up and people will ask why.`,
         { teamId: this.userTeamId as string, salience: 62 })
     }
+    for (const l of this.namedLines) if (!l.active && l.gamesApart !== undefined) l.gamesApart++
   }
 
   /** A named line broken up by the GM (all three healthy and still here) is
@@ -30149,6 +30234,8 @@ export class Career {
       const ps = l.ids.map((id) => this.data.players.get(asPlayerId(id)))
       const allHere = ps.every((p) => !!p && roster.has(p.id as string) && p.injuryStatus === null)
       l.active = false
+      l.gamesApart = 0
+      l.splitAnnounced = allHere
       if (!allHere) continue // injuries and trades break lines; that is nobody's decision
       for (const p of ps) if (p) p.morale = Math.max(0, p.morale - 3)
       this.pushNews('result', `${l.name.charAt(0).toUpperCase()}${l.name.slice(1)} is broken up`,
@@ -37994,6 +38081,17 @@ export class Career {
       const t = this.data.teams.get(asTeamId(tid))
       if (t) teamInfo[tid] = { abbreviation: t.abbreviation, primaryColor: t.colors.primary }
     }
+    // A mail about a man the world no longer holds (a seeded historical Hall
+    // candidate, a long-forgotten retiree) keeps its words but loses the link:
+    // its "View player profile" button opened a profile that could not load.
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]!
+      if (it.playerId && !playerInfo[it.playerId]) {
+        const { playerId: _gone, ...rest } = it
+        void _gone
+        items[i] = rest as NewsItem
+      }
+    }
 
     // Coach-quote items carry speakerFaceId directly on the item — no extra lookup needed.
     // The InboxScreen reads item.speaker and item.speakerFaceId to render the quote card.
@@ -39070,7 +39168,8 @@ export class Career {
     }
     if (p.injuryStatus) return { ok: false, resting: false, message: `${p.name} is already injured.` }
     p.resting = !p.resting
-    if (!p.resting) delete p.resting
+    if (p.resting) p.restSince = this.currentDay
+    else { delete p.resting; delete p.restSince }
     return { ok: true, resting: p.resting === true }
   }
 

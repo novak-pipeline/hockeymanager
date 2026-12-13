@@ -348,7 +348,7 @@ function statLineOf(l: RatedGameLine): string {
   const parts: string[] = []
   if (l.goals > 0) parts.push(`${l.goals} G`)
   if (l.assists > 0) parts.push(`${l.assists} A`)
-  if (parts.length === 0) parts.push(`${l.shots} shots`)
+  if (parts.length === 0) parts.push(`${l.shots} ${l.shots === 1 ? 'shot' : 'shots'}`)
   return parts.join(', ')
 }
 

@@ -135,5 +135,75 @@ describe('named lines in the career', () => {
     expect(inner.namedLines[0]!.active).toBe(false)
     const after = [trio[0]!, trio[1]!, t].map((id) => inner.data.players.get(id)!.morale)
     expect(after.reduce((a, b) => a + b, 0)).toBeLessThan(before.reduce((a, b) => a + b, 0))
+    // Two games apart, then back together: one reunion story that says so.
+    const swapped = [trio[0]!, trio[1]!, trio[2]!]
+    const others = new Map(swapped.map((id) => [id, { toi: 900, goals: 0, assists: 0, hits: 0, penaltyMinutes: 0, saves: 0, shotsAgainst: 0 }]) as never)
+    inner.trackNamedLines({ playerStats: others })
+    inner.trackNamedLines({ playerStats: others })
+    second[2] = trio[2]!; trio[2] = t
+    inner.trackNamedLines({ playerStats: stats })
+    const reunions = c.getInbox().items.filter((n) => /reunited/.test(n.headline))
+    expect(reunions).toHaveLength(1)
+    expect(reunions[0]!.body).toMatch(/after 2 games apart/)
+  })
+
+  it('a line split by an injury comes back together without a reunion story (bug hunt 2026-12-13)', () => {
+    const { c, inner } = toOpeningDay()
+    const team = inner.data.teams.get(inner.userTeamId)!
+    const trio = team.lines.forwards[0]!
+    const stats = new Map(trio.map((id) => [id, { toi: 900, goals: 1, assists: 1, hits: 0, penaltyMinutes: 0, saves: 0, shotsAgainst: 0 }]) as never)
+    for (let i = 0; i < 15; i++) inner.trackNamedLines({ playerStats: stats })
+    expect(inner.namedLines).toHaveLength(1)
+    // Twice in a season the winger is hurt, the line is broken, and he returns.
+    for (let round = 0; round < 2; round++) {
+      const second = team.lines.forwards[1]!
+      const hurt = inner.data.players.get(trio[2]!) as unknown as { injuryStatus: unknown }
+      hurt.injuryStatus = { kind: 'upperBody', gamesRemaining: 3, description: 'upper body', totalGames: 3 }
+      const t = trio[2]!; trio[2] = second[2]!; second[2] = t
+      inner.checkNamedLineBreakups()
+      expect(inner.namedLines[0]!.active).toBe(false)
+      hurt.injuryStatus = null
+      second[2] = trio[2]!; trio[2] = t
+      inner.trackNamedLines({ playerStats: stats })
+      expect(inner.namedLines[0]!.active).toBe(true)
+    }
+    expect(c.getInbox().items.filter((n) => /reunited|broken up/.test(n.headline))).toHaveLength(0)
+  })
+})
+
+describe('the code, settled (bug hunt 2026-12-13)', () => {
+  type CodeInner = {
+    userTeamId: string
+    year: number
+    data: { teams: Map<string, { roster: string[] }> }
+    codeDebts: Array<Record<string, unknown>>
+    codeHeat: { oppId: string } | null
+    settleCode(day: number, res: unknown): void
+  }
+  const game = (inner: CodeInner, oppId: string, fight: boolean, pim: number) => {
+    const ours = inner.data.teams.get(inner.userTeamId)!.roster[0]!
+    return {
+      homeTeamId: inner.userTeamId, awayTeamId: oppId,
+      playerStats: new Map([[ours, { penaltyMinutes: pim }]] as never),
+      stream: fight ? [{ type: 'penalty', infraction: 'fighting', player: ours, t: 100, period: 1 }] : [],
+    }
+  }
+  it('two settled rematches in a season do not read the same, and a quiet one sends nothing', () => {
+    const { c, inner: raw } = toOpeningDay()
+    const inner = raw as unknown as CodeInner
+    const opps = [...inner.data.teams.keys()].filter((id) => id !== inner.userTeamId).slice(0, 3)
+    const hitterOf = (oppId: string) => inner.data.teams.get(oppId)!.roster[0]!
+    const settle = (oppId: string, day: number, fight: boolean, pim: number, heated: boolean) => {
+      inner.codeDebts.push({ year: inner.year, oppId, raised: true, day: day - 2, hitterId: hitterOf(oppId) })
+      inner.codeHeat = heated ? { oppId } : null
+      inner.settleCode(day, game(inner, oppId, fight, pim))
+    }
+    settle(opps[0]!, 20, true, 5, true)
+    settle(opps[1]!, 40, true, 5, true)
+    settle(opps[2]!, 60, false, 0, true)
+    const mails = c.getInbox().items.filter((n) => n.category === 'result' && /gloves|penalty minutes/.test(n.body))
+    expect(mails).toHaveLength(2)
+    expect(mails[0]!.body).not.toBe(mails[1]!.body)
+    expect(c.getInbox().items.some((n) => /\b0 penalty minutes/.test(n.body))).toBe(false)
   })
 })

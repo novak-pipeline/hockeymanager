@@ -286,7 +286,10 @@ function checkRostersAndCap(ctx: Ctx): void {
   const squad = guarded(ctx, 'getSquad', () => ctx.career.getSquad())
   if (squad) {
     const goalies = squad.rows.filter((p) => p.position === 'G').length
-    if (squad.rosterCount < 18 || squad.rosterCount > 26) issue(ctx, 'major', 'roster', `NHL roster size ${squad.rosterCount} outside 18–26`)
+    // The 26-man limit counts healthy men: the injured sit outside it, as on
+    // NHL injured reserve (the conform in career.ts counts the same way).
+    const healthy = squad.rows.filter((p) => !p.injury).length
+    if (squad.rosterCount < 18 || healthy > 26) issue(ctx, 'major', 'roster', `NHL roster size ${squad.rosterCount} (${healthy} healthy) outside 18–26`)
     if (goalies < 2) issue(ctx, 'major', 'roster', `only ${goalies} goalies on the NHL roster`)
   }
 }

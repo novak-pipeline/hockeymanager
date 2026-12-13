@@ -667,7 +667,8 @@ export function buildGrades(c: DeskCtx, f: GradesFacts): BeatArticle | null {
   }
   const close = say(c, GR_CLOSE, { won, tilt: c.tilt }, slots, 'c')
   if (close) body.push(close)
-  const dek = `${won ? 'Win' : 'Loss'} ${f.gf}-${f.ga}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${f.opp.name}. Best: ${star.name}.`
+  // Winner's total first, as every hockey paper prints it: "Loss 4-3", never "Loss 3-4".
+  const dek = `${won ? 'Win' : 'Loss'} ${scoreline}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${f.opp.name}. Best: ${star.name}.`
   return article(c, 'grades', headline, dek, body, { grades, playerIds: [star.playerId, goat.playerId] })
 }
 

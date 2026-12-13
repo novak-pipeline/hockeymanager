@@ -4,6 +4,8 @@ import { writeBeat } from './beatWriter'
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
+  CODE_SETTLED_POOL,
+  REST_RETURN_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -43,6 +45,8 @@ const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['SCOUT_DIGEST', SCOUT_DIGEST_POOL, ['a', 'b', 'rest', 'total']],
   ['SCOUT_REPORT', SCOUT_REPORT_POOL, ['name', 'pos', 'age', 'role', 'club']],
   ['CEILING', CEILING_POOL, ['name', 'namePoss', 'role', 'age']],
+  ['CODE_SETTLED', CODE_SETTLED_POOL, ['hitter', 'opp', 'pim']],
+  ['REST_RETURN', REST_RETURN_POOL, ['name', 'gamesWord']],
   ['ANNIVERSARY', ANNIVERSARY_POOL, ['what', 'years']],
   ['GAMES_MILESTONE', GAMES_MILESTONE_POOL, ['name', 'n', 'nth', 'pos', 'team']],
   ['SCOUT_NOTE', SCOUT_NOTE_POOL, ['role', 'age', 'club']],
@@ -224,6 +228,7 @@ describe('flavour audit — what counts as a story', () => {
       headline: 'Day 12: Win 3-2 vs BOS',
       body: 'Boston Bruins 2 @ Florida Panthers 3. Two points, honestly earned.',
     })).toBe(false)
+    expect(isBareScoreline({ headline: 'Nov 23: Win 4-2 vs PHI', body: 'Philadelphia Flyers 2 @ Columbus Blue Jackets 4.' })).toBe(true)
     expect(isBareScoreline({ headline: 'Down 2, back to win it: 3-2 over Boston Bruins', body: 'Boston Bruins 2 @ Florida Panthers 3.' })).toBe(false)
   })
 })

@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
 import type { NewsItem } from '@domain'
+import { RESULT_HEADLINE } from '@engine/career/autopilot/flavorAudit'
 
 function captureNews(career: Career): NewsItem[] {
   const captured: NewsItem[] = []
@@ -73,7 +74,7 @@ describe('writing pass — one real season', () => {
     expect(worst[1], `"${worst[0]}" repeated`).toBeLessThanOrEqual(6)
 
     // 3. A dramatic night gets a story in its result mail.
-    const results = news.filter((n) => /^Day \d+: /.test(n.headline) || (n.category === 'result' && /\d+ @ .* \d+/.test(n.body)))
+    const results = news.filter((n) => RESULT_HEADLINE.test(n.headline) || (n.category === 'result' && /\d+ @ .* \d+/.test(n.body)))
     const scoreOnly = /^[^.]* \d+ @ [^.]* \d+( \((OT|SO)\))?\.$/
     const dramatic = results.filter((n) => {
       const m = n.body.match(/ (\d+) @ .* (\d+)(?: \((OT|SO)\))?\./)
@@ -110,4 +111,19 @@ describe('writing pass — one real season', () => {
       expect(n.body, n.body).not.toMatch(/High-upside|projects as a [A-Z0-9#]/)
     }
   }, 600_000)
+})
+
+describe('the result mail is dated, not numbered (bug hunt 2026-12-13)', () => {
+  it('no result headline prints the sim day counter', () => {
+    const data = generateLeague({ seed: 77 })
+    const c = new Career(data, 77, data.league.teams[2]!)
+    for (let i = 0; i < 400 && c.getDashboard().day < 20; i++) {
+      if (c.getDashboard().captainsPending) c.nameCaptainByCoach()
+      c.step()
+    }
+    const results = c.getInbox().items.filter((n) => n.category === 'result')
+    expect(results.length).toBeGreaterThan(3)
+    for (const n of results) expect(n.headline).not.toMatch(/^Day \d+/)
+    expect(results.some((n) => /^(Oct|Nov) \d{1,2}: (Win|Loss|OT loss) /.test(n.headline))).toBe(true)
+  })
 })
