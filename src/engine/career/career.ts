@@ -22474,6 +22474,11 @@ export class Career {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) || ((a.id as string) < (b.id as string) ? -1 : 1))
 
     const book = this.faBook()
+    // Outside the July market nobody signs on these bids by himself: they are
+    // the clubs that would step in if the GM tables an offer. So there is no
+    // "leaning" and no clock running down — the July read used to freeze on the
+    // screen all autumn ("decides ~1d, leaning COL" from September to October).
+    const julyMarket = this.faAnswerClock()?.kind === 'fa'
 
     // Unsigned free agents soften their demands as the summer drags on — the same
     // decay the negotiation engine applies, surfaced so the market visibly cools
@@ -22525,7 +22530,7 @@ export class Career {
         inTalks: session !== undefined && session.year === this.year && session.status !== 'signed' && session.status !== 'walked',
         ...(rivals.length > 0 ? { rivals } : {}),
         ...(bids.length > 0 ? { bids } : {}),
-        ...(offers[0] ? { lean: `Leaning ${bids[0]!.teamAbbr}: ${offers[0].reason}.` } : {}),
+        ...(offers[0] && julyMarket ? { lean: `Leaning ${bids[0]!.teamAbbr}: ${offers[0].reason}.` } : {}),
       }
     })
 

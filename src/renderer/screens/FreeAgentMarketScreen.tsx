@@ -438,15 +438,17 @@ export function FreeAgentMarketScreen(): JSX.Element {
                         <span style={{ color: im.color, fontWeight: 700 }}>{im.label}</span>
                         <span className="muted" style={{ marginLeft: 6 }} title={fa.wants}>{fa.interestNote}</span>
                         {fa.bids && fa.bids.length > 0 && (
-                          <div style={{ marginTop: 3, fontSize: 10, color: 'var(--muted)', lineHeight: 1.45 }} title="Real offers from AI clubs, in the order he ranks them">
-                            <span style={{ color: fa.bids.length >= 3 ? 'var(--danger)' : 'var(--muted)', fontWeight: 700 }}>On the table: </span>
+                          <div style={{ marginTop: 3, fontSize: 10, color: 'var(--muted)', lineHeight: 1.45 }} title={offseasonFa ? 'Real offers from AI clubs, in the order he ranks them' : 'The clubs that would step in with these terms if you table him an offer'}>
+                            <span style={{ color: fa.bids.length >= 3 ? 'var(--danger)' : 'var(--muted)', fontWeight: 700 }}>{offseasonFa ? 'On the table: ' : 'Would bid: '}</span>
                             {fa.bids.slice(0, 3).map((b) => `${b.teamAbbr} ${fmtMoney(b.salary)}×${b.years}`).join(' · ')}{(fa.rivals?.length ?? 0) > 3 ? ` +${(fa.rivals?.length ?? 0) - 3}` : ''}
                             {fa.lean && <div style={{ color: 'var(--text)' }}>{fa.lean}</div>}
                           </div>
                         )}
                       </td>
                       <td>
-                        {fa.decidesInDays <= 0
+                        {!offseasonFa
+                          ? <span className="muted" style={{ fontSize: 10 }} title="Out of the July market he decides only when someone tables an offer, the next day">on an offer</span>
+                          : fa.decidesInDays <= 0
                           ? <span className="chip chip-danger" style={{ fontSize: 10 }}>any day</span>
                           : fa.decidesInDays <= 2
                             ? <span className="chip chip-warn" style={{ fontSize: 10 }}>~{fa.decidesInDays}d</span>
