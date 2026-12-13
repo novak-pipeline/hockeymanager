@@ -758,6 +758,24 @@ export interface QuickSimOptions {
 }
 
 /**
+ * The shot behind a late-phase goal: one shot on goal for the scorer and a
+ * `shot` event in the stream just before the goal (no rng draw, so the rest of
+ * the game's stream is unchanged). `towardX` is the end of the rink he shoots at.
+ */
+function pushGoalShot(ctx: Ctx, t: number, period: number, shooter: PlayerId, towardX: 1 | -1): void {
+  ctx.stream.push({
+    t,
+    period,
+    type: 'shot',
+    shooter,
+    from: { x: 0.7 * towardX, y: 0 },
+    target: { x: towardX, y: 0 },
+    danger: 0.9,
+  })
+  stat(ctx, shooter).shots++
+}
+
+/**
  * Simulate occasional late empty-net goals in one-goal games: a team trailing
  * by 1 in the final 2 minutes will pull its goalie, exposing the net and
  * occasionally conceding an EN goal (or scoring to tie).
@@ -786,6 +804,10 @@ function simEmptyNetPhase(
     const scorer = pickShooter(rng, leadingOn.skaters)
     if (!scorer) return // empty bench: no empty-net goal rather than a crash
     const assists = pickAssists(rng, leadingOn.skaters, scorer)
+    // A goal is a shot: the scorer is credited the shot on goal and the stream
+    // carries it, so the box score and the stats table count it (it used to
+    // leave him 1 G on 0 S).
+    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? 1 : -1)
     leading.goals++
     stat(ctx, scorer.id).goals++
     for (const a of assists) stat(ctx, a.id).assists++
@@ -808,6 +830,7 @@ function simEmptyNetPhase(
     const scorer = pickShooter(rng, trailingOn.skaters)
     if (!scorer) return // empty bench: no tying goal rather than a crash
     const assists = pickAssists(rng, trailingOn.skaters, scorer)
+    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? -1 : 1)
     trailing.goals++
     stat(ctx, scorer.id).goals++
     for (const a of assists) stat(ctx, a.id).assists++
