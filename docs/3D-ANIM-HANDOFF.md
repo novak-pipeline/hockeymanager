@@ -636,3 +636,82 @@ judges in `src/engine/analysis/matchLogic.ts`; `ML_SET=GOALIE_PLAY.on=0,...` rea
   (`GOALIE_PLAY.finishK` 0.74 holds goals; before: 2.90 / 28.1 / 23.3 / 4.2 / 0.906 / 16.1).
 - The 6- and 12-game VT15 gates in agentSim.test move with any change to the sim's random path (collapse lead read 0.089 /
   0.231 / 0.123 / 0.188 across four states of this branch). They are not a property of the play.
+
+## Match logic 2: slow drift-in goals, pace on the wall, goalie beaten for a reason, change rushes (2026-12-13, branch `worktree-agent-a8679ae2994838b27`)
+
+Measures (all skipped unless their env is set; tables can be tried without editing source, `*_SET=TABLE.key=v,...`):
+- `ML_MEASURE=1 ML_GAMES=32 [ML_TAG=x] npx vitest run src/engine/agent/matchLogic.measure.test.ts` - goalie, net front, change rushes, and NEW:
+  SLOW APPROACH / SLOW CARRY-IN (judgeOdd in `src/engine/analysis/matchLogic.ts`), GOALIE 2.5 s after a goal, NEAR MISSES, MOMENTUM,
+  AFTER THE WHISTLE, ODDITIES (stood beside a loose puck, idle 5 s, free carrier skating back out of their zone).
+- `PACE_MEASURE=1 PACE_GAMES=24 npx vitest run src/engine/agent/pace.measure.test.ts` - touches, long carries by area, NEW speed changes.
+- `WALL_MEASURE=1 WALL_GAMES=8 npx vitest run src/engine/agent/wallPress.measure.test.ts` (new) - each wall / behind-net spell from the carrier
+  trace: how long, how it ends, the nearest checker's distance, side, job and speed (the trace now carries `oppX/oppY`).
+- `PERS_MEASURE=1 PERS_GAMES=16 npx vitest run src/engine/agent/personality.measure.test.ts` (new) - snipers / physical / stars against the rest.
+
+Before -> after (32-48 games of the band sample, per game = both teams):
+
+- **Slow drift-in goals (owner, top item).** A shot from inside 20 ft by a man under 8 ft/s over the last 1.5 s. Before: 1.38 of 2.69 close
+  goals a game were slow; slow CARRY-INS scored 0.94 a game at 21%, most with a checker within 3.5 ft at some point (the goal-side checker's
+  drag in command shaping is what slowed him, and the shot was scored as if he were alone); the man on the puck stood ~7 ft off at the release,
+  held at the crease edge by the "no camping in the crease" push. Fix: `SHOT_CONTEST` (agentSim.ts) - inside 25 ft an opponent within 6 ft
+  takes up to 60% of the finish (all of it at 3 ft); the presser on a carrier within 14 ft of the net is exempt from the crease push. After:
+  slow close goals 0.88 of 2.27, slow carry-in goals 0.50, slow carry-ins with nobody within 3.5 ft 0.19 -> 0.06 a game. Untouched glide-ins
+  (nobody within 6 ft) were already rare: 0.13 goals a game, unchanged in all shots (receivers who catch and shoot from a standstill in the
+  slot - real hockey - are most of what is left).
+- **Pace / wall play.** Diagnosis (wallPress measure): on a long wall spell the checker on him had job `puck` 87% of the time but sat ~8 ft
+  off (the contain gap - "on the wall" for the man on the puck meant within 5 ft of the boards, the wall band runs 12 ft off them) and the
+  carrier skated away from him. `WALL_PRESS` (brain.ts): settled in his end the man on the puck takes the angle 0.45 s ahead, 2.2 ft goal-side,
+  flat out; a checker on the carrier's inside on the wall pins him like a goal-side one; and the pinned carrier (checker within 11 ft) prices
+  a carry 0.04/s past 0.8 s (to 0.10) and gains 0.06/s (to 0.15) on a 60%+ pass to a mate in their zone - only him, not TEMPO's tax on
+  every carry. Pace 24 games (final): touch p90 3.75 -> 3.00 s, wall carries over 2 s in their end 83 -> 69 a game (own end 22 -> 23,
+  untouched), behind their net 40 -> 27; wall-press trace spells over 2 s 87 -> 41 a game (8 games). NOT at target (p90 2.5, wall halved): the long spells
+  left have no checker within 10 ft (median) - a free man skating the wall - and pushing harder (carry 0.05 / pass 0.08) only took p90 to
+  2.8 while shots rose more. Shots went 26.4 -> 30.3 a team-game (closer to NHL 30.0: the puck goes to the points and the slot).
+- **Goalie beaten for a reason.** `GOALIE_PLAY` accBase 36 -> 26, accSpan 16 -> 12, moveK 0.3 -> 0.6: one-timers off a pass across the slot
+  scored 10.9% -> 16.8% (final; 19.4% at finishK 1.10), he is 1.2 -> 1.3 ft off his spot at the release and more often moving: "moving"
+  goals 44% -> 57%, clean beats 30% -> 23%. Shooting % by extra open net (none / to 10% / 10-30% / 30%+): 6.3 / 8.8 / 15.2 / 21.6 -> 3.6 /
+  7.4 / 17.7 / 29.5 (finishK 1.10 run). Breakaway deke
+  (`BREAKAWAY_DEKE`, brain.ts): on a breakaway with the chaser 9+ ft behind he means to take it in with a chance 0.45 x (0.4 + 1.2 x hands),
+  drawn once per possession with a hashed draw (`stableDraw` - the sim's dice are untouched), carries in to 18 ft instead of shooting from 32,
+  and values the move x2. Moves on the goalie 0.38 -> 1.17 a game, won 0.09 -> 0.42, deked goals 0.03 -> 0.19 a game (0.5% -> 3.2% of goals).
+  Goalie after a goal: the engine has him on his crease and out of any save act 2.5 s after every goal (0% / 0%) - the bolt-upright look is
+  the renderer's `g_dejected` clip (choreo.ts), not the engine; left for the render3d agent.
+- **Change rushes.** 3+ men changing at once was already 0. Breakaways "against a change" stay ~3 a game, but those are against a man who
+  has just come ON (fresh, within 2.5 s); against a man actually going OFF: breakaways 0.81 -> 0.46, odd-man rushes 0.75 -> 0.38 a game, goals
+  within 8 s of a rush against a change 0.13 -> 0.10 (0.02 before the momentum surge's deeper pinch; 32-48 game samples, noisy). Fix: `CHANGE_PLAY.overdueTheirs` - an overdue shift no longer sends men to the door
+  while the other side has the puck. Shift medians unchanged (39 / 45 s).
+- **Calibration.** `AGENT_TUNING.finishK` 0.97 -> 1.06 (1.10 before the momentum surge, which adds ~0.3 goals a team-game). Final, 48 games:
+  goals 2.96, shots 30.8, save% .910 per team-game (NHL targets 3.07 / 30.0 / .898; before 2.78 / 26.4 / .906 on the old 48); PP goals 0.65
+  a team-game. Final slow-drift numbers: slow close goals 0.92 of 2.48 a game, slow carry-ins with nobody within 3.5 ft 0.08 goals a game.
+
+The owner's second list (engine side, additive stream fields; final numbers are the 48-game run above):
+- **A. Speed changes - NOT achieved.** `BURST` (agentSim.ts) sends the men with 30+ ft to cover flat out for 2.5 s after the puck changes
+  hands. Measured (pace.measure SPEED CHANGES): 2.4% of skater time at 85%+ of top and 0.90 bursts (under half top to 80%+ within 2 s) per
+  skater-minute, off and on alike - while goals rose ~0.3 a team-game. The limit is physics.ts: thrust tapers as (1 - (v/top)^2) and the
+  energy model, so a louder command changes nothing. Left OFF. Next: a sprint thrust in physics (a few strides at full accel, then the drain).
+- **B. Momentum swings.** `MOMENTUM_PUSH` (agentSim.ts) + `SURGE` (brain.ts): after a goal (35 s), a knockdown or a hit over force 22 (20 s),
+  or 35 live seconds of keeping the other side in its own end (25 s), that side surges - its man on the puck presses +0.2 harder and its D
+  may pinch 6 ft deeper. One side at a time; `FrameEvent.surge: 'home' | 'away'` for the renderer (the renderer's own momentum bar,
+  `src/renderer/lib/gameFlow.ts`, is a separate read of the stream and untouched). A side surges 19% of frames; goals while one surges:
+  0.58 a game by it, 0.29 against it. Goals stay in band (above).
+- **C. Near misses** as stream fields (`NEAR_MISS`): `MissedShotEvent.iron` post / crossbar (hashed split, 30% bar): 2.10 posts + 0.77 bars a
+  game; `SaveEvent.across` (ft he covered across the shot, its flight plus 0.4 s of the push he was in): sliding saves 3+ ft 11.4 of 55 a
+  game; `BlockedShotEvent.dive` (10+ ft out, the blocker moving 9+ ft/s): 8.0 of 34 blocks; `PokeCheckEvent.fromBehind` (nobody else
+  goal-side - the breakaway stick check): 12.2 tried, 1.1 won a game. Before: posts existed (no bar), the rest were not in the stream.
+- **D. Personality** (personality.measure, 16 games, per 60 of his ice time): physical players already hit by their hitting composite
+  (physical.ts) - 5.1 against 3.0 hits/60. Stars' 1-on-1: `PERSONA.dekeBonus` - dekes on a skater/60, stars 8.5 -> 10.7, the rest 2.6 -> 2.3.
+  Snipers to the high slot - NOT achieved: pulling their role target there (0.35 / 0.7 / 0.8 of the way) never separated them from the rest
+  (15.7 vs 17.0% of OZ time before, 17.0 vs 17.0% at best); the role spots and getOpen decide where a forward stands. `slotPull` is 0.
+- **E. After the whistle** (`AFTER_WHISTLE`, hashed draws): a freeze with both sides at the crease becomes a shove-and-jostle,
+  `StoppageEvent.scrum` {players, s}: 3.5 of 21.7 freezes a game, 2.8 men, 2.5 s (the men are tied up in dead time); a man sent off has
+  a word with the referee, `StoppageEvent.jaw` {player, s}: 2.5 of 6.4 penalty whistles, 3.0 s. The renderer does not draw either yet.
+
+Oddities for the owner's list (per game, final): a skater standing 1 s beside a loose puck 1.9; a skater idle 5 s in live play 29.7
+(mostly a D holding the point or the far side while play is in the other end - not judged further); a free carrier (nobody within 12 ft)
+skating back out of their zone for 1 s+ 9.5 (before 10.6; regroups are part of it). Shot timeline per goal is in the ODD lines of
+`.cache/matchlogic-<tag>.txt` (the slow goals with the nearest three checkers' role/job and distance).
+
+Files: `src/engine/agent/agentSim.ts` (SHOT_CONTEST, GOALIE_PLAY, finishK, CHANGE_PLAY.overdueTheirs, BURST, NEAR_MISS, MOMENTUM_PUSH,
+AFTER_WHISTLE, the wall pin in command shaping), `src/engine/agent/brain.ts` (WALL_PRESS, BREAKAWAY_DEKE + stableDraw, SURGE, PERSONA),
+`src/engine/agent/world.ts` (Side.surge), `src/domain/events.ts` (additive: iron, across, dive, fromBehind, surge, scrum, jaw),
+`src/engine/analysis/matchLogic.ts` (judgeOdd; change-rush split by men going off), measures as listed at the top.
