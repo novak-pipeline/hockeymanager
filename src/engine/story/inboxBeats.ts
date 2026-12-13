@@ -488,6 +488,17 @@ export const CEILING_POOL: ContentVariant[] = [
     text2: `The staff have revised {name} down to {role}. There is time, but the curve has flattened.` },
 ]
 
+/* ═══════════════════════ back from load management ═══════════════════════
+ * slots: {name} {gamesWord} ("one game", "3 games", or "a few days" when no game was missed)
+ */
+export const REST_RETURN_POOL: ContentVariant[] = [
+  { id: 'rest.a', text: `{name} rested and ready`, text2: `{name} sat {gamesWord} to get his legs back. The training staff have cleared him for the lineup.` },
+  { id: 'rest.b', text: `{name} back from load management`, text2: `After {gamesWord} off, {name} is fresh and available for selection.` },
+  { id: 'rest.c', text: `Fresh legs for {name}`, text2: `{gamesWord} out of the lineup did the job. {name} is available again.` },
+  { id: 'rest.d', text: `{name} available again`, text2: `The rest is over: {name} missed {gamesWord} and comes back at full strength.` },
+  { id: 'rest.e', text: `{name} done resting`, text2: `{name} is back in the mix after sitting {gamesWord} to manage his workload.` },
+]
+
 /* ═══════════════════════ the code, settled ═══════════════════════
  * The rematch after a dirty hit on one of ours. ctx: fought (bool)
  * slots: {hitter} (their man who threw the hit) {opp} (their club) {pim} (our penalty minutes, ≥2 when not fought)

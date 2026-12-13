@@ -340,6 +340,8 @@ export interface Player {
    * player; it auto-clears once he's fresh again. Absent = available.
    */
   resting?: boolean
+  /** Match day the current rest began, for the return note ("sat 3 games"). Additive. */
+  restSince?: number
 
   /**
    * Match-rust counter: games still needed to shake off the ring rust after a

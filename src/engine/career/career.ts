@@ -590,6 +590,7 @@ import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
   CODE_SETTLED_POOL,
+  REST_RETURN_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -10878,8 +10879,21 @@ export class Career {
       const p = this.data.players.get(id)
       if (p?.resting && p.fatigue <= 8) {
         p.resting = false
-        this.pushNews('injury', `${p.name} rested and ready`,
-          `${p.name} has been given his legs back after a spell of load management — he's fresh and available for selection.`,
+        // One fixed sentence used to arrive every time (six times verbatim in a
+        // season when the staff kept resting the same man): a pool, and the
+        // length of the rest.
+        const since = p.restSince
+        delete p.restSince
+        const sat = since === undefined ? 0 : this.data.league.schedule.filter((g) => g.result && g.day > since && g.day <= day &&
+          ((g.homeTeamId as string) === (this.userTeamId as string) || (g.awayTeamId as string) === (this.userTeamId as string))).length
+        const gamesWord = sat === 0 ? 'a few days' : sat === 1 ? 'one game' : `${sat} games`
+        const written = writeBeat({
+          pool: REST_RETURN_POOL, ctx: {}, slots: { name: p.name, gamesWord },
+          key: `rest|${id as string}|${this.year}|${day}`, ledger: this.contentLedger, year: this.year, day,
+        })
+        const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+        this.pushNews('injury', written?.headline ?? `${p.name} rested and ready`,
+          cap(written?.body ?? `${p.name} is fresh and available for selection.`),
           { playerId: id as string, teamId: this.userTeamId as string })
       }
     }
@@ -39154,7 +39168,8 @@ export class Career {
     }
     if (p.injuryStatus) return { ok: false, resting: false, message: `${p.name} is already injured.` }
     p.resting = !p.resting
-    if (!p.resting) delete p.resting
+    if (p.resting) p.restSince = this.currentDay
+    else { delete p.resting; delete p.restSince }
     return { ok: true, resting: p.resting === true }
   }
 
