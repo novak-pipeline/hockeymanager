@@ -280,8 +280,6 @@ const DOOR_HANDOVER_FT = 6
 const GOAL_HUG_S = 3.6
 const GOAL_GO_S = 4.6
 const GOAL_TAPS_S = 3.4
-/** The scoring line goes along its bench in file this far apart (ft): at 4.2 the five arrived together and stood bunched at the end of the bench. */
-const GOAL_FILE_FT = 7
 /** Half the bench's length either side of its middle (ft), and the middle (the benches are 30 ft, centred at x -/+26). */
 const BENCH_HALF_FT = 13
 const BENCH_MID_X = 26
@@ -2577,11 +2575,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               const k = file.indexOf(b)
               if (now < cel.tapAt) {
                 // to the end of the bench they will come along, each in his place in the file, to be there together
-                const tx = mid - along * (BENCH_HALF_FT + 2 + k * GOAL_FILE_FT)
+                const tx = mid - along * (BENCH_HALF_FT + 2 + k * 4.2)
                 const d = Math.hypot(tx - b.x, benchY - b.y)
                 cmds.set(b, { tx, ty: benchY, speed: clamp(d / Math.max(0.4, cel.tapAt - now), 9, 30), arrive: false, urgency: 0.75 })
               } else {
-                cmds.set(b, { tx: mid + along * (BENCH_HALF_FT + 6 - k * GOAL_FILE_FT), ty: benchY, speed: 11.5, arrive: true, urgency: 0.5 })
+                cmds.set(b, { tx: mid + along * (BENCH_HALF_FT + 6 - k * 4.2), ty: benchY, speed: 11.5, arrive: true, urgency: 0.5 })
               }
               return
             }
