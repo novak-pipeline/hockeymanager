@@ -65,9 +65,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
-- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
+- `broadcast-snaps.mjs` (69) —
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -653,7 +653,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Linkify.tsx` (92) Linkify — turn any prose containing player names into clickable links to their profile. · resetNameIndex, useNameIndex, Linkify
 - `MarkForMeetingButton.tsx` (80) Compact "mark for meeting" control for dense table rows (stats, Data Hub). · MarkForMeetingButton
 - `MatchNightFrames.tsx` (337) Match night frames (P6, B6.1/B6.2) — the pregame match-day card and the postgame receipts rendered inside the ProcessingOverlay for SIMMED games. · PregameFrame, PostgameFrame
-- `MenuKit.tsx` (295) MENU KIT — the shared pieces of the front end (title, new career, load, settings-from-title): scene backdrop, club crest, keyboard/controller-style… · useSceneArt, MenuBackdrop, ClubCrest, clubVars, useMenuNav, KeyHints +4
+- `MenuKit.tsx` (300) MENU KIT — the shared pieces of the front end (title, new career, load, settings-from-title): scene backdrop, club crest, keyboard/controller-style… · useSceneArt, MenuBackdrop, ClubCrest, clubVars, useMenuNav, KeyHints +4
 - `MusicMini.tsx` (47) The soundtrack's transport at the foot of the sidebar: what is playing, previous / pause / next, and volume. · useMusic, MusicMini
 - `NavContext.tsx` (239) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +3
 - `NavIcon.tsx` (75) — · NavIcon
@@ -784,7 +784,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `MedicalScreen.tsx` (350) MedicalScreen — FM/FBM-style Medical Centre. · MedicalScreen
 - `MentorshipScreen.tsx` (100) — · MentorshipScreen
 - `NegotiationScreen.tsx` (806) The negotiation room — a stateful, multi-round contract table. · NegotiationScreen
-- `NewCareerScreen.tsx` (164) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
+- `NewCareerScreen.tsx` (165) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1093) — · OffseasonScreen
 - `PlayerProfileScreen.tsx` (2565) Player Profile — tabbed FM-style view. · PlayerProfileScreen
 - `PlayoffsScreen.tsx` (326) — · PlayoffsScreen
@@ -793,7 +793,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScoutMeetingScreen.tsx` (284) The convened recurring Scout Meeting — the recruitment desk's briefing. · ScoutMeetingScreen
 - `ScoutProfileScreen.tsx` (193) Scout profile — a staff scout's page: attributes, info & current assignment, and the players he's watching / has surfaced. · ScoutProfileScreen
 - `ScoutingScreen.tsx` (1997) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
-- `SettingsScreen.tsx` (662) Settings screen — includes the PRESS PASS panel for BYO API key, writer model selection, and feature toggles. · SettingsScreen
+- `SettingsScreen.tsx` (712) Settings screen — includes the PRESS PASS panel for BYO API key, writer model selection, and feature toggles. · SettingsScreen
 - `SquadPlannerScreen.tsx` (300) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (818) — · SquadScreen
 - `StaffBriefingScreen.tsx` (265) The convened Staff Meeting — the interactive war-room. · StaffBriefingScreen

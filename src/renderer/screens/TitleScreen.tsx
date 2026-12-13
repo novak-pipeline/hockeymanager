@@ -53,7 +53,7 @@ export function TitleScreen(props: {
 
   return (
     <div className="menu-root menu-title">
-      <MenuBackdrop scene="arena-night" tone="hero" focus="68% 40%" />
+      <MenuBackdrop scene="fe-rafters" tone="hero" />
 
       <div className="mt-col">
         <header className="mt-brand mk-enter">

@@ -60,7 +60,7 @@ export function NewCareerScreen(props: {
 
   return (
     <div className="menu-root menu-flow nc-world setup-inner" ref={rootRef}>
-      <MenuBackdrop scene="locker-room" tone="work" />
+      <MenuBackdrop scene="fe-ice" tone="work" />
 
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
@@ -100,6 +100,7 @@ export function NewCareerScreen(props: {
                     <span className="nc-db-note">{db.note}</span>
                   </span>
                   <span className="nc-db-tick"><Icon size={18}><Icons.Check /></Icon></span>
+                  <span className="nc-db-glyph" aria-hidden>{db.kind === 'fictional' ? <Icons.Globe weight="thin" /> : <Icons.Squad weight="thin" />}</span>
                 </button>
               )
             })}
