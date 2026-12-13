@@ -1,7 +1,7 @@
 # Scene art prompts (backdrops)
 
 Prompts for the full-screen scene backdrops, written 2026-12-13 for Max to generate by hand. Each image goes in
-`assets/scenes/<file name>` (git-ignored art stays out of commits if it is not ours to publish). The game shows them
+`assets/scenes/<file name>` (that folder is committed and the repo is public, so only images we have the right to publish). The game shows them
 behind a dark UI: menus and text sit on the **left ~40%**, so that side must stay dark and calm.
 
 ## How to use
