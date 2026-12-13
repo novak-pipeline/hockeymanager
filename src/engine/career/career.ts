@@ -1276,6 +1276,18 @@ export interface TeamInfo {
   /** Mean overall of the projected top skaters, for the picker. */
   strength: number
   colors: { primary: number; secondary: number }
+  /* Optional, display-only extras for the new-career club cards (additive). */
+  /** Total cap hits on the roster today. */
+  payroll?: number
+  salaryCap?: number
+  /** Home arena and capacity, when the source DB has them (mods). */
+  arena?: string
+  arenaCapacity?: number
+  /** Mean age of the roster, one decimal. */
+  avgAge?: number
+  /** The club's best skater and starting goalie by name (no ratings). */
+  topSkater?: { name: string; position: string }
+  starterGoalie?: { name: string }
 }
 
 export interface StandingRow {
@@ -1420,7 +1432,14 @@ export function buildTeamList(data: LeagueData): TeamInfo[] {
   const confName = new Map(data.league.conferences.map((c) => [c.id, c.name]))
   return data.league.teams.map((teamId) => {
     const team = data.teams.get(teamId)!
-    const strength = teamStrengthRating(team.roster.map((id) => data.players.get(id)!))
+    const roster = team.roster.map((id) => data.players.get(id)!).filter(Boolean)
+    const strength = teamStrengthRating(roster)
+    const ranked = (pos: (p: Player) => boolean): Player[] =>
+      roster.filter(pos).sort((a, b) => overall(b.composites, b.position) - overall(a.composites, a.position))
+    const topSkater = ranked((p) => p.position !== 'G')[0]
+    const starter = ranked((p) => p.position === 'G')[0]
+    const payroll = roster.reduce((s, p) => s + (p.contract?.salary ?? 0), 0)
+    const avgAge = roster.length ? Math.round((roster.reduce((s, p) => s + p.age, 0) / roster.length) * 10) / 10 : undefined
     return {
       teamId,
       name: team.name,
@@ -1430,6 +1449,13 @@ export function buildTeamList(data: LeagueData): TeamInfo[] {
       division: divName.get(team.divisionId) ?? '',
       strength,
       colors: { ...team.colors },
+      payroll,
+      salaryCap: team.finances.salaryCap,
+      ...(team.arena ? { arena: team.arena } : {}),
+      ...(team.arenaCapacity ? { arenaCapacity: team.arenaCapacity } : {}),
+      ...(avgAge !== undefined ? { avgAge } : {}),
+      ...(topSkater ? { topSkater: { name: topSkater.name, position: topSkater.position } } : {}),
+      ...(starter ? { starterGoalie: { name: starter.name } } : {}),
     }
   })
 }

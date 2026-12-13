@@ -24,7 +24,7 @@ const sampleSnapshot = (): string =>
     phase: 'regularSeason',
     year: 2031,
     userTeamId: 't1',
-    leagueData: { teams: [['t1', { name: 'Sample Club' }]] },
+    leagueData: { teams: [['t1', { name: 'Sample Club', abbreviation: 'SMP', colors: { primary: 0x123456, secondary: 0xabcdef } }]] },
     // Repetitive bulk that stands in for careerHistory — must survive intact.
     players: Array.from({ length: 50 }, (_, i) => ({
       id: `p${i}`,
@@ -80,5 +80,8 @@ describe('save compression', () => {
     expect(entry?.header.saveName).toBe('Test Save')
     expect(entry?.header.teamName).toBe('Sample Club')
     expect(entry?.header.year).toBe(2031)
+    // the title screen's Continue crest
+    expect(entry?.header.teamAbbr).toBe('SMP')
+    expect(entry?.header.teamColors).toEqual({ primary: 0x123456, secondary: 0xabcdef })
   })
 })

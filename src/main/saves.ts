@@ -35,6 +35,9 @@ const SLOT_PATTERN = /^[a-z0-9-]{1,40}$/i
 export interface SaveHeader {
   saveName?: string
   teamName?: string
+  /** Display-only: the user club's abbreviation and colours (title-screen crest). */
+  teamAbbr?: string
+  teamColors?: { primary: number; secondary: number }
   year?: number
   phase?: string
   savedAt?: string
@@ -115,8 +118,14 @@ function extractHeader(parsed: unknown): SaveHeader {
   try {
     const leagueData = s['leagueData'] as { teams?: Array<[string, unknown]> } | undefined
     const entry = leagueData?.teams?.find(([id]) => id === s['userTeamId'])
-    const name = (entry?.[1] as { name?: unknown } | undefined)?.name
+    const team = entry?.[1] as { name?: unknown; abbreviation?: unknown; colors?: { primary?: unknown; secondary?: unknown } } | undefined
+    const name = team?.name
     if (typeof name === 'string') header.teamName = name
+    if (typeof team?.abbreviation === 'string') header.teamAbbr = team.abbreviation
+    const c = team?.colors
+    if (c && typeof c.primary === 'number' && typeof c.secondary === 'number') {
+      header.teamColors = { primary: c.primary, secondary: c.secondary }
+    }
   } catch {
     /* header stays partial — listing must never fail on one odd save */
   }

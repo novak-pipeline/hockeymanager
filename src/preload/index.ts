@@ -22,6 +22,8 @@ const api = {
         header: {
           saveName?: string
           teamName?: string
+          teamAbbr?: string
+          teamColors?: { primary: number; secondary: number }
           year?: number
           phase?: string
           savedAt?: string

@@ -22,6 +22,21 @@ describe('buildTeamList', () => {
       expect(t.colors.primary).toBeGreaterThan(0)
     }
   })
+
+  it('carries the new-career card extras: cap picture, names, age (no ratings)', () => {
+    const data = generateLeague({ seed: 1 })
+    for (const t of buildTeamList(data)) {
+      const team = [...data.teams.values()].find((x) => x.id === t.teamId)!
+      expect(t.payroll).toBe(team.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 0))
+      expect(t.salaryCap).toBe(team.finances.salaryCap)
+      expect(t.topSkater?.name).toBeTruthy()
+      expect(t.topSkater?.position).not.toBe('G')
+      expect(t.starterGoalie?.name).toBeTruthy()
+      expect(t.avgAge).toBeGreaterThan(18)
+      expect(t.avgAge).toBeLessThan(40)
+      expect(Object.keys(t.topSkater ?? {})).toEqual(['name', 'position'])
+    }
+  })
 })
 
 describe('Career — playoff odds', () => {

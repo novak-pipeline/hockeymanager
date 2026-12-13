@@ -24,8 +24,6 @@ import { THEME_PRESETS } from './components/themes'
 import { ToastStack } from './components/Toast'
 import { bumpRefresh, toast, useUiStore } from './components/store'
 import { Notice } from './components/ui'
-import { Icon } from './components/primitives'
-import { Icons } from './components/icons'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
@@ -72,6 +70,7 @@ import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
 import { SaveManager } from './components/SaveManager'
+import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
@@ -81,6 +80,13 @@ import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
 type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
+
+/** The front end's loading card stays up at least this long, so a fast hop
+ *  reads as a beat (the contract going through) rather than a flicker. */
+const LOADING_BEAT_MS = 700
+function beat(ms: number = LOADING_BEAT_MS): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
 
 /** Where an unnamed manual save goes when the GM presses Save without opening
  *  the manager. Named saves get their own slug (SaveManager.slugSlot). */
@@ -114,6 +120,8 @@ export function App(): JSX.Element {
   const [saves, setSaves] = useState<CareerSaveInfo[]>([])
   const [loadOpen, setLoadOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // What the front end shows while a slow hop runs (world build, job, save).
+  const [loading, setLoading] = useState<{ title: string; detail: string; team?: { name: string; abbr: string; colors?: { primary: number; secondary: number } } } | null>(null)
   // Mod picker state
   const [availableMods, setAvailableMods] = useState<ModListEntry[]>([])
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
@@ -122,6 +130,8 @@ export function App(): JSX.Element {
     ? {
         slot: saves[0]!.slot,
         teamName: saves[0]!.teamName,
+        ...(saves[0]!.teamAbbr ? { teamAbbr: saves[0]!.teamAbbr } : {}),
+        ...(saves[0]!.teamColors ? { teamColors: saves[0]!.teamColors } : {}),
         year: saves[0]!.year,
         phase: saves[0]!.phase,
         savedAt: saves[0]!.savedAt,
@@ -155,6 +165,9 @@ export function App(): JSX.Element {
   const createLeague = async (): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
+    setLoading(selectedModId
+      ? { title: 'Loading the world', detail: 'Reading the roster mod: clubs, players and contracts.' }
+      : { title: 'Building the world', detail: 'Sixteen clubs, their rosters and contracts, a draft class and a season of history.' })
     let res
     if (selectedModId) {
       // Load the real-roster mod database then send it to the worker.
@@ -162,13 +175,15 @@ export function App(): JSX.Element {
       if (!modData) {
         toast(`Failed to load mod "${selectedModId}"`, 'error')
         setBusy(false)
+        setLoading(null)
         return
       }
-      res = await client.newLeagueFromMod(modData, seed)
+      ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
     } else {
-      res = await client.newLeague(seed)
+      ;[res] = await Promise.all([client.newLeague(seed), beat()])
     }
     setBusy(false)
+    setLoading(null)
     if (res.type === 'teamList') {
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')
@@ -182,8 +197,14 @@ export function App(): JSX.Element {
   const openSave = async (slot: string, fallbackName: string): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
+    const info = saves.find((sv) => sv.slot === slot)
+    setLoading({
+      title: `Back to ${info?.teamName ?? fallbackName}`,
+      detail: 'Opening the save: rosters, the standings, your inbox and every deal still on the table.',
+      ...(info ? { team: { name: info.teamName, abbr: info.teamAbbr ?? '', ...(info.teamColors ? { colors: info.teamColors } : {}) } } : {}),
+    })
     try {
-      const snapshot = await loadCareer(slot)
+      const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
       const dashRes = await client.getDashboard()
@@ -204,14 +225,21 @@ export function App(): JSX.Element {
       toast(`Load failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
     } finally {
       setBusy(false)
+      setLoading(null)
     }
   }
 
   const pickTeam = async (team: TeamInfo): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
-    const res = await client.startCareer(team.teamId, 'offseason')
+    setLoading({
+      title: `Welcome to the ${team.name}`,
+      detail: 'The owner is setting your mandate. The league office is sending over the paperwork.',
+      team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
+    })
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason'), beat()])
     setBusy(false)
+    setLoading(null)
     if (res.type === 'error') {
       toast(res.message, 'error')
       return
@@ -241,12 +269,9 @@ export function App(): JSX.Element {
             />
           )}
           {phase === 'settings' && (
-            <div className="prelude">
-              <button className="setup-back" onClick={() => setPhase('title')}>
-                <Icon size={14}><Icons.Back /></Icon> Main menu
-              </button>
+            <MenuSettingsFrame onBack={() => setPhase('title')}>
               <SettingsScreen />
-            </div>
+            </MenuSettingsFrame>
           )}
           {phase === 'setup' && (
             <NewCareerScreen
@@ -274,6 +299,15 @@ export function App(): JSX.Element {
               busy={busy}
               onLoad={(slot, label) => void openSave(slot, label)}
               onClose={() => setLoadOpen(false)}
+            />
+          )}
+          {loading && phase !== 'shell' && (
+            <MenuLoading
+              title={loading.title}
+              detail={loading.detail}
+              {...(loading.team && loading.team.abbr
+                ? { crest: <ClubCrest name={loading.team.name} abbr={loading.team.abbr} {...(loading.team.colors ? { colors: loading.team.colors } : {})} size={84} /> }
+                : {})}
             />
           )}
           {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} />}

@@ -11,11 +11,13 @@
  * Used from two places: the title screen (load-only) and the shell's topbar
  * (the full manager). Disk access stays behind lib/saves.ts.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteCareerSave, listCareerSaves, type CareerSaveInfo } from '../lib/saves'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { fmtDate } from './format'
+import { ClubCrest, useMenuNav } from './MenuKit'
+import { managedSeasonLabel } from '../../engine/shared/seasonLabel'
 
 const PHASE_LABEL: Record<string, string> = {
   regularSeason: 'Regular season',
@@ -56,6 +58,9 @@ export function SaveManager(props: {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [name, setName] = useState(props.suggestedName ?? '')
   const [working, setWorking] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  // Arrow keys walk the Load buttons (Esc is handled below).
+  useMenuNav(dialogRef, { enabled: props.mode === 'load', autoFocusKey: rows?.length ?? -1 })
 
   const refresh = useCallback((): void => {
     void listCareerSaves()
@@ -89,7 +94,7 @@ export function SaveManager(props: {
 
   return (
     <div className="modal-backdrop" onClick={props.onClose}>
-      <div className="modal savemgr" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className={`modal savemgr${props.mode === 'load' ? ' savemgr-load' : ''}`} ref={dialogRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <header className="modal-head">
           <h2 className="modal-title">{props.mode === 'load' ? 'Load career' : 'Saved careers'}</h2>
           <button className="modal-close" onClick={props.onClose} aria-label="Close">×</button>
@@ -124,18 +129,22 @@ export function SaveManager(props: {
           {rows !== null && rows.length === 0 && !error && (
             <p className="savemgr-empty">No saved careers yet. Start one and the game keeps an autosave for you.</p>
           )}
-          {(rows ?? []).map((r) => (
+          {(rows ?? []).map((r, i) => (
             <div className={`savemgr-row${r.slot === 'autosave' ? ' auto' : ''}`} key={r.slot}>
-              <span className="savemgr-icon">
-                <Icon size={18}>{r.slot === 'autosave' ? <Icons.Bell /> : <Icons.History />}</Icon>
-              </span>
+              {r.teamAbbr ? (
+                <ClubCrest name={r.teamName} abbr={r.teamAbbr} {...(r.teamColors ? { colors: r.teamColors } : {})} size={40} className="savemgr-crest" />
+              ) : (
+                <span className="savemgr-icon">
+                  <Icon size={18}>{r.slot === 'autosave' ? <Icons.Bell /> : <Icons.History />}</Icon>
+                </span>
+              )}
               <span className="savemgr-id">
                 <span className="savemgr-name">
                   {r.saveName}
                   {r.slot === 'autosave' && <span className="savemgr-tag">AUTO</span>}
                 </span>
                 <span className="savemgr-meta">
-                  {r.teamName} · {r.year} · {PHASE_LABEL[r.phase] ?? r.phase}
+                  {r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {PHASE_LABEL[r.phase] ?? r.phase}
                 </span>
                 <span className="savemgr-meta dim">
                   {timeLabel(r.savedAt, r.mtimeMs)} · {sizeLabel(r.sizeBytes)}
@@ -146,6 +155,8 @@ export function SaveManager(props: {
                   className="btn btn-primary btn-sm"
                   disabled={busy}
                   onClick={() => props.onLoad(r.slot, r.saveName)}
+                  data-nav
+                  {...(i === 0 ? { 'data-nav-default': true } : {})}
                 >
                   Load
                 </button>
