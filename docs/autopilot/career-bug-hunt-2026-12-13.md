@@ -84,5 +84,5 @@ Ordered by how often a GM meets it and how much it costs trust.
 ## Gates
 
 - Fresh-cache tsc: web 177, node 157 (at the limits; no new errors).
-- vitest `--no-file-parallelism`: see the final note in the agent report.
+- vitest `--no-file-parallelism`, every directory touched: `src/engine/career` and the full-sim calibration test (1305 passed), and `src/engine/quick`, `src/engine/story`, `src/engine/league`, `src/domain` and `src/renderer` (2124 passed). No failures. A whole-repo run was stopped after 19 minutes in `src/engine/agent/agentSim.test.ts`. It had one failure there ("scores only through the mouth", 40 s under load). That is the match-engine agent's area, and none of these changes touch it.
 - Trade volume (world health, modded, seed 7): 82.5/season, in band 70–130; deadline day 19 (band 15–35).
