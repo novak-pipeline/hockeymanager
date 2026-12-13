@@ -488,6 +488,31 @@ export const CEILING_POOL: ContentVariant[] = [
     text2: `The staff have revised {name} down to {role}. There is time, but the curve has flattened.` },
 ]
 
+/* ═══════════════════════ the code, settled ═══════════════════════
+ * The rematch after a dirty hit on one of ours. ctx: fought (bool)
+ * slots: {hitter} (their man who threw the hit) {opp} (their club) {pim} (our penalty minutes, ≥2 when not fought)
+ */
+export const CODE_SETTLED_POOL: ContentVariant[] = [
+  { id: 'code.f.a', conditions: { fought: true }, text: `{opp} rematch: the code, honoured`,
+    text2: `It took until the rematch, but it was answered. The gloves came off, the room stood up on the bench, and {hitter} knows exactly why.` },
+  { id: 'code.f.b', conditions: { fought: true }, text: `Answered in the {opp} rematch`,
+    text2: `{hitter} got his answer tonight. The gloves came off and the bench was on its feet before the linesmen got in.` },
+  { id: 'code.f.c', conditions: { fought: true }, text: `Settled the old way with {opp}`,
+    text2: `Last meeting it was {hitter}'s hit. This time the gloves came off, and that is the end of it.` },
+  { id: 'code.f.d', conditions: { fought: true }, text: `The bench stood up for that one against {opp}`,
+    text2: `Nobody in the room forgot what {hitter} did last time. The gloves came off, and the whole building heard the bench.` },
+  { id: 'code.f.e', conditions: { fought: true }, text: `{hitter} knew it was coming`,
+    text2: `The rematch had a debt on it, and it got paid: gloves off, a full bench on its feet.` },
+  { id: 'code.m.a', conditions: { fought: false }, text: `A message sent to {opp}`,
+    text2: `No fight, but nobody on the other bench mistook it for a quiet night: {pim} penalty minutes and every one of them on purpose.` },
+  { id: 'code.m.b', conditions: { fought: false }, text: `No fight with {opp}, but the point was made`,
+    text2: `{pim} penalty minutes against the club that sent {hitter} after us last time. Not one of them was an accident.` },
+  { id: 'code.m.c', conditions: { fought: false }, text: `Finishing every check on {hitter}`,
+    text2: `{hitter} wore it all night. {pim} penalty minutes, and the bench did not apologise for any of them.` },
+  { id: 'code.m.d', conditions: { fought: false }, text: `A long night for {hitter}`,
+    text2: `No fight. Just {pim} penalty minutes of reminders that the last meeting was not forgotten.` },
+]
+
 /* ═══════════════════════ the anniversary ═══════════════════════
  * The headline IS the memory. ctx: kind (chronicle kind), years (1, or more)
  * slots: {what} (the chronicle headline) {years}

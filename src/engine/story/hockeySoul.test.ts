@@ -170,3 +170,40 @@ describe('named lines in the career', () => {
     expect(c.getInbox().items.filter((n) => /reunited|broken up/.test(n.headline))).toHaveLength(0)
   })
 })
+
+describe('the code, settled (bug hunt 2026-12-13)', () => {
+  type CodeInner = {
+    userTeamId: string
+    year: number
+    data: { teams: Map<string, { roster: string[] }> }
+    codeDebts: Array<Record<string, unknown>>
+    codeHeat: { oppId: string } | null
+    settleCode(day: number, res: unknown): void
+  }
+  const game = (inner: CodeInner, oppId: string, fight: boolean, pim: number) => {
+    const ours = inner.data.teams.get(inner.userTeamId)!.roster[0]!
+    return {
+      homeTeamId: inner.userTeamId, awayTeamId: oppId,
+      playerStats: new Map([[ours, { penaltyMinutes: pim }]] as never),
+      stream: fight ? [{ type: 'penalty', infraction: 'fighting', player: ours, t: 100, period: 1 }] : [],
+    }
+  }
+  it('two settled rematches in a season do not read the same, and a quiet one sends nothing', () => {
+    const { c, inner: raw } = toOpeningDay()
+    const inner = raw as unknown as CodeInner
+    const opps = [...inner.data.teams.keys()].filter((id) => id !== inner.userTeamId).slice(0, 3)
+    const hitterOf = (oppId: string) => inner.data.teams.get(oppId)!.roster[0]!
+    const settle = (oppId: string, day: number, fight: boolean, pim: number, heated: boolean) => {
+      inner.codeDebts.push({ year: inner.year, oppId, raised: true, day: day - 2, hitterId: hitterOf(oppId) })
+      inner.codeHeat = heated ? { oppId } : null
+      inner.settleCode(day, game(inner, oppId, fight, pim))
+    }
+    settle(opps[0]!, 20, true, 5, true)
+    settle(opps[1]!, 40, true, 5, true)
+    settle(opps[2]!, 60, false, 0, true)
+    const mails = c.getInbox().items.filter((n) => n.category === 'result' && /gloves|penalty minutes/.test(n.body))
+    expect(mails).toHaveLength(2)
+    expect(mails[0]!.body).not.toBe(mails[1]!.body)
+    expect(c.getInbox().items.some((n) => /\b0 penalty minutes/.test(n.body))).toBe(false)
+  })
+})

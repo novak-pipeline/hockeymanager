@@ -4,6 +4,7 @@ import { writeBeat } from './beatWriter'
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
+  CODE_SETTLED_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -43,6 +44,7 @@ const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['SCOUT_DIGEST', SCOUT_DIGEST_POOL, ['a', 'b', 'rest', 'total']],
   ['SCOUT_REPORT', SCOUT_REPORT_POOL, ['name', 'pos', 'age', 'role', 'club']],
   ['CEILING', CEILING_POOL, ['name', 'namePoss', 'role', 'age']],
+  ['CODE_SETTLED', CODE_SETTLED_POOL, ['hitter', 'opp', 'pim']],
   ['ANNIVERSARY', ANNIVERSARY_POOL, ['what', 'years']],
   ['GAMES_MILESTONE', GAMES_MILESTONE_POOL, ['name', 'n', 'nth', 'pos', 'team']],
   ['SCOUT_NOTE', SCOUT_NOTE_POOL, ['role', 'age', 'club']],

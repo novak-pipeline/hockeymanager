@@ -589,6 +589,7 @@ import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCall
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
+  CODE_SETTLED_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -30141,11 +30142,21 @@ export class Career {
     const pim = [...res.playerStats].filter(([pid]) => this.userTeam.roster.includes(pid)).reduce((n, [, s]) => n + s.penaltyMinutes, 0)
     const hitter = this.data.players.get(asPlayerId(debt.hitterId))?.name ?? 'their man'
     if (!heated && !fought) return
-    this.pushNews('result', fought ? 'The code, honoured' : 'A message sent',
-      fought
-        ? `It took until the rematch, but it was answered. The gloves came off, the room stood up on the bench, and ${hitter} knows exactly why.`
-        : `No fight, but nobody on the other bench mistook it for a quiet night: ${pim} penalty minutes and every one of them on purpose.`,
-      { teamId: this.userTeamId as string, salience: 58 })
+    // A heated rematch with no fight and no penalties is a quiet night, not a
+    // "message sent" (it used to read "0 penalty minutes and every one of them
+    // on purpose").
+    if (!fought && pim <= 0) return
+    const written = writeBeat({
+      pool: CODE_SETTLED_POOL,
+      ctx: { fought },
+      slots: { hitter, pim: String(pim), opp: this.data.teams.get(asTeamId(oppId))?.name ?? 'the other bench' },
+      key: `code|${oppId}|${this.year}|${day}`,
+      ledger: this.contentLedger,
+      year: this.year,
+      day,
+    })
+    if (!written) return
+    this.pushNews('result', written.headline, written.body, { teamId: this.userTeamId as string, salience: 58 })
   }
 
   /** Line nicknames: a forward trio that plays together and produces earns a name. */
