@@ -154,7 +154,7 @@ function BrowseStep(props: {
 
   return (
     <div className="menu-root menu-flow nc-pick" ref={rootRef}>
-      <MenuBackdrop scene="boardroom" tone="work" />
+      <MenuBackdrop scene="fe-gantry" tone="work" />
 
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
@@ -319,7 +319,7 @@ function ContractStep(props: {
 
   return (
     <div className="menu-root menu-flow nc-contract" ref={rootRef}>
-      <MenuBackdrop scene="owner-suite" tone="work" />
+      <MenuBackdrop scene="fe-board" tone="work" />
 
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
@@ -367,10 +367,10 @@ function ContractStep(props: {
           </section>
 
           <footer className="nc-sign-row">
-            <div className="nc-sign-line">
-              <span className="nc-sign-scrawl">{props.busy ? 'Signed' : ''}</span>
-              <span className="nc-sign-caption">General Manager</span>
-            </div>
+            <p className="nc-sign-note">
+              Signing starts the career. The owner's mandate for the season is waiting in your
+              inbox.
+            </p>
             <button className="mk-cta nc-sign brief-cta" onClick={props.onSign} disabled={props.busy} data-nav data-nav-default>
               <Icon size={18}><Icons.Signing /></Icon>
               {props.busy ? 'Signing…' : 'Sign the contract'}

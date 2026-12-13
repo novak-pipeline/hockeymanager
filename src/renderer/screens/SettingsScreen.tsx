@@ -1,6 +1,10 @@
 /**
  * Settings screen — includes the PRESS PASS panel for BYO API key,
  * writer model selection, and feature toggles.
+ *
+ * layout 'tabs' (settings from the title screen): the same panels grouped into
+ * four tabs, two panels side by side, so each tab fits one screen without
+ * scrolling. 'page' (the in-career screen) is the long stack, unchanged.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Icons } from '../components/icons'
@@ -53,7 +57,16 @@ const MODEL_OPTIONS: Array<{ value: string; label: string; note: string }> = [
   { value: 'claude-sonnet-4-5', label: 'Sonnet (Premium)',  note: 'Better prose · ~10× cost' },
 ]
 
-export function SettingsScreen(): JSX.Element {
+type SettingsTab = 'display' | 'sound' | 'voices' | 'press'
+const SETTINGS_TABS: Array<[SettingsTab, string]> = [
+  ['display', 'Display'],
+  ['sound', 'Sound'],
+  ['voices', 'Voices'],
+  ['press', 'Press & writer'],
+]
+
+export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.Element {
+  const [tab, setTab] = useState<SettingsTab>('display')
   const [keyDraft, setKeyDraft] = useState('')
   const [keyStatus, setKeyStatus] = useState<KeyStatus>('unknown')
   const [saveMsg, setSaveMsg] = useState('')
@@ -120,10 +133,8 @@ export function SettingsScreen(): JSX.Element {
   const themeMode = useUiStore((s) => s.themeMode)
   const setThemeMode = useUiStore((s) => s.setThemeMode)
 
-  return (
-    <section className="stack">
-      <ScreenHeader title="Settings" />
-
+  const appearancePanel = (
+    <>
       {/* ── APPEARANCE ── */}
       <Panel title="Appearance">
         <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
@@ -153,11 +164,10 @@ export function SettingsScreen(): JSX.Element {
         </div>
       </Panel>
 
-      {/* ── MATCH GRAPHICS ── */}
-      <MatchGraphicsPanel />
-      <MatchAudioPanel />
-      <SoundtrackPanel />
-
+    </>
+  )
+  const pressPanel = (
+    <>
       {/* ── PRESS PASS ── */}
       <Panel>
         <div className="stack">
@@ -268,6 +278,46 @@ export function SettingsScreen(): JSX.Element {
         </div>
       </Panel>
 
+    </>
+  )
+
+  if (props.layout === 'tabs') {
+    return (
+      <section className="settings-tabs">
+        <div className="mk-chips settings-tabbar" role="tablist" aria-label="Settings sections">
+          {SETTINGS_TABS.map(([id, label]) => (
+            <button
+              key={id}
+              className={`mk-chip${tab === id ? ' on' : ''}`}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              onFocus={() => setTab(id)}
+              data-nav
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={`settings-tabbody t-${tab}`} role="tabpanel">
+          {tab === 'display' && (<>{appearancePanel}<MatchGraphicsPanel /></>)}
+          {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
+          {tab === 'voices' && <VoicePanel />}
+          {tab === 'press' && (<>{pressPanel}<FeedModelPanel /></>)}
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section className="stack">
+      <ScreenHeader title="Settings" />
+
+      {appearancePanel}
+      <MatchGraphicsPanel />
+      <MatchAudioPanel />
+      <SoundtrackPanel />
+      {pressPanel}
       <FeedModelPanel />
       <VoicePanel />
     </section>

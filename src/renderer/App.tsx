@@ -270,7 +270,7 @@ export function App(): JSX.Element {
           )}
           {phase === 'settings' && (
             <MenuSettingsFrame onBack={() => setPhase('title')}>
-              <SettingsScreen />
+              <SettingsScreen layout="tabs" />
             </MenuSettingsFrame>
           )}
           {phase === 'setup' && (

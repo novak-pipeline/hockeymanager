@@ -151,6 +151,9 @@ export function useMenuNav(
       const el = root.current
       if (!el || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
       const active = document.activeElement as HTMLElement | null
+      // Never steal keys from a control outside this menu, or from a slider.
+      if (active && active !== document.body && !el.contains(active)) return
+      if (active instanceof HTMLInputElement && active.type === 'range') return
       if (e.key === 'Escape') {
         if (isTyping(active) && active && (active as HTMLInputElement).value) return
         if (back.current) { e.preventDefault(); back.current() }
@@ -262,6 +265,8 @@ export function MenuLoading(props: {
 
 /** Settings opened from the title: the same backdrop, a framed panel, Esc back. */
 export function MenuSettingsFrame(props: { onBack: () => void; children: ReactNode }): JSX.Element {
+  const tabsRef = useRef<HTMLElement>(null)
+  useMenuNav(tabsRef)
   const back = useRef(props.onBack)
   back.current = props.onBack
   useEffect(() => {
@@ -277,17 +282,17 @@ export function MenuSettingsFrame(props: { onBack: () => void; children: ReactNo
   }, [])
   return (
     <div className="menu-root menu-flow menu-settings">
-      <MenuBackdrop scene="arena-night" tone="work" />
+      <MenuBackdrop scene="fe-rafters" tone="work" />
       <header className="nc-top mk-enter">
-        <button className="mk-back" onClick={props.onBack} autoFocus>
+        <button className="mk-back" onClick={props.onBack}>
           <span aria-hidden>←</span> Main menu
         </button>
         <h1 className="ms-title">Settings</h1>
         <span className="nc-top-spacer" />
       </header>
-      <main className="ms-panel mk-enter d1">{props.children}</main>
+      <main className="ms-panel mk-enter d1" ref={tabsRef}>{props.children}</main>
       <footer className="nc-bar slim">
-        <KeyHints hints={[['Esc', 'Main menu']]} />
+        <KeyHints hints={[['←→', 'Section'], ['Esc', 'Main menu']]} />
       </footer>
     </div>
   )
