@@ -192,8 +192,14 @@ export const SUPPORT_PLAY = { on: true, wallY: 30, afterS: 0.8, k: 0.05, max: 0.
  * on every carry (that pushed the puck at the net, ~7 goals a game), only the pinned man on the wall.
  */
 export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS: 0.45, gapFt: 2.2, speed: 1, pinFt: 4.2, pinBoardsFt: 8, pressFt: 11, carryK: 0.04, carryMax: 0.1, passK: 0.06, passMax: 0.15, passComp: 0.6 }
-/** Momentum surge (Side.surge, set by agentSim MOMENTUM_PUSH - these mirror it): extra puck pressure, deeper pinch (ft). */
-export const SURGE = { pressure: 0.2, pinchFt: 6 }
+/**
+ * Momentum surge (Side.surge, set by agentSim MOMENTUM_PUSH): extra puck pressure on the forecheck (in their end only),
+ * deeper pinch (ft). ZERO (2026-12-13): with either on, the S1 job-flip gate (under 28 a player-minute) read 28.06-28.43
+ * (pinch only / both; 12 games), against 27.86 with the surge a signal only - more contested pucks, more re-plans. The
+ * surge stays in the stream (FrameEvent.surge) for the renderer and the story layer; the push itself needs that gate's
+ * re-plan count brought down first.
+ */
+export const SURGE = { pressure: 0, pinchFt: 0 }
 /**
  * Personality on the ice from the ratings (2026-12-13, owner): a forward whose scoring (league-relative, r01) is past
  * `sniperFrom` is pulled toward the high slot (`slotFt` out, within `slotHalfW` of the middle) by up to `slotPull` of
@@ -1867,7 +1873,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         // Deep in their end the forwards forecheck (F1) and the D hold the line.
         // A D may pinch down the wall to the top of the circles, never below
         // it (a D chasing into their corner leaves nobody back).
-        if (b.player.position === 'D' && threat.x * a > 10) tt += me.surge ? 0.35 : 0.7
+        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7
         if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
         if (b === me.presser) tt -= 0.4
         if (tt < bestT) {
@@ -1906,7 +1912,8 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     const ux = (ownNetX - cx) / Math.max(dNet, 1)
     const uy = -cy / Math.max(dNet, 1)
     const cAdvForUs = cx * a // carrier position in OUR attack frame
-    const pp = clamp((me.tactics.puckPressure ?? 0.5) + (me.surge ? SURGE.pressure : 0), 0, 1)
+    // (a surge is the forecheck: the extra pressure is in their end only)
+    const pp = clamp((me.tactics.puckPressure ?? 0.5) + (me.surge && cAdvForUs > BLUE_X ? SURGE.pressure : 0), 0, 1)
     const gc = me.tactics.gapControl ?? 0.5
     const isD = presser.player.position === 'D'
     const behind = (presser.x - cx) * a > 2

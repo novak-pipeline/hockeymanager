@@ -175,8 +175,9 @@ export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.4 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
-  // SHOT_CONTEST takes some of the in-tight finish), then -> 1.06 with MOMENTUM_PUSH on (it adds ~0.3 goals a team-game)
-  finishK: 1.06,
+  // SHOT_CONTEST takes some of the in-tight finish); 1.08 with the after-whistle and star-deke extras (1.06 while the momentum
+  // surge pushed, see brain.ts SURGE)
+  finishK: 1.08,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
