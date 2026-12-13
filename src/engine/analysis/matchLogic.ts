@@ -339,3 +339,180 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
   for (const [id, ls] of lastSeenG) closeShift(id, firstSeenG.get(id)!, ls)
   return r
 }
+
+/**
+ * Slow approach and other oddities (2026-12-13; owner: "a player slowly skating close to the net then a
+ * goal"). A shot from inside `nearFt` of the net whose shooter averaged under `slowFtS` over the last
+ * `windowS` before the release, with no opponent skater coming within `checkFt` of him in that window: he
+ * glided in untouched at a walk. Real carriers that close are at speed (drive, cut, pounce) or checked.
+ * Plus, per game, episodes of: a skater standing (under `standFtS`) within `puckFt` of a loose puck for
+ * `standS`; a skater idle (under `standFtS`) for `idleS` in live play; a carrier in their zone skating back
+ * toward his own blue line at over `backFtS` for `backS` with nobody within `backFreeFt` of him.
+ */
+export const ODD = { carryS: 1, nearFt: 20, slowFtS: 8, windowS: 1.5, checkFt: 6, standFtS: 2, puckFt: 8, standS: 1, idleS: 5, backFtS: 10, backS: 1, backFreeFt: 12 }
+
+export interface OddReport {
+  games: number
+  shotsNear: number
+  slowShots: number
+  slowUncheckedShots: number
+  slowUncheckedGoals: number
+  goalsNear: number
+  standByPuck: number
+  idle: number
+  turnBack: number
+  /** Slow close shots by the nearest opponent over the window (ft): under 3.5 (on him) / 3.5-6 / over 6; and their goals. */
+  slowByCheck: number[]
+  slowGoalsByCheck: number[]
+  slowGoals: number
+  /** Slow close shots where he CARRIED it in (had it on his stick at least `carryS` of the window), by checker bin; and their goals. */
+  carryByCheck: number[]
+  carryGoalsByCheck: number[]
+  /** Slow carried close shots by shot origin. */
+  carryOrigin: Record<string, number>
+  ex: string[]
+}
+export const emptyOdd = (): OddReport => ({ games: 0, shotsNear: 0, slowShots: 0, slowUncheckedShots: 0, slowUncheckedGoals: 0, goalsNear: 0, standByPuck: 0, idle: 0, turnBack: 0, slowByCheck: [0, 0, 0], slowGoalsByCheck: [0, 0, 0], slowGoals: 0, carryByCheck: [0, 0, 0], carryGoalsByCheck: [0, 0, 0], carryOrigin: {}, ex: [] })
+
+const span0 = (w: { t: number }[]): number => w[w.length - 1]!.t - w[0]!.t
+
+export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''): OddReport {
+  r.games++
+  type F = { t: number; pos: Map<PlayerRef, { x: number; y: number; home: boolean; tag?: string }>; puck: { x: number; y: number }; carrier: PlayerRef | null; homeA: number }
+  const buf: F[] = []
+  let prev: F | null = null
+  const stand = new Map<PlayerRef, number>()
+  const idle = new Map<PlayerRef, number>()
+  let back: { id: PlayerRef; since: number; counted: boolean } | null = null
+  let pendingShot: { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null = null
+  let inPlay = false
+  for (const e of stream) {
+    if (e.type === 'faceoff') inPlay = true
+    if (e.type === 'whistle' || e.type === 'periodEnd' || e.type === 'gameEnd') inPlay = false
+    if (e.type === 'shot') {
+      const t = playAbsT(e)
+      const fx = e.from.x * HX
+      const fy = e.from.y * HY
+      const dNet = Math.min(Math.hypot(fx - GOAL_X, fy), Math.hypot(fx + GOAL_X, fy))
+      pendingShot = null
+      if (dNet > ODD.nearFt || e.tippedFrom) continue
+      const win = buf.filter((f) => f.t >= t - ODD.windowS - 1e-6 && f.t <= t + 1e-6)
+      if (win.length < 3) continue
+      r.shotsNear++
+      let path = 0
+      let minD = Infinity
+      let held = 0
+      for (let i = 0; i < win.length; i++) {
+        if (i > 0 && win[i]!.carrier === e.shooter) held += win[i]!.t - win[i - 1]!.t
+        const me = win[i]!.pos.get(e.shooter)
+        if (!me) continue
+        if (i > 0) {
+          const pm = win[i - 1]!.pos.get(e.shooter)
+          if (pm) path += Math.hypot(me.x - pm.x, me.y - pm.y)
+        }
+        for (const [id, q] of win[i]!.pos) if (id !== e.shooter && q.home !== me.home) minD = Math.min(minD, Math.hypot(q.x - me.x, q.y - me.y))
+      }
+      const span = win[win.length - 1]!.t - win[0]!.t
+      const v = path / Math.max(span, 0.25)
+      const bin = minD < 3.5 ? 0 : minD <= ODD.checkFt ? 1 : 2
+      let who = ''
+      {
+        const last = win[win.length - 1]!
+        const me = last.pos.get(e.shooter)
+        if (me) who = [...last.pos.entries()].filter(([, q]) => q.home !== me.home).map(([, q]) => ({ d: Math.hypot(q.x - me.x, q.y - me.y), tag: q.tag })).sort((p, q) => p.d - q.d).slice(0, 3).map((q) => `${q.tag} ${q.d.toFixed(0)}ft`).join(', ')
+        who = `v ${(path / Math.max(span0(win), 0.25)).toFixed(1)} held ${held.toFixed(1)}s from ${dNet.toFixed(0)}ft; nearest: ${who}`
+      }
+      if (v < ODD.slowFtS) {
+        r.slowShots++
+        r.slowByCheck[bin]!++
+        if (minD > ODD.checkFt) r.slowUncheckedShots++
+        const carried = held >= ODD.carryS
+        if (carried) {
+          r.carryByCheck[bin]!++
+          const o = e.origin ?? '?'
+          r.carryOrigin[o] = (r.carryOrigin[o] ?? 0) + 1
+        }
+        pendingShot = { shooter: e.shooter, t, slowUn: minD > ODD.checkFt, bin, carried, who }
+      }
+      if (!pendingShot) pendingShot = { shooter: e.shooter, t, slowUn: false, bin: -1, carried: false, who: '' }
+      continue
+    }
+    if (e.type === 'goal') {
+      inPlay = false
+      const ps = pendingShot as { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null
+      if (ps && ps.shooter === e.scorer && playAbsT(e) - ps.t < 3) {
+        r.goalsNear++
+        if (ps.bin >= 0) {
+          r.slowGoals++
+          r.slowGoalsByCheck[ps.bin]!++
+          if (ps.carried) r.carryGoalsByCheck[ps.bin]!++
+          if (ps.bin >= 1 && r.ex.length < 12) r.ex.push(`${tag} t=${ps.t.toFixed(1)} goal by ${String(e.scorer)}: slow, nearest checker ${ps.bin === 1 ? '3.5-6' : 'over 6'} ft (${ps.who})`)
+        }
+        if (ps.slowUn) {
+          r.slowUncheckedGoals++
+        }
+      }
+      pendingShot = null
+      continue
+    }
+    if (e.type !== 'frame') continue
+    const t = playAbsT(e)
+    const pos = new Map<PlayerRef, { x: number; y: number; home: boolean; tag?: string }>()
+    for (const s of e.home) pos.set(s.player, { x: s.pos.x * HX, y: s.pos.y * HY, home: true, tag: `${s.role ?? '?'}/${s.job ?? '?'}` })
+    for (const s of e.away) pos.set(s.player, { x: s.pos.x * HX, y: s.pos.y * HY, home: false, tag: `${s.role ?? '?'}/${s.job ?? '?'}` })
+    const f: F = { t, pos, puck: { x: e.puck.x * HX, y: e.puck.y * HY }, carrier: e.puckCarrier, homeA: Math.sign(e.awayGoalie.pos.x || 1) }
+    const live = inPlay && prev !== null && t - prev.t > 0.01 && t - prev.t < 0.3
+    if (!live) {
+      buf.length = 0
+      stand.clear()
+      idle.clear()
+      back = null
+    } else {
+      const dt = t - prev!.t
+      for (const [id, q] of pos) {
+        const p0 = prev!.pos.get(id)
+        if (!p0) continue
+        const v = Math.hypot(q.x - p0.x, q.y - p0.y) / dt
+        const still = v < ODD.standFtS
+        // idle anywhere
+        if (still) {
+          const s0 = idle.get(id) ?? t
+          if (!idle.has(id)) idle.set(id, t)
+          else if (t - s0 >= ODD.idleS && t - dt - s0 < ODD.idleS) r.idle++
+        } else idle.delete(id)
+        // standing by a loose puck
+        const byPuck = still && f.carrier === null && Math.hypot(q.x - f.puck.x, q.y - f.puck.y) < ODD.puckFt
+        if (byPuck) {
+          const s0 = stand.get(id) ?? t
+          if (!stand.has(id)) stand.set(id, t)
+          else if (t - s0 >= ODD.standS && t - dt - s0 < ODD.standS) {
+            r.standByPuck++
+          }
+        } else stand.delete(id)
+      }
+      // carrier turning back in their zone, free
+      const c = f.carrier
+      const cq = c !== null ? pos.get(c) : undefined
+      const cp = c !== null ? prev!.pos.get(c) : undefined
+      let turning = false
+      if (c !== null && cq && cp) {
+        const a = cq.home ? f.homeA : -f.homeA
+        const vBack = (-(cq.x - cp.x) * a) / dt
+        let free = true
+        for (const [id, q] of pos) if (id !== c && q.home !== cq.home && Math.hypot(q.x - cq.x, q.y - cq.y) < ODD.backFreeFt) free = false
+        turning = cq.x * a > 30 && vBack > ODD.backFtS && free
+      }
+      if (turning) {
+        if (!back || back.id !== c) back = { id: c!, since: t, counted: false }
+        else if (!back.counted && t - back.since >= ODD.backS) {
+          back.counted = true
+          r.turnBack++
+        }
+      } else back = null
+    }
+    buf.push(f)
+    while (buf.length > 0 && buf[0]!.t < t - ODD.windowS - 0.5) buf.shift()
+    prev = f
+  }
+  return r
+}

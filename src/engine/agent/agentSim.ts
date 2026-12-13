@@ -351,7 +351,17 @@ export const LOOSE_PICK = { base: 0.85, easyRel: 22, relScale: 70 }
  * distance, one-timer bonus) with the same labels, for before / after.
  * `finishK` rescales the whole so goals a game stay in the calibration band.
  */
-export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.3, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 10, vSpan: 5, accBase: 36, accSpan: 16, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
+/**
+ * A contested shot in tight (2026-12-13; owner: "a player slowly skating close to the net then a goal"). Of the
+ * goals scored from inside 20 ft, half came off a man going under 8 ft/s over the last 1.5 s - most with a checker
+ * right on him (the goal-side checker's drag is what slowed him) - and his shot was scored as if he were alone:
+ * those slow carry-ins scored 21%. A shot from inside `inFt` with an opponent within `onFt` of the shooter loses
+ * up to `k` of its finish (all of it at `fullFt`): his stick is checked, he is hurried and off balance. And the
+ * man on a carrier within `creaseFt` of the net is not held at the crease edge (he stood 7 ft off at the release).
+ */
+export const SHOT_CONTEST = { on: true, inFt: 25, onFt: 6, fullFt: 3, k: 0.6, creaseFt: 14 }
+// 2026-12-13: accBase 36 -> 26, accSpan 16 -> 12, moveK 0.3 -> 0.6 (a pass across the slot beats his push: one-timers off it scored 10.9% -> 13.8%, he is 1.2 -> 1.4 ft off his spot at the release; with SHOT_CONTEST it holds goals in band).
+export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 10, vSpan: 5, accBase: 26, accSpan: 12, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
 
 /**
  * Line changes on the fly (2026-12-07, owner: "no breakaways from the whole
@@ -1936,6 +1946,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (onRebound) eff *= 1.3 // rebound, goalie scrambling
         }
         eff *= 1 + Math.min(screen, 2) * AGENT_TUNING.screenXg // can't see it
+        // A man ON him in tight (SHOT_CONTEST): his stick and body are on the shooter's hands - hurried, lifted, off balance.
+        if (SHOT_CONTEST.on && !tipped && !opp.pulled && dist < SHOT_CONTEST.inFt) {
+          let cd = Infinity
+          for (const o of opp.skaters) if (o.stun <= 0) cd = Math.min(cd, Math.hypot(o.x - c.x, o.y - c.y))
+          if (cd < SHOT_CONTEST.onFt) eff *= 1 - SHOT_CONTEST.k * clamp((SHOT_CONTEST.onFt - cd) / (SHOT_CONTEST.onFt - SHOT_CONTEST.fullFt), 0, 1)
+          if (tm && cd < SHOT_CONTEST.onFt) tm.dbg['shotContested'] = (tm.dbg['shotContested'] ?? 0) + 1
+        }
         if (tipper) eff *= 1.4
         if (beatGoalie && GP.on) eff *= GP.dekeK // he went with the fake: the finish is into the side he left
         if (beatGoalie && !GP.on) eff *= DEKE.beatG // he bit on the deke: the net is open (GOALIE_PLAY: the geometry says so)
@@ -2913,6 +2930,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         oppCmdV: nc ? nc.speed : -1,
         oppCmdD: nc ? Math.hypot(nc.tx - c.x, nc.ty - c.y) : -1,
         oppStun: near ? near.stun : 0,
+        oppX: near ? near.x : 0,
+        oppY: near ? near.y : 0,
         stun: c.stun
       })
     }
@@ -2964,7 +2983,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
         // No camping in the crease: a target inside it is moved to its edge.
         const raw = cmds.get(b)
-        if (raw && b !== w.carrier) {
+        // (SHOT_CONTEST.creaseFt: the man on a carrier in tight takes him where he is, crease or not - held at its edge
+        // he stood 7 ft off a shooter walking in at a crawl, 2026-12-13)
+        const onTight = SHOT_CONTEST.on && b === s.presser && w.carrier !== null && w.control !== null && w.control !== s && Math.hypot(w.carrier.x + s.a * GOAL_X, w.carrier.y) < SHOT_CONTEST.creaseFt
+        if (raw && b !== w.carrier && !onTight) {
           for (const sg of [1, -1]) {
             const cx = sg * GOAL_X
             const ddx = raw.tx - cx

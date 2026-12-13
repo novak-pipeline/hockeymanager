@@ -179,6 +179,16 @@ export const SHAPE_TUNING = { breakoutX: -25, smooth: 0.45 }
  *     somewhere to put it.
  */
 export const SUPPORT_PLAY = { on: true, wallY: 30, afterS: 0.8, k: 0.05, max: 0.15, shortFt: 40, minFt: 8, openFt: 2.5, lane: 0.45, bonus: 0.05, lowFt: 15, deepAdv: 74, bumperAdv: 77, bumperY: 15, pointBackFt: 28 }
+/**
+ * Wall press (2026-12-13; the pace finding: a man skated it along their wall for over 2 s ~104 times a game,
+ * 3.9 s on average, with the checker on him trailing ~8 ft off - the contain gap, because "on the wall" for
+ * the man on the puck meant within 5 ft of the boards and the wall band runs 12 ft off them). Settled in our
+ * end (`afterS` into their possession, `depthFt` inside our blue line), with him on the wall band (|y| >
+ * `wallY`) or behind our net, the man on the puck does not contain: he takes the angle `leadS` ahead of where
+ * the carrier is going, `gapFt` goal-side, at `speed` of his top - he angles him into the boards and pins him
+ * there (the goal-side checker's slow-down in command shaping), so the bump pass or the cycle is the play.
+ */
+export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS: 0.45, gapFt: 2.2, speed: 1 }
 export const INCLOSE = { radius: IN_TIGHT.radiusFt, deadline: IN_TIGHT.capS, holdCost: 0.02, minSpeed: 0.8, protectSpeed: 0.72 }
 /**
  * W3 S5, the carrier's pass has to GAIN something (owner: "pass ping-pong").
@@ -1898,7 +1908,9 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // the puck closes and takes the body/stick before the carrier can
       // walk in or circle the net for seconds.
       const inHouse = Math.hypot(ownNetX - cx, cy) < DZ.engageFt
-      const vulnerable = onWall || csp < 7 || turnedAway || inHouse
+      // Wall press (WALL_PRESS): settled in our end, on the wall band or behind our net, he is pinned, not contained.
+      const wallPress = WALL_PRESS.on && !me.shorthanded && !pkZone && !opp.pulled && cAdvForUs < -(BLUE_X + WALL_PRESS.depthFt) && (Math.abs(cy) > WALL_PRESS.wallY || cAdvForUs < -GOAL_X + 1) && w.t - w.possSince > WALL_PRESS.afterS
+      const vulnerable = onWall || csp < 7 || turnedAway || inHouse || wallPress
       // A carrier standing still gets no respect: the man on him steps INTO
       // him (body and stick) instead of waiting a stick-length away.
       // (W3 S8, the kill: on the perimeter the aggressive kill goes at him,
@@ -1906,11 +1918,12 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // closes only when he bobbles it or turns his back.)
       const perimeter = pkZone && Math.hypot(ownNetX - cx, cy) > PK_PLAY.perimeterFt
       const inside = pkZone && perimeter ? (pkAggr ? PK_PLAY.gapAggressive : turnedAway || csp < 4 ? PK_PLAY.close : PK_PLAY.gapPassive) : vulnerable ? 3.2 : clamp(10 - pp * 4, 6, 10)
+      const leadS = wallPress ? WALL_PRESS.leadS : 0.25
       cmds.set(presser, {
-        tx: cx + ux * inside + threat.vx * 0.25,
-        ty: cy + uy * inside + threat.vy * 0.25,
+        tx: cx + ux * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vx * leadS,
+        ty: cy + uy * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vy * leadS,
         // (the aggressive kill goes at him flat out)
-        speed: presser.caps.top * (perimeter && pkAggr ? 1 : 0.75 + pp * 0.25),
+        speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : 0.75 + pp * 0.25),
         arrive: !vulnerable && !(perimeter && pkAggr),
         urgency: perimeter && pkAggr ? 1 : 0.75 + pp * 0.25,
         // Face him while he's slow or still coming; once he has speed on

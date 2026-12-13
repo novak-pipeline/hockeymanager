@@ -14,9 +14,9 @@ import { join } from 'node:path'
 import { it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
-import { emptyChangeRush, emptyGoalie, emptyNetFront, judgeChangeRush, judgeGoalie, judgeNetFront } from '@engine/analysis/matchLogic'
-import { AGENT_TUNING, CHANGE_PLAY, GOALIE_PLAY, NET_FRONT, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { DEKE, RUSH_PLAY, SUPPORT_PLAY } from './brain'
+import { ODD, emptyChangeRush, emptyGoalie, emptyNetFront, emptyOdd, judgeChangeRush, judgeGoalie, judgeNetFront, judgeOdd } from '@engine/analysis/matchLogic'
+import { AGENT_TUNING, CHANGE_PLAY, GOALIE_PLAY, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
+import { DEKE, RUSH_PLAY, SUPPORT_PLAY, WALL_PRESS } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -30,7 +30,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   for (const kv of (process.env.ML_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
@@ -41,6 +41,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   const gl = emptyGoalie()
   const nf = emptyNetFront()
   const cr = emptyChangeRush()
+  const od = emptyOdd()
   let shots = 0
   let goals = 0
   const tm = emptyAgentTelemetry()
@@ -51,6 +52,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
     judgeGoalie(out.stream, gl)
     judgeNetFront(out.stream, nf, `g${i}`)
     judgeChangeRush(out.stream, cr, isD, `g${i} seed ${5000 + i}`)
+    judgeOdd(out.stream, od, `g${i}`)
     for (const e of out.stream) {
       if (e.type === 'shot') shots++
       if (e.type === 'goal') {
@@ -75,9 +77,13 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
     `CHANGES per game: spells ${f2(cr.spells / games)}, by the most men going off at once 1/2/3/4/5+: ${cr.wave.slice(1, 5).map((n) => f2(n / games)).join(' / ')} / ${f2((cr.wave[5]! + cr.wave[6]!) / games)} | both defencemen at once ${f2(cr.bothD / games)} | started when: ${Object.entries(cr.startState).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
     `SHIFTS (s): forwards median ${f2(pct(cr.shiftF, 0.5))} mean ${f2(mean(cr.shiftF))} p90 ${f2(pct(cr.shiftF, 0.9))} | defence median ${f2(pct(cr.shiftD, 0.5))} mean ${f2(mean(cr.shiftD))} p90 ${f2(pct(cr.shiftD, 0.9))}`,
     ...cr.ex.map((x) => 'RUSH ' + x),
+    `SLOW APPROACH (inside ${ODD.nearFt} ft, under ${ODD.slowFtS} ft/s over the last ${ODD.windowS} s, nobody within ${ODD.checkFt} ft): shots ${f2(od.slowUncheckedShots / games)} a game of ${f2(od.shotsNear / games)} close shots (slow at all ${f2(od.slowShots / games)}), GOALS ${f2(od.slowUncheckedGoals / games)} a game of ${f2(od.goalsNear / games)} close goals | all slow close shots by nearest checker under 3.5 / 3.5-6 / over 6 ft: ${od.slowByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.slowGoalsByCheck.map((n) => f2(n / games)).join(' / ')} (slow close goals ${f2(od.slowGoals / games)} of ${f2(od.goalsNear / games)})`,
+    `SLOW CARRY-IN (had it ${ODD.carryS}+ s of the window): shots by nearest checker under 3.5 / 3.5-6 / over 6 ft ${od.carryByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.carryGoalsByCheck.map((n) => f2(n / games)).join(' / ')} | origin ${Object.entries(od.carryOrigin).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
+    `ODDITIES per game: stood ${ODD.standS} s beside a loose puck ${f2(od.standByPuck / games)} | idle ${ODD.idleS} s in live play ${f2(od.idle / games)} | free carrier skating back out of their zone ${f2(od.turnBack / games)}`,
+    ...od.ex.slice(0, 16).map((x) => 'ODD ' + x),
   ]
   mkdirSync('.cache', { recursive: true })
   writeFileSync(join('.cache', `matchlogic${process.env.ML_TAG ? '-' + process.env.ML_TAG : ''}.txt`), lines.join('\n') + '\n')
   // eslint-disable-next-line no-console
-  console.log(lines.slice(0, 10).join('\n'))
+  console.log(lines.filter((l) => !l.startsWith('NET FRONT g') && !l.startsWith('RUSH g') && !l.startsWith('ODD g')).join('\n'))
 }, 3_600_000)

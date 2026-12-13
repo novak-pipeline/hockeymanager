@@ -33,6 +33,9 @@ export interface CarrierTrace {
   oppCmdV: number
   oppCmdD: number
   oppStun: number
+  /** Where the nearest opponent is (ft; wall-press measure: is he goal-side). */
+  oppX?: number
+  oppY?: number
   stun: number
 }
 
