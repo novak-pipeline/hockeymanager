@@ -281,6 +281,10 @@ export interface Player {
   nhlDraftEligible?: boolean
   /** Player has already been drafted. */
   nhlDrafted?: boolean
+  /** Date (ISO) he last changed clubs in a trade. The league market leaves a
+   *  man it just moved alone for a month: no GM flips a player the morning
+   *  after he arrives (bug hunt 2026-12-13). Optional/additive. */
+  lastTradedISO?: string
 
   /** Preferred junior league / development pathway string from source DB. */
   juniorPreference?: string

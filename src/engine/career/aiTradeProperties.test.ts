@@ -27,6 +27,7 @@ function watch(seed: number, teamIdx: number, steps: number): Seen[] {
   c.trainingCamp = null
   c.boardMeetingYear = null
   const seen: Seen[] = []
+  const movedOn = new Map<string, string>() // player id → ISO date he last moved
   const execute = c.executeAiAiDeal.bind(c)
   c.executeAiAiDeal = (deal: AiAiTradeResult & { shape?: string }, day: number, hint?: string): void => {
     const players: Map<string, Player> = c.data.players
@@ -102,6 +103,17 @@ function watch(seed: number, teamIdx: number, steps: number): Seen[] {
       const HARD = new Set(['noTrade', 'rosterShort', 'cornerstone'])
       if (HARD.has(forBuyer)) problems.push(`the buyer's own rule says no: ${forBuyer}`)
       if (HARD.has(forSeller)) problems.push(`the seller's own rule says no: ${forSeller}`)
+    }
+    // NOBODY IS FLIPPED: a man a club just acquired is not moved again within
+    // a month (bug hunt 2026-12-13: one winger changed clubs three times in
+    // three days, twice on one of them).
+    const today: string = c.beatDateISO(c.currentDay)
+    for (const p of [...out, ...back, ...kids]) {
+      const last = movedOn.get(p.id as string)
+      if (last && Date.parse(`${today}T12:00:00Z`) - Date.parse(`${last}T12:00:00Z`) < 30 * 86_400_000) {
+        problems.push(`${p.name} moved again on ${today}, ${last} was his last trade`)
+      }
+      movedOn.set(p.id as string, today)
     }
     seen.push({ shape: deal.shape ?? '?', summary: deal.summary, problems })
     execute(deal, day, hint)

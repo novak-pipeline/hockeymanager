@@ -1612,6 +1612,9 @@ function svPctText(l: { sv?: number; sa?: number }): string {
   return v.toFixed(3).replace(/^0/, '')
 }
 
+/** Days after a trade before the league market will move the same man again. */
+const TRADE_COOLDOWN_DAYS = 30
+
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -26460,6 +26463,7 @@ export class Career {
         bGivesPicks: receive.picks,
         allPicks: this.picks,
       })
+      this.stampTraded([...give.players, ...receive.players].map((p) => p.id))
       this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : undefined }
@@ -26969,6 +26973,7 @@ export class Career {
       bGivesPicks: offer.userReceivesPicks,
       allPicks: this.picks,
     })
+    this.stampTraded([...offer.userGivesPlayerIds, ...offer.userReceivesPlayerIds])
     this.telemetry.trade(this.year, { aiAi: false, window: this.userTradeWindow() })
     for (const id of offer.userGivesPlayerIds) {
       if (farmIds.has(id as string)) this.moveProspectBetweenOrgs(id, this.userTeamId, offer.partnerTeamId)
@@ -27755,8 +27760,11 @@ export class Career {
     const clubs = this.marketClubs()
     const floorOf = (t: Team): number => capFloorFor(t.finances.salaryCap)
     const prospectsOf = (t: Team): Player[] => buyerProspects(t, this.data.teams, this.data.players)
+    // No club flips a man it acquired this month (a player was moving three
+    // times in three days: acquired at breakfast, retained-and-sold by dinner).
+    const justTraded = this.recentlyTradedIds()
     for (let i = 0; i < n; i++) {
-      const busy = new Set<string>()
+      const busy = new Set<string>(justTraded)
       for (const p of this.pendingLeagueDeals) {
         for (const id of [...p.deal.playerIds, ...(p.deal.buyerPlayerIds ?? []), ...p.deal.prospectIds]) busy.add(id as string)
       }
@@ -28020,6 +28028,25 @@ export class Career {
    * genuine roster piece — put it on your inbox. Shared by the daily rumour tick
    * and the deadline-day morning flurry so both read identically.
    */
+  /** Date-stamp the men who just changed clubs in a trade (see {@link TRADE_COOLDOWN_DAYS}). */
+  private stampTraded(ids: ReadonlyArray<PlayerId | string>): void {
+    const today = this.beatDateISO(this.currentDay)
+    for (const id of ids) {
+      const p = this.data.players.get(asPlayerId(id as string))
+      if (p) p.lastTradedISO = today
+    }
+  }
+
+  /** Men the league market leaves alone: traded within the last month. */
+  private recentlyTradedIds(): Set<string> {
+    const now = Date.parse(`${this.beatDateISO(this.currentDay)}T12:00:00Z`)
+    const out = new Set<string>()
+    for (const p of this.data.players.values()) {
+      if (p.lastTradedISO && now - Date.parse(`${p.lastTradedISO}T12:00:00Z`) < TRADE_COOLDOWN_DAYS * 86_400_000) out.add(p.id as string)
+    }
+    return out
+  }
+
   private executeAiAiDeal(aiDeal: AiAiTradeResult & { shape?: AiTradeShape; rationale?: { seller: string; buyer: string } }, day: number, windowHint?: 'deadlineDay'): void {
     // Value of the piece changing hands — gates whether this reaches your inbox.
     const movedValue = Math.max(
@@ -28037,6 +28064,7 @@ export class Career {
       bGivesPicks: aiDeal.picks,
       allPicks: this.picks,
     })
+    this.stampTraded([...aiDeal.playerIds, ...(aiDeal.buyerPlayerIds ?? []), ...aiDeal.prospectIds])
     // Retained salary (#157): the seller keeps paying part of the vet's hit so
     // the cap-tight buyer fits. The player carries `retainedByOthers` (so his
     // new club counts only the balance), and the seller books a retention slot
@@ -29924,7 +29952,7 @@ export class Career {
   /** Games and points per forward trio this season (key = sorted ids). */
   private lineTogether = new Map<string, { gp: number; pts: number }>()
   /** Lines the room (or the city) has named. */
-  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean; gamesApart?: number; splitAnnounced?: boolean }> = []
+  private namedLines: Array<{ key: string; ids: string[]; name: string; year: number; active: boolean; gamesApart?: number | undefined; splitAnnounced?: boolean }> = []
   /** Playoff lines this spring, for the Conn Smythe. */
   private playoffLinesAcc = new Map<string, PlayoffLine>()
   /** Players queued for their day with the Cup (released through July). */
