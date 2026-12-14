@@ -177,8 +177,9 @@ export const AGENT_TUNING = {
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
   // SHOT_CONTEST takes some of the in-tight finish); 1.08 with the after-whistle and star-deke extras (1.06 while the momentum
   // surge pushed, see brain.ts SURGE); Match logic 3: 1.08 -> 1.02 (sprints, the slot collapse, the surge lean and snipers
-  // in the high slot: goals 3.25 a team-game at 1.08)
-  finishK: 1.02,
+  // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
+  // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games)
+  finishK: 0.88,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -2058,13 +2059,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         let yGoal = 0
         if (goal) {
           const r = rng.next()
+          const noDaylight = opn.lo + opn.hi < opn.total * 0.06
           if (opp.pulled) yGoal = (r * 2 - 1) * 1.6
-          else if (opn.lo + opn.hi < opn.total * 0.06) {
+          else if (noDaylight) {
             // no daylight either side of him: it beats him clean, just inside a post (or through him)
             const sideY = gOnLine > 0 ? -1 : 1
             yGoal = r < 0.2 ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
           } else yGoal = (opn.hi * (0.7 + r * 0.6) > opn.lo ? opn.yHi : opn.yLo) + (r - 0.5) * 0.4
           yGoal = clamp(yGoal, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
+          // (Match logic 3: a goalie on the move ends his push where he is going; a goal picked near that spot goes in
+          // behind him, on the side he left. With the quicker skating, one goal in four read "through his middle" -
+          // moving goals where he arrived on the puck's line. The five-hole picked above stays one.)
+          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < 0.2) && Math.abs(g.vy) > 2) {
+            const tF = Math.hypot(netX - shotFrom.x, shotFrom.y) / Math.max(speed, 40)
+            const gPred = gOnLine + clamp(g.vy * (tF + 0.15), -4, 4)
+            if (Math.abs(yGoal - gPred) < 0.9) yGoal = clamp(gPred - Math.sign(g.vy) * 1.6, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
+          }
           const how: GoalBeat['how'] = opp.pulled ? 'emptyNet'
             : beatGoalie ? 'deked'
             : tipped ? 'tipped'
@@ -4140,7 +4150,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const yLine = fwd > 0.5 ? sh.from.y + ((sh.at.y - sh.from.y) * ((g.x - sh.from.x) * -s.a)) / fwd : sh.at.y
       const dyL = yLine - g.y
       const short = GOALIE_PLAY.halfW * 0.9
-      ideal = { x: g.x, y: Math.abs(dyL) > short ? yLine - Math.sign(dyL) * short : g.y - Math.sign(dyL || 1) * 0.05 }
+      // (Match logic 3: a goal that was not meant through him - not a five-hole picked at the release - never ends in his
+      // middle: with the quicker skating he drifted onto the line in flight, and 26% of goals read "through him", 40 games)
+      const fiveHole = sh.gAt0 ? Math.abs(sh.at.y - sh.gAt0.y) < 0.6 : true
+      ideal = { x: g.x, y: Math.abs(dyL) > short || !fiveHole ? yLine - Math.sign(dyL || 1) * short : g.y - Math.sign(dyL || 1) * 0.05 }
+      // (and short of where it crosses the goal line: on an angled shot the line at his depth is off the crossing point,
+      // and stopping short of the one put him on the other)
+      if (!fiveHole && Math.abs(ideal.y - sh.at.y) < 1) ideal = { x: g.x, y: sh.at.y - Math.sign(dyL || 1) * 1 }
     }
     const dx = ideal.x - g.x
     const dy = ideal.y - g.y

@@ -792,11 +792,35 @@ unchecked shots 0.46 / 0.13 goals, breakaways 10 -> 5 a game, odd-man rushes 44 
 S6 26 -> 28 change was). With his yes: set those PHYS values, finishK ~0.80 (re-measure on 96 games), then re-check S1 / S5 / VT15 /
 the goalie test's middle share (all move with the random path).
 
+**Real skating ON (OWNER DECISION 2026-12-14: "raise the limit, ship pace").** The caps follow the refreshed rink-lab numbers (8 NHL
+games, VIP-HTD, 2,470 skater-seconds; the first clip's burst and stride lines were withdrawn): physics.ts `PHYS` start thrust 14 +
+0.06/pt (14-20; was 10-18), hockey stop 14 + 0.08/pt (14-22; was 10-17), turn grip 22 + 0.12/pt (22-34; was 13-21), fastest skater
+`MAX_TOP_FT` 33 (was 35.4; real max 32.1), `SPRINT.thrustK` 1.3 -> 1 (its flatter taper stays); `finishK` 1.02 -> 0.88. agentSim.test's
+S1 bound `flipsPerPlayerMin` 28 -> 33 with an OWNER DECISION comment (32.3 measured with the first, stronger caps). And the goalie on a
+goal (agentSim.ts): a goal not picked as a five-hole goes in behind a moving goalie (the side he left) and he stops short of the
+crossing point too - with the quicker skating, goals "through his middle" (matchLogic.test, bound 0.25) read 0.26 over 40 games and
+0.30-0.32 on the gate's 6; now 0.14 over 40 fresh games, 0.16 on the gate's 6.
+Before (improve-loop cc754b45) -> after, same seeds:
+- Pace (32 g): end-zone touch p90 3.00 -> 2.50 s (TARGET MET), wall carries over 2 s in their end 70 -> 52 a game, behind their net
+  26 -> 14; bursts 1.29 -> 2.02 a skater-minute (real 0.5-2.5); time at 85%+ of top 4.1 -> 6.8% (real 7.6%); speeding up p90 12.6 ->
+  14.3, slowing p90 11.9 -> 14.8 / p99 19.3 -> 22.5, lateral p99 18.2 -> 29.0 ft/s2 (frame-to-frame from 4 Hz positions, smoothed
+  like the 0.5 s tracking: real 1 s gains p90 15 ft/s, turns 27-30 typical); 20+ mph bursts 3.12 -> 0.24 a skater-game (the 33 ft/s
+  cap). Spacing NOT fixed: nearest opponent in the end zone p10 3.8 ft (real nearest skater p10 7.5) - our men crowd (tight marking,
+  box-outs); the next item.
+- Calibration (96 g, per team-game): goals 3.13 -> 3.06, shots 29.3 -> 31.1, save% .901 -> .909, PP goals 0.74 -> 0.67. Breakaways
+  10.2 -> 4.9 a game, odd-man rushes 44 -> 57; idle 5 s 13.7 -> 7.1; fully unchecked slow close goals 0.13 -> 0.08 a game.
+- Gates: S1 job flips 27.88 -> 30.88 on its 12 seeds (bound 33), 31.17 on 24 fresh seeds; quick reversals (a job and back within
+  1 s) 2.52 -> 2.84 a player-minute - 18% of all flips before and after: the rise is more re-plans in a quicker game, not more
+  flicker. S5 on its 40: net-attack 0.97, corner 0.03, caught 0.00; on 64 fresh: 0.97 / 0.00 / 0.05. Broadcast-camera strip
+  (seed 5, 16 frames 0.4 s apart, agent engine, procedural models) checked by eye: the rush out and the re-entry are clean paths,
+  no man stepping back and forth between jobs.
+
 Calibration (96 games, the NHL band sample, per team-game; before -> after): goals 3.16 -> 3.13 (NHL 3.07), shots 30.2 -> 29.3 (30.0),
 save% .904 -> .901 (.898), PP goals 0.63 -> 0.74; S8 sample PP% 21.9 (band 12-32). `AGENT_TUNING.finishK` 1.08 -> 1.02. Free carrier
 skating back out of their zone 9.4 -> 7.2 a game; breakaways 10.9 -> 10.2; moves on the goalie 1.05 -> 1.83 tried, 0.20 -> 0.25 goals.
 Gates: agentSim.test (band, S1 27.88, S5, VT15 systems, S8, mouth) and matchLogic.test pass; fresh-cache tsc web / node 177 / 157.
-Full suite: see the commit message / report (timeouts under load rerun alone).
+Full suite: see the commit message / report (timeouts under load rerun alone). The rink-lab paragraph above is superseded by
+"Real skating ON" below it.
 
 Files: `src/engine/agent/physics.ts` (SPRINT, Body.tank), `src/engine/agent/brain.ts` (SLOT_D, PRESS_CLOSE, JOB_HOLD, SPRINT_CARRY, SURGE
 shift, PERSONA), `src/engine/agent/plans.ts` (markHoldS, chaseKeepS), `src/engine/agent/agentSim.ts` (BURST on, finishK),
