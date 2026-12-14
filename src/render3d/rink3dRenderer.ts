@@ -1131,7 +1131,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private buildScene(): void {
     this.scene.background = new THREE.Color(0x05070a)
-    this.scene.fog = new THREE.Fog(0x05070a, 240, 560)
+    this.scene.fog = new THREE.Fog(0x263952, 117, 348)
 
     this.arena = new Arena(this.renderer, this.colors, this.arenaArt)
     this.scene.add(this.arena.group)
@@ -1148,6 +1148,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.buildLighting()
     this.buildPuck()
     this.buildAthletes()
+    // Identity containers must not force a world transform on every frozen bench
+    // bone. Dynamic roots still update their own matrices on the scene pass.
+    this.scene.matrixAutoUpdate = false
+    this.batch.group.matrixAutoUpdate = false
     this.batch.group.traverse((o) => o.layers.enable(REFLECT_LAYER))
     for (const f of this.benchFigs()) f.rig.root.traverse((o) => o.layers.disable(REFLECT_LAYER))
     this.puckMesh.layers.enable(REFLECT_LAYER)
@@ -1234,7 +1238,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     for (const x of [-1, 1]) {
-      const rim = new THREE.DirectionalLight(0xcfe0ff, 0.55)
+      const rim = new THREE.DirectionalLight(0xbadfff, 0.84)
       // High enough that their mirror glint on the glossy ice never faces a
       // game camera (a low rim light made a blinding ice glare).
       rim.position.set(x * 110, 95, x * 20)
@@ -1798,16 +1802,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the turns on top of the clip frame: lean (about his side axis), head turn (world up), nod
     const B = r.bones
     const side = this.benchV.set(Math.cos(heading), 0, -Math.sin(heading))
-    if (look.lean) this.turnBone(B.spine, side, look.lean, r)
+    if (look.lean) this.turnBone(B.spine, side, look.lean)
     if (look.headYaw) {
-      this.turnBone(B.neck, this.benchUp3, look.headYaw * 0.45, r)
-      this.turnBone(B.head, this.benchUp3, look.headYaw * 0.55, r)
+      this.turnBone(B.neck, this.benchUp3, look.headYaw * 0.45)
+      this.turnBone(B.head, this.benchUp3, look.headYaw * 0.55)
     }
-    if (look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch, r)
+    if (look.headPitch) this.turnBone(B.head, side.set(Math.cos(heading + look.headYaw), 0, -Math.sin(heading + look.headYaw)), look.headPitch)
     // arm turns about his side / forward axis (a raised stick, arms up, a point, a fist bump)
     for (const [bone, ax, ang] of look.arms ?? []) {
       const axis = ax === 'side' ? this.benchV.set(Math.cos(heading), 0, -Math.sin(heading)) : this.benchV.set(Math.sin(heading), 0, Math.cos(heading))
-      this.turnBone(B[bone], axis, ang, r)
+      this.turnBone(B[bone], axis, ang)
     }
     // a glove out over the boards for the line going past: a real arm reach to a point over the ice
     if (look.reach) r.reachHand(look.reach.hand, this.benchV.set(x + look.reach.dx, look.reach.y, RINK_HALF_W - look.reach.over))
@@ -1827,15 +1831,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly benchUp3 = new THREE.Vector3(0, 1, 0)
   private readonly benchQ = new THREE.Quaternion()
   private readonly benchQP = new THREE.Quaternion()
-  /** Turn one bone about a WORLD axis (its parent's frame taken out), then refresh the world matrices below the root. */
-  private turnBone(bone: THREE.Bone, axis: THREE.Vector3, angle: number, r: AthleteRig): void {
+  /** Turn one bone about a WORLD axis (its parent's frame taken out), then refresh the affected subtree. */
+  private turnBone(bone: THREE.Bone, axis: THREE.Vector3, angle: number): void {
     if (!bone.parent) return
     bone.parent.getWorldQuaternion(this.benchQP)
     this.benchQ.setFromAxisAngle(axis, angle)
     // local' = P⁻¹ · Q · P · local
-    const m = this.benchQP.clone().invert().multiply(this.benchQ).multiply(this.benchQP)
-    bone.quaternion.premultiply(m)
-    r.root.updateMatrixWorld(true)
+    this.benchQ.multiply(this.benchQP).premultiply(this.benchQP.invert())
+    bone.quaternion.premultiply(this.benchQ)
+    bone.updateMatrixWorld(true)
   }
 
   private placeBench(f: BenchFig, id: string | null, spot: BenchSpot | null, num: number | null): void {
@@ -2362,12 +2366,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const look = l.offLook
     const B = l.rig.bones
     const side = this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle))
-    this.turnBone(B.spine, side, -OFFICIAL_UPRIGHT * 0.65, l.rig)
-    this.turnBone(B.chest, side, -OFFICIAL_UPRIGHT * 0.35, l.rig)
-    this.turnBone(B.neck, side, OFFICIAL_UPRIGHT * 0.8, l.rig)
-    this.turnBone(B.chest, this.benchUp3, look * 0.2, l.rig)
-    this.turnBone(B.neck, this.benchUp3, look * 0.35, l.rig)
-    this.turnBone(B.head, this.benchUp3, look * 0.45, l.rig)
+    this.turnBone(B.spine, side, -OFFICIAL_UPRIGHT * 0.65)
+    this.turnBone(B.chest, side, -OFFICIAL_UPRIGHT * 0.35)
+    this.turnBone(B.neck, side, OFFICIAL_UPRIGHT * 0.8)
+    this.turnBone(B.chest, this.benchUp3, look * 0.2)
+    this.turnBone(B.neck, this.benchUp3, look * 0.35)
+    this.turnBone(B.head, this.benchUp3, look * 0.45)
   }
 
   // ── Fights (fightChoreo.ts) ───────────────────────────────────────────────
@@ -4811,9 +4815,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const B = p.rig.bones
       const off = wrapAngle(Math.atan2(ref.worldX.pos - p.worldX.pos, ref.worldZ.pos - p.worldZ.pos) - p.angle)
       const look = Math.max(-1.3, Math.min(1.3, off)) * w
-      this.turnBone(B.chest, this.benchUp3, look * 0.2, p.rig)
-      this.turnBone(B.neck, this.benchUp3, look * 0.35, p.rig)
-      this.turnBone(B.head, this.benchUp3, look * 0.45, p.rig)
+      this.turnBone(B.chest, this.benchUp3, look * 0.2)
+      this.turnBone(B.neck, this.benchUp3, look * 0.35)
+      this.turnBone(B.head, this.benchUp3, look * 0.45)
       if (B.stick.scale.x < 0.5) continue
       // the free glove out toward him (never further round than 70 deg off his chest: across his body is a clip)
       const h = p.rig.rightHanded ? 'R' : 'L'
@@ -4898,16 +4902,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const side = this.benchV.set(Math.cos(pose.angle), 0, -Math.sin(pose.angle))
     const up = sm(G.lookUpS[0], G.lookUpS[1], s)
     const shake = G.shakeRad * Math.sin(2 * Math.PI * G.shakeHz * (s - G.inS[0])) * (1 - up) * sm(G.inS[0], G.inS[1] + 0.3, s)
-    this.turnBone(B.spine, side, G.spine * w * (1 - 0.4 * up), pose.rig)
-    this.turnBone(B.chest, side, G.chest * w * (1 - 0.4 * up), pose.rig)
+    this.turnBone(B.spine, side, G.spine * w * (1 - 0.4 * up))
+    this.turnBone(B.chest, side, G.chest * w * (1 - 0.4 * up))
     const pitch = G.headDown * (1 - up) + G.headUp * up
-    this.turnBone(B.neck, side, pitch * 0.55 * w, pose.rig)
-    this.turnBone(B.head, side, pitch * 0.45 * w, pose.rig)
+    this.turnBone(B.neck, side, pitch * 0.55 * w)
+    this.turnBone(B.head, side, pitch * 0.45 * w)
     // the shake, then the turn toward centre ice for the clock
     const toCentre = wrapAngle(Math.atan2(-pose.worldX.pos, -pose.worldZ.pos) - pose.angle)
     const yaw = shake + up * Math.max(-0.5, Math.min(0.5, toCentre)) * 0.6
-    this.turnBone(B.neck, this.benchUp3, yaw * 0.45 * w, pose.rig)
-    this.turnBone(B.head, this.benchUp3, yaw * 0.55 * w, pose.rig)
+    this.turnBone(B.neck, this.benchUp3, yaw * 0.45 * w)
+    this.turnBone(B.head, this.benchUp3, yaw * 0.55 * w)
   }
 
   /**
@@ -5251,8 +5255,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (Math.abs(pose.goalieLook ?? 0) > 0.02 && pose.rig.visible) {
       // head and neck turn to the puck over his shoulder, on top of whatever clip is on the bones
       pose.rig.root.updateMatrixWorld(true)
-      this.turnBone(pose.rig.bones.neck, this.benchUp3, pose.goalieLook! * 0.45, pose.rig)
-      this.turnBone(pose.rig.bones.head, this.benchUp3, pose.goalieLook! * 0.55, pose.rig)
+      this.turnBone(pose.rig.bones.neck, this.benchUp3, pose.goalieLook! * 0.45)
+      this.turnBone(pose.rig.bones.head, this.benchUp3, pose.goalieLook! * 0.55)
     }
     // just beaten: slumped over his stance, head down and shaking, then up at the clock (goalieDejected)
     const ga = this.goalAgainstAt(pose.team)

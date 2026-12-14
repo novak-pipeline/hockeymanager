@@ -90,7 +90,10 @@ function openAtBenches<T extends THREE.Material>(mat: T): T {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float grazing = 1.0 - abs(dot(normalize(vViewPosition), normal));
         diffuseColor.a += 0.16 * grazing * grazing;
-        outgoingLight += vec3(0.15, 0.24, 0.32) * grazing;
+        // A cool band of reflected ice on the glass, following the viewing angle.
+        vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+        float strip = 1.0 - smoothstep(0.0, 0.065, abs(ray.y + 0.48));
+        outgoingLight += vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip;
         #include <opaque_fragment>`)
     }
   }
@@ -105,7 +108,7 @@ export class Arena {
   readonly reflectUniforms = {
     tReflect: { value: null as THREE.Texture | null },
     uReflectMatrix: { value: new THREE.Matrix4() },
-    uReflectStrength: { value: 0.58 },
+    uReflectStrength: { value: 0.86 },
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
@@ -334,9 +337,17 @@ export class Arena {
   vec3 eye = inverseTransformDirection(vViewPosition, viewMatrix);
   vec2 rig = cameraPosition.xz - eye.xz * ((cameraPosition.y + 85.0) / max(eye.y, 0.08));
   vec2 bank = abs(mod(rig + vec2(11.0, 13.0), vec2(22.0, 26.0)) - vec2(11.0, 13.0));
-  float panel = (1.0 - smoothstep(2.0, 10.0, bank.x)) * (1.0 - smoothstep(0.0, 9.0, bank.y));
+  vec2 ice = cameraPosition.xz - eye.xz * (cameraPosition.y / max(eye.y, 0.08));
+  // Broad overlapping cones of white light on a cool ambient sheet.
+  vec2 pools = cos(ice * vec2(0.116, 0.142));
+  float fill = 0.5 + 0.25 * (pools.x + pools.y);
+  outgoingLight *= mix(vec3(0.37, 0.51, 0.69), vec3(1.12, 1.15, 1.19), fill);
+  float panel = (1.0 - smoothstep(1.0, 9.0, bank.x)) * (1.0 - smoothstep(0.0, 6.0, bank.y));
+  // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
+  float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
+  panel = 0.76 * panel + 0.38 * tube;
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
-  outgoingLight += vec3(0.18, 0.21, 0.24) * panel * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
+  outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 
   if (uReflectStrength > 0.0) {
     vec2 ruv = vReflectUv.xy / vReflectUv.w;
@@ -348,7 +359,7 @@ export class Arena {
       + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
     float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
     float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-    float fres = 0.25 + 0.75 * pow(1.0 - ndv, 3.0);
+    float fres = 0.30 + 0.70 * pow(1.0 - ndv, 3.0);
     outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
   }
 }
@@ -389,7 +400,8 @@ export class Arena {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xdfeaf2,
       transparent: true,
-      opacity: 0.078,
+      forceSinglePass: true,
+      opacity: 0.09,
       // ≥0.15: sharper GGX lobes overflow the half-float buffer under the
       // key light and bloom turns the Inf pixel into a giant white blob
       roughness: 0.16,
@@ -837,9 +849,9 @@ uniform vec3 uNearCut;`)
     const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0c0f14, roughness: 0.9, side: THREE.DoubleSide })
     this.group.add(sweptMesh([{ o: 65, y: 29.5 }, { o: 65, y: 33 }, { o: 71, y: 33 }, { o: 71, y: 38 }], fasciaMat))
     // home-colour trim: a lit band along the front of the lower bowl and under the club-level fascia
-    const trim = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 1.1, side: THREE.DoubleSide })
+    const trim = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 2.3, side: THREE.DoubleSide })
     this.accentMats.push(trim)
-    this.group.add(sweptMesh([{ o: 5.95, y: 3.1 }, { o: 5.95, y: 3.55 }], trim, 0, 64))
+    this.group.add(sweptMesh([{ o: 5.95, y: 2.9 }, { o: 5.95, y: 3.65 }], trim, 0, 64))
     this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
 
     // LED ribbon on the club-level fascia (emissive, scrolls)

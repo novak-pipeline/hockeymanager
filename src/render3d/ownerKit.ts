@@ -181,6 +181,27 @@ export class OwnerKitPainter {
     ctx.restore()
   }
 
+  // Canvas defers the downsampling until the next upload. Scale once per
+  // kit so an entire line change only blits slot-sized images.
+  private readonly scaled = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>()
+
+  private slotBase(base: HTMLCanvasElement, size: number): HTMLCanvasElement {
+    if (base.width === size) return base
+    let sizes = this.scaled.get(base)
+    if (!sizes) {
+      sizes = new Map()
+      this.scaled.set(base, sizes)
+    }
+    let slot = sizes.get(size)
+    if (!slot) {
+      slot = document.createElement('canvas')
+      slot.width = slot.height = size
+      slot.getContext('2d', { willReadFrequently: true })!.drawImage(base, 0, 0, size, size)
+      sizes.set(size, slot)
+    }
+    return slot
+  }
+
   /** Paint one player's sweater into his slot of the kit atlas. */
   paint(atlas: HTMLCanvasElement, slot: number, role: Role, kit: Kit, num: number, name: string): void {
     const ctx = atlas.getContext('2d')!
@@ -192,7 +213,7 @@ export class OwnerKitPainter {
     ctx.beginPath()
     ctx.rect(ox, oy, S, S)
     ctx.clip()
-    ctx.drawImage(this.team(role, kit), ox, oy, S, S)
+    ctx.drawImage(this.slotBase(this.team(role, kit), S), ox, oy)
     const L = src.layout
     const box = (k: keyof OwnerKitLayout['boxes']) => {
       const b = L.boxes[k]
@@ -275,7 +296,7 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
 export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number): THREE.MeshStandardMaterial {
   const n = normal.clone()
   n.channel = 1
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.45, metalness: 0 })
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
   m.userData.uAccent = uAccent
   m.onBeforeCompile = (shader) => {
@@ -304,10 +325,19 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
 export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): THREE.MeshStandardMaterial {
   const n = normal.clone()
   n.channel = 1
-  return new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.82, metalness: 0 })
+  const cloth = new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.68, metalness: 0 })
+  cloth.normalScale.setScalar(1.65)
+  cloth.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float nap = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+      outgoingLight += nap * (diffuseColor.rgb + vec3(0.12, 0.16, 0.22)) * 0.65;
+      #include <opaque_fragment>`)
+  }
+  return cloth
 }
 
 export function visorMaterial(): THREE.MeshStandardMaterial {
   // clear polycarbonate (owner, 2026-11): a faint cool tint and a sharp glint, the face through it
-  return new THREE.MeshStandardMaterial({ color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
+  // One thin shell. Separate front and back draws invalidate the shared material twice per player.
+  return new THREE.MeshStandardMaterial({ forceSinglePass: true, color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
 }
