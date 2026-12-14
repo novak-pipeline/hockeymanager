@@ -147,8 +147,11 @@ export async function scanScreen(win, { scope = 'body' } = {}) {
         for (const el of leaves) {
           const r = clipRect(el)
           if (!inView(r) || r.width < 6 || r.height < 6 || r.width * r.height > W * H * 0.25) continue
-          const cs = getComputedStyle(el)
-          if (cs.position === 'fixed' && Number(cs.zIndex) > 50) continue // toasts / overlays are meant to float
+          // Floating layers (toasts, the ringing phone card, overlays) sit on top of
+          // the page by design; overlap is judged within the page itself.
+          let floating = false
+          for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') { floating = true; break }
+          if (floating) continue
           if (!drawn(el, r)) continue
           boxes.push({ el, r })
           if (boxes.length > 2500) break

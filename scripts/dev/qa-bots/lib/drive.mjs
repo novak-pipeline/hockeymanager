@@ -262,11 +262,18 @@ export class Driver {
       if (await this.clickFirst('button:has-text("Let the coach name him")')) return 'let the coach name the captain'
     }
     if (await onScreen('Make your pick') || /draft/i.test(label)) {
-      if (style === 'self' && (await this.clickFirst('.shell-main button:has-text("Draft him")'))) {
-        await this.win.waitForTimeout(600)
-        // a confirm dialog may follow
-        await this.answerModal('first')
-        return 'drafted a prospect (Draft him)'
+      if (style === 'self' && (await onScreen('Sim to my pick') || await onScreen('Draft him'))) {
+        // A GM makes his own first pick: sim to it, then take the advisor's man
+        // (or the top of Best available), then let the rest of the draft sim.
+        if (await this.clickFirst('.shell-main button:has-text("Sim to my pick")')) { await this.settle(8000); await this.waitIdle() }
+        const took = (await this.clickFirst('.shell-main button:has-text("Draft him")')) ||
+          (await this.clickFirst('.shell-main button:text-is("Draft")'))
+        if (took) {
+          await this.settle(4000)
+          await this.answerModal('first') // a confirm may follow
+          this.log.step('Draft: sim to my pick → Draft him')
+          return 'drafted a prospect (Draft him)'
+        }
       }
       if (await this.clickFirst('.shell-main button:has-text("Sim entire draft")')) {
         await this.win.waitForTimeout(800)
@@ -373,7 +380,13 @@ export class Driver {
     if (!n) return { ok: false, ms: 0, why: 'not in sidebar' }
     await this.closeModalIfAny()
     const t0 = Date.now()
-    try { await items.first().click({ timeout: 3000 }) } catch (e) {
+    let clicked = false
+    let err = null
+    for (let k = 0; k < 2 && !clicked; k++) {
+      try { await items.first().click({ timeout: 3000 }); clicked = true } catch (e) { err = e; await this.closeModalIfAny() }
+    }
+    if (!clicked) {
+      const e = err
       await this.log.add({ kind: 'dead-control', severity: 'high', screen: label, phase: this.phase, title: `Sidebar item "${label}" cannot be clicked`, key: 'sidebar', detail: String(e.message ?? e).split('\n')[0], win: this.win })
       return { ok: false, ms: 0 }
     }
@@ -389,9 +402,21 @@ export class Driver {
     return { ok: true, ms }
   }
 
+  /** Clear whatever modal is up (press conference, phone call, dialog): close it
+   *  if it can be closed, else answer it the way a player would. */
   async closeModalIfAny() {
-    const m = await modalState(this.win)
-    if (m.open) await this.closeModal()
+    for (let i = 0; i < 4; i++) {
+      const m = await modalState(this.win)
+      if (!m.open) return
+      await this.closeModal()
+      await this.win.waitForTimeout(250)
+      const still = await modalState(this.win)
+      if (still.open && still.text === m.text) {
+        const a = await this.answerModal('first')
+        if (a) this.log.step(`Answered a dialog that could not be closed: "${a}"`)
+        await this.settle(2000)
+      }
+    }
   }
 
   /** Tabs and sub-tabs on the current screen (label list). */

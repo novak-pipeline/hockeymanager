@@ -62,6 +62,7 @@ export async function runSaver(d, { seed, clubIndex, budgetMs, days }) {
     const name = `qa ${slug(period)}`
     const before = await snapshot(d)
     // ── save ──
+    await d.closeModalIfAny() // a press conference or call can pop up mid-snapshot
     try {
       await d.win.click('.topnav-actions button:has-text("Saves")', { timeout: 4000 })
       await d.win.waitForSelector('.savemgr', { timeout: 6000 })

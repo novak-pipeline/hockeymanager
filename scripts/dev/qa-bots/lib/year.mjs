@@ -51,6 +51,7 @@ export async function playYear(d, opts) {
   const periods = []
   let noMove = 0
   let recoveries = 0
+  let labelMoves = 0
   let n = 0
   let status = days >= 365 ? 'completed a full year' : `played ${days} days`
   for (;;) {
@@ -85,6 +86,7 @@ export async function playYear(d, opts) {
       n++
       noMove = 0
       recoveries = 0
+      labelMoves = 0
       d.log.stepAdvance(before.date, top.date, r.label)
       if (ms > slowDayMs) {
         await d.log.add({ kind: 'slow-advance', severity: ms > 3 * slowDayMs ? 'high' : 'medium', screen: 'Continue', phase: d.phase, title: `One Continue took ${(ms / 1000).toFixed(0)}s (${before.date} → ${top.date})`, key: `slow-advance ${yearPeriod(before)}`, detail: `"${r.label}" ${before.date} → ${top.date} in ${ms}ms`, win: d.win })
@@ -95,6 +97,10 @@ export async function playYear(d, opts) {
       continue
     }
     if (r.label) d.log.step(`Continue → ${r.label}`)
+    // The Continue label moving on is progress even when the date holds:
+    // deadline day's clock ("Continue to 11:30 AM" → "12:00 PM"), the July 1
+    // market opening, a gate being cleared. Bounded so a flip-flop still trips.
+    if (r.top.cont && r.top.cont !== before.cont && labelMoves < 60) { labelMoves++; noMove = 0; continue }
     noMove++
     if (r.stuck || noMove >= 8) {
       const m = await modalState(d.win)
