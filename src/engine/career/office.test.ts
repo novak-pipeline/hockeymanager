@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ChronicleEvent } from '@engine/story/chronicle'
 import { OFFICE_COPY, eligibleCards, writeCollectible, type CardVariant, type Facts } from '@engine/story/officeCopy'
 import {
-  CHALLENGES, OFFICE_SLOTS, emptyOffice, officeDateLabel, officeEvolution, officeGame, officeHindsight, officeMilestone,
+  CASE_CAPACITY, CHALLENGES, OFFICE_SLOTS, casePucks, emptyOffice, normalizeOffice, officeBadge, officeDateLabel, officeEvolution, officeGame, officeHindsight, officeMilestone,
   officeNames, officePromise, officeScanChronicle, officeSeasonEnd, officeSeriesWon, placeItems, setCupFacts,
   type OfficeGameLine, type OfficeSeasonSummary, type OfficeState, type OfficeWorld,
 } from './office'
@@ -106,36 +106,90 @@ describe('trophy naming comes from league data', () => {
 })
 
 describe('collectibles from real career events', () => {
-  it('a milestone puck: written once, engraved, placed on the puck rail', () => {
+  it('a milestone puck: written once, engraved, placed in the puck case', () => {
     const s = emptyOffice(2026)
     const w = world()
-    officeGame(s, w, { day: 30, playoff: false, oppId: 'a', goalsFor: 3, goalsAgainst: 1, lines: [skater('p1', 2, 0)] })
+    // 60 of his 100 goals came for you: more than half, so it earns a puck
+    for (let d = 1; d <= 30; d++) officeGame(s, w, { day: d, playoff: false, oppId: 'a', goalsFor: 3, goalsAgainst: 1, lines: [skater('p1', 2, 0)] })
     const it = officeMilestone(s, w, { pid: 'p1', stat: 'g', n: 100, day: 30, oppId: 'a' })!
     expect(it.plaque).toBe('TOMAS REHAK · 100TH CAREER GOAL · OCT 30, 2026')
     noTells(it.card, 'milestone')
     expect(it.card).toContain('Tomas Rehak')
-    expect(Object.entries(s.slots).find(([, id]) => id === it.id)?.[0]).toMatch(/^rail_/)
+    expect(Object.entries(s.slots).find(([, id]) => id === it.id)?.[0]).toMatch(/^case_\d\d$/)
     // never twice
     expect(officeMilestone(s, w, { pid: 'p1', stat: 'g', n: 100, day: 31 })).toBeNull()
   })
 
-  it('an eight-game win streak becomes a whiteboard when it ends; ten finishes the challenge', () => {
+  it('a milestone mostly played elsewhere earns nothing, unless it is historic or a pick\'s first tier', () => {
     const s = emptyOffice(2026)
     const w = world()
-    for (let d = 1; d <= 10; d++) officeGame(s, w, { day: d * 2, playoff: false, oppId: d % 2 ? 'a' : 'b', goalsFor: 4, goalsAgainst: 2, lines: [skater('p1')] })
+    // a veteran signed at 497 games plays three for you: no "500th game" puck
+    for (let d = 1; d <= 3; d++) officeGame(s, w, { day: d, playoff: false, oppId: 'a', goalsFor: 3, goalsAgainst: 1, lines: [skater('p3')] })
+    expect(officeMilestone(s, w, { pid: 'p3', stat: 'gp', n: 500, day: 3 })).toBeNull()
+    expect(officeMilestone(s, w, { pid: 'p3', stat: 'g', n: 200, day: 3 })).toBeNull()
+    // the historic tiers count wherever they were played
+    const gp1000 = officeMilestone(s, w, { pid: 'p3', stat: 'gp', n: 1000, day: 4 })!
+    expect(gp1000.model).toBe('puckGold')
+    expect(officeMilestone(s, w, { pid: 'p3', stat: 'p', n: 1000, day: 4 })).not.toBeNull()
+    // your own pick's first 100 goals: always
+    officeScanChronicle(s, w, [ev({ kind: 'draftPick', day: 0, playerIds: ['p2'], details: { round: 5, overallPick: 140 } })])
+    expect(officeMilestone(s, w, { pid: 'p2', stat: 'g', n: 100, day: 5 })).not.toBeNull()
+    expect(officeMilestone(s, w, { pid: 'p2', stat: 'g', n: 200, day: 6 })).toBeNull()
+  })
+
+  it('the puck case: one puck per player per stat, the best 32, laid out oldest first', () => {
+    const s = emptyOffice(2026)
+    const w = world()
+    // a 1,000-game man, then the same player at 1,500: the higher tier takes the stand
+    const a = officeMilestone(s, w, { pid: 'p1', stat: 'gp', n: 1000, day: 10 })!
+    const b = officeMilestone(s, w, { pid: 'p1', stat: 'gp', n: 1500, day: 20 })!
+    const inCase = new Set(Object.entries(s.slots).filter(([k]) => k.startsWith('case_')).map(([, v]) => v))
+    expect(inCase.has(b.id)).toBe(true)
+    expect(inCase.has(a.id)).toBe(false)
+    // fill far beyond the case: it holds exactly CASE_CAPACITY, chronological, historic first
+    for (let i = 0; i < 60; i++) {
+      PLAYERS[`x${i}`] = { name: `Skater Number${i}`, pos: 'C', age: 30 }
+      officeMilestone(s, world(2027 + Math.floor(i / 10)), { pid: `x${i}`, stat: i % 3 === 0 ? 'g' : 'gp', n: i % 3 === 0 ? 500 : 1000, day: 1 + (i % 10) * 10 })
+    }
+    const ids = Array.from({ length: CASE_CAPACITY }, (_, i) => s.slots[`case_${String(i).padStart(2, '0')}`])
+    expect(ids.every(Boolean)).toBe(true)
+    expect(Object.keys(s.slots).filter((k) => k.startsWith('case_'))).toHaveLength(CASE_CAPACITY)
+    const items = ids.map((id) => s.items.find((x) => x.id === id)!)
+    for (let i = 1; i < items.length; i++) expect(items[i]!.year * 1000 + items[i]!.day).toBeGreaterThanOrEqual(items[i - 1]!.year * 1000 + items[i - 1]!.day)
+    expect(casePucks(s).length).toBe(61)
+    expect(OFFICE_SLOTS.filter((x) => x.affinity === 'case')).toHaveLength(CASE_CAPACITY)
+    expect(OFFICE_SLOTS.some((x) => x.affinity === 'puck')).toBe(false)
+  })
+
+  it('a win streak: under twelve earns nothing; ten finishes the challenge and the run folds into it', () => {
+    const s = emptyOffice(2026)
+    const w = world()
+    for (let d = 1; d <= 9; d++) officeGame(s, w, { day: d * 2, playoff: false, oppId: d % 2 ? 'a' : 'b', goalsFor: 4, goalsAgainst: 2, lines: [skater('p1')] })
+    expect(officeGame(s, w, { day: 19, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 3, lines: [skater('p1')] })).toHaveLength(0)
+    for (let d = 1; d <= 13; d++) officeGame(s, w, { day: 20 + d * 2, playoff: false, oppId: d % 2 ? 'a' : 'b', goalsFor: 4, goalsAgainst: 2, lines: [skater('p1')] })
     expect(s.challenges['tenStraight']?.done).toBe(true)
-    const out = officeGame(s, w, { day: 22, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 3, lines: [skater('p1')] })
-    const wb = out.find((i) => i.kind === 'streak')!
-    expect(wb.facts['n']).toBe(10)
-    expect(wb.plaque).toBe('10 STRAIGHT · 2026–27')
+    const out = officeGame(s, w, { day: 50, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 3, lines: [skater('p1')] })
+    // one item for one run: the challenge whiteboard now reads 13
+    expect(out.filter((i) => i.kind === 'streak')).toHaveLength(0)
+    const ten = s.items.find((i) => i.challengeId === 'tenStraight')!
+    expect(ten.facts['n']).toBe(13)
+    expect(officeBadge(ten)).toBe('13')
+    // a later twelve-game run in another season is its own whiteboard
+    const w2 = world(2027)
+    for (let d = 1; d <= 12; d++) officeGame(s, w2, { day: d * 2, playoff: false, oppId: d % 2 ? 'a' : 'b', goalsFor: 4, goalsAgainst: 2, lines: [skater('p1')] })
+    const wb = officeGame(s, w2, { day: 26, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 3, lines: [skater('p1')] }).find((i) => i.kind === 'streak')!
+    expect(wb.facts['n']).toBe(12)
+    expect(wb.plaque).toBe('12 STRAIGHT · 2027–28')
     noTells(wb.card, 'streak')
   })
 
-  it('back-to-back shutouts', () => {
+  it('back-to-back shutouts: only in the playoffs', () => {
     const s = emptyOffice(2026)
     const w = world()
     officeGame(s, w, { day: 5, playoff: false, oppId: 'a', goalsFor: 2, goalsAgainst: 0, lines: [goalie('g1', 30, 0)] })
-    const out = officeGame(s, w, { day: 7, playoff: false, oppId: 'b', goalsFor: 1, goalsAgainst: 0, lines: [goalie('g1', 28, 0)] })
+    expect(officeGame(s, w, { day: 7, playoff: false, oppId: 'b', goalsFor: 1, goalsAgainst: 0, lines: [goalie('g1', 28, 0)] })).toHaveLength(0)
+    officeGame(s, w, { day: 205, playoff: true, oppId: 'a', goalsFor: 2, goalsAgainst: 0, lines: [goalie('g1', 30, 0)] })
+    const out = officeGame(s, w, { day: 207, playoff: true, oppId: 'a', goalsFor: 1, goalsAgainst: 0, lines: [goalie('g1', 28, 0)] })
     expect(out).toHaveLength(1)
     expect(out[0]!.plaque).toContain('BACK-TO-BACK SHUTOUTS')
   })
@@ -147,25 +201,54 @@ describe('collectibles from real career events', () => {
     expect(s.items[0]!.plaque).toBe('JONAH OKAFOR · 7TH OVERALL · 2026')
     const w2 = world(2027, undefined, { p2: 1 })
     officeGame(s, w2, { day: 3, playoff: false, oppId: 'b', goalsFor: 2, goalsAgainst: 1, lines: [skater('p2')] })
-    expect(s.items.some((i) => i.kind === 'firstGame')).toBe(true)
+    const card = s.items.find((i) => i.kind === 'firstGame')!
+    // the lineup card waits in the drawer until he has played 100 games for you
+    expect(Object.values(s.slots)).not.toContain(card.id)
+    for (let d = 4; d < 103; d++) officeGame(s, w2, { day: d, playoff: false, oppId: 'b', goalsFor: 2, goalsAgainst: 1, lines: [skater('p2')] })
+    expect(Object.values(s.slots)).toContain(card.id)
     officeScanChronicle(s, world(2027, undefined, { p2: 4 }), [ev({ kind: 'milestone', year: 2027, day: 9, teamIds: ['u', 'a'], playerIds: ['p2'], details: { moment: 'firstGoal' } })])
     const fg = s.items.find((i) => i.kind === 'firstGoal')!
     expect(fg.card).toMatch(/Okafor/)
     noTells(fg.card, 'firstGoal')
+    expect(Object.entries(s.slots).find(([, id]) => id === fg.id)?.[0]).toMatch(/^case_/)
+    // a fifth-rounder's first goal is kept in the binder, not put on display
+    officeScanChronicle(s, world(2027), [ev({ kind: 'draftPick', year: 2027, day: 0, playerIds: ['p1'], details: { round: 1, overallPick: 20 } }), ev({ kind: 'draftPick', year: 2027, day: 0, playerIds: ['g1'], details: { round: 5, overallPick: 140 } })])
+    officeScanChronicle(s, world(2028), [ev({ kind: 'milestone', year: 2028, day: 9, teamIds: ['u', 'a'], playerIds: ['g1'], details: { moment: 'firstGoal' } })])
+    const late = s.items.find((i) => i.kind === 'firstGoal' && i.playerIds[0] === 'g1')!
+    expect(late.affinity).toEqual([])
+    expect(Object.values(s.slots)).not.toContain(late.id)
     // another club's player scoring his first is not yours
     officeScanChronicle(s, world(2027), [ev({ kind: 'milestone', year: 2027, day: 10, teamIds: ['u', 'a'], playerIds: ['p3'], details: { moment: 'firstGoal' } })])
-    expect(s.items.filter((i) => i.kind === 'firstGoal')).toHaveLength(1)
+    expect(s.items.filter((i) => i.kind === 'firstGoal' && i.playerIds[0] === 'p3')).toHaveLength(0)
   })
 
-  it('a trade moving a first-round pick is framed; AI-to-AI trades are not', () => {
+  it('a top-5% trade with a core player is framed; a pick-only swap, a routine deal and AI-to-AI trades are not', () => {
     const s = emptyOffice(2026)
+    // a season's worth of league trades sets the value bar (values 1..40; the top 5% is 39+)
+    s.tradeValuesAll = Array.from({ length: 40 }, (_, i) => i + 1)
+    const value = (e: ChronicleEvent): number | null => (e.playerIds.length ? 45 : null)
+    // a routine deal (value 10) is not framed even when a first-round pick moves
+    officeScanChronicle(s, world(), [ev({ kind: 'trade', teamIds: ['u', 'b'], playerIds: ['p1'], details: {
+      assetsOut: [{ kind: 'pick', pickRef: '2027-R1-u', label: '2027 R1 (GRC)' }], assetsIn: [{ kind: 'player', playerId: 'p1', label: 'C Tomas Rehak' }],
+    } })], { tradeValue: () => 10, corePlayer: () => true })
+    expect(s.items.filter((i) => i.kind === 'bigTrade')).toHaveLength(0)
+    // a big pick-only swap is never a frame
+    officeScanChronicle(s, world(), [ev({ kind: 'trade', teamIds: ['u', 'b'], details: {
+      assetsOut: [{ kind: 'pick', pickRef: '2027-R1-u', label: '2027 R1 (GRC)' }], assetsIn: [{ kind: 'pick', pickRef: '2027-R1-b', label: '2027 R1 (KES)' }],
+    } })], { tradeValue: () => 45, corePlayer: () => true })
+    expect(s.items.filter((i) => i.kind === 'bigTrade')).toHaveLength(0)
+    // a big trade of depth players is not framed either
+    officeScanChronicle(s, world(), [ev({ kind: 'trade', teamIds: ['u', 'b'], playerIds: ['p1'], details: {
+      assetsOut: [], assetsIn: [{ kind: 'player', playerId: 'p1', label: 'C Tomas Rehak' }],
+    } })], { tradeValue: value, corePlayer: () => false })
+    expect(s.items.filter((i) => i.kind === 'bigTrade')).toHaveLength(0)
     officeScanChronicle(s, world(), [
       ev({ kind: 'trade', teamIds: ['a', 'b'], userInvolved: false, details: { assetsOut: [{ kind: 'pick', pickRef: '2027-R1-a', label: '2027 R1 (PEG)' }], assetsIn: [] } }),
       ev({ kind: 'trade', teamIds: ['u', 'a'], playerIds: ['p3', 'p2'], details: {
         assetsOut: [{ kind: 'player', playerId: 'p3', label: 'LW Eli Ward' }, { kind: 'pick', pickRef: '2027-R1-u', label: '2027 R1 (GRC)' }],
         assetsIn: [{ kind: 'player', playerId: 'p2', label: 'D Jonah Okafor' }],
       } }),
-    ], { gmOf: () => 'Dale Morrow' })
+    ], { gmOf: () => 'Dale Morrow', tradeValue: value, corePlayer: (pid) => pid === 'p2' })
     const t = s.items.filter((i) => i.kind === 'bigTrade')
     expect(t).toHaveLength(1)
     expect(t[0]!.plaque).toBe('TRADE · NOV 9, 2026 · WITH PEG')
@@ -259,18 +342,27 @@ describe('season end', () => {
 describe('the wall and the room', () => {
   it('overflow goes to the binder; best items keep the wall', () => {
     const s: OfficeState = emptyOffice(2026)
-    const w = world()
-    officeGame(s, w, { day: 1, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 0, lines: [skater('p1')] })
-    for (let n = 1; n <= 20; n++) officeMilestone(s, w, { pid: 'p1', stat: 'gp', n: n * 100, day: n })
+    for (let y = 2026; y < 2034; y++) officeSeasonEnd(s, world(y), summary({ awards: [] }))
     placeItems(s)
     const placed = new Set(Object.values(s.slots))
-    const rail = OFFICE_SLOTS.filter((x) => x.affinity === 'puck').length
     expect(placed.size).toBeLessThanOrEqual(OFFICE_SLOTS.length)
     expect(s.items.length - placed.size).toBeGreaterThan(0)
-    // the biggest milestones stay up
-    const top = s.items.find((i) => i.facts['n'] === 2000)!
-    expect(placed.has(top.id)).toBe(true)
-    expect(rail).toBe(12)
+    // the best-record shields (rank 76) keep their places over the pennants (rank 66)
+    for (const it of s.items.filter((i) => i.kind === 'bestRecord').slice(-4)) expect(placed.has(it.id)).toBe(true)
+  })
+
+  it('an old save comes forward: rail pucks move into the case, the game-7 puck goes under a dome', () => {
+    const s: OfficeState = emptyOffice(2026)
+    s.items.push(
+      { id: 'of-2026-0001', kind: 'milestonePuck', year: 2026, day: 5, playerIds: ['p1'], teamIds: [], facts: { n: 500, stat: 'game' }, plaque: 'X', card: 'Y', model: 'puckGold', affinity: ['puck' as never, 'shelf'], rank: 40 },
+      { id: 'of-2026-0002', kind: 'challenge', challengeId: 'down31', year: 2026, day: 210, playerIds: [], teamIds: [], facts: {}, plaque: 'X', card: 'Y', model: 'puckGold', affinity: ['puck' as never, 'shelf'], rank: 68 },
+    )
+    s.slots = { rail_10: 'of-2026-0001', rail_11: 'of-2026-0002' }
+    normalizeOffice(s)
+    expect(s.slots['case_00']).toBe('of-2026-0001')
+    expect(s.items[1]!.model).toBe('puckDome')
+    expect(Object.entries(s.slots).find(([, v]) => v === 'of-2026-0002')?.[0]).toMatch(/^trophy_/)
+    expect(Object.keys(s.slots).some((k) => k.startsWith('rail_'))).toBe(false)
   })
 
   it('evolves: boxes on day one, gone after the first season; tier rises with titles', () => {

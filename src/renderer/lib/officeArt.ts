@@ -24,6 +24,8 @@ export interface OfficeArt {
   glbUrl: string
   envUrl: string
   probeUrls: Record<string, string>
+  /** the item library (scripts/blender/office/build_items.py); absent on older art builds */
+  itemsUrl?: string
 }
 
 export type OfficeArtStatus = 'ready' | 'missing' | 'noBridge'
@@ -52,7 +54,7 @@ export function loadOfficeArt(): Promise<OfficeArt | null> {
   cached ??= (async () => {
     const b = bridge()
     if (!b) return null
-    const [mBytes, glb, env] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_env.hdr')])
+    const [mBytes, glb, env, items] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_env.hdr'), b.file('office_items.glb')])
     if (!mBytes || !glb || !env) return null
     const manifest = JSON.parse(new TextDecoder().decode(mBytes)) as OfficeManifest
     const probeUrls: Record<string, string> = {}
@@ -66,6 +68,7 @@ export function loadOfficeArt(): Promise<OfficeArt | null> {
       glbUrl: toUrl(glb, 'model/gltf-binary'),
       envUrl: toUrl(env, 'application/octet-stream'),
       probeUrls,
+      ...(items ? { itemsUrl: toUrl(items, 'model/gltf-binary') } : {}),
     }
   })().catch(() => null)
   // a failed read may be fixed by building the art: let the next open try again

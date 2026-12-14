@@ -17,6 +17,12 @@ MODELS = {
     'book_encyclopedia_set_01': ('1k', 'books on the credenza'),
     'potted_plant_01': ('1k', 'plant, window corner'),
     'potted_plant_02': ('1k', 'plant, door corner'),
+    # round 3 set dressing (docs/OFFICE-10X-PLAN.md §12)
+    'desk_lamp_arm_01': ('1k', 'desk lamp (a warm practical)'),
+    'binder_notebook': ('1k', 'the scouting binder on the desk'),
+    'clipboard': ('1k', 'papers on the desk'),
+    'wall_clock': ('1k', 'clock on the door wall'),
+    'potted_plant_04': ('1k', 'succulent on the credenza'),
 }
 TEXTURES = {
     'herringbone_parquet': ('2k', 'floor (diffuse contrast eased in gen/parquet_clean.jpg)'),
@@ -34,8 +40,16 @@ def get(url):
         return r.read()
 
 
+def md5_of(path):
+    h = hashlib.md5()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def save(url, path, md5=None):
-    if os.path.exists(path) and (md5 is None or hashlib.md5(open(path, 'rb').read()).hexdigest() == md5):
+    if os.path.exists(path) and (md5 is None or md5_of(path) == md5):
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     data = get(url)

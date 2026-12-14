@@ -176,6 +176,8 @@ export interface NavParams {
    *  already on the table (comma-separated ids): the package a rival GM named. */
   give?: string
   givePicks?: string
+  /** Picks to ask for on THEIR side (comma-separated ids): the war room's pick swap. */
+  receivePicks?: string
 }
 
 export interface NavApi {

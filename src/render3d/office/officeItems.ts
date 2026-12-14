@@ -1,8 +1,11 @@
-// The Office — procedural item kit for collectibles (docs/THE-OFFICE.md §2).
+// The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2).
 //
-// Items are NOT in the bake: each is built here at runtime from its kind/model and the facts the
-// career stored (plaque text, numbers, team colours), so engraving and paperwork always read the
-// real career. Every builder returns a Group whose origin is the slot's base point (or, for wall
+// Items are NOT in the bake. The solid ones (trophies, the cup, pucks on their stands, the stick in its
+// shadow box, the mask, the case) come from the item library built in Blender
+// (scripts/blender/office/build_items.py → office_items.glb); paperwork, photos and pennants are drawn
+// here. Either way the engraving and the paperwork are written at runtime from the facts the career
+// stored (plaque text, numbers, team colours), so they always read the real career. Without the
+// library (an older art build) the procedural fallbacks below are used. Every builder returns a Group whose origin is the slot's base point (or, for wall
 // mounts, its centre), facing +X, +Y up, in metres. The viewer rotates it to the slot's yaw and
 // lights it with that slot's baked light probe (envMap), plus a soft contact shadow.
 import * as THREE from 'three'
@@ -22,6 +25,247 @@ export interface ItemSpec {
   mount: string
   /** slot box (Blender x/y/z extents → depth, width, height) */
   size: [number, number, number]
+  /** model variant (award family: 'mvp', 'scoring', 'goals', 'playmaker', 'defence', 'goalie', 'rookie') */
+  variant?: string
+}
+
+/* ───────────────────── the item library (office_items.glb) ───────────────────── */
+
+/** Library roots by name ('trophy_mvp', 'puck_stand', 'case_bay', …). */
+export type ItemLibrary = Map<string, THREE.Object3D>
+
+/** Index a loaded office_items.glb scene. Each root sits at the origin, facing +X. */
+export function itemLibrary(scene: THREE.Object3D): ItemLibrary {
+  const lib: ItemLibrary = new Map()
+  for (const c of scene.children) {
+    c.position.set(0, 0, 0)
+    c.rotation.set(0, 0, 0)
+    c.updateMatrix()
+    lib.set(c.name, c)
+  }
+  return lib
+}
+
+/** Which library root draws a spec (null = drawn procedurally). */
+export function libraryName(spec: Pick<ItemSpec, 'model' | 'variant'>): string | null {
+  switch (spec.model) {
+    case 'puck': return 'puck_stand'
+    case 'puckGold': return 'puck_stand_gold'
+    case 'puckDome': return 'puck_dome'
+    case 'cup': return 'cup'
+    case 'trophy': return `trophy_${spec.variant ?? 'mvp'}`
+    case 'miniTrophy': return 'mini_trophy'
+    case 'shield': return 'shield'
+    case 'stick': return 'stick_case'
+    case 'mask': return 'mask'
+    case 'ringBox': return 'ring_box'
+    case 'phone': return 'phone'
+    case 'nameplates': return 'nameplates'
+    default: return null
+  }
+}
+
+/** Two engraved lines on a brass plate whose canvas matches the plate's own aspect. */
+export function engravedPlate(text: string, aspect: number): THREE.CanvasTexture {
+  const W = 1024
+  const H = Math.max(64, Math.min(512, Math.round(W / Math.max(1, aspect))))
+  const parts = text.split(' · ')
+  const lines = parts.length > 1 ? [parts[0]!, parts.slice(1).join(' · ')] : [text]
+  const t = canvasTex(W, H, (g) => {
+    const grd = g.createLinearGradient(0, 0, 0, H)
+    grd.addColorStop(0, '#d9b26c'); grd.addColorStop(0.55, '#bc914d'); grd.addColorStop(1, '#a57d3e')
+    g.fillStyle = grd; g.fillRect(0, 0, W, H)
+    // a thin bevel line just inside the edge
+    g.strokeStyle = 'rgba(70,48,18,0.55)'; g.lineWidth = Math.max(2, H * 0.04)
+    g.strokeRect(H * 0.08, H * 0.08, W - H * 0.16, H - H * 0.16)
+    g.fillStyle = '#2b1d0b'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    const n = lines.length
+    lines.forEach((l, i) => {
+      const px = fitText(g, l, (p) => `${i === 0 ? 700 : 500} ${p}px ${ENGRAVE}`, W * 0.88, H * (n > 1 ? 0.32 : 0.5))
+      g.font = `${i === 0 ? 700 : 500} ${px}px ${ENGRAVE}`
+      g.fillText(l, W / 2, H * (n > 1 ? (i === 0 ? 0.36 : 0.7) : 0.52))
+    })
+  })
+  t.flipY = false // the GLB plates carry glTF UVs
+  return t
+}
+
+/** A puck's printed face: the number, what it counts, whose. */
+function puckFaceTexture(spec: ItemSpec, gold: boolean): THREE.CanvasTexture {
+  const t = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, 256, 256)
+    const ink = gold ? '#e6b54a' : '#efeee8'
+    const first = spec.kind === 'firstGoal'
+    // the game-7 puck (Down 3–1): the game, not a count
+    const seven = spec.kind === 'challenge'
+    const big = first ? '1ST' : seven ? 'G7' : (spec.badge ?? '')
+    const stat = first ? 'GOAL' : seven ? 'DOWN 3–1' : (/CAREER ([A-Z]+)/.exec(spec.plaque)?.[1] ?? '').replace(/^(GOAL|POINT|GAME|SHUTOUT)$/, '$1S')
+    const name = seven ? spec.seasonLabel : (spec.plaque.split(' · ')[0] ?? '').split(' ').pop() ?? ''
+    g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.strokeStyle = ink; g.lineWidth = 4; g.beginPath(); g.arc(128, 128, 116, 0, Math.PI * 2); g.stroke()
+    g.fillStyle = ink
+    fitText(g, big, (px) => `800 ${px}px ${ENGRAVE}`, 170, 92)
+    g.fillText(big, 128, 126)
+    fitText(g, stat, (px) => `700 ${px}px ${ENGRAVE}`, 150, 30)
+    g.fillText(stat, 128, 186)
+    fitText(g, name, (px) => `600 ${px}px ${ENGRAVE}`, 150, 26)
+    g.fillText(name, 128, 66)
+  })
+  t.flipY = false
+  return t
+}
+
+/**
+ * Case and dome glass: black, nearly clear, so what is behind it keeps its colour and the pane only
+ * shows as a faint darkening and a reflection (a white tint read as frosted).
+ */
+export function clearGlass(mat: THREE.MeshStandardMaterial): void {
+  mat.color.setRGB(0, 0, 0)
+  mat.transparent = true
+  mat.opacity = 0.14
+  mat.depthWrite = false
+  mat.roughness = 0.03
+  mat.metalness = 0
+  mat.envMapIntensity = 1.2
+}
+
+/**
+ * An engraved medallion: crossed sticks over a puck in the middle, the honour round the top, the season
+ * round the bottom, a double ring. Drawn as engraving on polished metal (dark cuts, bright lands).
+ */
+function emblemTexture(spec: ItemSpec, gold: boolean): THREE.CanvasTexture {
+  const S = 512
+  const t = canvasTex(S, S, (g) => {
+    const base = gold ? ['#f6d488', '#c9973f', '#8f6524'] : ['#f4f5f7', '#c3c6cc', '#8b8f97']
+    const grd = g.createRadialGradient(S * 0.4, S * 0.35, S * 0.05, S / 2, S / 2, S * 0.55)
+    grd.addColorStop(0, base[0]!); grd.addColorStop(0.6, base[1]!); grd.addColorStop(1, base[2]!)
+    g.fillStyle = grd; g.fillRect(0, 0, S, S)
+    const cut = gold ? '#5a3c10' : '#3a3d44'
+    g.strokeStyle = cut; g.fillStyle = cut
+    g.lineWidth = 6; g.beginPath(); g.arc(S / 2, S / 2, S * 0.46, 0, Math.PI * 2); g.stroke()
+    g.lineWidth = 3; g.beginPath(); g.arc(S / 2, S / 2, S * 0.33, 0, Math.PI * 2); g.stroke()
+    // crossed sticks (shafts as engraved outlines, blades turned out at the bottom)
+    g.save(); g.translate(S / 2, S / 2)
+    for (const sgn of [-1, 1]) {
+      g.save(); g.rotate(sgn * 0.62)
+      g.lineWidth = 5
+      g.strokeRect(-9, -S * 0.27, 18, S * 0.46)
+      g.beginPath(); g.moveTo(-9, S * 0.19); g.quadraticCurveTo(-9, S * 0.25, sgn * 46 - 9, S * 0.25); g.lineTo(sgn * 50 + 9 * sgn, S * 0.19); g.lineTo(9, S * 0.19); g.stroke()
+      g.restore()
+    }
+    // the puck where they cross
+    g.fillStyle = cut; g.beginPath(); g.ellipse(0, 6, 40, 15, 0, 0, Math.PI * 2); g.fill()
+    g.fillRect(-40, -6, 80, 12); g.beginPath(); g.ellipse(0, -6, 40, 15, 0, 0, Math.PI * 2); g.fillStyle = gold ? '#b8862f' : '#9da1a9'; g.fill()
+    g.restore()
+    // the honour on the top arc, the season on the bottom arc
+    const title = (spec.plaque.split(' · ')[0] ?? '').toUpperCase()
+    const arcText = (text: string, r: number, top: boolean, px: number): void => {
+      g.font = `700 ${px}px ${ENGRAVE}`
+      g.fillStyle = cut
+      const w = g.measureText(text).width
+      const span = Math.min(Math.PI * 0.95, w / r)
+      let a = top ? -Math.PI / 2 - span / 2 : Math.PI / 2 + span / 2
+      for (const ch of text) {
+        const cw = g.measureText(ch).width / r
+        g.save()
+        g.translate(S / 2 + Math.cos(a + (top ? cw / 2 : -cw / 2)) * r, S / 2 + Math.sin(a + (top ? cw / 2 : -cw / 2)) * r)
+        g.rotate(a + (top ? cw / 2 : -cw / 2) + (top ? Math.PI / 2 : -Math.PI / 2))
+        g.textAlign = 'center'; g.textBaseline = 'middle'
+        g.fillText(ch, 0, 0)
+        g.restore()
+        a += top ? cw : -cw
+      }
+    }
+    let px = 40
+    g.font = `700 ${px}px ${ENGRAVE}`
+    while (g.measureText(title).width > Math.PI * 0.95 * S * 0.395 && px > 18) { px -= 2; g.font = `700 ${px}px ${ENGRAVE}` }
+    arcText(title, S * 0.395, true, px)
+    arcText(spec.seasonLabel, S * 0.395, false, 38)
+  })
+  t.flipY = false
+  return t
+}
+
+/**
+ * The stick's shaft graphics (u round the shaft, v from the butt to the hosel): matte carbon with a
+ * fine weave, the club's colour in a band under the knob and at the hosel, and the room's signatures in
+ * silver marker on the face that looks into the room (u = 0.5).
+ */
+function shaftTexture(spec: ItemSpec): THREE.CanvasTexture {
+  const W = 256, H = 2048
+  const t = canvasTex(W, H, (g) => {
+    g.fillStyle = '#141518'; g.fillRect(0, 0, W, H)
+    g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 1
+    for (let y = -W; y < H; y += 6) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y + W); g.stroke() }
+    const p = hex(spec.colors?.primary ?? 0x14213d), sc = hex(spec.colors?.secondary ?? 0xe0a526)
+    for (const [y0, h] of [[0.15, 0.05], [0.9, 0.06]] as const) {
+      g.fillStyle = p; g.fillRect(0, y0 * H, W, h * H)
+      g.fillStyle = sc; g.fillRect(0, (y0 + h) * H - 10, W, 10)
+    }
+    // signatures: a handful of short silver-marker autographs on the room-facing face (u = 0.5), each
+    // written along the shaft (v), small enough to read as names, not as one long line
+    g.strokeStyle = 'rgba(214,218,226,0.85)'; g.lineWidth = 2; g.lineCap = 'round'
+    let seed = 17
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    for (let k = 0; k < 7; k++) {
+      const y0 = H * (0.3 + k * 0.075), len = H * (0.04 + rnd() * 0.025)
+      const xc = W * (0.46 + (rnd() - 0.5) * 0.06)
+      g.beginPath(); g.moveTo(xc, y0)
+      const steps = 9
+      for (let i = 1; i <= steps; i++) {
+        const y = y0 + (len * i) / steps
+        const x = xc + Math.sin(i * 1.9 + k) * W * 0.035 * (0.6 + rnd() * 0.6)
+        g.quadraticCurveTo(xc + (rnd() - 0.5) * W * 0.08, y - len / steps / 2, x, y)
+      }
+      g.stroke()
+    }
+  })
+  t.flipY = false
+  t.anisotropy = 8
+  return t
+}
+
+/** Clone a library model for one item: own materials (each slot lights its own), the career's text. */
+function fromLibrary(spec: ItemSpec, lib: ItemLibrary): THREE.Group | null {
+  const name = libraryName(spec)
+  const src = name ? lib.get(name) : undefined
+  if (!src) return null
+  const g = new THREE.Group()
+  const c = src.clone(true)
+  c.position.set(0, 0, 0)
+  const gold = spec.model === 'puckGold' || spec.model === 'puckDome'
+  c.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    const mat = (m.material as THREE.MeshStandardMaterial).clone()
+    if (/plate$/.test(m.name)) {
+      m.geometry.computeBoundingBox()
+      const b = m.geometry.boundingBox!
+      const d = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].sort((x, y) => y - x)
+      m.material = new THREE.MeshStandardMaterial({ map: engravedPlate(spec.plaque, d[0]! / Math.max(1e-4, d[1]!)), metalness: 0.8, roughness: 0.32 })
+      return
+    }
+    if (/face$/.test(m.name)) {
+      m.material = new THREE.MeshStandardMaterial({ map: puckFaceTexture(spec, gold), roughness: 0.55 })
+      return
+    }
+    if (/emblem$/.test(m.name)) {
+      const goldMetal = /gold/.test(mat.name)
+      m.material = new THREE.MeshStandardMaterial({ map: emblemTexture(spec, goldMetal), metalness: 0.85, roughness: 0.28 })
+      return
+    }
+    if (/stickrootstick$/.test(m.name)) {
+      m.material = new THREE.MeshStandardMaterial({ map: shaftTexture(spec), roughness: 0.38, metalness: 0.05 })
+      return
+    }
+    if (/^glass/.test(mat.name)) clearGlass(mat)
+    // the masks are painted in the club's colours: the shell in the primary, the crown stripe in the secondary
+    if (mat.name === 'item_mask_paint' && spec.colors) mat.color.setHex(spec.colors.primary).convertSRGBToLinear()
+    if (mat.name === 'item_mask_accent' && spec.colors) mat.color.setHex(spec.colors.secondary).convertSRGBToLinear()
+    m.material = mat
+  })
+  g.add(c)
+  return g
 }
 
 const hex = (n: number): string => `#${(n >>> 0).toString(16).padStart(6, '0').slice(-6)}`
@@ -138,11 +382,21 @@ function documentTexture(spec: ItemSpec, style: 'sheet' | 'news' | 'blueprint' |
       for (let i = 0; i < 9; i++) g.fillRect(40, H - 330 + i * 34, W - 80, 14)
       return
     }
-    if (style !== 'blueprint') { g.fillStyle = accent; g.fillRect(0, 0, W, 22) }
-    g.fillStyle = ink
     const head = style === 'sheet' ? 'TRADE CALL SHEET' : style === 'letter' ? 'FROM THE OWNER' : style === 'lineup' ? 'GAME-NIGHT LINEUP' : style === 'record' ? 'THE RECORD BOOK' : 'THE PLAN'
-    g.font = `700 28px ${FONT}`
-    g.fillText(head, 48, y); y += 52
+    if (style !== 'blueprint') {
+      // a printed letterhead: the club's colour band, a fine rule in its second colour, the crest
+      g.fillStyle = accent; g.fillRect(0, 0, W, 120)
+      g.fillStyle = hex(spec.colors?.secondary ?? 0xe0a526); g.fillRect(0, 120, W, 8)
+      drawCrest(g, W - 92, 62, 46, accent, hex(spec.colors?.secondary ?? 0xe0a526))
+      g.fillStyle = '#f6f3ea'; g.font = `700 32px ${ENGRAVE}`; g.textBaseline = 'middle'
+      g.fillText(head, 48, 62)
+      g.textBaseline = 'top'
+      y = 160
+    } else {
+      g.font = `700 28px ${FONT}`
+      g.fillText(head, 48, y); y += 52
+    }
+    g.fillStyle = ink
     g.font = `800 40px ${FONT}`
     for (const l of wrap(g, spec.plaque, W - 96).slice(0, 3)) { g.fillText(l, 48, y); y += 50 }
     y += 20
@@ -151,6 +405,10 @@ function documentTexture(spec: ItemSpec, style: 'sheet' | 'news' | 'blueprint' |
     g.fillStyle = ink
     g.font = style === 'letter' ? `34px ${MARKER}` : `32px ${FONT}`
     for (const l of wrap(g, spec.card, W - 96).slice(0, 14)) { g.fillText(l, 48, y); y += style === 'letter' ? 50 : 44 }
+    if (style === 'sheet') {
+      signatureLine(g, 48, H - 110, 300, 'GENERAL MANAGER', 7)
+      signatureLine(g, W - 348, H - 110, 300, 'FOR THE OTHER CLUB', 41)
+    }
     if (style === 'lineup') {
       g.strokeStyle = 'rgba(0,0,0,0.25)'
       for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(48, H - 300 + i * 34); g.lineTo(W - 48, H - 300 + i * 34); g.stroke() }
@@ -159,36 +417,86 @@ function documentTexture(spec: ItemSpec, style: 'sheet' | 'news' | 'blueprint' |
   })
 }
 
-/** A "photo": team colours, a crest disc, the plaque as caption (no real faces in Phase 1). */
+/** A club crest in the club's colours: a disc, a ring, crossed sticks over a puck. */
+function drawCrest(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, primary: string, secondary: string): void {
+  g.save()
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = secondary; g.fill()
+  g.beginPath(); g.arc(cx, cy, r * 0.88, 0, Math.PI * 2); g.fillStyle = primary; g.fill()
+  g.lineWidth = r * 0.035; g.strokeStyle = secondary; g.beginPath(); g.arc(cx, cy, r * 0.74, 0, Math.PI * 2); g.stroke()
+  g.translate(cx, cy)
+  // two sticks crossing at the centre in an X, each the full height of the field, blades turned out low
+  for (const sgn of [-1, 1]) {
+    g.save(); g.rotate(sgn * 0.55)
+    g.fillStyle = '#f4f1e8'
+    g.fillRect(-r * 0.045, -r * 0.62, r * 0.09, r * 1.06)
+    // the blade: a short foot turned outward at the bottom end
+    g.beginPath(); g.moveTo(-r * 0.045, r * 0.36); g.lineTo(-sgn * r * 0.2, r * 0.46); g.lineTo(-sgn * r * 0.2, r * 0.36); g.lineTo(r * 0.045, r * 0.28); g.closePath(); g.fill()
+    g.restore()
+  }
+  // a puck under the crossing
+  g.fillStyle = '#0c0c0d'; g.beginPath(); g.ellipse(0, r * 0.42, r * 0.17, r * 0.065, 0, 0, Math.PI * 2); g.fill()
+  g.fillRect(-r * 0.17, r * 0.36, r * 0.34, r * 0.06); g.beginPath(); g.ellipse(0, r * 0.36, r * 0.17, r * 0.065, 0, 0, Math.PI * 2); g.fillStyle = '#2a2a2d'; g.fill()
+  g.restore()
+}
+
+/** A loose pen signature on a line, with the line's label under it (fictional scribble, no real marks). */
+function signatureLine(g: CanvasRenderingContext2D, x: number, y: number, w: number, label: string, seed: number): void {
+  let sd = seed
+  const rnd = (): number => { sd = (sd * 16807) % 2147483647; return sd / 2147483647 }
+  g.strokeStyle = '#1b2a4a'; g.lineWidth = 3; g.lineCap = 'round'
+  g.beginPath(); g.moveTo(x + 10, y - 14)
+  let px = x + 10
+  for (let i = 0; i < 6; i++) {
+    const nx = px + w * (0.08 + rnd() * 0.1)
+    g.bezierCurveTo(px + 10, y - 50 * rnd(), nx - 10, y + 10 - 30 * rnd(), nx, y - 12 - 10 * rnd())
+    px = nx
+  }
+  g.stroke()
+  g.strokeStyle = 'rgba(30,27,22,0.75)'; g.lineWidth = 2
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke()
+  g.fillStyle = 'rgba(30,27,22,0.8)'; g.font = `600 20px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'top'
+  g.fillText(label, x, y + 8)
+}
+
+/**
+ * Photos and prints. The draft photo is a printed draft-day card: the club's colour band, its crest,
+ * the pick's name and slot, and two signature lines (no real faces or marks). Polaroids stay snapshots.
+ */
 function photoTexture(spec: ItemSpec, polaroid: boolean): THREE.CanvasTexture {
-  const W = 768, H = polaroid ? 900 : 600
+  const W = 768, H = polaroid ? 900 : 960
   return canvasTex(W, H, (g) => {
     const p = hex(spec.colors?.primary ?? 0x14213d), s = hex(spec.colors?.secondary ?? 0xe0a526)
-    const ph = polaroid ? 640 : H
-    const pw = polaroid ? W - 80 : W
-    const ox = polaroid ? 40 : 0, oy = polaroid ? 40 : 0
-    if (polaroid) { g.fillStyle = '#f6f4ee'; g.fillRect(0, 0, W, H) }
-    const grd = g.createLinearGradient(ox, oy, ox + pw, oy + ph)
-    grd.addColorStop(0, p); grd.addColorStop(1, '#0b0d12')
-    g.fillStyle = grd; g.fillRect(ox, oy, pw, ph)
-    // crest disc
-    g.beginPath(); g.arc(ox + pw / 2, oy + ph * 0.44, ph * 0.24, 0, Math.PI * 2); g.fillStyle = s; g.fill()
-    g.beginPath(); g.arc(ox + pw / 2, oy + ph * 0.44, ph * 0.2, 0, Math.PI * 2); g.fillStyle = p; g.fill()
-    g.fillStyle = s; g.textAlign = 'center'; g.textBaseline = 'middle'
-    const mark = spec.badge && spec.badge.length <= 7 ? spec.badge : spec.seasonLabel
-    fitText(g, mark, (px) => `800 ${px}px ${ENGRAVE}`, ph * 0.34, ph * 0.12)
-    g.fillText(mark, ox + pw / 2, oy + ph * 0.44)
-    // caption strip
     if (polaroid) {
-      g.fillStyle = '#26303f'; g.textAlign = 'center'
+      g.fillStyle = '#f6f4ee'; g.fillRect(0, 0, W, H)
+      const ph = 640, pw = W - 80
+      const grd = g.createLinearGradient(40, 40, 40 + pw, 40 + ph)
+      grd.addColorStop(0, p); grd.addColorStop(1, '#0b0d12')
+      g.fillStyle = grd; g.fillRect(40, 40, pw, ph)
+      drawCrest(g, W / 2, 40 + ph * 0.46, ph * 0.26, p, s)
+      g.fillStyle = '#26303f'; g.textAlign = 'center'; g.textBaseline = 'middle'
       fitText(g, spec.plaque, (px) => `${px}px ${MARKER}`, W - 60, 40)
       g.fillText(spec.plaque, W / 2, H - 120)
-    } else {
-      g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, H - 92, W, 92)
-      g.fillStyle = '#f1efe8'
-      fitText(g, spec.plaque, (px) => `700 ${px}px ${FONT}`, W - 60, 34)
-      g.fillText(spec.plaque, W / 2, H - 46)
+      return
     }
+    paperBg(g, W, H, '#f2eee4')
+    // the club's band and a fine rule in the second colour
+    g.fillStyle = p; g.fillRect(0, 0, W, 150)
+    g.fillStyle = s; g.fillRect(0, 150, W, 10)
+    const parts = spec.plaque.split(' · ')
+    const name = parts[0] ?? spec.plaque, slot = parts[1] ?? '', year = parts[2] ?? spec.seasonLabel
+    g.fillStyle = '#f7f4ea'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.font = `700 30px ${ENGRAVE}`; g.fillText('DRAFT DAY', W / 2, 58)
+    fitText(g, year, (px) => `800 ${px}px ${ENGRAVE}`, W - 120, 56); g.fillText(year, W / 2, 108)
+    drawCrest(g, W / 2, 330, 140, p, s)
+    g.fillStyle = '#1e1b16'
+    fitText(g, name, (px) => `800 ${px}px ${ENGRAVE}`, W - 90, 64); g.fillText(name, W / 2, 545)
+    g.fillStyle = p
+    fitText(g, slot, (px) => `700 ${px}px ${ENGRAVE}`, W - 120, 40); g.fillText(slot, W / 2, 610)
+    g.fillStyle = 'rgba(30,27,22,0.75)'; g.font = `24px Georgia, serif`
+    const lines = wrap(g, spec.card, W - 140).slice(0, 3)
+    lines.forEach((l, i) => g.fillText(l, W / 2, 680 + i * 34))
+    signatureLine(g, 70, 880, 280, 'GENERAL MANAGER', 11)
+    signatureLine(g, W - 350, 880, 280, 'HEAD SCOUT', 29)
   })
 }
 
@@ -453,10 +761,23 @@ export function cardboardBox(kit: Kit, w: number, d: number, h: number, label: s
   return g
 }
 
-/** Build the item for a slot. */
-export function buildItem(spec: ItemSpec, kit: Kit): THREE.Group {
+/** Build the item for a slot: the library model when there is one, else the procedural kit. */
+export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): THREE.Group {
   const [, sw, sh] = spec.size
   const m = spec.model
+  const fromLib = lib ? fromLibrary(spec, lib) : null
+  if (fromLib) {
+    // Fit the slot. In the trophy wall's niches (slots 0.4 m tall or more) an item is scaled up to stand
+    // about four fifths of the niche's height, so each niche reads as dressed, not as a small thing on a
+    // big dark shelf; elsewhere (credenza, desk, the puck case) items only ever shrink to fit.
+    const box = new THREE.Box3().setFromObject(fromLib)
+    const size = box.getSize(new THREE.Vector3())
+    const fitH = (sh - 0.01) / Math.max(1e-3, size.y), fitW = (sw - 0.02) / Math.max(1e-3, size.z)
+    const niche = (spec.mount === 'stand' || spec.mount === 'lean') && sh >= 0.4 && m !== 'stick'
+    const k = niche ? Math.min(1.6, (sh * 0.8) / Math.max(1e-3, size.y), fitW) : Math.min(1, fitH, fitW)
+    if (Math.abs(k - 1) > 1e-3) fromLib.scale.setScalar(k)
+    return fromLib
+  }
   switch (m) {
     case 'puck': case 'puckGold':
       return puckStand(spec, kit, m === 'puckGold')
@@ -505,8 +826,9 @@ export function buildItem(spec: ItemSpec, kit: Kit): THREE.Group {
       break
   }
   // paperwork and photos in frames
-  const fw = Math.min(spec.mount === 'wall' ? 0.42 : 0.3, sw * 0.9)
-  const fh = Math.min(spec.mount === 'wall' ? 0.52 : 0.4, sh * 0.9)
+  // frames on the trophy wall's top row stand most of the niche's height (dressed, not dotted)
+  const fw = Math.min(spec.mount === 'wall' ? 0.42 : spec.mount === 'lean' ? 0.36 : 0.3, sw * 0.9)
+  const fh = Math.min(spec.mount === 'wall' ? 0.52 : spec.mount === 'lean' ? 0.44 : 0.4, sh * 0.95)
   let tex: THREE.Texture
   let walnut = false
   switch (m) {
@@ -521,7 +843,7 @@ export function buildItem(spec: ItemSpec, kit: Kit): THREE.Group {
     case 'pennant': tex = pennantTexture(spec, false); break
     default: tex = documentTexture(spec, spec.kind === 'recordBroken' ? 'record' : 'sheet')
   }
-  const isPortrait = m !== 'whiteboard' && m !== 'photo'
+  const isPortrait = m !== 'whiteboard'
   const w = isPortrait ? fw * 0.78 : fw
   const h = isPortrait ? fh : fh * 0.72
   const fr = frameModel(tex, w, h, kit, { walnut, matBorder: m === 'polaroid' || m === 'whiteboard' ? 0.006 : 0.024 })
@@ -533,6 +855,36 @@ export function buildItem(spec: ItemSpec, kit: Kit): THREE.Group {
     st.position.copy(top); st.rotation.z = fr.rotation.z
     g.add(st)
   }
+  return g
+}
+
+/**
+ * The club's board for the centre niche while it waits for a championship: a walnut board leaning on
+ * the niche back with the club's crest on a raised disc and its name on a brass plate. Furniture, not a
+ * collectible (it is the club's, and it steps aside the day a Cup arrives). Origin at the bottom back
+ * edge, front +X.
+ */
+export function crestBoard(clubName: string, colors: { primary: number; secondary: number }, kit: Kit): THREE.Group {
+  const g = new THREE.Group()
+  const W = 0.86, H = 0.4, T = 0.024
+  const board = new THREE.Mesh(new THREE.BoxGeometry(T, H, W), kit.walnut)
+  board.position.set(T / 2, H / 2, 0)
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.004, H - 0.06, W - 0.06), new THREE.MeshStandardMaterial({ color: 0x0b1020, roughness: 0.6 }))
+  panel.position.set(T + 0.002, H / 2, 0)
+  const crestTex = canvasTex(512, 512, (c) => { c.clearRect(0, 0, 512, 512); drawCrest(c, 256, 256, 250, hex(colors.primary), hex(colors.secondary)) })
+  // the cap's UVs run round the turned cylinder a quarter turn off: stand the crest upright
+  crestTex.center.set(0.5, 0.5); crestTex.rotation = Math.PI / 2
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 64), [kit.brass, new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.4, metalness: 0.2 }), kit.brass])
+  disc.rotation.z = -Math.PI / 2
+  disc.rotation.x = Math.PI / 2
+  disc.position.set(T + 0.01, H * 0.6, 0)
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.05), new THREE.MeshStandardMaterial({ map: (() => { const t = engravedPlate(clubName.toUpperCase(), 0.42 / 0.05); t.flipY = true; return t })(), metalness: 0.8, roughness: 0.32 }))
+  plate.rotation.y = Math.PI / 2
+  plate.position.set(T + 0.0045, 0.075, 0)
+  const lean = new THREE.Group()
+  lean.add(board, panel, disc, plate)
+  lean.rotation.z = 0.08
+  g.add(lean)
   return g
 }
 

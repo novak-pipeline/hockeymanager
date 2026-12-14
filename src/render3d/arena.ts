@@ -16,6 +16,9 @@ import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
 import { ImpostorCrowd, type CrowdReact, type FanSeat } from './crowdImpostor'
 
+/** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
+export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
+
 export const BOARD_H = 3.5
 export const GLASS_H = 6
 export const NET_X = 89
@@ -97,6 +100,9 @@ export class Arena {
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
+  /** The two nets' frames ([-X end, +X end]) and their ring after the puck rings the iron (ringNet). */
+  private readonly netFrames: THREE.Group[] = []
+  private readonly netRings: Array<{ t: number; amp: number; bar: boolean }> = [{ t: 9, amp: 0, bar: false }, { t: 9, amp: 0, bar: false }]
   private readonly crowdUniforms = { uTime: { value: 0 }, uExcite: { value: 0 } }
   /** W3 S7: the near dasher softened around board play (x: centre, y: half-width ft, z: strength 0..1). */
   private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
@@ -506,6 +512,38 @@ uniform vec3 uNearCut;`)
     return f.amp * Math.exp(-f.t / 0.22) * Math.cos(2 * Math.PI * 6 * f.t) * (1 - Math.exp(-f.t / 0.02))
   }
 
+  /**
+   * The puck rang the iron (MissedShotEvent.iron, 2026-12-13): the net shudders on its pegs - a post knocks the
+   * frame round on its own spot, the crossbar rocks it back - ringing at ~9 Hz and gone in under half a second.
+   * `amp` 0..1 (the shot's speed).
+   */
+  ringNet(sign: -1 | 1, bar: boolean, amp: number): void {
+    this.netRings[sign < 0 ? 0 : 1] = { t: 0, amp: Math.max(0, Math.min(1, amp)), bar }
+  }
+
+  /** The net's ring now (rad of shudder; probes): 0 at rest. */
+  netRing(sign: -1 | 1): number {
+    const r = this.netRings[sign < 0 ? 0 : 1]!
+    return r.amp * NET_RING.rad * Math.exp(-r.t / NET_RING.decayS) * Math.sin(2 * Math.PI * NET_RING.hz * r.t)
+  }
+
+  updateNets(dt: number): void {
+    for (const sign of [-1, 1] as const) {
+      const i = sign < 0 ? 0 : 1
+      const g = this.netFrames[i]
+      const r = this.netRings[i]!
+      if (!g) continue
+      if (r.t > 1.5) {
+        if (g.rotation.y !== 0 || g.rotation.z !== 0) g.rotation.set(0, 0, 0)
+        continue
+      }
+      r.t += Math.max(0, dt)
+      const a = this.netRing(sign)
+      // a post: round the vertical (the frame twists on its pegs); the bar: about the goal line (it rocks back)
+      g.rotation.set(0, r.bar ? 0 : a, r.bar ? a * sign : 0)
+    }
+  }
+
   // ── nets ────────────────────────────────────────────────────────────────
   private buildNets(): void {
     const netTex = new THREE.CanvasTexture(buildNetCanvas())
@@ -631,6 +669,7 @@ uniform vec3 uNearCut;`)
       )
       g.add(baseFrame)
       this.group.add(reflective(g))
+      this.netFrames[sign < 0 ? 0 : 1] = g
 
       // goal lamp behind the glass
       const lampMat = new THREE.MeshStandardMaterial({ color: 0x400808, emissive: 0xff1a1a, emissiveIntensity: 0, roughness: 0.3 })

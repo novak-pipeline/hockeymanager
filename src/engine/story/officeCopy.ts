@@ -104,7 +104,7 @@ export const OFFICE_COPY = {
       { id: 'fg-a', needs: ['overallOrd', 'draftYear', 'opp', 'gamesIn'], text: 'You took {name} {overallOrd} overall in {draftYear}. He scored against {opp} on {date}, {gamesIn}.' },
       { id: 'fg-b', needs: ['round', 'draftYear', 'opp', 'gamesIn'], text: '{name}\'s first goal came on {date} against {opp}, {gamesIn}. A round-{round} pick of yours in {draftYear}.' },
       { id: 'fg-c', needs: ['round', 'draftYear', 'opp'], text: '{date}, against {opp}: {name} scores for the first time. You drafted him in round {round}, {draftYear}.' },
-      { id: 'fg-d', needs: ['draftYear', 'gamesIn'], text: 'Drafted by you in {draftYear}. First goal on {date}, {gamesIn}..' },
+      { id: 'fg-d', needs: ['draftYear', 'gamesIn'], text: 'Drafted by you in {draftYear}. First goal on {date}, {gamesIn}.' },
       { id: 'fg-e', needs: ['overallOrd', 'draftYear'], text: 'The {overallOrd} pick of {draftYear} has a goal. {name}, {date}.' },
       { id: 'fg-f', text: '{name}\'s first goal, {date}. He was your pick.' },
     ],
@@ -155,7 +155,7 @@ export const OFFICE_COPY = {
     cards: [
       { id: 'cf-a', needs: ['opp', 'series'], text: '{teamName} beat {opp} {series} to win the {conference}. The puck is from the clinching game.' },
       { id: 'cf-b', needs: ['opp', 'clinchScore'], text: 'Conference final, {season}: {opp} out, {clinchScore} in the last game. {teamName} went to the final.' },
-      { id: 'cf-c', needs: ['opp', 'games'], text: '{opp} took it {games} games. The {conference} was {teamName}\'s anyway.' },
+      { id: 'cf-c', needs: ['opp', 'games'], text: '{opp} took it {games} games. The {conference} went to {teamName} anyway.' },
       { id: 'cf-d', needs: ['series'], text: 'The {conference} title, won {series} in the conference final.' },
       { id: 'cf-e', text: '{conference} champions, {season}.' },
     ],

@@ -1,3 +1,5 @@
+> Superseded 2026-12-13: voices and the LLM writer were removed from the game. This design depended on both and will not be built as written.
+
 # Conversational negotiation — the LLM as bounded judge
 
 Design doc (2026-07-02). Future feature, builds on docs/THE-FEED.md (fact

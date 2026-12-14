@@ -1,3 +1,5 @@
+> Superseded 2026-12-13: voices and the LLM writer were removed from the game. The booth audio, its offline renderer (scripts/booth/) and the stems are deleted; this doc is history.
+
 # The commentary booth
 
 Spoken play-by-play and colour for **watched matches only**: a fixed two-man

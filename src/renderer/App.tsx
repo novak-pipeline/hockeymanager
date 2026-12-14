@@ -152,10 +152,6 @@ export function App(): JSX.Element {
     void listCareerSaves()
       .then((slots) => setSaves([...slots].sort((a, b) => b.mtimeMs - a.mtimeMs)))
       .catch(() => { /* no bridge / no saves — just show the new-career flow */ })
-    // NOTE: the neural voices ARE warmed shortly after startup (see main.tsx) —
-    // they're the default, not a button to find — but off the critical boot path
-    // and retried with backoff, so a fresh launch stays light and a bad network
-    // moment doesn't cost the whole session's voices.
     return () => {
       c.dispose()
       setClient(null)
@@ -270,7 +266,7 @@ export function App(): JSX.Element {
           )}
           {phase === 'settings' && (
             <MenuSettingsFrame onBack={() => setPhase('title')}>
-              <SettingsScreen />
+              <SettingsScreen layout="tabs" />
             </MenuSettingsFrame>
           )}
           {phase === 'setup' && (

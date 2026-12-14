@@ -5,8 +5,6 @@ import electronUpdater from 'electron-updater'
 import { registerSaveIpc } from './saves'
 import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
-import { registerBoothIpc } from './booth'
-import { registerFeedModelIpc } from './feedModel'
 import { registerOfficeIpc } from './officeArt'
 import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
@@ -75,14 +73,10 @@ function createWindow(): void {
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
-      // Chromium renderer sandbox MUST stay ON. The enhanced (Kokoro) neural voice
-      // runs onnxruntime-web's WASM runtime in the renderer; with the sandbox OFF,
-      // ORT access-violates the renderer on InferenceSession creation — an
-      // uncatchable native crash that killed the whole window on the first match /
-      // trade-call voice. With the sandbox ON it instantiates cleanly. The preload
-      // only uses contextBridge + ipcRenderer (both sandbox-safe) and the renderer
-      // has no Node usage (contextIsolation + nodeIntegration:false already enforce
-      // that), so nothing else depends on the sandbox being off.
+      // Chromium renderer sandbox stays ON (defence in depth). The preload only
+      // uses contextBridge + ipcRenderer (both sandbox-safe) and the renderer has
+      // no Node usage (contextIsolation + nodeIntegration:false already enforce
+      // that). The preload is therefore built as CommonJS (see electron.vite.config).
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false
@@ -138,8 +132,6 @@ app.whenReady().then(() => {
   registerSaveIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)
-  registerBoothIpc(ipcMain)
-  registerFeedModelIpc(ipcMain)
   registerOfficeIpc(ipcMain)
   registerArenaIpc(ipcMain)
   registerSfxIpc(ipcMain)

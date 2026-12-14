@@ -169,3 +169,23 @@ describe('the war room in a real career', () => {
     expect(back.exportSnapshot('t', '2026-01-01T00:00:00Z').preDraftPlan?.locked.length).toBeGreaterThan(0)
   }, 120_000)
 })
+
+describe('the war room makes the call', () => {
+  it('lays out real pick swaps the trade builder can load', () => {
+    const order = Array.from({ length: 48 }, (_, i) => ({ overall: i + 1, round: i < 16 ? 1 : i < 32 ? 2 : 3, teamId: i === 7 || i === 39 ? 'me' : `t${i % 16}`, abbr: `T${i % 16}`, pickId: `2026-r${i < 16 ? 1 : i < 32 ? 2 : 3}-t${i}` }))
+    const board = Array.from({ length: 12 }, (_, i) => prospect(i + 1))
+    board[0] = prospect(1, { consensusRank: 3 })
+    const s = buildPreDraftScene(input({
+      board, userTeamId: 'me', order,
+      picks: [{ overall: 8, round: 1, pickId: '2026-r1-t7' }, { overall: 40, round: 3, pickId: '2026-r3-t39' }],
+    }))
+    const up = s.moves!.find((m) => m.kind === 'up')!
+    expect(up.teamId).toBe('t1')
+    expect(up.givePicks).toEqual(['2026-r1-t7', '2026-r3-t39'])
+    expect(up.receivePicks).toEqual(['2026-r1-t1'])
+    const down = s.moves!.find((m) => m.kind === 'down')!
+    expect(down.givePicks).toEqual(['2026-r1-t7'])
+    expect(down.receivePicks[0]).toBe('2026-r1-t13')
+    expect(down.teamId).not.toBe('me')
+  })
+})

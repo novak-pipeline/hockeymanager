@@ -170,26 +170,6 @@ describe('importance mapping', () => {
   })
 })
 
-// ── speech field ──────────────────────────────────────────────────────────────
-
-describe('speech field', () => {
-  it('speech field has no em-dashes', () => {
-    const stream: GameStream = [goalEvent(1, 300, 'p1', ['p2'])]
-    const lines = generateCommentary(stream, names, isHome, abbrs)
-    for (const l of lines) {
-      expect(l.speech).not.toContain('—')
-    }
-  })
-
-  it('speech field has no ellipses', () => {
-    const stream: GameStream = [shotEvent(1, 300, 'p1', 0.2)]
-    const lines = generateCommentary(stream, names, isHome, abbrs)
-    for (const l of lines) {
-      expect(l.speech).not.toContain('...')
-    }
-  })
-})
-
 // ── clock & period ────────────────────────────────────────────────────────────
 
 describe('clock and period fields', () => {

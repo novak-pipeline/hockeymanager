@@ -91,8 +91,8 @@ export const FEED_AUTHORS: Record<string, FeedAuthor> = {
 
 /* ────────────────────────── facts & priors ────────────────────────── */
 
-/** Structured payload behind every post — what a template (or later, the
- *  local writer) renders. All facts, no prose. */
+/** Structured payload behind every post — what a template renders. All facts,
+ *  no prose. */
 export interface PostFacts {
   kind: string
   teamIds?: string[]

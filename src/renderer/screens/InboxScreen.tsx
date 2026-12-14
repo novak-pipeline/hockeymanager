@@ -11,10 +11,7 @@ import { Icon } from '../components/primitives'
 import { CategoryIcon, Icons } from '../components/icons'
 import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { feedModelBridge, getFeedWriterEnabled } from '../lib/feedModel'
-import { buildIntentPrompt, parseIntentChoice, type IntentOption } from '../../engine/story/interactionIntent'
-import { buildReactionPrompt, fallbackReactionLine, sanitizeReactionLine } from '../../engine/story/reactionVoice'
-import { speakAs, speakScene } from '../lib/speak'
+import { fallbackReactionLine } from '../../engine/story/reactionVoice'
 
 /** Category metadata: accent color, label, and FM-style "from" sender.
  *  (The category glyph is rendered from the shared <CategoryIcon> vocabulary.) */
@@ -546,41 +543,8 @@ function ConcernCard({
   const [busy, setBusy] = useState(false)
   const serious = concern.severity === 'serious'
 
-  // ── Freeform reply (local AI). The model only CLASSIFIES your words into one
-  // of the same options the buttons offer; the deterministic engine resolves it.
-  // Gated on the local writer being enabled + the model actually being ready.
-  const [canType, setCanType] = useState(false)
-  const [typing, setTyping] = useState(false)
-  const [gmText, setGmText] = useState('')
-  const [reading, setReading] = useState(false)
-  const [readAs, setReadAs] = useState<IntentOption | null>(null)
-  // The player's in-character spoken reply, authored after the engine resolves.
-  const [voiced, setVoiced] = useState<string | null>(null)
-  // Whether that reply came from the local AI writer (color it) vs the template.
-  const [voicedByModel, setVoicedByModel] = useState(false)
-
-  // The player speaks his reply as soon as it lands (autoplay setting; the
-  // replay button stays).
-  useEffect(() => {
-    if (voiced) speakScene([{ role: 'player', text: voiced, seed: concern.playerName }])
-  }, [voiced, concern.playerName])
-
-  useEffect(() => {
-    let live = true
-    if (!getFeedWriterEnabled()) return
-    const bridge = feedModelBridge()
-    if (!bridge) return
-    void bridge.status().then((s) => {
-      if (live) setCanType(Boolean(s.ready))
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
-  // Options carry only {id,label} in the view; in this engine the option id IS
-  // the tone (promise/supportive/firm/dismissive), so we reuse it as the tone.
-  const intentOptions: IntentOption[] = concern.options.map((o) => ({ id: o.id, label: o.label, tone: o.id }))
+  // The player's in-character reply, chosen after the engine resolves.
+  const [reply, setReply] = useState<string | null>(null)
 
   async function respond(optionId: string): Promise<void> {
     if (busy) return
@@ -596,22 +560,12 @@ function ConcernCard({
     // presentation over the deterministic result and never alters it.
     //
     // It must be DIALOGUE, always. `reaction.outcome` is the engine's narration
-    // ("Lizotte appreciated being heard…") and was previously used as the
-    // fallback — so the card quoted, and the voice spoke, a sentence *about* him
-    // in the third person. The authored pool in reactionVoice.ts is the floor;
-    // the local writer, when it's running, is the ceiling.
+    // ("Lizotte appreciated being heard…"), so the authored first-person pool in
+    // reactionVoice.ts supplies the line.
     const reaction = res.type === 'ok' ? res.reaction : undefined
     if (reaction) {
-      let line = ''
-      const bridge = canType ? feedModelBridge() : null
-      if (bridge) {
-        const p = buildReactionPrompt(reaction)
-        const r = await bridge.infer({ system: p.system, user: p.user, maxTokens: p.maxTokens })
-        line = r.ok ? sanitizeReactionLine(r.text, reaction.playerName) : ''
-      }
       setBusy(false)
-      setVoiced(line || fallbackReactionLine(reaction))
-      setVoicedByModel(!!line)
+      setReply(fallbackReactionLine(reaction))
       // The engine's own note (a promise entered in the book, an escalation) is
       // a consequence, not a line of dialogue — it still belongs on screen.
       if (res.type === 'ok' && res.note) toast(res.note, 'info')
@@ -622,42 +576,8 @@ function ConcernCard({
     onDone()
   }
 
-  /** Send the freeform reply to the model, classify it, and show how it read. */
-  async function readReply(): Promise<void> {
-    const text = gmText.trim()
-    if (!text || reading) return
-    const bridge = feedModelBridge()
-    if (!bridge) {
-      // The opt-in local writer isn't loaded — say so rather than silently
-      // doing nothing, so it's clear whether the AI is running.
-      toast('The local AI writer isn\'t running — turn it on in Settings, or pick a response below.', 'info')
-      return
-    }
-    setReading(true)
-    setReadAs(null)
-    try {
-      const prompt = buildIntentPrompt({
-        playerMessage: concern.message,
-        gmReply: text,
-        options: intentOptions,
-      })
-      const r = await bridge.infer({ system: prompt.system, user: prompt.user, maxTokens: prompt.maxTokens })
-      const choice = r.ok ? parseIntentChoice(r.text, intentOptions) : null
-      if (!choice) {
-        toast('Could not read that clearly — pick a response below, or rephrase.', 'info')
-        return
-      }
-      setReadAs(choice)
-    } catch {
-      // A hung or failed model must never leave the button stuck on "Reading…".
-      toast('The writer hit a snag — pick a response below, or try again.', 'info')
-    } finally {
-      setReading(false)
-    }
-  }
-
-  // Resolved: show the player's in-character spoken reply and let the GM close it.
-  if (voiced !== null) {
+  // Resolved: show the player's in-character reply and let the GM close it.
+  if (reply !== null) {
     return (
       <div
         className="panel"
@@ -667,22 +587,11 @@ function ConcernCard({
           <PlayerFace faceId={concern.faceId} name={concern.playerName} size={44} />
           <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
             <PlayerLink playerId={concern.playerId} name={concern.playerName} />
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic', ...(voicedByModel ? { color: 'var(--llm-ink)' } : {}) }}>
-              “{voiced}”
-              {voicedByModel && (
-                <span title="Written by your local AI writer" style={{ marginLeft: 4 }}>
-                  <Icon size={14} color="var(--llm-ink)" style={{ opacity: 0.8, verticalAlign: 'middle' }}><Icons.Sparkle /></Icon>
-                </span>
-              )}
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic' }}>
+              “{reply}”
             </div>
             <div className="row" style={{ marginTop: 2, gap: 'var(--sp-2)' }}>
               <button className="btn btn-sm" onClick={onDone}>Close</button>
-              <button
-                className="btn btn-sm btn-ghost"
-                title="Hear it again"
-                aria-label="Hear it again"
-                onClick={() => voiced && speakAs('player', voiced, { seed: concern.playerName })}
-              ><Icon size={14}><Icons.Volume /></Icon></button>
             </div>
           </div>
         </div>
@@ -720,70 +629,7 @@ function ConcernCard({
                 {o.label}
               </button>
             ))}
-            {canType && !typing && (
-              <button
-                className="btn btn-sm btn-ghost"
-                disabled={busy}
-                onClick={() => setTyping(true)}
-                title="Reply in your own words — the local AI reads which response you mean."
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <Icon size={14}><Icons.Signing /></Icon> Reply in your own words
-              </button>
-            )}
           </div>
-
-          {canType && typing && (
-            <div className="stack" style={{ gap: 6, marginTop: 4 }}>
-              <textarea
-                className="input"
-                rows={2}
-                value={gmText}
-                placeholder="Say it your way — “You’ll be on the top line by December, you have my word.”"
-                disabled={busy || reading}
-                onChange={(e) => {
-                  setGmText(e.target.value)
-                  setReadAs(null)
-                }}
-                style={{ resize: 'vertical', fontSize: 13, lineHeight: 1.5 }}
-              />
-              {readAs ? (
-                <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Read as: <strong style={{ color: 'var(--text)' }}>{readAs.label}</strong>
-                    {readAs.id === 'promise' ? ' — this goes in the book.' : ''}
-                  </span>
-                  <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void respond(readAs.id)}>
-                    Say it
-                  </button>
-                  <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => setReadAs(null)}>
-                    Rethink
-                  </button>
-                </div>
-              ) : (
-                <div className="row" style={{ gap: 'var(--sp-2)' }}>
-                  <button
-                    className="btn btn-sm"
-                    disabled={busy || reading || !gmText.trim()}
-                    onClick={() => void readReply()}
-                  >
-                    {reading ? 'Reading…' : 'Read my reply'}
-                  </button>
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    disabled={busy || reading}
-                    onClick={() => {
-                      setTyping(false)
-                      setGmText('')
-                      setReadAs(null)
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

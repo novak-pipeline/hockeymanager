@@ -63,7 +63,7 @@ import { computeComposites, overall, ratedOverall, ratedPotential, overallToStar
 import {
   CHALLENGES, emptyOffice, nameplates as officeNameplates, officeBadge, officeDateLabel, officeEvolution, officeGame,
   officeHindsight, officeMilestone, officeNames, officePromise, officeRecord, officeScanChronicle, officeSeasonEnd,
-  officeSeasonLabel, officeSeriesWon, officeSoul, placeItems, setCupFacts,
+  officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
 import { quickSimGame } from '@engine/quick/quickSim'
@@ -332,6 +332,7 @@ import {
   type PreDraftPlan,
   type PreDraftProspect,
 } from './preDraftMeeting'
+import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
 import {
   buildScoutMeetingScene,
   delegatedScoutChoices,
@@ -941,6 +942,7 @@ import {
   tickRecovery,
   injuryChance,
   baselineInjuryChance,
+  fatigueRiskMult,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
@@ -9597,13 +9599,28 @@ export class Career {
      *    night's quote lives on the postgame receipts only — no nightly spam. ── */
     const diff = us - them
     const quoteSeed = this.seed ^ (day * 31)
+    // Round 2: tonight's facts for the quote's second sentence — our best
+    // skater (2+ points) and our goalie's night.
+    const nightFacts: Partial<CoachQuoteFacts> = {}
+    {
+      let best: { id: PlayerId; g: number; p: number } | null = null
+      let goalie: { id: PlayerId; sv: number; sa: number } | null = null
+      for (const [pid, st] of res.playerStats) {
+        if (!userRoster.has(pid as unknown as string)) continue
+        const pts = st.goals + st.assists
+        if (pts >= 2 && (!best || pts > best.p || (pts === best.p && st.goals > best.g))) best = { id: pid, g: st.goals, p: pts }
+        if (st.shotsAgainst > 0 && (!goalie || st.shotsAgainst > goalie.sa)) goalie = { id: pid, sv: st.saves, sa: st.shotsAgainst }
+      }
+      if (best) Object.assign(nightFacts, { starName: this.resolve(best.id).name, starGoals: best.g, starPoints: best.p })
+      if (goalie) Object.assign(nightFacts, { goalieName: this.resolve(goalie.id).name, saves: goalie.sv, shotsAgainst: goalie.sa })
+    }
     let quote: { speaker: string; text: string } | null = null
     if (diff >= 3 && res.decidedBy === 'regulation') {
       this.userWinStreak++
-      quote = this.pushCoachQuote('postBigWin', { opponentAbbr: opp.abbreviation, score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
+      quote = this.pushCoachQuote('postBigWin', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${us}-${them}`, goalDiff: diff }, quoteSeed)
     } else if (diff <= -3 && res.decidedBy === 'regulation') {
       this.userWinStreak = 0
-      quote = this.pushCoachQuote('postBadLoss', { opponentAbbr: opp.abbreviation, score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
+      quote = this.pushCoachQuote('postBadLoss', { ...nightFacts, opponentAbbr: opp.abbreviation, score: `${them}-${us}`, goalDiff: Math.abs(diff) }, quoteSeed)
     } else {
       if (diff > 0) this.userWinStreak++
       else this.userWinStreak = 0
@@ -9614,7 +9631,7 @@ export class Career {
         text: coachQuote(
           coach,
           us > them ? 'postWin' : 'postLoss',
-          { opponentAbbr: opp.abbreviation, score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
+          { ...nightFacts, opponentAbbr: opp.abbreviation, score: us > them ? `${us}-${them}` : `${them}-${us}`, goalDiff: Math.abs(diff) },
           quoteSeed,
           noRepeat
         ),
@@ -13739,10 +13756,12 @@ export class Career {
     // notices you didn't show.
     if (this.reviewFacts) {
       this.reviewFacts = null
+      const season = `${this.year}-${String((this.year + 1) % 100).padStart(2, '0')}`
+      const w = pickSeasonal(BOARD_SKIPPED_REVIEW_POOL, {}, `bsk|${this.year}`, this.contentLedger, this.year, this.currentDay, { season })
       this.pushNews(
         'league',
-        'You skipped the season review',
-        'The board met to close the book on the season; you sent regrets. The minutes note your absence.',
+        w?.headline ?? 'You skipped the season review',
+        w?.body ?? 'The board met to close the book on the season; you sent regrets.',
         { teamId: this.userTeamId as string }
       )
       // Skipping the meeting where you were dismissed is still progress.
@@ -15744,8 +15763,24 @@ export class Career {
         return best > 0 ? best : null
       },
       isDeadline: (day) => deadline > 0 && day > 0 && day >= deadline - 7 && day <= deadline,
+      corePlayer: (pid) => this.officeCorePlayer(pid),
       gmOf: (teamId) => this.gmPersonas.some(([t]) => t === teamId) ? this.gmPersonaFor(asTeamId(teamId)).name : null,
     })
+  }
+
+  /** Top-six forward, top-four defenceman or the starting goalie on his club's depth chart (by rating). */
+  private officeCorePlayer(pid: string): boolean {
+    const p = this.data.players.get(asPlayerId(pid))
+    if (!p) return false
+    const team = [...this.data.teams.values()].find((t) => t.roster.some((id) => (id as string) === pid))
+    if (!team) return false
+    const group = (pos: string): 'F' | 'D' | 'G' => (pos === 'D' ? 'D' : pos === 'G' ? 'G' : 'F')
+    const mine = group(p.position)
+    const better = team.roster.filter((id) => {
+      const q = this.data.players.get(id)
+      return !!q && (id as string) !== pid && group(q.position) === mine && ratedOverall(q) > ratedOverall(p)
+    }).length
+    return better < (mine === 'F' ? 6 : mine === 'D' ? 4 : 1)
   }
 
   /** After a sim day: the user's box scores into the office ledgers, then the chronicle. */
@@ -15899,6 +15934,7 @@ export class Career {
       ...(it.sticker ? { sticker: { ...it.sticker } } : {}),
       ...(it.colors ? { colors: { ...it.colors } } : {}),
       ...(officeBadge(it) ? { badge: officeBadge(it)! } : {}),
+      ...(officeVariant(it) ? { variant: officeVariant(it)! } : {}),
     }))
     const binder = items.filter((i) => i.slotId === null).sort((a, b) => b.year - a.year).map((i) => i.id)
     const challenges: OfficeChallengeView[] = CHALLENGES.map((c) => {
@@ -15924,6 +15960,11 @@ export class Career {
       gameDay: homeToday,
       playoffs: this.phase === 'playoffs',
       hotSeat: this.boardState.confidence <= 30,
+      puckCase: officeCasePucks(s).map((i) => i.id),
+      rafters: {
+        titles: (this.recordsState?.seasons ?? []).filter((x) => x.championTeamId === uid).map((x) => x.year).sort((a, b) => b - a),
+        retired: (this.userTeam.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
+      },
     }
   }
 
@@ -28070,7 +28111,7 @@ export class Career {
     return { ok: true, lines: fx.closingLines, summary: fx.summary }
   }
 
-  private applyBoardMeetingEffects(fx: MeetingEffects, choices: Record<string, string>): void {
+  private applyBoardMeetingEffects(fx: MeetingEffects, choices: Record<string, string>, delegatedTo?: string): void {
     const clamp = (v: number): number => Math.max(0, Math.min(100, v))
     this.boardState.confidence = clamp(this.boardState.confidence + fx.confidenceDelta)
     this.boardState.patience = clamp(this.boardState.patience + fx.patienceDelta)
@@ -28108,9 +28149,22 @@ export class Career {
     const receipts = fx.promises.length > 0
       ? ` Commitments on the record: ${fx.promises.map((p) => p.text).join('; ')}.`
       : ''
+    // Round 2: one mail, written for who actually sat the meeting, and not
+    // the same words as last season (boardMail.ts).
+    const season = `${this.year}-${String((this.year + 1) % 100).padStart(2, '0')}`
+    if (delegatedTo) {
+      const c = this.boardState.confidence
+      const w = pickSeasonal(BOARD_DELEGATED_POOL, { mood: c >= 60 ? 'warm' : c >= 35 ? 'flat' : 'cold' }, `bdl|${this.year}`,
+        this.contentLedger, this.year, this.currentDay, { agm: delegatedTo })
+      // The minutes were written in the GM's voice ("You accepted…"); the AGM sat it.
+      const minutes = fx.summary.replace(/^You accepted the objective/, `${delegatedTo} accepted the objective`).replace(/\bYou raised\b/, `${delegatedTo} raised`)
+      this.pushNews('league', w?.headline ?? `${delegatedTo} handled the board meeting`, `${w?.body ?? ''} ${minutes}${receipts}`.trim(), { teamId: this.userTeamId as string })
+      return
+    }
+    const head = pickSeasonal(BOARD_CONCLUDED_POOL, {}, `bcn|${this.year}`, this.contentLedger, this.year, this.currentDay, { season })
     this.pushNews(
       'league',
-      'Preseason board meeting concluded',
+      head?.headline ?? 'Preseason board meeting concluded',
       `${fx.summary}${receipts}`,
       { teamId: this.userTeamId as string }
     )
@@ -28268,12 +28322,11 @@ export class Career {
       const rank = sorted.findIndex((s) => s.teamId === this.userTeamId) + 1
       const target = this.boardState.targetRank
       const ahead = rank > 0 && rank <= target
-      this.pushNews('league', 'The board checks in before the deadline',
-        `You sit ${rank}${rank % 10 === 1 && rank !== 11 ? 'st' : rank % 10 === 2 && rank !== 12 ? 'nd' : rank % 10 === 3 && rank !== 13 ? 'rd' : 'th'} against a target of ${target}. ` +
-        (ahead
-          ? 'Ownership is happy with the direction. They will not stand in the way of a sensible addition — or thank you for a panic move.'
-          : 'Ownership wants to see a plan today, not a shrug. Buy or sell, but do not stand still.') +
-        ` ${boardMoodLine(this.boardState)}`,
+      const w = pickSeasonal(BOARD_DEADLINE_POOL, { ahead }, `bdd|${this.year}`, this.contentLedger, this.year, this.currentDay, {
+        rank: Career.ordinalRank(Math.max(1, rank)), target: Career.ordinalRank(target),
+      })
+      this.pushNews('league', w?.headline ?? 'The board checks in before the deadline',
+        `${w?.body ?? ''} ${boardMoodLine(this.boardState)}`.trim(),
         { teamId: this.userTeamId as string, salience: 60 })
     }
 
@@ -29024,14 +29077,8 @@ export class Career {
     if (!scene) { this.boardMeetingYear = null; return }
     const facts = this.boardMeetingFacts()
     const fx = resolveBoardMeeting(scene, facts, boardMeetingDefaults(scene))
-    this.applyBoardMeetingEffects(fx, boardMeetingDefaults(scene))
+    this.applyBoardMeetingEffects(fx, boardMeetingDefaults(scene), facts.agm.name)
     this.boardMeetingYear = null
-    this.pushNews(
-      'league',
-      `${facts.agm.name} handled the board meeting`,
-      `You sent your assistant GM to the preseason board meeting. He played it safe — accepted the objective, made no waves. ${fx.summary}`,
-      { teamId: this.userTeamId as string }
-    )
   }
 
   /** The staged End-of-Season Review scene (M4), or null. */
@@ -29048,7 +29095,9 @@ export class Career {
     this.boardState.confidence = clamp(this.boardState.confidence + outcome.confidenceDelta)
     this.boardState.patience = clamp(this.boardState.patience + outcome.patienceDelta)
     if (outcome.summary) {
-      this.pushNews('league', 'Season review: the year, answered for', outcome.summary, {
+      const season = `${this.year}-${String((this.year + 1) % 100).padStart(2, '0')}`
+      const head = pickSeasonal(BOARD_REVIEW_POOL, {}, `brv|${this.year}`, this.contentLedger, this.year, this.currentDay, { season })
+      this.pushNews('league', head?.headline ?? 'Season review: the year, answered for', outcome.summary, {
         teamId: this.userTeamId as string,
       })
     }
@@ -32502,11 +32551,25 @@ export class Career {
       for (const id of line) lineIdxOf.set(id as string, idx)
     })
 
-    // Injury risk (healthy but fragile/worn) — the physio's first concern.
+    // Injury risk — the physio's first concern, but only the part a rest can
+    // fix. Round 2 bug hunt: the AGM rested the same man every couple of
+    // weeks because most of his risk was structural (proneness, age, balance):
+    // he came back fresh, the model still read him as fragile, and the
+    // delegated default rested him again. Now the physio raises a rest only
+    // when fatigue adds real risk on top of his rested baseline, never for a
+    // man already resting, and not again within five weeks of the last rest.
+    const restedLately = new Set(
+      this.staffMemory.decisions
+        .filter((d) => d.playerId && (d.action === 'rest' || d.action === 'scratch') && d.year === this.year && this.currentDay - d.day < 35)
+        .map((d) => d.playerId as string),
+    )
     for (const p of roster) {
-      if (p.injuryStatus !== null) continue
+      if (p.injuryStatus !== null || p.resting || restedLately.has(p.id as string)) continue
       const risk = this.modelledInjuryRisk(p)
-      if (risk >= 55 && !used.has(p.id as string)) {
+      // The rest-fixable part: how much fatigue multiplies his risk (1.0 when
+      // fresh, up to 1.6 when spent). The displayed risk clamps at 100, so a
+      // fragile veteran reads 100 fresh or tired; the multiplier does not.
+      if (risk >= 55 && fatigueRiskMult(p.fatigue ?? 0) >= 1.2 && !used.has(p.id as string)) {
         used.add(p.id as string)
         findings.push({ kind: 'injuryRisk', playerId: p.id as string, name: p.name, risk, ltirEligible: this.ltirEligible(p) })
       }
@@ -32577,8 +32640,22 @@ export class Career {
     if (deadline) findings.push(deadline)
     // The cap only gets a line when it binds (the deadline item carries it
     // in deadline weeks): "we've got some flexibility" every meeting was padding.
+    // The cap gets a line when it matters, at most once a month: when it binds
+    // (under $1M), and in the last five weeks before re-signing season, with
+    // next year's room. In deadline weeks the deadline item carries it.
     const cap = this.capRosterFinding(team)
-    if (!deadline && cap.kind === 'capRosterInfo' && cap.capSpaceM < 1.5) findings.push(cap)
+    const lastMatch = this.matchDays[this.matchDays.length - 1] ?? 0
+    const resignSoon = this.phase === 'regularSeason' && lastMatch > 0 && lastMatch - this.currentDay <= 35 && lastMatch - this.currentDay >= 0
+    if (!deadline && cap.kind === 'capRosterInfo' && !this.briefedRecently('capRosterInfo', 'org', 28)) {
+      if (resignSoon) {
+        const capTotal = this.userTeam.finances.salaryCap
+        const committed = roster.filter((p) => p.contract.yearsRemaining >= 2).reduce((n, p) => n + p.contract.salary, 0)
+        const expiring = roster.filter((p) => p.contract.yearsRemaining <= 1).sort((a, b) => ratedOverall(b) - ratedOverall(a)).slice(0, 4).map((p) => p.name)
+        findings.push({ ...cap, why: 'resign', expiring, nextYearSpaceM: Math.max(0, capTotal - committed) / 1_000_000 })
+      } else if (cap.capSpaceM < 1) {
+        findings.push({ ...cap, why: 'tight' })
+      }
+    }
     const slump = this.slumpingStarFinding(roster, used)
     if (slump) findings.push(slump)
     const morale = this.moraleStaffFinding(roster, used)
@@ -32610,6 +32687,7 @@ export class Career {
       context: this.staffMeetingContext(day),
       leanings: this.staffLeanings(),
       recentLines: this.staffMemory.recentLines,
+      trackRecord: this.staffMemory.trackRecord ?? {},
     })
   }
 
@@ -32622,6 +32700,17 @@ export class Career {
       if (p.info && p.subject?.playerId) briefed.push({ key: `${p.subject.kind}:${p.subject.playerId}`, year: scene.year, day: scene.day })
     }
     this.staffMemory.briefed = briefed.slice(-24)
+    // The track record: a follow-up that proves its man right lifts him; one
+    // that proves him wrong quiets him. Mixed reads change nothing.
+    const tr = { ...(this.staffMemory.trackRecord ?? {}) }
+    for (const p of scene.proposals) {
+      const m = p.followMeta
+      if (!m || m.verdict === 'mixed') continue
+      const right = (m.backed && m.verdict === 'worked') || (!m.backed && m.verdict === 'didnt')
+      const cur = tr[m.speaker]?.score ?? 0
+      tr[m.speaker] = { score: Math.max(-3, Math.min(3, cur + (right ? 1 : -1))), lastName: m.name || 'the system call' }
+    }
+    this.staffMemory.trackRecord = tr
     const said = new Set(scene.proposals.map((p) => p.followKey).filter((k): k is string => !!k))
     for (const d of this.staffMemory.decisions) {
       if (said.has(`${d.year}:${d.day}:${d.kind}:${d.playerId ?? 'team'}`)) d.done = true
@@ -32700,7 +32789,11 @@ export class Career {
     const hcYouth = hc?.attributes?.developingYoungsters ?? byDemeanor(hc, { motivator: 15, calm: 12, analytical: 11, pragmatic: 10, fiery: 8 })
     const hcPatience = hc?.attributes?.patience ?? byDemeanor(hc, { calm: 15, motivator: 12, analytical: 11, pragmatic: 10, fiery: 6 })
     const agmCaution = agm?.attributes?.judgingPlayers ?? byDemeanor(agm, { analytical: 15, calm: 13, pragmatic: 12, motivator: 9, fiery: 8 })
-    return { hcYouth, hcPatience, hcPlaysHurt: hc?.demeanor === 'fiery', agmCaution }
+    const py = ts.physios[0]
+    const ac = ts.assistantCoaches[0]
+    const physioFirm = py?.attributes?.physiotherapy ?? byDemeanor(py, { fiery: 15, analytical: 14, calm: 12, pragmatic: 10, motivator: 9 })
+    const acTactics = ac?.attributes?.tactics ?? byDemeanor(ac, { analytical: 15, calm: 12, pragmatic: 11, motivator: 9, fiery: 8 })
+    return { hcYouth, hcPatience, hcPlaysHurt: hc?.demeanor === 'fiery', agmCaution, physioFirm, acTactics }
   }
 
   /** Remember one resolved decision item, with the numbers it started from. */
@@ -32712,7 +32805,7 @@ export class Career {
   ): void {
     const subj = p.subject
     if (!subj || p.info) return
-    if (subj.kind === 'devFocusUnset') return // nothing to see inside a fortnight
+    // Development plans are followed up a month or more on (see followUpFor).
     const pid = subj.kind === 'goalieStruggle' && opt.action.type === 'swapGoalies' ? subj.otherId : subj.playerId
     const t = pid ? this.totals.get(pid as PlayerId) : undefined
     const at = pid ? this.ahlTotals.get(pid as PlayerId) : undefined
@@ -32731,6 +32824,7 @@ export class Career {
       ...(opt.action.type === 'moveLine' ? { toLine: opt.action.toLine } : {}),
       ...(subj.otherId ? { otherId: subj.otherId } : {}),
       ...(subj.otherName ? { otherName: subj.otherName } : {}),
+      ...(subj.area ? { area: subj.area } : {}),
       base: {
         gp: pid ? this.gp.get(pid as PlayerId) ?? 0 : 0,
         pts: (t?.goals ?? 0) + (t?.assists ?? 0),
@@ -32742,6 +32836,7 @@ export class Career {
         teamW: st?.wins ?? 0,
         teamL: st?.losses ?? 0,
         teamO: st?.overtimeLosses ?? 0,
+        ...(pid && this.data.players.get(pid as PlayerId) ? { ovr: ratedOverall(this.data.players.get(pid as PlayerId)!) } : {}),
       },
     }
     this.staffMemory.decisions = [...this.staffMemory.decisions.filter((d) => d.year === this.year), rec].slice(-16)
@@ -32760,8 +32855,9 @@ export class Career {
     for (const d of this.staffMemory.decisions) {
       if (d.done || d.year !== this.year) continue
       const age = this.currentDay - d.day
-      if (age < 10) continue
-      if (age > 49) { d.done = true; continue }
+      const plan = d.kind === 'devFocusUnset'
+      if (age < (plan ? 28 : 10)) continue
+      if (age > (plan ? 70 : 49)) { d.done = true; continue }
       const f = this.followUpFor(d, st)
       if (!f) continue
       // Marked done only when a convened meeting actually says it
@@ -32807,6 +32903,13 @@ export class Career {
       case 'coldTopSix': {
         if (!d.playerId || !this.userTeam.roster.includes(d.playerId as PlayerId)) return null
         const x = skater(d.playerId)
+        // A one-game scratch that became a spell in the press box: the room says so.
+        if (d.action === 'scratch') {
+          const teamGames = (st ? st.wins + st.losses + st.overtimeLosses : 0) - (d.base.teamW + d.base.teamL + d.base.teamO)
+          if (teamGames >= 4 && x.gp <= teamGames - 3) {
+            return { ...base, name, benched: true, what: `sat ${name} for a game`, whatHim: 'sat him', stat: `${x.gp} of our ${teamGames} games`, verdict: 'mixed', facts: [`${last}: ${x.gp} of ${teamGames} games dressed since`] }
+          }
+        }
         if (x.gp < 3) return null
         const ppg = x.pts / x.gp
         const promoted = d.kind === 'hotDepth' && d.action === 'moveLine'
@@ -32825,6 +32928,18 @@ export class Career {
         // For "left him alone" calls the staff's proposal was the move, so a
         // productive month means the GM's call was right.
         return { ...base, name, what, whatHim, stat: statOf(x), verdict, facts: [`${last}: ${statOf(x)} since`] }
+      }
+      case 'devFocusUnset': {
+        if (!d.playerId || !p || d.base.ovr === undefined) return null
+        const area = d.area ?? 'his game'
+        const delta = ratedOverall(p) - d.base.ovr
+        const verdict = d.action === 'setDevFocus' ? (delta >= 1.5 ? 'worked' : delta <= 0.2 ? 'didnt' : 'mixed') : 'mixed'
+        if (d.action !== 'setDevFocus') return null // no plan was set: nothing to read
+        return {
+          ...base, name, plan: true,
+          what: `put ${name}'s practice on ${area}`, whatHim: `pointed his practice at ${area}`,
+          stat: '', verdict, facts: [`Development plan: ${area}`],
+        }
       }
       case 'prospectReady': {
         if (!d.playerId || !p) return null
@@ -33836,9 +33951,14 @@ export class Career {
       .map((pk, i) => ({ pk, overall: i + 1 }))
       .filter(({ pk }) => pk.ownerTeamId === this.userTeamId)
       .map(({ pk, overall }) => ({
-        overall, round: pk.round,
+        overall, round: pk.round, pickId: this.pickId(pk),
         ...(pk.originalTeamId !== this.userTeamId ? { via: this.data.teams.get(pk.originalTeamId)?.abbreviation ?? '' } : {}),
       }))
+    // Who holds every slot in the first three rounds, for real pick swaps.
+    const order = d.order.slice(0, 96).map((pk, i) => ({
+      overall: i + 1, round: pk.round, teamId: pk.ownerTeamId as string,
+      abbr: this.data.teams.get(pk.ownerTeamId)?.abbreviation ?? '', pickId: this.pickId(pk),
+    }))
     const seen = new Map<number, number>()
     const slotValues = d.order.slice(0, 96).map((pk) => {
       const n = (seen.get(pk.round) ?? 0) + 1
@@ -33883,6 +34003,8 @@ export class Career {
       coachLean,
       slotValues,
       recentLines: this.preDraftLines,
+      order,
+      userTeamId: this.userTeamId as string,
     })
   }
 
@@ -33899,6 +34021,7 @@ export class Career {
       picksLine: scene.picksLine,
       needsLine: scene.needsLine,
       board: scene.board,
+      ...(scene.moves?.length ? { moves: scene.moves } : {}),
       items: scene.items.map((it) => ({
         id: it.id,
         speaker: who(it.speakerId),
@@ -41367,7 +41490,7 @@ export class Career {
     // The Office: an older save opens with an empty office whose cursor is 0, so the first look
     // folds the chronicle's user history (titles, picks, big trades) onto the wall.
     career.officeState = snapshot.office ? structuredClone(snapshot.office) : null
-    if (career.officeState) placeItems(career.officeState)
+    if (career.officeState) normalizeOffice(career.officeState)
     // Older saves predate Season Wrapped: an empty yearbook, cursor at the
     // chronicle's current end so the first wrap covers only what follows.
     career.wrapped = snapshot.wrapped

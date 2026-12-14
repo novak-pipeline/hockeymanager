@@ -14,8 +14,13 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
-import { buildItem, cardboardBox, contactShadow, makeKit, plateTexture, type ItemSpec, type Kit } from './officeItems'
+import { buildItem, cardboardBox, clearGlass, contactShadow, crestBoard, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
+import { GLASS_CLIP, OfficeWindowArena } from './officeWindow'
+import type { ArenaArt } from '../arenaArt'
+import type { RafterBanner } from '../textures'
 
 export interface OfficeHotspotBox { center: Vec3; size: Vec3 }
 
@@ -61,9 +66,13 @@ export interface OfficeLook {
   vignette: number
   /** lightmap irradiance at which reflections are fully unoccluded */
   specRef: number
+  /** screen-space ambient occlusion over the room (0 = off): seats the items the bake never saw */
+  ao: number
+  /** strength of the navy/amber split-tone grade (0 = neutral) */
+  grade: number
 }
 
-export const DEFAULT_LOOK: OfficeLook = { exposure: 1.0, bake: 1.0, env: 1.0, window: 0.88, bloom: 0.22, vignette: 0.22, specRef: 0.8 }
+export const DEFAULT_LOOK: OfficeLook = { exposure: 1.0, bake: 1.0, env: 1.0, window: 0.88, bloom: 0.22, vignette: 0.22, specRef: 0.8, ao: 0.65, grade: 1.0 }
 
 export interface OfficeViewerOptions {
   glbUrl: string
@@ -77,14 +86,44 @@ export interface OfficeViewerOptions {
   preserveDrawingBuffer?: boolean
   /** per-slot light probes (equirect HDR urls by probe id) */
   probeUrls?: Record<string, string>
+  /**
+   * The club's real arena through the window (the match renderer's arena at true scale, real
+   * parallax). Absent = the baked matte painting (the Phase 1 look).
+   */
+  windowArena?: { colors: { home: number; away: number }; art: ArenaArt | null }
+  /** The item library (office_items.glb, build_items.py). Absent = the procedural kit, no puck case. */
+  itemsUrl?: string
 }
 
+/** The puck case: four bays (the trophy wall's bottom row) × two tiers × four stands. */
+const CASE_BAYS = 4
+/** Stand positions inside a bay, in the bay's own frame (origin front-bottom centre, +X = out of the case). */
+const CASE_TIERS = [{ x: -0.287, z: 0.2655 }, { x: -0.1, z: 0.0755 }] as const
+const CASE_COLS = [-0.36, -0.12, 0.12, 0.36] as const
+
+/**
+ * The grade, before tone mapping (linear HDR): a split tone in the game's own palette, the shadows
+ * leaning navy and the lights amber, weighted by luminance and kept subtle (`grade`); a gentle contrast
+ * around mid-grey; then the vignette and the state tint (playoffs warmer).
+ */
 const VignetteShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, amount: { value: 0.22 }, tint: { value: new THREE.Vector3(1, 1, 1) } },
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null }, amount: { value: 0.22 }, tint: { value: new THREE.Vector3(1, 1, 1) },
+    grade: { value: 1.0 },
+  },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; uniform vec3 tint; varying vec2 vUv;
-    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; float v = 1.0 - amount * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
-      gl_FragColor = vec4(c.rgb * v * tint, c.a); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; uniform vec3 tint; uniform float grade; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      float t = smoothstep(0.02, 0.9, l / (l + 0.35));
+      vec3 navy = vec3(0.93, 0.97, 1.08), amber = vec3(1.06, 1.0, 0.9);
+      vec3 split = mix(navy, amber, t);
+      vec3 g = c.rgb * mix(vec3(1.0), split, grade);
+      // contrast in log space around 0.18
+      g = 0.18 * pow(max(g, vec3(1e-5)) / 0.18, vec3(1.0 + 0.06 * grade));
+      vec2 d = vUv - 0.5; float v = 1.0 - amount * smoothstep(0.25, 0.85, dot(d, d) * 2.2);
+      gl_FragColor = vec4(g * v * tint, c.a); }`,
 }
 
 /**
@@ -122,15 +161,22 @@ export class OfficeViewer {
   readonly shots: Record<OfficeShotName, OfficeShot>
   private composer!: EffectComposer
   private bloom!: UnrealBloomPass
+  private ao: HalfResGTAOPass | null = null
+  private dof: BokehPass | null = null
   private vignette!: ShaderPass
   private look: OfficeLook
   private lmMats: { mat: THREE.MeshStandardMaterial; scale: number }[] = []
   private windowMats: THREE.MeshBasicMaterial[] = []
+  private matteMeshes: THREE.Mesh[] = []
+  private windowView: OfficeWindowArena | null = null
+  private glassMeshes: THREE.Mesh[] = []
   private hotspotMeshes: THREE.Mesh[] = []
   private phoneLed: THREE.MeshStandardMaterial[] = []
   private probeEnv = new Map<string, THREE.Texture>()
   private slotDefs = new Map<string, OfficeSlotDef>()
   private kit: Kit = makeKit()
+  private lib: ItemLibrary | null = null
+  private room: THREE.Object3D | null = null
   private itemRoot = new THREE.Group()
   private dressRoot = new THREE.Group()
   private itemMeshes: THREE.Object3D[] = []
@@ -174,10 +220,12 @@ export class OfficeViewer {
   }
 
   private async load(): Promise<void> {
-    const [gltf, hdr] = await Promise.all([
+    const [gltf, hdr, items] = await Promise.all([
       new GLTFLoader().loadAsync(this.opts.glbUrl),
       new HDRLoader().loadAsync(this.opts.envUrl),
+      this.opts.itemsUrl ? new GLTFLoader().loadAsync(this.opts.itemsUrl).catch(() => null) : Promise.resolve(null),
     ])
+    if (items) this.lib = itemLibrary(items.scene)
     hdr.mapping = THREE.EquirectangularReflectionMapping
     const pmrem = new THREE.PMREMGenerator(this.renderer)
     const env = pmrem.fromEquirectangular(hdr).texture
@@ -189,10 +237,14 @@ export class OfficeViewer {
       if (!mesh.isMesh) return
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       const scale = Number(mesh.userData.lm_scale ?? mesh.parent?.userData.lm_scale ?? 0)
+      if (mats.some((m0) => (m0.name || '').startsWith('arena_matte'))) this.matteMeshes.push(mesh)
+      if (mats.some((m0) => (m0.name || '').startsWith('glass_window'))) this.glassMeshes.push(mesh)
       const out = mats.map((m0) => this.adaptMaterial(m0 as THREE.MeshStandardMaterial, scale))
       mesh.material = Array.isArray(mesh.material) ? out : out[0]!
     })
     this.scene.add(gltf.scene)
+    this.room = gltf.scene
+    if (this.opts.windowArena) this.buildWindow(this.opts.windowArena)
     // The shelf LED strips are 9 mm tall: from the desk they land on a single pixel row and stair-step
     // into dashes along their slight slope. Draw them ~16 mm (top edge kept tight under the shelf) so
     // the line stays solid at any window size.
@@ -206,6 +258,7 @@ export class OfficeViewer {
       if (mat.isMeshStandardMaterial && !mat.userData.ledDimmed) { mat.emissiveIntensity *= 0.35; mat.userData.ledDimmed = true }
     })
     for (const sl of this.opts.manifest.slots ?? []) this.slotDefs.set(sl.id, sl)
+    if (this.lib?.has('case_bay')) for (const sl of this.caseSlots()) this.slotDefs.set(sl.id, sl)
     // per-slot light probes: a small equirect of the baked room from where the item will stand
     const probes = this.opts.probeUrls ?? {}
     if (Object.keys(probes).length) {
@@ -222,7 +275,108 @@ export class OfficeViewer {
       pm.dispose()
     }
     this.scene.add(this.itemRoot, this.dressRoot, this.plateOverlays)
+    this.buildCase()
+    this.buildPracticals()
     this.setLook({})
+  }
+
+  /** Bay k of the puck case: its origin (Blender: front-bottom centre of the bottom-row niche) from the niche's probe. */
+  private caseBay(k: number): { x: number; y: number; z: number; probe: string } | null {
+    const p = this.opts.manifest.probes?.[`niche_0${k}`]
+    if (!p) return null
+    // build_office.py: probe = [NX - 0.02, cy, z0 + 0.2], NX = (UX0 + UX1)/2 - 0.02, depth 0.4 → UX0 = probe.x - 0.16
+    return { x: p[0] - 0.16, y: p[1], z: p[2] - 0.2, probe: `niche_0${k}` }
+  }
+
+  /** The case's 32 stands as slots, in reading order from the room: bays left to right, back tier first. */
+  private caseSlots(): OfficeSlotDef[] {
+    const out: OfficeSlotDef[] = []
+    // seen from the room (looking +X in Blender) the left is +Y: bays from the highest y down
+    const bays = [...Array(CASE_BAYS).keys()].map((k) => this.caseBay(k)).filter((b): b is NonNullable<typeof b> => !!b).sort((a, b) => b.y - a.y)
+    let i = 0
+    for (const b of bays) {
+      for (const t of CASE_TIERS) {
+        for (const cy of CASE_COLS) {
+          // the bay faces -X (yaw π): its local +X is world -X, its local +Y world -Y (left = local -y)
+          out.push({ id: `case_${String(i).padStart(2, '0')}`, affinity: 'case', pos: [b.x - t.x, b.y - cy, b.z + t.z], yaw: Math.PI, probe: b.probe, size: [0.07, 0.12, 0.12], mount: 'stand' })
+          i++
+        }
+      }
+    }
+    return out
+  }
+
+  /** The glass-front case in the bottom row of the trophy wall (empty or not: it is furniture). */
+  private buildCase(): void {
+    const src = this.lib?.get('case_bay')
+    if (!src) return
+    for (let k = 0; k < CASE_BAYS; k++) {
+      const b = this.caseBay(k)
+      if (!b) continue
+      const bay = src.clone(true)
+      bay.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (!m.isMesh) return
+        const mat = (m.material as THREE.MeshStandardMaterial).clone()
+        if (/^glass/.test(mat.name)) {
+          clearGlass(mat)
+          mat.opacity = 0.18
+          m.add(...glassCues(m, k))
+        }
+        m.material = mat
+      })
+      bay.position.set(...blenderToThree([b.x, b.y, b.z]))
+      bay.rotation.y = Math.PI
+      bay.userData.caseBay = true
+      this.applyProbe(bay, b.probe)
+      this.dressRoot.add(bay)
+    }
+  }
+
+  /**
+   * The room's warm practicals add their light on top of the bake: a soft pool on the door wall round
+   * each linen sconce and a warm cone from the desk lamp onto the desk (build_office.py places them;
+   * positions here in Blender coordinates). Cheap: three lights, no shadows.
+   */
+  private buildPracticals(): void {
+    if (!this.opts.manifest.probes?.['whiteboard']) return // art built before round 3 has no sconces
+    const g = new THREE.Group()
+    const add = (l: THREE.Light, p: Vec3, target?: Vec3): void => {
+      l.position.set(...blenderToThree(p))
+      g.add(l)
+      if (target && (l as THREE.SpotLight).isSpotLight) { (l as THREE.SpotLight).target.position.set(...blenderToThree(target)); g.add((l as THREE.SpotLight).target) }
+    }
+    add(new THREE.PointLight(0xffa860, 2.0, 2.0, 2), [-3.5 + 0.22, -2.42, 1.67])
+    add(new THREE.PointLight(0xffa860, 2.0, 2.0, 2), [-3.5 + 0.22, 2.58, 1.64])
+    add(new THREE.SpotLight(0xffc27a, 2.2, 2.2, 0.85, 0.8, 2), [-0.83, 1.98, 1.15], [-0.45, 1.5, 0.76])
+    g.userData.practicals = true
+    this.scene.add(g)
+  }
+
+  /** Is the puck case (and the item library) in this art build? */
+  hasPuckCase(): boolean { return !!this.lib?.has('case_bay') }
+
+  /**
+   * The real arena behind real glass: hide the matte, draw the arena first (its own scene, in feet),
+   * and give the pane a faint grey-green tint plus a fresnel reflection of the room.
+   */
+  private buildWindow(w: NonNullable<OfficeViewerOptions['windowArena']>): void {
+    this.windowView = new OfficeWindowArena(this.renderer, w.colors, w.art)
+    for (const m of this.matteMeshes) m.visible = false
+    this.scene.background = null
+    const tint = new THREE.MeshBasicMaterial({ name: 'glass_tint', color: 0x1c2624, transparent: true, opacity: 0.16, depthWrite: false })
+    const smudge = glassSmudgeTexture()
+    const reflect = new THREE.MeshStandardMaterial({
+      name: 'glass_reflect', color: 0x000000, roughness: 0.06, roughnessMap: smudge, metalness: 0, envMapIntensity: 0.55,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    })
+    for (const g of this.glassMeshes) {
+      g.material = tint
+      g.renderOrder = 10
+      const r = new THREE.Mesh(g.geometry, reflect)
+      r.renderOrder = 11
+      g.add(r)
+    }
   }
 
   private adaptMaterial(m: THREE.MeshStandardMaterial, lmScale: number): THREE.Material {
@@ -241,6 +395,9 @@ export class OfficeViewer {
     if (name.startsWith('glass_acrylic')) {
       return new THREE.MeshPhysicalMaterial({ name, color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.6, ior: 1.49 })
     }
+    // the sconces' linen shades glow from the bulb inside (a lit fabric drum, not a flat block)
+    if (name.startsWith('linen_shade')) { m.color.multiplyScalar(0.7); m.emissive.setRGB(1.0, 0.56, 0.26); m.emissiveIntensity = 1.3; m.userData.keepEmissive = true }
+    if (name.startsWith('lampshade_warm')) { m.emissive.setRGB(1.0, 0.6, 0.3); m.emissiveIntensity = Math.min(m.emissiveIntensity, 0.9) }
     if (name.startsWith('led_red')) {
       this.phoneLed.push(m)
       // tone mapping turns a very hot red into pink-white; keep the LED a saturated red
@@ -252,8 +409,7 @@ export class OfficeViewer {
       lm.channel = 1
       m.lightMap = lm
       m.emissiveMap = null
-      m.emissive.setRGB(0, 0, 0)
-      m.emissiveIntensity = 0
+      if (!m.userData.keepEmissive) { m.emissive.setRGB(0, 0, 0); m.emissiveIntensity = 0 }
       lightmapShading(m)
       // The panorama sees the bright window from mid-room; a rough wall or a niche back would
       // otherwise wear that as a grey sheen. Keep sharp reflections (desk top, lacquer), damp the rest.
@@ -270,7 +426,28 @@ export class OfficeViewer {
     const pr = this.renderer.getPixelRatio()
     const rt = new THREE.WebGLRenderTarget(width * pr, height * pr, { type: THREE.HalfFloatType, samples: 4 })
     this.composer = new EffectComposer(this.renderer, rt)
-    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    if (this.windowView) {
+      // the arena first, then the room over it with a fresh depth buffer: the bowl shows through the glass
+      this.composer.addPass(new ClippedRenderPass(this.windowView.scene, this.windowView.camera, [GLASS_CLIP]))
+      const room = new RenderPass(this.scene, this.camera)
+      room.clear = false
+      room.clearDepth = true
+      this.composer.addPass(room)
+    } else {
+      this.composer.addPass(new RenderPass(this.scene, this.camera))
+    }
+    if (this.look.ao > 0) {
+      // contact shadow where the items, the case and the props meet the baked room (the bake has
+      // its own AO; this adds what was placed after it). Room scene only: the arena has no depth here.
+      this.ao = new HalfResGTAOPass(this.scene, this.camera, width * pr, height * pr)
+      this.ao.updateGtaoMaterial({ radius: 0.22, distanceExponent: 1.6, thickness: 1.0, distanceFallOff: 1.0 })
+      this.ao.blendIntensity = this.look.ao
+      this.composer.addPass(this.ao)
+    }
+    // a shallow depth of field for the close-ups (the phone, the screen): on only while there
+    this.dof = new BokehPass(this.scene, this.camera, { focus: 0.8, aperture: 0.004, maxblur: 0.006 })
+    this.dof.enabled = false
+    this.composer.addPass(this.dof)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(width, height), this.look.bloom, 0.18, 3.5)
     this.composer.addPass(this.bloom)
     this.vignette = new ShaderPass(VignetteShader)
@@ -304,6 +481,8 @@ export class OfficeViewer {
     this.applyWindow()
     if (this.bloom) this.bloom.strength = this.look.bloom
     if (this.vignette) this.vignette.uniforms.amount!.value = this.look.vignette
+    if (this.vignette) this.vignette.uniforms.grade!.value = this.look.grade
+    if (this.ao) this.ao.blendIntensity = this.look.ao
   }
 
   private applyShot(s: OfficeShot): void {
@@ -332,6 +511,7 @@ export class OfficeViewer {
 
   /** Jump straight to a shot (no glide). */
   setShot(name: OfficeShotName): void {
+    if (!this.shots[name]) return
     this.glide = null
     this.shotName = name
     this.current = this.shots[name]
@@ -341,6 +521,7 @@ export class OfficeViewer {
   /** Smooth glide to a shot; resolves on arrival. `now` is in seconds (performance clock by default). */
   glideTo(name: OfficeShotName, now = performance.now() / 1000): Promise<void> {
     const to = this.shots[name]
+    if (!to) return Promise.resolve()
     const from = this.current
     return new Promise((done) => {
       this.glide = { from, to, name, t0: now, dur: glideDuration(from, to), done, head0: { ...this.head } }
@@ -437,25 +618,150 @@ export class OfficeViewer {
   }
 
   /** Put the career's collectibles on the wall, shelves and desk (replaces whatever was there). */
+  private club: { name: string; primary: number; secondary: number } | null = null
+  /** The club (name and colours) for the centre niche's crest board while no Cup stands there. */
+  setClub(club: { name: string; primary: number; secondary: number } | null): void { this.club = club }
+
   setItems(items: PlacedItem[]): void {
     this.itemRoot.clear()
     this.itemMeshes = []
+    // the centre niche never sits empty: the club's crest board holds it until a Cup arrives
+    const centre = this.slotDefs.get('centre')
+    if (centre && this.club && !items.some((i) => i.slotId === 'centre')) {
+      const b = crestBoard(this.club.name, { primary: this.club.primary, secondary: this.club.secondary }, this.kit)
+      b.position.set(...blenderToThree([centre.pos[0] + 0.14, centre.pos[1], centre.pos[2]]))
+      b.rotation.y = centre.yaw
+      this.applyProbe(b, centre.probe)
+      this.itemRoot.add(b)
+    }
     for (const it of items) {
       const sl = this.slotDefs.get(it.slotId)
       if (!sl) continue
-      const g = buildItem({ ...it, mount: sl.mount, size: [sl.size[0], sl.size[1], sl.size[2]] }, this.kit)
+      const g = buildItem({ ...it, mount: sl.mount, size: [sl.size[0], sl.size[1], sl.size[2]] }, this.kit, this.lib)
       const holder = new THREE.Group()
       holder.add(g)
-      if (sl.mount === 'stand' || sl.mount === 'flat' || sl.mount === 'lean') {
+      if ((sl.mount === 'stand' || sl.mount === 'flat' || sl.mount === 'lean') && sl.affinity !== 'case') {
         holder.add(contactShadow(Math.min(0.3, sl.size[1] * 0.7), Math.min(0.2, sl.size[0] * 0.9 + 0.04), sl.mount === 'lean' ? 0.35 : 0.5))
       }
       holder.position.set(...blenderToThree(sl.pos))
       holder.rotation.y = sl.yaw
       holder.userData.itemId = it.id
       this.applyProbe(holder, sl.probe)
+      // items in a lit niche catch more of it: a stronger reflection of the niche probe on metal (a
+      // light per niche would cost every lit pixel of the room)
+      if (/^niche_\d\d$/.test(sl.probe)) holder.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (m?.isMeshStandardMaterial && m.metalness > 0.5) m.envMapIntensity = 1.45
+      })
       this.itemRoot.add(holder)
       this.itemMeshes.push(holder)
     }
+  }
+
+  /**
+   * DEV/QA: a turntable line-up of item specs (the P2 contact sheet). Items stand on two rows in the
+   * open middle of the room in front of a grey card, turned by `yaw` from facing the camera, lit by
+   * the desk's probe; the camera is set to frame them.
+   */
+  kitLineup(specs: Array<Omit<ItemSpec, 'mount' | 'size'>>, yaw: number): void {
+    this.itemRoot.clear()
+    this.itemMeshes = []
+    for (const c of [...this.dressRoot.children]) if (c.userData.kitCard) this.dressRoot.remove(c)
+    const perRow = Math.ceil(specs.length / 2)
+    specs.forEach((sp, i) => {
+      const row = Math.floor(i / perRow), col = i % perRow
+      const g = buildItem({ ...sp, mount: 'stand', size: [0.4, 0.42, 0.5] }, this.kit, this.lib)
+      const holder = new THREE.Group()
+      holder.add(g, contactShadow(0.3, 0.25, 0.5))
+      // seen from the camera (looking +X in Blender) left is +Y: the first item stands at the left
+      holder.position.set(...blenderToThree([1.6, 1.9 - col * (3.8 / Math.max(1, perRow - 1)), row === 0 ? 1.0 : 0.35]))
+      holder.rotation.y = Math.PI + yaw
+      this.applyProbe(holder, 'desk')
+      this.itemRoot.add(holder)
+    })
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.6), new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: 0.9 }))
+    card.position.set(...blenderToThree([2.3, 0, 0.95]))
+    card.rotation.y = -Math.PI / 2
+    card.userData.kitCard = true
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 4.4), new THREE.MeshStandardMaterial({ color: 0x2a2b2e, roughness: 0.8 }))
+    shelf.position.set(...blenderToThree([1.6, 0, 0.99]))
+    shelf.userData.kitCard = true
+    const floor2 = shelf.clone(); floor2.position.set(...blenderToThree([1.6, 0, 0.34])); floor2.userData.kitCard = true
+    this.dressRoot.add(card, shelf, floor2)
+    // a clean sheet: the room's lighting (probe + panorama) without the room in the way
+    if (this.room) this.room.visible = false
+    if (this.windowView) { this.composer.passes[0]!.enabled = false; (this.composer.passes[1] as RenderPass).clear = true }
+    this.scene.background = new THREE.Color(0x1b1c1f)
+    this.setCamera({ pos: blenderToThree([-1.55, 0, 0.75]), target: blenderToThree([1.6, 0, 0.66]), fov: 74 })
+  }
+
+  /**
+   * DEV/QA: mean GPU-inclusive frame time over `n` frames (ms): the frames are submitted back to back
+   * and one 1-px read-back at the end waits for the GPU, so the number is the real cost per frame.
+   */
+  measureFrameMs(n = 120): number {
+    const gl = this.renderer.getContext()
+    const px = new Uint8Array(4)
+    this.frame(0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    const t0 = performance.now()
+    for (let i = 0; i < n; i++) this.frame(i / 60)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+    return (performance.now() - t0) / n
+  }
+
+  /**
+   * The whiteboard on the door wall (where Phase 1 hung a print): the club's current lines in marker,
+   * a heading that tells the time of year (the next game, the playoffs, the summer).
+   */
+  private board: THREE.Group | null = null
+  setWhiteboard(b: { heading: string; forwards: string[][]; defence: string[][]; goalies: string[]; note?: string } | null): void {
+    if (this.board) { this.dressRoot.remove(this.board); this.board = null }
+    if (!b) return
+    const W = 1.2, H = 0.8
+    const c = document.createElement('canvas'); c.width = 1536; c.height = 1024
+    const g = c.getContext('2d')!
+    g.fillStyle = '#f4f5f2'; g.fillRect(0, 0, 1536, 1024)
+    // ghosting of old marker, faint
+    g.fillStyle = 'rgba(120,130,150,0.06)'
+    for (let i = 0; i < 6; i++) g.fillRect(120 + i * 190, 260 + (i % 3) * 170, 260, 26)
+    const MK = '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
+    g.textBaseline = 'alphabetic'
+    g.fillStyle = '#b3262d'; g.font = `700 64px ${MK}`; g.fillText(b.heading.slice(0, 34), 70, 110)
+    g.strokeStyle = '#b3262d'; g.lineWidth = 5; g.beginPath(); g.moveTo(70, 130); g.quadraticCurveTo(500, 142, 980, 126); g.stroke()
+    g.fillStyle = '#1f3d8a'; g.font = `600 46px ${MK}`
+    let y = 220
+    b.forwards.slice(0, 4).forEach((l, i) => { g.fillText(`${i + 1}.  ${l.join(' – ')}`.slice(0, 44), 80, y); y += 82 })
+    y += 20
+    g.fillStyle = '#1b1b1b'
+    b.defence.slice(0, 3).forEach((l, i) => { g.fillText(`D${i + 1}  ${l.join(' – ')}`.slice(0, 44), 80, y); y += 78 })
+    g.fillStyle = '#2b6b3a'; g.font = `600 44px ${MK}`
+    g.fillText(`G  ${b.goalies.slice(0, 2).join(' / ')}`.slice(0, 40), 80, Math.min(980, y + 30))
+    if (b.note) { g.fillStyle = '#b3262d'; g.font = `600 40px ${MK}`; g.fillText(b.note.slice(0, 28), 1040, 960) }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8
+    const grp = new THREE.Group()
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.22, metalness: 0 }))
+    face.rotation.y = Math.PI / 2
+    face.position.x = 0.012
+    grp.add(face)
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, roughness: 0.35, metalness: 0.9 })
+    for (const [sw, sh, oy, oz] of [[0.02, H + 0.04, 0, W / 2 + 0.01], [0.02, H + 0.04, 0, -W / 2 - 0.01], [W + 0.04, 0.02, H / 2 + 0.01, 0], [W + 0.04, 0.02, -H / 2 - 0.01, 0]] as const) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.022, sh, sw === 0.02 ? 0.02 : sw), frameMat)
+      bar.position.set(0.011, oy, oz)
+      grp.add(bar)
+    }
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.015, W * 0.6), frameMat)
+    tray.position.set(0.03, -H / 2 - 0.03, 0)
+    grp.add(tray)
+    for (const [z, col] of [[0.1, 0x1f3d8a], [0.18, 0xb3262d], [0.26, 0x1b1b1b]] as const) {
+      const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 }))
+      pen.rotation.x = Math.PI / 2; pen.position.set(0.035, -H / 2 - 0.014, z)
+      grp.add(pen)
+    }
+    grp.add(contactShadow(0.1, W, 0.25))
+    grp.position.set(...blenderToThree([-3.5 + 0.001, 1.72, 1.62]))
+    this.applyProbe(grp, 'whiteboard' in (this.opts.manifest.probes ?? {}) ? 'whiteboard' : 'wall_w')
+    this.board = grp
+    this.dressRoot.add(grp)
   }
 
   /** Day one: moving boxes on the floor (0–3). */
@@ -491,31 +797,27 @@ export class OfficeViewer {
     this.dressRoot.add(g)
   }
 
-  /** An engraved plate on a walnut stand at the lip of each FILLED niche (niche id 'rk' → text).
-   *  Nothing is drawn for an empty niche: a plaque only ever sits under an item. Placed from the
-   *  niche's light probe (build_office.py puts it at the niche centre, 0.2 m up, NX - 0.02 deep). */
+  /** An engraved brass plate fixed flush to the shelf lip under each FILLED niche (niche id 'rk' →
+   *  text). Nothing for an empty niche: a plaque only ever sits under an item. Placed from the niche's
+   *  light probe (build_office.py: probe = [NX - 0.02, cy, z0 + 0.2]; the unit's front face UX0 =
+   *  probe.x - 0.16; the shelf lip runs from z0 - 0.04 to z0). */
   setNameplates(map: Record<string, string>): void {
     this.plateOverlays.clear()
     const probes = this.opts.manifest.probes ?? {}
     for (const [niche, text] of Object.entries(map)) {
       const p = probes[`niche_${niche}`]
       if (!p) continue
-      const g = new THREE.Group()
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.15), this.kit.walnut)
-      stand.position.set(0.0, 0.006, 0)
+      const W = 0.2, H = 0.024
       const plate = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.14, 0.03),
-        new THREE.MeshStandardMaterial({ map: plateTexture(text, 512, 112), roughness: 0.35, metalness: 0.75 }),
+        new THREE.BoxGeometry(0.002, H, W),
+        [this.kit.brass, this.kit.brass, this.kit.brass, this.kit.brass, this.kit.brass,
+          new THREE.MeshStandardMaterial({ map: flipped(engravedPlate(text, W / H)), roughness: 0.3, metalness: 0.8 })],
       )
-      plate.rotation.y = Math.PI / 2 // faces +X locally; the group turns it into the room
-      plate.rotation.z = -0.35
-      plate.position.set(0.012, 0.024, 0)
-      g.add(stand, plate)
-      // Blender: plate front at UX0 + 0.034 = probe.x - 0.126, base z0 = probe.z - 0.2
-      g.position.set(...blenderToThree([p[0] - 0.126, p[1], p[2] - 0.2]))
-      g.rotation.y = Math.PI
-      this.applyProbe(g, `niche_${niche}`)
-      this.plateOverlays.add(g)
+      // the box's -Z face (index 5) carries the engraving; turned to face the room (-X in Blender)
+      plate.rotation.y = Math.PI / 2
+      plate.position.set(...blenderToThree([p[0] - 0.16 - 0.001, p[1], p[2] - 0.2 - 0.02]))
+      this.applyProbe(plate, `niche_${niche}`)
+      this.plateOverlays.add(plate)
     }
   }
 
@@ -573,10 +875,31 @@ export class OfficeViewer {
     const off = this.windowLevel < 0.99
     const k = this.look.window * this.windowLevel
     for (const w of this.windowMats) w.color.setRGB(k * (off ? 0.86 : 1), k * (off ? 0.9 : 1), k)
+    this.windowView?.setBrightness(this.look.window)
+    this.windowView?.setState({ level: this.windowLevel })
+  }
+
+  /** Is the window showing the real arena (rather than the baked matte)? */
+  hasArenaWindow(): boolean { return this.windowView !== null }
+
+  /** The GM's titles and retired numbers in the arena's rafters (arena art only). */
+  setRafterBanners(b: RafterBanner[]): void { this.windowView?.setBanners(b) }
+
+  /** The club's colours in the arena (seats, ribbon, banners). */
+  setArenaColors(c: { home: number; away: number }): void { this.windowView?.setColors(c) }
+
+  /** For QA: where an arena point (feet) lands on screen (CSS px), and whether it is in front of the camera. */
+  arenaPointOnScreen(p: Vec3): { x: number; y: number; inFront: boolean } | null {
+    if (!this.windowView) return null
+    this.windowView.sync(this.camera)
+    const v = new THREE.Vector3(...p).project(this.windowView.camera)
+    const r = this.renderer.domElement.getBoundingClientRect()
+    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height, inFront: v.z < 1 }
   }
 
   /** Playoffs: the room goes a touch warmer. */
   setWarmth(warm: boolean): void {
+    this.windowView?.setState({ playoffs: warm })
     if (this.vignette) (this.vignette.uniforms.tint!.value as THREE.Vector3).set(warm ? 1.05 : 1, 1, warm ? 0.92 : 1)
   }
 
@@ -607,6 +930,20 @@ export class OfficeViewer {
       const on = !this.ringing || Math.floor(now / 0.6) % 2 === 0
       led.emissiveIntensity = on ? Number(led.userData.baseEmissive ?? 1) : 0.04
     }
+    if (this.dof) {
+      const close = !this.glide && (this.shotName === 'phone' || this.shotName === 'computer')
+      this.dof.enabled = close
+      if (close) {
+        const s = this.shots[this.shotName]
+        const dx = s.target[0] - s.pos[0], dy = s.target[1] - s.pos[1], dz = s.target[2] - s.pos[2]
+        ;(this.dof.uniforms as Record<string, { value: number }>)['focus']!.value = Math.hypot(dx, dy, dz)
+      }
+    }
+    if (this.windowView) {
+      this.camera.updateMatrixWorld()
+      this.windowView.sync(this.camera)
+      this.windowView.update(now)
+    }
     this.composer.render()
   }
 
@@ -630,10 +967,106 @@ export class OfficeViewer {
       }
     })
     for (const t of this.probeEnv.values()) t.dispose()
+    this.windowView?.dispose()
     ;(this.scene.environment as THREE.Texture | null)?.dispose()
     this.composer?.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
+}
+
+/** A faint, uneven roughness for the pane: a clean window still has a few soft hand marks. */
+function glassSmudgeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = 'rgb(10,10,10)'
+  g.fillRect(0, 0, 256, 256)
+  let seed = 7
+  const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  for (let i = 0; i < 40; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = 6 + rnd() * 26
+    const grd = g.createRadialGradient(x, y, 0, x, y, r)
+    grd.addColorStop(0, `rgba(70,70,70,${0.25 + rnd() * 0.3})`)
+    grd.addColorStop(1, 'rgba(70,70,70,0)')
+    g.fillStyle = grd
+    g.fillRect(x - r, y - r, 2 * r, 2 * r)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(3, 1.5)
+  return t
+}
+
+/** A render pass drawn with global clipping planes (the arena: nothing on the room's side of the glass). */
+class ClippedRenderPass extends RenderPass {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, private planes: THREE.Plane[]) { super(scene, camera) }
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, deltaTime: number, maskActive: boolean): void {
+    const prev = renderer.clippingPlanes
+    renderer.clippingPlanes = this.planes
+    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive)
+    renderer.clippingPlanes = prev
+  }
+}
+
+/** A canvas made for glTF UVs, used on a three.js primitive (whose UVs follow the canvas the usual way). */
+function flipped(t: THREE.CanvasTexture): THREE.CanvasTexture { t.flipY = true; t.needsUpdate = true; return t }
+
+/**
+ * What makes a pane of glass read in a still: a faint diagonal sheen (two soft streaks of the room's
+ * light) and bright hairlines along its edges where the light catches the glass's thickness.
+ */
+let sheenTex: THREE.CanvasTexture | null = null
+function glassCues(glass: THREE.Mesh, variant = 0): THREE.Object3D[] {
+  glass.geometry.computeBoundingBox()
+  const b = glass.geometry.boundingBox!
+  const size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3())
+  // the pane is thin along one axis; find it and the two others (width, height)
+  const dims = [size.x, size.y, size.z]
+  const thin = dims.indexOf(Math.min(...dims))
+  // the plane's own width/height once turned into the pane (see place())
+  const w = thin === 0 ? size.z : size.x
+  const h = thin === 2 ? size.y : thin === 1 ? size.z : size.y
+  sheenTex ??= (() => {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256
+    const g = cv.getContext('2d')!
+    g.clearRect(0, 0, 512, 256)
+    for (const [x0, wd, a] of [[130, 80, 0.012]] as const) {
+      const grd = g.createLinearGradient(x0, 0, x0 + wd, 0)
+      grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, `rgba(255,248,236,${a})`); grd.addColorStop(1, 'rgba(255,255,255,0)')
+      g.save(); g.transform(1, 0, -0.6, 1, 0, 0); g.fillStyle = grd; g.fillRect(x0 - 40, 0, wd + 200, 256); g.restore()
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace
+    return t
+  })()
+  const out: THREE.Object3D[] = []
+  // each pane catches the light a little differently (the streaks shift from bay to bay)
+  const tex = sheenTex.clone(); tex.offset.x = variant * 0.27; tex.wrapS = THREE.RepeatWrapping; tex.needsUpdate = true
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+  const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })
+  const place = (o: THREE.Object3D): void => {
+    // orient a plane (XY) into the pane's (ia, ib) axes, just proud of its front (+thin)
+    if (thin === 0) o.rotation.y = Math.PI / 2
+    else if (thin === 1) o.rotation.x = -Math.PI / 2
+    o.position.copy(c)
+    o.position.setComponent(thin, c.getComponent(thin) + size.getComponent(thin) / 2 + 0.0006)
+  }
+  place(sheen)
+  out.push(sheen)
+  for (const [ew, eh, ox, oy] of [[w, 0.0018, 0, h / 2 - 0.001], [w, 0.0018, 0, -h / 2 + 0.001], [0.0018, h, w / 2 - 0.001, 0], [0.0018, h, -w / 2 + 0.001, 0]] as const) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(ew, eh), edgeMat)
+    const holder = new THREE.Group()
+    holder.add(e)
+    e.position.set(ox, oy, 0)
+    place(holder)
+    out.push(holder)
+  }
+  return out
+}
+
+/** GTAO at half resolution (its blend still writes the full-size frame): a quarter of the cost. */
+class HalfResGTAOPass extends GTAOPass {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number) { super(scene, camera, Math.max(1, width >> 1), Math.max(1, height >> 1)) }
+  override setSize(width: number, height: number): void { super.setSize(Math.max(1, width >> 1), Math.max(1, height >> 1)) }
 }
