@@ -14814,6 +14814,7 @@ export class Career {
             seasonsWithClub,
             teamsInLeague: this.data.league.teams.length,
             canFire: this.cq.boardCanFire,
+            playoffRoundsWon: (this.playoffs?.rounds ?? []).flatMap((r) => r.series).filter((x) => (x.winnerTeamId as string | null) === (this.userTeamId as string)).length,
           })
           this.pushSeeds(reviewResult.newsSeeds.map((s) => ({ ...s, teamId: this.userTeamId as string })))
           if (reviewResult.spared) {
@@ -17820,6 +17821,10 @@ export class Career {
     const finalRanks = new Map<string, number>(
       sorted.map((s, i) => [s.teamId as string, i + 1])
     )
+    // A summer takeover rolls over a season nobody played here: the table is
+    // 0-0-0 in alphabetical order, and no one may quote it as a finish
+    // (playtest 2026-12-14: "Projection said 10th; you returned 3rd").
+    const seasonPlayed = sorted.some((s) => s.gamesPlayed > 0)
 
     const newYear = this.year + 1
     this.data.league.season.year = newYear
@@ -18000,7 +18005,8 @@ export class Career {
       // opens next year's board meeting with these exact numbers.
       const wonCupLastYear =
         (this.playoffs?.championTeamId as string | null) === (this.userTeamId as string)
-      const actualRank = finalRanks.get(this.userTeamId as string)
+      const actualRank = seasonPlayed ? finalRanks.get(this.userTeamId as string) : undefined
+      if (!seasonPlayed) this.lastSeasonMeta = null
       if (actualRank !== undefined) {
         this.lastSeasonMeta = {
           predictedRank: this.boardState.targetRank,
@@ -18014,7 +18020,7 @@ export class Career {
       const boardResult = setSeasonMandate({
         teamStrengthRank: this.userStrengthRank(),
         teamsInLeague: this.data.league.teams.length,
-        lastYearRank: finalRanks.get(this.userTeamId as string),
+        lastYearRank: seasonPlayed ? finalRanks.get(this.userTeamId as string) : undefined,
         wonCupLastYear,
         rng: this.rngFor(9301),
         year: newYear,
