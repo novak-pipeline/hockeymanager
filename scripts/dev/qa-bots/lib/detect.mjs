@@ -189,7 +189,7 @@ export async function scanScreen(win, { scope = 'body' } = {}) {
         }
 
         // ── empty screen / panels ──
-        const main = document.querySelector('.shell-main')
+        const main = scope === 'body' ? document.querySelector('.shell-main') : null
         out.mainPresent = !!main
         if (main) out.mainTextLen = (main.innerText || '').replace(/\s+/g, ' ').trim().length
         for (const el of root.querySelectorAll('.panel, .card, [class$="-card"], [class*="-card "]')) {

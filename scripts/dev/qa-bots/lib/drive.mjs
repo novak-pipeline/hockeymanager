@@ -90,7 +90,10 @@ export class Driver {
   /** Run the DOM checks on what is showing and log anything wrong. */
   async check(where = this.screen, { size = `${this.s.width}x${this.s.height}`, layout = true } = {}) {
     this.log.counters.scans++
-    const r = await scanScreen(this.win)
+    // With a dialog/overlay up, judge the dialog — the page behind it is not
+    // what the player is looking at (and is checked on its own visit).
+    const m = await modalState(this.win)
+    const r = await scanScreen(this.win, { scope: m.open ? '[data-qa-modal]' : 'body' })
     if (r.error) return r
     const sc = `${where}`
     const ph = this.phase
