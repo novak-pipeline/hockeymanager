@@ -175,8 +175,9 @@ export interface Player {
   weightKg?: number
   /** Broadcast booth respelling of the name ("MAR-tin NEH-chahs", or just the
    *  surname "NEH-chahs"): hyphenated syllables, stressed syllable in caps.
-   *  Optional, mod-supplied, display/audio only. See
-   *  src/render2d/broadcast/pronunciation.ts. */
+   *  Optional, mod-supplied.
+   *  @deprecated Nothing reads it since the voiced booth was removed
+   *  (2026-12-13). Kept so saves and mod data that carry it still load. */
   pronunciation?: string
 
   /**

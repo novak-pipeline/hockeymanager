@@ -1,24 +1,20 @@
 /**
- * THE BOOTH'S LINE LIBRARY — name-agnostic stems, keyed by moment + intensity.
+ * THE BOOTH'S LINE LIBRARY — name-agnostic lines, keyed by moment + intensity.
  *
- * Two fixed voices (booth.config.json): Graham Whitlock on play-by-play, Dale
- * Brennan on colour. Every line here is PRE-RENDERED to audio at build time
- * (scripts/dev/render-commentary.mjs); nothing is synthesised live during play.
+ * Two fixed seats: Graham Whitlock on play-by-play, Dale Brennan on colour. The
+ * director picks these lines as TEXT commentary cues (the viewer-truth probe
+ * records them). They are no longer voiced: the pre-rendered booth audio and
+ * every synthesised voice were removed from the game 2026-12-13.
  *
  * NAME SLOT RULES (enforced by commentaryLibrary.test.ts):
  *  - at most one `{name}` per line, and only at the very START ("lead") or the
- *    very END ("tail") — so a line is stitched as [name][stem] or [stem][name]
- *    with no mid-sentence splice;
+ *    very END ("tail");
  *  - a line with a name slot MUST carry `bare`: the same call without the name,
- *    played (as its own clip) when tonight's name clip isn't rendered yet.
- *    A cue never waits for a name.
+ *    used when no player is attached to the cue.
  *  - `nameForm`: 'surname' by default (the way real booths talk); 'full' only
  *    for introductions and the biggest moments.
- *  - `nameStyle`: the inflection of the name clip, matched to the stem's energy
- *    so a stitched name doesn't sound pasted in.
- *
- * No runtime imports: the Node build script loads this file with plain type
- * stripping.
+ *  - `nameStyle`: kept for the cue shape (it described the name's inflection
+ *    when the booth was voiced).
  */
 
 export type BoothMoment =
@@ -254,28 +250,4 @@ export function stemText(line: BoothLine): string {
   if (pos === 'lead') return line.text.replace(/^\{name\}[,.!?]?\s*/, '').trim()
   if (pos === 'tail') return line.text.replace(/\s*\{name\}[.!?]*$/, '').trim()
   return line.text
-}
-
-/**
- * The delivery a line's stem (and bare clip) is recorded at. The colour man is
- * always conversational; the play-by-play man is excited for the calls that
- * matter (goals, saves, fights, a close final, banner nights) and even for the
- * rest. The offline renderer (scripts/booth/) reads this.
- */
-export function stemStyle(line: BoothLine): 'excited' | 'neutral' {
-  if (line.speaker === 'color') return 'neutral'
-  if (line.intensity >= 3) return 'excited'
-  if (line.intensity === 2 && /^(goal|save|fight|hit)/.test(line.moment)) return 'excited'
-  return 'neutral'
-}
-
-/* ─────────────────────────── clip ids ─────────────────────────── */
-
-/** Clip id of a line's stem (or the whole line when it has no name slot). */
-export function stemClipId(lineId: string): string {
-  return `stem.${lineId}`
-}
-/** Clip id of a line's name-less fallback. */
-export function bareClipId(lineId: string): string {
-  return `bare.${lineId}`
 }

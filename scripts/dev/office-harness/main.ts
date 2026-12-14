@@ -12,10 +12,10 @@ const back = document.getElementById('back') as HTMLButtonElement
 if (q.get('clean') === '1') document.body.classList.add('clean')
 
 const LABEL: Record<OfficeShotName, string> = {
-  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room',
+  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building',
 }
 const look: Partial<OfficeLook> = {}
-for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef'] as const) if (q.get(k)) look[k] = Number(q.get(k))
+for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef', 'ao', 'grade'] as const) if (q.get(k)) look[k] = Number(q.get(k))
 
 // The club's arena through the window (docs/OFFICE-10X-PLAN.md P3): the match renderer's arena, with
 // the arena art ($ARENA_LAB/export) through the same bridge the app's preload gives.
@@ -51,8 +51,8 @@ if (q.get('demo') === '1' && viewer.hasSlots()) {
     ['top_00', 'mask', 'challenge', 'THE GOALIE WHISPERER · 2028–29'],
     ['top_31', 'puckDome', 'challenge', 'DOWN 3–1 · 2029–30'],
     ['shelf_2', 'newspaper', 'recordBroken', 'RECORD · SINGLE-SEASON POINTS · 132'],
-    ['top_01', 'whiteboard', 'streak', '11 STRAIGHT · 2027–28', '11'],
-    ['top_30', 'letterC', 'challenge', "CAPTAIN'S LETTER · 2030–31"],
+    ['top_01', 'photo', 'draftPhoto', 'JONAH OKAFOR · 7TH OVERALL · 2027'],
+    ['top_30', 'frame', 'bigTrade', 'TRADE · FEB 28, 2028 · WITH PEG'],
     ['wide', 'stick', 'challenge', 'EVERYBODY EATS · 2028–29'],
     ['case_00', 'puck', 'firstGoal', 'JONAH OKAFOR · FIRST CAREER GOAL · NOV 9, 2027'],
     ['case_01', 'puck', 'milestonePuck', 'TOMAS REHAK · 500TH CAREER POINT · MAR 2, 2028', '500'],
@@ -79,7 +79,9 @@ if (q.get('demo') === '1' && viewer.hasSlots()) {
       return [`case_${String(i).padStart(2, '0')}`, gold ? 'puckGold' : 'puck', 'milestonePuck', `SKATER ${NAMES[i % NAMES.length]!.toUpperCase()} · ${tier.toLocaleString('en-US')}TH CAREER ${stat}`, String(tier)]
     }),
   ]
-  viewer.setItems(rows.map(([slotId, model, kind, plaque, badge, variant], i) => ({
+  // ?nocup=1: a career without a title (the centre niche shows the club's crest board)
+  viewer.setClub({ name: 'Granite City Miners', primary: 0x14213d, secondary: 0xe0a526 })
+  viewer.setItems(rows.filter(([slot]) => !(q.get('nocup') === '1' && slot === 'centre')).map(([slotId, model, kind, plaque, badge, variant], i) => ({
     id: `demo-${i}`, slotId, model, kind, plaque, card: 'You sent C Eli Ward and a 2028 R1 (GRC) to Port Ellery Gulls for D Jonah Okafor. Dale Morrow made the call.',
     seasonLabel: '2027–28', colors, ...(badge ? { badge } : {}), ...(variant ? { variant } : {}), ...(kind === 'bigTrade' ? { sticker: { gold: true, text: 'won' } } : {}),
   })))
@@ -147,6 +149,11 @@ if (q.get('kit') !== null) {
   })), (Number(q.get('kit')) * Math.PI) / 180)
 }
 
+viewer.setWhiteboard({
+  heading: 'vs Harbour City · Nov 12', forwards: [['Okafor', 'Rehak', 'Ward'], ['Strand', 'Kallio', 'Vance'], ['Haugen', 'Brisebois', 'Delorme'], ['Ostrom', 'Morrow', 'Lind']],
+  defence: [['Lindqvist', 'Moreau'], ['Pike', 'Sandberg'], ['Adeyemi', 'Roy']], goalies: ['Lindqvist', 'Barker'],
+})
+
 declare global { interface Window { __office?: unknown } }
 window.__office = {
   viewer, tour, ready: true,
@@ -155,4 +162,6 @@ window.__office = {
   shot(name: OfficeShotName) { manual = true; if (q.get('kit') === null) viewer.setShot(name); viewer.frame(0) },
   setLook(p: Partial<OfficeLook>) { viewer.setLook(p) },
   grab(): string { return viewer.renderer.domElement.toDataURL('image/png') },
+  /** mean frame time (ms) over n frames at the current shot, GPU work included */
+  perf(n = 120): number { manual = true; return viewer.measureFrameMs(n) },
 }

@@ -64,16 +64,6 @@ const api = {
     list: (): Promise<string[]> => ipcRenderer.invoke('music:list'),
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('music:file', name),
   },
-  /** The commentary booth's pre-recorded audio (read-only; see src/main/booth.ts). */
-  booth: {
-    manifest: (pair: string): Promise<unknown> => ipcRenderer.invoke('booth:manifest', pair),
-    stem: (pair: string, file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('booth:stem', pair, file),
-    nameBanks: (pair: string): Promise<Array<{ source: string; entries: Record<string, string> }>> =>
-      ipcRenderer.invoke('booth:nameBanks', pair),
-    nameClip: (pair: string, source: string, file: string): Promise<Uint8Array | null> =>
-      ipcRenderer.invoke('booth:nameClip', pair, source, file),
-    pronunciations: (): Promise<unknown> => ipcRenderer.invoke('booth:pronunciations'),
-  },
   press: {
     setKey: (key: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('press:setKey', key),
@@ -95,20 +85,6 @@ const api = {
       | { ok: true; tone: string; reaction: string }
       | { ok: false; code: string; message: string }
     > => ipcRenderer.invoke('press:gradeAnswer', args),
-  },
-  /** #149: the opt-in local Feed writer (model download + prose rewrite). */
-  feedModel: {
-    status: (): Promise<{ ready: boolean; state: string; pct: number; error: string; file: string; approxSizeMb: number }> =>
-      ipcRenderer.invoke('feedModel:status'),
-    download: (): Promise<{ ok: boolean; message?: string }> =>
-      ipcRenderer.invoke('feedModel:download'),
-    infer: (prompt: { system: string; user: string; maxTokens?: number }): Promise<{ ok: boolean; text: string; error?: string }> =>
-      ipcRenderer.invoke('feedModel:infer', prompt),
-    onProgress: (cb: (pct: number) => void): (() => void) => {
-      const handler = (_e: unknown, pct: number): void => cb(pct)
-      ipcRenderer.on('feedModel:progress', handler)
-      return () => ipcRenderer.removeListener('feedModel:progress', handler)
-    },
   },
 }
 

@@ -71,6 +71,33 @@ export class OfficeWindowArena {
     this.arena.reflectUniforms.uReflectStrength.value = 0
     this.arena.group.updateMatrixWorld(true)
     this.arena.group.traverse((o) => { o.matrixAutoUpdate = false })
+    // Match-only pieces the game moves into place while it plays (the flexing glass pane, the puck's
+    // shadow) wait at centre ice when no game is on: from the suite they read as junk on the ice.
+    this.arena.group.updateMatrixWorld(true)
+    this.arena.group.traverse((o) => {
+      const m = o as THREE.Mesh
+      const im = o as THREE.InstancedMesh
+      // an instanced pool the match fills while it plays sits, unfilled, as one stack at the origin
+      if (im.isInstancedMesh) {
+        const a = im.instanceMatrix.array
+        let unset = im.count > 0
+        for (let i = 0; i < im.count && unset; i++) unset = Math.abs(a[i * 16 + 12]!) < 1 && Math.abs(a[i * 16 + 13]!) < 3 && Math.abs(a[i * 16 + 14]!) < 1
+        if (unset) im.visible = false
+        return
+      }
+      if (!m.isMesh || m.name === 'crowd-impostors') return
+      m.geometry.computeBoundingBox()
+      const bb = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld)
+      const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3())
+      if (Math.hypot(c.x, c.z) < 4 && c.y < 10 && Math.max(sz.x, sz.y, sz.z) < 12) m.visible = false
+    })
+    // the goal-light housings over the end glass: from the suite the near one sits mid-view like a
+    // dark puck on the ice (it only matters when a goal lights it)
+    const lamps = new Set<THREE.Material>(this.arena.goalLamps)
+    this.arena.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && lamps.has(m.material as THREE.Material)) m.visible = false })
+    // The centre-hung video board shows a score and a clock, and there is no game in the office: it
+    // stays dark (hidden); the rig's light rows stay.
+    for (const ch of this.arena.ceiling.children) if (Math.abs(ch.position.y - 62) < 1 && Math.abs(ch.position.x) < 1) ch.visible = false
     // the crowd: the instanced fans (procedural) or the impostor sheet (arena art); seats stay
     this.arena.group.traverse((o) => {
       const im = o as THREE.InstancedMesh

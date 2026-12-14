@@ -490,3 +490,78 @@ Cup; the video board shows a 0–0 pre-game board even on off days (the arena's 
 without touching `arena.ts`); the impostor crowd is busy at the hero shot's distance; frame cost not yet
 measured on mid-range hardware; the room bake still carries the matte's light (the window light and the
 reflection panorama were rendered with the old matte).
+
+---
+
+## 11. Round 2 — the trophy wall at a shipped-game bar (2026-12-13)
+
+The owner flagged the real-app trophy-wall shot: the framed stick read as a black bar with a white slab
+in a big dark box, and the best-goaltender mask read as a microphone. The coordinator added: items too
+small and sparse, the case glass not reading, the shields unfinished, the certificates blank squares.
+
+| Flag | Now |
+|---|---|
+| The stick | A real stick (`stick_model` in `build_items.py`): rounded-rect shaft tapering at the hosel, a smooth bend into the blade with the bottom edge continuous, a curved blade with a rounded toe, ridged tape over the middle of the blade, a ridged knob; the shaft wears runtime graphics (carbon weave, the club's colour bands, a row of silver-marker autographs). It rests on two brass hooks on a walnut board with a navy felt panel and a brass bead, the engraved plaque under it; the board fills ~75% of the wide niche |
+| The goalie award | `goalie_mask_award`: a helmet-shaped shell (superellipse sections, full sides, a jaw that narrows low into a jutting chin) in the club's primary colour with a crown stripe in the secondary, a dark eye opening under a chrome cage held on posts, on a stepped plinth with a brass collar and plate. Reads as a goalie mask at wall size in the real app; the challenge mask is the same mask on an ebony base |
+| Shields | Best record: walnut shield, navy leather inset in a brass bead, a silver medallion engraved at runtime (crossed sticks over a puck, the honour on the top arc, the season below), the plate on the inset. Best defenceman: polished silver shield with a gold border line and a gold engraved medallion |
+| Certificates | Draft photos are printed draft-day cards (club colour band, crest, name and slot, the card's own line, two signature lines: general manager, head scout); paperwork has a letterhead (club band, second-colour rule, crest) and the trade sheet two signature lines. Fictional scribbles, no real marks |
+| Composition | Items in the trophy-wall niches are scaled to about four fifths of the niche height (cap 1.6×); top-row frames are larger; a warm spot in each filled niche (no shadows, modest: metal catches a highlight, the niche back a pool); the centre niche holds the club's crest board until a Cup arrives |
+| Case glass | Each pane gets a faint diagonal sheen (shifting bay to bay) and bright hairlines along its edges, glass opacity up a touch |
+
+Triangle budgets: the stick board (4.7k), the goalie award (4.3k), the mask (4.1k) and the best-record
+shield (3.6k) are over the P2 3k bar; still trivial for the GPU, and the bar is raised to 5k for these
+hero props. No loose parts in any model.
+
+**What procedural modelling does not reach (the honest list):** the masks are clean and readable but
+not hero-prop rich: no painted artwork beyond a stripe, no chin-cup padding, no straps. The cage is a
+regular grid rather than a true cat-eye bend. If the owner wants the mask as a centrepiece-quality
+object, an image-to-3D route (with his OK) or a hand-sculpt is the way; the stick, the shields, the cups
+and the pucks are at the bar procedurally.
+
+---
+
+## 12. Round 3 — whole-room art pass (2026-12-13)
+
+Owner: "better, but not 10x; it needs beauty polish to feel pro game quality as a whole." Judged per
+composed shot in the real built app; captures out of the repo (see the session report).
+
+**What changed**
+- **Re-bake** with the live arena behind the glass: the window in the bake and the reflection panorama is
+  a glow graded like the arena (dark roof, warm crowd band, bright ice low), not the old painting; a
+  brighter, more neutral window light plus an up-light from the ice; a desk lamp (Poly Haven CC0
+  `desk_lamp_arm_01`, refinished dark bronze, its bulb glowing, a warm spot on the desk); two linen
+  wall sconces on the door wall; set dressing: the scouting binder (`binder_notebook`), a clipboard of
+  notes (`clipboard`), a succulent (`potted_plant_04`), a wall clock over the door (`wall_clock`), all
+  CC0 through `fetch_polyhaven.py`; the guest chair moved out of the trophy-wall shot.
+- **Story props:** the big print over the credenza is replaced by a whiteboard with the club's current
+  lines in marker, headed by the time of year (the next game, the playoffs, the summer).
+- **The window shot:** a sixth composed shot (stand at the glass, look down at the ice); clicking the
+  glass from the hero shot goes there. In the window view the arena's video board (a score and a clock,
+  with no game on) and the goal-light housings over the end glass are hidden.
+- **Post:** a navy/amber split-tone grade with a touch of contrast (pre-tonemap, AgX kept), GTAO at half
+  resolution over the room (contact shadow for everything placed after the bake), a shallow depth of
+  field on the phone and screen close-ups; bloom unchanged (only true highlights). Runtime practicals:
+  warm pools at the sconces and the desk lamp (three lights, no shadows).
+- **Weak spots from round 2:** the case glass sheen halved to one faint streak; the crest is a true X
+  over a puck; the case interior is navy leather; a new rotary phone (lofted body, ten-hole dial, cradle
+  horns, coiled cord); the mask's cage fans like a cat-eye; per-niche spot lights replaced by a stronger
+  niche-probe reflection on metal (lights cost every lit pixel of the room).
+
+**Frame time** (`scripts/dev/office-harness/perf.mjs`, 1080p, RTX 5090, headless Chrome, everything on,
+32 pucks): hero 14.0 ms, computer 8.2, phone 8.8, trophy wall 15.9, door 11.4, window 5.6 (63–178 fps).
+GTAO is about a third of the trophy-wall frame. On a mid-range GPU (GTX 1060 / RX 580 class, roughly a
+tenth of this throughput) expect well under 60 fps with everything on; P6 needs a quality tier (GTAO and
+DOF off, MSAA 4x → FXAA, half-res bloom) and a real measurement on such a card.
+
+**Still short of the Steam-page bar (honest list, with routes)**
+- The hero shot is still the window's: the room reads as a dark frame around a bright arena. A stronger
+  interior key (practicals in frame on the window wall, a warm floor lamp by the plant) needs another
+  bake; next pass.
+- The sconce shades read as pale blocks from the door shot (a lathe drum seen side-on, lit from inside);
+  a pleated shade or a frosted-glass globe would read better — buildable procedurally.
+- A jacket over the chair and a team scarf need cloth (a Blender cloth sim headless is possible but
+  slow to get right); the procedural drape tried this round looked like a box and was removed. Route:
+  a cloth-sim pass, or image-to-3D with the owner's OK.
+- The goalie mask is clean but not hero-rich (no painted artwork, straps, chin padding): image-to-3D
+  (owner's OK) or a hand sculpt.
+- The crowd impostors are busy at hero distance; that is the arena art's look, shared with the match.

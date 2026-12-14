@@ -101,6 +101,8 @@ try {
   await glide('door', '06-office-door-meetings')
   await glide('hero', '07-office-hero-again', 2800)
   await glide('phone', '08-office-phone')
+  await glide('hero', '08b-hero', 2600)
+  await glide('window', '08c-office-window')
   await glide('hero', '09-hero', 2600)
   await win.click('.office-btn:has-text("Challenges")'); await win.waitForTimeout(600); await shot(win, '10-office-challenges')
   await win.click('.office-btn:has-text("Challenges")')

@@ -79,7 +79,7 @@ function layerOf(functionName, file) {
   if (/^(program|\(program\)|\(idle\)|\(garbage collector\)|\(root\))$/.test(functionName)) {
     return functionName.includes('garbage') ? 'GC' : 'Idle / VM'
   }
-  if (/sfx|announcer|speak|Audio|whiteNoise|kokoro|crowd|goalHorn/i.test(functionName)) return 'Audio (SFX / announcer)'
+  if (/sfx|Audio|whiteNoise|crowd|goalHorn/i.test(functionName)) return 'Audio (SFX)'
   if (/sampleAt|scoreAt|clockAt|renderAt|blend|lerp|frameIndexAt|firstStoppageBetween|emit/i.test(functionName)) {
     return 'Timeline sampling (renderer per-tick)'
   }

@@ -29,7 +29,6 @@ import {
   DeadAir, IntermissionScreen, LiveMatchPanel, PostgameScreen, type SideTab,
 } from './components/matchday/MatchDayScreens'
 import { sideInks } from './components/matchday/MatchDayPanels'
-import { cancelSpeech } from './lib/speak'
 import { EventCursor } from '../render2d/eventCursor'
 import type { GoalEvent, StoppageReason } from '@domain'
 import { playAbsT } from '@domain'
@@ -41,11 +40,7 @@ import { directBroadcast, openForWatchMode, powerPlayWindows, ppSecondsLeft, str
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
 } from '../render2d/broadcast/types'
-import { CommentaryScheduler } from '../render2d/broadcast/audioScheduler'
-import {
-  BoothAudio, readPresentation, writePresentation,
-  readModPronunciations, type BoothLoadResult, type PresentationSetting,
-} from './lib/commentaryAudio'
+import { readPresentation, writePresentation, type PresentationSetting } from './lib/broadcastPresentation'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, Scorebug } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
@@ -214,8 +209,6 @@ const FF_READ_MIN_GAP_S = 75
 // ── Module-level singletons (survive re-renders, disposed on unmount) ──────────
 
 const sfx = new MatchSfx()
-const SFX_VOLUME = 0.7
-const SFX_DUCKED = 0.3
 
 /** A game-clock jump bigger than this (seek, fast-forward, replay) passes cues
  *  without firing them — the broadcast only calls what it actually showed. */
@@ -439,13 +432,8 @@ export function MatchViewer(props: {
   // ── Broadcast package ────────────────────────────────────────────────────────
   const client = useContext(SimContext)
   const [presentation, setPresentation] = useState<PresentationSetting>(readPresentation)
-  /** The broadcast booth is removed from the game (owner, 2026-10-31); the code stays dormant. */
-  const commentaryOn = false
   const [bctx, setBctx] = useState<BroadcastContext>(() => props.broadcast ?? fallbackBroadcastContext(game))
   const [liveOverlays, setLiveOverlays] = useState<OverlayCue[]>([])
-  const [, setNamesPending] = useState<number>(0)
-  /** The booth's load outcome ('unavailable' = no commentary audio installed). */
-  const [, setBoothState] = useState<BoothLoadResult | null>(null)
   const [hostSize, setHostSize] = useState<{ w: number; h: number }>({ w: 900, h: 383 })
   const plan: BroadcastPlan = useMemo(
     () => directBroadcast(game.stream, bctx, { presentation }),
@@ -563,10 +551,6 @@ export function MatchViewer(props: {
   const firedCuesRef = useRef<Set<string>>(new Set())
   const cueTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
   const pregameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const boothRef = useRef<BoothAudio | null>(null)
-  const schedulerRef = useRef<CommentaryScheduler | null>(null)
-  const commentaryOnRef = useRef(commentaryOn)
-  commentaryOnRef.current = commentaryOn
   const ppWindows = useMemo(() => {
     const homeIds = new Set(game.homePlayerIds)
     return powerPlayWindows(game.stream, (id) => homeIds.has(id))
@@ -621,45 +605,6 @@ export function MatchViewer(props: {
     return () => { live = false }
   }, [game, client, props.broadcast])
 
-  // ── Broadcast: the booth (stems + name clips + scheduler) ───────────────────
-  useEffect(() => {
-    if (!commentaryOn) return
-    const booth = new BoothAudio()
-    booth.setDuckHandler((on) => sfx.setVolume(on ? SFX_DUCKED : SFX_VOLUME))
-    const sched = new CommentaryScheduler(booth, booth, () => performance.now())
-    boothRef.current = booth
-    schedulerRef.current = sched
-    setBoothState(null)
-    // Pre-recorded stems + name banks only; never a TTS model (see commentaryAudio.ts).
-    void readModPronunciations().then((pf) => booth.setPronunciations(pf))
-    void booth.load().then((r) => { if (boothRef.current === booth) setBoothState(r) })
-    const id = window.setInterval(() => {
-      sched.tick()
-      setNamesPending(booth.namesPending)
-    }, 60)
-    return () => {
-      clearInterval(id)
-      sched.cancel()
-      booth.dispose()
-      boothRef.current = null
-      schedulerRef.current = null
-      sfx.setVolume(SFX_VOLUME)
-    }
-  }, [commentaryOn, game])
-
-  // Tonight's two dressed rosters: look their names up in the name banks and
-  // decode those clips before puck drop (file reads + decode only, no TTS).
-  useEffect(() => {
-    const booth = boothRef.current
-    if (!booth || !commentaryOn) return
-    const players = Object.values(bctx.players).map((p) => ({
-      id: p.id, name: p.name,
-      ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
-      ...(p.pronunciation !== undefined ? { pronunciation: p.pronunciation } : {}),
-    }))
-    void booth.load().then(() => { if (boothRef.current === booth) booth.prepareNames(players) })
-  }, [bctx, commentaryOn])
-
   // Host size, for clamping world-anchored tags inside the frame.
   useEffect(() => {
     const el = hostRef.current
@@ -687,7 +632,8 @@ export function MatchViewer(props: {
       switch (cue.channel) {
         case 'overlay': showOverlay(cue); break
         case 'commentary':
-          if (commentaryOnRef.current) schedulerRef.current?.trigger(cue as CommentaryCue)
+          // Booth lines are text only now (voices removed 2026-12-13): nothing
+          // plays them; the viewer-truth probe still records what was called.
           if (probeRef.current && cue.clock === 'game') {
             const c = cue as CommentaryCue
             probeRef.current.cues.push({ wall: performance.now() / 1000, at: c.at, moment: c.moment, text: c.text, ...(c.name ? { playerId: c.name.playerId } : {}) })
@@ -708,7 +654,6 @@ export function MatchViewer(props: {
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
     setLiveOverlays([])
-    schedulerRef.current?.cancel()
     clearStory()
   }, [clearStory])
   useEffect(() => clearBroadcast, [clearBroadcast])
@@ -874,7 +819,6 @@ export function MatchViewer(props: {
       renderer?.destroy()
       rendererRef.current    = null
       renderer3dRef.current  = null
-      cancelSpeech()
       clearBroadcast()
       firedCuesRef.current = new Set()
       sfx.dispose()
@@ -932,8 +876,7 @@ export function MatchViewer(props: {
       } else {
         const newLines = lines.filter((l) => l.absT > lastCmt && l.absT <= currentAbsT)
         if (newLines.length > 0) {
-          // The ticker is TEXT only. The spoken voice is the broadcast booth
-          // (pre-rendered clips on the director's cues, below) — never live TTS.
+          // The ticker is TEXT only.
           setVisibleLines((prev) => [...prev, ...newLines].slice(-50))
         }
         lastCommentaryAbsT.current = currentAbsT
@@ -1019,9 +962,6 @@ export function MatchViewer(props: {
         const bannerText = `GOAL — ${scorerName}!`
 
         // The horn + roar (home goals) or the groan (away) are in the sound plan.
-
-        // The spoken goal call is the booth's (a priority-3 director cue at the
-        // goal's absT, fired above) — it barges in so "GOAL" lands on the goal.
 
         // Banner stays up through the celebration (+ the replay, when replays
         // are on). With the broadcast package on, the on-ice tag + lower third
@@ -1149,7 +1089,6 @@ export function MatchViewer(props: {
 
     ffActiveRef.current = true
     rendererRef.current?.pause()
-    schedulerRef.current?.cancel()
 
     // Dead air carries information (F-8): where the game stands at the next
     // highlight and one line from the bench. Long gaps hold long enough to read.
@@ -1405,7 +1344,6 @@ export function MatchViewer(props: {
     // User gesture — unlock the AudioContexts
     sfx.resume()
     sfx.startCrowd(0.3)
-    boothRef.current?.resume()
     pendingModeRef.current = mode
 
     const open = openForWatchMode(planRefB.current, compactPlanRef.current, mode)
@@ -1664,7 +1602,6 @@ export function MatchViewer(props: {
 
   function handlePause(): void {
     rendererRef.current?.toggle()
-    schedulerRef.current?.cancel()
   }
 
   function handleSeek(fraction: number): void {
@@ -1756,7 +1693,6 @@ export function MatchViewer(props: {
     if (phase !== 'playing' || !ended || replayActive || postgameDismissedRef.current) return
     const t = setTimeout(() => {
       if (replaySkipRef.current || postgameDismissedRef.current) return
-      schedulerRef.current?.cancel()
       setPostgame(buildPostgame(matchIndexRef.current))
       setPhase('postgame')
     }, 1400)
@@ -2070,7 +2006,7 @@ export function MatchViewer(props: {
             </div>
           )}
 
-          {/* Row 3: broadcast presentation + booth status */}
+          {/* Row 3: broadcast presentation + replays */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
             <span style={{ color: MUTED, fontSize: 12 }}>Presentation:</span>
             {(['full', 'compact', 'off'] as const).map((p) => (

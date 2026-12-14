@@ -66,10 +66,6 @@
   --danger:  var(--red);
   --success: var(--green);
 
-  /* ── local-AI writer ink: prose authored by the on-device model renders in
-        this distinct teal so you always know what the AI wrote vs a template ── */
-  --llm-ink: #6fe3d6;
-
   /* ── shape ── */
   --radius-sm: 6px;
   --radius:    12px;
@@ -2239,8 +2235,6 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   margin: 3px 0 8px;
   overflow-wrap: anywhere;
 }
-.feed-body.by-model { color: var(--llm-ink); }
-.feed-model-mark { margin-left: 4px; color: var(--llm-ink); opacity: 0.8; display: inline-flex; vertical-align: middle; }
 
 .feed-actions { display: flex; align-items: center; gap: var(--sp-4); }
 .feed-spacer { flex: 1; }
