@@ -1743,7 +1743,10 @@ export function judgePackages(args: {
     // dead money tonight.
     const retained = give.retainedAmounts?.get(p.id as string) ?? 0
     const capAfter = args.partnerCapUsed + (p.contract.salary - retained) - args.outgoingSalary
-    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role] * roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter)
+    // Room only softens a dump that pays for itself: nobody takes a bad deal
+    // for nothing, whatever his cap sheet looks like.
+    const sweetened = give.picks.length > 0 || give.players.length > 1
+    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role] * (sweetened ? roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter) : 1)
     const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     // The relief makes him a bargain, and a bargain is worth what a bargain is
     // worth: half of a useless man's deal is still a useless man's deal.
@@ -1968,17 +1971,24 @@ export function evaluateProposal(args: {
     }
     for (const pl of give.players) if (!isFarm(pl)) post[groupOf(pl.position)]++
     // One short up front is recallable from the farm; gutted is gutted. In the
-    // crease the backup takes the net and the farm sends up the second goalie
-    // (the career's emergency recall does it the same night), so a club may
-    // move its starter as long as one NHL goalie stays. Until 2026-12-14 the
-    // floor was two, which blocked every starting goalie in the league ("would
-    // leave them short in the crease") unless a goalie came back.
-    const MIN: Record<PositionGroup, number> = { F: 8, D: 4, G: 1 }
+    // crease a club may move its STARTER as long as one NHL goalie stays: the
+    // backup takes the net and the farm sends up the second (the career's
+    // emergency recall does it the same night). Until 2026-12-14 the floor was
+    // two for everyone, which blocked every starting goalie in the league
+    // ("would leave them short in the crease") unless a goalie came back. The
+    // backup alone still does not go for skaters.
+    const MIN: Record<PositionGroup, number> = { F: 8, D: 4, G: 2 }
+    const partnerStarter = partnerTeam.roster
+      .map((id) => partnerPlayers.get(id))
+      .filter((pl): pl is Player => !!pl && pl.position === 'G')
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]?.id
     for (const g of ['F', 'D', 'G'] as const) {
       const netOut =
         receive.players.filter((pl) => !isFarm(pl) && groupOf(pl.position) === g).length -
         give.players.filter((pl) => !isFarm(pl) && groupOf(pl.position) === g).length
-      if (netOut > 0 && post[g] < MIN[g]) {
+      // The starter may go (the backup takes the net); the backup alone may not.
+      const starterOut = g === 'G' && post.G >= 1 && receive.players.some((pl) => !isFarm(pl) && pl.position === 'G' && pl.id === partnerStarter)
+      if (netOut > 0 && post[g] < (starterOut ? 1 : MIN[g])) {
         const short = g === 'G' ? 'in the crease' : g === 'D' ? 'on the blue line' : 'up front'
         return {
           verdict: 'reject',
