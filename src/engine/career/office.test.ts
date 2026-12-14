@@ -201,7 +201,11 @@ describe('collectibles from real career events', () => {
     expect(s.items[0]!.plaque).toBe('JONAH OKAFOR · 7TH OVERALL · 2026')
     const w2 = world(2027, undefined, { p2: 1 })
     officeGame(s, w2, { day: 3, playoff: false, oppId: 'b', goalsFor: 2, goalsAgainst: 1, lines: [skater('p2')] })
-    expect(s.items.some((i) => i.kind === 'firstGame')).toBe(true)
+    const card = s.items.find((i) => i.kind === 'firstGame')!
+    // the lineup card waits in the drawer until he has played 100 games for you
+    expect(Object.values(s.slots)).not.toContain(card.id)
+    for (let d = 4; d < 103; d++) officeGame(s, w2, { day: d, playoff: false, oppId: 'b', goalsFor: 2, goalsAgainst: 1, lines: [skater('p2')] })
+    expect(Object.values(s.slots)).toContain(card.id)
     officeScanChronicle(s, world(2027, undefined, { p2: 4 }), [ev({ kind: 'milestone', year: 2027, day: 9, teamIds: ['u', 'a'], playerIds: ['p2'], details: { moment: 'firstGoal' } })])
     const fg = s.items.find((i) => i.kind === 'firstGoal')!
     expect(fg.card).toMatch(/Okafor/)

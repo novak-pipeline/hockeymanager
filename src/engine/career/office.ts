@@ -343,6 +343,7 @@ export function normalizeOffice(s: OfficeState): void {
   for (const it of s.items) {
     if (it.kind === 'challenge' && it.challengeId === 'down31' && (it.model === 'puckGold' || it.model === 'puck')) it.model = 'puckDome'
     if (it.kind === 'firstGoal' && it.model === 'puckGold') it.model = 'puck'
+    if (it.kind === 'firstGame' && ((getMap(s.forYou, it.playerIds[0] ?? '')?.[0] ?? 0) < FIRST_GAME_UP || !isFeaturedPick(s, it.playerIds[0] ?? ''))) { it.affinity = []; continue }
     if (it.affinity.length === 0) continue // binder-only stays binder-only
     it.affinity = [...MODEL_AFFINITY[it.model]]
   }
@@ -359,6 +360,8 @@ const isPick = (s: OfficeState, pid: string): boolean => getMap(s.picks, pid) !=
 /* The earning rules (docs/OFFICE-10X-PLAN.md §2.3, approved 2026-12-13): fewer, rarer, better. */
 /** A team win streak worth a whiteboard. */
 export const TEAM_STREAK_MIN = 12
+/** Games for you before a pick's first-game lineup card comes out of the drawer and goes up. */
+export const FIRST_GAME_UP = 100
 /** A skater point streak worth a whiteboard. */
 export const POINT_STREAK_MIN = 20
 /** Career tiers that earn a puck for anyone on the roster, however much of it was played elsewhere. */
@@ -424,15 +427,20 @@ export function officeGame(s: OfficeState, w: OfficeWorld, g: OfficeGame): Colle
 
   for (const l of g.lines) {
     bump(s.forYou, l.pid, 1, l.goals, l.assists)
+    if (getMap(s.forYou, l.pid)?.[0] === FIRST_GAME_UP && isFeaturedPick(s, l.pid)) {
+      const card = s.items.find((i) => i.kind === 'firstGame' && i.playerIds[0] === l.pid)
+      if (card && card.affinity.length === 0) { card.affinity = [...MODEL_AFFINITY[card.model]]; placeItems(s) }
+    }
     if (!g.playoff) bump(s.season.lines, l.pid, 1, l.goals, l.assists)
     else setMap(s.season.playoffPts, l.pid, (getMap(s.season.playoffPts, l.pid) ?? 0) + l.goals + l.assists)
 
     // #3 first game for one of your picks
     if (isPick(s, l.pid) && w.careerGp(l.pid) <= 1) {
       const p = w.player(l.pid)
+      // the lineup card goes in the desk drawer (the binder); it goes up when he reaches 100 games for
+      // you (docs/THE-OFFICE.md §2.1 #3), and only for the picks whose firsts are shown at all
       if (p) add(earn(s, {
-        key: `firstGame:${l.pid}`, kind: 'firstGame', copy: 'firstGame', model: 'lineupCard', rank: 38,
-        ...(isFeaturedPick(s, l.pid) ? {} : { binderOnly: true }),
+        key: `firstGame:${l.pid}`, kind: 'firstGame', copy: 'firstGame', model: 'lineupCard', rank: 38, binderOnly: true,
         year: w.year, day: g.day, playerIds: [l.pid],
         facts: { name: p.name, date, opp: oppName, age: p.age, ...pickFacts(s, l.pid) },
         ...teamFacts(w),

@@ -452,6 +452,9 @@ in the window, with the three-depth-layer fallback if the frame cost is too high
   re-bake was needed, and the case is furniture that shows empty on day one.
 - Streaks: "club record or 12+" is implemented as 12+ (the office has no club streak records to read).
 - A later pick's first goal still earns its puck, but into the binder (kept, browsable, never displayed).
+- First-game lineup cards follow THE-OFFICE.md §2.1 #3 as first designed: in the drawer (the binder)
+  until the pick reaches 100 games for you, then up on the wall (featured picks only). The first count
+  run showed them pushing a pick-heavy season past the 8-item bar.
 - The window shows the club's whole rafter history, the same banners as on game night (titles and
   retired numbers), not only those this GM raised: the window should match the building.
 
@@ -460,11 +463,30 @@ in the window, with the three-depth-layer fallback if the frame cost is too high
 | Phase | Bar | Result |
 |---|---|---|
 | P0 | counts harness, capture set, copy fixes | `office.counts.harness.test.ts`; the harness/app capture set (`shoot.mjs`, `shoot-app.mjs --clip`, `?kit`, `?pucks`); fixed: the space before a decimal ("put up .934", `contentEngine.renderTemplate`), "career..", the Ten straight whiteboard showing the year, "Mariners's" |
-| P1 | mod DB: ≤ 2 milestone pucks a season on average, never > 4; ≤ 8 new display items a season outside a title year | see the counts table below |
+| P1 | mod DB: ≤ 2 milestone pucks a season on average, never > 4; ≤ 8 new display items a season outside a title year | met: 0.5 milestone pucks a season on average, at most 2; at most 7 new display items in a season without a title, 8 in a conference-title year (table below) |
 | P1 | the case tidy at 0, 5, 32 and 80 pucks; every case puck visible from the wall shot | stills at all four counts; the real app's visibility gate passes 12 of 12 wall items (Phase 1: 14 of 15, the stick hidden) |
 | P2 | contact sheet front / ¾ / side; no loose parts; ≤ 3k triangles; families readable | `?kit=0|45|90` sheets; build log: no loose parts in any of 19 models, every model under 3k triangles (the largest, the MVP trophy, 2,926) |
 | P3 | measured parallax within 10% of the geometry; the matte ~0 relative motion | `parallax.mjs`, eye slid 0.5 m: arena landmarks moved −5 / −6 / −9 / −11 px against −4.9 / −6.3 / −9.5 / −11.1 predicted (all within 10%); the matte moved every landmark −8 px (near/far ratio 1.00) |
 | P3 | frame time with the arena in the window | not measured on mid-range hardware (only the dev machine, RTX 5090); it is P6's first job |
 
-**Counts (autopilot, 3 seasons per club, each club on a fresh league):** filled in below from
-`office.counts.harness.test.ts`.
+**Counts (autopilot, 3 seasons per club, each club on a fresh league, `office.counts.harness.test.ts`;
+seasons 1 / 2 / 3).** "On display" = items allowed on the wall, shelves, desk or in the puck case
+(binder-only items are kept but never put up). Before = the §1.3 run, after = 2026-12-13 with the rules
+above. Autopilot is not seeded identically between the two runs, so compare the shape, not the clubs.
+
+| Database, club | All items, after | On display, after | Milestone pucks, after | Milestone pucks, before |
+|---|---|---|---|---|
+| Real-roster mod, club A | 1 / 4 / 6 | 1 / 4 / 5 | 0 / 1 / 0 | 2 / 5 / 5 |
+| Real-roster mod, club B | 7 / 7 / 10 | 7 / 7 / 5 | 2 / 1 / 0 | 3 / 8 / 1 |
+| Fictional DB, club A | 1 / 5 / 10 | 1 / 2 / 8 (a conference title) | 0 / 0 / 0 | 0 / 0 / 0 |
+| Fictional DB, club B | 1 / 10 / 11 | 1 / 5 / 4 | 0 / 0 / 0 | 1 / 0 / 1 |
+| Fictional DB, strong club (scratch save) | 27 in 3 seasons (was 46) | — | 0 | 0 |
+
+The pucks that still came: John Tavares's 500th goal, Sergei Bobrovski's 50th shutout, Morgan Rielly's
+and Elias Lindholm's 1,000th game (all historic tiers). The 500th-game pucks for veterans are gone.
+
+**What still falls short (carried to P4–P6):** the centre niche is still an empty, lit hole until a
+Cup; the video board shows a 0–0 pre-game board even on off days (the arena's own board, not changeable
+without touching `arena.ts`); the impostor crowd is busy at the hero shot's distance; frame cost not yet
+measured on mid-range hardware; the room bake still carries the matte's light (the window light and the
+reflection panorama were rendered with the old matte).
