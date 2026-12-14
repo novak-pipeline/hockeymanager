@@ -741,10 +741,9 @@ NOISE, bluntly: goals per game swing +-0.3 between 64-game runs, and the small g
    at 85%+ of his top 2.4% -> 4.1%; bursts (under half top to 80%+ within 2 s) 0.90 -> 1.29 a skater-minute; accelerations 5.40 -> 6.08 a
    skater-minute; frame accel p50 4.8 -> 4.9, p90 11.2 -> 12.3 ft/s2 (sports-science band for sprint starts 10-20); 20+ mph bursts 0.54 ->
    3.00-3.12 a skater-game (band 0.3-3: AT THE TOP EDGE, 3.12 in the final 32-game run - BURST.minFt 45 would take it under, at the cost
-   of another round on the lottery gates); 22+ mph 0.00 -> 0.00 (band floor 0.02: the top speeds are unchanged, 23-35.4 ft/s). The
-   "NHL clip measures" the brief names are not in the repo: no clip-derived share of time near top speed exists to compare with; the
-   scorecard bands above are the reference used. In S1/S8 games most sprinting is the existing urgency-1 jobs (23% of skater time asks
-   for it; the tank is empty only 0.4% of the time): the share at top speed is limited by how far men have to go, not by the legs now.
+   of another round on the lottery gates); 22+ mph 0.00 -> 0.00 (band floor 0.02: the top speeds are unchanged, 23-35.4 ft/s). Against
+   the real NHL numbers from the owner's clip (rink-lab, below) bursts and accelerations are still SHORT. 23% of skater time asks for
+   a sprint and the tank is empty only 0.4% of it: the share at top speed is limited by how far men have to go, not by the legs now.
 2. **Unchecked slow shots (`SLOT_D`, `JOB_HOLD` lane read, brain.ts).** With the puck in our zone (`dotsFt` 64: the whole zone - at 22,
    "below the dots", it measured worse, 0.70 vs 0.53, within noise of each other), a man in our slot with nobody of ours within 9 ft
    goal-side of him is taken by the nearest coverage man whose own man is not nearer the net, goal-side, tight, urgency 1; the man on a
@@ -779,10 +778,25 @@ NOISE, bluntly: goals per game swing +-0.3 between 64-game runs, and the small g
    forwards standing while their side has it (support F, 2.3) - NOT fixed: most are the net-front role with the puck near (inside 45 ft no
    screen job, and the net-front role does not get open by design); a get-open for the net-front man with the puck low is the next step.
 
+**Real NHL skating (K:\rink-lab\REPORT.md, rink-calibrated tracking of the owner's broadcast clip, 99 skater-seconds in-zone) against
+the committed engine** (pace measure, 32 g, now printing all of these): bursts 1.29 a skater-minute (NHL 2.4-4.9, target 2.5-4: SHORT);
+speeding up p90 12.6 ft/s2 (NHL 19-24: SHORT); slowing p90 11.9, p99 19.3 (NHL 20 / 28: SHORT); lateral over 8 ft/s p90 13.2, p99 18.2
+(NHL turns 27-34: SHORT); end-zone time at 85%+ of top 1.9% (NHL 0.8%, but against the clip's lower-bound tops); nearest opponent in
+the end zone p10 3.9 / p50 16.7 / p90 45.2 ft (NHL 9.6 / 20.7 / 44.8: our men stand closer - tight marking and box-outs). The caps are
+now tunable (`PHYS.accelBase/accelK/brakeBase/brakeK/gripBase/gripK`, PACE_SET / ML_SET). TRIED at the report's numbers (accel 17 +
+0.08/pt, brake 18 + 0.1, grip 20 + 0.12, SPRINT n 3 at 1.0x): bursts 2.42, speeding up p90 16.5, slowing p90 18.0 / p99 26.7, lateral
+p99 27.6, touch p90 3.00 -> 2.25 s (the pace target, met), wall carries over 2 s in their end 70 -> 45 a game, idle 5 s 13.7 -> 3.9, slow
+unchecked shots 0.46 / 0.13 goals, breakaways 10 -> 5 a game, odd-man rushes 44 -> 60; goals rose ~0.9 a game at finishK 1.02 (6.43 at
+0.85, shots 31.4 a team-game). NOT COMMITTED: the S1 job-flip gate read 32.3 against its bound of 28 (accel alone 29.1, brake alone
+28.6, grip alone 28.6, against 27.88): a quicker game re-plans more per minute. Never widened here; this is the owner's call (as the W3
+S6 26 -> 28 change was). With his yes: set those PHYS values, finishK ~0.80 (re-measure on 96 games), then re-check S1 / S5 / VT15 /
+the goalie test's middle share (all move with the random path).
+
 Calibration (96 games, the NHL band sample, per team-game; before -> after): goals 3.16 -> 3.13 (NHL 3.07), shots 30.2 -> 29.3 (30.0),
 save% .904 -> .901 (.898), PP goals 0.63 -> 0.74; S8 sample PP% 21.9 (band 12-32). `AGENT_TUNING.finishK` 1.08 -> 1.02. Free carrier
 skating back out of their zone 9.4 -> 7.2 a game; breakaways 10.9 -> 10.2; moves on the goalie 1.05 -> 1.83 tried, 0.20 -> 0.25 goals.
 Gates: agentSim.test (band, S1 27.88, S5, VT15 systems, S8, mouth) and matchLogic.test pass; fresh-cache tsc web / node 177 / 157.
+Full suite: see the commit message / report (timeouts under load rerun alone).
 
 Files: `src/engine/agent/physics.ts` (SPRINT, Body.tank), `src/engine/agent/brain.ts` (SLOT_D, PRESS_CLOSE, JOB_HOLD, SPRINT_CARRY, SURGE
 shift, PERSONA), `src/engine/agent/plans.ts` (markHoldS, chaseKeepS), `src/engine/agent/agentSim.ts` (BURST on, finishK),

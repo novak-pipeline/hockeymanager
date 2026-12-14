@@ -59,9 +59,9 @@ export function capsFor(p: Player): Caps {
   return {
     top,
     topBack: top * 0.68,
-    accel: 10 + r100(ph.acceleration) * 0.08,
-    brake: PHYS.brakeBase + r100(ph.agility) * 0.07,
-    grip: PHYS.gripBase + r100(ph.agility) * 0.08,
+    accel: PHYS.accelBase + r100(ph.acceleration) * PHYS.accelK,
+    brake: PHYS.brakeBase + r100(ph.agility) * PHYS.brakeK,
+    grip: PHYS.gripBase + r100(ph.agility) * PHYS.gripK,
     yaw: 6 + r100(ph.agility) * 0.03
   }
 }
@@ -353,8 +353,14 @@ export interface Contact {
  */
 /** Share of a contact impulse applied per substep (1 = instantaneous). */
 export const CONTACT_SOFT = { k: 0.2 }
-/** Friction circle: total edge force as a multiple of the lateral grip. */
-export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, brakeBase: 10, gripBase: 13, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
+/**
+ * Friction circle: total edge force as a multiple of the lateral grip. `accelBase`/`accelK`, `brakeBase`/`brakeK`,
+ * `gripBase`/`gripK` set the caps from the ratings (capsFor). Match logic 3 tried the rink-lab broadcast-tracking targets
+ * (K:\rink-lab\REPORT.md: starts p90 19-24, stops p90 20, turns 27-34 ft/s2) as 17 / 0.08, 18 / 0.1, 20 / 0.12: end-zone touch
+ * p90 3.0 -> 2.25 s, bursts 1.3 -> 2.4 a skater-minute, wall carries over 2 s 70 -> 45 a game - but the S1 job-flip gate read
+ * 32.3 against its bound of 28 (each cap alone +0.7 to +1.3), so the defaults stay; it needs the owner's call on that bound.
+ */
+export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, accelBase: 10, accelK: 0.08, brakeBase: 10, brakeK: 0.07, gripBase: 13, gripK: 0.08, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
 
 export function resolveBodies(bodies: readonly Body[], out: Contact[]): void {
   const n = bodies.length
