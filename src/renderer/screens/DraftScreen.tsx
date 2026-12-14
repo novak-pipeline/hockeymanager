@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Icons } from '../components/icons'
 import type { DraftView, TentpoleView } from '../../worker/protocol'
-import type { CombineRowView, DraftAdviceView, DraftPickRowView, ProspectRowView } from '../../engine/career/views'
+import type { CalendarView, CombineRowView, DraftAdviceView, DraftPickRowView, ProspectRowView } from '../../engine/career/views'
+import { fmtDate } from '../components/format'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { OverallStars, PotentialStars } from '../components/Stars'
@@ -683,12 +684,60 @@ function StaffAdvicePanel(props: {
 
 type DraftTab = 'board' | 'available' | 'combine'
 
+/** Before the lottery sets the order there is no draft board: say when the
+ *  draft is and what the GM can do about it now (QA: a raw "no draft in
+ *  progress" warning stood here). */
+function DraftNotOpen({ calendar }: { calendar: CalendarView | null }): JSX.Element {
+  const nav = useNav()
+  const today = calendar?.todayISO ?? ''
+  const draftDay = (calendar?.entries ?? [])
+    .filter((e) => e.kind === 'keydate' && /entry draft/i.test(e.label) && e.dateISO >= today)
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))[0]
+  const lottery = (calendar?.entries ?? [])
+    .find((e) => e.kind === 'keydate' && /lottery/i.test(e.label) && e.dateISO >= today)
+  const year = draftDay ? draftDay.dateISO.slice(0, 4) : null
+  return (
+    <div className="panel draft-not-open" data-testid="draft-not-open">
+      <div className="draft-not-open-icon"><Icon size={24}><Icons.Draft /></Icon></div>
+      <div className="draft-not-open-body">
+        <div className="draft-not-open-kicker">The draft board opens with the lottery</div>
+        <h2 className="draft-not-open-title">
+          {draftDay ? <>The {year} Entry Draft is on {fmtDate(draftDay.dateISO)}</> : <>The next Entry Draft is in late June</>}
+        </h2>
+        <p className="draft-not-open-text">
+          {lottery ? <>The lottery draws the order on {fmtDate(lottery.dateISO)}, then the combine. </> : <>The lottery draws the order first, then the combine. </>}
+          Until then the job is knowing the class: put your scouts on it and read what they send back.
+        </p>
+        <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary btn-sm" onClick={() => nav.navigate('scoutingDraft')}>Draft rankings →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => nav.navigate('scoutingCoverage')}>Assign scouts →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => nav.navigate('calendar')}>Calendar →</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DraftScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const { data, loading, error, refetch } = useScreenData<DraftView>(
-    () => client.getDraft(),
+  // The draft board exists from the lottery to the end of the summer. Outside
+  // that window (the season, a new career's first summer) don't ask the worker
+  // for it — it answers "no draft in progress" — and show when it comes instead.
+  const { data, loading, error: rawError, refetch } = useScreenData<DraftView>(
+    async () => {
+      const dash = await client.getDashboard()
+      if (dash.type === 'dashboard' && dash.dashboard.phase !== 'offseason') return dash
+      const tp = await client.getTentpoles()
+      if (tp.type === 'tentpoles' && !tp.tentpoles.lottery) return tp
+      return client.getDraft()
+    },
     (r) => (r.type === 'draft' ? r.draft : null)
+  )
+  const error = rawError && /no draft in progress/i.test(rawError) ? null : rawError
+  const { data: calendar } = useScreenData<CalendarView>(
+    () => client.getCalendar(),
+    (r) => (r.type === 'calendar' ? r.calendar : null)
   )
 
   const { data: tentpoles } = useScreenData<TentpoleView>(
@@ -776,9 +825,10 @@ export function DraftScreen(): JSX.Element {
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
-        empty={!loading && !error && !data}
-        emptyText="No draft in progress."
+        empty={false}
+        emptyText=""
       />
+      {!loading && !error && !data && <DraftNotOpen calendar={calendar ?? null} />}
 
       {mutErr && <Notice kind="warn">{mutErr}</Notice>}
 
