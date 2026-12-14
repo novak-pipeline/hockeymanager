@@ -269,8 +269,12 @@ export class Driver {
         // A GM makes his own first pick: sim to it, then take the advisor's man
         // (or the top of Best available), then let the rest of the draft sim.
         if (await this.clickFirst('.shell-main button:has-text("Sim to my pick")')) { await this.settle(8000); await this.waitIdle() }
-        const took = (await this.clickFirst('.shell-main button:has-text("Draft him")')) ||
+        let took = (await this.clickFirst('.shell-main button:has-text("Draft him")')) ||
           (await this.clickFirst('.shell-main button:text-is("Draft")'))
+        if (!took && (await this.clickFirst('.shell-main button:has-text("Best available")'))) {
+          await this.settle(3000)
+          took = await this.clickFirst('.shell-main button:text-is("Draft")')
+        }
         if (took) {
           await this.settle(4000)
           await this.answerModal('first') // a confirm may follow
