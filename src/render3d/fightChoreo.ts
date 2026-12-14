@@ -27,6 +27,8 @@ import { CLIPS } from './animCatalog'
 export type FightSide = 'home' | 'away'
 
 export interface StagedFight {
+  loser?: string
+  cut?: string
   /** Playback time the gloves dropped. */
   absT: number
   home: string
@@ -74,7 +76,11 @@ export function extractFights(stream: GameStream): StagedFight[] {
         break
       }
     }
+    const blows = e.landed
+    const loser = e.winner === e.home ? away : e.winner === e.away ? home : undefined
+    const cut = blows.home > blows.away ? away : blows.away > blows.home ? home : blows.home ? loser : undefined
     out.push({
+      ...(loser ? { loser } : {}), ...(cut ? { cut } : {}),
       absT, home, away, x: normXtoWorld(e.pos.x), z: normYtoWorld(e.pos.y), beats: e.beats,
       separateAt: e.separateAt, boxAt: e.boxAt, durationS: e.durationS,
       down: e.down === null ? null : e.down === e.home ? 'home' : 'away', dropAt, clearAt,

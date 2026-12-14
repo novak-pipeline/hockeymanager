@@ -36,7 +36,8 @@ export const HOSEL_BACK_FT = 0.09
 export const SHAFT_W_FT = 0.09
 export const SHAFT_D_FT = 0.068
 /** The shaft is never drawn thinner than this many screen pixels (widened at distance), nor widened past MAX. */
-export const SHAFT_MIN_PX = 2.4
+// The back-face hull adds another 50% to the projected width.
+export const SHAFT_MIN_PX = 1.35
 export const SHAFT_MAX_WIDEN = 2.6
 /**
  * Heel angle between the shaft and the blade (rad): a real lie is ~135 deg; the solve stays in this band.

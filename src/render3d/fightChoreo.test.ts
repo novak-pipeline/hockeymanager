@@ -27,6 +27,12 @@ describe('fight choreography', () => {
     const fr = { type: 'frame', t: 100, period: 1, home: [{ player: 'h', pos: { x: 0.1, y: 0.2 } }], away: [{ player: 'a', pos: { x: 0.3, y: -0.2 } }], homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } }, awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } }, puck: { x: 0, y: 0 }, puckCarrier: null }
     const fo = { type: 'faceoff', t: 100, playT: 130, period: 1, zone: 'neutral', winner: 'h', pos: { x: 0.2, y: 0 } }
     const [f] = extractFights([ev, fr, fo] as unknown as GameStream)
+    expect(f).toMatchObject({ loser: 'a', cut: 'a' })
+    const [split] = extractFights([{ ...ev, winner: 'a' }] as unknown as GameStream)
+    expect(split).toMatchObject({ loser: 'h', cut: 'a' })
+    const [draw] = extractFights([{ ...ev, winner: null, landed: { home: 0, away: 0 } }] as unknown as GameStream)
+    expect(draw!.loser).toBeUndefined()
+    expect(draw!.cut).toBeUndefined()
     expect(f!.dropAt.home.x).not.toBeCloseTo(f!.dropAt.away.x, 1)
     expect(f!.clearAt).toBe(130)
   })
