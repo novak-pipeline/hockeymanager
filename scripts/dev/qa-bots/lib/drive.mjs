@@ -340,7 +340,8 @@ export class Driver {
         if (a) { label = `answered "${a}"`; await this.settle(2000) }
       }
       // After a press bounced (round ≥ 1), try the hard-gate fixes first.
-      if (!label && round >= 1) label = await this.resolveGate(gateStyle)
+      // Known hard gates (captain, draft) are fixed on their screen straight away.
+      if (!label && (round >= 1 || /captain|draft/i.test(before.cont))) label = await this.resolveGate(gateStyle)
       if (label) { await this.win.waitForTimeout(500); await this.waitIdle() }
       label ??= await this.pressAdvance()
       if (!label) {
