@@ -64,9 +64,12 @@ M = {
     # the challenge mask's paint: the viewer recolours it in the club's colours
     'mask_paint': mat('item_mask_paint', (0.008, 0.016, 0.05), 0.25, coat=0.7),
     'mask_eyes': mat('item_mask_eyes', (0.004, 0.004, 0.005), 0.8),
+    'mask_accent': mat('item_mask_accent', (0.75, 0.45, 0.05), 0.3, coat=0.7),
+    'cage_chrome': mat('item_cage_chrome', (0.85, 0.86, 0.88), 0.18, 1.0),
+    'leather_navy': mat('item_leather_navy', (0.010, 0.016, 0.042), 0.55, coat=0.2),
     'cage': mat('item_cage', (0.03, 0.03, 0.035), 0.3, 0.9),
     'stick_shaft': mat('item_stick_shaft', (0.016, 0.017, 0.02), 0.32, coat=0.5),
-    'tape': mat('item_tape_white', (0.78, 0.78, 0.76), 0.75),
+    'tape': mat('item_tape_white', (0.5, 0.5, 0.49), 0.92),
     'velvet': mat('item_velvet', (0.018, 0.025, 0.07), 0.95),
     'phone_black': mat('item_bakelite', (0.012, 0.012, 0.012), 0.22, coat=0.8),
     'paper': mat('item_paper', (0.80, 0.78, 0.72), 0.85),
@@ -385,84 +388,6 @@ def playmaker_trophy(name):
     plate(r, 0.1, 0.02, (0.07, 0, 0.02), thick=0.0012)
     return r
 
-def defence_trophy(name):
-    """Best defenceman: a silver shield on a walnut upright."""
-    r = root(name)
-    top = plinth(r, 0.16, 0.1, 0.035, M['walnut'])
-    box(f'{name}.upright', (0.03, 0.05, 0.08), (-0.01, 0, top + 0.04 - 0.001), M['walnut'], r, bevel=0.003)
-    # heraldic shield outline in the YZ plane, extruded along X, bevelled
-    bm = bmesh.new()
-    w, h = 0.085, 0.2
-    zs = top + 0.075
-    vf = [bm.verts.new((0.012, y, zs + z)) for y, z in [(-w, h), (w, h), (w, 0.45 * h)] + [(w * math.cos(math.pi * i / 16), 0.45 * h - 0.55 * h * math.sin(math.pi * i / 16)) for i in range(1, 16)] + [(-w, 0.45 * h)]]
-    face = bm.faces.new(vf)
-    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-    for v in [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]: v.co.x -= 0.014
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bmesh.ops.bevel(bm, geom=[e for e in bm.edges], offset=0.003, segments=2, affect='EDGES', profile=0.5)
-    me = bpy.data.meshes.new(f'{name}.shield'); bm.to_mesh(me); bm.free(); me.materials.append(M['silver']); finish(me, 45)
-    link(bpy.data.objects.new(f'{name}.shield', me), r)
-    # a raised gold boss on the shield
-    lathe(f'{name}.boss', [(0, 0), (0.03, 0), (0.026, 0.006), (0, 0.008)], M['gold'], r, segs=48).data.transform(
-        Matrix.Translation((0.0115, 0, zs + 0.11)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
-    plate(r, 0.11, 0.02, (0.05, 0, 0.0175), thick=0.0012)
-    return r
-
-def goalie_trophy(name):
-    """Best goaltender: a goalie mask in silver on a column."""
-    r = root(name)
-    top = stepped_plinth(r, 0.14, 0.14, 0.04, 0.02)
-    lathe(f'{name}.col', [(0, top), (0.03, top), (0.026, top + 0.01), (0.016, top + 0.02), (0.014, top + 0.09), (0.02, top + 0.1), (0, top + 0.1)], M['silver'], r, segs=32)
-    mask(r, (0.0, 0, top + 0.1 - 0.004), 0.7, M['silver'], M['gold'])
-    plate(r, 0.1, 0.02, (0.07, 0, 0.02), thick=0.0012)
-    return r
-
-def mask(parent, base, s, shell_mat, cage_mat):
-    """A goalie mask (front +X): an egg-shaped shell, open at the back, with a welded cage over the eyes."""
-    # shell: half ellipsoid facing +X (x >= 0), semi-axes ax (depth), ay (width), az (height)
-    ax, ay, az = 0.062 * s, 0.078 * s, 0.13 * s
-
-    def P(u, v, k=1.0):
-        x = ax * math.cos(v) * math.cos(u)
-        y = ay * math.cos(v) * math.sin(u)
-        z = az * math.sin(v)
-        # a jaw, not an egg: the lower half narrows toward the chin
-        if z < 0: y *= 1 - 0.38 * (-z / az)
-        return (base[0] + k * x - 0.02 * s, base[1] + k * y, base[2] + az + k * z)
-
-    def grid(name, u0, u1, v0, v1, nu, nv, k, material):
-        verts, faces = [], []
-        for j in range(nv + 1):
-            for i in range(nu + 1):
-                verts.append(P(u0 + (u1 - u0) * i / nu, v0 + (v1 - v0) * j / nv, k))
-        for j in range(nv):
-            for i in range(nu):
-                a = j * (nu + 1) + i
-                faces.append((a, a + 1, a + nu + 2, a + nu + 1))
-        return obj(name, verts, faces, material, parent, smooth_angle=70)
-    o = grid(f'{parent.name}.mask', -math.pi / 2, math.pi / 2, -math.pi / 2, math.pi / 2, 24, 18, 1.0, shell_mat)
-    # the dark eye opening behind the cage, following the shell (that is what reads as a goalie mask)
-    ve = math.asin(-0.05)  # the cage's centre height on the shell
-    grid(f'{parent.name}.eyes', -0.62, 0.62, ve - 0.3, ve + 0.42, 10, 6, 1.012, M['mask_eyes'])
-    # cage: vertical bars and two horizontals following the face, 8 mm proud, welded to the shell edge
-    cz = base[2] + az * 0.95
-    for k in (-2, -1, 0, 1, 2):
-        yy = k * 0.018 * s
-        pts = []
-        for t in range(9):
-            zz = cz + (-0.055 + 0.11 * t / 8) * s
-            xr = ax * math.sqrt(max(0.0, 1 - (yy / ay) ** 2 - ((zz - base[2] - az) / az) ** 2))
-            pts.append((base[0] + xr - 0.02 * s + 0.008 * s, base[1] + yy, zz))
-        tube(f'{parent.name}.bar{k}', pts, 0.0022 * s / 0.7, cage_mat, parent, segs=8)
-    for zz in (cz - 0.03 * s, cz + 0.012 * s):
-        pts = []
-        for t in range(11):
-            yy = (-0.045 + 0.09 * t / 10) * s
-            xr = ax * math.sqrt(max(0.0, 1 - (yy / ay) ** 2 - ((zz - base[2] - az) / az) ** 2))
-            pts.append((base[0] + xr - 0.02 * s + 0.0085 * s, base[1] + yy, zz))
-        tube(f'{parent.name}.hbar{int(zz * 1000)}', pts, 0.0022 * s / 0.7, cage_mat, parent, segs=8)
-    return o
-
 def rookie_trophy(name, scale=1.0):
     """Rookie of the year: a slim silver cup on a tall stem (smaller than the MVP's)."""
     r = root(name)
@@ -472,59 +397,6 @@ def rookie_trophy(name, scale=1.0):
                           (0.014 * s, top + 0.13 * s), (0.03 * s, top + 0.15 * s), (0.048 * s, top + 0.2 * s), (0.052 * s, top + 0.24 * s), (0.056 * s, top + 0.245 * s),
                           (0.05 * s, top + 0.245 * s), (0, top + 0.21 * s)], M['silver'], r, segs=64)
     plate(r, 0.085 * s, 0.018 * s, (0.06 * s, 0, 0.0175 * s), thick=0.001)
-    return r
-
-def shield_award(name):
-    """Best regular-season record: a walnut shield on a foot, a silver medallion and a band of plates."""
-    r = root(name)
-    top = plinth(r, 0.2, 0.12, 0.03, M['ebony'])
-    bm = bmesh.new()
-    w, h = 0.14, 0.34
-    zs = top - 0.004
-    pts = [(-w, h), (w, h), (w, 0.42 * h)] + [(w * math.cos(math.pi * i / 18), 0.42 * h - 0.58 * h * math.sin(math.pi * i / 18)) for i in range(1, 18)] + [(-w, 0.42 * h)]
-    # shift so the tip sits on the base
-    tip = min(p[1] for p in pts)
-    vf = [bm.verts.new((0.012, y, zs + z - tip)) for y, z in pts]
-    face = bm.faces.new(vf)
-    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-    for v in [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]: v.co.x -= 0.024
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.005, segments=3, affect='EDGES', profile=0.5)
-    me = bpy.data.meshes.new(f'{name}.board'); bm.to_mesh(me); bm.free(); me.materials.append(M['walnut']); finish(me, 45)
-    sh = link(bpy.data.objects.new(f'{name}.board', me), r)
-    sh.matrix_basis = Matrix.Translation((0, 0, top - 0.002)) @ Matrix.Rotation(math.radians(-8), 4, 'Y') @ Matrix.Translation((0, 0, -(top - 0.002)))
-    # a support strut behind (so it does not lean on air)
-    box(f'{name}.strut', (0.05, 0.02, 0.16), (-0.035, 0, top + 0.07), M['walnut_dark'], r, rot=Matrix.Rotation(math.radians(-30), 3, 'Y'))
-    # medallion: raised silver disc with a rim and a star, proud of the board front
-    med = lathe(f'{name}.medal', [(0, 0), (0.07, 0), (0.07, 0.006), (0.064, 0.008), (0.06, 0.006), (0, 0.006)], M['silver'], r, segs=72)
-    med.data.transform(Matrix.Translation((0.0125, 0, top + h * 0.62 - tip * 0)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
-    med.matrix_basis = sh.matrix_basis
-    plate(r, 0.15, 0.025, (0.06, 0, 0.0155), thick=0.0012)
-    return r
-
-# ------------------------------------------------------------------ the stick in a shadow box
-def stick_case(name):
-    """A signed team stick in a walnut shadow box (leans on the niche back): felt back, two brass brackets."""
-    r = root(name)
-    L, H, D = 1.6, 0.3, 0.075
-    t = 0.022
-    # origin at the bottom BACK edge centre (the slot sits 6 cm off the niche back); the box stands on
-    # the shelf leaned back 4° about that edge, its front at +X
-    g = bpy.data.objects.new(f'{name}.box', None); link(g, r)
-    for nm, sz, c in [('top', (D, L, t), (D / 2, 0, H - t / 2)), ('bot', (D, L, t), (D / 2, 0, t / 2)),
-                      ('l', (D, t, H - 2 * t), (D / 2, -L / 2 + t / 2, H / 2)), ('r', (D, t, H - 2 * t), (D / 2, L / 2 - t / 2, H / 2))]:
-        box(f'{name}.frame_{nm}', sz, c, M['walnut'], g, bevel=0.003)
-    box(f'{name}.back', (0.006, L - 2 * t + 0.002, H - 2 * t + 0.002), (0.003, 0, H / 2), M['felt_black'], g)
-    for y in (-0.42, 0.42):
-        tube(f'{name}.bracket{int(y * 100)}', [(0.004, y, H / 2 - 0.036), (0.034, y, H / 2 - 0.036), (0.05, y, H / 2 - 0.02)], 0.004, M['brass'], g, segs=10)
-    st = bpy.data.objects.new(f'{name}.stickroot', None); link(st, g)
-    stick_mesh(st, 'stick', 1.12, M['stick_shaft'], M['tape'])
-    st.matrix_basis = Matrix.Translation((0.03, -0.12, H / 2 - 0.01))
-    plate(g, 0.26, 0.016, (D, 0, t * 0.5), thick=0.0012)
-    for o in g.children:
-        if o.name.endswith('.plate'): o.name = f'{name}.plate'
-    box(f'{name}.glass', (0.003, L - 2 * t, H - 2 * t), (D - 0.004, 0, H / 2), M['glass'], g)
-    g.matrix_basis = Matrix.Rotation(math.radians(-4), 4, 'Y')
     return r
 
 # ------------------------------------------------------------------ small things
@@ -591,6 +463,302 @@ def case_bay(name, W=1.075, H=0.583, D=0.4):
     box(f'{name}.led', (0.008, W - 0.06, 0.004), (-0.026, 0, H - f - 0.002), M['led'], r)
     return r
 
+# ------------------------------------------------------------------ round 2 (docs/OFFICE-10X-PLAN.md §11): loft-built models
+def loft(name, rings, material, parent, caps=(True, True), uv=False, smooth_angle=50):
+    """Skin a list of rings (each the same count of points) into a tube; optional end caps.
+    With `uv`, each ring repeats its first point so u runs 0..1 around and v 0..1 along."""
+    n = len(rings[0])
+    m = len(rings)
+    verts, faces, uvs = [], [], []
+    ring_n = n + 1 if uv else n
+    for j, ring in enumerate(rings):
+        pts = list(ring) + ([ring[0]] if uv else [])
+        for i, p in enumerate(pts):
+            verts.append(tuple(p))
+            uvs.append((i / n, j / (m - 1)))
+    for j in range(m - 1):
+        for i in range(n):
+            a = j * ring_n + i
+            b = j * ring_n + (i + 1) % ring_n if not uv else j * ring_n + i + 1
+            faces.append((a, b, b + ring_n, a + ring_n))
+    for cap, j, flip in ((caps[0], 0, True), (caps[1], m - 1, False)):
+        if not cap: continue
+        c = sum((Vector(p) for p in rings[j]), Vector()) / n
+        ci = len(verts); verts.append(tuple(c)); uvs.append((0.5, j / (m - 1)))
+        for i in range(n):
+            a, b = j * ring_n + i, j * ring_n + (i + 1) % n
+            faces.append((ci, b, a) if flip else (ci, a, b))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    if uv:
+        uvl = me.uv_layers.new(name='UVMap')
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                uvl.data[li].uv = uvs[me.loops[li].vertex_index]
+    me.materials.append(material)
+    bm = bmesh.new(); bm.from_mesh(me)
+    if not uv: bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-7)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces: f.smooth = True
+    lim = math.radians(smooth_angle)
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.link_faces[0].normal.angle(e.link_faces[1].normal, 0) > lim: e.smooth = False
+    bm.to_mesh(me); bm.free()
+    return link(bpy.data.objects.new(name, me), parent)
+
+def rrect(tx, hz, r=None, k=3):
+    """Rounded-rectangle cross-section (x half = tx/2, up half = hz/2), starting at the back (-x) centre."""
+    r = min(tx, hz) * 0.45 if r is None else r
+    hx, hz2 = tx / 2 - r, hz / 2 - r
+    pts = []
+    for cx, cz, a0 in ((-hx, -hz2, math.pi), (hx, -hz2, 1.5 * math.pi), (hx, hz2, 0.0), (-hx, hz2, 0.5 * math.pi)):
+        for i in range(k + 1):
+            a = a0 + (math.pi / 2) * i / k
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    # rotate the list so it starts at the back centre (-x, 0)
+    i0 = min(range(len(pts)), key=lambda i: (pts[i][0] + 1) ** 2 + pts[i][1] ** 2 * 50)
+    return pts[i0:] + pts[:i0]
+
+def stick_path(L=1.15, bend_r=0.1, lie=math.radians(45), blade=0.30, step=0.02):
+    """Samples along a stick lying along +Y (butt at y=0) whose blade turns down by `lie`:
+    (centre, tangent, up, s, phase) with phase 'shaft' | 'bend' | 'blade' (blade s from the heel)."""
+    out = []
+    n = int(L / step)
+    for i in range(n + 1):
+        out.append((Vector((0, i * L / n, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)), i * L / n, 'shaft'))
+    c = Vector((0, L, -bend_r))
+    nb = 8
+    for i in range(1, nb + 1):
+        a = lie * i / nb
+        p = c + Vector((0, bend_r * math.sin(a), bend_r * math.cos(a)))
+        t = Vector((0, math.cos(a), -math.sin(a)))
+        out.append((p, t, Vector((0, -t.z, t.y)), a, 'bend'))
+    p0, t = out[-1][0], out[-1][1]
+    nbl = 24
+    for i in range(1, nbl + 1):
+        sb = blade * i / nbl
+        out.append((p0 + t * sb, t, Vector((0, -t.z, t.y)), sb, 'blade'))
+    return out
+
+def stick_model(parent, name, L=1.15, k=1.0, shaft_mat=None, tape_mat=None, knob_mat=None, curve=0.025):
+    """A real stick: rounded-rect shaft tapering at the hosel, a smooth bend into the blade (bottom edge
+    continuous), a curved blade with a rounded toe, tape on the blade and a ridged knob at the butt.
+    Lies along +Y (butt at y = 0), blade turning down toward +Y, its face toward +X."""
+    blade_len = 0.30
+    path = stick_path(L=L, blade=blade_len)
+    sh_tx, sh_hz = 0.021, 0.030
+    he_tx, he_hz = 0.018, 0.026
+    bl_tx, bl_hz = 0.009, 0.072
+    rings = []
+    bottom = -sh_hz / 2
+    for (c, t, u, s, ph) in path:
+        if ph == 'shaft':
+            f = max(0.0, (s - (L - 0.22)) / 0.22)
+            tx, hz = sh_tx + (he_tx - sh_tx) * f, sh_hz + (he_hz - sh_hz) * f
+            xo = 0.0
+        elif ph == 'bend':
+            f = s / math.radians(45)
+            tx, hz = he_tx + (bl_tx - he_tx) * f, he_hz + (bl_hz - he_hz) * f
+            xo = 0.0
+        else:
+            f = s / blade_len
+            tx = bl_tx + (0.006 - bl_tx) * f
+            hz = bl_hz + 0.008 * math.sin(math.pi * min(1.0, f * 1.4))
+            # the rounded toe
+            toe0 = blade_len - 0.05
+            if s > toe0: hz = max(0.01, hz * math.sqrt(max(0.0, 1 - ((s - toe0) / 0.052) ** 2)))
+            xo = curve * f * f
+        # bottom-aligned: the shaft's bottom edge runs on into the blade's
+        off = (bottom + hz / 2) if ph != 'shaft' else (-(sh_hz - hz) / 2 if ph == 'shaft' else 0)
+        sec = rrect(tx * k, hz * k)
+        ring = [(c + Vector((xo + px, 0, 0)) + u * (off + pz)) * 1.0 for px, pz in sec]
+        rings.append([Vector((p.x, p.y * 1.0, p.z)) * k if False else p for p in ring])
+    sh = loft(f'{parent.name}.{name}', rings, shaft_mat or M['stick_shaft'], parent, uv=True, smooth_angle=60)
+    for v in sh.data.vertices: v.co *= 1.0
+    # blade tape (heel to near the toe) with ridges every 12 mm
+    tape = []
+    for (c, t, u, s, ph) in path:
+        # tape over the middle of the blade only: the heel and the toe stay bare carbon (reads as a taped blade)
+        if ph != 'blade' or s < 0.07 or s > blade_len - 0.07: continue
+        f = s / blade_len
+        tx = bl_tx + (0.006 - bl_tx) * f + 0.0018 + (0.0006 if int(s / 0.012) % 2 else 0)
+        hz = bl_hz + 0.008 * math.sin(math.pi * min(1.0, f * 1.4)) + 0.0018
+        xo = curve * f * f
+        tape.append([c + Vector((xo + px, 0, 0)) + u * (bottom + (hz - 0.0018) / 2 + pz) for px, pz in rrect(tx, hz)])
+    loft(f'{parent.name}.{name}_tape', tape, tape_mat or M['tape'], parent, smooth_angle=40)
+    # knob: ridged tape over the butt and a fat end knob
+    kn = []
+    for i in range(25):
+        y = -0.012 + 0.152 * i / 24
+        grow = 0.0035 + (0.0007 if i % 2 else 0) + (0.004 if y < 0.012 else 0)
+        kn.append([Vector((px, y, pz)) for px, pz in rrect(sh_tx + grow, sh_hz + grow)])
+    loft(f'{parent.name}.{name}_knob', kn, knob_mat or M['tape'], parent, smooth_angle=40)
+    return sh
+
+def stick_board(name):
+    """The signed stick on a walnut board: a navy felt panel, two brass hooks, a brass plaque.
+    Origin at the board's bottom BACK edge (the slot sits 6 cm off the niche back); leans back 6°."""
+    r = root(name)
+    W, H, T = 1.62, 0.42, 0.024
+    g = bpy.data.objects.new(f'{name}.board', None); link(g, r)
+    box(f'{name}.back', (T, W, H), (T / 2, 0, H / 2), M['walnut'], g, bevel=0.006, segs=3)
+    box(f'{name}.panel', (0.004, W - 0.07, H - 0.07), (T + 0.0015, 0, H / 2), M['felt'], g)
+    # a brass bead round the panel
+    yy, zz = (W - 0.07) / 2, (H - 0.07) / 2
+    tube(f'{name}.bead', [(T + 0.002, -yy, H / 2 - zz), (T + 0.002, yy, H / 2 - zz), (T + 0.002, yy, H / 2 + zz), (T + 0.002, -yy, H / 2 + zz), (T + 0.002, -yy, H / 2 - zz)], 0.0022, M['brass'], g, segs=8)
+    # the stick: shaft 1.15 m, butt at the left (-y), blade right and down; resting on the hooks
+    st = bpy.data.objects.new(f'{name}.stickroot', None); link(st, g)
+    stick_model(st, 'stick', L=1.15)
+    zc = 0.3
+    st.matrix_basis = Matrix.Translation((T + 0.004 + 0.0105 + 0.006, -0.84, zc))
+    for y in (-0.5, 0.12):
+        yw = y + 0.84  # in stick coords
+        hook_top = zc - 0.015
+        tube(f'{name}.hook{int(y * 100)}', [(T + 0.001, y, hook_top - 0.02), (T + 0.036, y, hook_top - 0.02), (T + 0.04, y, hook_top + 0.004)], 0.0035, M['brass'], g, segs=10)
+        lathe(f'{name}.hookbase{int(y * 100)}', [(0, 0), (0.008, 0), (0.007, 0.004), (0, 0.004)], M['brass'], g, segs=16).data.transform(
+            Matrix.Translation((T + 0.0015, y, hook_top - 0.02)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+    plate(g, 0.3, 0.046, (T + 0.0035, -0.28, 0.075), thick=0.0015)
+    for o in g.children:
+        if o.name.endswith('.plate'): o.name = f'{name}.plate'
+    g.matrix_basis = Matrix.Rotation(math.radians(-6), 4, 'Y')
+    return r
+
+def emblem(parent, name, center, radius, face_mat, rim_mat, depth=0.006):
+    """A medallion facing +X: a rim ring and a flat face named '<parent>.emblem' (UV 0..1 across the
+    disc) that the viewer engraves (crossed sticks and a puck, the title, the season)."""
+    rim = lathe(f'{parent.name}.{name}_rim', [(radius * 0.86, 0), (radius, 0), (radius, depth * 0.7), (radius * 0.96, depth), (radius * 0.88, depth), (radius * 0.86, depth * 0.6)],
+                rim_mat, parent, segs=64, smooth_angle=35)
+    rim.data.transform(Matrix.Translation(Vector(center)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+    back = lathe(f'{parent.name}.{name}_back', [(0, 0), (radius * 0.87, 0), (radius * 0.87, depth * 0.6), (0, depth * 0.6)], rim_mat, parent, segs=64)
+    back.data.transform(Matrix.Translation(Vector(center)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+    n = 48
+    rr = radius * 0.865
+    verts = [tuple(Vector(center) + Vector((depth * 0.6 + 0.0003, 0, 0)))]
+    uvs = [(0.5, 0.5)]
+    for i in range(n):
+        a = TAU * i / n
+        verts.append(tuple(Vector(center) + Vector((depth * 0.6 + 0.0003, rr * math.cos(a), rr * math.sin(a)))))
+        uvs.append((0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)))
+    faces = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
+    return obj(f'{parent.name}.emblem', verts, faces, face_mat, parent, uvs=uvs, recalc=False)
+
+def shield_outline(w, h, n=18):
+    return [(-w, h), (w, h), (w, 0.42 * h)] + [(w * math.cos(math.pi * i / n), 0.42 * h - 0.58 * h * math.sin(math.pi * i / n)) for i in range(1, n)] + [(-w, 0.42 * h)]
+
+def extruded(name, pts2, x0, depth, z_lift, material, parent, bevel=0.004):
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((x0, y, z + z_lift)) for y, z in pts2])
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    for v in [e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)]: v.co.x -= depth
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if bevel: bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=3, affect='EDGES', profile=0.5)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); me.materials.append(material); finish(me, 45)
+    return link(bpy.data.objects.new(name, me), parent)
+
+def shield_award(name):
+    """Best regular-season record: a walnut shield with a navy leather inset in a brass bead, a silver
+    medallion engraved with crossed sticks, and the engraved plate under it."""
+    r = root(name)
+    top = plinth(r, 0.24, 0.13, 0.03, M['ebony'])
+    w, h = 0.15, 0.36
+    outer = shield_outline(w, h)
+    tip = min(p[1] for p in outer)
+    g = bpy.data.objects.new(f'{name}.face', None); link(g, r)
+    lift = top - 0.004 - tip
+    extruded(f'{name}.board', outer, 0.012, 0.026, lift, M['walnut'], g, bevel=0.006)
+    inner = [(y * 0.84, (z - 0.42 * h) * 0.86 + 0.42 * h) for y, z in outer]
+    extruded(f'{name}.inset', inner, 0.016, 0.005, lift, M['leather_navy'], g, bevel=0.002)
+    bead = [(0.0165, y, z + lift) for y, z in [(y * 0.875, (z - 0.42 * h) * 0.9 + 0.42 * h) for y, z in outer]]
+    tube(f'{name}.bead', bead + [bead[0]], 0.0022, M['brass'], g, segs=8)
+    emblem(g, 'medal', (0.016, 0, lift + h * 0.66), 0.068, M['silver'], M['silver'])
+    plate(g, 0.17, 0.034, (0.0165, 0, lift + h * 0.2), thick=0.0015)
+    for o in g.children:
+        if o.name.endswith('.plate'): o.name = f'{name}.plate'
+    g.matrix_basis = Matrix.Translation((0, 0, top - 0.002)) @ Matrix.Rotation(math.radians(-8), 4, 'Y') @ Matrix.Translation((0, 0, -(top - 0.002)))
+    box(f'{name}.strut', (0.05, 0.02, 0.17), (-0.04, 0, top + 0.075), M['walnut_dark'], r, rot=Matrix.Rotation(math.radians(-30), 3, 'Y'))
+    return r
+
+def defence_trophy(name):
+    """Best defenceman: a polished silver shield on a walnut upright, a gold medallion engraved with
+    crossed sticks, the plate on the base."""
+    r = root(name)
+    top = stepped_plinth(r, 0.18, 0.11, 0.035, 0.02)
+    box(f'{name}.upright', (0.03, 0.05, 0.08), (-0.01, 0, top + 0.04 - 0.001), M['walnut'], r, bevel=0.003)
+    w, h = 0.1, 0.24
+    outer = shield_outline(w, h, 16)
+    zs = top + 0.07
+    extruded(f'{name}.shield', outer, 0.012, 0.012, zs - min(p[1] for p in outer) * 0.0 + 0.055, M['silver'], r, bevel=0.003)
+    # a raised border line just inside the edge
+    inner = [(0.0122, y * 0.88, (z - 0.42 * h) * 0.9 + 0.42 * h + zs + 0.055) for y, z in outer]
+    tube(f'{name}.border', inner + [inner[0]], 0.0016, M['gold'], r, segs=6)
+    emblem(r, 'medal', (0.012, 0, zs + 0.055 + h * 0.5), 0.045, M['gold'], M['gold'])
+    plate(r, 0.13, 0.024, (0.055 + 0.0005, 0, 0.0175), thick=0.0012)
+    return r
+
+def mask2(parent, base, s=1.0, paint=None, accent=None, cage=None):
+    """A modern goalie mask (front +X): a contoured shell (domed crown, full cheeks, a jutting chin),
+    a dark eye opening under a cat-eye cage of chrome bars, a club-colour stripe over the crown.
+    `base` = the point under the chin."""
+    paint = paint or M['mask_paint']; accent = accent or M['mask_accent']; cage = cage or M['cage_chrome']
+    ax, ay, az = 0.085 * s, 0.1 * s, 0.15 * s
+    cx, cy, cz = base[0] - 0.035 * s, base[1], base[2] + az
+
+    def P(u, v, k=1.0):
+        # A helmet, not an egg: superellipse sections (near-vertical sides from the crown down past the
+        # cheeks), a jaw that narrows only in its last third into a rounded, jutting chin.
+        cu, su, cv, sv = math.cos(u), math.sin(u), math.cos(v), math.sin(v)
+        acv = abs(cv) ** 0.5
+        x = ax * abs(cv) ** 0.65 * (abs(cu) ** 0.6 if cu >= 0 else -abs(cu) ** 0.6)
+        y = ay * acv * su
+        z = az * (abs(sv) ** 0.9) * (1 if sv >= 0 else -1)
+        if sv < 0:
+            t = -sv
+            y *= 1 - 0.38 * max(0.0, (t - 0.35) / 0.65) ** 1.3   # the jaw narrows low down
+            x += 0.28 * ax * t ** 2 * max(0.0, cu) ** 2           # the chin juts
+        return Vector((cx + k * x, cy + k * y, cz + k * z))
+
+    def grid(name, u0, u1, v0, v1, nu, nv, k, material):
+        verts, faces = [], []
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                verts.append(tuple(P(u0 + (u1 - u0) * i / nu, v0 + (v1 - v0) * j / nv, k)))
+        for j in range(nv):
+            for i in range(nu):
+                a = j * (nu + 1) + i
+                faces.append((a, a + 1, a + nu + 2, a + nu + 1))
+        return obj(name, verts, faces, material, parent, smooth_angle=70)
+    U = 1.85  # the shell wraps past the ears
+    grid(f'{parent.name}.mask', -U, U, -math.pi / 2, math.pi / 2, 30, 22, 1.0, paint)
+    grid(f'{parent.name}.stripe', -0.16, 0.16, 0.2, math.pi / 2 - 0.02, 4, 12, 1.006, accent)
+    # the eye opening: dark, following the shell, wide like a cat's eye
+    v0, v1 = math.asin(-0.33), math.asin(0.3)
+    grid(f'{parent.name}.eyes', -0.95, 0.95, v0, v1, 12, 6, 1.008, M['mask_eyes'])
+    rad = 0.0026 * s
+    off = 1.0 + 0.012 * s / ax  # bars stand ~12 mm proud of the shell
+    # the cage's outline (a loop round the opening) and its bars
+    loop = [P(-0.98 + 1.96 * i / 20, v1 + 0.02, off) for i in range(21)] + [P(0.98, v1 - (v1 - v0) * i / 6, off) for i in range(1, 7)] + \
+           [P(0.98 - 1.96 * i / 20, v0 - 0.03, off) for i in range(1, 21)] + [P(-0.98, v0 + (v1 - v0) * i / 6, off) for i in range(1, 7)]
+    tube(f'{parent.name}.cage_rim', [tuple(p) for p in loop], rad * 1.2, cage, parent, segs=8)
+    for k_, u in enumerate((-0.5, -0.17, 0.17, 0.5)):
+        tube(f'{parent.name}.cbar{k_}', [tuple(P(u, v0 - 0.03 + (v1 - v0 + 0.05) * i / 8, off)) for i in range(9)], rad, cage, parent, segs=8)
+    for k_, v in enumerate((v0 + (v1 - v0) * 0.35, v0 + (v1 - v0) * 0.7)):
+        tube(f'{parent.name}.hbar{k_}', [tuple(P(-0.98 + 1.96 * i / 14, v, off * 1.004)) for i in range(15)], rad, cage, parent, segs=8)
+    # posts where the cage is screwed to the shell (so it is visibly held, not floating)
+    for u, v in ((-0.98, v1), (0.98, v1), (-0.98, v0), (0.98, v0)):
+        a, b = P(u, v, 1.0), P(u, v, off)
+        tube(f'{parent.name}.post{int(u * 10)}{int(v * 10)}', [tuple(a), tuple(b)], rad * 1.6, cage, parent, segs=8)
+    return P
+
+def goalie_mask_award(name, plinth_mat, brass_collar=True):
+    """A goalie mask in the club's colours on a plinth, the plate on the plinth's front."""
+    r = root(name)
+    top = stepped_plinth(r, 0.2, 0.16, 0.04, 0.02) if plinth_mat is None else plinth(r, 0.2, 0.16, 0.045, plinth_mat)
+    neck = lathe(f'{name}.neck', [(0, top - 0.001), (0.03, top - 0.001), (0.026, top + 0.01), (0.018, top + 0.02), (0.016, top + 0.05), (0, top + 0.05)],
+                 M['brass'] if brass_collar else M['ebony'], r, segs=32)
+    mask2(r, (0.035, 0, top + 0.045), 1.0)
+    plate(r, 0.15, 0.028, (0.08, 0, (top - 0.02) / 2 + 0.005 if plinth_mat is None else top / 2), thick=0.0012)
+    return r
+
 # ------------------------------------------------------------------ build all
 puck_stand('puck_stand')
 puck_stand('puck_stand_gold', gold=True)
@@ -601,19 +769,15 @@ scoring_trophy('trophy_scoring')
 goals_trophy('trophy_goals')
 playmaker_trophy('trophy_playmaker')
 defence_trophy('trophy_defence')
-goalie_trophy('trophy_goalie')
+goalie_mask_award('trophy_goalie', None)
 rookie_trophy('trophy_rookie')
 rookie_trophy('mini_trophy', 0.78)
 shield_award('shield')
-stick_case('stick_case')
+stick_board('stick_case')
 ring_box('ring_box')
 vintage_phone('phone')
 nameplates('nameplates')
-m_root = root('mask')
-box('mask.base', (0.1, 0.1, 0.03), (0, 0, 0.015), M['ebony'], m_root, bevel=0.004, segs=3)
-lathe('mask.post', [(0, 0.029), (0.014, 0.029), (0.01, 0.05), (0.008, 0.07), (0, 0.07)], M['ebony'], m_root, segs=24)
-mask(m_root, (0, 0, 0.066), 1.0, M['mask_paint'], M['silver_satin'])
-plate(m_root, 0.08, 0.016, (0.05, 0, 0.015), thick=0.001)
+goalie_mask_award('mask', M['ebony'], brass_collar=False)
 case_bay('case_bay')
 
 # lay them out in a row for inspection in the .blend (the exporter keeps each root's own transform;

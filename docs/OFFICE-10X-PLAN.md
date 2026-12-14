@@ -490,3 +490,30 @@ Cup; the video board shows a 0–0 pre-game board even on off days (the arena's 
 without touching `arena.ts`); the impostor crowd is busy at the hero shot's distance; frame cost not yet
 measured on mid-range hardware; the room bake still carries the matte's light (the window light and the
 reflection panorama were rendered with the old matte).
+
+---
+
+## 11. Round 2 — the trophy wall at a shipped-game bar (2026-12-13)
+
+The owner flagged the real-app trophy-wall shot: the framed stick read as a black bar with a white slab
+in a big dark box, and the best-goaltender mask read as a microphone. The coordinator added: items too
+small and sparse, the case glass not reading, the shields unfinished, the certificates blank squares.
+
+| Flag | Now |
+|---|---|
+| The stick | A real stick (`stick_model` in `build_items.py`): rounded-rect shaft tapering at the hosel, a smooth bend into the blade with the bottom edge continuous, a curved blade with a rounded toe, ridged tape over the middle of the blade, a ridged knob; the shaft wears runtime graphics (carbon weave, the club's colour bands, a row of silver-marker autographs). It rests on two brass hooks on a walnut board with a navy felt panel and a brass bead, the engraved plaque under it; the board fills ~75% of the wide niche |
+| The goalie award | `goalie_mask_award`: a helmet-shaped shell (superellipse sections, full sides, a jaw that narrows low into a jutting chin) in the club's primary colour with a crown stripe in the secondary, a dark eye opening under a chrome cage held on posts, on a stepped plinth with a brass collar and plate. Reads as a goalie mask at wall size in the real app; the challenge mask is the same mask on an ebony base |
+| Shields | Best record: walnut shield, navy leather inset in a brass bead, a silver medallion engraved at runtime (crossed sticks over a puck, the honour on the top arc, the season below), the plate on the inset. Best defenceman: polished silver shield with a gold border line and a gold engraved medallion |
+| Certificates | Draft photos are printed draft-day cards (club colour band, crest, name and slot, the card's own line, two signature lines: general manager, head scout); paperwork has a letterhead (club band, second-colour rule, crest) and the trade sheet two signature lines. Fictional scribbles, no real marks |
+| Composition | Items in the trophy-wall niches are scaled to about four fifths of the niche height (cap 1.6×); top-row frames are larger; a warm spot in each filled niche (no shadows, modest: metal catches a highlight, the niche back a pool); the centre niche holds the club's crest board until a Cup arrives |
+| Case glass | Each pane gets a faint diagonal sheen (shifting bay to bay) and bright hairlines along its edges, glass opacity up a touch |
+
+Triangle budgets: the stick board (4.7k), the goalie award (4.3k), the mask (4.1k) and the best-record
+shield (3.6k) are over the P2 3k bar; still trivial for the GPU, and the bar is raised to 5k for these
+hero props. No loose parts in any model.
+
+**What procedural modelling does not reach (the honest list):** the masks are clean and readable but
+not hero-prop rich: no painted artwork beyond a stripe, no chin-cup padding, no straps. The cage is a
+regular grid rather than a true cat-eye bend. If the owner wants the mask as a centrepiece-quality
+object, an image-to-3D route (with his OK) or a hand-sculpt is the way; the stick, the shields, the cups
+and the pucks are at the bar procedurally.
