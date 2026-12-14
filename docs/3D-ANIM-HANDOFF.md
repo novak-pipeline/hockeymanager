@@ -721,6 +721,73 @@ AFTER_WHISTLE, the wall pin in command shaping), `src/engine/agent/brain.ts` (WA
 `src/engine/agent/world.ts` (Side.surge), `src/domain/events.ts` (additive: iron, across, dive, fromBehind, surge, scrum, jaw),
 `src/engine/analysis/matchLogic.ts` (judgeOdd; change-rush split by men going off), measures as listed at the top.
 
+## Match logic 3: sprints, the slot collapse, momentum lean, snipers, re-plan flicker (2026-12-13, branch `worktree-agent-a9afd9a44f9d8edbd`)
+
+Measures as in Match logic 2, plus: the pace measure's SPEED CHANGES line has accelerations (8+ ft/s gained within 1 s) per skater-minute,
+frame-to-frame accel p50 / p90 and the scorecard's 20+ / 22+ mph bursts per skater-game (band 0.3-3 / 0.02-0.6); `PACE_TAG` names the
+file; `PACE_SET` / `ML_SET` / `WALL_SET` reach `SPRINT`, `SLOT_D`, `SURGE`, `PRESS_CLOSE` (ML also `JOB_HOLD`); the SLOW APPROACH line
+splits off one-timers (released within 0.15 s of the catch); ODDITIES splits "idle 5 s" by job (support / spot as point-D or forward) and
+puck distance. Before = this branch's start (improve-loop 28e30015) run in a scratch worktree, after = the commit; same seeds.
+NOISE, bluntly: goals per game swing +-0.3 between 64-game runs, and the small gates (S1 job flips over 12 games, the goalie test's
+"through his middle" over 6, S8's PK pressure lead) swing with ANY change to the sim's random path, a finishK tweak included. Judge on
+64-96 games; A/B the S1 count on fresh seeds (900+12..35), then check the gate's own 12.
+
+1. **Speed bursts (`SPRINT`, physics.ts; `BURST` on again, agentSim.ts; `SPRINT_CARRY`, brain.ts).** Thrust tapered as (1 - (v/cap)^2)
+   and the shift's fatigue lowers the cap, so at 85% of top a man had ~2 ft/s2 left: commands could not make a sprint. Now a man going all
+   out (urgency 0.95+, asking for 0.8+ of his cap) sprints: the flatter curve (1 - (v/cap)^4) and 1.3x push for 3.5 s of strides, the tank
+   refilling over 10 s off it (twice as fast gliding). `freshK` 0: a sprint is acceleration, not a higher top end (at 0.5 the 20+ mph bursts
+   left the band). BURST (2.5 s after a turnover, men with 40+ ft to cover go flat out) works now. The breakaway carrier sprints too
+   (without it the sprinting chasers caught him: S5 net-attack 0.84, corner 0.25). Pace measure, before (24 g) -> after (32 g): skater time
+   at 85%+ of his top 2.4% -> 4.1%; bursts (under half top to 80%+ within 2 s) 0.90 -> 1.29 a skater-minute; accelerations 5.40 -> 6.08 a
+   skater-minute; frame accel p50 4.8 -> 4.9, p90 11.2 -> 12.3 ft/s2 (sports-science band for sprint starts 10-20); 20+ mph bursts 0.54 ->
+   3.00-3.12 a skater-game (band 0.3-3: AT THE TOP EDGE, 3.12 in the final 32-game run - BURST.minFt 45 would take it under, at the cost
+   of another round on the lottery gates); 22+ mph 0.00 -> 0.00 (band floor 0.02: the top speeds are unchanged, 23-35.4 ft/s). The
+   "NHL clip measures" the brief names are not in the repo: no clip-derived share of time near top speed exists to compare with; the
+   scorecard bands above are the reference used. In S1/S8 games most sprinting is the existing urgency-1 jobs (23% of skater time asks
+   for it; the tank is empty only 0.4% of the time): the share at top speed is limited by how far men have to go, not by the legs now.
+2. **Unchecked slow shots (`SLOT_D`, `JOB_HOLD` lane read, brain.ts).** With the puck in our zone (`dotsFt` 64: the whole zone - at 22,
+   "below the dots", it measured worse, 0.70 vs 0.53, within noise of each other), a man in our slot with nobody of ours within 9 ft
+   goal-side of him is taken by the nearest coverage man whose own man is not nearer the net, goal-side, tight, urgency 1; the man on a
+   carrier or receiver in the house goes at him flat out (`inHouse`; not on the kill). 96 games: fully unchecked slow close shots 0.85 ->
+   0.53 a game, their goals 0.28 -> 0.13 (of them one-timers 0.06 shots, 0.01 goals); slow close goals 1.18 -> 0.95 of 2.54. Most of the
+   gain came with the sprint (defenders close faster): sprint alone read 0.61 / 0.14. Standstill receivers are not forced to one-time it:
+   a quick release from a standstill still counts as "slow" in the judge, so it would raise the number; closing them down is what moved it.
+3. **Pace (`PRESS_CLOSE`, brain.ts) - NOT achieved.** Settled in our end, the man on a free carrier (nobody within 10 ft) closes at a sprint,
+   skating forward to him (facing him from out there had him half backward at 0.68 of his top). Touch p90 3.00 -> 3.00 s (target 2.5);
+   wall carries over 2 s in their end 67 -> 70 a game; wall-press spells over 2 s (8 g) 51 -> 44-48. The wall measure says why it is
+   short: the checker on a long wall spell is the man on the puck 82-84% of the time, told 29 ft/s, but moves at 15 ft/s against the
+   carrier's 11 and sits 10-11 ft off (p50) - his target is 5 ft from the carrier (gap + 0.45 s lead) and he closes on a moving point in a
+   stern chase. Next lever: cut the lead / take the carrier's line from the inside (the angle), not more speed.
+4. **Momentum push (`SURGE.shiftFt` 5, `shiftD` 3, brain.ts).** A surging side's role SPOTS move 5 ft up the ice (D spots 3 ft) while the
+   puck is in the other half - the forecheck in deeper, the points tight to the line - without changing who does what (the old pressure /
+   pinch push changed jobs). It still costs re-plans (S1 on the gate's seeds read 28.15 at 5 / 3 against 27.81 at 3 / 0 before the
+   re-plan fixes below); with them it passes at 5 / 3 (27.88 final). Goals 6.50 -> 6.47 a game with it on (64 g, same engine). `pressure` / `pinchFt` stay 0. Not measured: how far the lean
+   shows on screen (no measure of shape depth while surging yet - the next one to add).
+   Re-plan fixes that made room under S1 (`JOB_HOLD`, `PLAN`): the screen and the lane man read the man our / their pass is going to while
+   it is in flight (they dropped the job for every pass and took it up on the catch: screen flicker 0.35 -> 0.10 a player-minute); the
+   lane man holds his lane down to xG 0.018; a marked man stays in the coverage pool 8 ft further out; `PLAN.markHoldS` 1 -> 2 and
+   `chaseKeepS` 0.25 -> 0.45. On 24 fresh seeds the S1 count went 28.90 -> 28.58 (JOB_HOLD) -> 28.07 (hold 1.5) -> 27.55 (hold 2); the
+   old engine read 28.30 there.
+5. **Snipers in the high slot (`PERSONA`).** Why the pull did nothing: (a) `sniperFrom` 0.6 on the raw composite against a league whose
+   top-quarter forwards sit at 59-67 - a measured "sniper" got 10-20% of `slotPull`; (b) the pull ran only while a carrier was on our stick
+   (`weHaveIt`), so every pass snapped him back to his role spot. Now `sniperFrom` 0.58 over `sniperSpan` 0.1 and the pull holds while
+   the shape is ours (`shapeWithPuck`), `slotPull` 0.8. High slot share of OZ time, snipers vs the rest (16 g): 16.1 vs 16.7% -> 26.2 vs
+   21.3% (slotPull 1: 29.4 vs 22.1). The rest rise too (the shape around a sniper in the slot moves) - the gap is 5 points, not a role.
+6. **Idle 5 s in live play** 29.1 -> 13.7 a game (96 g; the drop came between two runs with the PLAN / JOB_HOLD / SURGE / sniper changes and
+   is not attributed to one). What is left, judged: covering a man who stands (mark, 4.1) - legit; a D holding his spot at the line or the
+   far side (spot point-D, 3.1) - legit; the screen (2.0) - legit; weak-side forwards in the D-zone shape (spot F, 0.9) - mostly legit;
+   forwards standing while their side has it (support F, 2.3) - NOT fixed: most are the net-front role with the puck near (inside 45 ft no
+   screen job, and the net-front role does not get open by design); a get-open for the net-front man with the puck low is the next step.
+
+Calibration (96 games, the NHL band sample, per team-game; before -> after): goals 3.16 -> 3.13 (NHL 3.07), shots 30.2 -> 29.3 (30.0),
+save% .904 -> .901 (.898), PP goals 0.63 -> 0.74; S8 sample PP% 21.9 (band 12-32). `AGENT_TUNING.finishK` 1.08 -> 1.02. Free carrier
+skating back out of their zone 9.4 -> 7.2 a game; breakaways 10.9 -> 10.2; moves on the goalie 1.05 -> 1.83 tried, 0.20 -> 0.25 goals.
+Gates: agentSim.test (band, S1 27.88, S5, VT15 systems, S8, mouth) and matchLogic.test pass; fresh-cache tsc web / node 177 / 157.
+
+Files: `src/engine/agent/physics.ts` (SPRINT, Body.tank), `src/engine/agent/brain.ts` (SLOT_D, PRESS_CLOSE, JOB_HOLD, SPRINT_CARRY, SURGE
+shift, PERSONA), `src/engine/agent/plans.ts` (markHoldS, chaseKeepS), `src/engine/agent/agentSim.ts` (BURST on, finishK),
+`src/engine/analysis/matchLogic.ts` (idleBy, one-timer split), the pace / matchLogic / wallPress measures.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound

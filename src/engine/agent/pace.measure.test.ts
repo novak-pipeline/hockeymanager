@@ -13,8 +13,8 @@ import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
 import { AGENT_TUNING, BURST, MOMENTUM_PUSH, agentSimGame } from './agentSim'
-import { capsFor } from './physics'
-import { PERSONA, TEMPO, WALL_PRESS } from './brain'
+import { SPRINT, capsFor } from './physics'
+import { PERSONA, PRESS_CLOSE, SLOT_D, SURGE, TEMPO, WALL_PRESS } from './brain'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -29,7 +29,7 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     const [k, v] = kv.split('=')
     // (TABLE.key=v reaches the wall press and the finish too: PACE_SET=WALL_PRESS.passK=0.06,AGENT_TUNING.finishK=1)
     const [tn, tk] = k!.includes('.') ? k!.split('.') : ['TEMPO', k!]
-    const tbl = ({ TEMPO, WALL_PRESS, AGENT_TUNING, BURST, MOMENTUM_PUSH, PERSONA } as unknown as Record<string, Record<string, number | boolean>>)[tn!]
+    const tbl = ({ TEMPO, WALL_PRESS, AGENT_TUNING, BURST, MOMENTUM_PUSH, PERSONA, SPRINT, SLOT_D, SURGE, PRESS_CLOSE } as unknown as Record<string, Record<string, number | boolean>>)[tn!]
     if (tbl) tbl[tk!] = tk === 'on' ? v === '1' : Number(v)
   }
   let goals = 0
@@ -62,9 +62,21 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
   let skS = 0
   let atTopS = 0
   let bursts = 0
+  // accelerations (a gain of 8+ ft/s within 1 s; one per man per 2 s), 20+ / 22+ mph bursts (the scorecard's
+  // hysteresis: a new one after dropping under 18 / 20 mph), and the skater-games they are counted over
+  let accels = 0
+  let b20 = 0
+  let b22 = 0
+  let skaterGames = 0
+  const accSamples: number[] = []
   for (let g = 0; g < games; g++) {
     const hist = new Map<string, number[]>()
     const lastBurst = new Map<string, number>()
+    const lastAcc = new Map<string, number>()
+    const in20 = new Set<string>()
+    const in22 = new Set<string>()
+    const lastV = new Map<string, number>()
+    const seen = new Set<string>()
     let pf: FrameEvent | null = null
     const out = agentSimGame(team(g), team(g + 1), res, { seed: 5000 + g })
     let prev: FrameEvent | null = null
@@ -105,12 +117,32 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
               bursts++
               lastBurst.set(id, t)
             }
+            if (h.length >= 4 && v - Math.min(...h.slice(-4)) >= 8 && t - (lastAcc.get(id) ?? -99) > 2) {
+              accels++
+              lastAcc.set(id, t)
+            }
+            const lv = lastV.get(id)
+            if (lv !== undefined) accSamples.push(Math.abs(v - lv) / d2)
+            lastV.set(id, v)
+            seen.add(id)
+            const mph = v / 1.4667
+            if (mph >= 20 && !in20.has(id)) {
+              b20++
+              in20.add(id)
+            } else if (mph < 18) in20.delete(id)
+            if (mph >= 22 && !in22.has(id)) {
+              b22++
+              in22.add(id)
+            } else if (mph < 20) in22.delete(id)
             h.push(v)
             if (h.length > 8) h.shift()
             hist.set(id, h)
           }
         }
-      } else if (pf) hist.clear()
+      } else if (pf) {
+        hist.clear()
+        lastV.clear()
+      }
       pf = e
       const oz = Math.abs(e.puck.x * 100) > 30
       // live play only: consecutive frames a quarter second apart
@@ -168,6 +200,7 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
       }
       prev = e
     }
+    skaterGames += seen.size
   }
   const f1 = (x: number): string => x.toFixed(1)
   const lines = [
@@ -179,9 +212,9 @@ it.skipIf(!process.env.PACE_MEASURE)('pace of play in the end zones', () => {
     `per 10 s of end-zone play: new carriers ${f1(changes / ozS * 10)} passes ${f1(passes / ozS * 10)} shots ${f1(shots / ozS * 10)}`,
     `long touches (over 2 s) by where: ${Object.entries(longBy).sort((a, b) => b[1].s - a[1].s).map(([k, b]) => `${k} ${(b.n / games).toFixed(0)} a game, ${(100 * b.s / Math.max(1, heldS)).toFixed(0)}% of held time, mean ${(b.s / b.n).toFixed(1)} s at ${(b.v / b.n).toFixed(0)} ft/s`).join(' | ')}`,
     `per game: goals ${(goals / games).toFixed(2)} shots ${(allShots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} | TEMPO ${JSON.stringify(TEMPO)} | WALL_PRESS ${JSON.stringify(WALL_PRESS)} finishK ${AGENT_TUNING.finishK}`,
-    `SPEED CHANGES (all live ice): at 85%+ of his top ${(100 * atTopS / Math.max(1, skS)).toFixed(1)}% of skater time | bursts ${(bursts / Math.max(1, skS / 60)).toFixed(2)} per skater-minute | BURST ${JSON.stringify(BURST)}`,
+    `SPEED CHANGES (all live ice): at 85%+ of his top ${(100 * atTopS / Math.max(1, skS)).toFixed(1)}% of skater time | bursts ${(bursts / Math.max(1, skS / 60)).toFixed(2)} per skater-minute | accelerations (8+ ft/s gained within 1 s) ${(accels / Math.max(1, skS / 60)).toFixed(2)} per skater-minute | accel ft/s2 (frame to frame) p50 ${pct(accSamples, 0.5).toFixed(1)} p90 ${pct(accSamples, 0.9).toFixed(1)} | 20+ mph bursts ${(b20 / Math.max(1, skaterGames)).toFixed(2)} / 22+ ${(b22 / Math.max(1, skaterGames)).toFixed(2)} per skater-game (scorecard bands 0.3-3 / 0.02-0.6) | BURST ${JSON.stringify(BURST)} SPRINT ${JSON.stringify(SPRINT)}`,
     `loose puck ft/s: median ${f1(pct(looseSpeeds, 0.5))} p75 ${f1(pct(looseSpeeds, 0.75))} p90 ${f1(pct(looseSpeeds, 0.9))}`,
   ]
   mkdirSync('.cache', { recursive: true })
-  writeFileSync('.cache/pace.txt', lines.join(String.fromCharCode(10)) + String.fromCharCode(10))
+  writeFileSync(process.env.PACE_TAG ? `.cache/pace-${process.env.PACE_TAG}.txt` : '.cache/pace.txt', lines.join(String.fromCharCode(10)) + String.fromCharCode(10))
 }, 3_600_000)
