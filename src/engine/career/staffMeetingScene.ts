@@ -606,7 +606,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
     }
     case 'playoffPlayHurt': {
       const games = `${f.games} game${f.games === 1 ? '' : 's'}`
-      const text = say(room, PLAYOFF_HURT_POOL, { elimination: f.elimination }, `phurt:${f.playerId}`, { name: f.name, games, injury: f.injury })
+      const text = say(room, PLAYOFF_HURT_POOL, { elimination: f.elimination }, `phurt:${f.playerId}`, { name: f.name, games, injury: f.injury, Injury: capFirst(f.injury) })
       const stance: 'for' | 'against' = leanings.hcPlaysHurt || f.elimination ? 'for' : 'against'
       const rp = say(room, PLAYOFF_HURT_REPLY_POOL, { stance }, `phurtrp:${f.playerId}`, { name: f.name })
       return {

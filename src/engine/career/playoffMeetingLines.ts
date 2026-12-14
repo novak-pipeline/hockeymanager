@@ -36,14 +36,14 @@ export const PLAYOFF_GOALIE_POOL: ContentVariant[] = [
   { id: 'po.gk.rd.c', conditions: { lean: 'ride' }, text: `I'm not pulling {starter}. {sline}, yes. But {backup} at {bline} isn't the answer either.` },
 ]
 
-/** Physio on a man who wants to play hurt. ctx: elimination. Slots: {name} {games} {injury} */
+/** Physio on a man who wants to play hurt. ctx: elimination. Slots: {name} {games} {injury} ({Injury} at a sentence start) */
 export const PLAYOFF_HURT_POOL: ContentVariant[] = [
-  { id: 'po.hurt.a', conditions: { elimination: false }, text: `{name} wants to play. {injury}, {games} out if we rest it. He can dress, but he'll be heavy-legged and likelier to get hurt again.` },
-  { id: 'po.hurt.b', conditions: { elimination: false }, text: `{name} has asked to be cleared. It's {injury}; rested, he's back in {games}. Played on, it stays sore and the legs go.` },
-  { id: 'po.hurt.c', conditions: { elimination: false }, text: `My advice is to keep {name} out. {injury}, {games}. He'll tell you he's fine. He isn't yet.` },
-  { id: 'po.hurt.el.a', conditions: { elimination: true }, text: `It's an elimination game and {name} wants in. {injury}, {games} out by the book. Medically I'd keep him out; I know what the game is.` },
+  { id: 'po.hurt.a', conditions: { elimination: false }, text: `{name} wants to play. {Injury}, {games} out if we rest it. He can dress, but he'll be heavy-legged and likelier to get hurt again.` },
+  { id: 'po.hurt.b', conditions: { elimination: false }, text: `{name} has asked to be cleared. {Injury}; rested, he's back in {games}. Played on, it stays sore and the legs go.` },
+  { id: 'po.hurt.c', conditions: { elimination: false }, text: `My advice is to keep {name} out. {Injury}, {games}. He'll tell you he's fine. He isn't yet.` },
+  { id: 'po.hurt.el.a', conditions: { elimination: true }, text: `It's an elimination game and {name} wants in. {Injury}, {games} out by the book. Medically I'd keep him out; I know what the game is.` },
   { id: 'po.hurt.el.b', conditions: { elimination: true }, text: `{name} will play through {injury} if you let him. The book says {games}. Your call, with the season on it.` },
-  { id: 'po.hurt.el.c', conditions: { elimination: true }, text: `{name} has been in the training room all day asking. {injury}. I'd hold him, but I won't pretend tomorrow is an ordinary game.` },
+  { id: 'po.hurt.el.c', conditions: { elimination: true }, text: `{name} has been in the training room all day asking. {Injury}. I'd hold him, but I won't pretend tomorrow is an ordinary game.` },
 ]
 
 /** Head coach answering the physio. ctx: stance ('for' = let him play | 'against'). Slots: {name} */

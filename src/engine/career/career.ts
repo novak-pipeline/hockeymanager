@@ -13536,7 +13536,8 @@ export class Career {
     if (!this.playoffSkipping && !games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)) {
       const toWin = seriesWinsNeeded(po)
       const allSeries = po.rounds.flatMap((r) => r.series)
-      const nameOf = (id: TeamId): string => splitClubName(this.data.teams.get(id)?.name ?? '').city || (this.data.teams.get(id)?.abbreviation ?? '')
+      // City, or the nickname where two clubs share one ("Islanders", not "New York").
+      const nameOf = (id: TeamId): string => this.clubShort(id)
       const night = playoffNight({
         round: po.rounds.find((r) => r.series.some((s) => s.id === games[0]!.seriesId))?.name ?? 'Playoffs',
         games: games.flatMap((g) => {
@@ -14069,11 +14070,13 @@ export class Career {
     const opp = this.clubShort(oppId)
     const seriesWords = usWins === themWins ? `Series tied ${usWins}-${themWins}` : usWins > themWins ? `We lead ${usWins}-${themWins}` : `We're down ${usWins}-${themWins}`
     const stakes = st.next.stakes === 'elimination' ? (st.next.facingElimination === (this.userTeamId as string) ? 'elimination' : 'closeout') : st.next.stakes
+    const stakesText = stakesLabel(facts)
+    const where = next.homeTeamId === this.userTeamId ? 'at home' : `in ${opp}`
     const info: StaffFinding = {
       kind: 'seriesInfo',
-      title: `Before Game ${next.gameNumber}: ${stakesLabel(facts) || `Game ${next.gameNumber}`}`,
+      title: stakesText && stakesText !== `Game ${next.gameNumber}` ? `Before ${stakesText}` : `Before Game ${next.gameNumber}`,
       facts: [
-        `${seriesWords} against ${opp}. Game ${next.gameNumber} is ${next.homeTeamId === this.userTeamId ? 'at home' : `in ${opp}`}.`,
+        series.games.length === 0 ? `Game 1 against ${opp}, ${where}.` : `${seriesWords} against ${opp}. Game ${next.gameNumber} is ${where}.`,
         ...seriesStorylines(facts, 2),
         ...seriesLeaders(facts).slice(0, 2).map((l) => `${l.label}: ${l.name} (${l.teamAbbr}) ${l.line}`),
       ],
