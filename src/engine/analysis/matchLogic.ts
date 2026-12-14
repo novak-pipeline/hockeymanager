@@ -384,9 +384,14 @@ export interface OddReport {
   goalieChecked: number
   goalieDown: number
   goalieAway: number
+  /** Idle-5-s episodes by his job when it started and how far the puck was (near: within 60 ft of him). */
+  idleBy: Record<string, number>
+  /** Fully unchecked slow close shots released within 0.15 s of the puck reaching him (one-timers, quick releases), and their goals. */
+  slowUncheckedQuick: number
+  slowUncheckedQuickGoals: number
   ex: string[]
 }
-export const emptyOdd = (): OddReport => ({ games: 0, shotsNear: 0, slowShots: 0, slowUncheckedShots: 0, slowUncheckedGoals: 0, goalsNear: 0, standByPuck: 0, idle: 0, turnBack: 0, slowByCheck: [0, 0, 0], slowGoalsByCheck: [0, 0, 0], slowGoals: 0, carryByCheck: [0, 0, 0], carryGoalsByCheck: [0, 0, 0], carryOrigin: {}, goalieChecked: 0, goalieDown: 0, goalieAway: 0, ex: [] })
+export const emptyOdd = (): OddReport => ({ games: 0, shotsNear: 0, slowShots: 0, slowUncheckedShots: 0, slowUncheckedGoals: 0, goalsNear: 0, standByPuck: 0, idle: 0, turnBack: 0, slowByCheck: [0, 0, 0], slowGoalsByCheck: [0, 0, 0], slowGoals: 0, carryByCheck: [0, 0, 0], carryGoalsByCheck: [0, 0, 0], carryOrigin: {}, goalieChecked: 0, goalieDown: 0, goalieAway: 0, idleBy: {}, slowUncheckedQuick: 0, slowUncheckedQuickGoals: 0, ex: [] })
 
 const span0 = (w: { t: number }[]): number => w[w.length - 1]!.t - w[0]!.t
 
@@ -398,7 +403,7 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
   const stand = new Map<PlayerRef, number>()
   const idle = new Map<PlayerRef, number>()
   let back: { id: PlayerRef; since: number; counted: boolean } | null = null
-  let pendingShot: { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null = null
+  let pendingShot: { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string; quick?: boolean } | null = null
   let inPlay = false
   let afterGoal: { t: number; sign: number } | null = null
   for (const e of stream) {
@@ -451,13 +456,14 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
         r.slowShots++
         r.slowByCheck[bin]!++
         if (minD > ODD.checkFt) r.slowUncheckedShots++
+        if (minD > ODD.checkFt && held < 0.15) r.slowUncheckedQuick++
         const carried = held >= ODD.carryS
         if (carried) {
           r.carryByCheck[bin]!++
           const o = e.origin ?? '?'
           r.carryOrigin[o] = (r.carryOrigin[o] ?? 0) + 1
         }
-        pendingShot = { shooter: e.shooter, t, slowUn: minD > ODD.checkFt, bin, carried, who }
+        pendingShot = { shooter: e.shooter, t, slowUn: minD > ODD.checkFt, bin, carried, who, quick: held < 0.15 }
       }
       if (!pendingShot) pendingShot = { shooter: e.shooter, t, slowUn: false, bin: -1, carried: false, who: '' }
       continue
@@ -465,7 +471,7 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
     if (e.type === 'goal') {
       inPlay = false
       if (e.strength !== 'en') afterGoal = { t: playAbsT(e), sign: Math.sign(e.pos.x) || 1 }
-      const ps = pendingShot as { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string } | null
+      const ps = pendingShot as { shooter: PlayerRef; t: number; slowUn: boolean; bin: number; carried: boolean; who: string; quick?: boolean } | null
       if (ps && ps.shooter === e.scorer && playAbsT(e) - ps.t < 3) {
         r.goalsNear++
         if (ps.bin >= 0) {
@@ -476,6 +482,7 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
         }
         if (ps.slowUn) {
           r.slowUncheckedGoals++
+          if (ps.quick) r.slowUncheckedQuickGoals++
         }
       }
       pendingShot = null
@@ -504,7 +511,15 @@ export function judgeOdd(stream: GameStream, r: OddReport = emptyOdd(), tag = ''
         if (still) {
           const s0 = idle.get(id) ?? t
           if (!idle.has(id)) idle.set(id, t)
-          else if (t - s0 >= ODD.idleS && t - dt - s0 < ODD.idleS) r.idle++
+          else if (t - s0 >= ODD.idleS && t - dt - s0 < ODD.idleS) {
+            r.idle++
+            const [role, jobFull] = (q.tag ?? '?/?').split('/') as [string, string]
+            const job = jobFull.split(':')[0]!
+            // (support and spot by role family: a point man holding the line is not a forward standing about)
+            const fam = job === 'support' || job === 'spot' ? (/POINT|^D_|^DZ_[SW]D|^NZ_[SW]D|_LOW_[SW]$|^PKU_D|^PP_(QB|TOP)|TRAIL/.test(role) ? '(point/D)' : '(F)') : ''
+            const k = `${job}${fam} ${Math.hypot(q.x - f.puck.x, q.y - f.puck.y) < 60 ? 'near' : 'far'}`
+            r.idleBy[k] = (r.idleBy[k] ?? 0) + 1
+          }
         } else idle.delete(id)
         // standing by a loose puck
         const byPuck = still && f.carrier === null && Math.hypot(q.x - f.puck.x, q.y - f.puck.y) < ODD.puckFt

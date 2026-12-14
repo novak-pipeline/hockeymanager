@@ -196,10 +196,33 @@ export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS:
  * Momentum surge (Side.surge, set by agentSim MOMENTUM_PUSH): extra puck pressure on the forecheck (in their end only),
  * deeper pinch (ft). ZERO (2026-12-13): with either on, the S1 job-flip gate (under 28 a player-minute) read 28.06-28.43
  * (pinch only / both; 12 games), against 27.86 with the surge a signal only - more contested pucks, more re-plans. The
- * surge stays in the stream (FrameEvent.surge) for the renderer and the story layer; the push itself needs that gate's
- * re-plan count brought down first.
+ * surge stays in the stream (FrameEvent.surge) for the renderer and the story layer.
+ * `shiftFt` / `shiftD` (Match logic 3): the push that does work - the surging side's role spots lean up the ice (forwards
+ * 5 ft, D 3 ft) while the puck is in the other half; positions only, no job changes (S1 passes with it, 27.88).
  */
-export const SURGE = { pressure: 0, pinchFt: 0 }
+export const SURGE = { pressure: 0, pinchFt: 0, shiftFt: 5, shiftD: 3 }
+/**
+ * SLOT_D (Match logic 3, 2026-12-13): the D collapse onto the slot man. With the puck within `dotsFt` of our goal
+ * line (below the dots), an attacker in our slot with nobody of ours within DANGER_PLAY.tightFt goal-side of him is
+ * taken by the nearest coverage man within `reachFt` whose own man is not nearer our net (by `moreDangerFt`); he
+ * goes goal-side and tight at full urgency. `inHouse`: the man on a carrier (or a receiver) in the house goes at him
+ * at full urgency too. `on: false` is the old coverage.
+ */
+/**
+ * JOB_HOLD (Match logic 3): hysteresis on two job lines that flickered within a second (the S1 re-plan gate counted
+ * ~0.7 flips a player-minute from them): the screen holds `screenFt` inside SCREEN.minShotFt, the shooting-lane man
+ * holds down to an xG of `laneXg` (enters at 0.025).
+ */
+/** The breakaway carrier sprints (Match logic 3, with physics.ts SPRINT): his carry asks for his top speed at full urgency. */
+export const SPRINT_CARRY = { breakaway: true }
+export const JOB_HOLD = { on: true, screenFt: 6, laneXg: 0.018 }
+export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
+/**
+ * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
+ * the wall in our end. Settled in our end (`afterS` into their possession), the man on the puck closes a carrier with
+ * nobody within `freeFt` of him at a sprint (urgency 1, his top speed). Only him: carrying is not made worse for anyone.
+ */
+export const PRESS_CLOSE = { on: true, freeFt: 10, afterS: 0.5, faceFt: 7 }
 /**
  * Personality on the ice from the ratings (2026-12-13, owner): a forward whose scoring (league-relative, r01) is past
  * `sniperFrom` is pulled toward the high slot (`slotFt` out, within `slotHalfW` of the middle) by up to `slotPull` of
@@ -209,7 +232,11 @@ export const SURGE = { pressure: 0, pinchFt: 0 }
 // slotPull 0 (2026-12-13): pulls of 0.35 / 0.7 / 0.8 moved snipers' high-slot share of their offensive-zone time 15.7% -> 16.9 /
 // 18.2 / 17.0% and everyone else's with them (17.0 -> 16.1 / 18.0 / 17.0%): no separation - the role spots and getOpen decide where a
 // forward stands. The star's 1-on-1 works: dekes on a skater per 60, stars 8.5 -> 10.7, the rest 2.6 -> 2.3.
-export const PERSONA = { on: true, sniperFrom: 0.6, slotPull: 0, slotFt: 26, slotHalfW: 12, starFrom: 0.6, dekeBonus: 0.012 }
+// slotPull 0.8 (Match logic 3): the pull was too small to see - `sniperFrom` 0.6 on the raw composite gave a top-quarter
+// forward (59-67) 10-20% of it - and ran only with a carrier on our stick, so every pass snapped him back to his spot. Now
+// scaled from 0.58 over `sniperSpan` and held while the shape is ours: high-slot share, snipers vs the rest, 16.1 / 16.7% ->
+// 26.2 / 21.3% (16 games).
+export const PERSONA = { on: true, sniperFrom: 0.58, sniperSpan: 0.1, slotPull: 0.8, slotFt: 26, slotHalfW: 12, starFrom: 0.6, dekeBonus: 0.012 }
 export const INCLOSE = { radius: IN_TIGHT.radiusFt, deadline: IN_TIGHT.capS, holdCost: 0.02, minSpeed: 0.8, protectSpeed: 0.72 }
 /**
  * W3 S5, the carrier's pass has to GAIN something (owner: "pass ping-pong").
@@ -1020,10 +1047,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
             tx: qx,
             ty: qy,
             // Protecting is skating AWAY with the body between, not standing on it.
-            speed: protect ? c.caps.top * INCLOSE.protectSpeed : c.caps.top * clamp(0.55 + urg * 0.4, inClose ? INCLOSE.minSpeed : 0.55, 0.95),
+            // (SPRINT, Match logic 3: on a breakaway he goes flat out - the chasers sprint now, and at three quarters
+            // of his speed he was caught and pushed wide: S5's net-attack share fell to 0.84, corner 0.25)
+            speed: protect ? c.caps.top * INCLOSE.protectSpeed : breakaway && SPRINT_CARRY.breakaway ? c.caps.top : c.caps.top * clamp(0.55 + urg * 0.4, inClose ? INCLOSE.minSpeed : 0.55, 0.95),
             // Holding up at the line for a mate to tag up: stop short of it.
             arrive: offsideMate && qx * a >= capX - 1 && !heldUp,
-            urgency: inClose ? 1 : clamp(urg, 0.3, 1),
+            urgency: inClose || (breakaway && SPRINT_CARRY.breakaway) ? 1 : clamp(urg, 0.3, 1),
             // (Protecting = skating away from the pressure with the body between:
             // he faces where he is going, never backpedals with the puck.)
           }
@@ -1975,16 +2004,22 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       const perimeter = pkZone && Math.hypot(ownNetX - cx, cy) > PK_PLAY.perimeterFt
       const inside = pkZone && perimeter ? (pkAggr ? PK_PLAY.gapAggressive : turnedAway || csp < 4 ? PK_PLAY.close : PK_PLAY.gapPassive) : vulnerable ? 3.2 : clamp(10 - pp * 4, 6, 10)
       const leadS = wallPress ? WALL_PRESS.leadS : 0.25
+      // (SLOT_D.inHouse: in the house and not yet on him, he goes at him flat out - a shooter there gets no time)
+      // (not on the kill: its pressure is the PK system's own, S8 - the passive box read as aggressive with it)
+      const houseRush = (SLOT_D.on && SLOT_D.inHouse && !me.shorthanded && inHouse && !perimeter && dP > inside + 1.5) ||
+        // (PRESS_CLOSE: a free carrier in our end - nobody within freeFt - is closed down at a sprint, not jogged at)
+        (PRESS_CLOSE.on && !me.shorthanded && cAdvForUs < -BLUE_X && dP > PRESS_CLOSE.freeFt && w.t - w.possSince > PRESS_CLOSE.afterS)
       cmds.set(presser, {
         tx: cx + ux * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vx * leadS,
         ty: cy + uy * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vy * leadS,
         // (the aggressive kill goes at him flat out)
-        speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : 0.75 + pp * 0.25),
+        speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : houseRush ? 1 : 0.75 + pp * 0.25),
         arrive: !vulnerable && !(perimeter && pkAggr),
-        urgency: perimeter && pkAggr ? 1 : 0.75 + pp * 0.25,
+        urgency: (perimeter && pkAggr) || houseRush ? 1 : 0.75 + pp * 0.25,
         // Face him while he's slow or still coming; once he has speed on
         // you, skate WITH him (angling him to the wall), not backward.
-        ...(csp < 12 || dP > 16 ? { faceX: cx, faceY: cy } : {})
+        // (closing at a sprint he skates forward to him - facing him from out there had him half backward, at 0.68 of his top)
+        ...((csp < 12 || dP > 16) && !(houseRush && dP > PRESS_CLOSE.faceFt) ? { faceX: cx, faceY: cy } : {})
       })
     }
     me.roles.set(presser, 'ONPUCK')
@@ -2009,6 +2044,17 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
   const table = pickTable(w, me, shapeWithPuck)
   const targets = new Map<string, XY>()
   for (const s of table) targets.set(s.role, spotTarget(s, a, side, puck.x, puck.y))
+  // SURGE.shiftFt (Match logic 3): a surging side's whole shape leans up the ice while the puck is in the other half -
+  // the forecheck in deeper, the points tight to the line - by moving the role SPOTS, not by changing who does what
+  // (the old pressure / pinch push changed jobs and broke the S1 re-plan gate). The D spots move `shiftD`.
+  if (me.surge && SURGE.shiftFt > 0 && puck.x * a > 0 && !me.shorthanded) {
+    for (const s of table) {
+      const q = targets.get(s.role)!
+      const k = s.pos === 'D' ? SURGE.shiftD : SURGE.shiftFt
+      const nx = Math.min(q.x * a + k, GOAL_X - 8)
+      if (nx > q.x * a) targets.set(s.role, { x: a * nx, y: q.y })
+    }
+  }
   // Support (SUPPORT_PLAY): our man has it on the wall or behind their net - the
   // low forward comes to him and the strong-side point slides down to be his outlet.
   if (SUPPORT_PLAY.on && weHaveIt && carrier && !me.powerPlay && targets.has('LOW_SUPPORT')) {
@@ -2090,7 +2136,10 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     const pbz = !S4_DEV.man && me.playbook.dZone === 'man' ? 'zone' : me.playbook.dZone
     const mode = pbz === 'man' ? 'man' : pbz === 'collapse' ? 'zone' : (me.tactics.dZoneCoverage ?? 'zone')
     const gapK = DZ_GAP[pbz]
-    const atts = opp.skaters.filter((o) => o !== threat && !opp.leaving.has(o) && (rush ? o.x * a < 30 : o.x * a < -BLUE_X + 10))
+    // (JOB_HOLD: a man already marked stays in the pool `areaExitFt` further out - a point man straddling the line
+    // 10 ft inside our blue line was marked and dropped every other think)
+    const markedNow = (o: Body): boolean => JOB_HOLD.on && rest.some((b) => plans.get(b)?.job === 'mark' && plans.get(b)?.mark === o)
+    const atts = opp.skaters.filter((o) => o !== threat && !opp.leaving.has(o) && (rush ? o.x * a < 30 + (markedNow(o) ? PLAN.areaExitFt : 0) : o.x * a < -BLUE_X + 10 + (markedNow(o) ? PLAN.areaExitFt : 0)))
     const danger = (o: Body): number => (rush ? -o.x * a : xgAt(o.x, o.y, opp.a) * 100)
     const anchorOf = (b: Body): XY => targets.get(roles.get(b)!.role) ?? b
     const feasible = (b: Body, o: Body): boolean => {
@@ -2172,6 +2221,44 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     }
   }
 
+  // SLOT_D (Match logic 3): with the puck below the dots in our end, a man in our slot with nobody of ours on him
+  // (within tightFt) is taken by the nearest coverage man whose own man is less dangerous - goal-side, tight,
+  // flat out (`collapse`). Fully unchecked slow shots were mostly a receiver catching it from a standstill in the
+  // slot while his marker stood off with a man further out (Match logic 2: 0.27 goals a game).
+  const collapse = new Set<Body>()
+  if (SLOT_D.on && covering && table !== NZ_DEFENSE && puck.x * a < -(GOAL_X - SLOT_D.dotsFt)) {
+    const tightOn = (o: Body): boolean => me.skaters.some((m) => Math.hypot(m.x - o.x, m.y - o.y) < DANGER_PLAY.tightFt && (m.x - o.x) * a < 2)
+    for (const o of opp.skaters) {
+      if (o === threat || opp.leaving.has(o) || !inSlotFt(o.x, o.y, -a)) continue
+      const held = [...marks].find(([, q]) => q === o)?.[0]
+      // (already his: the man on him keeps him and goes at him flat out)
+      if (held && Math.hypot(held.x - o.x, held.y - o.y) < SLOT_D.reachFt) {
+        if (!tightOn(o)) collapse.add(held)
+        continue
+      }
+      if (tightOn(o)) continue
+      const dO = Math.hypot(o.x - ownNetX, o.y)
+      let pick: Body | null = null
+      let pd = SLOT_D.reachFt
+      for (const b of rest) {
+        if (collapse.has(b)) continue
+        const mk0 = marks.get(b)
+        // (never off a man nearer our net than this one)
+        if (mk0 && Math.hypot(mk0.x - ownNetX, mk0.y) < dO + SLOT_D.moreDangerFt) continue
+        const d = Math.hypot(b.x - o.x, b.y - o.y) - (plans.get(b)?.mark === o ? PLAN.markMargin : 0)
+        if (d < pd) {
+          pd = d
+          pick = b
+        }
+      }
+      if (!pick) continue
+      if (held) marks.delete(held)
+      marks.set(pick, o)
+      spare.delete(pick)
+      collapse.add(pick)
+    }
+  }
+
   // The shooting-lane man: when their carrier can shoot, a man covering nobody steps into the lane.
   let laneMan: Body | null = null
   // W3 S8: the kill's lane and seam men (specialTeams.ts PK_SYSTEMS)
@@ -2181,11 +2268,16 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     const m = rest.find((b) => roles.get(b)?.role === pkSys.lane)
     if (m && xgAt(carrier.x, carrier.y, opp.a) > 0.012) laneMan = m
   }
-  if (!laneMan && theyHaveIt && carrier && carrier.x * opp.a > BLUE_X + 5) {
-    const xg = xgAt(carrier.x, carrier.y, opp.a)
-    if (xg > 0.025) {
-      const lx = carrier.x + (ownNetX - carrier.x) * 0.3
-      const ly = carrier.y * 0.7
+  // (JOB_HOLD: with their pass in flight the lane is read off the man it is going to - the lane man dropped it for
+  // every pass round our zone and took it up again on the catch)
+  const laneFrom = theyHaveIt ? carrier : JOB_HOLD.on && loose && threat ? threat : null
+  if (!laneMan && laneFrom && laneFrom.x * opp.a > BLUE_X + 5) {
+    const xg = xgAt(laneFrom.x, laneFrom.y, opp.a)
+    // (JOB_HOLD: the lane man already in it holds it down to `laneXg` - he flickered lane <-> spot at the 0.025 line)
+    const holdLane = JOB_HOLD.on && rest.some((b) => plans.get(b)?.job === 'lane' && !marks.has(b))
+    if (xg > (holdLane ? JOB_HOLD.laneXg : 0.025)) {
+      const lx = laneFrom.x + (ownNetX - laneFrom.x) * 0.3
+      const ly = laneFrom.y * 0.7
       // (the man already in the lane keeps it unless another is clearly nearer)
       let bd = 25
       for (const b of rest) {
@@ -2264,6 +2356,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         t = { x: mk.x + ((ownNetX - mk.x) / Math.max(d, 1)) * gap, y: mk.y + (-mk.y / Math.max(d, 1)) * gap }
         // (man-to-man: he goes WITH his man, at once - not a drift into a zone spot)
         urgency = d < 25 ? 0.85 : S4_DEV.man && me.playbook.dZone === 'man' && DZ_TABLES.has(table) ? MAN_COVER.urgency : 0.7
+        if (collapse.has(b)) urgency = 1
       }
       faceX = puck.x
       faceY = puck.y
@@ -2308,7 +2401,8 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       faceX = carrier.x
       faceY = carrier.y
       job = 'seam'
-    } else if (b === laneMan && carrier) {
+    } else if (b === laneMan && laneFrom) {
+      const carrier = laneFrom
       // Take away the lane — and inside 35 ft, when every man in the slot is
       // covered, collapse ONTO the carrier (the shell: a body goal-side of
       // him, the designed second man on the puck). With a man open in the
@@ -2372,21 +2466,26 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // W3 S8: on the power play the net-front role screens every shot from the top.
       const ppSys = S8_DEV.pp && PP_TABLES.has(table) ? ppSystemOf(table) : null
       const screenRole = spot.role === 'NET_FRONT' || (ppSys !== null && spot.role === ppSys.net)
-      if (S4_DEV.screen && screenRole && inZone && carrier && carrier !== b && (me.playbook.screen > 0 || ppSys)) {
+      // (JOB_HOLD: with our pass in flight the screen reads the man it is going to - he dropped the screen for every
+      // pass round the zone and took it up again on the catch)
+      const shotFrom = carrier ?? (JOB_HOLD.on && loose && w.flightSide === me && w.passTo && me.skaters.includes(w.passTo) ? w.passTo : null)
+      if (S4_DEV.screen && screenRole && inZone && shotFrom && shotFrom !== b && (me.playbook.screen > 0 || ppSys)) {
         // W3 S4: the screen. With the puck up top (a shot from distance) the
         // net-front man stands on the shot line a stride off the crease, his
         // back to the goalie: as far onto it as the system asks.
         const nx = a * GOAL_X
-        const L = Math.hypot(carrier.x - nx, carrier.y)
-        if (L > SCREEN.minShotFt) {
-          const sx = nx + ((carrier.x - nx) / L) * SCREEN.outFt
-          const sy = (carrier.y / L) * SCREEN.outFt
+        const L = Math.hypot(shotFrom.x - nx, shotFrom.y)
+        // (JOB_HOLD: a man already screening keeps it until the puck is `screenFt` inside the line - he flickered
+        // screen <-> support as the carrier walked across 45 ft)
+        if (L > SCREEN.minShotFt - (JOB_HOLD.on && plans.get(b)?.job === 'screen' ? JOB_HOLD.screenFt : 0)) {
+          const sx = nx + ((shotFrom.x - nx) / L) * SCREEN.outFt
+          const sy = (shotFrom.y / L) * SCREEN.outFt
           const k = clamp(ppSys ? Math.max(me.playbook.screen, PP_SCREEN_K) : me.playbook.screen, 0, 1)
           t = { x: t.x + (sx - t.x) * k, y: t.y + (sy - t.y) * k }
           job = 'screen'
           urgency = Math.max(urgency, 0.8)
-          faceX = carrier.x
-          faceY = carrier.y
+          faceX = shotFrom.x
+          faceY = shotFrom.y
         }
       } else if (!(screenRole && inZone)) {
         // (a loose puck of ours: open ice relative to the puck)
@@ -2457,8 +2556,8 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
     if (theyHaveIt && carrier && speedOf(carrier) < 7 && Math.hypot(b.x - puck.x, b.y - puck.y) < REACH && out.pokes.length < 2) out.pokes.push(b)
     // (PERSONA: a sniper without the puck in their zone drifts to the high slot - where the shot is - in proportion
     // to how much of a shooter he is; not a screen or a set one-timer, not the power play's set-up)
-    if (PERSONA.on && weHaveIt && puck.x * a > BLUE_X && b.player.position !== 'D' && job !== 'screen' && job !== 'oneTimer' && !me.powerPlay && !me.shorthanded) {
-      const sn = clamp((r01(b.player.composites.scoring) - PERSONA.sniperFrom) / (1 - PERSONA.sniperFrom), 0, 1)
+    if (PERSONA.on && shapeWithPuck && puck.x * a > BLUE_X && b.player.position !== 'D' && job !== 'screen' && job !== 'oneTimer' && !me.powerPlay && !me.shorthanded) {
+      const sn = clamp((r01(b.player.composites.scoring) - PERSONA.sniperFrom) / PERSONA.sniperSpan, 0, 1)
       if (sn > 0) {
         const k = PERSONA.slotPull * sn
         t = { x: t.x + (a * (GOAL_X - PERSONA.slotFt) - t.x) * k, y: t.y + (clamp(t.y, -PERSONA.slotHalfW, PERSONA.slotHalfW) - t.y) * k }

@@ -72,8 +72,9 @@ export const PLAN = {
   lineHyst: 3,
   /** A new mark must be this much cheaper (ft)… */
   markMargin: 8,
-  /** …and the current one held this long (s). */
-  markHoldS: 1,
+  /** …and the current one held this long (s). (1 -> 2, Match logic 3: coverage flip-flops. With chaseKeepS 0.25 -> 0.45
+   * the S1 re-plan count on 24 fresh games (seeds 912-935): 28.90 -> 28.07 at 1.5, 28.01 -> 27.55 at 2.) */
+  markHoldS: 2,
   /** Zone coverage: a role covers attackers this close (ft) to its spot. */
   zoneArea: 24,
   /** The net-front role's area is the whole house. */
@@ -102,7 +103,7 @@ export const PLAN = {
   /** Zone coverage: an attacker this close (ft) to the man stays his, wherever his area is. */
   onManFt: 12,
   /** A loose-puck chaser keeps the race unless another man is first by this much (s). */
-  chaseKeepS: 0.25,
+  chaseKeepS: 0.45,
   /** Their pass: a man who gets there within this much (s) of their receiver still contests it; later than that he plays the man. */
   contestS: 0.35
 }

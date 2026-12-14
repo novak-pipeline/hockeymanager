@@ -176,8 +176,9 @@ export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
   // SHOT_CONTEST takes some of the in-tight finish); 1.08 with the after-whistle and star-deke extras (1.06 while the momentum
-  // surge pushed, see brain.ts SURGE)
-  finishK: 1.08,
+  // surge pushed, see brain.ts SURGE); Match logic 3: 1.08 -> 1.02 (sprints, the slot collapse, the surge lean and snipers
+  // in the high slot: goals 3.25 a team-game at 1.08)
+  finishK: 1.02,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -387,10 +388,9 @@ export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 
  * whose target is `minFt`+ away up the ice (the side that won it) or back toward his own net (the side that lost it)
  * is sent at `speedK` of his top with full urgency. The energy model is the recovery.
  */
-// OFF (2026-12-13): measured no change in speed - 2.4% of skater time at 85%+ of top, 0.90 / 0.89 bursts a skater-minute
-// off / on (pace.measure) - the limit is the physics (thrust tapers to nothing near top speed, the energy model), not the
-// command; and it added ~0.3 goals a team-game. A sprint needs a physics change (a burst thrust), not a louder command.
-export const BURST = { on: false, windowS: 2.5, minFt: 30, speedK: 1 }
+// Was OFF (Match logic 2): no change in speed - the physics tapered thrust to nothing near top speed. ON again with the
+// sprint in physics.ts (SPRINT, Match logic 3), `minFt` 30 -> 40 (the 20+ mph bursts stay inside the scorecard band).
+export const BURST = { on: true, windowS: 2.5, minFt: 40, speedK: 1 }
 /**
  * Near misses as the stream says them (2026-12-13, owner): a save where the goalie covered `acrossFt`+ across the
  * shot (its flight, plus `slideS` of the push he was in at the release) carries `across` (he slid across for it); a
