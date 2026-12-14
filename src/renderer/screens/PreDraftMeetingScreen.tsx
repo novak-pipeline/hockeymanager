@@ -73,7 +73,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
   }
 
   return (
-    <Backdrop scene="war-room">
+    <Backdrop scene="draft-war-room">
       <div className="stack" style={{ gap: 'var(--sp-4)', maxWidth: 980 }}>
         <div>
           <div style={{ fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>
