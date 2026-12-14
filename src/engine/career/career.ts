@@ -100,6 +100,7 @@ import {
   seriesState,
   writeCupMail,
   memoryHeadline,
+  memoryCallback,
   lastSpringLine,
   type SeriesFacts,
   type SeriesClub,
@@ -13265,6 +13266,9 @@ export class Career {
 
   /* ── E1: the affiliate's playoff run ── */
 
+  /** Fatigue a man who dressed sheds on the playoff off-day (REST_RECOVERY is 12). */
+  private static readonly PLAYOFF_OFF_DAY_RECOVERY = 4
+
   private static readonly FARM_PO_NS = 9421
   /** Season in which the affiliate's playoff trip was offered (once a year). */
   private farmTripYear: number | null = null
@@ -13427,6 +13431,7 @@ export class Career {
         homeGoals: res.homeGoals,
         awayGoals: res.awayGoals,
         decidedBy: res.decidedBy,
+        day,
       }
       this.creditPhysicalStats(res, { gameId: `${g.seriesId}-g${g.gameNumber}`, day, playoff: true })
       this.recordGameHeat(res, day)
@@ -13515,6 +13520,14 @@ export class Career {
 
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    // The playoffs play every night here, the NHL every other: the day off
+    // between games is a partial rest for the men who dressed (docs/PLAYOFFS.md
+    // §3). Wear still builds through a long series; the break between rounds
+    // takes most of it off. Injuries are not touched (a game-count clock).
+    for (const pid of played) {
+      const p = this.data.players.get(pid)
+      if (p) p.fatigue = Math.max(0, p.fatigue - Career.PLAYOFF_OFF_DAY_RECOVERY)
+    }
     const userPlayedTonight = games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
     if (!this.playoffSkipping) this.writeLeagueSeriesEnds(decidedTonight, userPlayedTonight, day)
     this.currentDay = day
@@ -13762,6 +13775,7 @@ export class Career {
       players: Object.values(tally?.players ?? {}),
       otGoals: tally?.otGoals ?? [],
       seasonLeaders: leaders,
+      final: s.round === po.rounds.length,
     }
   }
 
@@ -13906,7 +13920,9 @@ export class Career {
       const prev = this.newsDayOverride
       this.newsDayOverride = day
       try {
-        this.pushNews('playoffs', headline, [lede, decided?.body ?? '', hand].filter(Boolean).join(' '), { teamId: opp.id as string, salience: 85 })
+        // The write-up's own line only when it says more than the lede (a comeback, a Game 7, a sweep, an upset).
+        const extra = decided && decided.kind !== 'plain' ? decided.body : ''
+        this.pushNews('playoffs', headline, [lede, extra, hand].filter(Boolean).join(' '), { teamId: opp.id as string, salience: 85 })
       } finally {
         this.newsDayOverride = prev
       }
@@ -14005,7 +14021,7 @@ export class Career {
   private writeLeagueSeriesEnds(decided: PlayoffSeries[], userPlayedTonight: boolean, day: number): void {
     if (decided.length === 0) return
     const nr = { ledger: this.contentLedger, year: this.year, day }
-    const ups = decided.map((s) => writeSeriesDecided(this.seriesFacts(s), nr)).filter((x): x is { headline: string; body: string } => !!x)
+    const ups = decided.map((s) => writeSeriesDecided(this.seriesFacts(s), nr)).filter((x): x is NonNullable<typeof x> => !!x)
     if (ups.length === 0) return
     if (!userPlayedTonight) {
       // The nightly digest carries the scores; the decided series get their own lines on top.
@@ -14016,7 +14032,7 @@ export class Career {
     this.newsDayOverride = day
     try {
       const head = ups.length === 1 ? ups[0]!.headline : `Elsewhere: ${ups.map((u) => u.headline).join('; ')}`
-      this.pushNews('playoffs', head, ups.map((u) => `${u.headline}. ${u.body}`).join('\n'), { salience: 40 })
+      this.pushNews('playoffs', head, ups.length === 1 ? ups[0]!.body : ups.map((u) => `${u.headline}. ${u.body}`).join('\n'), { salience: 40 })
     } finally {
       this.newsDayOverride = prev
     }
@@ -30670,7 +30686,7 @@ export class Career {
   /** What our springs left behind (comebacks, collapses, Game 7s, the Cup), for later springs to bring back. */
   private playoffMemories: PlayoffMemory[] = []
   /** League series decided on a night we did not play: folded into that night's digest. */
-  private pendingNightStories: Array<{ headline: string; body: string }> = []
+  private pendingNightStories: Array<{ headline: string; body: string; kind?: string }> = []
   /** Series of ours that have had their one rivalry mail this spring. */
   private playoffRivalryNoted: string[] = []
   /** The Final's handshake line, carried into the Cup mail the same night. */
@@ -31391,7 +31407,8 @@ export class Career {
             if (!ser) return {}
             const f = this.seriesFacts(ser)
             const story = seriesStorylines(f, 1)[0]
-            return { series: { gameNumber: pending.gameNumber, line: seriesLabel(f), stakes: stakesLabel(f), ...(story ? { story } : {}), roundName: f.roundName } }
+            const stakes = stakesLabel(f)
+            return { series: { gameNumber: pending.gameNumber, line: f.games.length === 0 ? `Series opener · best of ${this.playoffs!.bestOf}` : seriesLabel(f), stakes: stakes === 'Game 1' ? '' : stakes, ...(story ? { story } : {}), roundName: f.roundName } }
           })(),
         }
       }
@@ -31412,6 +31429,26 @@ export class Career {
         homeGoals: last.result.homeGoals,
         awayGoals: last.result.awayGoals,
         decidedBy: last.result.decidedBy,
+      }
+    }
+    // Spring: the last result is our last playoff game, not the season finale.
+    if (this.playoffs) {
+      const uid = this.userTeamId
+      const pg = this.playoffs.rounds.flatMap((r) => r.series)
+        .filter((x) => x.highSeedTeamId === uid || x.lowSeedTeamId === uid)
+        .flatMap((x) => x.games)
+        .filter((g) => g.day !== undefined)
+        .sort((a, b) => (b.day ?? 0) - (a.day ?? 0))[0]
+      if (pg && pg.day !== undefined && (!lastResult || pg.day > lastResult.day)) {
+        lastResult = {
+          day: pg.day,
+          date: dayToDateISO(this.year, pg.day),
+          homeAbbr: this.data.teams.get(pg.homeTeamId)!.abbreviation,
+          awayAbbr: this.data.teams.get(pg.awayTeamId)!.abbreviation,
+          homeGoals: pg.homeGoals,
+          awayGoals: pg.awayGoals,
+          decidedBy: pg.decidedBy,
+        }
       }
     }
 
@@ -38483,7 +38520,40 @@ export class Career {
             })(),
           }),
     }
-    return buildCalendarView({ ...ctx, spans: this.calendarSpans() })
+    const view = buildCalendarView({ ...ctx, spans: this.calendarSpans() })
+    // Spring (docs/PLAYOFFS.md §4): our playoff games on the calendar too, the
+    // ones played and the next one, so the week ahead is not "no fixture".
+    const po = this.playoffs
+    if (po && this.phase === 'playoffs') {
+      const uid = this.userTeamId
+      for (const s of po.rounds.flatMap((r) => r.series)) {
+        if (s.highSeedTeamId !== uid && s.lowSeedTeamId !== uid) continue
+        for (const g of s.games) {
+          if (g.day === undefined) continue
+          const home = g.homeTeamId === uid
+          const opp = this.data.teams.get(home ? g.awayTeamId : g.homeTeamId)
+          view.entries.push({
+            kind: 'game', dateISO: dayToDateISO(this.year, g.day), day: g.day, gameId: g.gameId as string,
+            opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${g.gameNumber}`, home,
+            result: { homeGoals: g.homeGoals, awayGoals: g.awayGoals, won: (home ? g.homeGoals > g.awayGoals : g.awayGoals > g.homeGoals), decidedBy: g.decidedBy },
+            isNext: false,
+          })
+        }
+      }
+      const next = pendingGames(po).find((g) => g.homeTeamId === uid || g.awayTeamId === uid)
+      if (next) {
+        const home = next.homeTeamId === uid
+        const opp = this.data.teams.get(home ? next.awayTeamId : next.homeTeamId)
+        const day = this.currentDay + 1
+        view.entries.push({
+          kind: 'game', dateISO: dayToDateISO(this.year, day), day, gameId: `${next.seriesId}-g${next.gameNumber}`,
+          opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${next.gameNumber}`, home,
+          result: null, isNext: true,
+        })
+      }
+      view.entries.sort((a, b) => a.dateISO.localeCompare(b.dateISO))
+    }
+    return view
   }
 
   /** The multi-day windows the calendar paints: the season in view (the

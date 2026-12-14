@@ -1,0 +1,205 @@
+# The Playoffs
+
+Owner, 2026-12-14: "playoffs in general is something we haven't touched much, overhaul that aspect of the game."
+The bar is EXCELLENCE.md **B3.3**: playoffs feel twice as loud as the regular season, with stakes framing,
+elimination-game dread, the handshake line and a proper Cup moment. This note records the audit, what was built,
+the calibration against real NHL springs, and what is left.
+
+## 1. The audit (before)
+
+Method: `src/engine/career/playoffAudit.harness.test.ts` plays careers on the autopilot through two springs on the
+imported 32-team league (a contender, Colorado, and the weakest roster, Vancouver) and dumps every inbox item the GM
+sees while the playoffs run, the bracket view, and repeated sentence skeletons. Engine numbers come from
+`src/engine/league/playoffCalibration.harness.test.ts`. Reports were written outside the repo.
+
+What was flat, wrong, missing or repetitive:
+
+**Wrong (truthfulness)**
+- Playoff result mails used regular-season copy: "take two points they were outplayed for", "take one point from the
+  Minnesota Wild" after an overtime loss, "Three-on-three, and it did not last long" and "a defenceman pinching on a
+  three-on-three" about 5-on-5 playoff overtime.
+- The series-won/eliminated mail was dated the day before the clinching game's result, so it arrived first.
+- The bracket printed wrong seeds on the 16-team field: the view assumed four clubs per conference, so a 1-v-8 read 1-v-4.
+- "A rivalry is born: WSH vs COL" and "COL vs WSH: a heated rivalry ignites" both fired inside the same series, and
+  similar pairs fired for every series in the bracket.
+
+**Flat**
+- No series preview. "Playoffs begin — you are in!" said "Best-of-7 series, win 4 to advance" and did not name the opponent.
+- Result mails had no series context: "Apr 20: Win 7-1 vs STL". No 2-0, no elimination game, no Game 7.
+- The Cup: "YOUR Colorado Avalanche are the champions. The city is on fire (the good kind)."
+- League series ended as score lines in a nightly digest; two Game 7s on one night read "Minnesota and Carolina go through".
+
+**Repetitive**
+- The handshake line and the beards mail were one fixed sentence each: verbatim three times a spring and every year.
+
+**Missing**
+- No decisions between games: the GM could not be asked about his goalie, a hurt player or the matchup.
+- Playoff hockey in the quick sim (which plays every game the GM does not watch) scored 0.82 of the regular season on
+  the real league, below the NHL's 0.90-0.97; hits per game were the same as in the regular season.
+- Favourites were too safe: a 10+ place standings gap was an upset 6.5% of the time (NHL about 25%).
+- A missed spring got one line: "The draft order smiles on the fallen." No lottery odds, no word from the board.
+- Distractions: about fifteen junior and European title mails, U18 rosters and scouting digests while the GM's own
+  series was on.
+- Nothing remembered: a 3-1 collapse or a Game 7 overtime winner left no trace the next spring.
+
+## 2. What changed
+
+### Series as stories (`src/engine/story/seriesStory.ts`)
+- **Series state**: score, stakes of the next game (opener, normal, a chance to close, elimination, Game 7), who is
+  facing elimination, 3-1 comebacks in progress and completed. Bracket label ("Colorado lead 3-1") and stakes label
+  ("Game 5 · Colorado can close it out", "Game 7").
+- **Storylines that are receipts**, from per-series player lines the career tallies for every game: a hot goalie
+  (three starts, .935+), a club's regular-season scoring leader held pointless through three games, the hitter (four a
+  game, twelve at least), overtime winners (double and triple overtime named), a run of three after trailing, home ice
+  holding, the series' top scorer.
+- **The preview** before Game 1 of each of our series: home ice, the season series, the goalie duel with save
+  percentages, each club's leading scorer, who is missing, the last playoff meeting or our memory of it, fights this
+  season, the columnist's pick (Sam Carver) and the model's percentage (PuckModel).
+- **Every result** of ours: headline "Game 3: … · Lead 2-1", body adds where the series stands, the top storyline, and
+  what the next game means ("Lose Game 6 and the season is over", "Game 7 is at home").
+- **A series ends**: comeback, Game 7 in overtime, Game 7, sweep, upset and ordinary write-ups, plus a handshake line
+  from a ledgered pool. League series decided on a night we play get an "Elsewhere" mail; on other nights the decided
+  series leads the nightly digest.
+- **Truth fixes**: `playoffSafePool` drops regular-season talk (points, standings, three-on-three, shootout) from the
+  result, story and player-night pools in a playoff game, with playoff siblings at the same conditions so the pools'
+  specificity is unchanged. Coach quotes skip the same lines. Series-end mail is dated with its clinching game.
+
+### GM decisions (`maybeConvenePlayoffMeeting`, `playoffMeetingLines.ts`)
+The regular-season staff-meeting scene, sitting before a game of ours only when there is a call to make:
+- **The net**: our starter under .890 in the series after a loss. The head coach leans to the backup when the
+  backup's season was as good (or the series is on the line); otherwise he rides the starter. Action: `swapGoalies`.
+- **Playing hurt**: a key man with four games or fewer left on an injury. The physio advises; the head coach answers
+  (he wants him in when it is an elimination game or he plays hurt by nature). Action: `playThrough` (cleared, heavier
+  legs, colder hands, more injury risk: the existing decision-scene mechanic).
+- **The matchup**: at Game 1 against a 50-point scorer, or when their scorer is running the series (four points,
+  1.25 a game). Action: `lineMatching` on or off, the sim input both sims read (home last change).
+- A series briefing opens the meeting (the score, storylines, leaders).
+Continue routes the GM into it through the existing `staffMeetingDue` beat gate, which now holds in the playoffs too,
+and the Playoffs screen has a button for it. Forgiving: simmed past or delegated, every item takes the staff's own recommendation, and the injury default is
+always the medical staff's. A play-hurt call is raised once a series per man, again only when facing elimination.
+
+### Playoff hockey in the sim (`src/engine/league/playoffFeel.ts`, quick sim playoff branch only)
+- **Hot goalies**: every goalie carries a spring-long run factor on his night (mean 1.0, sd 6%), so some springs a
+  netminder finds it and steals a round. Mean 1, so league scoring is unchanged.
+- **Tighter, but not too tight**: the quick sim's own playoff scoring multiplier is 0.96 (the shared 0.88 stays for the
+  full sim, whose test bound it is tuned to).
+- **More physical, fewer whistles**: hits ×1.15 on the box score, minor penalties ×0.9.
+- **Louder buildings**: home-ice edge 0.06 in the playoffs (0.045 in the regular season).
+- **Watched game**: the same goalie run factor through the shared game shell, and a playoff edge on intensity (+0.10, +0.04 a round, +0.10 in an elimination game, +0.05 Game 7,
+  capped 0.35) through the existing `intensity` input, which the watched engine reads as hit appetite and a shorter fuse.
+- **Wear over a run** (career): the bracket plays every night where the NHL plays every other, so a 7-game series
+  took the contender's skaters from fatigue 6 to 46 (condition 54%) by Game 7 of round two. Each man who dressed
+  now sheds 4 fatigue on the off-day after a playoff game (a full rest day is 12): wear still builds through a long
+  series, and the break between rounds takes most of it off. Injuries keep their game-count clock.
+- Regular season: untouched. Every change is behind `rules === 'playoff'` or an option the regular season never passes.
+
+### Presentation
+- **Playoffs screen**: your series front and centre (big score, stakes chip, a G1-G7 strip, storylines, leaders, and a
+  "Your staff want a word" button when the meeting is waiting); the bracket's cards open any series' story below; empty
+  rounds say what they wait on; "Springs the club remembers". Seeds fixed.
+- **Dashboard**: the next-game panel is titled "First Round · Game 5" and leads with the series line, stakes and storyline.
+- **Inbox**: junior and European title mail with none of our players goes to the Feed while our run is alive.
+- **Broadcast**: a pregame story card for every playoff game we watch ("GAME 7", "First Round · Tied 3-3"), through
+  the existing storyline cards (2D and 3D directors); no render3d code changed.
+
+### The run's memory
+- Memories (comeback, collapse, Game 7 in or out of overtime, sweep either way, Cup, Final loss) are written when our
+  series ends and kept in the save (40 most recent).
+- They come back: in the next spring's "Playoffs begin" mail ("Last spring ended with a 3-1 series lead against
+  Dallas that did not hold."), in the preview against the same club, in the dashboard's pre-game storyline in the
+  regular season (within three springs), and listed on the Playoffs screen.
+- **The Cup**: the mail names the captain, who he handed it to next, the players who dressed and the GM's own name on
+  the engraving, and the club's title count; the Final's handshake line rides along. The league's champion mail says
+  how our spring ended. The Office's Cup collectible (existing `setCupFacts`) is unchanged.
+- **Beards**: four scenes, a different one each spring.
+
+### The missed-playoff spring
+"No playoffs: the lottery is next": where the club finished, its real odds at first overall from `lotteryOdds`, where
+it picks if nothing moves and how high a draw can take it, and the board's read against its target (or the rebuild it
+signed off on). Continue plays the playoffs a night at a time and the screen can skip; the nightly digest now leads
+with any series decided that night.
+
+### Saves
+`CareerSnapshot.playoffStory` (optional): the spring's series tallies, previews sent, rivalry mail sent, meetings held,
+and the memories. Saves from before the overhaul load clean (tested), and a save made mid-spring before it does not
+mail previews for series already under way.
+
+## Samples (generated, generated league, after)
+
+From `PA_RUN=1 PA_SEASONS=1 PA_CLUB=contender` on the generated league (one spring, untouched output):
+
+> **Series preview: Aurora Northern vs Iron Lake** — 1st seed against 2nd: the Aurora Northern Lights host the Iron
+> Lake Forge to start the Conference Finals. They met four times this season and Aurora Northern went 3-1. In goal,
+> Yannick Anderson (.924 in 42 games) against Isaac Dahl (.915 in 35). Kasper Yablonski led Iron Lake with 59 points;
+> Wyatt Olsen had 50 for Aurora Northern. Iron Lake are missing Anton Novak and Bjorn Virtanen. Sam Carver picks the
+> Aurora Northern Lights, in 7. PuckModel gives Aurora Northern a 55% chance of winning the series.
+
+> **Game 4: Loss 0-1 @ MPR · Lead 3-1** — … 3-1 Aurora Northern Lights. The Maple Ridge Timberwolves are facing
+> elimination. Yannick Anderson has stopped 117 of 124 in the series (.944).
+
+> **Game 5: Loss 0-5 vs HBP · Trail 2-3** — … The Harbor Point Anchors lead 3-2. The next game is an elimination game.
+> 3 in a row for the Harbor Point Anchors, and the series has turned.
+
+> **Game 6: Win 2-1 (OT) @ HBP · Series 3-3** — Sudden death at full strength, and the Aurora Northern Lights got there
+> first. 2-1 in overtime. The winner came from the blue line: Valtteri Novak, at 1:28 of the second overtime. …
+> 3-3. Game 7 is at home. Ulf Olsen has stopped 173 of 185 in the series (.935).
+
+> **Iron Lake win Game 7 against Summit** — Seven games, and Iron Lake won the last one 2-1.
+
+> **Colorado go out in seven** (imported league) — The season ends, 4–3 to the Minnesota Wild. Minnesota took Game 7
+> 3-2 and the series 4-3. The handshakes took two minutes. Nathan MacKinnon stayed on the ice until the Minnesota Wild
+> had gone down the tunnel, then went down his own.
+
+## 3. Calibration (quick sim, the engine of every unwatched playoff game)
+
+`PO_RUN=1 PO_SPRINGS=<n> [PO_MOD=<database.json>] npx vitest run src/engine/league/playoffCalibration.harness.test.ts --no-file-parallelism`
+
+Targets are approximate modern-NHL playoff figures (2010-2024): playoff goals 0.90-0.97 of the regular season's rate,
+20-25% of games to overtime, 3-5% to a second overtime or later, home teams 54-57%, the higher seed winning about 60%
+of series, series lengths about 15/25/33/27% for four to seven games, 3-1 comebacks about one in ten, round-one upsets
+about 45% between close seeds, 35% mid, 25% wide (1 v 8). Regular-season figures count a shootout winner as a goal.
+
+Imported 32-team league (16-team field):
+
+| metric | before (12 springs) | after (60 springs) | target |
+|---|---|---|---|
+| PO / RS goals per game | 0.822 | 0.880 | 0.90-0.97 |
+| OT games | 25.9% | 23.5% | 20-25% |
+| multi-OT games | 5.4% | 4.0% | 3-5% |
+| home win % (RS 53%) | 56.7% | 55.5% | 54-57% |
+| PIM / game (RS 13.9) | 14.22 | 12.58 | at or below RS |
+| hits / game (RS 45.6) | 45.38 | 52.39 | 1.10-1.20 × RS |
+| higher seed wins series | 62.8% | 63.6% | ~60% |
+| length 4/5/6/7 | 13/28/31/27% | 16/27/30/27% | 15/25/33/27% |
+| comebacks from 3-1 | 12.5% (n 96) | 11.0% (n 446) | ~10% |
+| R1 upsets close / mid / wide | 57 / 38 / 6.5% | 49 / 37 / 23% | 45 / 35 / 25% |
+
+Generated 16-team league (8-team field, 200 springs each):
+
+| metric | before | after |
+|---|---|---|
+| PO / RS goals per game | 0.885 | 0.942 |
+| OT games / multi-OT | 22.0% / 4.1% | 22.5% / 3.6% |
+| home win % (RS 52.6%) | 54.2% | 55.3% |
+| PIM / hits per game (RS 16.6 / 45.6) | 16.50 / 45.61 | 14.95 / 52.42 |
+| higher seed wins / Game 7s | 69.6% / 26.9% | 69.9% / 24.3% |
+| comebacks from 3-1 | 11.1% | 9.8% |
+
+The regular-season columns are identical before and after: nothing in the regular-season path changed. The real
+league still runs a little tight on goals (0.88; the playoff field's goalies are better relative to its own average);
+raising the multiplier further would push the generated league above 0.95. The generated league's favourites stay
+strong because its rosters are spread wider than the real league's.
+
+## 4. Not done / for other owners
+
+- **The watched engine** (`src/engine/agent`, another agent's area) plays through the shared game shell
+  (`fullSim.runGame`), so it already reads the shared 0.88 playoff multiplier and repeated 20-minute overtimes; the
+  shell now also takes the goalie run factor (`goalieRun`) in the playoffs. Its own playoff numbers (goals, hits under
+  the intensity edge, overtime share) have not been measured here: that needs the agent engine's scorecard run with
+  `rules: 'playoff'`. Reported, not changed.
+- **Real rest days**: the off-day recovery stands in for a calendar with days between games; dates on the calendar
+  still advance one day per game night.
+- **3D dressing beyond the pregame card**: a playoff patch and a white-out crowd colour for the home team are render3d
+  work; kept out to stay clear of the animation agent.
+- **Voice**: B5.4 names playoff pressers for voice; the elimination/Cup presser still uses the existing text presser.
+- **Prospect watch in a missed spring**: which of our prospects are still alive in junior and European playoffs.

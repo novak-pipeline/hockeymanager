@@ -101,6 +101,9 @@ export function PlayoffsScreen(): JSX.Element {
         )
       })()}
 
+      {/* An opened series sits above the bracket, where the tap was seen. */}
+      {opened && <SeriesStory series={opened} roundName={roundName(opened.round)} />}
+
       {/* Bracket — one column per round; a series opens to its story. */}
       <div
         className="stagger"
@@ -147,8 +150,6 @@ export function PlayoffsScreen(): JSX.Element {
           </div>
         ))}
       </div>
-
-      {opened && <SeriesStory series={opened} roundName={roundName(opened.round)} />}
 
       {data.memories && data.memories.length > 0 && (
         <div className="panel" style={{ padding: '10px 14px' }}>
@@ -319,7 +320,7 @@ function SeriesCard(props: { series: SeriesView; winsNeeded: number; open: boole
           {series.seriesLine ?? series.statusLabel}
         </span>
         {series.stakesLabel && /Game 7|close it out/.test(series.stakesLabel) && (
-          <span className="chip chip-danger" style={{ fontSize: 10, padding: '0 5px' }}>{series.stakesLabel.startsWith('Game 7') ? 'G7' : 'Elim.'}</span>
+          <span className="chip chip-danger" style={{ fontSize: 10, padding: '0 5px' }}>{series.stakesLabel.startsWith('Game 7') ? 'G7' : 'Close-out'}</span>
         )}
       </div>
     </button>

@@ -17,7 +17,7 @@
 import type { ContentCtx, ContentUse, ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
 import { writeBeat } from './beatWriter'
-import { pickStable } from './prose'
+import { pickStable, withArticle } from './prose'
 
 /* ────────────────────────────── facts ────────────────────────────── */
 
@@ -78,6 +78,8 @@ export interface SeriesFacts {
   otGoals: SeriesOtGoal[]
   /** Each club's regular-season points leader (skater), for "held pointless". */
   seasonLeaders: Record<string, { id: string; name: string; pts: number }>
+  /** The Final: the prize is the Cup, not the next round. */
+  final?: boolean
 }
 
 /* ────────────────────────────── state ────────────────────────────── */
@@ -193,14 +195,14 @@ export function seriesNotes(f: SeriesFacts): SeriesNote[] {
   if (gp === 0) return out
   if (s.comebackId) {
     const c = clubOf(f, s.comebackId)
-    out.push({ kind: 'comeback', teamId: c.id, priority: 100, slots: { club: c.short, other: otherOf(f, c.id).short } })
+    out.push({ kind: 'comeback', teamId: c.id, priority: 100, slots: { club: c.name, other: otherOf(f, c.id).name } })
   }
   // A goalie who has found it: three starts or more, .935 or better.
   for (const p of f.players) {
     if (p.pos !== 'G' || p.gp < 3 || p.sa < 60) continue
     const pct = p.sv / p.sa
     if (pct >= 0.935) {
-      out.push({ kind: 'hotGoalie', teamId: p.teamId, playerId: p.id, priority: 80 + Math.round((pct - 0.935) * 400), slots: { name: p.name, sv: String(p.sv), sa: String(p.sa), pct: svPct(p.sv, p.sa), gp: String(p.gp), club: clubOf(f, p.teamId).short, other: otherOf(f, p.teamId).short } })
+      out.push({ kind: 'hotGoalie', teamId: p.teamId, playerId: p.id, priority: 80 + Math.round((pct - 0.935) * 400), slots: { name: p.name, sv: String(p.sv), sa: String(p.sa), pct: svPct(p.sv, p.sa), gp: String(p.gp), club: clubOf(f, p.teamId).name, other: otherOf(f, p.teamId).name } })
     }
   }
   // A club's regular-season scoring leader with nothing to show: three games or more.
@@ -209,17 +211,17 @@ export function seriesNotes(f: SeriesFacts): SeriesNote[] {
     if (!lead || lead.pts < 40) continue
     const line = f.players.find((p) => p.id === lead.id)
     if (!line || line.gp < 3 || line.g + line.a > 0) continue
-    out.push({ kind: 'starQuiet', teamId: club.id, playerId: lead.id, priority: 75 + line.gp, slots: { name: lead.name, gp: String(line.gp), gpWord: word(line.gp), pts: String(lead.pts), club: club.short, other: otherOf(f, club.id).short } })
+    out.push({ kind: 'starQuiet', teamId: club.id, playerId: lead.id, priority: 75 + line.gp, slots: { name: lead.name, gp: String(line.gp), gpWord: word(line.gp), pts: String(lead.pts), club: club.name, other: otherOf(f, club.id).name } })
   }
   // The man running people over: four hits a game or more, twelve at least.
   const hitter = [...f.players].filter((p) => p.pos !== 'G' && p.gp > 0).sort((a, b) => b.hits - a.hits || (a.id < b.id ? -1 : 1))[0]
   if (hitter && hitter.hits >= 12 && hitter.hits >= hitter.gp * 4) {
-    out.push({ kind: 'hitter', teamId: hitter.teamId, playerId: hitter.id, priority: 55 + hitter.hits / 2, slots: { name: hitter.name, hits: String(hitter.hits), gp: String(hitter.gp), club: clubOf(f, hitter.teamId).short, other: otherOf(f, hitter.teamId).short } })
+    out.push({ kind: 'hitter', teamId: hitter.teamId, playerId: hitter.id, priority: 55 + hitter.hits / 2, slots: { name: hitter.name, hits: String(hitter.hits), gp: String(hitter.gp), club: clubOf(f, hitter.teamId).name, other: otherOf(f, hitter.teamId).name } })
   }
   // Overtime winners.
   const lastOt = f.otGoals[f.otGoals.length - 1]
   if (lastOt) {
-    out.push({ kind: 'otHero', teamId: lastOt.teamId, playerId: lastOt.scorerId, priority: lastOt.n === gp ? 70 : 40, slots: { name: lastOt.name, n: String(lastOt.n), ot: otName(lastOt.period), club: clubOf(f, lastOt.teamId).short, other: otherOf(f, lastOt.teamId).short } })
+    out.push({ kind: 'otHero', teamId: lastOt.teamId, playerId: lastOt.scorerId, priority: lastOt.n === gp ? 70 : 40, slots: { name: lastOt.name, n: String(lastOt.n), ot: otName(lastOt.period), club: clubOf(f, lastOt.teamId).name, other: otherOf(f, lastOt.teamId).name } })
   }
   // Three or more straight, after trailing.
   let run = 0
@@ -231,7 +233,7 @@ export function seriesNotes(f: SeriesFacts): SeriesNote[] {
     run++
   }
   if (run >= 3 && run < gp) {
-    out.push({ kind: 'runOfWins', teamId: runner, priority: 60 + run * 3, slots: { club: clubOf(f, runner).short, other: otherOf(f, runner).short, run: String(run), runWord: word(run) } })
+    out.push({ kind: 'runOfWins', teamId: runner, priority: 60 + run * 3, slots: { club: clubOf(f, runner).name, other: otherOf(f, runner).name, run: String(run), runWord: word(run) } })
   }
   // Home ice holding: every game won by the home side, four games or more.
   if (gp >= 4 && f.games.every((g) => winnerOf(g) === g.homeId)) {
@@ -240,7 +242,7 @@ export function seriesNotes(f: SeriesFacts): SeriesNote[] {
   // The series' top scorer, five points or more.
   const scorer = [...f.players].filter((p) => p.pos !== 'G').sort((a, b) => b.g + b.a - (a.g + a.a) || b.g - a.g || (a.id < b.id ? -1 : 1))[0]
   if (scorer && scorer.g + scorer.a >= 5 && scorer.g + scorer.a >= scorer.gp * 1.2) {
-    out.push({ kind: 'scorer', teamId: scorer.teamId, playerId: scorer.id, priority: 50 + scorer.g + scorer.a, slots: { name: scorer.name, g: String(scorer.g), a: String(scorer.a), pts: String(scorer.g + scorer.a), gp: String(scorer.gp), club: clubOf(f, scorer.teamId).short, other: otherOf(f, scorer.teamId).short } })
+    out.push({ kind: 'scorer', teamId: scorer.teamId, playerId: scorer.id, priority: 50 + scorer.g + scorer.a, slots: { name: scorer.name, g: String(scorer.g), a: String(scorer.a), pts: String(scorer.g + scorer.a), gp: String(scorer.gp), club: clubOf(f, scorer.teamId).name, other: otherOf(f, scorer.teamId).name } })
   }
   return out.sort((a, b) => b.priority - a.priority)
 }
@@ -268,8 +270,8 @@ const STATE_POOL: ContentVariant[] = [
   { id: 'ss.t11.b', conditions: { w: 1, l: 1 }, text: `One apiece, and a best-of-five from here.` },
   { id: 'ss.t11.c', conditions: { w: 1, l: 1 }, text: `The {us} and the {them} have a game each.` },
   { id: 'ss.up21.a', conditions: { w: 2, l: 1 }, text: `The {us} lead 2-1.` },
-  { id: 'ss.up21.b', conditions: { w: 2, l: 1 }, text: `2-1 {us}, two wins from the next round.` },
-  { id: 'ss.up21.c', conditions: { w: 2, l: 1 }, text: `The {us} are back in front, 2-1.` },
+  { id: 'ss.up21.b', conditions: { w: 2, l: 1 }, text: `2-1 {us}, two wins from {prize}.` },
+  { id: 'ss.up21.c', conditions: { w: 2, l: 1 }, text: `The {us} have two of the three played.` },
   { id: 'ss.dn12.a', conditions: { w: 1, l: 2 }, text: `The {them} lead 2-1.` },
   { id: 'ss.dn12.b', conditions: { w: 1, l: 2 }, text: `Down 2-1, and the next game decides whether this is a series or a problem.` },
   { id: 'ss.dn12.c', conditions: { w: 1, l: 2 }, text: `1-2. The {us} need the next one.` },
@@ -282,12 +284,12 @@ const STATE_POOL: ContentVariant[] = [
   { id: 'ss.t22.a', conditions: { w: 2, l: 2 }, text: `Tied 2-2. It is a best-of-three now.` },
   { id: 'ss.t22.b', conditions: { w: 2, l: 2 }, text: `Two games each, and nothing settled.` },
   { id: 'ss.t22.c', conditions: { w: 2, l: 2 }, text: `Series tied 2-2.` },
-  { id: 'ss.up31.a', conditions: { w: 3, l: 1 }, text: `The {us} lead 3-1, one win from the next round.` },
+  { id: 'ss.up31.a', conditions: { w: 3, l: 1 }, text: `The {us} lead 3-1, one win from {prize}.` },
   { id: 'ss.up31.b', conditions: { w: 3, l: 1 }, text: `3-1 {us}. The {them} are facing elimination.` },
   { id: 'ss.up31.c', conditions: { w: 3, l: 1 }, text: `One more win. The {us} lead 3-1.` },
   { id: 'ss.dn13.a', conditions: { w: 1, l: 3 }, text: `Down 3-1. Lose again and it is over.` },
   { id: 'ss.dn13.b', conditions: { w: 1, l: 3 }, text: `The {them} lead 3-1. Every game is an elimination game now.` },
-  { id: 'ss.dn13.c', conditions: { w: 1, l: 3 }, text: `1-3, which teams come back from about one time in ten.` },
+  { id: 'ss.dn13.c', conditions: { w: 1, l: 3 }, text: `1-3: lose again and it is over. Teams come back from that about one time in ten.` },
   { id: 'ss.up32.a', conditions: { w: 3, l: 2 }, text: `3-2 {us}. A chance to close it next game.` },
   { id: 'ss.up32.b', conditions: { w: 3, l: 2 }, text: `The {us} lead 3-2 and can finish it next time out.` },
   { id: 'ss.up32.c', conditions: { w: 3, l: 2 }, text: `One win away, 3-2.` },
@@ -330,21 +332,15 @@ const NOTE_POOL: ContentVariant[] = [
   { id: 'sn.home.c', conditions: { kind: 'homeIce' }, text: `Home ice has decided every game so far.` },
   /* ── the scorer ── */
   { id: 'sn.sc.a', conditions: { kind: 'scorer' }, text: `{name} has {pts} points in the series ({g}G {a}A).` },
-  { id: 'sn.sc.b', conditions: { kind: 'scorer' }, text: `{name} is driving it for the {club}: {g} goals and {a} assists in {gp} games.` },
+  { id: 'sn.sc.b', conditions: { kind: 'scorer' }, text: `{name} is driving it for the {club}: {pts} points in {gp} games.` },
   { id: 'sn.sc.c', conditions: { kind: 'scorer' }, text: `The {other} have no answer for {name} yet. {pts} points in {gp} games.` },
 ]
 
-/** What tonight's result sets up next, from our side ({us} {them} {n}). */
+/** Game 7 next, from our side ({us} {them} {where}). */
 const NEXT_POOL: ContentVariant[] = [
-  { id: 'sx.cl.a', conditions: { stakes: 'closeout' }, text: `Game {n} is a chance to close it out.` },
-  { id: 'sx.cl.b', conditions: { stakes: 'closeout' }, text: `The {us} can finish it in Game {n}.` },
-  { id: 'sx.cl.c', conditions: { stakes: 'closeout' }, text: `Game {n}: win and they are through.` },
-  { id: 'sx.el.a', conditions: { stakes: 'elimination' }, text: `Game {n} is an elimination game.` },
-  { id: 'sx.el.b', conditions: { stakes: 'elimination' }, text: `Lose Game {n} and the season is over.` },
-  { id: 'sx.el.c', conditions: { stakes: 'elimination' }, text: `Win Game {n} or clean out the lockers.` },
-  { id: 'sx.g7.a', conditions: { stakes: 'game7' }, text: `Game 7 is {where}.` },
-  { id: 'sx.g7.b', conditions: { stakes: 'game7' }, text: `One game for the series, {where}.` },
-  { id: 'sx.g7.c', conditions: { stakes: 'game7' }, text: `It comes down to Game 7, {where}.` },
+  { id: 'sx.g7.a', conditions: { stakes: 'game7' }, text: `3-3. Game 7 is {where}.` },
+  { id: 'sx.g7.b', conditions: { stakes: 'game7' }, text: `Tied 3-3: one game for the series, {where}.` },
+  { id: 'sx.g7.c', conditions: { stakes: 'game7' }, text: `Three games each. It comes down to Game 7, {where}.` },
 ]
 
 /** A series decided: the write-up ({w} winner, {l} loser, {games}, {len}). */
@@ -416,20 +412,23 @@ export function writeSeriesGameNote(f: SeriesFacts, usId: string, nr: NoRepeat |
   const l = usId === f.high.id ? s.lowWins : s.highWins
   const key = `${f.seriesId}|g${s.played}`
   const parts: string[] = []
-  if (!s.finished) parts.push(pickNote(STATE_POOL, { w, l }, { us: us.name, them: them.name }, `st|${key}`, nr))
+  // Game 7 next: say where it is played (the state line would only repeat "Game 7").
+  const game7 = !s.finished && s.next.stakes === 'game7'
+  if (game7) {
+    const where = s.next.homeId === usId ? 'at home' : `in ${them.short}`
+    parts.push(pickNote(NEXT_POOL, { stakes: 'game7' }, { us: us.name, them: them.name, n: String(s.next.n), where }, `nx|${key}`, nr))
+  } else if (!s.finished) {
+    // The state lines already carry a chance to close or an elimination game.
+    parts.push(pickNote(STATE_POOL, { w, l }, { us: us.name, them: them.name, prize: f.final ? 'the Cup' : 'the next round' }, `st|${key}`, nr))
+  }
   const note = seriesNotes(f)[0]
   if (note) parts.push(pickNote(NOTE_POOL, { kind: note.kind }, note.slots, `nt|${key}|${note.kind}`, nr))
-  if (!s.finished && s.next.stakes !== 'normal' && s.next.stakes !== 'opener') {
-    const stakes: SeriesStakes = s.next.stakes === 'elimination' ? (s.next.facingElimination === usId ? 'elimination' : 'closeout') : s.next.stakes
-    const where = s.next.homeId === usId ? 'at home' : `in ${them.short}`
-    parts.push(pickNote(NEXT_POOL, { stakes }, { us: us.name, them: them.name, n: String(s.next.n), where }, `nx|${key}`, nr))
-  }
   const tag = s.finished ? '' : w === l ? `Series ${w}-${l}` : w > l ? `Lead ${w}-${l}` : `Trail ${w}-${l}`
   return { tag, body: parts.filter(Boolean).join(' ') }
 }
 
 /** The write-up when a series ends (league news; also the frame for our own). */
-export function writeSeriesDecided(f: SeriesFacts, nr: NoRepeat | null): { headline: string; body: string } | null {
+export function writeSeriesDecided(f: SeriesFacts, nr: NoRepeat | null): { headline: string; body: string; kind: 'comeback' | 'game7' | 'sweep' | 'upset' | 'plain' } | null {
   const s = seriesState(f)
   if (!s.finished || !s.winnerId) return null
   const w = clubOf(f, s.winnerId)
@@ -452,12 +451,13 @@ export function writeSeriesDecided(f: SeriesFacts, nr: NoRepeat | null): { headl
     wSeed: ordinal(w.seed), lSeed: ordinal(l.seed),
   }
   const key = `sd|${f.seriesId}`
+  const kind = ctx.comeback ? 'comeback' : ctx.game7 ? 'game7' : ctx.sweep ? 'sweep' : ctx.upset ? 'upset' : 'plain'
   if (nr) {
     const b = writeBeat({ pool: DECIDED_POOL, ctx, slots, key, ledger: nr.ledger, year: nr.year, day: nr.day })
-    return b ? { headline: b.headline, body: b.body } : null
+    return b ? { headline: b.headline, body: b.body, kind } : null
   }
   const v = pickStable(DECIDED_POOL, ctx, key)
-  return v ? { headline: renderTemplate(v.text, slots), body: renderTemplate(v.text2 ?? '', slots) } : null
+  return v ? { headline: renderTemplate(v.text, slots), body: renderTemplate(v.text2 ?? '', slots), kind } : null
 }
 
 /** The handshake line after one of OUR series, from the ledgered pool. */
@@ -546,7 +546,7 @@ export function writeSeriesPreview(p: PreviewFacts, nr: NoRepeat | null): { head
   if (met > 0) {
     const rec = `${ss.w}-${ss.l}${ss.otl ? `-${ss.otl}` : ''}`
     paras.push(ss.w > ss.l + ss.otl
-      ? `They met ${word(met)} times this season and the ${p.us.short} went ${rec}.`
+      ? `They met ${word(met)} times this season and ${p.us.short} went ${rec}.`
       : ss.w < ss.l + ss.otl
         ? `The regular season went the other way: ${rec} in ${word(met)} meetings.`
         : `${word(met).replace(/^./, (c) => c.toUpperCase())} meetings this season, ${rec}, which settles nothing.`)
@@ -557,11 +557,11 @@ export function writeSeriesPreview(p: PreviewFacts, nr: NoRepeat | null): { head
   }
   // The man to stop, and ours.
   if (p.theirStar && p.ourStar) {
-    paras.push(`${p.theirStar.name} led the ${p.them.short} with ${p.theirStar.pts} points; ${p.ourStar.name} had ${p.ourStar.pts} for the ${p.us.short}.`)
+    paras.push(`${p.theirStar.name} led ${p.them.short} with ${p.theirStar.pts} points; ${p.ourStar.name} had ${p.ourStar.pts} for ${p.us.short}.`)
   }
   // Who is missing.
   const out: string[] = []
-  if (p.ourInjured.length) out.push(`The ${p.us.short} start without ${listOf(p.ourInjured)}.`)
+  if (p.ourInjured.length) out.push(`${p.us.short} start without ${listOf(p.ourInjured)}.`)
   if (p.theirInjured.length) out.push(`${p.them.short} are missing ${listOf(p.theirInjured)}.`)
   if (out.length) paras.push(out.join(' '))
   // History and memory.
@@ -576,7 +576,7 @@ export function writeSeriesPreview(p: PreviewFacts, nr: NoRepeat | null): { head
   // The picks.
   const pick = previewPick(p)
   const pickLine = pickNote(PICK_POOL, { pickUs: pick.pundit.usWin }, { ...slots, pundit: p.pundit.name, outlet: p.pundit.outlet, len: String(pick.pundit.len) }, `${key}|pick`, nr)
-  paras.push(`${pickLine} ${p.model.name} gives the ${p.us.short} a ${pick.modelPct}% chance.`)
+  paras.push(`${pickLine} ${p.model.name} gives ${p.us.short} ${withArticle(`${pick.modelPct}%`)} chance of winning the series.`)
   return { headline: `Series preview: ${p.us.short} vs ${p.them.short}`, body: paras.filter(Boolean).join('\n\n') }
 }
 
@@ -641,16 +641,16 @@ export function memoryOf(f: SeriesFacts, usId: string, year: number, isFinal: bo
 export function memoryCallback(m: { year: number; kind: PlayoffMemoryKind; games: string; playerName?: string }, oppShort: string, usShort: string, nowYear?: number): string {
   const when = nowYear === undefined ? `in ${m.year}` : m.year === nowYear - 1 ? 'last spring' : `in ${m.year}`
   switch (m.kind) {
-    case 'comebackWin': return `The last time these two met in the spring, ${when}, the ${usShort} came back from 3-1 down to win it.`
+    case 'comebackWin': return `The last time these two met in the spring, ${when}, ${usShort} came back from 3-1 down to win it.`
     case 'collapse': return `Nobody in ${usShort} has forgotten ${when}: a 3-1 series lead against ${oppShort}, and three straight losses.`
-    case 'game7OtWin': return `${m.playerName ?? 'An overtime goal'} ended their last series in overtime of Game 7, ${when}, and sent the ${usShort} through.`
-    case 'game7OtLoss': return `${when === 'last spring' ? 'Last spring' : capFirst(when)} ${oppShort} beat the ${usShort} in overtime of Game 7${m.playerName ? `, on ${possess(m.playerName)} goal` : ''}.`
-    case 'game7Win': return `They went seven ${when}, and the ${usShort} won Game 7.`
+    case 'game7OtWin': return `${m.playerName ?? 'An overtime goal'} ended their last series in overtime of Game 7, ${when}, and sent ${usShort} through.`
+    case 'game7OtLoss': return `${when === 'last spring' ? 'Last spring' : capFirst(when)} ${oppShort} beat ${usShort} in overtime of Game 7${m.playerName ? `, on ${possess(m.playerName)} goal` : ''}.`
+    case 'game7Win': return `They went seven ${when}, and ${usShort} won Game 7.`
     case 'game7Loss': return `They went seven ${when}, and ${oppShort} won Game 7.`
-    case 'sweepWin': return `${capFirst(when)} the ${usShort} swept them.`
-    case 'sweptBy': return `${capFirst(when)} ${oppShort} swept the ${usShort} out in four.`
-    case 'cup': return `${capFirst(when)} the ${usShort} beat them in the Final and lifted the Cup.`
-    case 'finalLoss': return `${capFirst(when)} ${oppShort} beat the ${usShort} in the Final.`
+    case 'sweepWin': return `${capFirst(when)} ${usShort} swept them.`
+    case 'sweptBy': return `${capFirst(when)} ${oppShort} swept ${usShort} out in four.`
+    case 'cup': return `${capFirst(when)} ${usShort} beat them in the Final and lifted the Cup.`
+    case 'finalLoss': return `${capFirst(when)} ${oppShort} beat ${usShort} in the Final.`
   }
 }
 
@@ -664,7 +664,7 @@ function possess(name: string): string {
  */
 export function lastSpringLine(m: PlayoffMemory, usShort: string): string {
   switch (m.kind) {
-    case 'cup': return `They start as the champions: the ${usShort} beat ${m.oppShort} in the Final last spring.`
+    case 'cup': return `They start as the champions: ${usShort} beat ${m.oppShort} in the Final last spring.`
     case 'finalLoss': return `Last spring ended in the Final, against ${m.oppShort}.`
     case 'collapse': return `Last spring ended with a 3-1 series lead against ${m.oppShort} that did not hold.`
     case 'game7OtLoss': return `Last spring ended in overtime of Game 7 against ${m.oppShort}${m.playerName ? `, on ${possess(m.playerName)} goal` : ''}.`

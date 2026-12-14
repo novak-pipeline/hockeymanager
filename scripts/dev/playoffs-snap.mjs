@@ -29,6 +29,12 @@ try {
 win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 
 async function snap(name) {
+  // The worker answers slowly on a loaded machine: wait out every "Loading…".
+  for (let i = 0; i < 120; i++) {
+    const busy = await win.evaluate(() => /Loading…|Loading\.\.\./.test(document.body.innerText))
+    if (!busy) break
+    await win.waitForTimeout(500)
+  }
   await win.waitForTimeout(900)
   await win.screenshot({ path: join(outDir, `${prefix}-${name}.png`) })
   console.log('snap', name)
@@ -54,7 +60,7 @@ try {
   facts.dashSeries = await win.evaluate(() => document.querySelector('[data-testid="dash-series"]')?.textContent ?? null)
 
   await palette('Playoffs')
-  await win.waitForSelector('[data-testid="playoff-bracket"]', { timeout: 15000 })
+  await win.waitForSelector('[data-testid="playoff-bracket"]', { timeout: 90000 })
   await snap('playoffs')
   facts.spotlight = await win.evaluate(() => document.querySelector('[data-testid="series-spotlight"]')?.innerText ?? null)
   const cards = win.locator('[data-testid="series-card"]')

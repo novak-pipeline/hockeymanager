@@ -9,7 +9,7 @@ import { generateLeague } from '@data/generate'
 import { ratedOverall } from '@engine/ratings/composites'
 import { REGULAR_SEASON_TALK } from '@engine/story/prose'
 import { Career } from './career'
-import type { NewsItem } from './views'
+import type { NewsItem } from '@domain'
 
 function contender(seed: number): { career: Career; data: ReturnType<typeof generateLeague> } {
   const data = generateLeague({ seed })
@@ -24,7 +24,7 @@ function contender(seed: number): { career: Career; data: ReturnType<typeof gene
 
 describe('the playoffs, told as series', () => {
   it('previews, series-aware results, a meeting before games, the Cup, and a clean save', () => {
-    const { career, data } = contender(31)
+    const { career } = contender(31)
     while (career.advanceDay()) { /* regular season */ }
     expect(career.seasonPhase).toBe('playoffs')
 
@@ -76,11 +76,11 @@ describe('the playoffs, told as series', () => {
     // before the overhaul (no playoffStory) still loads.
     const snap = career.exportSnapshot('t', '2026-12-14')
     expect(snap.playoffStory).toBeDefined()
-    const back = Career.fromSnapshot(structuredClone(snap), data)
+    const back = Career.fromSnapshot(structuredClone(snap))
     expect(back.getPlayoffs()?.memories ?? []).toEqual(career.getPlayoffs()?.memories ?? [])
     const old = structuredClone(snap) as Partial<typeof snap>
     delete old.playoffStory
-    const legacy = Career.fromSnapshot(old as typeof snap, data)
+    const legacy = Career.fromSnapshot(old as typeof snap)
     expect(legacy.getPlayoffs()).not.toBeNull()
     expect(legacy.getPlayoffs()!.memories).toBeUndefined()
   }, 300_000)
