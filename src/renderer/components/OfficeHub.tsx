@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardView, InboxView, OfficeItemView, OfficeView, OwnerRequestView } from '../../worker/protocol'
-import type { StaffView, TradesView } from '@engine/career/views'
+import type { StaffView, TacticsView, TradesView } from '@engine/career/views'
 import { OfficeViewer, type PlacedItem } from '@render3d/office/officeViewer'
 import type { OfficeShotName } from '@render3d/office/officeGlide'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -37,11 +37,12 @@ const WALL_SLOT = /^(case|trophy|top|centre|wide)/
 const CASE_PAGE = 12
 
 const HINT: Record<OfficeShotName, string> = {
-  hero: 'The computer, the phone, the trophy wall or the door · drag to look around, scroll to zoom',
+  hero: 'The computer, the phone, the trophy wall, the door or the window · drag to look around, scroll to zoom',
   computer: 'Back to the desk',
   phone: 'The phone',
   trophies: 'Hover an item for its plaque, click to read it',
   door: 'The meeting room',
+  window: 'The building',
 }
 
 export function OfficeHub(props: {
@@ -72,6 +73,8 @@ export function OfficeHub(props: {
   const { data: ownerReq } = useScreenData<OwnerRequestView | null>(() => client.getOwnerRequest(), (r) => (r.type === 'ownerRequest' ? r.ownerRequest : null))
   const { data: staff } = useScreenData<StaffView>(() => client.getTeamStaff(), (r) => (r.type === 'teamStaff' ? r.staff : null))
   const { data: trades } = useScreenData<TradesView>(() => client.getTrades(), (r) => (r.type === 'trades' ? r.trades : null))
+  // the whiteboard on the door wall carries the club's current lines
+  const { data: tactics } = useScreenData<TacticsView>(() => client.getTactics(), (r) => (r.type === 'tactics' ? r.tactics : null))
   const call = useMemo(() => pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, seen: seenSet(), atTradeDesk: false }), [inbox, ownerReq, staff, trades])
 
   const d = props.dashboard
@@ -178,6 +181,24 @@ export function OfficeHub(props: {
       })
     }
   }, [call, d, meetingWaiting, ready])
+
+  /* ── the whiteboard: the lines in marker, a heading for the time of year ── */
+  useEffect(() => {
+    const v = viewerRef.current
+    if (!v || !ready || !tactics) return
+    const sur = (n: string | undefined): string => (n ?? '').trim().split(/\s+/).pop() ?? ''
+    const row = (l: { player: { name: string } | null }[]): string[] => l.map((x) => sur(x.player?.name)).filter(Boolean)
+    const phase = d?.phase
+    const heading = phase === 'playoffs' ? 'Playoffs: one game at a time'
+      : d?.nextGame ? `${d.nextGame.home ? 'vs' : '@'} ${d.nextGame.opponentName} · ${fmtDate(d.nextGame.date)}`
+        : 'Summer: next year\'s lines'
+    v.setWhiteboard({
+      heading,
+      forwards: tactics.lines.forwards.map(row),
+      defence: tactics.lines.defensePairs.map(row),
+      goalies: tactics.lines.goalies.map((g) => sur(g.player?.name)).filter(Boolean),
+    })
+  }, [tactics, d, ready])
 
   /* ── moving between shots ── */
   const glide = useCallback(async (to: OfficeShotName): Promise<void> => {
@@ -303,7 +324,7 @@ export function OfficeHub(props: {
           {shot === 'hero' && !hotHover && (
             <div className="office-hint">{HINT.hero}{call ? ' · the phone is ringing' : ''}{meetingWaiting ? ' · someone is waiting outside' : ''}</div>
           )}
-          {shot === 'hero' && hotHover && <div className="office-hint">{hotHover === 'computer' ? 'Sit down at the desk' : hotHover === 'phone' ? (call ? `Pick up · ${call.callerName}` : 'The phone') : hotHover === 'door' ? 'The meeting room' : 'The trophy wall'}</div>}
+          {shot === 'hero' && hotHover && <div className="office-hint">{hotHover === 'computer' ? 'Sit down at the desk' : hotHover === 'phone' ? (call ? `Pick up · ${call.callerName}` : 'The phone') : hotHover === 'door' ? 'The meeting room' : hotHover === 'window' ? 'Look out at the building' : 'The trophy wall'}</div>}
           {shot !== 'hero' && <div className="office-hint">{HINT[shot]} · click anywhere else to step back</div>}
           {fresh.length > 0 && shot === 'hero' && panel === 'none' && !card && (
             <div className="office-fresh">

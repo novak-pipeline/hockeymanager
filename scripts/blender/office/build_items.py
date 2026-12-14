@@ -414,19 +414,49 @@ def ring_box(name):
     return r
 
 def vintage_phone(name):
+    """A 1950s desk rotary phone: a rounded body lofted from a broad base to a sloped dial face, a
+    ten-hole dial with a nickel finger stop, two cradle horns, a curved handset resting in them, and a
+    coiled cord to the side. Front (the dial) toward +X."""
     r = root(name)
-    lathe(f'{name}.body', [(0, 0), (0.09, 0), (0.092, 0.006), (0.085, 0.04), (0.06, 0.07), (0.035, 0.08), (0, 0.08)], M['phone_black'], r, segs=48)
-    dial = lathe(f'{name}.dial', [(0, 0), (0.038, 0), (0.038, 0.004), (0.03, 0.006), (0, 0.006)], M['nickel'], r, segs=40)
-    dial.data.transform(Matrix.Translation((0.055, 0, 0.045)) @ Matrix.Rotation(math.radians(55), 4, 'Y'))
-    for s in (-1, 1):
-        box(f'{name}.cradle{s}', (0.03, 0.014, 0.03), (-0.005, s * 0.055, 0.085), M['phone_black'], r, bevel=0.004)
-    hs = []
-    for i in range(13):
-        t = i / 12
-        hs.append((-0.005, -0.095 + 0.19 * t, 0.112 - 0.02 * math.sin(math.pi * t)))
-    tube(f'{name}.handset', hs, 0.014, M['phone_black'], r, segs=14)
-    for s in (-1, 1):
-        lathe(f'{name}.cup{s}', [(0, 0), (0.026, 0), (0.028, 0.02), (0, 0.024)], M['phone_black'], r, segs=32).data.transform(Matrix.Translation((-0.005, s * 0.095, 0.118)) @ Matrix.Rotation(math.radians(180), 4, 'X'))
+    secs = []
+    for i in range(9):
+        t = i / 8
+        z = 0.095 * t
+        depth = 0.22 - 0.09 * t ** 1.4      # the front slopes back as it rises
+        width = 0.2 - 0.04 * t ** 2
+        xo = -0.045 * t ** 1.4
+        rad = 0.03 + 0.02 * t
+        secs.append([(xo + px, py, z) for px, py in rrect(depth, width, r=rad, k=4)])
+    rings = [[Vector(p) for p in sec] for sec in secs]
+    loft(f'{name}.body', rings, M['phone_black'], r, caps=(True, True), smooth_angle=55)
+    # the dial on the sloped front: a dark disc with ten finger holes round a cream label, a nickel stop
+    slope = math.radians(38)
+    dc = Vector((0.052, 0, 0.058))
+    R = Matrix.Translation(dc) @ Matrix.Rotation(math.radians(90) - slope, 4, 'Y')
+    disc = lathe(f'{name}.dial', [(0, 0), (0.042, 0), (0.042, 0.006), (0.038, 0.008), (0, 0.008)], M['nickel'], r, segs=48); disc.data.transform(R)
+    lab = lathe(f'{name}.label', [(0, 0.008), (0.014, 0.008), (0.014, 0.0095), (0, 0.0095)], M['paper'], r, segs=32); lab.data.transform(R)
+    for k in range(10):
+        a = math.radians(60 + k * 25)
+        hole = lathe(f'{name}.hole{k}', [(0, 0.0081), (0.0055, 0.0081), (0.0055, 0.0088), (0, 0.0088)], M['phone_black'], r, segs=16)
+        hole.data.transform(R @ Matrix.Translation((0.028 * math.cos(a), 0.028 * math.sin(a), 0)))
+    tube(f'{name}.stop', [tuple(R @ Vector((0.03, -0.03, 0.009))), tuple(R @ Vector((0.042, -0.042, 0.012)))], 0.002, M['nickel'], r, segs=8)
+    # cradle horns on the top
+    for sgn in (-1, 1):
+        tube(f'{name}.horn{sgn}', [(-0.04, sgn * 0.06, 0.092), (-0.04, sgn * 0.066, 0.118), (-0.04, sgn * 0.072, 0.126)], 0.009, M['phone_black'], r, segs=12)
+    # the handset: a gently bowed grip with a bulb at each end (ear and mouth), lying in the horns
+    hz = 0.13
+    grip = [(-0.04, -0.1 + 0.2 * i / 12, hz + 0.012 * math.sin(math.pi * i / 12)) for i in range(13)]
+    tube(f'{name}.handset', grip, 0.012, M['phone_black'], r, segs=14)
+    for sgn in (-1, 1):
+        cup = lathe(f'{name}.cup{sgn}', [(0, 0), (0.024, 0), (0.027, 0.016), (0.02, 0.026), (0, 0.028)], M['phone_black'], r, segs=32)
+        cup.data.transform(Matrix.Translation((-0.04, sgn * 0.102, hz + 0.004)) @ Matrix.Rotation(math.radians(180), 4, 'X'))
+    # a coiled cord from the mouthpiece end down to the body's side
+    coil = []
+    for i in range(121):
+        t = i / 120
+        c = Vector((-0.02 - 0.03 * t, -0.11 - 0.02 * math.sin(math.pi * t), 0.11 - 0.1 * t))
+        coil.append(tuple(c + Vector((0.006 * math.cos(t * 60), 0.006 * math.sin(t * 60), 0))))
+    tube(f'{name}.cord', coil, 0.0022, M['phone_black'], r, segs=6)
     return r
 
 def nameplates(name):
@@ -445,10 +475,10 @@ def case_bay(name, W=1.075, H=0.583, D=0.4):
     box(f'{name}.back', (0.012, W - 0.004, H - 0.004), (-D + 0.012, 0, H / 2), M['felt'], r)
     # riser for the back row: walnut front, felt top
     rz, rd = 0.25, 0.19
-    box(f'{name}.riser', (rd, W - 0.006, rz), (-D + 0.018 + rd / 2, 0, 0.012 + rz / 2 - 0.0005), M['walnut'], r, bevel=0.003)
+    box(f'{name}.riser', (rd, W - 0.006, rz), (-D + 0.018 + rd / 2, 0, 0.012 + rz / 2 - 0.0005), M['leather_navy'], r, bevel=0.003)
     box(f'{name}.riser_top', (rd - 0.006, W - 0.012, 0.004), (-D + 0.018 + rd / 2, 0, 0.012 + rz + 0.0015), M['felt'], r)
     # a low step for the front row
-    box(f'{name}.step', (0.15, W - 0.006, 0.06), (-0.192 + 0.075 + 0.002, 0, 0.012 + 0.03 - 0.0005), M['walnut'], r, bevel=0.003)
+    box(f'{name}.step', (0.15, W - 0.006, 0.06), (-0.192 + 0.075 + 0.002, 0, 0.012 + 0.03 - 0.0005), M['leather_navy'], r, bevel=0.003)
     box(f'{name}.step_top', (0.144, W - 0.012, 0.004), (-0.192 + 0.075 + 0.002, 0, 0.012 + 0.06 + 0.0015), M['felt'], r)
     # bronze frame + glass front, 6 mm inside the niche opening
     f = 0.014
@@ -739,8 +769,9 @@ def mask2(parent, base, s=1.0, paint=None, accent=None, cage=None):
     loop = [P(-0.98 + 1.96 * i / 20, v1 + 0.02, off) for i in range(21)] + [P(0.98, v1 - (v1 - v0) * i / 6, off) for i in range(1, 7)] + \
            [P(0.98 - 1.96 * i / 20, v0 - 0.03, off) for i in range(1, 21)] + [P(-0.98, v0 + (v1 - v0) * i / 6, off) for i in range(1, 7)]
     tube(f'{parent.name}.cage_rim', [tuple(p) for p in loop], rad * 1.2, cage, parent, segs=8)
-    for k_, u in enumerate((-0.5, -0.17, 0.17, 0.5)):
-        tube(f'{parent.name}.cbar{k_}', [tuple(P(u, v0 - 0.03 + (v1 - v0 + 0.05) * i / 8, off)) for i in range(9)], rad, cage, parent, segs=8)
+    # cat-eye bars: they fan out over the brow and gather toward the mouth
+    for k_, u in enumerate((-0.56, -0.2, 0.2, 0.56)):
+        tube(f'{parent.name}.cbar{k_}', [tuple(P(u * (0.72 + 0.28 * i / 8), v0 - 0.03 + (v1 - v0 + 0.05) * i / 8, off)) for i in range(9)], rad, cage, parent, segs=8)
     for k_, v in enumerate((v0 + (v1 - v0) * 0.35, v0 + (v1 - v0) * 0.7)):
         tube(f'{parent.name}.hbar{k_}', [tuple(P(-0.98 + 1.96 * i / 14, v, off * 1.004)) for i in range(15)], rad, cage, parent, segs=8)
     # posts where the cage is screwed to the shell (so it is visibly held, not floating)

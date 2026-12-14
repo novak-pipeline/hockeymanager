@@ -12,10 +12,10 @@ const back = document.getElementById('back') as HTMLButtonElement
 if (q.get('clean') === '1') document.body.classList.add('clean')
 
 const LABEL: Record<OfficeShotName, string> = {
-  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room',
+  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building',
 }
 const look: Partial<OfficeLook> = {}
-for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef'] as const) if (q.get(k)) look[k] = Number(q.get(k))
+for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef', 'ao', 'grade'] as const) if (q.get(k)) look[k] = Number(q.get(k))
 
 // The club's arena through the window (docs/OFFICE-10X-PLAN.md P3): the match renderer's arena, with
 // the arena art ($ARENA_LAB/export) through the same bridge the app's preload gives.
@@ -149,6 +149,11 @@ if (q.get('kit') !== null) {
   })), (Number(q.get('kit')) * Math.PI) / 180)
 }
 
+viewer.setWhiteboard({
+  heading: 'vs Harbour City · Nov 12', forwards: [['Okafor', 'Rehak', 'Ward'], ['Strand', 'Kallio', 'Vance'], ['Haugen', 'Brisebois', 'Delorme'], ['Ostrom', 'Morrow', 'Lind']],
+  defence: [['Lindqvist', 'Moreau'], ['Pike', 'Sandberg'], ['Adeyemi', 'Roy']], goalies: ['Lindqvist', 'Barker'],
+})
+
 declare global { interface Window { __office?: unknown } }
 window.__office = {
   viewer, tour, ready: true,
@@ -157,4 +162,6 @@ window.__office = {
   shot(name: OfficeShotName) { manual = true; if (q.get('kit') === null) viewer.setShot(name); viewer.frame(0) },
   setLook(p: Partial<OfficeLook>) { viewer.setLook(p) },
   grab(): string { return viewer.renderer.domElement.toDataURL('image/png') },
+  /** mean frame time (ms) over n frames at the current shot, GPU work included */
+  perf(n = 120): number { manual = true; return viewer.measureFrameMs(n) },
 }

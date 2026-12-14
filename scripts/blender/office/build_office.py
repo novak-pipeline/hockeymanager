@@ -325,8 +325,13 @@ downlight('DL_window_e', 1.6, 2.65, SOFFIT, 14, size=60)
 
 # window: arena light coming in (cool), and the cove glow helper
 wl = bpy.data.lights.new('WindowLight', 'AREA'); wl.shape = 'RECTANGLE'; wl.size = 2 * WX; wl.size_y = SOFFIT
-wl.energy = 90; wl.color = (0.82, 0.88, 1.0)
+wl.energy = 120; wl.color = (0.88, 0.92, 1.0)
 o = link(bpy.data.objects.new('WindowLight', wl)); o.location = (0, RY - 0.05, SOFFIT / 2); o.rotation_euler = (math.radians(-90), 0, 0)
+
+# the ice's glow from below the glass, lifting the ceiling by the window (motivated by the rink)
+il = bpy.data.lights.new('IceBounce', 'AREA'); il.shape = 'RECTANGLE'; il.size = 2 * WX; il.size_y = 0.4
+il.energy = 45; il.color = (0.86, 0.92, 1.0)
+o = link(bpy.data.objects.new('IceBounce', il)); o.location = (0, RY - 0.15, 0.08); o.rotation_euler = (math.radians(-35), 0, 0)
 
 # ------------------------------------------------------------------ arena matte beyond the window
 mj = json.load(open(f'{G}/arena_matte.json'))
@@ -336,7 +341,20 @@ pitch = math.radians(mj['display_pitch_deg']); hfov = math.radians(mj['display_h
 D = 70.0
 fwd = Vector((0, math.cos(pitch), math.sin(pitch)))
 mw = 2 * D * math.tan(hfov / 2); mh = mw / mj['aspect']
-m_matte = emissive('arena_matte', (1, 1, 1), 1.05, f'{G}/arena_matte_soft.jpg')
+# Round 3: the live arena (src/render3d/office/officeWindow.ts) replaces the matte painting in the game;
+# in the bake and the reflection panorama the window is a soft glow graded like that arena: dark
+# rafters, a warm crowd band, the bright ice low in the glass.
+m_matte = emissive('arena_matte', (1, 1, 1), 1.0)
+_nt, _lk = nodes_of(m_matte)
+_b = bsdf_of(m_matte)
+_tc = _nt.new('ShaderNodeTexCoord'); _sep = _nt.new('ShaderNodeSeparateXYZ'); _cr = _nt.new('ShaderNodeValToRGB')
+_lk.new(_tc.outputs['UV'], _sep.inputs['Vector']); _lk.new(_sep.outputs['Y'], _cr.inputs['Fac'])
+_els = _cr.color_ramp.elements
+_els[0].position = 0.0; _els[0].color = (1.35, 1.38, 1.42, 1)       # the ice
+_els[1].position = 1.0; _els[1].color = (0.012, 0.014, 0.02, 1)      # the roof
+for pos, col in ((0.3, (0.9, 0.92, 0.95, 1)), (0.38, (0.32, 0.27, 0.22, 1)), (0.62, (0.2, 0.17, 0.15, 1)), (0.72, (0.05, 0.05, 0.06, 1))):
+    e = _cr.color_ramp.elements.new(pos); e.color = col
+_lk.new(_cr.outputs['Color'], _b.inputs['Emission Color'])
 matte = plane('ArenaMatte', mw, mh, EYE_O + fwd * D, (math.radians(90) + pitch, 0, 0), m_matte)
 matte.visible_diffuse = False; matte.visible_shadow = False
 matte['matte'] = 1
@@ -547,7 +565,8 @@ croot, cnew = import_gltf(f'{A}/models/modern_wooden_cabinet/modern_wooden_cabin
 CTOP = 0.68
 # photo above the credenza (decor). The pennant row, the wall frames and the credenza-top items are
 # collectible slots now (earned division titles, trade sheets, polaroids…), not baked props.
-frame('Wall_photo', 1.2, 0.8, f'{G}/photo_bowl.png', (-RX + 0.02, 1.72, 1.62), (math.radians(90), 0, math.radians(90)), depth=0.03, border=0.03, mat_border=0.07)
+# (round 3) the whiteboard with the club's current lines hangs here, drawn at runtime (officeViewer.ts)
+PROBES['whiteboard'] = [-RX + 0.3, 1.72, 1.62]
 # small items on the credenza
 sroot, snew = import_gltf(f'{A}/models/standing_picture_frame_02/standing_picture_frame_02.gltf', 'Cred_photo', (-RX + 0.3, 0.45, CTOP), rot_z=math.radians(-80))
 book2, bnew2 = import_gltf(f'{A}/models/book_encyclopedia_set_01/book_encyclopedia_set_01.gltf', 'Cred_books', (-RX + 0.22, 1.7, CTOP), rot_z=math.radians(-90))
@@ -564,10 +583,68 @@ for i, y in enumerate((0.85, 1.12, 1.4)):
 
 # ------------------------------------------------------------------ chairs, rug, plants, desk photo
 cr, cn = import_gltf(f'{A}/models/mid_century_lounge_chair/mid_century_lounge_chair.gltf', 'GM_chair', (DX - 0.25, DY - 0.88, 0), rot_z=math.radians(180 + 8))
-gr, gn = import_gltf(f'{A}/models/modern_arm_chair_01/modern_arm_chair_01.gltf', 'Guest_chair', (2.25, -1.55, 0), rot_z=math.radians(-125))
+gr, gn = import_gltf(f'{A}/models/modern_arm_chair_01/modern_arm_chair_01.gltf', 'Guest_chair', (2.55, -2.35, 0), rot_z=math.radians(-135))
 pr, pn = import_gltf(f'{A}/models/potted_plant_01/potted_plant_01.gltf', 'Plant_NE', (2.82, 2.62, 0), rot_z=math.radians(40), bake='')
 pr2, pn2 = import_gltf(f'{A}/models/potted_plant_02/potted_plant_02.gltf', 'Plant_SW', (-3.05, -2.6, 0), rot_z=math.radians(10), bake='')
 dr, dn = import_gltf(f'{A}/models/standing_picture_frame_01/standing_picture_frame_01.gltf', 'Desk_photo', (DX + 0.88, DY + 0.24, DZ), rot_z=math.radians(-90 - 30))
+# ------------------------------------------------------------------ round 3: set dressing and warm practicals
+m_lampshade = emissive('lampshade_warm', (1.0, 0.62, 0.32), 0.9)
+m_linen = flat('linen_shade', (0.42, 0.35, 0.27), 0.9)
+def bbox_world(objs):
+    lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3)
+    bpy.context.view_layer.update()
+    for o in objs:
+        if o.type != 'MESH': continue
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
+    return lo, hi
+# the desk lamp, back left of the desk, its head toward the keyboard: a warm pool on the desk
+lr, ln = import_gltf(f'{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf', 'Desk_lamp', (DX - 0.88, DY + 0.34, DZ), rot_z=math.radians(-30), scale=0.62)
+# the CC0 lamp is workshop orange: refinish it in dark bronze to sit with the room's metals
+for o in ln:
+    if o.type == 'MESH':
+        for sl in o.material_slots:
+            if sl.material:
+                b = bsdf_of(sl.material)
+                for ln_ in list(b.inputs['Base Color'].links): sl.material.node_tree.links.remove(ln_)
+                b.inputs['Base Color'].default_value = (0.03, 0.026, 0.022, 1); b.inputs['Metallic'].default_value = 0.85
+                if not b.inputs['Roughness'].links: b.inputs['Roughness'].default_value = 0.38
+llo, lhi = bbox_world(ln)
+print('desk lamp bbox', tuple(round(v, 3) for v in llo), tuple(round(v, 3) for v in lhi), flush=True)
+# the bulb: the model's own '_light' material glows warm, and the spot sits at its faces' centre
+bulb = None
+for o in ln:
+    if o.type != 'MESH': continue
+    for i, sl in enumerate(o.material_slots):
+        if sl.material and sl.material.name.endswith('_light'):
+            b = bsdf_of(sl.material)
+            b.inputs['Emission Color'].default_value = (1.0, 0.72, 0.42, 1); b.inputs['Emission Strength'].default_value = 6.0
+            ps = [o.matrix_world @ p.center for p in o.data.polygons if p.material_index == i]
+            if ps: bulb = sum(ps, Vector()) / len(ps)
+lamp = bpy.data.lights.new('Lamp_desk', 'SPOT'); lamp.energy = 32; lamp.color = (1.0, 0.72, 0.45); lamp.spot_size = math.radians(95); lamp.spot_blend = 0.85; lamp.shadow_soft_size = 0.03
+lo_ = link(bpy.data.objects.new('Lamp_desk', lamp))
+lo_.location = (bulb - Vector((0, 0, 0.02))) if bulb is not None else ((llo.x + lhi.x) / 2 + 0.05, (llo.y + lhi.y) / 2 - 0.05, lhi.z - 0.05)
+print('desk lamp bulb at', tuple(round(v, 3) for v in lo_.location), flush=True)
+lo_.rotation_euler = (Vector((DX - 0.45, DY - 0.05, DZ)) - lo_.location).to_track_quat('-Z', 'Y').to_euler()
+# two linen-shade wall sconces on the door wall: by the door, and by the window end of the whiteboard
+def sconce(name, y, z):
+    x = -RX
+    cyl(name + '_plate', 0.05, 0.012, (x + 0.006, y, z), m_brass, rot=(0, math.radians(90), 0), bake='PROPS')
+    cyl(name + '_arm', 0.008, 0.12, (x + 0.07, y, z), m_brass, rot=(0, math.radians(90), 0), bake='PROPS')
+    lathe(name + '_shade', [(0.095, -0.11), (0.1, -0.11), (0.088, 0.11), (0.083, 0.11)], m_linen, (x + 0.17, y, z + 0.02), bake='PROPS')
+    cyl(name + '_glow', 0.08, 0.2, (x + 0.17, y, z + 0.02), m_lampshade, bake='')
+    li = bpy.data.lights.new(name, 'POINT'); li.energy = 5; li.color = (1.0, 0.7, 0.44); li.shadow_soft_size = 0.05
+    o = link(bpy.data.objects.new(name, li)); o.location = (x + 0.17, y, z + 0.02)
+sconce('Sconce_door', -2.42, 1.65)
+sconce('Sconce_window', 2.58, 1.62)
+# the scouting binder and a clipboard of notes on the desk; a succulent on the credenza; a clock over the door
+import_gltf(f'{A}/models/binder_notebook/binder_notebook.gltf', 'Desk_binder', (DX - 0.66, DY - 0.24, DZ), rot_z=math.radians(12))
+import_gltf(f'{A}/models/clipboard/clipboard.gltf', 'Desk_clipboard', (DX + 0.02, DY - 0.3, DZ + 0.001), rot_z=math.radians(-6))
+import_gltf(f'{A}/models/potted_plant_04/potted_plant_04.gltf', 'Cred_plant', (-RX + 0.3, 2.0, CTOP), rot_z=math.radians(30), bake='')
+cr2, cn2 = import_gltf(f'{A}/models/wall_clock/wall_clock.gltf', 'Wall_clock', (-RX + 0.03, -1.25, 2.55), rot_z=math.radians(-90))
+
+
 # rug
 bm = bmesh.new()
 bmesh.ops.create_cube(bm, size=1.0)
@@ -609,6 +686,8 @@ CAMS = {
     # a step back and a touch higher than Phase 1: all four bays of the puck case clear the guest chair
     'trophies': {'pos': (-0.6, -0.35, 1.68), 'target': (3.4, 0.05, 1.42), 'fov': 62},
     'door':     {'pos': (0.55, -0.2, 1.62), 'target': (-3.5, -0.35, 1.3), 'fov': 62},
+    # round 3: stand at the glass beside the desk and look down at the ice
+    'window':   {'pos': (-0.78, 2.32, 1.66), 'target': (-0.4, 8.0, 0.72), 'fov': 70},
 }
 for nm, c in CAMS.items():
     cd = bpy.data.cameras.new(f'CAM_{nm}'); cd.lens_unit = 'FOV'; cd.sensor_fit = 'VERTICAL'
@@ -619,6 +698,7 @@ for nm, c in CAMS.items():
     co.rotation_euler = (Vector(c['target']) - Vector(c['pos'])).to_track_quat('-Z', 'Y').to_euler()
 scene.camera = bpy.data.objects['CAM_hero']
 HOTSPOTS = {
+    'window':   {'center': (0.0, RY - 0.05, 1.45), 'size': (2 * WX, 0.12, 2.7)},
     'computer': {'center': (MON.x, MON.y, 1.0), 'size': (0.8, 0.45, 0.6)},
     'phone':    {'center': (PH.x, PH.y, DZ + 0.05), 'size': (0.36, 0.32, 0.16)},
     'trophies': {'center': (3.3, 0.05, 1.8), 'size': (0.45, 4.5, 2.0)},

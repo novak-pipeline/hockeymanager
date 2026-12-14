@@ -28,7 +28,7 @@ const grab = async (file) => {
   const b64 = await page.evaluate(() => window.__office.grab().split(',')[1])
   await writeFile(file, Buffer.from(b64, 'base64'))
 }
-for (const s of ['hero', 'computer', 'phone', 'trophies', 'door']) {
+for (const s of ['hero', 'computer', 'phone', 'trophies', 'door', 'window']) {
   await page.evaluate((s) => { window.__office.shot(s); window.__office.shot(s) }, s)
   await grab(`${out}/office_${s}.png`)
   console.log('still', s)

@@ -30,6 +30,11 @@ Round 2 (same day, plan §11): a real stick on a walnut board, a helmet-shaped g
 colours, engraved medallions on the shields, printed certificates, items scaled up in the niches, a
 warm spot per filled niche, the club's crest board in the centre niche until a Cup, visible case glass.
 
+Round 3 (plan §12): re-baked with the arena glow, a desk lamp and wall sconces, binder/clipboard/clock/
+succulent (CC0), the lines whiteboard, a window shot, grade + GTAO + close-up DOF, a new rotary phone.
+Art built into `K:/office-lab/r3`, published to `K:/office-lab/export` (the round-2 art kept in
+`K:/office-lab/export-r2`).
+
 Engine numbers live as named constants in `office.ts` (`TEAM_STREAK_MIN`, `POINT_STREAK_MIN`,
 `isHistoricTier`, `CASE_CAPACITY`). The trophy-wall camera moved a step back and up (all four case bays
 clear the guest chair); niche nameplates are brass plates fixed flush to the shelf lip (no more loose
