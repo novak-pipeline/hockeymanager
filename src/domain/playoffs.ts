@@ -20,6 +20,9 @@ export interface SeriesGameResult {
   homeGoals: number
   awayGoals: number
   decidedBy: 'regulation' | 'overtime'
+  /** Career match-day it was played on (docs/PLAYOFFS.md). Optional/additive:
+   *  absent on saves from before it was recorded. */
+  day?: number
 }
 
 export interface PlayoffSeries {

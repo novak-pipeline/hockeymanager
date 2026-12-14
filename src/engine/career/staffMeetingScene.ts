@@ -31,6 +31,7 @@ import {
   INJURY_RISK_POOL, FATIGUE_POOL, GOALIE_POOL, INJURY_LEAD_POOL, STRETCH_LEAD_POOL, DEADLINE_POOL, MORALE_POOL,
   REPLY_POOL, FARM_LEAD_POOL, CHEM_LEAD_POOL, SLUMP_POOL, TRACK_POOL, CAP_POOL, FOLLOW_PLAN_POOL, FOLLOW_BENCH_POOL, DEVPLAN_POOL, sayFresh, capFirst,
 } from './staffMeetingLines'
+import { PLAYOFF_OPEN_POOL, PLAYOFF_GOALIE_POOL, PLAYOFF_HURT_POOL, PLAYOFF_HURT_REPLY_POOL, PLAYOFF_MATCHUP_POOL } from './playoffMeetingLines'
 
 /* ────────────────────────── the executable action ────────────────────────── */
 
@@ -46,6 +47,9 @@ export type StaffAction =
   | { type: 'tactic'; direction: SuggestionDirection }
   | { type: 'setDevFocus'; playerId: string } // apply the coach's recommended development plan
   | { type: 'swapGoalies' } // the backup takes the net; the starter becomes the backup
+  // docs/PLAYOFFS.md §2 — the pre-game playoff meeting's calls:
+  | { type: 'playThrough'; playerId: string } // cleared against medical advice: he dresses hurt
+  | { type: 'lineMatching'; on: boolean } // chase the matchup (last change) or roll four lines
 
 export interface StaffProposalOption {
   id: string
@@ -130,6 +134,11 @@ export type StaffFinding =
   | { kind: 'tacticMisfit'; coachFit: number; direction: SuggestionDirection }
   | { kind: 'devFocusUnset'; playerId: string; name: string; potential: number; suggested: string; where: string }
   | { kind: 'goalieStruggle'; playerId: string; name: string; gp: number; svText: string; backupId: string; backupName: string; backupGp: number; backupSvText?: string; backupBetter: boolean }
+  // ── the playoffs (docs/PLAYOFFS.md §2): decided before the next game ──
+  | { kind: 'playoffGoalie'; starterId: string; starterName: string; starterLine: string; backupId: string; backupName: string; backupLine: string; lean: 'switch' | 'ride' }
+  | { kind: 'playoffPlayHurt'; playerId: string; name: string; games: number; injury: string; elimination: boolean }
+  | { kind: 'playoffMatchup'; star: string; starLine: string; opp: string; home: boolean; on: boolean; lean: 'on' | 'off' }
+  | { kind: 'seriesInfo'; title: string; facts: string[] }
   // ── info briefings (no decision; cite real numbers) ──
   | { kind: 'teamFormInfo'; record: string; points: number; lastTen: string; gfPer: number; gaPer: number; streakText: string; trend: 'up' | 'down' | 'flat'; gp?: number; raceText?: string; streakKind?: 'W' | 'L' | 'O'; streakLen?: number }
   | { kind: 'injuryOutlookInfo'; count: number; items: Array<{ name: string; weeks: number; desc: string }> }
@@ -211,6 +220,8 @@ export interface StaffMeetingContext {
   race?: { inSpot: boolean; gap: number }
   deadlineDays?: number
   b2bSoon?: boolean
+  /** A pre-game playoff meeting: the next game and what it means. */
+  playoff?: { n: number; opp: string; series: string; stakes: 'opener' | 'normal' | 'closeout' | 'elimination' | 'game7' }
 }
 
 /** Severity for ordering/capping — the meeting shows the most pressing first. */
@@ -259,6 +270,16 @@ function severity(f: StaffFinding): number {
     // decision the GM has to make about this Saturday.
     case 'farmReportInfo':
       return 41
+    // The playoffs: the series briefing opens; the net, a man playing hurt and
+    // the matchup are the calls the game is decided on.
+    case 'seriesInfo':
+      return 77
+    case 'playoffGoalie':
+      return 95
+    case 'playoffPlayHurt':
+      return 92
+    case 'playoffMatchup':
+      return 88
   }
 }
 
@@ -303,9 +324,9 @@ export function buildStaffMeetingScene(args: {
     .slice(0, quiet ? 2 : MAX_INFO)
   const ranked = [...infos, ...follows, ...decisions]
     .sort((a, b) => {
-      // The state-of-the-team briefing always opens the meeting.
-      if (a.kind === 'teamFormInfo') return -1
-      if (b.kind === 'teamFormInfo') return 1
+      // The state-of-the-team briefing (or, in the playoffs, the series) always opens the meeting.
+      if (a.kind === 'teamFormInfo' || a.kind === 'seriesInfo') return -1
+      if (b.kind === 'teamFormInfo' || b.kind === 'seriesInfo') return 1
       return byImportance(a, b)
     })
     .slice(0, MAX_ITEMS)
@@ -409,6 +430,8 @@ function stateFlags(room: Room): Record<string, boolean> {
 }
 
 function openingLine(room: Room): string {
+  const po = room.ctx.playoff
+  if (po) return say(room, PLAYOFF_OPEN_POOL, { stakes: po.stakes }, 'open', { n: String(po.n), opp: po.opp, series: po.series })
   const r = room.record
   if (r.w + r.l + r.otl === 0) return `Camp's behind us. Let's set the room before puck drop.`
   const f = stateFlags(room)
@@ -569,6 +592,68 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
         defaultOptionId: 'wait',
         proposedOptionId: 'up',
         subject: { kind: f.kind, playerId: f.playerId, name: f.name },
+      }
+    }
+    case 'playoffGoalie': {
+      const text = say(room, PLAYOFF_GOALIE_POOL, { lean: f.lean }, `pgk:${f.starterId}`, { starter: f.starterName, sline: f.starterLine, backup: f.backupName, bline: f.backupLine })
+      return {
+        id,
+        speakerId: cast.headCoach.id,
+        title: f.lean === 'switch' ? `The net: ${f.backupName} or ${f.starterName}?` : `The net: stay with ${f.starterName}?`,
+        intro: [{ speakerId: cast.headCoach.id, text }],
+        options: [
+          { id: 'ride', label: `Ride ${f.starterName}`, detail: `${f.starterName} starts the next game`, action: { type: 'none' } },
+          { id: 'switch', label: `Start ${f.backupName}`, detail: `${f.backupName} takes the net; ${f.starterName} backs up`, action: { type: 'swapGoalies' } },
+        ],
+        defaultOptionId: f.lean === 'switch' ? 'switch' : 'ride',
+        proposedOptionId: f.lean === 'switch' ? 'switch' : 'ride',
+      }
+    }
+    case 'playoffPlayHurt': {
+      const games = `${f.games} game${f.games === 1 ? '' : 's'}`
+      const text = say(room, PLAYOFF_HURT_POOL, { elimination: f.elimination }, `phurt:${f.playerId}`, { name: f.name, games, injury: f.injury, Injury: capFirst(f.injury) })
+      const stance: 'for' | 'against' = leanings.hcPlaysHurt || f.elimination ? 'for' : 'against'
+      const rp = say(room, PLAYOFF_HURT_REPLY_POOL, { stance }, `phurtrp:${f.playerId}`, { name: f.name })
+      return {
+        id,
+        speakerId: cast.physio.id,
+        title: `${f.name} wants to play hurt`,
+        intro: [{ speakerId: cast.physio.id, text }],
+        ...(rp ? { replies: [{ speakerId: cast.headCoach.id, text: rp }] } : {}),
+        options: [
+          { id: 'hold', label: 'Keep him out', detail: `${f.name} stays on the injury list until the medical staff clear him`, action: { type: 'none' } },
+          { id: 'dress', label: 'Dress him, playing hurt', detail: `${f.name} plays the next game hurt: heavy legs, colder hands, and more likely to be hurt again`, action: { type: 'playThrough', playerId: f.playerId } },
+        ],
+        // The safe default is the medical staff's: nobody is ever rushed back by a delegated meeting.
+        defaultOptionId: 'hold',
+        proposedOptionId: 'hold',
+      }
+    }
+    case 'playoffMatchup': {
+      const text = say(room, PLAYOFF_MATCHUP_POOL, { lean: f.lean, home: f.home }, `pmu:${f.star}`, { star: f.star, sline: f.starLine, opp: f.opp })
+      return {
+        id,
+        speakerId: cast.asstCoach.id,
+        title: f.lean === 'on' ? `Shadow ${f.star}?` : `Stop chasing ${f.star}?`,
+        intro: [{ speakerId: cast.asstCoach.id, text }],
+        options: [
+          { id: 'match', label: `Match lines against ${f.star}`, detail: `Our checkers go out against ${f.star} whenever the bench can get them there (last change at home)`, action: { type: 'lineMatching', on: true } },
+          { id: 'roll', label: 'Roll four lines', detail: 'No matchup hunting; the lines take their turns', action: { type: 'lineMatching', on: false } },
+        ],
+        defaultOptionId: f.lean === 'on' ? 'match' : 'roll',
+        proposedOptionId: f.lean === 'on' ? 'match' : 'roll',
+      }
+    }
+    case 'seriesInfo': {
+      return {
+        id,
+        speakerId: cast.asstGM.id,
+        title: f.title,
+        intro: [{ speakerId: cast.asstGM.id, text: f.facts[0] ?? f.title }],
+        options: [],
+        defaultOptionId: '',
+        info: true,
+        facts: f.facts.slice(1),
       }
     }
     case 'goalieStruggle': {

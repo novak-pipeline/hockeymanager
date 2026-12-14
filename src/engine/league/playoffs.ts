@@ -353,3 +353,14 @@ function bracketSeedOf(state: PlayoffsState, teamId: TeamId): BracketSeed {
 function outranks(a: BracketSeed, b: BracketSeed): boolean {
   return a.seed !== b.seed ? a.seed < b.seed : a.block < b.block
 }
+
+/** Every qualifier's conference seed (1-4 or 1-8), recovered from the round-1
+ *  pairings — the number the bracket screen prints next to a club. */
+export function conferenceSeeds(state: PlayoffsState): Map<TeamId, number> {
+  const out = new Map<TeamId, number>()
+  for (const s of state.rounds[0]?.series ?? []) {
+    out.set(s.highSeedTeamId, bracketSeedOf(state, s.highSeedTeamId).seed)
+    out.set(s.lowSeedTeamId, bracketSeedOf(state, s.lowSeedTeamId).seed)
+  }
+  return out
+}

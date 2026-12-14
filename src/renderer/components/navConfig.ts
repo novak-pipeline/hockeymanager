@@ -33,8 +33,12 @@ export interface NavItem {
 
 /** Build the full FM-style sidebar (phase adds Draft/Offseason/Playoffs to Competitions). */
 export function buildNav(phase: DashboardView['phase']): NavItem[] {
-  const compExtra: SubTab[] = []
-  if (phase === 'playoffs') compExtra.push({ id: 'playoffs', label: 'Playoffs' })
+  // Spring (docs/PLAYOFFS.md §4): the playoffs get their own item in the rail,
+  // right under the inbox, for as long as they run. They used to be the last
+  // sub-tab of Competitions.
+  const spring: NavItem[] = phase === 'playoffs'
+    ? [{ id: 'playoffs', label: 'Playoffs', icon: 'competitions', section: 'overview', screen: 'playoffs', match: ['playoffs'] }]
+    : []
   // The summer has its own place in the rail, right under the inbox, for as
   // long as it runs: the desk and the draft. (It used to be the last sub-tab
   // of Competitions, which is where nobody looks for a contract decision.)
@@ -48,6 +52,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
       subTabs: [{ id: 'dashboard', label: 'Overview' }, { id: 'staffMeeting', label: 'Staff Meeting' }] },
     { id: 'inbox', label: 'Inbox', icon: 'inbox', section: 'overview', screen: 'inbox', match: ['inbox'], badge: 'unread' },
     ...summer,
+    ...spring,
     // Playtest #9 — the Feed used to be a SUB-TAB of the Inbox, which framed it
     // as exactly the thing it must not be: a second inbox. It isn't your mail;
     // it's the league talking, and you browse it because you want to, not
@@ -69,7 +74,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'schedule', label: 'Schedule', icon: 'schedule', section: 'competition', screen: 'calendar', match: ['calendar', 'matchcenter'],
       subTabs: [{ id: 'calendar', label: 'Calendar' }, { id: 'matchcenter', label: 'Match' }] },
     { id: 'competitions', label: 'Competitions', icon: 'competitions', section: 'competition', screen: 'leagueOverview',
-      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', 'playoffs', ...compSummer],
+      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', ...(phase === 'playoffs' ? [] : ['playoffs' as ScreenId]), ...compSummer],
       subTabs: [
         { id: 'leagueOverview', label: 'Overview' },
         { id: 'standings', label: 'Standings' },
@@ -80,7 +85,8 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
         { id: 'leagueScoreboard', label: 'Scoreboard' },
         { id: 'leagueHistory', label: 'History' },
         { id: 'yearbook', label: 'Yearbook' },
-        ...compExtra,
+        // The summer: the finished bracket and the run's story stay a tab away.
+        ...(phase === 'offseason' ? [{ id: 'playoffs' as ScreenId, label: 'Playoffs' }] : []),
       ] },
     { id: 'world', label: 'World', icon: 'world', section: 'competition', screen: 'world', match: ['world', 'worldInternational'],
       subTabs: [

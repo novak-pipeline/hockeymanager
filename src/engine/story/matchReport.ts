@@ -28,7 +28,7 @@
  */
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
-import { pickStable, possessive } from './prose'
+import { pickStable, playoffSafePool, possessive } from './prose'
 
 export interface MatchReportGoal {
   /** 1..3 regulation, 4+ overtime. */
@@ -203,6 +203,38 @@ const SHAPE_POOL: ContentVariant[] = [
     text: `A {theirGoals}-{ourGoals} defeat, and not much to argue about. The chances were roughly even and the finishing was not.` },
   { id: 'mr.any',
     text: `{ourGoals}-{theirGoals} against the {them}, on a night that came down to a handful of shifts either way.` },
+]
+
+/* Playoff siblings for the shapes whose words only hold in the regular
+ * season (points, three-on-three). In a playoff game the regular-season
+ * lines are dropped by playoffSafePool and these take their places, at the
+ * same conditions, so the pool's specificity is unchanged. */
+const SHAPE_PLAYOFF_POOL: ContentVariant[] = [
+  { id: 'mr.po.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' },
+    text: `Down {deficit}, level by the end of regulation, and won in overtime. The {us} were out of this one for long stretches and have the win anyway, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.steal', conditions: { won: true, minGoalieSteal: 1 },
+    text: `{goalie} decided this one on his own. {saves} saves on {shotsAgainst}, most of them under a siege the score does not show, and the {us} have a playoff win they were outplayed for.` },
+  { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' },
+    text: `Sudden death at full strength, and the {us} got there first. {ourGoals}-{theirGoals} in overtime.` },
+  { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' },
+    text: `Five-on-five overtime, no shootout waiting at the end of it. The {us} won it, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
+    text: `One shot in overtime, and the {us} lose {theirGoals}-{ourGoals}.` },
+  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' },
+    text: `Sudden death, and the {them} got there first. {theirGoals}-{ourGoals}, and a playoff loss counts the same whenever it comes.` },
+  { id: 'mr.po.wire', conditions: { won: true, neverTrailed: true, wireToWire: true },
+    text: `The {us} scored first and never once had to chase it. A wire-to-wire {ourGoals}-{theirGoals} is the least dramatic way to win a playoff game and the most comfortable.` },
+  { id: 'mr.po.win.a', conditions: { won: true },
+    text: `The {us} beat the {them} {ourGoals}-{theirGoals}. Nobody in a playoff series asks how.` },
+  { id: 'mr.po.win.b', conditions: { won: true },
+    text: `The {us} take it {ourGoals}-{theirGoals}. Not a night anyone will frame, and in the playoffs nobody needs it to be.` },
+  { id: 'mr.po.loss.a', conditions: { won: false },
+    text: `The {them} win it {theirGoals}-{ourGoals}. The {us} had their stretches; they did not have enough of them.` },
+]
+
+const RARE_PLAYOFF_POOL: ContentVariant[] = [
+  { id: 'mr.po.rare.dGoal', conditions: { kind: 'defencemanOtWinner' },
+    text: `A defenceman winning it in overtime: {name}, jumping up into the play at full strength. Bold, and it worked.` },
 ]
 
 /* ────────────────────────── the decider sentence ────────────────────── */
@@ -404,7 +436,8 @@ export function buildMatchReport(inp: MatchReportInput): string {
   }
 
   const parts: string[] = []
-  const shapeV = pickStable(SHAPE_POOL, ctx, `shape|${inp.gameId}`)
+  const shapePool = inp.playoff ? [...playoffSafePool(SHAPE_POOL, true), ...SHAPE_PLAYOFF_POOL] : SHAPE_POOL
+  const shapeV = pickStable(shapePool, ctx, `shape|${inp.gameId}`)
   if (shapeV) parts.push(renderTemplate(shapeV.text, slots))
 
   // The decider, or — when no goal decided it (a shootout, a scoreless
@@ -433,7 +466,8 @@ export function buildMatchReport(inp: MatchReportInput): string {
 
   const rare = detectRareBeat(inp)
   if (rare) {
-    const rareV = pickStable(RARE_POOL, { kind: rare.kind }, `rare|${inp.gameId}`)
+    const rarePool = inp.playoff ? [...playoffSafePool(RARE_POOL, true), ...RARE_PLAYOFF_POOL] : RARE_POOL
+    const rareV = pickStable(rarePool, { kind: rare.kind }, `rare|${inp.gameId}`)
     if (rareV) {
       parts.push(
         renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n })

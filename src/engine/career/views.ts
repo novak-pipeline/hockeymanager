@@ -582,6 +582,8 @@ export interface NextGameView {
   allTime?: string | null
   /** Pre-game storyline (revenge game etc.) from the chronicle. Optional/additive. */
   storyline?: string | null
+  /** Playoffs (docs/PLAYOFFS.md §4): the series this game belongs to. Optional/additive. */
+  series?: { gameNumber: number; roundName: string; line: string; stakes: string; story?: string }
 }
 
 export interface LastResultView {
@@ -3164,6 +3166,14 @@ export interface SeriesView {
     awayGoals: number
     overtime: boolean
   }>
+  /** docs/PLAYOFFS.md — what the next game means ("Game 7", "Game 5 · Colorado can close it out"). */
+  stakesLabel?: string
+  /** "Colorado lead 3-1" in words, the clubs' short names. */
+  seriesLine?: string
+  /** The storylines the series has produced, most telling first. */
+  storylines?: string[]
+  /** Series leaders: points, hits, each club's goalie. */
+  leaders?: Array<{ label: string; name: string; teamAbbr: string; line: string }>
 }
 
 export interface PlayoffBracketView {
@@ -3174,6 +3184,12 @@ export interface PlayoffBracketView {
   /** Null once the user's club is eliminated (or never qualified). */
   userAlive: boolean
   userQualified: boolean
+  /** docs/PLAYOFFS.md — the user's live series id (for the screen to lead with it). */
+  userSeriesId?: string
+  /** What earlier springs left behind, newest first ("2026: came back from 3-1 against Dallas"). */
+  memories?: string[]
+  /** The pre-game playoff meeting is waiting (docs/PLAYOFFS.md §2). */
+  meetingDue?: boolean
 }
 
 /* ────────────────────────── match center / box score ────────────────────────── */
@@ -3629,6 +3645,16 @@ export interface CareerSnapshot {
     cupSummer: string[]
     ebugYear: number
     cupTraditionsDone: boolean
+  }
+  /** docs/PLAYOFFS.md — the spring's series lines, previews sent, the one
+   *  rivalry mail per series, and the memories our springs left. Optional/additive. */
+  playoffStory?: {
+    tally: Record<string, { players: Record<string, import('../story/seriesStory').SeriesPlayerFact>; otGoals: import('../story/seriesStory').SeriesOtGoal[] }>
+    previewed: string[]
+    rivalryNoted: string[]
+    memories: import('../story/seriesStory').PlayoffMemory[]
+    /** Playoff meetings convened this spring, by `${seriesId}:${gameNumber}`. */
+    meetings?: string[]
   }
   /** Draft report cards and their re-grades. Optional/additive; absent = no history. */
   draftGrades?: import('./draftGrades').DraftGradeLedger

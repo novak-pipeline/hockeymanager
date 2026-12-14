@@ -23,3 +23,19 @@ describe('where the desk lives', () => {
     expect(nav.find((n) => n.id === 'competitions')?.match).toContain('offseason')
   })
 })
+
+describe('where the playoffs live', () => {
+  it('while they run they are their own item in the rail, under the inbox, and only there', () => {
+    const nav = buildNav('playoffs')
+    const i = nav.findIndex((n) => n.id === 'playoffs')
+    expect(nav[i - 1]?.id).toBe('inbox')
+    expect(nav[i]?.screen).toBe('playoffs')
+    expect(nav.filter((n) => n.match.includes('playoffs')).map((n) => n.id)).toEqual(['playoffs'])
+  })
+
+  it('the rest of the year the bracket stays reachable from Competitions', () => {
+    const nav = buildNav('offseason')
+    expect(nav.some((n) => n.id === 'playoffs')).toBe(false)
+    expect(nav.find((n) => n.id === 'competitions')?.match).toContain('playoffs')
+  })
+})

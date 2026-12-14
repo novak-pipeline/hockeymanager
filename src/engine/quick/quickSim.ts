@@ -24,7 +24,7 @@ import type {
   XY
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
-import { type GameRules, playoffScoringMult } from '@engine/shared/rules'
+import type { GameRules } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
@@ -84,6 +84,24 @@ export type QuickSimResult = GameOutcome
 // neutral on total goals). Tuned to land the equal-strength home win rate near
 // the real-NHL ~53-54%.
 const HOME_ICE_EDGE = 0.045
+/**
+ * The quick sim's own playoff tightening. The shared playoffScoringMult (0.88)
+ * is the full sim's; applied here it took quick-sim springs to 0.82-0.88 of
+ * regular-season scoring, below the real NHL's 0.90-0.97, because the quick
+ * sim's playoff field already concedes less (better goalies, louder home ice).
+ * Measured with src/engine/league/playoffCalibration.harness.test.ts
+ * (docs/PLAYOFFS.md). Still below 1: playoff hockey stays tighter than the
+ * regular season.
+ */
+const QUICK_PLAYOFF_SCORING_MULT = 0.96
+// Playoff hockey (docs/PLAYOFFS.md §3): more hits on the box score, and the
+// referees let more go. Real NHL playoffs run ~10-20% more hits per game and
+// slightly fewer power plays than the regular season.
+const PLAYOFF_HITS_MULT = 1.15
+const PLAYOFF_WHISTLE_MULT = 0.9
+// … and the building is louder: real playoff home teams win ~55-56% against
+// ~53% in the regular season.
+const PLAYOFF_HOME_ICE_EDGE = 0.06
 const FWD_LINE_WEIGHTS = [0.34, 0.28, 0.22, 0.16]
 const DEF_PAIR_WEIGHTS = [0.42, 0.34, 0.24]
 // #175: on special teams the top unit does most of the work; PP1/PK1 heavier.
@@ -318,6 +336,10 @@ interface Ctx {
   scoringMult?: number
   /** Rivalry heat 0..1 — scales the penalty rate. Absent → 0 (unchanged). */
   intensity?: number
+  /** Playoffs: the referees put the whistles away (fewer minors). Absent → 1. */
+  whistleMult?: number
+  /** Playoffs: a louder building (PLAYOFF_HOME_ICE_EDGE). Absent → HOME_ICE_EDGE. */
+  homeIceEdge?: number
   /** Tonight's fight plan (times + combatant rng), hash-derived per game so the
    *  main rng stream is untouched. Absent → no fights. */
   fights?: { times: number[]; next: number; rng: Rng }
@@ -489,7 +511,8 @@ function simShift(
     // total scoring is conserved while the home team banks the extra points that
     // give the standings a realistic ~53-54% home win rate. (The full sim already
     // carries a comparable edge emergently; this brings the quick sim in line.)
-    const homeIce = attackingIsHome ? 1 + HOME_ICE_EDGE : 1 - HOME_ICE_EDGE
+    const edge = ctx.homeIceEdge ?? HOME_ICE_EDGE
+    const homeIce = attackingIsHome ? 1 + edge : 1 - edge
     // defending.goalieNight (mean 1.0) is the goalie's night — a hot one turns
     // more aside, an off night lets more through.
     const pGoal = Math.max(
@@ -535,7 +558,7 @@ function simShift(
   // Penalties: drawn against the attacking unit by their collective recklessness,
   // with more trips to the box on a rivalry night.
   const proneness = avg(atk.skaters, (c) => c.penaltyProne) / LEAGUE_AVG
-  if (rng.chance(PENALTY_CHANCE_PER_SHIFT * proneness * (1 + (ctx.intensity ?? 0) * 0.3))) {
+  if (rng.chance(PENALTY_CHANCE_PER_SHIFT * proneness * (1 + (ctx.intensity ?? 0) * 0.3) * (ctx.whistleMult ?? 1))) {
     const offender = atk.skaters.length > 0
       ? atk.skaters[weightedIndex(rng, atk.skaters.map((p) => 1 + p.composites.penaltyProne))]
       : undefined
@@ -755,6 +778,9 @@ export interface QuickSimOptions {
   /** Heat carried in from earlier meetings, 0..1 (shared/heat.ts fightHeatInput).
    *  Additive: feeds the fight-frequency hook only. Absent → 0, unchanged. */
   heat?: number
+  /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
+   *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
+  goalieRun?: (goalieId: string) => number
 }
 
 /**
@@ -880,6 +906,7 @@ function distributePhysicalStats(
   resolve: (id: PlayerId) => Player,
   stats: Map<PlayerId, GamePlayerStat>,
   rng: Rng,
+  hitsMult = 1,
 ): void {
   const skaters = sim.team.roster
     .map((id) => ({ id, p: resolve(id) }))
@@ -894,7 +921,7 @@ function distributePhysicalStats(
     const counts = distributeCount(skaters.map(({ p }) => Math.max(0.2, weight(p.composites))), total)
     skaters.forEach(({ id }, i) => { const s = stats.get(id); if (s) add(s, counts[i]!) })
   }
-  apply(vary(PHYS_PER_GAME.hits), (c) => c.hitting, (s, n) => { s.hits += n })
+  apply(vary(PHYS_PER_GAME.hits * hitsMult), (c) => c.hitting, (s, n) => { s.hits += n })
   apply(vary(PHYS_PER_GAME.blockedShots), (c) => c.blocking, (s, n) => { s.blockedShots += n })
   apply(vary(PHYS_PER_GAME.takeaways), (c) => c.takeaway, (s, n) => { s.takeaways += n })
   apply(vary(PHYS_PER_GAME.giveaways), (c) => c.playmaking, (s, n) => { s.giveaways += n })
@@ -956,7 +983,8 @@ export function quickSimGame(
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
     rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
-    scoringMult: playoffScoringMult(rules), intensity: opts.intensity,
+    scoringMult: rules === 'playoff' ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
+    ...(rules === 'playoff' ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
   }
@@ -971,6 +999,11 @@ export function quickSimGame(
   // unchanged — stable hash, so the shot stream is untouched.
   homeSim.goalieNight = goalieNightFactor(opts.seed, homeSim.startingGoalie as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, awaySim.startingGoalie as string)
+  // The spring's hot goalie (docs/PLAYOFFS.md): one factor for his whole run.
+  if (rules === 'playoff' && opts.goalieRun) {
+    homeSim.goalieNight *= opts.goalieRun(homeSim.startingGoalie as string)
+    awaySim.goalieNight *= opts.goalieRun(awaySim.startingGoalie as string)
+  }
 
   for (let period = 1; period <= REGULATION_PERIODS; period++) {
     simPeriod(ctx, homeSim, awaySim, period, PERIOD_SECONDS, false)
@@ -1023,8 +1056,10 @@ export function quickSimGame(
   ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd' })
 
   // Physical-play box score (hits/blocks/takeaways/giveaways) for both teams.
-  distributePhysicalStats(homeSim, resolve, ctx.stats, ctx.rng)
-  distributePhysicalStats(awaySim, resolve, ctx.stats, ctx.rng)
+  // Playoff hockey hits harder: every shift is finished (docs/PLAYOFFS.md).
+  const hitsMult = rules === 'playoff' ? PLAYOFF_HITS_MULT : 1
+  distributePhysicalStats(homeSim, resolve, ctx.stats, ctx.rng, hitsMult)
+  distributePhysicalStats(awaySim, resolve, ctx.stats, ctx.rng, hitsMult)
 
   return {
     homeTeamId: home.id,

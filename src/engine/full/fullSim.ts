@@ -2589,6 +2589,9 @@ export interface FullSimOptions {
   heat?: number
   /** Optional diagnostic sink (shot kinds/danger, beats, stoppages) for tests. */
   telemetry?: FullSimTelemetry
+  /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
+   *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
+  goalieRun?: (goalieId: string) => number
 }
 
 /** One period of play, whatever engine animates it. */
@@ -2670,6 +2673,12 @@ export function runGame(
   // Roll each starter's nightly sharpness once (stable hash → no RNG-stream cost).
   homeSim.goalieNight = goalieNightFactor(opts.seed, home.lines.goalies[0] as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, away.lines.goalies[0] as string)
+  // The spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
+  // sim reads, so a goalie who has found it in the series has it when watched too.
+  if (rules === 'playoff' && opts.goalieRun) {
+    homeSim.goalieNight *= opts.goalieRun(home.lines.goalies[0] as string)
+    awaySim.goalieNight *= opts.goalieRun(away.lines.goalies[0] as string)
+  }
 
   let absBase = 0
   for (let period = 1; period <= REGULATION_PERIODS; period++) {
