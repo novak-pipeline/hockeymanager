@@ -126,6 +126,27 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shoot.mjs` (47) Capture stills + a glide clip from the office harness, headless (no window on screen).
 - `vite.config.mjs` (46) Standalone dev harness for The Office prototype (no Electron, no worker).
 
+## scripts/dev/qa-bots
+
+- `bot.mjs` (59) QA bots — one bot in one process (run.mjs spawns these).
+- `run.mjs` (110) QA bots — the nightly run (docs/QA-BOTS.md).
+
+## scripts/dev/qa-bots/bots
+
+- `clicker.mjs` (140) CLICKER bot — in its own scratch career, visits every screen and tab in every period of the year and presses every enabled button once (per screen,… · runClicker
+- `common.mjs` (94) QA bots — shared moves: touring every screen and tab, checking a screen at the second window size, opening player profiles, a seeded RNG. · SIZES, rng, checkLarge, tour, openProfiles
+- `newPlayer.mjs` (221) NEW PLAYER bot — starts a career from the title screen and plays a full year using only what is on screen: Continue through every gate (picking the… · runNewPlayer
+- `saver.mjs` (154) SAVER bot — plays its own career through the year and, once per period, saves to a named slot, QUITS the app, relaunches it on the same scratch… · runSaver
+
+## scripts/dev/qa-bots/lib
+
+- `app.mjs` (172) QA bots — launch the BUILT Electron app fully isolated and watch it for trouble. · AppSession
+- `detect.mjs` (308) QA bots — what a careful player would notice on a screen, measured from the DOM. · TEXT_TELLS, scanScreen, modalState, readTopbar, viewFingerprint
+- `drive.mjs` (465) QA bots — driving the real app like a person: the title screen, a new career, Continue through every gate, the sidebar, tabs, and the checks run on… · ADVANCE_SELECTORS, NEVER_PRESS, ADVANCES, slug, Driver
+- `issues.mjs` (121) QA bots — the issue collector. · SEVERITY_ORDER, normalise, fingerprint, IssueLog
+- `report.mjs` (123) QA bots — the nightly report: merge every bot's issues, mark each NEW or KNOWN against build/qa/known-issues.json (the cross-night ledger), and… · loadLedger, writeReport
+- `year.mjs` (129) QA bots — walking the calendar. · parseDate, yearPeriod, playYear
+
 ## scripts/dev/render3d-harness
 
 - `arm-probe.mjs` (56) Arm probe: how fast each skater's upper arms, forearms and elbows move frame to frame on a fixed 60 Hz clock, by what he is doing.

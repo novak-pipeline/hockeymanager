@@ -39,6 +39,26 @@ Output (git-ignored, `build/qa/`):
   known issues not seen tonight (fixed, or not reached).
 - `build/qa/latest.txt` — path of the newest report; `build/qa/nightly.log` — scheduled runs.
 
+Run time (2026-12-14, three bots in parallel, full year each): **~40–56 min** for the whole
+night (build ~40 s on top). Per bot: saver 7–14 min (10 save/quit/reload round trips), new player
+20–40 min, clicker 39–55 min (≈500–750 button presses). The fictional league's year is short
+(opening night Oct 1, deadline late Dec, playoffs from late Jan, draft ~Jun 20), so a "full year"
+is Jun 22 → Jun 29 of the next summer, including the draft and the re-signing window.
+
+## Reading the report — known limits
+
+- **Slow screens / long tasks** are wall-clock measurements of an off-screen window on a shared
+  machine. Runs with several Electron instances at once (or other heavy work) inflate them; treat
+  a single slow reading as a lead, a screen that is slow every night as a bug.
+- **"Does nothing"** compares the DOM before and after a click. Canvas-only changes (the scout
+  globe, the rink) and filters that happen to return the same rows read as "nothing"; a button
+  that opens nothing, changes no markup and shows no toast is still worth a look.
+- **"Cannot be clicked"** means Playwright's real click was intercepted by another element at the
+  button's centre — usually a genuine overlap (a card's face avatar over the card button, a filter
+  row under a sticky panel), sometimes a transient (a dialog that arrived mid-sweep).
+- Issue ids are stable across nights and seeds; the ledger is what makes "NEW" meaningful, so keep
+  `build/qa/known-issues.json` (delete it to start the ledger over).
+
 ## Isolation (never touches the owner's game)
 
 Every bot launches `out/main/index.js` through Playwright's Electron driver with
