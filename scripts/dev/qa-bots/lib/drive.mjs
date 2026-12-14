@@ -379,6 +379,7 @@ export class Driver {
     const n = await items.count().catch(() => 0)
     if (!n) return { ok: false, ms: 0, why: 'not in sidebar' }
     await this.closeModalIfAny()
+    await this.collect(this.screen) // pin earlier events/long tasks to where they happened
     const t0 = Date.now()
     let clicked = false
     let err = null
@@ -436,6 +437,7 @@ export class Driver {
   async clickTab(label) {
     const loc = this.win.locator('nav.subtabbar > button.subtab, .shell-main .tabs > button.tab').filter({ hasText: label }).first()
     const t0 = Date.now()
+    await this.collect(this.screen)
     const before = await viewFingerprint(this.win, { markup: true })
     try { await loc.click({ timeout: 2500 }) } catch { return { ok: false } }
     const ms = await this.settle(12000)

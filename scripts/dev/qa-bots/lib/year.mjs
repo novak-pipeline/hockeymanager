@@ -80,7 +80,9 @@ export async function playYear(d, opts) {
     const ms = Date.now() - ta
     const overlay = await modalState(d.win)
     const where = overlay.open ? `Overlay: ${overlay.buttons.slice(-1)[0] ?? overlay.cls}` : `${d.screen} (after Continue)`
-    await d.collect(where)
+    const { longs } = await d.collect(where)
+    const worst = Math.max(0, ...longs)
+    if (worst >= 5000) await d.log.add({ kind: 'long-task', severity: worst >= 15000 ? 'high' : 'medium', screen: 'Continue', phase: d.phase, title: `Main thread blocked ${(worst / 1000).toFixed(1)}s during a Continue`, key: 'longtask-continue', detail: `"${r.label}" ${before.date} → ${r.top.date}; long tasks: ${longs.join(', ')}ms`, win: d.win })
     top = r.top
     if (r.moved) {
       n++

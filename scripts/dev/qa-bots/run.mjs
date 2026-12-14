@@ -16,7 +16,7 @@
  *   --out DIR          report root (default <repo>/build/qa)
  *   --keep-userdata    keep each bot's scratch profile (saves) for debugging
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, existsSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -51,6 +51,15 @@ mkdirSync(outDir, { recursive: true })
 const startedAt = new Date().toISOString()
 console.log(`QA bots ${runId}: ${bots.join(', ')} · seed ${seed} · ${serial ? 'serial' : 'parallel'} · budget ${budget} min/bot · ${days} days\n  → ${outDir}`)
 
+/** Kill a bot AND its Electron app (on Windows a plain kill leaves Electron orphaned). */
+const children = new Set()
+function killTree(p) {
+  if (!p || p.exitCode !== null) return
+  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(p.pid)], { stdio: 'ignore' })
+  else p.kill('SIGKILL')
+}
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const p of children) killTree(p); process.exit(130) })
+
 // Each bot takes a different club so one night covers several squads.
 const clubFor = (i) => (seed * 7 + i * 5) % 97
 
@@ -61,6 +70,7 @@ function runBot(name, i) {
     if (keep) args.push('--keep-userdata')
     const logFile = createWriteStream(join(outDir, `${name}.log`))
     const p = spawn(process.execPath, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+    children.add(p)
     const tee = (chunk) => {
       logFile.write(chunk)
       for (const line of String(chunk).split(/\r?\n/)) if (/^\[\w+\] (launched|done|aborted)/.test(line)) console.log('  ' + line)
@@ -68,8 +78,9 @@ function runBot(name, i) {
     p.stdout.on('data', tee)
     p.stderr.on('data', tee)
     // Hard stop: budget + 30 min of grace (startup, the last sweep, report).
-    const killer = setTimeout(() => { logFile.write('\n[run] hard timeout — killing bot\n'); p.kill() }, (b + 30) * 60000)
+    const killer = setTimeout(() => { logFile.write('\n[run] hard timeout — killing bot\n'); killTree(p) }, (b + 30) * 60000)
     p.on('exit', (code) => {
+      children.delete(p)
       clearTimeout(killer)
       logFile.end()
       const f = join(outDir, `${name}-issues.json`)

@@ -38,6 +38,9 @@ export async function runClicker(d, { seed, clubIndex, budgetMs, days, perScreen
     let pressed = 0
     for (let pass = 0; pass < perScreenMax && pressed < perScreenMax; pass++) {
       if (d.deadline && Date.now() > d.deadline) break
+      // A press conference or call that arrived on its own is answered first,
+      // so it is never mistaken for a dialog this click opened.
+      await d.closeModalIfAny()
       // Fresh candidate list each time: the screen re-renders after clicks.
       const cands = await d.win.evaluate(() => {
         const out = []
