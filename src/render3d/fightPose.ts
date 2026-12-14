@@ -338,6 +338,19 @@ function gloveOf(rig: AthleteRig): Glove | null {
         const q = v3()
         for (const [i, h] of sideOf) {
           bareVertex(p.fromBufferAttribute(P, i), fr[h]!.J, fr[h]!.a, q)
+          // The glove has a squared cuff and raised protective finger pads.
+          // Close those ridges into a rounded fist without moving the wrist.
+          const { J, a } = fr[h]!
+          q.sub(J)
+          const t = q.dot(a)
+          if (t > 0) {
+            const transverse = Math.sqrt(Math.max(0, q.lengthSq() - t * t))
+            const cap = 0.115 + 0.05 * Math.sin(Math.PI * Math.min(1, t / 0.31))
+            const squeeze = Math.min(1, cap / (transverse || 1))
+            const length = t > 0.21 ? 0.21 + 0.09 * Math.tanh((t - 0.21) / 0.09) : t
+            q.multiplyScalar(squeeze).addScaledVector(a, length - t * squeeze)
+          }
+          q.add(J)
           bare.setXYZ(i, q.x, q.y, q.z)
         }
         hit = { gloved: P, bare, idx: [...sideOf.keys()], u: u / n, v: v / n }

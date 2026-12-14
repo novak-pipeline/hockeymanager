@@ -562,6 +562,14 @@ export const PUCK_CATCHUP_FTS = 3
  */
 export const PUCK_MERGE_FRAC = 0.25
 
+/** Preserve the last step of the incoming pass on possession change. Only
+ * the residual drawing error, never the pass velocity, needs easing. */
+export function pickupStep(s: PuckTrack, tx: number, tz: number, key: string, dt: number): PuckTrack {
+  const step = Math.hypot(tx - (s.x - s.cx), tz - (s.z - s.cz))
+  if (s.key !== '' || dt <= 0 || step > 140 * dt + 0.5) return puckTrackStep(s, tx, tz, key, dt)
+  return puckTrackStep({ ...s, key }, tx, tz, key, dt)
+}
+
 export function puckTrackStep(
   s: PuckTrack,
   tx: number,

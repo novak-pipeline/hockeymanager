@@ -1,8 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { PUCK_CATCHUP_FTS, clampToRink, gameStepDt, puckTrackStep, type PuckTrack } from './math'
+import { PUCK_CATCHUP_FTS, clampToRink, gameStepDt, pickupStep, puckTrackStep, type PuckTrack } from './math'
 import { capStep } from './lineChange'
 
 describe('puckTrackStep (audit C2: the drawn puck must not trail the stream)', () => {
+  it('keeps the final step of a pass instead of manufacturing a catch-up slide', () => {
+    const loose = { x: 1, z: 0, cx: 0, cz: 0, key: '' }
+    expect(pickupStep(loose, 3, 0, 'p2', 1 / 60)).toEqual({ x: 3, z: 0, cx: 0, cz: 0, key: 'p2' })
+    expect(pickupStep(loose, 8, 0, 'p2', 1 / 60)).toEqual(puckTrackStep(loose, 8, 0, 'p2', 1 / 60))
+  })
   it('a loose puck at shot speed is drawn exactly where the stream puts it', () => {
     let s: PuckTrack = { x: 0, z: 0, cx: 0, cz: 0, key: '' }
     const dt = 1 / 60

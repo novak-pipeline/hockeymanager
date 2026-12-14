@@ -40,6 +40,7 @@ import {
   puckCarriedOffset,
   carryDraw,
   puckTrackStep,
+  pickupStep,
   PUCK_HANDOFF_HL,
   clampToRink,
   gameStepDt,
@@ -176,7 +177,7 @@ const CARRY_SIM_FT = 0.8
 /** A pass is drawn onto its receiver's blade from this far out (ft). */
 const CATCH_FT = 7
 /** ... by at most this much (ft). */
-const CATCH_SIM_FT = 1
+const CATCH_SIM_FT = 0.25
 /** A carrier opens his shoulders until his puck is this far to his forehand side (ft) ... */
 const CARRY_OPEN_FORE = 1.5
 /** ... by at most this yaw (rad) ... */
@@ -817,6 +818,38 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   fightPhysics = true
   private fights: StagedFight[] = []
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh }> = []
+  private readonly fightSpots = new Map<StagedFight, THREE.Group>()
+  private readonly faceMarks = new Map<AthleteRig, { bruise: THREE.Mesh; cut: THREE.Mesh }>()
+
+  // Optional pregame flag, resolved by the career on the day of the match.
+  private updateFace(p: PlayerPose, t: number): void {
+    const id = p.playerId as string | null
+    const label = id ? this.labels[id] as { blackEye?: boolean } | undefined : undefined
+    let bruised = !!label?.blackEye
+    let bleeding = false
+    for (const f of this.fights) {
+      if (t < f.absT + f.separateAt) continue
+      if (id === f.loser) bruised = true
+      if (id === f.cut && t < f.clearAt) bleeding = true
+    }
+    let marks = this.faceMarks.get(p.rig)
+    if (!marks && (bruised || bleeding)) {
+      const mark = (color: number, opacity: number, w: number, h: number, y: number) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }))
+        m.scale.set(w, h, 0.034)
+        m.position.set(0.105, y, 0.34)
+        m.rotation.y = 0.36
+        p.rig.bones.head.add(m)
+        return m
+      }
+      marks = { bruise: mark(0x452432, 0.56, 0.092, 0.046, 0.29), cut: mark(0x901f21, 0.9, 0.018, 0.053, 0.218) }
+      this.faceMarks.set(p.rig, marks)
+    }
+    if (marks) {
+      marks.bruise.visible = bruised
+      marks.cut.visible = bleeding
+    }
+  }
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
   private fightCutFor = -1
   private linesmanDropped = -1
@@ -2421,10 +2454,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       g.mesh.geometry.dispose()
     }
     this.fightGear = []
+    for (const spots of this.fightSpots.values()) {
+      spots.removeFromParent()
+      for (const m of spots.children) if (m instanceof THREE.Mesh) {
+        m.geometry.dispose()
+        m.material.dispose()
+      }
+    }
+    this.fightSpots.clear()
     // the gear the two men drop: gloves in the team colour, the stick dark
     const gloveGeo = new THREE.BoxGeometry(0.42, 0.28, 0.62)
     const stickGeo = new THREE.BoxGeometry(0.1, 0.08, 5.2)
     for (const f of fights) {
+      if (f.cut) {
+        const spots = new THREE.Group()
+        for (const [x, z, r] of [[0, 0, 0.105], [0.23, 0.07, 0.05], [-0.14, 0.19, 0.035]] as const) {
+          const m = new THREE.Mesh(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color: 0x88232a }))
+          m.rotation.x = -Math.PI / 2
+          m.position.set(x, 0.015, z)
+          spots.add(m)
+        }
+        spots.position.set(f.x, 0, f.z)
+        spots.visible = false
+        this.scene.add(spots)
+        this.fightSpots.set(f, spots)
+      }
       for (const prop of fightProps(f)) {
         const kit = prop.side === 'home' ? this.homeKit : this.awayKit
         const mat = new THREE.MeshStandardMaterial({ color: prop.kind === 'glove' ? kit.gloves : 0x1b1b1b, roughness: 0.7 })
@@ -2478,6 +2532,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * them off, and the gear is on the ice until the faceoff.
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
+    for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
     for (const g of this.fightGear) g.mesh.visible = absT >= g.prop.from && absT < g.prop.until
     this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
@@ -2488,6 +2543,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     for (const p of [...this.homePoses, ...this.awayPoses]) {
       const s = fighting.has(p) ? 1e-4 : 1
+      this.updateFace(p, absT)
       if (p.rig.bones.stick.scale.x !== s) {
         p.rig.bones.stick.scale.setScalar(s)
         p.rig.bones.stick_blade.scale.setScalar(s)
@@ -3317,6 +3373,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   // ── DEV viewer-truth probe (viewerProbe.ts) ─────────────────────────────
   private lastSnap: PosSnapshot | null = null
+  private pickup: { id: string; at: number; x: number; z: number } | null = null
+
+  // Locate the possession boundary once per loose puck, on playback time.
+  // Aim at the meeting point, not the fast-moving puck upstream of it.
+  private anticipatePickup(t: number, snap: PosSnapshot, seek: boolean): void {
+    const tl = this.timeline
+    if (seek || !tl || this.pickup && (t < this.pickup.at - 0.31 || t > this.pickup.at + 0.2)) this.pickup = null
+    if (!tl || this.pickup || snap.carrier !== null || this.goalSeq) return
+    let lo = t
+    let hi = t + 0.3
+    const next = tl.sampleAt(hi)
+    if (!next?.carrier) return
+    for (let i = 0; i < 7; i++) {
+      const mid = (lo + hi) / 2
+      if (tl.sampleAt(mid)?.carrier === next.carrier) hi = mid
+      else lo = mid
+    }
+    const meet = tl.sampleAt(hi)
+    if (meet) this.pickup = { id: next.carrier, at: hi, x: normXtoWorld(meet.puck.x), z: normYtoWorld(meet.puck.y) }
+  }
   private probeSink: ProbeSink | null = null
   private readonly probePrevQ = new WeakMap<AthleteRig, THREE.Quaternion[]>()
   private readonly probeV = new THREE.Vector3()
@@ -3711,6 +3787,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const snap = tl.sampleAt(absT)
     if (!snap) return
     this.lastSnap = snap
+    this.anticipatePickup(absT, snap, dt <= 0)
     this.lastCarrier = snap.carrier
     // grip inputs (gripState.ts): each man's job (agent engine) and who has the puck (sticky through a loose puck)
     this.jobById.clear()
@@ -3924,7 +4001,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const bx = blade.x - puckWx
         const bz = blade.z - puckWz
         const bd = Math.hypot(bx, bz)
-        const lim = bd > CARRY_SIM_FT ? CARRY_SIM_FT / bd : 1
+        const age = this.pickup?.id === carrierId ? absT - this.pickup.at : 1
+        const cap = CATCH_SIM_FT + (CARRY_SIM_FT - CATCH_SIM_FT) * Math.min(1, Math.max(0, age / 0.2))
+        const lim = bd > cap ? cap / bd : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
       }
@@ -4001,6 +4080,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (join) {
         const c = from.key === key ? Math.hypot(from.cx, from.cz) : Math.hypot(from.x - pTargetX, from.z - pTargetZ)
         this.puck = puckTrackStep(from, pTargetX, pTargetZ, key, dt, Math.max(PUCK_HANDOFF_HL, (c * Math.LN2) / WINDUP_JOIN_FTS), Infinity)
+      } else if (this.pickup?.id === key && key === snap.carrier && !cue && from.key === '') {
+        this.puck = pickupStep(from, pTargetX, pTargetZ, key, dt)
       } else {
         this.puck = puckTrackStep(from, pTargetX, pTargetZ, key, dt)
       }
@@ -4765,6 +4846,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (this.hitPhys?.isDown(p.rig)) continue
       const o = byId(nt.role === 'd' ? nt.tie.f : nt.tie.d)
       if (!o || this.hitPhys?.isDown(o.rig)) continue
+      // A two-hand ride already solved both wrists. The fallback reach below puts
+      // the wrist itself on the shaft and can change elbow planes in one frame.
+      // Keep the brace and blade contest, with both gloves on the stick.
+      if (p.rig.rideStat.on && p.rig.rideStat.kL >= 0.999) {
+        p.netReach = 0
+        continue
+      }
       // the bottom hand comes off the stick (the stick stays in the top hand)
       const h = p.rig.rightHanded ? 'R' : 'L'
       // (the glove goes on him as soon as he is near: a half-way reach is a hand waved in the air)
@@ -5218,7 +5306,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // VT23), and out over a beat when he loses it - the blade used to jump in one
     // frame from the puck to the carry spot 4 ft out, straight ahead of him (the
     // lance, VT17, 2026-11-05).
-    const want = puck ? 1 : 0
+    let want = puck ? 1 : 0
+    const meet = this.pickup
+    if (meet && meet.id === id && id !== this.windupNow && pose.mode === 'play' && pose.rig.gripAxis.L && snap?.carrier === null) {
+      const dx = meet.x - pose.worldX.pos
+      const dz = meet.z - pose.worldZ.pos
+      const a = pose.angle
+      const u = Math.min(1, Math.max(0, 1 - (meet.at - this.clockPos) / 0.3))
+      const reach = Math.min(1, Math.max(0, CARRY_REACH_FT - Math.hypot(dx, dz)))
+      if (reach > 0) {
+        puck = { x: (pose.rig.rightHanded ? -1 : 1) * (dx * Math.cos(a) - dz * Math.sin(a)), z: dx * Math.sin(a) + dz * Math.cos(a) }
+        want = reach * u * u * (3 - 2 * u)
+      }
+    }
     if (dt === 0) pose.puckW = want
     else if (simDt > 0) {
       const cur = pose.puckW ?? 0
@@ -5240,9 +5340,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const a = pose.angle
         const x = dx * Math.cos(a) - dz * Math.sin(a)
         const z = dx * Math.sin(a) + dz * Math.cos(a)
-        if (Math.hypot(x, z) < CARRY_REACH_FT) {
+        const margin = CARRY_REACH_FT - Math.hypot(x, z)
+        if (margin > 0) {
           puck = { x: pose.rig.rightHanded ? -x : x, z }
-          puckW = t.w
+          puckW = t.w * (pose.rig.gripAxis.L ? Math.min(1, margin / 1.5) : 1)
         }
       }
     }
