@@ -1116,7 +1116,9 @@ Reference: the Seedance slapshot take for body shape.
 
 **Thresholds lowered.** Steady p99.9 is now head 22, hand 118, elbow 107, knee 172 m/s². The thresholds are now
 hand 130, head 25, elbow 120, knee 190 (foot 250 and blade 180 kept). Scores under the new thresholds start a new
-series (below).
+series: the final state reads **35.6 / 32.5** (seed 5 / 7). That is the number to drive down next. Most of it is
+now the pass (`+pass` / `in pass`: 650-2100 spikes a minute of passing, head and hands) and the grip into carry,
+which the old thresholds hid under the stride's bob.
 
 **Left, ranked by the meter:**
 - `grip receive>carry` / `relaxed>carry`: 7-9 cm mean, up to 48 cm, the stick turning onto a picked-up puck.
