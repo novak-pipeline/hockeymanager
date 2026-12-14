@@ -83,7 +83,7 @@ export const CLIPS: Record<string, ClipMeta> = {
   shot_wrist_b: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.12, fadeOut: 0.2 },
   shot_snap: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
   shot_snap_b: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
-  shot_slap: { mask: 'full', hands: 'stick', contact: f(19), fadeIn: 0.22, fadeOut: 0.22 },
+  shot_slap: { mask: 'full', hands: 'stick', contact: f(20), fadeIn: 0.22, fadeOut: 0.22 },
   shot_slap_b: { mask: 'full', hands: 'stick', contact: f(20), fadeIn: 0.22, fadeOut: 0.22 },
   shot_onetimer: { mask: 'upper', hands: 'stick', contact: f(7), fadeIn: 0.12, fadeOut: 0.2 },
   shot_onetimer_knee: { mask: 'full', hands: 'stick', contact: f(8), fadeIn: 0.2, fadeOut: 0.3 },
