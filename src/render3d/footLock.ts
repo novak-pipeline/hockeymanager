@@ -28,6 +28,9 @@ export const FOOT_LOCK = {
   plant: true,
   /** Step 3: level the hips (spring on their height) and keep the skates where the clip put them. */
   hipSmooth: true,
+  /** GROUND: at most this far down (ft), on a spring of this half-life (s). */
+  groundMaxFt: 0.5,
+  groundHalflife: 0.05,
   /** Half-life of the hips' height spring (s). */
   hipHalflife: 0.07,
   /** The body counts as standing under this speed (ft/s), fully free over `goFt`. */
@@ -57,6 +60,8 @@ interface RigLock {
   who: string
   /** The hips' height spring: [height, velocity] (ft, ft/s, the hips' local y). */
   hs: [number, number]
+  /** GROUND: how far the body is let down so the lower skate is on the ice, and its rate (a spring). */
+  gd: [number, number]
 }
 
 const _hip = new THREE.Vector3()
@@ -92,13 +97,16 @@ export class FootLock {
     this.rigs.delete(rig)
   }
 
-  /** `free` = something else owns the legs this frame (a fall, a fight, a full-body clip): let go. */
-  step(rig: AthleteRig, who: string, dt: number, free: boolean): void {
+  /**
+   * `free` = something else owns the legs this frame (a fall, a fight, a full-body clip): let go. `ground` = an
+   * action on the stick is playing (a shot, a pass, a deke, a poke): his skates stay on the ice under it.
+   */
+  step(rig: AthleteRig, who: string, dt: number, free: boolean, ground = false): void {
     const r = rig.root
     const B = rig.bones
     let st = this.rigs.get(rig)
     if (!st || st.who !== who || !(dt > 0)) {
-      st = { L: null, R: null, rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0] }
+      st = { L: null, R: null, rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
       this.rigs.set(rig, st)
       return
     }
@@ -128,6 +136,32 @@ export class FootLock {
     } else {
       st.hs[0] = B.hips.position.y
       st.hs[1] = 0
+    }
+    // GROUND (owner, 2026-12-14: "it looks like their skates are rising off the ground" when they shoot): an upper-
+    // body clip turns the pelvis to its own (animLayer leadHips) and the hip joints swing with it, so both skates
+    // came up off the ice (lowest skate 0.17 ft up, p50 over a game's shots; 0 before the swing). The body is let
+    // down onto the lower skate on a spring and the legs go with it: a deeper load into the shot, skates on the ice.
+    const low = Math.min(clipAnk.L.y, clipAnk.R.y) - d.skate
+    followSpring(st.gd, ground && !free ? Math.max(0, Math.min(FOOT_LOCK.groundMaxFt, low)) : 0, FOOT_LOCK.groundHalflife, dt)
+    const drop = Math.max(0, st.gd[0])
+    if (drop > 1e-3) {
+      B.hips.position.y -= drop
+      for (const h of ['L', 'R'] as const) {
+        clipAnk[h].y -= drop
+        clipKnee[h].y -= drop
+      }
+      r.updateMatrixWorld(true)
+      moved = true
+    }
+    // ON THE ICE, NOT IN IT: a skate under the ice surface is put back on it (the leg re-solved, the knee takes it).
+    // The bank into a turn rolls the whole body about the skates' line (pose.ts ROLL, up to 45 deg) and swung the
+    // inside skate up to 0.7 ft under the ice; a kneeling one-timer's pelvis drop pushed both skates in.
+    if (!free) for (const h of ['L', 'R'] as const) {
+      const under = d.skate - clipAnk[h].y
+      if (under > 0.02) {
+        clipAnk[h].y = d.skate
+        moved = true
+      }
     }
     // PLANT
     const still = free || !FOOT_LOCK.plant ? 0 : 1 - Math.min(1, Math.max(0, (sp - FOOT_LOCK.stillFt) / (FOOT_LOCK.goFt - FOOT_LOCK.stillFt)))

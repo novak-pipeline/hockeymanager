@@ -62,7 +62,7 @@ const measure = async (win) => page.evaluate(({ win }) => {
     return [heel, [heel[0] + up[0] / l * len, heel[1] + up[1] / l * len, heel[2] + up[2] / l * len]]
   }
   const mem = new Map()
-  const out = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
+  const out = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {}, acc: [], simAcc: [], lag: [] }
   let c = performance.now()
   const step = () => { c += 1000 / 60; R.animLoop(c) }
   R.seekFraction(Math.max(0, win.from) / window.__duration); R.setSpeed(1); R.play()
@@ -78,7 +78,19 @@ const measure = async (win) => page.evaluate(({ win }) => {
       const m = mem.get(p) ?? { root: null, foot: {} }
       mem.set(p, m)
       const rp = [p.rig.root.position.x, p.rig.root.position.z]
+      m.pv = m.v
       m.v = m.root ? [(rp[0] - m.root[0]) * 60, (rp[1] - m.root[1]) * 60] : [0, 0]
+      // the drawn root's acceleration (ft/s^2): a snap reads as a spike here
+      m.acc = m.pv && m.root ? Math.hypot(m.v[0] - m.pv[0], m.v[1] - m.pv[1]) * 60 : 0
+      // and the sim's own position, velocity and acceleration for him (is the jitter the engine's?)
+      const sn = R.timeline.sampleAt(R.clockPos)
+      let sp = null
+      if (sn) for (const side of ['home', 'away']) { const k = (sn[side + 'Ids'] ?? []).indexOf(p.playerId); if (k >= 0) { const q = sn[side][k]; sp = [q.x * 100, q.y * 42.5] } }
+      m.psv = m.sv
+      m.sv = sp && m.sp ? [(sp[0] - m.sp[0]) * 60, (sp[1] - m.sp[1]) * 60] : null
+      m.sacc = m.sv && m.psv ? Math.hypot(m.sv[0] - m.psv[0], m.sv[1] - m.psv[1]) * 60 : 0
+      m.lag = sp ? Math.hypot(rp[0] - sp[0], rp[1] - sp[1]) : 0
+      m.sp = sp
       m.root = rp
       const fx = Math.sin(p.angle), fz = Math.cos(p.angle)
       m.lat = Math.abs(m.v[0] * fz - m.v[1] * fx)
@@ -103,7 +115,7 @@ const measure = async (win) => page.evaluate(({ win }) => {
       let eng = false, fore = false, own = false
       for (const [me, him] of [[d, f], [f, d]]) {
         const mm = mem.get(me)
-        out.drift.push(mm.spd); out.slide.push(mm.lat)
+        out.drift.push(mm.spd); out.slide.push(mm.lat); out.acc.push(mm.acc); out.simAcc.push(mm.sacc); out.lag.push(mm.lag)
         out.bracedOf++
         if (me.netReach > 0) out.foreBy[(me === d ? 'D' : 'F') + ' glove on him'] = (out.foreBy[(me === d ? 'D' : 'F') + ' glove on him'] || 0) + 1
         if (mm.planted === 2) out.braced++
@@ -149,11 +161,11 @@ const measure = async (win) => page.evaluate(({ win }) => {
   return out
 }, { win })
 
-const tot = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
+const tot = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {}, acc: [], simAcc: [], lag: [] }
 const add = (o) => {
   for (const [k, v] of Object.entries(o.ownBy)) tot.ownBy[k] = (tot.ownBy[k] || 0) + v
   for (const [k, v] of Object.entries(o.foreBy)) tot.foreBy[k] = (tot.foreBy[k] || 0) + v
-  tot.lie.push(...o.lie); tot.frames += o.frames; tot.gap.push(...o.gap); tot.drift.push(...o.drift); tot.slide.push(...o.slide)
+  tot.lie.push(...o.lie); tot.frames += o.frames; tot.gap.push(...o.gap); tot.drift.push(...o.drift); tot.slide.push(...o.slide); tot.acc.push(...o.acc); tot.simAcc.push(...o.simAcc); tot.lag.push(...o.lag)
   for (const k of ['engaged', 'braced', 'bracedOf', 'pen', 'foreIn', 'ownIn']) tot[k] += o[k]
   for (const k of ['n', 'slide', 'overlap', 'pairs']) tot.box[k] += o.box[k]
   tot.reb.n += o.reb.n; tot.reb.stick += o.reb.stick
@@ -192,6 +204,7 @@ if (outDir) {
 const pct = (a, n) => (n ? (100 * a / n).toFixed(1) + '%' : '-')
 const q = (arr, p) => { if (!arr.length) return '-'; const s = [...arr].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(2) }
 console.log(`tie      frames ${tot.frames}; chest gap p10/p50/p90 ${q(tot.gap, 0.1)}/${q(tot.gap, 0.5)}/${q(tot.gap, 0.9)} ft; drift p50/p90 ${q(tot.drift, 0.5)}/${q(tot.drift, 0.9)} ft/s; slide p50/p90 ${q(tot.slide, 0.5)}/${q(tot.slide, 0.9)} ft/s`)
+console.log(`         snap: drawn root accel p50/p90/p99 ${q(tot.acc, 0.5)}/${q(tot.acc, 0.9)}/${q(tot.acc, 0.99)} ft/s2, over 80: ${pct(tot.acc.filter((x) => x > 80).length, tot.acc.length)} | the sim's own p50/p90/p99 ${q(tot.simAcc, 0.5)}/${q(tot.simAcc, 0.9)}/${q(tot.simAcc, 0.99)}, over 80: ${pct(tot.simAcc.filter((x) => x > 80).length, tot.simAcc.length)} | drawn off the sim p50/p90 ${q(tot.lag, 0.5)}/${q(tot.lag, 0.9)} ft`)
 console.log(`         engaged ${pct(tot.engaged, tot.frames)}; braced (both skates planted) ${pct(tot.braced, tot.bracedOf)}; trunk in trunk ${pct(tot.pen, tot.frames)}; forearm through the other ${pct(tot.foreIn, tot.frames)}; a forearm through his own trunk ${pct(tot.ownIn, tot.frames)}`)
 console.log('         forearm through his own trunk, by arm (frames):', JSON.stringify(tot.ownBy))
 console.log('         forearm through the other man, by arm (frames):', JSON.stringify(tot.foreBy))
