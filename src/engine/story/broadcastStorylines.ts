@@ -71,7 +71,8 @@ export interface BroadcastPlayer {
   jerseyNumber?: number
   faceId?: string
   nationality?: string
-  /** Mod-supplied respelling for the booth ("NEH-chahs"). Optional. */
+  /** Mod-supplied respelling for the booth ("NEH-chahs"). Optional.
+   *  @deprecated Unused since the voiced booth was removed (2026-12-13). */
   pronunciation?: string
   /** Lower-third season line, e.g. "12 G · 18 A · 30 P" or ".915 · 10-5-2". */
   seasonLine: string

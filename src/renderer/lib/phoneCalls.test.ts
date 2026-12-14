@@ -3,7 +3,6 @@ import { DECISION_EVENTS } from '@engine/story/decisionEvents'
 import type { InboxView, OwnerRequestView, PlayerInteractionView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
 import { callFromInteraction, hashStr, pickCall, spokenFromScene } from './phoneCalls'
-import { chunkForSpeech } from './kokoroVoice'
 
 /* ── fixtures ───────────────────────────────────────────────────────────── */
 
@@ -151,7 +150,7 @@ describe('callFromInteraction', () => {
     const c = callFromInteraction(concern(), STAFF)
     expect(c?.spoken).toBe(concern().message)
     expect(c?.callerName).toBe('Erik Karlsson')
-    expect(c?.voice).toBe('player')
+    expect(c?.callerRole).toBe('Player')
   })
 
   it('lifts the dialogue out of an office scene rather than voicing the prose', () => {
@@ -177,14 +176,14 @@ describe('callFromInteraction', () => {
     }), STAFF)).toBeNull()
   })
 
-  it('puts the owner’s name, face and voice on an owner-spoken scene', () => {
+  it('puts the owner’s name, face and role on an owner-spoken scene', () => {
     const c = callFromInteraction(concern({
       scene: true, speaker: 'owner',
       message: `The owner called at seven in the morning. "I want to hear that somebody is accountable, and I want to hear it today."`,
     }), STAFF)
     expect(c?.callerName).toBe('Ronald Burkle')
     expect(c?.faceId).toBe('f9')
-    expect(c?.voice).toBe('owner')
+    expect(c?.callerRole).toBe('Club Owner')
   })
 
   it('puts an agent’s scene in the agent’s mouth, not the player’s', () => {
@@ -193,7 +192,7 @@ describe('callFromInteraction', () => {
       message: `His agent floated something unusual. "He likes it here. That discount has an expiry date, and it's June."`,
     }), STAFF)
     expect(c?.callerName).toBe(`Erik Karlsson's agent`)
-    expect(c?.voice).toBe('agent')
+    expect(c?.callerRole).toBe('Player agent')
   })
 })
 
@@ -259,51 +258,5 @@ describe('pickCall', () => {
     })
     expect(c?.id).toBe('i2')
     expect(c?.callerName).toBe('Sidney Crosby')
-  })
-})
-
-/* ── latency: the line is chunked so speech starts on the first phrase ──── */
-
-describe('chunkForSpeech', () => {
-  it('leaves a short line whole — nothing to gain by splitting it', () => {
-    expect(chunkForSpeech('I want out.')).toEqual(['I want out.'])
-  })
-
-  it('splits a long call so the first chunk is small enough to start fast', () => {
-    const line = OWNER.spoken! + ' ' + `I'm not asking you to gut the team. I am telling you the wage bill comes down. ` +
-      `Find me the salary and move it, because I would rather hear it from you than read it in the paper.`
-    const chunks = chunkForSpeech(line)
-    expect(chunks.length).toBeGreaterThan(1)
-    expect(chunks[0]!.length).toBeLessThan(160)
-    // Nothing is lost or duplicated: the words survive the split in order.
-    expect(chunks.join(' ').replace(/\s+/g, ' ')).toBe(line.replace(/\s+/g, ' '))
-  })
-
-  it('never splits mid-word, even for a sentence with no punctuation to breathe at', () => {
-    const words = Array.from({ length: 120 }, (_, i) => `word${i}`)
-    const chunks = chunkForSpeech(words.join(' '))
-    expect(chunks.length).toBeGreaterThan(1)
-    expect(chunks.join(' ').split(/\s+/)).toEqual(words)
-  })
-
-  it('drops nothing on an empty line', () => {
-    expect(chunkForSpeech('   ')).toEqual([])
-  })
-
-  it('holds the OPENING chunk shorter than the ones behind it', () => {
-    // Nothing can be heard until the first chunk is synthesised, so its length
-    // alone is the silence between the click and the first word. Later chunks
-    // are produced while the previous one plays and can afford to phrase well.
-    const line = [
-      'That is the first thing I want to say to you today.',
-      'The second point is a longer one and it needs a little more room to breathe properly.',
-      'And the third runs on for a while as well, because there is a fair amount left to get through.',
-      'Then we are finished and you can go back to your afternoon.',
-    ].join(' ')
-    const chunks = chunkForSpeech(line)
-    expect(chunks.length).toBeGreaterThan(2)
-    const rest = chunks.slice(1)
-    expect(chunks[0]!.length).toBeLessThan(Math.max(...rest.map((c) => c.length)))
-    expect(chunks.join(' ').replace(/\s+/g, ' ')).toBe(line.replace(/\s+/g, ' '))
   })
 })

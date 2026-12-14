@@ -1,3 +1,5 @@
+> Superseded 2026-12-13: voices and the LLM writer were removed from the game. The graphics, shots and moments below still hold; the commentary booth's audio and voice sections are history (booth lines are text cues only).
+
 # Broadcast package
 
 TV presentation for watched games: a pregame open, on-ice and lower-third
@@ -163,6 +165,8 @@ To reproduce:
    uses a throwaway headless Chrome profile and never touches saves.
 
 ## 4. The booth: commentary
+
+> Superseded 2026-12-13: the booth is no longer voiced. Its audio pipeline (stems, name banks, pronunciation.ts, audioScheduler.ts, commentaryAudio.ts, scripts/booth/) was deleted; commentaryLibrary.ts survives as the text lines behind the director's commentary cues.
 
 ### Identity
 There are two fixed voices, set in **one config file**,
