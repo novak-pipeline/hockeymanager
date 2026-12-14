@@ -24,6 +24,9 @@
  */
 import { isEligible, renderTemplate, type ContentCtx, type ContentVariant } from './contentEngine'
 
+/** Regular-season talk that is false in a playoff game (points, the table, three-on-three). */
+export const REGULAR_SEASON_TALK = /\b(two points|both points|(?<!at )one point|a point (?:salvaged|from)|extra point|points? (?:in the bank|gone)|standings|league table|three-on-three|shootout|skills competition)\b/i
+
 /* ────────────────────────── mechanics ────────────────────────── */
 
 /**
@@ -143,4 +146,15 @@ export function renderStable(
 ): string {
   const v = pickStable(pool, ctx, key)
   return v ? renderTemplate(v.text, slots) : ''
+}
+
+/**
+ * A pool fit for a playoff game: every variant whose words only hold in the
+ * regular season (points, the standings, three-on-three, the shootout) is left
+ * out. Falls back to the whole pool if nothing would survive.
+ */
+export function playoffSafePool(pool: ContentVariant[], playoff: boolean): ContentVariant[] {
+  if (!playoff) return pool
+  const kept = pool.filter((v) => !REGULAR_SEASON_TALK.test(v.text) && !(v.text2 !== undefined && REGULAR_SEASON_TALK.test(v.text2)))
+  return kept.length > 0 ? kept : pool
 }

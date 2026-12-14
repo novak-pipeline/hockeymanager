@@ -298,9 +298,19 @@ export function DashboardScreen(): JSX.Element {
               column overgrew the fold it was the panel that got cut off — now
               it always renders whole and the agenda below absorbs the slack.) */}
           {d.phase !== 'offseason' && (
-          <Panel title="Next game">
+          <Panel title={d.nextGame?.series ? `${d.nextGame.series.roundName} · Game ${d.nextGame.series.gameNumber}` : 'Next game'}>
             {d.nextGame ? (
               <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+                {d.nextGame.series && (
+                  <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="dash-series">
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{d.nextGame.series.line}</span>
+                    {d.nextGame.series.stakes && (
+                      <span className={`chip ${/Game 7|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
+                        {d.nextGame.series.stakes}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="scoreline" style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
                   <span className="muted" style={{ fontSize: 14 }}>{d.nextGame.home ? 'vs' : '@'}</span>
                   <TeamCrest
@@ -337,6 +347,11 @@ export function DashboardScreen(): JSX.Element {
                 {d.nextGame.storyline && (
                   <div className="small" style={{ color: 'var(--accent, #d6a056)' }} title="Tonight's storyline, from your club's history">
                     {d.nextGame.storyline}
+                  </div>
+                )}
+                {d.nextGame.series?.story && (
+                  <div className="small" style={{ lineHeight: 1.45 }} title="The series so far">
+                    {d.nextGame.series.story}
                   </div>
                 )}
                 <div className="row">

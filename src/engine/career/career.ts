@@ -36,6 +36,7 @@ import {
   type Player,
   type PlayerId,
   type PlayoffsState,
+  type PlayoffSeries,
   type Position,
   type ScheduledGame,
   type DraftProspect,
@@ -83,7 +84,30 @@ import {
   pendingGames,
   seedBracket,
   seriesWinsNeeded,
+  conferenceSeeds,
 } from '@engine/league/playoffs'
+import { playoffSimOptions, springSeed } from '@engine/league/playoffFeel'
+import {
+  writeSeriesPreview,
+  writeSeriesGameNote,
+  writeSeriesDecided,
+  writeHandshake,
+  memoryOf,
+  seriesLabel,
+  stakesLabel,
+  seriesStorylines,
+  seriesLeaders,
+  seriesState,
+  writeCupMail,
+  memoryHeadline,
+  lastSpringLine,
+  type SeriesFacts,
+  type SeriesClub,
+  type SeriesPlayerFact,
+  type SeriesOtGoal,
+  type PreviewFacts,
+  type PlayoffMemory,
+} from '@engine/story/seriesStory'
 import {
   aiSelectProspect,
   buildDraftClassFromPlayers,
@@ -187,7 +211,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP } from '@engine/career/seasonSpans'
-import { pickHitter, playerSafetyFine, lineNickname, connSmythe, handshakeLine, beardsLine, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
+import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import { createGmReputation, callsThisWeek, recordContact, adjustStanding, driftStanding, standingTilt, standingLabel, FREE_PER_WEEK, type GmReputationState, type ContactKind } from '@engine/career/gmReputation'
 import { WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks, raceNumbers, buildStaffRead, pickStoryline, type WeekLoad, type StorylineCandidate } from '@engine/career/theWeek'
 import { buildNeeds, leagueBenchmark, clubWouldMove, type DepthEntry, type NeedsCandidate, type NeedGroup } from '@engine/career/offseasonNeeds'
@@ -444,6 +468,7 @@ import {
   type BroadcastContext,
   type BroadcastLineup,
   type BroadcastPlayer,
+  type BroadcastStoryline,
   type PlayerStoryFacts,
 } from '@engine/story/broadcastStorylines'
 import { planLiveStory, type BenchFacts, type LivePlayerFacts, type LiveStoryFacts, type SeriesGame } from '@engine/story/liveStory'
@@ -599,7 +624,7 @@ import {
   type ResidueFlag,
 } from './livingLedger'
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
-import { feedPostHeadline, aOrAn, oneSentence, possessive, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
+import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
 import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCallup, type PosGroup } from './callups'
 import {
@@ -693,6 +718,7 @@ import {
   runCombine,
   runDeadlineDay,
   runLottery,
+  lotteryOdds,
   LOTTERY_MAX_JUMP,
   runTournament,
   tickRumors,
@@ -9501,7 +9527,7 @@ export class Career {
       // the mail's headline. Written from the pool — the same collapse must
       // not read identically eleven times a season.
       const written = writeBeat({
-        pool: GAME_STORY_POOL,
+        pool: playoffSafePool(GAME_STORY_POOL, playoff),
         ctx: { kind: beat.kind, ot: res.decidedBy !== 'regulation', playoff, deficit: beat.deficit, lead: beat.lead },
         slots: {
           us: this.userTeam.name,
@@ -9543,7 +9569,7 @@ export class Career {
     if (solo) {
       const l = solo.line
       const written = writeBeat({
-        pool: PLAYER_NIGHT_POOL,
+        pool: playoffSafePool(PLAYER_NIGHT_POOL, playoff),
         ctx: {
           kind: solo.kind,
           won: us > them,
@@ -9601,7 +9627,7 @@ export class Career {
     const quoteSeed = this.seed ^ (day * 31)
     // Round 2: tonight's facts for the quote's second sentence — our best
     // skater (2+ points) and our goalie's night.
-    const nightFacts: Partial<CoachQuoteFacts> = {}
+    const nightFacts: Partial<CoachQuoteFacts> = playoff ? { playoff: true } : {}
     {
       let best: { id: PlayerId; g: number; p: number } | null = null
       let goalie: { id: PlayerId; sv: number; sa: number } | null = null
@@ -9720,6 +9746,8 @@ export class Career {
       )
     }
     resultItem.body = parts.filter(Boolean).join(' ')
+    // Spring: every result carries the series (docs/PLAYOFFS.md §1).
+    if (playoff && gameId) this.decoratePlayoffResult(resultItem, gameId)
   }
 
   /** Build the B6.2 postgame receipts for a finished user game: period
@@ -11786,6 +11814,10 @@ export class Career {
           ...(yours[0] ? { playerId: yours[0].id as string } : {}),
           channel: 'wire',
           salience: yours.length > 0 ? 55 : 30,
+          // Playoff mode (docs/PLAYOFFS.md §4): while the GM's own club is still
+          // playing, a junior or European title with none of his players in it
+          // is Feed colour, not desk mail.
+          ...(yours.length === 0 && this.phase === 'playoffs' && this.playoffs && !this.playoffs.championTeamId && !this.userOutOfPlayoffs() && this.userInBracket() ? { reach: 'ambient' as const } : {}),
         })
       }
       chronicleEvent(this.chronicle, {
@@ -13206,15 +13238,22 @@ export class Career {
     // Hockey soul: a new spring's Conn Smythe race; the beards start.
     this.playoffLinesAcc.clear()
     this.cupTraditionsDone = false
-    if (made) this.pushNews('playoffs', 'The razors go in the drawer', beardsLine(this.captainOf(this.userTeamId)), { teamId: this.userTeamId as string, salience: 45 })
+    this.playoffTally = {}
+    this.playoffPreviewed = []
+    this.pendingNightStories = []
+    this.playoffRivalryNoted = []
+    this.playoffMeetingsHeld = []
+    if (made) this.pushNews('playoffs', beardsHeadline(this.year), beardsLine(this.captainOf(this.userTeamId), this.year), { teamId: this.userTeamId as string, salience: 45 })
     if (made) officeSoul(this.office, this.officeWorld(), { type: 'beards', ...(this.userTeam.captainId ? { captainId: this.userTeam.captainId as string } : {}) })
     this.pushNews(
       'playoffs',
-      made ? 'Playoffs begin — you are in!' : 'Playoffs begin',
-      made
-        ? `The ${this.userTeam.name} qualified for the postseason. Best-of-${this.playoffs.bestOf} series, win ${seriesWinsNeeded(this.playoffs)} to advance.`
-        : `The ${this.userTeam.name} missed the playoffs. The draft order smiles on the fallen.`
+      made ? 'Playoffs begin — you are in!' : 'No playoffs: the lottery is next',
+      made ? this.playoffEntryLine() : this.missedPlayoffsLine(qualified),
     )
+    if (made) {
+      this.sendSeriesPreviews()
+      this.maybeConvenePlayoffMeeting()
+    }
     // The claims made on the record in the autumn come due (docs/MEDIA-BEAT.md).
     this.resolveSeasonClaims(made)
     // E1: the farm has its own spring. Resolve it here, so a GM whose NHL club
@@ -13348,6 +13387,9 @@ export class Career {
     if (!po || po.championTeamId) return undefined
     const games = pendingGames(po)
     if (games.length === 0) return undefined
+    // A pre-game meeting simmed past: the staff make the calls (their own
+    // recommendation on each), never a penalty for leaving it to them.
+    if (this.staffMeetingScene !== null) this.autoDelegateStaffMeeting()
     this.tickWorldPostseason(1)
     this.bookRivalFaSignings(this.resolveFaAnswers())
     this.prepareTeamsForDay()
@@ -13355,6 +13397,7 @@ export class Career {
     const played = new Set<PlayerId>()
     const day = this.currentDay + 1
     const beatOutcomes: GameOutcome[] = []
+    const decidedTonight: PlayoffSeries[] = []
 
     for (const g of games) {
       const home = this.data.teams.get(g.homeTeamId)!
@@ -13363,11 +13406,15 @@ export class Career {
       const seed = gameSeed(this.seed, this.year, `${g.seriesId}-g${g.gameNumber}`)
       if (isUser && watchUser) this.lastBroadcast = this.buildBroadcastContext(g.homeTeamId, g.awayTeamId, day, true)
       const sim = isUser && watchUser ? this.watchSim() : quickSimGame
+      // Playoff feel (docs/PLAYOFFS.md §3): a hot goalie's spring-long run in the
+      // quick sim, and a playoff edge on the watched game's intensity.
+      const feel = this.playoffGameOptions(g, isUser && watchUser)
       const res = sim(home, away, this.storyResolve(), {
         seed,
         rules: 'playoff',
-        intensity: gameIntensity(this.rivalriesState, g.homeTeamId as string, g.awayTeamId as string).factor,
+        intensity: feel.intensity,
         heat: this.carriedFightHeat(g.homeTeamId, g.awayTeamId, day),
+        goalieRun: feel.goalieRun,
       })
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)
@@ -13384,6 +13431,7 @@ export class Career {
       this.creditPhysicalStats(res, { gameId: `${g.seriesId}-g${g.gameNumber}`, day, playoff: true })
       this.recordGameHeat(res, day)
       applySeriesResult(po, g.seriesId, result)
+      this.tallyPlayoffGame(g.seriesId, g.gameNumber, res)
       beatOutcomes.push(res)
       for (const pid of this.postGame(res, this.rngFor(7004, day, g.gameNumber), day)) played.add(pid)
 
@@ -13409,8 +13457,12 @@ export class Career {
           year: this.year,
           rng: this.rngFor(7201, day, g.gameNumber),
         })
-        if (rivalResult.newsSeeds.length > 0) {
-          this.pushSeeds(this.groundRivalryNews(rivalResult.newsSeeds, g.homeTeamId as string, g.awayTeamId as string))
+        // Spring mail stays on the GM's series: rivalry news only when it is his
+        // pairing, once a series (it used to fire twice in one series, and for
+        // every other pairing in the bracket).
+        if (rivalResult.newsSeeds.length > 0 && isUser && !this.playoffRivalryNoted.includes(g.seriesId)) {
+          this.playoffRivalryNoted.push(g.seriesId)
+          this.pushSeeds(this.groundRivalryNews(rivalResult.newsSeeds.slice(0, 1), g.homeTeamId as string, g.awayTeamId as string))
         }
       }
       if (isUser) {
@@ -13454,31 +13506,17 @@ export class Career {
         })
       }
       if (series?.winnerTeamId && isUser) {
-        const won = series.winnerTeamId === this.userTeamId
-        if (won) this.officeSeries(series, day)
-        const opp = this.data.teams.get(
-          series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
-        )!
-        this.pushNews(
-          'playoffs',
-          won ? `Series won vs ${opp.abbreviation}!` : `Eliminated by ${opp.abbreviation}`,
-          (won
-            ? `The ${this.userTeam.name} take the series ${series.highSeedTeamId === this.userTeamId ? series.highSeedWins : series.lowSeedWins}–${series.highSeedTeamId === this.userTeamId ? series.lowSeedWins : series.highSeedWins} and advance. `
-            : `The season ends. `) +
-            handshakeLine({
-              won,
-              ourCaptain: this.captainOf(this.userTeamId),
-              theirCaptain: this.captainOf(opp.id),
-              oppName: opp.name,
-              games: `${Math.max(series.highSeedWins, series.lowSeedWins)}–${Math.min(series.highSeedWins, series.lowSeedWins)}`,
-            }),
-          { teamId: opp.id as string }
-        )
+        if (series.winnerTeamId === this.userTeamId) this.officeSeries(series, day)
+        this.writeOurSeriesEnd(series, day)
+      } else if (series?.winnerTeamId) {
+        decidedTonight.push(series)
       }
     }
 
     const dayRng = this.rngFor(7005, day)
     tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng })
+    const userPlayedTonight = games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
+    if (!this.playoffSkipping) this.writeLeagueSeriesEnds(decidedTonight, userPlayedTonight, day)
     this.currentDay = day
     // Out of it: last night's scores and where each series stands, one mail a
     // night (held while the GM's own skip runs; that stretch gets one digest).
@@ -13500,8 +13538,16 @@ export class Career {
           }]
         }),
       })
-      // The night the Cup is won has its own headline below.
-      if (night && !po.championTeamId) this.pushNews('playoffs', night.headline, night.body)
+      // The night the Cup is won has its own headline below. A series decided
+      // tonight leads the mail with its own write-up (a sweep, a Game 7, a 3-1
+      // comeback), and the scores follow.
+      const stories = this.pendingNightStories
+      this.pendingNightStories = []
+      if (night && !po.championTeamId) {
+        const headline = stories.length === 1 ? stories[0]!.headline : night.headline
+        const lead = stories.map((u) => (stories.length === 1 ? u.body : `${u.headline}. ${u.body}`)).join('\n')
+        this.pushNews('playoffs', headline, lead ? `${lead}\n\n${night.body}` : night.body)
+      }
     }
     // The scouts work through the spring: junior and European playoffs are on.
     this.scoutsWorkDay(day)
@@ -13531,20 +13577,20 @@ export class Career {
     }
 
     this.settleUserLineup()
+    // A new round of ours: the preview lands the morning it is set; then the
+    // room sits if the next game has a call to make.
+    this.sendSeriesPreviews()
+    this.maybeConvenePlayoffMeeting()
     if (po.championTeamId && !this.cupTraditionsDone) {
       this.cupTraditionsDone = true
       this.cupTraditions(po.championTeamId, day)
     }
     if (po.championTeamId) {
       const champ = this.data.teams.get(po.championTeamId)!
-      this.pushNews(
-        'playoffs',
-        `${champ.name} win the championship!`,
-        po.championTeamId === this.userTeamId
-          ? `YOUR ${champ.name} are the champions. The city is on fire (the good kind).`
-          : `The ${champ.name} lift the cup. Next year it should be yours.`,
-        { teamId: champ.id as string }
-      )
+      const cup = this.cupMail(po, champ.id)
+      if (this.cupHandshake) cup.body = `${cup.body}\n\n${this.cupHandshake}`
+      this.cupHandshake = ''
+      this.pushNews('playoffs', cup.headline || `${champ.name} win the championship`, cup.body, { teamId: champ.id as string, salience: po.championTeamId === this.userTeamId ? 95 : 70 })
       // World Chronicle: the championship is forever.
       chronicleEvent(this.chronicle, {
         year: this.year,
@@ -13585,6 +13631,520 @@ export class Career {
       this.enterOffseason()
     }
     return watched
+  }
+
+  /* ──────────── series stories (docs/PLAYOFFS.md §1) ──────────── */
+
+  /**
+   * The morning the bracket is set without us (docs/PLAYOFFS.md §6): where the
+   * club finished, its real lottery odds, and how the board will read it.
+   * The spring is not sat through; Continue plays the nights and skip is there.
+   */
+  private missedPlayoffsLine(qualified: Set<string>): string {
+    const order = sortStandings([...this.standings.values()]).map((s) => s.teamId as string)
+    const outWorstFirst = order.filter((id) => !qualified.has(id) && this.data.league.teams.includes(id as TeamId)).reverse()
+    const idx = outWorstFirst.indexOf(this.userTeamId as string)
+    const rank = order.indexOf(this.userTeamId as string) + 1
+    const parts: string[] = [`The ${this.userTeam.name} finished ${Career.ordinalRank(rank)} of ${order.length} and are out.`]
+    if (idx >= 0 && outWorstFirst.length > 1) {
+      const odds = lotteryOdds(outWorstFirst.length)
+      const first = odds.first[idx] ?? 0
+      const best = Math.max(1, idx + 1 - LOTTERY_MAX_JUMP)
+      parts.push(
+        idx === 0
+          ? `Worst record in the league: the best odds at first overall (${first.toFixed(1)}%), and no lower than ${Career.ordinalRank(Math.min(outWorstFirst.length, 3))} if the balls go against them.`
+          : `${Career.ordinalRank(idx + 1)} in the lottery order: a ${first.toFixed(1)}% chance at first overall, and they pick ${Career.ordinalRank(idx + 1)} if nothing moves${best < idx + 1 ? `, as high as ${Career.ordinalRank(best)} if they win a draw` : ''}.`,
+      )
+    }
+    const b = this.boardState
+    if (b) {
+      if (b.rebuildSanctioned) parts.push(`The board signed off on a rebuild in the autumn. This is the year they agreed to.`)
+      else if (rank > b.targetRank + 6) parts.push(`The board set a target of ${Career.ordinalRank(b.targetRank)}. This is well short of it, and the season review is coming.`)
+      else if (rank > b.targetRank) parts.push(`The board set a target of ${Career.ordinalRank(b.targetRank)}. Short, but not by much.`)
+      else parts.push(`The board set a target of ${Career.ordinalRank(b.targetRank)}, and the club met it.`)
+    }
+    parts.push(`Continue plays the playoffs a night at a time; the Playoffs screen can skip ahead.`)
+    return parts.join(' ')
+  }
+
+  /** Is the user's club in this spring's bracket at all? */
+  private userInBracket(): boolean {
+    return (this.playoffs?.rounds[0]?.series ?? []).some((s) => s.highSeedTeamId === this.userTeamId || s.lowSeedTeamId === this.userTeamId)
+  }
+
+  /** The morning the bracket is set: who we play, where it starts, and last spring if it ended badly. */
+  private playoffEntryLine(): string {
+    const po = this.playoffs!
+    const s = po.rounds[0]?.series.find((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
+    if (!s) return `The ${this.userTeam.name} are in.`
+    const oppId = s.highSeedTeamId === this.userTeamId ? s.lowSeedTeamId : s.highSeedTeamId
+    const home = s.highSeedTeamId === this.userTeamId
+    const seed = conferenceSeeds(po).get(this.userTeamId) ?? 0
+    const first = `The ${this.userTeam.name} go in as the ${seed}${seed === 1 ? 'st' : seed === 2 ? 'nd' : seed === 3 ? 'rd' : 'th'} seed and open the ${po.rounds[0]!.name} ${home ? 'at home' : 'on the road'} against the ${this.data.teams.get(oppId)?.name ?? 'opposition'}. Best of ${po.bestOf}.`
+    const last = [...this.playoffMemories].filter((m) => m.year === this.year - 1).sort((a, b) => b.round - a.round)[0]
+    return last ? `${first} ${lastSpringLine(last, this.clubShort(this.userTeamId))}` : first
+  }
+
+  /** What a headline calls a club: its city, or its nickname when two clubs share the city. */
+  private clubShort(teamId: TeamId | string): string {
+    const t = this.data.teams.get(teamId as TeamId)
+    if (!t) return '?'
+    const city = splitClubName(t.name).city
+    if (!city) return t.abbreviation
+    const shared = this.data.league.teams.some((id) => id !== t.id && splitClubName(this.data.teams.get(id)?.name ?? '').city === city)
+    return shared ? splitClubName(t.name).nickname || t.abbreviation : city
+  }
+
+  /** A club's regular-season points leader still on the roster (skaters). */
+  private seasonLeaderOf(teamId: TeamId | string): { id: string; name: string; pts: number } | undefined {
+    const team = this.data.teams.get(teamId as TeamId)
+    if (!team) return undefined
+    let best: { id: string; name: string; pts: number } | undefined
+    for (const id of team.roster) {
+      const p = this.data.players.get(id)
+      if (!p || p.position === 'G') continue
+      const t = this.totals.get(id)
+      const pts = (t?.goals ?? 0) + (t?.assists ?? 0)
+      if (!best || pts > best.pts) best = { id: id as string, name: p.name, pts }
+    }
+    return best
+  }
+
+  /** Fold one playoff game into its series lines (every series, every game). */
+  private tallyPlayoffGame(seriesId: string, gameNumber: number, res: GameOutcome): void {
+    const tally = (this.playoffTally[seriesId] ??= { players: {}, otGoals: [] })
+    const home = this.data.teams.get(res.homeTeamId)
+    const homeSet = new Set((home?.roster ?? []).map((id) => id as string))
+    const teamOf = (pid: string): string => (homeSet.has(pid) ? (res.homeTeamId as string) : (res.awayTeamId as string))
+    for (const [pid, st] of res.playerStats) {
+      if (st.toi <= 0 && st.shotsAgainst <= 0) continue
+      const p = this.data.players.get(pid)
+      if (!p) continue
+      const line = (tally.players[pid as string] ??= { id: pid as string, name: p.name, teamId: teamOf(pid as string), pos: p.position, gp: 0, g: 0, a: 0, hits: 0, sa: 0, sv: 0 })
+      line.gp++
+      line.g += st.goals
+      line.a += st.assists
+      line.hits += st.hits
+      line.sa += st.shotsAgainst
+      line.sv += st.saves
+    }
+    if (res.decidedBy === 'overtime') {
+      const last = [...res.stream].reverse().find((e) => e.type === 'goal')
+      if (last && last.type === 'goal') {
+        const p = this.data.players.get(last.scorer)
+        if (p) tally.otGoals.push({ n: gameNumber, scorerId: last.scorer as string, name: p.name, teamId: teamOf(last.scorer as string), period: last.period })
+      }
+    }
+  }
+
+  /** The facts of one series, as the story writers read them. */
+  private seriesFacts(s: PlayoffSeries): SeriesFacts {
+    const po = this.playoffs!
+    const seeds = conferenceSeeds(po)
+    const club = (id: TeamId): SeriesClub => {
+      const t = this.data.teams.get(id)
+      return { id: id as string, name: t?.name ?? '?', short: this.clubShort(id), abbr: t?.abbreviation ?? '?', seed: seeds.get(id) ?? 0 }
+    }
+    const tally = this.playoffTally[s.id]
+    const leaders: SeriesFacts['seasonLeaders'] = {}
+    for (const id of [s.highSeedTeamId, s.lowSeedTeamId]) {
+      const l = this.seasonLeaderOf(id)
+      if (l) leaders[id as string] = l
+    }
+    return {
+      seriesId: s.id,
+      round: s.round,
+      roundName: po.rounds[s.round - 1]?.name ?? 'Playoffs',
+      toWin: seriesWinsNeeded(po),
+      high: club(s.highSeedTeamId),
+      low: club(s.lowSeedTeamId),
+      games: s.games.map((g) => ({ n: g.gameNumber, homeId: g.homeTeamId as string, awayId: g.awayTeamId as string, homeGoals: g.homeGoals, awayGoals: g.awayGoals, ot: g.decidedBy !== 'regulation' })),
+      players: Object.values(tally?.players ?? {}),
+      otGoals: tally?.otGoals ?? [],
+      seasonLeaders: leaders,
+    }
+  }
+
+  /** The series a playoff game id belongs to (`${seriesId}-g${n}`). */
+  private seriesOfGame(gameId: string): PlayoffSeries | undefined {
+    const sid = gameId.replace(/-g\d+$/, '')
+    return this.playoffs?.rounds.flatMap((r) => r.series).find((s) => s.id === sid)
+  }
+
+  /** Sim inputs for a playoff game on top of the rules flag (docs/PLAYOFFS.md §3). */
+  private playoffGameOptions(g: { seriesId: string; gameNumber: number; homeTeamId: TeamId; awayTeamId: TeamId }, watched: boolean): { intensity: number; goalieRun: (id: string) => number } {
+    const s = this.playoffs?.rounds.flatMap((r) => r.series).find((x) => x.id === g.seriesId)
+    const winsOf = (id: TeamId): number => (!s ? 0 : id === s.highSeedTeamId ? s.highSeedWins : s.lowSeedWins)
+    return playoffSimOptions({
+      gameNumber: g.gameNumber,
+      homeWins: winsOf(g.homeTeamId),
+      awayWins: winsOf(g.awayTeamId),
+      toWin: this.playoffs ? seriesWinsNeeded(this.playoffs) : 4,
+      round: s?.round ?? 1,
+      rivalryIntensity: gameIntensity(this.rivalriesState, g.homeTeamId as string, g.awayTeamId as string).factor,
+      springSeed: springSeed(this.seed, this.year),
+      watched,
+    })
+  }
+
+  /** The preview mail for any series of ours that has not started and has not been previewed. */
+  private sendSeriesPreviews(): void {
+    const po = this.playoffs
+    if (!po || po.championTeamId) return
+    const round = po.rounds[po.currentRound - 1]
+    const s = round?.series.find((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
+    if (!s || s.games.length > 0 || this.playoffPreviewed.includes(s.id)) return
+    this.playoffPreviewed.push(s.id)
+    const facts = this.previewFacts(s)
+    const nr = { ledger: this.contentLedger, year: this.year, day: this.currentDay }
+    const p = writeSeriesPreview(facts, nr)
+    this.pushNews('playoffs', p.headline, p.body, { teamId: (s.highSeedTeamId === this.userTeamId ? s.lowSeedTeamId : s.highSeedTeamId) as string, salience: 70 })
+  }
+
+  private previewFacts(s: PlayoffSeries): PreviewFacts {
+    const po = this.playoffs!
+    const seeds = conferenceSeeds(po)
+    const usId = this.userTeamId
+    const themId = s.highSeedTeamId === usId ? s.lowSeedTeamId : s.highSeedTeamId
+    const side = (id: TeamId): PreviewFacts['us'] => {
+      const t = this.data.teams.get(id)!
+      const st = this.standings.get(id)
+      return { id: id as string, name: t.name, short: this.clubShort(id), abbr: t.abbreviation, seed: seeds.get(id) ?? 0, points: st?.points ?? 0, gf: st?.goalsFor ?? 0, ga: st?.goalsAgainst ?? 0, gp: st?.gamesPlayed ?? 0 }
+    }
+    const goalie = (id: TeamId): PreviewFacts['ourGoalie'] => {
+      const gid = this.data.teams.get(id)?.lines.goalies[0]
+      const p = gid ? this.data.players.get(gid) : undefined
+      if (!p || !gid) return null
+      const t = this.totals.get(gid)
+      const sa = t?.shotsAgainst ?? 0
+      return { name: p.name, gp: this.gp.get(gid) ?? 0, svPct: sa > 0 ? (t?.saves ?? 0) / sa : 0.9 }
+    }
+    const star = (id: TeamId): { name: string; pts: number } | null => {
+      const l = this.seasonLeaderOf(id)
+      return l ? { name: l.name, pts: l.pts } : null
+    }
+    const injured = (id: TeamId): string[] => {
+      const team = this.data.teams.get(id)
+      if (!team) return []
+      return team.roster
+        .filter((pid) => this.data.players.get(pid)?.injuryStatus && this.isKeyMan(team, pid as string))
+        .slice(0, 3)
+        .map((pid) => this.data.players.get(pid)!.name)
+    }
+    const ss = { w: 0, l: 0, otl: 0 }
+    for (const g of this.data.league.schedule) {
+      if (!g.result) continue
+      const pair = (g.homeTeamId === usId && g.awayTeamId === themId) || (g.homeTeamId === themId && g.awayTeamId === usId)
+      if (!pair) continue
+      const ours = g.homeTeamId === usId ? g.result.homeGoals : g.result.awayGoals
+      const theirs = g.homeTeamId === usId ? g.result.awayGoals : g.result.homeGoals
+      if (ours > theirs) ss.w++
+      else if (g.result.decidedBy === 'regulation') ss.l++
+      else ss.otl++
+    }
+    const history = this.chronicle.events
+      .filter((e) => e.kind === 'playoffSeries' && e.year < this.year && e.teamIds.includes(usId as string) && e.teamIds.includes(themId as string))
+      .sort((a, b) => b.year - a.year)
+      .slice(0, 2)
+      .map((e) => ({ year: e.year, winnerShort: this.clubShort(e.teamIds[0]!), games: (e.headline.match(/(\d)[–-](\d)/)?.slice(1, 3) ?? ['4', '0']).join('-') }))
+    const memory = [...this.playoffMemories].filter((m) => m.oppId === (themId as string) && m.year < this.year).sort((a, b) => b.year - a.year)[0] ?? null
+    const heat = teamHeatBetween(this.heatLedger, usId as string, themId as string, this.year, this.currentDay).rec
+    return {
+      seriesId: s.id,
+      roundName: po.rounds[s.round - 1]?.name ?? 'Playoffs',
+      round: s.round,
+      us: side(usId),
+      them: side(themId),
+      seasonSeries: ss,
+      ourGoalie: goalie(usId),
+      theirGoalie: goalie(themId),
+      ourStar: star(usId),
+      theirStar: star(themId),
+      ourInjured: injured(usId),
+      theirInjured: injured(themId),
+      history,
+      memory: memory ? { year: memory.year, kind: memory.kind, games: memory.games, ...(memory.playerName ? { playerName: memory.playerName } : {}) } : null,
+      fights: heat && heat.year === this.year ? heat.last.fights : 0,
+      pundit: { name: FEED_AUTHORS.analyst!.name, outlet: FEED_AUTHORS.analyst!.outlet },
+      model: { name: FEED_AUTHORS.stats!.name },
+    }
+  }
+
+  /** Our result mail in the playoffs: the series line, the storyline, what is next. */
+  private decoratePlayoffResult(item: NewsItem, gameId: string): void {
+    const s = this.seriesOfGame(gameId)
+    if (!s) return
+    const facts = this.seriesFacts(s)
+    const note = writeSeriesGameNote(facts, this.userTeamId as string, { ledger: this.contentLedger, year: this.year, day: this.newsDayOverride ?? this.currentDay })
+    const n = Number(gameId.match(/-g(\d+)$/)?.[1] ?? 0)
+    if (n > 0 && !/^Game \d/.test(item.headline)) item.headline = `Game ${n}: ${item.headline.replace(/^[A-Z][a-z]{2} \d{1,2}: /, '')}${note.tag ? ` · ${note.tag}` : ''}`
+    if (note.body) item.body = `${item.body}\n\n${note.body}`
+  }
+
+  /** One of OUR series is over: the write-up, the handshake line and the memory it leaves. */
+  private writeOurSeriesEnd(series: PlayoffSeries, day: number): void {
+    const po = this.playoffs!
+    const won = series.winnerTeamId === this.userTeamId
+    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
+    const opp = this.data.teams.get(oppId)!
+    const facts = this.seriesFacts(series)
+    const nr = { ledger: this.contentLedger, year: this.year, day }
+    const decided = writeSeriesDecided(facts, nr)
+    const ours = series.highSeedTeamId === this.userTeamId ? series.highSeedWins : series.lowSeedWins
+    const theirs = series.highSeedTeamId === this.userTeamId ? series.lowSeedWins : series.highSeedWins
+    const hand = writeHandshake({ won, ourCaptain: this.captainOf(this.userTeamId), theirCaptain: this.captainOf(oppId), oppName: opp.name, games: `${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`, key: series.id }, nr)
+    const isFinal = series.round === po.rounds.length
+    const lede = won
+      ? isFinal ? `The ${this.userTeam.name} win the ${this.year} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.`
+      : `The season ends, ${theirs}–${ours} to the ${opp.name}.`
+    const headline = won
+      ? (isFinal ? `Champions: ${this.clubShort(this.userTeamId)} beat ${this.clubShort(oppId)} in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][ours + theirs] ?? ours + theirs}` : decided?.headline ?? `Series won vs ${opp.abbreviation}`)
+      : decided?.headline ?? `Eliminated by ${opp.abbreviation}`
+    // The Final won: the Cup mail that night carries the handshake line.
+    if (won && isFinal) this.cupHandshake = hand
+    else {
+      const prev = this.newsDayOverride
+      this.newsDayOverride = day
+      try {
+        this.pushNews('playoffs', headline, [lede, decided?.body ?? '', hand].filter(Boolean).join(' '), { teamId: opp.id as string, salience: 85 })
+      } finally {
+        this.newsDayOverride = prev
+      }
+    }
+    const mem = memoryOf(facts, this.userTeamId as string, this.year, isFinal)
+    if (mem) {
+      this.playoffMemories.push(mem)
+      if (this.playoffMemories.length > 40) this.playoffMemories.splice(0, this.playoffMemories.length - 40)
+    }
+  }
+
+  /** The story fields of one series for the bracket screen (view-stable). */
+  private seriesStoryView(s: PlayoffSeries): Pick<SeriesView, 'stakesLabel' | 'seriesLine' | 'storylines' | 'leaders'> {
+    const f = this.seriesFacts(s)
+    const stakes = stakesLabel(f)
+    const lines = seriesStorylines(f)
+    const leaders = seriesLeaders(f)
+    return {
+      ...(stakes ? { stakesLabel: stakes } : {}),
+      seriesLine: seriesLabel(f),
+      ...(lines.length ? { storylines: lines } : {}),
+      ...(leaders.length ? { leaders } : {}),
+    }
+  }
+
+  /** Our springs, remembered: one line each, newest first. */
+  private playoffMemoryLines(): string[] {
+    return [...this.playoffMemories]
+      .sort((a, b) => b.year - a.year || b.round - a.round)
+      .slice(0, 8)
+      .map((m) => `${m.year}: ${memoryHeadline(m)}`)
+  }
+
+  /** The night the Cup is won: the mail, with the GM's name on the engraving when it is ours. */
+  private cupMail(po: PlayoffsState, champId: TeamId): { headline: string; body: string } {
+    const final = po.rounds[po.rounds.length - 1]?.series[0]
+    const ours = champId === this.userTeamId
+    const oppId = final ? (final.highSeedTeamId === champId ? final.lowSeedTeamId : final.highSeedTeamId) : champId
+    const w = final ? (final.highSeedTeamId === champId ? final.highSeedWins : final.lowSeedWins) : 4
+    const l = final ? (final.highSeedTeamId === champId ? final.lowSeedWins : final.highSeedWins) : 0
+    // The run's top scorer, if he is not the captain: the man the Cup goes to next.
+    const captain = this.captainOf(champId)
+    const lines = Object.values(this.playoffTally).flatMap((t) => Object.values(t.players)).filter((p) => p.teamId === (champId as string))
+    const byPlayer = new Map<string, { name: string; pts: number; gp: number }>()
+    for (const l0 of lines) {
+      const cur = byPlayer.get(l0.id) ?? { name: l0.name, pts: 0, gp: 0 }
+      cur.pts += l0.g + l0.a
+      cur.gp += l0.gp
+      byPlayer.set(l0.id, cur)
+    }
+    const second = [...byPlayer.values()].filter((x) => x.name !== captain && x.pts > 0).sort((a, b) => b.pts - a.pts)[0]
+    let ourSpring: string | undefined
+    if (!ours) {
+      const mine = po.rounds.flatMap((r) => r.series).filter((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
+      const lastS = mine[mine.length - 1]
+      ourSpring = !lastS ? 'did not make the playoffs' : `went out in the ${po.rounds[lastS.round - 1]?.name ?? 'playoffs'}`
+    }
+    return writeCupMail({
+      year: this.year,
+      ours,
+      champ: this.data.teams.get(champId)?.name ?? '?',
+      games: `${w}-${l}`,
+      finalOpp: this.data.teams.get(oppId)?.name ?? '?',
+      captain,
+      ...(second ? { second: second.name } : {}),
+      ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => a.year).sort((a, b) => a - b) } : {}),
+      ...(ourSpring ? { ourSpring } : {}),
+    }, { ledger: this.contentLedger, year: this.year, day: this.newsDayOverride ?? this.currentDay })
+  }
+
+  /** The pregame card for a playoff game: the series and what tonight means. */
+  private seriesBroadcastCard(homeId: TeamId, awayId: TeamId, playoff: boolean): BroadcastStoryline[] {
+    if (!playoff || !this.playoffs) return []
+    const g = pendingGames(this.playoffs).find((x) => x.homeTeamId === homeId && x.awayTeamId === awayId)
+    const ser = g ? this.playoffs.rounds.flatMap((r) => r.series).find((x) => x.id === g.seriesId) : undefined
+    if (!g || !ser) return []
+    const f = this.seriesFacts(ser)
+    const stakes = stakesLabel(f)
+    return [{
+      id: `series:${ser.id}:g${g.gameNumber}`,
+      kind: 'seriesStakes',
+      side: 'home',
+      title: (stakes || `Game ${g.gameNumber}`).toUpperCase(),
+      detail: `${f.roundName} · ${seriesLabel(f) === 'Game 1 next' ? 'Series opener' : seriesLabel(f)}`,
+      priority: 100,
+    }]
+  }
+
+  /** The most recent playoff memory against a club, as a pre-game line (within three springs). */
+  private playoffMemoryVs(oppId: TeamId): string | null {
+    const m = [...this.playoffMemories].filter((x) => x.oppId === (oppId as string) && x.year < this.year && this.year - x.year <= 3).sort((a, b) => b.year - a.year)[0]
+    return m ? memoryCallback(m, m.oppShort, this.clubShort(this.userTeamId), this.year) : null
+  }
+
+  /** League series decided tonight, written up (the AI clubs' springs). */
+  private writeLeagueSeriesEnds(decided: PlayoffSeries[], userPlayedTonight: boolean, day: number): void {
+    if (decided.length === 0) return
+    const nr = { ledger: this.contentLedger, year: this.year, day }
+    const ups = decided.map((s) => writeSeriesDecided(this.seriesFacts(s), nr)).filter((x): x is { headline: string; body: string } => !!x)
+    if (ups.length === 0) return
+    if (!userPlayedTonight) {
+      // The nightly digest carries the scores; the decided series get their own lines on top.
+      this.pendingNightStories = ups
+      return
+    }
+    const prev = this.newsDayOverride
+    this.newsDayOverride = day
+    try {
+      const head = ups.length === 1 ? ups[0]!.headline : `Elsewhere: ${ups.map((u) => u.headline).join('; ')}`
+      this.pushNews('playoffs', head, ups.map((u) => `${u.headline}. ${u.body}`).join('\n'), { salience: 40 })
+    } finally {
+      this.newsDayOverride = prev
+    }
+  }
+
+  /* ──────────── the pre-game playoff meeting (docs/PLAYOFFS.md §2) ──────────── */
+
+  /**
+   * Before each game of ours in the playoffs, the room sits when there is a
+   * real call to make: the net (a starter leaking in the series), a man who
+   * wants to play hurt, the matchup (Game 1, or an opposing scorer running
+   * the series). Same scene, same screen and same delegation as the
+   * regular-season meeting; simmed past or delegated, every item takes the
+   * staff's own recommendation (the medical staff's on an injury), so leaving
+   * it to them is never punished.
+   */
+  private maybeConvenePlayoffMeeting(): void {
+    const po = this.playoffs
+    if (!po || po.championTeamId || this.phase !== 'playoffs' || this.staffMeetingScene !== null) return
+    const next = pendingGames(po).find((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
+    if (!next) return
+    const key = `${next.seriesId}:${next.gameNumber}`
+    if (this.playoffMeetingsHeld.includes(key)) return
+    const series = po.rounds.flatMap((r) => r.series).find((x) => x.id === next.seriesId)
+    if (!series) return
+    const facts = this.seriesFacts(series)
+    const st = seriesState(facts)
+    const decisions = this.playoffMeetingFindings(series, facts, st, next.homeTeamId === this.userTeamId)
+    if (decisions.length === 0) return
+    this.playoffMeetingsHeld.push(key)
+    const usWins = series.highSeedTeamId === this.userTeamId ? series.highSeedWins : series.lowSeedWins
+    const themWins = series.highSeedTeamId === this.userTeamId ? series.lowSeedWins : series.highSeedWins
+    const oppId = series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId
+    const opp = this.clubShort(oppId)
+    const seriesWords = usWins === themWins ? `Series tied ${usWins}-${themWins}` : usWins > themWins ? `We lead ${usWins}-${themWins}` : `We're down ${usWins}-${themWins}`
+    const stakes = st.next.stakes === 'elimination' ? (st.next.facingElimination === (this.userTeamId as string) ? 'elimination' : 'closeout') : st.next.stakes
+    const info: StaffFinding = {
+      kind: 'seriesInfo',
+      title: `Before Game ${next.gameNumber}: ${stakesLabel(facts) || `Game ${next.gameNumber}`}`,
+      facts: [
+        `${seriesWords} against ${opp}. Game ${next.gameNumber} is ${next.homeTeamId === this.userTeamId ? 'at home' : `in ${opp}`}.`,
+        ...seriesStorylines(facts, 2),
+        ...seriesLeaders(facts).slice(0, 2).map((l) => `${l.label}: ${l.name} (${l.teamAbbr}) ${l.line}`),
+      ],
+    }
+    const day = this.currentDay
+    const scene = buildStaffMeetingScene({
+      findings: [info, ...decisions],
+      cast: this.staffCast(),
+      day,
+      year: this.year,
+      record: this.userRecordTriple(),
+      context: { playoff: { n: next.gameNumber, opp, series: seriesWords, stakes } },
+      leanings: this.staffLeanings(),
+      recentLines: this.staffMemory.recentLines,
+      trackRecord: this.staffMemory.trackRecord ?? {},
+    })
+    if (scene.proposals.every((p) => p.info)) return
+    this.staffMeetingScene = scene
+    this.rememberStaffLines(scene)
+    if (this.staffMeetingMode === 'delegate') this.delegateStaffMeeting()
+  }
+
+  /** The calls worth a meeting before the next game. Pure reads of live state. */
+  private playoffMeetingFindings(series: PlayoffSeries, facts: SeriesFacts, st: ReturnType<typeof seriesState>, home: boolean): StaffFinding[] {
+    const out: StaffFinding[] = []
+    const team = this.userTeam
+    const uid = this.userTeamId as string
+    const elimination = st.next.stakes === 'game7' || st.next.facingElimination === uid
+    const lostLast = (() => {
+      const g = series.games[series.games.length - 1]
+      if (!g) return false
+      return (g.homeGoals > g.awayGoals ? g.homeTeamId : g.awayTeamId) !== this.userTeamId
+    })()
+    // The net: our starter leaking in this series, after a loss.
+    const [gid, bid] = team.lines.goalies
+    if (gid && bid && gid !== bid) {
+      const line = facts.players.find((p) => p.id === (gid as string))
+      const starter = this.data.players.get(gid)
+      const backup = this.data.players.get(bid)
+      if (line && starter && backup && backup.injuryStatus === null && line.gp >= 2 && line.sa > 0 && line.sv / line.sa < 0.89 && lostLast) {
+        const bt = this.totals.get(bid)
+        const bsa = bt?.shotsAgainst ?? 0
+        const bsv = bsa > 0 ? (bt?.saves ?? 0) / bsa : 0
+        const st0 = this.totals.get(gid)
+        const ssv = (st0?.shotsAgainst ?? 0) > 0 ? (st0?.saves ?? 0) / (st0!.shotsAgainst) : 0.9
+        const bLine = this.playoffBackupLine(facts, bid as string, bsv, this.gp.get(bid) ?? 0)
+        out.push({
+          kind: 'playoffGoalie',
+          starterId: gid as string, starterName: starter.name,
+          starterLine: `${(line.sv / line.sa).toFixed(3).replace(/^0/, '')} in ${line.gp} games`,
+          backupId: bid as string, backupName: backup.name, backupLine: bLine,
+          // The coach goes to the backup when he was as good in the season, or the series is on the line.
+          lean: bsv >= ssv - 0.004 || (elimination && bsv >= ssv - 0.012) ? 'switch' : 'ride',
+        })
+      }
+    }
+    // A man who wants to play hurt: a key man, a short injury.
+    const hurt = team.roster
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p && p.injuryStatus !== null && p.injuryStatus.gamesRemaining <= 4 && this.isKeyMan(team, p.id as string))
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+    // Raised once a series for a man, and again when the series is on the line.
+    const hurtKey = hurt ? `${series.id}:hurt:${hurt.id as string}` : ''
+    if (hurt && hurt.injuryStatus && (!this.playoffMeetingsHeld.includes(hurtKey) || elimination)) {
+      if (!this.playoffMeetingsHeld.includes(hurtKey)) this.playoffMeetingsHeld.push(hurtKey)
+      out.push({ kind: 'playoffPlayHurt', playerId: hurt.id as string, name: hurt.name, games: hurt.injuryStatus.gamesRemaining, injury: hurt.injuryStatus.description || 'an injury', elimination })
+    }
+    // The matchup: at the start of a series, or when their scorer is running it.
+    const oppId = (series.highSeedTeamId === this.userTeamId ? series.lowSeedTeamId : series.highSeedTeamId) as string
+    const theirs = facts.players.filter((p) => p.teamId === oppId && p.pos !== 'G').sort((a, b) => b.g + b.a - (a.g + a.a))[0]
+    const leader = facts.seasonLeaders[oppId]
+    const on = team.tactics.lineMatching === true
+    if (series.games.length === 0 && leader && leader.pts >= 50) {
+      out.push({ kind: 'playoffMatchup', star: leader.name, starLine: `${leader.pts} points in the regular season`, opp: this.clubShort(oppId), home, on, lean: home ? 'on' : on ? 'on' : 'off' })
+    } else if (theirs && theirs.gp >= 2 && theirs.g + theirs.a >= 4 && (theirs.g + theirs.a) / theirs.gp >= 1.25) {
+      out.push({ kind: 'playoffMatchup', star: theirs.name, starLine: `${theirs.g + theirs.a} points in ${theirs.gp} games`, opp: this.clubShort(oppId), home, on, lean: 'on' })
+    } else if (on && theirs && leader && theirs.id === leader.id && series.games.length >= 3 && theirs.g + theirs.a === 0) {
+      out.push({ kind: 'playoffMatchup', star: theirs.name, starLine: `no points in ${theirs.gp} games`, opp: this.clubShort(oppId), home, on, lean: 'off' })
+    }
+    return out
+  }
+
+  /** The backup's case in words: his series line if he has one, else his season. */
+  private playoffBackupLine(facts: SeriesFacts, backupId: string, seasonSv: number, seasonGp: number): string {
+    const line = facts.players.find((p) => p.id === backupId && p.sa > 0)
+    if (line) return `${(line.sv / line.sa).toFixed(3).replace(/^0/, '')} in relief this series`
+    return seasonGp > 0 ? `${seasonSv.toFixed(3).replace(/^0/, '')} in ${seasonGp} games this season` : 'no games this season'
   }
 
   /* ────────────────────────── offseason ────────────────────────── */
@@ -29802,7 +30362,7 @@ export class Career {
       home: homeLineup,
       away: awayLineup,
       players,
-      storylines: detectStorylines({
+      storylines: [...this.seriesBroadcastCard(homeId, awayId, playoff), ...detectStorylines({
         year: this.year,
         playoff,
         homeName: home.name,
@@ -29813,7 +30373,7 @@ export class Career {
           .filter((c) => c.teamId === (homeId as string) && c.year === this.year)
           .map((c) => ({ playerId: c.playerId, name: c.name, number: c.number })),
         players: facts,
-      }),
+      })],
       liveStory: this.buildLiveStoryFacts(home, away, day, playoff, facts),
     }
   }
@@ -30103,6 +30663,20 @@ export class Career {
   private ebugYear = -1
   /** Latch: Cup traditions run once per spring (reset when playoffs open). */
   private cupTraditionsDone = false
+  /** This spring's series lines (docs/PLAYOFFS.md): each man's line in each series, and the overtime winners. */
+  private playoffTally: Record<string, { players: Record<string, SeriesPlayerFact>; otGoals: SeriesOtGoal[] }> = {}
+  /** Series of ours already previewed this spring. */
+  private playoffPreviewed: string[] = []
+  /** What our springs left behind (comebacks, collapses, Game 7s, the Cup), for later springs to bring back. */
+  private playoffMemories: PlayoffMemory[] = []
+  /** League series decided on a night we did not play: folded into that night's digest. */
+  private pendingNightStories: Array<{ headline: string; body: string }> = []
+  /** Series of ours that have had their one rivalry mail this spring. */
+  private playoffRivalryNoted: string[] = []
+  /** The Final's handshake line, carried into the Cup mail the same night. */
+  private cupHandshake = ''
+  /** Pre-game playoff meetings already convened this spring (`${seriesId}:${game}`). */
+  private playoffMeetingsHeld: string[] = []
 
   /** Game heat for the sim: the rivalry's, or grudge-match heat when the GM
    *  chose to answer a dirty hit and this is the rematch. */
@@ -30763,7 +31337,9 @@ export class Career {
     const nextSched = this.data.league.schedule.find(
       (g) => !g.result && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
     )
-    const revengeLine = (oppId: TeamId): string | null => this.revengeLine(oppId)
+    // A revenge game first; failing that, what the last spring between the
+    // clubs left behind (docs/PLAYOFFS.md §5: the 3-1 collapse is remembered).
+    const revengeLine = (oppId: TeamId): string | null => this.revengeLine(oppId) ?? this.playoffMemoryVs(oppId)
     const allTimeVs = (oppId: TeamId): string | null => this.allTimeVs(oppId)
     let nextGame: DashboardView['nextGame'] = null
     if (this.phase === 'regularSeason' && nextSched) {
@@ -30809,6 +31385,14 @@ export class Career {
           rivalryLabel: gi.label,
           allTime: allTimeVs(opp.id),
           storyline: revengeLine(opp.id),
+          ...(() => {
+            // Playoff mode (docs/PLAYOFFS.md §4): the card leads with the series.
+            const ser = this.playoffs!.rounds.flatMap((r) => r.series).find((x) => x.id === pending.seriesId)
+            if (!ser) return {}
+            const f = this.seriesFacts(ser)
+            const story = seriesStorylines(f, 1)[0]
+            return { series: { gameNumber: pending.gameNumber, line: seriesLabel(f), stakes: stakesLabel(f), ...(story ? { story } : {}), roundName: f.roundName } }
+          })(),
         }
       }
     }
@@ -31000,7 +31584,7 @@ export class Career {
         return { ...(rosterStop ? { rosterStop } : {}), ...(julyFirst ? { julyFirstPrompt: julyFirst } : {}) }
       })(),
       boardMeetingPending: this.boardMeetingYear !== null && this.phase === 'regularSeason',
-      staffMeetingDue: this.staffMeetingScene !== null && this.phase === 'regularSeason',
+      staffMeetingDue: this.staffMeetingScene !== null && (this.phase === 'regularSeason' || this.phase === 'playoffs'),
       scoutMeetingDue: this.scoutMeetingScene !== null && this.phase === 'regularSeason',
       ...(this.preDraftScene !== null && this.phase === 'offseason' ? { preDraftMeetingPending: true } : {}),
       scoutDigestPending: this.scoutDigestPending && this.phase === 'regularSeason',
@@ -34458,6 +35042,16 @@ export class Career {
         }
         this.setLines(upd)
         return `${nameOf(cur.goalies[1] as string)} takes the net; ${nameOf(cur.goalies[0] as string)} backs up.`
+      }
+      case 'playThrough': {
+        const p = this.data.players.get(asPlayerId(action.playerId))
+        if (!p) return null
+        const r = this.performDecisionAct('playThrough', p)
+        return r.ok ? `${p.name} is cleared to dress, playing hurt.` : r.message
+      }
+      case 'lineMatching': {
+        this.userTeam.tactics.lineMatching = action.on
+        return action.on ? 'The bench will chase the matchup (last change at home).' : 'The bench rolls four lines.'
       }
       case 'moveLine': {
         const moved = this.moveForwardToLine(action.playerId, action.toLine)
@@ -39777,12 +40371,9 @@ export class Career {
   getPlayoffs(): PlayoffBracketView | null {
     const po = this.playoffs
     if (!po) return null
-    const seedOf = new Map<string, number>()
-    for (const s of po.rounds[0]?.series ?? []) {
-      const round1Index = po.rounds[0].series.indexOf(s) % 2
-      seedOf.set(s.highSeedTeamId as string, round1Index === 0 ? 1 : 2)
-      seedOf.set(s.lowSeedTeamId as string, round1Index === 0 ? 4 : 3)
-    }
+    // Conference seeds from the bracket itself (1-8 in a 16-team field; the
+    // old read assumed four per conference and printed a 1-v-8 as 1-v-4).
+    const seedOf = new Map<string, number>([...conferenceSeeds(po)].map(([id, n]) => [id as string, n]))
     const need = seriesWinsNeeded(po)
     const userId = this.userTeamId as string
     let userAlive = false
@@ -39833,6 +40424,7 @@ export class Career {
           awayGoals: g.awayGoals,
           overtime: g.decidedBy === 'overtime',
         })),
+        ...this.seriesStoryView(s),
       }
     }
     return {
@@ -39848,6 +40440,12 @@ export class Career {
         : null,
       userAlive,
       userQualified,
+      ...(() => {
+        const mine = po.rounds[po.currentRound - 1]?.series.find((x) => (x.highSeedTeamId as string) === userId || (x.lowSeedTeamId as string) === userId)
+        return mine ? { userSeriesId: mine.id } : {}
+      })(),
+      ...(this.playoffMemories.length ? { memories: this.playoffMemoryLines() } : {}),
+      ...(this.staffMeetingScene !== null && this.phase === 'playoffs' ? { meetingDue: true } : {}),
     }
   }
 
@@ -41192,6 +41790,13 @@ export class Career {
         ebugYear: this.ebugYear,
         cupTraditionsDone: this.cupTraditionsDone,
       },
+      playoffStory: {
+        tally: structuredClone(this.playoffTally),
+        previewed: [...this.playoffPreviewed],
+        rivalryNoted: [...this.playoffRivalryNoted],
+        memories: structuredClone(this.playoffMemories),
+        meetings: [...this.playoffMeetingsHeld],
+      },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       mentorships: [...this.mentorships.entries()],
@@ -41434,6 +42039,18 @@ export class Career {
       career.cupSummer = [...(hs?.cupSummer ?? [])]
       career.ebugYear = hs?.ebugYear ?? -1
       career.cupTraditionsDone = hs?.cupTraditionsDone ?? false
+    }
+    {
+      // docs/PLAYOFFS.md: absent on saves from before the playoff overhaul.
+      const ps = snapshot.playoffStory
+      career.playoffTally = ps ? structuredClone(ps.tally) : {}
+      career.playoffPreviewed = [...(ps?.previewed ?? [])]
+      career.playoffRivalryNoted = [...(ps?.rivalryNoted ?? [])]
+      career.playoffMemories = ps ? structuredClone(ps.memories) : []
+      career.playoffMeetingsHeld = [...(ps?.meetings ?? [])]
+      // A save made mid-spring before the overhaul: its open series were
+      // never previewed, and should not all be at once on load.
+      if (!ps && snapshot.playoffs) career.playoffPreviewed = snapshot.playoffs.rounds.flatMap((r) => r.series.map((x) => x.id))
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }

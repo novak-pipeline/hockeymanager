@@ -129,9 +129,21 @@ export function handshakeLine(args: {
     : `Then the handshake line, which is the hardest thing the sport asks of anyone. ${args.ourCaptain} went down it first, ${args.theirCaptain} said something nobody else could hear, and the ${args.oppName} went on without them.`
 }
 
-/** Playoff beards: the razors go in the drawer when the club qualifies. */
-export function beardsLine(captain: string): string {
-  return `The razors went into the drawer this morning. ${captain} set the tone the way captains do: nobody shaves until it is over, one way or another.`
+/** Playoff beards: the razors go in the drawer when the club qualifies. One
+ *  scene a spring, a different one each year (`year` picks it). */
+export function beardsLine(captain: string, year = 0): string {
+  const scenes = [
+    `The razors went into the drawer this morning. ${captain} set the tone the way captains do: nobody shaves until it is over, one way or another.`,
+    `${captain} put a strip of tape over the razor in his stall and wrote the date on it. The rest of the room followed by lunch.`,
+    `No razors until it is over. ${captain} said it once in the room this morning, and nobody needed it said twice.`,
+    `The equipment staff cleared the shaving kits off the counter in the dressing room. ${captain} had asked them to the day before.`,
+  ]
+  return scenes[Math.abs(year) % scenes.length]!
+}
+
+/** The spring's opening headline for the beards, varied with the scene. */
+export function beardsHeadline(year = 0): string {
+  return ['The razors go in the drawer', 'Tape over the razors', 'No shaving until it is over', 'The shaving kits are gone'][Math.abs(year) % 4]!
 }
 
 /** A day with the Cup, for the champions' summer. */

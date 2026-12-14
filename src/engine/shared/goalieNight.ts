@@ -49,3 +49,21 @@ export function goalieNightFactor(gameSeed: number, goalieId: string): number {
   const rng = new Rng(deriveSeed(gameSeed, hashId(goalieId)))
   return 1 + clamp(rng.normal(0, NIGHT_SD), -NIGHT_CAP, NIGHT_CAP)
 }
+
+/** Spread of a goalie's spring-long run (see {@link goalieRunFactor}). */
+const RUN_SD = 0.06
+const RUN_CAP = 0.12
+
+/**
+ * The playoff run: a multiplier (mean 1.0) on the goals a goalie concedes for a
+ * whole spring. Below 1, he has found it and carries it game after game (the
+ * eighth seed's goalie who steals a round); above 1, the starter who never
+ * settles. Hash-derived from the spring's seed and the goalie's id, so it is
+ * the same every game of his run and costs no rng. Mean 1.0, so league
+ * scoring in the playoffs is unchanged; only who gets hot is new. The regular
+ * season never reads it.
+ */
+export function goalieRunFactor(springSeed: number, goalieId: string): number {
+  const rng = new Rng(deriveSeed(springSeed, hashId(`run:${goalieId}`)))
+  return 1 + clamp(rng.normal(0, RUN_SD), -RUN_CAP, RUN_CAP)
+}

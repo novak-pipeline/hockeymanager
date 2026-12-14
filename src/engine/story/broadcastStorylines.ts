@@ -36,6 +36,9 @@ export type StorylineKind =
   /** A number going to the rafters tonight: the home opener after the club
    *  retired a legend's number in-save (clubStatus.ts). */
   | 'jerseyRetirement'
+  /** A playoff game: the series score and what tonight means ("GAME 7"),
+   *  a story card at the top of the pregame (docs/PLAYOFFS.md §4). */
+  | 'seriesStakes'
 
 export type BroadcastSide = 'home' | 'away'
 

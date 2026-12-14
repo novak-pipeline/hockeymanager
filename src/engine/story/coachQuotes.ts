@@ -17,6 +17,7 @@
 
 import type { StaffMember } from '@engine/league/staff'
 import { markUsed, type ContentUse } from '@engine/story/contentEngine'
+import { REGULAR_SEASON_TALK } from '@engine/story/prose'
 
 /* ─────────────────────────── public API ─────────────────────────── */
 
@@ -51,7 +52,10 @@ export interface CoachQuoteFacts {
   goalieName?: string
   saves?: number
   shotsAgainst?: number
+  /** A playoff game: lines about points and the standings are skipped. */
+  playoff?: boolean
 }
+
 
 /**
  * Return a deterministic coach press quote for the given situation.
@@ -73,9 +77,10 @@ export function coachQuote(
 ): string {
   const demeanor = coach.demeanor ?? 'calm'
   const pool = QUOTE_POOL[situation][demeanor]
-  const idx = stableIndex(seed, situation, pool.length)
+  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const idx = firstAllowed(stableIndex(seed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
-  const chosen = rotate(idx, pool.length, (i) => quoteVariantId(situation, demeanor, i), noRepeat)
+  const chosen = rotate(idx, pool.length, (i) => quoteVariantId(situation, demeanor, i), noRepeat, skip)
   markUsed(noRepeat.ledger, quoteVariantId(situation, demeanor, chosen), noRepeat.year, noRepeat.day)
   const lead = fillTemplate(pool[chosen]!, facts)
   // Round 2: every game gets a quote, so a pool of lines alone repeats 3-4
@@ -163,11 +168,22 @@ function quoteVariantId(situation: CoachSituation, demeanor: string, idx: number
  * fallback repeated the hash pick, which in a heavy season meant the same
  * line twice in a week while others sat untouched since October.
  */
+/** The first index from `idx` (wrapping) that `skip` allows; `idx` when none does. */
+function firstAllowed(idx: number, len: number, skip?: (i: number) => boolean): number {
+  if (!skip) return idx
+  for (let step = 0; step < len; step++) {
+    const cand = (idx + step) % len
+    if (!skip(cand)) return cand
+  }
+  return idx
+}
+
 function rotate(
   idx: number,
   len: number,
   idOf: (i: number) => string,
-  noRepeat: { ledger: ContentUse[]; year: number }
+  noRepeat: { ledger: ContentUse[]; year: number },
+  skip?: (i: number) => boolean,
 ): number {
   // Recency by ledger POSITION (append-only), not by day stamp — two uses on
   // one day would otherwise tie.
@@ -181,6 +197,7 @@ function rotate(
   let oldestPos = Infinity
   for (let step = 0; step < len; step++) {
     const cand = (idx + step) % len
+    if (skip?.(cand)) continue
     if (!usedThisSeason.has(idOf(cand))) return cand
     const pos = lastUse.get(idOf(cand)) ?? -1
     if (pos < oldestPos) { oldest = cand; oldestPos = pos }
@@ -204,9 +221,10 @@ export function coachHeadline(
   const bySituation = HEADLINE_POOL[situation]
   const pool = Array.isArray(bySituation) ? bySituation : bySituation[demeanor]
   const key = Array.isArray(bySituation) ? 'any' : demeanor
-  const idx = stableIndex(seed ^ 0x51ed, situation, pool.length)
+  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const idx = firstAllowed(stableIndex(seed ^ 0x51ed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
-  const chosen = rotate(idx, pool.length, (i) => `hl.${situation}.${key}.${i}`, noRepeat)
+  const chosen = rotate(idx, pool.length, (i) => `hl.${situation}.${key}.${i}`, noRepeat, skip)
   markUsed(noRepeat.ledger, `hl.${situation}.${key}.${chosen}`, noRepeat.year, noRepeat.day)
   return fillTemplate(pool[chosen]!, facts)
 }
