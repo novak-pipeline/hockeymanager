@@ -212,14 +212,17 @@ function chooseKind(
   return null
 }
 
-function messageFor(p: Player, kind: InteractionKind, feudName: string | null): string {
+function messageFor(p: Player, kind: InteractionKind, feudName: string | null, season?: number): string {
   // First person — the player is speaking directly TO the GM (this is voiced on the
   // phone and read as his own words on the inbox card), not narrated in the third
   // person (#1). Several lines per kind, picked stably per player and kind, each
   // built from what is true of HIM (his deal, his age), so two men never raise
   // the same concern in the same sentence (audit F7).
   const yrs = p.contract.yearsRemaining
-  const pick = (opts: string[]): string => opts[stableSeed(`concern|${p.id as string}|${kind}`) % opts.length]!
+  // Keyed by the man, the kind and the season: one player's line is stable in
+  // a season, and changes the next time he raises it in another.
+  const pick = (opts: string[]): string => opts[stableSeed(`concern|${p.id as string}|${kind}|${season ?? 0}`) % opts.length]!
+  const left = yrs === 1 ? 'one year' : `${yrs} years`
   switch (kind) {
     case 'tradeRequest':
       return pick([
@@ -231,9 +234,13 @@ function messageFor(p: Player, kind: InteractionKind, feudName: string | null): 
       return yrs <= 0
         ? pick([`My deal's up. I need to know if you want me back.`, `I'm about to be a free agent. Where do we stand?`])
         : pick([
-            `I've got ${yrs === 1 ? 'one year' : `${yrs} years`} left. I need to know where I stand with you.`,
+            `I've got ${left} left. I need to know where I stand with you.`,
             `Can we talk about an extension? I'd like to know before the season gets away from us.`,
             `My agent keeps asking me what the plan is. I'd like to hear it from you.`,
+            `${yrs === 1 ? 'This is my last year' : `There's ${left} on my deal`}. Am I part of what you're building here or not?`,
+            `I'm ${p.age}. I don't want to go into July not knowing. Are we doing a deal?`,
+            `My deal runs out ${yrs === 1 ? 'after this season' : `in ${left}`}. I'd like to hear the plan from you, not read about it.`,
+            `I'd rather sort my next contract out now than play the whole year on a question mark.`,
           ])
     case 'iceTime':
       return pick([
@@ -316,9 +323,13 @@ export function maybeRaiseInteraction(args: {
   /** Story audit 2026-10 §4: the user's club raises feuds as caused, dated
    *  scenes (feudArc.ts), never as this generic call. */
   noFeud?: boolean
+  /** Kinds the career has already heard enough of this season (a club-wide
+   *  rate limit, so the contract chat is an event and not a weekly form). */
+  quiet?: ReadonlySet<InteractionKind>
 }): PlayerInteraction | null {
   const chosen = chooseKind(args.player, args.noFeud === true ? null : args.lockerRoom)
   if (!chosen) return null
+  if (args.quiet?.has(chosen.kind)) return null
   if (!args.rng.chance(SPEAK_CHANCE[chosen.kind])) return null
 
   return {
@@ -329,7 +340,7 @@ export function maybeRaiseInteraction(args: {
     day: args.day,
     kind: chosen.kind,
     severity: chosen.severity,
-    message: messageFor(args.player, chosen.kind, args.feudName),
+    message: messageFor(args.player, chosen.kind, args.feudName, args.year),
     options: optionsFor(chosen.kind),
     status: 'open',
   }

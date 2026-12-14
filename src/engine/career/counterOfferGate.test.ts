@@ -121,3 +121,15 @@ describe('a pending counter-offer stops the sim', () => {
     }
   })
 })
+
+describe('a pending counter-offer survives save and load (playtest 2026-12-14 #5)', () => {
+  it('the counter, its gate and its offer come back after a round trip', () => {
+    const { c, offerId } = firstWithCounter()
+    const snap = JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-12-14T00:00:00Z')))
+    const back = Career.fromSnapshot(snap)
+    const gate = back.counterOfferGate()
+    expect(gate?.offerId).toBe(offerId)
+    expect(back.getDashboard().counterOfferGate).toMatch(/counter-offer/)
+    expect(back.getTrades().incoming.some((o) => o.offerId === offerId)).toBe(true)
+  }, 120_000)
+})

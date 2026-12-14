@@ -220,3 +220,28 @@ describe('resolveSeasonReview', () => {
     expect(r.confidenceDelta).toBeLessThan(1)
   })
 })
+
+describe('the September meeting does not repeat itself (playtest 2026-12-14 #4)', () => {
+  const text = (f: BoardMeetingFacts): string => {
+    const scene = buildBoardMeeting(f, new Rng(1))
+    return [...scene.opening, ...scene.agenda.flatMap((a) => a.intro)].map((l) => l.text).join(' | ')
+  }
+  it('the same owner never opens two Septembers in a row with the same words, for six years running', () => {
+    for (const demeanor of ['fiery', 'analytical', 'calm', 'motivator', 'pragmatic']) {
+      const years = [2026, 2027, 2028, 2029, 2030, 2031].map((year) => baseFacts({ year, owner: { id: 'own1', name: 'M', demeanor } }))
+      const greets = years.map((f) => buildBoardMeeting(f, new Rng(7)).opening[0]!.text)
+      for (let i = 1; i < greets.length; i++) expect(greets[i]).not.toBe(greets[i - 1])
+      // At least four different openings across six years.
+      expect(new Set(greets).size).toBeGreaterThanOrEqual(4)
+      // And the whole meeting is never word-for-word the same twice.
+      const all = years.map(text)
+      expect(new Set(all).size).toBe(all.length)
+    }
+  })
+  it('a plural club name takes a plain possessive', () => {
+    for (let year = 2026; year < 2036; year++) {
+      const t = text(baseFacts({ year, teamName: 'Detroit Red Wings', owner: { id: 'own1', name: 'M', demeanor: 'analytical' } }))
+      expect(t).not.toMatch(/Wings's/)
+    }
+  })
+})

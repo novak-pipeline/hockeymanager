@@ -672,6 +672,12 @@ export interface DashboardView {
    *  held (Continue, Sim day, +7d, To game) until he answers it on the trade
    *  desk. The sentence says who is waiting. Additive (2026-12). */
   counterOfferGate?: string
+  /** A rival's offer sheet on the GM's RFA has reached the end of its match
+   *  window: the calendar is held until he matches or lets him go (playtest
+   *  2026-12-14: an 85-rated 23-year-old left on a sheet two Continues later
+   *  with no stop). The offseason desk carries both buttons and the staff's
+   *  call. Optional/additive. */
+  offerSheetGate?: string
   /** The club whose counter is waiting, for the deep link. Additive. */
   counterOfferPartnerId?: string
   /** PHASE 0: staff-meeting Responsibilities setting. Additive. */
@@ -786,9 +792,14 @@ export interface SquadView {
   /** Total roster size / currently dressed players. */
   rosterCount: number
   dressedCount: number
-  /** Summed roster salary and the club's cap ceiling (for the header cap chip). */
+  /** Summed roster salary and the club's cap ceiling (for the header cap chip).
+   *  In the summer (season over) capUsed is NEXT season's books: contracts that
+   *  have run out are off them, as every signing gate counts it. */
   capUsed: number
   salaryCap: number
+  /** Summer only: this season's figure (the expiring deals still on it), shown
+   *  beside next season's. Optional/additive. */
+  capUsedThisSeason?: number
 }
 
 /** #189: one roster player as a captaincy candidate + jersey number. */
@@ -2842,8 +2853,14 @@ export interface OfferSheetRowView extends PlayerBadge {
   years: number
   /** Compensation rounds you'd receive if you let him walk (e.g. [1,3]). */
   compRounds: number[]
-  /** §B3: days left on the match window. At 0 the decision makes itself. */
+  /** §B3: days left on the match window. At 0 the calendar holds until the
+   *  GM answers (it no longer decides itself). */
   matchDaysLeft?: number
+  /** The staff's call: match or take the picks, with the reason in one line.
+   *  A hint, never an action. Optional/additive. */
+  advice?: { call: 'match' | 'decline'; line: string }
+  /** The compensation in words ("a 1st + a 3rd"). Optional/additive. */
+  compLabel?: string
 }
 
 /** A player an AI club has exposed on the in-season waiver wire, claimable by the
@@ -3068,7 +3085,12 @@ export interface OffseasonView {
     /** Market day of the hearing (July N). */
     hearingDay?: number
   }>
+  /** NEXT season's books (expired deals off them): the figure the re-sign and
+   *  free-agent gates check against. */
   capUsed: number
+  /** This season's books, when they differ (expiring deals still on them).
+   *  Optional/additive. */
+  capUsedThisSeason?: number
   salaryCap: number
   /** What needs the GM's own decision today, in the order the summer runs.
    *  `anchor` names the section of the desk that holds it. Empty when nothing
@@ -3109,8 +3131,12 @@ export interface PayrollRowView extends PlayerBadge {
 
 export interface FinanceView {
   salaryCap: number
+  /** In the summer, NEXT season's books (expired deals off them). */
   capUsed: number
   capSpace: number
+  /** Summer only: this season's figure with the expiring deals still on it.
+   *  Optional/additive. */
+  capUsedThisSeason?: number
   /** Buyout dead-cap charge counted against this club's cap (M2). Optional/additive. */
   deadCap?: number
   /** #157: LTIR cap relief currently in effect — lowers capUsed while a long-term
@@ -3710,6 +3736,11 @@ export interface CareerSnapshot {
   deadlineClock?: DeadlineClockState | null
   /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
   deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
+  /** Standing trade offers outside deadline day: incoming offers and the
+   *  rival's counters the GM still owes an answer (a counter is a hard gate,
+   *  so losing it on load lost the gate too: playtest 2026-12-14).
+   *  Optional/additive: an old save loads with none, as before. */
+  standingOffers?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Buyout dead-cap charge on next season's books (M2). Optional/additive. */
   userDeadCap?: number
   /** Full buyout dead-cap tail (2× term): season → dead-cap slice. Optional/additive. */
@@ -3926,6 +3957,9 @@ export interface CareerSnapshot {
   retireeBaseline?: number
   /** Saved named line-board presets for the user club. Optional (back-compat). */
   lineSetups?: Array<{ name: string; lines: Lines }>
+  /** The line board as the GM last set it himself ('fillGaps' restores to it
+   *  as injured men return). Optional/additive. */
+  gmBoard?: Lines
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
   /** Injury call-ups still up with the big club. Optional (back-compat). */

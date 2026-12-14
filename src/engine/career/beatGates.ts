@@ -101,6 +101,9 @@ export interface GateFlags {
    *  the advance until he answers it on the trade desk (accept, decline, or a
    *  new offer to that club). */
   counterOfferGate?: string
+  /** A rival offer sheet on the GM's RFA is at the end of its window: the
+   *  engine holds until he matches or lets him go, on the offseason desk. */
+  offerSheetGate?: string
   /** RFAs with no decision on the last press before July 1. Continue asks. */
   julyFirstPrompt?: Array<{ name: string }>
   /** E3: the GM was dismissed. Nothing moves until he takes a new chair; the
@@ -216,6 +219,9 @@ export function routeContinue(args: {
   // He asked a rival GM a question and got one back: answer it first.
   if (d?.counterOfferGate) {
     return { kind: 'hardGate', screen: 'trades', alreadyThere: screen === 'trades', message: d.counterOfferGate }
+  }
+  if (d?.offerSheetGate) {
+    return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason', message: d.offerSheetGate }
   }
   if (d?.julyFirstPrompt && d.julyFirstPrompt.length > 0) {
     return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason' }

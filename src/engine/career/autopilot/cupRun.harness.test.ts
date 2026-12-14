@@ -111,6 +111,18 @@ describe.skipIf(!process.env.CUP_RUN)('cup run — playtester GM REPL', () => {
       if (d.gmFired && !d.reviewPending) { stopReason = 'FIRED'; break }
       if (c.draftPending()) { stopReason = 'draft on the clock'; break }
       if (d.counterOfferGate) { stopReason = `counter-offer gate: ${d.counterOfferGate}`; break }
+      if (d.offerSheetGate) {
+        // The GM's own call when the beat's decisions module has one; otherwise stop for him.
+        const g = (c as any).offerSheetGate()
+        const pick = mod.offerSheet ? mod.offerSheet(g, c) : undefined
+        if (pick === 'match' || pick === 'decline') {
+          const r = pick === 'match' ? c.matchOfferSheet(g.playerId) : c.declineOfferSheet(g.playerId)
+          auto.push(`offer sheet ${g.playerId}: ${pick} (${r.message})`)
+          if (!r.ok && pick === 'match') c.declineOfferSheet(g.playerId)
+          continue
+        }
+        stopReason = `offer-sheet gate: ${d.offerSheetGate}`; break
+      }
       if (os?.stage === 'resign' && once(`resign-${c.year}`)) { stopReason = 'resign window opened'; break }
       if (os?.stage === 'freeAgency' && once(`fa-${c.year}`)) { stopReason = 'free agency opened'; break }
       if (d.campPending && once(`camp-${c.year}`)) { stopReason = 'training camp'; break }

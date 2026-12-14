@@ -1206,6 +1206,25 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       continue
     }
     if (dash.captainsPending) { doCaptain(ctx); continue }
+    // An offer sheet on our RFA at the end of its window holds the summer:
+    // follow the staff's call (match, or take the picks), the way a GM who
+    // trusts his room would.
+    if (dash.offerSheetGate) {
+      const g = ctx.career.offerSheetGate()
+      const row = g ? (ctx.career.getOffseason()?.offerSheets ?? []).find((s) => s.playerId === g.playerId) : undefined
+      if (g) {
+        const call = row?.advice?.call ?? 'decline'
+        let r = call === 'match' ? guarded(ctx, 'matchOfferSheet', () => ctx.career.matchOfferSheet(g.playerId)) : undefined
+        if (!r?.ok) r = guarded(ctx, 'declineOfferSheet', () => ctx.career.declineOfferSheet(g.playerId))
+        log(ctx, { kind: 'resign', summary: `Offer sheet on ${row?.name ?? g.playerId}: ${call === 'match' && r?.ok ? 'matched' : 'let him go'}`, drivers: [row?.advice?.line ?? 'the staff call'], result: r?.message ?? 'failed', ok: !!r?.ok })
+      }
+      if (ctx.career.offerSheetGate()?.playerId === g?.playerId) {
+        issue(ctx, 'critical', 'softlock', 'an offer sheet would not clear by matching or declining it')
+        trace.summary.endedEarly = true; trace.summary.endReason = 'offer-sheet gate dead-lock'
+        break
+      }
+      continue
+    }
     // A rival's counter to our own offer holds the calendar: answer it the way
     // a GM would (take a clear win, pass on the rest), then move on.
     if (dash.counterOfferGate) {

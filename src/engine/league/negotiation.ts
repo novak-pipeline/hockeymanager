@@ -589,6 +589,17 @@ export function evaluateRound(
   }
   const patience = Math.max(1, state.patience - Math.round(4 + agent.combative * 5))
 
+  // A "counter" that asks for nothing the offer doesn't already give is a yes.
+  // (Playtest 2026-12-14: two agents "countered" with exactly the GM's offer.)
+  if (ask.salary <= offer.salary && ask.years === offer.years && clauseRank[ask.clause] <= clauseRank[offer.clause] && (ask.signingBonusPct ?? 0) <= (offer.signingBonusPct ?? 0)) {
+    const round: NegotiationRound = {
+      offer, verdict: 'accept',
+      agentLines: [`"Fine. ${fmtM(offer.salary)} over ${offer.years} year${offer.years === 1 ? '' : 's'}. We have a deal."`],
+      askAfter: { ...offer }, patienceAfter: state.patience,
+    }
+    return { round, status: 'signed', ask: { ...offer }, patience: state.patience, revealedHints: revealed }
+  }
+
   const gapNow = ask.salary - offer.salary
   lines.push(
     gapNow <= 300_000

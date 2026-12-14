@@ -1694,6 +1694,22 @@ export interface JudgedPackages {
  *    waiver or a demotion the club did not plan.
  *  - Bad contracts are negative (see {@link contractBurden}) and count in full.
  */
+/**
+ * How much of an arriving contract's dead money a club FEELS, by how much room
+ * it will still have and what it is doing with it. A rebuilding club with a
+ * fifth of the cap empty is in the business of taking money for assets (the
+ * real league's cap-dump market); a contender with no room feels every dollar.
+ * Until 2026-12-14 every club felt it in full, and no salary dump in the
+ * league cleared even with a first attached (playtest: "salary dumps never
+ * clear"). The bound keeps half the burden on the books whatever the room.
+ */
+export function roomToBurn(posture: ClubPostureKind, salaryCap: number, capAfter: number): number {
+  const room = (salaryCap - capAfter) / Math.max(1, salaryCap)
+  if (room <= 0.05) return 1
+  const appetite = posture === 'rebuild' ? 0.5 : posture === 'retool' ? 0.3 : 0.1
+  return 1 - appetite * Math.min(1, (room - 0.05) / 0.12)
+}
+
 export function judgePackages(args: {
   give: TradePackage
   receive: TradePackage
@@ -1726,9 +1742,12 @@ export function judgePackages(args: {
     // stale stored field). A farm contract is not on the NHL cap, so it is not
     // dead money tonight.
     const retained = give.retainedAmounts?.get(p.id as string) ?? 0
-    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role]
-    const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     const capAfter = args.partnerCapUsed + (p.contract.salary - retained) - args.outgoingSalary
+    // Room only softens a dump that pays for itself: nobody takes a bad deal
+    // for nothing, whatever his cap sheet looks like.
+    const sweetened = give.picks.length > 0 || give.players.length > 1
+    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role] * (sweetened ? roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter) : 1)
+    const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     // The relief makes him a bargain, and a bargain is worth what a bargain is
     // worth: half of a useless man's deal is still a useless man's deal.
     const relief = Math.min(retentionValueBonus(retained, partnerTeam.finances.salaryCap - capAfter), worth * MAX_BARGAIN_PREMIUM)
@@ -1951,13 +1970,25 @@ export function evaluateProposal(args: {
       if (pl) post[groupOf(pl.position)]++
     }
     for (const pl of give.players) if (!isFarm(pl)) post[groupOf(pl.position)]++
-    // One short up front is recallable from the farm; gutted is gutted.
+    // One short up front is recallable from the farm; gutted is gutted. In the
+    // crease a club may move its STARTER as long as one NHL goalie stays: the
+    // backup takes the net and the farm sends up the second (the career's
+    // emergency recall does it the same night). Until 2026-12-14 the floor was
+    // two for everyone, which blocked every starting goalie in the league
+    // ("would leave them short in the crease") unless a goalie came back. The
+    // backup alone still does not go for skaters.
     const MIN: Record<PositionGroup, number> = { F: 8, D: 4, G: 2 }
+    const partnerStarter = partnerTeam.roster
+      .map((id) => partnerPlayers.get(id))
+      .filter((pl): pl is Player => !!pl && pl.position === 'G')
+      .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]?.id
     for (const g of ['F', 'D', 'G'] as const) {
       const netOut =
         receive.players.filter((pl) => !isFarm(pl) && groupOf(pl.position) === g).length -
         give.players.filter((pl) => !isFarm(pl) && groupOf(pl.position) === g).length
-      if (netOut > 0 && post[g] < MIN[g]) {
+      // The starter may go (the backup takes the net); the backup alone may not.
+      const starterOut = g === 'G' && post.G >= 1 && receive.players.some((pl) => !isFarm(pl) && pl.position === 'G' && pl.id === partnerStarter)
+      if (netOut > 0 && post[g] < (starterOut ? 1 : MIN[g])) {
         const short = g === 'G' ? 'in the crease' : g === 'D' ? 'on the blue line' : 'up front'
         return {
           verdict: 'reject',

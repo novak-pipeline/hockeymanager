@@ -217,7 +217,7 @@ const SHAPE_PLAYOFF_POOL: ContentVariant[] = [
   { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' },
     text: `Sudden death at full strength, and the {us} got there first. {ourGoals}-{theirGoals} in overtime.` },
   { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' },
-    text: `Five-on-five overtime, no shootout waiting at the end of it. The {us} won it, {ourGoals}-{theirGoals}.` },
+    text: `Five-on-five overtime, played until somebody scored. The {us} won it, {ourGoals}-{theirGoals}.` },
   { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
     text: `One shot in overtime, and the {us} lose {theirGoals}-{ourGoals}.` },
   { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' },
