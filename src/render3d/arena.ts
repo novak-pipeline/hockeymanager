@@ -341,11 +341,12 @@ export class Arena {
   // Broad overlapping cones of white light on a cool ambient sheet.
   vec2 pools = cos(ice * vec2(0.116, 0.142));
   float fill = 0.5 + 0.25 * (pools.x + pools.y);
-  outgoingLight *= mix(vec3(0.37, 0.51, 0.69), vec3(1.12, 1.15, 1.19), fill);
-  float panel = (1.0 - smoothstep(1.0, 9.0, bank.x)) * (1.0 - smoothstep(0.0, 6.0, bank.y));
+  // (owner 2026-12-14: the strong pools and hard light panels read as blocky; keep them faint and soft)
+  outgoingLight *= mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill);
+  float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
   // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
   float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
-  panel = 0.76 * panel + 0.38 * tube;
+  panel = 0.16 * panel * panel + 0.0 * tube;
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 
