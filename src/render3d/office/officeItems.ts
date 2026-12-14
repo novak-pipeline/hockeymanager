@@ -424,15 +424,18 @@ function drawCrest(g: CanvasRenderingContext2D, cx: number, cy: number, r: numbe
   g.beginPath(); g.arc(cx, cy, r * 0.88, 0, Math.PI * 2); g.fillStyle = primary; g.fill()
   g.lineWidth = r * 0.035; g.strokeStyle = secondary; g.beginPath(); g.arc(cx, cy, r * 0.74, 0, Math.PI * 2); g.stroke()
   g.translate(cx, cy)
+  // two sticks crossing at the centre in an X, each the full height of the field, blades turned out low
   for (const sgn of [-1, 1]) {
-    g.save(); g.rotate(sgn * 0.62)
+    g.save(); g.rotate(sgn * 0.55)
     g.fillStyle = '#f4f1e8'
-    g.fillRect(-r * 0.05, -r * 0.56, r * 0.1, r * 0.9)
-    g.beginPath(); g.moveTo(-r * 0.05, r * 0.32); g.lineTo(sgn * r * 0.24, r * 0.4); g.lineTo(sgn * r * 0.24, r * 0.3); g.lineTo(r * 0.05, r * 0.25); g.closePath(); g.fill()
+    g.fillRect(-r * 0.045, -r * 0.62, r * 0.09, r * 1.06)
+    // the blade: a short foot turned outward at the bottom end
+    g.beginPath(); g.moveTo(-r * 0.045, r * 0.36); g.lineTo(-sgn * r * 0.2, r * 0.46); g.lineTo(-sgn * r * 0.2, r * 0.36); g.lineTo(r * 0.045, r * 0.28); g.closePath(); g.fill()
     g.restore()
   }
-  g.fillStyle = '#0c0c0d'; g.beginPath(); g.ellipse(0, r * 0.05, r * 0.2, r * 0.08, 0, 0, Math.PI * 2); g.fill()
-  g.fillRect(-r * 0.2, -r * 0.03, r * 0.4, r * 0.08); g.beginPath(); g.ellipse(0, -r * 0.03, r * 0.2, r * 0.08, 0, 0, Math.PI * 2); g.fillStyle = '#2a2a2d'; g.fill()
+  // a puck under the crossing
+  g.fillStyle = '#0c0c0d'; g.beginPath(); g.ellipse(0, r * 0.42, r * 0.17, r * 0.065, 0, 0, Math.PI * 2); g.fill()
+  g.fillRect(-r * 0.17, r * 0.36, r * 0.34, r * 0.06); g.beginPath(); g.ellipse(0, r * 0.36, r * 0.17, r * 0.065, 0, 0, Math.PI * 2); g.fillStyle = '#2a2a2d'; g.fill()
   g.restore()
 }
 
