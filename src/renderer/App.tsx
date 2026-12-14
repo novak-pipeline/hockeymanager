@@ -225,7 +225,7 @@ export function App(): JSX.Element {
     }
   }
 
-  const pickTeam = async (team: TeamInfo): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean }): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
     setLoading({
@@ -233,7 +233,7 @@ export function App(): JSX.Element {
       detail: 'The owner is setting your mandate. The league office is sending over the paperwork.',
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason'), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', opts?.boardCanFire), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -285,7 +285,7 @@ export function App(): JSX.Element {
             <ClubPickerScreen
               teams={teams}
               busy={busy}
-              onPick={(t) => void pickTeam(t)}
+              onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
           )}

@@ -1887,6 +1887,9 @@ export function evaluateProposal(args: {
    *  A GM quoting a price quotes it at his firmest (`MOOD_FIRMEST`), so the
    *  package he names still clears the bar on the day it is actually offered. */
   mood?: number
+  /** Consequences layer: a rival GM the user has fleeced more than once sets
+   *  a higher bar (added to the acceptance threshold). Absent/0 → unchanged. */
+  grudge?: number
 }): ProposalEvaluation {
   const { give, receive, partnerTeam, partnerPlayers, rng } = args
   /** True for a farm/prospect asset: real value, no cap hit, no roster slot. */
@@ -1898,7 +1901,7 @@ export function evaluateProposal(args: {
   const moodThreshold = 1.03 + (args.mood ?? drawn)
   // Relationship nudge applied AFTER the draw so RNG order is unchanged.
   const relAdj = ((50 - (args.relationship ?? 50)) / 50) * 0.1 // ±0.10 at the extremes
-  let threshold = moodThreshold + relAdj
+  let threshold = moodThreshold + relAdj + Math.max(0, args.grudge ?? 0)
 
   const waived = args.waivedNtcIds
   const ntc = [...give.players, ...receive.players].find(

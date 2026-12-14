@@ -6,6 +6,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, fmtM } from '../components/GMCareerPanels'
 
 const INTEREST_RANK: Record<'courting' | 'open' | 'longshot', number> = { longshot: 0, open: 1, courting: 2 }
 
@@ -34,7 +35,7 @@ function interestChip(interest: 'courting' | 'open' | 'longshot'): JSX.Element {
   return <span className={cls}>{label}</span>
 }
 
-function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void }): JSX.Element {
+function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void; onInterview: (teamId: string) => void }): JSX.Element {
   const openingSort = useTableSort(props.market.openings, OPENING_COLS, { key: null })
   const client = useClient()
   const { market } = props
@@ -94,9 +95,14 @@ function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void 
                     {o.interest === 'longshot' ? (
                       <span className="muted small">Not interested</span>
                     ) : (
-                      <button className="btn btn-primary" disabled={busy} onClick={() => accept(o.teamId)}>
-                        Take the job
-                      </button>
+                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                        <button className="btn btn-primary" disabled={busy} onClick={() => props.onInterview(o.teamId)}>
+                          Interview
+                        </button>
+                        <button className="btn" disabled={busy} onClick={() => accept(o.teamId)} title="Take the owner's offer and plan as written">
+                          Take as offered
+                        </button>
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -124,6 +130,8 @@ export function GMCareerScreen(): JSX.Element {
     (r) => (r.type === 'gmRelationships' ? r.gmRelationships : null)
   )
   const relSort = useTableSort(rel.data?.rows ?? NO_RELATIONSHIPS, RELATIONSHIP_COLS, { key: null })
+  const [interview, setInterview] = useState<string | null>(null)
+  const refetchAll = (): void => { profile.refetch(); market.refetch(); rel.refetch() }
 
   return (
     <section className="stack">
@@ -157,7 +165,12 @@ export function GMCareerScreen(): JSX.Element {
         </Panel>
       )}
 
-      {market.data && <JobMarketPanel market={market.data} onRefetch={() => { market.refetch(); profile.refetch() }} />}
+      {profile.data && <ContractPanel profile={profile.data} />}
+      {profile.data && <IdentityPanel profile={profile.data} />}
+      {profile.data && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
+      {profile.data && <ApproachesPanel profile={profile.data} onTake={setInterview} />}
+      {market.data && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {interview && <InterviewDialog teamId={interview} onClose={() => setInterview(null)} onHired={() => { setInterview(null); refetchAll() }} />}
 
       {rel.data?.reputation && (
         <Panel title="Your name around the league">
@@ -212,7 +225,7 @@ export function GMCareerScreen(): JSX.Element {
                   <tr key={r.teamAbbr}>
                     <td><strong>{r.teamAbbr}</strong> <span className="muted small">{r.teamName}</span></td>
                     <td className="num">{r.standing}</td>
-                    <td>{r.label}</td>
+                    <td>{r.label}{r.memory && <div className="muted small">{r.memory}</div>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -232,6 +245,7 @@ export function GMCareerScreen(): JSX.Element {
                   <th className="num">Seasons</th>
                   <th className="num">Record</th>
                   <th className="num">Cups</th>
+                  <th className="num">Earned</th>
                   <th>End</th>
                 </tr>
               </thead>
@@ -243,7 +257,8 @@ export function GMCareerScreen(): JSX.Element {
                     <td className="num">{s.seasons}</td>
                     <td className="num">{s.record}</td>
                     <td className="num">{s.cupWins}</td>
-                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : '—'}</td>
+                    <td className="num">{s.earnings ? fmtM(s.earnings.salary + s.earnings.bonus + s.earnings.payout) : '—'}</td>
+                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : s.endReason === 'resigned' ? 'Resigned' : '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -955,6 +955,8 @@ export interface PositionProficiencyView {
 }
 
 export interface PlayerProfileView extends PlayerBadge {
+  /** Consequences: "Acquired from X for Y — how it's aged" lines (newest last). Additive. */
+  tradeHindsight?: string[]
   teamId: string | null
   teamName: string | null
   /** Positions the player can play, with proficiency (natural first). */
@@ -2916,7 +2918,7 @@ export interface MentorBadge {
 
 /** The user GM's standing with each rival club. Response to 'getGMRelationships'. */
 export interface GMRelationshipsView {
-  rows: Array<{ teamAbbr: string; teamName: string; standing: number; label: string }>
+  rows: Array<{ teamAbbr: string; teamName: string; standing: number; label: string; /** Consequences: what his GM remembers of your last deal. Additive. */ memory?: string }>
   /** GM reputation (anti-cheese): your name around the league. Optional/additive. */
   reputation?: {
     standing: number
@@ -2952,8 +2954,58 @@ export interface GMProfileView {
     seasons: number
     record: string
     cupWins: number
-    endReason: 'fired' | 'moved' | null
+    endReason: 'fired' | 'moved' | 'resigned' | null
+    /** Consequences phase 2: money earned at this club (salary, bonuses, payout). Additive. */
+    earnings?: { salary: number; bonus: number; payout: number }
   }>
+  /* ── Consequences layer (docs/CONSEQUENCES.md). All optional/additive. ── */
+  /** Labels the GM has earned from his habits, with the reason in numbers. */
+  identity?: Array<{ id: string; label: string; why: string }>
+  /** The current contract, when employed. */
+  contract?: {
+    teamAbbr: string
+    salary: number
+    years: number
+    yearsLeft: number
+    bonuses: { playoffs: number; perRound: number; cup: number; exceeded: number }
+    clauses: { coachFinalSay: boolean; budgetFloor: number | null; noMeddling: boolean }
+  } | null
+  /** Career money: total and the last lines (newest first). */
+  earnings?: { total: number; lines: Array<{ year: number; teamAbbr: string; kind: 'salary' | 'bonus' | 'payout'; amount: number; note: string }> }
+  legacy?: { score: number; label: string; turnarounds: number; clubsManaged: number }
+  journeyman?: Array<{ id: string; label: string; done: boolean; progress: string }>
+  /** Career setting: the board may dismiss the GM. */
+  boardCanFire?: boolean
+  /** Why the GM is between jobs, when he is. */
+  betweenJobs?: 'fired' | 'resigned' | null
+  /** Offers from clubs with an open seat (offseason, until the draft). */
+  approaches?: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; salary: number; years: number }>
+  /** Whether resigning is possible right now, and what it costs. */
+  resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
+}
+
+/** The owner's job interview for a GM seat (consequences phase 2, F/G). */
+export interface GMInterviewView {
+  teamId: string
+  teamName: string
+  teamAbbr: string
+  owner: string
+  /** The club's real situation, in facts. */
+  situation: string[]
+  questions: Array<{ id: string; prompt: string; options: Array<{ id: string; label: string }> }>
+  offer: { salary: number; years: number; bonuses: { playoffs: number; perRound: number; cup: number; exceeded: number } }
+  reputation: number
+  /** True when taking this job means leaving a current one. */
+  employed: boolean
+  leavingCost: { yearsLeft: number; forfeit: number } | null
+}
+
+/** The GM's answers and asks when taking a job (acceptGMJob terms). */
+export interface GMJobTerms {
+  /** question id → option id (the 'plan' answer becomes the season mandate). */
+  answers?: Record<string, string>
+  /** Contract ask; absent = the offer as written. */
+  ask?: { salaryMult: number; years: number; coachFinalSay: boolean; budgetFloor: boolean; noMeddling: boolean }
 }
 
 /** Open GM vacancies the user can take. Response to 'getGMJobMarket'. */
@@ -3455,6 +3507,10 @@ export interface CareerSnapshot {
   }>
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
+  /** The consequences layer (trade trust, revenge, re-grades, coach grades, GM identity,
+   *  GM contract/earnings/legacy, firing toggle). Additive; absent → fresh defaults
+   *  (board can fire: on). Shape: engine/career/consequences.ts ConsequencesState. */
+  consequences?: unknown
   /** Veteran→rookie mentorships (menteeId → mentorId). Additive; absent → none. */
   mentorships?: Array<[string, string]>
   /** GM's declared competitive stance. Additive; absent → 'compete'. */

@@ -200,6 +200,9 @@ export interface SetSeasonMandateArgs {
   carryMissStreak?: number
   /** How the season is named in the copy ("2026–27"); defaults to `year`'s. */
   seasonLabel?: string
+  /** The GM's pitch at his job interview: the board holds him to the plan he
+   *  sold (consequences phase 2). Absent → the owner's own read of the roster. */
+  pitched?: Mandate
 }
 
 export interface SetSeasonMandateResult {
@@ -223,7 +226,8 @@ export function setSeasonMandate(args: SetSeasonMandateArgs): SetSeasonMandateRe
     teamName = 'the team',
   } = args
 
-  const mandate = mandateFromRank(teamStrengthRank, n, marketSize, wonCupLastYear, rng)
+  const drawnMandate = mandateFromRank(teamStrengthRank, n, marketSize, wonCupLastYear, rng)
+  const mandate = args.pitched ?? drawnMandate
   const targetRank = targetRankFromStrength(teamStrengthRank, n, mandate, rng)
   const text = mandateText(mandate, targetRank, n)
 
@@ -445,11 +449,16 @@ export interface SeasonReviewArgs {
   seasonsWithClub?: number
   /** League size, for "the basement" (E3). Absent → the old thresholds only. */
   teamsInLeague?: number
+  /** Career setting (consequences phase 2): false = the board never dismisses
+   *  the GM. It still judges, warns and loses patience. Absent → true. */
+  canFire?: boolean
 }
 
 export interface SeasonReviewResult {
   verdict: Verdict
   fired: boolean
+  /** Job security off and the board would otherwise have fired the GM. */
+  spared?: boolean
   newsSeeds: NewsSeed[]
 }
 
@@ -619,10 +628,16 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   const priorMisses = state.missStreak ?? 0
   const tenureOk = (args.seasonsWithClub ?? 99) >= 2
   const sustained = priorMisses >= 1 || state.warnings >= 2
-  const fired =
+  const wouldFire =
     tenureOk &&
     ((verdict === 'failed' && sustained && (state.patience <= 20 || state.warnings >= 1)) ||
       (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2))
+
+  // Job security off: the board would have made a change and cannot. It says
+  // so, and the patience it spent is spent.
+  const spared = wouldFire && args.canFire === false
+  const fired = wouldFire && !spared
+  if (spared) state.patience = Math.max(0, state.patience - 10)
 
   // The run of disappointment carries into next September (see setSeasonMandate).
   state.missStreak =
@@ -640,9 +655,16 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
 
   // Generate season-end news.
   const seed = buildSeasonReviewNews(state, verdict, fired, finalRank, madePlayoffs, wonCup, teamName, year, teamId)
+  if (spared) {
+    seed.headline = `Board would have made a change: ${teamName} failed the ${year} mandate`
+    seed.body =
+      `A ${ordinalShort(finalRank)}-place finish against a target of ${ordinalShort(state.targetRank)}. ` +
+      `In another career the board would have dismissed the GM tonight. Job security is off in this one, so you keep the desk, ` +
+      `but the owner's patience is spent and the budget conversation will be short.`
+  }
   newsSeeds.push(seed)
 
-  return { verdict, fired, newsSeeds }
+  return { verdict, fired, newsSeeds, ...(spared ? { spared: true } : {}) }
 }
 
 function buildSeasonReviewNews(
