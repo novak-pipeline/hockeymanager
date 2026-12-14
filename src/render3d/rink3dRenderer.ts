@@ -282,7 +282,17 @@ const smoothstep01 = (e0: number, e1: number, x: number) => {
 const MAX_RENDER_SPEED = 40   // ft/s
 const DEPART_SPEED = 30       // heading off to the bench
 /** A shot release the drawn shooter is led onto (sim time, shooter id, puck start in world ft). */
-type ShotRelease = { t: number; by: string; x: number; z: number }
+type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number }
+/**
+ * SHOT_SWEEP (Match logic 4c, owner: "the shooter is side-on with his stick swinging out to his RIGHT, away from the net"):
+ * where each shot clip's blade sweep points relative to his chest (deg, left-shot terms; a right shot is the mirror),
+ * measured on the owner rig (blade sweep through the release: wrist -62, snap -78, one-timer -18). Through the shot window
+ * his body is turned HALF that offset off the shot line: the whole offset put the sweep on the line (median 36 deg off)
+ * but the follow-through then wrapped out to the other side; half of it puts the sweep at a median 42 deg (was 62, within
+ * 70 deg of the net before) and the follow-through up and at the target, seen from a camera at the net (seed 5, the shot at
+ * 499.5 s). A backhand sweeps to the other side.
+ */
+export const SHOT_SWEEP: { on: boolean; deg: Record<string, number> } = { on: true, deg: { wrist: -31, snap: -39, oneTimer: -9, slap: -9, backhand: 31 } }
 const DEPART_TIMEOUT_S = 2.2  // a departing player is off the ice by this (a change is quick)
 /** The longest walk to the door (a stoppage change from the far end), then he hops regardless. */
 const DEPART_WALK_MAX_S = 10
@@ -2804,6 +2814,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const e of stream) {
       // (a shot: the shooter's upper body to the net he shoots at through the set - owner: "the player isn't facing the net")
       if ((e.type === 'shot' || e.type === 'missedShot') && e.shotType !== 'tip') {
+        // (SHOT_SWEEP turns the whole body onto the shot line: a torso twist on top of it would take the sweep off it again)
+        if (SHOT_SWEEP.on) continue
         const t = playAbsT(e)
         const l = this.passAims.get(e.shooter as string) ?? []
         l.push({ t0: t - FACE_AIM.shotLeadS, t1: t + FACE_AIM.followS, x: normXtoWorld(e.target.x), z: normYtoWorld(e.target.y) })
@@ -2834,7 +2846,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.releases = stream.flatMap((e) => {
       if (e.type !== 'shot' && e.type !== 'missedShot') return []
       const tip = tips.get(e)
-      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y) }]
+      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld(e.from.x), z: normYtoWorld(e.from.y), ...(e.shotType ? { st: e.shotType } : {}), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
     })
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's
@@ -4517,8 +4529,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           if (rl.t > this.clockPos + SHOT_FACE_LEAD_S) break
           if (rl.by !== pid) continue
           const toNet = Math.atan2(Math.sign(rl.x || 1) * NET_X - pose.worldX.pos, -pose.worldZ.pos)
-          const offNet = wrapAngle(target - toNet)
-          if (Math.abs(offNet) > SHOT_FACE_MAX) { target = toNet + Math.sign(offNet) * SHOT_FACE_MAX; shotTurn = true }
+          const sweep = SHOT_SWEEP.on && rl.st !== undefined ? SHOT_SWEEP.deg[rl.st] : undefined
+          if (sweep !== undefined && rl.tx !== undefined && rl.tz !== undefined) {
+            // the body set so the clip's sweep runs down the shot line (to his target, not just the net's middle)
+            const line = Math.atan2(rl.tx - rl.x, rl.tz - rl.z)
+            target = line - ((sweep * Math.PI) / 180) * (pose.rig.rightHanded ? -1 : 1)
+            shotTurn = true
+          } else {
+            const offNet = wrapAngle(target - toNet)
+            if (Math.abs(offNet) > SHOT_FACE_MAX) { target = toNet + Math.sign(offNet) * SHOT_FACE_MAX; shotTurn = true }
+          }
           break
         }
       }

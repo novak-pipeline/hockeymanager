@@ -893,6 +893,20 @@ Before (the facing commit's off-switch, `FACE_SET=on=0`) -> after, 8 games:
   96 games, per team-game: goals 3.03 (NHL 3.07), shots 31.5 (30.0), save% .913 (.898; was 2.82 / 34.4 / .925). Gates: agentSim.test
   (band, S1, S5, VT15, S8, mouth) and matchLogic.test all pass.
 
+### Match logic 4c: the shot clip on the shot line (render3d, 2026-12-14)
+
+Owner (a frame from a camera at the net): "side-on with his stick swinging out to his RIGHT, away from the net". The authored shot
+clips sweep the blade well off the chest line (measured on the owner rig, left-shot terms: wrist -62 deg, snap -78, one-timer -18),
+and the renderer only kept the body within 70 deg of the net. `SHOT_SWEEP` (rink3dRenderer.ts): through the shot window the body is
+set off the shot line (to his own target) by half the clip's offset, mirrored for a right shot; the FACE_AIM torso twist is not
+added on shots any more (it would take the sweep off the line again). Probe (blade path from the rig through the release against
+the drawn puck's path, 25 shots, seed 5, owner model; `node .cache/shotprobe.mjs <port> <out> 25 [query]`): blade sweep off the shot
+line median 62 -> 35 deg, over 90 deg 28-32% -> 12%. The full offset read 36 deg but the follow-through wrapped out to the other side
+(seen from the net); half reads the same on the sweep and the stick finishes up and at the target. The horizontal follow-through
+chord (blade 0.3 s after the release) stays ~80 deg off: the stick rises, so that number is not the look. Harness: `?shotsweep=0`
+(old facing), `?sweepk=` (scale the offsets). Camera at the net (the shot's own target net, not the shooter's x sign):
+`node .cache/fromnet.mjs <port> <outPrefix> <shotT> [query]`.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound
