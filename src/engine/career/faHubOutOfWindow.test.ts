@@ -18,6 +18,9 @@ describe('free agents out of the July window', () => {
       if (c.getDashboard().captainsPending) c.nameCaptainByCoach()
       c.step()
     }
+    // The July market now clears the useful men (money leads, 2026-12-14), so
+    // put one regular back on the board: a club would still bid on him.
+    { const cc = c as any; const t = cc.data.teams.get(cc.data.league.teams[7]); const id = t.roster.find((x: any) => cc.resolve(x).position !== 'G'); t.roster = t.roster.filter((x: any) => x !== id); cc.resolve(id).contract.yearsRemaining = 0; cc.faPool.push(id) }
     const hub = c.getFaHub()
     expect(hub.windowOpen).toBe(false)
     expect(hub.rows.length).toBeGreaterThan(0)
