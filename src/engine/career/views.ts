@@ -3736,6 +3736,11 @@ export interface CareerSnapshot {
   deadlineClock?: DeadlineClockState | null
   /** Offers on the desk, saved only while deadline day is held. Optional/additive. */
   deadlineDesk?: { offers: StoredTradeOffer[]; offerCounter: number }
+  /** Standing trade offers outside deadline day: incoming offers and the
+   *  rival's counters the GM still owes an answer (a counter is a hard gate,
+   *  so losing it on load lost the gate too: playtest 2026-12-14).
+   *  Optional/additive: an old save loads with none, as before. */
+  standingOffers?: { offers: StoredTradeOffer[]; offerCounter: number }
   /** Buyout dead-cap charge on next season's books (M2). Optional/additive. */
   userDeadCap?: number
   /** Full buyout dead-cap tail (2× term): season → dead-cap slice. Optional/additive. */

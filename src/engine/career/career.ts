@@ -1969,6 +1969,9 @@ export class Career {
    *  resolved (by you or the coach) before opening night. */
   private trainingCamp: TrainingCampState | null = null
   /** Last season's story, for the owner's opening lines at the board meeting. */
+  /** True only inside the rollover, between the year moving on and the phase
+   *  flipping to the season (offseasonDateISO). Transient. */
+  private rolloverYearBumped = false
   private lastSeasonMeta: { predictedRank: number; actualRank: number; madePlayoffs: boolean; wonCup: boolean } | null = null
   /** Owner-investment perk chosen at the board meeting ('scouting' | 'development'). */
   private ownerPerk: string | null = null
@@ -13356,6 +13359,10 @@ export class Career {
     if (this.phase !== 'regularSeason' || this.currentDay > 0) return
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'resign', draft: null, faDay: 0, resignDay: 0 }
+    // The draft is behind the league at a summer takeover: its picks were used
+    // in the real world and must not sit on the books as tradable assets
+    // (playtest 2026-12-14: they bought O'Reilly, Rust and Burns, then vanished).
+    this.dropHeldDraftPicks()
     // The resign-stage prep that normally runs at the draft→resign transition.
     this.openResignList()
     this.resignOffers = []
@@ -13413,6 +13420,16 @@ export class Career {
       `run development camp, and pick your 23 out of training camp. The season will judge all of it.`,
       { teamId: this.userTeamId as string }
     )
+  }
+
+  /** Past the draft in a summer, that draft's picks are spent: none may stay on
+   *  the books. (The engine's own draft removes them as it makes them; a
+   *  summer takeover never held one.) */
+  private dropHeldDraftPicks(): void {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || !os || os.stage === 'awards' || os.stage === 'draft') return
+    const held = os.year + 1
+    this.picks = this.picks.filter((p) => p.year !== held)
   }
 
   /** Advance until the user's next game has been played (or phase changes). */
@@ -17828,6 +17845,8 @@ export class Career {
 
     const newYear = this.year + 1
     this.data.league.season.year = newYear
+    // Until the phase flips below, the summer's dates must not read a year ahead.
+    this.rolloverYearBumped = true
 
     // Retained-salary slots (#157) come off the books when the contract expires.
     // Drop any that have run their course and clear the player's retention tag.
@@ -17915,6 +17934,7 @@ export class Career {
     this.offseason = null
     this.currentDay = 0
     this.phase = 'regularSeason'
+    this.rolloverYearBumped = false
     // Season-open checkpoint: every AI GM commits to a stance for the year.
     this.pendingLeagueDeals = []
     this.commitPostures('season')
@@ -28833,6 +28853,24 @@ export class Career {
   }
 
   /** League-wide roster-strength ranks (1 = strongest), computed once per call site. */
+  /** Per-day cache of every NHL club's skater-core rank (top nine skaters). */
+  private skaterCoreCache: { key: string; ranks: Map<string, number> } | null = null
+
+  /** Every NHL club ranked by its top nine skaters alone (1 = best). */
+  private skaterCoreRanks(): Map<string, number> {
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.offseason?.faDay ?? 0}`
+    if (this.skaterCoreCache?.key === key) return this.skaterCoreCache.ranks
+    const rows = this.data.league.teams.map((tid) => {
+      const t = this.data.teams.get(tid)!
+      const top = t.roster.map((id) => this.resolve(id)).filter((p) => p.position !== 'G')
+        .map((p) => ratedOverall(p)).sort((a, b) => b - a).slice(0, 9)
+      return { tid: tid as string, v: top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0 }
+    }).sort((a, b) => b.v - a.v || (a.tid < b.tid ? -1 : 1))
+    const ranks = new Map(rows.map((r, i) => [r.tid, i + 1]))
+    this.skaterCoreCache = { key, ranks }
+    return ranks
+  }
+
   private strengthRanks(): Map<string, number> {
     const teams = this.data.league.teams
     const strengths = teams.map((tid) => {
@@ -28868,9 +28906,18 @@ export class Career {
     const reads = this.tableReads()
     const persona = this.gmPersonaFor(teamId)
     const table = reads.table.get(teamId as string)
+    // A club's window is its skaters as much as its crease. The strength rank
+    // weighs the goaltending a quarter, so a club with an elite top nine and a
+    // weak goalie read as bottom-third and tore down: Edmonton (McDavid,
+    // Draisaitl), Vegas (Eichel, Stone, Marner) and the two-time champions in
+    // Florida were "rebuilding" on day one of a takeover and sold 80+ players
+    // for futures (playtest 2026-12-14). A real GM with that core buys a
+    // goalie. The stance reads the two ranks together.
+    const coreRank = this.skaterCoreRanks().get(teamId as string) ?? strengthRank
+    const windowRank = Math.round((strengthRank + coreRank) / 2)
     return deriveLivePosture({
       coreAge,
-      strengthRank,
+      strengthRank: windowRank,
       teamCount: teams.length,
       year: this.year,
       persona,
@@ -30661,7 +30708,10 @@ export class Career {
     // at the end of the preseason bumps the year). The takeover summer used to
     // be special-cased to `this.year` — dating it a year early, so its
     // September read 2025 and the next press 2026 (PHASE 0 calendar pack).
-    const summerYear = this.year + 1
+    // Mid-rollover the year has already moved on while the phase is still the
+    // summer: that news belongs to THIS September, not next year's (playtest
+    // 2026-12-14: undrafted signings dated 15 Sep 2028 in October 2027).
+    const summerYear = this.rolloverYearBumped ? this.year : this.year + 1
     if (!os) return `${summerYear}-07-01`
     switch (os.stage) {
       case 'awards': return `${summerYear}-${Career.SUMMER_BEAT_DATES[Math.min(3, os.summerBeat ?? 0)]}`
@@ -38471,12 +38521,6 @@ export class Career {
     return capUsedFor(this.userTeam, this.data.players, this.capSummerOf) - this.userLtirRelief()
   }
 
-  /** The user's cap hit for THIS season, whatever the phase (the summer
-   *  desk shows it beside next season's). */
-  private userCapUsedThisSeason(): number {
-    return capUsedFor(this.userTeam, this.data.players) - this.userLtirRelief()
-  }
-
   /** The year whose summer it is, while the season is over and the books the
    *  GM works on are next season's; undefined in season. Every user cap gate
    *  and cap display reads through it (userCapUsed, userCapHit, signPlayer). */
@@ -43609,6 +43653,7 @@ export class Career {
       deadlineClock: this.deadlineClock ? structuredClone(this.deadlineClock) : null,
       // The desk is part of the day: a save at 1:30 keeps the offers on it.
       ...(this.deadlineHold ? { deadlineDesk: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
+      ...(!this.deadlineHold && this.tradeOffers.length > 0 ? { standingOffers: { offers: structuredClone(this.tradeOffers), offerCounter: this.offerCounter } } : {}),
       userDeadCap: this.userDeadCap,
       deadCapSchedule: this.deadCapSchedule.map((e) => ({ ...e })),
       buyoutFas: this.buyoutFas.map((id) => id as string),
@@ -43759,6 +43804,9 @@ export class Career {
       originalTeamId: asTeamId(p.originalTeamId as unknown as string),
       ownerTeamId: asTeamId(p.ownerTeamId as unknown as string),
     }))
+    // A summer-takeover save from before 2026-12-14 still carries picks for the
+    // draft that had already been held (phantom, tradable assets): drop them.
+    career.dropHeldDraftPicks()
     career.offerSheets = snapshot.offerSheets ? snapshot.offerSheets.map((s) => ({ ...s })) : []
     career.waiverWire = snapshot.waiverWire ? snapshot.waiverWire.map((w) => ({ ...w })) : []
     career.teamStreaks = new Map(snapshot.teamStreaks ?? [])
@@ -43895,6 +43943,9 @@ export class Career {
     if (snapshot.deadlineDesk) {
       career.tradeOffers = structuredClone(snapshot.deadlineDesk.offers)
       career.offerCounter = snapshot.deadlineDesk.offerCounter
+    } else if (snapshot.standingOffers) {
+      career.tradeOffers = structuredClone(snapshot.standingOffers.offers)
+      career.offerCounter = Math.max(career.offerCounter, snapshot.standingOffers.offerCounter)
     }
     // A save from before the clock, held mid-deadline: its day's deals are done,
     // so it gets the last half-hour rather than a second day of them.

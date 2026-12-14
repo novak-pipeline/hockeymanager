@@ -402,7 +402,7 @@ export function signPlayer(args: {
   players: Map<PlayerId, Player>
   /** The league year whose summer it is: the cap check reads next season's
    *  books (see {@link capHitFor}). Absent: this season's. */
-  summerOf?: number
+  summerOf?: number | undefined
 }): void {
   const { team, player, salary, years, year, players, summerOf } = args
   const onRoster = team.roster.includes(player.id)
@@ -482,7 +482,7 @@ export function signFarmDeal(args: {
   /** Dead cap and the like, on top of the roster's cap hits. */
   reserved?: number
   /** The summer's year: check against next season's books (see {@link capHitFor}). */
-  summerOf?: number
+  summerOf?: number | undefined
 }): void {
   const { parent, farm, player, salary, years, year, players } = args
   if (!farmDealFits(parent, salary, players, args.reserved ?? 0, args.summerOf)) {

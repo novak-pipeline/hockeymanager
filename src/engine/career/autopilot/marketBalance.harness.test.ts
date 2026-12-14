@@ -56,6 +56,10 @@ interface ProbeRow {
   thirdTried: number
   dumpsCleared: number
   dumpsTried: number
+  /** The same dump with a 2nd, then a 1st, attached instead. */
+  dumpsCleared2nd: number
+  dumpsCleared1st: number
+  dumpNote: string
   goalieAccepts: string[]
   goalieCreaseBlocks: number
   goalieTried: number
@@ -76,7 +80,7 @@ function probeMarket(c: any, label: string): ProbeRow {
   const third = userPicks.find((p: any) => p.round === 3) ?? userPicks.find((p: any) => p.round === 2)
   const fourth = userPicks.find((p: any) => p.round >= 4 && p !== third) ?? userPicks.find((p: any) => p.round >= 3 && p !== third)
   const second = userPicks.find((p: any) => p.round === 2)
-  const out: ProbeRow = { label, postures, rebuildingStars, phantomPicks, firstBuys: [], firstTried: 0, thirdBuys: [], thirdTried: 0, dumpsCleared: 0, dumpsTried: 0, goalieAccepts: [], goalieCreaseBlocks: 0, goalieTried: 0 }
+  const out: ProbeRow = { label, postures, rebuildingStars, phantomPicks, firstBuys: [], firstTried: 0, thirdBuys: [], thirdTried: 0, dumpsCleared: 0, dumpsTried: 0, dumpsCleared2nd: 0, dumpsCleared1st: 0, dumpNote: '', goalieAccepts: [], goalieCreaseBlocks: 0, goalieTried: 0 }
   const rng = (): any => c.rngFor(99_001, c.currentDay, c.year)
   const ask = (partner: any, give: { players: any[]; picks: any[] }, receive: { players: any[]; picks: any[] }): any =>
     c.evaluateUserProposal(partner, give, receive, rng(), new Set<string>(), new Set<string>())
@@ -110,8 +114,11 @@ function probeMarket(c: any, label: string): ProbeRow {
     }
     if (dump && third && fourth && space > dump.contract.salary + 2e6) {
       out.dumpsTried++
+      out.dumpNote = `${dump.name} ${ratedOverall(dump)} $${(dump.contract.salary / 1e6).toFixed(1)}M×${dump.contract.yearsRemaining}`
       const r = ask(t, { players: [dump], picks: [third, fourth] }, { players: [], picks: [] })
       if (r.verdict === 'accept') out.dumpsCleared++
+      if (second && ask(t, { players: [dump], picks: [second] }, { players: [], picks: [] }).verdict === 'accept') out.dumpsCleared2nd++
+      if (first && ask(t, { players: [dump], picks: [first] }, { players: [], picks: [] }).verdict === 'accept') out.dumpsCleared1st++
     }
     const goalies = roster.filter((p: any) => p.position === 'G').sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a))
     const starter = goalies[0]
@@ -227,7 +234,7 @@ describe.skipIf(!process.env.MB_RUN)('market balance over autopilot seasons', ()
     console.log(JSON.stringify({
       fa: faSummers.map((s) => ({ year: s.year, maxOneClub: s.maxOneClub, distinct: s.distinctClubs, avgWinnerRank: s.avgWinnerRank, reasons: s.reasons })),
       allTopByClub, trades: trades.map((t) => ({ year: t.year, aiAi: t.aiAi, deadlineDay: t.deadlineDay, starForFutures: t.starForFutures.length, goalie: t.goalieDeals.length, byShape: t.byShape })),
-      probes: report.probes.map((p) => ({ label: p.label, postures: p.postures, phantom: p.phantomPicks, first: `${p.firstBuysN}/${p.firstTried}`, third: `${p.thirdBuysN}/${p.thirdTried}`, dumps: `${p.dumpsCleared}/${p.dumpsTried}`, goalie: `${p.goalieAcceptsN}/${p.goalieTried} crease-blocked ${p.goalieCreaseBlocks}` })),
+      probes: report.probes.map((p) => ({ label: p.label, postures: p.postures, phantom: p.phantomPicks, first: `${p.firstBuysN}/${p.firstTried}`, third: `${p.thirdBuysN}/${p.thirdTried}`, dumps: `${p.dumpsCleared}/${p.dumpsTried} (2nd ${p.dumpsCleared2nd}, 1st ${p.dumpsCleared1st}) ${p.dumpNote}`, goalie: `${p.goalieAcceptsN}/${p.goalieTried} crease-blocked ${p.goalieCreaseBlocks}` })),
     }, null, 1))
     expect(trace.meta.seasonsPlayed).toBeGreaterThan(0)
   }, Number(process.env.AP_TIMEOUT_MS ?? 7_200_000))

@@ -1951,8 +1951,13 @@ export function evaluateProposal(args: {
       if (pl) post[groupOf(pl.position)]++
     }
     for (const pl of give.players) if (!isFarm(pl)) post[groupOf(pl.position)]++
-    // One short up front is recallable from the farm; gutted is gutted.
-    const MIN: Record<PositionGroup, number> = { F: 8, D: 4, G: 2 }
+    // One short up front is recallable from the farm; gutted is gutted. In the
+    // crease the backup takes the net and the farm sends up the second goalie
+    // (the career's emergency recall does it the same night), so a club may
+    // move its starter as long as one NHL goalie stays. Until 2026-12-14 the
+    // floor was two, which blocked every starting goalie in the league ("would
+    // leave them short in the crease") unless a goalie came back.
+    const MIN: Record<PositionGroup, number> = { F: 8, D: 4, G: 1 }
     for (const g of ['F', 'D', 'G'] as const) {
       const netOut =
         receive.players.filter((pl) => !isFarm(pl) && groupOf(pl.position) === g).length -
