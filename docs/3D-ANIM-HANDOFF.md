@@ -775,3 +775,62 @@ Still: referees do not signal (penalty arm, goal point, washout); a linesman sep
 
 **Coordinator's next list (not started):** A momentum (no engine signal in the stream yet), B near misses (posts are
 `missedShot.result === 'post'`; no net jiggle or ping exists; blocks done as above), C story lower-thirds, D stoppages.
+
+## The engine's marks drawn, net-front arms, the line along the bench, the beaten goalie (2026-12-13, branch `worktree-agent-abd29d9c2085c2d8c`)
+
+New tool: `marks-probe.mjs` (fixed 60 Hz, real renderer, `--only=iron,across,dive,behind,scrum,jaw,surge`). New module:
+`src/render3d/matchMarks.ts` (pure: iron hits timed to the frame the puck reaches the goal line, surge spans, scrums,
+jaws, scrum pairs; tested). Harness switches: `?marks=0` (iron / surge / scrum / jaw / lunge off), `?dejected=0`.
+NOTE the seed-5 game changes with ANY engine edit: the first runs of this round had my engine change in and showed
+no posts at all; with the engine as on `improve-loop` seed 5 has 2 posts + 3 crossbars.
+
+**1. What the engine marks, drawn (seed 5, first 5 of each).**
+- `iron`: `Arena.ringNet` shudders the net on its pegs (a post twists it, the bar rocks it back; 9 Hz, gone in
+  ~0.4 s; peak 0.015-0.025 rad), the broadcast keeps that net in frame for 0.9 s (54 frames each), the crowd gasps
+  (excite 0.45 x shot speed, decaying 0.8 s). The deflection is the sim's own (agentSim puckBounce off the post).
+  No shake (the director's rule: impact from overlays, never shake).
+- `across` (3+ ft): always a pad save, toward the slide (`g_pad_save_L/R`): 5 of 5 sliding saves (choreo `SLIDE_SAVE_FT`).
+- `dive`: `netFront.DIVE` - hips 2.9 -> 1.0-1.3 ft, down 0.3 s before, 0.45 s held, 0.9 s up (a plain block: 0.95 ft drop).
+- `fromBehind`: the back-checker turns onto the carrier for the poke (face override 0.3 s, never more than his own
+  line) and lunges (`LUNGE`, chest pitch 37 -> 60 deg at the poke: mostly the poke clip itself; lean kept at 0.1).
+- `scrum`: the pairs (each man with the nearest opponent) are DRAWN in on each other in the dead time (`SCRUM_PULL`,
+  to 2.6 ft root to root, at most 1.8 ft each: the engine leaves them 3-6 ft apart), lean in (`STOP_BRACE`) and the
+  free glove shoves the other man's chest (backed off until no forearm is in a trunk); the NEARER linesman skates in
+  between from the open side and plays `official_separate`, then still makes his drop. Glove on the man 6/24/38% of
+  scrum man-frames (was 0), forearm in a trunk 0%, linesman 3.3 / 7.2 / 28 ft from the middle at the end.
+- `jaw`: head and chest turn to the nearer referee (up to ~75 deg; he is often skating away from him), the free
+  glove works at him; that referee turns to face him (2-8 deg off) and closes to 9 ft if further than 12.
+- `surge`: crowd excite lifted 0.38 (home surge) / 0.14 (away), eased 1.6 s; the lens closes 8% while the surging
+  side has the puck in its attacking end (`BroadcastInput.tighten`, additive; points to keep still open it).
+  Values, not ears: crowd lift median 0.14 over surge frames vs 0.02 off; lens 74.6 ft vs 80.0 ft.
+
+**2. Net-front arms (seed 3, 20 tie-ups; old = this engine with `?netfront=0` / last round's code).** Every reach
+now aims at the near SURFACE of the other man's trunk (`trunkSurface`, a little inside: the reach places the wrist)
+and is backed off (1, 2/3, 1/3, none) until neither forearm is inside a trunk (`reachClear`); a reach whose line
+crosses his own trunk is not made; a low glove still crossing a trunk slides along the shaft (`clearLowHand`); the
+forward's blade goes out on the side AWAY from the defender (`awaySide`); nobody leans in with under 2.2 ft of room
+(`roomFt`); and the FORWARD now has an arm on the defender (bottom glove on his chest, an arm bar, `barW` 0.85).
+Engaged 7.7% / 39.2% -> 50.8%; forearm through the other man 3.7% / 7.8% -> 2.6% (left: top hands, 19 D + 27 F
+frames); through his own trunk 0% / 6.5% -> 0.0%. Shaft lie p50 37 deg, no canes. Box slide 20.8% is the engine's.
+Not done: the pile-up after a freeze is the scrum above; nothing new for pile-ups in live play.
+
+**3. Glove taps.** Moving the engine's line (lane 0.75 ft nearer, file 7 ft) passed the PP gate this time but
+moved the S1 job-flip gate to 28.3 (bound 28) - any change to post-goal positions changes the whole game after it,
+not just the random draws. Backed out; the engine is untouched. Instead the line is DRAWN where it should be
+(`goalLineOffset`, dead time only): each man eased back by his place in the file (read along the bench, where the
+engine's order has settled) to 7 ft apart and in to 40.9 ft (1.6 ft off the boards), in over the walk to the bench
+end, out over 2.5 s after. Seed 5, `?glovetap=0` -> on: bunched frames 49 / 232 / 321 -> 0 / 42 / 13, spread p50
+10.6 / 3.8 / 2.7 -> 13.9 / 6.0 / 5.3 ft; closest wrist to a bench glove 1.8 / 0.44 -> 0.76 / 0.57-0.71 ft. A seated
+bench man now gets up and steps to the boards for it (no standing man within 2.2 ft). Officials stand 27 ft off the
+bench boards along it for the whole celebration (the tap lens cuts from 21 ft out: at 11 ft a referee filled it).
+STILL SHORT: "met" (0.6 ft) on 1-2 of 5 men a goal; goal 0 of seed 5 had no bench glove out at all (not chased).
+
+**4. The beaten goalie.** The old `g_dejected` (Blender clip: hips at full height, lean 0.2, stick hanging) is no
+longer played; `goalieDejected` slumps him over his stance from 0.9 s after the goal: trunk forward, head down with a
+shake, up at the clock over centre ice from 3.4 s, out by 7 s. Head tilt from vertical (seed 5, 2 goals): 5 deg at
++2.2 s with it off -> 52-54 deg; back to 6-9 at +4.8 s.
+
+**5. Fights, 6. referee signals: not started.**
+
+Frame strips (outside the repo, scratchpad of this session): `marks3/` (iron, across, dive, behind, scrum, jaw),
+`tap3/` (director frames of three goals), `nf3/` (net-front broadcast + close), `goalie/on-*` vs `goalie/off-*`.
