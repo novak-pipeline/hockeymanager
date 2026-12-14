@@ -873,6 +873,26 @@ Measure: `FACE_MEASURE=1 FACE_GAMES=8 [FACE_TAG=x] [FACE_SET=TABLE.key=v,...] np
 - Calibration (96 g, per team-game; before = the real-skating commit): goals 3.02 -> 2.82 at finishK 0.72, shots 31.1 -> 34.4, save%
   .913 -> .925; finishK 0.72 -> 0.76 for goals ~2.95 (not re-measured on 96 games). Shots run high: the slot rule adds them.
 
+### Match logic 4b: hard facing rules, shots open to the net, calibration (2026-12-14)
+
+Owner: "blind backwards passes should nearly be 0", "should never be able to shoot if they're facing backwards", "the player
+isn't facing the net". The facing measure now reads the release on the frame NEARER it (the frame before biased it by up to 0.25 s).
+Before (the facing commit's off-switch, `FACE_SET=on=0`) -> after, 8 games:
+- Passes: a hard rule in pass selection (brain.ts) - no pass to a man over `FACE_PLAY.blindRad` (115 deg) off his chest except a short
+  drop pass (15 ft) and rims / dumps; the passer faces his target through the WHOLE sweep (it was set on the decision frame only) and
+  the release waits for the turn (up to `maxWaitS` 0.9 s, not inside 22 ft of their net), else the pass is called off. Chest over
+  90 deg at release 56% -> 5.7%; over 120 deg 32.7% (319 a game) -> 2.7% (22.6 a game: drop passes 20.3, everything else 2.3).
+  Passes back toward his own goal (10+ ft) 263 -> 219 a game: with a forward/across option and no pressure a back pass is worth 0.6
+  of itself; most of what is left is pressured or the only option (D-to-D, regroups, low-to-high).
+- Shots: a shot leaves only with his body open to the net (chest within 90 deg, or 115 deg with the net on his backhand side); the
+  set waits for the turn (up to 1 s, not on the doorstep - waiting there was VT16 crease camping), else it is off; a one-timer only
+  when open (else he takes the pass); a one-timer man sets up between the pass and the net (`otNetK`); every shooter faces the net
+  through the set. Released facing away (over 90 deg) 20.3% -> 2.8% (2.9 a game: tips 1.5 - deflections with his back to the net -
+  and backhands / snaps on the edge 1.4). Renderer: FACE_AIM now also turns the shooter's upper body to the net through the set.
+- Calibration: `VAL.pointKeep` 1.2 -> 0.4 (a point shot's zone-keeping worth made the points shoot at will) and finishK 0.76 -> 0.84.
+  96 games, per team-game: goals 3.03 (NHL 3.07), shots 31.5 (30.0), save% .913 (.898; was 2.82 / 34.4 / .925). Gates: agentSim.test
+  (band, S1, S5, VT15, S8, mouth) and matchLogic.test all pass.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound

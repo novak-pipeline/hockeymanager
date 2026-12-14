@@ -190,8 +190,8 @@ const ARRIVE_FTS = 100
 const ARRIVE_FT = 3
 /** ... and the drawn puck, a few feet behind the sim's since the feed left the passer's blade, need not outrun a shot to make it (ft/s). */
 const ARRIVE_MAX_FTS = 140
-/** Upper-body turn to a pass target / incoming pass (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
-export const FACE_AIM = { on: true, leadS: 0.35, followS: 0.2, easeS: 0.15, maxRad: 0.7 }
+/** Upper-body turn to a pass target / incoming pass / the net on a shot (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
+export const FACE_AIM = { on: true, leadS: 0.35, shotLeadS: 0.5, followS: 0.2, easeS: 0.15, maxRad: 0.7 }
 /** No man's id: the tracker re-bases its handoff blend on the frame after a directly drawn puck. */
 const PUCK_REBASE_KEY = '\u0000rebase'
 /** A puck drawn away from the blade of a man in his wind-up comes onto it no faster than this (ft/s; a hard pass is 95). */
@@ -2802,6 +2802,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.cues = extractCues(stream)
     this.passAims = new Map()
     for (const e of stream) {
+      // (a shot: the shooter's upper body to the net he shoots at through the set - owner: "the player isn't facing the net")
+      if ((e.type === 'shot' || e.type === 'missedShot') && e.shotType !== 'tip') {
+        const t = playAbsT(e)
+        const l = this.passAims.get(e.shooter as string) ?? []
+        l.push({ t0: t - FACE_AIM.shotLeadS, t1: t + FACE_AIM.followS, x: normXtoWorld(e.target.x), z: normYtoWorld(e.target.y) })
+        this.passAims.set(e.shooter as string, l)
+        continue
+      }
       if (e.type !== 'pass') continue
       const t = playAbsT(e)
       const ax = normXtoWorld(e.a.x)

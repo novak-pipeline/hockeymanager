@@ -54,6 +54,12 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
   let retrBlind = 0
   let goals = 0
   let shots = 0
+  let shotN = 0
+  const blindBy: Record<string, number> = {}
+  const byType: Record<string, [number, number]> = {}
+  let backPasses = 0
+  let shot90 = 0
+  let shot90fh = 0
   // SLOT: high-danger possessions (a man gets it within 35 ft of the net, inside the dots) and how they end
   const hdEnd: Record<string, number> = {}
   let hdQuick = 0
@@ -69,6 +75,7 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
     const out = agentSimGame(team(g), team(g + 1), res, { seed: 5000 + g })
     let last: FrameEvent | null = null
     let lastFrame0: FrameEvent | null = null
+    const relQ: Array<{ who: string; dx: number; dy: number; t: number; tPrev: number; aPrev: number; kind: string; st?: string }> = []
     let hd: { id: string; t: number } | null = null
     let prevCarrier: string | null = null
     const pendingRecv: Array<{ to: string; ax: number; ay: number; t: number }> = []
@@ -81,6 +88,29 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
         hdEnd['shot'] = (hdEnd['shot'] ?? 0) + 1
         if (playAbsT(e) - hd.t <= 1.5) hdQuick++
         hd = null
+      }
+      if (e.type === 'frame' && relQ.length > 0) {
+        const tN = playAbsT(e)
+        for (const r of relQ) {
+          const q = [...e.home, ...e.away].find((z) => z.player === r.who)
+          const aN = q && q.facing !== undefined && tN - r.t < r.t - r.tPrev ? ang(Math.cos(q.facing), Math.sin(q.facing), r.dx, r.dy) : r.aPrev
+          if (r.kind === 'pass') {
+            if (aN > Math.PI / 2) over90++
+            if (aN > (120 / deg)) {
+              over120++
+              blindBy[r.st ?? '?'] = (blindBy[r.st ?? '?'] ?? 0) + 1
+            }
+          } else {
+            shotN++
+            if (aN > Math.PI / 2) shot90++
+            if (aN > Math.PI / 2 && r.kind !== 'backhand') shot90fh++
+            const k = r.st ?? '?'
+            byType[k] = byType[k] ?? [0, 0]
+            byType[k]![0]++
+            if (aN > Math.PI / 2) byType[k]![1]++
+          }
+        }
+        relQ.length = 0
       }
       if (e.type === 'frame') {
         const c = e.puckCarrier as string | null
@@ -177,6 +207,15 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
         // shots / shots on goal for calibration
         continue
       }
+      if ((e.type === 'shot' || e.type === 'missedShot') && last) {
+        // the shooter's chest against the shot line (from his release point to the net he shoots at) on the frame before
+        const sh = [...last.home, ...last.away].find((q) => q.player === e.shooter)
+        if (sh && sh.facing !== undefined) {
+          const st = (e as { shotType?: string }).shotType
+          const a = ang(Math.cos(sh.facing), Math.sin(sh.facing), (e.target.x - e.from.x) * HX, (e.target.y - e.from.y) * HY)
+          relQ.push({ who: e.shooter as string, dx: (e.target.x - e.from.x) * HX, dy: (e.target.y - e.from.y) * HY, t: playAbsT(e), tPrev: playAbsT(last), aPrev: a, kind: st === 'backhand' ? 'backhand' : 'shot', st: st ?? '?' })
+        }
+      }
       if (e.type !== 'pass' || !last) continue
       const all = [...last.home, ...last.away]
       const me = all.find((s) => s.player === e.from)
@@ -190,14 +229,15 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
         const a = (last.home.some((q) => q.player === e.from) ? 1 : -1) * Math.sign(last.awayGoalie.pos.x || 1)
         const back = dx * a
         if (Math.hypot(dx, dy) > 40 && back < -20 && e.a.x * HX * a > 25) longBack++
+        if (back < -10) backPasses++
         if (hd && hd.id === e.from) {
           const k2 = back < -3 ? 'pass back' : 'pass forward/across'
           hdEnd[k2] = (hdEnd[k2] ?? 0) + 1
           hd = null
         }
       }
-      if (a > Math.PI / 2) over90++
-      if (a > (120 / deg)) over120++
+      // (release facing: on the frame nearer the release - the one before, or the next one, judged when it comes)
+      relQ.push({ who: e.from as string, dx, dy, t: playAbsT(e), tPrev: playAbsT(last), aPrev: a, kind: 'pass', st: e.kind ?? '?' })
       pendingRecv.push({ to: e.to as string, ax: e.a.x * HX, ay: e.a.y * HY, t: playAbsT(e) })
       if (pendingRecv.length > 4) pendingRecv.shift()
       if (e.kind === 'oneTimerFeed') {
@@ -223,7 +263,8 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
   const lines = [
     `FACE_PLAY ${JSON.stringify(FACE_PLAY)}`,
     `games ${games}: passes ${passes} (completed ${pc(completed, passes)}), goals ${(goals / games).toFixed(2)} shots ${(shots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} a game`,
-    `PASSER chest off the pass line at release: over 90 deg ${pc(over90, passes)}, over 120 deg ${pc(over120, passes)}`,
+    `SHOOTER chest off the shot line at release (the frame nearer it; ${shotN}): over 90 deg ${pc(shot90, shotN)} (${(shot90 / games).toFixed(1)} a game; not a backhand: ${pc(shot90fh, shotN)}, ${(shot90fh / games).toFixed(1)} a game) | by type (shots, over 90): ${Object.entries(byType).map(([k, v]) => `${k} ${v[0]}/${v[1]}`).join(', ')}`,
+    `PASSER chest off the pass line at release (the frame nearer it): over 90 deg ${pc(over90, passes)}, over 120 deg ${pc(over120, passes)} (${(over120 / games).toFixed(1)} a game; by kind ${Object.entries(blindBy).map(([k, n]) => `${k} ${(n / games).toFixed(1)}`).join(', ')}) | passes back toward his own goal (10+ ft) ${(backPasses / games).toFixed(1)} a game (${pc(backPasses, passes)})`,
     `RECEIVER at the catch (${recv}): chest within 90 deg of the puck ${pc(recvChest, recv)}, chest or blade side open ${pc(recvOk, recv)}`,
     `ONE-TIMER feeds (${ot}): shooter's chest within 90 deg of the passer at the release ${pc(otOk, ot)}`,
     `PICKUP SNAP (${gaps.length} loose pucks, not passes): puck to his blade on the frame before he has it, ft: p50 ${q(0.5)} p75 ${q(0.75)} p90 ${q(0.9)} | over 3 ft ${pc(gaps.filter((g) => g > 3).length, gaps.length)}`,
