@@ -152,6 +152,9 @@ export async function scanScreen(win, { scope = 'body' } = {}) {
           let floating = false
           for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') { floating = true; break }
           if (floating) continue
+          // Inline text that wraps has one box per line; its bounding box spans
+          // the neighbours it flows around, which is not a collision.
+          if (el.getClientRects().length > 1) continue
           if (!drawn(el, r)) continue
           boxes.push({ el, r })
           if (boxes.length > 2500) break
