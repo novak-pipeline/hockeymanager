@@ -36,9 +36,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/blender/office
 
 - `bake_export.py` (175) Bake lightmaps (Cycles DIFFUSE direct+indirect, no albedo) for the SHELL / FURN / PROPS groups of office.blend, render an equirect env map for… · opt, deselect
-- `build.mjs` (102) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
+- `build.mjs` (104) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
 - `build_arena.py` (346) Arena backdrop for the office window. · mat, obj_from, outline, perimeter_samples, loft, tiers +1
-- `build_office.py` (642) The Office (GM's office, The Show) — procedural build + CC0 Poly Haven props. · nodes_of, bsdf_of, flat, emissive, textured, image_mat +17
+- `build_items.py` (655) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +26
+- `build_office.py` (643) The Office (GM's office, The Show) — procedural build + CC0 Poly Haven props. · nodes_of, bsdf_of, flat, emissive, textured, image_mat +17
 - `denoise_lm.py` (39) OIDN-denoise baked lightmap EXRs through the compositor (Blender 5 API).
 - `export_glb.py` (49) Export the baked office (office_baked.blend, lightmaps already hooked into the emissive slot) as a WebP-compressed GLB, and stamp its size into the…
 - `fetch_polyhaven.py` (99) Fetch the office's CC0 Poly Haven assets (models as glTF, textures as jpg maps) into $OFFICE_LAB/assets through Poly Haven's public API (no account,… · get, save
@@ -65,9 +66,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
-- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
+- `broadcast-snaps.mjs` (69) —
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -128,10 +129,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/dev/office-harness
 
 - `encode_clip.py` (29) Encode PNG frames to H.264 MP4 with Blender's bundled FFmpeg (no system ffmpeg needed).
-- `main.ts` (110) The Office harness: loads the baked GLB, shows the fixed composed shots, glides on click.
-- `shoot-app.mjs` (104) Screenshot The Office in the REAL built app, opened from a loaded career (docs/THE-OFFICE.md).
+- `main.ts` (159) The Office harness: loads the baked GLB, shows the fixed composed shots, glides on click.
+- `parallax.mjs` (66) Parallax check for the window (docs/OFFICE-10X-PLAN.md P3 done-bar), headless, measured on pixels.
+- `parallax_measure.py` (57) Measure how far image patches moved between two renders (parallax.mjs writes the spec). · load, measure
+- `shoot-app.mjs` (119) Screenshot The Office in the REAL built app, opened from a loaded career (docs/THE-OFFICE.md).
 - `shoot.mjs` (47) Capture stills + a glide clip from the office harness, headless (no window on screen).
-- `vite.config.mjs` (36) Standalone dev harness for The Office prototype (no Electron, no worker).
+- `vite.config.mjs` (46) Standalone dev harness for The Office prototype (no Electron, no worker).
 
 ## scripts/dev/render3d-harness
 
@@ -305,7 +308,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildViews.ts` (2349) Stateless view builders for the management screens. · ViewCtx, FogCtx, badge, standingRowView, buildStandingsView, buildSquadView +19
 - `callups.ts` (69) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (340) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
-- `career.ts` (41884) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (41906) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (465) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `deadlineClock.ts` (314) Deadline Day: the intra-day clock. · DEADLINE_OPEN_MIN, DEADLINE_CLOSE_MIN, DEADLINE_BLOCK_MIN, DEADLINE_BLOCKS, DEADLINE_LAST_MIN, DEADLINE_WATCH_MAX +32
@@ -322,7 +325,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `livingLedger.ts` (434) The Living Ledger — Layer 0 of the Narrative Engine (docs/NARRATIVE-ENGINE.md). · WorldActionKind, WorldAction, LedgerReactionKind, PendingLedgerReaction, ResidueKind, ResidueFlag +8
 - `matchNight.ts` (493) Match night (P6, B6.1–B6.3) — the pure presentation logic behind the pregame frame and the postgame receipts for SIMMED user games. · MatchKeySide, MatchKeysArgs, buildMatchKeys, TurningPointGoal, findTurningPoint, RatedGameLine +4
 - `multiScout.ts` (664) Multi-scout panel engine. · scoutDraftBias, buildNhlComp, RiskBand, computeRisk, ScoutRead, NhlComp +3
-- `office.ts` (1159) The Office — collectibles, challenges and the room's evolution (docs/THE-OFFICE.md, Phase 1). · OfficeNames, officeNames, SlotAffinity, OFFICE_SLOTS, nicheOfSlot, CollectibleKind +33
+- `office.ts` (1277) The Office — collectibles, challenges and the room's evolution (docs/THE-OFFICE.md, Phase 1). · OfficeNames, officeNames, SlotAffinity, CASE_CAPACITY, caseSlotId, OFFICE_SLOTS +42
 - `offseasonNeeds.ts` (429) Offseason 3.0 — NEEDS FIRST (depth audit 2026-09, audit-gameplay-loop §4 and audit-squad-building §3). · NeedGroup, DepthEntry, NeedsCandidate, NeedsInput, clubWouldMove, tierWord +6
 - `opinionTracker.ts` (177) Opinion tracker — a per-player time series of how the read on him evolves over the season: rated overall, current/potential stars, and scouting… · OpinionSnapshot, currentStarsOf, potentialStarsOf, RecordOpinionsArgs, OpinionShift, recordOpinions +2
 - `oppositionReport.ts` (55) Pre-match opposition scouting report — what an advance scout (assigned to the Next Opponent) files before a game: form, special-teams threat, and… · OppositionReportArgs, buildOppositionReport
@@ -354,7 +357,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `staffMeetingScene.ts` (809) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, StaffFinding +11
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (5673) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +256
+- `views.ts` (5679) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +256
 - `worldHistoryView.ts` (203) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +3
 
 ## src/engine/full
@@ -475,7 +478,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clubScenes.ts` (334) CLUB SCENES — the roleplay beats of running a whole organisation. · DRAFT_CALL_EVENTS, ARRIVAL_EVENTS, FARM_TRIP_EVENTS, RACE_EVENTS, CODE_EVENTS, CLUB_SCENES
 - `clubStatus.ts` (812) CLUB STATUS — the standing a player earns at a club, and keeps. · ClubTier, EarnedTier, CLUB_TIER_RANK, CLUB_TIER_LABEL, MIN_SEASON_GP, LEGACY +32
 - `coachQuotes.ts` (1091) Coach quote library — deterministic press-conference lines. · CoachSituation, CoachQuoteFacts, coachQuote, COACH_TAIL_POOLS, coachHeadline
-- `contentEngine.ts` (151) The Content Engine — Narrative Engine layer 1 (docs/NARRATIVE-ENGINE.md §4). · ContentCtx, ContentVariant, ContentUse, isEligible, selectVariant, markUsed +2
+- `contentEngine.ts` (152) The Content Engine — Narrative Engine layer 1 (docs/NARRATIVE-ENGINE.md §4). · ContentCtx, ContentVariant, ContentUse, isEligible, selectVariant, markUsed +2
 - `decisionEvents.ts` (826) The decision-event library — Narrative Engine layer 2 (docs/NARRATIVE-ENGINE.md §"Decision events", EXCELLENCE.md B5.5). · DecisionEffects, DecisionAct, DECISION_ACTS, DecisionOption, SceneSpeaker, DecisionEvent +5
 - `draftGradeWriter.ts` (1016) The words on the draft grades: the league report card, the piece on the GM's own class, the re-grades, and the front-office review that names the… · DraftDesk, DRAFT_GRADE_POOLS, WrittenPiece, CardInput, writeReportCard, writeCardTeaser +9
 - `expectations.ts` (499) Media Expectations — preseason power rankings, mid-season checkpoints, and season-end verdict. · ExpectationsState, TeamDescriptor, NewsSeed, buildPreseasonOdds, checkExpectations, seasonVerdict +1
@@ -635,8 +638,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d/office
 
 - `officeGlide.ts` (115) The Office — fixed composed shots and the glides between them (no avatar, no free walking). · Vec3, OfficeShot, OfficeShotName, OFFICE_SHOTS, blenderToThree, shotToThree +8
-- `officeItems.ts` (555) The Office — procedural item kit for collectibles (docs/THE-OFFICE.md §2). · ItemSpec, Kit, makeKit, plateTexture, cardboardBox, buildItem +1
-- `officeViewer.ts` (640) The Office — real-time viewer for the baked GM-office GLB (prototype). · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, PlacedItem, OfficeLook, DEFAULT_LOOK +2
+- `officeItems.ts` (702) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +6
+- `officeViewer.ts` (850) The Office — real-time viewer for the baked GM-office GLB (prototype). · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, PlacedItem, OfficeLook, DEFAULT_LOOK +2
+- `officeWindow.ts` (150) The Office — the view through the window: the club's real arena at true scale (docs/OFFICE-10X-PLAN.md P3). · ARENA_ORIGIN, officeToArena, arenaToOffice, WindowState, GLASS_CLIP, OfficeWindowArena
 
 ## src/renderer
 
@@ -664,7 +668,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NavContext.tsx` (241) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +3
 - `NavIcon.tsx` (75) — · NavIcon
 - `NeedsBoard.tsx` (200) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard
-- `OfficeHub.tsx` (398) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
+- `OfficeHub.tsx` (455) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
 - `PhoneCallOverlay.tsx` (305) PhoneCallOverlay — the "living phone". · resetPhoneSeen, seenSet, CallLogEntry, readCallLog, PhoneCallOverlay
 - `PhoneTextOverlay.tsx` (152) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
 - `PlayerActionList.tsx` (450) — · PlayerActionListProps, PlayerActionList, PlayerActionsDropdown
@@ -741,7 +745,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `matchSoundscape.ts` (116) Runs a game's sound plan against the viewer's clock (DOM-free; MatchSfx is the sink). · SoundSink, SoundscapeView, SOUND_JUMP_S, MatchSoundscape
 - `mods.ts` (80) Renderer-side helpers for the mod bridge exposed by the preload script. · ModListEntry, listMods, readModDatabase, getScene, getFace, getLogo +1
 - `musicPlayer.ts` (251) The music player: one <audio> element playing the soundtrack between games. · MusicState, music
-- `officeArt.ts` (75) The Office's baked art, read through the main-process bridge (src/main/officeArt.ts). · OfficeArt, OfficeArtStatus, officeArtStatus, officeUnavailableNote, loadOfficeArt
+- `officeArt.ts` (78) The Office's baked art, read through the main-process bridge (src/main/officeArt.ts). · OfficeArt, OfficeArtStatus, officeArtStatus, officeUnavailableNote, loadOfficeArt
 - `phoneCalls.ts` (202) phoneCalls.ts — who is on the line, and what they actually SAY. · SceneSpeaker, PhoneCall, spokenFromScene, callFromInteraction, pickCall, hashStr
 - `phoneTexts.ts` (41) phoneTexts.ts — the text thread open on the GM's phone, if any. · OpenTexts, openPhoneTexts, closePhoneTexts, currentPhoneTexts, subscribePhoneTexts
 - `playerSearchFilters.ts` (324) Recruitment → Search: the filter state, its translation into a worker query, the need → search mapping behind "See more" on the needs board, the… · ContractKey, SortKey, AttrRule, SearchFilters, DEFAULT_FILTERS, num +19

@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
 
-const FILE = /^(?:office\.glb|office_env\.hdr|manifest\.json|probes\/[a-z0-9_]{1,40}\.hdr)$/
+const FILE = /^(?:office\.glb|office_items\.glb|office_env\.hdr|manifest\.json|probes\/[a-z0-9_]{1,40}\.hdr)$/
 
 export function officeArtDirs(): string[] {
   const dirs: string[] = []

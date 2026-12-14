@@ -63,7 +63,7 @@ import { computeComposites, overall, ratedOverall, ratedPotential, overallToStar
 import {
   CHALLENGES, emptyOffice, nameplates as officeNameplates, officeBadge, officeDateLabel, officeEvolution, officeGame,
   officeHindsight, officeMilestone, officeNames, officePromise, officeRecord, officeScanChronicle, officeSeasonEnd,
-  officeSeasonLabel, officeSeriesWon, officeSoul, placeItems, setCupFacts,
+  officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
 import { quickSimGame } from '@engine/quick/quickSim'
@@ -15763,8 +15763,24 @@ export class Career {
         return best > 0 ? best : null
       },
       isDeadline: (day) => deadline > 0 && day > 0 && day >= deadline - 7 && day <= deadline,
+      corePlayer: (pid) => this.officeCorePlayer(pid),
       gmOf: (teamId) => this.gmPersonas.some(([t]) => t === teamId) ? this.gmPersonaFor(asTeamId(teamId)).name : null,
     })
+  }
+
+  /** Top-six forward, top-four defenceman or the starting goalie on his club's depth chart (by rating). */
+  private officeCorePlayer(pid: string): boolean {
+    const p = this.data.players.get(asPlayerId(pid))
+    if (!p) return false
+    const team = [...this.data.teams.values()].find((t) => t.roster.some((id) => (id as string) === pid))
+    if (!team) return false
+    const group = (pos: string): 'F' | 'D' | 'G' => (pos === 'D' ? 'D' : pos === 'G' ? 'G' : 'F')
+    const mine = group(p.position)
+    const better = team.roster.filter((id) => {
+      const q = this.data.players.get(id)
+      return !!q && (id as string) !== pid && group(q.position) === mine && ratedOverall(q) > ratedOverall(p)
+    }).length
+    return better < (mine === 'F' ? 6 : mine === 'D' ? 4 : 1)
   }
 
   /** After a sim day: the user's box scores into the office ledgers, then the chronicle. */
@@ -15918,6 +15934,7 @@ export class Career {
       ...(it.sticker ? { sticker: { ...it.sticker } } : {}),
       ...(it.colors ? { colors: { ...it.colors } } : {}),
       ...(officeBadge(it) ? { badge: officeBadge(it)! } : {}),
+      ...(officeVariant(it) ? { variant: officeVariant(it)! } : {}),
     }))
     const binder = items.filter((i) => i.slotId === null).sort((a, b) => b.year - a.year).map((i) => i.id)
     const challenges: OfficeChallengeView[] = CHALLENGES.map((c) => {
@@ -15943,6 +15960,11 @@ export class Career {
       gameDay: homeToday,
       playoffs: this.phase === 'playoffs',
       hotSeat: this.boardState.confidence <= 30,
+      puckCase: officeCasePucks(s).map((i) => i.id),
+      rafters: {
+        titles: (this.recordsState?.seasons ?? []).filter((x) => x.championTeamId === uid).map((x) => x.year).sort((a, b) => b - a),
+        retired: (this.userTeam.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
+      },
     }
   }
 
@@ -41468,7 +41490,7 @@ export class Career {
     // The Office: an older save opens with an empty office whose cursor is 0, so the first look
     // folds the chronicle's user history (titles, picks, big trades) onto the wall.
     career.officeState = snapshot.office ? structuredClone(snapshot.office) : null
-    if (career.officeState) placeItems(career.officeState)
+    if (career.officeState) normalizeOffice(career.officeState)
     // Older saves predate Season Wrapped: an empty yearbook, cursor at the
     // chronicle's current end so the first wrap covers only what follows.
     career.wrapped = snapshot.wrapped

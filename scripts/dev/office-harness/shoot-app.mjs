@@ -26,10 +26,10 @@ const fp = () => (existsSync(REAL_SAVES) ? Object.fromEntries(readdirSync(REAL_S
 mkdirSync(OUT, { recursive: true })
 const before = fp()
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js'), '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
   cwd: root,
   // --noart: point the art search at an empty folder to prove the fallback (normal UI, no crash)
-  env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_VIEWER_PROBE: '1', HOCKEY_OFFSCREEN: '1', ...(args.noart ? { OFFICE_LAB: join(userData, 'no-office-art') } : {}) },
+  env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_VIEWER_PROBE: '1', HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1', ...(args.noart ? { OFFICE_LAB: join(userData, 'no-office-art') } : {}) },
 })
 const shot = async (win, name) => { await win.screenshot({ path: join(OUT, `${name}.png`) }); console.log('▶', name) }
 try {
@@ -77,12 +77,27 @@ try {
     }
     console.log(`wall items: ${wall.length}, visible: ${wall.length - bad}`)
   }
-  // the card for the first item on the wall
   await win.click('.office-btn:has-text("On the wall")'); await win.waitForTimeout(400)
   await shot(win, '03b-office-wall-list')
+  // the card for the first item on the wall
   const firstId = await win.evaluate(() => document.querySelector('.office-panel .office-row') ? true : false)
   if (firstId) { await win.click('.office-panel .office-row'); await win.waitForTimeout(600); await shot(win, '04-office-card'); await win.keyboard.press('Escape') }
+  // the puck case's own list (paged, searchable)
+  if (await win.locator('.office-btn:has-text("Puck case")').count()) {
+    await win.click('.office-btn:has-text("Puck case")'); await win.waitForTimeout(400)
+    await shot(win, '03c-office-puck-case-list')
+    await win.click('.office-btn:has-text("Puck case")'); await win.waitForTimeout(200)
+  }
   await glide('hero', '05-office-back-hero', 2800)
+  // a glide in the real app: frames every ~80 ms while it travels to the door and back
+  if (args.clip) {
+    mkdirSync(join(OUT, 'clip'), { recursive: true })
+    for (const to of ['door', 'hero', 'trophies', 'hero']) {
+      void win.evaluate((x) => window.__officeHub.glide(x), to)
+      for (let i = 0; i < 30; i++) { await win.screenshot({ path: join(OUT, 'clip', `${to}_${String(i).padStart(2, '0')}.png`) }); await win.waitForTimeout(60) }
+      await win.waitForTimeout(600)
+    }
+  }
   await glide('door', '06-office-door-meetings')
   await glide('hero', '07-office-hero-again', 2800)
   await glide('phone', '08-office-phone')

@@ -126,7 +126,8 @@ export function renderTemplate(
     return inner.replace(/\{cb\.([a-zA-Z0-9_]+)\}/g, (_m2, key: string) => callback[key] ?? '')
   })
   out = out.replace(/\{([a-zA-Z0-9_.]+)\}/g, (_m, key: string) => slots[key] ?? `{${key}}`)
-  return tidyProse(out.replace(/ {2,}/g, ' ').replace(/ ([,.;!?])/g, '$1').trim())
+  // a space before a decimal ('put up .934') is real; only a stray space before punctuation goes
+  return tidyProse(out.replace(/ {2,}/g, ' ').replace(/ ([,;!?]|\.(?!\d))/g, '$1').trim())
 }
 
 const SINGULAR: Record<string, string> = {
