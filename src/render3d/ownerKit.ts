@@ -275,7 +275,7 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
 export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number): THREE.MeshStandardMaterial {
   const n = normal.clone()
   n.channel = 1
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.62, metalness: 0 })
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.45, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
   m.userData.uAccent = uAccent
   m.onBeforeCompile = (shader) => {
