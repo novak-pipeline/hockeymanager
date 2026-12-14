@@ -789,6 +789,8 @@ import {
   clubMarketState,
   marketBidsFor,
   rankOffers,
+  reasonAhead,
+  BIG_FA_SHARE,
   faDecisionDay,
   faClassDecisionDay,
   clubWant,
@@ -908,7 +910,7 @@ import {
   type DraftLineFacts,
   type RightsWarnStage,
 } from '@engine/league/contractProse'
-import { OPENING_MARKET_DAYS, answerOffer, answerWaitDays, faStature, salaryToLead } from '@engine/league/faDecision'
+import { CLEAR_MARGIN, OPENING_MARKET_DAYS, answerOffer, answerWaitDays, faStature, salaryToLead } from '@engine/league/faDecision'
 import {
   agentFor,
   clubFitValue,
@@ -22730,7 +22732,7 @@ export class Career {
           signed: false,
           message: need !== null
             ? `${abbr} has ${theirs} in front of him. ${moneyWords(Math.ceil(need / 100_000) * 100_000)} a season from you gets it done.`
-            : `He prefers ${abbr}'s offer: ${theirs}, and ${top.reason}.`,
+            : `He prefers ${abbr}'s offer: ${theirs}, and ${reasonAhead(top, user)}.`,
         }
       }
     }
@@ -22921,12 +22923,37 @@ export class Career {
 
   /** The AI market's context — the same one the July market runs on. */
   private faMarketCtx(ranks: Map<string, number> = this.strengthRanks()): FaMarketContext {
+    const contender = this.faContenderRanks(ranks)
+    const cap = this.userTeam.finances.salaryCap
+    const landed = new Map<string, number>()
+    for (const w of this.offseason?.faWire ?? []) {
+      if (w.yours || w.salary < BIG_FA_SHARE * cap) continue
+      landed.set(w.teamId, (landed.get(w.teamId) ?? 0) + 1)
+    }
     return {
       personaOf: (tid) => this.gmPersonaFor(tid),
       postureOf: (tid) => this.clubPostureFor(tid, ranks).posture,
-      strengthRankOf: (tid) => ranks.get(tid as string) ?? 16,
+      strengthRankOf: (tid) => contender.get(tid as string) ?? 16,
       floorOf: (t) => capFloorFor(t.finances.salaryCap),
+      landedOf: (tid) => landed.get(tid as string) ?? 0,
     }
+  }
+
+  /**
+   * How much of a contender each club is to a free agent: last season's finish
+   * blended with the roster as it stands today. The roster alone is read on
+   * decision day, after a club's own free agents have walked out of it, so a
+   * 102-point club without its goalie read as a non-contender for a day
+   * (playtest 2026-12-14). In season there is no finish to read yet: the roster.
+   */
+  private faContenderRanks(ranks: Map<string, number>): Map<string, number> {
+    if (this.phase !== 'offseason') return ranks
+    const finish = new Map(sortStandings([...this.standings.values()]).map((s, i) => [s.teamId as string, i + 1]))
+    if (finish.size === 0 || [...this.standings.values()].every((s) => s.gamesPlayed === 0)) return ranks
+    const blended = [...ranks.entries()]
+      .map(([tid, r]) => ({ tid, v: 0.5 * r + 0.5 * (finish.get(tid) ?? r) }))
+      .sort((a, b) => a.v - b.v || (a.tid < b.tid ? -1 : 1))
+    return new Map(blended.map((e, i) => [e.tid, i + 1]))
   }
 
   /** A free agent's decision day: his place in the class at the open (the
@@ -23009,13 +23036,20 @@ export class Career {
     }
     if (!top) return { standing: 'leading', note: 'Nobody else has made him an offer. Yours is the only one on the table.' }
     const margin = user.utility - top.utility
-    if (margin > 0.03) {
+    if (margin > CLEAR_MARGIN) {
       return { standing: 'leading', note: `Ahead of ${field.length} offer${field.length === 1 ? '' : 's'} — he'd pick you today for ${user.reason}. Best rival: ${abbr(top)} at ${Career.approxMoney(top.bid.salary)} × ${top.bid.years}.` }
     }
-    if (margin > -0.03) {
-      return { standing: 'competitive', note: `Neck and neck with ${abbr(top)} (${Career.approxMoney(top.bid.salary)} × ${top.bid.years}) — their pull is ${top.reason}.` }
+    // The number that wins him from you, always named (playtest 2026-12-14:
+    // it showed only sometimes). Same scale as his choice: the gap over his
+    // weight on a dollar, a hair past level.
+    const gap = top.utility - user.utility
+    const perDollar = faMoneyWeight(player) / Math.max(1, ask.salary)
+    const toLead = gap >= 0 ? Math.ceil((offer.salary + (gap + 0.002) / Math.max(1e-12, perDollar)) / 100_000) * 100_000 : 0
+    const number = toLead > 0 ? ` His number with you is ${Career.approxMoney(toLead).replace(/^about /, '')}.` : ''
+    if (margin > -CLEAR_MARGIN) {
+      return { standing: 'competitive', note: `Neck and neck with ${abbr(top)} (${Career.approxMoney(top.bid.salary)} × ${top.bid.years}) — their pull is ${reasonAhead(top, user)}.${number}` }
     }
-    return { standing: 'trailing', note: `${abbr(top)} leads at ${Career.approxMoney(top.bid.salary)} × ${top.bid.years}; he likes ${top.reason} there.` }
+    return { standing: 'trailing', note: `${abbr(top)} leads at ${Career.approxMoney(top.bid.salary)} × ${top.bid.years}; he likes ${reasonAhead(top, user)} there.${number}` }
   }
 
   /* ─────────────── a free agent's answer (faDecision.ts) ─────────────── */
@@ -23321,7 +23355,8 @@ export class Career {
         agent: agent.name, name: player.name,
         rival: rivalTeam?.name ?? 'A rival', rabbr: rivalTeam?.abbreviation ?? 'A rival',
         rmoney: moneyWords(ans.rival.bid.salary), rterm: `${ans.rival.bid.years} year${ans.rival.bid.years === 1 ? '' : 's'}`,
-        reason: ans.rival.reason, price: moneyWords(rec.price), term, by,
+        // Why HIS offer leads yours (rankOffers: a trailing offer carries the leader's edge over it).
+        reason: reasonAhead(ans.rival, user), price: moneyWords(rec.price), term, by,
       })
       this.pushNews('contract', `${rivalTeam?.name ?? 'A rival'} lead for ${player.name}`, prose.body, { playerId: pid, teamId: this.userTeamId as string })
       if (state && rec.talks) {

@@ -866,11 +866,26 @@ export interface FaMarketContext {
   /** GM axes the market reads (a GmPersona satisfies this). */
   personaOf: (teamId: TeamId) => { aggression: number; capDiscipline: number; name: string }
   postureOf: (teamId: TeamId) => 'contend' | 'retool' | 'rebuild'
-  /** 1 = strongest roster (a contender is a selling point to a veteran). */
+  /** 1 = the best contender (a contender is a selling point to a veteran).
+   *  The career reads it from last season's finish blended with the roster
+   *  as it stands, so a club is not a non-contender for a day because its own
+   *  free agents are on the market. */
   strengthRankOf: (teamId: TeamId) => number
   /** The club's cap floor — a club below it bids hard to get there. */
   floorOf: (team: Team) => number
+  /** Big free agents (a top-of-the-market ask) this club has already signed
+   *  this summer. Each one cools its next bid for another: the budget and the
+   *  ice time are spoken for (playtest 2026-12-14: one club signed every top
+   *  free agent two summers running). Absent: none. */
+  landedOf?: (teamId: TeamId) => number
 }
+
+/** A free agent whose ask is this share of the ceiling or more is a top name
+ *  (faDecision.ts TOP_ASK_SHARE): the ones a stacked club stops chasing. */
+export const BIG_FA_SHARE = 0.04
+/** How many big free agents one club signs in a summer before it stops bidding
+ *  on another. */
+export const MAX_BIG_FA_PER_SUMMER = 2
 
 export interface FaSigning {
   playerId: PlayerId
@@ -904,12 +919,16 @@ export interface ClubMarketState {
   underFloor: boolean
   deficit: Record<PositionGroup, number>
   replacement: Record<PositionGroup, number>
+  /** Big free agents it has signed this summer ({@link FaMarketContext.landedOf}). */
+  landed?: number
 }
 
 export function clubMarketState(team: Team, players: Map<PlayerId, Player>, market: FaMarketContext): ClubMarketState {
   const used = capUsedFor(team, players)
   const groups: PositionGroup[] = ['F', 'D', 'G']
+  const landed = market.landedOf?.(team.id) ?? 0
   return {
+    ...(landed > 0 ? { landed } : {}),
     team,
     gm: market.personaOf(team.id),
     posture: market.postureOf(team.id),
@@ -1017,15 +1036,20 @@ export function marketBidsFor(args: {
   const group = groupOf(player)
   const ovr = playerOverall(player)
   const bids: FaMarketBid[] = []
+  const big = ask.salary >= BIG_FA_SHARE * (clubs[0]?.team.finances.salaryCap ?? 88e6)
   for (const c of clubs) {
     if (c.team.roster.length >= MAX_ROSTER_SIZE) continue
     const { gm, posture, room, underFloor } = c
     const upgrade = ovr - c.replacement[group]
     if (posture === 'rebuild' && player.age >= 30 && ask.years >= 2 && !underFloor) continue
     if (posture === 'rebuild' && base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25) continue
-    let want = clubWant(c, player)
+    // Diminishing pull: a club that has already landed big names this summer
+    // wants the next one less, and past the limit it is out of that market.
+    const landed = big ? c.landed ?? 0 : 0
+    if (landed >= MAX_BIG_FA_PER_SUMMER) continue
+    let want = clubWant(c, player) / (1 + 0.6 * landed)
     if (want <= 0.5) continue
-    const over = 0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6) + (underFloor ? 0.05 : 0)
+    const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + (underFloor ? 0.05 : 0)
     const salary = roundTo25k(base * (1 + over))
     const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
     if (salary > room - cushion) continue
@@ -1043,18 +1067,63 @@ export interface FaChoice {
   bid: FaMarketBid
   utility: number
   reason: FaReason
+  /** His score of the offer by part: money, term, a contender, a role (the
+   *  units of `utility`). Lets a caller say why one offer beat another
+   *  ({@link reasonAhead}). */
+  parts?: number[]
+}
+
+const FA_REASONS: FaReason[] = ['the money', 'the term', 'a chance to win', 'the role']
+
+/** Why `ahead` beats `behind` in his eyes: the part where it leads by most
+ *  (alone on the table, what the offer is mostly made of). True of the two
+ *  offers it compares, so "the money" is never the reason a lower offer won. */
+export function reasonAhead(ahead: FaChoice, behind?: FaChoice): FaReason {
+  const a = ahead.parts
+  if (!a) return ahead.reason
+  const b = behind?.parts
+  const edge = b ? a.map((v, i) => v - b[i]!) : a
+  let bi = 0
+  for (let i = 1; i < 4; i++) if (edge[i]! > edge[bi]!) bi = i
+  return FA_REASONS[bi]!
 }
 
 /**
- * The PLAYER's choice among offers, weighted by his personality and age:
- * money (ambitious players), term (veterans), a contender (ring-chasers), a
- * role (young players want ice). Returns every offer scored, best first, each
- * with the factor that counts most for it — the reason he'd give.
+ * The PLAYER's choice among offers. MONEY leads: every offer is first its
+ * salary against his ask, at his weight on a dollar ({@link faMoneyWeight}).
+ * Term, a contender and a role are real but BOUNDED next to it: at an average
+ * weight on money the whole contender spread (first-place club against the
+ * last) is worth about 7% of his salary to a ring-chasing veteran and about 4%
+ * to a young man, the term about 8% / 4%, the role about 4%. So an offer 20%
+ * richer wins against any mix of the rest, and a close one can lose to a
+ * contender, which is the market a GM can read.
+ *
+ * (Until 2026-12-14 the contender term ran to 0.45 against a money term of
+ * about 0.45 x salary/ask: a playtester outbid the leader on seven top free
+ * agents, one by 20%, and lost all seven to "a chance to win".)
+ *
+ * Returns every offer scored, best first, each with a reason that is true of
+ * the offers it compares: the winner's is the part where it beats the
+ * runner-up most (why he signs there), every other offer's is its pull, the
+ * part where it comes closest to (or beats) the winner. A man never says he
+ * went for "the money" to a club that paid less than the one he turned down.
+ * Why the winner beat one particular offer is {@link reasonAhead}.
  */
 /** His weight on money when he ranks offers ({@link rankOffers}): what a
  *  dollar is worth to him next to term, a contender and a role. */
 export function faMoneyWeight(player: Player): number {
   return 0.45 + ((player.personality.ambition - 10.5) / 19) * 0.4
+}
+
+/** The non-money weights, in the same units as the money term. Exported for
+ *  the tests that hold the bounds. */
+export function faSideWeights(player: Player): { term: number; win: number; role: number } {
+  const pers = player.personality
+  return {
+    term: 0.018 + (player.age >= 30 ? 0.018 : 0) - ((pers.determination - 10.5) / 19) * 0.008,
+    win: 0.016 + (player.age >= 30 ? 0.014 : 0) + ((pers.ambition - 10.5) / 19) * 0.008,
+    role: player.age <= 27 ? 0.018 : 0.008,
+  }
 }
 
 export function rankOffers(args: {
@@ -1067,39 +1136,32 @@ export function rankOffers(args: {
 }): FaChoice[] {
   const { player, bids, year, strengthRankOf, nTeams, rng } = args
   const ask = askTerms(player, year)
-  const pers = player.personality
   const wMoney = faMoneyWeight(player)
-  const wTerm = 0.2 + (player.age >= 30 ? 0.2 : 0) - ((pers.determination - 10.5) / 19) * 0.1
-  const wWin = 0.15 + (player.age >= 30 ? 0.2 : 0) + ((pers.ambition - 10.5) / 19) * 0.1
-  const wRole = player.age <= 27 ? 0.2 : 0.08
-  const REASONS: FaReason[] = ['the money', 'the term', 'a chance to win', 'the role']
+  const w = faSideWeights(player)
   const scored = bids.map((b) => {
     const money = b.salary / Math.max(1, ask.salary)
     const term = termSecurityScore(player, ask.years, b.years)
     const win = 1 - (strengthRankOf(b.teamId) - 1) / Math.max(1, nTeams - 1)
     const role = b.upgrade >= 4 ? 1 : b.upgrade >= 0 ? 0.6 : 0.25
-    const parts = [wMoney * money, wTerm * term, wWin * win, wRole * role]
-    // Clubs that want him most also sell hardest — a SMALL pitch term. Capped:
-    // on July 1 a club with half its roster unsigned "wants" everyone ~100,
-    // and an uncapped pitch outweighed every offer's money, term and role.
-    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.01 * Math.min(12, b.want) + (b.edge ?? 0) + (rng ? rng.float(0, 0.03) : 0.015)
+    const parts = [wMoney * money, w.term * term, w.win * win, w.role * role]
+    // Clubs that want him most also sell hardest: a small, capped pitch.
+    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.001 * Math.min(10, b.want) + (b.edge ?? 0) + (rng ? rng.float(0, 0.012) : 0.006)
     return { b, parts, u }
   })
-  // The reason he'd give is what sets an offer APART from the field — the
-  // part where it beats the other offers most — not the part every offer
-  // shares (money is always the biggest term, so it would win every time).
-  const avg = [0, 1, 2, 3].map((i) => scored.reduce((s, x) => s + x.parts[i]!, 0) / Math.max(1, scored.length))
-  const out: FaChoice[] = scored.map((x) => {
-    const edge = scored.length > 1 ? x.parts.map((v, i) => v - avg[i]!) : x.parts
-    let bi = 0
-    for (let i = 1; i < 4; i++) if (edge[i]! > edge[bi]!) bi = i
-    return { bid: x.b, utility: x.u, reason: REASONS[bi]! }
-  })
   // Stable: the first offer at the top score wins ties (the market's order).
-  return out
-    .map((c, i) => ({ c, i }))
-    .sort((x, y) => y.c.utility - x.c.utility || x.i - y.i)
-    .map((x) => x.c)
+  const order = scored
+    .map((x, i) => ({ x, i }))
+    .sort((p, q) => q.x.u - p.x.u || p.i - q.i)
+    .map((p) => p.x)
+  const why = (ahead: (typeof scored)[number], behind: (typeof scored)[number] | undefined): FaReason =>
+    reasonAhead({ bid: ahead.b, utility: ahead.u, reason: 'the money', parts: ahead.parts }, behind && { bid: behind.b, utility: behind.u, reason: 'the money', parts: behind.parts })
+  return order.map((x, k) => ({
+    bid: x.b,
+    utility: x.u,
+    // The winner: why he beats the runner-up. Everyone else: its pull against the winner.
+    reason: k === 0 ? why(x, order[1]) : why(x, order[0]!),
+    parts: x.parts,
+  }))
 }
 
 /** What a free agent's camp has already done with his market this summer:
@@ -1164,6 +1226,7 @@ function marketFreeAgencyDay(args: {
   const nTeams = Math.max(2, clubs.length + 1)
   const userTeam = teams.get(userTeamId)
   const userState = userTeam ? clubMarketState(userTeam, players, market) : undefined
+  const landedToday = new Map<string, number>()
 
   for (const player of pool) {
     const decisionDay = args.decisionDayOf ? args.decisionDayOf(player) : faDecisionDay(player, year, userTeam?.finances.salaryCap ?? 88e6)
@@ -1224,11 +1287,21 @@ function marketFreeAgencyDay(args: {
     } catch {
       continue
     }
-    // The winner's books and depth changed: refresh its market state.
+    // The winner's books and depth changed: refresh its market state. A big
+    // name counts against its appetite for the next one from this moment, not
+    // from tomorrow's wire (the frenzy decides the top of the class in a day).
     Object.assign(winner, clubMarketState(winner.team, players, market))
+    if (askTerms(player, year).salary >= BIG_FA_SHARE * winner.team.finances.salaryCap) {
+      const n = (landedToday.get(winner.team.id as string) ?? 0) + 1
+      landedToday.set(winner.team.id as string, n)
+    }
+    const today = landedToday.get(winner.team.id as string) ?? 0
+    if (today > 0) winner.landed = (market.landedOf?.(winner.team.id) ?? 0) + today
     if (ub && bids.some((b) => b.user)) {
+      // Why the winner beat HIS offer (not the field's runner-up).
+      const mine = ranked.find((c) => c.bid.user)
       userOutcomes.push({
-        playerId: player.id, won: false, salary: ub.salary, years: ub.years, reason: best.reason,
+        playerId: player.id, won: false, salary: ub.salary, years: ub.years, reason: reasonAhead(best, mine),
         winnerTeamId: best.bid.teamId, winnerSalary: best.bid.salary, winnerYears: best.bid.years, suitors,
       })
     }
