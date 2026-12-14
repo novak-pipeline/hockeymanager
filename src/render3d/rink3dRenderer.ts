@@ -4683,7 +4683,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const h of this.ironHits) {
         if (h.t <= this.ironPrev) continue
         if (h.t > t) break
-        this.arena.ringNet(h.sign, h.bar, h.amp)
+        // No net shake (owner, 2026-12-13: "i dont think a shot would shake the net"): a real net is pegged and
+        // doesn't visibly move off a post. The ping, the puck's deflection, the camera hold and the crowd stay.
         this.ironBeat = { until: t + IRON_BEAT.holdS, sign: h.sign }
         this.ironCrowd = IRON_BEAT.crowd * h.amp
         this.ironRung = { n: this.ironRung.n + 1, last: t, sign: h.sign, bar: h.bar }
