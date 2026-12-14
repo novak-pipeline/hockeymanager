@@ -1167,6 +1167,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * draw only REFLECT_LAYER into a half-res target the ice shader samples.
    */
   private renderReflection(): void {
+    // Ice reflections are off by the owner's call (2026-12-14); skip the mirror pass when unused.
+    if (this.arena.reflectUniforms.uReflectStrength.value <= 0) return
     const cam = this.camera
     const rc = this.reflectCam
     rc.fov = cam.fov
