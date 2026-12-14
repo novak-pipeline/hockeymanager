@@ -4489,6 +4489,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
     const body = skaterPose(pose.stridePhase, pose.speedSm, pose.turnSm)
+    // Physics bank (pose.ts ROLL) except for two men braced in a net-front tie-up (not carving a turn: it put a
+    // forearm through the other man, netfront-probe 2.6% -> 3.5%) and the puck carrier (his blade stays on the
+    // puck, so a deeper bank swung his low forearm through his chest: clip-through, carry 18% -> 29% of frames):
+    // they keep the old small lean
+    if (pose.netTie || pose.rig.gripState === 'carry') body.bodyRoll = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
     // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
     if (this.bodyDynamics) {
       let dyn = this.bodyDyn.get(pose)

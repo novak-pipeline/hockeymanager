@@ -951,3 +951,95 @@ shake, up at the clock over centre ice from 3.4 s, out by 7 s. Head tilt from ve
 
 Frame strips (outside the repo, scratchpad of this session): `marks3/` (iron, across, dive, behind, scrum, jaw),
 `tap3/` (director frames of three goals), `nf3/` (net-front broadcast + close), `goalie/on-*` vs `goalie/off-*`.
+
+### Phase 2 (2026-12-13/14): what moved the numbers
+
+Re-baselined on improve-loop `daed9db5` (seed 5 / seed 7), then each step re-measured the same way (6 x 40 s,
+phase-1 thresholds unless noted). Harness switches for before/after: `?inertia=1`, `?cubic=0`, `?feet=0`,
+`?plant=0`, `?hips=0`, `?hiphl=<s>`, `?roll=0`, `?ihl=<s>`, `?ilegs=1`.
+
+| | score s5 / s7 | mean pop cm | still-skate slide | head steady >25 m/s² | hand off shaft |
+|---|---|---|---|---|---|
+| baseline (daed9db5) | 17.1 / 14.5 | 3.86 / 3.77 | 48.7 / 65.7% | 10.2 / 13.5% | 0.20 / 0.52% |
+| step 1 as planned (inertialization, all switches) | 16.6 / 14.9 | 5.44 / 5.51 | 47.0 / 64.5% | same | 0.67 / 0.93% |
+| step 1 as kept (below) | 14.1 / 14.2 | 2.74 / 3.12 | 48.4 / 65.5% | same | 0.20 / 0.52% |
+| + step 2 (plant) | 14.2 / 14.4 | 3.15 / 3.39 | **20.2 / 28.4%** | same | 0.20 / 0.52% |
+| + step 3 (level hips, physics bank) = final | **9.3 / 10.1** | 3.44 / 3.77 | 19.5 / 28.5% | **0 / 0%** | 0.28 / 0.60% |
+
+**Step 1, transitions.** Inertialization (`inertia.ts`, after Bollo GDC 2018; spring maths after Holden's
+Spring-It-On, MIT, ported from the article, no code copied) was built and measured WORSE in every form tried:
+- all bones, half-life 0.05 s;
+- all bones, 0.12 s with velocity caps;
+- upper body only.
+
+At best it scored 15.7 against 14.9 on seed 5, with hands off the shaft 1.2% against 0.3%. Upper body only was
+far worse, because the legs then switched in one frame. It is OFF (`Rink3dRenderer.inertia`, `?inertia=1`).
+
+The pops it was meant to fix were not cross-fade pops. Frame-by-frame traces found three causes, all fixed:
+- **The low hand jumped 15-20 cm on alternate frames in every pass.** This was the main one. In `rideGrips`
+  (athlete.ts), when the clip's low-hand spot is out of reach, the hand slides along the shaft to a point the arm
+  reaches. Of the two such points, it took the smaller slide each frame, and that flipped between them. Now it
+  keeps the point nearer the last frame's, and the slide follows on a 0.04 s spring (`LOW_SLIDE_HL`).
+  `+pass` went from 13.9 to 5.1 cm.
+- **The top hand's give stopped dead at a hard clamp** (a 7 cm jolt). It is now a soft knee (`softSat`).
+- **A clip started part-way in skipped its own fade-in.** The fade ran on the clip's time, so `faceoff_draw`
+  started at its contact frame went in at full weight in one frame. The fade-in now runs on the clip's age
+  (animLayer `age`).
+
+Clip keys are also sampled Catmull-Rom instead of linear (`CUBIC_SAMPLING`). This is a small gain; it was not
+the pass's cause.
+
+**Step 2, contact IK.** `footLock.ts`: a skate on the ice is planted at its spot while the body is under
+1.5-4 ft/s. The leg is solved onto the plant with the two-bone solve the net-front brace uses, and the plant is
+released when the clip lifts the skate or it wanders 0.45 ft. Still-skate slide went from 49 / 66% to
+20 / 28%. Net-front "braced" went from 18% to 22-25%.
+
+**Step 3, procedural skating.**
+- **Level hips.** The owner stride keys the hips 13 cm up and down with a V at each push. The hips' height now
+  follows the clip's on a critically damped spring (half-life 0.07 s), and the legs are re-solved onto the
+  clip's skates, so the knees take it up. Head roughness in steady skating went from 10-13% to 0%, and the score
+  from 14 to 9-10.
+- **Bank.** Rink-lab (`K:\rink-lab\REPORT.md`): bank = atan(v x yaw rate / 32.2), capped at 45 deg (`pose.ts
+  ROLL`). The old rule capped at 23 deg. A net-front tie and the puck carrier keep the old small lean: the
+  physics bank put a forearm through the other man (netfront 2.6% to 3.5%), and the carrier's low forearm through
+  his chest (carry 18% to 29%). Stride length and cadence are unchanged (the lab says keep).
+- **Test bound changed on the coordinator's instruction:** `graphics.test.ts` "banks into turns" asserted
+  |roll| <= 0.4 rad. It now asserts <= ROLL.max (45 deg, under the measured 47) and checks the
+  atan(v x yaw rate / g) value.
+
+**Step 4, ragdoll blend-back:** not changed. `hitPhysics` already blends out over `BLEND_OUT_S`, and the meter
+shows 3-9 `ragdoll off` switches a game at about 10 cm mean. The contact IK and the hip spring stand aside
+while the ragdoll is on.
+
+**Step 5, clip fixes:** not started. This is next, worst lint first:
+- `shot_slap`: its entry is a full-body takeover 10 ft off the hold at the blade.
+- `shot_onetimer_knee`: hand off the shaft 1.2 ft p90, 7 kinks.
+- `shot_snap_b` and `shot_tip`: hand spikes and kinks.
+- `poke`.
+
+Reference: the Seedance slapshot take for body shape.
+
+**Guards at the final state** (seed 5; wall-clock clip-through is noisy, about ±0.3):
+- clip-through against the baseline:
+  - stick through thigh 4.83 to 4.67;
+  - forearm through thigh 2.06 to 2.11;
+  - forearm through torso 2.54 to 2.50;
+  - stick through shin 1.28 to 1.11;
+  - stick through torso 0.49 to 0.67: up, from the level hips, small;
+- netfront:
+  - engaged 57%;
+  - braced 17.9% to 22.5%;
+  - forearm through the other man 2.6% (equal);
+  - trunk in trunk 0;
+- officials: unchanged.
+
+**Thresholds lowered.** Steady p99.9 is now head 22, hand 118, elbow 107, knee 172 m/s². The thresholds are now
+hand 130, head 25, elbow 120, knee 190 (foot 250 and blade 180 kept). Scores under the new thresholds start a new
+series (below).
+
+**Left, ranked by the meter:**
+- `grip receive>carry` / `relaxed>carry`: 7-9 cm mean, up to 48 cm, the stick turning onto a picked-up puck.
+- The blade's own spikes: the biggest extras, up to 5000 m/s² while carrying, the stick swung onto the puck.
+- `+skate_start` peaks of 39 cm.
+- `tie on`: 22 cm, 8 a game.
+- Foot roughness in steady skating: 32-43% of frames over 25 m/s², from the stride clip's own feet.
