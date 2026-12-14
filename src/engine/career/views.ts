@@ -3957,6 +3957,9 @@ export interface CareerSnapshot {
   retireeBaseline?: number
   /** Saved named line-board presets for the user club. Optional (back-compat). */
   lineSetups?: Array<{ name: string; lines: Lines }>
+  /** The line board as the GM last set it himself ('fillGaps' restores to it
+   *  as injured men return). Optional/additive. */
+  gmBoard?: Lines
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
   /** Injury call-ups still up with the big club. Optional (back-compat). */

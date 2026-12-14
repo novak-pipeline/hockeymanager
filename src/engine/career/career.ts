@@ -10346,7 +10346,7 @@ export class Career {
       const team = this.data.teams.get(teamId)
       if (!team) continue
       const isUser = (teamId as string) === (this.userTeamId as string)
-      if (isUser && this.lineManagementMode === 'fillGaps') continue
+      if (isUser && this.lineManagementMode === 'fillGaps') { this.restoreGmBoard(); continue }
       this.autoUpgradeLines(team)
     }
     // #154 (lever audit): a healthy scratch must actually scratch. The Team
@@ -18173,6 +18173,50 @@ export class Career {
       powerPlayUnits: update.powerPlayUnits.map((u) => u.map(asPlayerId)),
       penaltyKillUnits: update.penaltyKillUnits.map((u) => u.map(asPlayerId)),
     }
+    // The board as the GM drew it: what 'fillGaps' restores to as men come back.
+    this.gmBoard = structuredClone(team.lines)
+  }
+
+  /** The user's line board as he last set it himself (setLines). In 'fillGaps'
+   *  mode a man the injuries moved goes back to the slot the GM gave him as
+   *  soon as he is healthy (playtest 2026-12-14: after injuries a top-line
+   *  centre ended up on the fourth line and a 63 on the top pair, silently).
+   *  Saved additively; absent on old saves. */
+  private gmBoard: Lines | null = null
+
+  /** Put every healthy man back in the slot the GM gave him (fillGaps). The
+   *  man in his way moves to wherever the returning man was, or off the board. */
+  private restoreGmBoard(): void {
+    const board = this.gmBoard
+    if (!board) return
+    const team = this.userTeam
+    const onRoster = new Set(team.roster.map((id) => id as string))
+    const healthy = (id: PlayerId | undefined): boolean => {
+      if (!id || !onRoster.has(id as string)) return false
+      const p = this.data.players.get(id)
+      return !!p && p.injuryStatus === null && !this.practiceState.scratched.includes(id as string)
+    }
+    type Slot = { get: () => PlayerId | undefined; set: (id: PlayerId) => void }
+    const lines = team.lines
+    const slots = (l: Lines): Slot[] => [
+      ...l.forwards.flatMap((line, i) => line.map((_, j) => ({ get: () => l.forwards[i]?.[j], set: (id: PlayerId) => { if (l.forwards[i]) l.forwards[i]![j] = id } }))),
+      ...l.defensePairs.flatMap((pair, i) => pair.map((_, j) => ({ get: () => l.defensePairs[i]?.[j], set: (id: PlayerId) => { if (l.defensePairs[i]) l.defensePairs[i]![j] = id } }))),
+      ...[0, 1].map((j) => ({ get: () => l.goalies[j], set: (id: PlayerId) => { l.goalies[j as 0 | 1] = id } })),
+    ]
+    const want = slots(board)
+    const now = slots(lines)
+    let moved = false
+    for (let k = 0; k < want.length && k < now.length; k++) {
+      const mine = want[k]!.get()
+      if (!healthy(mine) || now[k]!.get() === mine) continue
+      // Where is he now? Swap him with the man in his slot (or bring him on).
+      const there = now.findIndex((x) => x.get() === mine)
+      const occupant = now[k]!.get()
+      now[k]!.set(mine!)
+      if (there >= 0 && occupant) now[there]!.set(occupant)
+      moved = true
+    }
+    if (moved) repairLines(team, this.data.players)
   }
 
   setTactics(tactics: TeamTactics): void {
@@ -18202,6 +18246,7 @@ export class Career {
     if (!setup) return { ok: false }
     this.userTeam.lines = structuredClone(setup.lines)
     repairLines(this.userTeam, this.data.players)
+    this.gmBoard = structuredClone(setup.lines)
     return { ok: true }
   }
 
@@ -43766,6 +43811,7 @@ export class Career {
       ...(this.callupNote ? { callupNote: this.callupNote } : {}),
       ...(this.outOfBodies ? { outOfBodies: this.outOfBodies } : {}),
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
+      ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       boardState: structuredClone(this.boardState),
       rivalriesState: structuredClone(this.rivalriesState),
@@ -44138,6 +44184,7 @@ export class Career {
     if (snapshot.lineSetups) {
       career.lineSetups = structuredClone(snapshot.lineSetups) as typeof career.lineSetups
     }
+    if (snapshot.gmBoard) career.gmBoard = structuredClone(snapshot.gmBoard)
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
     career.outOfBodies = snapshot.outOfBodies ?? ''
