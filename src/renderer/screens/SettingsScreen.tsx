@@ -20,6 +20,9 @@ import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
 import { useMusic } from '../components/MusicMini'
 import type { ArtStyle } from '../../render3d/artStyle'
+import type { DashboardView } from '../../worker/protocol'
+import { useClient, useScreenData } from '../hooks/useSim'
+import { bumpRefresh } from '../components/store'
 
 type SettingsTab = 'display' | 'sound'
 const SETTINGS_TABS: Array<[SettingsTab, string]> = [
@@ -97,6 +100,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
     <section className="stack">
       <ScreenHeader title="Settings" />
 
+      <CareerHelpPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
       <MatchAudioPanel />
@@ -255,3 +259,34 @@ function ToggleRow(props: {
   )
 }
 
+/** In-career only: the first-season mentor switch (docs/MENTOR.md). Saved with the career. */
+function CareerHelpPanel(): JSX.Element | null {
+  const client = useClient()
+  const { data } = useScreenData<DashboardView>(
+    () => client.getDashboard(),
+    (r) => (r.type === 'dashboard' ? r.dashboard : null)
+  )
+  const [busy, setBusy] = useState(false)
+  if (!data) return null
+  const on = data.mentor?.enabled === true
+  const finished = data.mentor?.finished === true
+  const toggle = async (next: boolean): Promise<void> => {
+    setBusy(true)
+    try { await client.setMentorEnabled(next); bumpRefresh() } finally { setBusy(false) }
+  }
+  return (
+    <Panel title="Career">
+      <label className="row" style={{ gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} style={{ marginTop: 3 }} />
+        <span className="stack" style={{ gap: 2 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>First-season mentor: {on ? 'On' : 'Off'}</span>
+          <span className="muted small">
+            {finished
+              ? 'Your assistant GM has walked you through a full year. There are no notes left for this career.'
+              : 'Your assistant GM leaves a short note the first time each part of the job comes up in your first season. Saved with this career.'}
+          </span>
+        </span>
+      </label>
+    </Panel>
+  )
+}

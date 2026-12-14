@@ -272,7 +272,9 @@ export type WorkerRequestBody =
   | { type: 'newLeague'; seed: number; teamCount?: number }
   /** Load a real-roster mod database (parsed JSON from the mod bridge). */
   | { type: 'newLeagueFromMod'; mod: unknown; seed: number }
-  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason' }
+  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason'
+      /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
+      mentor?: boolean }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
   /** Advance through match days until the user's next fixture has been played. */
@@ -497,6 +499,12 @@ export type WorkerRequestBody =
   | { type: 'assignMentor'; menteeId: string; mentorId: string }
   /** Dissolve a mentorship. */
   | { type: 'clearMentor'; menteeId: string }
+  /** First-season mentor switch (Settings). Returns the dashboard. */
+  | { type: 'setMentorEnabled'; on: boolean }
+  /** "Got it" on a mentor note. Returns the dashboard. */
+  | { type: 'dismissMentorTip'; tipId: string }
+  /** Every off-ice storyline this season and last (docs/STORYLINES.md). */
+  | { type: 'getStorylines' }
   /** Read the GM's competitive stance + whether a rebuild can be sanctioned. */
   | { type: 'getClubDirection' }
   /** Set the GM's competitive stance (compete / retool / rebuild). */
@@ -690,6 +698,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] }
   /* ── v2 screens ── */
   | { type: 'dashboard'; dashboard: DashboardView }
+  | { type: 'storylines'; storylines: import('@engine/story/storylines').StorylineView[] }
   | { type: 'squad'; squad: SquadView }
   | { type: 'leadership'; leadership: LeadershipView; ok?: boolean; message?: string }
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }

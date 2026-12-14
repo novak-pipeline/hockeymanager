@@ -37,6 +37,7 @@ import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../c
 import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { FlagIcon } from '../components/FlagIcon'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
+import { StorylineList } from '../components/Storylines'
 import { Icon } from '../components/primitives'
 import { StarRating as SharedStarRating } from '../components/Stars'
 import { Icons } from '../components/icons'
@@ -1072,6 +1073,13 @@ function TabProfile({
   }
   if (d.moodFactors && d.moodFactors.length > 0) {
     cards.push({ key: 'mood', cols: [R, M], est: 90 + d.moodFactors.length * 34, node: <MoodFactorsPanel factors={d.moodFactors} /> })
+  }
+  // Off-ice storylines about him (docs/STORYLINES.md): every beat, his answer, how it ended.
+  if (d.storylines && d.storylines.length > 0) {
+    const beats = d.storylines.reduce((n, x) => n + x.beats.length, 0)
+    cards.push({ key: 'storylines', cols: [R, M], est: 70 + beats * 70, node: (
+      <Panel title="Storylines"><StorylineList items={d.storylines} /></Panel>
+    ) })
   }
 
   const columns = balanceColumns(cards)

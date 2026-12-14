@@ -746,6 +746,14 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
 .nc-mandate .nc-sit { margin-top: 2px; flex-shrink: 0; }
 .nc-mandate p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--mk-ink); opacity: 0.9; }
 .nc-sign-row { display: flex; align-items: center; gap: 32px; padding-top: clamp(10px, 2vh, 20px); }
+.nc-mentor {
+  display: flex; gap: 12px; align-items: flex-start; cursor: pointer;
+  padding: clamp(8px, 1.4vh, 12px) 0; border-top: 1px solid rgba(255,255,255,0.08);
+}
+.nc-mentor input { margin-top: 3px; width: 16px; height: 16px; accent-color: rgb(var(--club-rgb, 214, 160, 86)); flex-shrink: 0; }
+.nc-mentor-text { display: flex; flex-direction: column; gap: 2px; }
+.nc-mentor-name { font-size: 14px; font-weight: 700; color: var(--mk-ink); }
+.nc-mentor-note { font-size: 12.5px; line-height: 1.45; color: var(--mk-ink); opacity: 0.7; }
 .nc-sign-note { flex: 1; margin: 0; font-size: 13px; line-height: 1.5; color: var(--mk-dim); max-width: 46ch; }
 .nc-sign { min-width: 240px; height: 56px; font-size: 17px; }
 
