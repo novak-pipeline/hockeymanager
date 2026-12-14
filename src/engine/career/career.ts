@@ -806,6 +806,7 @@ import {
   arbitrationEligible,
   askTerms,
   capUsedFor,
+  capHitFor,
   clauseEligible,
   contractStatus,
   farmDealFits,
@@ -21695,7 +21696,7 @@ export class Career {
     owner.roster = owner.roster.filter((x) => x !== id)
     repairLines(owner, this.data.players)
     try {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
     } catch {
       owner.roster.push(id) // roll back — cap changed; treat as a match by default
       repairLines(owner, this.data.players)
@@ -21808,17 +21809,17 @@ export class Career {
     const farm = toFarm ? this.userFarm : undefined
     const players = this.data.players
     if (!farm) {
-      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players })
+      signPlayer({ team: this.userTeam, player, salary, years, year: this.dealYear, players, summerOf: this.capSummerOf })
       return
     }
-    signFarmDeal({ parent: this.userTeam, farm, player, salary, years, year: this.dealYear, players, reserved: this.userDeadCap })
+    signFarmDeal({ parent: this.userTeam, farm, player, salary, years, year: this.dealYear, players, reserved: this.userDeadCap, summerOf: this.capSummerOf })
     repairLines(farm, players)
   }
 
   /** Would this deal fit? A man on the big club swaps his old hit for the new one. */
   private ownDealFits(player: Player, salary: number, toFarm = this.onUserFarm(player.id)): boolean {
-    if (toFarm && this.userFarm) return farmDealFits(this.userTeam, salary, this.data.players, this.userDeadCap)
-    const old = this.userTeam.roster.includes(player.id) ? player.contract.salary : 0
+    if (toFarm && this.userFarm) return farmDealFits(this.userTeam, salary, this.data.players, this.userDeadCap, this.capSummerOf)
+    const old = this.userTeam.roster.includes(player.id) ? this.userCapHit(player) : 0
     return this.userCapUsed() - old + this.userDeadCap + salary <= this.userTeam.finances.salaryCap
   }
 
@@ -22741,6 +22742,7 @@ export class Career {
       years,
       year: this.dealYear,
       players: this.data.players,
+      summerOf: this.capSummerOf,
     })
     this.faPool = this.faPool.filter((f) => (f as string) !== playerId)
     this.lockerArrival(this.userTeamId, id)
@@ -23437,7 +23439,7 @@ export class Career {
             `${player.name} chose your offer, but your roster is full at ${MAX_ROSTER_SIZE}. The offer lapses unless you clear a spot.`, { playerId: pid })
           continue
         }
-        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players })
+        signPlayer({ team: this.userTeam, player, salary: o.salary, years: o.years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
         this.faPool = this.faPool.filter((f) => (f as string) !== pid)
         this.lockerArrival(this.userTeamId, o.playerId)
         repairLines(this.userTeam, this.data.players)
@@ -25630,7 +25632,7 @@ export class Career {
         }
       }
     } else {
-      const replacing = kind === 'resign' ? player.contract.salary : 0
+      const replacing = kind === 'resign' && this.userTeam.roster.includes(player.id) ? this.userCapHit(player) : 0
       // An offer out with another free agent holds its cap room until he answers.
       const held = kind === 'freeAgent' ? this.faHeldCap(playerId) : 0
       const fits = kind === 'resign' ? this.ownDealFits(player, offer.salary) : capUsedNow - replacing + this.userDeadCap + offer.salary + held <= this.userTeam.finances.salaryCap
@@ -25807,6 +25809,7 @@ export class Career {
       years: offer.years,
       year: this.dealYear,
       players: this.data.players,
+      summerOf: this.capSummerOf,
     })
     // Structure the deal beyond salary×years (additive contract fields).
     this.stampOfferOnContract(player, offer)
@@ -27198,6 +27201,39 @@ export class Career {
     return r
   }
 
+  /** The partner club's answer to a GM package, on the same inputs every
+   *  user-proposal path uses (also read by the market-balance harness). Pure
+   *  of side effects: no thread, no contact, no telemetry. */
+  private evaluateUserProposal(
+    partner: Team,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+    rng: Rng,
+    waivedNtcIds: Set<string>,
+    nonRosterIds: Set<string>,
+  ): ReturnType<typeof evaluateProposal> {
+    const partnerId = partner.id
+    return evaluateProposal({
+      give,
+      receive,
+      partnerTeam: partner,
+      partnerPlayers: this.data.players,
+      rng,
+      waivedNtcIds,
+      nonRosterIds, year: this.year,
+      relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
+      // Living World LW3: the partner's stance flows from his GM's persona +
+      // the club's live posture, not a static hash.
+      philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
+      // LW3 realism: what THIS club would pay, in THIS moment of the season —
+      // rentals to contenders near the deadline, futures to sellers.
+      context: {
+        posture: this.clubPostureFor(partnerId).posture,
+        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+      },
+    })
+  }
+
   private proposeTradeInner(proposal: TradeProposal): TradeEvaluation {
     if (!this.tradingOpen()) {
       throw new Error(this.inTradeFreeze(this.currentDay + 1)
@@ -27268,25 +27304,7 @@ export class Career {
     // still answers, but each one costs a little goodwill with his club.
     this.noteContact(partnerId, 'offer')
     const rng = this.rngFor(7006, this.currentDay, this.offerCounter)
-    const evaln = evaluateProposal({
-      give,
-      receive,
-      partnerTeam: partner,
-      partnerPlayers: this.data.players,
-      rng,
-      waivedNtcIds,
-      nonRosterIds, year: this.year,
-      relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
-      // Living World LW3: the partner's stance flows from his GM's persona +
-      // the club's live posture, not a static hash.
-      philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
-      // LW3 realism: what THIS club would pay, in THIS moment of the season —
-      // rentals to contenders near the deadline, futures to sellers.
-      context: {
-        posture: this.clubPostureFor(partnerId).posture,
-        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
-      },
-    })
+    const evaln = this.evaluateUserProposal(partner, give, receive, rng, waivedNtcIds, nonRosterIds)
     // The package has landed on his desk: fold this round into the conversation
     // now, while the numbers are live. What he SAYS — today or days later —
     // reads off this. A hard blocker (NTC / cap / nothing of substance) carries
@@ -28020,7 +28038,9 @@ export class Career {
       const p = this.data.players.get(id)
       if (!p) return 0
       if (org !== undefined && this.isFarmAsset(p, org)) return 0
-      return p.contract.salary - (p.contract.retainedByOthers ?? 0)
+      // In the summer, the books are next season's: a deal that has run out
+      // weighs nothing either way.
+      return this.userCapHit(p)
     }
     const incoming = receiveIds.reduce((s, id) => s + capped(id, partnerId), 0)
     const outgoing = giveIds.reduce((s, id) => s + capped(id, this.userTeamId), 0)
@@ -31996,7 +32016,8 @@ export class Career {
       .slice(0, 3)
 
     const roster = team.roster.map((id) => this.resolve(id))
-    const capUsed = capUsedFor(team, this.data.players)
+    // In the summer the GM's books are next season's (capSummerOf).
+    const capUsed = capUsedFor(team, this.data.players, this.capSummerOf)
     const champ = this.playoffs?.championTeamId
       ? this.data.teams.get(this.playoffs.championTeamId)!.name
       : null
@@ -32185,6 +32206,12 @@ export class Career {
       playerRatings: this.playerRatings,
       scratched: scratchedSet,
     }), this.userTeamId as string)
+    if (this.capSummerOf !== undefined) {
+      // The summer cap chip reads next season's books, the same figure every
+      // signing gate checks against; this season's stays beside it.
+      view.capUsedThisSeason = view.capUsed
+      view.capUsed = capUsedFor(this.userTeam, this.data.players, this.capSummerOf)
+    }
     for (const row of view.rows) {
       const p = this.data.players.get(asPlayerId(row.playerId))
       const club = p ? this.juniorTicketClub(p) : null
@@ -38329,7 +38356,29 @@ export class Career {
   private userCapUsed(): number {
     // capUsedFor already nets out any salary a former club retained on a player
     // the user now rosters, and adds salary the user retained on players he moved.
+    // In the summer it is NEXT season's books (capSummerOf): the contracts that
+    // ran out with the season are off them, as the NHL counts it. Until
+    // 2026-12-14 the June figure still carried every expiring deal ($9M of
+    // room shown against $40M real) and refused re-signings that fit.
+    return capUsedFor(this.userTeam, this.data.players, this.capSummerOf) - this.userLtirRelief()
+  }
+
+  /** The user's cap hit for THIS season, whatever the phase (the summer
+   *  desk shows it beside next season's). */
+  private userCapUsedThisSeason(): number {
     return capUsedFor(this.userTeam, this.data.players) - this.userLtirRelief()
+  }
+
+  /** The year whose summer it is, while the season is over and the books the
+   *  GM works on are next season's; undefined in season. Every user cap gate
+   *  and cap display reads through it (userCapUsed, userCapHit, signPlayer). */
+  private get capSummerOf(): number | undefined {
+    return this.phase === 'offseason' ? this.year : undefined
+  }
+
+  /** One of the user's men's hit on the books the GM is working on now. */
+  private userCapHit(p: Player): number {
+    return capHitFor(p, this.capSummerOf)
   }
 
   /** #157: is this rostered player eligible to be placed on LTIR right now? */
@@ -40968,6 +41017,12 @@ export class Career {
 
   getFinances(): FinanceView {
     const view = buildFinanceView(this.ctx())
+    if (this.capSummerOf !== undefined) {
+      // Summer: next season's books (capSummerOf), this season's beside them.
+      view.capUsedThisSeason = view.capUsed
+      view.capUsed = capUsedFor(this.userTeam, this.data.players, this.capSummerOf)
+      view.capSpace = view.salaryCap - view.capUsed
+    }
     if (this.userDeadCap > 0) {
       // Buyout dead cap is real money against the ceiling — show it and count it.
       view.deadCap = this.userDeadCap
@@ -41610,7 +41665,10 @@ export class Career {
       preseason: 'Preseason',
     }
     const team = this.userTeam
-    const capUsed = capUsedFor(team, this.data.players) + this.userDeadCap
+    // Next season's books: the deals that ran out are off them (capSummerOf);
+    // this season's figure rides along for the "this season" line.
+    const capUsed = capUsedFor(team, this.data.players, this.capSummerOf) + this.userDeadCap
+    const capUsedThisSeason = capUsedFor(team, this.data.players) + this.userDeadCap
     const awards =
       os.stage === 'awards' || os.stage === 'draft' ? this.computeAwards() : null
     return {
@@ -41714,6 +41772,7 @@ export class Career {
         }
       }),
       capUsed,
+      ...(capUsedThisSeason !== capUsed ? { capUsedThisSeason } : {}),
       salaryCap: team.finances.salaryCap,
       decisions: this.offseasonDecisions(),
       expiringRights: os.stage === 'resign' || os.stage === 'freeAgency' || os.stage === 'draft' ? this.rightsRunningOut() : [],

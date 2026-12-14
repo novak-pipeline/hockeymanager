@@ -786,9 +786,14 @@ export interface SquadView {
   /** Total roster size / currently dressed players. */
   rosterCount: number
   dressedCount: number
-  /** Summed roster salary and the club's cap ceiling (for the header cap chip). */
+  /** Summed roster salary and the club's cap ceiling (for the header cap chip).
+   *  In the summer (season over) capUsed is NEXT season's books: contracts that
+   *  have run out are off them, as every signing gate counts it. */
   capUsed: number
   salaryCap: number
+  /** Summer only: this season's figure (the expiring deals still on it), shown
+   *  beside next season's. Optional/additive. */
+  capUsedThisSeason?: number
 }
 
 /** #189: one roster player as a captaincy candidate + jersey number. */
@@ -3068,7 +3073,12 @@ export interface OffseasonView {
     /** Market day of the hearing (July N). */
     hearingDay?: number
   }>
+  /** NEXT season's books (expired deals off them): the figure the re-sign and
+   *  free-agent gates check against. */
   capUsed: number
+  /** This season's books, when they differ (expiring deals still on them).
+   *  Optional/additive. */
+  capUsedThisSeason?: number
   salaryCap: number
   /** What needs the GM's own decision today, in the order the summer runs.
    *  `anchor` names the section of the desk that holds it. Empty when nothing
@@ -3109,8 +3119,12 @@ export interface PayrollRowView extends PlayerBadge {
 
 export interface FinanceView {
   salaryCap: number
+  /** In the summer, NEXT season's books (expired deals off them). */
   capUsed: number
   capSpace: number
+  /** Summer only: this season's figure with the expiring deals still on it.
+   *  Optional/additive. */
+  capUsedThisSeason?: number
   /** Buyout dead-cap charge counted against this club's cap (M2). Optional/additive. */
   deadCap?: number
   /** #157: LTIR cap relief currently in effect — lowers capUsed while a long-term

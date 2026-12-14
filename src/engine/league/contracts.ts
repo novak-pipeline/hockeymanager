@@ -195,14 +195,32 @@ export function belowQualifyingBar(player: Player): boolean {
  *  rostered player counts his cap hit MINUS any salary a former club retained on
  *  him; retained-salary this club owes on players it traded away is added on
  *  top (#157). */
-export function capUsedFor(team: Team, players: Map<PlayerId, Player>): number {
+export function capUsedFor(team: Team, players: Map<PlayerId, Player>, summerOf?: number): number {
   let sum = 0
   for (const id of team.roster) {
     const p = players.get(id)
-    if (p) sum += p.contract.salary - (p.contract.retainedByOthers ?? 0)
+    if (p) sum += capHitFor(p, summerOf)
   }
-  for (const slot of team.finances.retained ?? []) sum += slot.amount
+  for (const slot of team.finances.retained ?? []) {
+    // A retention slot runs out with the contract it rides on (rollover keeps
+    // only slots expiring after the new season), so next season's books in the
+    // summer of `summerOf` drop the ones that end with it.
+    if (summerOf !== undefined && slot.expiryYear <= summerOf + 1) continue
+    sum += slot.amount
+  }
   return sum
+}
+
+/**
+ * One man's hit against the cap. With `summerOf` (the league year whose summer
+ * it is) the books are NEXT season's, the way the NHL counts them once the
+ * season is over: a contract that has run out (no years left) is off them,
+ * even while he is still on the roster waiting on a re-sign or July 1. Without
+ * it, the current season's hit.
+ */
+export function capHitFor(p: Player, summerOf?: number): number {
+  if (summerOf !== undefined && p.contract.yearsRemaining <= 0) return 0
+  return p.contract.salary - (p.contract.retainedByOthers ?? 0)
 }
 
 /**
@@ -382,8 +400,11 @@ export function signPlayer(args: {
   years: number
   year: number
   players: Map<PlayerId, Player>
+  /** The league year whose summer it is: the cap check reads next season's
+   *  books (see {@link capHitFor}). Absent: this season's. */
+  summerOf?: number
 }): void {
-  const { team, player, salary, years, year, players } = args
+  const { team, player, salary, years, year, players, summerOf } = args
   const onRoster = team.roster.includes(player.id)
 
   if (!onRoster && team.roster.length >= MAX_ROSTER_SIZE) {
@@ -392,7 +413,7 @@ export function signPlayer(args: {
     )
   }
   const prospective =
-    capUsedFor(team, players) - (onRoster ? player.contract.salary : 0) + salary
+    capUsedFor(team, players, summerOf) - (onRoster ? (summerOf === undefined ? player.contract.salary : capHitFor(player, summerOf)) : 0) + salary
   if (prospective > team.finances.salaryCap) {
     throw new Error(
       `cannot sign ${player.name} at ${salary}: ${team.name} would be ${
@@ -403,7 +424,7 @@ export function signPlayer(args: {
 
   player.contract = newDeal(player, salary, years, year)
   if (!onRoster) team.roster.push(player.id)
-  team.finances.capUsed = prospective
+  team.finances.capUsed = summerOf === undefined ? prospective : capUsedFor(team, players)
 }
 
 function newDeal(player: Player, salary: number, years: number, year: number): Player['contract'] {
@@ -441,8 +462,8 @@ const TWO_WAY_MINOR_SHARE = 0.2
 /** Does this deal fit a parent club that keeps the man on its farm? A two-way deal
  *  sits off the books while he's down there. A one-way deal is NHL money, and the
  *  club has to be able to carry it the day he comes up. */
-export function farmDealFits(parent: Team, salary: number, players: Map<PlayerId, Player>, reserved = 0): boolean {
-  return salary < twoWayCeiling() || capUsedFor(parent, players) + reserved + salary <= parent.finances.salaryCap
+export function farmDealFits(parent: Team, salary: number, players: Map<PlayerId, Player>, reserved = 0, summerOf?: number): boolean {
+  return salary < twoWayCeiling() || capUsedFor(parent, players, summerOf) + reserved + salary <= parent.finances.salaryCap
 }
 
 /**
@@ -460,9 +481,11 @@ export function signFarmDeal(args: {
   players: Map<PlayerId, Player>
   /** Dead cap and the like, on top of the roster's cap hits. */
   reserved?: number
+  /** The summer's year: check against next season's books (see {@link capHitFor}). */
+  summerOf?: number
 }): void {
   const { parent, farm, player, salary, years, year, players } = args
-  if (!farmDealFits(parent, salary, players, args.reserved ?? 0)) {
+  if (!farmDealFits(parent, salary, players, args.reserved ?? 0, args.summerOf)) {
     throw new Error(`cannot sign ${player.name} at ${salary}: ${parent.name} can't carry a one-way deal`)
   }
   const deal = newDeal(player, salary, years, year)
