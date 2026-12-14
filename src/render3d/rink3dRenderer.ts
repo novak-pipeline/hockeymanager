@@ -157,9 +157,9 @@ export interface Render3dOptions {
 // backward skating, authored actions ride on top. Procedural is the fallback.
 export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current' }
 
-// Near regulation (3" across, 1" thick) — a touch big so it reads; the halo does the rest at distance.
-const PUCK_R = 0.14
-const PUCK_H = 0.09
+// Regulation size (3" across, 1" thick); the halo does the work at distance.
+const PUCK_R = 0.125
+const PUCK_H = 0.083
 
 // ── Spring half-lives ───────────────────────────────────────────────────────
 const PLAYER_FOLLOW_HL = 0.08
@@ -1434,8 +1434,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.puckGlowRing.position.set(px, 0.05, pz)
     this.puckGlowRing.scale.setScalar(haloR)
     ;(this.puckGlowRing.material as THREE.MeshBasicMaterial).opacity = carried ? 0.45 : 0.75
-    // the puck itself never shrinks below ~3.5 px radius on screen (real size up close)
-    const ps = Math.max(1, (3.5 * w) / PUCK_R)
+    // the puck never shrinks below ~2 px radius on screen (real size up close; owner 2026-12-14: 3.5 px read too big at the broadcast camera)
+    const ps = Math.max(1, (2 * w) / PUCK_R)
     this.puckMesh.scale.set(ps, Math.min(ps, 2), ps)
     const c = this.carrierMarkPose
     this.carrierRing.visible = c !== null && c.rig.visible
