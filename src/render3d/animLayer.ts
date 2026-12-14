@@ -137,6 +137,18 @@ interface Active {
 export class ActionLayer {
   private readonly active: Active[] = []
 
+  /**
+   * Inertialized switching (inertia.ts; the renderer turns it on with its `inertia` flag): clips go in and out in
+   * ONE frame and the renderer's Inertializer carries the old pose's offset and velocity away on a spring. Off =
+   * the old smoothstep cross-fades (which popped: a clip started part-way in skipped its own fade-in).
+   */
+  static inertial = false
+
+  /** Fade-in / fade-out seconds of a clip under the current switching mode. */
+  private fades(m: ClipMeta): [number, number] {
+    return ActionLayer.inertial ? [0, 0] : [m.fadeIn, m.fadeOut]
+  }
+
   constructor(private readonly clips: Map<string, BakedClip>) {}
 
   has(name: string): boolean {
@@ -219,12 +231,13 @@ export class ActionLayer {
   weight(a: Active): number {
     if (a.fadeless) return a.scale
     const m = a.meta
+    const [fi, fo] = this.fades(m)
     // a superseded clip holds its pose (no fade-out) UNDER the clip replacing it
     // until that one is fully in — a crossfade that never dips to the base pose
     const fadeInOnly = m.loop || a.supersededBy !== null
-    const env = fadeInOnly ? Math.min(1, m.fadeIn > 0 ? a.t / m.fadeIn : 1) : envelope(a.t, a.clip.duration, m.fadeIn, m.fadeOut, m.hold ?? 0)
+    const env = fadeInOnly ? Math.min(1, fi > 0 ? a.t / fi : 1) : envelope(a.t, a.clip.duration, fi, fo, m.hold ?? 0)
     let w = env
-    if (a.release !== null) w = Math.min(w, 1 - Math.min(1, (a.t - a.release) / Math.max(0.01, m.fadeOut)))
+    if (a.release !== null) w = fo > 0 ? Math.min(w, 1 - Math.min(1, (a.t - a.release) / Math.max(0.01, fo))) : 0
     return Math.max(0, w) * a.scale
   }
 
@@ -236,7 +249,7 @@ export class ActionLayer {
       const m = a.meta
       if (!m.next || a.chained || a.release !== null) continue
       const end = a.clip.duration + (m.hold ?? 0)
-      if (a.t >= end - m.fadeOut) {
+      if (a.t >= end - this.fades(m)[1]) {
         a.chained = true
         this.play(m.next)
       }
@@ -245,7 +258,7 @@ export class ActionLayer {
       const a = this.active[i]!
       const m = a.meta
       const end = a.clip.duration + (m.hold ?? 0)
-      const released = a.release !== null && a.t - a.release >= m.fadeOut
+      const released = a.release !== null && a.t - a.release >= this.fades(m)[1]
       const finished = !m.loop && a.t >= end && a.supersededBy === null
       const sup = a.supersededBy
       const covered = sup !== null && (!this.active.includes(sup) || this.weight(sup) >= 0.999)

@@ -108,6 +108,7 @@ import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
+import { Inertializer } from './inertia'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -715,6 +716,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private fightSolver: FightSolver | null = null
   /** Net-front play (netFront.ts): the engine's tie-ups braced and engaged, rebounds jabbed at. Off = as before (harness ?netfront=0). */
   netFront = true
+  /**
+   * Inertialized switching (inertia.ts, docs/3D-ANIM-HANDOFF.md "Animation smoothness"): clips, base holds and
+   * grip changes switch in one frame and the pose's offset decays on a spring (harness ?inertia=0: the old
+   * cross-fades).
+   */
+  inertia = true
+  private readonly inertializer = new Inertializer(
+    ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
+    ['hips', 'stick', 'stick_blade']
+  )
+  private inertiaT = 0
+  /** After a rig is fully posed: start an inertial transition on a switch, apply the decaying offset. */
+  private inertialize(pose: PlayerPose, dt: number): void {
+    const r = pose.rig
+    if (!this.inertia || !r.visible || this.fightSolver?.owns(r)) { this.inertializer.reset(r); return }
+    const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
+    this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, String(pose.playerId ?? ''), this.inertiaT)
+    r.settleTwist()
+  }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
   gloveTap = true
   /** The beaten goalie slumps, shakes his head and looks up at the clock (goalieDejected). Off = his stance only (harness ?dejected=0). */
@@ -3593,6 +3613,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * @param simDt animation delta — 0 while paused so limbs freeze with the play
    */
   private renderAt(absT: number, dt = 0, simDt = dt): void {
+    ActionLayer.inertial = this.inertia
+    if (dt > 0) this.inertiaT += dt
     const tl = this.timeline
     if (!tl) return
     const snap = tl.sampleAt(absT)
@@ -4527,6 +4549,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
     pose.rig.settleTwist()
+    this.inertialize(pose, dt)
 
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
@@ -5206,6 +5229,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // just beaten: slumped over his stance, head down and shaking, then up at the clock (goalieDejected)
     const ga = this.goalAgainstAt(pose.team)
     if (ga !== null && pose.rig.visible && this.dejectedGoalie) this.goalieDejected(pose, ga)
+    this.inertialize(pose, dt)
 
     pose.labelY = body.hipHeight + 3.6
     pose.labelOn = true

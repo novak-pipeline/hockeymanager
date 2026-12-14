@@ -215,6 +215,8 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
 if (q.get('netfront') === '0') r.netFront = false
+// ?inertia=0: the old cross-fades between clips (no inertialization; docs/3D-ANIM-HANDOFF.md "Animation smoothness")
+if (q.get('inertia') === '0') r.inertia = false
 if (q.get('glovetap') === '0') r.gloveTap = false
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false
