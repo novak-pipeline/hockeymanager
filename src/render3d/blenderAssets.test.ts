@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { templateFromGltf, type AthleteTemplate } from './gltfAthlete'
+import { mergeClips, templateFromGltf, type AthleteTemplate } from './gltfAthlete'
 import { BONE_NAMES, TWIST_BONES, restBonePositions } from './athlete'
 import { SKATER_CLIPS, GOALIE_CLIPS, CLIPS } from './animCatalog'
 import { sampleRot, samplePos } from './animLayer'
@@ -82,6 +82,25 @@ describe('Blender athletes: mesh', () => {
 })
 
 describe('Blender athletes: clips', () => {
+  it.each(['shot_slap', 'shot_slap_b'])('%s winds above the helmet and returns to the carry', (name) => {
+    const clip = skater.clips.get(name)!
+    const hold = skater.clips.get('hold_carry')!
+    const heel = clip.pos.stick!
+    expect(clip.samples).toBe(43)
+    expect(CLIPS[name]!.contact).toBeCloseTo(20 / 30)
+    expect(heel[3 * 13 + 1]).toBeGreaterThan(6.4)
+    for (const i of [19, 20]) expect(heel[3 * i + 1]).toBeCloseTo(0.02)
+    for (const i of [0, 42]) for (let j = 0; j < 3; j++) expect(heel[3 * i + j]).toBeCloseTo(hold.pos.stick![j]!)
+
+    const legacy = { ...clip, samples: 27, contact: 0.3 }
+    const neutral = skater.clips.get('shot_wrist')!
+    const merged = mergeClips(new Map([[name, legacy], ['hold_two', neutral]]), skater.clips).get(name)!
+    expect(merged.samples).toBe(43)
+    expect(merged.contact).toBeUndefined()
+    expect(merged.pos.stick).not.toBe(heel)
+    expect(merged.pos.stick!.slice(0, 3)).toEqual(neutral.pos.stick!.slice(0, 3))
+  })
+
   it('contains exactly the catalogue', () => {
     expect([...skater.clips.keys()].sort()).toEqual([...SKATER_CLIPS].sort())
     expect([...goalie.clips.keys()].sort()).toEqual([...GOALIE_CLIPS].sort())

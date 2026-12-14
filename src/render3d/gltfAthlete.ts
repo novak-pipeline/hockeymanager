@@ -426,9 +426,48 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
   return ownerCached
 }
 
-/** A template's clips with every slot it lacks filled from `fallback` (owner clip wins). */
+/** Match the owner's neutral stance over the first and last six frames.
+ * Clone the tracks so the Blender template keeps its own carry pose. */
+function matchShotHold(shot: BakedClip, hold: BakedClip, glide?: BakedClip): BakedClip {
+  const rot = { ...shot.rot }, pos = { ...shot.pos }
+  for (const bone of BONE_NAMES) {
+    const stance = glide && (bone === 'hips' || /^(thigh|shin|foot)_/.test(bone)) ? glide : hold
+    const q = rot[bone]?.slice()
+    let r = stance.rot[bone]
+    // Keep the upper body's world orientation when the pelvis comes from the glide.
+    if (bone === 'spine' && r && glide?.rot.hips && hold.rot.hips) {
+      const delta = new THREE.Quaternion().fromArray(glide.rot.hips).invert().multiply(new THREE.Quaternion().fromArray(hold.rot.hips))
+      r = new Float32Array(delta.multiply(new THREE.Quaternion().fromArray(r)).toArray())
+    }
+    const p = pos[bone]?.slice(), h = hold.pos[bone]
+    const target = r && new THREE.Quaternion().fromArray(r)
+    if (q) rot[bone] = q
+    if (p) pos[bone] = p
+    for (let i = 0; i < shot.samples; i++) {
+      const t = Math.min(i, shot.samples - 1 - i) / 6
+      if (t >= 1) continue
+      const weight = 1 - t * t * (3 - 2 * t)
+      if (q && target) new THREE.Quaternion().fromArray(q, 4 * i).slerp(target, weight).toArray(q, 4 * i)
+      if (p && h) for (let j = 0; j < 3; j++) {
+        const k = 3 * i + j
+        // Bias the shared pelvis toward the hold so the hands stay on the shaft.
+        const goal = bone === 'hips' && glide?.pos.hips ? THREE.MathUtils.lerp(h[j]!, glide.pos.hips[j]!, 0.27) : h[j]!
+        p[k] = p[k]! + weight * (goal - p[k]!)
+      }
+    }
+  }
+  return { ...shot, rot, pos }
+}
+
+/** Fill missing slots and retire the old 16..42 Shooting cut on existing imports. */
 export function mergeClips(own: Map<string, BakedClip>, fallback: Map<string, BakedClip> | null | undefined): Map<string, BakedClip> {
   const out = new Map(fallback ?? [])
   for (const [k, v] of own) out.set(k, v)
+  const hold = own.get('hold_two')
+  for (const name of ['shot_slap', 'shot_slap_b']) {
+    const clip = own.get(name)
+    const shot = clip?.samples === 27 && clip.contact !== undefined ? fallback?.get(name) : clip
+    if (hold && shot) out.set(name, matchShotHold(shot, hold, out.get('skate_glide') ?? out.get('skate_stride')))
+  }
   return out
 }
