@@ -51,8 +51,8 @@ if (q.get('demo') === '1' && viewer.hasSlots()) {
     ['top_00', 'mask', 'challenge', 'THE GOALIE WHISPERER · 2028–29'],
     ['top_31', 'puckDome', 'challenge', 'DOWN 3–1 · 2029–30'],
     ['shelf_2', 'newspaper', 'recordBroken', 'RECORD · SINGLE-SEASON POINTS · 132'],
-    ['top_01', 'whiteboard', 'streak', '11 STRAIGHT · 2027–28', '11'],
-    ['top_30', 'letterC', 'challenge', "CAPTAIN'S LETTER · 2030–31"],
+    ['top_01', 'photo', 'draftPhoto', 'JONAH OKAFOR · 7TH OVERALL · 2027'],
+    ['top_30', 'frame', 'bigTrade', 'TRADE · FEB 28, 2028 · WITH PEG'],
     ['wide', 'stick', 'challenge', 'EVERYBODY EATS · 2028–29'],
     ['case_00', 'puck', 'firstGoal', 'JONAH OKAFOR · FIRST CAREER GOAL · NOV 9, 2027'],
     ['case_01', 'puck', 'milestonePuck', 'TOMAS REHAK · 500TH CAREER POINT · MAR 2, 2028', '500'],
@@ -79,7 +79,9 @@ if (q.get('demo') === '1' && viewer.hasSlots()) {
       return [`case_${String(i).padStart(2, '0')}`, gold ? 'puckGold' : 'puck', 'milestonePuck', `SKATER ${NAMES[i % NAMES.length]!.toUpperCase()} · ${tier.toLocaleString('en-US')}TH CAREER ${stat}`, String(tier)]
     }),
   ]
-  viewer.setItems(rows.map(([slotId, model, kind, plaque, badge, variant], i) => ({
+  // ?nocup=1: a career without a title (the centre niche shows the club's crest board)
+  viewer.setClub({ name: 'Granite City Miners', primary: 0x14213d, secondary: 0xe0a526 })
+  viewer.setItems(rows.filter(([slot]) => !(q.get('nocup') === '1' && slot === 'centre')).map(([slotId, model, kind, plaque, badge, variant], i) => ({
     id: `demo-${i}`, slotId, model, kind, plaque, card: 'You sent C Eli Ward and a 2028 R1 (GRC) to Port Ellery Gulls for D Jonah Okafor. Dale Morrow made the call.',
     seasonLabel: '2027–28', colors, ...(badge ? { badge } : {}), ...(variant ? { variant } : {}), ...(kind === 'bigTrade' ? { sticker: { gold: true, text: 'won' } } : {}),
   })))

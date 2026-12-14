@@ -144,6 +144,7 @@ export function OfficeHub(props: {
       ...(i.badge ? { badge: i.badge } : {}), ...(i.variant ? { variant: i.variant } : {}), ...(i.colors ?? office.clubColors ? { colors: i.colors ?? office.clubColors! } : {}),
       ...(i.sticker ? { sticker: { gold: i.sticker.gold, text: i.sticker.text } } : {}),
     }))
+    v.setClub(office.clubColors ? { name: office.clubName, primary: office.clubColors.primary, secondary: office.clubColors.secondary } : null)
     v.setItems(placed)
     v.setNameplates(office.nameplates)
     v.setBoxes(office.evolution.boxes)

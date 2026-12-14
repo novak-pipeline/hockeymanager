@@ -26,6 +26,10 @@
 | The window: the match renderer's arena (`src/render3d/arena.ts`, imported read-only) at true scale from a club-level suite behind the end bowl, drawn first and clipped at the glass; the room drawn over it; a tinted pane with a fresnel reflection of the room; the club's colours, its rafter banners (titles, retired numbers, as on game night), a full house on game days, empty seats and house lights at work level otherwise | `src/render3d/office/officeWindow.ts` (+ test), `officeViewer.ts` (`windowArena` option); the Phase 1 matte stays in the GLB, hidden (`?view=matte` in the harness shows it) |
 | QA tools | `office.counts.harness.test.ts` (items per season by kind, fictional + mod DB), `scripts/dev/office-harness/parallax.mjs` (measured parallax on pixels), harness `?kit=0|45|90` (item contact sheet), `?pucks=N` (fill the case), `shoot-app.mjs --clip` |
 
+Round 2 (same day, plan §11): a real stick on a walnut board, a helmet-shaped goalie mask in club
+colours, engraved medallions on the shields, printed certificates, items scaled up in the niches, a
+warm spot per filled niche, the club's crest board in the centre niche until a Cup, visible case glass.
+
 Engine numbers live as named constants in `office.ts` (`TEAM_STREAK_MIN`, `POINT_STREAK_MIN`,
 `isHistoricTier`, `CASE_CAPACITY`). The trophy-wall camera moved a step back and up (all four case bays
 clear the guest chair); niche nameplates are brass plates fixed flush to the shelf lip (no more loose

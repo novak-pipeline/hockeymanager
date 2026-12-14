@@ -38,7 +38,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `bake_export.py` (175) Bake lightmaps (Cycles DIFFUSE direct+indirect, no albedo) for the SHELL / FURN / PROPS groups of office.blend, render an equirect env map for… · opt, deselect
 - `build.mjs` (104) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
 - `build_arena.py` (346) Arena backdrop for the office window. · mat, obj_from, outline, perimeter_samples, loft, tiers +1
-- `build_items.py` (655) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +26
+- `build_items.py` (819) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +33
 - `build_office.py` (643) The Office (GM's office, The Show) — procedural build + CC0 Poly Haven props. · nodes_of, bsdf_of, flat, emissive, textured, image_mat +17
 - `denoise_lm.py` (39) OIDN-denoise baked lightmap EXRs through the compositor (Blender 5 API).
 - `export_glb.py` (49) Export the baked office (office_baked.blend, lightmaps already hooked into the emissive slot) as a WebP-compressed GLB, and stamp its size into the…
@@ -66,9 +66,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
-- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
+- `broadcast-snaps.mjs` (69) —
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -129,7 +129,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/dev/office-harness
 
 - `encode_clip.py` (29) Encode PNG frames to H.264 MP4 with Blender's bundled FFmpeg (no system ffmpeg needed).
-- `main.ts` (159) The Office harness: loads the baked GLB, shows the fixed composed shots, glides on click.
+- `main.ts` (161) The Office harness: loads the baked GLB, shows the fixed composed shots, glides on click.
 - `parallax.mjs` (66) Parallax check for the window (docs/OFFICE-10X-PLAN.md P3 done-bar), headless, measured on pixels.
 - `parallax_measure.py` (57) Measure how far image patches moved between two renders (parallax.mjs writes the spec). · load, measure
 - `shoot-app.mjs` (119) Screenshot The Office in the REAL built app, opened from a loaded career (docs/THE-OFFICE.md).
@@ -640,8 +640,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d/office
 
 - `officeGlide.ts` (115) The Office — fixed composed shots and the glides between them (no avatar, no free walking). · Vec3, OfficeShot, OfficeShotName, OFFICE_SHOTS, blenderToThree, shotToThree +8
-- `officeItems.ts` (702) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +6
-- `officeViewer.ts` (850) The Office — real-time viewer for the baked GM-office GLB (prototype). · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, PlacedItem, OfficeLook, DEFAULT_LOOK +2
+- `officeItems.ts` (904) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +7
+- `officeViewer.ts` (949) The Office — real-time viewer for the baked GM-office GLB (prototype). · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, PlacedItem, OfficeLook, DEFAULT_LOOK +2
 - `officeWindow.ts` (150) The Office — the view through the window: the club's real arena at true scale (docs/OFFICE-10X-PLAN.md P3). · ARENA_ORIGIN, officeToArena, arenaToOffice, WindowState, GLASS_CLIP, OfficeWindowArena
 
 ## src/renderer
@@ -670,7 +670,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NavContext.tsx` (241) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +3
 - `NavIcon.tsx` (75) — · NavIcon
 - `NeedsBoard.tsx` (200) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard
-- `OfficeHub.tsx` (455) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
+- `OfficeHub.tsx` (456) The Office — the GM's room as a hub (docs/THE-OFFICE.md, Phase 1). · OfficeHub
 - `PhoneCallOverlay.tsx` (305) PhoneCallOverlay — the "living phone". · resetPhoneSeen, seenSet, CallLogEntry, readCallLog, PhoneCallOverlay
 - `PhoneTextOverlay.tsx` (152) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
 - `PlayerActionList.tsx` (450) — · PlayerActionListProps, PlayerActionList, PlayerActionsDropdown

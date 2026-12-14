@@ -15,7 +15,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
-import { buildItem, cardboardBox, clearGlass, contactShadow, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
+import { buildItem, cardboardBox, clearGlass, contactShadow, crestBoard, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
 import { GLASS_CLIP, OfficeWindowArena } from './officeWindow'
 import type { ArenaArt } from '../arenaArt'
 import type { RafterBanner } from '../textures'
@@ -292,7 +292,11 @@ export class OfficeViewer {
         const m = o as THREE.Mesh
         if (!m.isMesh) return
         const mat = (m.material as THREE.MeshStandardMaterial).clone()
-        if (/^glass/.test(mat.name)) clearGlass(mat)
+        if (/^glass/.test(mat.name)) {
+          clearGlass(mat)
+          mat.opacity = 0.18
+          m.add(...glassCues(m, k))
+        }
         m.material = mat
       })
       bay.position.set(...blenderToThree([b.x, b.y, b.z]))
@@ -550,9 +554,25 @@ export class OfficeViewer {
   }
 
   /** Put the career's collectibles on the wall, shelves and desk (replaces whatever was there). */
+  private club: { name: string; primary: number; secondary: number } | null = null
+  /** The club (name and colours) for the centre niche's crest board while no Cup stands there. */
+  setClub(club: { name: string; primary: number; secondary: number } | null): void { this.club = club }
+
   setItems(items: PlacedItem[]): void {
     this.itemRoot.clear()
     this.itemMeshes = []
+    // the centre niche never sits empty: the club's crest board holds it until a Cup arrives
+    const centre = this.slotDefs.get('centre')
+    if (centre && this.club && !items.some((i) => i.slotId === 'centre')) {
+      const b = crestBoard(this.club.name, { primary: this.club.primary, secondary: this.club.secondary }, this.kit)
+      b.position.set(...blenderToThree([centre.pos[0] + 0.14, centre.pos[1], centre.pos[2]]))
+      b.rotation.y = centre.yaw
+      this.applyProbe(b, centre.probe)
+      this.itemRoot.add(b)
+      items = [...items, { id: '__crest', slotId: 'centre', model: 'crest', kind: 'decor', plaque: '', card: '', seasonLabel: '' }]
+    }
+    this.lightNiches(items)
+    items = items.filter((i) => i.id !== '__crest')
     for (const it of items) {
       const sl = this.slotDefs.get(it.slotId)
       if (!sl) continue
@@ -606,6 +626,33 @@ export class OfficeViewer {
     if (this.windowView) { this.composer.passes[0]!.enabled = false; (this.composer.passes[1] as RenderPass).clear = true }
     this.scene.background = new THREE.Color(0x1b1c1f)
     this.setCamera({ pos: blenderToThree([-1.55, 0, 0.75]), target: blenderToThree([1.6, 0, 0.66]), fov: 74 })
+  }
+
+  /**
+   * A small warm spot in the top front of every trophy-wall niche that holds something (and over each
+   * puck-case bay with pucks): metal catches a highlight, the niche back gets a soft pool, and an empty
+   * niche stays dark. The bake has no light for items added later; this is that light.
+   */
+  private nicheLights = new THREE.Group()
+  private lightNiches(items: PlacedItem[]): void {
+    this.nicheLights.clear()
+    if (!this.nicheLights.parent) this.scene.add(this.nicheLights)
+    const probes = this.opts.manifest.probes ?? {}
+    const lit = new Set<string>()
+    for (const it of items) {
+      const sl = this.slotDefs.get(it.slotId)
+      if (sl && /^niche_\d\d$/.test(sl.probe)) lit.add(sl.probe)
+    }
+    for (const id of lit) {
+      const p = probes[id]
+      if (!p) continue
+      const ux0 = p[0] - 0.16, z0 = p[2] - 0.2, cy = p[1]
+      const wide = id === 'niche_11' || id === 'niche_21'
+      const spot = new THREE.SpotLight(0xffe2c2, wide ? 0.8 : 0.6, 1.4, wide ? 1.0 : 0.75, 0.9, 2)
+      spot.position.set(...blenderToThree([ux0 - 0.04, cy, z0 + 0.55]))
+      spot.target.position.set(...blenderToThree([ux0 + 0.22, cy, z0 + 0.02]))
+      this.nicheLights.add(spot, spot.target)
+    }
   }
 
   /** Day one: moving boxes on the floor (0–3). */
@@ -847,3 +894,55 @@ class ClippedRenderPass extends RenderPass {
 
 /** A canvas made for glTF UVs, used on a three.js primitive (whose UVs follow the canvas the usual way). */
 function flipped(t: THREE.CanvasTexture): THREE.CanvasTexture { t.flipY = true; t.needsUpdate = true; return t }
+
+/**
+ * What makes a pane of glass read in a still: a faint diagonal sheen (two soft streaks of the room's
+ * light) and bright hairlines along its edges where the light catches the glass's thickness.
+ */
+let sheenTex: THREE.CanvasTexture | null = null
+function glassCues(glass: THREE.Mesh, variant = 0): THREE.Object3D[] {
+  glass.geometry.computeBoundingBox()
+  const b = glass.geometry.boundingBox!
+  const size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3())
+  // the pane is thin along one axis; find it and the two others (width, height)
+  const dims = [size.x, size.y, size.z]
+  const thin = dims.indexOf(Math.min(...dims))
+  // the plane's own width/height once turned into the pane (see place())
+  const w = thin === 0 ? size.z : size.x
+  const h = thin === 2 ? size.y : thin === 1 ? size.z : size.y
+  sheenTex ??= (() => {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256
+    const g = cv.getContext('2d')!
+    g.clearRect(0, 0, 512, 256)
+    for (const [x0, wd, a] of [[120, 70, 0.022], [300, 26, 0.016]] as const) {
+      const grd = g.createLinearGradient(x0, 0, x0 + wd, 0)
+      grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, `rgba(255,248,236,${a})`); grd.addColorStop(1, 'rgba(255,255,255,0)')
+      g.save(); g.transform(1, 0, -0.6, 1, 0, 0); g.fillStyle = grd; g.fillRect(x0 - 40, 0, wd + 200, 256); g.restore()
+    }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace
+    return t
+  })()
+  const out: THREE.Object3D[] = []
+  // each pane catches the light a little differently (the streaks shift from bay to bay)
+  const tex = sheenTex.clone(); tex.offset.x = variant * 0.27; tex.wrapS = THREE.RepeatWrapping; tex.needsUpdate = true
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+  const edgeMat = new THREE.MeshBasicMaterial({ color: 0xfff1dc, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false })
+  const place = (o: THREE.Object3D): void => {
+    // orient a plane (XY) into the pane's (ia, ib) axes, just proud of its front (+thin)
+    if (thin === 0) o.rotation.y = Math.PI / 2
+    else if (thin === 1) o.rotation.x = -Math.PI / 2
+    o.position.copy(c)
+    o.position.setComponent(thin, c.getComponent(thin) + size.getComponent(thin) / 2 + 0.0006)
+  }
+  place(sheen)
+  out.push(sheen)
+  for (const [ew, eh, ox, oy] of [[w, 0.0018, 0, h / 2 - 0.001], [w, 0.0018, 0, -h / 2 + 0.001], [0.0018, h, w / 2 - 0.001, 0], [0.0018, h, -w / 2 + 0.001, 0]] as const) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(ew, eh), edgeMat)
+    const holder = new THREE.Group()
+    holder.add(e)
+    e.position.set(ox, oy, 0)
+    place(holder)
+    out.push(holder)
+  }
+  return out
+}
