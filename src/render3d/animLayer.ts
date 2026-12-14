@@ -48,10 +48,39 @@ export function sampleRot(clip: BakedClip, bone: string, t: number, loop: boolea
   return sampleInto(clip, bone, t, loop, out)
 }
 
+/**
+ * Sampling between the 30 fps keys: Catmull-Rom through the neighbouring keys (CUBIC_SAMPLING), not a straight
+ * line. Linear interpolation keeps the velocity constant for 1/30 s and changes it at every key: on a fast
+ * swing at 60 fps every other frame jolted (the jank meter: a pass's low hand 8 / 18 / 9 / 19 cm second
+ * differences on alternate frames). Off = the old linear / slerp sampling (harness ?cubic=0).
+ */
+export const CUBIC_SAMPLING = { on: true }
+
+/** The four keys round time t and the fraction between the middle two. */
+function frame4(clip: BakedClip, t: number, loop: boolean): [number, number, number, number, number] {
+  const [i0, i1, a] = frameAt(clip, t, loop)
+  const last = clip.samples - 1
+  const im = loop ? (i0 - 1 + last) % last : Math.max(0, i0 - 1)
+  const i2 = loop ? (i1 + 1) % last : Math.min(last, i1 + 1)
+  return [im, i0, i1, i2, a]
+}
+
+const cr = (p0: number, p1: number, p2: number, p3: number, t: number): number =>
+  0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t)
+
 /** Sample a bone's local position at time t. */
 export function samplePos(clip: BakedClip, bone: string, t: number, loop: boolean, out: THREE.Vector3): boolean {
   const arr = clip.pos[bone as keyof BakedClip['pos']]
   if (!arr) return false
+  if (CUBIC_SAMPLING.on && clip.samples > 2) {
+    const [im, i0, i1, i2, a] = frame4(clip, t, loop)
+    out.set(
+      cr(arr[im * 3]!, arr[i0 * 3]!, arr[i1 * 3]!, arr[i2 * 3]!, a),
+      cr(arr[im * 3 + 1]!, arr[i0 * 3 + 1]!, arr[i1 * 3 + 1]!, arr[i2 * 3 + 1]!, a),
+      cr(arr[im * 3 + 2]!, arr[i0 * 3 + 2]!, arr[i1 * 3 + 2]!, arr[i2 * 3 + 2]!, a)
+    )
+    return true
+  }
   const [i0, i1, a] = frameAt(clip, t, loop)
   out.set(
     arr[i0 * 3]! + (arr[i1 * 3]! - arr[i0 * 3]!) * a,
@@ -67,6 +96,20 @@ const flat = new Float32Array(4)
 function sampleInto(clip: BakedClip, bone: string, t: number, loop: boolean, out: THREE.Quaternion): boolean {
   const arr = clip.rot[bone as keyof BakedClip['rot']]
   if (!arr) return false
+  if (CUBIC_SAMPLING.on && clip.samples > 2) {
+    // Catmull-Rom on the components, the outer keys turned to the same hemisphere as the inner ones, renormalised
+    // (keys 1/30 s apart are close: this is as good as a squad and costs a few multiplies)
+    const [im, i0, i1, i2, a] = frame4(clip, t, loop)
+    const b0 = i0 * 4, b1 = i1 * 4
+    const s1 = arr[b0]! * arr[b1]! + arr[b0 + 1]! * arr[b1 + 1]! + arr[b0 + 2]! * arr[b1 + 2]! + arr[b0 + 3]! * arr[b1 + 3]! < 0 ? -1 : 1
+    const bm = im * 4, b2 = i2 * 4
+    const sm = arr[bm]! * arr[b0]! + arr[bm + 1]! * arr[b0 + 1]! + arr[bm + 2]! * arr[b0 + 2]! + arr[bm + 3]! * arr[b0 + 3]! < 0 ? -1 : 1
+    const s2 = (arr[b2]! * arr[b1]! + arr[b2 + 1]! * arr[b1 + 1]! + arr[b2 + 2]! * arr[b1 + 2]! + arr[b2 + 3]! * arr[b1 + 3]! < 0 ? -1 : 1) * s1
+    for (let k = 0; k < 4; k++) flat[k] = cr(arr[bm + k]! * sm, arr[b0 + k]!, arr[b1 + k]! * s1, arr[b2 + k]! * s2, a)
+    const n = Math.hypot(flat[0]!, flat[1]!, flat[2]!, flat[3]!) || 1
+    out.set(flat[0]! / n, flat[1]! / n, flat[2]! / n, flat[3]! / n)
+    return true
+  }
   const [i0, i1, a] = frameAt(clip, t, loop)
   THREE.Quaternion.slerpFlat(flat as unknown as number[], 0, arr as unknown as number[], i0 * 4, arr as unknown as number[], i1 * 4, a)
   out.set(flat[0]!, flat[1]!, flat[2]!, flat[3]!)
@@ -132,6 +175,8 @@ interface Active {
   supersededBy: Active | null
   /** Debug freeze-frames: full weight, no envelope. */
   fadeless: boolean
+  /** Seconds since it was started (the fade-in runs on this, not on the clip's time: a clip started part-way in still fades in). */
+  age: number
 }
 
 export class ActionLayer {
@@ -178,7 +223,7 @@ export class ActionLayer {
     const clip = this.clips.get(name)
     const meta = CLIPS[name]
     if (!clip || !meta) return false
-    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless }
+    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, age: 0 }
     if (meta.base) {
       // A base hold goes in UNDER every other clip, above the base it replaces (which holds its pose under it
       // until this one is fully in). Actions never take a base out: they play over it, so each fades in from
@@ -235,14 +280,21 @@ export class ActionLayer {
     // a superseded clip holds its pose (no fade-out) UNDER the clip replacing it
     // until that one is fully in — a crossfade that never dips to the base pose
     const fadeInOnly = m.loop || a.supersededBy !== null
-    const env = fadeInOnly ? Math.min(1, fi > 0 ? a.t / fi : 1) : envelope(a.t, a.clip.duration, fi, fo, m.hold ?? 0)
+    // the fade-in runs on the clip's age (a clip choreo starts at its contact frame skipped its whole fade-in:
+    // faceoff_draw at 0.13 s into a 0.1 s fade went in at full weight in one frame)
+    const fin = fi > 0 ? Math.min(1, a.age / fi) : 1
+    const finS = fin * fin * (3 - 2 * fin)
+    const env = fadeInOnly ? finS : Math.min(finS, envelope(a.t, a.clip.duration, 0, fo, m.hold ?? 0))
     let w = env
     if (a.release !== null) w = fo > 0 ? Math.min(w, 1 - Math.min(1, (a.t - a.release) / Math.max(0.01, fo))) : 0
     return Math.max(0, w) * a.scale
   }
 
   update(dt: number): void {
-    for (const a of this.active) a.t += dt * a.speed
+    for (const a of this.active) {
+      a.t += dt * a.speed
+      a.age += dt
+    }
     // chain (hit_fall → getup) as a CROSSFADE that starts while the first clip
     // still holds its end pose, so the body never dips back toward the base pose
     for (const a of [...this.active]) {

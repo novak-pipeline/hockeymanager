@@ -109,6 +109,7 @@ import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
+import { FootLock } from './footLock'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -718,21 +719,33 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   netFront = true
   /**
    * Inertialized switching (inertia.ts, docs/3D-ANIM-HANDOFF.md "Animation smoothness"): clips, base holds and
-   * grip changes switch in one frame and the pose's offset decays on a spring (harness ?inertia=0: the old
-   * cross-fades).
+   * grip changes switch in one frame and the pose's offset decays on a spring. OFF: measured worse than the
+   * fixed cross-fades (seed 5: score 15.7 vs 14.9 spikes/skater-min, mean pop 4.2 vs 3.5 cm, hand off the shaft
+   * 1.2% vs 0.3%); the pops were in the grip solve, not the fades. Harness ?inertia=1 to try it.
    */
-  inertia = true
+  inertia = false
   private readonly inertializer = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
     ['hips', 'stick', 'stick_blade']
   )
   private inertiaT = 0
-  /** After a rig is fully posed: start an inertial transition on a switch, apply the decaying offset. */
+  /** Skates on the ice (footLock.ts): planted while he stands, level hips with the legs re-solved onto the skates. */
+  footLock = true
+  private readonly feet = new FootLock()
+  /**
+   * After a rig is fully posed: start an inertial transition on a switch, apply the decaying offset (inertia.ts),
+   * then the skates' contact (footLock.ts).
+   */
   private inertialize(pose: PlayerPose, dt: number): void {
     const r = pose.rig
-    if (!this.inertia || !r.visible || this.fightSolver?.owns(r)) { this.inertializer.reset(r); return }
-    const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
-    this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, String(pose.playerId ?? ''), this.inertiaT)
+    if (!r.visible || this.fightSolver?.owns(r)) { this.inertializer.reset(r); this.feet.reset(r); return }
+    const who = String(pose.playerId ?? '')
+    if (this.inertia) {
+      const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
+      this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
+    } else this.inertializer.reset(r)
+    if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r))
+    else this.feet.reset(r)
     r.settleTwist()
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */

@@ -11,6 +11,8 @@ import {
   strideRateHz,
   advanceStridePhase,
   skaterPose,
+  ROLL,
+  SPEED01_FT,
   goaliePose,
   solveTwoBone,
   celebrationWeight,
@@ -141,7 +143,12 @@ describe('skating stride', () => {
   it('banks into turns, bounded', () => {
     expect(skaterPose(0, 1, 2).bodyRoll).toBeGreaterThan(0)
     expect(skaterPose(0, 1, -2).bodyRoll).toBeLessThan(0)
-    expect(Math.abs(skaterPose(0, 1, 50).bodyRoll)).toBeLessThanOrEqual(0.4)
+    // bounded by the physics cap (rink-lab REPORT.md 2026-12-13: real tight turns bank 40-47 deg; the cap was 0.4 rad
+    // by feel before the measurement, raised to 45 deg on the coordinator's instruction)
+    expect(Math.abs(skaterPose(0, 1, 50).bodyRoll)).toBeLessThanOrEqual(ROLL.max + 1e-9)
+    expect(ROLL.max).toBeLessThanOrEqual((47 * Math.PI) / 180)
+    // and follows atan(v x yaw rate / g) in a moderate turn: 15 ft/s at 1 rad/s
+    expect(skaterPose(0, 15 / SPEED01_FT, 1).bodyRoll).toBeCloseTo(Math.atan(15 / 32.2), 5)
   })
 })
 

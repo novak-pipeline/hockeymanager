@@ -191,6 +191,20 @@ function restBoneOffsets(goalie: boolean): Record<BoneName, [number, number, num
   }
 }
 
+/**
+ * x, saturating smoothly at -lo / +hi (linear to 70% of the limit, then a tanh knee): a hard clamp stopped the top
+ * hand's give dead and let it go again (a 7 cm jolt of the hands, docs/3D-ANIM-HANDOFF.md "Animation smoothness").
+ */
+function softSat(x: number, lo: number, hi: number): number {
+  const lim = x < 0 ? lo : hi
+  const a = Math.abs(x)
+  if (a <= 0.7 * lim) return x
+  return Math.sign(x) * (0.7 * lim + 0.3 * lim * Math.tanh((a - 0.7 * lim) / (0.3 * lim)))
+}
+
+/** Half-life (s) of the low hand's slide along the shaft when the clip's spot is out of its reach (rideGrips). */
+const LOW_SLIDE_HL = 0.04
+
 const PARENT: Record<BoneName, BoneName | null> = {
   root: null, hips: 'root', spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck',
   shoulder_L: 'chest', upperarm_L: 'shoulder_L', forearm_L: 'upperarm_L', hand_L: 'forearm_L',
@@ -1709,6 +1723,9 @@ export class AthleteRig {
    * follow in the clip's own shape (followArm): nothing is searched, so nothing
    * flips. Root space (authored left-handed: a right shot is mirrored afterwards).
    */
+  /** The low hand's slide along the shaft (ft) and its rate: a spring (LOW_SLIDE_HL) so it never jumps. */
+  private readonly lowSlideS: [number, number] = [0, 0]
+
   private rideGrips(ride: RideSample, grip: GripInput | null): void {
     const B = this.bones
     const r = this.root
@@ -1821,7 +1838,7 @@ export class AthleteRig {
           const to = _rA.copy(tgt).sub(G0)
           const d = to.length()
           if (d > 1e-3) {
-            const give = Math.min(RIDE.giveOut, Math.max(-RIDE.giveIn, d - L)) * pkW
+            const give = softSat(d - L, RIDE.giveIn, RIDE.giveOut) * pkW
             // (a puck out of reach: the hand goes toward it along the shaft's line. A puck too near: the knob
             // LIFTS, the way a player brings his blade in - drawn back along the line the hand went into his ribs)
             if (give >= 0) move.copy(to).multiplyScalar(give / d)
@@ -1956,19 +1973,39 @@ export class AthleteRig {
       const r1 = full * RIDE.reach[1]
       const c = _rA.copy(lp).sub(S)
       const cl = c.length()
+      let tau = 0
       if (cl > r0) {
         const want = r0 + (r1 - r0) * Math.tanh((cl - r0) / (r1 - r0))
         const hi = Math.max(0, L - lowT - HAND_GAP_MIN)
         const cd = c.dot(dir)
         const disc = cd * cd - (cl * cl - want * want)
-        let tau = -cd
+        tau = -cd
         if (disc >= 0) {
+          // of the two places on the shaft the arm reaches, the one nearer where the hand was last frame: picking
+          // the smaller slide each frame flipped between them (the low hand jumped 15-20 cm on alternate frames in
+          // a pass, docs/3D-ANIM-HANDOFF.md "Animation smoothness")
           const s = Math.sqrt(disc)
-          tau = Math.abs(-cd - s) < Math.abs(-cd + s) ? -cd - s : -cd + s
+          const ref = this.lowSlideS[0]
+          tau = Math.abs(-cd - s - ref) < Math.abs(-cd + s - ref) ? -cd - s : -cd + s
         }
         tau = Math.min(hi, Math.max(-RIDE.lowDown, tau))
-        lp.addScaledVector(dir, tau)
-        stat.lowSlide = tau
+      }
+      // and the slide itself follows on a short spring (it is a hand sliding along the shaft, never a jump)
+      const sdt = this.eased ? this.frameDt : 0
+      if (sdt > 0) {
+        const y = (4 * Math.LN2) / LOW_SLIDE_HL / 2
+        const j0 = this.lowSlideS[0] - tau
+        const j1 = this.lowSlideS[1] + j0 * y
+        const e = Math.exp(-y * sdt)
+        this.lowSlideS[0] = e * (j0 + j1 * sdt) + tau
+        this.lowSlideS[1] = e * (this.lowSlideS[1] - j1 * y * sdt)
+      } else {
+        this.lowSlideS[0] = tau
+        this.lowSlideS[1] = 0
+      }
+      if (Math.abs(this.lowSlideS[0]) > 1e-5) {
+        lp.addScaledVector(dir, this.lowSlideS[0])
+        stat.lowSlide = this.lowSlideS[0]
       }
       const Wf = this.followArm('L', lp, rootQi)
       B.hand_L.quaternion.copy(_rQ0.copy(Wf).invert().multiply(lq))

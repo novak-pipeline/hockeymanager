@@ -23,10 +23,18 @@ import * as THREE from 'three'
 
 export const INERTIA = {
   /** Half-life of the offset (s): ~95% gone in 4.3 half-lives (0.15-0.25 s, the plan's window). */
-  halflife: 0.05,
+  halflife: 0.12,
   /** Offsets larger than this (rad) are clamped: a switch that far is a different body (a fall), not a hand-off. */
   maxAngle: 1.6,
   maxPos: 2,
+  /** Carried velocity cap (rad/s for rotations, ft/s for positions). */
+  maxVel: 6,
+  /**
+   * Bones left out: the legs and the hips (their own cross-fades are kept). Inertializing them too was measured
+   * worse (feet popped 60-84 cm when a start or a stop ended): what the skates do after the pose (skateHeading,
+   * the contact IK) is not part of what is carried.
+   */
+  skip: new Set<string>(),
 }
 
 /** Exact decay of a critically damped spring toward 0 (x, v per axis; halflife s). Mutates x and v. */
@@ -137,7 +145,7 @@ export class Inertializer {
       // velocity read from its own last two frames, before the switch: the new source's is not known yet)
       for (let i = 0; i < nb; i++) {
         const b = B[this.bones[i]!]
-        if (!b) continue
+        if (!b || INERTIA.skip.has(this.bones[i]!)) { st.ox[i * 3] = st.ox[i * 3 + 1] = st.ox[i * 3 + 2] = 0; st.ov[i * 3] = st.ov[i * 3 + 1] = st.ov[i * 3 + 2] = 0; continue }
         _a.fromArray(st.outQ, i * 4)
         _b.copy(b.quaternion)
         _c.copy(_b).invert().premultiply(_a) // out * in^-1
@@ -147,17 +155,20 @@ export class Inertializer {
         angVel(_a.fromArray(st.outQ1, i * 4), _b.fromArray(st.outQ, i * 4), dt, _w0)
         angVel(_a.fromArray(st.inQ1, i * 4), _b.fromArray(st.inQ, i * 4), dt, _w1)
         for (let k = 0; k < 3; k++) st.ov[i * 3 + k] = _w0[k]! - _w1[k]!
+        // (the input's velocity across an earlier switch is a jump, not a motion: never carry more than maxVel)
+        const vm = Math.hypot(st.ov[i * 3]!, st.ov[i * 3 + 1]!, st.ov[i * 3 + 2]!)
+        if (vm > INERTIA.maxVel) for (let k = 0; k < 3; k++) st.ov[i * 3 + k] = (st.ov[i * 3 + k]! * INERTIA.maxVel) / vm
       }
       for (let i = 0; i < np; i++) {
         const b = B[this.posBones[i]!]
-        if (!b) continue
+        if (!b || INERTIA.skip.has(this.posBones[i]!)) { st.px[i * 3] = st.px[i * 3 + 1] = st.px[i * 3 + 2] = 0; st.pv[i * 3] = st.pv[i * 3 + 1] = st.pv[i * 3 + 2] = 0; continue }
         const p = b.position
         const off = [st.outP[i * 3]! - p.x, st.outP[i * 3 + 1]! - p.y, st.outP[i * 3 + 2]! - p.z]
         const l = Math.hypot(off[0]!, off[1]!, off[2]!)
         const s = l > INERTIA.maxPos ? INERTIA.maxPos / l : 1
         for (let k = 0; k < 3; k++) {
           st.px[i * 3 + k] = off[k]! * s
-          st.pv[i * 3 + k] = (st.outP[i * 3 + k]! - st.outP1[i * 3 + k]! - (st.inP[i * 3 + k]! - st.inP1[i * 3 + k]!)) / dt
+          st.pv[i * 3 + k] = Math.max(-INERTIA.maxVel, Math.min(INERTIA.maxVel, (st.outP[i * 3 + k]! - st.outP1[i * 3 + k]! - (st.inP[i * 3 + k]! - st.inP1[i * 3 + k]!)) / dt))
         }
       }
       st.active = 1
