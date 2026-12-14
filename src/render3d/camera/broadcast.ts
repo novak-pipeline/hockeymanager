@@ -111,6 +111,11 @@ export interface BroadcastInput {
    * ft): around a shot, the shooter and the net he shoots at (shotFrame.ts).
    */
   keep?: ReadonlyArray<{ x: number; y: number; z: number }>
+  /**
+   * 0..1 share the lens closes from its base width (a momentum surge on the attack, 2026-12-13); points to `keep`
+   * still open it. Absent = 0.
+   */
+  tighten?: number
 }
 
 export interface BroadcastState {
@@ -211,7 +216,7 @@ export class BroadcastCamera {
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
     let lx = Math.max(-R.lookClampX, Math.min(R.lookClampX, aim.x))
-    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx), keepWidth))
+    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
     const boomNow = this.s.boom.pos
     const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
     let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))

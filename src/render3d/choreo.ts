@@ -83,6 +83,10 @@ export interface ActionCue {
   dekeKind?: string
   /** poke: did it knock the puck free (agent pokeCheck.success; takeaways always did) */
   success?: boolean
+  /** poke (agent engine, 2026-12-13): from behind the carrier with nobody else goal-side - the back-checker's stick lift */
+  fromBehind?: boolean
+  /** save (agent engine, 2026-12-13): feet the goalie slid across to make it (3+ = a sliding pad save) */
+  across?: number
   /** faceoff (agent engine, additive): when the players started setting up (absolute s) */
   setT?: number
   /** faceoff (agent engine, additive): the centres tied up sticks before the draw was won */
@@ -197,6 +201,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
         ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y }, shotTarget: { x: lastShot.tx, y: lastShot.ty } } : {}),
         ...(ev.at ? { saveAt: { x: ev.at.x, y: ev.at.y } } : {}),
+        ...(ev.across !== undefined ? { across: ev.across } : {}),
       })
     } else if (isEvent(ev, 'goal')) {
       // the goalie's side of a goal: the reach that does not get there (the puck is by him at the goal's own time)
@@ -234,8 +239,8 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       out.push({ kind: 'deke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), dekeKind: d.kind ?? 'forehandBackhand' })
     } else if ((ev as { type: string }).type === 'pokeCheck') {
       // additive agent-engine event: { by, on, success, pos } (tolerant read)
-      const d = ev as unknown as { period: number; t: number; by?: string; on?: string; success?: boolean; pos?: { x: number; y: number } }
-      if (d.by) out.push({ kind: 'poke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), success: d.success !== false })
+      const d = ev as unknown as { period: number; t: number; by?: string; on?: string; success?: boolean; pos?: { x: number; y: number }; fromBehind?: boolean }
+      if (d.by) out.push({ kind: 'poke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), success: d.success !== false, ...(d.fromBehind ? { fromBehind: true } : {}) })
     } else if (isEvent(ev, 'takeaway')) {
       // the defender's stick knocked it off him: a poke (both engines emit takeaways)
       out.push({ kind: 'poke', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.by, targetId: ev.from, success: true })
@@ -277,6 +282,9 @@ const PASS_RECEIVE_S = 1.5
 
 /** Seconds the faceoff set (crouch, wingers down) starts before the drop, when the engine doesn't say. */
 export const FACEOFF_LEAD_S = 1.5
+
+/** A save the sim slid the goalie this far across for (ft, SaveEvent.across) is drawn as a sliding pad save. */
+export const SLIDE_SAVE_FT = 3
 
 export interface PlannedCue {
   cue: ActionCue
@@ -454,6 +462,8 @@ export class Choreographer {
   clock = 0
   /** Lateral offset (ft, + = goalie's left) of the last save planned. */
   private lastLateral = 0
+  /** The last sliding save drawn (probes): the goalie, the save's time, the feet slid and the clip. */
+  lastSlide: { id: string; at: number; ft: number; clip: string } | null = null
   /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
   onHit: ((h: HitLanded) => void) | null = null
 
@@ -592,7 +602,12 @@ export class Choreographer {
       const g = this.find(c.actorId) ?? this.goalieDefending(c.nx < 0 ? 'left' : 'right')
       if (!g?.layer) return
       let clip = this.saveClip(g, c)
+      // a sliding save (the sim slid him 3+ ft across to it): the pad goes out flat the way he slid, whatever the
+      // height - he gets there on the push, low, and the pad is what stops it
+      const slide = (c.across ?? 0) >= SLIDE_SAVE_FT
+      if (slide) clip = 'g_pad_save'
       if (clip === 'g_pad_save' && g.layer.has('g_pad_save_L')) clip = this.lastLateral > 0 ? 'g_pad_save_L' : 'g_pad_save_R'
+      if (slide) this.lastSlide = { id: c.actorId, at: c.absT, ft: c.across ?? 0, clip }
       const ct = this.locoClips.goalie?.get(clip)?.contact ?? CLIPS[clip]?.contact ?? 0
       g.layer.play(clip, { at: Math.max(0, ct - p.lead + late) })
       return
@@ -601,6 +616,12 @@ export class Choreographer {
     if (!a?.layer || !p.clip) return
     const rate = p.speed ?? 1
     a.layer.play(p.clip, { at: late * rate, speed: rate })
+    if (c.kind === 'poke' && c.fromBehind && c.targetId) {
+      // the back-checker's stick lift: he reaches past the carrier's hip for the stick, turned onto him (he is
+      // skating the same way: the turn is small and never breaks his stride)
+      const t = this.find(c.targetId)
+      if (t) a.faceOverride = { angle: Math.atan2(t.worldX.pos + t.vx * 0.15 - a.worldX.pos, t.worldZ.pos + t.vz * 0.15 - a.worldZ.pos), until: c.absT + 0.3 }
+    }
     if (c.kind === 'hit' && c.targetId) {
       // the hitter squares up to his man so the clip's turned-in shoulder meets him (through the facing spring)
       const t = this.find(c.targetId)
@@ -698,8 +719,8 @@ export class Choreographer {
         if (d < 14) this.pending.push({ at: this.clock + 0.9 + d * 0.05, run: () => a.layer?.play('celly_hug') })
       }
     }
-    const g = this.goalieDefending(c.nx < 0 ? 'left' : 'right')
-    if (g?.layer) this.pending.push({ at: this.clock + 0.7, run: () => g.layer?.play('g_dejected') })
+    // (the beaten goalie: his reach plays out, then the renderer slumps him over his stance - head down, a shake,
+    // then a look up at the clock - goalieDejected in rink3dRenderer; the old g_dejected clip stood him bolt upright)
   }
 
   /**

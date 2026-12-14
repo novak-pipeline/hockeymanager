@@ -62,7 +62,7 @@ const measure = async (win) => page.evaluate(({ win }) => {
     return [heel, [heel[0] + up[0] / l * len, heel[1] + up[1] / l * len, heel[2] + up[2] / l * len]]
   }
   const mem = new Map()
-  const out = { ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
+  const out = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
   let c = performance.now()
   const step = () => { c += 1000 / 60; R.animLoop(c) }
   R.seekFraction(Math.max(0, win.from) / window.__duration); R.setSpeed(1); R.play()
@@ -105,6 +105,7 @@ const measure = async (win) => page.evaluate(({ win }) => {
         const mm = mem.get(me)
         out.drift.push(mm.spd); out.slide.push(mm.lat)
         out.bracedOf++
+        if (me.netReach > 0) out.foreBy[(me === d ? 'D' : 'F') + ' glove on him'] = (out.foreBy[(me === d ? 'D' : 'F') + ' glove on him'] || 0) + 1
         if (mm.planted === 2) out.braced++
         const k = me.layer && me.layer.playing.length ? me.layer.playing.join('+') : '(none)'
         out.clips[k] = (out.clips[k] || 0) + 1
@@ -112,7 +113,7 @@ const measure = async (win) => page.evaluate(({ win }) => {
           const hp = V(me.rig.bones['hand_' + h])
           if (trunkGap(him, hp) < 0.45) eng = true
           const fa = V(me.rig.bones['forearm_' + h])
-          for (let s = 0; s <= 6; s++) if (trunkGap(him, lerp(fa, hp, s / 6)) < -0.12) { fore = true; break }
+          for (let s = 0; s <= 6; s++) if (trunkGap(him, lerp(fa, hp, s / 6)) < -0.12) { fore = true; const k = (me === d ? 'D ' : 'F ') + ((h === 'L') === !me.rig.rightHanded ? 'bottom' : 'top') + ' hand' + (me.netReach > 0 ? ' (reaching)' : ''); out.foreBy[k] = (out.foreBy[k] || 0) + 1; break }
           for (let s = 2; s <= 6; s++) if (trunkGap(me, lerp(fa, hp, s / 6)) < -0.12) { own = true; const k = (me === d ? 'D ' : 'F ') + ((h === 'L') === !me.rig.rightHanded ? 'bottom' : 'top') + ' hand'; out.ownBy[k] = (out.ownBy[k] || 0) + 1; break }
         }
         const sh = shaft(me)
@@ -148,9 +149,10 @@ const measure = async (win) => page.evaluate(({ win }) => {
   return out
 }, { win })
 
-const tot = { ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
+const tot = { foreBy: {}, ownBy: {}, ownIn: 0, lie: [], frames: 0, gap: [], drift: [], slide: [], engaged: 0, braced: 0, bracedOf: 0, pen: 0, foreIn: 0, box: { n: 0, slide: 0, overlap: 0, pairs: 0 }, reb: { n: 0, stick: 0 }, clips: {} }
 const add = (o) => {
   for (const [k, v] of Object.entries(o.ownBy)) tot.ownBy[k] = (tot.ownBy[k] || 0) + v
+  for (const [k, v] of Object.entries(o.foreBy)) tot.foreBy[k] = (tot.foreBy[k] || 0) + v
   tot.lie.push(...o.lie); tot.frames += o.frames; tot.gap.push(...o.gap); tot.drift.push(...o.drift); tot.slide.push(...o.slide)
   for (const k of ['engaged', 'braced', 'bracedOf', 'pen', 'foreIn', 'ownIn']) tot[k] += o[k]
   for (const k of ['n', 'slide', 'overlap', 'pairs']) tot.box[k] += o.box[k]
@@ -192,6 +194,7 @@ const q = (arr, p) => { if (!arr.length) return '-'; const s = [...arr].sort((x,
 console.log(`tie      frames ${tot.frames}; chest gap p10/p50/p90 ${q(tot.gap, 0.1)}/${q(tot.gap, 0.5)}/${q(tot.gap, 0.9)} ft; drift p50/p90 ${q(tot.drift, 0.5)}/${q(tot.drift, 0.9)} ft/s; slide p50/p90 ${q(tot.slide, 0.5)}/${q(tot.slide, 0.9)} ft/s`)
 console.log(`         engaged ${pct(tot.engaged, tot.frames)}; braced (both skates planted) ${pct(tot.braced, tot.bracedOf)}; trunk in trunk ${pct(tot.pen, tot.frames)}; forearm through the other ${pct(tot.foreIn, tot.frames)}; a forearm through his own trunk ${pct(tot.ownIn, tot.frames)}`)
 console.log('         forearm through his own trunk, by arm (frames):', JSON.stringify(tot.ownBy))
+console.log('         forearm through the other man, by arm (frames):', JSON.stringify(tot.foreBy))
 console.log(`         shaft off the ice p10/p50/p90 ${q(tot.lie, 0.1)}/${q(tot.lie, 0.5)}/${q(tot.lie, 0.9)} deg (a cane is > 65)`)
 console.log(`box      man-frames ${tot.box.n}; sliding sideways > 4 ft/s ${pct(tot.box.slide, tot.box.n)}; trunks inside each other ${pct(tot.box.overlap, tot.box.pairs)} of pairs`)
 console.log(`rebound  man-frames near the puck ${tot.reb.n}; blade at the puck (within 1.2 ft) or in a shot / poke ${pct(tot.reb.stick, tot.reb.n)}`)

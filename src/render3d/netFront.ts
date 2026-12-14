@@ -65,6 +65,18 @@ export const NET_TIE = {
   /** ...and across his back toward the defender's reaching shoulder, this share of that shoulder's offset. */
   backSide: 1.4,
   backDown: 0.35,
+  /** The gloves' target off the other man's trunk (ft; the reach places the WRIST, the glove reaches past it, so a
+   *  little inside the oval puts the glove on him): the defender's on the forward's back, the forward's on the
+   *  defender. Measured, seed 3: +0.22 / +0.2 left engaged at 25%; -0.1 / -0.1 gives 51% with no forearm in a trunk added. */
+  padD: -0.1,
+  padF: -0.1,
+  /** The forward's arm bar on the defender: this far under the defender's chest bone (ft), at this share of the tie's weight. */
+  barDown: 0.15,
+  barW: 0.85,
+  /** No glove is sent further than this from its shoulder (ft; past it the arm locks out like a lance). */
+  reachFt: 2.25,
+  /** The reach's weight is the tie's closeness times this (capped at 1): fully on from a third of the way in. */
+  reachGain: 3,
   /** ...and a shove in time with nothing in particular: the hand works in and out this far (ft) at this rate (Hz). */
   shoveFt: 0.12,
   shoveHz: 1.6,
@@ -76,10 +88,15 @@ export const NET_TIE = {
    *  +1.3 put his low forearm through his own belly in 6.5% of tie frames, -1.8 in 2.6%; the stick then crosses
    *  in front of him, the way a man in front holds it to take a pass from the point. */
   tipSideFt: -1.8,
+  /** 1 = the blade goes out to the side away from the defender (size |tipSideFt|, softened over this many ft of his offset); 0 = always tipSideFt. */
+  awaySide: 1,
+  awaySoftFt: 0.8,
   /** The defender's blade is never nearer his own skates than this (ft). */
   bladeMinFt: 3.2,
   /** Root to root (ft): the defender leans in and has his glove on the forward fully at [0] and closer, not at all past [1]. */
   closeFt: [3.0, 4.0] as [number, number],
+  /** ...but leans in only with this much room (root to root, ft): none at [0], fully from [1]. */
+  roomFt: [2.2, 3.0] as [number, number],
 }
 
 /** 0..1: how far into the tie-up `t` is (eased in at the start, out at the end; 0 outside it). */
@@ -208,26 +225,179 @@ export const REBOUND_JAB_FT = 6
 /** ...and in front of him: no further round than this off his facing (rad); a puck behind him is not jabbed at. */
 export const REBOUND_JAB_ARC = 1.7
 
-/** Shot blocks (the agent engine's `blockedShot`): who blocked it and when, in time order. */
-export interface ShotBlock { id: string; t: number }
+/** Shot blocks (the agent engine's `blockedShot`): who blocked it and when, in time order; `dive` = he laid out in the lane. */
+export interface ShotBlock { id: string; t: number; dive?: boolean }
 export function extractBlocks(stream: GameStream): ShotBlock[] {
   const out: ShotBlock[] = []
-  for (const ev of stream) if (ev.type === 'blockedShot') out.push({ id: ev.blocker as string, t: playAbsT(ev) })
+  for (const ev of stream) if (ev.type === 'blockedShot') out.push({ id: ev.blocker as string, t: playAbsT(ev), ...(ev.dive ? { dive: true } : {}) })
   return out.sort((a, b) => a.t - b.t)
 }
 
 /** A block: the man goes down into the lane - hips right down, skates wide, chest over the puck's line (ft, rad, s). */
 export const BLOCK = { drop: 0.95, widen: 0.42, lean: 0.38, inS: 0.22, holdS: 0.25, outS: 0.55 } as const
+/**
+ * A DIVING block (BlockedShotEvent.dive, 2026-12-13: well out from the shooter, the blocker moving): he lays out -
+ * hips as low as the legs let them, skates far apart, the trunk pitched toward the ice over the lane - goes down a
+ * beat earlier and stays down longer (the get-up from the ice).
+ */
+export const DIVE = { drop: 1.55, widen: 0.75, lean: 0.95, inS: 0.3, holdS: 0.45, outS: 0.9 } as const
 
-/** 0..1: how far down `id` is for a block at `t` (down just before the puck gets there, up again after). */
-export function blockWeight(blocks: readonly ShotBlock[], id: string, t: number): number {
+/** How far down `id` is for a block at `t` (0..1; down just before the puck gets there, up again after) and whether it is a dive. */
+export function blockAt(blocks: readonly ShotBlock[], id: string, t: number): { w: number; dive: boolean } {
   let w = 0
+  let dive = false
   for (const b of blocks) {
-    if (b.t > t + BLOCK.inS) break
-    if (b.id !== id || t > b.t + BLOCK.holdS + BLOCK.outS) continue
-    const u = t < b.t ? 1 - (b.t - t) / BLOCK.inS : t < b.t + BLOCK.holdS ? 1 : 1 - (t - b.t - BLOCK.holdS) / BLOCK.outS
+    const P = b.dive ? DIVE : BLOCK
+    if (b.t > t + DIVE.inS) break
+    if (b.id !== id || t > b.t + P.holdS + P.outS || t < b.t - P.inS) continue
+    const u = t < b.t ? 1 - (b.t - t) / P.inS : t < b.t + P.holdS ? 1 : 1 - (t - b.t - P.holdS) / P.outS
     const k = Math.min(1, Math.max(0, u))
-    w = Math.max(w, k * k * (3 - 2 * k))
+    const v = k * k * (3 - 2 * k)
+    if (v > w) { w = v; dive = !!b.dive }
   }
-  return w
+  return { w, dive }
+}
+
+/** 0..1: how far down `id` is for a block at `t` (blockAt's weight). */
+export function blockWeight(blocks: readonly ShotBlock[], id: string, t: number): number {
+  return blockAt(blocks, id, t).w
+}
+
+// ── arms that stay out of bodies (2026-12-13, second round) ──────────────────────────────────────────────────
+// The first round put the defender's glove on the forward's back and the forward's blade out to one side: engaged
+// went 7.6% -> 47.9% of tie frames, but a forearm through the OTHER man 3.1% -> 6.0% and through his OWN trunk
+// 0% -> 4.7%. Every reach is now aimed at the near SURFACE of the other man's trunk, tried at full weight and
+// backed off until neither forearm is inside a trunk (`trunkGap`, the probe's own oval), and a low hand whose
+// forearm still crosses his own belly slides along the shaft until it does not.
+
+/** A trunk as the net-front probe sees it: an oval this wide (x) and deep (z) round the chest bone, from the hips to the neck (ft). */
+export const TRUNK = { rx: 0.6, rz: 0.4, below: 0.1 } as const
+
+const _ce = new THREE.Vector3()
+const _cx = new THREE.Vector3()
+const _cy = new THREE.Vector3()
+const _cz = new THREE.Vector3()
+const _d = new THREE.Vector3()
+const _hp = new THREE.Vector3()
+const _np = new THREE.Vector3()
+
+/** Signed distance (ft) of world point `q` outside `rig`'s trunk; under 0 = inside (the probe's measure). */
+export function trunkGap(rig: AthleteRig, q: THREE.Vector3): number {
+  const B = rig.bones
+  const e = B.chest.matrixWorld.elements
+  _ce.set(e[12], e[13], e[14])
+  _cx.set(e[0], e[1], e[2])
+  _cy.set(e[4], e[5], e[6])
+  _cz.set(e[8], e[9], e[10])
+  const lo = _d.setFromMatrixPosition(B.hips.matrixWorld).sub(_ce).dot(_cy) - TRUNK.below
+  const hi = _d.setFromMatrixPosition(B.neck.matrixWorld).sub(_ce).dot(_cy)
+  _d.copy(q).sub(_ce)
+  const x = _d.dot(_cx)
+  const y = _d.dot(_cy)
+  const z = _d.dot(_cz)
+  const radial = (Math.sqrt((x / TRUNK.rx) ** 2 + (z / TRUNK.rz) ** 2) - 1) * 0.5
+  const vert = y < lo ? lo - y : y > hi ? y - hi : 0
+  return vert > 0 ? Math.max(vert, radial) : radial
+}
+
+/**
+ * The near surface of `rig`'s trunk as seen from `from` (world): the point on his oval toward `from`, `pad` ft out
+ * (a glove's thickness), at `drop` ft under his chest bone. A glove aimed here lands ON him, not through him.
+ */
+export function trunkSurface(rig: AthleteRig, from: THREE.Vector3, pad: number, drop: number, out: THREE.Vector3): THREE.Vector3 {
+  const e = rig.bones.chest.matrixWorld.elements
+  _ce.set(e[12], e[13], e[14])
+  _cx.set(e[0], e[1], e[2])
+  _cy.set(e[4], e[5], e[6])
+  _cz.set(e[8], e[9], e[10])
+  _d.copy(from).sub(_ce)
+  let x = _d.dot(_cx)
+  let z = _d.dot(_cz)
+  const l = Math.hypot(x / TRUNK.rx, z / TRUNK.rz) || 1
+  x /= l
+  z /= l
+  // out along the oval's normal by `pad`
+  const nx = x / (TRUNK.rx * TRUNK.rx)
+  const nz = z / (TRUNK.rz * TRUNK.rz)
+  const nl = Math.hypot(nx, nz) || 1
+  x += (nx / nl) * pad
+  z += (nz / nl) * pad
+  // (back to world: the frame's axes carry the bone's scale, and x / z were read off them)
+  const sx = _cx.lengthSq() || 1
+  const sy = _cy.length() || 1
+  const sz = _cz.lengthSq() || 1
+  return out.copy(_ce).addScaledVector(_cx, x / sx).addScaledVector(_cy, -drop / sy).addScaledVector(_cz, z / sz)
+}
+
+/** The deepest a man's forearm (elbow to glove, sampled from `from` of the way) goes into `body`'s trunk (ft; > 0 = inside). */
+export function forearmDepth(rig: AthleteRig, h: 'L' | 'R', body: AthleteRig, from = 0): number {
+  _hp.setFromMatrixPosition(rig.bones[`hand_${h}`].matrixWorld)
+  _np.setFromMatrixPosition(rig.bones[`forearm_${h}`].matrixWorld)
+  let worst = -Infinity
+  const q = new THREE.Vector3()
+  for (let s = from; s <= 6; s++) worst = Math.max(worst, -trunkGap(body, q.copy(_np).lerp(_hp, s / 6)))
+  return worst
+}
+
+/** Clear of a trunk by this much (ft) counts as out of it (the probe calls a forearm "through" at 0.12 ft in). */
+export const ARM_CLEAR_FT = 0.02
+
+/** The arm's bones, kept so a reach that ends inside a body can be taken back. */
+export function saveArm(rig: AthleteRig, h: 'L' | 'R'): THREE.Quaternion[] {
+  const B = rig.bones
+  return [B[`upperarm_${h}`], B[`forearm_${h}`], B[`hand_${h}`]].map((b) => b.quaternion.clone())
+}
+export function restoreArm(rig: AthleteRig, h: 'L' | 'R', q: THREE.Quaternion[]): void {
+  const B = rig.bones
+  ;[B[`upperarm_${h}`], B[`forearm_${h}`], B[`hand_${h}`]].forEach((b, i) => b.quaternion.copy(q[i]!))
+  rig.root.updateMatrixWorld(true)
+  rig.settleTwist()
+}
+
+/** The arm is clear of his own trunk and of `other`'s. */
+export function armClear(rig: AthleteRig, h: 'L' | 'R', other: AthleteRig | null): boolean {
+  if (forearmDepth(rig, h, rig, 2) > -ARM_CLEAR_FT) return false
+  return !other || forearmDepth(rig, h, other, 0) <= -ARM_CLEAR_FT
+}
+
+/**
+ * Reach `rig`'s `h` glove from where it is toward `target` by weight `w`, backing off (2/3, 1/3) until the forearm is
+ * clear of both trunks; nothing at all if no weight is clear. Returns the weight it kept.
+ */
+export function reachClear(rig: AthleteRig, h: 'L' | 'R', target: THREE.Vector3, w: number, other: AthleteRig | null): number {
+  const keep = saveArm(rig, h)
+  const now = new THREE.Vector3().setFromMatrixPosition(rig.bones[`hand_${h}`].matrixWorld)
+  for (const k of [1, 2 / 3, 1 / 3]) {
+    rig.reachHand(h, now.clone().lerp(target, w * k))
+    if (armClear(rig, h, other)) return w * k
+    restoreArm(rig, h, keep)
+  }
+  return 0
+}
+
+/**
+ * A glove on the stick whose forearm is through his own trunk (or the other man's) slides along the shaft - up
+ * toward the top hand or down toward the blade, nearest first - to the first spot it is clear. Returns true if it
+ * had to move and found a spot (false: left as it was).
+ */
+export function clearLowHand(rig: AthleteRig, h: 'L' | 'R', other: AthleteRig | null): boolean {
+  if (armClear(rig, h, other)) return false
+  const B = rig.bones
+  const st = B.stick
+  if (st.scale.x < 0.5) return false
+  const e = st.matrixWorld.elements
+  const heel = new THREE.Vector3(e[12], e[13], e[14])
+  const up = new THREE.Vector3(e[4], e[5], e[6]).normalize()
+  const hand = new THREE.Vector3().setFromMatrixPosition(B[`hand_${h}`].matrixWorld)
+  const s0 = hand.clone().sub(heel).dot(up)
+  const keep = saveArm(rig, h)
+  const len = rig.dims.stickLen
+  for (const ds of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2]) {
+    const s = s0 + ds
+    if (s < 1.2 || s > len - 0.6) continue
+    rig.reachHand(h, heel.clone().addScaledVector(up, s))
+    if (armClear(rig, h, other)) return true
+    restoreArm(rig, h, keep)
+  }
+  return false
 }
