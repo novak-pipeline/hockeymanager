@@ -1143,6 +1143,7 @@ function NationDetail({ nation }: { nation: NationView }): JSX.Element {
   const tabBtn = (id: 'overview' | 'senior' | 'u20', label: string): JSX.Element => (
     <button
       onClick={() => setTab(id)}
+      aria-pressed={tab === id}
       style={{
         padding: '3px 10px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
         border: '1px solid var(--line)',

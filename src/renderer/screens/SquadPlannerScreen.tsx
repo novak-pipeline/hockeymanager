@@ -201,9 +201,9 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
       </ScreenHeader>
 
       <div className="row" style={{ gap: 'var(--sp-2)' }}>
-        <button type="button" className={`btn btn-sm${tab === 'planner' ? ' btn-primary' : ''}`} onClick={() => setTab('planner')}>Planner</button>
-        <button type="button" className={`btn btn-sm${tab === 'roles' ? ' btn-primary' : ''}`} onClick={() => setTab('roles')}>Roles</button>
-        <button type="button" className={`btn btn-sm${tab === 'progress' ? ' btn-primary' : ''}`} onClick={() => setTab('progress')}>Team Progress</button>
+        <button type="button" className={`btn btn-sm${tab === 'planner' ? ' btn-primary' : ''}`} aria-pressed={tab === 'planner'} onClick={() => setTab('planner')}>Planner</button>
+        <button type="button" className={`btn btn-sm${tab === 'roles' ? ' btn-primary' : ''}`} aria-pressed={tab === 'roles'} onClick={() => setTab('roles')}>Roles</button>
+        <button type="button" className={`btn btn-sm${tab === 'progress' ? ' btn-primary' : ''}`} aria-pressed={tab === 'progress'} onClick={() => setTab('progress')}>Team Progress</button>
       </div>
 
       {tab === 'roles' && <RolesTab />}

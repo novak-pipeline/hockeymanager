@@ -1063,6 +1063,7 @@ function TeamCategoryTabs({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
           <button
             key={cat.id}
             type="button"
+            aria-pressed={category === cat.id}
             onClick={() => setCategory(cat.id)}
             style={{
               background: 'none',
@@ -1414,6 +1415,7 @@ export function DataHubScreen(): JSX.Element {
               <button
                 key={s}
                 type="button"
+                aria-pressed={scope === s}
                 onClick={() => setScope(s)}
                 style={{
                   background: scope === s ? 'var(--violet)' : 'var(--bg2)',
