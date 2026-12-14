@@ -18,14 +18,10 @@ import type { ContractPayYear } from '../../domain/player'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { useNav } from '../components/NavContext'
-import { Icon } from '../components/primitives'
-import { Icons } from '../components/icons'
 import { Notice } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
-import { feedModelBridge, getFeedWriterEnabled } from '../lib/feedModel'
-import { buildOfferPrompt, parseOffer, describeOffer } from '../../engine/story/offerParse'
 import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
 
 const CARD: React.CSSProperties = {
@@ -107,57 +103,8 @@ export function NegotiationScreen(): JSX.Element {
   const [perfBonus, setPerfBonus] = useState(0)
   const [read, setRead] = useState<NegotiationOfferRead | null>(null)
 
-  // Freeform "draft an offer in your own words" (local AI). The model only fills
-  // the builder below; the engine evaluates and the GM confirms by tabling it.
-  const [canDraft, setCanDraft] = useState(false)
-  const [draftText, setDraftText] = useState('')
-  const [drafting, setDrafting] = useState(false)
-  const [draftEcho, setDraftEcho] = useState<string | null>(null)
-
-  useEffect(() => {
-    let live = true
-    if (!getFeedWriterEnabled()) return
-    const bridge = feedModelBridge()
-    if (!bridge) return
-    void bridge.status().then((s) => {
-      if (live) setCanDraft(Boolean(s.ready))
-    })
-    return () => { live = false }
-  }, [])
-
   const elc = view?.kind === 'entryLevel'
   const aav = elc ? salary : aavOf(pay)
-
-  async function draftFromWords(): Promise<void> {
-    const text = draftText.trim()
-    if (!text || drafting || !view) return
-    const bridge = feedModelBridge()
-    if (!bridge) return
-    setDrafting(true)
-    setDraftEcho(null)
-    const prompt = buildOfferPrompt({
-      freeform: text,
-      askSalary: view.askSalary,
-      askYears: view.askYears,
-      playerName: view.player.name,
-    })
-    const r = await bridge.infer({ system: prompt.system, user: prompt.user, maxTokens: prompt.maxTokens })
-    setDrafting(false)
-    // Ceiling = cap room, plus the salary being replaced when re-signing your own.
-    const maxSalary = view.capSpace + (view.kind === 'resign' ? view.currentSalary : 0)
-    const offer = r.ok
-      ? parseOffer(r.text, { minSalary: view.limits?.minSalary ?? 750_000, maxSalary, minYears: 1, maxYears: view.limits?.maxYears ?? 8 })
-      : null
-    if (!offer) {
-      toast('Could not read those terms. Set them below, or rephrase.', 'info')
-      return
-    }
-    setPay(shapedStructure(offer.salary, offer.years, 'flat', offer.signingBonusPct))
-    setYears(offer.years)
-    setBonusPct(offer.signingBonusPct)
-    setClause(view.limits?.clauseAllowed === false ? 'none' : offer.clause)
-    setDraftEcho(describeOffer(offer))
-  }
 
   const seedBuilder = useCallback((v: NegotiationView) => {
     // Open ~8% under the ask: a starting position, not a surrender. A first
@@ -513,26 +460,6 @@ export function NegotiationScreen(): JSX.Element {
                   </span>
                 </div>
                 <div className="stack" style={{ gap: 8 }}>
-                  {canDraft && (
-                    <div className="stack" style={{ gap: 4, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                      <input
-                        className="input"
-                        value={draftText}
-                        placeholder="Say your terms: “five years, AAV around 6.5, limited no-trade”"
-                        disabled={drafting}
-                        onChange={(e) => { setDraftText(e.target.value); setDraftEcho(null) }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') void draftFromWords() }}
-                        style={{ padding: '5px 8px', fontSize: 12.5 }}
-                      />
-                      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <button className="btn btn-sm" disabled={drafting || !draftText.trim()} onClick={() => void draftFromWords()}>
-                          {drafting ? 'Drafting…' : <><Icon size={14}><Icons.Signing /></Icon> Draft from my words</>}
-                        </button>
-                        {draftEcho && <span className="muted" style={{ fontSize: 11.5 }}>Parsed: <b>{draftEcho}</b>. Review and table below.</span>}
-                      </div>
-                    </div>
-                  )}
-
                   {elc && view.entryLevel ? (
                     <>
                       <label className="row-between" style={{ fontSize: 12.5, gap: 8 }}>

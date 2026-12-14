@@ -9,12 +9,8 @@
  *
  * Blocking gate: the App routes you here on the monthly cadence.
  *
- * The room speaks ONE VOICE AT A TIME. It used to open the whole agenda at once —
- * the host's greeting and every scout's pitch queued back to back over a page that
- * already showed all of it in writing — which read as noise and left the GM with
- * nothing to do while it played. Now the meeting advances item by item: one man
- * speaks, you answer him, and only then does the next one start. The following
- * item is pre-synthesised while the current one talks, so moving on is instant.
+ * The meeting advances item by item: one man makes his pitch, you answer him,
+ * and only then does the next one come up.
  */
 import { useEffect, useState } from 'react'
 import type { ScoutMeetingView } from '../../worker/protocol'
@@ -22,13 +18,10 @@ import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { Linkify } from '../components/Linkify'
 import { PlayerLink } from '../components/NavContext'
-import { Icon } from '../components/primitives'
-import { Icons } from '../components/icons'
 import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
-import { speakAs, speakScene, prewarmSpeech, cancelSpeech, type SceneLine } from '../lib/speak'
 
 function BoardList({ title, rows, tone }: {
   title: string
@@ -56,18 +49,6 @@ function BoardList({ title, rows, tone }: {
   )
 }
 
-type Proposal = ScoutMeetingView['proposals'][number]
-
-/** The scene line for one agenda item, cast to its own speaker. */
-function lineFor(p: Proposal): SceneLine {
-  return {
-    role: 'scout',
-    text: p.intro.join(' '),
-    seed: p.speaker.name,
-    ...(p.speaker.demeanor ? { traits: { gender: 'M' as const, demeanor: p.speaker.demeanor } } : {}),
-  }
-}
-
 export function ScoutMeetingScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
@@ -91,39 +72,13 @@ export function ScoutMeetingScreen(): JSX.Element {
     return () => { alive = false }
   }, [client])
 
-  useEffect(() => () => cancelSpeech(), [])
-
   const proposals = view?.proposals ?? []
   const current = step > 0 ? proposals[step - 1] : undefined
   const lastStep = proposals.length
 
-  // Whoever is on this step speaks, and only them. Changing step cancels the
-  // previous voice, so nobody ever talks over anybody.
-  useEffect(() => {
-    if (!view) return
-    const items = view.proposals
-    if (step === 0) {
-      speakScene([{ role: 'scout', text: view.opening, seed: view.host.name }])
-    } else {
-      const p = items[step - 1]
-      if (p) speakScene([lineFor(p)])
-    }
-    // Look-ahead: the NEXT speaker is synthesised while this one talks, so
-    // pressing on doesn't buy a fresh silence. It queues behind the live line.
-    const next = items[step]
-    if (next) {
-      const l = lineFor(next)
-      prewarmSpeech(l.role, l.text, {
-        ...(l.seed !== undefined ? { seed: l.seed } : {}),
-        ...(l.traits !== undefined ? { traits: l.traits } : {}),
-      })
-    }
-  }, [view, step])
-
   async function resolve(kind: 'submit' | 'delegate'): Promise<void> {
     if (busy) return
     setBusy(true)
-    cancelSpeech()
     const r = kind === 'submit'
       ? await client.submitScoutMeeting(picks)
       : await client.delegateScoutMeeting()
@@ -175,11 +130,6 @@ export function ScoutMeetingScreen(): JSX.Element {
                 <span className="muted" style={{ fontStyle: 'normal' }}> · {view.host.title}</span>
                 {' — '}“<Linkify text={view.opening} />”
               </div>
-              <button
-                className="btn btn-sm btn-ghost"
-                title="Hear it"
-                onClick={() => speakAs('scout', view.opening, { seed: view.host.name, importance: 2 })}
-              ><Icon size={16}><Icons.Volume /></Icon></button>
             </div>
 
             {(view.risers.length > 0 || view.fallers.length > 0) && (
@@ -216,18 +166,6 @@ export function ScoutMeetingScreen(): JSX.Element {
                 <div className="row" style={{ gap: 6, alignItems: 'baseline' }}>
                   <span style={{ fontWeight: 700 }}>{current.speaker.name}</span>
                   <span className="muted" style={{ fontSize: 11.5, flex: 1 }}> · {current.speaker.title}</span>
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    title="Hear the pitch"
-                    onClick={() => {
-                      const l = lineFor(current)
-                      speakAs('scout', l.text, {
-                        seed: current.speaker.name,
-                        importance: 2,
-                        ...(l.traits ? { traits: l.traits } : {}),
-                      })
-                    }}
-                  ><Icon size={16}><Icons.Volume /></Icon></button>
                 </div>
                 <div style={{ fontSize: 14, fontWeight: 700 }}>{current.title}</div>
                 {current.intro.map((line, i) => (

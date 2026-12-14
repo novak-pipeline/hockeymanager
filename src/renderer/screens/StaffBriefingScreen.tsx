@@ -14,30 +14,10 @@ import { useEffect, useState } from 'react'
 import type { StaffMeetingView } from '../../worker/protocol'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
-import { Icon } from '../components/primitives'
-import { Icons } from '../components/icons'
 import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
-import { speakAs, speakScene, cancelSpeech } from '../lib/speak'
-import type { VoiceRole, VoiceTraits } from '../lib/voiceCast'
-
-/** Voice traits for a meeting speaker: personality from their staff profile.
- *  (Staff gender isn't modelled; the physio role is cast female by signature.) */
-function traitsFor(role: VoiceRole, demeanor?: VoiceTraits['demeanor']): VoiceTraits | undefined {
-  if (!demeanor) return undefined
-  return { gender: role === 'physio' ? 'F' : 'M', demeanor }
-}
-
-/** Map a staff title to the voice role that should speak for them. */
-function roleForTitle(title: string): VoiceRole {
-  const t = title.toLowerCase()
-  if (t.includes('physio') || t.includes('medical')) return 'physio'
-  if (t.includes('assistant gm') || t.includes('general manager') || t.includes('agm')) return 'agm'
-  if (t.includes('scout')) return 'scout'
-  return 'coach'
-}
 
 type MeetingMode = 'weekly' | 'onDemand' | 'delegate'
 const MODE_LABEL: Record<MeetingMode, string> = {
@@ -97,28 +77,6 @@ export function StaffBriefingScreen(): JSX.Element {
     return () => { alive = false }
   }, [client])
 
-  // Stop any in-progress speech when leaving the room.
-  useEffect(() => () => cancelSpeech(), [])
-
-  // The room talks on its own: coach opens, then each proposer makes their
-  // pitch in turn (autoplay setting; the buttons stay for replays).
-  useEffect(() => {
-    if (!view) return
-    speakScene([
-      { role: 'coach' as VoiceRole, text: view.opening },
-      ...view.proposals.map((p) => {
-        const role = roleForTitle(p.speaker.title)
-        const traits = traitsFor(role, p.speaker.demeanor)
-        return {
-          role,
-          text: p.intro.join(' '),
-          seed: p.speaker.name,
-          ...(traits ? { traits } : {}),
-        }
-      }),
-    ])
-  }, [view])
-
   async function resolve(kind: 'submit' | 'delegate'): Promise<void> {
     if (busy) return
     setBusy(true)
@@ -159,11 +117,6 @@ export function StaffBriefingScreen(): JSX.Element {
           <MeetingCadence />
           <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
             <div className="muted" style={{ fontSize: 13, lineHeight: 1.5, flex: 1 }}>{view.opening}</div>
-            <button
-              className="btn btn-sm btn-ghost"
-              title="Hear it"
-              onClick={() => speakAs('coach', view.opening, { importance: 2 })}
-            ><Icon size={16}><Icons.Volume /></Icon></button>
           </div>
         </div>
 
@@ -175,15 +128,6 @@ export function StaffBriefingScreen(): JSX.Element {
                 <div className="row" style={{ gap: 6, alignItems: 'baseline' }}>
                   <span style={{ fontWeight: 700 }}>{p.speaker.name}</span>
                   <span className="muted" style={{ fontSize: 11.5, flex: 1 }}> · {p.speaker.title}</span>
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    title="Hear the pitch"
-                    onClick={() => {
-                      const role = roleForTitle(p.speaker.title)
-                      const traits = traitsFor(role, p.speaker.demeanor)
-                      speakAs(role, p.intro.join(' '), { seed: p.speaker.name, importance: 2, ...(traits ? { traits } : {}) })
-                    }}
-                  ><Icon size={16}><Icons.Volume /></Icon></button>
                 </div>
                 <div className="row" style={{ gap: 6, alignItems: 'baseline' }}>
                   <span style={{ fontSize: 14, fontWeight: 700 }}>{p.title}</span>

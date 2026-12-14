@@ -1,3 +1,5 @@
+> Superseded 2026-12-13: voices and the LLM writer were removed from the game. The facts/salience/curation design below still holds; the "Feed C — local AI writer" sections are history (posts are template-written).
+
 # The Feed — social layer, curation, and the local AI writer
 
 Design doc (2026-07-02). Companion to LIVING-WORLD.md. The thesis: we already
@@ -138,6 +140,8 @@ already gates the sim, and between-picks time hides generation latency).
   LLM output is cosmetic overlay persisted in the save, never asserted on.
 
 ## Feed C — local AI writer (#149): the Steam-ready decision
+
+> Superseded 2026-12-13: the local AI writer was removed (node-llama-cpp uninstalled, src/main/feedModel.ts and src/engine/story/feedWriter.ts deleted).
 
 The writer is **pluggable and dependency-free** (`src/engine/story/feedWriter.ts`):
 every post already carries `text` (deterministic template = the FLOOR) and

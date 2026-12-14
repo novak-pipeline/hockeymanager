@@ -755,7 +755,6 @@ button.nc-db:active:not(:disabled) { transform: scale(0.99); }
 .settings-tabs { display: flex; flex-direction: column; gap: 18px; }
 .settings-tabbar { align-self: flex-start; }
 .settings-tabbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.settings-tabbody.t-voices { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
 .settings-tabbody > * { margin: 0 !important; }
 .ms-panel {
   align-self: start;

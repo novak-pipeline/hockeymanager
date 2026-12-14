@@ -15,8 +15,6 @@ export interface CommentaryLine {
   clock: string
   /** Display text (may contain em-dashes / ellipses). */
   text: string
-  /** TTS-safe variant — no em-dashes/ellipses, numbers spelled out. */
-  speech: string
   /** 1 = ambient, 2 = notable, 3 = critical (goals, game-end). */
   importance: 1 | 2 | 3
 }
@@ -88,37 +86,6 @@ function resolveName(
     return full
   }
   return surname(full)
-}
-
-// ── number to words (simple, for TTS) ────────────────────────────────────────
-
-const ONES = [
-  'zero','one','two','three','four','five','six','seven','eight','nine','ten',
-  'eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen',
-]
-const TENS = ['','','twenty','thirty','forty','fifty']
-
-function numToWords(n: number): string {
-  if (n < 20) return ONES[n] ?? String(n)
-  const t = Math.floor(n / 10)
-  const o = n % 10
-  return o === 0 ? (TENS[t] ?? String(n)) : `${TENS[t] ?? ''}-${ONES[o] ?? ''}`
-}
-
-function scoreToSpeech(home: number, away: number, homeAbbr: string, awayAbbr: string): string {
-  if (home === away) return `${numToWords(home)} apiece`
-  const leading = home > away ? homeAbbr : awayAbbr
-  const high = Math.max(home, away)
-  const low = Math.min(home, away)
-  return `${numToWords(high)} ${numToWords(low)}, ${leading}`
-}
-
-function toSpeech(text: string): string {
-  return text
-    .replace(/—/g, ',')
-    .replace(/\.\.\./g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
 }
 
 // ── event phrase banks ────────────────────────────────────────────────────────
@@ -377,12 +344,12 @@ export function generateCommentary(
           const seed = mixSeed(at * 100 | 0, strHash(ev.winner))
           const tmpl = pickSeeded(FACEOFF_WIN, seed)
           const text = tmpl.replace('{winner}', winnerName)
-          lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 1 })
+          lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
         } else {
           // Mid-game puck drop after a stoppage
           const seed = mixSeed(at * 100 | 0, ev.t | 0)
           const text = pickSeeded(FACEOFF_DROP, seed)
-          lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 1 })
+          lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
         }
         break
       }
@@ -407,7 +374,7 @@ export function generateCommentary(
 
         const tmpl = pickSeeded(bank, seed)
         const text = tmpl.replace('{shooter}', shooterName)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: imp })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: imp })
         break
       }
 
@@ -418,7 +385,7 @@ export function generateCommentary(
         const imp: 1 | 2 = ev.rebound ? 2 : 1
         const tmpl = pickSeeded(bank, seed)
         const text = tmpl.replace('{goalie}', goalieName)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: imp })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: imp })
         break
       }
 
@@ -444,15 +411,13 @@ export function generateCommentary(
           ev.strength === 'en' ? ' Empty-net goal!' : ''
 
         const scoreLine = `${score.home}-${score.away}`
-        const scoreWords = scoreToSpeech(score.home, score.away, abbrs.home, abbrs.away)
 
         const text = `GOAL — ${scorerFull}! Assisted by ${assistStr}. ${abbrs.home} ${scoreLine} ${abbrs.away}.${strengthTag}`
-        const rawSpeech = `Goal. ${scorerFull}. Assisted by ${assistStr}. Score is ${scoreWords}.${strengthTag ? ` ${strengthTag.replace(/!/g, '').trim()}.` : ''}`
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(rawSpeech), importance: 3 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 3 })
 
         // Post-goal resume note
         const foText = 'Play resumes at centre ice.'
-        lines.push({ absT: at + 0.5, period: ev.period, clock: clk, text: foText, speech: foText, importance: 1 })
+        lines.push({ absT: at + 0.5, period: ev.period, clock: clk, text: foText, importance: 1 })
         break
       }
 
@@ -462,7 +427,7 @@ export function generateCommentary(
         const seed = mixSeed(at * 100 | 0, strHash(ev.by))
         const tmpl = pickSeeded(HIT_PHRASES, seed)
         const text = tmpl.replace('{by}', byName).replace('{on}', onName)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 1 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
         break
       }
 
@@ -475,7 +440,7 @@ export function generateCommentary(
           .replace('{player}', playerName)
           .replace('{infraction}', ev.infraction)
           .replace('{team}', opposingAbbr)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 2 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 2 })
         break
       }
 
@@ -485,7 +450,7 @@ export function generateCommentary(
         const seed = mixSeed(at * 100 | 0, strHash(ev.by))
         const tmpl = pickSeeded(TAKEAWAY_PHRASES, seed)
         const text = tmpl.replace('{by}', byName).replace('{from}', fromName)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 1 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
         break
       }
 
@@ -495,8 +460,7 @@ export function generateCommentary(
         const scoreDisplay = `${score.home}-${score.away}`
         const baseText = tmpl.replace('{p}', String(ev.period)).replace('{ord}', ordinal(ev.period))
         const text = `${baseText} Score: ${abbrs.home} ${scoreDisplay} ${abbrs.away}.`
-        const speech = `${toSpeech(baseText)} Score is ${scoreToSpeech(score.home, score.away, abbrs.home, abbrs.away)}.`
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech, importance: 2 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 2 })
         break
       }
 
@@ -507,8 +471,7 @@ export function generateCommentary(
         const winner = score.home > score.away ? abbrs.home : score.away > score.home ? abbrs.away : null
         const winText = winner ? ` ${winner} win!` : " It's a tie!"
         const text = `${tmpl}${winText} Final: ${abbrs.home} ${scoreDisplay} ${abbrs.away}.`
-        const speech = `${toSpeech(tmpl)}${toSpeech(winText)} Final score: ${scoreToSpeech(score.home, score.away, abbrs.home, abbrs.away)}.`
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech, importance: 3 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 3 })
         break
       }
 
@@ -528,7 +491,7 @@ export function generateCommentary(
 
         const seed = mixSeed(at * 100 | 0, ev.t | 0)
         const text = pickSeeded(bank, seed)
-        lines.push({ absT: at, period: ev.period, clock: clk, text, speech: toSpeech(text), importance: 1 })
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
         break
       }
 

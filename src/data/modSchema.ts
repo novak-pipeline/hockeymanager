@@ -193,7 +193,8 @@ export interface ModPlayer {
   heightCm?: number
   weightKg?: number
   /** Optional broadcast respelling ("MAR-tin NEH-chahs" or "NEH-chahs") — how
-   *  the commentary booth says the name. See docs/BROADCAST-PACKAGE.md. */
+   *  the commentary booth said the name. Still accepted so existing mods load.
+   *  @deprecated Unused since the voiced booth was removed (2026-12-13). */
   pronunciation?: string
 
   /**

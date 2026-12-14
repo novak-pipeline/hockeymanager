@@ -1,3 +1,5 @@
+> Superseded 2026-12-13: voices and the LLM writer were removed from the game. No model is shipped or called; player replies come from the authored pool in src/engine/story/reactionVoice.ts.
+
 # The LLM as a Personality / RP Layer (not a prose skin)
 
 > Status: design + first vertical slice shipped (freeform reply to player concerns).
