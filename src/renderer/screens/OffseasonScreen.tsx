@@ -712,7 +712,7 @@ function OfferSheetPanel(props: { sheets: OfferSheetRowView[]; onRefetch: () => 
     <Panel title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon size={16} color="var(--amber)"><Icons.Warning /></Icon> Offer sheets on your RFAs</span>}>
       <div className="muted small" style={{ marginBottom: 8 }}>
         Rival clubs have tendered offer sheets. Match the price to keep your player, or let him walk for the draft-pick
-        compensation. The match window runs on the clock — let it expire and the decision is made for you.
+        compensation. When the match window ends, the summer waits here for your answer.
       </div>
       <div className="stack">
         {props.sheets.map((s) => (
@@ -722,12 +722,17 @@ function OfferSheetPanel(props: { sheets: OfferSheetRowView[]; onRefetch: () => 
               <span className="muted small" style={{ marginLeft: 8 }}>{s.position} · from {s.fromTeamAbbr}</span>
               <div className="small" style={{ marginTop: 2 }}>
                 Offer: <strong>{fmtMoney(s.salary)}</strong> × {s.years} · compensation if you pass:{' '}
-                {s.compRounds.length ? s.compRounds.map((r) => `R${r}`).join(' + ') : 'none'}
+                {s.compLabel ?? (s.compRounds.length ? s.compRounds.map((r) => `R${r}`).join(' + ') : 'none')}
               </div>
+              {s.advice ? (
+                <div className="small" style={{ marginTop: 2 }}>
+                  <strong>Staff: {s.advice.call === 'match' ? 'match' : 'take the picks'}.</strong> {s.advice.line}
+                </div>
+              ) : null}
               {s.matchDaysLeft !== undefined ? (
                 <div className="small" style={{ marginTop: 2, color: s.matchDaysLeft <= 1 ? 'var(--danger)' : 'var(--amber)' }}>
-                  {s.matchDaysLeft <= 0
-                    ? 'Match window expires today.'
+                  {s.matchDaysLeft <= 1
+                    ? 'The match window ends with this press: answer before you continue.'
                     : `${s.matchDaysLeft} day${s.matchDaysLeft > 1 ? 's' : ''} left to match.`}
                 </div>
               ) : null}

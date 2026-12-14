@@ -4788,6 +4788,8 @@ export class Career {
   private static readonly INTERACTION_HISTORY_LIMIT = 40
   /** A player speaks up at most this many times per season. */
   private static readonly MAX_INTERACTIONS_PER_PLAYER_SEASON = 2
+  /** Contract-future talks the club hears in a season, all players together. */
+  private static readonly MAX_FUTURE_TALKS_PER_SEASON = 3
   /** Minimum quiet days between ANY two concerns being raised. */
   private static readonly INTERACTION_GLOBAL_SPACING_DAYS = 14
 
@@ -4802,10 +4804,12 @@ export class Career {
 
     // Global pacing + per-player season quota, derived from history (no new state).
     const seasonCount = new Map<string, number>()
+    const kindCount = new Map<string, number>()
     let lastRaisedDay = -99
     for (const i of this.interactions) {
       if (i.year !== this.year) continue
       seasonCount.set(i.playerId, (seasonCount.get(i.playerId) ?? 0) + 1)
+      kindCount.set(i.kind, (kindCount.get(i.kind) ?? 0) + 1)
       if (i.day > lastRaisedDay) lastRaisedDay = i.day
     }
     if (day - lastRaisedDay < Career.INTERACTION_GLOBAL_SPACING_DAYS) return
@@ -4843,10 +4847,17 @@ export class Career {
         }
       }
 
+      // Club-wide rate limit (playtest 2026-12-14: the same extension chat 24
+      // times in a run): a few contract talks a season, and none from a man
+      // who already holds the GM's promise of a new deal.
+      const quiet = new Set<PlayerInteraction['kind']>()
+      if ((kindCount.get('future') ?? 0) >= Career.MAX_FUTURE_TALKS_PER_SEASON) quiet.add('future')
+      if (this.playerPromises.some((pr) => pr.playerId === pidStr && pr.kind === 'newDeal' && pr.status === 'open')) quiet.add('future')
       const interaction = maybeRaiseInteraction({
         player: p,
         lockerRoom: lr,
         feudName,
+        quiet,
         noFeud: true,
         year: this.year,
         day,
@@ -13183,6 +13194,8 @@ export class Career {
       if (this.julyFirstPrompt()) break
       // A counter-offer that landed during this batch stops it where it landed.
       if (i > 0 && this.counterOfferGate()) break
+      // So does an offer sheet at the end of its window.
+      if (this.offerSheetGate()) break
       if (!this.step()) break
       played++
       // Playtest A7 (bar B3.2): the trade deadline is the season's biggest
@@ -15463,6 +15476,9 @@ export class Career {
         // clock on every rival offer sheet ticks. Only when the days run out
         // does July 1 arrive and the stage close.
         const rDay = os.resignDay ?? 0
+        // An offer sheet at the end of its match window holds the summer: the
+        // GM matches or lets him go (offerSheetGate). Nothing decides it for him.
+        if (this.offerSheetGate()) return false
         if (rDay < RESIGN_WINDOW_DAYS) {
           os.resignDay = rDay + 1
           this.tickResignWindow(os.resignDay)
@@ -22351,8 +22367,8 @@ export class Career {
         'contract',
         `${suitor.abbreviation} tenders an offer sheet to ${p.name}`,
         `${suitor.name} has tabled a $${(salary / 1e6).toFixed(2)}M × ${Math.max(ask.years, 4)} offer sheet for your RFA ${p.name}. ` +
-        `You have ${daysToMatch} day${daysToMatch > 1 ? 's' : ''} to match it or let him walk for draft-pick compensation — ` +
-        `an unanswered sheet decides itself.`,
+        `Match it and he stays at that number. Let him go and ${suitor.abbreviation} owe you ${this.compLabel(this.offerSheetComp(salary))}. ` +
+        `The window runs ${daysToMatch} day${daysToMatch > 1 ? 's' : ''}, and the summer does not move past it until you answer.`,
         { playerId: id as string, teamId: suitor.id as string }
       )
     }
@@ -22442,6 +22458,56 @@ export class Career {
       this.telemetry.season(this.year).aiMoveStories++
       return // one a summer
     }
+  }
+
+  /**
+   * An offer sheet on one of the GM's RFAs whose match window ends with the
+   * next press: the summer holds until he matches or lets him go. Until
+   * 2026-12-14 an unanswered sheet decided itself, and an 85-rated 23-year-old
+   * left two Continues after the sheet landed with no stop in between.
+   */
+  offerSheetGate(): { message: string; playerId: string } | null {
+    const os = this.offseason
+    if (this.phase !== 'offseason' || os?.stage !== 'resign' || this.offerSheets.length === 0) return null
+    const day = os.resignDay ?? 0
+    const due = this.offerSheets.find((s) => (s.decideDay ?? RESIGN_WINDOW_DAYS) <= day + 1 || day >= RESIGN_WINDOW_DAYS)
+    if (!due) return null
+    const p = this.data.players.get(asPlayerId(due.playerId))
+    const club = this.data.teams.get(asTeamId(due.fromTeamId))
+    return {
+      playerId: due.playerId,
+      message: `${club?.name ?? 'A rival'}'s offer sheet for ${p?.name ?? 'your RFA'} ($${(due.salary / 1e6).toFixed(2)}M × ${due.years}) is at the end of its window. Match it or let him go on the offseason desk, then continue.`,
+    }
+  }
+
+  /** The staff's call on an offer sheet: match, or take the picks. Read from
+   *  what he is (ability, age), what the sheet pays against his market, and
+   *  whether next season's books hold it. A hint; the GM decides. */
+  private offerSheetAdvice(sheet: { playerId: string; fromTeamId: string; salary: number; years: number }): { call: 'match' | 'decline'; line: string } {
+    const p = this.resolve(asPlayerId(sheet.playerId))
+    const ovr = ratedOverall(p)
+    const ask = askTerms(p, this.year)
+    const over = sheet.salary / Math.max(1, ask.salary)
+    const fits = this.ownDealFits(p, sheet.salary)
+    const comp = this.compLabel(this.offerSheetComp(sheet.salary))
+    const money = `$${(sheet.salary / 1e6).toFixed(1)}M`
+    const young = p.age <= 24
+    const keeper = ovr >= 78 || (young && ovr >= 72) || (young && ratedPotential(p) >= 80)
+    if (!fits) {
+      return { call: 'decline', line: `${money} does not fit next season's books as they stand. Clear room first or take ${comp}.` }
+    }
+    if (keeper && over <= 1.35) {
+      return {
+        call: 'match',
+        line: young
+          ? `Match. ${money} for a ${ovr} at ${p.age} is what he will cost anyway in two years, and ${comp} does not replace him.`
+          : `Match. He is a ${ovr} in his prime and ${money} is market money for that. ${comp} is a long way from a player like him.`,
+      }
+    }
+    if (keeper) {
+      return { call: 'decline', line: `${money} is ${Math.round((over - 1) * 100)}% over his market. Let them carry that and take ${comp}.` }
+    }
+    return { call: 'decline', line: `At ${money} he is paid like more than he is. Take ${comp} and spend the room on July 1.` }
   }
 
   /** Match a rival offer sheet — re-sign your RFA at the offered terms. */
@@ -32180,6 +32246,7 @@ export class Career {
       } : {}),
       ...(lineupGate !== null ? { lineupShortfall: lineupGate } : {}),
       ...(counterGate ? { counterOfferGate: counterGate.message, counterOfferPartnerId: counterGate.partnerTeamId } : {}),
+      ...((): { offerSheetGate?: string } => { const g = this.offerSheetGate(); return g ? { offerSheetGate: g.message } : {} })(),
       ...(this.phase === 'playoffs' && this.userSeasonLive() && this.userLineupShortfall() !== null ? { lineupWarning: this.userLineupShortfall()! } : {}),
       tradeOffersPending: this.pendingTradeOffers().length,
       staffMeetingMode: this.staffMeetingMode,
@@ -41803,7 +41870,9 @@ export class Career {
           salary: s.salary,
           years: s.years,
           compRounds: this.offerSheetComp(s.salary),
+          compLabel: this.compLabel(this.offerSheetComp(s.salary)),
           matchDaysLeft: Math.max(0, (s.decideDay ?? RESIGN_WINDOW_DAYS) - (os.resignDay ?? 0)),
+          advice: this.offerSheetAdvice(s),
         }
       }),
       capUsed,

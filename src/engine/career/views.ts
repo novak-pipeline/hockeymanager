@@ -672,6 +672,12 @@ export interface DashboardView {
    *  held (Continue, Sim day, +7d, To game) until he answers it on the trade
    *  desk. The sentence says who is waiting. Additive (2026-12). */
   counterOfferGate?: string
+  /** A rival's offer sheet on the GM's RFA has reached the end of its match
+   *  window: the calendar is held until he matches or lets him go (playtest
+   *  2026-12-14: an 85-rated 23-year-old left on a sheet two Continues later
+   *  with no stop). The offseason desk carries both buttons and the staff's
+   *  call. Optional/additive. */
+  offerSheetGate?: string
   /** The club whose counter is waiting, for the deep link. Additive. */
   counterOfferPartnerId?: string
   /** PHASE 0: staff-meeting Responsibilities setting. Additive. */
@@ -2847,8 +2853,14 @@ export interface OfferSheetRowView extends PlayerBadge {
   years: number
   /** Compensation rounds you'd receive if you let him walk (e.g. [1,3]). */
   compRounds: number[]
-  /** §B3: days left on the match window. At 0 the decision makes itself. */
+  /** §B3: days left on the match window. At 0 the calendar holds until the
+   *  GM answers (it no longer decides itself). */
   matchDaysLeft?: number
+  /** The staff's call: match or take the picks, with the reason in one line.
+   *  A hint, never an action. Optional/additive. */
+  advice?: { call: 'match' | 'decline'; line: string }
+  /** The compensation in words ("a 1st + a 3rd"). Optional/additive. */
+  compLabel?: string
 }
 
 /** A player an AI club has exposed on the in-season waiver wire, claimable by the
