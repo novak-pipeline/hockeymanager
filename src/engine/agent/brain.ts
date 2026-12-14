@@ -28,7 +28,7 @@
 import type { DekeKind, XY } from '@domain'
 import { shotXg } from '@engine/full/fullSim'
 import type { Body, MoveCmd } from './physics'
-import { speedOf } from './physics'
+import { CARRY_AHEAD_FT, speedOf } from './physics'
 import { BLUE_X, DOT_Y, GOAL_X, HALF_Y, boardsClamp, distToBoards, inSlotFt } from './rink'
 import {
   BREAKOUT,
@@ -128,7 +128,7 @@ export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMi
  * speed toward our net, and the margin (s) by which a D must win a loose-puck
  * race above the safety line before he steps up for it.
  */
-export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1, holdGap: 4, holdLook: 0.5, rushLook: 3 }
+export const D_SAFETY = { look: 2, gap: 12, gapPerV: 0.5, stepUpMargin: 1.3, pinchMaxX: 55, gapLead: 0.5, looseGuard: 1, holdGap: 4, holdLook: 0.5, rushLook: 1.5 }
 /**
  * W3 S9, the rush defence (S5 found ~2.9 breakaways a team-game). `holdBack`:
  * with the puck ours in the neutral zone, a defenceman still never lets a man
@@ -216,6 +216,21 @@ export const SURGE = { pressure: 0, pinchFt: 0, shiftFt: 5, shiftD: 3 }
 /** The breakaway carrier sprints (Match logic 3, with physics.ts SPRINT): his carry asks for his top speed at full urgency. */
 export const SPRINT_CARRY = { breakaway: true }
 export const JOB_HOLD = { on: true, screenFt: 6, laneXg: 0.018 }
+/**
+ * Body orientation (Match logic 3, owner 2026-12-14: "a defenseman will go retrieve the puck with his face to the boards and
+ * pass it backwards, a no-look pass... the player receiving won't be facing the puck"). agentSim.ts: a pass leaves within
+ * `foreRad` of the passer's chest on his forehand side, `backRad` on his backhand (a rim and a short drop pass excepted),
+ * else he turns first (up to `maxTurnS` more on the release); a loose puck is taken only within `bladeFt` of the blade
+ * (`bladePick`: it used to jump onto the blade from anywhere within 5 ft of his body). Here: the man going for a loose puck
+ * opens up toward the ice inside `openFt` of it (his chest between the puck and up-ice, at most `openMaxRad` off his line to
+ * it) and aims his blade, not his body, at it; the man a pass is going to faces the puck (or opens his blade side when he
+ * is skating away from it). `on: false` is the old play.
+ */
+export const FACE_PLAY = { on: true, foreRad: 1.75, backRad: 1.2, maxTurnS: 0.45, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
+/** SLOT_SHOOT (Match logic 3): the slot / high slot (within `ft` of the net, inside `halfW` of the middle) with a shooting lane (laneOpen >= `lane`): shoot, or pass forward / across (no further back than `backFt`), or carry on in. */
+/** RUSH_GAP (Match logic 3): the D on a carrier coming through the neutral zone holds `base` + `perV` per ft/s of the carrier's speed (x the system's gap setting), between `min` and `max` ft. D_SAFETY.rushLook 3 -> 1.5 s goes with it (the safety line read the rush 3 s ahead: 60 ft behind a man at 20 ft/s). */
+export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
+export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -1376,6 +1391,37 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (opts.length === 0) {
     return { kind: 'carry', protect: false, cmd: { tx: a * 50, ty: clamp(c.y * 0.6, -30, 30), speed: c.caps.top * 0.9, arrive: false, urgency: 0.9 } }
   }
+  // SLOT_SHOOT (owner 2026-12-14: "if a player is in a high scoring area of the ice they should attempt to take the shot
+  // unless it's a clear person to pass to that ISN'T behind them"): in the slot / high slot with a lane, the shot stands;
+  // a pass only forward or across (not back behind him), a carry only on in toward the net, nothing out to the corner.
+  if (SLOT_SHOOT.on && !opp.pulled && !breakaway && !me.powerPlay && adv > BLUE_X) {
+    const hd = (x: number, y: number): boolean => Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft && Math.abs(y) < SLOT_SHOOT.halfW && x * a < GOAL_X - 2
+    if (hd(c.x, c.y) && xgAt(c.x, c.y, a) >= SLOT_SHOOT.minXg && opts.some((o) => o.act.kind === 'shoot') && laneOpen(opps, c.x, c.y, a) >= SLOT_SHOOT.lane) {
+      const dN = Math.hypot(a * GOAL_X - c.x, c.y)
+      const keep = opts.filter((o) => {
+        const act = o.act
+        if (act.kind === 'shoot' || act.kind === 'deke') return true
+        if (act.kind === 'pass') return (act.at.x - c.x) * a >= -SLOT_SHOOT.backFt
+        if (act.kind === 'carry') return hd(act.cmd.tx, act.cmd.ty) && Math.hypot(a * GOAL_X - act.cmd.tx, act.cmd.ty) < dN - 1
+        return false
+      })
+      opts.length = 0
+      opts.push(...keep)
+    } else if (hd(c.x, c.y) && pressure < SLOT_SHOOT.panicPressure) {
+      // (no clean lane: still no long pass back out of the slot and no carry off to the corner unless he is swarmed)
+      const dN = Math.hypot(a * GOAL_X - c.x, c.y)
+      const keep = opts.filter((o) => {
+        const act = o.act
+        if (act.kind === 'pass') return (act.at.x - c.x) * a >= -SLOT_SHOOT.longBackFt
+        if (act.kind === 'carry') return Math.hypot(a * GOAL_X - act.cmd.tx, act.cmd.ty) < Math.max(dN + 6, SLOT_SHOOT.ft)
+        return true
+      })
+      if (keep.length > 0) {
+        opts.length = 0
+        opts.push(...keep)
+      }
+    }
+  }
   // Decision quality: good readers take the best option nearly every time.
   const T = (0.0004 + (1 - reading) * 0.0022 + pressure * 0.0012 * (1 - r01(m.composure))) * VAL.noise
   let best = opts[0]
@@ -1856,7 +1902,55 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         if (Math.hypot(wp.x - b.x, wp.y - b.y) > 2) h = wp
       }
       const far = Math.hypot(h.x - b.x, h.y - b.y) > 45
-      cmds.set(b, { tx: h.x, ty: h.y, speed: b.caps.top * (far ? 1 : 0.9), arrive: false, urgency: 1 })
+      // FACE_PLAY: body orientation on the way to the puck
+      let face: { faceX: number; faceY: number } | Record<string, never> = {}
+      if (FACE_PLAY.on) {
+        const dx = h.x - b.x
+        const dy = h.y - b.y
+        const dd = Math.hypot(dx, dy)
+        if (b === w.passTo) {
+          // the receiver: chest to the puck coming at him - or, skating away from it, his blade side open to it
+          const qx = puck.x - b.x
+          const qy = puck.y - b.y
+          const q = Math.max(Math.hypot(qx, qy), 0.1)
+          const sp = speedOf(b)
+          const away = sp > 6 && (b.vx * qx + b.vy * qy) / (sp * q) < -0.3
+          if (!away) face = { faceX: puck.x, faceY: puck.y }
+          else {
+            // halfway between where he skates and the puck, on his forehand side of his line
+            const ux = b.vx / sp + qx / q
+            const uy = b.vy / sp + qy / q
+            const u = Math.max(Math.hypot(ux, uy), 0.1)
+            face = { faceX: b.x + (ux / u) * 10, faceY: b.y + (uy / u) * 10 }
+          }
+        } else if (dd < FACE_PLAY.openFt && dd > 1) {
+          // a loose puck: he opens up toward the ice (up-ice, the middle) as he gets to it, so he collects it on his
+          // blade and can turn up with it - not nose to the boards with his back to the play
+          const ux = dx / dd
+          const uy = dy / dd
+          const ox = a * 30 - h.x
+          const oy = -h.y * 0.5
+          const o = Math.max(Math.hypot(ox, oy), 1)
+          const k = FACE_PLAY.openK * (1 - dd / FACE_PLAY.openFt)
+          let fx = ux + (ox / o) * k
+          let fy = uy + (oy / o) * k
+          const fl = Math.max(Math.hypot(fx, fy), 1e-6)
+          fx /= fl
+          fy /= fl
+          // (never more than openMaxRad off his line to it: he still skates to it, side-on at most)
+          const off = Math.acos(clamp(fx * ux + fy * uy, -1, 1))
+          if (off > FACE_PLAY.openMaxRad) {
+            const sgn = Math.sign(ux * fy - uy * fx) || 1
+            const a2 = Math.atan2(uy, ux) + sgn * FACE_PLAY.openMaxRad
+            fx = Math.cos(a2)
+            fy = Math.sin(a2)
+          }
+          face = { faceX: b.x + fx * 10, faceY: b.y + fy * 10 }
+          // (he steers his BLADE onto it: the body goes to the spot a blade-length short of it along his facing)
+          h = { x: h.x - fx * CARRY_AHEAD_FT * 0.8, y: h.y - fy * CARRY_AHEAD_FT * 0.8 }
+        }
+      }
+      cmds.set(b, { tx: h.x, ty: h.y, speed: b.caps.top * (far ? 1 : 0.9), arrive: false, urgency: 1, ...face })
       me.roles.set(b, 'CHASE')
       setJob(plans, b, w.t, 'chase', null, 'CHASE')
     }
@@ -1968,7 +2062,11 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // Neutral-ice gap control: back off at a gap that shrinks with the
       // system's gap setting, facing the carrier (backward skating).
       const csp = speedOf(threat)
-      const gap = clamp((10 + csp * 0.55) * (1.25 - gc * 0.5), 8, 30)
+      // (RUSH_GAP, Match logic 3, owner: "they leave a huge gap... standing next to the net when the player is entering
+      // the zone": a stick-and-a-half to two sticks off him, wider only with his speed; it was 10 + 0.55 per ft/s, 21-30 ft)
+      const gap = RUSH_GAP.on
+        ? clamp((RUSH_GAP.base + csp * RUSH_GAP.perV) * (1.25 - gc * 0.5), RUSH_GAP.min, RUSH_GAP.max)
+        : clamp((10 + csp * 0.55) * (1.25 - gc * 0.5), 8, 30)
       // Hold the gap on where he is GOING (his speed carries him half a
       // second on while you react), and only read him backward while you
       // can still match his speed that way — a carrier coming faster than a
@@ -2576,6 +2674,12 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         plan.lostSince = -1
       }
     } else plan.lostSince = -1
+    // (FACE_PLAY: a support man settling into his ice faces the puck carrier - stick ready for the pass, a shooter set
+    // to one-time it - instead of the way he skated in)
+    if (FACE_PLAY.on && job === 'support' && faceX === undefined && carrier && carrier !== b && weHaveIt && dist < FACE_PLAY.settleFt) {
+      faceX = carrier.x
+      faceY = carrier.y
+    }
     // Far from the target → skate; close → settle into it.
     const speed = b.caps.top * (backcheck ? 0.97 : clamp(0.5 + urgency * 0.5 + dist / 120, 0.4, 0.96))
     cmds.set(b, {

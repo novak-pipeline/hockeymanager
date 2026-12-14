@@ -831,6 +831,48 @@ Files: `src/engine/agent/physics.ts` (SPRINT, Body.tank), `src/engine/agent/brai
 shift, PERSONA), `src/engine/agent/plans.ts` (markHoldS, chaseKeepS), `src/engine/agent/agentSim.ts` (BURST on, finishK),
 `src/engine/analysis/matchLogic.ts` (idleBy, one-timer split), the pace / matchLogic / wallPress measures.
 
+## Match logic 4: body orientation, the puck pickup, slot shooting, rush gap (2026-12-14, branch `worktree-agent-a9afd9a44f9d8edbd`)
+
+Owner: "a defenseman will go retrieve the puck with his face to the boards and pass it backwards, a no-look pass... the player
+receiving won't be facing the puck"; "the puck... sort of magnets to the player"; "a pass in the high slot... instead of shooting he
+skates into the corner then passes it 50 feet backwards"; "the defenseman does a full turn... huge gap... standing next to the net".
+Measure: `FACE_MEASURE=1 FACE_GAMES=8 [FACE_TAG=x] [FACE_SET=TABLE.key=v,...] npx vitest run src/engine/agent/facing.measure.test.ts`
+(new; the band sample's seeds 5000+, so 2 games = the brief's 2 seeds - numbers below are 8 games). Before -> after, 8 games:
+- **Passer** (`FACE_PLAY`, agentSim.ts pass release): a pass leaves within 100 deg of his chest on his forehand side, 69 deg on his
+  backhand (a rim and a short drop pass excepted); otherwise he turns first - the release waits for the turn at his yaw rate (up to
+  0.45 s) and he faces the target through it. Chest over 90 deg off the pass line at release 57.7% -> 26.4%, over 120 deg 33.5% -> 9.1%.
+- **Receiver** (brain.ts chaser block): the man a pass is going to faces the puck, or (skating away from it) opens his blade side; a
+  support man settling into his ice faces the carrier. Receiver chest within 90 deg of the puck at the catch 51.7% -> 71.9% (chest or
+  blade side open 63.4% -> 78.1%); one-timer shooters set facing the passer 65.8% -> 81.7%.
+- **Retrieval** (brain.ts): inside 16 ft of a loose puck the chaser opens up toward the ice (chest between the puck and up-ice, at
+  most 57 deg off his line) and steers his blade, not his body, onto it. D retrievals in his own end passed within 5 s blind-backward
+  (over 110 deg off his chest) 39.4% -> 11.0%.
+- **The magnet** - NOT fixed in the engine: pickups need the puck within 5 ft of his body (REACH); a blade-only pickup (`FACE_PLAY.
+  bladePick`, 2.2-3 ft of the blade) cut shots 62 -> 49 a game and goals ~2 for a snap that only fell 2.5 -> 2.1 ft (p50), so it is
+  coded and OFF. The puck-to-blade gap on the frame before a loose pickup: p50 2.5 -> 2.1, p90 4.5 -> 4.1 ft (the facing work).
+  The visible slide is the renderer's handoff: math.ts `puckTrackStep` bleeds a 2-4 ft carried/loose gap off with a 0.05 s
+  half-life - the drawn puck jumps onto the blade in ~0.15 s. The fix belongs with the stick (blade reaching to the puck over
+  that gap instead of the puck coming to the blade) - the Codex stick job's area, not touched here.
+- **Slot shooting** (`SLOT_SHOOT`, brain.ts decideCarrier; the owner's rule): within 35 ft of the net inside the dots, at even
+  strength or short, with xG >= 0.2 and a lane (laneOpen >= 0.5): shoot, or pass forward / across (never back behind him), or carry
+  on in; without the lane, still no pass back over 20 ft and no carry out unless he is swarmed (pressure >= 0.6). Slot / high slot
+  possessions ending in a shot 11.0% -> 17.5% (within 1.5 s 9.0% -> 14.2%), carry out 14.9% -> 8.8%, pass back 40.4% -> 36.7%
+  (short ones mostly), pass forward/across 27.9% -> 29.2%. The owner's full rule (shoot whenever there is a lane, minXg 0) read
+  shot 30%, but shots went 62 -> 90 a game: the engine has ~250 slot possessions a game, so the rule is limited to the real
+  chances (xG 0.2+); long (40+ ft) backward passes in their end 90 -> 75 a game (most are low-to-high to the point).
+- **Rush gap** (`RUSH_GAP`, brain.ts neutral-ice gap: 6 + 0.3/ft/s, 7-18 ft, was 10 + 0.55/ft/s, 8-30; `D_SAFETY.rushLook` 3 ->
+  1.5 s - the safety line read the rush 3 s ahead, 60 ft behind a man at 20 ft/s, which is the D "standing next to the net"):
+  nearest D when the carrier crosses the blue line p50 34.5 -> 22.5 ft, p90 53.9 -> 35.3; within 15 ft 12.8% -> 24.8%. D turnarounds
+  from backward skating with the carrier still in front 4.8 -> 6.0 a game (most turnarounds, ~40, are after he is beaten: legit).
+  NOT done: holding the blue line with support / meeting him at the line as a separate behaviour.
+- **Renderer** (`FACE_AIM`, src/render3d/rink3dRenderer.ts only): the passer's upper body turns to his target through the release
+  (from 0.35 s before), the receiver's to the incoming pass until it arrives, eased, at most 0.7 rad off the sim's chest facing
+  (body.torsoYaw, the shot twist's channel). Strips looked at (owner model, broadcast and close-up): bodies follow the sim facing;
+  the torso aim is small at broadcast distance - not judged further.
+- Also: a man mid-deke who gets his own puck back keeps the deke's floor (VT12 found a deke cut short by the receive).
+- Calibration (96 g, per team-game; before = the real-skating commit): goals 3.02 -> 2.82 at finishK 0.72, shots 31.1 -> 34.4, save%
+  .913 -> .925; finishK 0.72 -> 0.76 for goals ~2.95 (not re-measured on 96 games). Shots run high: the slot rule adds them.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound

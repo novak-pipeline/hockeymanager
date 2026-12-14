@@ -190,6 +190,8 @@ const ARRIVE_FTS = 100
 const ARRIVE_FT = 3
 /** ... and the drawn puck, a few feet behind the sim's since the feed left the passer's blade, need not outrun a shot to make it (ft/s). */
 const ARRIVE_MAX_FTS = 140
+/** Upper-body turn to a pass target / incoming pass (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
+export const FACE_AIM = { on: true, leadS: 0.35, followS: 0.2, easeS: 0.15, maxRad: 0.7 }
 /** No man's id: the tracker re-bases its handoff blend on the frame after a directly drawn puck. */
 const PUCK_REBASE_KEY = '\u0000rebase'
 /** A puck drawn away from the blade of a man in his wind-up comes onto it no faster than this (ft/s; a hard pass is 95). */
@@ -636,6 +638,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private shotMarks: ShotMark[] = []
   /** Every shot release (absolute s, the shooter, where the sim's puck left from, world ft). */
   private releases: ShotRelease[] = []
+  /**
+   * FACE_AIM (Match logic 3, owner: "a no-look pass... the receiver won't be facing the puck"): per player, the windows in
+   * which his upper body turns to a point - the passer to his target through the release, the receiver to the puck coming
+   * at him until it arrives - on top of the sim's chest facing, within the torso's reach (FACE_AIM.maxRad).
+   */
+  private passAims = new Map<string, Array<{ t0: number; t1: number; x: number; z: number }>>()
   /** Each shooter's drawn blade relative to his root, last frame (the release lead aims the blade, not the body). */
   private readonly bladeRel = new Map<PlayerPose, { dx: number; dz: number }>()
 
@@ -2775,6 +2783,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   setEventStream(stream: GameStream): void {
     this.cues = extractCues(stream)
+    this.passAims = new Map()
+    for (const e of stream) {
+      if (e.type !== 'pass') continue
+      const t = playAbsT(e)
+      const ax = normXtoWorld(e.a.x)
+      const az = normYtoWorld(e.a.y)
+      const bx = normXtoWorld(e.b.x)
+      const bz = normYtoWorld(e.b.y)
+      const fly = Math.hypot(bx - ax, bz - az) / Math.max((e.speedMph ?? 40) * 1.4667, 20)
+      const add = (id: string, w: { t0: number; t1: number; x: number; z: number }): void => {
+        const l = this.passAims.get(id) ?? []
+        l.push(w)
+        this.passAims.set(id, l)
+      }
+      add(e.from as string, { t0: t - Math.max(FACE_AIM.leadS, e.releaseS ?? 0), t1: t + FACE_AIM.followS, x: bx, z: bz })
+      add(e.to as string, { t0: t, t1: t + fly + FACE_AIM.followS, x: ax, z: az })
+    }
     this.shotMarks = stream.flatMap((e) =>
       e.type === 'shot' || e.type === 'missedShot' ? [{ t: playAbsT(e), net: (e.target.x < 0 ? -1 : 1) as 1 | -1, by: e.shooter as string }] : [],
     )
@@ -4526,6 +4551,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       body.torsoRoll += Math.sin(pose.animTime * 18) * 0.28 * k
       body.lean += 0.25 * k
       pose.staggerTimer = Math.max(0, pose.staggerTimer - simDt)
+    }
+    // FACE_AIM: the passer's chest to his target through the release, the receiver's to the puck coming to him
+    if (FACE_AIM.on && pose.playerId) {
+      const ws = this.passAims.get(pose.playerId as string)
+      if (ws) {
+        const now = this.clockPos
+        // (the windows are in stream order: the last one that has started)
+        let aim: { t0: number; t1: number; x: number; z: number } | null = null
+        for (let i = ws.length - 1; i >= 0; i--) {
+          const w0 = ws[i]!
+          if (w0.t0 <= now) {
+            if (now <= w0.t1) aim = w0
+            break
+          }
+        }
+        if (aim) {
+          const want = wrapAngle(Math.atan2(aim.x - pose.worldX.pos, aim.z - pose.worldZ.pos) - pose.angle)
+          // (eased in and out over the window's ends; nothing past the torso's reach - a target behind him is the sim's turn)
+          const ramp = Math.min(1, (now - aim.t0) / FACE_AIM.easeS, (aim.t1 - now) / FACE_AIM.easeS)
+          body.torsoYaw += Math.max(-FACE_AIM.maxRad, Math.min(FACE_AIM.maxRad, want)) * Math.max(0, ramp)
+        }
+      }
     }
     let stick: { mode: 'carry' | 'shoot' | 'raise'; t?: number } = { mode: 'carry' }
     if (pose.armsTimer > 0) {

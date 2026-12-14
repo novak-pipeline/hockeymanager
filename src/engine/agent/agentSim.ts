@@ -88,7 +88,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { FACE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -178,8 +178,9 @@ export const AGENT_TUNING = {
   // SHOT_CONTEST takes some of the in-tight finish); 1.08 with the after-whistle and star-deke extras (1.06 while the momentum
   // surge pushed, see brain.ts SURGE); Match logic 3: 1.08 -> 1.02 (sprints, the slot collapse, the surge lean and snipers
   // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
-  // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games)
-  finishK: 0.88,
+  // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
+  // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
+  finishK: 0.76,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -1623,7 +1624,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     } else {
       const hands = 0.5 * r01(b.player.ratings.technical.stickhandling) + 0.5 * r01(b.player.composites.puckControl)
       const st = settleFloor(arriveV, hands)
-      setAct(b, 'receive', st)
+      // (a man mid-move who gets his own puck back keeps the move's floor: it was cut short by the receive, VT12)
+      if (actOf(b)?.act !== 'deke') setAct(b, 'receive', st)
       if (arrivingPass) arrivingPass.settleS = Math.round(st * 100) / 100
     }
     flight = null
@@ -2767,7 +2769,28 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // (a stick in the lane: a good passer saucers it, and a saucer takes longer)
           const pk: PassKind = act.kind === 'dump' ? 'rim' : saucerLane(c, s, act.at) ? 'saucer' : passKind(c, act.to, act.at, s, act.oneTimer, false)
           // (catch and move it: the sweep starts as the puck settles - it leaves no sooner than both)
-          const rs = Math.max(ACTION_FLOOR.pass.release[pk], settleLeft)
+          let rs = Math.max(ACTION_FLOOR.pass.release[pk], settleLeft)
+          // FACE_PLAY (Match logic 3, owner: "a no-look pass... they pass it when they're facing the wrong way"): a pass
+          // leaves within `foreRad` of his chest on his forehand side or `backRad` on his backhand side; a rim / dump and
+          // a short drop pass go from where he is. Anything else he turns to first - the release waits for the turn
+          // (his yaw rate), up to `maxTurnS`, and he faces the target through it.
+          let faceTo: XY | null = null
+          if (FACE_PLAY.on && act.kind === 'pass' && pk !== 'rim' && pk !== 'drop') {
+            const tx = act.at.x - c.x
+            const ty = act.at.y - c.y
+            const L = Math.max(Math.hypot(tx, ty), 0.1)
+            const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+            // (his left is (hy, -hx) in these axes: bladePoint; a left shot's forehand is his left)
+            const leftSide = c.hy * tx - c.hx * ty > 0
+            const fore = (c.player.handedness === 'R') !== leftSide
+            const lim = fore ? FACE_PLAY.foreRad : FACE_PLAY.backRad
+            if (off > lim) {
+              const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+              rs += Math.min(FACE_PLAY.maxTurnS, (off - lim) / Math.max(rate, 0.5))
+              if (tm) tm.dbg['passTurn'] = (tm.dbg['passTurn'] ?? 0) + 1
+            }
+            faceTo = act.at
+          }
           passWind = act.kind === 'pass'
             ? { c, s, kind: 'pass', pk, at: act.at, speed: act.speed, lift: 0, to: act.to, oneTimer: act.oneTimer, from: now, due: now + rs }
             : { c, s, kind: 'dump', pk, at: act.at, speed: act.speed, lift: act.lift, oneTimer: false, from: now, due: now + rs }
@@ -2788,7 +2811,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const sc = by ? 0.1 * rDef(by.player.ratings.defensive.stickChecking) + 0.9 * r01(by.player.composites.takeaway) : 0
             if (by && rng.chance(clamp(AGENT_TUNING.forcedTakeaway * (0.02 + 3.2 * Math.pow(sc, 5)), 0, 1))) poke = { by, from: c, side: oppOf(s), t: now + rs }
           }
-          cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5 })
+          cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5, ...(faceTo ? { faceX: faceTo.x, faceY: faceTo.y } : {}) })
         } else {
           // Every shot winds up from the moment he commits (the puck on his
           // blade, the stick loading): the viewer sees the set, and the
@@ -4009,6 +4032,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (d > REACH) {
           if (d > REACH + 1.5) f.tried.delete(b)
           continue
+        }
+        // FACE_PLAY.bladePick (Match logic 3, owner: "if the puck is near it sort of magnets to the player"): the puck is
+        // taken where the BLADE reaches it - within `bladeFt` of the blade (its path swept over the substep), not anywhere
+        // in a 5 ft circle round his body, from which the puck jumped onto the blade (up to ~4 ft, behind him included).
+        if (FACE_PLAY.on && FACE_PLAY.bladePick) {
+          const bp = bladePoint(b, now, 0)
+          const bd = Math.min(Math.hypot(puck.x - bp.x, puck.y - bp.y), segDist(px0 - (bp.x - b.vx * DT), py0 - (bp.y - b.vy * DT), puck.x - bp.x, puck.y - bp.y))
+          // (a pass: the stick reaches out to it - `bladePassFt`; a loose puck is collected at the blade)
+          if (bd > (f.kind === 'pass' ? FACE_PLAY.bladePassFt : FACE_PLAY.bladeFt)) continue
         }
         // The man GOING for this puck (the chaser, the pass target) keeps his
         // stick on it — he gets a try every tenth of a second, not one pass.
