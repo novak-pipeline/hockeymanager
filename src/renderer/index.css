@@ -1298,6 +1298,54 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .toast-error   { border-left-color: var(--red); }
 .toast-success { border-left-color: var(--green); }
 
+/* ── first-season mentor note (docs/MENTOR.md): a card beside the game, never a gate ── */
+.mentor-card {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 90;
+  width: 340px;
+  max-width: calc(100vw - 2 * var(--sp-4));
+  padding: 12px 14px 10px;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent, var(--violet));
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 32px rgba(0,0,0,0.55);
+  animation: toast-in 0.22s ease;
+}
+.mentor-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.mentor-card-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: rgba(var(--accent-rgb, 108,92,231), 0.18); color: var(--accent, var(--violet-h));
+}
+.mentor-card-who { display: flex; flex-direction: column; line-height: 1.15; flex: 1; min-width: 0; }
+.mentor-card-name { font-size: 12.5px; font-weight: 700; }
+.mentor-card-role { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.mentor-card-count { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.mentor-card-title { font-size: 14px; font-weight: 800; letter-spacing: -0.2px; margin-bottom: 3px; }
+.mentor-card-body { font-size: 12.5px; line-height: 1.5; margin: 0 0 10px; color: var(--text); }
+.mentor-card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mentor-card-show { display: inline-flex; align-items: center; gap: 4px; }
+.mentor-card-off {
+  margin-left: auto; background: none; border: 0; padding: 2px 0; cursor: pointer;
+  font: inherit; font-size: 11px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px;
+}
+.mentor-card-off:hover:not(:disabled) { color: var(--text); }
+
+/* ── off-ice storylines (docs/STORYLINES.md) ── */
+.sl-list { display: flex; flex-direction: column; gap: 8px; }
+.sl-item { padding-left: 10px; border-left: 2px solid var(--violet, #6c5ce7); }
+.sl-item.awaiting { border-left-color: var(--amber, #d6a056); }
+.sl-item.resolved { border-left-color: var(--line); opacity: 0.85; }
+.sl-head { display: flex; align-items: baseline; gap: 6px; justify-content: space-between; }
+.sl-title { font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+.sl-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+.sl-beat { font-size: 12px; line-height: 1.45; color: var(--muted); margin-top: 2px; }
+.sl-beat-date { font-size: 10.5px; color: var(--muted); margin-right: 4px; }
+.sl-answer { margin-top: 4px; }
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }

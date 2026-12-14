@@ -679,6 +679,16 @@ import {
   type TradeThread,
 } from './tradeThread'
 import { DECISION_EVENTS, decisionSlots, pickDecisionEvent, sceneHeadline, type DecisionAct, type DecisionEffects } from '@engine/story/decisionEvents'
+// Off-ice storylines + the first-season mentor (docs/STORYLINES.md, docs/MENTOR.md).
+import {
+  freshStorylineState, hydrateStorylineState,
+  type SlPlayer, type SlWorld, type StorylineState, type StorylineView,
+} from '@engine/story/storylines'
+import { answerStoryline, arcForInteraction, noteArrival, storylineViews, tickStorylines, type StorylineHost } from './storylineRunner'
+import {
+  dismissMentorTip as dismissMentorTipIn, freshMentorState, hydrateMentorState, longDate, mentorView, setMentorEnabled as setMentorEnabledIn, tickMentor,
+  type MentorFacts, type MentorState, type MentorView,
+} from './mentor'
 import {
   ARRIVAL_EVENTS,
   CLUB_SCENES,
@@ -2117,6 +2127,12 @@ export class Career {
   private ownerRequest: OwnerRequest | null = null
   /** Feud arcs on the user's club (story audit 2026-10 §4; feudArc.ts). */
   private feud: FeudState = freshFeudState()
+  /** Off-ice storylines on the user's club (docs/STORYLINES.md). Serialized (additive). */
+  private storylines: StorylineState = freshStorylineState()
+  /** The first-season mentor (docs/MENTOR.md). Null until a career sets it; an old save loads it off. */
+  private mentorState: MentorState | null = null
+  /** In-memory roster watch for storyline arrivals: player → NHL club last step. Rebuilt after a load. */
+  private slTeamOf: Map<string, string> | null = null
   /** Rivalry heat carried from one meeting to the next (heatLedger.ts). */
   private heatLedger: HeatLedgerState = createHeatLedger()
 
@@ -4898,6 +4914,12 @@ export class Career {
       this.decisionEventFor.delete(i.id)
       // The coach's feud question, never answered: it stays between the two of
       // them (the friction is still on the lines), no agent, no cost to you.
+      // A storyline scene nobody answered: the AGM gives the sensible answer, no cost.
+      if (arcForInteraction(this.storylines, i.id)) {
+        i.status = 'open'
+        if (answerStoryline(this.storylines, this.storylineHost(), i.id, null) !== null) continue
+        i.status = 'resolved'
+      }
       const feudArc = this.feud.arcs.find((a) => a.interactionId === i.id && a.status === 'raised')
       if (feudArc) {
         feudArc.status = 'lapsed'
@@ -4959,6 +4981,327 @@ export class Career {
       this.flagDismissed(i, true)
       this.rememberFor(p, 'ignored', MEMORY_NOTES.ignored)
     }
+  }
+
+  /* ───── off-ice storylines + the first-season mentor (docs/STORYLINES.md, docs/MENTOR.md) ───── */
+
+  /** One of the GM's men, as the storyline detectors read him (plain data). */
+  private storylinePlayer(p: Player, tiers: Map<string, number>, openIds: Set<string>): SlPlayer {
+    const id = p.id as string
+    const t = this.totals.get(p.id)
+    const nhl = p.stats.filter((s) => (s.league ?? 'nhl') === 'nhl')
+    const last = nhl[nhl.length - 1]
+    const ptsOf = (s: (typeof nhl)[number]): number => s.ev.goals + s.ev.assists + s.pp.goals + s.pp.assists + s.pk.goals + s.pk.assists
+    const mem = p.moraleMemory ?? []
+    const scratched = mem.find((m) => m.kind === 'scratched')
+    const buried = mem.find((m) => m.kind === 'buried')
+    const role = [scratched, buried].filter((m): m is NonNullable<typeof m> => !!m).sort((a, b) => a.weight - b.weight)[0]
+    const log = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff).map((e) => ({
+      date: e.date, goals: e.goals, assists: e.assists, saves: e.saves, shotsAgainst: e.shotsAgainst,
+      gf: e.gf, ga: e.ga, opp: this.data.teams.get(asTeamId(e.opponentId))?.name ?? e.opponentAbbr, home: e.home,
+    }))
+    const tier = tiers.get(id)
+    return {
+      id, name: p.name, last: p.name.split(' ').slice(-1)[0] ?? p.name, age: p.age,
+      group: p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F',
+      yearsRemaining: p.contract.yearsRemaining,
+      capHit: `$${(p.contract.salary / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
+      ufaNext: contractStatus(p) === 'UFA',
+      gp: this.gp.get(p.id) ?? 0,
+      goals: t?.goals ?? 0, assists: t?.assists ?? 0, saves: t?.saves ?? 0, shotsAgainst: t?.shotsAgainst ?? 0,
+      lastGp: last?.gamesPlayed ?? 0,
+      lastGoals: last ? last.ev.goals + last.pp.goals + last.pk.goals : 0,
+      lastPoints: last ? ptsOf(last) : 0,
+      careerGp: nhl.reduce((n, s) => n + s.gamesPlayed, 0),
+      expectedPpg: expectedPointsFor(overall(p.composites, p.position), p.position, p.role),
+      log,
+      morale: p.morale,
+      determination: p.personality.determination,
+      professionalism: p.personality.professionalism,
+      scratchedWeight: scratched?.weight ?? 0,
+      buriedWeight: buried?.weight ?? 0,
+      ...(role ? { roleNote: role.note } : {}),
+      ...(tier !== undefined ? { evTier: tier } : {}),
+      isStarter: ((this.userTeam.lines?.goalies?.[0] as string | undefined) ?? '') === id,
+      ...(p.birthplace ? { birthplace: p.birthplace } : {}),
+      injured: p.injuryStatus !== null,
+      devTrend: p.seasonDevAccrued ?? 0,
+      busy: openIds.has(id),
+      mentored: this.mentorships.has(id),
+    }
+  }
+
+  /** The world as storylines see it today. */
+  private storylineWorld(): SlWorld {
+    const uid = this.userTeamId as string
+    const staff = this.getTeamStaff(uid)
+    const outlet = this.outletFor(uid)
+    const tiers = this.userEvTiers()
+    const open = this.interactions.filter((i) => i.status === 'open')
+    const openIds = new Set(open.map((i) => i.playerId))
+    const players = this.userTeam.roster
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p)
+      .map((p) => this.storylinePlayer(p, tiers, openIds))
+    return {
+      year: this.year,
+      day: this.currentDay,
+      date: this.todayISO(),
+      seasonPct: Math.round(this.seasonFraction() * 100),
+      teamGames: this.standings.get(this.userTeamId)?.gamesPlayed ?? 0,
+      teamName: this.userTeam.name,
+      teamCity: this.userTeam.city,
+      coach: staff.headCoach.name,
+      agm: staff.assistantGM.name,
+      writer: outlet?.writer.name ?? 'The beat writer',
+      outlet: outlet?.outlet ?? 'the local paper',
+      deskFree: open.length === 0,
+      players,
+      shareLine: (a, b) => this.shareUserEvLine(a, b),
+    }
+  }
+
+  /** The narrow host the storyline runner drives (storylineRunner.ts). */
+  private storylineHost(): StorylineHost {
+    const uid = this.userTeamId as string
+    const tot = (id: string): { gp: number; goals: number; assists: number; saves: number; shotsAgainst: number } => {
+      const t = this.totals.get(asPlayerId(id))
+      return { gp: this.gp.get(asPlayerId(id)) ?? 0, goals: t?.goals ?? 0, assists: t?.assists ?? 0, saves: t?.saves ?? 0, shotsAgainst: t?.shotsAgainst ?? 0 }
+    }
+    return {
+      world: this.storylineWorld(),
+      rng: (...keys) => this.rngFor(...keys),
+      ledger: this.contentLedger,
+      raiseScene: ({ subjectId, speaker, headline, text, options }) => {
+        const id = `i${this.interactionCounter++}`
+        this.interactions.unshift({
+          id, playerId: subjectId, teamId: uid, year: this.year, day: this.currentDay,
+          kind: 'unhappy', severity: 'mild', message: text, scene: true,
+          ...(speaker === 'agent' || speaker === 'press' ? { speaker } : {}),
+          // The coach shuts your door; a player knocks on it. Neither is a phone call.
+          ...(speaker === 'coach' || speaker === 'player' ? { inPerson: true as const } : {}),
+          options: options.map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
+          status: 'open',
+        })
+        this.pushNews('contract', headline, text, { playerId: subjectId, teamId: uid, salience: 60 })
+        return id
+      },
+      news: (headline, body, playerId, salience) => {
+        this.pushNews('league', headline, body, { playerId, teamId: uid, ...(salience !== undefined ? { salience } : {}) })
+      },
+      chronicle: (headline, playerIds) => {
+        chronicleEvent(this.chronicle, {
+          year: this.year, day: this.phase === 'regularSeason' ? this.currentDay : 0, kind: 'storyline',
+          teamIds: [uid], playerIds, headline, userInvolved: true,
+        })
+      },
+      totals: tot,
+      clubOf: (playerId) => {
+        const t = this.teamOf(asPlayerId(playerId))
+        const here = (t as string | null) === uid
+        return { here, name: !here && t ? this.data.teams.get(t)?.name ?? null : null }
+      },
+      starterId: () => (this.userTeam.lines?.goalies?.[0] as string | undefined) ?? null,
+      apply: (arc, opt) => this.applyStorylineEffects(arc.playerIds[0]!, arc.playerIds[1], opt.effects),
+      closeScene: (interactionId, optionId, outcome) => {
+        const i = this.interactions.find((x) => x.id === interactionId)
+        if (!i) return
+        i.status = 'resolved'
+        i.chosenOptionId = optionId
+        i.outcome = outcome
+        i.resolvedDay = this.currentDay
+      },
+      isOpen: (interactionId) => this.interactions.some((x) => x.id === interactionId && x.status === 'open'),
+    }
+  }
+
+  /** An answer's effects, through the levers the screens use. Returns a refusal if a real act was blocked. */
+  private applyStorylineEffects(subjectId: string, otherId: string | undefined, e: import('@engine/story/storylines').SlEffects): string | null {
+    const p = this.data.players.get(asPlayerId(subjectId))
+    const o = otherId ? this.data.players.get(asPlayerId(otherId)) : undefined
+    if (!p) return null
+    const clampM = (n: number): number => Math.max(0, Math.min(100, Math.round(n)))
+    const clampF = (n: number): number => Math.max(-5, Math.min(5, n))
+    let refusal: string | null = null
+    if (e.act) {
+      const r = this.performDecisionAct(e.act, p)
+      if (!r.ok) refusal = r.message
+    }
+    if (e.otherStarter && o) {
+      const r = this.performDecisionAct('makeStarter', o)
+      if (!r.ok) refusal = r.message
+    }
+    if (e.mentorship && o) {
+      const r = this.assignMentor(subjectId, otherId!)
+      if (!r.ok) refusal = `You went to make it official and couldn't: ${r.message}`
+    }
+    if (e.list) {
+      p.tradeStatus = 'listed'
+      this.recordWorldAction('shopped', subjectId, 'open')
+    }
+    if (e.morale) p.morale = clampM(p.morale + e.morale)
+    if (e.otherMorale && o) o.morale = clampM(o.morale + e.otherMorale)
+    if (e.form) p.form = clampF(p.form + e.form)
+    if (e.fatigue) p.fatigue = Math.max(0, Math.min(100, p.fatigue + e.fatigue))
+    if (e.challenge) {
+      if (p.personality.determination >= 13) p.form = clampF(p.form + e.challenge.determinedForm)
+      else p.morale = clampM(p.morale + e.challenge.otherwiseMorale)
+    }
+    if (e.roomMorale) {
+      const lr = this.lockerRooms.get(this.userTeamId)
+      if (lr) lr.roomMorale = clampM(lr.roomMorale + e.roomMorale)
+    }
+    if (e.memory === 'backed') this.rememberFor(p, 'backed', (_c, since) => `You stood by him when it was hard (${since})`)
+    if (e.extensionDiscount !== undefined && e.extensionDiscount < 1) {
+      const off = Math.round((1 - e.extensionDiscount) * 100)
+      this.grantExtensionDiscount(subjectId, e.extensionDiscount,
+        `His camp is holding an early-signing number roughly ${off}% under his market ask, until this season ends.`)
+    }
+    return refusal
+  }
+
+  /** One regular-season match day of storylines. */
+  private tickStorylineDay(day: number, userPlayed: boolean): void {
+    if (this.phase !== 'regularSeason' || day <= 0) return
+    tickStorylines(this.storylines, this.storylineHost(), { userPlayed })
+  }
+
+  /** Every step: who joined the GM's NHL roster since the last one, and from where. */
+  private watchStorylineArrivals(): void {
+    const uid = this.userTeamId as string
+    const now = new Map<string, string>()
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      for (const pid of t.roster) now.set(pid as string, tid as string)
+      // The affiliate counts as home: a call-up is not an arrival.
+      if (t.affiliateId) {
+        const a = this.data.teams.get(t.affiliateId)
+        if (a) for (const pid of a.roster) if (!now.has(pid as string)) now.set(pid as string, `farm:${tid as string}`)
+      }
+    }
+    const prev = this.slTeamOf
+    this.slTeamOf = now
+    if (!prev) return
+    for (const pid of this.userTeam.roster) {
+      const id = pid as string
+      const before = prev.get(id)
+      if (before === uid || before === `farm:${uid}`) continue
+      const p = this.data.players.get(pid)
+      if (!p) continue
+      const fromNhl = before && !before.startsWith('farm:') ? this.data.teams.get(asTeamId(before)) : undefined
+      const lastClub = (() => {
+        const s = p.stats[p.stats.length - 1]
+        return s && s.teamId !== uid ? this.data.teams.get(asTeamId(s.teamId)) : undefined
+      })()
+      const from = fromNhl ?? lastClub
+      noteArrival(this.storylines, {
+        playerId: id, year: this.year, day: this.currentDay, date: this.todayISO(),
+        how: fromNhl ? 'trade' : 'signing',
+        ...(from ? { fromTeam: from.name, ...(from.city ? { fromCity: from.city } : {}) } : {}),
+      })
+    }
+  }
+
+  /** Storylines for a view, the room's feuds folded in (feudArc.ts owns those). */
+  private storylineList(opts: { playerId?: string; includeResolved?: boolean }): StorylineView[] {
+    const nameOf = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? 'Unknown'
+    const isOpen = (iid: string): boolean => this.interactions.some((x) => x.id === iid && x.status === 'open')
+    const list = storylineViews(this.storylines, nameOf, isOpen, { year: this.year, ...opts })
+    // The feud arc is the room's own storyline: shown here, run by feudArc.ts.
+    for (const f of this.feud.arcs) {
+      if (f.raisedYear !== this.year && !(opts.includeResolved && f.raisedYear === this.year - 1)) continue
+      if (opts.playerId && f.aId !== opts.playerId && f.bId !== opts.playerId) continue
+      if (!opts.includeResolved && (f.status === 'resolved' || f.status === 'lapsed')) continue
+      const a = nameOf(f.aId), b = nameOf(f.bId)
+      const raised = this.interactions.find((x) => x.id === f.interactionId)
+      list.push({
+        id: f.id, kind: 'feud', label: 'Room feud', title: `${a} and ${b}`,
+        players: [{ playerId: f.aId, name: a }, { playerId: f.bId, name: b }],
+        status: f.status === 'raised' ? 'awaiting' : f.status === 'resolved' || f.status === 'lapsed' ? 'resolved' : 'running',
+        awaitingAnswer: f.status === 'raised' && isOpen(f.interactionId),
+        interactionId: f.interactionId,
+        startedDate: f.raisedDate,
+        beats: [
+          ...(raised ? [{ date: f.raisedDate, headline: `${a} and ${b}`, text: raised.message }] : []),
+          ...(raised?.outcome ? [{ date: f.decidedDate ?? f.raisedDate, headline: 'Your answer', text: raised.outcome }] : []),
+        ],
+      })
+    }
+    return list.sort((x, y) => Number(y.awaitingAnswer) - Number(x.awaitingAnswer) || y.startedDate.localeCompare(x.startedDate))
+  }
+
+  /** Every storyline this season and last (the full list). */
+  getStorylines(): StorylineView[] {
+    return this.storylineList({ includeResolved: true })
+  }
+
+  /* ── the first-season mentor ── */
+
+  /** New career: the GM's choice at the contract screen (default on in the UI). */
+  startMentor(on: boolean): void {
+    const firstSeason = this.phase === 'offseason' ? this.year + 1 : this.year
+    this.mentorState = freshMentorState(on, firstSeason)
+  }
+
+  private mentorFacts(dash: DashboardView): MentorFacts {
+    const uid = this.userTeamId as string
+    const staff = this.getTeamStaff(uid)
+    const phase: MentorFacts['phase'] = this.phase === 'playoffs' ? 'playoffs' : this.phase === 'offseason' ? 'offseason' : 'regularSeason'
+    const capSpace = Math.max(0, dash.salaryCap - dash.capUsed)
+    const inBracket = !!this.playoffs && this.phase === 'playoffs'
+    const userAlive = inBracket && !this.userOutOfPlayoffs()
+    const firstRound = this.playoffs?.rounds?.[0]
+    const field = firstRound ? firstRound.series.length * 2 : 0
+    const rounds = field > 1 ? Math.round(Math.log2(field)) : 0
+    const deadlineLeft = this.phase === 'regularSeason' && this.deadlineDay > 0 && this.currentDay < this.deadlineDay
+      ? this.deadlineDay - this.currentDay : null
+    return {
+      year: this.year,
+      phase,
+      ...(this.phase === 'offseason' && this.offseason ? { offseasonStage: this.offseason.stage } : {}),
+      gamesPlayed: dash.userTeam.standing.gamesPlayed,
+      seasonGames: this.matchDays.length,
+      teamName: this.userTeam.name,
+      agmName: staff.assistantGM.name,
+      coachName: staff.headCoach.name,
+      ...(dash.board?.mandateText ? { mandateText: dash.board.mandateText } : {}),
+      summerDecisions: dash.offseasonDecisions ?? 0,
+      capSpace: `$${(capSpace / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
+      rosterCount: this.userTeam.roster.length,
+      rosterMax: 23,
+      campPending: !!dash.campPending,
+      staffMeetingDue: !!dash.staffMeetingDue,
+      waiverClaims: dash.waiverClaimsAvailable ?? 0,
+      openConversations: this.interactions.filter((i) => i.status === 'open' && i.teamId === uid).length,
+      tradeOffers: dash.tradeOffersPending ?? 0,
+      daysToDeadline: deadlineLeft,
+      ...(this.deadlineDay > 0 ? { deadlineDate: longDate(dayToDateISO(this.year, this.deadlineDay)) } : {}),
+      inPlayoffs: userAlive,
+      outOfPlayoffs: inBracket && !userAlive,
+      ...(rounds > 0 ? { cupWins: rounds * 4 } : {}),
+      storylineLive: this.storylines.arcs.some((a) => a.status !== 'resolved' && a.startedYear === this.year),
+    }
+  }
+
+  /** Advance the mentor from today's dashboard and return its notes (null when off). */
+  private mentorFor(dash: DashboardView): MentorView | null {
+    const st = this.mentorState
+    if (!st) return null
+    const f = this.mentorFacts(dash)
+    tickMentor(st, f)
+    return mentorView(st, f)
+  }
+
+  /** Settings switch: First-season mentor On / Off. */
+  setMentorEnabled(on: boolean): void {
+    if (!this.mentorState) this.startMentor(on)
+    else setMentorEnabledIn(this.mentorState, on)
+  }
+
+  /** "Got it" on a mentor note. */
+  dismissMentorTip(tipId: string): boolean {
+    return this.mentorState ? dismissMentorTipIn(this.mentorState, tipId) : false
   }
 
   /* ───────────── feud arcs (story audit 2026-10 §4; feudArc.ts) ───────────── */
@@ -5396,6 +5739,11 @@ export class Career {
     if (feudArc) {
       const message = this.applyFeudChoice(feudArc, interaction, optionId as FeudChoice)
       return { ok: true, message }
+    }
+    // An off-ice storyline scene (docs/STORYLINES.md): authored answers, real levers.
+    if (arcForInteraction(this.storylines, interactionId)) {
+      const message = answerStoryline(this.storylines, this.storylineHost(), interactionId, optionId)
+      if (message !== null) return { ok: true, message }
     }
 
     // Authored dilemma? Its options carry hand-written effects and a receipt,
@@ -6298,6 +6646,8 @@ export class Career {
     // Living Ledger: leaks break, confrontations walk in, agents call — the
     // world responding to what the GM did (docs/NARRATIVE-ENGINE.md layer 0).
     this.processLedgerReactions(day)
+    // Off-ice storylines: callbacks on running arcs, maybe one new scene (docs/STORYLINES.md).
+    this.tickStorylineDay(day, wonByTeam.has(this.userTeamId as string))
 
     /* ── the salience engine: publish today's genuinely interesting stories ── */
     // Voices first: the men react to what happened to THEM before the pundit
@@ -12814,6 +13164,8 @@ export class Career {
     const moved = this.stepInner()
     // Club status: departures, homecomings, the confidence trail.
     this.clubStatusScan()
+    // Storylines: who joined the GM's roster today, and from where.
+    this.watchStorylineArrivals()
     return moved
   }
 
@@ -31084,7 +31436,7 @@ export class Career {
       avgSalary,
     }
 
-    return {
+    const dash: DashboardView = {
       leagueName: this.data.league.name,
       year: this.year,
       phase: this.phase,
@@ -31194,6 +31546,13 @@ export class Career {
       ...(this.waiverWire.length > 0 ? { waiverClaimsAvailable: this.waiverWire.length } : {}),
       ...(this.ownerRequest && !this.ownerRequest.commitment ? { ownerRequestPending: true } : {}),
     }
+    // Off-ice storylines (live ones) and the first-season mentor's notes ride the
+    // dashboard so the shell refreshes them for free (docs/STORYLINES.md, MENTOR.md).
+    const live = this.storylineList({})
+    if (live.length > 0) dash.storylines = live
+    const mentor = this.mentorFor(dash)
+    if (mentor) dash.mentor = mentor
+    return dash
   }
 
   getSquad(): SquadView {
@@ -31643,6 +32002,10 @@ export class Career {
     // Club status: his standing at every club where he has one.
     const statuses = this.clubStatusForPlayer(pid as string)
     if (statuses.length > 0) profile.clubStatus = statuses
+
+    // Off-ice storylines about him, this season and last (docs/STORYLINES.md).
+    const stories = this.storylineList({ playerId: pid as string, includeResolved: true })
+    if (stories.length > 0) profile.storylines = stories
 
     return profile
   }
@@ -42311,6 +42674,8 @@ export class Career {
       gmJobMarket: this.gmJobMarket ? this.gmJobMarket.map((o) => ({ ...o })) : undefined,
       ownerRequest: this.ownerRequest ? { ...this.ownerRequest } : undefined,
       feudState: structuredClone(this.feud),
+      storylines: structuredClone(this.storylines),
+      ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
@@ -42554,6 +42919,10 @@ export class Career {
     career.gmJobMarket = snapshot.gmJobMarket ? snapshot.gmJobMarket.map((o) => ({ ...o })) : null
     career.ownerRequest = snapshot.ownerRequest ? { ...snapshot.ownerRequest } : null
     if (snapshot.feudState) career.feud = structuredClone(snapshot.feudState)
+    // Storylines + mentor: additive. An old save has no storylines and the mentor off
+    // (he is past his first season), docs/MENTOR.md.
+    career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
+    career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []

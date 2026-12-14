@@ -22,6 +22,7 @@ import { CategoryIcon, Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SPAN_RGB, spanDayOf, spanRange } from '../lib/calendarSpans'
 import { bumpRefresh, toast } from '../components/store'
+import { StorylineList } from '../components/Storylines'
 
 /* ── category metadata ── */
 const CAT_COLOR: Record<NewsCategory, string> = {
@@ -391,6 +392,13 @@ export function DashboardScreen(): JSX.Element {
               boxScore={boxScore ?? null}
               onBoxScore={() => nav.navigate('matchcenter')}
             />
+          )}
+
+          {/* Off-ice storylines (docs/STORYLINES.md) — only when one is live: no empty cards */}
+          {shown('storylines') && (d.storylines?.length ?? 0) > 0 && (
+            <Panel title="Storylines">
+              <StorylineList items={d.storylines ?? []} compact max={3} />
+            </Panel>
           )}
 
           {/* Top scorers — points once the season runs; your projected core in summer */}

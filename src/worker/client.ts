@@ -95,10 +95,15 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', boardCanFire?: boolean): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
-    return this.send({ type: 'startCareer', teamId, ...(startAt ? { startAt } : {}), ...(boardCanFire === false ? { boardCanFire: false } : {}) }, 300_000)
+    return this.send({
+      type: 'startCareer', teamId,
+      ...(startAt ? { startAt } : {}),
+      ...(opts?.mentor !== undefined ? { mentor: opts.mentor } : {}),
+      ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
+    }, 300_000)
   }
 
   /* ── calendar ── */
@@ -732,6 +737,18 @@ export class SimClient {
 
   getGMRelationships(): Promise<WorkerResponse> {
     return this.send({ type: 'getGMRelationships' })
+  }
+
+  setMentorEnabled(on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setMentorEnabled', on })
+  }
+
+  dismissMentorTip(tipId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'dismissMentorTip', tipId })
+  }
+
+  getStorylines(): Promise<WorkerResponse> {
+    return this.send({ type: 'getStorylines' })
   }
 
   getMentorships(): Promise<WorkerResponse> {

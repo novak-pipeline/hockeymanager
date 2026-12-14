@@ -17,6 +17,7 @@ import { UserTeamContext } from './components/UserTeamContext'
 import { TopNav } from './components/TopNav'
 import { LeagueTicker } from './components/LeagueTicker'
 import { SideNav } from './components/SideNav'
+import { MentorCard } from './components/MentorCard'
 import { TeamColorsProvider } from './components/Crest'
 import { SubTabBar } from './components/SubTabBar'
 import { useGlobalTeamTheme } from './components/ThemeScope'
@@ -125,6 +126,8 @@ export function App(): JSX.Element {
   // Mod picker state
   const [availableMods, setAvailableMods] = useState<ModListEntry[]>([])
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
+  // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
+  const [mentor, setMentor] = useState(true)
 
   const resumeInfo: ResumeInfo | null = saves.length > 0
     ? {
@@ -233,7 +236,7 @@ export function App(): JSX.Element {
       detail: 'The owner is setting your mandate. The league office is sending over the paperwork.',
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', opts?.boardCanFire), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -285,6 +288,8 @@ export function App(): JSX.Element {
             <ClubPickerScreen
               teams={teams}
               busy={busy}
+              mentor={mentor}
+              setMentor={setMentor}
               onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
@@ -1081,6 +1086,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </div>
         )}
         <PlayerActionMenu />
+        {/* First-season mentor (docs/MENTOR.md): a card beside the game, never a gate. */}
+        <MentorCard mentor={dashboard?.mentor} hidden={!!watched || !!processing || officeOpen} />
         {officeMounted && !watched && (
           <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
             <OfficeHub

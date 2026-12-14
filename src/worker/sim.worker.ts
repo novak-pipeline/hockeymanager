@@ -119,6 +119,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       // Summer takeover: the game begins the day after the draft the database
       // already reflects — instant, rosters exactly as imported.
       if (req.startAt === 'offseason') career.startAtOffseason()
+      // The mentor's year starts with the career; off unless the GM chose it.
+      career.startMentor(req.mentor === true)
       return { id: req.id, type: 'view', view: career.view() }
     }
 
@@ -616,6 +618,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'gmJobMarket', gmJobMarket: must().getGMJobMarket() }
     case 'getGMRelationships':
       return { id: req.id, type: 'gmRelationships', gmRelationships: must().getGMRelationships() }
+    case 'setMentorEnabled':
+      must().setMentorEnabled(req.on)
+      return dashboard(req.id)
+    case 'dismissMentorTip':
+      must().dismissMentorTip(req.tipId)
+      return dashboard(req.id)
+    case 'getStorylines':
+      return { id: req.id, type: 'storylines', storylines: must().getStorylines() }
     case 'getMentorships':
       return { id: req.id, type: 'mentorships', mentorships: must().getMentorships() }
     case 'assignMentor': {

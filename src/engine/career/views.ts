@@ -730,6 +730,10 @@ export interface DashboardView {
   gmFired?: boolean
   /** Players currently claimable on the in-season waiver wire (badge for a nudge). */
   waiverClaimsAvailable?: number
+  /** Live off-ice storylines on the GM's club (docs/STORYLINES.md). Absent = none live. */
+  storylines?: import('@engine/story/storylines').StorylineView[]
+  /** The first-season mentor's unread notes (docs/MENTOR.md). Absent = mentor never set (old save). */
+  mentor?: import('./mentor').MentorView
   /** True when the owner has a pending directive awaiting the GM's response. */
   ownerRequestPending?: boolean
 }
@@ -995,6 +999,8 @@ export interface PlayerProfileView extends PlayerBadge {
   awards?: Array<{ award: string; year?: number }>
   /** His standing at every club where he earned one (current club first). */
   clubStatus?: PlayerClubStatusView[]
+  /** Off-ice storylines about him, this season and last (docs/STORYLINES.md). */
+  storylines?: import('@engine/story/storylines').StorylineView[]
 
   /**
    * A1: the career told as prose — FM-style, updating as the career happens,
@@ -3482,6 +3488,10 @@ export interface CareerSnapshot {
   ownerRequest?: import('@engine/league/ownerMeddling').OwnerRequest
   /** Feud arcs (story audit 2026-10 §4). Optional/additive. */
   feudState?: import('@engine/league/feudArc').FeudState
+  /** Off-ice storylines (docs/STORYLINES.md). Optional/additive: an old save starts with none. */
+  storylines?: import('@engine/story/storylines').StorylineState
+  /** The first-season mentor (docs/MENTOR.md). Optional/additive: absent = mentor off (old save). */
+  mentor?: import('./mentor').MentorState
   /** Rivalry heat carried between meetings (league/heatLedger.ts). Optional/additive — absent = no history. */
   heatLedger?: import('@engine/league/heatLedger').HeatLedgerState
   /** An international tournament in progress (loop audit F18). Optional/additive. */

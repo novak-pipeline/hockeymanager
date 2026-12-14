@@ -65,6 +65,9 @@ export function ClubPickerScreen(props: {
   busy: boolean
   onPick: (team: TeamInfo, opts?: { boardCanFire: boolean }) => void
   onBack: () => void
+  /** First-season mentor (docs/MENTOR.md): the assistant GM's notes through year one. */
+  mentor?: boolean
+  setMentor?: (on: boolean) => void
 }): JSX.Element {
   const [stage, setStage] = useState<'browse' | 'contract'>('browse')
   const [query, setQuery] = useState('')
@@ -103,6 +106,8 @@ export function ClubPickerScreen(props: {
         rank={rankOf.get(club.teamId) ?? total}
         total={total}
         busy={props.busy}
+        mentor={props.mentor ?? true}
+        {...(props.setMentor ? { setMentor: props.setMentor } : {})}
         onSign={(boardCanFire) => props.onPick(club, { boardCanFire })}
         onBack={() => setStage('browse')}
       />
@@ -308,6 +313,8 @@ function ContractStep(props: {
   rank: number
   total: number
   busy: boolean
+  mentor: boolean
+  setMentor?: (on: boolean) => void
   onSign: (boardCanFire: boolean) => void
   onBack: () => void
 }): JSX.Element {
@@ -375,6 +382,25 @@ function ContractStep(props: {
             <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>
             <p>{sit.brief}</p>
           </section>
+
+          {props.setMentor && (
+            <label className="nc-mentor">
+              <input
+                type="checkbox"
+                data-nav
+                checked={props.mentor}
+                onChange={(e) => props.setMentor?.(e.target.checked)}
+                disabled={props.busy}
+              />
+              <span className="nc-mentor-text">
+                <span className="nc-mentor-name">First-season mentor: {props.mentor ? 'On' : 'Off'}</span>
+                <span className="nc-mentor-note">
+                  Your assistant GM leaves a short note the first time each part of the job comes up: the inbox, the lines,
+                  the board, free agency, the deadline, the playoffs. Switch it off any time in Settings.
+                </span>
+              </span>
+            </label>
+          )}
 
           <footer className="nc-sign-row">
             <p className="nc-sign-note">
