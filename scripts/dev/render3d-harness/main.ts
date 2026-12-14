@@ -12,6 +12,7 @@ import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
+import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
@@ -238,6 +239,10 @@ if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
 if (q.get('roll') === '0') ROLL.physics = false
 if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
 if (q.get('glovetap') === '0') r.gloveTap = false
+// ?shotsweep=0: the old shot facing (within 70 deg of the net) instead of the body set so the clip's sweep runs down the shot line
+if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
+// ?sweepk=0.5 scales every clip's sweep offset (tuning)
+if (q.has('sweepk')) for (const k of Object.keys(SHOT_SWEEP.deg)) SHOT_SWEEP.deg[k]! *= Number(q.get('sweepk'))
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false
 // ?nftie=dropF:0,tipFt:3: try net-front numbers (netFront.ts NET_TIE) without a rebuild
