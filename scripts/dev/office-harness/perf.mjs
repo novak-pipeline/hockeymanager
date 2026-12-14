@@ -10,7 +10,7 @@ const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
 p.on('pageerror', (e) => console.log('[pageerror]', e.message))
 await p.goto(`http://localhost:${port}/?clean=1&manual=1&w=1920&h=1080&${q}`)
 await p.waitForFunction(() => window.__office?.ready, null, { timeout: 180000 })
-for (const s of ['hero', 'computer', 'phone', 'trophies', 'door', 'window']) {
+for (const s of ['hero', 'computer', 'phone', 'trophies', 'door', 'window', 'lounge']) {
   const ms = await p.evaluate(({ s, n }) => { window.__office.shot(s); return window.__office.perf(n) }, { s, n })
   console.log(`${s.padEnd(9)} ${ms.toFixed(2)} ms/frame  (${(1000 / ms).toFixed(0)} fps)`)
 }

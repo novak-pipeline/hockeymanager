@@ -37,12 +37,13 @@ const WALL_SLOT = /^(case|trophy|top|centre|wide)/
 const CASE_PAGE = 12
 
 const HINT: Record<OfficeShotName, string> = {
-  hero: 'The computer, the phone, the trophy wall, the door or the window · drag to look around, scroll to zoom',
+  hero: 'The computer, the phone, the trophy wall, the door, the window or the lounge behind you · drag to look around, scroll to zoom',
   computer: 'Back to the desk',
   phone: 'The phone',
   trophies: 'Hover an item for its plaque, click to read it',
   door: 'The meeting room',
   window: 'The building',
+  lounge: 'The lounge',
 }
 
 export function OfficeHub(props: {
@@ -324,7 +325,7 @@ export function OfficeHub(props: {
           {shot === 'hero' && !hotHover && (
             <div className="office-hint">{HINT.hero}{call ? ' · the phone is ringing' : ''}{meetingWaiting ? ' · someone is waiting outside' : ''}</div>
           )}
-          {shot === 'hero' && hotHover && <div className="office-hint">{hotHover === 'computer' ? 'Sit down at the desk' : hotHover === 'phone' ? (call ? `Pick up · ${call.callerName}` : 'The phone') : hotHover === 'door' ? 'The meeting room' : hotHover === 'window' ? 'Look out at the building' : 'The trophy wall'}</div>}
+          {shot === 'hero' && hotHover && <div className="office-hint">{hotHover === 'computer' ? 'Sit down at the desk' : hotHover === 'phone' ? (call ? `Pick up · ${call.callerName}` : 'The phone') : hotHover === 'door' ? 'The meeting room' : hotHover === 'window' ? 'Look out at the building' : hotHover === 'lounge' ? 'The lounge' : 'The trophy wall'}</div>}
           {shot !== 'hero' && <div className="office-hint">{HINT[shot]} · click anywhere else to step back</div>}
           {fresh.length > 0 && shot === 'hero' && panel === 'none' && !card && (
             <div className="office-fresh">

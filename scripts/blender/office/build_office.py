@@ -222,9 +222,11 @@ m_wall = textured('wall_paint', f'{G}/wall_paint.jpg', 3.2, nor=f'{T}/plastered_
 m_ceiling = flat('ceiling', (0.80, 0.78, 0.74), 0.9)
 m_walnut = textured('walnut', f'{G}/walnut_dark.jpg', 1.8,
                     nor=f'{T}/walnut_veneer/walnut_veneer_nor_gl_2k.jpg', arm=f'{T}/walnut_veneer/walnut_veneer_arm_2k.jpg', coat=0.3, nrm_strength=0.6)
-m_rug = textured('rug', f'{G}/rug_navy.jpg', 0.6, nor=f'{T}/wool_boucle/wool_boucle_nor_gl_1k.jpg', rough=0.95, nrm_strength=0.6)
-m_leather = textured('desk_pad', f'{T}/brown_leather/brown_leather_Diffuse_1k.jpg', 0.4,
-                     nor=f'{T}/brown_leather/brown_leather_nor_gl_1k.jpg', arm=f'{T}/brown_leather/brown_leather_arm_1k.jpg')
+AC = f'{A}/ambientcg'
+# round 4: a real plush navy rug (ambientCG Carpet012, CC0)
+m_rug = textured('rug', f'{AC}/Carpet012/Carpet012_2K-JPG_Color.jpg', 0.8, nor=f'{AC}/Carpet012/Carpet012_2K-JPG_NormalGL.jpg', rough=0.97, nrm_strength=0.8)
+m_leather = textured('desk_pad', f'{T}/fabric_leather_02/fabric_leather_02_Diffuse_1k.jpg', 0.4,
+                     nor=f'{T}/fabric_leather_02/fabric_leather_02_nor_gl_1k.jpg', arm=f'{T}/fabric_leather_02/fabric_leather_02_arm_1k.jpg')
 m_bronze = flat('dark_bronze', (0.035, 0.03, 0.026), 0.35, 1.0)
 m_niche = flat('niche_back', (0.018, 0.022, 0.032), 0.9)
 m_plinth = flat('plinth', (0.01, 0.01, 0.01), 0.6)
@@ -232,7 +234,9 @@ m_trim = flat('trim_paint', (0.72, 0.70, 0.66), 0.5)
 m_silver = flat('silver', (0.78, 0.79, 0.8), 0.2, 1.0)
 m_gold = flat('gold', (1.0, 0.74, 0.34), 0.18, 1.0)
 m_brass = flat('brass', (0.78, 0.58, 0.3), 0.3, 1.0)
-m_alu = flat('aluminium', (0.8, 0.81, 0.83), 0.3, 1.0)
+# brushed aluminium (ambientCG Metal009, CC0): the monitor, the keyboard, the downlight rims
+m_alu = textured('aluminium', f'{AC}/Metal009/Metal009_2K-JPG_Color.jpg', 0.3, nor=f'{AC}/Metal009/Metal009_2K-JPG_NormalGL.jpg', rough=0.32, nrm_strength=0.4)
+bsdf_of(m_alu).inputs['Metallic'].default_value = 1.0
 m_graphite = flat('graphite', (0.025, 0.026, 0.03), 0.45)
 m_keys = flat('keys', (0.05, 0.05, 0.055), 0.5)
 m_phone_keys = flat('phone_keys', (0.09, 0.09, 0.1), 0.45)
@@ -430,9 +434,9 @@ ledo = bpy.context.object; ledo.name = 'Phone_led'; ledo.data.materials.append(m
 lathe('Mug', [(0.0, 0.0), (0.04, 0.0), (0.042, 0.004), (0.042, 0.095), (0.039, 0.096), (0.037, 0.01), (0.0, 0.01)], m_ceramic, (DX + 0.22, DY + 0.25, DZ), bake='')
 bpy.ops.mesh.primitive_torus_add(major_radius=0.025, minor_radius=0.006, location=(DX + 0.265, DY + 0.25, DZ + 0.05), rotation=(math.radians(90), 0, 0))
 t = bpy.context.object; t.name = 'Mug_handle'; t.data.materials.append(m_ceramic); tag(t, '')
-box('Notepad', (0.15, 0.21, 0.008), (DX + 0.2, DY - 0.2, DZ + 0.004), m_paper, bake='PROPS', bevel=0.001, rot=(0, 0, math.radians(-8)))
+# (round 4) Poly Haven notepads and stationery are placed with the set dressing below
 cyl('Pen', 0.0045, 0.14, (DX + 0.29, DY - 0.2, DZ + 0.0125), m_graphite, rot=(math.radians(90), 0, math.radians(10)), bake='')
-cyl('Desk_puck', 0.038, 0.0254, (DX + 0.8, DY + 0.28, DZ + 0.0127), m_rubber, bake='PROPS')
+
 
 # ------------------------------------------------------------------ trophy wall built-in (FURN) on the east wall
 UX0, UX1 = 3.1, 3.5                # front face, back
@@ -583,7 +587,7 @@ for i, y in enumerate((0.85, 1.12, 1.4)):
 
 # ------------------------------------------------------------------ chairs, rug, plants, desk photo
 cr, cn = import_gltf(f'{A}/models/mid_century_lounge_chair/mid_century_lounge_chair.gltf', 'GM_chair', (DX - 0.25, DY - 0.88, 0), rot_z=math.radians(180 + 8))
-gr, gn = import_gltf(f'{A}/models/modern_arm_chair_01/modern_arm_chair_01.gltf', 'Guest_chair', (2.55, -2.35, 0), rot_z=math.radians(-135))
+
 pr, pn = import_gltf(f'{A}/models/potted_plant_01/potted_plant_01.gltf', 'Plant_NE', (2.82, 2.62, 0), rot_z=math.radians(40), bake='')
 pr2, pn2 = import_gltf(f'{A}/models/potted_plant_02/potted_plant_02.gltf', 'Plant_SW', (-3.05, -2.6, 0), rot_z=math.radians(10), bake='')
 dr, dn = import_gltf(f'{A}/models/standing_picture_frame_01/standing_picture_frame_01.gltf', 'Desk_photo', (DX + 0.88, DY + 0.24, DZ), rot_z=math.radians(-90 - 30))
@@ -600,7 +604,7 @@ def bbox_world(objs):
             lo = Vector(map(min, lo, w)); hi = Vector(map(max, hi, w))
     return lo, hi
 # the desk lamp, back left of the desk, its head toward the keyboard: a warm pool on the desk
-lr, ln = import_gltf(f'{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf', 'Desk_lamp', (DX - 0.88, DY + 0.34, DZ), rot_z=math.radians(-30), scale=0.62)
+lr, ln = import_gltf(f'{A}/models/desk_lamp_arm_01/desk_lamp_arm_01.gltf', 'Desk_lamp', (DX - 0.88, DY + 0.34, DZ), rot_z=math.radians(-30), scale=0.62, bake='')
 # the CC0 lamp is workshop orange: refinish it in dark bronze to sit with the room's metals
 for o in ln:
     if o.type == 'MESH':
@@ -629,13 +633,15 @@ print('desk lamp bulb at', tuple(round(v, 3) for v in lo_.location), flush=True)
 lo_.rotation_euler = (Vector((DX - 0.45, DY - 0.05, DZ)) - lo_.location).to_track_quat('-Z', 'Y').to_euler()
 # two linen-shade wall sconces on the door wall: by the door, and by the window end of the whiteboard
 def sconce(name, y, z):
-    x = -RX
-    cyl(name + '_plate', 0.05, 0.012, (x + 0.006, y, z), m_brass, rot=(0, math.radians(90), 0), bake='PROPS')
-    cyl(name + '_arm', 0.008, 0.12, (x + 0.07, y, z), m_brass, rot=(0, math.radians(90), 0), bake='PROPS')
-    lathe(name + '_shade', [(0.095, -0.11), (0.1, -0.11), (0.088, 0.11), (0.083, 0.11)], m_linen, (x + 0.17, y, z + 0.02), bake='PROPS')
-    cyl(name + '_glow', 0.08, 0.2, (x + 0.17, y, z + 0.02), m_lampshade, bake='')
-    li = bpy.data.lights.new(name, 'POINT'); li.energy = 5; li.color = (1.0, 0.7, 0.44); li.shadow_soft_size = 0.05
-    o = link(bpy.data.objects.new(name, li)); o.location = (x + 0.17, y, z + 0.02)
+    # Poly Haven industrial wall sconce (CC0) on the door wall; its bulb glows warm, a point light in it
+    root, new = import_gltf(f'{A}/models/industrial_wall_sconce/industrial_wall_sconce.gltf', name, (-RX + 0.0, y, z - 0.17), rot_z=math.radians(90), scale=1.15, bake='')
+    for o in new:
+        if o.type != 'MESH': continue
+        for sl in o.material_slots:
+            if sl.material and sl.material.name.endswith('_bulb'):
+                b = bsdf_of(sl.material); b.inputs['Emission Color'].default_value = (1.0, 0.68, 0.38, 1); b.inputs['Emission Strength'].default_value = 5.0
+    li = bpy.data.lights.new(name, 'POINT'); li.energy = 6; li.color = (1.0, 0.7, 0.44); li.shadow_soft_size = 0.04
+    o = link(bpy.data.objects.new(name + '_light', li)); o.location = (-RX + 0.2, y, z)
 sconce('Sconce_door', -2.42, 1.65)
 sconce('Sconce_window', 2.58, 1.62)
 # the scouting binder and a clipboard of notes on the desk; a succulent on the credenza; a clock over the door
@@ -644,6 +650,118 @@ import_gltf(f'{A}/models/clipboard/clipboard.gltf', 'Desk_clipboard', (DX + 0.02
 import_gltf(f'{A}/models/potted_plant_04/potted_plant_04.gltf', 'Cred_plant', (-RX + 0.3, 2.0, CTOP), rot_z=math.radians(30), bake='')
 cr2, cn2 = import_gltf(f'{A}/models/wall_clock/wall_clock.gltf', 'Wall_clock', (-RX + 0.03, -1.25, 2.55), rot_z=math.radians(-90))
 
+
+# ------------------------------------------------------------------ round 4: the lounge, the mini bar, the south wall
+def place(aid, name, rot=0.0, scale=1.0, bake='', **at):
+    """Import a CC0 model and move it so its world bounds meet `at` (cx, cy, xmin…zmax).
+    Round-4 set dressing is not lightmapped (bake ''): it is lit by the room's probes in the viewer and
+    still casts its shadows into the room's bake. Lightmapped, its decimated meshes split into thousands
+    of micro UV islands and the cabinet baked black."""
+    g = f'{A}/models/{aid}/{aid}.gltf'
+    if os.path.exists(g):
+        root, new = import_gltf(g, name, (0, 0, 0), rot_z=math.radians(rot), scale=scale, bake=bake)
+    else:  # some Poly Haven models only come as .blend
+        root, new = append_blend(f'{A}/models/{aid}/{aid}.blend', name, (0, 0, 0), rot_z=math.radians(rot), pick=lambda n: True, bake=bake)
+        root.scale = (scale,) * 3
+    budget = at.pop('budget', 8000)
+    tris = sum(sum(len(p_.vertices) - 2 for p_ in o.data.polygons) for o in new if o.type == 'MESH')
+    if tris > budget:
+        for o in new:
+            if o.type != 'MESH': continue
+            o.data = o.data.copy()
+            m_ = o.modifiers.new('dec', 'DECIMATE'); m_.ratio = budget / tris
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier='dec')
+    for o in new:
+        if o.type != 'MESH': continue
+        for sl in o.material_slots:
+            if not sl.material or not sl.material.use_nodes: continue
+            for n_ in sl.material.node_tree.nodes:
+                if n_.type == 'TEX_IMAGE' and n_.image and n_.image.size[0] > 1024:
+                    n_.image.scale(1024, max(1, n_.image.size[1] * 1024 // n_.image.size[0]))
+    lo, hi = bbox_world(new)
+    d = Vector((0, 0, 0))
+    for k, v in at.items():
+        if k[0] == 'c':
+            ax = 'xyz'.index(k[1]); cur = (lo[ax] + hi[ax]) / 2
+        else:
+            ax = 'xyz'.index(k[0]); cur = (lo if k.endswith('min') else hi)[ax]
+        d[ax] = v - cur
+    root.location = Vector(root.location) + d
+    bpy.context.view_layer.update()
+    return root, new
+SW = -RY + 0.01   # the south wall's face
+# the mini bar: a console with wine, brass goblets and the mantel clock; a framed print above it
+place('ClassicConsole_01', 'Bar_console', rot=180, cx=-2.5, ymin=SW, zmin=0)
+clo, chi = bbox_world([o for o in bpy.data.objects['Bar_console'].children_recursive])
+place('wine_bottles_01', 'Bar_wine', rot=180, scale=0.75, cx=-2.85, cy=SW + 0.2, zmin=chi.z)
+place('brass_goblets', 'Bar_goblets', rot=180, scale=0.6, cx=-2.15, cy=SW + 0.22, zmin=chi.z)
+place('mantel_clock_01', 'Bar_clock', rot=180, cx=-2.5, cy=SW + 0.12, zmin=chi.z)
+place('fancy_picture_frame_01', 'Bar_print', rot=180, scale=1.2, cx=-2.5, ymin=SW, cz=1.75)
+# the book cabinet: books on two shelves (rays find the shelves), the bust on top
+place('vintage_cabinet_01', 'Book_cabinet', rot=180, scale=0.8, cx=-0.35, ymin=SW, zmin=0)
+klo, khi = bbox_world([o for o in bpy.data.objects['Book_cabinet'].children_recursive])
+dg = bpy.context.evaluated_depsgraph_get()
+for i, z0 in enumerate((khi.z - 0.5, (klo.z + khi.z) / 2)):
+    for j, xo in enumerate((-0.45, 0.4)):
+        hit, loc, nrm, idx, ob, mx = scene.ray_cast(dg, Vector(((klo.x + khi.x) / 2 + xo, (klo.y + khi.y) / 2 + 0.05, z0)), Vector((0, 0, -1)), distance=0.6)
+        if hit and ob and ob.name.startswith('vintage_cabinet'):
+            place('book_encyclopedia_set_01', f'Cab_books_{i}{j}', rot=180 + (8 if j else -5), scale=0.6, cx=loc.x, cy=loc.y, zmin=loc.z + 0.002)
+# the lounge: the sofa on the south wall, a coffee table and an ottoman, prints over the sofa, a pendant
+place('sofa_02', 'Lounge_sofa', rot=180, scale=1.05, cx=1.85, ymin=SW + 0.02, zmin=0)
+slo, shi = bbox_world([o for o in bpy.data.objects['Lounge_sofa'].children_recursive])
+place('modern_coffee_table_01', 'Lounge_table', rot=90, cx=1.85, cy=shi.y + 0.55, zmin=0)
+# the CC0 table is concrete and orange: refinish it in Poly Haven dark wood to sit with the sofa and cabinet
+m_darkwood = textured('dark_wood', f'{T}/dark_wood/dark_wood_Diffuse_2k.jpg', 1.2, nor=f'{T}/dark_wood/dark_wood_nor_gl_2k.jpg', arm=f'{T}/dark_wood/dark_wood_arm_2k.jpg', coat=0.35, nrm_strength=0.5)
+for o in bpy.data.objects['Lounge_table'].children_recursive:
+    if o.type == 'MESH':
+        for sl in o.material_slots: sl.material = m_darkwood
+        bpy.context.view_layer.update(); box_uv(o.data, o.matrix_world)
+tlo, thi = bbox_world([o for o in bpy.data.objects['Lounge_table'].children_recursive])
+place('brass_candleholders', 'Lounge_candles', rot=180, scale=0.42, cx=2.1, cy=(tlo.y + thi.y) / 2, zmin=thi.z)
+place('Ottoman_01', 'Lounge_ottoman', rot=20, scale=0.9, cx=0.55, cy=(tlo.y + thi.y) / 2 + 0.1, zmin=0)
+for k, (aid, x) in enumerate((('hanging_picture_frame_02', 1.2), ('hanging_picture_frame_01', 1.95), ('hanging_picture_frame_03', 2.6))):
+    place(aid, f'Lounge_print_{k}', rot=180, scale=0.75 if k == 1 else 0.85, cx=x, ymin=SW, cz=1.62)
+place('modern_ceiling_lamp_01', 'Lounge_pendant', rot=0, cx=1.85, cy=(tlo.y + thi.y) / 2, zmax=H, bake='')
+pend = bpy.data.lights.new('Lounge_pendant_light', 'POINT'); pend.energy = 18; pend.color = (1.0, 0.76, 0.5); pend.shadow_soft_size = 0.08
+plo, phi = bbox_world([o for o in bpy.data.objects['Lounge_pendant'].children_recursive])
+link(bpy.data.objects.new('Lounge_pendant_light', pend)).location = (1.85, (tlo.y + thi.y) / 2, plo.z + 0.08)
+for o in bpy.data.objects['Lounge_pendant'].children_recursive:
+    if o.type == 'MESH':
+        for sl in o.material_slots:
+            if sl.material and 'globe' in sl.material.name:
+                b = bsdf_of(sl.material); b.inputs['Emission Color'].default_value = (1.0, 0.8, 0.58, 1); b.inputs['Emission Strength'].default_value = 1.1
+# (a folded herringbone throw was tried on the sofa: as a bevelled box it read as a grey slab; cut)
+# desk: notepads and stationery
+place('office_notepads', 'Desk_notepads', rot=-8, scale=0.34, cx=DX + 0.2, cy=DY - 0.22, zmin=DZ + 0.001)
+# (stationery_supplies was tried by the monitor: splayed pencils read as clutter in the phone shot; cut)
+# velvet drapes at both ends of the window: pleated panels hung from a bronze rod under the soffit
+# navy velvet: the tint lives in the image (make_textures.py), since glTF carries one colour map
+m_drape = textured('drape_velvet', f'{G}/velvet_navy.jpg', 0.5, nor=f'{T}/velour_velvet/velour_velvet_nor_gl_1k.jpg', rough=0.85)
+def drape(name, x0, x1):
+    nx, nz, top, bot = 36, 20, SOFFIT - 0.04, 0.02
+    yb = RY - 0.12
+    verts, faces = [], []
+    for j in range(nz + 1):
+        z = bot + (top - bot) * j / nz
+        for i in range(nx + 1):
+            t = i / nx
+            x = x0 + (x1 - x0) * t
+            depth = 0.045 * (0.5 + 0.5 * math.sin(t * math.pi * 2 * 7)) * (0.8 + 0.2 * (1 - j / nz))
+            verts.append((x, yb - depth, z))
+    for j in range(nz):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+    me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.materials.append(m_drape)
+    o = link(bpy.data.objects.new(name, me))
+    mod = o.modifiers.new('t', 'SOLIDIFY'); mod.thickness = 0.006
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.modifier_apply(modifier='t'); o.select_set(False)
+    for p_ in me.polygons: p_.use_smooth = True
+    bpy.context.view_layer.update(); box_uv(me, o.matrix_world); tag(o, 'FURN')
+    cyl(name + '_rod', 0.012, x1 - x0 + 0.12, ((x0 + x1) / 2, yb - 0.02, top + 0.02), m_bronze, rot=(0, math.radians(90), 0), bake='')
+drape('Drape_W', -3.1, -2.55)
+drape('Drape_E', 2.55, 3.1)
 
 # rug
 bm = bmesh.new()
@@ -688,6 +806,8 @@ CAMS = {
     'door':     {'pos': (0.55, -0.2, 1.62), 'target': (-3.5, -0.35, 1.3), 'fov': 62},
     # round 3: stand at the glass beside the desk and look down at the ice
     'window':   {'pos': (-0.78, 2.32, 1.66), 'target': (-0.4, 8.0, 0.72), 'fov': 70},
+    # round 4: turn round from beside the desk to the lounge corner and the south wall
+    'lounge':   {'pos': (1.05, 0.75, 1.5), 'target': (0.85, -3.0, 0.78), 'fov': 78},
 }
 for nm, c in CAMS.items():
     cd = bpy.data.cameras.new(f'CAM_{nm}'); cd.lens_unit = 'FOV'; cd.sensor_fit = 'VERTICAL'
@@ -698,6 +818,7 @@ for nm, c in CAMS.items():
     co.rotation_euler = (Vector(c['target']) - Vector(c['pos'])).to_track_quat('-Z', 'Y').to_euler()
 scene.camera = bpy.data.objects['CAM_hero']
 HOTSPOTS = {
+    'lounge':   {'center': (0.5, -2.4, 0.9), 'size': (5.5, 1.2, 1.8)},
     'window':   {'center': (0.0, RY - 0.05, 1.45), 'size': (2 * WX, 0.12, 2.7)},
     'computer': {'center': (MON.x, MON.y, 1.0), 'size': (0.8, 0.45, 0.6)},
     'phone':    {'center': (PH.x, PH.y, DZ + 0.05), 'size': (0.36, 0.32, 0.16)},

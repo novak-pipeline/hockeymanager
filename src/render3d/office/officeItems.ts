@@ -260,8 +260,17 @@ function fromLibrary(spec: ItemSpec, lib: ItemLibrary): THREE.Group | null {
     }
     if (/^glass/.test(mat.name)) clearGlass(mat)
     // the masks are painted in the club's colours: the shell in the primary, the crown stripe in the secondary
-    if (mat.name === 'item_mask_paint' && spec.colors) mat.color.setHex(spec.colors.primary).convertSRGBToLinear()
-    if (mat.name === 'item_mask_accent' && spec.colors) mat.color.setHex(spec.colors.secondary).convertSRGBToLinear()
+    // (startsWith: Blender suffixes a second import of the same name, 'item_mask_paint.001')
+    if (mat.name.startsWith('item_mask_paint') && spec.colors) mat.color.setHex(spec.colors.primary).convertSRGBToLinear()
+    if (mat.name.startsWith('item_mask_accent') && spec.colors) mat.color.setHex(spec.colors.secondary).convertSRGBToLinear()
+    // the modelled mask (CC BY, one shell material): the club's secondary, or its primary lifted toward
+    // white when the secondary is too dark to read in a navy niche
+    if (mat.name.startsWith('item_mask_shell') && spec.colors) {
+      const c = new THREE.Color().setHex(spec.colors.secondary)
+      if (c.getHSL({ h: 0, s: 0, l: 0 }).l < 0.35) c.setHex(spec.colors.primary).lerp(new THREE.Color(0xffffff), 0.55)
+      mat.color.copy(c).convertSRGBToLinear()
+      mat.roughness = Math.min(mat.roughness, 0.3)
+    }
     m.material = mat
   })
   g.add(c)
@@ -886,6 +895,48 @@ export function crestBoard(clubName: string, colors: { primary: number; secondar
   lean.rotation.z = 0.08
   g.add(lean)
   return g
+}
+
+/**
+ * The club's prints for the lounge frames (Poly Haven hanging frames 01–03): 1 a portrait poster with
+ * the crest over the club's name, 2 a landscape of the rink drawn in the club's colours, 3 a small
+ * crest card. Only the club's own name and colours: no invented history.
+ */
+export function clubPrint(slot: number, club: { name: string; primary: number; secondary: number }): THREE.CanvasTexture {
+  const P = hex(club.primary), S = hex(club.secondary)
+  const portrait = slot !== 2
+  const W = portrait ? 600 : 900, H = portrait ? 850 : 600
+  const t = canvasTex(W, H, (g) => {
+    const grd = g.createLinearGradient(0, 0, 0, H)
+    grd.addColorStop(0, P); grd.addColorStop(1, '#0a0d14')
+    g.fillStyle = grd; g.fillRect(0, 0, W, H)
+    g.strokeStyle = S; g.lineWidth = 6; g.strokeRect(22, 22, W - 44, H - 44)
+    if (slot === 2) {
+      // the rink from above, in chalk lines
+      const rx = 120, ry = 150, rw = W - 240, rh = H - 300, rr = 70
+      g.strokeStyle = 'rgba(240,240,236,0.85)'; g.lineWidth = 5
+      g.beginPath(); g.roundRect(rx, ry, rw, rh, rr); g.stroke()
+      g.strokeStyle = '#c8102e'; g.beginPath(); g.moveTo(W / 2, ry); g.lineTo(W / 2, ry + rh); g.stroke()
+      g.strokeStyle = S; for (const f of [0.33, 0.67]) { g.beginPath(); g.moveTo(rx + rw * f, ry); g.lineTo(rx + rw * f, ry + rh); g.stroke() }
+      g.strokeStyle = 'rgba(240,240,236,0.85)'; g.beginPath(); g.arc(W / 2, ry + rh / 2, 40, 0, Math.PI * 2); g.stroke()
+      g.fillStyle = '#f4f1e8'; g.textAlign = 'center'; g.textBaseline = 'middle'
+      fitText(g, club.name.toUpperCase(), (px) => `700 ${px}px ${ENGRAVE}`, W - 160, 52)
+      g.fillText(club.name.toUpperCase(), W / 2, H - 80)
+    } else {
+      drawCrest(g, W / 2, slot === 1 ? H * 0.4 : H * 0.45, slot === 1 ? W * 0.32 : W * 0.36, P, S)
+      g.fillStyle = '#f4f1e8'; g.textAlign = 'center'; g.textBaseline = 'middle'
+      const words = club.name.toUpperCase().split(' ')
+      const top = words.slice(0, -1).join(' '), last = words[words.length - 1] ?? ''
+      if (slot === 1) {
+        fitText(g, top, (px) => `600 ${px}px ${ENGRAVE}`, W - 120, 44); g.fillText(top, W / 2, H * 0.74)
+        fitText(g, last, (px) => `800 ${px}px ${ENGRAVE}`, W - 120, 96); g.fillStyle = S; g.fillText(last, W / 2, H * 0.84)
+      } else {
+        fitText(g, club.name.toUpperCase(), (px) => `700 ${px}px ${ENGRAVE}`, W - 100, 40); g.fillText(club.name.toUpperCase(), W / 2, H * 0.82)
+      }
+    }
+  })
+  t.flipY = false // the frames' own glTF UVs
+  return t
 }
 
 /** Soft contact shadow texture (radial). */

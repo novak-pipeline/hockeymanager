@@ -4,6 +4,7 @@ import { blenderToThree, buildTour, glideAt, glideDuration, smootherstep, tourAt
 const shot = (pos: [number, number, number], target: [number, number, number], fov = 60): OfficeShot => ({ pos, target, fov })
 const SHOTS: Record<OfficeShotName, OfficeShot> = {
   window: { pos: [-1.55, 1.66, -2.3], target: [-0.7, 0.75, -8], fov: 70 },
+  lounge: { pos: [1.05, 1.5, -0.75], target: [0.85, 0.78, 3], fov: 78 },
   hero: shot([-1.85, 1.62, 2.66], [-0.2, 1.1, -2.3], 64),
   computer: shot([-0.3, 1.22, -0.77], [-0.4, 1.15, -1.77], 46),
   phone: shot([0.13, 1.2, -0.88], [0.59, 0.79, -1.55], 42),

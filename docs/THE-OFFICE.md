@@ -35,6 +35,19 @@ succulent (CC0), the lines whiteboard, a window shot, grade + GTAO + close-up DO
 Art built into `K:/office-lab/r3`, published to `K:/office-lab/export` (the round-2 art kept in
 `K:/office-lab/export-r2`).
 
+Round 4 (plan §13): Poly Haven lounge corner (sofa, ottoman, dark-wood coffee table, candleholders,
+pendant), a mini bar, a book cabinet, industrial sconces, navy velvet drapes, an ambientCG navy rug and
+brushed metal; three CC BY Sketchfab models in the item library (the goalie mask, the MVP trophy, the
+goblets); a seventh shot, the lounge, with the club's own prints in its frames.
+
+### Third-party art credits (CC BY 4.0 — must ship in the in-game credits)
+
+The office art pack uses these CC BY 4.0 models (https://creativecommons.org/licenses/by/4.0/); the
+full list with links lives in `$OFFICE_LAB/ASSETS.md`. Planned in-game line (Credits screen, "Office
+art"): *Hockey Goalie Mask by matýsek; Golden Trophy by Incg5764; Antique Trophy Goblets by
+Mad_Lobster_Workshop — CC BY 4.0, via Sketchfab. Office props and materials from Poly Haven and
+ambientCG (CC0).*
+
 Engine numbers live as named constants in `office.ts` (`TEAM_STREAK_MIN`, `POINT_STREAK_MIN`,
 `isHistoricTier`, `CASE_CAPACITY`). The trophy-wall camera moved a step back and up (all four case bays
 clear the guest chair); niche nameplates are brass plates fixed flush to the shelf lip (no more loose

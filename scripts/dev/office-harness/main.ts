@@ -12,7 +12,7 @@ const back = document.getElementById('back') as HTMLButtonElement
 if (q.get('clean') === '1') document.body.classList.add('clean')
 
 const LABEL: Record<OfficeShotName, string> = {
-  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building',
+  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building', lounge: 'The lounge',
 }
 const look: Partial<OfficeLook> = {}
 for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef', 'ao', 'grade'] as const) if (q.get(k)) look[k] = Number(q.get(k))

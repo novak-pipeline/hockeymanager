@@ -9,12 +9,12 @@ ROOT = f'{LAB}/assets'
 # asset id -> (resolution, what it is used for in the office)
 MODELS = {
     'mid_century_lounge_chair': ('2k', "GM's leather desk chair"),
-    'modern_arm_chair_01': ('2k', 'guest chair by the trophy wall'),
+    'modern_arm_chair_01': ('2k', 'was the guest chair; removed in round 4 (it cut the trophy-wall shot)'),
     'modern_wooden_cabinet': ('2k', 'credenza on the door wall'),
     'standing_picture_frame_01': ('1k', 'desk photo frame'),
     'standing_picture_frame_02': ('1k', 'credenza photo frame'),
     'decorative_book_set_01': ('1k', 'downloaded, NOT used in the scene'),
-    'book_encyclopedia_set_01': ('1k', 'books on the credenza'),
+    'book_encyclopedia_set_01': ('1k', 'books on the credenza and in the lounge book cabinet'),
     'potted_plant_01': ('1k', 'plant, window corner'),
     'potted_plant_02': ('1k', 'plant, door corner'),
     # round 3 set dressing (docs/OFFICE-10X-PLAN.md §12)
@@ -23,13 +23,37 @@ MODELS = {
     'clipboard': ('1k', 'papers on the desk'),
     'wall_clock': ('1k', 'clock on the door wall'),
     'potted_plant_04': ('1k', 'succulent on the credenza'),
+    # round 4 (docs/OFFICE-10X-PLAN.md §13): the lounge, the mini bar, the wall dressing
+    'sofa_02': ('1k', 'sofa in the lounge corner'),
+    'Ottoman_01': ('1k', 'ottoman in the lounge'),
+    'modern_coffee_table_01': ('1k', 'coffee table in the lounge'),
+    'vintage_cabinet_01': ('1k', 'book cabinet on the south wall'),
+    'industrial_wall_sconce': ('1k', 'wall sconces on the door wall'),
+    'modern_ceiling_lamp_01': ('1k', 'pendant over the lounge'),
+    'brass_candleholders': ('1k', 'on the coffee table'),
+    'hanging_picture_frame_01': ('1k', 'club photo over the sofa'),
+    'hanging_picture_frame_02': ('1k', 'club photo over the sofa'),
+    'hanging_picture_frame_03': ('1k', 'club photo over the sofa'),
+    'fancy_picture_frame_01': ('1k', 'framed print over the mini bar'),
+    'mantel_clock_01': ('1k', 'on the book cabinet'),
+    'marble_bust_01': ('1k', 'downloaded, tried on the book cabinet, cut (wrong note for the room)'),
+    'ClassicConsole_01': ('1k', 'the mini bar'),
+    'wine_bottles_01': ('1k', 'on the mini bar'),
+    'brass_goblets': ('1k', 'on the mini bar'),
+    'stationery_supplies': ('1k', 'downloaded, tried on the desk, cut (read as clutter)'),
+    'office_notepads': ('1k', 'on the desk'),
 }
 TEXTURES = {
     'herringbone_parquet': ('2k', 'floor (diffuse contrast eased in gen/parquet_clean.jpg)'),
     'plastered_wall_04': ('2k', 'walls (normal map; diffuse re-tinted to warm off-white in gen/wall_paint.jpg)'),
     'walnut_veneer': ('2k', 'desk, built-ins, door (diffuse darkened in gen/walnut_dark.jpg)'),
     'wool_boucle': ('1k', 'rug (diffuse re-tinted navy in gen/rug_navy.jpg)'),
-    'brown_leather': ('1k', 'desk pad'),
+    'brown_leather': ('1k', 'was the desk pad; replaced by fabric_leather_02 in round 4'),
+    'fabric_leather_01': ('2k', 'downloaded, NOT used (the GM chair keeps its own atlas; the guest chair is gone)'),
+    'fabric_leather_02': ('1k', 'the desk pad'),
+    'velour_velvet': ('1k', 'drapes at the window ends'),
+    'poly_wool_herringbone': ('1k', 'downloaded, tried as a throw on the sofa, cut (read as a slab)'),
+    'dark_wood': ('2k', 'the lounge coffee table'),
 }
 MAPS = ['Diffuse', 'nor_gl', 'Rough', 'arm']
 API = 'https://api.polyhaven.com'
@@ -108,5 +132,8 @@ lines += [
     'Generated derivatives of the CC0 textures (tints, eased contrast) live in `gen/` and are equally CC0-derived.',
     '',
 ]
-open(f'{LAB}/ASSETS.md', 'w', encoding='utf-8').write('\n'.join(lines))
+# keep the sections other fetchers own (fetch_ambientcg.py, the Sketchfab credits) below this table
+_old = open(f'{LAB}/ASSETS.md', encoding='utf-8').read() if os.path.exists(f'{LAB}/ASSETS.md') else ''
+_cut = min([i for i in (_old.find('\n## ambientCG'), _old.find('\n## Sketchfab')) if i >= 0], default=-1)
+open(f'{LAB}/ASSETS.md', 'w', encoding='utf-8').write('\n'.join(lines) + (_old[_cut:] if _cut >= 0 else ''))
 print(f'fetch ok: {len(rows)} assets, {fetched} files downloaded', flush=True)
