@@ -207,13 +207,13 @@ export class Driver {
    * option if one is marked, else the first sensible choice. Returns the label
    * pressed, or null.
    */
-  async answerModal(policy = 'first') {
+  async answerModal(policy = 'first', style = 'delegate') {
     const m = await modalState(this.win)
     if (!m.open) return null
     const scope = this.win.locator(m.sel).first()
     const labels = m.buttons.filter((b) => b && !NEVER_PRESS.test(b) && !/^(×|close|back|previous card)$/i.test(b))
     // aria-labelled overlay advance buttons are handled by advance(); here we answer choices.
-    const prefer = [/let the coach/i, /let the agm/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
+    const prefer = [...(style === 'self' ? [/pick the c myself/i, /fix it myself/i] : []), /let the coach/i, /let the agm/i, /sign the emergency/i, /go to july/i, /^accept/i, /agree/i, /^yes/i, /^ok$/i, /got it/i, /^continue/i, /delegate/i, /let .* handle/i, /send the/i]
     let pick = null
     if (policy === 'first') {
       for (const rx of prefer) { pick = labels.find((l) => rx.test(l)); if (pick) break }
@@ -331,12 +331,20 @@ export class Driver {
       // Let entry animations finish: an overlay fading in is not yet clickable,
       // and deciding too early made the bot close the match-day frame it needed.
       await this.settle(round === 0 ? 1200 : 2500)
+      // A dialog that is not the match-day/processing overlay (a press
+      // conference, a phone call, a choice) covers the topbar: answer it first.
+      label = null
+      const m = await modalState(this.win)
+      if (m.open && !m.buttons.some((b) => /^(Play the game|Continue to the next day)$/.test(b))) {
+        const a = await this.answerModal(answer, gateStyle)
+        if (a) { label = `answered "${a}"`; await this.settle(2000) }
+      }
       // After a press bounced (round ≥ 1), try the hard-gate fixes first.
-      label = round >= 1 ? await this.resolveGate(gateStyle) : null
+      if (!label && round >= 1) label = await this.resolveGate(gateStyle)
       if (label) { await this.win.waitForTimeout(500); await this.waitIdle() }
       label ??= await this.pressAdvance()
       if (!label) {
-        const a = await this.answerModal(answer)
+        const a = await this.answerModal(answer, gateStyle)
         if (a) label = `answered "${a}"`
       }
       if (!label) {
