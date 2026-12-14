@@ -50,12 +50,12 @@ export interface Caps {
 }
 
 export const MIN_TOP_FT = 23
-export const MAX_TOP_FT = 35.4
+export const MAX_TOP_FT = 33
 
 export function capsFor(p: Player): Caps {
   const skating = r100(p.composites.skating)
   const ph = p.ratings.physical
-  const top = MIN_TOP_FT + (skating / 100) * (MAX_TOP_FT - MIN_TOP_FT)
+  const top = MIN_TOP_FT + (skating / 100) * (Math.min(PHYS.topMax, MAX_TOP_FT) - MIN_TOP_FT)
   return {
     top,
     topBack: top * 0.68,
@@ -138,7 +138,7 @@ export interface MoveCmd {
  * lasts `tankS` seconds of strides, then he is back on the cruising curve; the tank fills again over `refillS` while
  * he is not sprinting (twice as fast gliding). `on: false` is the old model exactly.
  */
-export const SPRINT = { on: true, minUrg: 0.95, wantK: 0.8, n: 4, thrustK: 1.3, freshK: 0, tankS: 3.5, refillS: 10 }
+export const SPRINT = { on: true, minUrg: 0.95, wantK: 0.8, n: 4, thrustK: 1, freshK: 0, tankS: 3.5, refillS: 10 }
 
 const GLIDE_DECEL = 0.7
 /** Energy drain per second at full thrust; recovery per second while coasting. */
@@ -355,12 +355,14 @@ export interface Contact {
 export const CONTACT_SOFT = { k: 0.2 }
 /**
  * Friction circle: total edge force as a multiple of the lateral grip. `accelBase`/`accelK`, `brakeBase`/`brakeK`,
- * `gripBase`/`gripK` set the caps from the ratings (capsFor). Match logic 3 tried the rink-lab broadcast-tracking targets
- * (K:\rink-lab\REPORT.md: starts p90 19-24, stops p90 20, turns 27-34 ft/s2) as 17 / 0.08, 18 / 0.1, 20 / 0.12: end-zone touch
- * p90 3.0 -> 2.25 s, bursts 1.3 -> 2.4 a skater-minute, wall carries over 2 s 70 -> 45 a game - but the S1 job-flip gate read
- * 32.3 against its bound of 28 (each cap alone +0.7 to +1.3), so the defaults stay; it needs the owner's call on that bound.
+ * `gripBase`/`gripK` set the caps from the ratings (capsFor); `topMax` caps the fastest skater.
+ * Match logic 3, OWNER DECISION 2026-12-14 ("raise the limit, ship pace"): the caps follow the rink-lab tracking of 8 NHL
+ * games (K:\rink-lab\REPORT.md, VIP-HTD, 2,470 skater-seconds): start thrust 14-20 by rating (was 10-18), hockey stop 14-22
+ * (10-17), turn grip 22-34 ft/s2 (13-21: real turns run 27-30 typical, p90 39-43), the fastest skater 33 ft/s (35.4 was
+ * above anything measured; real max 32.1). With SPRINT at 1.0x push (its flatter taper stays). The S1 job-flip bound went
+ * 28 -> 33 with it (agentSim.test TEAM_PLAY_BAND).
  */
-export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, accelBase: 10, accelK: 0.08, brakeBase: 10, brakeK: 0.07, gripBase: 13, gripK: 0.08, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
+export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, accelBase: 14, accelK: 0.06, brakeBase: 14, brakeK: 0.08, gripBase: 22, gripK: 0.12, topMax: 33, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
 
 export function resolveBodies(bodies: readonly Body[], out: Contact[]): void {
   const n = bodies.length

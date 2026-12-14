@@ -27,10 +27,12 @@ const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > 
 const r01 = rLevel
 
 export const HIT_TUNING = {
-  /** Per-think chance scale that a willing defender commits to a check. */
-  intentK: 0.01,
+  /** Per-think chance scale that a willing defender commits to a check. (0.01 -> 0.0075 and incidentalClosing 19 -> 21,
+   * Match logic 3: with the real NHL skating caps, physics.ts PHYS, men close faster and hits went 22.5 -> 29.3 a team-game,
+   * over the band's 29.6 top; now 23.3 on 64 games, NHL 22.8.) */
+  intentK: 0.0075,
   /** Contact closing speed (ft/s) needed for a collision to count as a hit when unplanned. */
-  incidentalClosing: 19,
+  incidentalClosing: 21,
   /** Minimum closing speed for a planned hit to land as a hit. */
   plannedClosing: 4.5,
   /** Penalty scale on dangerous hits. */

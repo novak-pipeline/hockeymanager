@@ -70,7 +70,12 @@ const S6_GATE = { games: 6, reboundFast: 2, gainedPer60: 1.5, throughPer60: 5, i
 // off the boards, races to the predicted spot), and every possession change
 // re-plans the shape - 25.3 -> 27.0 on this sample (imported league 25.4 -> 27.7);
 // no single S6 part carries it (ablations: 26.1-27.4 with any one or two off).
-const TEAM_PLAY_BAND = { aimlessPer60: 30, coveragePer60: 5, flipsPerPlayerMin: 28 }
+// Match logic 3: flipsPerPlayerMin 28 -> 33 (OWNER DECISION 2026-12-14, "raise the limit, ship pace"): the skating caps
+// now follow real NHL tracking (physics.ts PHYS: harder starts, stops and turns, see the rink-lab report) and a quicker
+// game re-plans more per minute - possession changes and races come faster. Measured 32.3 on this sample with the first
+// (stronger) rink-lab caps, 27.88 before; each cap alone took it over 28 (start thrust 29.1, stop 28.6, grip 28.6).
+// The re-plan flicker itself was cut first (brain.ts JOB_HOLD, plans.ts markHoldS / chaseKeepS).
+const TEAM_PLAY_BAND = { aimlessPer60: 30, coveragePer60: 5, flipsPerPlayerMin: 33 }
 
 const data = generateLeague({ seed: 99 })
 const resolve = (id: PlayerId): Player => {
