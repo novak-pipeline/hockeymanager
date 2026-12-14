@@ -77,6 +77,12 @@ export function legDrop(leg: LegPose, thigh: number = RIG.thigh, shin: number = 
   return sag * Math.cos(leg.abduct)
 }
 
+/**
+ * Bank into a turn (rink-lab REPORT.md, 2026-12-13, NHL broadcast tracking): real skaters lean as physics says,
+ * roll = atan(v x yaw rate / g), and tight turns run 40-47 degrees (the old rule capped it at 23). Off = the old rule.
+ */
+export const ROLL = { physics: true, g: 32.2, max: (45 * Math.PI) / 180 }
+
 /** Ground covered per full L+R stride cycle at cruising speed (ft). */
 export const STRIDE_CYCLE_FT = 13
 /** Full-speed normalisation of speed01 (ft/s) — rink3dRenderer's pose.speed. */
@@ -146,7 +152,7 @@ export function skaterPose(phase: number, speed01: number, turnRate: number): Bo
     lean: 0.49 + 0.3 * s,
     torsoYaw: 0.14 * s * Math.sin(phase),
     torsoRoll: 0.05 * s * Math.sin(phase),
-    bodyRoll: clamp(turnRate * 0.16 * (0.3 + s), -0.4, 0.4),
+    bodyRoll: ROLL.physics ? clamp(Math.atan((s * SPEED01_FT * turnRate) / ROLL.g), -ROLL.max, ROLL.max) : clamp(turnRate * 0.16 * (0.3 + s), -0.4, 0.4),
     stickSway: 0.35 * s * Math.sin(phase),
   }
 }

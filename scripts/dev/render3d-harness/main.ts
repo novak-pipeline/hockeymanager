@@ -8,6 +8,10 @@ import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
+import { CUBIC_SAMPLING } from '@render3d/animLayer'
+import { INERTIA } from '@render3d/inertia'
+import { FOOT_LOCK } from '@render3d/footLock'
+import { ROLL } from '@render3d/pose'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
@@ -215,6 +219,19 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
 if (q.get('netfront') === '0') r.netFront = false
+// ?inertia=0: the old cross-fades between clips (no inertialization; docs/3D-ANIM-HANDOFF.md "Animation smoothness")
+if (q.get('inertia') === '0') r.inertia = false
+if (q.get('inertia') === '1') r.inertia = true
+// animation smoothness switches (docs/3D-ANIM-HANDOFF.md): ?cubic=0 linear key sampling, ?ihl=<s> inertia half-life,
+// ?feet=0 no skate contact at all, ?plant=0 / ?hips=0 one half of it, ?hiphl=<s> the hips spring's half-life
+if (q.get('cubic') === '0') CUBIC_SAMPLING.on = false
+if (q.get('ihl')) INERTIA.halflife = Number(q.get('ihl'))
+if (q.get('ilegs') === '1') INERTIA.skip.clear()
+if (q.get('feet') === '0') r.footLock = false
+if (q.get('plant') === '0') FOOT_LOCK.plant = false
+if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
+if (q.get('roll') === '0') ROLL.physics = false
+if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
 if (q.get('glovetap') === '0') r.gloveTap = false
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false

@@ -108,6 +108,8 @@ import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
+import { Inertializer } from './inertia'
+import { FootLock } from './footLock'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -715,6 +717,37 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private fightSolver: FightSolver | null = null
   /** Net-front play (netFront.ts): the engine's tie-ups braced and engaged, rebounds jabbed at. Off = as before (harness ?netfront=0). */
   netFront = true
+  /**
+   * Inertialized switching (inertia.ts, docs/3D-ANIM-HANDOFF.md "Animation smoothness"): clips, base holds and
+   * grip changes switch in one frame and the pose's offset decays on a spring. OFF: measured worse than the
+   * fixed cross-fades (seed 5: score 15.7 vs 14.9 spikes/skater-min, mean pop 4.2 vs 3.5 cm, hand off the shaft
+   * 1.2% vs 0.3%); the pops were in the grip solve, not the fades. Harness ?inertia=1 to try it.
+   */
+  inertia = false
+  private readonly inertializer = new Inertializer(
+    ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
+    ['hips', 'stick', 'stick_blade']
+  )
+  private inertiaT = 0
+  /** Skates on the ice (footLock.ts): planted while he stands, level hips with the legs re-solved onto the skates. */
+  footLock = true
+  private readonly feet = new FootLock()
+  /**
+   * After a rig is fully posed: start an inertial transition on a switch, apply the decaying offset (inertia.ts),
+   * then the skates' contact (footLock.ts).
+   */
+  private inertialize(pose: PlayerPose, dt: number): void {
+    const r = pose.rig
+    if (!r.visible || this.fightSolver?.owns(r)) { this.inertializer.reset(r); this.feet.reset(r); return }
+    const who = String(pose.playerId ?? '')
+    if (this.inertia) {
+      const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
+      this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
+    } else this.inertializer.reset(r)
+    if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r))
+    else this.feet.reset(r)
+    r.settleTwist()
+  }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
   gloveTap = true
   /** The beaten goalie slumps, shakes his head and looks up at the clock (goalieDejected). Off = his stance only (harness ?dejected=0). */
@@ -3593,6 +3626,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * @param simDt animation delta — 0 while paused so limbs freeze with the play
    */
   private renderAt(absT: number, dt = 0, simDt = dt): void {
+    ActionLayer.inertial = this.inertia
+    if (dt > 0) this.inertiaT += dt
     const tl = this.timeline
     if (!tl) return
     const snap = tl.sampleAt(absT)
@@ -4454,6 +4489,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
     const body = skaterPose(pose.stridePhase, pose.speedSm, pose.turnSm)
+    // Physics bank (pose.ts ROLL) except for two men braced in a net-front tie-up (not carving a turn: it put a
+    // forearm through the other man, netfront-probe 2.6% -> 3.5%) and the puck carrier (his blade stays on the
+    // puck, so a deeper bank swung his low forearm through his chest: clip-through, carry 18% -> 29% of frames):
+    // they keep the old small lean
+    if (pose.netTie || pose.rig.gripState === 'carry') body.bodyRoll = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
     // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
     if (this.bodyDynamics) {
       let dyn = this.bodyDyn.get(pose)
@@ -4527,6 +4567,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
     this.hitPhys?.afterApply(pose.rig, (pose.playerId as string | null) ?? null, simDt, dt === 0)
     pose.rig.settleTwist()
+    this.inertialize(pose, dt)
 
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
@@ -5206,6 +5247,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // just beaten: slumped over his stance, head down and shaking, then up at the clock (goalieDejected)
     const ga = this.goalAgainstAt(pose.team)
     if (ga !== null && pose.rig.visible && this.dejectedGoalie) this.goalieDejected(pose, ga)
+    this.inertialize(pose, dt)
 
     pose.labelY = body.hipHeight + 3.6
     pose.labelOn = true

@@ -34,15 +34,16 @@ export const SMOOTH_MS2 = 25
 
 export const JANK = {
   /**
-   * Spike thresholds (m/s², the rig's own frame), calibrated 2026-12-13 on steady skating, owner model, seeds 5
-   * and 7, 6 x 40 s each (72k frames with only a base hold on, no switch in 0.6 s, the body neither speeding up
-   * nor turning hard): each sits just over the larger seed's p99.9, so steady skating reads ~0 spikes.
-   * Steady skating is NOT smooth under that: its median is 2-17 m/s² but 10-40% of its frames are over the
-   * plan's 25 m/s² (the stride's cusps: the head drops and bounces back in one frame at every push, ~5 cm).
-   * That is reported apart as strideRough. Lower these toward 25 once the procedural stride is smooth, and
-   * re-baseline.
+   * Spike thresholds (m/s², the rig's own frame), set just over steady skating's p99.9 (owner model, seeds 5 and 7,
+   * 6 x 40 s each: frames with only a base hold on, no switch in 0.6 s, the body neither speeding up nor turning
+   * hard), never under the plan's 25, so steady skating reads ~0 spikes.
+   * 2026-12-13 (phase 1): hand 210, foot 250, head 220, elbow 210, knee 240, blade 180 - the stride's V-shaped
+   * hip bob put steady skating's p99.9 near 200 everywhere.
+   * 2026-12-14 (phase 2 step 3, the hips on a spring, footLock.ts): steady p99.9 fell to head 22, hand 118,
+   * elbow 107, knee 172 (foot 252, blade 176 unchanged): lowered to these. Scores before and after this change are
+   * not comparable; docs/3D-ANIM-HANDOFF.md has both.
    */
-  accel: { hand: 210, foot: 250, head: 220, elbow: 210, knee: 240, blade: 180 } as Record<JointGroup, number>,
+  accel: { hand: 130, foot: 250, head: 25, elbow: 120, knee: 190, blade: 180 } as Record<JointGroup, number>,
   /** Root channel: the body's travel (m/s², world) and turn (rad/s²). */
   rootAccel: 25,
   yawAccel: 60,
