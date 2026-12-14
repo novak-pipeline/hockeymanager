@@ -301,6 +301,10 @@ const GOAL_PUCK_KEY = '#goal'
  * `hold` before to `after` after, at most `maxFt` off the sim, on a quicker spring.
  */
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
+/** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
+/** The net-front glove's reach eases on and off over this long (s). */
+const NF_REACH_TAU_S = 0.1
+const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot)/
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
@@ -474,6 +478,8 @@ interface PlayerPose {
   netTie?: { tie: NetTie; role: 'd' | 'f'; w: number; close?: number; room?: number } | null
   /** Net-front: the weight his free glove kept on the other man this frame (0 = still on the stick; netFrontArms). */
   netReach?: number
+  /** The net-front reach's eased weight (netFrontArms). */
+  nfReachW?: number
   /** Going off after his team scored: 1 = skating to the far end of his bench, 2 = along it past the men there to the door (fist bumps). */
   lap?: 0 | 1 | 2
   worldX: Spring1D
@@ -638,6 +644,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private releases: ShotRelease[] = []
   /** Each shooter's drawn blade relative to his root, last frame (the release lead aims the blade, not the body). */
   private readonly bladeRel = new Map<PlayerPose, { dx: number; dz: number }>()
+  /**
+   * The release lead and touch (VT30) on/off (harness ?lead=0). The owner, 2026-12-14: "still seeing them rubber
+   * band when they shoot": the body was set up to 3.5 ft onto the puck and pulled on a quicker spring through the
+   * release, then let go.
+   */
+  leadOn = true
+  /** How far the release lead may move the body (ft; RELEASE_LEAD.maxFt was 1.0), the touch on top of it, and the quicker spring through it. */
+  leadMaxFt = 0.4
+  leadTouch = true
+  leadTouchFt = 0.5
+  leadQuick = false
 
   /**
    * The release lead (owner, 2026-11: "shots where the puck isnt near the player
@@ -672,7 +689,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let dx = best.x - rel.dx - tx
     let dz = best.z - rel.dz - tz
     const d = Math.hypot(dx, dz)
-    if (d > RELEASE_LEAD.maxFt) { dx *= RELEASE_LEAD.maxFt / d; dz *= RELEASE_LEAD.maxFt / d }
+    if (d > this.leadMaxFt) { dx *= this.leadMaxFt / d; dz *= this.leadMaxFt / d }
     return { dx: dx * w, dz: dz * w }
   }
   /** How many shot-coverage points the live camera held last frame (probe). */
@@ -744,7 +761,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
       this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
     } else this.inertializer.reset(r)
-    if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r))
+    if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
     else this.feet.reset(r)
     r.settleTwist()
   }
@@ -3670,6 +3687,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
+    this.nfDt = dt
     this.netFrontArms()
     this.stoppageArms()
 
@@ -3711,12 +3729,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // root can follow, so the drawn body is set (not sprung) the rest of the way onto
       // the puck's start, by the window's weight - the spring state is untouched, so it
       // eases back after the release with no snap (VT30)
-      const rel = dt > 0 ? this.releaseAt(id, absT) : null
+      const rel = dt > 0 && this.leadOn && this.leadTouch ? this.releaseAt(id, absT) : null
       if (rel) {
         let ex = (rel.r.x - b.x) * rel.w
         let ez = (rel.r.z - b.z) * rel.w
         const e = Math.hypot(ex, ez)
-        if (e > RELEASE_LEAD.touchFt) { ex *= RELEASE_LEAD.touchFt / e; ez *= RELEASE_LEAD.touchFt / e }
+        if (e > this.leadTouchFt) { ex *= this.leadTouchFt / e; ez *= this.leadTouchFt / e }
         p.rig.root.position.x += ex
         p.rig.root.position.z += ez
         p.rig.root.updateMatrixWorld(true)
@@ -4338,10 +4356,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
       // a shooter's blade on the puck at his release (VT30)
-      const lead = slot.id ? this.releaseLead(pose, slot.id, this.clockPos, tx, tz) : null
+      const lead = slot.id && this.leadOn ? this.releaseLead(pose, slot.id, this.clockPos, tx, tz) : null
       if (lead && dt > 0) {
         // (and no lag on the spring through it: the body is where the blade needs it)
-        this.updatePose(pose, tx + lead.dx, tz + lead.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], RELEASE_LEAD.followHL)
+        this.updatePose(pose, tx + lead.dx, tz + lead.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], this.leadQuick ? RELEASE_LEAD.followHL : pose.followHL)
         return
       }
       // after a goal: the line along its bench drawn a stride nearer the boards and spaced out (goalLineOffset);
@@ -4542,7 +4560,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.layer.update(simDt)
       // (velocities are already game ft/s: game-time dt, no playback correction)
       // (not an official: the players' push-off and hockey-stop clips threw a linesman into a racing crouch every time he moved)
-      if (!pose.official) this.choreo?.locomotionEvents(pose, simDt, 1)
+      // (not in a net-front tie-up: the engine's tie walks the pair a few ft/s and back, and every time it let go a
+      // push-off or a stop fired - a lunge in 18% of tie-up frames on seed 5, the owner's "glitching in front of the
+      // net"; nor for half a second after one)
+      if (pose.netTie) pose.stopCooldown = Math.max(pose.stopCooldown, 0.5)
+      else if (!pose.official) this.choreo?.locomotionEvents(pose, simDt, 1)
     }
     // handedness: a rig handed to a player who shoots the other way eases into the mirror
     const mw = pose.rig.rightHanded ? 1 : 0
@@ -4656,6 +4678,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Net-front tie-ups, once every skater is posed this frame: the defender's bottom hand comes off the stick and
    * into the forward's back (the stick stays in his top hand, its blade on the forward's stick).
    */
+  /** This frame's step (s) for the net-front reach's easing. */
+  private nfDt = 0
   private netFrontArms(): void {
     if (!this.netFront) return
     const men = [...this.homePoses, ...this.awayPoses]
@@ -4683,8 +4707,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         for (let s = 1; s <= 4; s++) if (trunkGap(p.rig, q.copy(sh).lerp(tgt, s / 4)) < 0.05) { across = true; break }
         // ...and in reach (a glove stretched past his arm is a lance)
         const reach = sh.distanceTo(tgt) < NET_TIE.reachFt
-        if (!across && reach) kept = reachClear(p.rig, h, tgt.clone(), w * (nt.role === 'd' ? 1 : NET_TIE.barW), o.rig)
-      }
+        // (eased, never switched: the glove went from his man's back to the stick and back on single frames as the
+        // shoulder-to-target line grazed his own trunk or the reach limit - the owner's "glitching in front of the
+        // net"; the jank meter's `tie on` pops 28 cm)
+        const want = !across && reach ? w : 0
+        const was = p.nfReachW ?? 0
+        const ew = this.nfDt > 0 ? was + (want - was) * (1 - Math.exp(-this.nfDt / NF_REACH_TAU_S)) : want
+        p.nfReachW = ew
+        if (ew >= 0.01) kept = reachClear(p.rig, h, tgt.clone(), ew * (nt.role === 'd' ? 1 : NET_TIE.barW), o.rig)
+      } else p.nfReachW = 0
       // a glove left on the stick whose forearm crosses a trunk slides along the shaft until it is clear
       if (kept === 0) clearLowHand(p.rig, h, o.rig)
       p.netReach = kept

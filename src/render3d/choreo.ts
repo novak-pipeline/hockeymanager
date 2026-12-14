@@ -162,6 +162,8 @@ export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
   }
   return out
 }
+/** A blocked shot left the stick this long before the block (s): a stride's flight at a shot's pace. */
+const BLOCKED_RELEASE_S = 0.1
 /** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
 const BEATEN_REACT_S = 0.08
 /** A "tip" from closer than this is the tipper's own shot (ft). */
@@ -196,6 +198,12 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       } else {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
+    } else if (isEvent(ev, 'blockedShot')) {
+      // a blocked shot is still a shot: the shooter swings (owner, 2026-12-14: "sometimes I still can't see a shot
+      // animation" - a quarter of every game's attempts are blocked and drew no swing). The event is stamped at the
+      // block, a stride out from the release: the swing's contact goes in BLOCKED_RELEASE_S before it, from the
+      // block spot (the release spot is not in the event; the block is between him and the net, near him)
+      out.push({ kind: 'shot', absT: playAbsT(ev) - BLOCKED_RELEASE_S, nx: ev.pos.x, ny: ev.pos.y, actorId: ev.shooter })
     } else if (isEvent(ev, 'save')) {
       out.push({
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,

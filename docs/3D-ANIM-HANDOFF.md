@@ -1155,3 +1155,53 @@ which the old thresholds hid under the stride's bob.
 - `+skate_start` peaks of 39 cm.
 - `tie on`: 22 cm, 8 a game.
 - Foot roughness in steady skating: 32-43% of frames over 25 m/s², from the stride clip's own feet.
+
+### Shots: rubber band, skates off the ice, missing swings; net-front glitching (2026-12-14)
+
+The owner: "still seeing them rubber band when they shoot ... their skates are rising off the ground"; "sometimes I
+still can't see a shot animation"; "players in front of the net just start glitching / rubber banding".
+
+Probes:
+- `shot-momentum.mjs` (new). For every shot of a game, from 1.0 s before the release to 1.2 s after, it reads:
+  - the drawn body's stretch off the sim;
+  - the frame-to-frame speed yank;
+  - the speed dip, both drawn and the sim's own;
+  - the lowest skate and the hips;
+  - whether a shot clip is visible (weight 0.5 or more within 0.4 s).
+- `moment-strip.mjs` (new): broadcast-camera strips of given moments, or `--ties=N`.
+- `netfront-probe.mjs` gained a `snap` line: drawn root acceleration, the sim's own, and drawn-off-sim.
+
+**Causes and fixes:**
+- **The rubber band was the release lead (VT30).** Through the release the body was SET up to 3.5 ft onto the
+  puck ("touch"), led up to 1 ft on a 0.035 s spring, then let go. Now the lead is at most 0.4 ft on the normal
+  spring, and the touch at most 0.5 ft (`Rink3dRenderer.leadMaxFt / leadTouchFt / leadQuick`; harness
+  `?rlead=old` for the old behaviour, `?rlead=0` for none).
+  - With no lead at all, 10 of 60 releases had the puck over 2 ft from the blade (one-timers). With the old
+    lead, 2. With this compromise, 6.
+- **The speed dip through a shot is the engine's.** The sim itself slows the shooter (p50 9-10 ft/s, the same as
+  the drawn dip). Reported to the coordinator; nothing changed in the engine.
+- **Skates in and off the ice.**
+  - The 45 deg physics bank (pose.ts ROLL) rolls the body about the root and put the inside skate up to 0.7 ft
+    under the ice. footLock now puts a skate under the ice back on it (the leg re-solved).
+  - Under a stick action (shot, pass, deke, poke, stickhandle), an upper-body clip's pelvis turn lifts both
+    skates. footLock GROUND lets the body down onto the lower skate on a spring.
+- **Missing swings.** `blockedShot` drew no swing: 16-17 of 60 attempts a game, a quarter. The choreographer now
+  plays a shot for the shooter 0.1 s before the block.
+- **Net-front glitching was not the root.** The drawn root's acceleration p99 is 33-43 ft/s² against the sim's
+  own 117-121 (the engine's tie-ups jump over 80 ft/s² in 1.5-1.8% of frames; the drawn spring absorbs them), and
+  it is the same with `?netfront=0`. The glitch was in the pose:
+  - **A push-off `skate_start` firing inside tie-ups.** 18% of tie frames on seed 5, 2% on seed 7. There are no
+    locomotion events in a tie now.
+  - **The defender's glove switching on single frames** between the man's back and the stick (`tie on` pops
+    26-28 cm). It is now eased (`NF_REACH_TAU_S`).
+
+| seed 5 / 7 | before | after |
+|---|---|---|
+| shots with a visible clip | 73 / 72% | **100 / 100%** |
+| stretch off the sim through a shot, p50 (ft) | 0.96 / 0.96 | **0.35 / 0.35** |
+| yank, p90 (ft/s a frame) | 15.9 / 14.7 | **4.1 / 3.3** |
+| skate_start inside tie-ups (share of tie frames) | 18 / 2% | **0 / 0%** |
+| `tie on` peak acceleration (m/s²) | 2014 / 2419 | 1336 / 995 |
+
+Lowest skate through a shot is p50 0.13 ft against 0.17 before. Most of what is left is the stride's own
+recovery, where both skates are briefly up.
