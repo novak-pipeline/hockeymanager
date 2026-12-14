@@ -121,7 +121,9 @@ const r01 = rLevel
 // the coach-systems run), on top of the coach systems' own excess found in S4
 // (3.49). The carrier values his own finish lower, so he passes up the
 // marginal chance in the slot and keeps the puck.
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.11, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 1.2, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+// pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
+// slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.11, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -226,7 +228,7 @@ export const JOB_HOLD = { on: true, screenFt: 6, laneXg: 0.018 }
  * it) and aims his blade, not his body, at it; the man a pass is going to faces the puck (or opens his blade side when he
  * is skating away from it). `on: false` is the old play.
  */
-export const FACE_PLAY = { on: true, foreRad: 1.75, backRad: 1.2, maxTurnS: 0.45, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
+export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45, maxWaitS: 0.9, shotWaitS: 1.0, shotWaitMinFt: 22, shotBackRad: 2.0, blindRad: 2.0, dropFt: 15, otNetK: 1.3, backPassK: 0.6, backPassFt: 10, backPassPressure: 0.4, bladePick: false, bladeFt: 2.2, bladePassFt: 5, settleFt: 8, openFt: 16, openK: 0.9, openMaxRad: 1.0 }
 /** SLOT_SHOOT (Match logic 3): the slot / high slot (within `ft` of the net, inside `halfW` of the middle) with a shooting lane (laneOpen >= `lane`): shoot, or pass forward / across (no further back than `backFt`), or carry on in. */
 /** RUSH_GAP (Match logic 3): the D on a carrier coming through the neutral zone holds `base` + `perV` per ft/s of the carrier's speed (x the system's gap setting), between `min` and `max` ft. D_SAFETY.rushLook 3 -> 1.5 s goes with it (the safety line read the rush 3 s ahead: 60 ft behind a man at 20 ft/s). */
 export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
@@ -1391,6 +1393,27 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (opts.length === 0) {
     return { kind: 'carry', protect: false, cmd: { tx: a * 50, ty: clamp(c.y * 0.6, -30, 30), speed: c.caps.top * 0.9, arrive: false, urgency: 0.9 } }
   }
+  // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his
+  // chest - only a short drop pass (within `dropFt`, the trailer he has just looked at) and a rim / dump (not passes) remain.
+  if (FACE_PLAY.on) {
+    const keep = opts.filter((o) => {
+      if (o.act.kind !== 'pass') return true
+      const tx = o.act.at.x - c.x
+      const ty = o.act.at.y - c.y
+      const L = Math.max(Math.hypot(tx, ty), 0.1)
+      const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+      return off <= FACE_PLAY.blindRad || (L <= FACE_PLAY.dropFt && tx * a < -3)
+    })
+    if (keep.length > 0) {
+      opts.length = 0
+      opts.push(...keep)
+    }
+  }
+  // FACE_PLAY (owner: "I still see them passing backwards"): not under pressure, with a pass forward or across on offer, a
+  // pass back toward his own goal (over `backPassFt`) is worth `backPassK` of itself.
+  if (FACE_PLAY.on && pressure < FACE_PLAY.backPassPressure && opts.some((o) => o.act.kind === 'pass' && (o.act.at.x - c.x) * a >= -3)) {
+    for (const o of opts) if (o.act.kind === 'pass' && (o.act.at.x - c.x) * a < -FACE_PLAY.backPassFt) o.ev = o.ev >= 0 ? o.ev * FACE_PLAY.backPassK : o.ev / FACE_PLAY.backPassK
+  }
   // SLOT_SHOOT (owner 2026-12-14: "if a player is in a high scoring area of the ice they should attempt to take the shot
   // unless it's a clear person to pass to that ISN'T behind them"): in the slot / high slot with a lane, the shot stands;
   // a pass only forward or across (not back behind him), a carry only on in toward the net, nothing out to the corner.
@@ -1915,7 +1938,17 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
           const q = Math.max(Math.hypot(qx, qy), 0.1)
           const sp = speedOf(b)
           const away = sp > 6 && (b.vx * qx + b.vy * qy) / (sp * q) < -0.3
-          if (!away) face = { faceX: puck.x, faceY: puck.y }
+          if (w.oneTimerFor === b) {
+            // a one-timer: the stance between the pass and the net (owner: "the player isn't facing the net" - square to the
+            // passer, 48% of one-timers left over 90 deg off the shot line)
+            const nx = a * GOAL_X - b.x
+            const ny = -b.y
+            const n = Math.max(Math.hypot(nx, ny), 0.1)
+            const ux = qx / q + (nx / n) * FACE_PLAY.otNetK
+            const uy = qy / q + (ny / n) * FACE_PLAY.otNetK
+            const u = Math.max(Math.hypot(ux, uy), 0.1)
+            face = { faceX: b.x + (ux / u) * 10, faceY: b.y + (uy / u) * 10 }
+          } else if (!away) face = { faceX: puck.x, faceY: puck.y }
           else {
             // halfway between where he skates and the puck, on his forehand side of his line
             const ux = b.vx / sp + qx / q

@@ -171,7 +171,7 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 // here, with the calibration test's numbers, never per-feature).
 // ---------------------------------------------------------------------------
 /** Facing the shot: past `sideRad` off the net he turns before he lets it go (the set lasts the turn, at most `maxS`); he keeps turning while his heading is more than acos(`turnCos`) off it. */
-export const SHOT_FACE = { sideRad: 1.75, turnCos: -0.17, maxS: 0.4 }
+export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
@@ -180,7 +180,7 @@ export const AGENT_TUNING = {
   // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
-  finishK: 0.76,
+  finishK: 0.84,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -739,6 +739,28 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     return null
   }
   /** Committed to an action that leaves no hands for the puck or a new job (follow-through, a check, a lunge, on the ice...). */
+  /** FACE_PLAY: how far (rad) a pass to `at` is beyond what he can play from his facing (forehand / backhand side limits); 0 = playable. */
+  const passOff = (c: Body, at: XY): number => {
+    const tx = at.x - c.x
+    const ty = at.y - c.y
+    const L = Math.max(Math.hypot(tx, ty), 0.1)
+    const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+    const leftSide = c.hy * tx - c.hx * ty > 0
+    const fore = (c.player.handedness === 'R') !== leftSide
+    return Math.max(0, off - (fore ? FACE_PLAY.foreRad : FACE_PLAY.backRad))
+  }
+  /** FACE_PLAY hard rule for shots (owner: "should never be able to shoot if they're facing backwards"): is his body open to
+   * the net - chest within 90 deg of the line to it, or within `shotBackRad` with the net on his backhand side. */
+  const openToNet = (c: Body, s: Side): boolean => {
+    const tx = s.a * GOAL_X - c.x
+    const ty = -c.y
+    const L = Math.max(Math.hypot(tx, ty), 0.1)
+    const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+    if (off <= Math.PI / 2) return true
+    const leftSide = c.hy * tx - c.hx * ty > 0
+    const fore = (c.player.handedness === 'R') !== leftSide
+    return !fore && off <= FACE_PLAY.shotBackRad
+  }
   const handsFull = (b: Body): boolean => {
     const a = actOf(b)
     return a !== null && a.act !== 'windup' && a.act !== 'pass' && a.act !== 'receive' && a.act !== 'deke' && a.act !== 'set' && a.act !== 'save' && a.act !== 'boxOut'
@@ -1671,7 +1693,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
       return
     }
-    if (oneT && puck.x * s.a > BLUE_X) shoot(b, s, true)
+    // (FACE_PLAY: a one-timer only with his body open to the net - turned away, he takes the pass and turns with it)
+    if (oneT && puck.x * s.a > BLUE_X) {
+      if (!FACE_PLAY.on || openToNet(b, s)) shoot(b, s, true)
+      else {
+        if (tm) tm.dbg['oneTimerTurned'] = (tm.dbg['oneTimerTurned'] ?? 0) + 1
+        setAct(b, 'receive', settleFloor(arriveV, 0.5 * r01(b.player.ratings.technical.stickhandling) + 0.5 * r01(b.player.composites.puckControl)))
+      }
+    }
   }
 
   /** The puck comes free. `by`: the side whose stick / body / pads sent it (default: whoever had it). */
@@ -2538,7 +2567,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // (flow.measure: 15.5 "backhands" a game were released facing 140-150 deg off the net).
     const dNet = Math.hypot(s.a * GOAL_X - c.x, c.y)
     const backTo = FLOW_PLAY.on && FLOW_PLAY.faceShot && (c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dNet, 1) < SHOT_FACE.turnCos
-    const face = (S5_DEV.face && dNet > ACTION_FLOOR.shot.farFt) || backTo ? { faceX: s.a * GOAL_X, faceY: 0 } : {}
+    // (FACE_PLAY, owner: "the player isn't facing the net": through every set he opens up to the net)
+    const face = (S5_DEV.face && dNet > ACTION_FLOOR.shot.farFt) || backTo || FACE_PLAY.on ? { faceX: s.a * GOAL_X, faceY: 0 } : {}
     if (tx * s.a > lim) {
       tx = s.a * Math.min(Math.max(lim, c.x * s.a), GOAL_X - SHOT_GEOM.behindFt - 0.7)
       return { tx, ty, speed: speedOf(c) * f * 0.5, arrive: true, urgency: 0.5, ...face }
@@ -2739,7 +2769,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           stepDeke(deke, s)
         } else if (passWind) {
           // The pass is on its way off his blade (released in the substeps).
-          cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5 })
+          // (FACE_PLAY: through the whole sweep he faces his target - it was set on the decision frame only, so the
+          // turn before a pass behind him never happened and 27% of passes still left over 90 deg off his chest)
+          const fp = FACE_PLAY.on && passWind.kind === 'pass' && passWind.pk !== 'rim' && passWind.pk !== 'drop'
+          cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5, ...(fp ? { faceX: passWind.at.x, faceY: passWind.at.y } : {}) })
         } else if (cAct && cAct.act !== 'windup' && cAct.act !== 'deke' && cAct.act !== 'pass' && cAct.act !== 'receive') {
           // Receive and settle (constraints.ts): the puck is on his blade but
           // not his to use yet - he skates on with it.
@@ -2747,7 +2780,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         } else if (windup) {
           // The release: the puck leaves the blade at the shot event (the
           // renderer swings in the lead-up, with the puck still on his stick).
-          if (now >= windup.at - 1e-6) {
+          // (FACE_PLAY: the set lasts until he is open to the net - up to `shotWaitS` more - else the shot is off)
+          if (now >= windup.at - 1e-6 && FACE_PLAY.on && !openToNet(c, s)) {
+            // (not on the doorstep: in tight a man waiting to turn stood in the crease - VT16 camping - so there the shot is off at once)
+            if (now - windup.from < FACE_PLAY.shotWaitS && Math.hypot(s.a * GOAL_X - c.x, c.y) > FACE_PLAY.shotWaitMinFt) windup.at = now + FRAME_DT
+            else {
+              if (tm) tm.dbg['shotCalledOff'] = (tm.dbg['shotCalledOff'] ?? 0) + 1
+              windup = null
+            }
+            if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
+          } else if (now >= windup.at - 1e-6) {
             const ws = now - windup.from
             windup = null
             shoot(c, s, false, false, ws)
@@ -3278,6 +3320,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
+      // (FACE_PLAY: still turned away from his target at the end of the sweep, he finishes the turn first - up to `maxWaitS`)
+      if (passWind && now >= passWind.due - 1e-9 && FACE_PLAY.on && passWind.kind === 'pass' && passWind.pk !== 'rim' && passWind.pk !== 'drop' && passOff(passWind.c, passWind.at) > 0) {
+        // (and if the turn never comes - he is held, or the man moved round behind him - the pass is off: he keeps it and
+        // reads the play again; a blind one never leaves, owner: "blind backwards passes should nearly be 0")
+        if (now - passWind.from < FACE_PLAY.maxWaitS && Math.hypot(passWind.s.a * GOAL_X - passWind.c.x, passWind.c.y) > FACE_PLAY.shotWaitMinFt) passWind.due = now + DT
+        else {
+          if (tm) tm.dbg['passCalledOff'] = (tm.dbg['passCalledOff'] ?? 0) + 1
+          passWind = null
+        }
+      }
       if (passWind && now >= passWind.due - 1e-9) {
         const pw = passWind
         passWind = null
