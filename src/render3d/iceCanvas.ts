@@ -237,7 +237,7 @@ function scuffs(ctx: CanvasRenderingContext2D, rng: () => number, forRoughness: 
       ctx.strokeStyle = `rgba(255,255,255,${0.12 + rng() * 0.2})`
       ctx.lineWidth = 0.18 * PX + rng() * 0.25 * PX
     } else {
-      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(150,165,180,${0.05 + rng() * 0.08})`
+      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(150,165,180,${0.09 + rng() * 0.13})`
       ctx.lineWidth = 0.06 * PX + rng() * 0.12 * PX
     }
     ctx.beginPath()
@@ -271,7 +271,7 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   const rng = mulberry32(0x1ce)
 
   // ── base: cool white with faint cloudiness (ice depth variation) ─────────
-  ctx.fillStyle = '#e9eef3'
+  ctx.fillStyle = '#e0eaf4'
   ctx.fillRect(0, 0, W, H)
   for (let i = 0; i < 90; i++) {
     const x = rng() * W
@@ -279,7 +279,7 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
     const r = (10 + rng() * 40) * PX
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
     const tint = rng() < 0.5 ? '255,255,255' : '205,220,235'
-    g.addColorStop(0, `rgba(${tint},${0.05 + rng() * 0.08})`)
+    g.addColorStop(0, `rgba(${tint},${0.09 + rng() * 0.13})`)
     g.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
@@ -325,12 +325,21 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   iceAds(ctx)
 
   // ── "painted under the ice": a thin frost veil softens all paint ─────────
-  ctx.fillStyle = 'rgba(236,242,247,0.14)'
+  ctx.fillStyle = 'rgba(236,242,247,0.11)'
   ctx.fillRect(0, 0, W, H)
 
   // clean: a fresh flood (art-style look test) — no skate scuffs, a touch of board snow
   if (!opts.clean) scuffs(ctx, rng, false)
   boardSnow(ctx, opts.clean ? 0.1 : 0.22)
+
+  // The dasher blocks more of the overhead rig near the kick plate.
+  // Bake the falloff into the sheet once, following the corner radius.
+  for (let i = 1; i <= 32; i++) {
+    rinkPath(ctx)
+    ctx.lineWidth = 12 * PX * (i / 32) ** 2
+    ctx.strokeStyle = 'rgba(30,59,90,0.012)'
+    ctx.stroke()
+  }
   ctx.restore()
 
   return canvas

@@ -84,8 +84,17 @@ function openAtBenches<T extends THREE.Material>(mat: T): T {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
+    if (mat.transparent) {
+      // More of the bowl reflects at grazing angles. Keep play legible
+      // through the near glass and leave the opaque top rail alone.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float grazing = 1.0 - abs(dot(normalize(vViewPosition), normal));
+        diffuseColor.a += 0.16 * grazing * grazing;
+        outgoingLight += vec3(0.15, 0.24, 0.32) * grazing;
+        #include <opaque_fragment>`)
+    }
   }
-  mat.customProgramCacheKey = () => 'open-at-benches'
+  mat.customProgramCacheKey = () => mat.transparent ? 'bench-glass' : 'open-at-benches'
   return mat
 }
 
@@ -96,7 +105,7 @@ export class Arena {
   readonly reflectUniforms = {
     tReflect: { value: null as THREE.Texture | null },
     uReflectMatrix: { value: new THREE.Matrix4() },
-    uReflectStrength: { value: 0.45 },
+    uReflectStrength: { value: 0.58 },
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
@@ -320,17 +329,28 @@ export class Arena {
         .replace(
           '#include <opaque_fragment>',
           `{
-  vec2 ruv = vReflectUv.xy / vReflectUv.w;
-  vec2 px = vec2(0.0016, 0.0032);
-  vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
-    + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
-  float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
-  float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-  float fres = 0.25 + 0.75 * pow(1.0 - ndv, 3.0);
-  outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+  // Project the reflected view ray onto the light grid. The outer banks
+  // sit above the stands so their highlights travel with a broadcast pan.
+  vec3 eye = inverseTransformDirection(vViewPosition, viewMatrix);
+  vec2 rig = cameraPosition.xz - eye.xz * ((cameraPosition.y + 85.0) / max(eye.y, 0.08));
+  vec2 bank = abs(mod(rig + vec2(11.0, 13.0), vec2(22.0, 26.0)) - vec2(11.0, 13.0));
+  float panel = (1.0 - smoothstep(2.0, 10.0, bank.x)) * (1.0 - smoothstep(0.0, 9.0, bank.y));
+  float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
+  outgoingLight += vec3(0.18, 0.21, 0.24) * panel * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
+
+  if (uReflectStrength > 0.0) {
+    vec2 ruv = vReflectUv.xy / vReflectUv.w;
+    vec2 px = vec2(0.0016, 0.0032);
+    vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
+      + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
+    float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
+    float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+    float fres = 0.25 + 0.75 * pow(1.0 - ndv, 3.0);
+    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+  }
 }
 #include <opaque_fragment>`
         )
@@ -357,7 +377,7 @@ export class Arena {
     this.dasherTex = dasher
     dasher.wrapS = THREE.RepeatWrapping
     dasher.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
-    const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.42, side: THREE.DoubleSide })
+    const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.32, side: THREE.DoubleSide })
     // inner face (ice side) — v 0 at ice, 1 at top of boards
     this.group.add(reflective(sweptMesh([{ o: 0, y: 0 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT)))
     // cap rail + outer skin
@@ -369,7 +389,7 @@ export class Arena {
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xdfeaf2,
       transparent: true,
-      opacity: 0.1,
+      opacity: 0.078,
       // ≥0.15: sharper GGX lobes overflow the half-float buffer under the
       // key light and bloom turns the Inf pixel into a giant white blob
       roughness: 0.16,
@@ -782,8 +802,8 @@ uniform vec3 uNearCut;`)
     const stepMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.92, side: THREE.DoubleSide })
     const tiers = [
       // Crowd sits in the spill of the rig, darker than the ice (broadcast look)
-      { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.5 },
-      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.34 },
+      { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.37 },
+      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.24 },
     ]
     const fans: FanSeat[] = []
     /** Every seat, filled or not: the art path puts a real seat at each. */

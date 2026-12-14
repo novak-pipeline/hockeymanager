@@ -1011,7 +1011,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 0.92
+    renderer.toneMappingExposure = 1.12
     renderer.info.autoReset = false // composer renders several passes; reset per frame
     renderer.outputColorSpace = THREE.SRGBColorSpace
 
@@ -1201,11 +1201,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Arena lighting reads as a big overhead rig: a strong near-vertical key
     // (short, soft shadows under the players), a cool sky fill, and two low
     // rim lights from the ends so the athletes separate from the white ice.
-    const hemi = new THREE.HemisphereLight(0xe4ecff, 0x2a2e36, 0.75)
+    const hemi = new THREE.HemisphereLight(0xe8f0ff, 0xa1b3ca, 0.88)
     this.scene.add(hemi)
     this.hemiLight = hemi
 
-    const key = new THREE.DirectionalLight(0xfff7ee, 1.35)
+    const key = new THREE.DirectionalLight(0xfffbf6, 1.52)
     // Tilted toward the broadcast side just enough (|z/y| > 0.4) that its mirror
     // glint on the glossy ice lands off the sheet for the overhead AND the
     // broadcast camera, while shadows stay short and soft under the players.
@@ -1221,7 +1221,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     key.shadow.camera.far = 260
     key.shadow.bias = -0.0004
     key.shadow.normalBias = 0.03
-    key.shadow.radius = 3
+    key.shadow.radius = 4.5
     this.scene.add(key, key.target)
     this.keyLight = key
 
@@ -1256,6 +1256,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // specular cross the threshold — broadcast glow, not a music video.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), this.art?.spec.bloom ?? 0.3, 0.5, 1.35)
     this.composer.addPass(this.bloom)
+    // Bloom is low frequency. Keep the main image and its 4x MSAA at
+    // full resolution, but start the blur pyramid at quarter resolution.
+    this.bloom.setSize(w * pr * 0.5, h * pr * 0.5)
     this.composer.addPass(new OutputPass())
     if (this.art) this.composer.addPass(this.art.gradePass())
   }
@@ -2729,7 +2732,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const h = parent.clientHeight || Math.round(w / 2.35)
     this.renderer.setSize(w, h)
     this.composer.setSize(w, h)
-    this.reflectRT.setSize(Math.round(w * 0.5), Math.round(h * 0.5))
+    const bloomScale = this.renderer.getPixelRatio() * 0.5
+    this.bloom.setSize(w * bloomScale, h * bloomScale)
+    const mirrorScale = this.quality === 0 ? 0.5 : 0.25
+    this.reflectRT.setSize(Math.max(1, Math.round(w * mirrorScale)), Math.max(1, Math.round(h * mirrorScale)))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
@@ -3534,22 +3540,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /**
-   * Graceful degradation for weak GPUs: if frames stay slower than ~40 fps for
+   * Graceful degradation for weak GPUs: if frames stay slower than ~55 fps for
    * 3 s, step quality down once (never back up — no oscillation):
-   *   1 → pixel ratio 1   2 → no ice reflection   3 → no bloom, 1k shadows.
+   *   1 → quarter-size mirror, pixel ratio 1   2 → no ice reflection   3 → no bloom, 1k shadows.
    */
   private adaptQuality(rawDt: number): void {
     if (rawDt <= 0 || rawDt > 0.25 || this.quality >= 3) return // tab switches etc.
     this.frameEma = emaStep(this.frameEma, rawDt, rawDt, 1.0)
-    this.slowFor = this.frameEma > 1 / 40 ? this.slowFor + rawDt : 0
+    this.slowFor = this.frameEma > 1 / 55 ? this.slowFor + rawDt : 0
     if (this.slowFor < 3) return
     this.slowFor = 0
     this.frameEma = 1 / 60
     this.quality++
-    if (this.quality === 1 && this.renderer.getPixelRatio() > 1) {
+    if (this.quality === 1) {
       this.renderer.setPixelRatio(1)
       this.composer.setPixelRatio(1)
       this.resize()
+    } else if (this.quality === 2) {
+      // Skip the texture taps too. Sampling the last rendered reflection
+      // leaves frozen skaters on the ice when the mirror pass stops.
+      this.arena.reflectUniforms.uReflectStrength.value = 0
     } else if (this.quality === 3) {
       this.bloom.enabled = false
       this.scene.traverse((o) => {
@@ -4160,7 +4170,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (!p.rig.visible) {
         m.makeScale(0, 0, 0)
       } else {
-        const s = p.rig.goalie ? 5.2 + p.butterfly * 1.5 : 3.6
+        const s = p.rig.goalie ? 5.2 + p.butterfly * 1.5 : 4.4
         m.makeScale(s, 1, s * 0.9).setPosition(p.worldX.pos, 0.04, p.worldZ.pos)
       }
       this.blobs.setMatrixAt(i, m)
