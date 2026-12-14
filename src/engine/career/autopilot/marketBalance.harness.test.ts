@@ -184,11 +184,21 @@ describe.skipIf(!process.env.MB_RUN)('market balance over autopilot seasons', ()
       })
       exec(d, day, hint)
     }
+    // Scenes: every player concern the GM was handed, and each September
+    // meeting's lines (playtest #4: the same chat 24 times, the meeting word
+    // for word six years running).
+    const concerns = new Map<string, string>()
+    const meetings = new Map<number, string[]>()
     // Probes at each season's opening night.
     let probedYear = -1
     const trace = runAutopilot(career, {
       seasons: SEASONS, source,
       onStep: () => {
+        for (const i of c.interactions ?? []) if (!concerns.has(i.id)) concerns.set(i.id, `${i.kind}|${i.message}`)
+        if (c.boardMeetingYear !== null && c.phase === 'regularSeason' && !meetings.has(c.year)) {
+          const sc = c.getBoardMeeting()
+          if (sc) meetings.set(c.year, [...sc.opening, ...sc.agenda.flatMap((a: any) => a.intro)].map((l: any) => l.text))
+        }
         if (c.phase === 'regularSeason' && c.currentDay >= 1 && probedYear !== c.year) {
           probedYear = c.year
           probes.push(probeMarket(c, `opening ${c.year}`))
@@ -223,7 +233,16 @@ describe.skipIf(!process.env.MB_RUN)('market balance over autopilot seasons', ()
         goalieDeals: ds.filter((d) => d.goalie).map((d) => `${d.seller} ${d.out.join('+')} for ${d.back}`),
       }
     })
+    const lineCounts: Record<string, number> = {}
+    for (const v of concerns.values()) lineCounts[v] = (lineCounts[v] ?? 0) + 1
+    const topConcerns = Object.entries(lineCounts).sort((a, b) => b[1] - a[1]).slice(0, 8)
+    const meetingYears = [...meetings.keys()].sort()
+    const meetingRepeats = meetingYears.slice(1).map((y, i) => {
+      const prev = new Set(meetings.get(meetingYears[i]!)!)
+      return { year: y, linesRepeatedFromLastYear: meetings.get(y)!.filter((l) => prev.has(l)).length, lines: meetings.get(y)!.length }
+    })
     const report = {
+      scenes: { concerns: concerns.size, distinctConcernLines: Object.keys(lineCounts).length, topConcerns, meetingRepeats },
       source, seed: SEED, seasons: trace.meta.seasonsPlayed, takeover: !!process.env.MB_TAKEOVER,
       fa: { summers: faSummers, allTopByClub, maxClubOverall: Math.max(0, ...Object.values(allTopByClub)) },
       trades,
@@ -234,6 +253,7 @@ describe.skipIf(!process.env.MB_RUN)('market balance over autopilot seasons', ()
     console.log(JSON.stringify({
       fa: faSummers.map((s) => ({ year: s.year, maxOneClub: s.maxOneClub, distinct: s.distinctClubs, avgWinnerRank: s.avgWinnerRank, reasons: s.reasons })),
       allTopByClub, trades: trades.map((t) => ({ year: t.year, aiAi: t.aiAi, deadlineDay: t.deadlineDay, starForFutures: t.starForFutures.length, goalie: t.goalieDeals.length, byShape: t.byShape })),
+      scenes: report.scenes,
       probes: report.probes.map((p) => ({ label: p.label, postures: p.postures, phantom: p.phantomPicks, first: `${p.firstBuysN}/${p.firstTried}`, third: `${p.thirdBuysN}/${p.thirdTried}`, dumps: `${p.dumpsCleared}/${p.dumpsTried} (2nd ${p.dumpsCleared2nd}, 1st ${p.dumpsCleared1st}) ${p.dumpNote}`, goalie: `${p.goalieAcceptsN}/${p.goalieTried} crease-blocked ${p.goalieCreaseBlocks}` })),
     }, null, 1))
     expect(trace.meta.seasonsPlayed).toBeGreaterThan(0)

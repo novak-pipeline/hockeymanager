@@ -1694,6 +1694,22 @@ export interface JudgedPackages {
  *    waiver or a demotion the club did not plan.
  *  - Bad contracts are negative (see {@link contractBurden}) and count in full.
  */
+/**
+ * How much of an arriving contract's dead money a club FEELS, by how much room
+ * it will still have and what it is doing with it. A rebuilding club with a
+ * fifth of the cap empty is in the business of taking money for assets (the
+ * real league's cap-dump market); a contender with no room feels every dollar.
+ * Until 2026-12-14 every club felt it in full, and no salary dump in the
+ * league cleared even with a first attached (playtest: "salary dumps never
+ * clear"). The bound keeps half the burden on the books whatever the room.
+ */
+export function roomToBurn(posture: ClubPostureKind, salaryCap: number, capAfter: number): number {
+  const room = (salaryCap - capAfter) / Math.max(1, salaryCap)
+  if (room <= 0.05) return 1
+  const appetite = posture === 'rebuild' ? 0.5 : posture === 'retool' ? 0.3 : 0.1
+  return 1 - appetite * Math.min(1, (room - 0.05) / 0.12)
+}
+
 export function judgePackages(args: {
   give: TradePackage
   receive: TradePackage
@@ -1726,9 +1742,9 @@ export function judgePackages(args: {
     // stale stored field). A farm contract is not on the NHL cap, so it is not
     // dead money tonight.
     const retained = give.retainedAmounts?.get(p.id as string) ?? 0
-    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role]
-    const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     const capAfter = args.partnerCapUsed + (p.contract.salary - retained) - args.outgoingSalary
+    const burden = farm ? 0 : contractBurden(p, ratedOverall(p), p.contract.salary - retained) * BURDEN_BY_ROLE[role] * roomToBurn(lens.posture, partnerTeam.finances.salaryCap, capAfter)
+    const worth = Math.max(0, book) * ARRIVAL_FIT[role]
     // The relief makes him a bargain, and a bargain is worth what a bargain is
     // worth: half of a useless man's deal is still a useless man's deal.
     const relief = Math.min(retentionValueBonus(retained, partnerTeam.finances.salaryCap - capAfter), worth * MAX_BARGAIN_PREMIUM)
