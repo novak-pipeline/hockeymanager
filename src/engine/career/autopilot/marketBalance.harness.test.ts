@@ -81,6 +81,8 @@ function probeMarket(c: any, label: string): ProbeRow {
   const fourth = userPicks.find((p: any) => p.round >= 4 && p !== third) ?? userPicks.find((p: any) => p.round >= 3 && p !== third)
   const second = userPicks.find((p: any) => p.round === 2)
   const out: ProbeRow = { label, postures, rebuildingStars, phantomPicks, firstBuys: [], firstTried: 0, thirdBuys: [], thirdTried: 0, dumpsCleared: 0, dumpsTried: 0, dumpsCleared2nd: 0, dumpsCleared1st: 0, dumpNote: '', goalieAccepts: [], goalieCreaseBlocks: 0, goalieTried: 0 }
+  // An older checkout (no evaluateUserProposal) measures the rest and skips the probes.
+  if (typeof c.evaluateUserProposal !== 'function') return out
   const rng = (): any => c.rngFor(99_001, c.currentDay, c.year)
   const ask = (partner: any, give: { players: any[]; picks: any[] }, receive: { players: any[]; picks: any[] }): any =>
     c.evaluateUserProposal(partner, give, receive, rng(), new Set<string>(), new Set<string>())
