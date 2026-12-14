@@ -498,10 +498,6 @@ def _two_hand(fk, P, st, adapt):
                 heel = T + hor.normalized() * math.sqrt(g * g - dy * dy)
             heel.y = ICE
         shaft = (T - heel).normalized()
-    # Keep the blade edge up through horizontal. Projecting the backswing
-    # direction onto the shaft normal otherwise rolls both gloves 180 degrees.
-    if s.get('swing') and shaft.y < 0:
-        b = -b
     S = dict(heel=heel, gap=hand_gap(s))
     two = s.get('oneHand') != 'R'
 
@@ -621,53 +617,6 @@ def solve_stick_arms(fk, P, adapt=False):
 
 
 # ── keyframing ─────────────────────────────────────────────────────────────
-
-def sample_swing(keys):
-    """Interpolate body and stick, then solve the gloves on every exported frame.
-    Interpolating the arm rotations alone lets the wrists leave the shaft."""
-    out = []
-    for i, (start, a) in enumerate(keys[:-1]):
-        end, b = keys[i + 1]
-        prev, p = keys[max(0, i - 1)]
-        nxt, n = keys[min(len(keys) - 1, i + 2)]
-        for frame in range(start, end):
-            t = (frame - start) / (end - start)
-
-            def curve(get):
-                x, y = get(a), get(b)
-                u = (y - get(p)) / (end - prev) if start != prev else (y - x) * 0
-                v = (get(n) - x) / (nxt - start) if end != nxt else (y - x) * 0
-                return x + (y - x) * (t*t*(3 - 2*t)) + (u*(1 - t) - v*t) * ((end - start)*t*(1 - t))
-
-            fk = Fk(False)
-            for bone in fk.local:
-                ref = a.local[bone]
-                def rotation(k):
-                    q = k.local[bone]
-                    return Vector(q) * (-1 if ref.dot(q) < 0 else 1)
-                fk.local[bone] = Quaternion(curve(rotation)).normalized()
-            fk.pos_local['hips'] = curve(lambda k: k.pos_local['hips'])
-            length = RIG['stickLen'] - KNOB
-            knob = curve(lambda k: k.pos_local['stick'] + (k.local['stick'] @ UP) * length)
-            shaft = fk.local['stick'] @ UP
-            heel = knob - shaft * length
-            heel.y = max(ICE, heel.y)
-            fk.pos_local['stick'] = fk.pos_local['stick_blade'] = heel
-            gap = curve(lambda k: k.report['gap'])
-            _solve_arms(fk, {}, {'R': heel + shaft * length, 'L': heel + shaft * (length - gap)}, None)
-            out.append((frame, fk))
-    out.append(keys[-1])
-    # The simple rig has no measured grip axis. Its thumb faces +Z, palms
-    # face inward (-X left, +X right). Point thumbs to the knob and put
-    # the left palm under the shaft, right palm over it. Owner gloves
-    # already use the measured axes and PALM_ROUND in _grip_arm.
-    grip = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).to_quaternion()
-    for _, fk in out:
-        for side in ('L', 'R'):
-            if not GRIP.get(side):
-                fk.local['hand_' + side] = fk.wrot['forearm_' + side].inverted() @ fk.local['stick'] @ grip
-    return out
-
 
 def key_pose(arm, fk, frame, prev=None, key=True):
     """Write an Fk onto the Blender armature as keyframes at `frame` (key=False: pose only, a preview)."""

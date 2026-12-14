@@ -32,7 +32,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
 import { ATLAS_GRID, ATLAS_REGIONS, atlasOffset } from './textures'
 import type { Kit } from './palette'
-import type { AthleteTemplate, BakedClip } from './gltfAthlete'
+import type { AthleteTemplate } from './gltfAthlete'
 import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput } from './gripState'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
@@ -2118,41 +2118,6 @@ export class AthleteRig {
   private readonly handWas = { L: new THREE.Quaternion(0, 0, 0, 2), R: new THREE.Quaternion(0, 0, 0, 2) }
   /** The top hand's seat last frame, from his hip in the chest's frame (eased; null = take the next one at once). */
   private seatRel: V3 | null = null
-
-  /** Once on the first, still unposed rig, fit the replacement for the old
-   * Shooting cut to this skeleton's arm lengths and measured glove axes. */
-  fitSlapGrip(clip: BakedClip): void {
-    if (!this.stick || !this.gripAxis.L || !this.gripAxis.R) return
-    const bones = this.bones
-    const shaft = new THREE.Vector3(), target = new THREE.Vector3(), shoulder = new THREE.Vector3()
-    for (let i = 1; i < clip.samples - 1; i++) {
-      for (const name of BONE_NAMES) {
-        const q = clip.rot[name], p = clip.pos[name]
-        if (q) bones[name].quaternion.fromArray(q, i * 4)
-        if (p) bones[name].position.fromArray(p, i * 3)
-      }
-      this.root.updateMatrixWorld(true)
-      shaft.set(0, 1, 0).applyQuaternion(bones.stick.quaternion)
-      for (const side of ['R', 'L'] as const) {
-        const upper = bones[`upperarm_${side}`], fore = bones[`forearm_${side}`], hand = bones[`hand_${side}`]
-        upper.getWorldPosition(shoulder)
-        target.copy(bones.stick.position).addScaledVector(shaft, this.dims.stickLen - (side === 'R' ? 0.25 : 1.65))
-        this.holdArm(shoulder, target, upper, fore, hand, side)
-        const weight = Math.min(1, i / 4, (clip.samples - 1 - i) / 4)
-        for (const part of ['upperarm', 'forearm', 'hand'] as const) {
-          const name = `${part}_${side}` as const
-          const track = clip.rot[name]!
-          new THREE.Quaternion().fromArray(track, 4 * i).slerp(bones[name].quaternion, weight).toArray(track, 4 * i)
-        }
-      }
-    }
-    this.twistWas.L = this.twistWas.R = 0
-    for (const name of BONE_NAMES) {
-      bones[name].position.fromArray(this.restOff[name])
-      bones[name].quaternion.identity()
-    }
-    this.root.updateMatrixWorld(true)
-  }
 
   /** Where an elbow is drawn toward: out to its side and down, a little forward, in the chest's frame. */
   private elbowPole(sh: V3, side: number): V3 {

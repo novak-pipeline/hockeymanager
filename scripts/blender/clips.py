@@ -61,9 +61,6 @@ def author(arm, name, keys, goalie):
         r3 = lambda v: [round(c, 2) for c in v]  # noqa: E731
         REPORT[name] = [dict(f=frame, **(fk.report or dict(shift=0, lean=0, yaw=0, roll=0, gap=0, lie=None, tilt=None, miss={}, elbow={})), heel=r3(fk.pos_local['stick']), handR=r3(fk.wpos['hand_R']), handL=r3(fk.wpos['hand_L']),
                              elbowR=r3(fk.wpos['forearm_R']), shR=r3(fk.wpos['upperarm_R']), shL=r3(fk.wpos['upperarm_L'])) for frame, fk in fks]
-    if name in ('shot_slap', 'shot_slap_b'):
-        from posekit import sample_swing
-        fks = sample_swing(fks)
     return author_fks(arm, name, fks)
 
 
@@ -224,38 +221,38 @@ def skater_clips(arm):
         (8, P(yaw=-0.2, lean=0.55, stick=dict(blade=(0.8, 0.35, 3.2), top=top(-0.35, 0.5, 1.0), lowGrip=0.45, yaw=-0.5, open=0.2))),
         (13, P(stick=carry(0.0))),
     ])
-    # Slap shot (docs/anim-reviews/slapshot-astra-2026-12-14.md).
-    def slap(big=False):
-        # +Z towards the target. Sit back over L, then drive onto R. The pelvis
-        # reverses before the shoulders and the blade trails both to the ice.
-        def swing(frame, load, pelvis, chest, lean, knob, blade, gap=1.4):
-            lift = max(0, load - 0.65)
-            return frame, P(hip=(-0.15 * load, None, 0.24 * load), hipRot=(0, pelvis, 0),
-                            yaw=chest, lean=lean, look=(0.12, -0.45 * chest),
-                            R=leg(0.82 - 0.08 * load, 0.18, 1.18 + 0.07 * load),
-                            L=leg(0.55 - 0.14 * load, 0.21, 1.12 + 0.95 * lift,
-                                  ankle=0.57 + 0.14 * load + 0.48 * lift),
-                            stick=dict(top=top(*knob), blade=blade, gap=gap, swing=True))
-
-        high = 0.55 if big else 0
-        return [
-            (0, hc),
-            swing(5, -0.65, 0.13, 0.22, 0.81, (-0.66, 0.03, 0.44), (3.6, 0.02, 0.38)),
-            swing(8, -0.86, 0.22, 0.48, 0.78, (-0.15, 0.22, 0.65), (3.7, 2.6, -1.9)),
-            swing(10, -0.92, 0.26, 0.68, 0.72, (0.33, 0.33, 0.57), (3.0, 5.1, -2.7)),
-            swing(13, -0.8, 0.19, 0.88, 0.65, (0.72, 0.33, 0.36), (2.1, 7.4 + high, -2.6), 1.55),
-            swing(16, -0.34, -0.04, 0.42, 0.76, (0.31, 0.30, 0.76), (3.6, 4.15, -2.9), 1.55),
-            swing(18, 0.08, -0.13, 0.39, 0.85, (-0.14, 0.10, 1.12), (3.7, 0.97, -1.3)),
-            swing(19, 0.28, -0.17, 0.24, 0.88, (-0.34, 0.05, 1.08), (3.6, 0.02, 0.14)),
-            swing(20, 0.48, -0.21, 0.07, 0.89, (-0.51, -0.04, 1.02), (3.3, 0.02, 1.74)),
-            swing(21, 0.64, -0.25, -0.11, 0.87, (-0.65, -0.05, 1.0), (2.8, 0.25, 3.6)),
-            swing(24, 0.9, -0.32, -0.49, 0.75, (-0.81, 0.32, 1.23), (1.2, 2.6, 5.8)),
-            swing(30, 1.0, -0.37, -0.75, 0.56, (-0.94, 0.82, 1.13), (-0.5, 5.0 + high, 5.7), 1.25),
-            swing(36, 0.62, -0.19, -0.45, 0.62, (-1.04, 0.64, 0.77), (0.1, 2.3, 5.1), 1.25),
-            (42, hc),
-        ]
-    A('shot_slap', slap())
-    A('shot_slap_b', slap(big=True))
+    # Slap shot, keyed from footage (NHL Hardest Shot 2024, a side-on slow-motion replay; notes
+    # outside the repo). He glides in on the bent front leg with the back leg trailing off the
+    # ice; at the top of the wind-up the torso is nearly flat, the stick back and level at
+    # shoulder height, the low hand a third of the way down; the hands drop first and the blade
+    # meets the ice behind the puck; through contact the chest turns to the target and he RISES,
+    # finishing nearly upright with the stick through at chest height. Contact stays on its
+    # catalogue frame (the last three frames before it cover most of the swing: the snap).
+    def slap(top_f, hit_f, fin_f, end_f, big=0.0):
+        plant = leg(0.95, 0.12, 1.3)
+        kick = leg(-0.5 - 0.15 * big, 0.25, 0.75)
+        wind = dict(yaw=0.7 + 0.1 * big, lean=0.95, hipRot=(0.0, 0.25, 0.0), look=(0.35, -0.3), R=plant, L=kick,
+                    stick=dict(blade=(2.6, 4.3 + 0.5 * big, -2.9), top=top(0.35, 0.3, 0.75), gap=1.9))
+        # the stick goes back LOW and outside him before it rises (straight from the carry it swung past his face)
+        back = dict(yaw=0.4, lean=0.85, hipRot=(0.0, 0.12, 0.0), look=(0.3, -0.25), R=leg(0.85, 0.12, 1.2), L=leg(-0.2, 0.25, 0.7),
+                    stick=dict(blade=(3.4, 1.0, -1.4), top=top(0.0, -0.05, 0.7), gap=1.7))
+        drop = dict(yaw=0.5, lean=0.98, hipRot=(0.0, 0.2, 0.0), look=(0.35, -0.3), R=plant, L=kick,
+                    stick=dict(blade=(3.3, 1.5, -1.6), top=top(0.1, 0.0, 0.8), gap=1.9))
+        ice = dict(yaw=0.25, lean=0.95, hipRot=(0.0, 0.1, 0.0), look=(0.3, -0.25), R=plant, L=leg(-0.4, 0.25, 0.7),
+                   stick=dict(blade=(3.0, 0.02, 0.2), top=top(-0.3, -0.15, 0.75), gap=1.9))
+        hit = dict(yaw=0.05, lean=0.9, hipRot=(0.0, 0.0, 0.0), look=(0.25, -0.1), R=plant, L=leg(-0.3, 0.25, 0.65),
+                   stick=dict(blade=(2.7, 0.02, 1.5), top=top(-0.55, -0.1, 0.8), gap=1.9))
+        thru = dict(yaw=-0.5, lean=0.62, hipRot=(0.0, -0.2, 0.0), look=(0.1, 0.2), R=leg(0.75, 0.15, 1.05), L=leg(0.0, 0.3, 0.6),
+                    stick=dict(blade=(1.6, 1.7, 5.4), top=top(-0.65, 0.3, 1.25), gap=1.7))
+        fin = dict(yaw=-0.8, lean=0.38, hipRot=(0.0, -0.3, 0.0), look=(0.0, 0.3), R=leg(0.5, 0.2, 0.75), L=leg(0.3, 0.35, 0.65),
+                   stick=dict(blade=(0.3, 3.3, 5.8), top=top(-0.75, 0.75, 1.15), gap=1.5))
+        rest = dict(yaw=-0.7, lean=0.42, hipRot=(0.0, -0.25, 0.0), look=(0.0, 0.25), R=leg(0.52, 0.2, 0.8), L=leg(0.35, 0.35, 0.7),
+                    stick=dict(blade=(0.45, 2.9, 5.8), top=top(-0.75, 0.65, 1.15), gap=1.5))
+        return [(0, P(stick=carry(0.0))), (top_f - 4, P(**back)), (top_f, P(**wind)), (top_f + 2, P(**wind)), (hit_f - 3, P(**drop)), (hit_f - 1, P(**ice)),
+                (hit_f, P(**hit)), (hit_f + 3, P(**thru)), (fin_f, P(**fin)), (fin_f + 4, P(**rest)), (end_f, P(stick=carry(0.0)))]
+    A('shot_slap', slap(9, 19, 25, 36))
+    # from the point: a bigger wind-up, a longer hold at the top
+    A('shot_slap_b', slap(9, 20, 26, 38, big=1.0))
     # One-timer: the slap shot's swing with no approach (same footage). He is already wound up
     # as the pass arrives, a shorter wind-up than the slap shot, and swings straight through.
     ot_plant = leg(0.85, 0.15, 1.15)

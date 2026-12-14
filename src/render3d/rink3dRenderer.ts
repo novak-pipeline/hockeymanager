@@ -1498,12 +1498,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // a clear visor on the authored / procedural body (the owner body has its own glass group)
       if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       const clips = ownT && ownClips ? (goalie ? ownClips.goalie : ownClips.skater) : goalie ? (template?.clips ?? null) : this.assets ? blenderClips.skater : (template?.clips ?? null)
-      if (ownT && !goalie && rigs.length === 0 && clips) {
-        for (const name of ['shot_slap', 'shot_slap_b']) {
-          const old = ownT.clips.get(name), replacement = clips.get(name)
-          if (old?.samples === 27 && replacement?.samples === 43) rig.fitSlapGrip(replacement)
-        }
-      }
       rig.kit = team === 'home' ? this.homeKit : this.awayKit
       rigs.push(rig)
       return {
