@@ -18,3 +18,9 @@ commands, writing rules). The extra rules for agents working in this repo:
 - The owner's work vault (`K:\KS-Knowledge`) is off limits. Don't write to any knowledge vault.
 - Measure, don't assert: animation changes are judged with the harness tools in `scripts/dev/render3d-harness/`
   (clip-strip, clip-lint, jank-meter, clip-through) and `docs/3D-JANK-RUBRIC.md`; report numbers before and after.
+- Animation is judged on the OWNER'S model (`--model=owner`), which is what the game shows, at the default broadcast
+  camera: both hands on the stick in every frame (top hand on the knob palm down, bottom hand under the shaft palm up),
+  checked with the grip/hold probes (`hold-sweep.mjs`, `grip-probe.mjs`, `arm-probe.mjs`), not only on the default
+  Blender skater. The owner's model plays the pack's own clips, cut where the owner chose (`shotCuts` in
+  `scripts/blender/owner_assets.json`); never replace or re-cut those without the owner's OK. (A slapshot rebuild was
+  reverted on 2026-12-14 because it looked right on the Blender skater but pulled the hands off the stick on the owner's.)
