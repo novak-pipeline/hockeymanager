@@ -1,6 +1,7 @@
 import type {
   CareerSnapshot,
   ContractOffer,
+  GMJobTerms,
   LinesUpdate,
   PressTone,
   TeamPracticeState,
@@ -94,10 +95,10 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason'): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', boardCanFire?: boolean): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
-    return this.send({ type: 'startCareer', teamId, ...(startAt ? { startAt } : {}) }, 300_000)
+    return this.send({ type: 'startCareer', teamId, ...(startAt ? { startAt } : {}), ...(boardCanFire === false ? { boardCanFire: false } : {}) }, 300_000)
   }
 
   /* ── calendar ── */
@@ -761,8 +762,20 @@ export class SimClient {
     return this.send({ type: 'getSponsors' })
   }
 
-  acceptGMJob(teamId: string): Promise<WorkerResponse> {
-    return this.send({ type: 'acceptGMJob', teamId })
+  acceptGMJob(teamId: string, terms?: GMJobTerms): Promise<WorkerResponse> {
+    return this.send({ type: 'acceptGMJob', teamId, ...(terms ? { terms } : {}) })
+  }
+
+  getGMInterview(teamId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getGMInterview', teamId })
+  }
+
+  resignGM(): Promise<WorkerResponse> {
+    return this.send({ type: 'resignGM' })
+  }
+
+  setBoardCanFire(on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setBoardCanFire', on })
   }
 
   getOwnerRequest(): Promise<WorkerResponse> {

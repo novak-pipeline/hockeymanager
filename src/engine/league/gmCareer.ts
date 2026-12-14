@@ -19,7 +19,7 @@ export interface GMJobStint {
   losses: number
   playoffApps: number
   cupWins: number
-  endReason?: 'fired' | 'moved'
+  endReason?: 'fired' | 'moved' | 'resigned'
 }
 
 export interface GMState {
@@ -116,7 +116,7 @@ export function recordSeasonResult(gm: GMState, r: SeasonResultInput): void {
 }
 
 /** Close the current stint (fired or moved on). */
-export function endStint(gm: GMState, year: number, reason: 'fired' | 'moved'): void {
+export function endStint(gm: GMState, year: number, reason: 'fired' | 'moved' | 'resigned'): void {
   const stint = currentStint(gm)
   if (!stint) return
   stint.toYear = year

@@ -25,6 +25,7 @@
 import type { MeetingSpeaker, MeetingLine } from './boardMeeting'
 import type { SuggestionDirection } from '@engine/league/coachTactics'
 import type { ContentVariant } from '@engine/story/contentEngine'
+import { TRADE_HINDSIGHT_LEAD_POOL } from './consequenceWords'
 import {
   OPENING_POOL, FORM_LEAD_POOL, FOLLOW_LEAD_POOL, FOLLOW_VERDICT_POOL, COLD_POOL, HOT_POOL, PROSPECT_POOL,
   INJURY_RISK_POOL, FATIGUE_POOL, GOALIE_POOL, INJURY_LEAD_POOL, STRETCH_LEAD_POOL, DEADLINE_POOL, MORALE_POOL,
@@ -118,6 +119,8 @@ export interface StaffMeetingScene {
  *  decision). The career layer computes both from live state; this module only
  *  renders them, so all display numbers arrive pre-computed on the finding. */
 export type StaffFinding =
+  /** Consequences: a significant trade re-graded at 1 or 3 years (docs/CONSEQUENCES.md). */
+  | { kind: 'tradeHindsightInfo'; key: string; deal: string; years: number; verdict: 'wonBig' | 'won' | 'even' | 'lost' | 'lostBig'; facts: string[] }
   // ── decisions (mutate the sim) ──
   | { kind: 'coldTopSix'; playerId: string; name: string; lineIdx: number; form: number; points?: number; games?: number }
   | { kind: 'hotDepth'; playerId: string; name: string; lineIdx: number; form: number; points?: number; games?: number }
@@ -238,6 +241,8 @@ function severity(f: StaffFinding): number {
       return 61
     case 'prospectReady':
       return 50 + f.overall / 4
+    case 'tradeHindsightInfo':
+      return 58
     case 'hotDepth':
       return 45 + f.form
     case 'lineChemistryInfo':
@@ -716,6 +721,12 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
     case 'moraleInfo': {
       const lead = say(room, MORALE_POOL, f.why === 'other' ? {} : { why: f.why }, `mo:${f.playerId}`, { name: f.name })
       return { ...info(id, cast.asstGM.id, `${f.name} is unhappy`, lead, f.note ? [f.note] : []), subject: { kind: f.kind, playerId: f.playerId, name: f.name } }
+    }
+    case 'tradeHindsightInfo': {
+      const band = f.verdict === 'wonBig' || f.verdict === 'won' ? 'won' : f.verdict === 'even' ? 'even' : 'lost'
+      const yearsText = f.years === 1 ? 'a year' : 'three years'
+      const lead = say(room, TRADE_HINDSIGHT_LEAD_POOL, { band }, `th:${f.key}:${f.years}`, { deal: f.deal, years: yearsText })
+      return info(id, cast.asstGM.id, `The trade, ${yearsText} on`, lead, f.facts)
     }
     case 'followUpInfo': {
       const speaker = cast[f.speaker]

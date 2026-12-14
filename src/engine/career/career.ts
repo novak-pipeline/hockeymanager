@@ -188,6 +188,21 @@ import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staff
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP } from '@engine/career/seasonSpans'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, handshakeLine, beardsLine, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
+import {
+  emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
+  FLEECE_MARGIN, REVENGE_FORM_BUMP, REVENGE_SEASONS, starredTonight, isSignificant, hindsightScore, regradeVerdict, VERDICT_WORD,
+  TRADE_REGRADE_YEARS, coachLetter, deriveIdentity, GM_LABEL_NAME, agentAskFactor,
+  type ConsequencesState, type HabitSeason, type TradeRecord,
+} from '@engine/career/consequences'
+import {
+  GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL,
+  GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
+} from '@engine/career/consequenceWords'
+import {
+  baseOffer, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
+  legacyScore, legacyLabel, journeymanTrack, noteSeasonForTrack, approachesFor, departureReputation,
+  type ContractAsk, type GMClauses,
+} from '@engine/league/gmContract'
 import { createGmReputation, callsThisWeek, recordContact, adjustStanding, driftStanding, standingTilt, standingLabel, FREE_PER_WEEK, type GmReputationState, type ContactKind } from '@engine/career/gmReputation'
 import { WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks, raceNumbers, buildStaffRead, pickStoryline, type WeekLoad, type StorylineCandidate } from '@engine/career/theWeek'
 import { buildNeeds, leagueBenchmark, clubWouldMove, type DepthEntry, type NeedsCandidate, type NeedGroup } from '@engine/career/offseasonNeeds'
@@ -992,6 +1007,7 @@ import {
   setSeasonMandate,
   updateConfidence,
   type BoardState,
+  type Mandate,
 } from '@engine/league/board'
 import {
   bandOf,
@@ -1194,6 +1210,8 @@ import {
   type WaiverWireRowView,
   type LeagueWireView,
   type GMProfileView,
+  type GMInterviewView,
+  type GMJobTerms,
   type GMJobMarketView,
   type GMRelationshipsView,
   type HallBallotRow,
@@ -2106,6 +2124,9 @@ export class Career {
    *  Warms on completed trades, cools when you poach their RFA. Nudges how willing
    *  that club is to deal with you. Lazily defaulted; serialized additively. */
   private gmRelationships = new Map<string, number>()
+
+  /** The consequences layer's saved state (docs/CONSEQUENCES.md; consequences.ts). */
+  private cq: ConsequencesState = emptyConsequences()
 
   /** Veteran→rookie mentorships on the user's club (menteeId → mentorId). A valid
    *  pairing gives the mentee a development-rate boost. Serialized additively. */
@@ -6004,6 +6025,10 @@ export class Career {
     // league-wide standing is the anti-cheese system, and a promise the season
     // made impossible to keep is not an exploit.
     if (pr.status === 'kept') this.creditStanding(1, `Kept your word to ${p?.name ?? 'a player'}.`)
+    if (pr.status === 'kept') this.liveHabit().promisesKept += 1
+    // Only a promise he could have kept counts against his name: the man is
+    // still in the organisation (a traded player's promise is the trade's story).
+    else if (pr.status === 'broken' && this.ownOrgIds().has(pr.playerId)) this.liveHabit().promisesBroken += 1
     // He remembers it either way (moraleMemory.ts). Only a man still in the
     // organization carries it; one who has left took it to his new club's file.
     if (p && this.ownOrgIds().has(pr.playerId)) {
@@ -11344,16 +11369,20 @@ export class Career {
       if (game.day !== nextDay) continue
       const home = this.data.teams.get(game.homeTeamId)!
       const away = this.data.teams.get(game.awayTeamId)!
+      // Consequences: a revenge game's form bump rides the normal form input.
+      const revenge = this.applyRevengeForm(game.homeTeamId, game.awayTeamId)
       const res = quickSimGame(home, away, this.storyResolve(), {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
       })
+      this.restoreRevengeForm(revenge)
       this.applyOutcome(game, res)
       outcomes.push(res)
       for (const pid of this.postGame(res, this.rngFor(7003, nextDay, game.id.length), nextDay)) {
         played.add(pid)
       }
+      if (revenge.length > 0) this.revengeCallbacks(revenge, res)
       if (game.homeTeamId === this.userTeamId || game.awayTeamId === this.userTeamId) {
         this.lastBoxScore = buildBoxScore(res, home, away, this.resolve)
         this.recordBoxScore(game.id as string, this.lastBoxScore)
@@ -13117,17 +13146,20 @@ export class Career {
       // Broadcast context BEFORE the sim, so every count is "before tonight".
       if (isUser) this.lastBroadcast = this.buildBroadcastContext(game.homeTeamId, game.awayTeamId, nextDay, false)
       const sim = isUser ? this.watchSim() : quickSimGame
+      const revenge = this.applyRevengeForm(game.homeTeamId, game.awayTeamId)
       const res = sim(home, away, this.storyResolve(), {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
       })
+      this.restoreRevengeForm(revenge)
       if (isUser) this.noteLiveStoryShown(res.stream)
       this.applyOutcome(game, res)
       outcomes.push(res)
       for (const pid of this.postGame(res, this.rngFor(7003, nextDay, game.id.length), nextDay)) {
         played.add(pid)
       }
+      if (revenge.length > 0) this.revengeCallbacks(revenge, res)
       if (isUser) {
         watched = this.buildWatched(game.homeTeamId, game.awayTeamId, res.stream)
         this.lastBoxScore = buildBoxScore(res, home, away, this.resolve)
@@ -13698,6 +13730,8 @@ export class Career {
     this.releaseStagedNews(3)
     delete os.summerBeat
     os.stage = 'draft'
+    // Approaches from other clubs stand until the draft opens.
+    this.lapseApproaches()
     const draftYear = this.year + 1
     const cls = this.data.league.draftClasses.find((d) => d.year === draftYear)
     this.pushNews(
@@ -13832,8 +13866,15 @@ export class Career {
             teamName: this.userTeam.name,
             seasonsWithClub,
             teamsInLeague: this.data.league.teams.length,
+            canFire: this.cq.boardCanFire,
           })
           this.pushSeeds(reviewResult.newsSeeds.map((s) => ({ ...s, teamId: this.userTeamId as string })))
+          if (reviewResult.spared) {
+            // Job security off: no dismissal, but the owner tightens the purse.
+            countFire(this.cq, 'spared', this.year)
+            if (this.baseBudget > 0) this.baseBudget = Math.round(this.baseBudget * 0.95)
+          }
+          if (reviewResult.fired) countFire(this.cq, 'fired', this.year)
 
           // ── Fold the season into the GM's career + reputation. ──
           const userStanding = this.standings.get(this.userTeamId)
@@ -13850,6 +13891,11 @@ export class Career {
           // E3: the front-office carousel — AI owners judge their GMs on the
           // same night the user's board judges him.
           this.runGmCarousel(sorted)
+          // Consequences: pay, bonuses, grades, re-grades, identity, approaches.
+          this.cqSeasonReview({
+            sorted, finalRank: userFinalRank, madePlayoffs, wonCup, verdict: reviewResult.verdict, fired: reviewResult.fired,
+            sanctionedRebuild: this.boardState.mandate === 'rebuild' || this.boardState.mandate === 'developYouth',
+          })
           if (reviewResult.fired) {
             // The board has fired the GM. Close his stint and open the job market so
             // he can catch on elsewhere. Continue is HELD until he takes a job
@@ -16301,6 +16347,13 @@ export class Career {
       championHistory,
       markHistory,
       coachChanges,
+      ...((): Pick<WrappedFacts, 'yourCoach'> => {
+        // Consequences: the coach the GM hired, graded this season.
+        const coachId = this.getTeamStaff(this.userTeamId as string).headCoach.id
+        const hire = [...this.cq.coachHires].reverse().find((h) => h.coachId === coachId && h.teamId === (this.userTeamId as string))
+        const g = hire?.grades.find((x) => x.year === Y)
+        return hire && g ? { yourCoach: { name: hire.name, letter: g.letter, inheritedRank: hire.inheritedRank, finalRank: g.finalRank, hiredYear: hire.year } } : {}
+      })(),
       ...(offIce.length > 0 ? { offIce } : {}),
       told: [...this.wrapped.told],
       hindsight: this.gatherWrappedHindsight(lineOf, awardOf, nhlClub, wp),
@@ -16808,6 +16861,9 @@ export class Career {
       const fin = this.userTeam.finances
       if (this.baseBudget === 0) this.baseBudget = fin.budget
       fin.budget = Math.round(this.baseBudget * budgetFactor(this.fanInterest))
+      // G: a budget-floor clause in the GM's contract holds the line.
+      const floor = this.cq.money.contract?.clauses.budgetFloor
+      if (floor) fin.budget = Math.max(fin.budget, Math.round(this.baseBudget * floor))
     }
 
     // Final ranks feed next season's preseason odds (30% of the blend).
@@ -17015,8 +17071,17 @@ export class Career {
         teamId: this.userTeamId as string,
         teamName: this.userTeam.name,
         carryMissStreak,
+        // F: the plan he pitched at his interview is the plan he is held to.
+        ...(this.cq.pitch && this.cq.pitch.forYear === newYear && this.cq.pitch.teamId === (this.userTeamId as string)
+          ? { pitched: this.cq.pitch.mandate as Mandate } : {}),
       })
       this.boardState = boardResult.state
+      if (this.cq.pitch && this.cq.pitch.forYear === newYear) {
+        if (this.cq.pitch.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
+        this.cq.pitch = null
+      }
+      // Approaches lapse at the latest when the new season begins.
+      this.lapseApproaches()
       this.pushSeeds([boardResult.newsSeed])
       // E3: a fresh fanbase mood for the new year, seeded from where they were
       // left, plus a clean carousel budget and one more year on every bench.
@@ -22061,7 +22126,9 @@ export class Career {
     const session = this.negotiations.get(pid)
     const pitch = session && session.year === this.year && session.rolePitch !== undefined ? rolePitchValue(session.rolePitch, ratedOverall(p)) : 0
     const wasOurs = (this.chronicle.provenance.find(([id]) => id === pid)?.[1].acquisitions ?? []).some((a) => a.teamId === (this.userTeamId as string))
-    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0)))
+    // Consequences: a players' GM draws free agents.
+    const name = this.cq.identity.labels.includes('playersGm') ? 0.01 : 0
+    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0) + name))
   }
 
   /**
@@ -24388,7 +24455,7 @@ export class Career {
       askBonusPct: state.ask.signingBonusPct,
       askClause: state.ask.clause,
       temperature,
-      openingLines: openingLines(player, state, { comparables: comps }),
+      openingLines: [...openingLines(player, state, { comparables: comps }), ...this.tableNotes(player, state)],
       rounds: state.rounds.map((r) => ({
         offerSalary: r.offer.salary,
         offerYears: r.offer.years,
@@ -24410,6 +24477,19 @@ export class Career {
       roleOptions: this.roleOptionsFor(player, state),
       ...this.negotiationDepthFor(player, state),
     }
+  }
+
+  /** What the agent says out loud about the GM himself when talks open: the
+   *  Living Ledger's grudge lines (they were pushed into the numeric hint list
+   *  and never reached the screen), a promise-breaker's guarantee demand, and a
+   *  kept word's hometown discount. Rebuilt from state, so nothing is stored. */
+  private tableNotes(player: Player, state: NegotiationState): string[] {
+    if (state.kind === 'entryLevel' || state.status !== 'open') return []
+    const out: string[] = [...grudgeContext(this.residueFlags, player.id as string, this.year).lines]
+    const agent = agentFor(player).name
+    if (agentAskFactor(this.cq.identity.labels) > 1) out.push(`${agent}: "Your word hasn't held up with other players. We want the money guaranteed, and we want it in the deal."`)
+    if (state.kind !== 'freeAgent' && (player.moraleMemory ?? []).some((m) => m.kind === 'keptPromise')) out.push(`${agent}: "He remembers you kept your word. He'll take a little less to stay."`)
+    return out
   }
 
   /** E1: the role you can promise him, and what each one is worth at the table. */
@@ -24497,17 +24577,26 @@ export class Career {
     // residue (shopped/scratched/demoted, this year or last) hardens the ask,
     // shortens patience, and the agent SAYS why — the receipt is explicit.
     const grudge = grudgeContext(this.residueFlags, playerId, this.year)
+    // Consequences: the GM's name at the table. A promise-breaker's word needs
+    // a premium; a players' GM gets a little back. And a man he kept his word
+    // to gives a hometown discount on his own deal (loyalty dividend).
+    const nameFactor = agentAskFactor(this.cq.identity.labels)
+    const keptHim = kind !== 'freeAgent' && (player.moraleMemory ?? []).some((m) => m.kind === 'keptPromise')
+    const loyalty = keptHim ? 0.95 : 1
     const state = openNegotiation({
       player,
       year: this.year,
       kind,
-      marketHeat: (1 + heat * 0.08) * faDecay * grudge.askMult * earlyDiscount,
+      marketHeat: (1 + heat * 0.08) * faDecay * grudge.askMult * earlyDiscount * nameFactor * loyalty,
       rapportTilt: rapportTilt(this.agentRapport, agentFor(player).name),
     })
     if (grudge.patienceHit > 0) {
       state.patience = Math.max(15, state.patience - grudge.patienceHit)
-      state.revealedHints.push(...grudge.lines)
     }
+    // The receipts (Living Ledger grudge, the GM's name, a kept word) are read
+    // out at the table: see tableNotes(), shown with the opening lines.
+    if (nameFactor > 1) countFire(this.cq, 'agentGuarantee', this.year)
+    if (keptHim) countFire(this.cq, 'loyaltyDiscount', this.year)
     // A camp burned earlier this summer (paused/walked re-sign talks) opens colder.
     if (existing && (existing.status === 'paused' || existing.status === 'walked')) {
       state.patience = Math.max(20, state.patience - 20)
@@ -25468,7 +25557,7 @@ export class Career {
     const misread = (weekRng.float(-1, 1) + weekRng.float(-1, 1)) * sigma
     const evaln = evaluateProposal({
       give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds, year: this.year,
-      relationship: Math.max(0, Math.min(100, this.tableRelationship(partnerId as string) + misread)),
+      relationship: Math.max(0, Math.min(100, this.tableRelationship(partnerId as string) + misread)), grudge: this.grudgeFor(partnerId as string),
       philosophy: personaPhilosophy(gm, posture.posture),
       context: {
         posture: posture.posture,
@@ -25539,7 +25628,7 @@ export class Career {
     const rng = this.rngFor(7010, this.currentDay, stableKey)
     const evaln = evaluateProposal({
       give, receive, partnerTeam: partner, partnerPlayers: this.data.players, rng, waivedNtcIds, nonRosterIds, year: this.year,
-      relationship: this.tableRelationship(partnerId as string),
+      relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
       philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
       context: {
         posture: this.clubPostureFor(partnerId).posture,
@@ -25610,7 +25699,7 @@ export class Career {
       waivedNtcIds: new Set(give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string)),
       nonRosterIds: this.farmIdsIn(give.players, receive.players, partnerId),
       year: this.year,
-      relationship: this.tableRelationship(partnerId as string),
+      relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
       philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), posture),
       context: {
         posture,
@@ -26168,6 +26257,17 @@ export class Career {
   }
 
   proposeTrade(proposal: TradeProposal): TradeEvaluation {
+    const r = this.proposeTradeInner(proposal)
+    // Consequences: a GM you have fleeced more than once says so, every time
+    // he answers short of yes (the premium itself is already in his bar).
+    if (r.verdict !== 'accept') {
+      const line = this.grudgeLine(proposal.partnerTeamId)
+      if (line) return { ...r, message: `${line} ${r.message}`.trim() }
+    }
+    return r
+  }
+
+  private proposeTradeInner(proposal: TradeProposal): TradeEvaluation {
     if (!this.tradingOpen()) {
       throw new Error(this.inTradeFreeze(this.currentDay + 1)
         ? `the holiday roster freeze is on: no trades until December ${HOLIDAY_FREEZE.lastDay + 1}`
@@ -26245,7 +26345,7 @@ export class Career {
       rng,
       waivedNtcIds,
       nonRosterIds, year: this.year,
-      relationship: this.tableRelationship(partnerId as string),
+      relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
       // Living World LW3: the partner's stance flows from his GM's persona +
       // the club's live posture, not a static hash.
       philosophy: personaPhilosophy(this.gmPersonaFor(partnerId), this.clubPostureFor(partnerId).posture),
@@ -26586,6 +26686,7 @@ export class Career {
       partnerId,
     )
     if (blocked) return { ok: false, message: blocked }
+    this.cqLettersBefore = [this.userTeam.captainId, ...(this.userTeam.alternateCaptainIds ?? [])].filter((x): x is PlayerId => !!x).map((x) => x as string)
     try {
       executeTrade({
         teams: this.data.teams,
@@ -26633,8 +26734,11 @@ export class Career {
       incoming: receive.players.map((p) => p.id),
       incomingPicks: receive.picks,
     })
-    this.adjustRelationship(partnerId as string, 6)
-    this.creditStanding(1, `A deal done with ${partner.name}.`)
+    // Consequences: the partner remembers what kind of deal it was (fair deals
+    // build trust like they always did; a fleecing costs it, and a pattern of
+    // them costs a premium), the trade goes on the books for its re-grades,
+    // and the fans and the room react to a big name moving.
+    this.cqTradeDone(partnerId as string, partner, give, receive)
     return { ok: true }
   }
 
@@ -31179,6 +31283,8 @@ export class Career {
     // C1: own players are built without a fog context, so the watch flag is set
     // here from the one source of truth — the GM can pin his own prospects too.
     profile.watched = this.isWatched(playerId)
+    const hindsight = this.tradeHindsightLines(playerId)
+    if (hindsight.length > 0) profile.tradeHindsight = hindsight
     if (playerAwards.length > 0) profile.awards = playerAwards
 
     // A1: the career as prose, over recorded facts only. Sits at the top of the
@@ -32666,6 +32772,9 @@ export class Career {
     if (farm) findings.push(farm)
     // Staff V2: what became of the calls made at earlier meetings.
     findings.push(...this.staffFollowUpFindings())
+    // Consequences: a re-graded trade, once, at the first meeting after it.
+    const hindsight = this.tradeHindsightFinding()
+    if (hindsight) findings.push(hindsight)
 
     return findings
   }
@@ -33278,6 +33387,7 @@ export class Career {
       details: { window },
       userInvolved: false,
     })
+    this.noteCoachHired(f.teamId, replacement, false)
   }
 
   /**
@@ -35065,6 +35175,8 @@ export class Career {
       const rng = new Rng(deriveSeed(this.seed, Career.COACH_MARKET_NS, this.year * 100 + i))
       const coach = generateTeamStaff(rng, { existingNames: taken }).headCoach
       coach.id = `mktcoach-${this.year}-${i}`
+      // 11: a winning, well-run club draws better candidates.
+      coach.rating = Math.min(95, coach.rating + this.staffPull())
       coach.profile = buildCoachProfile(coach, new Rng(deriveSeed(this.seed, Career.COACH_PROFILE_NS, 5000 + i)))
       list.push({ coach, askingRating: coach.rating })
     }
@@ -35135,6 +35247,7 @@ export class Career {
     ts.headCoach = coach
     if (!ts.headCoach.profile) ts.headCoach.profile = buildCoachProfile(ts.headCoach)
     this.coachTenure.set(this.userTeamId as string, 0)
+    this.noteCoachHired(this.userTeamId as string, coach, true)
 
     const roster = team.roster.map((id) => this.resolve(id))
     team.tactics = profileToTactics(ts.headCoach.profile, roster, team.tactics)
@@ -35403,7 +35516,11 @@ export class Career {
 
   /** Fill every empty AI chair. */
   private fillGmVacancies(): void {
+    // A seat that has approached the user stays open until he answers (or the
+    // draft opens and the offer lapses).
+    const held = new Set(this.cq.approaches.map((a) => a.teamId))
     for (const tid of this.gmVacancies()) {
+      if (held.has(tid)) continue
       const outgoing = this.gmPersonas.find(([id]) => id === tid)?.[1].name ?? 'the previous regime'
       this.hireGmSuccessor(tid, outgoing)
     }
@@ -35440,6 +35557,15 @@ export class Career {
   getGMProfile(): GMProfileView {
     const gm = this.ensureGM()
     const cur = currentStint(gm)
+    this.ensureGMContract()
+    const c = this.cq.money.contract
+    const byClub = new Map<string, { salary: number; bonus: number; payout: number }>()
+    for (const r of earningsByClub(this.cq.money)) {
+      const prev = byClub.get(r.teamId) ?? { salary: 0, bonus: 0, payout: 0 }
+      byClub.set(r.teamId, { salary: prev.salary + r.salary, bonus: prev.bonus + r.bonus, payout: prev.payout + r.payout })
+    }
+    const legacy = this.legacyNow()
+    const clubs = new Set(gm.stints.map((s) => s.teamId)).size
     return {
       name: gm.name,
       reputation: gm.reputation,
@@ -35461,7 +35587,25 @@ export class Career {
         record: `${s.wins}-${s.losses}`,
         cupWins: s.cupWins,
         endReason: s.endReason ?? null,
+        ...(byClub.has(s.teamId) ? { earnings: byClub.get(s.teamId)! } : {}),
       })),
+      identity: this.cq.identity.labels.map((l) => ({ id: l, label: GM_LABEL_NAME[l], why: this.cq.identity.why[l] ?? '' })),
+      contract: c ? { teamAbbr: c.teamAbbr, salary: c.salary, years: c.years, yearsLeft: c.yearsLeft, bonuses: bonusSchedule(c.salary), clauses: { ...c.clauses } } : null,
+      earnings: {
+        total: totalEarnings(this.cq.money),
+        lines: [...this.cq.money.earnings].reverse().slice(0, 12).map((e) => ({ year: e.year, teamAbbr: e.teamAbbr, kind: e.kind, amount: e.amount, note: e.note })),
+      },
+      legacy: { score: legacy, label: legacyLabel(legacy), turnarounds: this.cq.money.turnarounds.length, clubsManaged: clubs },
+      journeyman: journeymanTrack({ clubsManaged: clubs, turnarounds: this.cq.money.turnarounds.length, winningClubs: this.cq.money.winningClubs.length, cupClubs: this.cq.money.cupClubs.length }),
+      boardCanFire: this.cq.boardCanFire,
+      betweenJobs: this.boardState.firedAtYear !== null ? (this.cq.betweenJobs ?? 'fired') : null,
+      approaches: this.cq.approaches.map((a) => ({ teamId: a.teamId, teamName: a.teamName, teamAbbr: a.teamAbbr, projectedRank: a.projectedRank, salary: a.salary, years: a.years })),
+      resign: {
+        allowed: this.phase === 'offseason' && this.boardState.firedAtYear === null,
+        ...(this.phase !== 'offseason' ? { reason: 'You can resign once the season is over.' } : this.boardState.firedAtYear !== null ? { reason: 'You are between jobs.' } : {}),
+        yearsLeft: c?.yearsLeft ?? 0,
+        forfeit: c ? c.salary * c.yearsLeft : 0,
+      },
     }
   }
 
@@ -35491,20 +35635,40 @@ export class Career {
    * between jobs (fired). Most club-scoped state is keyed by team or leaguewide, so
    * it follows the new userTeamId automatically.
    */
-  acceptGMJob(teamId: string): { ok: boolean; message: string } {
-    if (this.boardState.firedAtYear === null) {
+  acceptGMJob(teamId: string, terms?: GMJobTerms): { ok: boolean; message: string } {
+    // Consequences phase 2: an employed GM may take a seat that approached him.
+    const approach = this.cq.approaches.find((x) => x.teamId === teamId)
+    const employed = this.boardState.firedAtYear === null
+    if (employed && !approach) {
       return { ok: false, message: 'You can only take a new job while between jobs.' }
     }
-    const opening = (this.gmJobMarket ?? []).find((o) => o.teamId === teamId)
-    if (!opening) return { ok: false, message: 'That job is no longer on the market.' }
-    if (opening.interest === 'longshot') {
-      return { ok: false, message: `${opening.teamName} need more convincing — build your reputation first.` }
+    if (!approach) {
+      const opening = (this.gmJobMarket ?? []).find((o) => o.teamId === teamId)
+      if (!opening) return { ok: false, message: 'That job is no longer on the market.' }
+      if (opening.interest === 'longshot') {
+        return { ok: false, message: `${opening.teamName} need more convincing — build your reputation first.` }
+      }
     }
     const newTeam = this.data.teams.get(asTeamId(teamId))
     if (!newTeam) return { ok: false, message: 'Club not found.' }
 
     const gm = this.ensureGM()
+    // G: the contract. The ask is settled before anything moves; a refused ask
+    // leaves the GM exactly where he was.
+    const offer = approach ? { salary: approach.salary, years: approach.years } : this.gmOfferFor(teamId)
+    let deal: { salary: number; years: number; clauses: GMClauses } = { salary: offer.salary, years: offer.years, clauses: { coachFinalSay: false, budgetFloor: null, noMeddling: false } }
+    if (terms?.ask) {
+      const r = negotiateContract({
+        offer, ask: terms.ask as ContractAsk, reputation: gm.reputation, legacy: this.legacyNow(),
+        ownerName: this.getTeamStaff(teamId).owner?.name ?? 'The owner',
+      })
+      if (!r.accepted || !r.contract) return { ok: false, message: r.reply }
+      deal = r.contract
+    }
     const oldTeamId = this.userTeamId as string
+    const oldTeamName = this.userTeam.name
+    if (employed) this.cqLeaveForNewJob(newTeam)
+    this.cq.approaches = []
     // Switch the user's club.
     this.userTeamId = asTeamId(teamId)
     startStint(gm, this.year, teamId, newTeam.abbreviation, newTeam.name)
@@ -35543,6 +35707,8 @@ export class Career {
     }
 
     // Rebuild the board mandate for the new club; clears firedAtYear via fresh state.
+    // F: the pitch from the interview becomes the plan the board holds him to.
+    const pitched = this.pitchToMandate(terms?.answers?.plan)
     const boardResult = setSeasonMandate({
       teamStrengthRank: this.userStrengthRank(),
       teamsInLeague: this.data.league.teams.length,
@@ -35550,8 +35716,10 @@ export class Career {
       year: this.year,
       teamId: teamId,
       teamName: newTeam.name,
+      ...(pitched ? { pitched } : {}),
     })
     this.boardState = boardResult.state
+    this.cqAfterHire(newTeam, deal, terms, pitched, oldTeamId, oldTeamName)
     // (Every NHL club already has a locker room from initLockerRooms — no rebuild needed.)
 
     this.gmJobMarket = null
@@ -35575,6 +35743,7 @@ export class Career {
   private maybeGenerateOwnerRequest(day: number): void {
     if (this.ownerRequest) return
     if (this.boardState.firedAtYear !== null) return // no owner to please between jobs
+    if (!this.ownerMayMeddle('directive')) return // G: the GM's no-meddling clause
     const req = generateOwnerRequest({
       mandate: this.boardState.mandate,
       year: this.year,
@@ -35887,6 +36056,971 @@ export class Career {
     this.gmRelationships.set(teamId, next)
   }
 
+  /* ═══════════════════ CONSEQUENCES (docs/CONSEQUENCES.md) ═══════════════════ */
+
+  /** Read-only view of the consequences layer — earnings, stints' money, legacy,
+   *  identity labels, trade books. Other systems (achievements, Hall of Fame,
+   *  meddling owners) read it here; nothing outside this section mutates it. */
+  get consequences(): Readonly<ConsequencesState> {
+    return this.cq
+  }
+
+  /** Once-a-season style pick with the save's no-repeat ledger. */
+  private cqSay(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } | null {
+    return pickSeasonal(pool, ctx, key, this.contentLedger, this.year, this.currentDay, slots)
+  }
+
+  private cqAgmName(): string {
+    return this.getTeamStaff(this.userTeamId as string).assistantGM?.name ?? 'Your assistant GM'
+  }
+
+  /** This season's habit row for the user's current club (created on demand). */
+  private liveHabit(): HabitSeason {
+    const tid = this.userTeamId as string
+    let h = this.cq.habits.find((x) => x.year === this.year && x.teamId === tid)
+    if (!h) {
+      h = {
+        year: this.year, teamId: tid, trades: 0, topPicksOut: 0, vetsIn: 0, promisesKept: 0, promisesBroken: 0,
+        fleeces: 0, finalRank: 0, payrollRank: 0, teams: this.data.league.teams.length, roomMorale: 0,
+      }
+      this.cq.habits.push(h)
+      if (this.cq.habits.length > 12) this.cq.habits.shift()
+    }
+    return h
+  }
+
+  /* ── 1. trade trust ── */
+
+  /** The extra bar a burned GM sets on the user's offers. */
+  private grudgeFor(teamId: string): number {
+    let g = grudgePremium(fleecesRemembered(this.cq.deals[teamId], this.year).length)
+    // Word gets around: a GM known for winning trades pays a sliver more everywhere.
+    if (this.cq.identity.labels.includes('hardBargainer')) g += 0.03
+    return g
+  }
+
+  /** What a burned GM says before he answers (null when he holds no grudge). */
+  private grudgeLine(teamId: string): string | null {
+    const fl = fleecesRemembered(this.cq.deals[teamId], this.year)
+    if (fl.length < 2) return null
+    const last = fl[fl.length - 1]!
+    const gm = this.gmPersonaFor(asTeamId(teamId)).name
+    const when = last.year === this.year ? 'this year' : last.year === this.year - 1 ? 'last year' : `back in ${last.year}`
+    const line = renderStable(GRUDGE_ASK_POOL, { fleeces: Math.min(3, fl.length) }, `gr|${teamId}|${this.year}|${this.currentDay}`, { gm, deal: last.label, when })
+    if (line) countFire(this.cq, 'grudgeLine', this.year)
+    return line || null
+  }
+
+  /** The partner's memory of a done deal; trust, standing, habits, books. */
+  private cqTradeDone(
+    partnerId: string,
+    partner: Team,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+  ): void {
+    const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
+    const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
+    const margin = dealMargin(gave, got)
+    const mem = (this.cq.deals[partnerId] ??= [])
+    const before = fleecesRemembered(mem, this.year).length
+    const lead = [...receive.players, ...give.players].sort((a, b) => playerValue(b) - playerValue(a))[0]
+    const label = lead ? `the ${lead.name.split(' ').slice(-1)[0]} trade` : 'that pick swap'
+    mem.push({ year: this.year, day: this.currentDay, margin: Math.round(margin * 100) / 100, label })
+    if (mem.length > 8) mem.shift()
+    this.adjustRelationship(partnerId, trustDelta(margin))
+    const sd = standingDelta(margin, before)
+    if (sd > 0) this.creditStanding(1, `A deal done with ${partner.name}.`)
+    else if (sd < 0) this.creditStanding(-1, `Another lopsided deal with ${partner.name}. Other front offices noticed.`)
+
+    const h = this.liveHabit()
+    h.trades += 1
+    h.topPicksOut += give.picks.filter((pk) => pk.round <= 2).length
+    h.vetsIn += receive.players.filter((p) => p.age >= 30).length
+    countFire(this.cq, 'userTrade', this.year)
+    if (margin >= FLEECE_MARGIN) {
+      h.fleeces += 1
+      countFire(this.cq, before >= 1 ? 'fleeceRepeat' : 'fleece', this.year)
+      const agm = this.cqAgmName()
+      const w = this.cqSay(TRUST_HIT_POOL, { repeat: before >= 1 }, `th|${partnerId}|${this.year}|${this.currentDay}`, {
+        agm, gm: this.gmPersonaFor(asTeamId(partnerId)).name, club: partner.name, clubPoss: possessive(partner.name),
+      })
+      if (w) this.pushNews('trade', w.headline, w.body, { teamId: this.userTeamId as string, salience: 52 })
+    }
+
+    if (isSignificant(gave, got)) {
+      const sideOf = (s: { players: Player[]; picks: DraftPick[] }) => ({
+        playerIds: s.players.map((p) => p.id as string),
+        picks: s.picks.map((pk) => `${pk.year} round ${pk.round} (${this.data.teams.get(pk.originalTeamId)?.abbreviation ?? '?'})`),
+        pickRefs: s.picks.map((pk) => `${pk.year}-R${pk.round}-${pk.originalTeamId as string}`),
+      })
+      const names = (s: { players: Player[]; picks: DraftPick[] }): string =>
+        prosaicList([...s.players.map((p) => p.name), ...s.picks.map((pk) => `a ${pk.year} ${ordinalShortOf(pk.round)}`)]) || 'futures'
+      this.cq.trades.push({
+        id: `tr-${this.year}-${this.currentDay}-${this.cq.trades.length}`,
+        year: this.year, day: this.currentDay, partnerId, partnerAbbr: partner.abbreviation, partnerName: partner.name,
+        gave: sideOf(give), got: sideOf(receive), valueGave: Math.round(gave), valueGot: Math.round(got),
+        label: `${names(give)} for ${names(receive)}`, name: label, prod: {}, regrades: [],
+      })
+      if (this.cq.trades.length > 80) this.cq.trades.shift()
+    }
+    this.cqMoveReactions(give.players, receive.players)
+  }
+
+  /* ── 7/8. fans and the room react to a big name moving ── */
+
+  private cqMoveReactions(out: Player[], inn: Player[]): void {
+    const team = this.userTeam
+    const roster = team.roster.map((id) => this.resolve(id))
+    const top = [...roster].sort((a, b) => ratedOverall(b) - ratedOverall(a))
+    const club = team.name
+    // A fan favourite out: the captain, or a top-three player who has been here four seasons.
+    const tenure = (p: Player): number => {
+      const acq = this.chronicle.provenance.find(([id]) => id === (p.id as string))?.[1].acquisitions ?? []
+      const here = [...acq].reverse().find((a) => a.teamId === (this.userTeamId as string))
+      return here ? this.year - here.year : 0
+    }
+    const wasCaptain = (p: Player): boolean => (this.cqLetters.get(p.id as string) ?? 0) > 0
+    const fav = out.find((p) => wasCaptain(p) || (ratedOverall(p) >= (top[2] ? ratedOverall(top[2]) : 99) && tenure(p) >= 4))
+    if (fav) {
+      this.fanInterest = Math.max(0, this.fanInterest - 4)
+      const w = this.cqSay(FAN_MOVE_POOL, { move: 'favouriteOut' }, `fm|${fav.id as string}`, { name: fav.name, club })
+      if (w) this.pushNews('trade', w.headline, w.body, { teamId: this.userTeamId as string, playerId: fav.id as string, salience: 50 })
+      countFire(this.cq, 'fanFavouriteOut', this.year)
+    }
+    const star = inn.find((p) => top[0] && (p.id as string) === (top[0].id as string) && ratedOverall(p) >= 75)
+    if (star) {
+      this.fanInterest = Math.min(100, this.fanInterest + 3)
+      const w = this.cqSay(FAN_MOVE_POOL, { move: 'starIn' }, `fs|${star.id as string}`, { name: star.name, club })
+      if (w) this.pushNews('trade', w.headline, w.body, { teamId: this.userTeamId as string, playerId: star.id as string, salience: 50 })
+      countFire(this.cq, 'starIn', this.year)
+    }
+    // The room: a leader out (wore a letter, or a real leader) or a veteran leader in.
+    const lr = this.lockerRooms.get(this.userTeamId)
+    const voiceFrom = (exclude: Set<string>): Player | undefined =>
+      roster.filter((p) => !exclude.has(p.id as string)).sort((a, b) => (b.leadership ?? 0) - (a.leadership ?? 0))[0]
+    const leaderOut = out.find((p) => wasCaptain(p) || (p.leadership ?? 0) >= 80)
+    const leaderIn = inn.find((p) => p.age >= 30 && (p.leadership ?? 0) >= 75)
+    const ex = new Set([...out, ...inn].map((p) => p.id as string))
+    const voice = voiceFrom(ex)
+    if (voice && (leaderOut || leaderIn)) {
+      const move = leaderOut ? 'leaderOut' : 'leaderIn'
+      const who = (leaderOut ?? leaderIn)!
+      if (lr) lr.roomMorale = Math.max(0, Math.min(100, lr.roomMorale + (leaderOut ? -4 : 3)))
+      const w = this.cqSay(ROOM_MOVE_POOL, { move }, `rm|${who.id as string}`, { name: who.name, voice: voice.name, club })
+      if (w) this.pushNews('trade', w.headline, w.body, { teamId: this.userTeamId as string, playerId: who.id as string, speaker: voice.name, salience: 48 })
+      countFire(this.cq, move, this.year)
+    }
+  }
+
+  /** Who wore a letter on the user's club (captain 2, alternate 1), read before
+   *  a trade moves them (the deal clears the letters). */
+  private get cqLetters(): Map<string, number> {
+    const m = new Map<string, number>()
+    const t = this.userTeam
+    if (t.captainId) m.set(t.captainId as string, 2)
+    for (const a of t.alternateCaptainIds ?? []) m.set(a as string, 1)
+    for (const id of this.cqLettersBefore) m.set(id, Math.max(1, m.get(id) ?? 0))
+    return m
+  }
+  /** Letters snapshotted at the start of a user trade (see executeUserTrade). */
+  private cqLettersBefore: string[] = []
+
+  /** Rival-GM memory line for the relationship view ("You won the Smith trade
+   *  big in 2027"). */
+  private dealMemoryLine(teamId: string): string | undefined {
+    const deals = this.cq.deals[teamId]
+    if (!deals || deals.length === 0) return undefined
+    const last = deals[deals.length - 1]!
+    const fl = fleecesRemembered(deals, this.year).length
+    const how = last.margin >= FLEECE_MARGIN ? 'he feels he got fleeced' : last.margin <= -0.25 ? 'he got the better of it' : 'a fair deal'
+    const price = fl >= 2 ? ' He wants full price from you now.' : ''
+    return `Last deal: ${last.label} (${last.year}), ${how}.${price}`
+  }
+
+  /* ── 2. revenge games ── */
+
+  /** Before one of the user's regular-season games: the men traded between
+   *  these two clubs in the last two seasons carry a form bump into their
+   *  first meeting (the same form input every game reads). Restored straight
+   *  after the sim. */
+  private applyRevengeForm(homeId: TeamId, awayId: TeamId): Array<{ p: Player; bump: number; oppId: string; side: 'for' | 'against'; month: string }> {
+    const uid = this.userTeamId as string
+    if (this.phase !== 'regularSeason') return []
+    if ((homeId as string) !== uid && (awayId as string) !== uid) return []
+    const out: Array<{ p: Player; bump: number; oppId: string; side: 'for' | 'against'; month: string }> = []
+    for (const [teamId, oppId] of [[homeId, awayId], [awayId, homeId]] as const) {
+      const team = this.data.teams.get(teamId)
+      if (!team) continue
+      for (const pid of team.roster) {
+        const prov = this.chronicle.provenance.find(([id]) => id === (pid as string))?.[1]
+        const last = prov?.acquisitions[prov.acquisitions.length - 1]
+        if (!last || last.via !== 'trade' || last.teamId !== (teamId as string) || last.fromTeamId !== (oppId as string)) continue
+        if (this.year - last.year >= REVENGE_SEASONS) continue
+        const key = `${pid as string}|${oppId as string}`
+        if (this.cq.revengeDone.includes(key)) continue
+        const p = this.data.players.get(pid)
+        if (!p || p.injuryStatus) continue
+        this.cq.revengeDone.push(key)
+        if (this.cq.revengeDone.length > 300) this.cq.revengeDone.shift()
+        const ev = last.eventId ? this.chronicle.events.find((e) => e.id === last.eventId) : undefined
+        const month = ev && ev.day > 0 ? this.monthOf(dayToDateISO(ev.year, ev.day)) : 'the summer'
+        const bump = Math.min(5, p.form + REVENGE_FORM_BUMP) - p.form
+        p.form += bump
+        out.push({ p, bump, oppId: oppId as string, side: (teamId as string) === uid ? 'for' : 'against', month })
+      }
+    }
+    if (out.length > 0) countFire(this.cq, 'revengeGame', this.year)
+    return out
+  }
+
+  private restoreRevengeForm(list: Array<{ p: Player; bump: number }>): void {
+    for (const x of list) x.p.form -= x.bump
+  }
+
+  /** After the game: a callback when the revenge man starred. */
+  private revengeCallbacks(list: Array<{ p: Player; oppId: string; side: 'for' | 'against'; month: string }>, res: GameOutcome): void {
+    for (const x of list) {
+      const s = res.playerStats.get(x.p.id)
+      if (!s || s.toi <= 0) continue
+      const teamWon = (() => {
+        const home = res.homeTeamId as string
+        const mine = (this.teamOf(x.p.id) as string | undefined) ?? (x.side === 'for' ? (this.userTeamId as string) : x.oppId)
+        return mine === home ? res.homeGoals > res.awayGoals : res.awayGoals > res.homeGoals
+      })()
+      const goalie = x.p.position === 'G'
+      if (!starredTonight({ goals: s.goals, assists: s.assists, saves: goalie ? s.saves : 0, win: teamWon })) continue
+      const line = goalie
+        ? `${s.saves} saves in a win`
+        : s.goals >= 2 ? `${numberWord(s.goals)} goals${s.assists > 0 ? ` and ${s.assists === 1 ? 'an assist' : `${numberWord(s.assists)} assists`}` : ''}`
+          : s.goals === 1 ? `a goal${s.assists > 0 ? ` and ${s.assists === 1 ? 'an assist' : `${numberWord(s.assists)} assists`}` : ''}`
+            : `${numberWord(s.assists)} assists`
+      const oppName = this.data.teams.get(asTeamId(x.oppId))?.name ?? 'his old club'
+      const w = this.cqSay(REVENGE_POST_POOL, { side: x.side }, `rv|${x.p.id as string}|${x.oppId}`, {
+        name: x.p.name, month: x.month, line, opp: x.side === 'against' ? (this.data.teams.get(this.teamOf(x.p.id) ?? asTeamId(x.oppId))?.name ?? oppName) : oppName,
+        club: this.userTeam.name,
+      })
+      if (w) {
+        this.pushNews('result', w.headline, w.body, { teamId: this.userTeamId as string, playerId: x.p.id as string, salience: 54 })
+        countFire(this.cq, 'revengeStar', this.year)
+      }
+    }
+  }
+
+  /* ── 3. trade hindsight ── */
+
+  /** The man (or pick) a side's piece became, valued today. */
+  private hindsightSide(side: TradeRecord['gave'], holderId: string): { now: number; parts: string[] } {
+    let now = 0
+    const parts: string[] = []
+    for (const id of side.playerIds) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) continue
+      if (p.retiredYear === undefined) now += Math.max(0, playerValue(p))
+      parts.push(p.name)
+    }
+    for (const ref of side.pickRefs) {
+      const [y, r, orig] = ref.split('-') as [string, string, string]
+      const pick = this.picks.find((pk) => pk.year === Number(y) && `R${pk.round}` === r && (pk.originalTeamId as string) === orig)
+      if (pick) { now += pickValue(pick, { year: this.year }); continue }
+      // Used: the man the holder drafted with it (one pick in that round that year).
+      const drafted = this.chronicle.provenance.filter(([, pv]) => pv.draftYear === Number(y) && `R${pv.round ?? 0}` === r && pv.draftedBy === holderId)
+      if (drafted.length === 1) {
+        const p = this.data.players.get(asPlayerId(drafted[0]![0]))
+        if (p) { now += Math.max(0, playerValue(p)); parts.push(`${p.name} (drafted with the pick)`) }
+      }
+    }
+    return { now, parts }
+  }
+
+  /** At the season review: bank this season's production, then re-grade any
+   *  significant trade that is 1 or 3 seasons old. */
+  private runTradeRegrades(): void {
+    const outlet = this.outletFor(this.userTeamId)
+    const byline = outlet ? `${outlet.writer.name} — ${outlet.outlet}` : 'Beat writer'
+    let pressed = 0
+    // Biggest deals first, so the three the Feed carries are the ones that matter.
+    const books = [...this.cq.trades].sort((a, b) => Math.max(b.valueGave, b.valueGot) - Math.max(a.valueGave, a.valueGot))
+    for (const t of books) {
+      // Production banked for each man in seasons after the deal.
+      if (this.year > t.year) {
+        for (const id of [...t.gave.playerIds, ...t.got.playerIds]) {
+          const pid = asPlayerId(id)
+          const tot = this.totals.get(pid)
+          const gp = this.gp.get(pid) ?? 0
+          if (gp <= 0) continue
+          const row = (t.prod[id] ??= { gp: 0, pts: 0, wins: 0 })
+          row.gp += gp
+          row.pts += (tot?.goals ?? 0) + (tot?.assists ?? 0)
+          row.wins += this.goalieWins.get(pid) ?? 0
+        }
+      }
+      const years = this.year - t.year
+      if (!(TRADE_REGRADE_YEARS as readonly number[]).includes(years)) continue
+      if (t.regrades.some((g) => g.years === years)) continue
+      const mine = this.hindsightSide(t.got, this.userTeamId as string)
+      const theirs = this.hindsightSide(t.gave, t.partnerId)
+      const userScore = hindsightScore(mine.now, t.got.playerIds.map((id) => t.prod[id] ?? { gp: 0, pts: 0, wins: 0 }))
+      const partnerScore = hindsightScore(theirs.now, t.gave.playerIds.map((id) => t.prod[id] ?? { gp: 0, pts: 0, wins: 0 }))
+      const verdict = regradeVerdict(userScore, partnerScore)
+      t.regrades.push({ years, verdict, userScore: Math.round(userScore), partnerScore: Math.round(partnerScore) })
+      countFire(this.cq, 'tradeRegrade', this.year)
+      // Only the trades the GM made at THIS club get the press (an old club's
+      // books are its new GM's problem).
+      const facts = this.tradeFactsLine(t)
+      const yearsWord = years === 1 ? 'a year' : 'three years'
+      const when = t.day > 0 ? `In ${this.monthOf(dayToDateISO(t.year, t.day))} ${t.year}` : `In the summer of ${t.year}`
+      const deal = this.tradeName(t)
+      const w = this.cqSay(TRADE_REGRADE_POOL, { verdict }, `trg|${t.id}|${years}`, { deal, Deal: capFirst(deal), partner: t.partnerName, years: yearsWord, Years: capFirst(yearsWord), now: facts, verdict: VERDICT_WORD[verdict], when })
+      // The Feed carries the three biggest re-grades a season; every one still
+      // reaches the profiles and the staff room.
+      if (w && pressed < 3) {
+        pressed++
+        this.pushNews('trade', w.headline, w.body, { teamId: this.userTeamId as string, press: { byline, kind: 'trade regrade' }, salience: 55 })
+      }
+      this.cq.followUps.push({ id: t.id, years, verdict, deal: this.tradeName(t), facts })
+      if (this.cq.followUps.length > 6) this.cq.followUps.shift()
+    }
+  }
+
+  /** "the Chmelar trade": named for the biggest player in it, else the picks. */
+  private tradeName(t: TradeRecord): string {
+    if (t.name) return t.name
+    const ids = [...t.got.playerIds, ...t.gave.playerIds]
+    const p = ids.map((id) => this.data.players.get(asPlayerId(id))).find((x): x is Player => !!x)
+    return p ? `the ${p.name.split(' ').slice(-1)[0]} trade` : 'the pick swap'
+  }
+
+  /** "Jones: 41 points in 80 games since the trade. Three picks went to Boston." */
+  private tradeFactsLine(t: TradeRecord): string {
+    const part = (ids: string[], whose: string): string[] => ids.flatMap((id) => {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) return []
+      const pr = t.prod[id]
+      if (!pr || pr.gp === 0) return [`${p.name} hasn't played an NHL game since`]
+      return [p.position === 'G'
+        ? `${p.name}: ${pr.wins} win${pr.wins === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`
+        : `${p.name}: ${pr.pts} point${pr.pts === 1 ? '' : 's'} in ${pr.gp} game${pr.gp === 1 ? '' : 's'} ${whose}`]
+    })
+    const lines = [...part(t.got.playerIds, 'since the trade'), ...part(t.gave.playerIds, 'since he left')].slice(0, 3)
+    const pickWords = (n: number): string => (n === 1 ? 'One pick' : `${capFirst(numberWord(n))} picks`)
+    if (t.gave.picks.length > 0) lines.push(`${pickWords(t.gave.picks.length)} went to ${t.partnerName}`)
+    if (t.got.picks.length > 0) lines.push(`${pickWords(t.got.picks.length)} came back from ${t.partnerName}`)
+    return lines.join('. ') + '.'
+  }
+
+  /** One re-graded trade for the staff meeting's agenda (then it's said). */
+  private tradeHindsightFinding(): StaffFinding | null {
+    const f = this.cq.followUps.shift()
+    if (!f) return null
+    countFire(this.cq, 'tradeFollowUp', this.year)
+    return { kind: 'tradeHindsightInfo', key: f.id, deal: f.deal, years: f.years, verdict: f.verdict, facts: f.facts.split('. ').filter(Boolean).map((x) => x.replace(/\.$/, '')) }
+  }
+
+  /** "Acquired from X for Y — how it's aged" lines for a player's profile. */
+  private tradeHindsightLines(playerId: string): string[] {
+    const out: string[] = []
+    for (const t of this.cq.trades) {
+      const got = t.got.playerIds.includes(playerId)
+      const gave = t.gave.playerIds.includes(playerId)
+      if (!got && !gave) continue
+      const last = t.regrades[t.regrades.length - 1]
+      const aged = last ? ` ${last.years === 1 ? 'One year' : 'Three years'} on: ${VERDICT_WORD[last.verdict as keyof typeof VERDICT_WORD]} for us.` : ' Not graded yet.'
+      out.push(got
+        ? `Acquired from ${t.partnerName} in ${t.year}: ${t.label}.${aged}`
+        : `Traded to ${t.partnerName} in ${t.year}: ${t.label}.${aged}`)
+    }
+    return out.slice(-3)
+  }
+
+  /* ── 4. coach hires ── */
+
+  /** Record a head-coach hire at any club (chronicle) and keep the user's for grading. */
+  private noteCoachHired(teamId: string, coach: StaffMember, userInvolved: boolean): void {
+    const team = this.data.teams.get(asTeamId(teamId))
+    chronicleEvent(this.chronicle, {
+      year: this.year,
+      day: this.phase === 'regularSeason' ? this.currentDay : 0,
+      kind: 'coachHired',
+      teamIds: [teamId],
+      staffIds: [coach.id],
+      headline: `${team?.abbreviation ?? teamId} hire ${coach.name} as head coach`,
+      userInvolved,
+    })
+    if (!userInvolved) return
+    const ranks = this.strengthRanks()
+    this.cq.coachHires.push({
+      coachId: coach.id, name: coach.name, year: this.year, day: this.currentDay, teamId,
+      inheritedRank: ranks.get(teamId) ?? Math.ceil(this.data.league.teams.length / 2), grades: [],
+    })
+    if (this.cq.coachHires.length > 20) this.cq.coachHires.shift()
+    countFire(this.cq, 'coachHired', this.year)
+  }
+
+  /** The season's grade for the user's current head coach, if the GM hired him. */
+  private gradeHiredCoach(finalRank: number): { name: string; letter: string; inherited: number } | null {
+    const coach = this.getTeamStaff(this.userTeamId as string).headCoach
+    const hire = [...this.cq.coachHires].reverse().find((h) => h.coachId === coach.id && h.teamId === (this.userTeamId as string))
+    if (!hire || hire.grades.some((g) => g.year === this.year)) return null
+    const letter = coachLetter(hire.inheritedRank, finalRank)
+    const first = hire.grades.length === 0
+    hire.grades.push({ year: this.year, letter, finalRank })
+    countFire(this.cq, 'coachGrade', this.year)
+    if (first) {
+      const band = letter === 'A' || letter === 'B' ? 'good' : letter === 'C' ? 'mid' : 'bad'
+      const w = this.cqSay(COACH_GRADE_POOL, { band }, `cg|${hire.coachId}|${this.year}`, {
+        coach: hire.name, club: this.userTeam.name, letter, inherited: ordinalShortOf(hire.inheritedRank), final: ordinalShortOf(finalRank),
+        season: managedSeasonLabel(this.year, 'regularSeason'),
+      })
+      const outlet = this.outletFor(this.userTeamId)
+      if (w) this.pushNews('league', w.headline, w.body, {
+        teamId: this.userTeamId as string,
+        ...(outlet ? { press: { byline: `${outlet.writer.name} — ${outlet.outlet}`, kind: 'coach grade' } } : {}), salience: 54,
+      })
+      // The owner notices a hire that worked (or didn't).
+      if (letter === 'A' || letter === 'B') this.boardState.confidence = Math.min(100, this.boardState.confidence + 3)
+      else if (letter === 'F') this.boardState.confidence = Math.max(0, this.boardState.confidence - 3)
+    }
+    return { name: hire.name, letter, inherited: hire.inheritedRank }
+  }
+
+  /* ── 5. GM identity ── */
+
+  private recomputeIdentity(): void {
+    const ds = this.draftScorecardSafe()
+    const stint = currentStint(this.ensureGM())
+    const prev = new Set(this.cq.identity.labels)
+    this.cq.identity = deriveIdentity({
+      habits: this.cq.habits.filter((h) => h.teamId === (this.userTeamId as string) || true),
+      draftHits: ds.hits, draftPublicHits: ds.publicHits, draftClassesJudged: ds.classesJudged,
+      tenure: stint?.seasons ?? 0,
+    })
+    for (const l of this.cq.identity.labels) {
+      if (prev.has(l)) continue
+      const key = `${l}|${this.userTeamId as string}`
+      if (this.cq.labelsAnnounced.includes(key)) continue
+      this.cq.labelsAnnounced.push(key)
+      countFire(this.cq, 'identityLabel', this.year)
+      const why = this.cq.identity.why[l] ?? ''
+      const gm = this.ensureGM().name
+      const w = this.cqSay(IDENTITY_PRESS_POOL, { label: l }, `id|${l}|${this.year}`, { gm, gmPoss: possessive(gm), club: this.userTeam.name, clubPoss: possessive(this.userTeam.name), why, Why: capFirst(why) })
+      const outlet = this.outletFor(this.userTeamId)
+      if (w) this.pushNews('league', w.headline, w.body, {
+        teamId: this.userTeamId as string,
+        ...(outlet ? { press: { byline: `${outlet.writer.name} — ${outlet.outlet}`, kind: 'column' } } : {}), salience: 52,
+      })
+    }
+  }
+
+  /** The GM's own draft classes, re-graded: B+ or better counts as a hit,
+   *  C or worse as a miss. Only classes he drafted himself (any club). */
+  private draftScorecardSafe(): { hits: number; publicHits: number; classesJudged: number } {
+    let judged = 0, hits = 0, miss = 0
+    const stints = this.gmStateInternal?.stints ?? []
+    // Only classes he actually drafted: his club, during his tenure there (the
+    // takeover summer's draft was already done when he arrived).
+    const his = (teamId: string, year: number): boolean =>
+      stints.some((st) => st.teamId === teamId && year >= st.fromYear + 1 && (st.toYear === null || year <= st.toYear + 1))
+    for (const r of this.draftGrades.classes) {
+      const g = r.regrades[r.regrades.length - 1]
+      if (!g || !r.userTeamId || !his(r.userTeamId, r.year)) continue
+      const c = g.clubs.find((x) => x.teamId === r.userTeamId)
+      if (!c) continue
+      judged++
+      if (/^A|^B\+/.test(c.letter)) hits++
+      else if (/^[CDF]/.test(c.letter)) miss++
+    }
+    return { hits, publicHits: miss, classesJudged: judged }
+  }
+
+  /* ── phase 2: the GM's contract, money and legacy ── */
+
+  /** Budget rank of a club (1 = biggest owner budget). */
+  private budgetRankOf(teamId: string): number {
+    const sorted = [...this.data.league.teams]
+      .map((t) => ({ t: t as string, b: this.data.teams.get(t)?.finances.budget ?? 0 }))
+      .sort((a, b) => b.b - a.b)
+    const i = sorted.findIndex((x) => x.t === teamId)
+    return i < 0 ? Math.ceil(sorted.length / 2) : i + 1
+  }
+
+  /** The owner's opening offer to this GM for a club. */
+  private gmOfferFor(teamId: string): { salary: number; years: number } {
+    const gm = this.ensureGM()
+    return baseOffer({ reputation: gm.reputation, budgetRank: this.budgetRankOf(teamId), teamsInLeague: this.data.league.teams.length, legacy: this.legacyNow() })
+  }
+
+  /** Lazily sign the GM to his current club (new careers, old saves). */
+  private ensureGMContract(): void {
+    if (this.cq.money.contract || this.boardState.firedAtYear !== null) return
+    const tid = this.userTeamId as string
+    const o = this.gmOfferFor(tid)
+    this.cq.money.contract = {
+      teamId: tid, teamAbbr: this.userTeam.abbreviation, salary: o.salary, years: o.years, signedYear: this.year, yearsLeft: o.years,
+      clauses: { coachFinalSay: false, budgetFloor: null, noMeddling: false },
+    }
+    if (this.cq.money.inheritedRank[tid] === undefined) this.cq.money.inheritedRank[tid] = this.userStrengthRank()
+  }
+
+  private legacyNow(): number {
+    const gm = this.gmStateInternal
+    if (!gm) return 0
+    const ds = this.draftScorecardSafe()
+    return legacyScore({
+      cupWins: gm.cupWins, deepRuns: this.cqDeepRuns, playoffApps: gm.playoffApps, seasons: gm.seasons,
+      turnarounds: this.cq.money.turnarounds.length, draftWins: ds.classesJudged > 0 && ds.hits > ds.publicHits ? 1 : 0,
+      rebuildsDone: this.cqRebuildsDone,
+    })
+  }
+  private get cqDeepRuns(): number { return this.cq.fires['deepRun|all'] ?? 0 }
+  private get cqRebuildsDone(): number { return this.cq.fires['rebuildDone|all'] ?? 0 }
+
+  /** Season review: everything the consequences layer settles once a year. */
+  private cqSeasonReview(args: {
+    sorted: ReturnType<typeof sortStandings>
+    finalRank: number
+    madePlayoffs: boolean
+    wonCup: boolean
+    verdict: string
+    fired: boolean
+    sanctionedRebuild: boolean
+  }): void {
+    const uid = this.userTeamId as string
+    const n = this.data.league.teams.length
+    this.ensureGMContract()
+    // Rounds won in the playoffs.
+    let roundsWon = 0
+    for (const r of this.playoffs?.rounds ?? []) for (const s of r.series) if ((s.winnerTeamId as string | null) === uid) roundsWon++
+    if (roundsWon >= 2) this.cq.fires['deepRun|all'] = (this.cq.fires['deepRun|all'] ?? 0) + 1
+    // Money: the season's pay and bonuses.
+    paySeason(this.cq.money, { year: this.year, madePlayoffs: args.madePlayoffs, roundsWon, wonCup: args.wonCup, mandateExceeded: args.verdict === 'exceeded' })
+    // Journeyman tallies.
+    const st = this.standings.get(this.userTeamId)
+    const turn = noteSeasonForTrack(this.cq.money, {
+      teamId: uid, wins: st?.wins ?? 0, losses: (st?.losses ?? 0) + (st?.overtimeLosses ?? 0),
+      madePlayoffs: args.madePlayoffs, wonCup: args.wonCup, teamsInLeague: n,
+    })
+    if (turn.turnaround) countFire(this.cq, 'turnaround', this.year)
+    // Habits: finish the season's row.
+    const h = this.liveHabit()
+    h.finalRank = args.finalRank
+    const payrolls = [...this.data.league.teams]
+      .map((t) => ({ t: t as string, p: capUsedFor(this.data.teams.get(t)!, this.data.players) }))
+      .sort((a, b) => b.p - a.p)
+    h.payrollRank = payrolls.findIndex((x) => x.t === uid) + 1
+    h.roomMorale = Math.round(this.lockerRooms.get(this.userTeamId)?.roomMorale ?? 50)
+    // Judgements.
+    this.cqLastCoachGrade = this.gradeHiredCoach(args.finalRank)
+    this.runTradeRegrades()
+    const coachGrade = this.cqLastCoachGrade
+    this.recomputeIdentity()
+    this.runGotAway()
+    if (!args.fired) {
+      const raised = this.rewardSuccess(args.verdict)
+      this.ownerSeasonLetter({ verdict: args.verdict, finalRank: args.finalRank, coach: coachGrade, raised })
+    }
+    // Contract: fired with years left → paid out; run out → extended (forgiving:
+    // a GM who still has the job always gets a new deal).
+    if (args.fired) {
+      closeContract(this.cq.money, this.year, 'fired')
+      this.cq.betweenJobs = 'fired'
+    } else if (this.cq.money.contract && this.cq.money.contract.yearsLeft <= 0) {
+      const o = this.gmOfferFor(uid)
+      extendContract(this.cq.money, this.year + 1, o)
+      const c = this.cq.money.contract
+      this.pushNews('contract', `${this.userTeam.name} extend their GM`,
+        `The board has extended your contract: ${c.years} more year${c.years === 1 ? '' : 's'} at ${moneyWords(c.salary)} a season. Your clauses carry over.`,
+        { teamId: uid, salience: 50 })
+    }
+    // Approaches: open seats come calling for a GM with a name.
+    this.cq.approaches = []
+    if (!args.fired) {
+      const ranks = this.strengthRanks()
+      const vac = this.gmVacancies().flatMap((tid) => {
+        const t = this.data.teams.get(asTeamId(tid))
+        return t ? [{ teamId: tid, teamName: t.name, teamAbbr: t.abbreviation, projectedRank: ranks.get(tid) ?? n, budgetRank: this.budgetRankOf(tid) }] : []
+      })
+      this.cq.approaches = approachesFor({
+        reputation: this.ensureGM().reputation, madePlayoffs: args.madePlayoffs, legacy: this.legacyNow(), vacancies: vac, teamsInLeague: n, year: this.year,
+      })
+      for (const a of this.cq.approaches) {
+        countFire(this.cq, 'approach', this.year)
+        const w = this.cqSay(APPROACH_POOL, {}, `ap|${a.teamId}|${this.year}`, {
+          club: a.teamName, clubPoss: possessive(a.teamName), money: moneyWords(a.salary), years: String(a.years), rank: ordinalShortOf(a.projectedRank),
+        })
+        if (w) this.pushNews('contract', w.headline, w.body, { teamId: uid, salience: 60 })
+      }
+    }
+    // A sanctioned rebuild that reaches the playoffs within three seasons.
+    if (args.madePlayoffs && this.cq.habits.some((x) => x.teamId === uid && x.year >= this.year - 3 && x.year < this.year && this.cq.fires[`rebuildSanctioned|${x.year}`])) {
+      this.cq.fires['rebuildDone|all'] = (this.cq.fires['rebuildDone|all'] ?? 0) + 1
+    }
+    if (args.sanctionedRebuild) this.cq.fires[`rebuildSanctioned|${this.year}`] = 1
+  }
+
+  private cqLastCoachGrade: { name: string; letter: string; inherited: number } | null = null
+
+  /** Close the approach window: the seats it held open are filled. */
+  private lapseApproaches(): void {
+    if (this.cq.approaches.length === 0) return
+    this.cq.approaches = []
+    this.fillGmVacancies()
+  }
+
+  /* ── 6. the one that got away ── */
+
+  private runGotAway(): void {
+    const uid = this.userTeamId as string
+    const ptsOf = (pid: PlayerId): number => {
+      const t = this.totals.get(pid)
+      return (t?.goals ?? 0) + (t?.assists ?? 0)
+    }
+    const gpOf = (pid: PlayerId): number => this.gp.get(pid) ?? 0
+    const line = (pid: PlayerId): string => {
+      const t = this.totals.get(pid)
+      return `${t?.goals ?? 0} goals and ${ptsOf(pid)} points in ${gpOf(pid)} games`
+    }
+    let fired = 0
+    for (const [pidS, prov] of this.chronicle.provenance) {
+      if (fired >= 2) break
+      const pid = asPlayerId(pidS)
+      const p = this.data.players.get(pid)
+      if (!p || p.position === 'G' || p.retiredYear !== undefined) continue
+      const pts = ptsOf(pid)
+      if (pts < 60 || gpOf(pid) < 40) continue
+      const now = this.teamOf(pid)
+      if (!now || (now as string) === uid) continue
+      const club = this.data.teams.get(now)?.name ?? 'another club'
+      // Traded away (or walked) from the user's club in the last three seasons.
+      const acq = prov.acquisitions
+      const leftUs = [...acq].reverse().find((a, i, arr) => a.fromTeamId === uid || (a.via === 'signing' && arr[i + 1]?.teamId === uid))
+      const key = `ga|${pidS}`
+      if (leftUs && this.year - leftUs.year <= 3 && !this.cq.gotAway.includes(key)) {
+        const kind = leftUs.via === 'trade' ? 'traded' : 'released'
+        const how = kind === 'traded' ? `You traded him to ${this.data.teams.get(asTeamId(leftUs.teamId))?.name ?? 'them'} in ${leftUs.year}` : `He left your organisation in ${leftUs.year}`
+        const w = this.cqSay(GOT_AWAY_POOL, { kind }, key, { name: p.name, club, clubPoss: possessive(club), how, line: line(pid) })
+        if (w) { this.pushNews('league', w.headline, w.body, { teamId: uid, playerId: pidS, salience: 50 }); fired++ }
+        this.cq.gotAway.push(key)
+        countFire(this.cq, 'gotAway', this.year)
+        continue
+      }
+      // Passed on in the draft: taken right after the user's pick.
+      if (prov.overallPick !== undefined && prov.draftYear !== undefined && this.year - prov.draftYear <= 8 && !this.cq.gotAway.includes(key)) {
+        const ours = this.chronicle.provenance.find(([, pv]) => pv.draftYear === prov.draftYear && pv.overallPick === (prov.overallPick ?? 0) - 1 && pv.draftedBy === uid)
+        if (ours) {
+          const oursP = this.data.players.get(asPlayerId(ours[0]))
+          const oursPts = ptsOf(asPlayerId(ours[0]))
+          if (oursP && oursPts < pts * 0.6) {
+            const how = `You took ${oursP.name} one pick earlier, ${ordinalShortOf(ours[1].overallPick ?? 0)} overall in ${prov.draftYear}`
+            const w = this.cqSay(GOT_AWAY_POOL, { kind: 'passed' }, key, { name: p.name, club, how, line: line(pid) })
+            if (w) { this.pushNews('draft', w.headline, w.body, { teamId: uid, playerId: pidS, salience: 48 }); fired++ }
+            this.cq.gotAway.push(key)
+            countFire(this.cq, 'gotAway', this.year)
+          }
+        }
+      }
+    }
+    // The brag: the user's pick out-scoring the next three taken.
+    for (const [pidS, prov] of this.chronicle.provenance) {
+      if (prov.draftedBy !== uid || prov.overallPick === undefined || prov.draftYear === undefined) continue
+      const key = `gb|${pidS}`
+      if (this.cq.gotAway.includes(key) || this.year - prov.draftYear > 8) continue
+      const pid = asPlayerId(pidS)
+      if ((this.teamOf(pid) as string | undefined) !== uid) continue
+      const pts = ptsOf(pid)
+      if (pts < 50 || gpOf(pid) < 40) continue
+      const next = this.chronicle.provenance.filter(([, pv]) => pv.draftYear === prov.draftYear && (pv.overallPick ?? 0) > prov.overallPick! && (pv.overallPick ?? 0) <= prov.overallPick! + 3)
+      if (next.length === 0 || next.some(([id]) => ptsOf(asPlayerId(id)) >= pts * 0.7)) continue
+      const p = this.data.players.get(pid)
+      if (!p) continue
+      const how = `${ordinalShortOf(prov.overallPick)} overall in ${prov.draftYear}`
+      const w = this.cqSay(GOT_AWAY_POOL, { kind: 'brag' }, key, { name: p.name, club: this.userTeam.name, how, line: line(pid) })
+      if (w) this.pushNews('draft', w.headline, w.body, { teamId: uid, playerId: pidS, salience: 48 })
+      this.cq.gotAway.push(key)
+      countFire(this.cq, 'gotAwayBrag', this.year)
+      break
+    }
+    if (this.cq.gotAway.length > 400) this.cq.gotAway.splice(0, this.cq.gotAway.length - 400)
+  }
+
+  /* ── career setting: may the board dismiss the GM? ── */
+
+  /** Career setting (new career + in-career): the board may fire you. Off = it
+   *  still sets mandates, warns, grumbles and cuts patience, but never dismisses. */
+  setBoardCanFire(on: boolean): { ok: boolean; message: string } {
+    this.cq.boardCanFire = on
+    return { ok: true, message: on ? 'Job security: the board can fire you.' : 'Job security is off: the board will never dismiss you.' }
+  }
+
+  get boardCanFire(): boolean {
+    return this.cq.boardCanFire
+  }
+
+  /* ── owner meddling hook (for the meddling-owners work; docs/CONSEQUENCES.md) ── */
+
+  /**
+   * Whether the owner may interfere in a hockey decision. Every owner-driven
+   * intrusion should ask here first, so the GM's contract clauses hold:
+   *   'directive' / 'roster' → blocked by the noMeddling clause;
+   *   'coach'                → blocked by coachFinalSay;
+   *   'budget'               → the budgetFloor clause caps how far it can cut.
+   */
+  ownerMayMeddle(kind: 'directive' | 'roster' | 'coach' | 'budget'): boolean {
+    const c = this.cq.money.contract?.clauses
+    if (!c) return true
+    if (kind === 'coach') return !c.coachFinalSay
+    if (kind === 'budget') return c.budgetFloor === null
+    return !c.noMeddling
+  }
+
+  /** The GM's current clauses (read-only). */
+  gmClauses(): GMClauses | null {
+    return this.cq.money.contract ? { ...this.cq.money.contract.clauses } : null
+  }
+
+  /* ── resign, approaches, the interview ── */
+
+  /** Walk away from the job (offseason only). Forfeits what is left of the
+   *  contract; opens the job market, which always has a realistic seat. */
+  resignGM(): { ok: boolean; message: string } {
+    if (this.boardState.firedAtYear !== null) return { ok: false, message: 'You are already between jobs.' }
+    if (this.phase !== 'offseason') return { ok: false, message: 'You can resign once the season is over.' }
+    this.ensureGMContract()
+    const gm = this.ensureGM()
+    const c = this.cq.money.contract
+    const yearsLeft = c?.yearsLeft ?? 0
+    const forfeit = (c?.salary ?? 0) * yearsLeft
+    const recent = this.cq.habits.find((x) => x.year === this.year && x.teamId === (this.userTeamId as string))
+    const playoffsNow = !!this.playoffs?.rounds[0]?.series.some((s) => (s.highSeedTeamId as string) === (this.userTeamId as string) || (s.lowSeedTeamId as string) === (this.userTeamId as string))
+    closeContract(this.cq.money, this.year, 'resigned')
+    endStint(gm, this.year, 'resigned')
+    gm.reputation = departureReputation(gm.reputation, { midContract: yearsLeft > 0, recentSuccess: playoffsNow || (recent?.finalRank ?? 99) <= 8 })
+    this.boardState.firedAtYear = this.year
+    this.cq.betweenJobs = 'resigned'
+    this.cq.approaches = []
+    this.fanInterest = Math.max(0, this.fanInterest - 2)
+    const left = yearsLeft > 0 ? `${numberWord(yearsLeft)} year${yearsLeft === 1 ? '' : 's'} (${moneyWords(forfeit)})` : 'nothing'
+    const w = this.cqSay(WALKOUT_POOL, { why: 'resigned' }, `wo|r|${this.year}`, { gm: gm.name, club: this.userTeam.name, clubPoss: possessive(this.userTeam.name), to: '', left })
+    if (w) this.pushNews('contract', w.headline, w.body, { teamId: this.userTeamId as string, salience: 62 })
+    chronicleEvent(this.chronicle, {
+      year: this.year, day: 0, kind: 'gmChange', teamIds: [this.userTeamId as string],
+      headline: `${this.userTeam.abbreviation} general manager ${gm.name} resigns`,
+      details: { window: 'offseason', change: 'dismissed' }, userInvolved: true,
+    })
+    this.gmJobMarket = this.buildGMOpenings(sortStandings([...this.standings.values()]))
+    countFire(this.cq, 'resigned', this.year)
+    return { ok: true, message: yearsLeft > 0 ? `You resigned and gave up ${moneyWords(forfeit)}. The job market is open.` : 'You resigned. The job market is open.' }
+  }
+
+  /** The owner's interview for a club's GM seat: his questions, fitted to the
+   *  club's real situation, and the opening offer. */
+  getGMInterview(teamId: string): GMInterviewView | null {
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!team) return null
+    const approach = this.cq.approaches.find((a) => a.teamId === teamId)
+    const opening = (this.gmJobMarket ?? []).find((o) => o.teamId === teamId)
+    if (!approach && !(opening && this.boardState.firedAtYear !== null)) return null
+    const owner = this.getTeamStaff(teamId).owner?.name ?? 'The owner'
+    const roster = team.roster.map((id) => this.resolve(id))
+    const capSpace = team.finances.salaryCap - capUsedFor(team, this.data.players)
+    const top6 = [...roster].sort((a, b) => ratedOverall(b) - ratedOverall(a)).slice(0, 6)
+    const coreAge = top6.length ? top6.reduce((s, p) => s + p.age, 0) / top6.length : 27
+    const young = roster.filter((p) => p.age <= 23).length
+    const rank = this.strengthRanks().get(teamId) ?? Math.ceil(this.data.league.teams.length / 2)
+    const n = this.data.league.teams.length
+    const situation: string[] = [
+      `The roster projects ${ordinalShortOf(rank)} of ${n}.`,
+      `Cap space: ${moneyWords(Math.max(0, capSpace))}.`,
+      `The top six forwards and defence average ${coreAge.toFixed(1)} years old.`,
+      `${young} player${young === 1 ? '' : 's'} 23 or younger on the roster.`,
+    ]
+    const questions: GMInterviewView['questions'] = [{
+      id: 'plan',
+      prompt: `${owner}: "Tell me what you'd do with this team."`,
+      options: [
+        { id: 'winNow', label: 'Win now. Push for the playoffs this season.' },
+        { id: 'rebuild', label: 'Tear it down and rebuild through the draft.' },
+        { id: 'youth', label: 'Develop the kids and grow into a contender.' },
+        { id: 'balanced', label: 'Stay competitive while the young players come through.' },
+      ],
+    }]
+    if (capSpace < team.finances.salaryCap * 0.04) {
+      questions.push({ id: 'cap', prompt: `${owner}: "We're up against the cap. How do you get room?"`, options: [
+        { id: 'trade', label: 'Move a contract for futures.' },
+        { id: 'expire', label: 'Let deals run out and promote from the farm.' },
+        { id: 'spend', label: 'Live with it. The money is on the ice.' },
+      ] })
+    }
+    if (coreAge >= 28.5) {
+      questions.push({ id: 'age', prompt: `${owner}: "Our best players are on the wrong side of 28. What happens in three years?"`, options: [
+        { id: 'sell', label: 'Sell a veteran or two while they still bring something back.' },
+        { id: 'ride', label: 'Ride them while the window is open.' },
+        { id: 'blend', label: 'Add young players around them, one at a time.' },
+      ] })
+    } else if (young >= 6 || rank > n - 5) {
+      questions.push({ id: 'prospects', prompt: `${owner}: "The fans want to see these kids play. Do they?"`, options: [
+        { id: 'play', label: 'They play. Mistakes and all.' },
+        { id: 'earn', label: 'They earn it in practice like anyone else.' },
+        { id: 'farm', label: 'Most of them need another year on the farm.' },
+      ] })
+    }
+    const gm = this.ensureGM()
+    const offer = approach ? { salary: approach.salary, years: approach.years } : this.gmOfferFor(teamId)
+    return {
+      teamId, teamName: team.name, teamAbbr: team.abbreviation, owner, situation, questions,
+      offer: { ...offer, bonuses: bonusSchedule(offer.salary) },
+      reputation: gm.reputation,
+      employed: this.boardState.firedAtYear === null,
+      leavingCost: this.boardState.firedAtYear === null && this.cq.money.contract
+        ? { yearsLeft: this.cq.money.contract.yearsLeft, forfeit: this.cq.money.contract.salary * this.cq.money.contract.yearsLeft }
+        : null,
+    }
+  }
+
+  /** How well an interview answer fits the club's real situation (−1 … +1). */
+  private interviewFit(q: string, a: string, team: Team): number {
+    const roster = team.roster.map((id) => this.resolve(id))
+    const rank = this.strengthRanks().get(team.id as string) ?? 8
+    const n = this.data.league.teams.length
+    if (q === 'plan') {
+      if (a === 'winNow') return rank <= Math.ceil(n / 3) ? 1 : rank > n - 5 ? -1 : 0
+      if (a === 'rebuild') return rank > n - 5 ? 1 : rank <= Math.ceil(n / 3) ? -1 : 0
+      if (a === 'youth') return roster.filter((p) => p.age <= 23).length >= 5 ? 1 : 0
+      return 0
+    }
+    if (q === 'cap') return a === 'spend' ? -1 : 1
+    if (q === 'age') return a === 'ride' ? (rank <= Math.ceil(n / 3) ? 1 : -1) : 1
+    if (q === 'prospects') return a === 'farm' ? 0 : 1
+    return 0
+  }
+
+
+
+  /** Leaving a job for another one mid-contract: no payout, a small dip with
+   *  that owner, the old club's press and fans react. */
+  private cqLeaveForNewJob(newTeam: Team): void {
+    const gm = this.ensureGM()
+    this.ensureGMContract()
+    const c = this.cq.money.contract
+    const yearsLeft = c?.yearsLeft ?? 0
+    const forfeit = (c?.salary ?? 0) * yearsLeft
+    const recent = this.cq.habits.find((x) => x.year === this.year && x.teamId === (this.userTeamId as string))
+    closeContract(this.cq.money, this.year, 'moved')
+    endStint(gm, this.year, 'moved')
+    gm.reputation = departureReputation(gm.reputation, { midContract: yearsLeft > 0, recentSuccess: (recent?.finalRank ?? 99) <= Math.ceil(this.data.league.teams.length / 3) })
+    const left = yearsLeft > 0 ? `${numberWord(yearsLeft)} year${yearsLeft === 1 ? '' : 's'} (${moneyWords(forfeit)})` : 'nothing'
+    const w = this.cqSay(WALKOUT_POOL, { why: 'poached' }, `wo|p|${this.year}`, { gm: gm.name, club: this.userTeam.name, clubPoss: possessive(this.userTeam.name), to: newTeam.name, left })
+    if (w) this.pushNews('contract', w.headline, w.body, { teamId: this.userTeamId as string, salience: 62 })
+    chronicleEvent(this.chronicle, {
+      year: this.year, day: 0, kind: 'gmChange', teamIds: [this.userTeamId as string],
+      headline: `${gm.name} leaves ${this.userTeam.abbreviation} for ${newTeam.abbreviation}`,
+      details: { window: 'offseason', change: 'dismissed' }, userInvolved: true,
+    })
+    // Between jobs for the instant of the move (acceptGMJob's own path runs next).
+    this.boardState.firedAtYear = this.year
+    countFire(this.cq, 'poached', this.year)
+  }
+
+  private pitchToMandate(plan: string | undefined): Mandate | undefined {
+    if (!plan || plan === 'balanced') return undefined
+    if (plan === 'rebuild') return 'rebuild'
+    if (plan === 'youth') return 'developYouth'
+    const n = this.data.league.teams.length
+    return this.userStrengthRank() <= Math.ceil(n / 3) ? 'contend' : 'makePlayoffs'
+  }
+
+  /** The new desk: the contract, the pitch, the answers, a good word from the
+   *  men who played for him. */
+  private cqAfterHire(newTeam: Team, deal: { salary: number; years: number; clauses: GMClauses }, terms: GMJobTerms | undefined, pitched: Mandate | undefined, oldTeamId: string, oldTeamName: string): void {
+    const tid = newTeam.id as string
+    this.cq.money.contract = {
+      teamId: tid, teamAbbr: newTeam.abbreviation, salary: deal.salary, years: deal.years, signedYear: this.year, yearsLeft: deal.years, clauses: { ...deal.clauses },
+    }
+    this.cq.money.inheritedRank[tid] = this.userStrengthRank()
+    this.cq.betweenJobs = null
+    this.cq.pitch = pitched ? { mandate: pitched, forYear: this.year + 1, teamId: tid } : null
+    if (pitched === 'rebuild') this.boardState.rebuildSanctioned = true
+    // Answers that fit the club's real situation start the board warmer.
+    let fit = 0
+    for (const [q, a] of Object.entries(terms?.answers ?? {})) fit += this.interviewFit(q, a, newTeam)
+    this.boardState.confidence = Math.max(0, Math.min(100, this.boardState.confidence + fit * 3))
+    countFire(this.cq, 'hired', this.year)
+    // 9: his former players speak well of him, if he kept his word to them.
+    if (!this.cq.identity.labels.includes('promiseBreaker')) {
+      const old = this.data.teams.get(asTeamId(oldTeamId))
+      const voice = (old?.roster ?? [])
+        .map((id) => this.data.players.get(id))
+        .filter((p): p is Player => !!p && (p.moraleMemory ?? []).some((m) => m.kind === 'keptPromise' || m.kind === 'backed'))
+        .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+      if (voice) {
+        const w = this.cqSay(FORMER_PLAYER_POOL, {}, `fp|${voice.id as string}|${this.year}`, { name: voice.name, gm: this.ensureGM().name, to: newTeam.name })
+        if (w) this.pushNews('league', w.headline, w.body, { teamId: tid, playerId: voice.id as string, speaker: voice.name, salience: 46 })
+        countFire(this.cq, 'formerPlayerWord', this.year)
+      }
+    }
+    void oldTeamName
+  }
+
+
+  /* ── 10/11. the owner's season letter, and rewards for a job well done ── */
+
+  /** The owner grades the GM's year in a letter: best and worst trade, the
+   *  coach, the draft, the money. Every line is a fact from the books. */
+  private ownerSeasonLetter(args: { verdict: string; finalRank: number; coach: { name: string; letter: string; inherited: number } | null; raised: boolean }): void {
+    const uid = this.userTeamId as string
+    const owner = this.getTeamStaff(uid).owner?.name ?? 'The owner'
+    const lines: string[] = []
+    const mine = this.cq.deals ? Object.entries(this.cq.deals).flatMap(([tid, ds]) => ds.filter((d) => d.year === this.year).map((d) => ({ ...d, tid }))) : []
+    const best = [...mine].sort((a, b) => b.margin - a.margin)[0]
+    const worst = [...mine].sort((a, b) => a.margin - b.margin)[0]
+    const club = (tid: string): string => this.data.teams.get(asTeamId(tid))?.name ?? 'them'
+    if (best && best.margin >= 0.15) lines.push(`Best trade: ${best.label} with ${club(best.tid)}. We got the better of it.`)
+    if (worst && worst !== best && worst.margin <= -0.2) lines.push(`The one I'd take back: ${worst.label} with ${club(worst.tid)}.`)
+    if (mine.length === 0) lines.push('You stood pat all year.')
+    if (args.coach) lines.push(`${args.coach.name} behind the bench: ${args.coach.letter}. The roster projected ${ordinalShortOf(args.coach.inherited)} and we finished ${ordinalShortOf(args.finalRank)}.`)
+    const drafted = this.chronicle.provenance
+      .filter(([, pv]) => pv.draftedBy === uid && pv.draftYear === this.year && pv.overallPick !== undefined)
+      .sort((a, b) => (a[1].overallPick ?? 999) - (b[1].overallPick ?? 999))[0]
+    if (drafted) {
+      const p = this.data.players.get(asPlayerId(drafted[0]))
+      if (p) lines.push(`The draft: ${p.name} at ${ordinalShortOf(drafted[1].overallPick!)} overall leads the class.`)
+    }
+    const pay = this.cq.money.earnings.filter((e) => e.year === this.year && e.teamId === uid)
+    const bonus = pay.filter((e) => e.kind === 'bonus').reduce((s, e) => s + e.amount, 0)
+    const salary = pay.filter((e) => e.kind === 'salary').reduce((s, e) => s + e.amount, 0)
+    if (salary > 0) lines.push(bonus > 0 ? `You earned ${moneyWords(salary)} plus ${moneyWords(bonus)} in bonuses.` : `You earned your ${moneyWords(salary)}. No bonuses this year.`)
+    const close = renderStable(OWNER_CLOSE_POOL, { verdict: args.verdict, raised: args.raised }, `oc|${uid}|${this.year}`, {})
+    if (close) lines.push(close)
+    const head = this.cqSay(OWNER_LETTER_HEAD_POOL, {}, `ol|${uid}|${this.year}`, { owner, season: managedSeasonLabel(this.year, 'regularSeason') })
+    this.pushNews('league', head?.headline ?? `A letter from ${owner}`, lines.join('\n\n'), { teamId: uid, speaker: owner, salience: 58 })
+    countFire(this.cq, 'ownerLetter', this.year)
+  }
+
+  /** 11: a board that got more than it asked for opens the chequebook (a
+   *  little, three times a stint at most). */
+  private rewardSuccess(verdict: string): boolean {
+    const uid = this.userTeamId as string
+    const key = `budgetBoost|${uid}`
+    const boosts = this.cq.fires[key] ?? 0
+    if (boosts >= 3 || this.baseBudget <= 0) return false
+    const mult = verdict === 'exceeded' ? 1.05 : verdict === 'met' ? 1.02 : 1
+    if (mult === 1) return false
+    this.baseBudget = Math.round(this.baseBudget * mult)
+    this.cq.fires[key] = boosts + 1
+    countFire(this.cq, 'budgetRaise', this.year)
+    return true
+  }
+
+  /** 11: better coaches want the job at a winning, well-run club. Rating
+   *  points added to the market's candidates (0 to +5). */
+  private staffPull(): number {
+    const gm = this.gmStateInternal
+    if (!gm) return 0
+    const rep = Math.max(0, gm.reputation - 50) / 6
+    const recent = this.cq.habits.filter((h) => h.teamId === (this.userTeamId as string) && h.finalRank > 0).slice(-1)[0]
+    const winning = recent && recent.finalRank <= Math.ceil(recent.teams / 2) ? 1.5 : 0
+    return Math.round(Math.min(5, rep + winning))
+  }
+
   /** Rival-GM standings for the GM Career screen (most → least friendly). */
   getGMRelationships(): GMRelationshipsView {
     const label = (v: number): string =>
@@ -35896,7 +37030,8 @@ export class Career {
       .map((t) => {
         const team = this.data.teams.get(t)
         const standing = this.relationshipWith(t as string)
-        return { teamAbbr: team?.abbreviation ?? '???', teamName: team?.name ?? '', standing, label: label(standing) }
+        const memory = this.dealMemoryLine(t as string)
+        return { teamAbbr: team?.abbreviation ?? '???', teamName: team?.name ?? '', standing, label: label(standing), ...(memory ? { memory } : {}) }
       })
       .filter((r) => r.teamName)
       .sort((a, b) => b.standing - a.standing)
@@ -41180,6 +42315,7 @@ export class Career {
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
       gmRelationships: [...this.gmRelationships.entries()],
+      consequences: structuredClone(this.cq),
       gmReputation: structuredClone(this.gmRep),
       hockeySoul: {
         codeDebts: structuredClone(this.codeDebts),
@@ -41422,6 +42558,7 @@ export class Career {
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
+    career.cq = restoreConsequences(snapshot.consequences as Partial<ConsequencesState> | undefined)
     career.gmRep = snapshot.gmReputation ? structuredClone(snapshot.gmReputation) : createGmReputation()
     {
       const hs = snapshot.hockeySoul
@@ -41902,4 +43039,21 @@ export class Career {
       `They're all under In Your System in the Development Center. If you want the AGM to close a man, tell him from that player's Actions menu.`,
       { teamId: this.userTeamId as string })
   }
+}
+
+/* ── consequences-layer prose helpers ── */
+
+function capFirst(s: string): string {
+  return s ? s[0]!.toUpperCase() + s.slice(1) : s
+}
+
+function numberWord(n: number): string {
+  return ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n)
+}
+
+/** 1st, 2nd, 3rd, 11th. */
+function ordinalShortOf(n: number): string {
+  const v = n % 100
+  if (v >= 11 && v <= 13) return `${n}th`
+  return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
 }

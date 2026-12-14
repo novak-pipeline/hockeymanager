@@ -63,7 +63,7 @@ function situation(rank: number, total: number): { key: string; label: string; b
 export function ClubPickerScreen(props: {
   teams: TeamInfo[]
   busy: boolean
-  onPick: (team: TeamInfo) => void
+  onPick: (team: TeamInfo, opts?: { boardCanFire: boolean }) => void
   onBack: () => void
 }): JSX.Element {
   const [stage, setStage] = useState<'browse' | 'contract'>('browse')
@@ -103,7 +103,7 @@ export function ClubPickerScreen(props: {
         rank={rankOf.get(club.teamId) ?? total}
         total={total}
         busy={props.busy}
-        onSign={() => props.onPick(club)}
+        onSign={(boardCanFire) => props.onPick(club, { boardCanFire })}
         onBack={() => setStage('browse')}
       />
     )
@@ -308,10 +308,13 @@ function ContractStep(props: {
   rank: number
   total: number
   busy: boolean
-  onSign: () => void
+  onSign: (boardCanFire: boolean) => void
   onBack: () => void
 }): JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
+  // Career setting: may the board fire you? On by default; off is honest about
+  // it on the GM Career screen ("Job security: off").
+  const [canFire, setCanFire] = useState(true)
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
   const { club } = props
   const sit = situation(props.rank, props.total)
@@ -351,6 +354,13 @@ function ContractStep(props: {
             <div><dt>Reports to</dt><dd>The board</dd></div>
             <div><dt>Starts</dt><dd>Development camp, June</dd></div>
             <div><dt>Preseason projection</dt><dd>{ordinal(props.rank)} of {props.total}</dd></div>
+            <div>
+              <dt>Board can fire you</dt>
+              <dd>
+                <button className={`mk-chip${canFire ? ' on' : ''}`} onClick={() => setCanFire(true)} disabled={props.busy} data-nav>On</button>{' '}
+                <button className={`mk-chip${!canFire ? ' on' : ''}`} onClick={() => setCanFire(false)} disabled={props.busy} data-nav>Off</button>
+              </dd>
+            </div>
             <div><dt>Cap space</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>
             <div>
               <dt>You inherit</dt>
@@ -371,7 +381,7 @@ function ContractStep(props: {
               Signing starts the career. The owner's mandate for the season is waiting in your
               inbox.
             </p>
-            <button className="mk-cta nc-sign brief-cta" onClick={props.onSign} disabled={props.busy} data-nav data-nav-default>
+            <button className="mk-cta nc-sign brief-cta" onClick={() => props.onSign(canFire)} disabled={props.busy} data-nav data-nav-default>
               <Icon size={18}><Icons.Signing /></Icon>
               {props.busy ? 'Signing…' : 'Sign the contract'}
             </button>

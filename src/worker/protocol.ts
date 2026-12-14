@@ -58,6 +58,8 @@ export type {
   WaiverWireRowView,
   LeagueWireView,
   GMProfileView,
+  GMInterviewView,
+  GMJobTerms,
   GMJobMarketView,
   GMRelationshipsView,
   MentorshipView,
@@ -163,6 +165,8 @@ import type {
   GMJobMarketView,
   GMProfileView,
   GMRelationshipsView,
+  GMInterviewView,
+  GMJobTerms,
   LeagueWireView,
   MentorshipView,
   OwnerRequestView,
@@ -272,7 +276,7 @@ export type WorkerRequestBody =
   | { type: 'newLeague'; seed: number; teamCount?: number }
   /** Load a real-roster mod database (parsed JSON from the mod bridge). */
   | { type: 'newLeagueFromMod'; mod: unknown; seed: number }
-  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason' }
+  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason'; /** Career setting: the board may fire the GM (default true). Additive. */ boardCanFire?: boolean }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
   /** Advance through match days until the user's next fixture has been played. */
@@ -506,7 +510,13 @@ export type WorkerRequestBody =
   /** Read the club's sponsorship deals + revenue. */
   | { type: 'getSponsors' }
   /** Accept a GM vacancy and move clubs. */
-  | { type: 'acceptGMJob'; teamId: string }
+  | { type: 'acceptGMJob'; teamId: string; /** Consequences phase 2: the interview answers and the contract ask. Additive. */ terms?: GMJobTerms }
+  /** The owner's interview for a GM seat (an approach, or a vacancy while between jobs). */
+  | { type: 'getGMInterview'; teamId: string }
+  /** Resign as GM (offseason only); forfeits the rest of the contract. */
+  | { type: 'resignGM' }
+  /** Career setting: may the board dismiss the GM? */
+  | { type: 'setBoardCanFire'; on: boolean }
   /** Read the pending owner directive, if any. */
   | { type: 'getOwnerRequest' }
   /** Respond to the pending owner directive. */
@@ -716,6 +726,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'leagueWire'; leagueWire: LeagueWireView }
   | { type: 'gmProfile'; gmProfile: GMProfileView }
   | { type: 'gmJobMarket'; gmJobMarket: GMJobMarketView }
+  | { type: 'gmInterview'; gmInterview: GMInterviewView | null }
   | { type: 'gmRelationships'; gmRelationships: GMRelationshipsView }
   | { type: 'mentorships'; mentorships: MentorshipView }
   | { type: 'clubDirection'; clubDirection: ClubDirectionView }

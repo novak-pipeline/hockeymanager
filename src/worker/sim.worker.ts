@@ -115,6 +115,7 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
       career = new Career(pendingData, pendingSeed, asTeamId(req.teamId))
+      if (req.boardCanFire === false) career.setBoardCanFire(false)
       // Summer takeover: the game begins the day after the draft the database
       // already reflects — instant, rosters exactly as imported.
       if (req.startAt === 'offseason') career.startAtOffseason()
@@ -639,8 +640,19 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'getSponsors':
       return { id: req.id, type: 'sponsors', sponsors: must().getSponsors() }
     case 'acceptGMJob': {
-      const r = must().acceptGMJob(req.teamId)
+      const r = must().acceptGMJob(req.teamId, req.terms)
       if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
+    case 'getGMInterview':
+      return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    case 'resignGM': {
+      const r = must().resignGM()
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
+    case 'setBoardCanFire': {
+      const r = must().setBoardCanFire(req.on)
       return { id: req.id, type: 'ok', note: r.message }
     }
     case 'getOwnerRequest':
