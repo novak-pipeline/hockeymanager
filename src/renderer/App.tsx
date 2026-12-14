@@ -398,10 +398,20 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   const [processing, setProcessing] = useState<ProcessingData | null>(null)
   /** Loop audit F4: one modal layer at a time. A phone call and a presser wait
    *  behind an open scene room, the processing overlay, and each other. */
-  const [phoneLive, setPhoneLive] = useState(false)
+  /** Who owns the one interrupt layer right now — first come, first served.
+   *  Two flags that held each other ("phone holds if presser live, presser holds
+   *  if phone live") let a call and a presser arriving on the same Continue both
+   *  open on top of each other, then flicker each other away (QA). The owner
+   *  keeps the layer until it closes; the other waits its turn. */
+  const [interruptOwner, setInterruptOwner] = useState<'phone' | 'presser' | null>(null)
+  const setPhoneLive = useCallback((live: boolean) => {
+    setInterruptOwner((o) => (live ? (o ?? 'phone') : o === 'phone' ? null : o))
+  }, [])
+  const setPresserLive = useCallback((live: boolean) => {
+    setInterruptOwner((o) => (live ? (o ?? 'presser') : o === 'presser' ? null : o))
+  }, [])
   /** A text thread is open on the phone: nobody rings over it. */
   const [textsLive, setTextsLive] = useState(false)
-  const [presserLive, setPresserLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
   /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
@@ -1045,14 +1055,14 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
                 {nav.screen === 'dashboard' && <LeagueTicker />}
                 <CommandPalette />
                 <PhoneCallOverlay
-                  hold={overlayHold || presserLive || textsLive || (officeOpen && !officePhone)}
+                  hold={overlayHold || interruptOwner === 'presser' || textsLive || (officeOpen && !officePhone)}
                   onLive={setPhoneLive}
                   onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
                 />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
                   * a named situation, and one click to send the PR director. */}
                 <PhoneTextOverlay onLive={setTextsLive} />
-                <PressConference hold={overlayHold || phoneLive || textsLive} onLive={setPresserLive} />
+                <PressConference hold={overlayHold || interruptOwner === 'phone' || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
                   <MotionConfig reducedMotion="user">
