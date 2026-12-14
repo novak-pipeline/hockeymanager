@@ -74,7 +74,7 @@ The playoffs then felt arbitrary. My best team (110 pts) blew a 3-1 lead in roun
    - *Where:* NJD's $15.8M × 7 sheet for Axel Sandin Pellikka (85 D, age 23) resolved itself after two Continues: "an unanswered sheet decides itself". That is B2.2: a decision this big must block Continue.
    - *Fix:* Make it a beat gate with Match / Let him go. The AGM may only delegate it if the GM opts in.
 4. **The playoffs are not louder than the regular season (B3.3).**
-   - *Where:* No "Game 7 tonight" beat and no series-lead or collapse story. The Montreal rematch after last year's Game 7 got no framing. Playoff overtime was written as "Three-on-three, and it did not last long" (playoff OT is 5-on-5) and "take two points" in a playoff game. The match viewer's drop-the-puck card says only "DET @ CBJ", with no round or game number (`shots\10\03-watch-later.png`). The Cup mail says "They won it the way the preseason favourite is supposed to" (we were picked 10th). The dashboard marks your own title with the same yellow banner as other clubs' titles, while the header still says "Board: Moderate" (`shots\86\01-home-champions.png`).
+   - *Where:* No "Game 7 tonight" beat and no series-lead or collapse story. The Montreal rematch after last year's Game 7 got no framing. Playoff overtime was written as "Three-on-three, and it did not last long" (playoff OT is 5-on-5) and "take two points" in a playoff game. The match viewer's drop-the-puck card says only "DET @ CBJ", with no round or game number (`shots\10\03-watch-later.png`). Even **Stanley Cup Final Game 1** opens on a bare "DET @ COL" (`shots\85-cup-final-g1-pregame.png`). Between rounds the dashboard's "Last result" card still shows a regular-season game from three weeks earlier (`shots\85-playoffs-last-result-wrong.png`). The Cup mail says "They won it the way the preseason favourite is supposed to" (we were picked 10th). The dashboard marks your own title with the same yellow banner as other clubs' titles, while the header still says "Board: Moderate" (`shots\86\01-home-champions.png`).
    - *Fix:* A playoff template set keyed on series state (lead, elimination, Game 7, OT number, rematch) and a bespoke Cup beat. Ban regular-season phrases in playoff phase.
 5. **Repetition at the scene level (B4.5).**
    - *Where:* Counts are in §2. The board meeting is word-for-word identical each September for six years ("Thanks for coming in… Detroit Red Wings's numbers…", "Last item, a pleasant one"). The same handshake line ended six series.
@@ -111,7 +111,7 @@ The playoffs then felt arbitrary. My best team (110 pts) blew a 3-1 lead in roun
     - In 3D, the fast-forward card read "OT 13:22" during the 3rd period at 2-0 (`shots\test-key\020.png`).
 
 **Also worth a ticket:**
-- **3D:** The broadcast camera sometimes frames empty centre ice while the puck is behind the net (`shots\w1-full\053.png`, `014.png`). During a hit replay a stick runs through a downed player (`shots\w1-full\060.png`). Name tags overlap the scorebug.
+- **3D:** The broadcast camera sometimes frames empty centre ice while the puck is behind the net (`shots\w1-full\053.png`, `014.png`). During a hit replay a stick runs through a downed player (`shots\w1-full\060.png`). Name tags overlap the scorebug. The glass along the near boards renders as a visible screen-door dither (`shots\w2-ext\006.png`, `012.png`). One cut sits behind the near-side crowd looking down through the glass (`006.png`). Detroit's red/white and Colorado's maroon/white read as the same team at broadcast distance.
 - **Topbar "Watch":** on a non-game day it silently sims a day instead of going to the game. "To game" plays the game rather than stopping before it.
 - **Title-screen load:** Load career stays disabled about 5 seconds per save (29 s with 6 saves).
 - **July 1:** an elimination presser modal appears two months after the season ended.
@@ -148,7 +148,7 @@ The playoffs then felt arbitrary. My best team (110 pts) blew a 3-1 lead in roun
 - **3D games watched:**
   1. 2027 R1 G1, DET 4-1 CBJ, in Key Moments mode (`shots\test-key\`).
   2. 2027-28 regular season, COL 5-4 DET in OT, the complete game in Full mode at the viewer's 2× speed button (`shots\w1-full\`, 60 frames).
-  3. 2032 Cup Final G1 in Extended mode (`shots\w2-ext\`).
+  3. 2032 Cup Final G1, DET 1-8 COL, in Extended mode (`shots\w2-ext\`, 40 frames). The postgame calls it only "PLAYOFF FINAL".
 
-  These were watched on copies of the career at those beats. The harness career ran the same games itself.
+  These were watched on copies of the career at those beats. The harness career ran the same games itself, and Final G1 came out differently there (a 4-2 win), so the watched games are not part of the canonical results above.
 - **Harness gaps (mine, not the game's):** the routine interactions were answered by a fixed rule, and the season-review gate wasn't stopped on until season 3. The Sandin Pellikka offer-sheet loss happened because the harness advanced two days. That is exactly what two Continue presses do in the app, which is why it ranks #3.
