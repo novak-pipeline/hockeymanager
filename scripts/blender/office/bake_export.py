@@ -14,6 +14,9 @@ RS = float(opt('--res-scale', '1.0'))
 import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
 OUT = f'{LAB}/export'
 os.makedirs(OUT, exist_ok=True)
+# Round 4: with the decimated Poly Haven set dressing joined in, Blender's island packer collapsed the
+# whole PROPS lightmap to zero area and the group baked black (see the UV-area guard below); that set
+# dressing is now unbaked (bake '') and lit by the probes.
 GROUPS = {'SHELL': 4096, 'FURN': 4096, 'PROPS': 4096}
 import subprocess
 sc_clamp = 4.0
@@ -74,6 +77,16 @@ for G, res in GROUPS.items():
     except TypeError:
         bpy.ops.uv.pack_islands(rotate=True, margin=0.0025)
     bpy.ops.object.mode_set(mode='OBJECT')
+    # guard: a collapsed pack bakes a black lightmap without any error
+    import bmesh as _bm
+    _b = _bm.new(); _b.from_mesh(me); _uv = _b.loops.layers.uv['LM']; uv_area = 0.0
+    for f in _b.faces:
+        p = [l[_uv].uv for l in f.loops]
+        for i in range(1, len(p) - 1): uv_area += abs((p[i] - p[0]).cross(p[i + 1] - p[0])) / 2
+    _b.free()
+    print(f'{G}: lightmap UV area {uv_area:.3f}', flush=True)
+    if uv_area < 0.02:
+        raise RuntimeError(f'{G}: lightmap UV pack collapsed (area {uv_area:.2e}); split the group')
     # bake target
     img = bpy.data.images.new(f'lmf_{G}', res, res, alpha=False, float_buffer=True)
     for m in me.materials:

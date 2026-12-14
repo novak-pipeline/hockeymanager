@@ -17,7 +17,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
-import { buildItem, cardboardBox, clearGlass, contactShadow, crestBoard, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
+import { buildItem, cardboardBox, clearGlass, clubPrint, contactShadow, crestBoard, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
 import { GLASS_CLIP, OfficeWindowArena } from './officeWindow'
 import type { ArenaArt } from '../arenaArt'
 import type { RafterBanner } from '../textures'
@@ -241,6 +241,17 @@ export class OfficeViewer {
       if (mats.some((m0) => (m0.name || '').startsWith('glass_window'))) this.glassMeshes.push(mesh)
       const out = mats.map((m0) => this.adaptMaterial(m0 as THREE.MeshStandardMaterial, scale))
       mesh.material = Array.isArray(mesh.material) ? out : out[0]!
+      // a print's canvas fills the artwork's own UV rectangle (the frames' artwork sits in an atlas corner)
+      const pm = out.find((m1) => (m1 as THREE.MeshStandardMaterial).userData?.printSlot != null) as THREE.MeshStandardMaterial | undefined
+      const uv = mesh.geometry.getAttribute('uv')
+      if (pm && uv) {
+        let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity
+        for (let i = 0; i < uv.count; i++) {
+          const u = uv.getX(i), v = uv.getY(i)
+          u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v)
+        }
+        if (u1 > u0 && v1 > v0) pm.userData.printRect = [u0, v0, u1 - u0, v1 - v0]
+      }
     })
     this.scene.add(gltf.scene)
     this.room = gltf.scene
@@ -394,6 +405,20 @@ export class OfficeViewer {
     }
     if (name.startsWith('glass_acrylic')) {
       return new THREE.MeshPhysicalMaterial({ name, color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.6, ior: 1.49 })
+    }
+    // Poly Haven glazing (picture frames, the cabinet doors, the mantel clock, the pendant): their glTF
+    // transmission renders as an opaque dark pane over the prints, so they become thin clear glass
+    if (/^(hanging_picture_frame_0\d|vintage_cabinet_01|mantel_clock_01|modern_ceiling_lamp_01)_glass/.test(name)) {
+      return new THREE.MeshPhysicalMaterial({ name, color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, depthWrite: false, envMapIntensity: 1.3, ior: 1.5 })
+    }
+    // the lounge's hanging frames (Poly Haven) carry the club's own prints, drawn when the club is known
+    const art = /^hanging_picture_frame_0(\d)_artwork/.exec(name)
+    if (art) {
+      // the bake saw the artwork through its frame glass and left it black: the print skips the lightmap
+      // and carries a soft self-light from its own image (a print under the room's light), set in setClub
+      m.userData.printSlot = Number(art[1]); this.printMats.push(m)
+      m.emissiveMap = null; m.emissive.setRGB(0, 0, 0); m.roughness = 0.55; m.metalness = 0
+      return m
     }
     // the sconces' linen shades glow from the bulb inside (a lit fabric drum, not a flat block)
     if (name.startsWith('linen_shade')) { m.color.multiplyScalar(0.7); m.emissive.setRGB(1.0, 0.56, 0.26); m.emissiveIntensity = 1.3; m.userData.keepEmissive = true }
@@ -620,7 +645,20 @@ export class OfficeViewer {
   /** Put the career's collectibles on the wall, shelves and desk (replaces whatever was there). */
   private club: { name: string; primary: number; secondary: number } | null = null
   /** The club (name and colours) for the centre niche's crest board while no Cup stands there. */
-  setClub(club: { name: string; primary: number; secondary: number } | null): void { this.club = club }
+  setClub(club: { name: string; primary: number; secondary: number } | null): void {
+    this.club = club
+    if (!club) return
+    for (const m of this.printMats) {
+      m.map?.dispose()
+      m.map = clubPrint(Number(m.userData.printSlot), club)
+      const r = m.userData.printRect as [number, number, number, number] | undefined
+      if (r) { m.map.repeat.set(1 / r[2], 1 / r[3]); m.map.offset.set(-r[0] / r[2], -r[1] / r[3]) }
+      m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 0.32
+      m.color.setRGB(1, 1, 1)
+      m.needsUpdate = true
+    }
+  }
+  private printMats: THREE.MeshStandardMaterial[] = []
 
   setItems(items: PlacedItem[]): void {
     this.itemRoot.clear()

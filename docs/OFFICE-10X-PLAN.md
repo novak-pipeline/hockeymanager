@@ -565,3 +565,74 @@ DOF off, MSAA 4x → FXAA, half-res bloom) and a real measurement on such a card
 - The goalie mask is clean but not hero-rich (no painted artwork, straps, chin padding): image-to-3D
   (owner's OK) or a hand sculpt.
 - The crowd impostors are busy at hero distance; that is the arena art's look, shared with the match.
+
+---
+
+## 13. Round 4 — real materials, a lounge, scanned pieces (2026-12-14)
+
+Asset survey → fetched through the existing scripts: Poly Haven (CC0, `fetch_polyhaven.py`), ambientCG
+(CC0, new `fetch_ambientcg.py`, API v2), and nine CC BY 4.0 Sketchfab models the coordinator downloaded
+through the owner's account (`$OFFICE_LAB/incoming/sketchfab`, CREDITS.md), prepared headless by the new
+`prep_sketchfab.py` (decimated, 1K textures, faced +X, checked for marks).
+
+**What went in**
+- Materials: a plush navy rug (ambientCG Carpet012), brushed aluminium (ambientCG Metal009) on the
+  monitor, keyboard and rims, a leather desk pad (Poly Haven fabric_leather_02), navy velvet drapes at
+  both ends of the window (Poly Haven velour_velvet, tinted in `make_textures.py`, pleated by script),
+  the lounge's coffee table refinished in Poly Haven dark_wood (it came as concrete and orange).
+- Props (CC0): a lounge on the south wall (sofa_02, Ottoman_01, modern_coffee_table_01, brass
+  candleholders, a modern_ceiling_lamp_01 pendant), a book cabinet (vintage_cabinet_01, encyclopedia
+  sets on its shelves found by ray), a mini bar (ClassicConsole_01, wine bottles, brass goblets, a mantel
+  clock, a fancy framed print), industrial wall sconces instead of the linen drums, notepads and
+  stationery on the desk. The guest chair is gone (it cut the trophy-wall shot). Lit fixtures stay out of
+  the lightmaps (their bulbs set the bake's exposure and crushed the rest to black on the first try).
+- Hanging frames over the sofa carry the club's own prints (crest poster, the rink in chalk, a crest
+  card), drawn at runtime from the club's name and colours (`clubPrint` in officeItems.ts). The bake
+  saw the artwork through its glass and left it black, so the prints skip the lightmap and carry a soft
+  self-light; the Poly Haven glazing (frames, cabinet doors, clock, pendant) becomes thin clear glass.
+- The round-4 set dressing is not lightmapped: it is lit by the room's probes and the env panorama and
+  still casts its shadows into the room's bake. Two failures got it there: joined into PROPS, Blender's
+  island packer collapsed the whole PROPS lightmap to zero UV area and the group baked black without
+  an error (first round-4 bake: a black sofa, cabinet and credenza); split into its own group, its
+  decimated meshes broke into thousands of micro UV islands and the cabinet still baked black.
+  Probe-lit, the cabinet's carving and brass read. `bake_export.py` now measures each group's UV area
+  and stops if a pack collapses.
+- Sketchfab (CC BY): the goalie mask replaces the procedural mask (goaltender award and challenge),
+  painted in the club's colours; the golden trophy is the MVP award; two of the goblets are the rookie
+  trophy and the challenge mini trophy.
+- A seventh composed shot, the lounge (click the sofa wall from the hero shot).
+
+**Not used, and why**
+- The skate (maker's wordmarks on the boot and holder) and the vintage glove (maker's label, ink
+  signatures): a scripted paint-out left flat patches and missed marks. Route: a hand clone-stamp pass
+  on the two textures (an hour in any paint tool), then they go on the book cabinet as memorabilia.
+- The whiskey set: its glass renders as black boxes without refraction. Route: a glass material pass.
+- Both Sketchfab office chairs and the worn leather chair: no place in a composed shot that does not
+  cut another, and the low-poly chair's 1K atlas reads cheaper than the CC0 chair in the foreground.
+- The Victorian curtains: brocade clashes with the room; velvet drapes are built instead.
+- A folded herringbone throw (Poly Haven poly_wool_herringbone on a bevelled box): it read as a grey
+  slab on the sofa, like the round-3 scarf. Cut; a real throw needs a cloth sim or a modelled asset.
+- The marble bust on the cabinet: a classical bust in a hockey GM's office was a wrong note. Cut.
+- The GM chair keeps its own leather: its model is one atlas material (wood and leather together).
+
+Credits: every CC BY model is listed in `$OFFICE_LAB/ASSETS.md` and in THE-OFFICE.md's credits section,
+with the line planned for the in-game credits screen.
+
+**Frame times** (perf.mjs, 1920×1080, same machine and session, idle GPU; round 3 art vs round 4 art):
+hero 2.8 → 3.9 ms, computer 1.5 → 1.8, phone 1.6 → 1.5, trophies 4.3 → 4.0, door 1.4 → 1.8, window
+1.0 → 0.9, lounge 2.0 (new). Worst shot 4.0 ms against a 16.7 ms budget. (Round 3's table in §12 was
+measured with the GPU shared with a bake; these two columns are like for like.) The GLB is 49 MB
+(round 3: 31 MB): the room's own bake is unchanged in size; the growth is the CC0 set dressing's
+textures, capped at 1K.
+
+**Iterations** (real app, `shoot-app.mjs`, before = round 3): (1) first bake: PROPS black (pack
+collapse); (2) DECOR group: cabinet black (micro islands), prints black (glass in the bake), masks
+painted navy read as black helmets, cabinet camera too tight; (3) probe-lit set dressing, prints
+self-lit, masks in the club's secondary, throw and bust cut, lounge camera reframed; (4) stationery
+cut from the desk, lounge camera lowered to seat the table.
+
+**Still short**
+- The lounge wall above the prints is bare and the cabinet's shelves are sparse (two book sets each).
+- The bar console is cut by the lounge frame's right edge; the mini bar has no shot of its own.
+- Skate, glove, whiskey set and the two Sketchfab chairs are unused (reasons above).
+- The scanned mask takes one flat club colour; a painted design needs its UVs unwrapped and a decal.

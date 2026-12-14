@@ -16,9 +16,9 @@ export interface OfficeShot {
 }
 
 /** The hub's hotspots plus the establishing shot. */
-export type OfficeShotName = 'hero' | 'computer' | 'phone' | 'trophies' | 'door' | 'window'
-/** 'window' (round 3) is absent from art built before it: the viewer skips a shot its manifest lacks. */
-export const OFFICE_SHOTS: readonly OfficeShotName[] = ['hero', 'computer', 'phone', 'trophies', 'door', 'window']
+export type OfficeShotName = 'hero' | 'computer' | 'phone' | 'trophies' | 'door' | 'window' | 'lounge'
+/** 'window' (round 3) and 'lounge' (round 4) are absent from art built before it: the viewer skips a shot its manifest lacks. */
+export const OFFICE_SHOTS: readonly OfficeShotName[] = ['hero', 'computer', 'phone', 'trophies', 'door', 'window', 'lounge']
 
 export function blenderToThree(v: Vec3): Vec3 {
   return [v[0], v[2], -v[1]]

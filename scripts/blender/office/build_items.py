@@ -790,25 +790,85 @@ def goalie_mask_award(name, plinth_mat, brass_collar=True):
     plate(r, 0.15, 0.028, (0.08, 0, (top - 0.02) / 2 + 0.005 if plinth_mat is None else top / 2), thick=0.0012)
     return r
 
+# ------------------------------------------------------------------ round 4: CC-BY Sketchfab pieces (prep_sketchfab.py)
+SKF = f'{LAB}/assets/sketchfab_clean'
+
+def import_clean(name, parent, keep=None, z0=0.0, scale=1.0, x=0.0):
+    """Bring a prepared Sketchfab model (base at z = 0, front +X) under `parent`, standing on z0."""
+    path = f'{SKF}/{name}.glb'
+    if not os.path.exists(path): return None
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    meshes = [o for o in new if o.type == 'MESH']
+    others = [o for o in new if o.type != 'MESH']
+    for o in meshes:  # bake parents' transforms in before anything is removed
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+    for o in others: bpy.data.objects.remove(o)
+    for o in list(meshes):
+        if keep and not keep(o):
+            bpy.data.objects.remove(o); meshes.remove(o)
+    bpy.context.view_layer.update()
+    ws = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices]
+    lo = Vector([min(p[i] for p in ws) for i in range(3)]); hi = Vector([max(p[i] for p in ws) for i in range(3)])
+    c = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))
+    T = Matrix.Translation((x, 0, z0)) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-c)
+    for o in meshes:
+        mw = o.matrix_world.copy(); o.parent = None
+        o.data.transform(T @ mw); o.matrix_world = Matrix()
+        o.name = f'{parent.name}.{o.name}'
+        o.parent = parent
+    return meshes, (hi - lo) * scale
+
+def scanned_mask_award(name, plinth_mat=None):
+    """The goalie award / the challenge mask: a modelled goalie mask (CC BY, Sketchfab) painted in the
+    club's colours by the viewer, on a plinth with a short neck and the engraved plate."""
+    r = root(name)
+    top = stepped_plinth(r, 0.2, 0.16, 0.04, 0.02) if plinth_mat is None else plinth(r, 0.2, 0.16, 0.045, plinth_mat)
+    lathe(f'{name}.neck', [(0, top - 0.001), (0.03, top - 0.001), (0.026, top + 0.01), (0.018, top + 0.02), (0.016, top + 0.05), (0, top + 0.05)],
+          M['brass'] if plinth_mat is None else M['ebony'], r, segs=32)
+    got = import_clean('goalie_mask', r, z0=top + 0.035, scale=1.0)
+    if got is None:
+        r.name = name + '_unused'
+        return goalie_mask_award(name, plinth_mat, brass_collar=plinth_mat is None)
+    plate(r, 0.15, 0.028, (0.08, 0, (top - 0.02) / 2 + 0.005 if plinth_mat is None else top / 2), thick=0.0012)
+    return r
+
+def scanned_trophy(name, src, keep=None, scale=1.0, plinth_h=None):
+    """A modelled trophy (CC BY, Sketchfab) on our plinth with our engraved plate."""
+    r = root(name)
+    top = stepped_plinth(r, 0.15, 0.15, 0.035, 0.02) if plinth_h is None else 0.0
+    got = import_clean(src, r, keep=keep, z0=top - 0.001, scale=scale)
+    if got is None:
+        r.name = name + '_unused'
+        return None
+    _, size = got
+    if plinth_h is None:
+        plate(r, 0.1, 0.02, (0.075, 0, 0.0175), thick=0.0012)
+    else:
+        # the trophy's own wooden base: our plate on its front face
+        plate(r, min(0.12, size.y * 0.5), 0.026, (size.x / 2 + 0.0005, 0, plinth_h), thick=0.0012)
+    return r
+
 # ------------------------------------------------------------------ build all
 puck_stand('puck_stand')
 puck_stand('puck_stand_gold', gold=True)
 puck_dome('puck_dome')
 champion_cup('cup')
-mvp_trophy('trophy_mvp')
+if scanned_trophy('trophy_mvp', 'golden_trophy', plinth_h=0.045) is None: mvp_trophy('trophy_mvp')
 scoring_trophy('trophy_scoring')
 goals_trophy('trophy_goals')
 playmaker_trophy('trophy_playmaker')
 defence_trophy('trophy_defence')
-goalie_mask_award('trophy_goalie', None)
-rookie_trophy('trophy_rookie')
-rookie_trophy('mini_trophy', 0.78)
+scanned_mask_award('trophy_goalie', None)
+if scanned_trophy('trophy_rookie', 'trophy_goblets', keep=lambda o: any(s.material and 'Clean_Silver' in s.material.name for s in o.material_slots), scale=1.25) is None: rookie_trophy('trophy_rookie')
+if scanned_trophy('mini_trophy', 'trophy_goblets', keep=lambda o: any(s.material and 'Worn_Silver' in s.material.name for s in o.material_slots), scale=1.0) is None: rookie_trophy('mini_trophy', 0.78)
 shield_award('shield')
 stick_board('stick_case')
 ring_box('ring_box')
 vintage_phone('phone')
 nameplates('nameplates')
-goalie_mask_award('mask', M['ebony'], brass_collar=False)
+scanned_mask_award('mask', M['ebony'])
 case_bay('case_bay')
 
 # lay them out in a row for inspection in the .blend (the exporter keeps each root's own transform;

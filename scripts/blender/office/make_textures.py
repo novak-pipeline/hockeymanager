@@ -132,6 +132,9 @@ def tint(src, dst, col, sat=0.15, lift=0.0, contrast=1.0):
 # Broadcast rink, so the busiest maps are calmed — grain and weave kept, high-contrast detail eased.
 tint(f'{A}/plastered_wall_04/plastered_wall_04_Diffuse_2k.jpg', f'{G}/wall_paint.jpg', (236, 228, 214), sat=0.0, lift=0.58, contrast=0.48)
 tint(f'{A}/wool_boucle/wool_boucle_Diffuse_1k.jpg', f'{G}/rug_navy.jpg', (70, 84, 118), sat=0.06, lift=0.12, contrast=0.9)
+# round 4: the velvet drapes in the club's navy (glTF carries one colour map, so the tint is baked in)
+if _os.path.exists(f'{A}/velour_velvet/velour_velvet_Diffuse_1k.jpg'):
+    tint(f'{A}/velour_velvet/velour_velvet_Diffuse_1k.jpg', f'{G}/velvet_navy.jpg', (58, 74, 122), sat=0.0, lift=0.18, contrast=1.15)
 print('tints ok')
 
 
