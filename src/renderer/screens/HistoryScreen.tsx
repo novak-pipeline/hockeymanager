@@ -820,14 +820,9 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
         }}
       >
         <div>
-          {/* A name off the record book has no profile to open. */}
-          {legend.playerId.startsWith('hist-') || legend.playerId.startsWith('legend-')
-            ? <span className="legend-name">{legend.name}</span>
-            : <PlayerLink
-                playerId={legend.playerId}
-                name={legend.name}
-                className="legend-name"
-              />}
+          {/* A name off the record book has no profile to open: PlayerLink
+              renders it as plain text. */}
+          <PlayerLink playerId={legend.playerId} name={legend.name} className="legend-name" />
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
             Retired {legend.retiredYear}
           </div>
