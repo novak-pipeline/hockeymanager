@@ -59,9 +59,9 @@ export function capsFor(p: Player): Caps {
   return {
     top,
     topBack: top * 0.68,
-    accel: 10 + r100(ph.acceleration) * 0.08,
-    brake: PHYS.brakeBase + r100(ph.agility) * 0.07,
-    grip: PHYS.gripBase + r100(ph.agility) * 0.08,
+    accel: PHYS.accelBase + r100(ph.acceleration) * PHYS.accelK,
+    brake: PHYS.brakeBase + r100(ph.agility) * PHYS.brakeK,
+    grip: PHYS.gripBase + r100(ph.agility) * PHYS.gripK,
     yaw: 6 + r100(ph.agility) * 0.03
   }
 }
@@ -86,6 +86,8 @@ export interface Body {
   accMag: number
   /** Seconds left knocked off balance (after a hit) — no thrust, no control. */
   stun: number
+  /** Sprint left, seconds of all-out strides (SPRINT): spent going flat out, back while he cruises or glides. */
+  tank: number
 }
 
 export function makeBody(p: Player, x: number, y: number, faceX: number): Body {
@@ -103,7 +105,8 @@ export function makeBody(p: Player, x: number, y: number, faceX: number): Body {
     caps: capsFor(p),
     energy: 1,
     accMag: 0,
-    stun: 0
+    stun: 0,
+    tank: SPRINT.tankS
   }
 }
 
@@ -124,6 +127,18 @@ export interface MoveCmd {
   /** Finishing a check: skate through the man into the boards (no edge before the wall). */
   boardsOk?: boolean | undefined
 }
+
+/**
+ * Sprint (Match logic 3, 2026-12-13). The old power curve tapered thrust as (1 - (v/cap)^2): from half his top
+ * speed a skater crept toward it (at 85% of top only ~2 ft/s2 left, less once the shift's fatigue lowered the cap),
+ * so asking for a burst changed nothing - 2.4% of skater time at 85%+ of top. A man going all out (`minUrg`, and
+ * asking for at least `wantK` of his cap) now SPRINTS: a few hard strides with the flatter curve (1 - (v/cap)^n) and
+ * `thrustK` more push; `freshK` would take back that share of the fatigue cut to his top speed (0: a sprint is
+ * acceleration, not a higher top end - at 0.5 the 20+ mph bursts went over the scorecard band, 3.2 a skater-game). It
+ * lasts `tankS` seconds of strides, then he is back on the cruising curve; the tank fills again over `refillS` while
+ * he is not sprinting (twice as fast gliding). `on: false` is the old model exactly.
+ */
+export const SPRINT = { on: true, minUrg: 0.95, wantK: 0.8, n: 4, thrustK: 1.3, freshK: 0, tankS: 3.5, refillS: 10 }
 
 const GLIDE_DECEL = 0.7
 /** Energy drain per second at full thrust; recovery per second while coasting. */
@@ -167,7 +182,13 @@ export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
   let want = cmd.speed
   if (cmd.arrive) want = Math.min(want, Math.sqrt(2 * b.caps.brake * 0.5 * Math.max(0, d - 0.5)))
   if (d < 0.5) want = 0
-  const cap = currentCap(b)
+  let cap = currentCap(b)
+  // SPRINT: all out and asking for speed, with sprint left in the legs.
+  const sprint = SPRINT.on && b.tank > 0 && cmd.urgency >= SPRINT.minUrg && cmd.speed >= cap * SPRINT.wantK
+  if (sprint && cap < b.caps.top) {
+    const backCap = cap < b.caps.topBack * 1.001
+    if (!backCap) cap += (b.caps.top - cap) * SPRINT.freshK
+  }
   want = Math.min(want, cap)
   let vdx = d > 1e-6 ? (dx / d) * want : 0
   let vdy = d > 1e-6 ? (dy / d) * want : 0
@@ -229,7 +250,9 @@ export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
       const back = (ux * b.hx + uy * b.hy) < -0.34
       const bk = back ? PHYS.backThrust : 1
       const bg = back ? PHYS.backGrip : 1
-      const avail = b.caps.accel * bk * energyF * Math.max(0.12, 1 - (sp / Math.max(cap, 1)) ** 2)
+      const avail = sprint
+        ? b.caps.accel * bk * energyF * SPRINT.thrustK * Math.max(0.12, 1 - (sp / Math.max(cap, 1)) ** SPRINT.n)
+        : b.caps.accel * bk * energyF * Math.max(0.12, 1 - (sp / Math.max(cap, 1)) ** 2)
       at = clamp(at, -b.caps.brake, avail)
       an = clamp(an, -b.caps.grip * bg, b.caps.grip * bg)
       // Friction circle: carving and driving share the same edges (crossovers
@@ -247,7 +270,7 @@ export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
   } else {
     // Near a standstill a skater can push off in any direction.
     const m = Math.hypot(ax, ay)
-    const lim = b.caps.accel * energyF * 1.1
+    const lim = b.caps.accel * energyF * 1.1 * (sprint ? SPRINT.thrustK : 1)
     if (m > lim) {
       ax *= lim / m
       ay *= lim / m
@@ -278,6 +301,9 @@ export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
   b.accMag = Math.hypot(ax, ay)
   // Stamina: thrust costs, coasting recovers a little.
   b.energy = clamp(b.energy - (thrust / b.caps.accel) * DRAIN * dt + (thrust < 2 ? RECOVER * dt : 0), 0, 1)
+  // Sprint: spent while he drives at it, back while he does not (faster on a glide).
+  if (sprint && thrust > 2) b.tank = Math.max(0, b.tank - dt)
+  else if (!sprint) b.tank = Math.min(SPRINT.tankS, b.tank + (SPRINT.tankS / SPRINT.refillS) * (thrust < 2 ? 2 : 1) * dt)
 
   // Facing: toward the requested point, else along the direction of travel.
   let fx = b.hx
@@ -327,8 +353,14 @@ export interface Contact {
  */
 /** Share of a contact impulse applied per substep (1 = instantaneous). */
 export const CONTACT_SOFT = { k: 0.2 }
-/** Friction circle: total edge force as a multiple of the lateral grip. */
-export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, brakeBase: 10, gripBase: 13, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
+/**
+ * Friction circle: total edge force as a multiple of the lateral grip. `accelBase`/`accelK`, `brakeBase`/`brakeK`,
+ * `gripBase`/`gripK` set the caps from the ratings (capsFor). Match logic 3 tried the rink-lab broadcast-tracking targets
+ * (K:\rink-lab\REPORT.md: starts p90 19-24, stops p90 20, turns 27-34 ft/s2) as 17 / 0.08, 18 / 0.1, 20 / 0.12: end-zone touch
+ * p90 3.0 -> 2.25 s, bursts 1.3 -> 2.4 a skater-minute, wall carries over 2 s 70 -> 45 a game - but the S1 job-flip gate read
+ * 32.3 against its bound of 28 (each cap alone +0.7 to +1.3), so the defaults stay; it needs the owner's call on that bound.
+ */
+export const PHYS = { circle: 1.0, backThrust: 0.7, backGrip: 0.8, accelBase: 10, accelK: 0.08, brakeBase: 10, brakeK: 0.07, gripBase: 13, gripK: 0.08, tau0: 1.6, tauU: 1.25, glideDeadband: 4.5, easyAccel: 4 }
 
 export function resolveBodies(bodies: readonly Body[], out: Contact[]): void {
   const n = bodies.length

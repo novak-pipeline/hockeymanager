@@ -16,7 +16,8 @@ import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { ODD, emptyChangeRush, emptyGoalie, emptyNetFront, emptyOdd, judgeChangeRush, judgeGoalie, judgeNetFront, judgeOdd } from '@engine/analysis/matchLogic'
 import { AFTER_WHISTLE, AGENT_TUNING, BURST, CHANGE_PLAY, GOALIE_PLAY, MOMENTUM_PUSH, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { BREAKAWAY_DEKE, DEKE, PERSONA, RUSH_PLAY, SUPPORT_PLAY, WALL_PRESS } from './brain'
+import { BREAKAWAY_DEKE, DEKE, JOB_HOLD, PERSONA, PRESS_CLOSE, RUSH_PLAY, SLOT_D, SUPPORT_PLAY, SURGE, WALL_PRESS } from './brain'
+import { PHYS, SPRINT } from './physics'
 
 const pct = (a: number[], p: number): number => {
   if (a.length === 0) return 0
@@ -30,7 +31,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   for (const kv of (process.env.ML_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE, BURST, MOMENTUM_PUSH, AFTER_WHISTLE, PERSONA } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE, BURST, MOMENTUM_PUSH, AFTER_WHISTLE, PERSONA, SPRINT, SURGE, SLOT_D, PRESS_CLOSE, JOB_HOLD, PHYS } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
@@ -122,13 +123,13 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
     `CHANGES per game: spells ${f2(cr.spells / games)}, by the most men going off at once 1/2/3/4/5+: ${cr.wave.slice(1, 5).map((n) => f2(n / games)).join(' / ')} / ${f2((cr.wave[5]! + cr.wave[6]!) / games)} | both defencemen at once ${f2(cr.bothD / games)} | started when: ${Object.entries(cr.startState).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
     `SHIFTS (s): forwards median ${f2(pct(cr.shiftF, 0.5))} mean ${f2(mean(cr.shiftF))} p90 ${f2(pct(cr.shiftF, 0.9))} | defence median ${f2(pct(cr.shiftD, 0.5))} mean ${f2(mean(cr.shiftD))} p90 ${f2(pct(cr.shiftD, 0.9))}`,
     ...cr.ex.map((x) => 'RUSH ' + x),
-    `SLOW APPROACH (inside ${ODD.nearFt} ft, under ${ODD.slowFtS} ft/s over the last ${ODD.windowS} s, nobody within ${ODD.checkFt} ft): shots ${f2(od.slowUncheckedShots / games)} a game of ${f2(od.shotsNear / games)} close shots (slow at all ${f2(od.slowShots / games)}), GOALS ${f2(od.slowUncheckedGoals / games)} a game of ${f2(od.goalsNear / games)} close goals | all slow close shots by nearest checker under 3.5 / 3.5-6 / over 6 ft: ${od.slowByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.slowGoalsByCheck.map((n) => f2(n / games)).join(' / ')} (slow close goals ${f2(od.slowGoals / games)} of ${f2(od.goalsNear / games)})`,
+    `SLOW APPROACH (inside ${ODD.nearFt} ft, under ${ODD.slowFtS} ft/s over the last ${ODD.windowS} s, nobody within ${ODD.checkFt} ft): shots ${f2(od.slowUncheckedShots / games)} a game of ${f2(od.shotsNear / games)} close shots (slow at all ${f2(od.slowShots / games)}), GOALS ${f2(od.slowUncheckedGoals / games)} a game of ${f2(od.goalsNear / games)} close goals (released within 0.15 s of the catch - one-timers: ${f2(od.slowUncheckedQuick / games)} shots, ${f2(od.slowUncheckedQuickGoals / games)} goals) | all slow close shots by nearest checker under 3.5 / 3.5-6 / over 6 ft: ${od.slowByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.slowGoalsByCheck.map((n) => f2(n / games)).join(' / ')} (slow close goals ${f2(od.slowGoals / games)} of ${f2(od.goalsNear / games)})`,
     `SLOW CARRY-IN (had it ${ODD.carryS}+ s of the window): shots by nearest checker under 3.5 / 3.5-6 / over 6 ft ${od.carryByCheck.map((n) => f2(n / games)).join(' / ')} a game, goals ${od.carryGoalsByCheck.map((n) => f2(n / games)).join(' / ')} | origin ${Object.entries(od.carryOrigin).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
     `GOALIE 2.5 s after a goal (${od.goalieChecked}): still down or in a save ${share(od.goalieDown, od.goalieChecked)}, more than 6 ft from his crease ${share(od.goalieAway, od.goalieChecked)} | BREAKAWAY_DEKE ${JSON.stringify(BREAKAWAY_DEKE)}`,
     `NEAR MISSES per game: off the post ${f2(nm.post / games)}, crossbar ${f2(nm.bar / games)} | sliding saves (3+ ft across) ${f2(nm.slide / games)} of ${f2(nm.saves / games)} saves | diving blocks ${f2(nm.dive / games)} of ${f2(nm.blocks / games)} | stick checks from behind on a man alone ${f2(nm.lift / games)}, won ${f2(nm.liftWon / games)}`,
     `MOMENTUM: a side surging ${share(surgeFrames, frames)} of frames | goals while a side surges: by it ${f2(surgeGoals.surging / games)}, against it ${f2(surgeGoals.other / games)} a game | MOMENTUM_PUSH ${JSON.stringify(MOMENTUM_PUSH)}`,
     `AFTER THE WHISTLE per game: freeze scrums ${f2(aw.scrums / games)} of ${f2(aw.freezes / games)} freezes (${f2(aw.scrumMen / Math.max(1, aw.scrums))} men, ${f2(aw.scrumS / Math.max(1, aw.scrums))} s) | a word with the ref ${f2(aw.jaws / games)} of ${f2(aw.pens / games)} penalty whistles (${f2(aw.jawS / Math.max(1, aw.jaws))} s) | BURST ${JSON.stringify(BURST)} AFTER_WHISTLE.on ${AFTER_WHISTLE.on} PERSONA.on ${PERSONA.on}`,
-    `ODDITIES per game: stood ${ODD.standS} s beside a loose puck ${f2(od.standByPuck / games)} | idle ${ODD.idleS} s in live play ${f2(od.idle / games)} | free carrier skating back out of their zone ${f2(od.turnBack / games)}`,
+    `ODDITIES per game: stood ${ODD.standS} s beside a loose puck ${f2(od.standByPuck / games)} | idle ${ODD.idleS} s in live play ${f2(od.idle / games)} | free carrier skating back out of their zone ${f2(od.turnBack / games)} | idle by job (puck near = within 60 ft): ${Object.entries(od.idleBy).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${f2(n / games)}`).join(', ')}`,
     ...od.ex.slice(0, 16).map((x) => 'ODD ' + x),
   ]
   mkdirSync('.cache', { recursive: true })

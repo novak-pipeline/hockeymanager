@@ -17,7 +17,8 @@ import { it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { AGENT_TUNING, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { SUPPORT_PLAY, WALL_PRESS } from './brain'
+import { PRESS_CLOSE, SLOT_D, SUPPORT_PLAY, WALL_PRESS } from './brain'
+import { SPRINT } from './physics'
 import type { CarrierTrace } from './telemetry'
 
 const pct = (a: number[], p: number): number => {
@@ -31,7 +32,7 @@ it.skipIf(!process.env.WALL_MEASURE)('wall carries: who is on the carrier', () =
   for (const kv of (process.env.WALL_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ WALL_PRESS, SUPPORT_PLAY, AGENT_TUNING } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    const tbl = ({ WALL_PRESS, SUPPORT_PLAY, AGENT_TUNING, PRESS_CLOSE, SPRINT, SLOT_D } as unknown as Record<string, Record<string, number | boolean>>)[obj]
     if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
