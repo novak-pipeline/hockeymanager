@@ -203,3 +203,19 @@ strong because its rosters are spread wider than the real league's.
   work; kept out to stay clear of the animation agent.
 - **Voice**: B5.4 names playoff pressers for voice; the elimination/Cup presser still uses the existing text presser.
 - **Prospect watch in a missed spring**: which of our prospects are still alive in junior and European playoffs.
+- **Spring noise not touched**: the dashboard's news chips still quote regular-season streaks in the playoffs
+  ("20th straight game without a point"), the fan blog's "First Round preview" names the round wrong on the 8-team
+  field, and the board's in-season concern mail can still land on playoff day one. Other owners' areas.
+- **Prose measurement**: the playoff pools are gated by `seriesStory.test.ts` (no unfilled slots, no banned tells, no
+  regular-season talk, a dominance gate on the series line) and read through `playoffAudit.harness.test.ts`; the
+  season-wide prose-audit harness was not re-run for this change.
+
+## 5. How to check it
+
+- `PO_RUN=1 PO_SPRINGS=200 npx vitest run src/engine/league/playoffCalibration.harness.test.ts --no-file-parallelism`
+  (add `PO_MOD=<mods/nhl-ehm/database.json>` for the real league; `PO_FEEL=0` for the bare engine).
+- `PA_RUN=1 PA_SEASONS=2 PA_MOD=<database.json> PA_OUT=<dir> PA_SAVE_DIR=<userdata>/saves npx vitest run src/engine/career/playoffAudit.harness.test.ts --no-file-parallelism`
+  writes the spring's mail per club and app saves at the bracket, mid-series, a meeting and the end.
+- `HOCKEY_USER_DATA=<userdata> HOCKEY_OFFSCREEN=1 HOCKEY_MUTE=1 node scripts/dev/playoffs-snap.mjs <outDir> <saveName>`
+  photographs the dashboard, the Playoffs screen, an opened series, the meeting and the inbox from a save.
+
