@@ -128,7 +128,7 @@ export function TopNav(props: {
               aria-label="Open the office"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
-              <Icon size={14}><Icons.Home /></Icon> Office
+              <Icon size={14}><Icons.Home /></Icon> <span className="topnav-util-label">Office</span>
             </button>
           )}
           <button
@@ -139,7 +139,7 @@ export function TopNav(props: {
             aria-label="Go back"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            <Icon size={14}><Icons.Back /></Icon> Back
+            <Icon size={14}><Icons.Back /></Icon> <span className="topnav-util-label">Back</span>
           </button>
           <button className="topnav-util-btn" onClick={props.onSave} disabled={props.busy} title="Quick save this career">
             Save
@@ -186,9 +186,9 @@ export function TopNav(props: {
             className="btn btn-hero btn-lg"
             onClick={actions.continueGame}
             disabled={actions.busy}
-            title="Advance the calendar to the next game or key date"
+            title={d?.continueLabel ? `${d.continueLabel} — advance the calendar to the next game or key date` : 'Advance the calendar to the next game or key date'}
           >
-            {actions.busy ? '…' : (d?.continueLabel ?? 'Continue')}
+            <span className="btn-hero-label">{actions.busy ? '…' : (d?.continueLabel ?? 'Continue')}</span>
           </button>
         </div>
       </div>

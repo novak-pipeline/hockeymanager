@@ -342,13 +342,16 @@ const SPAN_LEGEND: Record<CalendarSpan['kind'], string> = {
 }
 
 /** One day of a multi-day window: a full-width band, square where the window
- *  runs on into the next/previous day, labelled on every day it covers. */
+ *  runs on into the next/previous day, labelled where it starts and on the
+ *  first day of each week row (the title carries the day count everywhere). */
 function SpanBar({ span, dateISO, weekStart, weekEnd }: { span: CalendarSpan; dateISO: string; weekStart: boolean; weekEnd: boolean }): JSX.Element {
   const first = span.startISO === dateISO
   const last = span.endISO === dateISO
   const { n, of } = spanDayOf(span, dateISO)
   const rgb = SPAN_RGB[span.kind]
   const r = 4
+  const labelled = first || weekStart
+  const runsOn = !last && !weekEnd
   return (
     <div
       title={`${span.label} — day ${n} of ${of}`}
@@ -365,10 +368,19 @@ function SpanBar({ span, dateISO, weekStart, weekEnd }: { span: CalendarSpan; da
         borderLeft: first ? `3px solid rgb(${rgb})` : 'none',
         borderTopLeftRadius: first ? r : 0, borderBottomLeftRadius: first ? r : 0,
         borderTopRightRadius: last ? r : 0, borderBottomRightRadius: last ? r : 0,
-        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        // Labelled where it starts and at the start of each week row, the way a
+        // desktop calendar draws a multi-day event; the label may run on over
+        // the following days of the same bar instead of being cut in every cell
+        // (QA 1366: "Trade freeze (deadline pa…" repeated on every day).
+        ...(labelled && runsOn
+          ? { position: 'relative', zIndex: 1, overflow: 'visible' }
+          : { overflow: 'hidden', textOverflow: 'ellipsis' }),
       }}
     >
-      {span.label}{of > 1 ? <span style={{ fontWeight: 400, opacity: 0.8 }}> · {n}/{of}</span> : null}
+      {labelled
+        ? <>{span.label}{of > 1 ? <span style={{ fontWeight: 400, opacity: 0.8 }}> · {n}/{of}</span> : null}</>
+        : '\u00a0'}
     </div>
   )
 }

@@ -173,6 +173,11 @@ export function ProcessingOverlay({
         style={{
           width: 'min(1000px, 94vw)', maxHeight: '88vh', overflow: 'hidden',
           display: 'grid', gridTemplateColumns: '340px 1fr', gap: 0,
+          // The one row is capped at the panel's max-height (QA 1366x768: an auto
+          // row grew to the postgame receipt + month grid, the panel clipped it,
+          // and Close / Continue sat ~300px below the window). Now the right
+          // column scrolls inside the panel and its sticky action bar stays in view.
+          gridTemplateRows: 'minmax(0, 1fr)',
           border: '1px solid var(--violet-border, rgba(124,92,231,0.4))',
           background: 'var(--bg1)', borderRadius: 'var(--radius-lg, 14px)',
           boxShadow: 'var(--shadow-2, 0 24px 60px rgba(0,0,0,0.5))',
@@ -252,7 +257,7 @@ export function ProcessingOverlay({
         </div>
 
         {/* ── right: trending + calendar ── */}
-        <div style={{ padding: 'var(--sp-4)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)', overflowY: 'auto', position: 'relative' }}>
+        <div style={{ padding: 'var(--sp-4)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)', overflowY: 'auto', overflowX: 'hidden', minWidth: 0, position: 'relative' }}>
           <button
             className="btn btn-ghost"
             onClick={onClose}
@@ -296,7 +301,7 @@ export function ProcessingOverlay({
           {grid && (
             <div className="card" style={{ padding: 'var(--sp-3)' }}>
               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--violet-h, #b9a7ff)', marginBottom: 8 }}>{grid.label}</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
                 {WEEKDAYS.map((w) => (
                   <div key={w} className="muted" style={{ fontSize: 10, textAlign: 'center', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, paddingBottom: 2 }}>{w}</div>
                 ))}
@@ -370,7 +375,14 @@ export function ProcessingOverlay({
                       )}
                       {/* multi-day windows (camps, the July market, freezes): a
                           labelled strip on every day they cover */}
-                      {spans.slice(0, 2).map((sp) => (
+                      {spans.slice(0, 2).map((sp) => {
+                        // Labelled where the window starts and on Mondays, a
+                        // plain strip on the other days, instead of the label
+                        // cut to "Holiday ro…" in every cell (QA truncation).
+                        // The cells are too small to let it run on (it would
+                        // sit over the next day's fixture); the title has it.
+                        const labelled = sp.startISO === cell.iso || i % 7 === 0
+                        return (
                         <div
                           key={sp.id}
                           style={{
@@ -382,9 +394,10 @@ export function ProcessingOverlay({
                             borderLeft: sp.startISO === cell.iso ? `2px solid rgb(${SPAN_RGB[sp.kind]})` : undefined,
                           }}
                         >
-                          {sp.label}
+                          {labelled ? sp.label : '\u00a0'}
                         </div>
-                      ))}
+                        )
+                      })}
                     </div>
                   )
                 })}
