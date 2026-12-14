@@ -399,6 +399,7 @@ function RinkToken({
 
   return (
     <div
+      className="rink-token"
       draggable={p !== null}
       onDragStart={(e) => {
         if (!p) return
@@ -421,7 +422,9 @@ function RinkToken({
           : p ? '1px solid var(--line)' : '1px dashed rgba(139,149,166,0.4)',
         borderRadius: 'var(--radius-sm)',
         cursor: p ? 'grab' : 'default',
-        backdropFilter: 'blur(1px)',
+        // No backdrop-filter: it made every token its own stacking context, so a
+        // token's open depth picker was painted UNDER the next tokens (QA: the
+        // picker's rows could not be clicked through a neighbour's face avatar).
         transition: 'background 0.1s, border-color 0.1s',
         userSelect: 'none',
       }}

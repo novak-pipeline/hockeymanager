@@ -264,7 +264,9 @@ export function TeamScreen(props: { tab: TeamTab }): JSX.Element {
     >
       {header}
       {/* Key by viewedTeamId so changing teams remounts the tab and refetches. */}
-      <div key={viewedTeamId} style={{ flex: 1, overflow: 'auto' }}>
+      {/* Breathing room under the club header: the tab's title sat flush against
+          it and read as cut off (QA: the header "overlapping" the Finances title). */}
+      <div key={viewedTeamId} style={{ flex: 1, overflow: 'auto', paddingTop: 'var(--sp-3)' }}>
         {body()}
       </div>
     </ThemeScope>

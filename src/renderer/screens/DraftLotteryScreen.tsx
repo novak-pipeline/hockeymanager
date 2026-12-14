@@ -10,7 +10,7 @@
  * decides anything: the physics picks WHICH of the winner's balls leaves the
  * drum and nothing else. Skippable at any point.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DraftLotteryView, LotteryClubView } from '../../engine/career/views'
 import { CrestView } from '../components/Crest'
 import { useNav } from '../components/NavContext'
@@ -44,6 +44,12 @@ const STAGE_W = 500
 const TUBE_H = 76
 const CX = STAGE_W / 2
 const CY = TUBE_H + DRUM_R + 8
+/** The machine's full height: tube, drum and the two draw trays under it. */
+const MACHINE_H = CY + DRUM_R + 150
+/** The board and odds columns' floors when the machine is scaled to fit. */
+const BOARD_MIN = 300
+const ODDS_W = 370
+const ODDS_COMPACT_W = 330
 
 interface Ball {
   x: number; y: number; vx: number; vy: number
@@ -227,7 +233,7 @@ class Drum {
 }
 
 /** A lottery ball: the club's colours as the shell, its crest on the face. */
-function BallFace({ club, size, marked }: { club: LotteryClubView; size: number; marked: boolean }): JSX.Element {
+function BallFace({ club, size, marked, plain = false }: { club: LotteryClubView; size: number; marked: boolean; plain?: boolean }): JSX.Element {
   const p = club.colors.primary
   return (
     <div
@@ -239,7 +245,7 @@ function BallFace({ club, size, marked }: { club: LotteryClubView; size: number;
     >
       <div style={{ position: 'absolute', inset: `${size * 0.17}px`, borderRadius: '50%', background: '#f4f6fa', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.35)', display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
         <CrestView
-          teamId={club.teamId} abbr={club.abbr} colors={club.colors}
+          teamId={club.teamId} abbr={plain ? '' : club.abbr} colors={club.colors}
           style={{ width: '86%', height: '86%', borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: Math.max(6, size * 0.2), letterSpacing: size > 40 ? 0.5 : 0, lineHeight: 1 }}
         />
       </div>
@@ -286,6 +292,36 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
   if (!drumRef.current) drumRef.current = new Drum(counts, data.year * 7919 + total)
   const run = useRef(0)
   const outRef = useRef<boolean[]>(draws.map(() => false))
+
+  // Fit the machine to the window: as wide as the board and odds columns allow,
+  // as tall as the shell pane below the grid (minus the caption) allows.
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const [scale, setScale] = useState(1)
+  useLayoutEffect(() => {
+    const el = stageRef.current
+    if (!el) return
+    const fit = (): void => {
+      const grid = el.querySelector('.lottery-grid')
+      if (!grid) return
+      const shell = el.closest('.shell-main')
+      const bottom = shell ? shell.getBoundingClientRect().bottom - 18 : window.innerHeight - 18
+      const top = grid.getBoundingClientRect().top
+      const tall = (bottom - top - 16 - 44) / MACHINE_H
+      const fitWith = (odds: number, gaps: number): number =>
+        Math.round(Math.max(0.5, Math.min(1, tall, (grid.clientWidth - BOARD_MIN - odds - gaps) / STAGE_W)) * 100) / 100
+      // A small window gets the compact board: no balls column in the odds,
+      // tighter gaps, so the names keep their room beside a smaller drum.
+      const full = fitWith(ODDS_W, 44)
+      // (capped so the order column keeps whole club names beside it)
+      const next = full >= 0.85 ? full : Math.min(0.66, fitWith(ODDS_COMPACT_W, 32))
+      setScale((prev) => (prev === next ? prev : next))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    window.addEventListener('resize', fit)
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit) }
+  }, [])
 
   useEffect(() => {
     const drum = drumRef.current!
@@ -407,7 +443,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
       : 'Your club is not in the lottery.'
 
   return (
-    <div className="lottery-stage" data-testid="lottery-show" data-phase={phase}>
+    <div className={`lottery-stage${scale < 0.85 ? ' compact' : ''}`} data-testid="lottery-show" data-phase={phase} ref={stageRef}>
       <style>{LOTTERY_CSS}</style>
 
       <div className="lottery-head">
@@ -430,12 +466,16 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
 
       <div className="lottery-grid">
         {/* ── the machine ── */}
-        <div className="lottery-machine" style={{ width: STAGE_W, height: CY + DRUM_R + 150 }}>
+        {/* Scaled as one piece to fit the window (QA 1366x768: the fixed 500x644
+            machine pushed the odds off the right edge and the trays below the
+            fold). zoom scales its layout box too, so the columns reflow; the
+            physics keeps running in the machine's own pixels. */}
+        <div className="lottery-machine" style={{ width: STAGE_W, height: MACHINE_H, zoom: scale }}>
           <div className="lottery-tube" style={{ left: CX - BALL_R - 7, top: 0, width: BALL_R * 2 + 14, height: TUBE_H + 22 }} />
           <div className={`lottery-drum${phase === 'tumble' || phase === 'draw' || phase === 'reveal' ? ' on' : ''}`} style={{ left: CX - DRUM_R - 8, top: CY - DRUM_R - 8, width: DRUM_R * 2 + 16, height: DRUM_R * 2 + 16 }} />
           {drumRef.current.balls.map((b, i) => (
             <div key={i} ref={(el) => { b.el = el }} className="lottery-ball" data-club={data.pool[b.club]!.teamId} style={{ width: BALL_R * 2, height: BALL_R * 2 }}>
-              <BallFace club={data.pool[b.club]!} size={BALL_R * 2} marked={!!data.pool[b.club]!.isUser} />
+              <BallFace club={data.pool[b.club]!} size={BALL_R * 2} marked={!!data.pool[b.club]!.isUser} plain />
             </div>
           ))}
           <div className="lottery-glass" style={{ left: CX - DRUM_R - 8, top: CY - DRUM_R - 8, width: DRUM_R * 2 + 16, height: DRUM_R * 2 + 16 }} />
@@ -504,7 +544,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
           <div className="lottery-col-head"><span>The odds</span><span className="muted">{data.pool.length} clubs · {ballTotal} balls</span></div>
           <div className="lottery-odds-head">
             <span style={{ flex: 1 }}>Club, worst record first</span>
-            <span className="lottery-odds-num">Balls</span>
+            <span className="lottery-odds-num lottery-balls-col">Balls</span>
             <span className="lottery-odds-num">1st</span>
             {twoDraws && <span className="lottery-odds-num">2nd</span>}
           </div>
@@ -516,8 +556,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
                   <span className="lottery-odd-seed">{club.seed}</span>
                   <BallFace club={club} size={22} marked={club.isUser} />
                   <div className="lottery-odd-name">{club.name}</div>
-                  {club.isUser && <span className="lottery-you" style={{ marginLeft: 0, flex: "none" }}>YOU</span>}
-                  <span className="lottery-odds-num muted">{counts[i]}</span>
+                  <span className="lottery-odds-num muted lottery-balls-col">{counts[i]}</span>
                   <span className="lottery-odds-num strong">{pct(club.oddsFirst ?? club.odds)}</span>
                   {twoDraws && <span className="lottery-odds-num">{pct(club.oddsSecond)}</span>}
                 </div>
@@ -560,10 +599,14 @@ const LOTTERY_CSS = `
   background: radial-gradient(1100px 620px at 22% 46%, rgba(64,110,190,0.30), transparent 62%), radial-gradient(700px 420px at 86% 8%, rgba(255,210,74,0.10), transparent 60%), linear-gradient(180deg, #0b1322 0%, #070b14 100%);
   border: 1px solid rgba(255,255,255,0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06); }
 .lottery-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 10px; }
+.lottery-head > :first-child { flex: none; }
+.lottery-user { min-width: 0; flex: 0 1 auto; }
+.lottery-head > .row { flex: none; }
 .lottery-kicker { font-size: 11.5px; letter-spacing: 2.4px; text-transform: uppercase; color: #ffd24a; font-weight: 700; }
-.lottery-title { font-size: 34px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.05; }
+.lottery-title { font-size: 34px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.05; white-space: nowrap; }
+@media (max-width: 1500px) { .lottery-title { font-size: 28px; } .lottery-user { font-size: 14px; } }
 .lottery-user { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; padding: 7px 14px 7px 9px; border-radius: 999px; background: rgba(255,210,74,0.10); border: 1px solid rgba(255,210,74,0.45); }
-.lottery-grid { display: grid; grid-template-columns: ${STAGE_W}px minmax(340px, 1fr) minmax(300px, 360px); gap: 22px; align-items: start; }
+.lottery-grid { display: grid; grid-template-columns: auto minmax(${BOARD_MIN}px, 1fr) minmax(300px, ${ODDS_W}px); gap: 22px; align-items: start; }
 .lottery-machine { position: relative; }
 .lottery-tube { position: absolute; border-radius: 14px 14px 0 0; border: 2px solid rgba(255,255,255,0.28); border-bottom: none; background: linear-gradient(90deg, rgba(255,255,255,0.16), rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.12)); }
 .lottery-drum { position: absolute; border-radius: 50%; background: radial-gradient(circle at 50% 62%, rgba(20,34,60,0.55), rgba(8,13,24,0.85) 70%); box-shadow: 0 30px 60px rgba(0,0,0,0.55), inset 0 0 60px rgba(0,0,0,0.6); transition: box-shadow .6s; }
@@ -577,7 +620,7 @@ const LOTTERY_CSS = `
 .lottery-traybox { flex: 1; max-width: 220px; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .lottery-won-sub { font-size: 12.5px; color: #ffd24a; font-weight: 700; }
 .lottery-odds-head { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(238,242,248,0.5); }
-.lottery-odds-num { width: 46px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; flex: none; }
+.lottery-odds-num { width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; flex: none; }
 .lottery-odds-head .lottery-odds-num { font-size: 11px; }
 .lottery-odds-num.strong { font-weight: 800; font-size: 14px; }
 .lottery-odds-num.muted { color: rgba(238,242,248,0.55); }
@@ -622,6 +665,11 @@ const LOTTERY_CSS = `
 .lottery-prize-label { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #ffd24a; font-weight: 700; }
 .lottery-prize-name { font-size: 17px; font-weight: 800; }
 .lottery-prize-sub { font-size: 12.5px; color: rgba(238,242,248,0.6); }
+.lottery-stage.compact .lottery-grid { grid-template-columns: auto minmax(${BOARD_MIN}px, 1fr) ${ODDS_COMPACT_W}px; gap: 16px; }
+.lottery-stage.compact .lottery-balls-col { display: none; }
+.lottery-stage.compact .lottery-row.first { font-size: 16px; }
+.lottery-stage.compact .lottery-note { font-size: 11.5px; }
+.lottery-stage.compact .lottery-rule { font-size: 12px; }
 .lottery-caption { margin-top: 12px; min-height: 30px; font-size: 18px; font-weight: 650; text-align: center; }
 `
 

@@ -411,8 +411,8 @@ export function InboxScreen(): JSX.Element {
           <button
             className="btn btn-sm"
             onClick={selectNext}
-            disabled={ordered.length === 0}
-            title="Open the next unread message (Space)"
+            disabled={unread === 0}
+            title={unread === 0 ? 'Nothing unread' : 'Open the next unread message (Space)'}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
             Next unread <Icon size={14}><Icons.ChevronRight /></Icon>

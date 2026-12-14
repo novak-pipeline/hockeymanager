@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import { openPlayerMenu } from './playerMenuStore'
+import { isSyntheticPlayerId } from '@engine/story/records'
 import type { SearchPreset } from '../lib/playerSearchFilters'
 
 /**
@@ -205,6 +206,9 @@ export function PlayerLink(props: {
   className?: string
 }): JSX.Element {
   const nav = useNav()
+  // A name off the record book (fabricated past, retired legend, imported
+  // name not in the DB) has no profile: plain text, never a broken link.
+  if (isSyntheticPlayerId(props.playerId)) return <span className={props.className}>{props.name}</span>
   return (
     <button
       type="button"

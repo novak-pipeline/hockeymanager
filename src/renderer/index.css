@@ -996,7 +996,7 @@ th.sortable:hover {
    nowrap content, so the Continue button on the right is never pushed off. */
 .topnav-date {
   flex: 1;
-  min-width: 0;
+  min-width: 96px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1092,6 +1092,11 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 }
 @media (max-width: 1450px) {
   .topnav-date-sub { display: none; }
+  /* 1366x768 (QA bots): Office / Back go icon-only so the date is never clipped
+     ("15 Sep 20"), and a long Continue label ellipsizes (full text in its title). */
+  .topnav-util-label { display: none; }
+  .topnav-actions .btn-hero { max-width: 320px; }
+  .topnav-actions .btn-hero-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topnav-club-name { max-width: 150px; }
   .topnav-util-btn { padding: 5px 7px; }
   .sim-secondary .btn { padding: 6px 7px; }
@@ -1371,18 +1376,30 @@ button.topnav-beat:hover { filter: brightness(1.25); }
    DASHBOARD
    ═══════════════════════════════════════ */
 
+/* Banners (champion, camp, board meeting, waivers…) share one wrapping row:
+   two sit side by side at 1366 instead of stacking full-width (QA 1366x768). */
+.dash-banners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  flex-shrink: 0;
+}
+.dash-banners:empty { display: none; }
+.dash-banners > .dash-banner { flex: 1 1 420px; min-width: 0; }
+
 /* champion banner */
 .dash-banner {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-4);
+  padding: 9px var(--sp-4);
+  line-height: 1.35;
   border: 1px solid rgba(251,191,36,0.4);
   border-radius: var(--radius);
   background: linear-gradient(90deg, rgba(251,191,36,0.14), rgba(251,191,36,0.04));
   color: var(--amber);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 /* The dashboard is ONE SCREEN — FM-style. The section locks to the shell's
@@ -1413,6 +1430,26 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Each column knows its own height, so its optional extras give way when the
+     column is short (1366x768 with banners up) instead of the bottom panel —
+     the Week Ahead and its "Full calendar" link — being cut off. */
+  container-type: size;
+}
+@container (max-height: 640px) {
+  .dash-news-arcs { flex-wrap: nowrap !important; }
+}
+@container (max-height: 560px) {
+  .dash-opt-storylines { display: none; }
+}
+@container (max-height: 520px) {
+  .dash-news-arcs, .dash-next-extra { display: none !important; }
+}
+@container (max-height: 440px) {
+  .dash-news-body { display: none !important; }
+}
+/* Narrow windows: the hero sheds its redundant labels before anything wraps. */
+@media (max-width: 1500px) {
+  .dash-hero-streak, .dash-customize-label { display: none; }
 }
 .dash-col > .panel {
   flex-shrink: 0;
@@ -2827,3 +2864,38 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   text-align: left; padding: 8px 12px; width: 100%;
 }
 .presser-option-hint { font-size: 11px; color: var(--muted); font-weight: 400; }
+
+/* Draft tab before the lottery (QA: was a raw "no draft in progress" warning). */
+.draft-not-open {
+  display: flex;
+  gap: var(--sp-4);
+  align-items: flex-start;
+  padding: var(--sp-5);
+  max-width: 760px;
+  background: linear-gradient(115deg, var(--bg1) 55%, rgba(var(--accent-rgb, 108,92,231), 0.12) 100%);
+  border-left: 3px solid rgb(var(--accent-rgb, 108,92,231));
+}
+.draft-not-open-icon {
+  width: 52px; height: 52px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb, 108,92,231), 0.16);
+  color: var(--accent, var(--violet-h));
+}
+.draft-not-open-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.draft-not-open-kicker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--violet-h); }
+.draft-not-open-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.2; }
+.draft-not-open-text { margin: 0 0 4px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+
+/* Leadership: the room's captain before the GM has made it official — a dashed
+   C, not a lit one (QA: a lit C on the room's man read as "done"). */
+.btn.lead-room-pick { border: 1px dashed var(--violet-h); color: var(--violet-h); }
+/* Sweater numbers: two digits must fit beside the spinner (QA: "8" of "88" clipped). */
+.input.lead-number { padding-left: 6px; padding-right: 2px; }
+
+/* The Feed rail: the account being viewed is marked (pressing it again returns to the timeline). */
+.feed-suggest.current { border-radius: 8px; background: rgba(var(--accent-rgb, 108,92,231), 0.12); box-shadow: inset 2px 0 0 rgb(var(--accent-rgb, 108,92,231)); }
+
+/* Tactics line board: the token whose depth picker is open sits above its neighbours. */
+.rink-token { position: relative; }
+.rink-token:focus-within { z-index: 30; }

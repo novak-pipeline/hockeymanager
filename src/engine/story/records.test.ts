@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   archiveSeason,
   emptyRecords,
+  isSyntheticPlayerId,
   recordWatch,
   registerRetirements,
   seedRecordsHistory,
@@ -46,6 +47,22 @@ describe('seedRecordsHistory', () => {
     const h = seedRecordsHistory({ teams: [], currentYear: 2030, rand: mkRand(1), makeName: () => 'X' })
     expect(h.seasons).toHaveLength(0)
     expect(h.retiredLegends).toHaveLength(0)
+  })
+
+  it('every fabricated name carries a placeholder id the UI renders as plain text (QA: "unknown player ss-2022-g")', () => {
+    const h = seed(7)
+    const ids = [
+      ...h.seasons.flatMap((s) => Object.values(s.leaders).map((l) => l!.playerId)),
+      ...h.awards.map((a) => a.playerId),
+      ...h.retiredLegends.map((l) => l.playerId),
+      ...Object.values(h.career).flat().map((e) => e.playerId),
+      ...Object.values(h.singleSeason).flat().map((e) => e.playerId),
+    ]
+    expect(ids.length).toBeGreaterThan(50)
+    for (const id of ids) expect(isSyntheticPlayerId(id), id).toBe(true)
+    // Real player ids still link.
+    expect(isSyntheticPlayerId('p123')).toBe(false)
+    expect(isSyntheticPlayerId('')).toBe(true)
   })
 })
 

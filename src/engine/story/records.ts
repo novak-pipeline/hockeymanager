@@ -301,6 +301,15 @@ const CAREER_RECORD_TYPES: Record<string, keyof RecordsState['career']> = {
   'Most career games': 'gamesPlayed',
 }
 
+/** True for the placeholder ids the record book gives names that were never
+ *  live players (the fabricated past: `hist-<year>-p`, `ss-<year>-g`,
+ *  `legend-<n>`; imported names not in the DB: `hist-<salt>-<slug>`). They have
+ *  no profile: a lookup answers "unknown player", so the UI renders them as
+ *  plain text instead of a link. */
+export function isSyntheticPlayerId(id: string | null | undefined): boolean {
+  return !id || /^(hist|ss|legend)-/.test(id)
+}
+
 /** Deterministic placeholder id for a historical name not in the live DB. The
  *  history screens render these as plain text (a profile lookup throws). */
 function histId(name: string, salt: string): string {

@@ -126,7 +126,7 @@ export function LeagueStatsTableScreen(props: { teamId?: string } = {}): JSX.Ele
       <div className="row" style={{ flexWrap: 'wrap', gap: 'var(--sp-2)', alignItems: 'center' }}>
         <div style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 4, overflow: 'hidden' }}>
           {(['skaters', 'goalies'] as Mode[]).map((m) => (
-            <button key={m} type="button" onClick={() => { setMode(m); setSortKey(m === 'skaters' ? 'points' : 'savePct'); setSortAsc(false) }}
+            <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setSortKey(m === 'skaters' ? 'points' : 'savePct'); setSortAsc(false) }}
               style={{ background: mode === m ? 'var(--violet)' : 'var(--bg2)', border: 'none', color: mode === m ? '#fff' : 'var(--muted)', padding: '4px 12px', cursor: 'pointer', fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>
               {m}
             </button>

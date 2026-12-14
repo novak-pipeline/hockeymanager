@@ -199,6 +199,9 @@ function FeedBody(props: {
 
   const authorOf = (id: string | undefined): FeedAuthor | undefined => (id ? feed.authors[id] : undefined)
   const focused = account ? authorOf(account) : undefined
+  // The rail toggles: the account you are viewing is marked, and pressing it
+  // again returns to the timeline (it used to do nothing).
+  const openFromRail = (id: string): void => props.setAccount(account === id ? null : id)
 
   return (
     <div className="feed-layout">
@@ -252,7 +255,7 @@ function FeedBody(props: {
               following={!!p.authorId && following.has(p.authorId)}
               onLike={() => like(p.id)}
               onFollow={() => p.authorId && props.onFollow(p.authorId)}
-              onAccount={() => p.authorId && props.setAccount(p.authorId)}
+              onAccount={p.authorId && p.authorId !== account ? () => props.setAccount(p.authorId!) : undefined}
               onTeam={props.onTeam}
               onPlayer={props.onPlayer}
               onArticle={props.onArticle}
@@ -266,7 +269,8 @@ function FeedBody(props: {
           feed={feed}
           following={following}
           onFollow={props.onFollow}
-          onAccount={props.setAccount}
+          onAccount={openFromRail}
+          current={account}
         />
         <Trending feed={feed} onTeam={props.onTeam} />
         {following.size > 0 && (
@@ -274,7 +278,8 @@ function FeedBody(props: {
             feed={feed}
             following={following}
             onFollow={props.onFollow}
-            onAccount={props.setAccount}
+            onAccount={openFromRail}
+            current={account}
           />
         )}
       </aside>
@@ -295,7 +300,9 @@ function PostCard(props: {
   following: boolean
   onLike: () => void
   onFollow: () => void
-  onAccount: () => void
+  /** Absent on the account's own timeline: the author is already the view, so
+   *  his avatar and name are not links (QA: "Open @handle" did nothing there). */
+  onAccount?: (() => void) | undefined
   onTeam: (teamId: string) => void
   onPlayer: (playerId: string) => void
   onArticle: (articleId: string) => void
@@ -305,14 +312,24 @@ function PostCard(props: {
   const likes = (post.engagement?.likes ?? 0) + (props.liked ? 1 : 0)
   return (
     <article className="feed-post">
-      <button className="feed-avatar-btn" onClick={props.onAccount} title={`Open @${author?.handle ?? ''}`}>
-        <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
-      </button>
+      {props.onAccount ? (
+        <button className="feed-avatar-btn" onClick={props.onAccount} title={`Open @${author?.handle ?? ''}`}>
+          <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
+        </button>
+      ) : (
+        <div className="feed-avatar-btn" style={{ cursor: 'default' }}>
+          <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
+        </div>
+      )}
       <div className="feed-post-main">
         <div className="feed-post-head">
-          <button className="feed-name" onClick={props.onAccount}>
-            {author?.name ?? 'Unknown'}
-          </button>
+          {props.onAccount ? (
+            <button className="feed-name" onClick={props.onAccount}>
+              {author?.name ?? 'Unknown'}
+            </button>
+          ) : (
+            <span className="feed-name" style={{ cursor: 'default' }}>{author?.name ?? 'Unknown'}</span>
+          )}
           <VerifiedBadge kind={author?.kind ?? 'wire'} />
           <span className="feed-handle">@{author?.handle ?? post.authorId}</span>
           <span className="feed-dot">·</span>
@@ -473,13 +490,19 @@ function AccountHeader(props: {
 function AccountRow(props: {
   author: FeedAuthor
   following: boolean
+  current?: boolean
   onFollow: () => void
   onAccount: () => void
 }): JSX.Element {
   const meta = kindMeta(props.author.kind)
   return (
-    <div className="feed-suggest">
-      <button className="feed-suggest-id" onClick={props.onAccount}>
+    <div className={`feed-suggest${props.current ? ' current' : ''}`}>
+      <button
+        className="feed-suggest-id"
+        onClick={props.onAccount}
+        aria-pressed={!!props.current}
+        title={props.current ? 'Viewing this account — press again for the timeline' : `Open @${props.author.handle}`}
+      >
         <AccountAvatar author={props.author} size={32} />
         <span style={{ minWidth: 0 }}>
           <span className="feed-suggest-name">
@@ -507,6 +530,8 @@ function WhoToFollow(props: {
   following: Set<string>
   onFollow: (id: string) => void
   onAccount: (id: string) => void
+  /** The account being viewed, marked in the rail. */
+  current?: string | null
 }): JSX.Element {
   // Suggest the loudest accounts you don't already follow: recent activity on
   // your own timeline first, then reach. A directory sorted by nothing is a
@@ -534,6 +559,7 @@ function WhoToFollow(props: {
           key={a.id}
           author={a}
           following={false}
+          current={props.current === a.id}
           onFollow={() => props.onFollow(a.id)}
           onAccount={() => props.onAccount(a.id)}
         />
@@ -550,6 +576,8 @@ function FollowingList(props: {
   following: Set<string>
   onFollow: (id: string) => void
   onAccount: (id: string) => void
+  /** The account being viewed, marked in the rail. */
+  current?: string | null
 }): JSX.Element {
   const rows = useMemo(
     () => [...props.following].map((id) => props.feed.authors[id]).filter((a): a is FeedAuthor => !!a),
@@ -564,6 +592,7 @@ function FollowingList(props: {
           key={a.id}
           author={a}
           following
+          current={props.current === a.id}
           onFollow={() => props.onFollow(a.id)}
           onAccount={() => props.onAccount(a.id)}
         />

@@ -159,9 +159,9 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
       </ScreenHeader>
 
       <div className="row" style={{ gap: 'var(--sp-2)' }}>
-        <button type="button" className={`btn btn-sm${tab === 'prospects' ? ' btn-primary' : ''}`} onClick={() => setTab('prospects')}>Prospects</button>
-        <button type="button" className={`btn btn-sm${tab === 'system' ? ' btn-primary' : ''}`} onClick={() => setTab('system')}>In Your System ({d.systemElsewhere.length})</button>
-        <button type="button" className={`btn btn-sm${tab === 'progress' ? ' btn-primary' : ''}`} onClick={() => setTab('progress')}>U23 Progress</button>
+        <button type="button" className={`btn btn-sm${tab === 'prospects' ? ' btn-primary' : ''}`} aria-pressed={tab === 'prospects'} onClick={() => setTab('prospects')}>Prospects</button>
+        <button type="button" className={`btn btn-sm${tab === 'system' ? ' btn-primary' : ''}`} aria-pressed={tab === 'system'} onClick={() => setTab('system')}>In Your System ({d.systemElsewhere.length})</button>
+        <button type="button" className={`btn btn-sm${tab === 'progress' ? ' btn-primary' : ''}`} aria-pressed={tab === 'progress'} onClick={() => setTab('progress')}>U23 Progress</button>
       </div>
 
       {tab === 'progress' && (
