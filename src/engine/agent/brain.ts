@@ -262,7 +262,9 @@ export const PROGRESS = { gainFt: 10, valueGain: 0.08, openGainFt: 6, reliefPres
  */
 // 2026-12-07: finishFt 24 -> 32 (with line changes in ones and twos the breakaways left are the contested ones, a man on the carrier's heels: skating on to 24 ft he was caught and stripped one time in seven - S5's net-attack share 0.81; finishing from 32 it reads 0.96).
 // 2026-12-07: dekeK 1.5 -> 5 with DEKE.outFt (the move on the goalie is now a breakaway's play from out front: 3 a game, one in three beats him; it was 12-14 a game from beside the net, nine in ten ending behind the goal line).
-export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 5, finishFt: 32, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
+// Match logic 3: finishFt 32 -> 36 with the real NHL skating caps (physics.ts PHYS): the chaser closes faster, and from 32 ft a
+// breakaway was caught and stripped more often - S5 net-attack share 0.91 -> 0.95 on 104 games (seeds 1200-1303).
+export const RUSH_PLAY = { slotFt: 24, netK: 1.0, oddNetK: 0.25, cornerCost: 0.03, cornerY: 22, cornerAdv: 69, dekeK: 5, finishFt: 36, window: 4.5, trailFt: 15, finishK: 0.43 / 0.35 }
 // W3 S10: RUSH_PLAY.netK 0.8 -> 1.0 compensates for the weak-side lane (S10_DEV.weakLane):
 // a breakaway now has a man of theirs nearer the middle, and the carrier lost it more
 // (generated league, 96 games: net-attack 0.947 -> 0.912; netK 1.0 -> 0.918, 1.2 -> 0.932
