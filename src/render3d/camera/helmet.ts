@@ -26,6 +26,13 @@ export const HELMET = {
   aheadFt: 34,
   /** ...and tilts down this far (rad), so his own blade and the puck on it are in the picture. */
   carryTilt: -0.26,
+  /**
+   * ...and further when the puck is in tight to his feet: it is never lower in the picture than this (rad under the
+   * middle). With the puck the lens opens by `carryWiden` (deg), or his own stick sat right on the bottom edge.
+   */
+  carryLow: 0.68,
+  carryWiden: 13,
+  widenHl: 0.25,
 } as const
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -50,6 +57,7 @@ export class HelmetCamera {
   private oz: Spring1D = snapSpring(0)
   private yaw: Spring1D = snapSpring(0)
   private pitch: Spring1D = snapSpring(0)
+  private wide: Spring1D = snapSpring(0)
   private who: string | null = null
   /** True on the step that changed man (a cut). */
   cut = false
@@ -75,7 +83,12 @@ export class HelmetCamera {
     const w = inp.signalWeight ?? 0
     const up = inp.raised ?? 0
     const yaw = inp.facing - w * (0.12 + 0.1 * up) + (1 - w) * Math.max(-HELMET.neck, Math.min(HELMET.neck, turn))
-    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down, Math.min(HELMET.up, inp.hasPuck ? HELMET.carryTilt : Math.atan2(at.y - off.y, d)))
+    const px0 = ex + Math.sin(inp.facing) * HELMET.forwardFt
+    const pz0 = ez + Math.cos(inp.facing) * HELMET.forwardFt
+    const drop = Math.atan2(inp.puck.y - off.y - HELMET.upFt, Math.max(1, Math.hypot(inp.puck.x - px0, inp.puck.z - pz0)))
+    const carry = Math.min(HELMET.carryTilt, drop + HELMET.carryLow)
+    const wide = inp.hasPuck ? 1 : 0
+    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down, Math.min(HELMET.up, inp.hasPuck ? carry : Math.atan2(at.y - off.y, d)))
     if (this.cut) {
       this.who = who
       this.ox = snapSpring(off.x)
@@ -83,12 +96,14 @@ export class HelmetCamera {
       this.oz = snapSpring(off.z)
       this.yaw = snapSpring(yaw)
       this.pitch = snapSpring(pitch)
+      this.wide = snapSpring(wide)
     } else if (inp.dt > 0) {
       this.ox = springStep(this.ox, off.x, inp.dt, HELMET.offsetHl)
       this.oy = springStep(this.oy, off.y, inp.dt, HELMET.offsetHl)
       this.oz = springStep(this.oz, off.z, inp.dt, HELMET.offsetHl)
       this.yaw = springStep(this.yaw, this.yaw.pos + wrap(yaw - this.yaw.pos), inp.dt, HELMET.yawHl)
       this.pitch = springStep(this.pitch, pitch, inp.dt, HELMET.pitchHl)
+      this.wide = springStep(this.wide, wide, inp.dt, HELMET.widenHl)
     }
     const sy = Math.sin(this.yaw.pos)
     const cy = Math.cos(this.yaw.pos)
@@ -96,6 +111,6 @@ export class HelmetCamera {
     const py = this.oy.pos + HELMET.upFt
     const pz = inp.root.z + this.oz.pos + cy * HELMET.forwardFt
     const c = Math.cos(this.pitch.pos) * 20
-    return { px, py, pz, lx: px + sy * c, ly: py + Math.sin(this.pitch.pos) * 20, lz: pz + cy * c, fov: HELMET.fovDeg + 14 * w }
+    return { px, py, pz, lx: px + sy * c, ly: py + Math.sin(this.pitch.pos) * 20, lz: pz + cy * c, fov: HELMET.fovDeg + Math.max(14 * w, HELMET.carryWiden * this.wide.pos) }
   }
 }

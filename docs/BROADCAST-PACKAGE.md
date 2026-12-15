@@ -303,6 +303,19 @@ interface BroadcastProjector {
   returning to broadcast. The host never sends overlapping shots faster than it
   can frame them.
 
+### The Director camera (the default since 2026-12-15)
+`src/render3d/camera/director.ts` plans the night's cutaways once from the finished stream (pure, deterministic per
+game; what it reads is in `directorRead.ts`, its own stands in `directorCams.ts`). Home is the broadcast camera; the
+renderer (`drawDirector`) only executes the plan. Rules, enforced by `director.test.ts`:
+- a live shot is taken only if its own camera, run over the stream first, holds the puck throughout (and the net at a shot);
+- no cut from 1.6 s before ANY shot until the puck has got there, so a cut never gives a goal away;
+- home between two live cutaways (Calm / Normal / Lively), never across the line, no trick twice running;
+- pushing in on the broadcast camera (held in, a big hit, the last minutes of a close game, overtime) is a zoom, not a cut.
+
+While it is on, the stock in-game shot cues (bench, penalty box, coach) are declined: it has its own. Story beats and
+ceremonies still get theirs. Every cut and its reason is in `Rink3dRenderer.directorLog`. Measure the drawn picture with
+`scripts/dev/render3d-harness/director-meter.mjs`; look with `director-stills.mjs` and `director-reel.mjs`.
+
 ## 6. Verification and gates
 - **Tests:**
   - `broadcastStorylines.test.ts`: earned-only, evidence rules, priority,

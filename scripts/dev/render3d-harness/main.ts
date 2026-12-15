@@ -14,6 +14,8 @@ import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { CELLY } from '@render3d/choreo'
 import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
+import { planFor } from '@render2d/playbackDirector'
+import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
@@ -95,6 +97,8 @@ if (q.get('logo') === '1') {
   }
   void r.setTeamLogos({ home: standIn(Number(q.get('home') ?? 0x1f4fbf), '#ffffff', 'H'), away: standIn(Number(q.get('away') ?? 0xc8102e), '#f2c14e', 'A') })
 }
+// ?cam=director[&cuts=calm|normal|lively]: the Director camera; its cut log is __r3d.directorLog
+if (q.has('cuts')) r.setDirectorPace(q.get('cuts') as DirectorPace)
 r.setCamera((q.get('cam') ?? 'broadcast') as CameraPreset)
 let last = ''
 r.onUpdate((v) => {
@@ -263,6 +267,8 @@ if (q.get('nftie')) for (const kv of q.get('nftie')!.split(',')) { const [k, v] 
 if (q.get('punchphys') === '0') r.fightPhysics = false
 win.__stream = out.stream
 win.__duration = tl.duration
+// the full-game cut of the dead time, as the match screen plays it (director-meter.mjs, director-reel.mjs)
+win.__fullPlan = planFor(out.stream, 'full')
 win.__goals = out.stream
   .filter((e) => e.type === 'goal')
   .map((e) => {

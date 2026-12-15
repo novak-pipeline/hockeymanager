@@ -186,9 +186,16 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 export class BroadcastCamera {
   s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(BROADCAST_RIG.widthNeutralFt), boom: axisAt(0) }
   /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
-  action = false
+  get action(): boolean {
+    return this.push >= 1
+  }
+  set action(on: boolean) {
+    this.push = on ? 1 : 0
+  }
+  /** How far in toward the Action Cam the lens is (0 = the broadcast picture, 1 = the Action Cam). The lens axis eases there: a zoom, not a cut. */
+  push = 0
   private get minVfov(): number {
-    return this.action ? BROADCAST_RIG.actionMinVfovDeg : BROADCAST_RIG.minVfovDeg
+    return BROADCAST_RIG.minVfovDeg + (BROADCAST_RIG.actionMinVfovDeg - BROADCAST_RIG.minVfovDeg) * this.push
   }
   /** True on a step that hard-cut (a stoppage cut or a snap); never in live play. */
   cut = false
@@ -224,7 +231,7 @@ export class BroadcastCamera {
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
     let lx = Math.max(-R.lookClampX, Math.min(R.lookClampX, aim.x))
-    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (this.action ? R.actionZoom : 1) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
+    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (1 + (R.actionZoom - 1) * this.push) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
     const boomNow = this.s.boom.pos
     const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
     let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge, this.minVfov), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))

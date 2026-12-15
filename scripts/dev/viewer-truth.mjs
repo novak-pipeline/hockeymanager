@@ -68,6 +68,8 @@ const SAVE = String(flag('save', join(REAL_SAVES, 'slot-1.json')))
  *  3D, replays on, commentary on, compact presentation, Full mode, broadcast camera. */
 const OWNER_PREFS = {
   hockeyMatchRenderer: '3d',
+  // (the detectors judge the broadcast camera: the Director cuts in live play on purpose, director-meter.mjs measures it)
+  hockeyMatchCamera: 'broadcast',
   hockeyMatchReplays: 'on',
   'hockey.broadcast.commentary': 'true',
   'hockey.broadcast.presentation': 'compact',
