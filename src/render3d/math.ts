@@ -239,7 +239,7 @@ export function extractCues(stream: GameStream): EventCue[] {
 // ── camera target helpers ────────────────────────────────────────────────────
 
 /** 'action' = the broadcast camera on a longer lens; 'helmet' = from a chosen player's eyes (camera/helmet.ts). */
-export type CameraPreset = 'broadcast' | 'action' | 'overhead' | 'endzone' | 'follow' | 'helmet'
+export type CameraPreset = 'director' | 'broadcast' | 'action' | 'overhead' | 'endzone' | 'follow' | 'helmet'
 
 export interface CameraTarget {
   px: number
@@ -299,6 +299,7 @@ export function cameraTargetFor(
 ): CameraTarget {
   switch (preset) {
     case 'broadcast':
+    case 'director':
     case 'action':
     case 'helmet': {
       // Zone framing (audit D3, FILM-STUDY B1) — see broadcastFraming. The
@@ -358,6 +359,7 @@ export function cameraFovFor(preset: CameraPreset): number {
   switch (preset) {
     case 'helmet': return 72
     case 'action':
+    case 'director':
     case 'broadcast': return 25 // nominal (16:9); the live lens comes from broadcastFraming
     case 'overhead': return 45
     case 'endzone': return 55

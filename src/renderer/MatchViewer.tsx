@@ -7,7 +7,8 @@ import {
 } from '@render2d'
 import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
-import { REF_HELMET, Rink3dRenderer, type CameraPreset } from '@render3d'
+import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
+import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
 import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
 import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
@@ -58,14 +59,20 @@ import { teamLogoUrl } from './components/Crest'
 const MUTED = 'var(--muted)'
 const PANEL = 'var(--bg1)'
 
-const CAMERA_PRESETS: CameraPreset[] = ['broadcast', 'action', 'helmet', 'overhead', 'endzone', 'follow']
+const CAMERA_PRESETS: CameraPreset[] = ['director', 'broadcast', 'action', 'helmet', 'overhead', 'endzone', 'follow']
 const CAMERA_LABELS: Record<CameraPreset, string> = {
-  broadcast: 'Broadcast', action: 'Action', helmet: 'Helmet', overhead: 'Overhead', endzone: 'Endzone', follow: 'Follow',
+  director: 'Director', broadcast: 'Broadcast', action: 'Action', helmet: 'Helmet', overhead: 'Overhead', endzone: 'Endzone', follow: 'Follow',
 }
 const CAMERA_HINTS: Partial<Record<CameraPreset, string>> = {
+  director: 'The broadcast view, cutting to other cameras when the play calls for it',
   action: 'The broadcast view, closer in',
   helmet: 'Through one player’s eyes',
 }
+const DIRECTOR_PACES: ReadonlyArray<{ id: DirectorPace; label: string; hint: string }> = [
+  { id: 'calm', label: 'Calm', hint: 'Few cuts: breakaways, sieges and goals' },
+  { id: 'normal', label: 'Normal', hint: 'A cut or two a minute, more at the whistles' },
+  { id: 'lively', label: 'Lively', hint: 'The most cuts and helmet cameras' },
+]
 const LS_RENDERER = 'hockeyMatchRenderer'
 const LS_REPLAYS = 'hockeyMatchReplays'
 const LS_PANEL = 'hockeyMatchPanel'
@@ -393,7 +400,11 @@ export function MatchViewer(props: {
   const [phase, setPhase]               = useState<Phase>(() => (resumeRef.current ? 'playing' : 'hero'))
   const [view, setView]                 = useState<MatchView | null>(null)
   const [rendererMode, setRendererMode] = useState<'2d' | '3d'>(readRendererPref)
-  const [camPreset, setCamPreset]       = useState<CameraPreset>('broadcast')
+  const [camPreset, setCamPreset]       = useState<CameraPreset>(readMatchCamera)
+  const [directorPace, setDirectorPace] = useState<DirectorPace>(readDirectorPace)
+  // whose eyes the Director is looking through (the name under the picture)
+  const [eyesOf, setEyesOf] = useState<string | null>(null)
+  const eyesOfRef = useRef<string | null>(null)
   // whose eyes the helmet camera uses ('' = whoever is near the play)
   const [helmetPlayer, setHelmetPlayer] = useState('')
   const [err, setErr]                   = useState<string | null>(null)
@@ -765,6 +776,7 @@ export function MatchViewer(props: {
                 .map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
             ])
           }
+          r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
           r.setHelmetPlayer(helmetPlayer || null)
         } else {
@@ -774,6 +786,12 @@ export function MatchViewer(props: {
         r.onUpdate((v) => {
           setView(v)
           viewRef.current = v
+          const d = renderer3dRef.current?.directorNow()
+          const eyes = d?.cam === 'helmet' ? (d.who ?? null) : null
+          if (eyes !== eyesOfRef.current) {
+            eyesOfRef.current = eyes
+            setEyesOf(eyes)
+          }
           _onUpdate(v)
         })
         // Build player labels: last name, sweater number and handedness (both additive on
@@ -1562,9 +1580,15 @@ export function MatchViewer(props: {
 
   function handleCamPreset(preset: CameraPreset): void {
     setCamPreset(preset)
+    writeMatchCamera(preset)
     renderer3dRef.current?.setCamera(preset)
   }
 
+  function handleDirectorPace(p: DirectorPace): void {
+    setDirectorPace(p)
+    writeDirectorPace(p)
+    renderer3dRef.current?.setDirectorPace(p)
+  }
 
   function handleHelmetPlayer(id: string): void {
     setHelmetPlayer(id)
@@ -1945,6 +1969,14 @@ export function MatchViewer(props: {
             </button>
           )}
 
+          {/* Whose eyes these are, while the Director is in a helmet */}
+          {eyesOf && !replayActive && phase === 'playing' && (
+            <div style={eyesTagStyle}>
+              <span style={{ fontSize: 9, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>HELMET CAM</span>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{eyesOf === REF_HELMET ? 'Referee' : eyesOf === LINESMAN_HELMET ? 'Linesman' : `${game.playerNumbers?.[eyesOf] ?? ''} ${surnameOf(game.playerNames[eyesOf] ?? '')}`.trim()}</span>
+            </div>
+          )}
+
           {/* Stoppage chip */}
           {stoppageChip && (
             <div style={stoppageChipStyle}>{stoppageChip}</div>
@@ -2029,6 +2061,16 @@ export function MatchViewer(props: {
                   {CAMERA_LABELS[preset]}
                 </button>
               ))}
+              {camPreset === 'director' && (
+                <span style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }}>
+                  <span style={{ color: MUTED, fontSize: 12 }}>Cuts:</span>
+                  {DIRECTOR_PACES.map((p) => (
+                    <button key={p.id} className="btn" title={p.hint}
+                      style={{ fontSize: 12, padding: '4px 8px', ...(directorPace === p.id ? speedActiveStyle : {}) }}
+                      onClick={() => handleDirectorPace(p.id)}>{p.label}</button>
+                  ))}
+                </span>
+              )}
               {camPreset === 'helmet' && (
                 <select
                   aria-label="Helmet camera player"
@@ -2038,6 +2080,7 @@ export function MatchViewer(props: {
                 >
                   <option value="">Nearest the play</option>
                   <option value={REF_HELMET}>Referee</option>
+                  <option value={LINESMAN_HELMET}>Linesman</option>
                   {helmetOptions.map((t) => (
                     <optgroup key={t.team} label={t.team}>
                       {t.men.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -2271,6 +2314,14 @@ const replayCaptionStyle: CSSProperties = {
   color: '#fff', padding: '6px 12px', borderRadius: 4,
   pointerEvents: 'none', zIndex: 14,
   display: 'flex', flexDirection: 'column', gap: 2,
+}
+
+const eyesTagStyle: CSSProperties = {
+  position: 'absolute', top: 14, right: 14,
+  background: 'rgba(8,10,18,0.72)', color: '#fff',
+  padding: '5px 12px', borderRadius: 4, borderRight: '3px solid #ffd700',
+  pointerEvents: 'none', zIndex: 13,
+  display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1,
 }
 
 const stoppageChipStyle: CSSProperties = {

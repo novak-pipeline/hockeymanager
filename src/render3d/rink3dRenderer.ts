@@ -103,12 +103,14 @@ import { MOMENT_CHOREOGRAPHY, type MomentCue, type ShotCue } from '@render2d/bro
 import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/broadcast'
 import { puckAhead } from './camera/ahead'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
+import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
+import { CROWD_POSE, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
-import type { CamPose } from './camera/project'
+import { projectNdc, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
@@ -208,7 +210,8 @@ const WINDUP_JOIN_FTS = 100
 const CONTACT_FRAME_S = 0.1
 
 /** setHelmetPlayer's id for the referees' view, and how much nearer (ft) the other referee must be to take it over. */
-export const REF_HELMET = 'referee'
+export const REF_HELMET = REF_EYES
+export const LINESMAN_HELMET = LINESMAN_EYES
 const REF_SWAP_FT = 35
 
 /** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
@@ -222,6 +225,7 @@ const BENCH_TURNS = 4
 const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocusSpeed: number; springHL: number }> = {
   // tighter zone framing (D3) needs a little less lag than the old wide shot
   broadcast: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
+  director: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   action: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   helmet: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   overhead: { tauX: 1.2, tauZ: 1.2, maxFocusSpeed: 30, springHL: 1.5 },
@@ -233,6 +237,7 @@ const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocus
 // peaked at 3,856°/s before (audit D1); a TV operator pans ≲ 30–60°/s.
 const MAX_CAM_YAW_RATE: Record<CameraPreset, number> = {
   broadcast: (30 * Math.PI) / 180,
+  director: (30 * Math.PI) / 180,
   action: (30 * Math.PI) / 180,
   helmet: Infinity,
   overhead: Infinity,
@@ -1529,7 +1534,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     ctx.clearRect(0, 0, W, H)
     this.labelRects = []
     // TV shows no name plates on a replay or a cut-in (the overlays carry names)
-    if (!this.timeline || this.shot || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
+    if (!this.timeline || this.shot || (this.dirShot && !(this.dirShot.live && this.dirShot.view.cam !== 'helmet')) || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
 
     const carrier = this.carrierMarkPose
     const cands: Array<{ p: PlayerPose; pri: number }> = []
@@ -3022,6 +3027,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   setEventStream(stream: GameStream): void {
     this.cues = extractCues(stream)
+    this.directorStream = stream
+    this.director = null
+    this.directorLog.length = 0
+    this.dirShot = this.dirSkip = null
     this.passAims = new Map()
     for (const e of stream) {
       // (a shot: the shooter's upper body to the net he shoots at through the set - owner: "the player isn't facing the net")
@@ -3144,9 +3153,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   setCamera(preset: CameraPreset): void {
     // the Action Cam is the broadcast camera on a longer lens: every broadcast rule (cuts, goal sequence) holds
-    this.camPreset = preset === 'action' ? 'broadcast' : preset
+    // (and the Director's home is the broadcast camera: drawDirector cuts away from it)
+    this.directorOn = preset === 'director'
+    this.camPreset = preset === 'action' || preset === 'director' ? 'broadcast' : preset
     this.bcam.action = preset === 'action'
+    this.dirShot = this.dirSkip = null
+    this.dirLastT = -1
     this.helmetCam.reset()
+    this.helmetNow = null
     const puckWx = this.puckMesh.position.x
     const puckWz = this.puckMesh.position.z
     this.endzoneActiveSide = endzoneChooseEnd(this.endzoneActiveSide, puckWx)
@@ -3170,9 +3184,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The man the helmet camera is on now: the one picked, or while he is off the ice the nearest team-mate to the puck. */
   helmetNow: string | null = null
 
-  private helmetPose(gameDt: number): CamPose | null {
+  /** (`only`: that man or nobody - the Director never swaps him for a team-mate.) */
+  private helmetPose(gameDt: number, id: string | null = this.helmetId, only = false): CamPose | null {
+    if (id === LINESMAN_HELMET) {
+      // the man making the call, or the one taking the puck to the dot
+      const ls = [this.linesman, this.linesman2].filter((q): q is PlayerPose => q !== null && q.rig.visible)
+      const next = this.faceoffs.find((f) => f.t + 1.6 > this.clockPos)
+      const drop = next ? this.dropperFor.get(next.t) : undefined
+      const was = ls.find((_, i) => `line${i}` === this.helmetNow)
+      const l = was ?? (this.caller && ls.includes(this.caller) ? this.caller : drop && ls.includes(drop) ? drop : ls[0])
+      if (!l) return null
+      this.helmetNow = `line${ls.indexOf(l)}`
+      return this.eyes(l, this.helmetNow, gameDt)
+    }
     // the referee's view: the one nearer the puck, kept until the play has clearly gone to the other end's man
-    if (this.helmetId === REF_HELMET) {
+    if (id === REF_HELMET) {
       const refs = this.referees.filter((q) => q.rig.visible)
       const d = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
       const near = [...refs].sort((a, b) => d(a) - d(b))[0]
@@ -3185,9 +3211,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const up = this.allPoses().filter((q) => q.rig.visible && q.playerId !== null && (q.mode === 'play' || q.rig.goalie) && !q.official)
     if (!up.length) return null
     const dist = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
-    let p = this.helmetId ? up.find((q) => q.playerId === this.helmetId) : undefined
+    let p = id ? up.find((q) => q.playerId === id) : undefined
+    if (!p && only) return null
     if (!p) {
-      const team = this.helmetId ? this.allPoses().find((q) => q.playerId === this.helmetId)?.team : undefined
+      const team = id ? this.allPoses().find((q) => q.playerId === id)?.team : undefined
       const pool = up.filter((q) => !q.rig.goalie && (!team || q.team === team))
       // (stay with the man it is on: a new one only when he goes off)
       p = pool.find((q) => q.playerId === this.helmetNow) ?? pool.sort((a, b) => dist(a) - dist(b))[0] ?? up[0]!
@@ -3216,6 +3243,134 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
 
+  // ── The Director camera (camera/director.ts plans the night's shots; this only draws them) ──
+  private directorOn = false
+  private director: Director | null = null
+  private directorStream: GameStream | null = null
+  private directorPace: DirectorPace = 'normal'
+  /** The cutaway on screen (null = home, the broadcast camera), and one it passed over (a seek landed in its last moments, or nobody to frame). */
+  private dirShot: DirectorShot | null = null
+  private dirSkip: DirectorShot | null = null
+  private dirStand: StandCamera | null = null
+  private dirFresh = false
+  private dirLastT = -1
+  private dirLostS = 0
+  /** When the Director last came home (the glove-tap cut does not land on top of that one). */
+  private dirHomeAt = -Infinity
+  private dirPush: Spring1D = snapSpring(0)
+  /** Every cut the Director made and why (newest last), for debugging: `window.__r3d.directorLog` on the harness. */
+  readonly directorLog: Array<{ t: number; cam: string; why: string }> = []
+
+  /** How often the Director cuts away: 'calm' | 'normal' | 'lively'. */
+  setDirectorPace(pace: DirectorPace): void {
+    if (pace === this.directorPace) return
+    this.directorPace = pace
+    this.director = null
+    this.dirShot = this.dirSkip = null
+    this.dirLastT = -1
+  }
+
+  /** What the Director has on now (null = the Director is off or this is home). */
+  directorNow(): { cam: string; why: string; who?: string } | null {
+    const s = this.directorOn && !this.shot && !this.replayCam ? this.dirShot : null
+    return s ? { cam: s.view.cam, why: s.why, ...('who' in s.view && s.view.who ? { who: s.view.who } : {}) } : null
+  }
+
+  private logCut(cam: string, why: string): void {
+    this.directorLog.push({ t: this.clockPos, cam, why })
+    if (this.directorLog.length > 600) this.directorLog.splice(0, 200)
+    if (viewerProbeEnabled()) console.debug(`[director] ${this.clockPos.toFixed(1)} ${cam}: ${why}`)
+  }
+
+  /** Draw the Director's cutaway for this moment; false = home is on (the broadcast camera draws it). */
+  private drawDirector(dt: number, gameDt: number): boolean {
+    if (!this.directorStream) return false
+    this.director ??= new Director(this.directorStream, this.directorPace)
+    const t = this.clockPos
+    const landed = this.dirLastT < 0 || t < this.dirLastT - 1e-3 || t - this.dirLastT > 1
+    this.dirLastT = t
+    let s = this.director.at(t)
+    if (landed) {
+      this.dirShot = this.dirSkip = null
+      this.dirHomeAt = -Infinity
+      // (a jump into the last moments of a shot would cut twice in a second: stay home)
+      if (s && s.view.cam !== 'push' && s.to - t < 1.3) this.dirSkip = s
+    }
+    if (s === this.dirSkip) s = null
+    const home = this.director.homePush(t)
+    const push = s?.view.cam === 'push' ? Math.max(home, s.view.push) : home
+    this.dirPush = landed ? snapSpring(push) : springStep(this.dirPush, push, gameDt, 0.45)
+    this.bcam.push = this.dirPush.pos
+    const cut = s && s.view.cam !== 'push' ? s : null
+    if (cut !== this.dirShot) {
+      this.dirShot = cut
+      this.dirLostS = 0
+      this.dirStand = null
+      this.dirFresh = true
+      this.helmetCam.reset()
+      this.helmetNow = null
+      if (!cut) this.directorHome('home')
+    }
+    if (!cut) return false
+    const first = this.dirFresh
+    this.dirFresh = false
+    const pose = this.directorPose(cut, dt, gameDt, first)
+    // nobody there to frame, or the drawn puck has left a live picture: home has it
+    const pm = this.puckMesh.position
+    const n = pose ? projectNdc(pose, this.camera.aspect, pm.x, pm.y, pm.z) : null
+    const live = cut.live && this.deadAt(t) === null
+    this.dirLostS = live && n && !(n.front && Math.abs(n.x) < 1 && Math.abs(n.y) < 1) ? this.dirLostS + gameDt : 0
+    if (!pose || this.dirLostS > 0.2) {
+      this.dirSkip = cut
+      this.dirShot = null
+      this.directorHome(pose ? 'home: the puck left the picture' : `home: nobody to frame (${cut.why})`)
+      return false
+    }
+    if (first) this.logCut(cut.view.cam, cut.why)
+    if (first) this.camCutFrame = true
+    this.syncSprings(pose)
+    this.applyPose(pose)
+    this.arena.setCeilingVisible(true)
+    this.arena.setNearCut(0, 0)
+    this.applyDebugCam()
+    return true
+  }
+
+  /** Cut back to the broadcast camera, framed for where the play is now. */
+  private directorHome(why: string): void {
+    this.logCut('broadcast', why)
+    this.dirHomeAt = this.clockPos
+    const at = this.deadAt(this.clockPos) ?? { x: this.puck.x, z: this.puck.z }
+    this.playFocusX = at.x
+    this.playFocusZ = at.z
+    this.prevPuckX = null
+    this.snapCameraSprings()
+  }
+
+  private directorPose(s: DirectorShot, dt: number, gameDt: number, first: boolean): CamPose | null {
+    const v = s.view
+    const pm = this.puckMesh.position
+    if (v.cam === 'push') return null
+    if (v.cam === 'helmet') return this.helmetPose(gameDt, v.who, true)
+    if ('side' in v) {
+      const cue: ShotCue = { channel: 'shot', id: 'director', clock: 'game', at: s.from, holdMs: 3000, shot: v.cam === 'bench' ? 'benchReaction' : v.cam === 'coach' ? 'coachCloseup' : 'crowd', side: v.side }
+      const at = v.cam === 'crowd' ? CROWD_POSE : v.cam === 'box' ? this.cutTarget({ kind: 'penalty', players: [v.who ?? ''], holdMs: 3000 }) : this.shotTarget(cue)
+      // (his head in the upper third, not the seats behind him)
+      const want = at && v.cam === 'coach' ? { ...at, ly: at.ly - 1.7 } : at
+      if (!want || first) return want
+      // (he is followed, not chased: the springs the last frame left behind)
+      const k = (q: Spring1D, to: number): number => springStep(q, to, dt, 0.25).pos
+      return { px: k(this.camX, want.px), py: k(this.camY, want.py), pz: k(this.camZ, want.pz), lx: k(this.lookX, want.lx), ly: k(this.lookY, want.ly), lz: k(this.lookZ, want.lz), fov: want.fov }
+    }
+    this.dirStand ??= new StandCamera(v.cam, { end: v.end, x: v.x, z: v.z })
+    const man = v.who ? this.allPoses().find((q) => q.playerId === v.who && q.rig.visible) : undefined
+    const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
+    return this.dirStand.step({
+      dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos } : null,
+    })
+  }
+
   private shot: { cue: ShotCue; until: number; cut?: CameraCutRequest } | null = null
   private readonly projTmp = new THREE.Vector3()
 
@@ -3230,6 +3385,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // W3 S7: the goal is replayed from the replay camera's angles (setReplay);
     // the director's fixed corner angle sat on the celebration instead
     if (cue.shot === 'goalReplay') return false
+    // the Director has its own shots for a whistle: it takes the story's and the ceremonies' (they are about a man), not the stock ones
+    if (this.directorOn && cue.clock === 'game' && !cue.id.startsWith('story:') && cue.shot !== 'jumbotron' && !(cue.shot === 'crowd' && cue.playerId)) return false
     // the man sent off, followed to the box (a cut, so at the stoppage)
     if (cue.shot === 'penaltyBox') return cue.playerId ? this.requestCut({ kind: 'penalty', players: [cue.playerId], holdMs: cue.holdMs }) : false
     // a story beat on the bench: the man acts it on the bench whether or not the camera may cut to him (the benched man slams his stick, the captain talks)
@@ -3504,7 +3661,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const x = p.worldX.pos
     const z = p.worldZ.pos
     // (only once he is going ALONG the boards: on his way in to them the lens ahead of him looked at empty ice)
-    if (ph === 'crowd' && (g.tap || (z > RINK_HALF_W - 9 && Math.abs(x - BENCH_CX[g.side]) < 26 && Math.abs(p.vx) > 4 && Math.abs(p.vx) > 1.5 * Math.abs(p.vz)))) {
+    if (ph === 'crowd' && (g.tap || (this.clockPos - this.dirHomeAt > 1.4 && z > RINK_HALF_W - 9 && Math.abs(x - BENCH_CX[g.side]) < 26 && Math.abs(p.vx) > 4 && Math.abs(p.vx) > 1.5 * Math.abs(p.vz)))) {
       if (!g.tap) { g.tap = true; g.tapDir = Math.sign(p.vx) }
       // the glove taps: from out on the ice a little ahead of him, level with the gloves, as he comes along the
       // bench (a lens on the boards looking out was tried: he is two feet from it and out of the picture at once)
@@ -3809,6 +3966,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       goalSeq: this.goalSeq ? this.goalSeq.phase : null,
       goalSeqT: this.goalSeq ? this.goalSeq.t : null,
       rigs,
+      ...(this.directorOn ? { director: this.dirShot ? { cam: this.dirShot.view.cam, why: this.dirShot.why } : null } : {}),
       shot: this.replayCam ? null : this.shot ? (this.shot.cut ? `cut:${this.shot.cut.kind}` : this.shot.cue.shot) : this.goalSeq && this.goalSeq.phase !== 'hold' && this.goalSeq.phase !== 'done' && this.goalSeqTarget() ? `goal:${this.goalSeq.phase}` : null,
       offIce: (() => {
         let bench = 0
@@ -3896,7 +4054,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
     // tell it was on), so the wide shots stay as sharp as they can be.
     if (this.blurPass && this.blurK > 0) {
-      const close = this.camPreset === 'helmet' || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
+      const close = this.camPreset === 'helmet' || this.dirShot !== null || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
       if (close && !this.blurPass.enabled) this.blurPass.forget()
       this.blurPass.enabled = close
     }
@@ -5911,7 +6069,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // ── Camera ────────────────────────────────────────────────────────────────
 
   private updateCamera(dt: number): void {
-    const nearPlane = this.camPreset === 'helmet' && this.helmetId === REF_HELMET && this.call ? 0.21 : 0.5
+    const eyes = this.camPreset === 'helmet' ? this.helmetId : this.dirShot?.view.cam === 'helmet' ? this.dirShot.view.who : null
+    const nearPlane = (eyes === REF_HELMET || eyes === LINESMAN_HELMET) && this.call ? 0.21 : 0.5
     if (this.camera.near !== nearPlane) {
       this.camera.near = nearPlane
       this.camera.updateProjectionMatrix()
@@ -5944,6 +6103,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.applyDebugCam()
       return
     }
+
+    // ── The Director: a planned cutaway, or home (the broadcast camera below) ─
+    if (this.directorOn && !this.shot && this.drawDirector(dt, gameDt)) return
 
     // ── The helmet camera (camera/helmet.ts): a man's own eyes, no director ──
     if (this.camPreset === 'helmet') {

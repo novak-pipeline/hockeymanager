@@ -1,0 +1,406 @@
+/**
+ * THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles
+ * dynamically to make it a fun viewing experience"; "i still think the more zoomed out broadcast is easier viewing").
+ *
+ * Home is the broadcast camera. The whole stream is known before the picture starts, so the night's shots are planned
+ * once, like a truck that has seen the game: every cutaway has a reason, a place it starts and a place it ends, and
+ * everything between two of them is home. The plan is data; rink3dRenderer only executes it.
+ *
+ * The rules the plan keeps (director.test.ts):
+ *  - In live play a shot is taken only if its own camera, run over the stream first, holds the puck all the way
+ *    through, and the net too when a shot comes inside it.
+ *  - No cut from CUT_PRE_S before any shot until the puck has got there. ANY shot, scored or not: the cuts never
+ *    tell you which ones go in.
+ *  - A shot lasts at least MIN_S, and home is on screen for `rest` seconds between two live cutaways.
+ *  - Nothing crosses the line (directorCams.keepsTheLine). Pushing in or out on the broadcast camera (`push`) is a
+ *    zoom, not a cut.
+ *  - The same trick is not used twice running.
+ * Deterministic: every pick comes from the game's own seed.
+ */
+import type { GameStream } from '@domain'
+import { MatchTimeline, type PosSnapshot } from '@render2d/timeline'
+import { mulberry32 } from '../rng'
+import { normXtoWorld, normYtoWorld } from '../math'
+import { HelmetCamera } from './helmet'
+import { projectNdc } from './project'
+import { lowDotPose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
+
+export type DirectorPace = 'calm' | 'normal' | 'lively'
+export const DIRECTOR_PACES: readonly DirectorPace[] = ['calm', 'normal', 'lively']
+
+/** Whose eyes, besides a player's id. */
+export const REF_EYES = 'referee'
+export const LINESMAN_EYES = 'linesman'
+
+export type DirectorView =
+  /** The broadcast camera, pushed in by `push` (0 = home, 1 = the Action camera). A zoom, never a cut. */
+  | { cam: 'push'; push: number }
+  | { cam: 'helmet'; who: string }
+  | { cam: StandKind; end: End; x: number; z: number; who?: string }
+  /** The people off the ice, drawn by the renderer's broadcast shots. */
+  | { cam: 'bench' | 'coach' | 'crowd' | 'box'; side: Side; who?: string }
+
+export interface DirectorShot {
+  from: number
+  to: number
+  view: DirectorView
+  /** Why it was taken (the cut log, the debug label). */
+  why: string
+  /** Some of it is live play. */
+  live: boolean
+}
+
+export const CUT_PRE_S = 1.6
+export const CUT_POST_S = 0.25
+export const MIN_S = 2.4
+/** The full-game cut shows this much after a whistle and this much before a drop (playbackDirector.ts). */
+export const WHISTLE_SHOWN_S = 3
+export const BEFORE_DROP_S = 4
+
+interface PaceNumbers {
+  /** Home between two live cutaways (s). */
+  rest: number
+  /** This long with nothing to cut for: one look from the end anyway. */
+  quiet: number
+  /** A spell this long in one end pushes the camera in. */
+  pressS: number
+  /** How many draws and whistles get a shot of their own. */
+  draws: number
+  whistles: number
+  /** Shots in the goal sequence besides the scorer. */
+  goalShots: number
+  /** A spell this long with this many shots is a siege. */
+  siegeS: number
+  siegeShots: number
+  /** A clean carry up ice is worth a helmet. */
+  carries: boolean
+}
+export const PACE: Record<DirectorPace, PaceNumbers> = {
+  calm: { rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 0.25, whistles: 0.35, goalShots: 1, carries: false },
+  normal: { rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 0.5, whistles: 0.65, goalShots: 2, carries: true },
+  lively: { rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
+}
+
+/** The puck stays inside this share of the frame in a planned live shot (the drawn picture is a little off the plan's). */
+const HOLD = 0.86
+const OWN_STICK = 0.93
+/** A goalie's eyes are worth having once the play is this near him (ft: the red line is 87 away). */
+const GOALIE_SEES_FT = 82
+/** The pictures the plan must hold in: 16:9 (the full screen) and the match screen's wide one. */
+const ASPECTS = [16 / 9, 2.35] as const
+
+const yawOf = (facing: number): number => Math.PI / 2 - facing
+
+/** Where everybody is at `t`, for the plan's own run of a camera. */
+interface At { puck: { x: number; y: number; z: number }; man(id: string): { x: number; z: number; yaw: number; attacks: number } | null; carrier: string | null }
+function readAt(s: PosSnapshot): At {
+  return {
+    puck: { x: normXtoWorld(s.puck.x), y: s.puckZ ?? 0.1, z: normYtoWorld(s.puck.y) },
+    carrier: s.carrier as string | null,
+    man(id) {
+      for (const side of ['home', 'away'] as const) {
+        const own = side === 'home' ? s.homeGoalie : s.awayGoalie
+        const attacks = own.x < 0 ? 89 : -89
+        const gid = side === 'home' ? s.homeGoalieId : s.awayGoalieId
+        if ((gid as string | undefined) === id) {
+          const f = side === 'home' ? s.homeGoalieFacing : s.awayGoalieFacing
+          return { x: normXtoWorld(own.x), z: normYtoWorld(own.y), yaw: yawOf(f ?? Math.atan2((s.puck.y - own.y) * 42.5, (s.puck.x - own.x) * 100)), attacks }
+        }
+        const ids = side === 'home' ? s.homeIds : s.awayIds
+        const i = ids?.findIndex((q) => (q as string | undefined) === id) ?? -1
+        const p = i >= 0 ? s[side][i] : undefined
+        if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y), yaw: yawOf((side === 'home' ? s.homeFacing : s.awayFacing)?.[i] ?? 0), attacks }
+      }
+      return null
+    },
+  }
+}
+
+export class Director {
+  readonly game: GameRead
+  readonly shots: DirectorShot[]
+  private readonly tl: MatchTimeline
+  private readonly goalies: Set<string>
+
+  constructor(stream: GameStream, readonly pace: DirectorPace = 'normal') {
+    this.game = readGame(stream)
+    this.tl = new MatchTimeline(stream, () => true)
+    this.goalies = new Set(stream.flatMap((e) => (e.type === 'frame' ? [e.homeGoalie.player as string, e.awayGoalie.player as string] : [])))
+    this.shots = this.plan()
+  }
+
+  /** The shot on at `t`, or null: the broadcast camera. */
+  at(t: number): DirectorShot | null {
+    let lo = 0
+    let hi = this.shots.length
+    while (lo < hi) {
+      const m = (lo + hi) >> 1
+      if (this.shots[m]!.from <= t) lo = m + 1
+      else hi = m
+    }
+    const s = this.shots[lo - 1]
+    return s && t < s.to ? s : null
+  }
+
+  /** How far the broadcast camera is pushed in when nothing else is on: the last minutes of a close game and overtime sit tighter. */
+  homePush(t: number): number {
+    const k = this.game.tense.find((w) => t >= w.from && t < w.to)
+    return k ? (k.ot ? 0.5 : 0.35) : 0
+  }
+
+  // ── the plan ──────────────────────────────────────────────────────────────
+
+  /** A cut may land at `t`: no shot is about to be taken, or on its way. */
+  clear(t: number): boolean {
+    for (const s of this.game.shots) if (t > s.t - CUT_PRE_S && t < s.res + CUT_POST_S) return false
+    return true
+  }
+
+  /**
+   * The longest part of [from, to] this view can be trusted with: its camera, run over the stream, has the puck in
+   * the picture throughout, the net too at any shot, and both its cuts are clear. Null: no such part as long as `min`.
+   */
+  fit(view: DirectorView, from: number, to: number, min = MIN_S): { from: number; to: number } | null {
+    const step = 1 / 15
+    const hz: Array<{ t: number; ok: boolean }> = []
+    const helmet = view.cam === 'helmet' ? new HelmetCamera() : null
+    // (a stand's lens is set by the width of the picture: it must hold in a 16:9 one and in the viewer's wide one)
+    const runs = ASPECTS.map((aspect) => ({ aspect, stand: view.cam === 'endzone' || view.cam === 'chase' ? new StandCamera(view.cam, view) : null }))
+    if (!helmet && !runs[0]!.stand) return null
+    for (let t = Math.max(0, from); t <= to + 1e-6; t += step) {
+      const s = this.tl.sampleAt(t)
+      if (!s) return null
+      const a = readAt(s)
+      const m = view.cam === 'helmet' ? a.man(view.who) : null
+      const ahead = helmet ? [] : [0.15, 0.3].map((o) => this.tl.sampleAt(t + o)).flatMap((q) => (q ? [{ x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }] : []))
+      const sh = this.game.shots.find((q) => t >= q.t - 0.1 && t <= q.res + 0.1)
+      // (he went off: not his eyes any more)
+      // (as the men are drawn: bent forward over his skates, and the blade a foot further out than the sim's puck)
+      if (m && view.cam === 'helmet' && a.carrier === view.who) {
+        const d = Math.hypot(a.puck.x - m.x, a.puck.z - m.z) || 1
+        const out = Math.max(d, 3.4) / d
+        a.puck = { x: m.x + (a.puck.x - m.x) * out, y: a.puck.y, z: m.z + (a.puck.z - m.z) * out }
+      }
+      const eyes = helmet && view.cam === 'helmet' && m
+        ? helmet.step(view.who, { dt: step, root: m, facing: m.yaw, head: { x: m.x + Math.sin(m.yaw) * 1.4, y: 4.5, z: m.z + Math.cos(m.yaw) * 1.4 }, puck: a.puck, hasPuck: a.carrier === view.who, netX: m.attacks })
+        : null
+      // (the puck on his own stick rides low in his picture)
+      const low = view.cam === 'helmet' && a.carrier === view.who ? OWN_STICK : HOLD
+      const ok = runs.every(({ aspect, stand }) => {
+        const pose = stand ? stand.step({ dt: step, t, aspect, puck: a.puck, ahead }) : eyes
+        if (!pose) return false
+        const n = projectNdc(pose, aspect, a.puck.x, a.puck.y, a.puck.z)
+        if (!n.front || Math.abs(n.x) >= HOLD || n.y >= HOLD || n.y <= -low) return false
+        if (!sh) return true
+        const g = projectNdc(pose, aspect, sh.end * 89, 2, 0)
+        return g.front && Math.abs(g.x) < 0.95 && Math.abs(g.y) < 0.95
+      })
+      // a goalie's eyes while the play is at the far end are a picture of nothing
+      const far = eyes && m && Math.abs(m.x) > 70 && view.cam === 'helmet' && this.goalies.has(view.who) && Math.hypot(a.puck.x - m.x, a.puck.z - m.z) > GOALIE_SEES_FT
+      hz.push({ t, ok: ok && !far })
+    }
+    let best: { from: number; to: number } | null = null
+    for (let i = 0; i < hz.length; ) {
+      if (!hz[i]!.ok) { i++; continue }
+      let j = i
+      while (j + 1 < hz.length && hz[j + 1]!.ok) j++
+      let a = i
+      let b = j
+      while (a < b && !this.clear(hz[a]!.t)) a++
+      while (b > a && !this.clear(hz[b]!.t)) b--
+      const len = hz[b]!.t - hz[a]!.t
+      if (len >= min && (!best || len > best.to - best.from)) best = { from: hz[a]!.t, to: hz[b]!.t }
+      i = j + 1
+    }
+    return best
+  }
+
+  private plan(): DirectorShot[] {
+    const g = this.game
+    const P = PACE[this.pace]
+    const rnd = mulberry32(g.seed ^ 0x5bd1e995)
+    const out: DirectorShot[] = []
+    const free = (a: number, b: number, rest: number): boolean => !out.some((s) => s.view.cam !== 'push' && a < s.to + rest && b > s.from - rest)
+    const trick = (v: DirectorView): string => (v.cam === 'helmet' ? `helmet:${v.who === REF_EYES || v.who === LINESMAN_EYES ? v.who : this.goalies.has(v.who) ? 'goalie' : 'skater'}` : v.cam)
+    /** The live shots either side of `t` (a trick is not repeated next to itself). */
+    const neighbours = (t: number, live: boolean): Set<string> => {
+      const near = out.filter((s) => s.live === live && s.view.cam !== 'push').sort((a, b) => Math.abs(a.from - t) - Math.abs(b.from - t))
+      const prev = near.find((s) => s.from < t)
+      const next = near.find((s) => s.from >= t)
+      return new Set([prev, next].flatMap((s) => (s && Math.abs(s.from - t) < 240 ? [trick(s.view)] : [])))
+    }
+
+    // ── live play, the biggest moments first ────────────────────────────────
+    interface Want { from: number; to: number; min: number; max: number; why: string; views: Array<{ view: DirectorView; to?: number; from?: number; why?: string }>; rest: number; until?: ReadShot | null }
+    const wants: Want[][] = [[], [], [], [], []]
+    const helmet = (who: string): DirectorView => ({ cam: 'helmet', who })
+    for (const r of g.rushes) {
+      const shotAt = r.shot?.t ?? Infinity
+      // (his eyes once he has it on his stick: before that the puck is coming from behind him)
+      const had = g.carries.filter((c) => c.by === r.by && c.from < r.to && c.to > r.from).sort((a, b) => b.to - b.from - (a.to - a.from))[0]
+      const carrier = { view: helmet(r.by), from: Math.max(r.from - 1.5, (had?.from ?? r.from) + 0.4), why: `${r.def === 0 ? 'breakaway' : 'odd-man rush'}: his eyes` }
+      const chase = { view: { cam: 'chase', end: r.end, x: 0, z: 0 } as DirectorView, why: `${r.def === 0 ? 'breakaway' : `${r.att} on ${r.def}`}: behind the rush` }
+      const keeper = g.goalieAt(r.end, r.from)
+      const goalie = keeper ? [{ view: helmet(keeper), to: Math.min(r.to, shotAt - CUT_PRE_S - 0.05), why: `${r.def === 0 ? 'breakaway' : `${r.att} on ${r.def}`} coming at him: the goalie's eyes` }] : []
+      const first = r.def === 0 ? [carrier, chase, ...goalie] : rnd() < 0.5 ? [chase, ...goalie, carrier] : [...goalie, chase, carrier]
+      wants[r.def === 0 ? 0 : 1]!.push({ from: r.from - 1.5, to: r.to + (r.shot ? 1.2 : 0.4), min: r.def === 0 ? 2.2 : 2.4, max: 8, why: '', views: first, rest: P.rest * (r.def === 0 ? 0.35 : 0.6) })
+    }
+    for (const s of g.spells) {
+      const len = s.to - s.from
+      const keeper = g.goalieAt(s.end, s.from)
+      const high = { view: { cam: 'endzone', end: s.end, x: 0, z: 0 } as DirectorView }
+      if (s.pp && len >= 7) wants[2]!.push({ from: s.from + 3, to: s.to, min: 4, max: 13, why: 'power play set up: from the end', views: [high], rest: P.rest })
+      else if (len >= P.siegeS && s.shots.length >= P.siegeShots) {
+        const eyes = keeper ? [{ view: helmet(keeper), why: 'the goalie under siege: his eyes' }] : []
+        wants[2]!.push({ from: s.from + 5, to: s.to, min: 3, max: 9, why: 'the goalie under siege: from the end', views: rnd() < 0.55 ? [...eyes, high] : [high, ...eyes], rest: P.rest })
+      } else if (len >= 9) wants[4]!.push({ from: s.from + 2.5, to: s.to, min: 4, max: 8, why: 'a long quiet stretch: another look, from the end', views: [high], rest: P.quiet })
+    }
+    if (P.carries) {
+      for (const c of g.carries) {
+        if (c.to - c.from < 3.2 || c.x1 - c.x0 < 45 || c.x0 > 0) continue
+        wants[3]!.push({ from: c.from + 0.4, to: c.to + 0.6, min: 2.6, max: 5.5, why: 'a man with room up ice: his eyes', views: [{ view: helmet(c.by) }], rest: P.rest * 1.6 })
+      }
+    }
+    for (const tier of wants) {
+      for (const w of tier) {
+        const used = neighbours(w.from, true)
+        const order = [...w.views].sort((a, b) => Number(used.has(trick(a.view))) - Number(used.has(trick(b.view))))
+        for (const v of order) {
+          if (used.has(trick(v.view)) && tier !== wants[0]) continue
+          const f = this.fit(v.view, v.from ?? w.from, Math.min(v.to ?? w.to, (v.from ?? w.from) + w.max + 3), w.min)
+          if (!f) continue
+          // too long: keep the end of it (the shot), never by cutting at a bad moment
+          let { from, to } = f
+          if (to - from > w.max) {
+            const a = to - w.max
+            for (let t = a; t < to - w.min; t += 0.1) if (this.clear(t)) { from = t; break }
+          }
+          if (!free(from, to, w.rest) || g.fights.some((q) => from < q.to && to > q.from)) continue
+          // never out of it and into a whistle: a stoppage inside the last second keeps it on until then
+          const stop = g.stops.find((q) => q.from > from && q.from < to + 1)
+          if (stop) to = Math.min(Math.max(to, stop.from + (stop.why === 'goal' ? 1.11 : 0.4)), stop.from + 1.11)
+          out.push({ from, to, view: v.view, why: v.why ?? w.why, live: true })
+          break
+        }
+      }
+    }
+
+    // ── stoppages: the place for variety ────────────────────────────────────
+    const bag = <T,>(items: readonly T[]): (() => T) => {
+      let left: T[] = []
+      let last: T | null = null
+      return () => {
+        if (!left.length) {
+          left = [...items].sort(() => rnd() - 0.5)
+          if (left[left.length - 1] === last && left.length > 1) left.unshift(left.pop()!)
+        }
+        return (last = left.pop()!)
+      }
+    }
+    const drawShot = bag(['linesman', 'low', 'linesman', 'side'] as const)
+    const freezeShot = bag(['goalie', 'bench', 'goalieEyes'] as const)
+    const lineShot = bag(['linesman', 'bench', 'coach'] as const)
+    const deadShot = bag(['bench', 'coach'] as const)
+    const goalFirst = bag(['scorer', 'goalie', 'scorer', 'bench'] as const)
+    const goalSecond = bag(['crowd', 'goalie', 'bench'] as const)
+    const put = (from: number, to: number, view: DirectorView, why: string, live = false): void => {
+      if (to - from < 1.4 || out.some((s) => from < s.to && to > s.from)) return
+      out.push({ from, to, view, why, live })
+    }
+    for (const st of g.stops) {
+      if (st.fight || st.why === 'periodEnd') continue
+      const goal = st.why === 'goal' ? g.goals.find((q) => Math.abs(q.t - st.from) < 0.5) : undefined
+      const penalty = st.pens[0]
+      if (goal) this.goalShots(st, goal, P, out, goalFirst(), goalSecond(), put)
+      else if (penalty) {
+        put(penalty.t, Math.min(penalty.t + WHISTLE_SHOWN_S, st.to - 2), helmet(REF_EYES), 'penalty: the referee\'s arm and signal')
+      } else if (!st.scrum && rnd() < P.whistles) {
+        // (a beat on the whistle itself first)
+        const a = st.from + 0.45
+        const b = Math.min(st.from + WHISTLE_SHOWN_S, st.to - 2)
+        const side: Side = st.side ?? (rnd() < 0.5 ? 'home' : 'away')
+        const other: Side = side === 'home' ? 'away' : 'home'
+        if (st.why === 'goalieFreeze') {
+          const k = freezeShot()
+          const end = Math.sign(this.puckX(st.from)) as End
+          const keeper = g.goalieAt(end || 1, st.from)
+          if (k === 'goalie' && keeper) put(a, b, { cam: 'man', end: end || 1, x: 0, z: 0, who: keeper }, 'frozen: the goalie')
+          else if (k === 'goalieEyes' && keeper) put(a, b, helmet(keeper), 'frozen: the goalie\'s eyes')
+          else put(a, b, { cam: 'bench', side: other }, 'frozen: the next line up')
+        } else {
+          const line = st.why === 'icing' || st.why.startsWith('offside')
+          const k = line ? lineShot() : deadShot()
+          if (k === 'linesman') put(st.from + 0.05, b, helmet(LINESMAN_EYES), `${st.why === 'icing' ? 'icing' : 'offside'}: the linesman's call`)
+          else if (k === 'coach') put(a, b, { cam: 'coach', side }, 'whistle: the coach')
+          else put(a, b, { cam: 'bench', side }, 'whistle: the bench')
+        }
+      }
+      // the drop
+      const from = Math.max(st.from + WHISTLE_SHOWN_S, st.to - BEFORE_DROP_S)
+      if (penalty && !goal) {
+        const s: Side = st.side ?? 'home'
+        put(from, st.to - 1.7, { cam: 'box', side: s, who: penalty.player }, 'penalty: the man in the box')
+      } else if (rnd() < P.draws) {
+        const d = st.draw
+        // (out of it before anybody shoots off the draw)
+        const k = drawShot()
+        const spot = { end: (d.x < 0 ? -1 : 1) as End, x: d.x, z: d.z }
+        // it stays on through the drop for as long as the loose puck is still in it
+        const pose = k === 'low' ? lowDotPose(d.x, d.z) : k === 'side' ? sideDotPose(d.x, d.z) : null
+        let to = st.to
+        while (to < st.to + 0.9) {
+          const q = this.tl.sampleAt(to + 0.15)
+          if (!q) break
+          const x = normXtoWorld(q.puck.x)
+          const z = normYtoWorld(q.puck.y)
+          const n = pose && projectNdc(pose, ASPECTS[0], x, 0.1, z)
+          if (n ? !n.front || Math.abs(n.x) > HOLD || Math.abs(n.y) > HOLD : Math.hypot(x - d.x, z - d.z) > 9) break
+          to += 0.1
+        }
+        if (to < st.to + 0.35 || !this.clear(to)) to = st.to - 0.6
+        const live = to > st.to
+        if (k === 'linesman') put(from, to, helmet(LINESMAN_EYES), 'faceoff: the linesman\'s eyes', live)
+        else put(from, to, { cam: k === 'low' ? 'lowDot' : 'sideDot', ...spot }, k === 'low' ? 'faceoff: low, from the end' : 'faceoff: down on the dot', live)
+      }
+    }
+
+    // ── pushes: the broadcast camera closer in, never a cut ─────────────────
+    const push = (from: number, to: number, k: number, why: string): void => {
+      // it fills what is left between the cuts
+      let a = from
+      for (const s of [...out].sort((p, q) => p.from - q.from)) {
+        if (s.to <= a || s.from >= to) continue
+        if (s.from - a >= MIN_S) out.push({ from: a, to: s.from, view: { cam: 'push', push: k }, why, live: true })
+        a = s.to
+      }
+      if (to - a >= MIN_S) out.push({ from: a, to, view: { cam: 'push', push: k }, why, live: true })
+    }
+    for (const s of g.spells) if (s.to - s.from >= P.pressS + MIN_S) push(s.from + P.pressS, s.to, 1, 'held in: closer')
+    if (this.pace !== 'calm') for (const h of g.hits) push(h.t - 1.3, h.t + 2.2, 0.85, 'big hit: closer')
+    return out.filter((s) => s.to > s.from).sort((a, b) => a.from - b.from)
+  }
+
+  private puckX(t: number): number {
+    const s = this.tl.sampleAt(t)
+    return s ? normXtoWorld(s.puck.x) || 1 : 1
+  }
+
+  /** After the puck goes in: the renderer's own sequence (the scorer, the huddle, the bench) with a shot or two let into it. */
+  private goalShots(st: Stop, goal: { t: number; scorer: string; goalie: string; side: Side; end: End }, P: PaceNumbers, out: DirectorShot[], a: 'scorer' | 'goalie' | 'bench', b: 'crowd' | 'goalie' | 'bench', put: (from: number, to: number, view: DirectorView, why: string) => void): void {
+    const room = st.to - goal.t
+    if (room < 9) return
+    const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
+    // (the building only stands up for its own)
+    const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd'): [DirectorView, string] =>
+      k === 'scorer' ? [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
+        : k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
+          : k === 'bench' || k === 'goalie' || goal.side === 'away' ? [{ cam: 'bench', side: goal.side }, 'goal: the bench']
+            : [{ cam: 'crowd', side: 'home' }, 'goal: the crowd']
+    const first = a === 'scorer' && wasHis ? 'goalie' : a
+    const rest = goal.side === 'away' && b === 'crowd' ? 'goalie' : b
+    const second = rest !== first ? rest : goal.side === 'home' ? 'crowd' : first === 'bench' ? 'goalie' : 'bench'
+    put(goal.t + 3.7, goal.t + 6.1, ...view(first))
+    if (P.goalShots > 1) put(goal.t + 6.1, goal.t + 8.3, ...view(second))
+  }
+}
