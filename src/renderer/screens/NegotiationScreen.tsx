@@ -31,7 +31,7 @@ const CARD: React.CSSProperties = {
   padding: '10px 14px',
 }
 
-const LABEL: React.CSSProperties = { fontFamily: 'var(--display)', fontSize: 13.5, fontWeight: 600, lineHeight: 1.2, letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--rs-frost)' }
+const LABEL: React.CSSProperties = { fontFamily: 'var(--display)', fontSize: 11, fontWeight: 600, lineHeight: 1.2, letterSpacing: 0, textTransform: 'uppercase', color: 'var(--rs-frost)' }
 
 const TEMP_META: Record<NegotiationView['temperature'], { label: string; color: string }> = {
   warm: { label: 'Warm: talks are constructive', color: 'var(--success, #4caf7d)' },
@@ -284,7 +284,7 @@ export function NegotiationScreen(): JSX.Element {
               <div style={LABEL}>
                 Contract talks · {KIND_LABEL[view.kind]}{view.statusLine ? ` · ${view.statusLine}` : ` · ${view.rightsLabel}`}
               </div>
-              <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800 }}>{view.player.name}</h2>
+              <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 800 }}>{view.player.name}</h2>
               <div className="muted" style={{ fontSize: 12 }}>
                 {view.player.position} · {view.player.age}{view.kind !== 'entryLevel' ? ` · currently ${view.currentSalary > 0 ? fmtMoney(view.currentSalary) : 'unsigned'}` : ''} · rep&apos;d by <b>{view.agentName}</b> <span style={{ fontStyle: 'italic' }}>({view.agentStyle})</span>
               </div>
@@ -640,7 +640,7 @@ export function NegotiationScreen(): JSX.Element {
                 <span style={LABEL}>His demand</span>
                 <span style={{ fontSize: 11, color: temp.color, fontWeight: 700 }}>{temp.label}</span>
               </div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 800 }}>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800 }}>
                 {fmtMoney(view.askSalary)} × {view.askYears} {view.askYears === 1 ? 'yr' : 'yrs'}
               </div>
               <div className="muted" style={{ fontSize: 11.5 }}>

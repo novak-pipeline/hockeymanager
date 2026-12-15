@@ -28,7 +28,7 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
           {c ? (
             <>
               <div className="muted small">Current deal · {c.teamAbbr}</div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 700 }}>{fmtM(c.salary)} a season</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{fmtM(c.salary)} a season</div>
               <div className="small">{c.yearsLeft} of {c.years} year{c.years === 1 ? '' : 's'} left</div>
               <div className="muted small" style={{ marginTop: 6 }}>
                 Bonuses: playoffs {fmtM(c.bonuses.playoffs)} · {fmtM(c.bonuses.perRound)} a round won · Cup {fmtM(c.bonuses.cup)} · mandate beaten {fmtM(c.bonuses.exceeded)}
@@ -46,7 +46,7 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
         </div>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div className="muted small">Career earnings</div>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 700 }}>{fmtM(p.earnings.total)}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{fmtM(p.earnings.total)}</div>
           {p.earnings.lines.length === 0 ? (
             <div className="muted small">Paid at each season review.</div>
           ) : p.earnings.lines.map((e, i) => (
@@ -82,7 +82,7 @@ export function IdentityPanel(props: { profile: GMProfileView }): JSX.Element | 
         </div>
         <div style={{ minWidth: 180 }}>
           <div className="muted small">Legacy</div>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 700 }}>{p.legacy.score}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{p.legacy.score}</div>
           <div className="small">{p.legacy.label}</div>
           <div className="muted small">{p.legacy.clubsManaged} club{p.legacy.clubsManaged === 1 ? '' : 's'} managed · {p.legacy.turnarounds} turnaround{p.legacy.turnarounds === 1 ? '' : 's'}</div>
         </div>

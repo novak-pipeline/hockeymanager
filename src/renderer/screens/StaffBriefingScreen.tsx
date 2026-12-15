@@ -113,7 +113,7 @@ export function StaffBriefingScreen(): JSX.Element {
           <div style={{ fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>
             Staff Meeting
           </div>
-          <h2 style={{ margin: '2px 0 4px', fontFamily: 'var(--display)', fontSize: 28, fontWeight: 800 }}>The coaches’ room</h2>
+          <h2 style={{ margin: '2px 0 4px', fontFamily: 'var(--display)', fontSize: 23, fontWeight: 800 }}>The coaches’ room</h2>
           <MeetingCadence />
           <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
             <div className="muted" style={{ fontSize: 13, lineHeight: 1.5, flex: 1 }}>{view.opening}</div>

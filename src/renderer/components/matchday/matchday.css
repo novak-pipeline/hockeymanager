@@ -2,10 +2,10 @@
 
 .md-label {
   font-family: var(--display);
-  font-size: 14.5px;
+  font-size: 12px;
   line-height: 1.2;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   color: var(--rs-frost);
   font-weight: 700;
 }
@@ -14,7 +14,7 @@
 /* ── stat bars ── */
 .md-bars { display: flex; flex-direction: column; gap: 7px; }
 .md-bar-row { display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; gap: 6px; }
-.md-bar-row .v { font-family: var(--display); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.md-bar-row .v { font-family: var(--display); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .md-bar-row .v.l { text-align: left; }
 .md-bar-row .v.r { text-align: right; }
 .md-bar-row .v.lead { color: var(--text); }
@@ -67,7 +67,7 @@
 .md-sheet { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .md-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .md-score { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
-.md-score .team { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; }
+.md-score .team { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 26px; line-height: 1; font-weight: 800; letter-spacing: 0; }
 .md-score .team .chip { width: 8px; height: 26px; border-radius: 2px; }
 .md-score .team .g { color: var(--rs-amber); text-shadow: 0 0 14px rgba(var(--rs-amber-rgb), 0.4); font-size: 52px; font-variant-numeric: tabular-nums; min-width: 26px; text-align: center; }
 .md-score .team.mine { color: var(--text); }
@@ -84,7 +84,7 @@
 .md-foot .hint { font-size: 11px; color: var(--muted); margin-right: auto; }
 
 .md-seg { display: inline-flex; gap: 2px; background: var(--bg2); border-radius: 6px; padding: 2px; }
-.md-seg button { background: transparent; border: 0; color: var(--muted); font-family: var(--display); font-size: 13.5px; font-weight: 700; padding: 3px 9px; border-radius: 4px; cursor: pointer; letter-spacing: 0.3px; }
+.md-seg button { background: transparent; border: 0; color: var(--muted); font-family: var(--display); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 4px; cursor: pointer; letter-spacing: 0; }
 .md-seg button.on { background: var(--bg3); color: var(--text); }
 
 .md-goal { display: grid; grid-template-columns: 44px 38px 1fr auto; gap: 6px; align-items: baseline; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid rgba(44, 51, 64, 0.5); }
@@ -125,7 +125,7 @@
 .md-side-tabs { display: flex; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .md-side-tabs button {
   flex: 1; background: transparent; border: 0; color: var(--muted); cursor: pointer;
-  font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; padding: 6px 4px;
+  font-family: var(--display); font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; padding: 6px 4px;
   border-bottom: 2px solid transparent;
 }
 .md-side-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }

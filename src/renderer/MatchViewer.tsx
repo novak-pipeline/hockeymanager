@@ -2081,7 +2081,7 @@ export function MatchViewer(props: {
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
                   <Icon color="var(--violet-h)" style={{ fontSize: 36 }}><Icons.Replay /></Icon>
                 </div>
-                <div style={{ fontFamily: 'var(--display)', fontSize: 38, lineHeight: 1, fontWeight: 800, color: 'var(--text)', letterSpacing: 1.5 }}>
+                <div style={{ fontFamily: 'var(--display)', fontSize: 31, lineHeight: 1, fontWeight: 800, color: 'var(--text)', letterSpacing: 0 }}>
                   DROP THE PUCK
                 </div>
                 <div style={{ color: MUTED, fontSize: 13, marginTop: 6 }}>

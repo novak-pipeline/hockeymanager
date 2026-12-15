@@ -907,7 +907,7 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
       <StageStepper stage={view.stage} stageLabel={view.stageLabel} />
       <div style={{ borderTop: '1px solid var(--line)', marginTop: 'var(--sp-3)', paddingTop: 'var(--sp-3)' }}>
         <div className="row-between" style={{ alignItems: 'baseline', marginBottom: 8 }}>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 20, fontWeight: 800 }}>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 16.5, fontWeight: 800 }}>
             {list.length > 0 ? 'Waiting on your decision' : 'Nothing is waiting on you today'}
           </div>
           <div className="muted" style={{ fontSize: 13 }}>{view.stageLabel}</div>
@@ -924,7 +924,7 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
                 className="row"
                 style={{ gap: 12, alignItems: 'center', textAlign: 'left', cursor: 'pointer', padding: '9px 12px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', color: 'var(--text)', width: '100%' }}
               >
-                <span style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 800, minWidth: 28, textAlign: 'center', color: d.id === 'unsigned' ? 'var(--muted)' : 'var(--amber, #f59e0b)' }}>{d.count}</span>
+                <span style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 800, minWidth: 28, textAlign: 'center', color: d.id === 'unsigned' ? 'var(--muted)' : 'var(--amber, #f59e0b)' }}>{d.count}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{d.label.replace(/^\d+ /, '')}</span>
                   <span className="muted" style={{ fontSize: 13, marginLeft: 10 }}>{d.ifLeft}</span>

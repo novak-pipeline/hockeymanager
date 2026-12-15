@@ -197,7 +197,7 @@ function SeriesSpotlight(props: { series: SeriesView; roundName: string; winsNee
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 16 }}>
         <BigSide name={hi.name} abbr={hi.abbr} seed={hi.seed} wins={hi.wins} winsNeeded={winsNeeded} color={hiColor} align="left" />
-        <div style={{ fontFamily: 'var(--display)', fontSize: 32, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{hi.wins}–{lo.wins}</div>
+        <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{hi.wins}–{lo.wins}</div>
         <BigSide name={lo.name} abbr={lo.abbr} seed={lo.seed} wins={lo.wins} winsNeeded={winsNeeded} color={loColor} align="right" />
       </div>
       <GameStrip series={series} />

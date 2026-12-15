@@ -712,7 +712,7 @@ function StatBox({
       minWidth: 110,
     }}>
       <div style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
-      <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{value}</div>
+      <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{value}</div>
       {rank !== undefined && total !== undefined && (
         <div style={{ fontSize: 10, fontWeight: 700, color: rankColor_ }}>
           #{rank} in league{lowerBetter ? ' (lower better)' : ''}
@@ -1240,7 +1240,7 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
         <div className="stack">
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
             <div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{teamData.team.gamesPlayed} games played</div>
             </div>
           </div>
@@ -1457,7 +1457,7 @@ export function DataHubScreen(): JSX.Element {
           {/* Team header */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
             <div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{teamData.team.gamesPlayed} games played</div>
             </div>
           </div>

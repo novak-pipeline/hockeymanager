@@ -142,7 +142,7 @@ export function GMCareerScreen(): JSX.Element {
           <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
             <div>
               <div className="muted small">Reputation</div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 700 }}>{profile.data.reputation}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{profile.data.reputation}</div>
               <div className="chip chip-accent">{profile.data.tier}</div>
             </div>
             <div>
@@ -177,7 +177,7 @@ export function GMCareerScreen(): JSX.Element {
           <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ minWidth: 150 }}>
               <div className="muted small">Standing</div>
-              <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 700 }}>{rel.data.reputation.standing}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{rel.data.reputation.standing}</div>
               <div className={`chip ${rel.data.reputation.standing >= 58 ? 'chip-success' : rel.data.reputation.standing < 43 ? 'chip-danger' : ''}`}>{rel.data.reputation.label}</div>
               <div className="muted small" style={{ marginTop: 6 }}>
                 {rel.data.reputation.tilt === 0

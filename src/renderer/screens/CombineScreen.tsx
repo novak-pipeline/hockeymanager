@@ -91,7 +91,7 @@ function TargetCard({ row, field, slotsLeft, busy, selected, onSelect, onIntervi
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 800 }}>{row.rank > 0 ? `#${row.rank}` : '—'}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800 }}>{row.rank > 0 ? `#${row.rank}` : '—'}</div>
           <div className="muted" style={{ fontSize: 11 }}>public lists</div>
         </div>
       </div>
@@ -204,11 +204,11 @@ export function CombineScreen(): JSX.Element {
       <div className="panel" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', background: 'linear-gradient(90deg, rgba(var(--accent-rgb, 108,92,231), 0.20), transparent 70%), var(--bg1)' }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div style={{ fontSize: 11.5, letterSpacing: 2.2, textTransform: 'uppercase', fontWeight: 700, color: 'var(--accent2, #e0b341)' }}>June 1 · testing week</div>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 32, fontWeight: 800, lineHeight: 1.1 }}>{data.year} Scouting Combine</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800, lineHeight: 1.1 }}>{data.year} Scouting Combine</div>
           <div className="muted" style={{ fontSize: 13.5 }}>{data.attendees} prospects measured, tested and interviewed.</div>
         </div>
         <div style={{ textAlign: 'center' }} data-testid="combine-slots">
-          <div style={{ fontFamily: 'var(--display)', fontSize: 30, fontWeight: 800 }}>{data.interviewsLeft}<span className="muted" style={{ fontSize: 15, fontWeight: 600 }}> / {data.interviewSlots}</span></div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 24.5, fontWeight: 800 }}>{data.interviewsLeft}<span className="muted" style={{ fontSize: 15, fontWeight: 600 }}> / {data.interviewSlots}</span></div>
           <div className="muted" style={{ fontSize: 12 }}>interview slots left</div>
         </div>
         <button className="btn btn-hero btn-lg" disabled={actions.busy} onClick={actions.continueGame}>Continue</button>
@@ -218,7 +218,7 @@ export function CombineScreen(): JSX.Element {
         {/* ── your targets ── */}
         <div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 6 }}>
-            <div style={{ fontFamily: 'var(--display)', fontSize: 20, fontWeight: 800 }}>{targets.own > 0 ? 'Your targets' : 'The top of the lists'}</div>
+            <div style={{ fontFamily: 'var(--display)', fontSize: 16.5, fontWeight: 800 }}>{targets.own > 0 ? 'Your targets' : 'The top of the lists'}</div>
             <div className="muted" style={{ fontSize: 13 }}>
               {targets.own > 0
                 ? `${targets.own} of the players you shortlisted, pinned or rank highly were tested.${targets.more > 0 ? ` ${targets.more} more are in the table below.` : ''}`
@@ -241,9 +241,9 @@ export function CombineScreen(): JSX.Element {
           <div className="panel" style={{ padding: 12 }} data-testid="combine-gains">
             <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 8 }}>What your scouts know now</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center' }}>
-              <div><div style={{ fontFamily: 'var(--display)', fontSize: 28, fontWeight: 800 }}>{g.players}</div><div className="muted" style={{ fontSize: 12 }}>files thicker</div></div>
-              <div><div style={{ fontFamily: 'var(--display)', fontSize: 28, fontWeight: 800, color: 'var(--success)' }}>+{g.avgGain}</div><div className="muted" style={{ fontSize: 12 }}>points of knowledge each, on average</div></div>
-              <div><div style={{ fontFamily: 'var(--display)', fontSize: 28, fontWeight: 800 }}>{g.firstRealRead}</div><div className="muted" style={{ fontSize: 12 }}>first real reads</div></div>
+              <div><div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 800 }}>{g.players}</div><div className="muted" style={{ fontSize: 12 }}>files thicker</div></div>
+              <div><div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 800, color: 'var(--success)' }}>+{g.avgGain}</div><div className="muted" style={{ fontSize: 12 }}>points of knowledge each, on average</div></div>
+              <div><div style={{ fontFamily: 'var(--display)', fontSize: 23, fontWeight: 800 }}>{g.firstRealRead}</div><div className="muted" style={{ fontSize: 12 }}>first real reads</div></div>
             </div>
             <div className="muted" style={{ fontSize: 13, lineHeight: 1.5, marginTop: 8 }}>
               {g.movedUpABand} prospect{g.movedUpABand === 1 ? '' : 's'} moved up a band on your scouts&apos; read

@@ -154,7 +154,7 @@ function ClockBand(props: { clock: DeadlineClockView; warnings: DeadlineWarningV
         style={{ background: '#150b0e', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
       >
         <div style={{ minWidth: 176 }}>
-          <div style={{ fontFamily: 'var(--display)', fontSize: 35, fontWeight: 800, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 28.5, fontWeight: 800, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger, #e05555)' }}>{clock.leftLabel}</div>
         </div>
 
@@ -426,7 +426,7 @@ const BAND_ROW: React.CSSProperties = {
   padding: '7px 12px', fontSize: 12.5,
 }
 const SECTION_LABEL: React.CSSProperties = {
-  fontFamily: 'var(--display)', fontSize: 15.5, lineHeight: 1.2, letterSpacing: 1.4, textTransform: 'uppercase',
+  fontFamily: 'var(--display)', fontSize: 12.5, lineHeight: 1.2, letterSpacing: 0, textTransform: 'uppercase',
   color: 'var(--text)', marginBottom: 6, fontWeight: 700,
   display: 'flex', alignItems: 'center', gap: 5,
   // sits straight on the war-room photo: its own dark strip keeps it readable
