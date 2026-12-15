@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import type { CalendarEntry, CalendarView } from '../../worker/protocol'
-import { TeamCrest } from '../components/Crest'
+import { useTeamCrestColor, TeamCrest } from '../components/Crest'
 import { useNav, type ScreenId } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
@@ -415,6 +415,7 @@ function keyDateMeta(label: string): { Cmp: KeyDateIcon; screen?: ScreenId } {
 
 function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
   const nav = useNav()
+  const oppColor = useTeamCrestColor(entry.kind === 'game' ? entry.opponentAbbr : '')
   if (entry.kind === 'keydate') {
     const meta = keyDateMeta(entry.label)
     const KeyIcon = meta.Cmp
@@ -442,6 +443,7 @@ function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
   const played = entry.result !== null
   return (
     <div
+      style={{ '--opp': oppColor } as React.CSSProperties}
       className={`cal-game${entry.home ? ' is-home' : ''}${isNext ? ' is-next' : ''}${played ? ' is-played' : ''}`}
       onClick={played ? () => nav.navigate('matchcenter', { gameId: entry.gameId }) : undefined}
       title={played ? `${entry.home ? 'vs' : '@'} ${entry.opponentName} — view box score` : `${entry.home ? 'vs' : '@'} ${entry.opponentName}`}
