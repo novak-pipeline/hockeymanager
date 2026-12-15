@@ -28,6 +28,7 @@ import type {
 import { PlayoffOddsCard } from '../components/PlayoffOddsCard'
 import { StacksUpCard } from '../components/StacksUpCard'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
+import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -352,10 +353,11 @@ function PlayerScatter({
   const qLineY = toSvgY(midY)
 
   const quadrants = [
-    { label: 'High xG + High Creation', x: toSvgX(xMax * 0.75), y: toSvgY(yMax * 0.87), anchor: 'middle' },
-    { label: 'High xG + Low Creation',  x: toSvgX(xMin + (midX - xMin) * 0.5), y: toSvgY(yMax * 0.87), anchor: 'middle' },
-    { label: 'Low xG + High Creation',  x: toSvgX(xMax * 0.75), y: toSvgY(yMin + (midY - yMin) * 0.5), anchor: 'middle' },
-    { label: 'Low xG + Low Creation',   x: toSvgX(xMin + (midX - xMin) * 0.5), y: toSvgY(yMin + (midY - yMin) * 0.5), anchor: 'middle' },
+    // in the plot's corners, where few dots go
+    { label: 'High xG + High Creation', x: PAD.left + plotW - 10, y: PAD.top + 17, anchor: 'end' },
+    { label: 'High xG + Low Creation',  x: PAD.left + 10, y: PAD.top + 17, anchor: 'start' },
+    { label: 'Low xG + High Creation',  x: PAD.left + plotW - 10, y: PAD.top + plotH - 9, anchor: 'end' },
+    { label: 'Low xG + Low Creation',   x: PAD.left + 10, y: PAD.top + plotH - 9, anchor: 'start' },
   ]
 
   function xTicks(): number[] {
@@ -412,7 +414,7 @@ function PlayerScatter({
           const maxY = PAD.top + plotH - 3
           const collides = (px: number, py: number): boolean =>
             placed.some((q) => (q.x - px) * (q.x - px) + (q.y - py) * (q.y - py) < 30)
-          return players.map((p) => {
+          const dots = players.map((p) => {
             const isUser = userTeamAbbrs.has(p.teamAbbr)
             let sx = toSvgX(p.xAPer60)
             let sy = toSvgY(p.xgPer60)
@@ -427,6 +429,15 @@ function PlayerScatter({
               }
             }
             placed.push({ x: sx, y: sy })
+            return { p, isUser, sx, sy }
+          })
+          const names = placeScatterNames(
+            dots.map((d) => ({ id: d.p.playerId, x: d.sx, y: d.sy, r: d.isUser ? 5.5 : 4, text: d.isUser ? (d.p.name.split(' ').pop() ?? '') : '', weight: d.p.xgPer60 + d.p.xAPer60 })),
+            { left: PAD.left, right: PAD.left + plotW, top: PAD.top, bottom: PAD.top + plotH },
+            quadrants.map((q) => ({ x: q.anchor === 'end' ? q.x - q.label.length * 6.2 : q.x, y: q.y - 11, w: q.label.length * 6.2, h: 14 })),
+          )
+          return dots.map(({ p, isUser, sx, sy }) => {
+            const name = names.get(p.playerId)
             return (
               <g key={p.playerId}>
                 <circle
@@ -437,8 +448,8 @@ function PlayerScatter({
                   strokeWidth={isUser ? 1.5 : 1}
                   style={{ pointerEvents: 'none' }}
                 />
-                {isUser && (
-                  <text x={sx + 7} y={sy + 4} fontSize={11} fontWeight={700} fill="var(--violet-h)" fontFamily="inherit" style={{ pointerEvents: 'none' }}>
+                {name && (
+                  <text x={name.x} y={name.y} textAnchor={name.anchor} fontSize={11} fontWeight={700} fill="var(--violet-h)" fontFamily="inherit" style={{ pointerEvents: 'none' }}>
                     {p.name.split(' ').pop()}
                   </text>
                 )}
@@ -490,6 +501,16 @@ function ScatterPanel({
   note: string
 }): JSX.Element {
   const [expanded, setExpanded] = useState(false)
+  // The chart is drawn at the panel's own width, so its text stays 11px.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [boxW, setBoxW] = useState(0)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBoxW(Math.floor(el.clientWidth)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   // Esc closes the expanded chart.
   useEffect(() => {
@@ -511,8 +532,8 @@ function ScatterPanel({
           </button>
         )}
       </div>
-      <div style={{ overflowX: 'auto' }}>
-        <PlayerScatter players={players} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
+      <div ref={boxRef} style={{ overflow: 'hidden' }}>
+        {boxW > 0 && <PlayerScatter players={players} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} width={Math.max(480, boxW)} height={boxW > 1100 ? 430 : 360} />}
       </div>
       {expanded && (
         <div
@@ -884,9 +905,9 @@ function CategoryOverview({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
         players={forwards}
         userTeamAbbrs={userTeamAbbrs}
         onPlayerClick={onPlayerClick}
-        note="Click any dot to open the player profile. Hover for details. Quadrant lines at league median."
+        note="Click a dot for his profile, hover for his numbers. A name that won't fit is left to the hover. Dashed lines split the chart in half."
       />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
         <PlayerLeaderTable rows={hub.players} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={xaLeaders} label="xA/60" format={(r) => r.xAPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={[...hub.players].sort((a, b) => b.finishing - a.finishing)} label="Finishing" format={(r) => `${r.finishing >= 0 ? '+' : ''}${r.finishing.toFixed(2)}`} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
@@ -1108,9 +1129,9 @@ function LeagueScopeBody({
         players={hub.xgLeaders}
         userTeamAbbrs={userTeamAbbrs}
         onPlayerClick={onPlayerClick}
-        note="Violet dots = your players. Click any dot to open the player profile. Hover for details. Quadrant lines at league median."
+        note="Dots in your colour are your players. Click a dot for his profile, hover for his numbers. Dashed lines split the chart in half."
       />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
         <PlayerLeaderTable rows={hub.xgLeaders} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={xaLeaders} label="xA/60" format={(r) => r.xAPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={hub.finishingLeaders} label="Finishing" format={(r) => `${r.finishing >= 0 ? '+' : ''}${r.finishing.toFixed(2)}`} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
