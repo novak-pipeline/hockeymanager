@@ -140,8 +140,8 @@ export const ACTION_FLOOR = {
   faceoff: {
     /** Every skater set (stationary) on his spot before the linesman squares the centres up (VT7: 0.5 s). */
     setStill: 0.5,
-    /** From set to the drop (the linesman holds it over the dot). */
-    hold: [0.6, 1.2] as [number, number],
+    /** From set to the drop (the linesman holds it over the dot): long enough to get down over it and be seen set (was 0.6-1.2 s). */
+    hold: [1.1, 1.7] as [number, number],
   },
   contact: {
     /** Centre to centre: a hit's two bodies at contact (VT11 draws them ≤ 4.5 ft). */

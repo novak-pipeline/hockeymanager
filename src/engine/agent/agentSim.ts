@@ -97,6 +97,7 @@ import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
+import { faceoffFacing, faceoffLineup } from './faceoff'
 import { ACTION_FLOOR, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
@@ -301,10 +302,16 @@ const FACEOFF_MIN_WAIT = 1.5
 const FACEOFF_MAX_WAIT = 12
 /**
  * W3 S10 (VT7): how near his faceoff spot a man must stand to be set (ft). The
- * centre's spot is 1.3 ft off the dot, so 2.5 keeps him inside VT7's 4 ft;
- * everyone else keeps the old 3.5 and must also be outside the circle.
+ * centre's spot is 3.1 ft off the dot (faceoff.ts), so 1.2 keeps the two of them
+ * apart; everyone else 2, and he must also be outside the circle.
  */
-const FACEOFF_SET_FT = { centre: 2.5, other: 3.5 }
+const FACEOFF_SET_FT = { centre: 1.2, other: 2 }
+/** Squaring up (2026-12-15): inside this of his spot (ft) he turns to his faceoff facing; set = within ~14 deg of it; the last inches onto the mark in the hold (ft/s). */
+const FACEOFF_SQUARE_AT_FT = 8
+const FACEOFF_SQUARE_COS = 0.97
+const FACEOFF_SQUARE_FTS = 1.8
+/** How long the two centres are locked up over the dot after the drop (s). */
+const FACEOFF_LOCK_S = { clean: 0.35, tie: 0.55 }
 /** W3 S10 (VT7): inside this of his faceoff spot (ft) a man shuffles onto it at this urgency (past the 0.85 glide deadband: he stops ON it). */
 const FACEOFF_SHUFFLE = { ft: 4, urgency: 0.9 }
 /** The faceoff circle's radius (ft, NHL rule 1.8); a man set outside it keeps half a foot clear (he settles a few tenths in the hold). */
@@ -1388,40 +1395,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
 
   /**
    * Legal faceoff alignment (NHL rule 76): the two centres at the dot, every
-   * other skater OUTSIDE the circle — wingers on the hash marks, D back (at
-   * the points in the offensive zone, covering the slot and the far side in
-   * their own). Spots are in each team's attack frame and mirrored to the
-   * dot's side; extra men (PP/6th attacker) stack behind.
+   * other skater OUTSIDE the circle (faceoff.ts faceoffLineup), kept inside the boards.
    */
   const faceoffSpots = (s: Side, dot: XY): Map<Body, XY> => {
     const out = new Map<Body, XY>()
     const a = s.a
     const tk = s.skaters[takerIdxOf(s.sim.unit)]
-    const dx = dot.x * a // dot in this team's attack frame
-    const sy = dot.y >= 0 ? 1 : -1 // boards side of the dot
-    const inOz = dx > 30
-    const inDz = dx < -30
     const fwd = s.skaters.filter((b) => b !== tk && b.player.position !== 'D')
     const dmen = s.skaters.filter((b) => b !== tk && b.player.position === 'D')
-    const put = (b: Body, x: number, y: number): void => {
-      const h = boardsClamp(a * x, y, 2.5)
+    const put = (b: Body, p: XY): void => {
+      const h = boardsClamp(p.x, p.y, 2.5)
       out.set(b, { x: h.x, y: h.y })
     }
-    if (tk) put(tk, dx - 1.3, dot.y)
-    // Wingers: on the hash marks, boards side and slot side.
-    const hashY = [dot.y + sy * 16.5, dot.y - sy * 16.5]
-    fwd.forEach((b, i) => {
-      if (i < 2) put(b, dx - 3, hashY[i])
-      else if (inDz) put(b, dx - 8, dot.y - sy * 22) // the slot (the D is low, behind the circle)
-      else put(b, dx - 16, dot.y - sy * 8)
-    })
-    // Defence. (End dots sit 20 ft off the goal line: in his own end the
-    // strong-side D is low behind the circle, his partner at the far post.)
-    dmen.forEach((b, i) => {
-      if (inOz) put(b, 32, i === 0 ? sy * 20 : -sy * 12)
-      else if (inDz) put(b, i === 0 ? dx - 16 : -84, i === 0 ? dot.y - sy * 7 : -sy * 4)
-      else put(b, dx - 28, i === 0 ? sy * 12 : -sy * 16)
-    })
+    const l = faceoffLineup(a, dot, fwd.length, dmen.length)
+    if (tk) put(tk, l.centre)
+    fwd.forEach((b, i) => put(b, l.forwards[i]!))
+    dmen.forEach((b, i) => put(b, l.defence[i]!))
     return out
   }
 
@@ -1429,13 +1418,26 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const p = pending!
     for (const s of sides) {
       const spots = faceoffSpots(s, p.dot)
+      const tk = s.skaters[takerIdxOf(s.sim.unit)]
       s.skaters.forEach((b) => {
         if (foSetAt !== null) {
           // SET (W2, owner: "no one set and can't even tell there's a
-          // faceoff"): from the linesman stepping in to the drop, nobody moves.
+          // faceoff"): from the linesman stepping in to the drop, nobody skates. The last inches
+          // onto his mark are a shuffle (2026-12-15: the arrive stops half a foot short of a spot,
+          // and a centre a foot and a half off his mark stood beside the other man's shoulder).
           b.vx *= 0.2
           b.vy *= 0.2
-          cmds.set(b, { tx: b.x, ty: b.y, speed: 0.5, arrive: true, urgency: 0.2, faceX: p.dot.x, faceY: p.dot.y })
+          const q = spots.get(b)
+          if (q) {
+            const gx = q.x - b.x
+            const gy = q.y - b.y
+            const g = Math.hypot(gx, gy)
+            const k = g > 1e-3 ? Math.min(1, (FACEOFF_SQUARE_FTS * FRAME_DT) / g) : 0
+            b.x += gx * k
+            b.y += gy * k
+          }
+          const f = faceoffFacing(s.a, p.dot, q ?? b, b === tk)
+          cmds.set(b, { tx: b.x, ty: b.y, speed: 0.5, arrive: true, urgency: 0.2, faceX: f.x, faceY: f.y })
           return
         }
         const spot = spots.get(b) ?? { x: b.x, y: b.y }
@@ -1458,6 +1460,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           }
         }
         const d = Math.hypot(tx - b.x, ty - b.y)
+        // (skating there he watches the dot; coming onto his mark he squares up)
+        const face = d < FACEOFF_SQUARE_AT_FT ? faceoffFacing(s.a, p.dot, spot, b === tk) : p.dot
         cmds.set(b, {
           tx,
           ty,
@@ -1468,8 +1472,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // ~1.7 ft short of it, so a winger short of his hash mark stood inside
           // the circle and the centre 3 ft off the dot.
           urgency: S10_DEV.foSet && d < FACEOFF_SHUFFLE.ft ? FACEOFF_SHUFFLE.urgency : 0.45,
-          faceX: p.dot.x,
-          faceY: p.dot.y
+          faceX: face.x,
+          faceY: face.y
         })
       })
     }
@@ -1504,6 +1508,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // running clock paid for the wait in live play; the clock now stops at
           // the whistle, so the linesman waits for a real set (W3 S3).
           if (speedOf(b) > 2.5) set = false
+          // ...and squared up (2026-12-15: draws went down with a centre 90-118 degrees off)
+          if (q && waited < FACEOFF_MAX_WAIT) {
+            const f = faceoffFacing(s.a, p.dot, q, b === tk)
+            const l = Math.hypot(f.x - b.x, f.y - b.y) || 1
+            if ((b.hx * (f.x - b.x) + b.hy * (f.y - b.y)) / l < FACEOFF_SQUARE_COS) set = false
+          }
         }
       }
     }
@@ -1578,6 +1588,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     w.passTo = target
     flight = { kind: 'loose', side: clean ? win : null, from: winner, releaseAdv: -99, untouched: false, tried: tries(hC, aC) }
     void lose
+    // The two who took it are in each other's sticks for a beat: over the dot with no stride in them until one gets
+    // free (they used to skate straight through each other the instant it dropped). Same for both, so the draw's
+    // winner keeps his edge; a tied-up puck is the wingers' to dig out.
+    for (const b of [hC, aC]) b.stun = Math.max(b.stun, tieUpDraw ? FACEOFF_LOCK_S.tie : FACEOFF_LOCK_S.clean)
     touches.length = 0
     if (tm) tm.faceoffs++
     ev({
