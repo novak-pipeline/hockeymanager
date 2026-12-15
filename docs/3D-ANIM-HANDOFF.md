@@ -998,10 +998,14 @@ C, `SAFE_BACK`: a pass toward their line is priced by where a miss runs to, and 
 
 Shot mix (6b): A alone gave 71% of shots on goal from the slot and 4% from the point. `POINT_SHOT`: a D with a lane, or a lane and a mate in
 front of the goalie, shoots. The total is held by what reaches the net, not by fewer decisions: `SHOT_BLOCK.base` 1.5 -> 2.1, `missBase`
-0.3 -> 0.36, `missPress` 0.35 -> 1.3 (a man with a checker on him misses), `finishK` 0.82. 10 games: slot 54%, point 15%, D 27% of shots on
+0.3 -> 0.36, `missPress` 0.35 -> 0.8 (a man with a checker on him misses), `finishK` 0.82. First version, 10 games: slot 54%, point 15%, D 27% of shots on
 goal; a man in the slot with a clear lane still shoots 32%. The targets (D a quarter to a third of shots on goal, about 30 shots a team) are
 ESTIMATES: nothing in our docs measures them. Offsides: the pass check now reads the PUCK, not the carrier's body (he backed over the line
 and passed it in on top of his mates): 2-3 a game, most of them a puck bouncing off a man on his way out.
+
+Power play: it fell to 14% (from 16-18%): `SAFE_BACK` had priced the feed to the point out of the set-up (off on the power play now) and the
+stronger blocking shut its lanes (`PP_LANE` 0.5 -> 0.38); `ppFinishK` 1.42 -> 1.6. Past INCLOSE.deadline in tight the danger rules let go of the
+carrier and the shot comes first, from a decent angle only (VT16 camping came back without it, corner shots without the angle).
 
 Trap: `VAL.oz` also priced the puck LOST in a side's own end, so raising it made every breakout a panic (settled forechecks 28 -> 18 per three
 games). `VAL.ozRisk` (0.14) now prices the loss. At the dots: of the carriers who bring it there themselves after an entry (a quarter of

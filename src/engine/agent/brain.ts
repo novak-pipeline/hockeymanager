@@ -500,7 +500,7 @@ export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, margi
  * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.5
  * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
  */
-export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.45, nowK: 4, readK: 5, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08 }
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.45, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
 /** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
 export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
 /** Where each man is cutting to (by body: a game's bodies are its own). */
@@ -1566,7 +1566,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // SAFE_BACK (Match logic 6, owner: "a lot of dumb missed passes or backwards passes that go out of the zone"): in their zone a pass
   // toward the line is priced by where a miss goes - out over it the whole possession is gone - and goes only to a man who is there:
   // set, his chest to it, well inside the line
-  if (SAFE_BACK.on && adv > BLUE_X && !opp.pulled) {
+  if (SAFE_BACK.on && adv > BLUE_X && !opp.pulled && !me.powerPlay) {
     const py = r01(c.player.ratings.technical.passing)
     const sig = (PASS_PLAY.aimBase + Math.pow(1 - py, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * PASS_PLAY.aimPressure)
     for (const o of opts) {
@@ -1588,7 +1588,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   // DANGER: the slot is their ground to defend - the puck goes in there to be shot. Into a covered man, or on his own stick with no
   // lane waiting there, it is not the play (the puck went through the slot 300 times a game and 11% of those were shots)
-  if (danger && !me.powerPlay) {
+  // (past his moment in tight - INCLOSE.deadline - anything that gets it off his stick is on, and the shot first: VT16's crease camping)
+  const overdue = w.nearBy === c && w.nearSince >= 0 && w.t - w.nearSince > INCLOSE.deadline && !opp.pulled
+  if (overdue && netAng < DANGER.maxAng) for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + DANGER.overdueK
+  if (danger && !me.powerPlay && !overdue) {
     const inD = (x: number, y: number): boolean => x * a < GOAL_X - 2 && Math.abs(y) < SLOT_SHOOT.halfW && Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft
     const here = inD(c.x, c.y)
     for (const o of opts) {
@@ -1814,7 +1817,8 @@ function assignRoles(me: Side, pool: Body[], table: readonly RoleSpot[], targets
  */
 export const SCREEN = { minShotFt: 45, outFt: 6 }
 /** W3 S8: a power-play shot from beyond `minFt` is taken only through a lane at least this open (laneOpen); a one-timer on the power play likewise (`oneTimer`), else he catches it. */
-export const PP_LANE = { min: 0.5, minFt: 22, oneTimer: 0.5 }
+// (0.5 -> 0.38 with SHOT_BLOCK 1.5 -> 2.1: the same bodies in the lane as before)
+export const PP_LANE = { min: 0.38, minFt: 22, oneTimer: 0.38 }
 /** W3 S8: the power play's net-front man screens at least this hard (the playbook's screen is the 5-on-5 one). */
 export const PP_SCREEN_K = 0.85
 

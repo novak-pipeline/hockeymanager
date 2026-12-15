@@ -210,8 +210,8 @@ export const AGENT_TUNING = {
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
   missBase: 0.36,
-  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 1.3, the slot is shot from with men on him. */
-  missPress: 1.3,
+  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. */
+  missPress: 0.8,
   /** Poke-check success scale (takeaways). */
   pokeK: 0.04,
   /** Stick-check success multiplier on a carrier who is standing still. */
@@ -241,7 +241,7 @@ export const AGENT_TUNING = {
   // with time) - and for the S8 kill (its lane and seam men, the box shading to
   // the puck). With the S8 set-ups, entries and the lane read in and the old
   // 1.12 the coach run read PP% 16.7 (S7 16.6): the play changed, not the finish.
-  ppFinishK: 1.42
+  ppFinishK: 1.6
 }
 
 /** The power play's finishing edge over the 5-on-5 xG surface (W3 S8: AGENT_TUNING.ppFinishK, tunable by the harness). */
