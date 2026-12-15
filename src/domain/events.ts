@@ -339,6 +339,7 @@ export type StoppageDetail =
   | 'penalty' // a penalty called: the offending side's end
   | 'fight' // a fight: nearest dot in that zone
   | 'goal' // centre ice
+  | 'injury' // additive (2026-12-14): a man is down hurt: nearest dot in that zone
 
 export type StoppageEvent = GameEventBase & {
   type: 'whistle' | 'periodEnd' | 'gameEnd'
@@ -428,6 +429,31 @@ export interface FightWhy {
   hits: number
   /** The heat the two clubs carried into tonight from their rivalry and earlier meetings (0 none .. 1), as the shell handed it in. */
   carried?: number
+}
+
+/** What hurt him (InjuryEvent). */
+export type InjuryCause = 'hit' | 'boards' | 'block' | 'tangle' | 'nonContact' | 'fight'
+/**
+ * Additive (agent engine, 2026-12-14): a man goes down hurt and does not return tonight. At the moment it happens;
+ * the seconds after it are filled in as they are known (absent when the period ended first).
+ */
+export type InjuryEvent = GameEventBase & {
+  type: 'injury'
+  player: PlayerRef
+  team: TeamRef
+  pos: XY
+  cause: InjuryCause
+  /** How it looked, not how bad it is: he got himself off, or he was helped off. The diagnosis is the career's. */
+  severity: 'light' | 'serious'
+  /** The man who hit him, tangled with him, fought him, or whose shot he blocked. */
+  byPlayer?: PlayerRef
+  /** The team-mates who go to him (and, when serious, take him off). */
+  helpers?: PlayerRef[]
+  /** Playback seconds after this event: the whistle, he starts to get up, he sets off, he is off the ice. */
+  whistleS?: number
+  riseS?: number
+  goS?: number
+  offS?: number
 }
 
 /** One skater's position at a single tick. */
@@ -532,6 +558,7 @@ export type GameEvent =
   | PokeCheckEvent
   | TacticChangeEvent
   | FightEvent
+  | InjuryEvent
 
 export type GameEventType = GameEvent['type']
 

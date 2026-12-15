@@ -60,6 +60,8 @@ export const EVENT_SFX: Record<GameEventType, readonly SfxKey[]> = {
   periodEnd: ['horn_period'],
   gameEnd: ['horn_period'],
   fight: ['fight_scuffle', 'fight_punch', 'check', 'crowd_roar'],
+  // the fall has its own hit; then the building goes quiet, and the sticks tap on the boards as he leaves
+  injury: ['crowd_groan', 'stick_pass'],
   lineChange: ['boards_puck'],
   frame: ['skate_stride', 'skate_stop', 'skate_cross'],
   // a coach's decision at a stop point makes no sound on the ice
@@ -238,7 +240,7 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
         fx(t, 'whistle', ev.reason === 'penalty' ? 1.0 : 0.85, p.x, p.y, 'whistle', { duck: 0.7 })
         // the organist plays into some of the stops (never under a goal or a penalty call)
         stopIx++
-        if (ev.reason !== 'goal' && ev.reason !== 'penalty' && t - lastOrgan > 45 && hash01(stopIx * 7.3) < 0.4) {
+        if (ev.reason !== 'goal' && ev.reason !== 'penalty' && ev.detail !== 'injury' && t - lastOrgan > 45 && hash01(stopIx * 7.3) < 0.4) {
           crowd(t + 1.4, 'organ', 0.8, 'whistle', 0.12)
           lastOrgan = t
         }
@@ -257,6 +259,14 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
           if (b.kind === 'punch') fx(t + b.at, 'fight_punch', b.landed ? (b.heavy ? 1.0 : 0.75) : 0.35, fx0, fy, 'fight')
           else if (b.kind === 'grab' || b.kind === 'clinch') fx(t + b.at, 'fight_scuffle', 0.6, fx0, fy, 'fight')
           else if (b.kind === 'down') fx(t + b.at, 'check', 0.9, fx0, fy, 'fight', { buzz: 0.3 })
+        }
+        break
+      }
+      case 'injury': {
+        crowd(t + 0.6, 'crowd_groan', 0.5, 'injury', 0)
+        if (ev.goS !== undefined && ev.offS !== undefined) {
+          // both benches, sticks on the boards: a few seconds as he gets going
+          for (let i = 0; i < 12; i++) fx(t + ev.goS + 0.4 + i * 0.26 + hash01(i * 3.1) * 0.08, 'stick_pass', 0.3, i % 2 ? -0.15 : 0.15, 1, 'injury')
         }
         break
       }
