@@ -123,7 +123,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.11, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -234,6 +234,19 @@ export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45,
 export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
 /** WIDE_SHOT (Match logic 4e): a shot from within `boardsFt` of the boards or over `deg` off the net, inside 50 ft, is worth x`k` (even strength / short). */
 export const WIDE_SHOT = { on: true, k: 0.5, boardsFt: 12, deg: 55 }
+/**
+ * PASS_PLAY (Match logic 5, owner 2026-12-14: "players 'miss' a pass a lot"). Aim error (rad, sd) `aimBase` + (1 - passing)^1.5 x
+ * `aimSkill`, up with a checker on him (`aimPressure`) and tired legs (`aimTired`); the lead is drawn at the release; the man it is for
+ * holds his line through the wind-up; a pass he bobbles keeps `bobbleK` of its speed. `on: false` is the old passing.
+ */
+export const PASS_PLAY = { on: true, aimBase: 0.014, aimSkill: 0.2, aimPressure: 0.8, aimTired: 0.5, bobbleK: 0.12, lineFt: 7 }
+/** KEEP_IN (Match logic 5): a D at their line goes for a loose puck in the zone when he is there `marginS` before any of them, his partner behind him. */
+export const KEEP_IN = { on: true, marginS: 0.3 }
+/**
+ * ZONE_PLAY (Match logic 5): even-strength shots from beyond `farFt` of the net are worth x`farK`, and x`shutK` with a lane under `lane`
+ * (laneOpen); taking the puck back out of their zone is worth x`outK` while the pressure on him is under `outPressure`.
+ */
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, outK: 0.3, outPressure: 0.75, otLane: 0.6, holdLane: 0.22, pointFt: 6 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -1153,7 +1166,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // blue line — when it is not the rush.
     const backOkBase = adv <= VAL.regroupMaxX
     // (line changes: nobody passes to a man on his way to the bench, or to one coming over the boards)
-    const mates = me.skaters.filter((b) => b !== c && !(dz && (me.leaving.has(b) || (me.leaving.size > 0 && b.y > DANGER_PLAY.benchY - DANGER_PLAY.benchFt && Math.abs(Math.abs(b.x) - DANGER_PLAY.benchX) < DANGER_PLAY.benchFt))))
+    const mates = me.skaters.filter((b) => b !== c && !(PASS_PLAY.on && b.stun > 0) && !(dz && (me.leaving.has(b) || (me.leaving.size > 0 && b.y > DANGER_PLAY.benchY - DANGER_PLAY.benchFt && Math.abs(Math.abs(b.x) - DANGER_PLAY.benchX) < DANGER_PLAY.benchFt))))
     // W3 S5: what the puck is worth on HIS stick (the bar a pass has to clear) and how open he is
     const curV = adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled ? Math.max(cur, shotValue(me, opps, c, c.x, c.y, eager, false, opp.goalie) * VAL.passShot) : cur
     const myOpen = nearestTo(opps, c.x, c.y).d
@@ -1404,6 +1417,20 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     const dN = Math.hypot(dxN, c.y)
     if (dN <= 50 && (angW > WIDE_SHOT.deg || distToBoards(c.x, c.y) < WIDE_SHOT.boardsFt)) {
       for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= WIDE_SHOT.k
+    }
+  }
+  // ZONE_PLAY (Match logic 5, owner: "it limits the action moments when teams are really cycling it around"): settled at even strength
+  // he does not fire it into shins or off the wall from distance - with no lane he moves it (a third of all attempts were blocked) -
+  // and he does not take or send the puck back out over their line unless he is being run out of it.
+  if (ZONE_PLAY.on && adv > BLUE_X && !opp.pulled && !breakaway && !oddMan) {
+    const dNc = Math.hypot(a * GOAL_X - c.x, c.y)
+    const shut = !me.powerPlay && dNc > ZONE_PLAY.farFt && laneOpen(opps, c.x, c.y, a) < ZONE_PLAY.lane
+    const others = opts.some((o) => o.act.kind === 'pass' || o.act.kind === 'carry')
+    for (const o of opts) {
+      const act = o.act
+      if (act.kind === 'shoot' && others && o.ev > 0) o.ev *= shut ? ZONE_PLAY.shutK : !me.powerPlay && dNc > ZONE_PLAY.farFt ? ZONE_PLAY.farK : 1
+      const ex = act.kind === 'carry' ? act.cmd.tx * a : act.kind === 'pass' ? act.at.x * a : 99
+      if (ex < BLUE_X + 1 && pressure < ZONE_PLAY.outPressure) o.ev = o.ev > 0 ? o.ev * ZONE_PLAY.outK : o.ev - 0.01
     }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his
@@ -1855,6 +1882,9 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       if (b.player.position !== 'D' || !guard) return true
       const ip = icpt.get(b)!
       if (ip.p.x * a <= safety) return true
+      // (KEEP_IN: in their zone the point man holds a rim or a wide shot in at the line when he is there first - the 1.3 s margin is
+      // for a chip past him in open ice; not with nobody of ours behind the play)
+      if (KEEP_IN.on && ip.p.x * a > BLUE_X && b.x * a > BLUE_X - 4 && me.skaters.some((q) => q !== b && q.player.position === 'D' && q.x * a < ip.p.x * a + 2)) return ip.t + KEEP_IN.marginS < theirBest
       return ip.t + D_SAFETY.stepUpMargin < theirBest
     }
     if (w.passTo && sorted.includes(w.passTo)) {
@@ -1909,6 +1939,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       const ip = icpt.get(b)?.p ?? { x: puck.x, y: puck.y }
       let tx = ip.x
       let ty = ip.y
+      let stride = false
       // A pass led to a man in motion: if he keeps skating his line the puck
       // meets him (it was aimed where he'd be) — he takes it in stride instead
       // of pulling up on the intercept point to wait for it.
@@ -1921,6 +1952,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         if (miss < VAL.keepRoute) {
           tx = b.x + b.vx
           ty = b.y + b.vy
+          stride = true
         }
       }
       let h: XY = boardsClamp(tx, ty, 1.5)
@@ -1996,7 +2028,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
           h = { x: h.x - fx * CARRY_AHEAD_FT * 0.8, y: h.y - fy * CARRY_AHEAD_FT * 0.8 }
         }
       }
-      cmds.set(b, { tx: h.x, ty: h.y, speed: b.caps.top * (far ? 1 : 0.9), arrive: false, urgency: 1, ...face })
+      cmds.set(b, { tx: h.x, ty: h.y, speed: stride && PASS_PLAY.on ? speedOf(b) : b.caps.top * (far ? 1 : 0.9), arrive: false, urgency: 1, ...face })
       me.roles.set(b, 'CHASE')
       setJob(plans, b, w.t, 'chase', null, 'CHASE')
     }
@@ -2647,7 +2679,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         // creep that never quite arrives (the "standing" look).
         if (Math.hypot(t.x - b.x, t.y - b.y) > 3) urgency = Math.max(urgency, PLAN.supportUrgency)
       }
-      if (onPoint && t.x * a < BLUE_X + 3) t = { x: a * (BLUE_X + 3), y: t.y }
+      if (onPoint && t.x * a < BLUE_X + (ZONE_PLAY.on ? ZONE_PLAY.pointFt : 3)) t = { x: a * (BLUE_X + (ZONE_PLAY.on ? ZONE_PLAY.pointFt : 3)), y: t.y }
       // Late to the line after the entry: get up there (the puck can come back).
       if (onPoint && b.x * a < BLUE_X + 2) urgency = Math.max(urgency, 0.95)
     }
