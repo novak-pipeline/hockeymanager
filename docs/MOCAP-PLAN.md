@@ -82,6 +82,11 @@ camera steady, real speed or a known slow-motion rate. Backups are in `K:\codex-
 3. **Group B**, then **C**.
 4. A move ships only after its side-by-side passes. The old clip stays available as a switch until then.
 
+## Fix later
+
+- Wrist-shot follow-through (owner, 2026-12-15): the real blade finishes toe-up, vertical, at the end of a higher shaft; ours lies flat and lower.
+- Live play: the arms look bent next to the isolated take. Compare the same take and frame alone and in game first.
+
 ## Risks
 
 - One camera cannot see depth or a hidden arm: expect clean-up, worst on shots seen from behind and on the stick arm.
