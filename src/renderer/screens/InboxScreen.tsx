@@ -277,6 +277,11 @@ export function InboxScreen(): JSX.Element {
   const unreadItems = ordered.filter((i) => !i.read)
   const readItems = ordered.filter((i) => i.read)
 
+  // Nothing opened yet: the pane shows the top message as a PREVIEW. It is never
+  // `selected`, and only leaving a selected message marks it read (handleSelect),
+  // so looking at the inbox can't clear anything by itself.
+  const shown = selected ?? ordered[0] ?? null
+
   // Open a message WITHOUT marking it read — instead mark the one you're
   // LEAVING as read. The message you're currently reading stays in the Unread
   // section (highlighted) until you move on, so it's clear where you are in the
@@ -492,7 +497,7 @@ export function InboxScreen(): JSX.Element {
         </div>
 
         {/* Right: reading pane (fills the full column height) */}
-        {selected ? (
+        {shown ? (
           // A3: the reading pane is a FLEX COLUMN of fixed height, and the panes
           // below set minHeight:100%. Without flexShrink:0 on them, flex shrank
           // each pane back to exactly the container height while its content ran
@@ -500,15 +505,24 @@ export function InboxScreen(): JSX.Element {
           // message (the draft-class breakdown truncating mid-list) had no
           // scrollbar because nothing overflowed THIS box either. flexShrink:0
           // lets a pane keep its content height so this container scrolls.
-          <div style={{ overflowY: 'auto', minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
+            {!selected && (
+              <div className="inbox-preview-note">
+                {shown.read
+                  ? 'Nothing unread. This is the latest message.'
+                  : 'First in the pile. It stays unread until you open it from the list.'}
+              </div>
+            )}
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
             <ReadingPane
-              item={selected}
+              item={shown}
               playerInfo={data.playerInfo}
               teamInfo={data.teamInfo}
               navigate={nav.navigate}
               prospectTriage={data.prospectTriage}
               onTriageChanged={refetch}
             />
+            </div>
           </div>
         ) : (
           <div
@@ -522,7 +536,7 @@ export function InboxScreen(): JSX.Element {
               fontStyle: 'italic',
             }}
           >
-            Select a message to read it · press Space for the next unread.
+            No messages{categoryFilter ? ' in this category' : ''}.
           </div>
         )}
       </div>
@@ -646,14 +660,14 @@ function SectionHeader({ label, muted }: { label: string; muted?: boolean }): JS
         top: 0,
         zIndex: 1,
         padding: '5px var(--sp-3)',
-        fontSize: 10,
+        fontFamily: 'var(--display)',
+        fontSize: 13.5,
         fontWeight: 700,
-        letterSpacing: 0.4,
+        letterSpacing: 1,
         textTransform: 'uppercase',
-        color: muted ? 'var(--muted)' : 'var(--accent)',
-        background: 'var(--panel, #1a1a24)',
+        color: muted ? 'var(--muted)' : 'var(--violet-h)',
+        background: 'var(--bg2)',
         borderBottom: '1px solid var(--line)',
-        opacity: muted ? 0.8 : 1,
       }}
     >
       {label}
