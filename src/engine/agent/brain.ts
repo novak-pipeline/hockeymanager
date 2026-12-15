@@ -237,7 +237,7 @@ export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45,
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, stepOut: true, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
@@ -2231,24 +2231,6 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
           presser = b
         }
       }
-    }
-  }
-  // GAP_PLAY.stepOut: the man on him is chasing from behind and he is coming down to the dots alone - the goal-side man steps out to
-  // him, as long as that leaves none of them free in the middle (the D stood at the net front and watched him walk in)
-  if (GAP_PLAY.on && GAP_PLAY.stepOut && presser && threat && theyHaveIt && !lone && !me.shorthanded && !me.ot) {
-    const tx = threat.x * a
-    if (tx < -42 && tx > -78 && threat.vx * a < -4 && (presser.x - threat.x) * a > 5 && Math.hypot(presser.x - threat.x, presser.y - threat.y) > 7) {
-      let best: Body | null = null
-      let bt = Infinity
-      for (const b of pool) {
-        if (b === presser || chasers.has(b) || b.x * a > tx + 4) continue
-        const tt = reachTime(b, threat.x + threat.vx * 0.5, threat.y + threat.vy * 0.5)
-        if (tt < bt) {
-          bt = tt
-          best = b
-        }
-      }
-      if (best && !opp.skaters.some((o) => o !== threat && Math.abs(o.y) < 22 && o.x * a < tx + 14 && !me.skaters.some((q) => q !== best && q !== presser && Math.hypot(q.x - o.x, q.y - o.y) < 10))) presser = best
     }
   }
   // W3 S8, the kill in our zone: the man nearest the puck is on it - the

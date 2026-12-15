@@ -1003,6 +1003,11 @@ goal; a man in the slot with a clear lane still shoots 32%. The targets (D a qua
 ESTIMATES: nothing in our docs measures them. Offsides: the pass check now reads the PUCK, not the carrier's body (he backed over the line
 and passed it in on top of his mates): 2-3 a game, most of them a puck bouncing off a man on his way out.
 
+Trap: `VAL.oz` also priced the puck LOST in a side's own end, so raising it made every breakout a panic (settled forechecks 28 -> 18 per three
+games). `VAL.ozRisk` (0.14) now prices the loss. At the dots: of the carriers who bring it there themselves after an entry (a quarter of
+entries) 12% have nobody within 8 ft, 3% through the middle. Tried and dropped: the goal-side man stepping out to a carrier chased from
+behind - it released the chaser and the new man came late (27% alone).
+
 The offside judge (VT18) and the sim disagree by 0.06 ft on when the puck has left the zone (0.75 against 0.625 + frames): a puck that bounces
 off the boards at 24.3 ft and is picked up by a man who is onside can read as a missed call.
 

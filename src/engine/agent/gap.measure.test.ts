@@ -53,7 +53,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
     let gainT = 0
     let side: boolean | null = null
     let red = -1
-    let came = false
+    let came: string | null = null
     for (const e of out.stream) {
       if (e.type === 'faceoff') live = true
       if (e.type === 'whistle' || e.type === 'goal' || e.type === 'periodEnd') live = false
@@ -66,7 +66,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
         side = home
         gainT = playAbsT(e)
         red = -1
-        came = false
+        came = null
       }
       const a = (home ? 1 : -1) * Math.sign(e.awayGoalie.pos.x || 1)
       const me = (home ? e.home : e.away).find((s) => s.player === e.puckCarrier)
@@ -101,7 +101,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
       }
       if (cross(25)) {
         entries++
-        came = true
+        came = e.puckCarrier as string
         add('rush: blue line', nd)
         closing.push(V(me) - V(nD))
         if (any > 15) free++
@@ -116,9 +116,10 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
         }
         if (nd < 11 && red > 0 && red < 22 && V(me) > 16 && V(nD) > 10 && good.length < 8) good.push(`seed ${5000 + g} P${e.period} ${(e.t - 4).toFixed(0)}-${(e.t + 4).toFixed(0)} s (gap ${red.toFixed(0)} ft at the red line, ${nd.toFixed(0)} at the blue, carrier ${V(me).toFixed(0)} ft/s, D ${V(nD).toFixed(0)})`)
       }
-      if (came && cross(69)) {
+      if (came !== null && came !== e.puckCarrier) came = null
+      if (came !== null && cross(69)) {
         dots++
-        came = false
+        came = null
         if (any > 8) dotsFree++
         if (any > 8 && Math.abs(cy) < 24) dotsWide++
       }
