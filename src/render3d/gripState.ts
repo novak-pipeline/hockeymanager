@@ -142,6 +142,8 @@ export interface GripInput {
   puckW?: number
   /** The low hand this far further down the shaft than its hold has it (ft; a man down over a faceoff). */
   lowDown?: number
+  /** Carry through a crossover. Tuck lifts the knob as the blade draws under the hips. */
+  deke?: { weight: number; tuck: number }
   /**
    * Where the top hand sits while the blade is on `puck` (root frame, authored left-handed, ft: out to his top-hand
    * side and up) and how much of it (0..1): a man down over a faceoff has the knob back by his hip and the blade

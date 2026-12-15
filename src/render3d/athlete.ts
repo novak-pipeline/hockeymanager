@@ -2194,6 +2194,51 @@ export class AthleteRig {
       }
     }
 
+    if (paired && grip?.deke && puckHeel) {
+      // After smoothing, turn the whole assembly around the knob so the blade stays down.
+      const { weight, tuck } = grip.deke
+      const pivot = _rGm.copy(heel).addScaledVector(dir, L)
+      const target = _rA.copy(pivot)
+      if (tuck > 0) target.lerp(_rB.set(-0.76, 3.93, 1.96), tuck)
+      const down = _rB.copy(heel).sub(pivot)
+      down.addScaledVector(up, -down.dot(up))
+      if (tuck > 0) {
+        // Roll around the forehand edge and back out on the same side. Interpolating
+        // opposing aim vectors through zero can reverse the shaft in a single frame.
+        const angle = Math.atan2(down.x, down.z)
+        const sweep = angle + (3.35 - angle) * tuck
+        down.set(Math.sin(sweep), 0, Math.cos(sweep))
+        down.addScaledVector(up, -down.dot(up))
+      }
+      const height = Math.max(0, Math.min(L - 0.04, target.dot(up) - iceC))
+      down.setLength(Math.sqrt(L * L - height * height)).addScaledVector(up, -height)
+      const turn = _rDq.setFromUnitVectors(dir, down.negate().normalize())
+      turn.slerp(_rQ0.identity(), 1 - weight)
+      sq.premultiply(turn)
+      hq.premultiply(turn)
+      lq.premultiply(turn)
+      dir.applyQuaternion(turn)
+      for (const point of [heel, wrist, lp]) point.sub(pivot).applyQuaternion(turn).add(target)
+      if (tuck > 0) {
+        // Shorten the grip as he brings the knob up. Both palms stay on the same line.
+        const low = _rC.copy(target).addScaledVector(dir, -1.34).sub(_rB.copy(this.gripPalm.L).applyQuaternion(lq))
+        // Lead the lower glove across the body against the arm and wrist limits.
+        low.x -= 0.65
+        lp.lerp(low, tuck)
+        wrist.lerp(_rC.copy(target).sub(_rB.copy(this.gripPalm.R).applyQuaternion(hq)), tuck)
+      }
+      // Slide the lower palm up the stick as his arm nears full extension.
+      const sh = _rA.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
+      const v = _rB.copy(lp).sub(sh)
+      const along = v.dot(dir)
+      const radius = (this.dims.upperArm + this.dims.forearm) * 0.96
+      const slack = radius * radius - v.lengthSq() + along * along
+      if (along < 0 && v.lengthSq() > radius * radius) {
+        const room = Math.max(0, _rC.copy(wrist).sub(lp).dot(dir) - RIDE.minSpanFt)
+        lp.addScaledVector(dir, weight * Math.min(room, -along - Math.sqrt(Math.max(0, slack))))
+      }
+    }
+
     // ── the top arm follows its hand ──
     {
       this.heldWrist.copy(wrist)
