@@ -76,6 +76,7 @@ it.skipIf(!process.env.DANGER_MEASURE)('danger areas: shots decided and released
           const k = inSlot(dx, dy) ? 'slot' : Math.abs(dy) > 30 || Math.atan2(Math.abs(dy), Math.max(dx, 0.1)) > 0.96 ? 'boards / sharp angle' : d < 45 ? 'circles / mid' : 'point / far'
           const r = (area[k] ??= [0, 0, 0])
           r[0]++
+          if (e.type === 'shot' && res(e.shooter as PlayerId)?.position === 'D') inc(N, 'D shots')
           if (e.type === 'shot') {
             r[1]++
             lastShot = { area: k, t: playAbsT(e) }
@@ -132,7 +133,7 @@ it.skipIf(!process.env.DANGER_MEASURE)('danger areas: shots decided and released
     `SETS decided in the slot ${pg(ins.length)} a game: released from inside it ${pc(shot.filter((s) => inSlot(s.rx, s.ry)).length, ins.length)}, released outside it ${pc(shot.filter((s) => !inSlot(s.rx, s.ry)).length, ins.length)}, called off ${pc(ins.filter((s) => s.end === 'off').length, ins.length)}, lost ${pc(ins.filter((s) => s.end === 'lost').length, ins.length)} | xG decided ${mean(ins.map((s) => xg(s.dx, s.dy))).toFixed(3)}, at the release ${mean(shot.map((s) => xg(s.rx, s.ry))).toFixed(3)} | set ${mean(shot.map((s) => s.wait)).toFixed(2)} s | distance ${mean(shot.map((s) => Math.hypot(s.dx, s.dy))).toFixed(1)} -> ${mean(shot.map((s) => Math.hypot(s.rx, s.ry))).toFixed(1)} ft, off the middle ${mean(shot.map((s) => Math.abs(s.dy))).toFixed(1)} -> ${mean(shot.map((s) => Math.abs(s.ry))).toFixed(1)} ft`,
     `ALL SETS ${pg(tm.sets.length)} a game: called off ${pc(tm.sets.filter((s) => s.end === 'off').length, tm.sets.length)}, pulled ${pc(tm.sets.filter((s) => s.end === 'pulled').length, tm.sets.length)}`,
     `PUCK IN THE SLOT ${pg(n('visits'))} times a game, ${(n('visit s') / Math.max(1, n('visits'))).toFixed(2)} s each (${pg(n('visit s'))} s a game, ${pc(n('visit open s'), n('visit s'))} with a clear lane; came by pass ${pc(n('in passed'), n('visits'))}, carried in ${pc(n('in carried'), n('visits'))}, loose ${pc(n('in loose'), n('visits'))}): ${Object.entries(how).sort((x, y) => y[1] - x[1]).map(([k, q]) => `${k} ${pc(q, n('visits'))}`).join(', ')} | with a clear lane at some point: shot ${pc(n('open visits shot'), n('open visits'))} | skated out, then shot within 2.5 s ${pg(n('shot after leaving'))} a game`,
-    `ATTEMPTS / on goal / goals by area: ${Object.entries(area).sort((x, y) => y[1][0] - x[1][0]).map(([k, r]) => `${k} ${pc(r[0], tot[0])} / ${pc(r[1], tot[1])} / ${pc(r[2], tot[2])}`).join(' | ')} (shots on goal ${pg(tot[1])}, goals ${pg(tot[2])} a game)`,
+    `ATTEMPTS / on goal / goals by area: ${Object.entries(area).sort((x, y) => y[1][0] - x[1][0]).map(([k, r]) => `${k} ${pc(r[0], tot[0])} / ${pc(r[1], tot[1])} / ${pc(r[2], tot[2])}`).join(' | ')} (D take ${pc(n('D shots'), tot[1])} of them; shots on goal ${pg(tot[1])}, goals ${pg(tot[2])} a game)`,
     `OFFSIDES ${pg(tm.offsides)} a game, delayed ${pg(tm.delayedOffsides)} | ${offs.slice(0, 16).map(([k, q]) => `${k} ${pg(q)}`).join(', ')}`,
     `SLOT GOALS: ${good.join('; ')}`
   ]

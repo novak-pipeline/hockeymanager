@@ -996,6 +996,13 @@ step he stood there. Now 0.985.
 
 C, `SAFE_BACK`: a pass toward their line is priced by where a miss runs to, and needs a man who is set, facing it, inside the line, with room.
 
+Shot mix (6b): A alone gave 71% of shots on goal from the slot and 4% from the point. `POINT_SHOT`: a D with a lane, or a lane and a mate in
+front of the goalie, shoots. The total is held by what reaches the net, not by fewer decisions: `SHOT_BLOCK.base` 1.5 -> 2.1, `missBase`
+0.3 -> 0.36, `missPress` 0.35 -> 1.3 (a man with a checker on him misses), `finishK` 0.82. 10 games: slot 54%, point 15%, D 27% of shots on
+goal; a man in the slot with a clear lane still shoots 32%. The targets (D a quarter to a third of shots on goal, about 30 shots a team) are
+ESTIMATES: nothing in our docs measures them. Offsides: the pass check now reads the PUCK, not the carrier's body (he backed over the line
+and passed it in on top of his mates): 2-3 a game, most of them a puck bouncing off a man on his way out.
+
 The offside judge (VT18) and the sim disagree by 0.06 ft on when the puck has left the zone (0.75 against 0.625 + frames): a puck that bounces
 off the boards at 24.3 ft and is picked up by a man who is onside can read as a missed call.
 

@@ -123,7 +123,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.4, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -261,7 +261,7 @@ export const KEEP_IN = { on: true, marginS: 0.3 }
  * (laneOpen); from the point with a lane over `pointLane` x`pointK`. After `patientS` of possession the shot climbs to x`lateK` over
  * `patienceS`. A one-timer needs `otLane`, a loaded shot is pulled down under `holdLane`. `pointFt` is how far inside the line a point man stands.
  */
-export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.22, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.05, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -482,6 +482,12 @@ export function xgAt(x: number, y: number, a: number): number {
   return shotXg({ x: x / 100, y: y / 42.5 }, a)
 }
 
+/**
+ * POINT_SHOT (Match logic 6): a D beyond `fromFt` of the net, inside `halfW`, with a lane of `lane` - or `screenLane` with a mate within
+ * `screenFt` of the net - shoots: worth `add` more, x`screenK` with the screen. (Estimate, no source in our docs: D take about a quarter to
+ * a third of a team's shots on goal.)
+ */
+export const POINT_SHOT = { on: true, fromFt: 40, halfW: 34, lane: 0.6, screenLane: 0.4, screenFt: 16, add: 0.3, screenK: 1.5 }
 /** SAFE_BACK (Match logic 6): passes toward their blue line - `k` the price of a miss that runs out of the zone, `notReadyK` to a man not set for it. */
 export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, marginFt: 5, outV: 6, openFt: 9, reachFt: 5, k: 0.06, notReadyK: 0.3 }
 /**
@@ -491,10 +497,10 @@ export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, margi
  * is as good as it will get he shoots (`nowK`), and more so the better he reads the game (`readK`); skating out of a good spot costs
  * him the chance he leaves (`leaveK`), skating to a better one is worth part of it (`pathK`). `minXg` is where the danger area starts; past
  * `maxAng` rad off the net's middle it is no chance (x`wideK`). Nothing goes INTO the slot without `roomFt` ft or a lane there (x`feedK` a
- * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.4
+ * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.5
  * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
  */
-export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.5, nowK: 3, readK: 4, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.15 }
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.45, nowK: 4, readK: 5, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08 }
 /** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
 export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
 /** Where each man is cutting to (by body: a game's bodies are its own). */
@@ -780,7 +786,8 @@ export function dekeChance(c: Body, o: Body, goalie: boolean): number {
 }
 
 /** Shot blocking: per-body chance scale for a body square in the lane. */
-export const SHOT_BLOCK = { base: 1.5 }
+// (Match logic 6: 1.5 -> 2.1 with the point shots back and the slot shot from more: ~20 blocks a game, and lanes read open that were not)
+export const SHOT_BLOCK = { base: 2.1 }
 /**
  * W3 S9b, the long shot at an empty net: the puck takes ~1 s to get from the
  * red line to the goal, and a man down the lane steps into its path while it
@@ -1490,6 +1497,16 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     for (const o of opts) {
       const act = o.act
       if (act.kind === 'shoot' && others && o.ev > 0) o.ev *= !me.powerPlay && dNc > ZONE_PLAY.farFt ? distK : 1
+    }
+  }
+  // POINT_SHOT: the point man with a lane, or with a body in front of the goalie, puts it on net (tips, screens, rebounds)
+  if (POINT_SHOT.on && adv > BLUE_X && !opp.pulled && !me.powerPlay && c.player.position === 'D') {
+    const dN = Math.hypot(a * GOAL_X - c.x, c.y)
+    const lane = laneOpen(opps, c.x, c.y, a)
+    const screen = me.skaters.some((b) => b !== c && Math.hypot(a * GOAL_X - b.x, b.y) < POINT_SHOT.screenFt)
+    if (dN > POINT_SHOT.fromFt && Math.abs(c.y) < POINT_SHOT.halfW && lane >= (screen ? POINT_SHOT.screenLane : POINT_SHOT.lane)) {
+      const q = 0.6 + 0.8 * r01(c.player.ratings.technical.slapShot ?? c.player.ratings.technical.wristShot)
+      for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + POINT_SHOT.add * q * lane * (screen ? POINT_SHOT.screenK : 1)
     }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his

@@ -187,8 +187,9 @@ export const AGENT_TUNING = {
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
   // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
-  // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68
-  finishK: 0.68,
+  // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
+  // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
+  finishK: 0.82,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -207,7 +208,9 @@ export const AGENT_TUNING = {
   /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
-  missBase: 0.3,
+  missBase: 0.36,
+  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 1.3, the slot is shot from with men on him. */
+  missPress: 1.3,
   /** Poke-check success scale (takeaways). */
   pokeK: 0.04,
   /** Stick-check success multiplier on a carrier who is standing still. */
@@ -2013,7 +2016,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       travel = Math.hypot(at.x - from.x, at.y - from.y)
     } else {
       const pMiss = clamp(
-        AGENT_TUNING.missBase * (1.35 - acc * 0.7) * (0.75 + dist / 110) * (1 + pressure * 0.35) * (tipper ? 1.25 : 1),
+        AGENT_TUNING.missBase * (1.35 - acc * 0.7) * (0.75 + dist / 110) * (1 + pressure * AGENT_TUNING.missPress) * (tipper ? 1.25 : 1),
         0.08,
         0.65
       )
