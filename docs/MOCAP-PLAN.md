@@ -84,7 +84,7 @@ camera steady, real speed or a known slow-motion rate. Backups are in `K:\codex-
 
 ## Fix later
 
-- Wrist-shot follow-through (owner, 2026-12-15): the real blade finishes toe-up, vertical, at the end of a higher shaft; ours lies flat and lower.
+- Wrist-shot follow-through (owner, 2026-12-15): the real blade finishes toe-up, vertical, at the end of a higher shaft; ours lies flat and lower. Max (2026-12-15): "at the end of a shot the wrist rolls over so the blade points at the target." Roll the wrists and stick through the release, for every shot type.
 - Live play: the arms look bent next to the isolated take. Compare the same take and frame alone and in game first.
 
 ## Risks
