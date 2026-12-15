@@ -232,6 +232,8 @@ export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45,
 /** SLOT_SHOOT (Match logic 3): the slot / high slot (within `ft` of the net, inside `halfW` of the middle) with a shooting lane (laneOpen >= `lane`): shoot, or pass forward / across (no further back than `backFt`), or carry on in. */
 /** RUSH_GAP (Match logic 3): the D on a carrier coming through the neutral zone holds `base` + `perV` per ft/s of the carrier's speed (x the system's gap setting), between `min` and `max` ft. D_SAFETY.rushLook 3 -> 1.5 s goes with it (the safety line read the rush 3 s ahead: 60 ft behind a man at 20 ft/s). */
 export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
+/** WIDE_SHOT (Match logic 4e): a shot from within `boardsFt` of the boards or over `deg` off the net, inside 50 ft, is worth x`k` (even strength / short). */
+export const WIDE_SHOT = { on: true, k: 0.5, boardsFt: 12, deg: 55 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -1392,6 +1394,17 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // Nothing left (in close past his deadline, behind the net): curl out high.
   if (opts.length === 0) {
     return { kind: 'carry', protect: false, cmd: { tx: a * 50, ty: clamp(c.y * 0.6, -30, 30), speed: c.caps.top * 0.9, arrive: false, urgency: 0.9 } }
+  }
+  // WIDE_SHOT (Match logic 4e): from the boards / a sharp angle a shot is a low-danger play - a third of all shots on goal came
+  // from there (NHL ~a fifth); its worth is x`k` so the winger drives wide, cuts in or moves it across, and the half-wall
+  // goes low-to-high or to the slot, unless nothing else is on.
+  if (WIDE_SHOT.on && adv > BLUE_X && !me.powerPlay) {
+    const dxN = Math.abs(a * GOAL_X - c.x)
+    const angW = (Math.atan2(Math.abs(c.y), Math.max(dxN, 0.01)) * 180) / Math.PI
+    const dN = Math.hypot(dxN, c.y)
+    if (dN <= 50 && (angW > WIDE_SHOT.deg || distToBoards(c.x, c.y) < WIDE_SHOT.boardsFt)) {
+      for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= WIDE_SHOT.k
+    }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his
   // chest - only a short drop pass (within `dropFt`, the trailer he has just looked at) and a rim / dump (not passes) remain.
