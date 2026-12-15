@@ -742,6 +742,8 @@ export interface DashboardView {
   storylines?: import('@engine/story/storylines').StorylineView[]
   /** The first-season mentor's unread notes (docs/MENTOR.md). Absent = mentor never set (old save). */
   mentor?: import('./mentor').MentorView
+  /** Sealed card packs waiting to be opened (docs/CARD-PACKS.md). Absent = none. */
+  cardPacks?: number
   /** True when the owner has a pending directive awaiting the GM's response. */
   ownerRequestPending?: boolean
 }
@@ -4011,6 +4013,106 @@ export interface CareerSnapshot {
   /** The Office (docs/THE-OFFICE.md): collectibles, challenges and the room's ledgers.
    *  Optional/additive — an older save opens with an empty office. */
   office?: import('./office').OfficeState
+  /** Card packs (docs/CARD-PACKS.md): sealed packs, the binder, missions. Optional/additive: an older
+   *  save opens with an empty collection. */
+  cards?: import('./cardPacks').CardState
+}
+
+/* ────────────────────────── card packs (docs/CARD-PACKS.md), additive ────────────────────────── */
+
+/** One printed stat line. `label` is the season or "Career"; goalies carry w/so/sv. */
+export interface CardLineView {
+  label: string
+  league?: string
+  gp: number
+  g?: number
+  a?: number
+  w?: number
+  so?: number
+  /** ".921" */
+  sv?: string
+}
+
+/** One card as the binder and the opening draw it. Everything printed on it was fixed when it was made. */
+export interface CardView {
+  id: string
+  playerId: string
+  /** the player still has a profile in this save */
+  hasProfile: boolean
+  name: string
+  pos: string
+  age?: number
+  number?: number
+  faceId?: string
+  teamId?: string
+  team?: string
+  teamAbbr?: string
+  colors?: { primary: number; secondary: number }
+  year: number
+  seasonLabel: string
+  tier: 0 | 1 | 2 | 3
+  tierName: string
+  print: 'base' | 'draft' | 'rookie' | 'playoff' | 'foil' | 'legend' | 'auto' | 'one'
+  printLabel: string
+  setId: string
+  setLabel: string
+  note: string
+  /** bio line for the back: height, weight, nation */
+  bio: string[]
+  shoots?: 'L' | 'R'
+  lines: CardLineView[]
+  /** which pack it came out of */
+  fromLabel: string
+  /** book value today, its change since the last mark, and the marks (printed first) */
+  value: number
+  trend: number
+  marks: number[]
+  /** where he is now, when that is known */
+  today?: string
+  isNew: boolean
+}
+
+export interface CardPackView {
+  id: string
+  theme: string
+  name: string
+  blurb: string
+  date: string
+  seasonLabel: string
+  reason: string
+  colors: { primary: number; secondary: number }
+  teamId: string
+  teamAbbr: string
+}
+
+export interface CardMissionView {
+  id: string
+  name: string
+  blurb: string
+  reward: string
+  have: number
+  need: number
+  missing: string[]
+  done: boolean
+  doneLabel?: string
+}
+
+/** Response to 'getCards' (and part of 'openCardPack'). */
+export interface CardBinderView {
+  clubName: string
+  clubId: string
+  colors: { primary: number; secondary: number }
+  packs: CardPackView[]
+  cards: CardView[]
+  totalValue: number
+  /** change in the whole collection since each card's last mark */
+  totalTrend: number
+  bestId: string | null
+  byTier: [number, number, number, number]
+  sets: Array<{ id: string; label: string; count: number }>
+  missions: CardMissionView[]
+  /** packs earned this season */
+  packsThisSeason: number
 }
 
 /* ────────────────────────── The Office (docs/THE-OFFICE.md) — additive ────────────────────────── */
