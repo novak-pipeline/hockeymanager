@@ -92,7 +92,7 @@ import {
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -187,8 +187,8 @@ export const AGENT_TUNING = {
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
   // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
-  // over 96 games: 0.82
-  finishK: 0.82,
+  // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68
+  finishK: 0.68,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -314,7 +314,7 @@ const FACEOFF_HOLD: [number, number] = ACTION_FLOOR.faceoff.hold
 /** Seconds a defender needs between two real stick checks. */
 const POKE_RELOAD_S = ACTION_FLOOR.stick.poke.recover
 /** Chance a carrier holds up at the line when a mate is still offside. */
-const OFFSIDE_READ = 0.7
+const OFFSIDE_READ = 0.985
 /**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
@@ -727,7 +727,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let turnSnap = ""
   let tieUp = null as { c: Body; o: Body; since: number } | null
   let deke = null as { c: Body; on: Body; goalie: boolean; move: DekeKind; success: boolean; until: number; dir: number } | null
-  let windup = null as { c: Body; at: number; from: number } | null
+  let windup = null as { c: Body; at: number; from: number; x: number; y: number } | null
+  /** Telemetry (danger.measure): where each shot was decided, and where and how the set ended. */
+  const setEnd = (end: 'shot' | 'off' | 'pulled' | 'lost'): void => {
+    if (!tm || !windup) return
+    const q = windup.c
+    const g = windup.x >= 0 ? 1 : -1
+    tm.sets.push({ t: w.t, end, dx: GOAL_X - windup.x * g, dy: windup.y, rx: GOAL_X - q.x * g, ry: q.y, wait: w.t - windup.from })
+  }
   // W3 S2 (constraints.ts): a pass released after its floor - the puck stays on
   // the passer's blade (the sweep) until `due`, then leaves at the pass event.
   let passWind = null as { c: Body; s: Side; kind: 'pass' | 'dump'; pk: PassKind; at: XY; speed: number; lift: number; to?: Body | undefined; oneTimer: boolean; from: number; due: number } | null
@@ -2130,13 +2137,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           else if (noDaylight) {
             // no daylight either side of him: it beats him clean, just inside a post (or through him)
             const sideY = gOnLine > 0 ? -1 : 1
-            yGoal = r < 0.2 ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
+            yGoal = r < 0.12 ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
           } else yGoal = (opn.hi * (0.7 + r * 0.6) > opn.lo ? opn.yHi : opn.yLo) + (r - 0.5) * 0.4
           yGoal = clamp(yGoal, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
           // (Match logic 3: a goalie on the move ends his push where he is going; a goal picked near that spot goes in
           // behind him, on the side he left. With the quicker skating, one goal in four read "through his middle" -
           // moving goals where he arrived on the puck's line. The five-hole picked above stays one.)
-          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < 0.2) && Math.abs(g.vy) > 2) {
+          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < 0.12) && Math.abs(g.vy) > 2) {
             const tF = Math.hypot(netX - shotFrom.x, shotFrom.y) / Math.max(speed, 40)
             const gPred = gOnLine + clamp(g.vy * (tF + 0.15), -4, 4)
             if (Math.abs(yGoal - gPred) < 0.9) yGoal = clamp(gPred - Math.sign(g.vy) * 1.6, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
@@ -2605,6 +2612,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const backTo = FLOW_PLAY.on && FLOW_PLAY.faceShot && (c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dNet, 1) < SHOT_FACE.turnCos
     // (FACE_PLAY, owner: "the player isn't facing the net": through every set he opens up to the net)
     const face = (S5_DEV.face && dNet > ACTION_FLOOR.shot.farFt) || backTo || FACE_PLAY.on ? { faceX: s.a * GOAL_X, faceY: 0 } : {}
+    // DANGER: from a good spot he digs in and shoots from THERE, he does not glide on through it to the corner
+    if (DANGER.on && dNet < DANGER.ft && Math.abs(c.y) < 24 && (tx * s.a > lim || xgAt(tx, ty, s.a) < xgAt(c.x, c.y, s.a))) f *= DANGER.glideK
     if (tx * s.a > lim) {
       tx = s.a * Math.min(Math.max(lim, c.x * s.a), GOAL_X - SHOT_GEOM.behindFt - 0.7)
       return { tx, ty, speed: speedOf(c) * f * 0.5, arrive: true, urgency: 0.5, ...face }
@@ -2807,7 +2816,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const c = w.carrier
         const s = w.control
         if (deke && deke.c !== c) deke = null
-        if (windup && windup.c !== c) windup = null
+        if (windup && windup.c !== c) {
+          setEnd('lost')
+          windup = null
+        }
         if (passWind && passWind.c !== c) passWind = null
         const cAct = actOf(c)
         if (tm?.trace) cWhy = deke ? 'deke' : passWind ? 'passWind' : cAct && cAct.act !== 'windup' && cAct.act !== 'deke' && cAct.act !== 'pass' && cAct.act !== 'receive' ? `act:${cAct.act}` : windup ? 'windup' : ''
@@ -2832,16 +2844,19 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             if (now - windup.from < FACE_PLAY.shotWaitS && Math.hypot(s.a * GOAL_X - c.x, c.y) > FACE_PLAY.shotWaitMinFt) windup.at = now + FRAME_DT
             else {
               if (tm) tm.dbg['shotCalledOff'] = (tm.dbg['shotCalledOff'] ?? 0) + 1
+              setEnd('off')
               windup = null
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
           } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !s.powerPlay && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane) {
             // ZONE_PLAY: they got into the lane while he loaded it - he pulls it down and plays on (a third of all attempts were blocked)
             if (tm) tm.dbg['shotPulled'] = (tm.dbg['shotPulled'] ?? 0) + 1
+            setEnd('pulled')
             windup = null
             cmds.set(c, shooterGlide(c, s, 0.9))
           } else if (now >= windup.at - 1e-6) {
             const ws = now - windup.from
+            setEnd('shot')
             windup = null
             shoot(c, s, false, false, ws)
           } else cmds.set(c, shooterGlide(c, s, 0.9))
@@ -2854,7 +2869,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (act.kind === 'deke') {
           startDeke(c, s, act)
         } else if (act.kind === 'carry') {
-          cmds.set(c, act.cmd)
+          // DANGER: coming into the slot he already has his body open to the net, so the shot needs no turn
+          const dN = Math.hypot(s.a * GOAL_X - c.x, c.y)
+          const open = DANGER.on && !act.protect && act.cmd.faceX === undefined && dN < DANGER.faceFt && Math.abs(c.y) < 26 && c.x * s.a < GOAL_X - 4 && (c.vx * (s.a * GOAL_X - c.x) - c.vy * c.y) > 0
+          cmds.set(c, open ? { ...act.cmd, faceX: s.a * GOAL_X, faceY: 0 } : act.cmd)
           if (act.protect && tm) tm.protects++
         } else if (act.kind === 'pass' || act.kind === 'dump') {
           // The release takes its floor (constraints.ts): the sweep, with the
@@ -2918,7 +2936,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
             if (off > SHOT_FACE.sideRad) need = Math.max(need, Math.min(SHOT_FACE.maxS, (off - SHOT_FACE.sideRad) / Math.max(rate, 0.5)))
           }
-          windup = { c, at: now + need, from: now }
+          windup = { c, at: now + need, from: now, x: c.x, y: c.y }
           setAct(c, 'windup', need)
           cmds.set(c, shooterGlide(c, s, 0.75))
         }
