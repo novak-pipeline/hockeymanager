@@ -1,37 +1,88 @@
-﻿/** Bare hands for the four striped officials. One merged draw per wrist, in feet. */
-import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+/** Bare hands for the four striped officials. One merged draw per wrist, in feet. */
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three'
+import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js'
 import type { AthleteRig } from './athlete'
 import { rigSection } from './rigSections'
 
 export type Fingers = 'open' | 'fist' | 'point' | 'puck'
 
-function model(pose: Fingers, side: number) {
-  const parts: SphereGeometry[] = []
-  function oval(x:number,y:number,z:number,w:number,h:number,d:number,angle=0) {
-    parts.push(new SphereGeometry(1,9,6).scale(w,h,d).rotateX(angle).translate(x*side,y,z))
+// Bake four continuous skins once. Blend neighbouring bones most at the heel
+// and webbing, leaving the fingertips separate. Coordinates are wrist-local.
+const shapes = new Map<Fingers,BufferGeometry>()
+export function handShape(pose: Fingers) {
+  const cached = shapes.get(pose)
+  if (cached) return cached
+  const n = 36
+  const field = new MarchingCubes(n,new MeshStandardMaterial(),false,false,16000)
+  field.isolation = 0
+  field.field.fill(-1)
+  function bone(ax:number,ay:number,az:number,bx:number,by:number,bz:number,
+                radius:number,tip:number,blend:number,depth=1) {
+    const dx=bx-ax, dy=by-ay, dz=(bz-az)/depth
+    const length2=dx*dx+dy*dy+dz*dz
+    for (let z=0,i=0;z<n;z++) {
+      const w=((2*z/n-1)*.21+.04-az)/depth
+      for (let y=0;y<n;y++) {
+        const v=(2*y/n-1)*.47-.15-ay
+        for (let x=0;x<n;x++,i++) {
+          const u=(2*x/n-1)*.29-ax
+          const t=Math.min(1,Math.max(0,(u*dx+v*dy+w*dz)/length2))
+          const d=radius+(tip-radius)*t-Math.sqrt((u-t*dx)**2+(v-t*dy)**2+(w-t*dz)**2)
+          const old=field.field[i]!
+          const overlap=Math.max(0,blend-Math.abs(old-d))
+          field.field[i]=Math.max(old,d)+overlap*overlap/(4*blend)
+        }
+      }
+    }
   }
-  oval(0,.04,0,.123,.235,.104)
-  oval(0,-.158,0,.158,.19,.084)
+  bone(0,.17,0,0,-.08,0,.111,.124,.04,.81)
+  bone(0,-.10,0,0,-.191,0,.125,.15,.06,.55)
   for (let i=0;i<4;i++) {
-    const x = (1.5-i)*.071
-    const curl = pose==='fist' || (pose==='point' && i!==0)
-    const len = [.267,.29,.267,.216][i]!
-    if (curl) {
-      oval(x,-.295,.045,.046,.099,.047,-.84)
-      oval(x,-.277,.124,.043,.081,.04,.45)
+    const x=(1.5-i)*.074
+    const end=[-.519,-.545,-.521,-.472][i]!
+    const r=i===3?.032:.036
+    bone(x*.81,-.17,0,x,-.284,0,.057,r+.004,.034,.91)
+    if (pose==='fist'||(pose==='point'&&i!==0)) {
+      bone(x,-.28,0,x,-.359,.096,r+.005,r+.003,.021)
+      bone(x,-.359,.096,x*.92,-.233,.125,r+.003,r,.024)
     } else if (pose==='puck') {
-      oval(x,-.339,-.048,.042,.117,.045,.55)
-      oval(x,-.458,-.086,.039,.079,.039,-.29)
-    } else oval(x*1.09,-.25-len/2,0,.035,len/2+.023,.04,-.07)
+      bone(x,-.28,0,x,-.414,-.088,r+.003,r,.018)
+      bone(x,-.414,-.088,x,-.49,-.071,r,r-.003,.016)
+    } else {
+      bone(x,-.28,0,x*1.08,-.395,.004,r+.002,r,.016)
+      bone(x*1.08,-.395,.004,x*1.15,end,.019,r,r-.004,.012)
+    }
   }
-  oval(.135,-.17,.054,.066,.111,.062,-.45)
-  if (pose==='puck') oval(.111,-.314,.123,.055,.113,.054,-.14)
-  else if (pose==='open') oval(.192,-.259,.12,.048,.103,.045,-.56)
-  else oval(.074,-.206,.145,.097,.052,.043)
-  return mergeGeometries(parts)!
-}
+  bone(.065,-.085,.022,.147,-.208,.081,.081,.055,.045)
+  if (pose==='open') bone(.147,-.208,.081,.205,-.309,.15,.054,.041,.029)
+  else if (pose==='puck') bone(.147,-.208,.081,.11,-.385,.133,.054,.043,.026)
+  else bone(.147,-.208,.081,.027,-.208,.144,.054,.043,.026)
 
+  field.update()
+  const geo = new BufferGeometry()
+  for (const key of ['position','normal']) {
+    const data = field.geometry.getAttribute(key).array.slice(0,field.count*3)
+    geo.setAttribute(key,new BufferAttribute(data,3))
+  }
+  geo.scale(.29,.47,.21).translate(0,-.15,.04)
+  // Bake a faint knuckle fold and nail beds into the same draw.
+  const pos = geo.getAttribute('position')
+  const tint = new Float32Array(pos.count*3)
+  for (let i=0;i<pos.count;i++) {
+    const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i)
+    const digit=Math.max(0,Math.min(3,Math.round(1.5-x/.084)))
+    const straight=pose==='open'||(pose==='point'&&digit===0)
+    const tip=[-.519,-.545,-.521,-.472][digit]!
+    const nail=straight && z<-.006 && ((x-(1.5-digit)*.084)/.024)**2+((y-tip-.011)/.033)**2<1
+    const fold=Math.max(0,1-Math.abs(y+(straight?.394:.304))/.019)
+    const shade=1-(z<0?.13:.07)*fold
+    tint.set(nail ? [1.12,1.21,1.25] : [shade,shade,shade],3*i)
+  }
+  geo.setAttribute('color',new BufferAttribute(tint,3))
+  field.geometry.dispose()
+  shapes.set(pose,geo)
+  return geo
+}
 // Owner faces use the gear diffuse map. Average warm midtones on that map, excluding the yellow kit mask.
 function complexion(r: AthleteRig) {
   const gear = Array.isArray(r.mesh.material) ? r.mesh.material[1] : null
@@ -55,16 +106,18 @@ const poses = new WeakMap<AthleteRig, (right:Fingers,left:Fingers)=>void>()
 
 export function bareHands(r: AthleteRig) {
   r.mesh.geometry = rigSection(r,false)
-  const material = new MeshStandardMaterial({color:complexion(r),roughness:.77})
+  const material = new MeshStandardMaterial({color:complexion(r),roughness:.77,vertexColors:true})
   r.mesh.geometry.addEventListener('dispose',()=>material.dispose())
+  for (const pose of ['open','point','puck','fist'] as const) handShape(pose)
   function wrist(h: 'L'|'R') {
     const sign = h==='R' ? 1 : -1
-    const shapes = {open:model('open',sign), fist:model('fist',sign), point:model('point',sign), puck:model('puck',sign)}
-    const mesh = new Mesh(shapes.open,material)
+
+    const mesh = new Mesh(handShape('open'),material)
+    mesh.scale.x = sign
     mesh.name = 'official-hand-'+h
     r.bones[`hand_${h}`].add(mesh)
-    r.mesh.geometry.addEventListener('dispose',()=>Object.values(shapes).forEach(g=>g.dispose()))
-    return (pose: Fingers) => { mesh.geometry = shapes[pose] }
+
+    return (pose: Fingers) => { mesh.geometry = handShape(pose) }
   }
   const R = wrist('R'), L = wrist('L')
   poses.set(r,(right,left)=>{ R(right); L(left) })

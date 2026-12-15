@@ -120,7 +120,7 @@ import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { FootLock } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
-import { clearLens, rigSection } from './rigSections'
+import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom } from './goalRoom'
 import { finishPose, keepGrip, stickTap } from './goalFinish'
 import { GoalGather, goalAngle, goalEnergy, rise } from './goalGather'
@@ -4334,11 +4334,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (close && !this.blurPass.enabled) this.blurPass.forget()
       this.blurPass.enabled = close
     }
-    if (wearer) {
-      const full = wearer.mesh.geometry
-      wearer.mesh.geometry = rigSection(wearer,true)
-      try { this.composer.render(dt) } finally { wearer.mesh.geometry = full }
-    } else this.composer.render(dt)
+    if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
+    else this.composer.render(dt)
     if (this.probeSink) this.emitProbe(dt)
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
