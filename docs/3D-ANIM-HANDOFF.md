@@ -930,6 +930,56 @@ is not the carrier's choice: one-timers fed out wide (~4 a game; `VAL.otMaxY` 32
 puck (wide entries, the cycle on the wall), not the shot value. Calibration, 96 games per team-game: goals 2.98, shots 30.6, save%
 .912. Gates pass (the goal-mouth test timed out under load once, passes alone).
 
+### Match logic 5: missed passes, sustained pressure (2026-12-14 / 15)
+
+Measure: `pressure.measure.test.ts` (`PRESS_MEASURE=1 PRESS_GAMES=10 PRESS_TAG PRESS_SET`), stream only, so it runs on old versions.
+`PassEvent.completed` is true for ANY team-mate who ends up with it; "clean" here means the man it was meant for, in time.
+
+10 games, seeds 5000-5009 | before the facing rules (ea37b441) | before this job | now
+--- | --- | --- | ---
+passes taken clean | 66.5% | 67.1% | 80.1%
+missed with no defender involved, a game | 143.5 | 129.1 | 68.4
+passes inside their zone that end out over the line, a game | 59.4 | 50.7 | 22.6
+point to point not taken clean / out of the zone | 32.2 / 6.6% | 31.1 / 6.9% | 17.8 / 2.2%
+zone spell mean, over 10 s, over 20 s | 7.9 s, 26, 6.5% | 8.1 s, 28, 6.8% | 11.0 s, 41, 14.9%
+passes a spell | 3.06 | 2.72 | 4.04
+loose puck, share of live time | 32.6% | 30.8% | 24.3%
+blocked shots a game | 40.8 | 39.7 | 21.2
+
+The facing rules did not cause it (same miss rate before them). Causes, biggest first: aim error (median passer 0.12 rad, ~5 ft wide
+at 40 ft); the lead drawn at the decision, up to 0.9 s before the release; the receiver carrying on with his support route through
+the wind-up; a mate in the lane picking it off; a bobble running on at 60% of the pass speed. Levers: `PASS_PLAY`, `KEEP_IN`,
+`ZONE_PLAY` (brain.ts). `finishK` 0.9 -> 0.82 (fewer harmless shots from distance, more from in close).
+
+Not solved: missed shots still leave the zone 31% of the time (27.5% before) and travel ~127 ft; the carrier takes the puck back out
+over the line himself in 19% of spells (15% before) - an EV penalty on "out" carries and passes had no effect at all and was removed,
+so it is his skating under pressure, not a chosen option. Some spells run 20-30 passes on 1-2 attempts. Point shots are a small share.
+Slot possessions that end in a shot slipped 18% -> 15% (8 games).
+Calibration, 96 games, per team: goals 3.07, shots 30.6, save% .907.
+None of the targets is from real data (no puck tracking in the rink tracker): pass completion 0.68-0.88 in MATCH-SCORECARD is an estimate.
+
+### Match logic 5b: the defensive gap (2026-12-14 / 15)
+
+Measure: `gap.measure.test.ts` (`GAP_MEASURE=1 GAP_GAMES GAP_TAG GAP_SET`). `GAP_PLAY` (brain.ts): the cushion is a stick length or two plus
+1 s of the speed the D is NOT yet matching (`gapNeed`: reading and positioning ratings, his own speed, so skating and tiredness count),
+for the D on the puck's side; his partner is deeper. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind their
+deepest man. Outnumbered (more rushers than men goal-side) both keep the old deep line and the middle: clear breakaways 1.3 -> 0.8 a
+game against the same gap without it (10 games).
+
+16 games, nearest D to the carrier, median / p90 ft | gap rule off | on
+--- | --- | ---
+red line | 27.2 / 48.0 | 19.1 / 35.5
+defensive blue line | 23.5 / 36.4 | 13.7 / 25.0
+top of the circles | 23.6 / 37.6 | 19.4 / 37.3
+nearest D over 25 ft at the blue line | 47.3% | 10.2%
+no defender at all within 15 ft at the blue line | 18.0% | 19.1%
+settled, carrier on the wall: nearest D / nearest of any | 21.0 / 7.5 | 17.4 / 6.9
+clear breakaways, odd-man rushes a game | 0.6, 65.3 | 0.6, 61.5
+
+Not solved: the share of entries with NOBODY within 15 ft has not moved (mostly turnovers under 4 s before and D across the ice);
+settled coverage barely changed. A carrier with no defender strictly goal-side of him (men level with him included) is up, 10.1 -> 15.7 a game.
+The gap targets are estimates; our docs have no measured gap.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound
