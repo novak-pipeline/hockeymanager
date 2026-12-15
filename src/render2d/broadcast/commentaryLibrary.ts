@@ -49,6 +49,8 @@ export type BoothMoment =
   | 'penalty'
   | 'fight'
   | 'hit.big'
+  | 'injury.down'
+  | 'injury.off'
   | 'periodEnd'
   | 'gameEnd'
   | 'gameEnd.close'
@@ -207,6 +209,16 @@ export const BOOTH_LINES: readonly BoothLine[] = [
     text: 'And the gloves are off!' },
   { id: 'fight.2', speaker: 'pbp', moment: 'fight', intensity: 3,
     text: 'They drop them, and here we go!' },
+
+  // a man hurt: quiet, what can be seen and nothing about how bad it is
+  { id: 'injury.down.1', speaker: 'pbp', moment: 'injury.down', intensity: 1,
+    text: 'Play is stopped. Down on the ice is {name}.', bare: 'Play is stopped, and there is a man down.', nameStyle: 'neutral' },
+  { id: 'injury.down.2', speaker: 'pbp', moment: 'injury.down', intensity: 1,
+    text: '{name} is down, and the whistle goes.', bare: 'He is down, and the whistle goes.', nameStyle: 'neutral' },
+  { id: 'injury.off.1', speaker: 'pbp', moment: 'injury.off', intensity: 1,
+    text: 'He is up, and the players tap their sticks.' },
+  { id: 'injury.off.2', speaker: 'color', moment: 'injury.off', intensity: 1,
+    text: 'Good to see him on his skates.' },
 
   { id: 'hit.big.1', speaker: 'color', moment: 'hit.big', intensity: 1,
     text: 'Oh, he felt that one.' },

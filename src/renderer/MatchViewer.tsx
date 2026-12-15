@@ -954,8 +954,9 @@ export function MatchViewer(props: {
       !replayActiveRef.current && !ffActiveRef.current, renderer3dRef.current !== null,
     )
     let crossedWhistle: StoppageReason | undefined
+    let crossedInjury = false
     for (const { ev } of cursorRef.current?.advance(currentAbsT) ?? []) {
-      if (ev.type === 'whistle') crossedWhistle = ev.reason ?? 'other'
+      if (ev.type === 'whistle') { crossedWhistle = ev.reason ?? 'other'; crossedInjury = ev.detail === 'injury' }
     }
 
     // ── The crowd's mood follows the night's heat (the 3D stands) ─────────────
@@ -1014,7 +1015,7 @@ export function MatchViewer(props: {
         case 'icing':        label = 'ICING';        break
         case 'goalieFreeze': label = 'PUCK FROZEN';  break
         case 'penalty':      label = 'PENALTY';      break
-        default:             label = 'STOPPED';
+        default:             label = crossedInjury ? 'INJURY' : 'STOPPED';
       }
       setStoppageChip(label)
       if (stoppageTimerRef.current) clearTimeout(stoppageTimerRef.current)
@@ -2242,6 +2243,7 @@ function probeEventsOf(stream: WatchedGame['stream']): VTEvent[] {
       case 'hit': e.actor = ev.by; e.target = ev.on; if (ev.knockdown !== undefined) e.knockdown = ev.knockdown; break
       case 'deke': e.actor = ev.by; break
       case 'penalty': e.actor = ev.player; break
+      case 'injury': e.actor = ev.player; break
       case 'whistle': if (ev.reason) e.reason = ev.reason; if (ev.detail) e.detail = ev.detail; break
       case 'pokeCheck': e.actor = ev.by; e.success = ev.success; break
       case 'blockedShot': e.actor = ev.blocker; break

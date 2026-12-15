@@ -165,6 +165,8 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
   for (const ev of stream) {
     if (ev.type === 'goal') lastGoalAt = at(ev)
     if (ev.type === 'fight') fightUntil = at(ev) + ev.separateAt + FIGHT_TAIL_S
+    // a man down hurt: the stoppage plays until he is off the ice
+    if (ev.type === 'injury' && ev.offS !== undefined) fightUntil = Math.max(fightUntil, at(ev) + ev.offS + 1)
     if (ev.type === 'whistle') {
       const w = at(ev)
       whistle = { at: w, goal: ev.reason === 'goal' || w - lastGoalAt < 1.5 }

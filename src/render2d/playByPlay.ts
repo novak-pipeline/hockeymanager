@@ -145,6 +145,10 @@ export function buildPlayByPlay(
         )
         break
       }
+      case 'injury': {
+        push(ev, sideOf(ev.player), `${names(ev.player)} — hurt, leaves the game`, 'key')
+        break
+      }
       case 'shot': {
         const quality = ev.danger >= 0.65 ? 'Grade-A chance' : ev.danger >= 0.35 ? 'Shot' : 'Point shot'
         push(ev, sideOf(ev.shooter), `${quality} — ${surname(names(ev.shooter))}`, ev.danger >= 0.65 ? 'normal' : 'ambient')
