@@ -38,6 +38,7 @@ const SCREENS = [
   ['gmcareer', 'GM Career'], ['media', 'GM Career', 'Media'], ['training', 'Training'], ['medical', 'Medical Center'],
   ['reports', 'Recruitment', 'Reports'], ['search', 'Recruitment', 'Search'], ['coverage', 'Recruitment', 'Scouts & Coverage'],
   ['draftboard', 'Recruitment', 'Draft Board'], ['offers', 'Transfers', null, 'tab:Offers'], ['buildtrade', 'Transfers', null, 'tab:Build a Trade'],
+  ['cards', 'Card Binder'], ['vision', 'Club Vision'], ['yearbook', 'Competitions', 'Yearbook'], ['negotiation', 'Offseason', null, 'tab:Sit down'],
   // Only in a save parked on that part of the year (a missing item is skipped).
   ['playoffs', 'Playoffs'], ['offseason', 'Offseason'], ['lottery', 'Offseason', 'Lottery'], ['combine', 'Offseason', 'Combine'],
   ['draft', 'Offseason', 'Draft'], ['deadline', 'Home', null, 'beat'], ['watch', 'Home', null, 'watch'],
@@ -89,8 +90,11 @@ const collectText = () => {
     if (box.r - box.l < 3 || box.b - box.t < 5 || box.t < 0 || box.l < 0 || box.b > innerHeight || box.r > innerWidth) continue
     const hit = document.elementFromPoint((box.l + box.r) / 2, (box.t + box.b) / 2)
     if (hit && !(hit === el || el.contains(hit) || hit.contains(el))) continue
-    const c = (el instanceof SVGElement ? cs.fill : cs.webkitTextFillColor || cs.color).match(/[\d.]+/g)
+    const ink = el instanceof SVGElement ? cs.fill : cs.webkitTextFillColor || cs.color
+    const c = ink.match(/[\d.]+/g)
     if (!c) continue
+    // color-mix() computes to color(srgb 0.8 0.4 0.4): channels are 0..1
+    if (ink.startsWith('color(')) for (let k = 0; k < 3; k++) c[k] = Number(c[k]) * 255
     const clipped = !(el instanceof SVGElement) && cs.overflow !== 'visible' && el.scrollWidth > el.clientWidth + 1
     out.push({ text: text.slice(0, 48), cls: String(el.getAttribute('class') ?? el.tagName), box, rgb: c.slice(0, 3).map(Number), a: (c[3] === undefined ? 1 : Number(c[3])) * alpha, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), disabled, clipped, title: el.closest('[title]') !== null })
   }

@@ -2785,8 +2785,8 @@ button.dash-banner:hover { filter: brightness(1.12); }
   gap: var(--sp-4);
   height: 84px;
   padding: 0 var(--sp-5);
-  background: var(--bg1);
-  border: 1px solid var(--line);
+  background: var(--ice-fill);
+  border: 1px solid var(--ice-edge);
   border-radius: var(--radius);
   box-shadow: var(--edge-top);
 }
@@ -2796,15 +2796,16 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .sim-team-bar { width: 4px; height: 44px; border-radius: 2px; flex-shrink: 0; }
 .sim-team-id { min-width: 0; flex: 1; }
 .sim-team.right .sim-team-id { text-align: right; }
-.sim-team-abbr { font-size: var(--fs-lg); font-weight: 800; letter-spacing: 0.5px; line-height: 1.1; }
-.sim-team.mine .sim-team-abbr { color: rgb(var(--accent-rgb)); }
+.sim-team-abbr { font-family: var(--display); font-size: 24px; font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
+.sim-team.mine .sim-team-abbr { color: var(--violet-h); }
 .sim-team-name {
   font-size: var(--fs-sm); color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sim-team-shots { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .sim-team-score {
-  font-size: 38px; font-weight: 800; line-height: 1;
+  font-family: var(--display); font-size: 58px; font-weight: 800; line-height: 1;
+  color: var(--rs-amber); text-shadow: 0 0 16px rgba(var(--rs-amber-rgb), 0.4);
   font-variant-numeric: tabular-nums;
   /* Reserved box: 1 → 10 must not move the crest or the name beside it. */
   min-width: 54px;
@@ -2814,7 +2815,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
 
 .sim-clock { text-align: center; }
 .sim-clock-time {
-  font-size: 26px; font-weight: 800; line-height: 1.05;
+  font-family: var(--display); font-size: 34px; font-weight: 800; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: 0.5px;
 }
 .sim-clock-period {
@@ -2856,8 +2857,9 @@ button.dash-banner:hover { filter: brightness(1.12); }
 }
 
 .sim-panel {
-  background: var(--bg1);
-  border: 1px solid var(--line);
+  background: var(--ice-fill);
+  border: 1px solid var(--ice-edge);
+  border-top-color: var(--ice-edge-top);
   border-radius: var(--radius);
   display: flex;
   flex-direction: column;
@@ -2868,9 +2870,9 @@ button.dash-banner:hover { filter: brightness(1.12); }
   display: flex; align-items: center; justify-content: space-between;
   height: 34px; padding: 0 12px; flex-shrink: 0;
   border-bottom: 1px solid var(--line);
-  font-size: var(--fs-2xs); font-weight: 800;
-  text-transform: uppercase; letter-spacing: 1px;
-  color: var(--violet-h);
+  font-family: var(--display); font-size: 14.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.12em;
+  color: var(--rs-frost);
 }
 .sim-panel-meta { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
 .sim-sides { display: flex; gap: var(--sp-1); }
@@ -2906,7 +2908,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .sim-play.goal .sim-play-text { color: #ffd700; }
 .sim-play.pen .sim-play-text { color: var(--amber); }
 .sim-play.marker {
-  background: rgba(124,92,231,0.07);
+  background: rgba(var(--accent-rgb), 0.1);
   font-weight: 700;
 }
 .sim-play.marker .sim-play-text { color: var(--violet-h); }
@@ -2936,7 +2938,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   height: 30px;
 }
 .sim-compare-n {
-  font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums;
+  font-family: var(--display); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .sim-compare-n.zero { color: var(--muted); }
 .sim-compare-n.away { text-align: left; }
@@ -3305,17 +3307,24 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .cal-weekday { width: 14.28%; padding: 3px 6px 5px; font-family: var(--display); font-size: 13.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rs-frost); text-align: center; border-bottom: 1px solid rgba(var(--rs-ice-rgb), 0.22); }
 .cal-game {
   display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 4px 6px;
-  border: 1px solid rgba(var(--rs-ice-rgb), 0.14); border-radius: 5px; background: var(--bg2);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.14); border-radius: 5px;
+  background-origin: border-box;
+  /* The opponent's colour: solid behind the crest, cut on the blue line's lean,
+     then a wash the words sit on. 30% over navy keeps ice text above 4.5:1 even
+     for a white or yellow club. */
+  background:
+    linear-gradient(104deg, var(--opp) 0 46px, transparent 46.5px),
+    linear-gradient(104deg, color-mix(in srgb, var(--opp) 30%, #101826) 0 60%, color-mix(in srgb, var(--opp) 16%, #101826));
 }
-.cal-game.is-home { background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.05)), var(--bg2); }
 .cal-game.is-next { border-color: var(--accent); }
 .cal-game.is-played { cursor: pointer; }
 .cal-game.is-played:hover { border-color: rgba(var(--rs-ice-rgb), 0.45); }
 .crest.cal-game-crest { width: 36px; height: 36px; font-size: 11px; flex-shrink: 0; }
 .cal-game-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .cal-game-abbr { font-family: var(--display); font-size: 19px; font-weight: 800; line-height: 1.05; letter-spacing: 0.03em; white-space: nowrap; }
-.cal-game-at { font-size: 14px; font-weight: 600; color: var(--muted); }
-.cal-game-name { font-size: 11px; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-game-at { font-size: 14px; font-weight: 600; }
+.cal-game-name { font-size: 11px; line-height: 1.25; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.cal-game-result, .chip.cal-game-next { background: rgba(6, 10, 18, 0.86); }
 .chip.cal-game-result { flex-direction: column; gap: 0; padding: 1px 6px; font-family: var(--display); font-size: 11.5px; font-weight: 700; line-height: 1.15; letter-spacing: 0.04em; flex-shrink: 0; }
 .cal-game-score { font-size: 17px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .chip.cal-game-next { font-family: var(--display); font-size: 13px; padding: 1px 6px; flex-shrink: 0; }
@@ -3323,6 +3332,9 @@ button.dash-banner:hover { filter: brightness(1.12); }
   .cal-game { gap: 5px; padding: 3px 4px; min-height: 42px; }
   .cal-game-name { display: none; }
   .crest.cal-game-crest { width: 28px; height: 28px; font-size: 9px; }
+  .cal-game { background-origin: border-box; background-image:
+    linear-gradient(104deg, var(--opp) 0 36px, transparent 36.5px),
+    linear-gradient(104deg, color-mix(in srgb, var(--opp) 30%, #101826) 0 60%, color-mix(in srgb, var(--opp) 16%, #101826)); }
   .cal-game-abbr { font-size: 17px; }
 }
 
