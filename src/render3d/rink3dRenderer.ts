@@ -4615,7 +4615,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // either boards: the bench side (+z) or the penalty-box side (−z)
     const u = (Math.abs(pose.worldZ.pos) - (RINK_HALF_W - 1.2)) / (BENCH_Z - (RINK_HALF_W - 1.2))
     if (u <= 0 || u >= 1) return
-    pose.rig.root.position.y = Math.sin(Math.PI * u) * HOP_RISE_FT
+    // Match the flat skating path's zero vertical velocity at both ends.
+    pose.rig.root.position.y = Math.sin(Math.PI * u) ** 2 * HOP_RISE_FT
   }
 
   private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL): void {
@@ -4725,7 +4726,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // body spun to the net at 200 deg/s as he shot is what read as snapping round (the owner, 2026-12-05)
         const swinging = pose.layer !== null && pose.layer !== undefined && pose.layer.playing.some((n) => SWING_CLIP.test(n))
         pose.angle = clampTurnRate(pose.angle, sp.pos, dt, shotTurn ? SHOT_TURN_RATE_RAD_PER_SEC : swinging ? SWING_TURN_RATE_RAD_PER_SEC : MAX_TURN_RATE_RAD_PER_SEC)
-        pose.angVel = (pose.angle - prevAngle) / dt
+        // clampTurnRate wraps at +/- pi. Feed the spring the short arc too,
+        // or crossing that seam reverses his turn and kicks the bank.
+        pose.angVel = wrapAngle(pose.angle - prevAngle) / dt
       }
     } else {
       // seek/load: no velocity yet — start squared up to the puck
@@ -5497,6 +5500,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (margin > 0) {
           puck = { x: pose.rig.rightHanded ? -x : x, z }
           puckW = t.w * (pose.rig.gripAxis.L ? Math.min(1, margin / 1.5) : 1)
+          // A tie target can pass behind him as he turns. Let the normal
+          // hold take over before the shaft folds upright through his body.
+          // This is only the contest for position, never a carried puck.
+          if (pose.netTie) puckW *= smoothstep01(-0.5, 2, z)
         }
       }
     }

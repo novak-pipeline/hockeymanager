@@ -8,6 +8,24 @@ import { vt23PuckOnBlade, type VTInput } from './viewerTruth'
 import type { ProbeFrame } from './viewerProbe'
 
 describe('the drawn stick (stickMesh.ts)', () => {
+  it('keeps the same shaft through a compressed grip as the low arm reaches its limit', () => {
+    const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
+    const b = rig.bones
+    Object.assign(rig.rideStat, { on: true, kR: 1, kL: 1 })
+    rig.gripAxis.L = new THREE.Vector3(0, 1, 0)
+    rig.gripAxis.R = new THREE.Vector3(0, 1, 0)
+    const heelAt = (gap: number) => {
+      b.stick.position.set(0, 0, 3)
+      b.stick.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.7)
+      b.hand_R.position.copy(b.hand_R.parent!.worldToLocal(new THREE.Vector3(0, 3.8, 0)))
+      b.hand_L.position.copy(b.hand_L.parent!.worldToLocal(new THREE.Vector3(gap, 3.8, 0)))
+      rig.fitHeldStick()
+      return b.stick.position.clone()
+    }
+    expect(heelAt(0.499).distanceTo(heelAt(0.501))).toBeLessThan(0.01)
+    expect(heelAt(0).distanceTo(heelAt(0.001))).toBeLessThan(0.01)
+  })
+
   it('is real-hockey sized with team-neutral looks', () => {
     for (let s = 0; s < 20; s++) {
       expect(stickLenFor(s)).toBeGreaterThan(4.85)
