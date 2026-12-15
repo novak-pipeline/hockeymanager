@@ -184,6 +184,8 @@ body {
 h1, h2, h3 { margin: 0; line-height: 1.25; }
 
 button, input, select { font: inherit; color: inherit; }
+/* sliders and ticks follow the club, not the colour Windows happens to use */
+input { accent-color: var(--accent); }
 
 a {
   color: var(--violet-h);
@@ -307,7 +309,7 @@ a:hover { text-decoration: underline; }
 
 /* violet primary */
 .btn-primary {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%), var(--violet);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 32%), var(--violet);
   border-color: rgba(var(--rs-ice-rgb), 0.18);
   color: var(--accent-ink);
   font-weight: 700;
@@ -322,7 +324,7 @@ a:hover { text-decoration: underline; }
 .btn-hero {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%), rgb(var(--hero-rgb));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 32%), rgb(var(--hero-rgb));
   border-color: transparent;
   color: var(--hero-ink);
   font-weight: 800;
@@ -339,7 +341,7 @@ a:hover { text-decoration: underline; }
   border-right: 2px solid var(--rs-navy);
 }
 .btn-hero:hover:not(:disabled) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%), rgb(var(--hero-rgb));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 32%), rgb(var(--hero-rgb));
   border-color: transparent;
   filter: brightness(1.08);
   box-shadow: 0 0 26px rgba(var(--hero-rgb), 0.45), -5px 0 26px rgba(var(--goal-rgb), 0.7);
@@ -632,6 +634,9 @@ th.sortable:hover {
   margin-bottom: var(--sp-4);
 }
 
+.stack > .tabs { margin-bottom: 0; }
+.stack > .screen-header { margin-bottom: 0; }
+
 .tab {
   padding: 6px 14px;
   background: none;
@@ -650,7 +655,7 @@ th.sortable:hover {
 .tab.active {
   color: var(--text);
   font-weight: 700;
-  border-bottom-color: var(--violet);
+  border-bottom-color: var(--accent);
 }
 
 /* ── grids ── */
@@ -683,7 +688,7 @@ th.sortable:hover {
 }
 .meter-fill {
   height: 100%;
-  background: var(--violet);
+  background: var(--accent);
   border-radius: 999px;
   transition: width 0.25s ease;
 }
@@ -1380,6 +1385,9 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   height: 100%;
 }
 
+@media (max-height: 820px) {
+  .shell-main { padding-top: 14px; padding-bottom: 14px; }
+}
 /* ── old .screen kept as alias ── */
 
 .screen {
@@ -1514,14 +1522,82 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: 9px var(--sp-4);
-  line-height: 1.35;
-  border: 1px solid rgba(251,191,36,0.4);
-  border-radius: var(--radius);
-  background: linear-gradient(90deg, rgba(251,191,36,0.14), rgba(251,191,36,0.04));
-  color: var(--amber);
+  padding: 7px var(--sp-4);
+  line-height: 1.3;
+  border: 1px solid rgba(var(--rs-amber-rgb), 0.4);
+  border-left: 4px solid var(--rs-amber);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, rgba(var(--rs-amber-rgb), 0.16), rgba(var(--rs-amber-rgb), 0.04)), var(--bg1);
+  color: var(--rs-amber);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.03em;
+  text-align: left;
+}
+button.dash-banner { cursor: pointer; }
+button.dash-banner:hover { filter: brightness(1.12); }
+/* Deadline day, cut day, let go: the goal light is on. */
+.dash-banner.is-urgent {
+  border-color: var(--rs-red);
+  background: var(--goal);
+  color: #fff;
+  box-shadow: 0 0 20px rgba(var(--goal-rgb), 0.35);
+}
+
+/* Identity band: a slab of the club's colour cut on the blue line's lean. The
+ * rink marks sit in the empty stretch only (.dash-hero-ice), never behind words. */
+.panel.dash-hero {
+  border-left: 5px solid var(--accent);
+  background:
+    linear-gradient(104deg, rgba(var(--accent-rgb), 0.24) 0, rgba(var(--accent-rgb), 0.1) 34%, transparent 34.1% 35%, rgba(var(--accent-rgb), 0.08) 35.1% 36.5%, transparent 36.6%),
+    var(--ice-fill);
+}
+.dash-hero .muted, .dash-hero .dash-hero-pts { color: #bccad8; }
+.dash-hero-ice {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  margin: -8px 0;
+  overflow: hidden;
+  background:
+    linear-gradient(104deg, transparent 0 calc(50% - 62px), rgba(var(--rs-blue-rgb), 0.55) calc(50% - 61px) calc(50% - 55px), transparent calc(50% - 54px)),
+    radial-gradient(circle at calc(50% + 60px) 50%, rgba(var(--goal-rgb), 0.5) 0 3px, transparent 3.5px 54px, rgba(var(--goal-rgb), 0.3) 54.5px 56px, transparent 56.5px);
+}
+@media (max-width: 1700px) { .dash-hero-ice { background: none; } }
+.dash-hero-name, .dash-hero-record {
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text);
+}
+.dash-hero-name {
+  font-size: 28px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-hero-record { font-size: 28px; font-variant-numeric: tabular-nums; }
+.dash-hero-pts { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 8px; }
+.dash-hero-k { font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); line-height: 1.1; }
+.dash-hero-cap { font-family: var(--display); font-size: 20px; font-weight: 800; line-height: 1; }
+@media (max-width: 1500px) {
+  .dash-hero-name, .dash-hero-record { font-size: 24px; }
+}
+
+.panel.dash-news {
+  background: linear-gradient(115deg, transparent 55%, rgba(var(--accent-rgb), 0.14) 100%), var(--ice-fill);
+}
+.panel.dash-news:hover { border-color: rgba(var(--rs-ice-rgb), 0.32); }
+.dash-headline {
+  font-family: var(--display);
+  font-size: 25px;
   font-weight: 700;
-  font-size: 14px;
+  line-height: 1.08;
+  letter-spacing: 0.01em;
+  margin-bottom: 4px;
 }
 
 /* The dashboard is ONE SCREEN — FM-style. The section locks to the shell's
@@ -1534,6 +1610,26 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+.scoreline.dash-opponent { font-family: var(--display); font-size: 25px; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; }
+/* The final on the scoreboard: amber lamps for the score only. */
+.news-hero-headline.dash-board { font-family: var(--display); font-size: 27px; letter-spacing: 0.04em; line-height: 1; }
+.dash-board-score { font-size: 36px; color: var(--rs-amber); text-shadow: 0 0 12px rgba(var(--rs-amber-rgb), 0.4); margin: 0 4px; font-variant-numeric: tabular-nums; }
+
+.dash-daymark {
+  font-family: var(--display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(6, 9, 15, 0.55);
+  border-radius: 4px;
+  padding: 2px 8px;
+  margin: 6px 0 2px;
+}
+.dash-date-mon { font-family: var(--display); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; line-height: 1; color: var(--muted); }
+.dash-date-day { font-family: var(--display); font-size: 20px; font-weight: 800; line-height: 1; }
+.dash-today-k { font-family: var(--display); font-size: 13px; font-weight: 700; letter-spacing: 0.14em; line-height: 1.15; text-transform: uppercase; color: var(--violet-h); }
 }
 
 .dash-grid {
@@ -1628,6 +1724,11 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   .dash-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* A narrow right column still shows every form dot. */
+@media (max-width: 1500px) {
+  .dash-col .table th, .dash-col .table td { padding-left: 5px; padding-right: 5px; }
 }
 
 /* legacy aliases kept so nothing breaks */
@@ -1972,8 +2073,8 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   inset: 0;
   pointer-events: none;
   background:
-    repeating-linear-gradient(0deg, rgba(6, 9, 15, 0.28) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(6, 9, 15, 0.28) 0 1px, transparent 1px 3px);
+    repeating-linear-gradient(0deg, rgba(6, 9, 15, 0.2) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(6, 9, 15, 0.2) 0 1px, transparent 1px 3px);
 }
 .ticker-empty { color: var(--rs-amber); padding: 0 14px; font-family: var(--display); font-size: 15px; letter-spacing: 0.06em; }
 
@@ -2239,7 +2340,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .ui-meter { height: 8px; background: var(--bg3); border-radius: var(--radius-pill); overflow: hidden; }
 .ui-meter-fill {
   height: 100%; border-radius: var(--radius-pill);
-  background: rgb(var(--accent-rgb));
+  background: var(--accent);
   transform-origin: left center;
   animation: ui-meter-grow var(--dur-4) var(--ease-out) both;
   transition: width var(--dur-3) var(--ease-out);

@@ -347,7 +347,7 @@ export function InboxScreen(): JSX.Element {
           width: '100%',
           borderTop: 'none',
           borderRight: 'none',
-          opacity: item.read && !isSelected ? 0.55 : 1,
+          opacity: item.read && !isSelected ? 0.76 : 1,
           transition: 'background 0.1s ease',
         }}
       >

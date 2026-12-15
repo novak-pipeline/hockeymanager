@@ -7,6 +7,9 @@
  *
  *   HOCKEY_USER_DATA=<dir with saves/> HOCKEY_OFFSCREEN=1 HOCKEY_MUTE=1 \
  *     node scripts/dev/rinkside-snap.mjs <outDir> <saveNameFragment> [prefix] [slug,slug,…]
+ *
+ * SNAP_VARS='{"--accent-rgb":"…"}' overrides the shell's theme tokens, to see
+ * the screens in another club's colours (clubTheme() in ThemeScope.tsx).
  */
 import { _electron } from 'playwright-core'
 import sharp from 'sharp'
@@ -137,6 +140,12 @@ try {
   await win.waitForSelector('nav.sidebar', { timeout: 300000 })
   await win.waitForTimeout(4000)
   for (let k = 0; k < 3; k++) { await win.keyboard.press('Escape'); await win.waitForTimeout(200) }
+  if (process.env.SNAP_VARS) {
+    await win.evaluate((vars) => {
+      const el = document.querySelector('.app-shell')
+      for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v)
+    }, JSON.parse(process.env.SNAP_VARS))
+  }
   for (const [slug, side, tab, extra] of SCREENS) {
     try {
       await win.locator(`nav.sidebar button.sidebar-item:has(.sidebar-label:text-is("${side}"))`).first().click({ timeout: 6000 })
