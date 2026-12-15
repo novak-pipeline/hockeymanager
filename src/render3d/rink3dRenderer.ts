@@ -68,7 +68,7 @@ import { measurePosture } from './postureTruth'
 import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
 import { withMocapClips } from './animCatalog'
-import { ArtStyleRuntime, artStyleSpec, type ArtStyle } from './artStyle'
+import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadTexture, visorMaterial } from './ownerKit'
 
@@ -1395,6 +1395,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.environmentIntensity = s.envIntensity
     this.arena.reflectUniforms.uReflectStrength.value = s.iceReflect
     this.arena.setCleanIce(s.cleanIce)
+    if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
+    if (s.iceGloss !== undefined) this.arena.setIceGloss(s.iceGloss)
+    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint)
+    if (s.fog !== undefined && this.scene.fog) this.scene.fog.color.setHex(s.fog)
+    if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
+    if (s.contact !== undefined) (this.blobs.material as THREE.MeshBasicMaterial).color.setScalar(1 / s.contact)
+    if (s.banks) this.buildBanks(s.banks)
+    if (s.restyle === false) return
     const gear = new Set<THREE.Material>(this.ownerGearMats)
     const seen = new Set<THREE.Material>()
     for (const rig of this.batch.rigs) {
@@ -1407,6 +1415,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const hullMat = art.outlineMaterial()
     if (hullMat) for (const rig of this.batch.rigs) art.addHull(rig.mesh, hullMat)
+  }
+
+  /**
+   * Four light banks up in the rig, each casting its own soft shadow across the whole sheet: a man stands in four
+   * faint overlapping shadows that reach away from each bank, the way a real building lights him, and the sheet
+   * falls off to the dark past the boards. They replace the overhead key's single shadow.
+   */
+  private buildBanks(b: BankSpec): void {
+    this.keyLight.castShadow = false
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const l = new THREE.SpotLight(sz > 0 ? b.color : b.fillColor, sz > 0 ? b.intensity : b.fill, 0, b.angle, b.penumbra, 0)
+      l.position.set(sx * b.x, b.y, sz * b.z)
+      l.target.position.set(sx * b.aimX, 0, sz * b.aimZ)
+      l.castShadow = true
+      l.shadow.mapSize.setScalar(b.mapSize)
+      l.shadow.radius = b.shadowRadius
+      l.shadow.bias = -0.0005
+      l.shadow.normalBias = 0.03
+      l.shadow.camera.near = 40
+      l.shadow.camera.far = 230
+      this.scene.add(l, l.target)
+    }
   }
 
   private buildPuck(): void {

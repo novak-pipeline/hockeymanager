@@ -15,6 +15,7 @@ export const DEFAULT_ART_STYLE: ArtStyle = 'cleanBroadcast'
 /** The labels the player sees, in menu order. */
 export const ART_STYLE_OPTIONS: ReadonlyArray<{ value: ArtStyle; label: string }> = [
   { value: 'current', label: 'Classic' },
+  { value: 'arenaLights', label: 'Arena Lights' },
   { value: 'cleanBroadcast', label: 'Clean Broadcast' },
   { value: 'cartoony', label: 'Cartoon' },
 ]

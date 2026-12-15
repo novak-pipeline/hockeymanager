@@ -63,6 +63,12 @@ export class ImpostorCrowd {
     uShade: { value: null as THREE.Texture | null },
     uBright: { value: 1.6 },
   }
+  /** House lights: scales the built brightness (1 = as built) and tints the stands. */
+  setLight(bright: number, tint: number): void {
+    this.uniforms.uBright.value = this.baseBright * bright
+    this.mat.color.setHex(tint)
+  }
+  private readonly baseBright: number
   /** Per fan: team (1 home, -1 away, 0 neutral), the variant row, a seed for colours. */
   private readonly fans: Array<{ team: number; variant: number; seed: number }> = []
   private readonly variants: ArenaArt['manifest']['crowd']['variants']
@@ -105,6 +111,7 @@ export class ImpostorCrowd {
     u.uMask.value = art.crowdMask
     u.uShade.value = art.crowdShade
     u.uBright.value = brightness
+    this.baseBright = brightness
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, alphaTest: 0.5, side: THREE.DoubleSide })
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u)
