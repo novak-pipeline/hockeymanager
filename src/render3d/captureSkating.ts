@@ -3,6 +3,8 @@
  *
  * Plain rules, read top to bottom in `want`: he strides while the sim speeds him up or holds him at speed, glides when
  * it lets him run, crosses over on a curve, and stops or turns tight only when the next second of the sim says so.
+ * A glide is never a held frame: the coach's two quiet stretches (one after each push, his weight on the other skate)
+ * play one after the other, at an uneven pace, each easing into the next.
  * A take is held for at least HOLD_S and hands over where both men have their skates in the same place (captureJoins.ts).
  * Stride and glide are ONE take: the coach glides on two skates between his pushes, so a glide is that take lingering
  * there, and there is no join between the two at all.
@@ -32,7 +34,7 @@ export const SKATE = {
   /** A join this close needs no waiting (tenths of a foot). */
   goodGap: 13,
   /** Stride: the two-skate glides (frames) he lingers in, between the pushes. */
-  glides: [[4, 14], [44, 58]] as ReadonlyArray<readonly [number, number]>,
+  glides: [[3, 16], [42, 58]] as ReadonlyArray<readonly [number, number]>,
   /** Curve that takes crossovers (rad/s), in and out. */
   crossIn: 0.36,
   crossOut: 0.2,
@@ -47,7 +49,7 @@ export const SKATE = {
 }
 
 /** Clip lengths (frames a cycle, or the last frame). */
-const FRAMES: Record<string, number> = { mc_stride_loop: 77, mc_xover_loop: 50, mc_xover_mirror: 50, mc_back_loop: 66, mc_turnA: 74, mc_turnB: 78 }
+const FRAMES: Record<string, number> = { mc_stride_loop: 77, mc_xover_loop: 50, mc_xover_mirror: 50, mc_back_loop: 66, mc_turnA: 74, mc_turnB: 78, mc_turnB_flip: 78 }
 const mod = (x: number, n: number) => ((x % n) + n) % n
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x))
 
@@ -75,16 +77,24 @@ export class CaptureSkating {
   private held = 0
   private waited = 0
   private bankS = 0
-  private glideT = 0
+  /** Counts the stretches of a glide: a change of it is a hand-off like a change of take. */
+  leg = 0
+  /** Off the mark: the first steps from a standstill. */
+  private start = 0
+  /** Skates swing this much wider than the coach's (backward, with pace). */
+  wide = 1
   /** Stride effort 0..1, eased. */
   effort = 0
   private cool = 0
   /** Which way the crossovers he is in go round. */
   private side = 0
+  /** Which tight turn: the coach's, or his mirrored. */
+  private round = 'mc_turnB'
+  constructor(private readonly seed = 0) {}
   /** The stop he is in turns him back the way he came. */
   private back = false
 
-  private want(s: SkateInput, clipLeft: boolean): SkateMove {
+  private want(s: SkateInput): SkateMove {
     const { speed, forward, accel } = s
     const turn = Math.abs(s.turn)
     const along = speed > 0.5 ? forward / speed : 1
@@ -92,9 +102,8 @@ export class CaptureSkating {
     if (this.move === 'stop') { if (this.frame < (this.back && along > -0.2 ? SKATE.stopEnd : SKATE.stopOut)) return 'stop' }
     else if (this.move === 'tight') { if (this.frame < SKATE.tightEnd && speed > 3) return 'tight' }
     else if (!this.cool) {
-      if (s.stopIn != null && speed > 5 && (s.stopIn < 0.25 || (s.stopIn < 0.7 && accel < -9) || (s.stopIn < 1 && accel < -15)) && along > 0.2) { this.back = !!s.reverse; return 'stop' }
-      // (the coach turns one way only; the other way he crosses over or leans)
-      if (clipLeft && Math.abs(s.swing ?? 0) > 1.25 && speed > 6 && speed < 20 && along > 0.5) return 'tight'
+      if (s.stopIn != null && speed > 5 && (s.stopIn < 0.25 || (s.stopIn < 0.5 && accel < -9)) && along > 0.2) { this.back = !!s.reverse; return 'stop' }
+      if (Math.abs(s.swing ?? 0) > 1.25 && speed > 6 && speed < 20 && along > 0.5) return 'tight'
     }
     if (speed > 2.2 && along < (this.move === 'back' ? SKATE.backOut : SKATE.backIn)) return 'back'
     if (along > 0.45 && speed > (this.move === 'cross' ? SKATE.crossMin - 2 : SKATE.crossMin) && turn > (this.move === 'cross' && s.turn * this.side > 0 ? SKATE.crossOut : SKATE.crossIn) && Math.abs(s.swing ?? 1) > 0.17 && accel > (this.move === 'cross' ? -10 : -5)) return 'cross'
@@ -119,10 +128,11 @@ export class CaptureSkating {
     // the takes are a left-handed shot's: a right-handed man's turn to his left is the clip's turn to its right
     const turn = mirrored ? -s.turn : s.turn
     const left = turn > 0
-    const want = this.want(s, (mirrored ? -(s.swing ?? 0) : s.swing ?? 0) > 0)
+    const want = this.want(s)
+    if (want === 'tight' && this.move !== 'tight') this.round = (mirrored ? -(s.swing ?? 0) : s.swing ?? 0) > 0 ? 'mc_turnB' : 'mc_turnB_flip'
     const glideLike = (m: SkateMove) => m === 'stride' || m === 'glide'
     let clip = want === 'cross' ? (left ? 'mc_xover_mirror' : 'mc_xover_loop')
-      : want === 'back' ? 'mc_back_loop' : want === 'stop' ? 'mc_turnA' : want === 'tight' ? 'mc_turnB' : 'mc_stride_loop'
+      : want === 'back' ? 'mc_back_loop' : want === 'stop' ? 'mc_turnA' : want === 'tight' ? this.round : 'mc_stride_loop'
     if (!this.name) {
       this.name = clip = glideLike(want) || want === 'cross' || want === 'back' ? clip : 'mc_stride_loop'
       this.move = clip === 'mc_stride_loop' ? 'glide' : want
@@ -133,7 +143,7 @@ export class CaptureSkating {
       const free = this.held >= SKATE.holdS || urgent
       if (free) this.waited += dt
       if (free && (gap <= SKATE.goodGap || this.waited > (urgent ? 0.12 : SKATE.waitS))) {
-        if (this.name === 'mc_turnA' || this.name === 'mc_turnB') this.cool = 0.8
+        if (this.name.startsWith('mc_turn')) this.cool = 0.8
         this.name = clip
         this.move = want
         this.side = Math.sign(s.turn)
@@ -156,9 +166,10 @@ export class CaptureSkating {
     // (braking he sits down over his skates)
     const brake = this.move === 'glide' ? clamp((-s.accel - 4) / 14, 0, 1) * clamp(s.speed / 10, 0, 1) : 0
     const slow = clamp(1 - s.speed / 7, 0, 1)
-    const deep = this.move === 'back' ? 0.35 * clamp(s.speed / 10, 0, 1) : this.move === 'stop' ? 0.3 : this.move === 'tight' ? 0.15 : this.move === 'cross' ? 0.12 : this.name === 'mc_stride_loop' ? -0.3 * slow + 0.3 * brake : 0
-    const fwd = this.move === 'back' ? 0.1 : this.move === 'stop' ? 0.12 : this.name === 'mc_stride_loop' ? -0.16 * slow - 0.08 * brake : 0
-    const k = 1 - Math.exp(-dt / 0.25)
+    const deep = this.start > 0 ? 0.2 : this.move === 'back' ? 0.5 * clamp(s.speed / 14, 0, 1) : this.move === 'stop' ? 0.3 : this.move === 'tight' ? 0.15 : this.move === 'cross' ? 0.04 : this.name === 'mc_stride_loop' ? -0.3 * slow + 0.3 * brake : 0
+    const fwd = this.start > 0 ? 0.14 : this.move === 'back' ? 0.16 * clamp(s.speed / 12, 0, 1) : this.move === 'stop' ? 0.12 : this.name === 'mc_stride_loop' ? -0.16 * slow - 0.08 * brake : 0
+    const k = 1 - Math.exp(-dt / (this.start > 0 ? 0.12 : 0.25))
+    this.wide += ((this.move === 'back' ? 1 + 0.45 * clamp((s.speed - 4) / 10, 0, 1) : 1) - this.wide) * k
     this.drop += (deep - this.drop) * k
     this.lean += (fwd - this.lean) * k
     this.time = this.frame / 30
@@ -166,8 +177,10 @@ export class CaptureSkating {
 
   private advance(s: SkateInput, dt: number): void {
     const n = FRAMES[this.name]!
-    const e = clamp((s.accel + 1.5 + s.speed * s.speed * 0.006) / 15, 0, 1)
-    this.effort += (e - this.effort) * (1 - Math.exp(-dt / 0.25))
+    if (this.move === 'stride' && s.speed < 5 && s.accel > 4) this.start = 0.9
+    else this.start = Math.max(0, this.start - dt)
+    const e = this.start > 0 ? 1 : clamp((s.accel + 1.5 + s.speed * s.speed * 0.006) / 15, 0, 1)
+    this.effort += (e - this.effort) * (1 - Math.exp(-dt / (this.start > 0 ? 0.06 : 0.25)))
     let r = 1
     if (this.name === 'mc_stride_loop') {
       const f = this.frame
@@ -176,16 +189,18 @@ export class CaptureSkating {
       if (!w) r = push
       else if (this.move === 'stride') r = push * (1 + 1.4 * this.effort)
       else {
-        // on two skates: he settles in the middle of the glide and breathes there
-        this.glideT += dt
-        const mid = (w[0] + w[1]) / 2 + (w[1] - w[0]) * 0.28 * Math.sin(this.glideT * 1.9)
-        r = clamp((mid - f) / 9, -0.6, push)
+        // coasting: his weight goes from one skate to the other, no two stretches at quite the same pace
+        const h = Math.sin(this.leg * 12.9898 + this.seed) * 43758.5453
+        r = 0.72 + 0.38 * (h - Math.floor(h))
+        if (f > w[1] - 1) {
+          this.frame = SKATE.glides[w === SKATE.glides[0] ? 1 : 0]![0]
+          this.leg++
+        }
       }
-      if (this.move === 'stride') this.glideT = 0
     } else if (this.move === 'cross') r = clamp(0.8 + 0.012 * s.speed + 0.35 * this.effort, 0.85, 1.4)
     else if (this.move === 'back') r = clamp(0.55 + s.speed / 16 + (s.accel > 3 ? 0.2 : 0), 0.7, 1.6)
     // (on his edges until the sim has him stopped, then away)
-    else if (this.move === 'stop' && this.frame < SKATE.stopFrame + 4) r = s.stopIn != null && s.stopIn > 0.05 ? clamp((SKATE.stopFrame + 2 - this.frame) / (s.stopIn * 30), 0.2, 1.2) : 1
+    else if (this.move === 'stop' && this.frame < SKATE.stopFrame + 4) r = s.stopIn != null && s.stopIn > 0.05 ? clamp((SKATE.stopFrame + 2 - this.frame) / (s.stopIn * 30), 0.45, 1.2) : 1
     // the clock itself never jerks
     this.rate = this.rate === 0 ? r : this.rate + (r - this.rate) * (1 - Math.exp(-dt / 0.09))
     this.frame += this.rate * dt * 30

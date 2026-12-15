@@ -72,6 +72,7 @@ import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type Gr
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
 import { CaptureSkating } from './captureSkating'
 import { SkateAhead } from './captureAhead'
+import { PuckTouch } from './captureTouch'
 import { settleCapture } from './capturePose'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
@@ -532,8 +533,11 @@ const LINESMAN_BOARDS_Z = 38
 /** A linesman's skates keep this far from the body of a fighter who is down (ft). */
 const LINESMAN_CLEAR_FT = 2.4
 
-/** ?mc=1: half-life (s) of the blade after the sim's puck, and the carry it is drawn toward (root frame, ft), at most `max` of the way. */
-const CAPTURE_CARRY = { hl: 0.05, x: 2.2, z: 4.1, max: 0.6 }
+/** ?mc=1, the mirrored tight turn: where the blade runs and the top glove sits (root frame, left-handed shot, ft). */
+const FLIP_BLADE = { x: 1.9, z: 3.4 }
+const FLIP_TOP = { x: -0.45, y: 2.7, z: 0.9 }
+/** ?mc=1: half-life (s) of the blade after the sim's puck, and how far the puck is drawn toward his forehand (to x, root frame, at most `side` ft). */
+const CAPTURE_CARRY = { hl: 0.04, x: 1.5, side: 0.4 }
 
 interface PlayerPose {
   captureName?: string | null
@@ -545,7 +549,8 @@ interface PlayerPose {
   capturePuck?: boolean
   capturePuckW?: number
   /** Where the blade is being taken (root frame, a spring on each axis): the sim's puck hops, his hands do not. */
-  captureBlade?: { x: [number, number]; z: [number, number]; out: [number, number] }
+  captureBlade?: { x: [number, number]; z: [number, number]; hands: [number, number] }
+  captureTouch?: PuckTouch
   /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
   official?: boolean
   /** An official: how far his head is turned after the puck (rad, eased). */
@@ -908,7 +913,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const B = r.bones as unknown as Record<string, THREE.Bone>
       if (pose.captureName) {
         this.feet.reset(r)
-        this.captureBlend.step(r, r.root, B, pose.captureName + (pose.capturePuck ? '+puck' : ''), dt, who, this.inertiaT, CAPTURE_BLEND.takeS)
+        this.captureBlend.step(r, r.root, B, `${pose.captureName}#${pose.skating?.leg ?? 0}${pose.capturePuck ? '+puck' : ''}`, dt, who, this.inertiaT, CAPTURE_BLEND.takeS)
         r.closeCaptureGrip(pose.captureFirm ?? 1)
         r.settleTwist()
         this.captureBlend.commit(r, r.root, B)
@@ -5648,7 +5653,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** ?mc=1: the whole man from one captured take (captureSkating.ts). False = this frame belongs to the ordinary pose. */
   private poseCaptured(pose: PlayerPose, hold: GripInput, dt: number, simDt: number): boolean {
     const rig = pose.rig
-    const clock = pose.skating ??= new CaptureSkating()
+    const clock = pose.skating ??= new CaptureSkating(this.allPoses().indexOf(pose))
     const id = pose.mode === 'play' ? (pose.playerId as string | null) : null
     clock.step((id !== null && simDt > 0 ? this.skateAhead.read(id, this.clockPos, pose.angle) : null) ?? {
       speed: Math.hypot(pose.vx, pose.vz),
@@ -5658,11 +5663,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }, simDt, rig.rightHanded)
     pose.captureName = clock.name && pose.layer && pose.mode === 'play' && !pose.official && !rig.preStick &&
       !this.hitPhys?.isActive(rig) && !this.fightSolver?.owns(rig)
-      ? pose.layer.capture(rig.bones, clock.time, clock.name, true) : null
+      ? pose.layer.capture(rig.bones, clock.time, clock.name.replace('_flip', ''), true) : null
     if (!pose.captureName) return false
+    // the coach turns tight one way only: the other way is his body mirrored, and the stick solved again in the same hands
+    const flip = clock.name.endsWith('_flip')
+    if (flip) { rig.mirrorPose(1); pose.captureName = clock.name }
     rig.root.position.set(pose.worldX.pos, 0, pose.worldZ.pos)
     rig.root.rotation.set(0, pose.angle, 0)
-    settleCapture(rig, clock.bank, clock.drop, clock.lean)
+    settleCapture(rig, clock.bank, clock.drop, clock.lean, clock.wide)
     // the blade goes to the puck as soon as it is coming to him, and lets go as soon as it leaves
     const pw = hold.puck ? hold.puckW ?? 1 : 0
     const had = pose.capturePuck
@@ -5670,20 +5678,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.capturePuckW = pw
     let blade: { x: number; z: number } | null = null
     if (pose.capturePuck && hold.puck) {
-      const at = pose.captureBlade = had && pose.captureBlade ? pose.captureBlade : { x: [hold.puck.x, 0], z: [hold.puck.z, 0], out: [0, 0] }
-      // once it is his he pushes it out in front, where this low a stance has its blade: the sim's spot, two and a
-      // half feet off his skates, stood the stick up and his top glove at his chin
-      const dx = CAPTURE_CARRY.x - at.x[0], dz = CAPTURE_CARRY.z - at.z[0]
-      const far = Math.hypot(dx, dz) || 1
-      if (simDt > 0) {
-        followSpring(at.x, hold.puck.x, CAPTURE_CARRY.hl, simDt)
-        followSpring(at.z, hold.puck.z, CAPTURE_CARRY.hl, simDt)
-        followSpring(at.out, id !== null && id === this.lastCarrier ? 1 : 0, 0.14, simDt)
+      // the sim's own puck, not the ordinary carry's drawn spot: a step to his forehand, and the touches he makes on it
+      const snap = this.lastSnap
+      let px = hold.puck.x, pz = hold.puck.z
+      const mine = id !== null && id === (snap?.carrier as string | null) && id === this.lastCarrier && !hold.deke
+      if (snap && mine) {
+        const dx = normXtoWorld(snap.puck.x) - pose.worldX.pos, dz = normYtoWorld(snap.puck.y) - pose.worldZ.pos
+        const s = Math.sin(pose.angle), c = Math.cos(pose.angle)
+        const x = (dx * c - dz * s) * (rig.rightHanded ? -1 : 1), z = dx * s + dz * c
+        if (Math.hypot(x, z) < CARRY_REACH_FT) {
+          px = x + Math.max(0, Math.min(CAPTURE_CARRY.side, CAPTURE_CARRY.x - x))
+          pz = z
+        }
       }
-      const k = (at.out[0] * Math.min(CAPTURE_CARRY.max, far)) / far
-      blade = { x: at.x[0] + dx * k, z: at.z[0] + dz * k }
+      const at = pose.captureBlade = had && pose.captureBlade ? pose.captureBlade : { x: [px, 0], z: [pz, 0], hands: [0, 0] }
+      const touch = pose.captureTouch ??= new PuckTouch(this.allPoses().indexOf(pose))
+      if (simDt > 0) {
+        followSpring(at.x, px, CAPTURE_CARRY.hl, simDt)
+        followSpring(at.z, pz, CAPTURE_CARRY.hl, simDt)
+        followSpring(at.hands, mine ? 1 : 0, 0.14, simDt)
+        touch.step(simDt, clock.move === 'glide')
+      }
+      blade = { x: at.x[0] + touch.x * at.hands[0], z: at.z[0] + touch.z * at.hands[0] }
     }
-    const firm = rig.guideCapture(blade, clock.move === 'cross' || clock.move === 'stop', simDt)
+    const firm = rig.guideCapture(blade ?? (flip ? FLIP_BLADE : null), clock.move === 'cross' || clock.move === 'stop', simDt, flip ? { ...FLIP_TOP } : null)
     // (a glove closes on the shaft over a beat: the spring has no corner in it at either end)
     const grip = pose.captureGrip ??= [firm, 0]
     if (simDt > 0) followSpring(grip, firm, 0.12, simDt)

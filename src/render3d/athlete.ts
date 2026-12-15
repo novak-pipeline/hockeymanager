@@ -1614,7 +1614,7 @@ export class AthleteRig {
    * stick behind him: the top glove stays where he has it and the blade goes on the ice in front, on the forehand side.
    * Otherwise the stick is the capture's own. Returns how firmly the low hand has the shaft (0 = it swings free).
    */
-  guideCapture(puck: { x: number; z: number } | null, ahead: boolean, dt: number): number {
+  guideCapture(puck: { x: number; z: number } | null, ahead: boolean, dt: number, held0: V3 | null = null): number {
     if (!this.stick || !this.gripAxis.R || !this.gripAxis.L) return 0
     this.frameDt = dt
     this.eased = dt > 0
@@ -1629,7 +1629,7 @@ export class AthleteRig {
       const rel = sub3(palm('L'), toV3(b.stick.position))
       return 1 - smooth3((len3(sub3(rel, scale3(own, rel.x * own.x + rel.y * own.y + rel.z * own.z))) - 0.05) / 0.8)
     }
-    const r = local(b.upperarm_R), held = palm('R')
+    const r = local(b.upperarm_R), held = held0 ?? palm('R')
     const toe = norm({ x: 1, y: 0, z: 0.28 })
     let heel: V3, top: V3
     if (puck) {
@@ -1637,13 +1637,15 @@ export class AthleteRig {
       // From the glove where the capture has it, the blade goes out toward the puck and the glove rises or sinks to
       // suit. It never rises past CAPTURE_TOP: with the puck in close the glove draws back beside his hip, and what is
       // still too long puts the puck a little further out on his blade, instead of the knob through his ribs.
-      const hi = Math.max(held.y, CAPTURE_TOP)
+      const hi = Math.max(Math.min(held.y, 3.1), CAPTURE_TOP)
       const long = Math.sqrt(len * len - hi * hi) - Math.hypot(heel.x - held.x, heel.z - held.z)
       const back = smooth3(long / 1.4)
       held.x += (CAPTURE_HIP.x - held.x) * back
       held.z += (CAPTURE_HIP.z - held.z) * back
       const dx = heel.x - held.x, dz = heel.z - held.z, d = Math.hypot(dx, dz) || 1
-      const y = Math.max(1.7, Math.min(hi, Math.sqrt(Math.max(0, len * len - d * d))))
+      // (the puck is the sim's: past CAPTURE_OUT off it the glove comes up after all)
+      const near = Math.sqrt(Math.max(0, len * len - (d + CAPTURE_OUT) ** 2))
+      const y = Math.max(1.7, Math.min(Math.max(hi, Math.min(3.6, near)), Math.sqrt(Math.max(0, len * len - d * d))))
       const out = Math.sqrt(len * len - (y - 0.02) ** 2), past = Math.max(0, d - out)
       top = { x: held.x + (dx / d) * past, y, z: held.z + (dz / d) * past }
       heel = { x: top.x + (dx / d) * out, y: 0.02, z: top.z + (dz / d) * out }
@@ -3076,9 +3078,11 @@ const CAPTURE_KNOB = 4.75
 const CAPTURE_HOLD = { L: new THREE.Quaternion(0.501, 0.412, -0.352, 0.675).normalize(), R: new THREE.Quaternion(0.58, 0.275, -0.175, 0.746).normalize() }
 const CAPTURE_HANDS = 1.5
 /** As high as a captured man's top glove goes to bring the blade in to the puck (ft). */
-const CAPTURE_TOP = 2.55
+const CAPTURE_TOP = 2.8
+/** A carried puck is drawn at most about this far out past the sim's (ft). */
+const CAPTURE_OUT = 0.55
 /** ... and the spot beside his hip it draws back to (root frame, left-handed shot). */
-const CAPTURE_HIP = { x: -0.95, z: 0.45 }
+const CAPTURE_HIP = { x: -1.05, z: 0.15 }
 /** A trailed stick is brought round to here (rad off straight ahead, toward the forehand). */
 const AHEAD_RAD = 0.3
 const smooth3 = (x: number): number => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u) }

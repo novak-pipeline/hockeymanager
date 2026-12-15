@@ -23,7 +23,7 @@ const _pole = new THREE.Vector3()
 const X = new THREE.Vector3(1, 0, 0)
 const Y = new THREE.Vector3(0, 1, 0)
 const Z = new THREE.Vector3(0, 0, 1)
-const limb = () => ({ s: new THREE.Vector3(), e: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion() })
+const limb = () => ({ s: new THREE.Vector3(), e: new THREE.Vector3(), w: new THREE.Vector3(), t: new THREE.Vector3(), q: new THREE.Quaternion() })
 const legs = { L: limb(), R: limb() }
 
 /** A bone's rotation in the rig's root frame. */
@@ -100,8 +100,9 @@ function turn(b: THREE.Object3D, axis: THREE.Vector3, ang: number): void {
  * @param bank lean to add (rad, + = over to his left)
  * @param drop hips down this far (ft; negative = taller)
  * @param lean trunk forward this much more (rad)
+ * @param wide his skates swing this many times as far from where they ride under him (a bigger cut at more speed)
  */
-export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean: number): void {
+export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean: number, wide = 1): void {
   const B = rig.bones
   const ice = rig.dims.skate
   rig.root.updateMatrixWorld(true)
@@ -114,6 +115,8 @@ export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean:
     l.s.setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(_inv)
     l.e.setFromMatrixPosition(B[`shin_${h}`].matrixWorld).applyMatrix4(_inv)
     l.w.setFromMatrixPosition(B[`foot_${h}`].matrixWorld).applyMatrix4(_inv)
+    if (wide !== 1) l.t.set(l.w.x + (l.w.x - (h === 'L' ? 0.75 : -0.85)) * (wide - 1), l.w.y, l.w.z + (l.w.z - 0.05) * (wide - 1))
+    else l.t.copy(l.w)
     rootRot(B[`foot_${h}`], l.q).premultiply(_bank)
   }
   const p = B.hips.position
@@ -129,7 +132,7 @@ export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean:
   const reach = 0.985 * (rig.dims.thigh + rig.dims.shin)
   const to: Record<'L' | 'R', THREE.Vector3> = { L: _toL, R: _toR }
   for (const h of ['L', 'R'] as const) {
-    const w = legs[h].w
+    const w = legs[h].t
     to[h].set(w.x - 0.5 * s * y + s * ice, Math.max(ice - 0.02, w.y) - ice + c * ice, w.z)
     _a.setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(_inv)
     const d = _a.distanceTo(to[h])
