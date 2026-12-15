@@ -84,7 +84,7 @@ export interface ActionCue {
   windupS?: number
   /** deke (agent engine): which move */
   dekeKind?: string
-  /** poke: did it knock the puck free (agent pokeCheck.success; takeaways always did) */
+  /** Whether the move beat its target or the poke knocked the puck free. */
   success?: boolean
   /** poke (agent engine, 2026-12-13): from behind the carrier with nobody else goal-side - the back-checker's stick lift */
   fromBehind?: boolean
@@ -251,8 +251,8 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       out.push({ kind: 'pass', absT: playAbsT(ev), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
     } else if ((ev as { type: string }).type === 'deke') {
       // additive agent-engine event: { by, on?, kind, success, pos } (tolerant read)
-      const d = ev as unknown as { period: number; t: number; by: string; on?: string; kind?: string; pos?: { x: number; y: number } }
-      out.push({ kind: 'deke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), dekeKind: d.kind ?? 'forehandBackhand' })
+      const d = ev as unknown as { period: number; t: number; by: string; on?: string; success?: boolean; kind?: string; pos?: { x: number; y: number } }
+      out.push({ kind: 'deke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), success: !!d.success, dekeKind: d.kind ?? 'forehandBackhand' })
     } else if ((ev as { type: string }).type === 'pokeCheck') {
       // additive agent-engine event: { by, on, success, pos } (tolerant read)
       const d = ev as unknown as { period: number; t: number; by?: string; on?: string; success?: boolean; pos?: { x: number; y: number }; fromBehind?: boolean }
@@ -482,6 +482,8 @@ export class Choreographer {
   lastSlide: { id: string; at: number; ft: number; clip: string } | null = null
   /** A man who stays on his feet is thrown along the push by the renderer (hitBody.ts): his reaction clip is played lighter. */
   directedHits = false
+  onDeke?: (cue: ActionCue, goalie: boolean) => void
+  goalEnergy: (t: number) => number = () => 1
   /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
   onHit: ((h: HitLanded) => void) | null = null
 
@@ -631,8 +633,10 @@ export class Choreographer {
     }
     const a = this.find(c.actorId)
     if (!a?.layer || !p.clip) return
+    if (c.kind === 'deke') this.onDeke?.(c, !!c.targetId && !!this.find(c.targetId)?.rig.goalie)
     const rate = p.speed ?? 1
-    a.layer.play(p.clip, { at: late * rate, speed: rate })
+    // Keep the two-hand hold under the wide torso clip until the lower glove releases.
+    a.layer.play(p.clip, { at: late * rate, speed: rate, bodyOnly: p.clip === 'deke_wide' })
     if (c.kind === 'poke' && c.fromBehind && c.targetId) {
       // the back-checker's stick lift: he reaches past the carrier's hip for the stick, turned onto him (he is
       // skating the same way: the turn is small and never breaks his stride)
@@ -738,17 +742,13 @@ export class Choreographer {
       // the shot's follow-through ends here (its grip lock would hold the hands on the stick)
       for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
       // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
-      scorer.layer.play(celebrationFor(c.actorId))
+      const energy = this.goalEnergy(c.absT)
+      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId), {
+        weight: Math.min(1, energy), speed: 0.77 + 0.12 * energy,
+      })
     }
     if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
-    if (scorer) {
-      // linemates who are close join in for a hug a beat later
-      for (const a of this.all()) {
-        if (a === scorer || a.rig.goalie || !a.rig.visible || a.team !== scorer.team || !a.layer) continue
-        const d = Math.hypot(a.worldX.pos - scorer.worldX.pos, a.worldZ.pos - scorer.worldZ.pos)
-        if (d < 14) this.pending.push({ at: this.clock + CELLY.delay + 0.9 + d * 0.05, run: () => a.layer?.play('celly_hug') })
-      }
-    }
+    // Shoulder contact is driven by actual arrival in the renderer.
     // (the beaten goalie: his reach plays out, then the renderer slumps him over his stance - head down, a shake,
     // then a look up at the clock - goalieDejected in rink3dRenderer; the old g_dejected clip stood him bolt upright)
   }

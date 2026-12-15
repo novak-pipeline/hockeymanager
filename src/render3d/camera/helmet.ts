@@ -48,6 +48,8 @@ export interface HelmetInput {
   /** The net he attacks (world x). */
   netX: number
   signalWeight?: number
+  signalPitch?: number
+  signalYaw?: number
   raised?: number
   /** A linesman bent over the dot for a drop (0..1): he looks straight down at it, further than a man skating tilts his head. */
   bent?: number
@@ -85,13 +87,13 @@ export class HelmetCamera {
     const turn = Math.hypot(dx, dz) > 1.5 ? wrap(Math.atan2(dx, dz) - inp.facing) : 0
     const w = inp.signalWeight ?? 0
     const up = inp.raised ?? 0
-    const yaw = inp.facing - w * (0.12 + 0.1 * up) + (1 - w) * Math.max(-HELMET.neck, Math.min(HELMET.neck, turn))
+    const yaw = inp.facing - w * (inp.signalYaw ?? 0.12 + 0.1 * up) + (1 - w) * Math.max(-HELMET.neck, Math.min(HELMET.neck, turn))
     const px0 = ex + Math.sin(inp.facing) * HELMET.forwardFt
     const pz0 = ez + Math.cos(inp.facing) * HELMET.forwardFt
     const drop = Math.atan2(inp.puck.y - off.y - HELMET.upFt, Math.max(1, Math.hypot(inp.puck.x - px0, inp.puck.z - pz0)))
     const carry = Math.min(HELMET.carryTilt, drop + HELMET.carryLow)
     const wide = inp.hasPuck ? 1 : 0
-    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down - 0.36 * bent, Math.min(HELMET.up, inp.hasPuck ? carry : Math.atan2(at.y - off.y, d)))
+    const pitch = w * (inp.signalPitch ?? 0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down - 0.36 * bent, Math.min(HELMET.up, inp.hasPuck ? carry : Math.atan2(at.y - off.y, d)))
     if (this.cut) {
       this.who = who
       this.ox = snapSpring(off.x)
@@ -110,9 +112,11 @@ export class HelmetCamera {
     }
     const sy = Math.sin(this.yaw.pos)
     const cy = Math.cos(this.yaw.pos)
-    const px = inp.root.x + this.ox.pos + sy * HELMET.forwardFt
+    // Clear the jersey when looking straight down at a shin.
+    const forward = HELMET.forwardFt + w * Math.max(0, -this.pitch.pos - 1)
+    const px = inp.root.x + this.ox.pos + sy * forward
     const py = this.oy.pos + HELMET.upFt
-    const pz = inp.root.z + this.oz.pos + cy * HELMET.forwardFt
+    const pz = inp.root.z + this.oz.pos + cy * forward
     const c = Math.cos(this.pitch.pos) * 20
     return { px, py, pz, lx: px + sy * c, ly: py + Math.sin(this.pitch.pos) * 20, lz: pz + cy * c, fov: HELMET.fovDeg + Math.max(14 * w, HELMET.carryWiden * this.wide.pos) }
   }
