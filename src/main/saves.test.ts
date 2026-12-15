@@ -108,3 +108,20 @@ describe('save compression', () => {
     expect(entry?.header.headlines).toEqual(['Sample Club 4, Harbour 2', 'Kowalski out two weeks'])
   })
 })
+
+describe('save list header cache', () => {
+  it('reads an unchanged save once, and reads it again after it is written', async () => {
+    const { setHeaderReader } = await import('./saves')
+    const read: string[] = []
+    setHeaderReader(async (path) => { read.push(path); return { teamName: `Read ${read.length}` } })
+    const of = async () => (await listSaves()).find((s) => s.slot === 'cache-1')?.header.teamName
+    const mine = () => read.filter((p) => p.endsWith('cache-1.json')).length
+    await writeSave('cache-1', sampleSnapshot())
+    const first = await of()
+    expect(await of()).toBe(first)
+    expect(mine()).toBe(1)
+    await writeSave('cache-1', JSON.stringify({ saveName: 'a different, longer career entirely', pad: 'x'.repeat(5000) }))
+    expect(await of()).not.toBe(first)
+    expect(mine()).toBe(2)
+  })
+})

@@ -119,6 +119,8 @@ export function App(): JSX.Element {
   // Every save on disk. The newest powers Continue on the title screen; the
   // whole list is what the load manager browses.
   const [saves, setSaves] = useState<CareerSaveInfo[]>([])
+  // Until the first read is done the title must not claim there is no career.
+  const [savesRead, setSavesRead] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   // What the front end shows while a slow hop runs (world build, job, save).
@@ -157,6 +159,7 @@ export function App(): JSX.Element {
     void listCareerSaves()
       .then((slots) => setSaves([...slots].sort((a, b) => b.mtimeMs - a.mtimeMs)))
       .catch(() => { /* no bridge / no saves — just show the new-career flow */ })
+      .finally(() => setSavesRead(true))
     return () => {
       c.dispose()
       setClient(null)
@@ -260,6 +263,7 @@ export function App(): JSX.Element {
             <TitleScreen
               resume={resumeInfo}
               saveCount={saves.length}
+              savesLoading={!savesRead}
               busy={busy}
               engineVersion={engine}
               onContinue={() => resumeInfo && void openSave(resumeInfo.slot, resumeInfo.teamName)}
