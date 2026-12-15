@@ -784,6 +784,7 @@ import {
   capFloorFor,
   requiresWaivers as requiresWaiversRule,
   aiFloorTopUp,
+  FLOOR_TOP_UP_SEATS,
   aiFreeAgencyDay,
   marketClubs,
   clubMarketState,
@@ -20863,6 +20864,13 @@ export class Career {
       // AI club: apply the split and rebuild both rosters' lines.
       team.roster = split.nhl
       ahl.roster = split.ahl
+      // A man the sort brings up is on the NHL side of his deal from today, as
+      // a call-up is: his farm pay is not what counts against the cap up here.
+      for (const id of split.promoted) {
+        const p = this.data.players.get(id)
+        if (p) onNhlSideOfDeal(p)
+      }
+      team.finances.capUsed = capUsedFor(team, this.data.players)
       repairLines(team, this.data.players)
       repairLines(ahl, this.data.players)
     }
@@ -28630,20 +28638,41 @@ export class Career {
         ? this.trainingCamp.decisions.filter((d) => d.tryout).map((d) => d.playerId)
         : [],
     )
-    const res = aiFloorTopUp({
-      teams: this.data.teams,
-      players: this.data.players,
-      freeAgentIds: this.faPool.filter((id) => !onTryout.has(id as string)),
-      userTeamId: this.userTeamId,
-      year: this.year,
-      dealYear: this.dealYear,
-      floorOf: (t) => capFloorFor(t.finances.salaryCap),
-    })
-    if (res.signings.length === 0) return
-    const signed = new Set(res.signings.map((x) => x.playerId as string))
+    // The books first: whoever is up with an AI club counts the NHL side of his
+    // deal (the league minimum at least), not the farm pay he came up on.
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      for (const id of t.roster) {
+        const p = this.data.players.get(id)
+        if (p) onNhlSideOfDeal(p)
+      }
+      t.finances.capUsed = capUsedFor(t, this.data.players)
+    }
+    const signings: FaSigning[] = []
+    // A club too full to sign sends a cheap two-way man down to open a seat, and
+    // the top-up runs again. A few rounds at most: each one only opens a seat
+    // the market can fill with real money.
+    for (let round = 0; round < 8; round++) {
+      const taken = new Set(signings.map((x) => x.playerId as string))
+      const res = aiFloorTopUp({
+        teams: this.data.teams,
+        players: this.data.players,
+        freeAgentIds: this.faPool.filter((id) => !onTryout.has(id as string) && !taken.has(id as string)),
+        userTeamId: this.userTeamId,
+        year: this.year,
+        dealYear: this.dealYear,
+        floorOf: (t) => capFloorFor(t.finances.salaryCap),
+      })
+      signings.push(...res.signings)
+      if (!this.openFloorSeats(onTryout, new Set(signings.map((x) => x.playerId as string)))) break
+    }
+    if (signings.length === 0) return
+    const signed = new Set(signings.map((x) => x.playerId as string))
     this.faPool = this.faPool.filter((id) => !signed.has(id as string))
-    this.telemetry.season(this.year).floorSignings += res.signings.length
-    for (const s of res.signings) {
+    this.telemetry.season(this.year).floorSignings += signings.length
+    for (const s of signings) {
       const p = this.resolve(s.playerId)
       const t = this.data.teams.get(s.teamId)!
       this.lockerArrival(s.teamId, s.playerId)
@@ -28657,6 +28686,50 @@ export class Career {
       }).ledger
       repairLines(t, this.data.players)
     }
+  }
+
+  /**
+   * An AI club under the floor with every top-up seat taken sends one man down:
+   * the cheapest two-way deal who needs no waivers, a scratch before a regular,
+   * never one whose position would fall below a legal roster. Only when the
+   * market holds a man who would raise the payroll in his place, so a seat is
+   * never emptied for nothing. Returns true when any club made room.
+   */
+  private openFloorSeats(onTryout: Set<string>, signed: Set<string>): boolean {
+    const rostered = new Set<string>()
+    for (const t of this.data.teams.values()) for (const id of t.roster) rostered.add(id as string)
+    const market = this.faPool
+      .filter((id) => !onTryout.has(id as string) && !signed.has(id as string) && !rostered.has(id as string))
+      .map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p)
+      .map((p) => askTerms(p, this.year).salary)
+    const grp = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    let opened = false
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const nhl = this.data.teams.get(tid)
+      const ahl = nhl?.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
+      if (!nhl || !ahl || nhl.roster.length < FLOOR_TOP_UP_SEATS) continue
+      const used = capUsedFor(nhl, this.data.players)
+      if (used >= capFloorFor(nhl.finances.salaryCap)) continue
+      const men = nhl.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+      const count = { F: 0, D: 0, G: 0 }
+      for (const p of men) count[grp(p)]++
+      const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+      const out = men
+        .filter((p) => p.contract.twoWay !== false && p.contract.salary <= leagueMinSalary() && !this.requiresWaivers(p) && !holdsNoMove(p) && count[grp(p)] > LEGAL_ORG_MINIMUM[grp(p)])
+        .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))[0]
+      if (!out) continue
+      const room = nhl.finances.salaryCap - used + capHitFor(out)
+      if (!market.some((ask) => ask > capHitFor(out) && ask <= room)) continue
+      nhl.roster = nhl.roster.filter((id) => id !== out.id)
+      ahl.roster.push(out.id)
+      repairLines(nhl, this.data.players)
+      repairLines(ahl, this.data.players)
+      nhl.finances.capUsed = capUsedFor(nhl, this.data.players)
+      opened = true
+    }
+    return opened
   }
 
   /** The NHL ceiling this season (league-wide; read off the first NHL club). */

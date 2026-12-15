@@ -1310,6 +1310,10 @@ function marketFreeAgencyDay(args: {
   return { signings, userOutcomes }
 }
 
+/** The roster size at which the floor top-up stops signing: a club this full
+ *  has to send someone down before it can sign its way to the floor. */
+export const FLOOR_TOP_UP_SEATS = 25
+
 /**
  * THE FLOOR BINDS. After the summer market, any AI club still under the cap
  * floor signs the best free agents it can fit (a roster spot and the money),
@@ -1340,7 +1344,7 @@ export function aiFloorTopUp(args: {
     for (let guard = 0; guard < 6; guard++) {
       const used = capUsedFor(team, players)
       const short = args.floorOf(team) - used
-      if (short <= 0 || team.roster.length >= 25) break
+      if (short <= 0 || team.roster.length >= FLOOR_TOP_UP_SEATS) break
       const room = team.finances.salaryCap - used
       const cand = pool.find((p) => !taken.has(p.id as string) && askTerms(p, year).salary <= room)
       if (!cand) break
@@ -1348,7 +1352,7 @@ export function aiFloorTopUp(args: {
       const ask = askTerms(cand, year)
       // A club far under the floor spreads the shortfall over the few seats it
       // has left — one-year overpays, the way real floor clubs comply.
-      const seats = Math.max(1, Math.min(6 - guard, 25 - team.roster.length))
+      const seats = Math.max(1, Math.min(6 - guard, FLOOR_TOP_UP_SEATS - team.roster.length))
       const salary = Math.min(room, Math.max(ask.salary, roundTo25k(Math.min(short, Math.max(short / seats, ask.salary * 1.5), ask.salary * 3))))
       try {
         signPlayer({ team, player: cand, salary, years: 1, year: args.dealYear ?? year, players })
