@@ -399,7 +399,7 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
             style={{ fontSize: 11, fontWeight: i < 3 ? 700 : 500 }}
           >
             <span
-              className="muted"
+              className={i === 0 ? undefined : 'muted'}
               style={{ marginRight: 3, fontSize: 10 }}
             >
               {i + 1}.

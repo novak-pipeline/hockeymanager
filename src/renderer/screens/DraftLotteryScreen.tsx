@@ -603,9 +603,9 @@ const LOTTERY_CSS = `
 .lottery-user { min-width: 0; flex: 0 1 auto; }
 .lottery-head > .row { flex: none; }
 .lottery-kicker { font-size: 11.5px; letter-spacing: 2.4px; text-transform: uppercase; color: #ffd24a; font-weight: 700; }
-.lottery-title { font-size: 34px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.05; white-space: nowrap; }
-@media (max-width: 1500px) { .lottery-title { font-size: 28px; } .lottery-user { font-size: 14px; } }
-.lottery-user { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; padding: 7px 14px 7px 9px; border-radius: 999px; background: rgba(255,210,74,0.10); border: 1px solid rgba(255,210,74,0.45); }
+.lottery-title { font-family: var(--display); text-transform: uppercase; font-size: 42px; font-weight: 800; letter-spacing: 0.01em; line-height: 1.05; white-space: nowrap; }
+@media (max-width: 1500px) { .lottery-title { font-size: 33px; } .lottery-user { font-size: 14px; } }
+.lottery-user { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; padding: 7px 14px 7px 9px; border-radius: 6px; background: rgba(255,210,74,0.10); border: 1px solid rgba(255,210,74,0.45); }
 .lottery-grid { display: grid; grid-template-columns: auto minmax(${BOARD_MIN}px, 1fr) minmax(300px, ${ODDS_W}px); gap: 22px; align-items: start; }
 .lottery-machine { position: relative; }
 .lottery-tube { position: absolute; border-radius: 14px 14px 0 0; border: 2px solid rgba(255,255,255,0.28); border-bottom: none; background: linear-gradient(90deg, rgba(255,255,255,0.16), rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.12)); }
@@ -619,19 +619,19 @@ const LOTTERY_CSS = `
 .lottery-trays { display: flex; gap: 14px; width: 100%; justify-content: center; }
 .lottery-traybox { flex: 1; max-width: 220px; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .lottery-won-sub { font-size: 12.5px; color: #ffd24a; font-weight: 700; }
-.lottery-odds-head { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(238,242,248,0.5); }
+.lottery-odds-head { display: flex; align-items: center; gap: 8px; padding: 0 8px 4px; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(238,242,248,0.62); }
 .lottery-odds-num { width: 42px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; flex: none; }
 .lottery-odds-head .lottery-odds-num { font-size: 11px; }
 .lottery-odds-num.strong { font-weight: 800; font-size: 14px; }
 .lottery-odds-num.muted { color: rgba(238,242,248,0.55); }
-.lottery-odd-seed { width: 16px; text-align: right; font-size: 11.5px; color: rgba(238,242,248,0.5); font-variant-numeric: tabular-nums; flex: none; }
+.lottery-odd-seed { width: 16px; text-align: right; font-size: 11.5px; color: rgba(238,242,248,0.62); font-variant-numeric: tabular-nums; flex: none; }
 .lottery-plate { width: 100%; text-align: center; font-size: 11.5px; letter-spacing: 3px; font-weight: 800; color: #0b1322; padding: 5px 0; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #ffe07a, #e0a92a); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
 .lottery-tray { width: 100%; height: 98px; display: grid; place-items: center; background: linear-gradient(180deg, #1a2740, #0d1526); border: 1px solid rgba(255,255,255,0.14); border-top: none; border-radius: 0 0 16px 16px; box-shadow: inset 0 10px 24px rgba(0,0,0,0.6); }
-.lottery-tray-empty { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; font-weight: 900; color: rgba(255,255,255,0.16); border: 2px dashed rgba(255,255,255,0.16); }
+.lottery-tray-empty { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; font-size: 40px; font-weight: 900; color: rgba(255,255,255,0.5); border: 2px dashed rgba(255,255,255,0.16); }
 .lottery-won { animation: lottery-drop .9s cubic-bezier(.2,1.5,.45,1) both; filter: drop-shadow(0 0 22px rgba(255,210,74,0.55)); }
 @keyframes lottery-drop { 0% { transform: translateY(-190px) scale(.28) rotate(-200deg); opacity: 0 } 55% { opacity: 1 } 100% { transform: none; opacity: 1 } }
 .lottery-won-name { margin-top: 6px; font-size: 15px; font-weight: 900; text-align: center; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.lottery-col-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.6px; text-transform: uppercase; font-weight: 800; margin-bottom: 6px; }
+.lottery-col-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 800; margin-bottom: 6px; } .lottery-col-head > :first-child { font-family: var(--display); font-size: 16px; }
 .lottery-col-head .muted { letter-spacing: 0; text-transform: none; font-weight: 500; font-size: 12.5px; color: rgba(238,242,248,0.55); }
 .lottery-rows { display: flex; flex-direction: column; gap: 3px; }
 .lottery-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 7px; font-size: 14.5px; background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.06); }
@@ -643,10 +643,10 @@ const LOTTERY_CSS = `
 .lottery-pick { width: 26px; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; color: rgba(238,242,248,0.7); }
 .lottery-row.first .lottery-pick { color: #ffd24a; font-size: 20px; }
 .lottery-crest { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 8.5px; font-weight: 800; flex: none; }
-.lottery-hidden { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.35); font-size: 14px; border: 1px dashed rgba(255,255,255,0.2); }
+.lottery-hidden { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.62); font-size: 14px; border: 1px dashed rgba(255,255,255,0.2); }
 .lottery-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
 .lottery-you { font-size: 10px; font-weight: 900; letter-spacing: 1px; color: #0b1322; background: #ffd24a; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
-.lottery-note { font-size: 12.5px; color: rgba(238,242,248,0.5); white-space: nowrap; }
+.lottery-note { font-size: 12.5px; color: rgba(238,242,248,0.62); white-space: nowrap; }
 .lottery-note.down { color: #ff9d6b; font-weight: 700; }
 .lottery-note.up { color: #ffd24a; font-weight: 800; }
 .lottery-odds-rows { display: flex; flex-direction: column; gap: 3px; }

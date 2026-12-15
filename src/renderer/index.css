@@ -85,14 +85,12 @@
 
   /* Names screens already ask for that were never defined, so each fell back to
      its own hard-coded colour (the World tables' blue-violet rows, for one). */
-  --accent-soft: rgba(var(--accent-rgb), 0.16);
   --surface-raised: var(--bg2);
   --surface-2: var(--bg2);
   --surface-3: var(--bg3);
   --panel: var(--bg1);
   --panel2: var(--bg2);
   --border: var(--line);
-  --violet-border: rgba(var(--accent-rgb), 0.45);
   --fg: var(--text);
   --text-dim: var(--muted);
   --good: #34d399;
@@ -610,9 +608,9 @@ th.sortable:hover {
 }
 
 .chip-hero {
-  background: var(--grad-hero);
+  background: rgb(var(--hero-rgb));
   border-color: transparent;
-  color: #fff;
+  color: var(--hero-ink);
   font-weight: 700;
 }
 
@@ -880,6 +878,11 @@ th.sortable:hover {
 .pp-pos-tag { font-weight: 700; color: var(--text); }
 .pp-pos-level { font-size: 11px; font-weight: 600; }
 
+/* not in :root, so they follow the club theme set on these two roots */
+.app-shell, .match-fullbleed {
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --violet-border: rgba(var(--accent-rgb), 0.45);
+}
 .app-shell {
   position: relative;
   display: flex;
@@ -1591,6 +1594,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
 /* Identity band: a slab of the club's colour cut on the blue line's lean. The
  * rink marks sit in the empty stretch only (.dash-hero-ice), never behind words. */
 .panel.dash-hero {
+  gap: var(--sp-4);
   border-left: 5px solid var(--accent);
   background:
     linear-gradient(104deg, rgba(var(--accent-rgb), 0.24) 0, rgba(var(--accent-rgb), 0.1) 34%, transparent 34.1% 35%, rgba(var(--accent-rgb), 0.08) 35.1% 36.5%, transparent 36.6%),
@@ -1627,7 +1631,10 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .dash-hero-k { font-family: var(--display); font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); line-height: 1.1; }
 .dash-hero-cap { font-family: var(--display); font-size: 20px; font-weight: 800; line-height: 1; }
 @media (max-width: 1500px) {
-  .dash-hero-name, .dash-hero-record { font-size: 24px; }
+  .dash-hero-name, .dash-hero-record { font-size: 23px; }
+  .dash-hero-name { letter-spacing: 0; }
+  .panel.dash-hero { gap: 9px; }
+  .panel.dash-hero .chip { padding-left: 5px; padding-right: 5px; }
 }
 
 .panel.dash-news {
@@ -1760,7 +1767,8 @@ button.dash-banner:hover { filter: brightness(1.12); }
 
 /* A narrow right column still shows every form dot. */
 @media (max-width: 1500px) {
-  .dash-col .table th, .dash-col .table td { padding-left: 5px; padding-right: 5px; }
+  .dash-col .table th, .dash-col .table td { padding-left: 3px; padding-right: 3px; }
+  .dash-col .table .rank-chip { width: 20px; }
 }
 
 /* Tighter cards on the dashboard — density is the point of a portal. */
@@ -3354,7 +3362,7 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
 
 /* ── GM Career: two columns on a wide window ── */
 @media (min-width: 1500px) {
-  .gm-career { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .gm-career { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   .gm-career > .screen-header, .gm-career > .notice, .gm-career > .gm-wide { grid-column: 1 / -1; }
 }
 
@@ -3372,6 +3380,9 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
   .tac-cond { width: 22px; }
 }
 @media (max-width: 1450px) { .shell-main { padding-left: 16px; padding-right: 16px; } }
+
+/* World's tables carry whole league and club names: let them wrap, not push the page wide */
+.data-table th, .data-table td { white-space: normal; }
 
 /* trade builder: a long row narrows its list, not the page */
 .trade-assets, .trade-assets .stack { grid-template-columns: minmax(0, 1fr); }

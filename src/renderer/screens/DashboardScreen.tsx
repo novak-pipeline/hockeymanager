@@ -1124,7 +1124,6 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--sp-4)',
         // One row at every size (QA 1366x768: the wrapped two-row hero cost the
         // grid ~40px); the identity block ellipsizes instead.
         flexWrap: 'nowrap',
