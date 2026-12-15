@@ -182,7 +182,9 @@ export const AGENT_TUNING = {
   // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
-  finishK: 0.9,
+  // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
+  // over 96 games: 0.82
+  finishK: 0.82,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -1743,7 +1745,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // PASS_PLAY (Match logic 5, owner: "players 'miss' a pass a lot"): the median passer's aim was off by 0.12 rad - 5 ft wide of the
     // man on a 40 ft pass with nobody on him. Tighter for everybody; tired legs and a checker still cost him.
     const sigma = PASS_PLAY.on && kind === 'pass'
-      ? (PASS_PLAY.aimBase + Math.pow(1 - passing, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * PASS_PLAY.aimPressure) * (1 + (1 - c.energy) * PASS_PLAY.aimTired)
+      ? (PASS_PLAY.aimBase + Math.pow(1 - passing, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * (c.x * s.a < -BLUE_X ? PASS_PLAY.aimForecheck : PASS_PLAY.aimPressure)) * (1 + (1 - c.energy) * PASS_PLAY.aimTired)
       : (0.02 + Math.pow(1 - passing, 1.5) * 0.36) * (1 + pressure * 0.8) * (kind === 'dump' ? 1.5 : 1)
     const dx = at.x - puck.x
     const dy = at.y - puck.y

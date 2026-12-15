@@ -236,17 +236,18 @@ export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
 export const WIDE_SHOT = { on: true, k: 0.5, boardsFt: 12, deg: 55 }
 /**
  * PASS_PLAY (Match logic 5, owner 2026-12-14: "players 'miss' a pass a lot"). Aim error (rad, sd) `aimBase` + (1 - passing)^1.5 x
- * `aimSkill`, up with a checker on him (`aimPressure`) and tired legs (`aimTired`); the lead is drawn at the release; the man it is for
+ * `aimSkill`, up with a checker on him (`aimPressure`; `aimForecheck` in his own end: at 0.8 there breakouts
+ * were 92% clean and a heavy forecheck kept them in a third less often) and tired legs (`aimTired`); the lead is drawn at the release; the man it is for
  * holds his line through the wind-up; a pass he bobbles keeps `bobbleK` of its speed. `on: false` is the old passing.
  */
-export const PASS_PLAY = { on: true, aimBase: 0.014, aimSkill: 0.2, aimPressure: 0.8, aimTired: 0.5, bobbleK: 0.12, lineFt: 7 }
+export const PASS_PLAY = { on: true, aimBase: 0.014, aimSkill: 0.2, aimPressure: 1, aimForecheck: 2, aimTired: 0.5, bobbleK: 0.12, lineFt: 7 }
 /** KEEP_IN (Match logic 5): a D at their line goes for a loose puck in the zone when he is there `marginS` before any of them, his partner behind him. */
 export const KEEP_IN = { on: true, marginS: 0.3 }
 /**
  * ZONE_PLAY (Match logic 5): even-strength shots from beyond `farFt` of the net are worth x`farK`, and x`shutK` with a lane under `lane`
  * (laneOpen); taking the puck back out of their zone is worth x`outK` while the pressure on him is under `outPressure`.
  */
-export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, outK: 0.3, outPressure: 0.75, otLane: 0.6, holdLane: 0.22, pointFt: 6 }
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.22, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -1425,12 +1426,15 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (ZONE_PLAY.on && adv > BLUE_X && !opp.pulled && !breakaway && !oddMan) {
     const dNc = Math.hypot(a * GOAL_X - c.x, c.y)
     const shut = !me.powerPlay && dNc > ZONE_PLAY.farFt && laneOpen(opps, c.x, c.y, a) < ZONE_PLAY.lane
+    // (and it is not passed round for ever: the longer they have had it, the more a shot from distance is the play; a point man with
+    // a clear lane takes it)
+    const wait = clamp((w.t - w.possSince - ZONE_PLAY.patientS) / ZONE_PLAY.patienceS, 0, 1)
+    const farK = dNc > 48 && laneOpen(opps, c.x, c.y, a) > ZONE_PLAY.pointLane ? ZONE_PLAY.pointK : ZONE_PLAY.farK
+    const distK = (shut ? ZONE_PLAY.shutK : farK) + (shut ? 0.35 : ZONE_PLAY.lateK - farK) * wait
     const others = opts.some((o) => o.act.kind === 'pass' || o.act.kind === 'carry')
     for (const o of opts) {
       const act = o.act
-      if (act.kind === 'shoot' && others && o.ev > 0) o.ev *= shut ? ZONE_PLAY.shutK : !me.powerPlay && dNc > ZONE_PLAY.farFt ? ZONE_PLAY.farK : 1
-      const ex = act.kind === 'carry' ? act.cmd.tx * a : act.kind === 'pass' ? act.at.x * a : 99
-      if (ex < BLUE_X + 1 && pressure < ZONE_PLAY.outPressure) o.ev = o.ev > 0 ? o.ev * ZONE_PLAY.outK : o.ev - 0.01
+      if (act.kind === 'shoot' && others && o.ev > 0) o.ev *= !me.powerPlay && dNc > ZONE_PLAY.farFt ? distK : 1
     }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his
