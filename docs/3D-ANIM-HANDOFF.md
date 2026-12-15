@@ -1488,7 +1488,7 @@ and the following arguments (the private capture folders are siblings, each with
 The left-shot rig holds the knob in R. The backward coach shoots the other way, so mirror the rig for the
 side-by-side. Circle direction is relative to shooting side until the rig's final mirror. Each mirrored circle
 has its own R-arm solve. The recorded loop bounds are stride 4–81, coast 45–62, xover 14–64, xstop 48–93 and
-back 10–76. The last key repeats the first. Keep the phase offsets in captureSkating.ts in sync when rebaking.
+back 10–76. The last key repeats the first. After a rebake remake the table in captureJoins.ts (it is worked out from the takes).
 Tracking the horizontal hip line removes the turn heading from the capture. The renderer supplies
 the heading. The bank adjustment uses the difference between the estimated recorded bank and atan(v * yawRate / g).
 The capture clock yields to action clips. Stop and tight turn enter near the cut because there is no advance cue.
@@ -1496,3 +1496,32 @@ The full entry is in the solo take. The engine could supply advance stop timing 
 
 See K:/codex-lab/report-mocap2.md for the measured tradeoffs and proof. Keep experimental. In particular check
 the coach's stacked gloves, the bottom glove during handoffs and skating speed coverage before widening use.
+
+### The captured set flows in play (2026-12-15, still opt-in, `?mc=1`)
+
+The takes are untouched; the choosing and the joins were the jank. What each file does:
+
+- `captureSkating.ts`: the rules. Stride and glide are ONE take: the coach glides on two skates twice a cycle, so a glide is
+  that take lingering there (no join), and a hard push runs the glides faster than the pushes. `mc_glide` and the two
+  `mc_xstop_*` loops are no longer picked. A take is held 0.45 s and hands over where the skates are in the same place.
+- `captureJoins.ts`: that table (frame of A -> frame of B, gap). Made offline by running the takes on the rig and comparing
+  ankles and their speeds, with a penalty while a skate is high. Fixed numbers, no search in play.
+- `captureAhead.ts`: his next second, from the stream: speed, turn, push, a stop or a reversal and how soon.
+- `captureBlend.ts`: the hand-off. A fifth-order offset (0.48 s; 0.3 s to and from shots, passes, hits). **Arms are carried by
+  where the gloves are, not joint by joint**: easing the joints threw both gloves up past the helmet, the largest pop of all.
+- `capturePose.ts`: the curve's lean and a deeper or taller stance with the skates kept where the capture has them (legs
+  re-solved), and `cleanTake`, a low pass over the keys (the bake set the hips off the lowest blade: a step at each landing).
+- `athlete.ts` `guideCapture` / `closeCaptureGrip`: with the puck, the coach's own hold, top glove by the hip; crossovers and stops
+  bring the trailed stick round in front. After the hand-off the shaft is put back under the top palm, so that grip cannot open.
+
+60 s of play (six stretches of seed 3, every skater), pops = over 10 cm second difference at 30 Hz:
+
+| | off | on, before | on, now |
+|---|---|---|---|
+| pops a skater-minute | 27.7 | 38.5 | 6.3 |
+| moving over 4 ft/s: stride / glide / cross / back / stop and tight / ordinary pose (%) | all ordinary | 9 / 60 / 5 / 0 / 10 / 16 | 39 / 27 / 12 / 13 / 8 / 1 |
+| slide (skate on the ice / body) | 0.956 | 1.047 | 1.036 |
+
+Left: a long hard brake is still mostly a held crouch (one stop take, entered about a second before he stops); the coach's
+backward stride is shallow at speed; a carried puck is drawn 1.6 ft (p50) off the sim's, out on the longer stick;
+shots, passes, hits and net-front ties still use the ordinary pose; tight turns exist one way only; no stride from a standstill.

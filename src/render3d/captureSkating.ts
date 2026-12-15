@@ -92,7 +92,7 @@ export class CaptureSkating {
     if (this.move === 'stop') { if (this.frame < (this.back && along > -0.2 ? SKATE.stopEnd : SKATE.stopOut)) return 'stop' }
     else if (this.move === 'tight') { if (this.frame < SKATE.tightEnd && speed > 3) return 'tight' }
     else if (!this.cool) {
-      if (s.stopIn != null && speed > 5 && (s.stopIn < 0.25 || (s.stopIn < 0.7 && accel < -9)) && along > 0.2) { this.back = !!s.reverse; return 'stop' }
+      if (s.stopIn != null && speed > 5 && (s.stopIn < 0.25 || (s.stopIn < 0.7 && accel < -9) || (s.stopIn < 1 && accel < -15)) && along > 0.2) { this.back = !!s.reverse; return 'stop' }
       // (the coach turns one way only; the other way he crosses over or leans)
       if (clipLeft && Math.abs(s.swing ?? 0) > 1.25 && speed > 6 && speed < 20 && along > 0.5) return 'tight'
     }
