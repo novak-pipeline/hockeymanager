@@ -28,6 +28,7 @@ import { readCallLog, seenSet } from './PhoneCallOverlay'
 import type { NavParams, ScreenId } from './NavContext'
 import { fmtDate } from './format'
 import { toast } from './store'
+import { CardBinder } from './cards/CardBinder'
 
 type Panel = 'none' | 'wall' | 'door' | 'calls' | 'challenges' | 'binder' | 'case'
 
@@ -318,7 +319,7 @@ export function OfficeHub(props: {
               {shot === 'trophies' && <button className="office-btn" onClick={() => setPanel(panel === 'wall' ? 'none' : 'wall')}>On the wall ({wallCount})</button>}
               {shot === 'trophies' && <button className="office-btn" onClick={() => { setPanel(panel === 'case' ? 'none' : 'case'); setCasePage(0) }}>Puck case ({office.puckCase?.length ?? 0})</button>}
               <button className="office-btn" onClick={() => setPanel(panel === 'challenges' ? 'none' : 'challenges')}>Challenges {office.challengesDone}/{office.challenges.length}</button>
-              <button className="office-btn" onClick={() => setPanel(panel === 'binder' ? 'none' : 'binder')}>Archive binder ({office.binder.length})</button>
+              <button className="office-btn" onClick={() => setPanel(panel === 'binder' ? 'none' : 'binder')}>Binder{d?.cardPacks ? ` · ${d.cardPacks} sealed ${d.cardPacks === 1 ? 'pack' : 'packs'}` : ''}</button>
               <button className="office-btn office-btn-primary" onClick={() => void glide('computer')}>Back to the desk <kbd>Esc</kbd></button>
             </div>
           </div>
@@ -405,12 +406,8 @@ export function OfficeHub(props: {
             </div>
           )}
           {panel === 'binder' && (
-            <div className="office-panel office-panel-wide">
-              <div className="office-kicker">The archive binder</div>
-              {office.binder.length === 0 && <div className="office-empty">Everything you have earned is on the wall. The binder takes what does not fit.</div>}
-              {office.binder.map((id) => itemsById.get(id)).filter((i): i is OfficeItemView => !!i).map((i) => (
-                <div key={i.id} className="office-row" onClick={() => setCard(i)}><span>{i.plaque}</span><span className="office-muted">{i.seasonLabel}</span></div>
-              ))}
+            <div className="bn-sheet" role="dialog" aria-label="The binder">
+              <CardBinder onNavigate={go} onClose={() => setPanel('none')} />
             </div>
           )}
           {card && (

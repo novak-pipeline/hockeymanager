@@ -16,6 +16,9 @@
 
 ---
 
+> **Binder (2026-12-15):** the archive binder is now a tab of the card binder, which opens over the office
+> and as its own screen. Office collectibles also earn card packs: `docs/CARD-PACKS.md`.
+
 ## 10x pass — as built (2026-12-13)
 
 | Piece | Where |

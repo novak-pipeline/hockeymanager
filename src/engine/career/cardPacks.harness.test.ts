@@ -1,0 +1,103 @@
+/**
+ * Dev harness (skipped unless CARD_COUNTS is set): how many packs a GM earns a season, what is in them
+ * and what the collection is worth, over several careers on autopilot.
+ *   CARD_COUNTS=<out.txt> [CARD_SEASONS=4] [CARD_CLUBS=0,7,15] [MODDB=<database.json>|none] [CARD_SAVE=<dir>]
+ *   npx vitest run src/engine/career/cardPacks.harness.test.ts
+ * CARD_OPEN=1 opens every pack each summer. CARD_SAVE also writes <dir>/saves/autosave.json (the last career, half its packs opened) for the
+ * real-app capture (scripts/dev/cards-snap.mjs).
+ */
+import { describe, expect, it } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { loadModDatabase, validateModDatabase } from '@data/modSchema'
+import { generateLeague, type LeagueData } from '@data/generate'
+import type { Player, PlayoffsState, Team } from '@domain'
+import { Career } from './career'
+import { runAutopilot } from './autopilot/autopilot'
+
+const OUT = process.env.CARD_COUNTS
+const MODDB = process.env.MODDB ?? 'K:/Hockey Game/mods/nhl-ehm/database.json'
+const SEASONS = Number(process.env.CARD_SEASONS ?? 4)
+const CLUBS = (process.env.CARD_CLUBS ?? '0,7,15').split(',').map(Number)
+
+describe.skipIf(!OUT)('card pack counts', () => {
+  it('counts packs per season', () => {
+    const lines: string[] = []
+    const sources = process.env.CARD_SOURCES?.split(',') ?? (existsSync(MODDB) ? ['fictional', 'mod'] : ['fictional'])
+    const perSeason: number[] = [], cupYears: number[] = []
+    for (const src of sources) for (const ti of CLUBS) {
+      const data = src === 'mod'
+        ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MODDB, 'utf8')) as unknown), { seed: 4242 + ti, startYear: 2026 })
+        : generateLeague({ seed: 4242 + ti })
+      const career = new Career(data, 4242 + ti, data.league.teams[ti]!)
+      const rows: string[] = []
+      const seen = new Set<string>()
+      if (process.env.CARD_STACK) strengthenForSpring(career, Number(process.env.CARD_STACK))
+      for (let y = 0; y < SEASONS; y++) {
+        runAutopilot(career, { seasons: 1, source: 'card counts' })
+        // CARD_OPEN=1: play it like a GM does and open everything each summer, so missions pay out too
+        let got = career.getCardsView().packs.filter((p) => !seen.has(p.id))
+        if (process.env.CARD_OPEN) {
+          got = []
+          for (let left = career.getCardsView().packs; left.length > 0; left = career.getCardsView().packs) for (const p of left) { got.push(p); career.openCardPack(p.id) }
+        }
+        for (const p of got) seen.add(p.id)
+        const cup = got.some((p) => p.theme === 'cup')
+        ;(cup ? cupYears : perSeason).push(got.length)
+        rows.push(`  ${got[0]?.seasonLabel} ${cup ? 'CUP ' : ''}${got.length}: ${got.map((p) => `${p.theme} (${p.reason})`).join(' | ')}`)
+      }
+      const snap = career.exportSnapshot('Cards', '2026-01-01')
+      const { cards: _cards, ...rest } = snap
+      void _cards
+      const size = gzipSync(JSON.stringify(snap)).length - gzipSync(JSON.stringify(rest)).length
+      const sealed = career.getCardsView().packs
+      const tiers = [0, 0, 0, 0]
+      let dull = 0
+      const prints: Record<string, number> = {}
+      const samples: string[] = []
+      for (const p of sealed) {
+        const r = career.openCardPack(p.id)!
+        if (!r.opened.some((c) => c.tier > 0)) dull++
+        for (const c of r.opened) { tiers[c.tier]!++; prints[c.print] = (prints[c.print] ?? 0) + 1 }
+        samples.push(`    [${p.theme}] ${r.opened.map((c) => `${c.name} ${c.pos} ${c.teamAbbr ?? '-'} ${c.tierName}${c.printLabel ? `/${c.printLabel}` : ''} ${c.value} "${c.note}"`).join(' ; ')}`)
+      }
+      const v = career.getCardsView()
+      lines.push(`${src} club#${ti} ${v.clubName}`, ...rows,
+        `  cards B/S/G/D ${tiers.join('/')}; packs with nothing above Bronze ${dull}; prints ${JSON.stringify(prints)}`,
+        `  collection worth ${v.totalValue}, trend ${v.totalTrend}; save cost ${Math.round(size / 1024)} KB gzipped for ${v.cards.length} cards`,
+        `  missions: ${v.missions.map((m) => `${m.name} ${m.have}/${m.need}${m.done ? ' done' : ''}`).join(' | ')}`,
+        `  mail: ${career.getInbox().items.filter((n) => n.id.startsWith('card')).slice(0, 8).map((n) => `${n.headline} :: ${n.body}`).join(' || ')}`,
+        ...samples)
+      writeFileSync(OUT!, lines.join('\n'))
+      if (process.env.CARD_SAVE) {
+        const fresh = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
+        for (const p of sealed.slice(0, -2).filter((x) => x.theme !== 'cup')) fresh.openCardPack(p.id)
+        mkdirSync(join(process.env.CARD_SAVE, 'saves'), { recursive: true })
+        writeFileSync(join(process.env.CARD_SAVE, 'saves', 'autosave.json'), gzipSync(JSON.stringify(fresh.exportSnapshot('Card binder', new Date().toISOString()))))
+      }
+    }
+    const avg = (a: number[]): string => (a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : '-')
+    lines.push(`AVERAGE packs a season: ${avg(perSeason)} over ${perSeason.length} seasons without a Cup; ${avg(cupYears)} over ${cupYears.length} Cup years; range ${Math.min(...perSeason, ...cupYears)}–${Math.max(...perSeason, ...cupYears)}`)
+    writeFileSync(OUT!, lines.join('\n'))
+    expect(lines.length).toBeGreaterThan(0)
+  }, 3_600_000)
+})
+
+/** CARD_STACK=12: the club plays that much better in the playoffs only, to see a Cup year. */
+function strengthenForSpring(career: Career, by: number): void {
+  const c = career as unknown as { cardsDay: (d: number, o: unknown, playoff: boolean) => void; userTeam: Team; data: LeagueData; playoffs: PlayoffsState | null }
+  const day = c.cardsDay.bind(career)
+  const was = new Map<Player, Player['composites']>()
+  c.cardsDay = (d, o, playoff) => {
+    day(d, o, playoff)
+    if (!playoff) return
+    if (c.playoffs?.championTeamId) { for (const [p, r] of was) p.composites = r; was.clear(); return }
+    for (const id of c.userTeam.roster) {
+      const p = c.data.players.get(id)
+      if (!p || was.has(p)) continue
+      was.set(p, p.composites)
+      p.composites = Object.fromEntries(Object.entries(p.composites).map(([k, v]) => [k, Math.min(99, v + by)])) as unknown as Player['composites']
+    }
+  }
+}

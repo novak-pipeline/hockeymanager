@@ -22,6 +22,7 @@ import { ShieldStarIcon } from '@phosphor-icons/react/dist/csr/ShieldStar'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { BriefcaseIcon } from '@phosphor-icons/react/dist/csr/Briefcase'
 import { CoinsIcon } from '@phosphor-icons/react/dist/csr/Coins'
+import { CardsThreeIcon } from '@phosphor-icons/react/dist/csr/CardsThree'
 import { HockeyIcon } from '@phosphor-icons/react/dist/csr/Hockey'
 import { SignatureIcon } from '@phosphor-icons/react/dist/csr/Signature'
 
@@ -57,6 +58,7 @@ const GLYPH: Record<IconKey, PhIcon> = {
   gmCareer: BriefcaseIcon,
   finances: CoinsIcon,
   match: HockeyIcon,
+  cards: CardsThreeIcon,
   offseason: SignatureIcon,
 }
 

@@ -327,6 +327,19 @@ export class SimClient {
     return this.send(itemIds ? { type: 'markOfficeSeen', itemIds } : { type: 'markOfficeSeen' })
   }
 
+  /** Card packs (docs/CARD-PACKS.md). */
+  getCards(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCards' })
+  }
+
+  openCardPack(packId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'openCardPack', packId })
+  }
+
+  markCardsSeen(cardIds?: string[]): Promise<WorkerResponse> {
+    return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
+  }
+
   getDevCamp(): Promise<WorkerResponse> {
     return this.send({ type: 'getDevCamp' })
   }
