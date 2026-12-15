@@ -909,7 +909,7 @@ function CategoryOverview({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
         note="Click a dot for his profile, hover for his numbers. A name that won't fit is left to the hover. Dashed lines split the chart in half."
       />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
-        <PlayerLeaderTable rows={hub.players} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
+        <PlayerLeaderTable rows={[...hub.players].sort((a, b) => b.xgPer60 - a.xgPer60)} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={xaLeaders} label="xA/60" format={(r) => r.xAPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={[...hub.players].sort((a, b) => b.finishing - a.finishing)} label="Finishing" format={(r) => `${r.finishing >= 0 ? '+' : ''}${r.finishing.toFixed(2)}`} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
       </div>
