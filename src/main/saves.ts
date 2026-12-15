@@ -41,7 +41,22 @@ export interface SaveHeader {
   year?: number
   phase?: string
   savedAt?: string
+  /** Display-only: the user club's record this season (title-screen card). */
+  record?: SaveRecord
+  /** Display-only: the newest headlines, newest first (title-screen ticker). */
+  headlines?: string[]
 }
+
+export interface SaveRecord {
+  gp: number
+  w: number
+  l: number
+  otl: number
+  pts: number
+}
+
+/** How many headlines the title ticker carries. */
+const HEADLINE_COUNT = 6
 
 export interface SaveListEntry {
   slot: string
@@ -128,6 +143,35 @@ function extractHeader(parsed: unknown): SaveHeader {
     }
   } catch {
     /* header stays partial — listing must never fail on one odd save */
+  }
+  try {
+    const rows = s['standings'] as Array<[string, unknown]> | undefined
+    const row = rows?.find(([id]) => id === s['userTeamId'])?.[1] as Record<string, unknown> | undefined
+    const n = (k: string): number | null => (typeof row?.[k] === 'number' ? (row[k] as number) : null)
+    const gp = n('gamesPlayed'), w = n('wins'), l = n('losses'), otl = n('overtimeLosses'), pts = n('points')
+    if (gp !== null && w !== null && l !== null && otl !== null && pts !== null) header.record = { gp, w, l, otl, pts }
+  } catch {
+    /* no record on the card */
+  }
+  try {
+    const news = s['news'] as Array<Record<string, unknown>> | undefined
+    if (Array.isArray(news)) {
+      const seen = new Set<string>()
+      const picked: string[] = []
+      // The career unshifts news, so the array is already newest first.
+      for (let i = 0; i < news.length && picked.length < HEADLINE_COUNT; i++) {
+        const item = news[i]
+        const h = item?.['headline']
+        if (typeof h !== 'string' || !h.trim() || item?.['digest'] || item?.['channel'] === 'feed') continue
+        const line = h.trim()
+        if (seen.has(line)) continue
+        seen.add(line)
+        picked.push(line)
+      }
+      if (picked.length > 0) header.headlines = picked
+    }
+  } catch {
+    /* no ticker lines */
   }
   return header
 }

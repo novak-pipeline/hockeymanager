@@ -83,5 +83,28 @@ describe('save compression', () => {
     // the title screen's Continue crest
     expect(entry?.header.teamAbbr).toBe('SMP')
     expect(entry?.header.teamColors).toEqual({ primary: 0x123456, secondary: 0xabcdef })
+    // nothing to show on an old save: no card, no ticker
+    expect(entry?.header.record).toBeUndefined()
+    expect(entry?.header.headlines).toBeUndefined()
+  })
+
+  it('lifts the record and the newest headlines for the title screen', async () => {
+    const snap = JSON.parse(sampleSnapshot()) as Record<string, unknown>
+    snap['standings'] = [
+      ['t2', { gamesPlayed: 9, wins: 1, losses: 8, overtimeLosses: 0, points: 2 }],
+      ['t1', { gamesPlayed: 10, wins: 6, losses: 3, overtimeLosses: 1, points: 13 }],
+    ]
+    // newest first, as the career keeps it
+    snap['news'] = [
+      { headline: 'Sample Club 4, Harbour 2' },
+      { headline: 'Feed chatter', channel: 'feed' },
+      { headline: 'Weekly digest', digest: true },
+      { headline: 'Sample Club 4, Harbour 2' },
+      { headline: 'Kowalski out two weeks' },
+    ]
+    await writeSave('slot-4', JSON.stringify(snap))
+    const entry = (await listSaves()).find((e) => e.slot === 'slot-4')
+    expect(entry?.header.record).toEqual({ gp: 10, w: 6, l: 3, otl: 1, pts: 13 })
+    expect(entry?.header.headlines).toEqual(['Sample Club 4, Harbour 2', 'Kowalski out two weeks'])
   })
 })
