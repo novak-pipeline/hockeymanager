@@ -17,7 +17,7 @@ import type { FrameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
-import { FACE_PLAY, RUSH_GAP, SLOT_SHOOT, SLOT_D, D_SAFETY, VAL } from './brain'
+import { FACE_PLAY, RUSH_GAP, WIDE_SHOT, SLOT_SHOOT, SLOT_D, D_SAFETY, VAL } from './brain'
 import { AGENT_TUNING } from './agentSim'
 
 const HX = 100
@@ -33,7 +33,7 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
   for (const kv of (process.env.FACE_SET ?? '').split(',').filter(Boolean)) {
     const [k0, v] = kv.split('=') as [string, string]
     const [tn, k] = k0.includes('.') ? (k0.split('.') as [string, string]) : ['FACE_PLAY', k0]
-    const t = ({ FACE_PLAY, SLOT_SHOOT, SLOT_D, D_SAFETY, VAL, AGENT_TUNING, RUSH_GAP } as unknown as Record<string, Record<string, number | boolean>>)[tn]!
+    const t = ({ FACE_PLAY, SLOT_SHOOT, SLOT_D, D_SAFETY, VAL, AGENT_TUNING, RUSH_GAP, WIDE_SHOT } as unknown as Record<string, Record<string, number | boolean>>)[tn]!
     t[k] = typeof t[k] === 'boolean' ? v === '1' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
