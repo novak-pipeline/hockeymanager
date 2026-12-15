@@ -367,6 +367,11 @@ export interface OwnerAssets {
 // A glob, not an import: the folder is optional (a fresh clone has none).
 const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,json}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
 
+/** The local harness can preview an offline bake without replacing the installed owner pack. */
+export function previewOwnerSkater(url: string): void {
+  OWNER_FILES['./assets/owner/skater.glb'] = async () => url
+}
+
 export function ownerAssetsPresent(): boolean {
   return './assets/owner/skater.glb' in OWNER_FILES
 }

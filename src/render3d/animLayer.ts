@@ -203,6 +203,32 @@ export class ActionLayer {
     return this.clips.has(name)
   }
 
+  /** Direct full-body sample, including both gloves and the shaft. */
+  capture(bones: Bones, strideTime: number | null): string | null {
+    let name = 'mc_stride_loop'
+    let t = strideTime
+    for (const a of this.active) {
+      if (a.release !== null || a.supersededBy || a.meta.base || a.name === 'stickhandle') continue
+      if (a.name === 'shot_wrist' || a.name === 'shot_wrist_b') {
+        name = 'mc_shot'
+        t = CLIPS.mc_shot!.contact! + (a.t - (a.clip.contact ?? a.meta.contact!)) / a.speed
+      } else if (a.fadeless && a.name.startsWith('mc_')) {
+        name = a.name
+        t = a.t
+      } else return null
+    }
+    const clip = this.clips.get(name)
+    if (!clip || t === null || !Number.isFinite(t) || t < 0) return null
+    const loop = !!CLIPS[name]?.loop
+    for (const key in bones) {
+      if (key === 'root') continue
+      const b = bones[key]!
+      sampleRot(clip, key, t, loop, b.quaternion)
+      if (key === 'hips' || key === 'stick' || key === 'stick_blade') samplePos(clip, key, t, loop, b.position)
+    }
+    return name
+  }
+
   /** A clip's length including its held end pose (s), null if the rig lacks it. */
   span(name: string): number | null {
     if (!this.clips.has(name) && CLIPS[name]?.fallback) name = CLIPS[name]!.fallback!

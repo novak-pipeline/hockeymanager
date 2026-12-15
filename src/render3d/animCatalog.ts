@@ -24,6 +24,8 @@ export interface ClipMeta {
   hands: ClipHands
   /** Loops (locomotion, idles) — sampled by phase or wrapped time. */
   loop?: boolean
+  /** Measured travel in feet per second at the recorded frame rate. */
+  groundSpeed?: number
   /** Seconds into the clip where the impact / release happens. */
   contact?: number
   /** Blend-in / blend-out seconds. */
@@ -68,6 +70,10 @@ export interface ClipMeta {
 const f = (frame: number) => frame / 30
 
 export const CLIPS: Record<string, ClipMeta> = {
+  mc_shot: { mask: 'full', hands: 'clip', contact: f(39), fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_stride: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  // Red line relative to hips, frames 25–50: ~1100 px at 355 px/m in 25/30 s.
+  mc_stride_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 12.2, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   // ── locomotion (phase-locked to the sim's speed; lower body) ──
   skate_stride: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2 },
   skate_glide: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.25, fadeOut: 0.25 },

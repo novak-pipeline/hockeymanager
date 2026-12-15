@@ -28,6 +28,29 @@ function bones(): Record<string, THREE.Bone> {
 
 const angleX = (b: THREE.Bone) => 2 * Math.atan2(b.quaternion.x, b.quaternion.w)
 
+describe('whole-body capture', () => {
+  it('uses one clock for the limbs and shaft and yields to other actions', () => {
+    const b = bones()
+    const layer = new ActionLayer(new Map(['mc_stride_loop', 'pass'].map(n => [n, constClip(n, Object.keys(b), 0.7, 1)])))
+    expect(layer.capture(b, null)).toBeNull()
+    expect(layer.capture(b, 3.5)).toBe('mc_stride_loop')
+    for (const bone of Object.values(b)) expect(angleX(bone)).toBeCloseTo(0.7)
+    layer.play('pass')
+    expect(layer.capture(b, 0)).toBeNull()
+  })
+
+  it('aligns the owner wrist contact to frame 39 even off stride', () => {
+    const shot = constClip('mc_shot', ['stick'], 0, 2)
+    shot.rot.stick!.set([Math.sin(0.5), 0, 0, Math.cos(0.5)], 39 * 4)
+    const original = { ...constClip('shot_wrist', [], 0, 1), contact: 0.2 }
+    const layer = new ActionLayer(new Map([[shot.name, shot], [original.name, original]]))
+    const b = bones()
+    layer.play(original.name, { at: 0.2 })
+    expect(layer.capture(b, null)).toBe('mc_shot')
+    expect(angleX(b.stick!)).toBeCloseTo(1)
+  })
+})
+
 describe('blendClip', () => {
   it('upper mask moves the spine but never the legs; body pass skips arms and stick', () => {
     const B = bones()

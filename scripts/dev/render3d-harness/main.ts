@@ -19,6 +19,11 @@ import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
+if (q.get('mc') === '1') {
+  const takes = import.meta.glob('../../../build/owner-assets/reauthor/skater.glb', { query: '?url', import: 'default' })
+  const load = Object.values(takes)[0]
+  if (load) (await import('@render3d/gltfAthlete')).previewOwnerSkater(String(await load()))
+}
 const seed = Number(q.get('seed') ?? 3)
 // (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
 const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))

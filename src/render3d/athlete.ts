@@ -1557,7 +1557,7 @@ export class AthleteRig {
    * own shaft as well, so the blade's toe points out on the right. Top hand =
    * hand_L, blade on his right.
    */
-  private mirrorPose(w: number): void {
+  mirrorPose(w: number): void {
     const B = this.bones
     const mq = (q: THREE.Quaternion) => q.set(q.x, -q.y, -q.z, q.w)
     // w < 1: a rig handed over to a player who shoots the other way eases into

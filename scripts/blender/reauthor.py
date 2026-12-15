@@ -4,6 +4,12 @@ Re-author some clips on an imported owner skater without importing it all again 
   blender -b build/owner-assets/skater.blend --python scripts/blender/reauthor.py -- --only celly_knee,celly_pump \
       [--out <dir for skater.glb>] [--strip <dir>] [--frames 0,4,8] [--views 0,90]
 
+  blender -b build/owner-assets/skater.blend --python scripts/blender/reauthor.py -- \
+      --gem <private capture directory> --only mc_stride,mc_stride_loop,mc_shot
+
+The second command reads marks.json and {shot,stride}_motion.npz. The dev harness
+previews the default output with ?engine=agent&model=owner&style=arenaLights&mc=1.
+
 The .blend is the importer's own output (git-ignored) and is never saved over. Writes skater.glb to
 --out (default build/owner-assets/reauthor/) and, with --strip, one picture per frame and view.
 """
@@ -55,6 +61,9 @@ for tr in [t for t in ad.nla_tracks if t.name in only]:
     ad.nla_tracks.remove(tr)
     bpy.data.actions.remove(act)
 clips.ONLY = only
+if '--gem' in argv:
+    import gem_take
+    gem_take.author(arg('--gem'), lambda n, k: clips.author_fks(arm, n, k), only, out)
 report = {}
 celly.author(arm, lambda n, k: clips.author_fks(arm, n, k), lambda n: n in only, report)
 clips.ONLY = None

@@ -529,6 +529,8 @@ const LINESMAN_BOARDS_Z = 38
 const LINESMAN_CLEAR_FT = 2.4
 
 interface PlayerPose {
+  captureName?: string | null
+  captureTime?: number
   /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
   official?: boolean
   /** An official: how far his head is turned after the puck (rad, eased). */
@@ -616,6 +618,7 @@ interface GoalLight {
 }
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
+  private readonly captureEnabled = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mc') === '1'
   // ── THREE objects ──────────────────────────────────────────────────────────
   private readonly renderer: THREE.WebGLRenderer
   private readonly scene = new THREE.Scene()
@@ -4625,7 +4628,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // already given the puck to his receiver: the sim wins too - drawing it
     // on the passer's blade put a puck that never left the zone a few feet
     // outside it for a frame, which read as a fresh carried entry: VT18)
-    if (carrierPose !== null && cue !== null && !arr && (carrierId === snap.carrier || (snap.carrier === null && this.puck.key === carrierId))) {
+    // Captured hands cannot be re-aimed at a procedural puck target.
+    // Follow the actual blade through the contact frame, then let the flight take over.
+    if (carrierPose?.captureName && blade && (carrierId === snap.carrier ||
+      (carrierPose.captureName === 'mc_shot' && cue?.kind === 'shot' && cue.absT - absT <= CONTACT_FRAME_S))) {
+      pTargetX = blade.x
+      pTargetZ = blade.z
+      direct = true
+      this.carrierWx = carrierPose.worldX.pos
+      this.carrierWz = carrierPose.worldZ.pos
+    } else if (carrierPose !== null && cue !== null && !arr && (carrierId === snap.carrier || (snap.carrier === null && this.puck.key === carrierId))) {
       // (2026-10-31, "the puck doesn't even look like it's on their stick"):
       // a shooter / passer in his swing who still HAS the puck in the sim
       // keeps it on his drawn blade the whole wind-up, so it leaves from the
@@ -4855,6 +4867,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * a skate in the air keeps the clip's heading.
    */
   private skateHeading(pose: PlayerPose, dt: number, simDt: number): void {
+    if (pose.captureName) return
     const rig = pose.rig
     if (!rig.visible || rig.goalie || pose.mode === 'idle' || dt <= 0 || simDt <= 0 || this.fightSolver?.owns(rig)) { // FIGHT-POSE hook: a fighter's skates are planted by the solver
       this.skates.delete(pose)
@@ -4947,6 +4960,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private readonly groundW = new WeakMap<PlayerPose, number>()
   private groundStick(pose: PlayerPose, dt: number): void {
+    if (pose.captureName) return
     const rig = pose.rig
     // (not on the bench: his stick would go through the dasher)
     if (!rig.visible || rig.goalie || pose.mode === 'idle') { this.groundW.delete(pose); return }
@@ -5566,6 +5580,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : null
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
+    if (this.captureEnabled) {
+      const rig = pose.rig
+      const forward = pose.vx * Math.sin(pose.angle) + pose.vz * Math.cos(pose.angle)
+      const straight = forward > 9 && Math.abs(pose.turnSm) < 0.65 && forward > 0.94 * Math.hypot(pose.vx, pose.vz)
+      pose.captureTime = (pose.captureTime ?? 0) + speedFt * simDt / CLIPS.mc_stride_loop!.groundSpeed!
+      pose.captureName = pose.layer && pose.mode === 'play' && !pose.official && !rig.preStick &&
+        !this.hitPhys?.isActive(rig) && !this.fightSolver?.owns(rig)
+        ? pose.layer.capture(rig.bones, straight ? pose.captureTime : null) : null
+      if (pose.captureName) {
+        rig.root.position.set(pose.worldX.pos, 0, pose.worldZ.pos)
+        rig.root.rotation.set(0, pose.angle, 0)
+        if (rig.rightHanded) rig.mirrorPose(1)
+        rig.root.updateMatrixWorld(true)
+        rig.settleTwist()
+        this.inertializer.reset(rig)
+        this.feet.reset(rig)
+        pose.labelY = rig.bones.hips.position.y + 3.4
+        pose.labelOn = true
+        return
+      }
+    }
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
