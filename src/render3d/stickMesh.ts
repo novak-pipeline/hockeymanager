@@ -23,13 +23,14 @@
  * stick bone moves this stick.
  */
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /** Heel to knob (ft): a 1.52 m stick reaches about the chin of a player on skates. */
 export const STICK_LEN_FT = 5.0
 /** Blade length heel to toe, height, thickness (ft). */
 export const BLADE_LEN_FT = 0.98
 export const BLADE_H_FT = 0.24
-export const BLADE_T_FT = 0.055
+export const BLADE_T_FT = 0.021
 /** The blade runs this far back past the heel, under the shaft (ft). */
 export const HOSEL_BACK_FT = 0.09
 /** Shaft cross-section (ft): ~1.1 x 0.8 in. */
@@ -77,28 +78,100 @@ export function stickLenFor(slot: number): number {
   return STICK_LEN_FT + (((slot * 13) % 5) - 2) * 0.04
 }
 
+// Bevelled section in (height, thickness), wound around +X.
+const section = [
+  [1, -0.55], [1, 0.55], [0.95, 1], [-0.95, 1],
+  [-1, 0.55], [-1, -0.55], [-0.95, -1], [0.95, -1]
+] as const
+const N = section.length
+const toe = BLADE_LEN_FT - HOSEL_BACK_FT
+
 function bladeGeometry(): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, 10, 2, 1)
-  // (the blade starts a little BEHIND the heel and the shaft runs down into it: a notch showed between the
-  // two when the blade turned on the heel - the owner, 2026-12-05)
-  g.translate(BLADE_LEN_FT / 2 - HOSEL_BACK_FT, BLADE_H_FT / 2, 0)
-  const p = g.getAttribute('position') as THREE.BufferAttribute
-  for (let i = 0; i < p.count; i++) {
-    const u = Math.min(1, Math.max(0, (p.getX(i) + HOSEL_BACK_FT) / BLADE_LEN_FT))
-    // rounded toe: the top edge drops over the last quarter
-    const s = u < 0.72 ? 0 : (u - 0.72) / 0.28
-    const y = p.getY(i) * (1 - 0.35 * s * s)
-    // a mid curve, concave on the +Z (forehand) face
-    const z = p.getZ(i) + 0.075 * u * u
-    // the heel rises a touch into the hosel
-    // (no horn rising at the heel: it stood upright beside a leaning shaft and left a V of daylight between them)
-    p.setXYZ(i, p.getX(i), y, z)
+  const colors: number[] = []
+  const pos: number[] = [], uv: number[] = [], indices: number[] = []
+  // First four sections are fitted to the shaft in fitHeel. Flat running
+  // surface through puck contact, then a shallow rocker and elliptical toe.
+  const profile = [
+    [-0.26, 0.21, 0.31], [-0.16, 0.075, 0.244],
+    [-HOSEL_BACK_FT, 0.022, 0.222], [-0.035, 0.006, 0.219],
+    [0.06, 0, 0.222], [0.27, 0, 0.23], [0.49, 0, BLADE_H_FT],
+    [0.6, 0.001, 0.24], [0.68, 0.004, 0.239], [0.76, 0.009, 0.235],
+    [0.81, 0.015, 0.228], [0.85, 0.027, 0.211], [0.876, 0.049, 0.183],
+    [toe - 0.003, 0.077, 0.151], [toe, 0.102, 0.129]
+  ] as const
+  for (const [x, low, high] of profile) {
+    const start = pos.length / 3
+    const curl = Math.max(0, (x - 0.49) / (toe - 0.49))
+    const depth = BLADE_T_FT + 0.011 * Math.max(0, 1 - x / 0.3)
+    for (const [h, d] of section) {
+      const y = (low + high + h * (high - low)) / 2
+      pos.push(x, y, 0.07 * curl * curl + d * depth / 2)
+      const shade = Math.abs(h) === 1 ? 0.38 : 1
+      colors.push(shade, shade, shade)
+      uv.push((x - y * 0.15) * 15, y * 4)
+    }
+    if (start) for (let j = 0; j < N; j++) {
+      const a = start + j, b = start + (j + 1) % N
+      indices.push(a - N, b - N, a, a, b - N, b)
+    }
   }
-  g.computeVertexNormals()
+  const end = pos.length / 3 - N
+  for (let j = 1; j < N - 1; j++) indices.push(0, j + 1, j, end, end + j, end + j + 1)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  g.setIndex(indices)
+  fitHeel(g, -Math.SQRT1_2, Math.SQRT1_2, 0, 1)
   return g
 }
 
-let _bladeGeo: THREE.BufferGeometry | null = null
+// Follow the actual shaft through the lie range. The upper section sits
+// inside the shaft end, the lower one fans out into the blade.
+function fitHeel(g: THREE.BufferGeometry, x: number, y: number, z: number, s: number): void {
+  const p = g.getAttribute('position')
+  const l = Math.hypot(x, y) || 1
+  for (let j = 0; j < N; j++) {
+    const [h, d] = section[j]!
+    const w = h * 0.028 * s / l
+    // Quadratic rails turn from the shaft into the flat running edge.
+    const top = (1 + h) / 2
+    const startX = x * 0.385 + y * w
+    const startY = y * 0.385 - x * w
+    const bendX = x * 0.22 + 0.068 * h
+    for (let i = 0; i < 4; i++) {
+      const t = i / 4, u = 1 - t
+      p.setXYZ(i * N + j,
+        u * u * startX + 2 * u * t * bendX + t * t * 0.06,
+        u * u * startY + (1 - u * u) * top * 0.222,
+        u * u * z * 0.385 + d * (u * 0.022 * s + t * 0.0154))
+    }
+  }
+  p.needsUpdate = true
+  g.computeVertexNormals()
+}
+
+// A narrow overlap shadow and raised lip. Mipmaps average away the seams at broadcast distance.
+const tapeMaterials = new Map<number, THREE.MeshStandardMaterial>()
+function tapeMaterial(color: number): THREE.MeshStandardMaterial {
+  let m = tapeMaterials.get(color)
+  if (m) return m
+  const pixels = new Uint8Array(32 * 4)
+  for (let i = 0; i < 32; i++) {
+    const v = [128, 163, 255, 250][i] ?? 230 - Math.floor(i / 2)
+    pixels.set([v, v, v, 255], i * 4)
+  }
+  const map = new THREE.DataTexture(pixels, 32, 1)
+  map.wrapS = THREE.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.magFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  m = new THREE.MeshStandardMaterial({ color: color === BLACK ? 0x57595e : color, vertexColors: true, map, roughness: 0.88 })
+  tapeMaterials.set(color, m)
+  return m
+}
+
 let _shaftGeo: THREE.BufferGeometry | null = null
 const mats = new Map<number, THREE.MeshStandardMaterial>()
 const hullMat = new THREE.MeshBasicMaterial({ color: 0x14171d, side: THREE.BackSide })
@@ -167,10 +240,9 @@ export class StickMesh {
       _shaftGeo = new THREE.BoxGeometry(SHAFT_W_FT, 1, SHAFT_D_FT)
       _shaftGeo.translate(0, 0.5, 0)
     }
-    const shaftLen = len - 0.05
     const body = new THREE.Mesh(_shaftGeo, mat(look.shaft))
-    body.scale.y = shaftLen + 0.05
-    body.position.y = 0
+    body.scale.y = len - 0.36
+    body.position.y = 0.36
     body.castShadow = true
     const knob = new THREE.Mesh(_shaftGeo, mat(look.knobTape))
     knob.scale.set(1.18, 0.42, 1.18)
@@ -179,21 +251,14 @@ export class StickMesh {
     band.scale.set(1.04, 0.32, 1.04)
     band.position.y = len * 0.62
     const hull = new THREE.Mesh(_shaftGeo, hullMat)
-    hull.scale.set(1.5, len, 1.5)
-    hull.position.y = 0.02
-    // the hosel: the foot of the shaft swells into a block the blade's heel sits inside, whatever way the blade
-    // is turned on the ice (the blade is re-posed every frame; the shaft is not)
-    const hosel = new THREE.Mesh(_shaftGeo, mat(look.bladeTape))
-    hosel.scale.set(1.5, 0.3, 1.5)
-    hosel.position.y = -0.01
-    hosel.castShadow = true
-    this.shaft.add(body, knob, band, hull, hosel)
+    hull.scale.set(1.5, len - 0.38, 1.5)
+    hull.position.y = 0.35
+    this.shaft.add(body, knob, band, hull)
     this.shaft.name = 'stick-shaft'
-    if (!_bladeGeo) _bladeGeo = bladeGeometry()
-    this.blade = new THREE.Mesh(_bladeGeo, mat(look.bladeTape))
+    this.blade = new THREE.Mesh(bladeGeometry(), tapeMaterial(look.bladeTape))
     this.blade.castShadow = true
     this.blade.name = 'stick-blade'
-    for (const o of [body, knob, band, hull, hosel, this.blade]) o.frustumCulled = false
+    for (const o of [body, knob, band, hull, this.blade]) o.frustumCulled = false
   }
 
   private azimuth(mirrored: boolean): [number, number] {
@@ -253,6 +318,11 @@ export class StickMesh {
     }
     // world basis X = blade, Z = concave face normal, Y = Z x X -> local = bone^-1 * world
     _y.crossVectors(_n, _b).normalize()
+    // A forehand normal on the opposite side used to rotate the entire
+    // right-shot blade below the ice. Reflect only the face and toe curve.
+    const face = _y.y < 0 ? -1 : 1
+    _y.multiplyScalar(face)
+    this.blade.scale.z = face
     _n.crossVectors(_b, _y).normalize()
     _m.makeBasis(_b, _y, _n)
     _q.setFromRotationMatrix(_m)
@@ -264,5 +334,23 @@ export class StickMesh {
       s = Math.min(SHAFT_MAX_WIDEN, Math.max(1, (SHAFT_MIN_PX * d) / (SHAFT_W_FT * pxPerFtAt1)))
     }
     this.shaft.scale.set(s, 1, s)
+    fitHeel(this.blade.geometry, _wY.dot(_b), _wY.dot(_y), face * _wY.dot(_n), s)
   }
+}
+
+// Static props share the profile without a second draw. Bench sticks
+// stand upright along Y. Fight gear lies flat along Z, curl facing up.
+export function propStickGeometry(dropped: boolean): THREE.BufferGeometry {
+  const blade = bladeGeometry()
+  blade.deleteAttribute('color')
+  const shaft = new THREE.BoxGeometry(SHAFT_W_FT, STICK_LEN_FT - 0.36, SHAFT_D_FT)
+  shaft.translate(0, (STICK_LEN_FT + 0.36) / 2, 0)
+  if (dropped) blade.rotateZ(-Math.PI / 4)
+  else {
+    fitHeel(blade, 0, 1, 0, 1)
+    blade.rotateY(-Math.PI / 2)
+  }
+  const g = mergeGeometries([shaft, blade])!
+  if (dropped) g.rotateX(-Math.PI / 2).translate(0, 0, STICK_LEN_FT / 2)
+  return g
 }
