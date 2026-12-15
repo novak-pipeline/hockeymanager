@@ -123,7 +123,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.4, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -246,7 +246,7 @@ export function gapNeed(b: Body, o: Body, a: number): number {
 /** RUSH_GAP (Match logic 3): the D on a carrier coming through the neutral zone holds `base` + `perV` per ft/s of the carrier's speed (x the system's gap setting), between `min` and `max` ft. D_SAFETY.rushLook 3 -> 1.5 s goes with it (the safety line read the rush 3 s ahead: 60 ft behind a man at 20 ft/s). */
 export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
 /** WIDE_SHOT (Match logic 4e): a shot from within `boardsFt` of the boards or over `deg` off the net, inside 50 ft, is worth x`k` (even strength / short). */
-export const WIDE_SHOT = { on: true, k: 0.5, boardsFt: 12, deg: 55 }
+export const WIDE_SHOT = { on: true, k: 0.2, boardsFt: 12, deg: 55 }
 /**
  * PASS_PLAY (Match logic 5, owner 2026-12-14: "players 'miss' a pass a lot"). Aim error (rad, sd) `aimBase` + (1 - passing)^1.5 x
  * `aimSkill`, up with a checker on him (`aimPressure`; `aimForecheck` in his own end: at 0.8 there breakouts
@@ -484,6 +484,25 @@ export function xgAt(x: number, y: number, a: number): number {
 
 /** SAFE_BACK (Match logic 6): passes toward their blue line - `k` the price of a miss that runs out of the zone, `notReadyK` to a man not set for it. */
 export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, marginFt: 5, outV: 6, openFt: 9, reachFt: 5, k: 0.06, notReadyK: 0.3 }
+/**
+ * DANGER (Match logic 6, owner 2026-12-14: "they'll get into the slot, but wont shoot until they're closer to the corner... it needs
+ * that understanding of where the high danger areas are"). One map of the ice the carrier reads: the chance of a goal from a spot (xG by
+ * distance and angle) through the bodies in the lane. He reads it where he is and where his stride takes him (0.3-1 s ahead): when it
+ * is as good as it will get he shoots (`nowK`), and more so the better he reads the game (`readK`); skating out of a good spot costs
+ * him the chance he leaves (`leaveK`), skating to a better one is worth part of it (`pathK`). `minXg` is where the danger area starts; past
+ * `maxAng` rad off the net's middle it is no chance (x`wideK`). Nothing goes INTO the slot without `roomFt` ft or a lane there (x`feedK` a
+ * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.4
+ * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
+ */
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.5, nowK: 3, readK: 4, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.15 }
+/** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
+export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
+/** Where each man is cutting to (by body: a game's bodies are its own). */
+const cutTo = new WeakMap<Body, { x: number; y: number; until: number }>()
+export function dangerAt(opps: readonly Body[], x: number, y: number, a: number, leadS = 0): number {
+  return xgAt(x, y, a) * laneOpen(opps, x, y, a, leadS)
+}
+
 /** Expected value of having the puck at (x,y) for the side attacking `a`. */
 export function posValue(x: number, y: number, a: number): number {
   const adv = x * a
@@ -944,6 +963,18 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     opts.push({ ev: pIn * VAL.shoot - lost, act: { kind: 'shoot' } })
   }
 
+  const danger = DANGER.on && adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled && !breakaway
+  const xgHere = danger ? xgAt(c.x, c.y, a) : 0
+  const dangNow = danger ? dangerAt(opps, c.x, c.y, a) : 0
+  /** DANGER: 0..1, how much this is the moment: in a dangerous spot with a lane, and it gets no better along his stride. */
+  let moment = 0
+  const netAng = Math.abs(Math.atan2(c.y, Math.max(GOAL_X - adv, 0.1)))
+  if (danger && xgHere >= DANGER.minXg && netAng < DANGER.maxAng && Math.hypot(a * GOAL_X - c.x, c.y) < DANGER.ft && laneOpen(opps, c.x, c.y, a) >= DANGER.lane) {
+    let ahead = 0
+    for (const t of [0.3, 0.6, 1]) ahead = Math.max(ahead, dangerAt(opps, c.x + c.vx * t, c.y + c.vy * t, a, t))
+    moment = ahead < dangNow * DANGER.fallK ? 1 : clamp(1 - (ahead / Math.max(dangNow, 1e-6) - DANGER.fallK) * 2, 0, 1)
+  }
+
   // --- Shoot ---
   if (adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled) {
     // (the power play's patience: the weight follows the quality of the chance)
@@ -1070,6 +1101,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         rushV = netK * xgAt(a * GOAL_X - (a * GOAL_X - qx) * k, qy * k, a) * VAL.shoot * (breakaway ? RUSH_PLAY.finishK : 1)
       }
       const v = posValue(qx, qy, a) + rushV
+      // DANGER: what this heading does to his chance (read where he will be, the bodies moved on as far)
+      let dangV = 0
+      if (danger && !protect) {
+        const dq1 = dangerAt(opps, qx, qy, a, Math.min(tc, 0.8))
+        dangV = dq1 > dangNow ? DANGER.pathK * (dq1 - dangNow) * retEff : xgHere >= DANGER.minXg ? -DANGER.leaveK * (dangNow - dq1) : 0
+      }
       const cost = posValue(qx, qy, -a)
       // Holding it in close costs a little more every moment (the box closes).
       let ev = retEff * v - (1 - retEff) * cost * 0.9 * tilt.risk - (inClose && qClose ? INCLOSE.holdCost * heldClose : 0)
@@ -1090,7 +1127,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // the wheel: the D skates it round the net and up out of our end
       const wheel = bo === 'wheel' && c.player.position === 'D' && (qx - c.x) * a > 3 ? SYSTEM_TILT.wheelCarry : 0
       opts.push({
-        ev: ev + keep + wheel + (protect ? -0.002 : 0) - tempoCost,
+        ev: ev + dangV + keep + wheel + (protect ? -0.002 : 0) - tempoCost,
         act: {
           kind: 'carry',
           protect,
@@ -1525,6 +1562,29 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const miss = clamp(1 - passCompletion({ x: c.x, y: c.y }, act.at, act.speed, c, opps) + (sig * L) / SAFE_BACK.reachFt * 0.25, 0, 1)
       o.ev -= SAFE_BACK.k * miss
       if (!ready && o.ev > 0) o.ev *= SAFE_BACK.notReadyK
+    }
+  }
+  // DANGER: the slot is their ground to defend - the puck goes in there to be shot. Into a covered man, or on his own stick with no
+  // lane waiting there, it is not the play (the puck went through the slot 300 times a game and 11% of those were shots)
+  if (danger && !me.powerPlay) {
+    const inD = (x: number, y: number): boolean => x * a < GOAL_X - 2 && Math.abs(y) < SLOT_SHOOT.halfW && Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft
+    const here = inD(c.x, c.y)
+    for (const o of opts) {
+      const act = o.act
+      const q = act.kind === 'pass' ? act.at : act.kind === 'carry' ? { x: act.cmd.tx, y: act.cmd.ty } : null
+      if (!q || here || o.ev <= 0 || !inD(q.x, q.y)) continue
+      const lane = laneOpen(opps, q.x, q.y, a, 0.5)
+      const room = nearestTo(opps, q.x, q.y).d
+      if (act.kind === 'pass' ? room < DANGER.roomFt || lane < DANGER.lane : lane < DANGER.lane) o.ev *= act.kind === 'pass' ? DANGER.feedK : DANGER.carryInK
+    }
+  }
+  if (danger && !me.powerPlay && netAng > DANGER.maxAng && opts.length > 1) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= DANGER.wideK
+  // DANGER: the moment to shoot, as well as he reads it (sense and poise; a poor reader carries it through the slot)
+  if (moment > 0) {
+    const iq = reading * 0.7 + r01(m.composure) * 0.3
+    for (const o of opts) {
+      if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= 1 + moment * (DANGER.nowK + DANGER.readK * iq)
+      else if (o.act.kind === 'pass' && (o.act.at.x - c.x) * a < -3 && o.ev > 0) o.ev *= 1 - moment * (1 - DANGER.backK)
     }
   }
   // Decision quality: good readers take the best option nearly every time.
@@ -2817,6 +2877,34 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       if (sn > 0) {
         const k = PERSONA.slotPull * sn
         t = { x: t.x + (a * (GOAL_X - PERSONA.slotFt) - t.x) * k, y: t.y + (clamp(t.y, -PERSONA.slotHalfW, PERSONA.slotHalfW) - t.y) * k }
+      }
+    }
+    // GET_OPEN: in their slot area without the puck he reads the same map as the carrier - standing there a moment, he cuts to the spot
+    // around him with the best chance he can be fed at
+    if (GET_OPEN.on && shapeWithPuck && carrier && carrier !== b && puck.x * a > BLUE_X && !me.powerPlay && !me.shorthanded && !opp.pulled && job !== 'screen' && job !== 'oneTimer' && b.x * a > BLUE_X + 8 && Math.hypot(a * GOAL_X - b.x, b.y) < GET_OPEN.ft && Math.abs(b.y) < GET_OPEN.halfW) {
+      let cut = cutTo.get(b)
+      if (cut && (w.t >= cut.until || Math.hypot(cut.x - b.x, cut.y - b.y) < 2)) {
+        cutTo.delete(b)
+        cut = undefined
+      }
+      if (!cut && speedOf(b) < GET_OPEN.stillV && Math.hypot(t.x - b.x, t.y - b.y) < GET_OPEN.stepFt) {
+        let bs = 0
+        for (let k = 0; k < 8; k++) {
+          const qx = b.x + Math.cos((k * Math.PI) / 4) * GET_OPEN.stepFt
+          const qy = b.y + Math.sin((k * Math.PI) / 4) * GET_OPEN.stepFt
+          if (qx * a > GOAL_X - 8 || qx * a < BLUE_X + 8 || Math.abs(qy) > 28 || Math.hypot(qx - t.x, qy - t.y) > GET_OPEN.roamFt) continue
+          if (me.skaters.some((m) => m !== b && Math.hypot(m.x - qx, m.y - qy) < 10)) continue
+          const v = (0.02 + dangerAt(opp.skaters, qx, qy, a, 0.5)) * clamp(nearestTo(opp.skaters, qx, qy).d / 12, 0.2, 1) * passCompletion({ x: carrier.x, y: carrier.y }, { x: qx, y: qy }, 55, carrier, opp.skaters)
+          if (v > bs) {
+            bs = v
+            cut = { x: qx, y: qy, until: w.t + GET_OPEN.holdS }
+          }
+        }
+        if (cut) cutTo.set(b, cut)
+      }
+      if (cut) {
+        t = { x: cut.x, y: cut.y }
+        urgency = Math.max(urgency, PLAN.supportUrgency)
       }
     }
     const h = boardsClamp(t.x, t.y, 2)

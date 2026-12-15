@@ -116,6 +116,8 @@ export interface AgentTelemetry {
   /** Post-whistle scrums from rivalry heat (HEAT_PLAY). */
   scrums: number
   /** Per-attempt diagnostics: distance, nearest defender, defenders in the house, seconds since the side won the puck. */
+  /** Every shot set-up (slot.measure): seconds, how it ended, the spot it was decided from and left from (ft off the goal line, off the middle). */
+  sets: Array<{ t: number; end: 'shot' | 'off' | 'pulled' | 'lost'; dx: number; dy: number; rx: number; ry: number; wait: number }>
   shotLog: { dist: number; nearest: number; house: number; poss: number; sinceEntry: number; held: number; carried: number; src: string }[]
   /**
    * W3 S6, the puck: contacts by surface; contacts that left the puck faster
@@ -196,6 +198,7 @@ export function emptyAgentTelemetry(): AgentTelemetry {
     codeAnswers: 0,
     scrums: 0,
     shotLog: [],
+    sets: [],
     puck: { contacts: {}, gained: 0, maxSpeed: {}, overCap: 0, races: 0, raceWonPredicted: 0, raceSideWon: 0, swept: 0 },
     noteAccel(acc, speed) {
       this.accelHist[Math.min(40, Math.floor(acc))]++

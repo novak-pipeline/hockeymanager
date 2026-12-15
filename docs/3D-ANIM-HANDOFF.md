@@ -980,6 +980,25 @@ Not solved: the share of entries with NOBODY within 15 ft has not moved (mostly 
 settled coverage barely changed. A carrier with no defender strictly goal-side of him (men level with him included) is up, 10.1 -> 15.7 a game.
 The gap targets are estimates; our docs have no measured gap.
 
+### Match logic 6: slot shots, offsides, safe passes back (2026-12-15)
+
+Measure: `danger.measure.test.ts` (`DANGER_MEASURE=1 DANGER_GAMES=10 DANGER_TAG DANGER_SET`): each shot set where it was DECIDED and where it
+left, every time a man has the puck in the slot (35 ft, 22 ft of the middle) and what he did, shots by area, offsides and their cause.
+
+A, slot shots. The facing rule was NOT the cause: sets decided in the slot lasted 0.28 s and 2% were called off. Men had the puck there 309
+times a game and shot 11% of them (15% with a clear lane), skated out 32%. `DANGER` (brain.ts): one map (xG through the bodies in the lane)
+read now and 0.3-1 s along his stride; value falling ahead = the moment to shoot, scaled by reading and composure; leaving a good spot
+costs the chance he leaves; nothing goes into a covered slot; he arrives with his chest to the net and digs in through the set instead of
+gliding on. `GET_OPEN`: a mate idling there cuts to the best open spot on the same map (VT13 standing about 41 -> 13 per 60).
+
+B, offsides. 8.5 a game, nearly all a carrier held up at the line, his mates already clearing: `OFFSIDE_READ` 0.7 was rolled again on every
+step he stood there. Now 0.985.
+
+C, `SAFE_BACK`: a pass toward their line is priced by where a miss runs to, and needs a man who is set, facing it, inside the line, with room.
+
+The offside judge (VT18) and the sim disagree by 0.06 ft on when the puck has left the zone (0.75 against 0.625 + frames): a puck that bounces
+off the boards at 24.3 ft and is picked up by a man who is onside can read as a missed call.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound
