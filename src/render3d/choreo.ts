@@ -162,6 +162,10 @@ export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
   }
   return out
 }
+/** The scorer's celebration starts this long after the goal (s): after the broadcast's cut to him (rink3dRenderer GOAL_SEQ.celly 1.1 s) has landed. */
+export const CELLY_AFTER_GOAL_S = 1.3
+/** Harness switch (?cellydelay=0): the old celebration on the goal itself. */
+export const CELLY = { delay: CELLY_AFTER_GOAL_S }
 /** A blocked shot left the stick this long before the block (s): a stride's flight at a shot's pace. */
 const BLOCKED_RELEASE_S = 0.1
 /** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
@@ -713,18 +717,23 @@ export class Choreographer {
 
   private celebrate(c: ActionCue): void {
     const scorer = this.find(c.actorId)
-    if (scorer?.layer) {
+    // (owner, 2026-12-14: "the celly close-up happened before the camera zoomed in on the player"): the broadcast
+    // holds on the play for GOAL_SEQ.celly (1.1 s) before it cuts to the scorer, so his celebration starts
+    // CELLY_AFTER_GOAL_S after the goal, once the close-up is on him; his shot's follow-through plays out until then
+    const run = () => {
+      if (!scorer?.layer) return
       // the shot's follow-through ends here (its grip lock would hold the hands on the stick)
       for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
       // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
       scorer.layer.play(celebrationFor(c.actorId))
     }
+    if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
     if (scorer) {
       // linemates who are close join in for a hug a beat later
       for (const a of this.all()) {
         if (a === scorer || a.rig.goalie || !a.rig.visible || a.team !== scorer.team || !a.layer) continue
         const d = Math.hypot(a.worldX.pos - scorer.worldX.pos, a.worldZ.pos - scorer.worldZ.pos)
-        if (d < 14) this.pending.push({ at: this.clock + 0.9 + d * 0.05, run: () => a.layer?.play('celly_hug') })
+        if (d < 14) this.pending.push({ at: this.clock + CELLY.delay + 0.9 + d * 0.05, run: () => a.layer?.play('celly_hug') })
       }
     }
     // (the beaten goalie: his reach plays out, then the renderer slumps him over his stance - head down, a shake,
