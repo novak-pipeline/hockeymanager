@@ -12,6 +12,7 @@
 import * as THREE from 'three'
 import { quatToVec, vecToQuat } from './inertia'
 import { solveTwoBone } from './pose'
+import { hinge, keepHinge } from './capturePose'
 
 export const CAPTURE_BLEND = { takeS: 0.48, /** Into and out of a shot, a pass, a hit: the action cannot wait. */ actionS: 0.3 }
 
@@ -246,6 +247,10 @@ export class CaptureBlend {
       for (const [c, q, from, a, b, root0] of [[9, _u, n.u, _sh, k.elbow, fore.position], [10, _f, n.f, k.elbow, k.hand, hand.position]] as const) {
         _d.set(b.x - a.x, b.y - a.y, b.z - a.z).normalize()
         q.copy(from).premultiply(_a.setFromUnitVectors(_l.copy(root0).normalize().applyQuaternion(from), _d))
+        if (c === 9) {
+          const was = hinge(n.u, _l.copy(hand.position).normalize().applyQuaternion(n.f))
+          keepHinge(q, _l.set(k.hand.x - k.elbow.x, k.hand.y - k.elbow.y, k.hand.z - k.elbow.z).normalize(), was)
+        }
         if (first) {
           _a.copy(c === 9 ? out0[i]!.u : out0[i]!.f).multiply(_b.copy(q).invert())
           let t = 2 * Math.atan2(_a.x * _d.x + _a.y * _d.y + _a.z * _d.z, _a.w)

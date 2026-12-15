@@ -1634,11 +1634,19 @@ export class AthleteRig {
     let heel: V3, top: V3
     if (puck) {
       heel = add3({ x: puck.x, y: 0.02, z: puck.z }, scale3(toe, -BLADE_LEN_FT / 2))
-      // (the knob stays by the hand the capture has there, at the length of the stick)
-      // (never stood up past CAPTURE_LIE: a puck at his skates put that glove in his face)
-      const d = norm(sub3(held, heel))
-      const lie = Math.min(CAPTURE_LIE, Math.asin(Math.max(0, Math.min(1, d.y)))), flat = Math.hypot(d.x, d.z) || 1
-      top = { x: heel.x + (d.x / flat) * Math.cos(lie) * len, y: heel.y + Math.sin(lie) * len, z: heel.z + (d.z / flat) * Math.cos(lie) * len }
+      // From the glove where the capture has it, the blade goes out toward the puck and the glove rises or sinks to
+      // suit. It never rises past CAPTURE_TOP: with the puck in close the glove draws back beside his hip, and what is
+      // still too long puts the puck a little further out on his blade, instead of the knob through his ribs.
+      const hi = Math.max(held.y, CAPTURE_TOP)
+      const long = Math.sqrt(len * len - hi * hi) - Math.hypot(heel.x - held.x, heel.z - held.z)
+      const back = smooth3(long / 1.4)
+      held.x += (CAPTURE_HIP.x - held.x) * back
+      held.z += (CAPTURE_HIP.z - held.z) * back
+      const dx = heel.x - held.x, dz = heel.z - held.z, d = Math.hypot(dx, dz) || 1
+      const y = Math.max(1.7, Math.min(hi, Math.sqrt(Math.max(0, len * len - d * d))))
+      const out = Math.sqrt(len * len - (y - 0.02) ** 2), past = Math.max(0, d - out)
+      top = { x: held.x + (dx / d) * past, y, z: held.z + (dz / d) * past }
+      heel = { x: top.x + (dx / d) * out, y: 0.02, z: top.z + (dz / d) * out }
     } else {
       const flat = Math.sqrt(Math.max(0.5, len * len - (held.y - 0.02) ** 2))
       heel = { x: held.x + Math.sin(AHEAD_RAD) * flat, y: 0.02, z: held.z + Math.cos(AHEAD_RAD) * flat }
@@ -1660,7 +1668,7 @@ export class AthleteRig {
       const at = (n: THREE.Bone) => new THREE.Vector3().setFromMatrixPosition(n.matrixWorld).applyMatrix4(_inv)
       const s = at(b[`upperarm_${h}`]), e = at(b[`forearm_${h}`]), w = at(b[`hand_${h}`])
       const to = new THREE.Vector3().copy(this.gripPalm[h]).applyQuaternion(q).negate().add(_v.set(g.x, g.y, g.z))
-      bendLimb(this, b[`upperarm_${h}`], b[`forearm_${h}`], b[`hand_${h}`], s, e, w, s, to, q)
+      bendLimb(this, b[`upperarm_${h}`], b[`forearm_${h}`], b[`hand_${h}`], s, e, w, s, to, q, 0.9)
     }
     return 1
   }
@@ -3067,8 +3075,10 @@ const CAPTURE_KNOB = 4.75
 /** How each glove sits on the shaft in the captured stride (in the stick's frame), and how far apart they work the puck (ft). */
 const CAPTURE_HOLD = { L: new THREE.Quaternion(0.501, 0.412, -0.352, 0.675).normalize(), R: new THREE.Quaternion(0.58, 0.275, -0.175, 0.746).normalize() }
 const CAPTURE_HANDS = 1.5
-/** The steepest a captured man's stick stands with the puck (rad off the ice). */
-const CAPTURE_LIE = 0.8
+/** As high as a captured man's top glove goes to bring the blade in to the puck (ft). */
+const CAPTURE_TOP = 2.55
+/** ... and the spot beside his hip it draws back to (root frame, left-handed shot). */
+const CAPTURE_HIP = { x: -0.95, z: 0.45 }
 /** A trailed stick is brought round to here (rad off straight ahead, toward the forehand). */
 const AHEAD_RAD = 0.3
 const smooth3 = (x: number): number => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u) }

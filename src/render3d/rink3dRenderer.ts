@@ -533,7 +533,7 @@ const LINESMAN_BOARDS_Z = 38
 const LINESMAN_CLEAR_FT = 2.4
 
 /** ?mc=1: half-life (s) of the blade after the sim's puck, and the carry it is drawn toward (root frame, ft), at most `max` of the way. */
-const CAPTURE_CARRY = { hl: 0.05, x: 2.2, z: 4.1, max: 1.5 }
+const CAPTURE_CARRY = { hl: 0.05, x: 2.2, z: 4.1, max: 0.6 }
 
 interface PlayerPose {
   captureName?: string | null

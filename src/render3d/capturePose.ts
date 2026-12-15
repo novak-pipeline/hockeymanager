@@ -21,6 +21,7 @@ const _c = new THREE.Vector3()
 const _d = new THREE.Vector3()
 const _pole = new THREE.Vector3()
 const X = new THREE.Vector3(1, 0, 0)
+const Y = new THREE.Vector3(0, 1, 0)
 const Z = new THREE.Vector3(0, 0, 1)
 const limb = () => ({ s: new THREE.Vector3(), e: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion() })
 const legs = { L: limb(), R: limb() }
@@ -30,11 +31,33 @@ function rootRot(b: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion {
   return b.getWorldQuaternion(out).premultiply(_rootQ)
 }
 
+const _h0 = new THREE.Quaternion()
+const _hv = new THREE.Vector3()
+/** Which way round its own length a limb bends, seen from the upper bone; and how bent it is (0 = straight). */
+function hinge(upper: THREE.Quaternion, along: THREE.Vector3): readonly [number, number] {
+  _hv.copy(along).applyQuaternion(_h0.copy(upper).invert())
+  return [Math.atan2(_hv.x, _hv.z), Math.hypot(_hv.x, _hv.z)]
+}
+/**
+ * Turn `upper` about its own length until the next bone (`along`, unit, root frame) bends off it the same way as `was`
+ * did: an elbow only hinges one way, and an arm swung over to a new grip without this wrung its own shoulder.
+ */
+export function keepHinge(upper: THREE.Quaternion, along: THREE.Vector3, was: readonly [number, number]): void {
+  const now = hinge(upper, along)
+  let t = now[0] - was[0]
+  if (t > Math.PI) t -= 2 * Math.PI
+  else if (t < -Math.PI) t += 2 * Math.PI
+  const k = Math.min(1, Math.max(0, (Math.min(now[1], was[1]) - 0.08) / 0.25))
+  upper.multiply(_h0.setFromAxisAngle(Y, t * k * k * (3 - 2 * k)))
+}
+export { hinge }
+
 /**
  * Carry a two-bone limb's end to `target` (root frame), keeping the plane and the twist it was bent in. `s0 e0 w0` is the
- * limb as the capture has it; `s1` where its root is now. `endQ` is the end bone's own rotation, kept.
+ * limb as the capture has it; `s1` where its root is now. `endQ` is the end bone's own rotation, kept. `hang` lets the
+ * elbow drop by its own weight (an arm brought in close had it up beside his ear).
  */
-export function bendLimb(rig: AthleteRig, upper: THREE.Bone, fore: THREE.Bone, end: THREE.Bone, s0: THREE.Vector3, e0: THREE.Vector3, w0: THREE.Vector3, s1: THREE.Vector3, target: THREE.Vector3, endQ: THREE.Quaternion): void {
+export function bendLimb(rig: AthleteRig, upper: THREE.Bone, fore: THREE.Bone, end: THREE.Bone, s0: THREE.Vector3, e0: THREE.Vector3, w0: THREE.Vector3, s1: THREE.Vector3, target: THREE.Vector3, endQ: THREE.Quaternion, hang = 0): void {
   rig.root.getWorldQuaternion(_rootQ).invert()
   const a = e0.distanceTo(s0), b = w0.distanceTo(e0)
   _a.copy(w0).sub(s0).normalize()
@@ -44,13 +67,18 @@ export function bendLimb(rig: AthleteRig, upper: THREE.Bone, fore: THREE.Bone, e
   _c.copy(e0).sub(s0)
   _c.addScaledVector(_a, -_c.dot(_a)).applyQuaternion(_q)
   _pole.copy(s1).addScaledVector(_b, 0.5).add(_c.lengthSq() > 1e-6 ? _c.normalize().multiplyScalar(4) : _c)
+  _pole.y -= 4 * hang
   const k = solveTwoBone(s1, target, a, b, _pole)
   rootRot(upper, _qu)
   rootRot(fore, _qf)
   // the bones as they stand now point along these
   _a.setFromMatrixPosition(fore.matrixWorld).sub(_d.setFromMatrixPosition(upper.matrixWorld)).applyQuaternion(_rootQ).normalize()
   _b.set(k.elbow.x, k.elbow.y, k.elbow.z).sub(s1).normalize()
+  _d.setFromMatrixPosition(end.matrixWorld).sub(_c.setFromMatrixPosition(fore.matrixWorld)).applyQuaternion(_rootQ).normalize()
+  const was = hinge(_qu, _d)
   _qu.premultiply(_q.setFromUnitVectors(_a, _b))
+  _d.set(k.hand.x - k.elbow.x, k.hand.y - k.elbow.y, k.hand.z - k.elbow.z).normalize()
+  keepHinge(_qu, _d, was)
   _a.setFromMatrixPosition(end.matrixWorld).sub(_d.setFromMatrixPosition(fore.matrixWorld)).applyQuaternion(_rootQ).normalize()
   _b.set(k.hand.x - k.elbow.x, k.hand.y - k.elbow.y, k.hand.z - k.elbow.z).normalize()
   _qf.premultiply(_q.setFromUnitVectors(_a, _b))
