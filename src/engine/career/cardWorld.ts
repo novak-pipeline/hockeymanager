@@ -65,12 +65,20 @@ const FRESH_LEAGUE_ROOKIE_AGE = 20
 const DEBUT_MAX_AGE = 24
 
 /**
+ * Does the database have careers, but not the season just before the save began? Asked of that season
+ * itself: the save goes on adding other leagues' seasons to the same histories, so the newest row says nothing.
+ */
+export function missingLastSeason(recorded: ReadonlySet<number>, firstYear: number): boolean {
+  return !recorded.has(firstYear - 1) && [...recorded].some((y) => y < firstYear - 1)
+}
+
+/**
  * Is this his first season in the league? Evidence only, because a Rookie Card is a claim for good:
  *  - a game in the league in an earlier season, watched or imported, says no;
- *  - drafted since the save began, or rookie of the year: yes;
+ *  - drafted since the save began: yes;
  *  - in the save's first season the past is only what the database recorded. If the database is missing
  *    the season before (`gap`), a clean sheet proves nothing and he gets no card; with no database
- *    record at all, only the very young count;
+ *    record at all, only the very young and the league's own rookie of the year count;
  *  - later on the save has watched him since its first day, so a clean sheet is proof.
  */
 export function isRookieSeason(a: {
@@ -85,10 +93,10 @@ export function isRookieSeason(a: {
   rookieAward?: boolean
 }): boolean {
   if (a.playedBefore || (a.imported && a.imported.gamesPlayed > 0)) return false
-  if ((a.draftYear !== undefined && a.draftYear >= a.firstYear) || a.rookieAward) return true
+  if ((a.draftYear !== undefined && a.draftYear >= a.firstYear)) return true
   if (a.year <= a.firstYear) {
     if (a.imported) return !a.gap
-    return !a.hasDatabase && a.age <= FRESH_LEAGUE_ROOKIE_AGE
+    return !a.hasDatabase && (a.rookieAward === true || a.age <= FRESH_LEAGUE_ROOKIE_AGE)
   }
   return a.imported !== null || a.age - (a.year - a.firstYear) <= DEBUT_MAX_AGE
 }
@@ -158,6 +166,8 @@ function bookLine(r: LegendRecord, g: boolean): CardLine | undefined {
 }
 function recordLine(r: ClubStatusRecord, g: boolean): CardLine | undefined {
   if (g) return r.games > 0 || r.wins > 0 ? { gp: r.games, w: r.wins, ...(r.shutouts ? { so: r.shutouts } : {}) } : undefined
+  // a name off the games list: nobody wrote down a point either way
+  if (r.historical && r.goals === 0 && r.assists === 0 && r.points === 0) return r.games > 0 ? { gp: r.games } : undefined
   // known only as a goal scorer: his assists were never written down
   if (r.goals > 0 && r.assists === 0 && r.points <= r.goals) return { gp: r.games, g: r.goals }
   return skaterLine(r.games, r.goals || Math.max(0, r.points - r.assists), r.assists || Math.max(0, r.points - r.goals), r.points)
@@ -221,12 +231,13 @@ export function buildCardWorld(src: CardSource): CardWorld {
   let era: { first: number; gap: boolean } | null = null
   const eraOf = (): { first: number; gap: boolean } => {
     if (era) return era
-    let first = src.year, newest = 0
+    let first = src.year
+    const recorded = new Set<number>()
     for (const p of data.players.values()) {
       for (const s of p.stats) if (s.season < first) first = s.season
-      for (const h of p.careerHistory ?? []) if (h.year > newest) newest = h.year
+      for (const h of p.careerHistory ?? []) recorded.add(h.year)
     }
-    return (era = { first, gap: newest > 0 && newest < first - 1 })
+    return (era = { first, gap: missingLastSeason(recorded, first) })
   }
   const rookieAwards = new Set(src.awards.filter((a) => a.award === 'Rookie of the Year' && !a.scope && a.year === src.year).map((a) => a.playerId))
   const rookies = new Map<string, boolean>()
@@ -402,7 +413,8 @@ export function buildCardWorld(src: CardSource): CardWorld {
       const e = entry(r.name, r.playerId)
       if (!e) continue
       e.records.push(r)
-      e.pos ??= r.position
+      // the old record book knows two positions, goalie and everybody else
+      if (!r.historical || r.position === 'G') e.pos ??= r.position
       if (r.faceId) e.faceId ??= r.faceId
     }
     for (const l of src.legends) {
@@ -419,7 +431,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
       const e = entry(h.name, h.playerId, !h.id.startsWith('hist-'))
       if (!e) continue
       e.hall = h.classYear >= KNOWN_YEAR + 28 ? h.classYear : true
-      if (h.position) e.pos ??= h.position
+      if (h.position) e.pos = h.position
     }
     for (const r of src.retired) {
       const great = r.hallOfFame || r.careerPoints >= 800 || (r.careerWins ?? 0) >= 300

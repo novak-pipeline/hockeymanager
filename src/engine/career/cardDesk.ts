@@ -372,8 +372,10 @@ export function cardView(b: BinderSource, c: Card): CardView {
   const set = setOf(c)
   const lines: CardLineView[] = []
   if (c.line && !legend) lines.push(lineView(c.line, c.line.y !== undefined ? seasonOf(c.line.y) : 'Season'))
-  if (leg?.club && !(c.career && c.career.gp > 0 && c.career.gp === leg.club.gp)) lines.push(lineView(leg.club, c.team ? `With ${c.team}` : 'With the club'))
-  if (c.career) lines.push(lineView(c.career, 'Career'))
+  const sameLine = (a: CardLine, z: CardLine): boolean => a.gp === z.gp && a.g === z.g && a.a === z.a && a.w === z.w
+  if (leg?.club && !(c.career && sameLine(c.career, leg.club))) lines.push(lineView(leg.club, 'With the club'))
+  // a Rookie Card's career is its rookie season, and that has a line of its own
+  if (c.career && !isRookieCard(c)) lines.push(lineView(c.career, 'Career'))
   const rc = isRookieCard(c)
   // his first season in the league: this one as it is played, then what was written down when it closed
   const played = rc ? (c.rl && c.rl.y !== w.year ? c.rl : (c.print === 'draft' ? c.rl : w.seasonLine?.(c.pid, c.y) ?? c.rl)) : undefined

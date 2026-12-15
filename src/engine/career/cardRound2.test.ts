@@ -11,7 +11,7 @@ import {
   cardHeat, cardValue, emptyCards, finishOf, grantPack, isRookieCard, markValues, queueInsert, rollFinish, FINISH_ODDS, FINISH_RUN,
   type Card, type CardCandidate, type CardFacts, type CardFinish, type CardTier, type CardWorld, type LegendCandidate,
 } from './cardPacks'
-import { isRookieSeason } from './cardWorld'
+import { isRookieSeason, missingLastSeason } from './cardWorld'
 
 const why = { kind: 'start' } as const
 function world(o: { seed?: number; year?: number; rookies?: string[]; legends?: LegendCandidate[]; farm?: string[] } = {}): CardWorld {
@@ -78,12 +78,23 @@ describe('who is a rookie', () => {
     expect(ask({ imported: { gamesPlayed: 0 } })).toBe(true)
     expect(ask({ imported: { gamesPlayed: 0 }, gap: true }), 'the database is missing last season').toBe(false)
     expect(ask({ imported: { gamesPlayed: 0 }, gap: true, draftYear: 2026 }), 'drafted this summer').toBe(true)
+    expect(ask({ imported: { gamesPlayed: 0 }, gap: true, rookieAward: true }), 'an award does not fill the hole in the database').toBe(false)
     expect(ask({ age: 35 }), 'a veteran the database forgot').toBe(false)
     expect(ask({ age: 24, hasDatabase: false }), 'a new fictional league').toBe(false)
     expect(ask({ age: 19, hasDatabase: false })).toBe(true)
     expect(ask({ age: 24, hasDatabase: false, rookieAward: true })).toBe(true)
     expect(ask({ age: 26, year: 2029, hasDatabase: false }), 'three years on the farm in front of us').toBe(true)
     expect(ask({ age: 33, year: 2027, hasDatabase: false })).toBe(false)
+  })
+})
+
+describe('a database that stops short', () => {
+  it('is seen even after the save has added seasons of its own to the histories', () => {
+    expect(missingLastSeason(new Set([2022, 2023, 2024]), 2026)).toBe(true)
+    expect(missingLastSeason(new Set([2022, 2023, 2024, 2026, 2027]), 2026)).toBe(true)
+    expect(missingLastSeason(new Set([2023, 2024, 2025]), 2026)).toBe(false)
+    expect(missingLastSeason(new Set([2026]), 2026)).toBe(false)
+    expect(missingLastSeason(new Set(), 2026)).toBe(false)
   })
 })
 
