@@ -299,7 +299,8 @@ describe('agent engine', () => {
     // end-zone draws unset; see W3-LOG S10)
     const unset: string[] = []
     let setJudged = 0
-    for (let i = 0; i < 4; i++) {
+    // 8 games, not 4: with fewer offsides 4 games gave exactly 10 neutral draws. Bounds unchanged.
+    for (let i = 0; i < 8; i++) {
       const out = agentSimGame(team(i), team(i + 2), resolve, { seed: 1100 + i })
       const fs = judgeFaceoffSet(out.stream)
       setJudged += fs.judged
@@ -317,7 +318,7 @@ describe('agent engine', () => {
     expect(wrong).toEqual([])
     expect(setJudged).toBeGreaterThan(150)
     expect(unset.length / setJudged, unset.slice(0, 6).join('\n')).toBeLessThan(S10_GATE.unsetShare)
-  }, 120000)
+  }, 240000)
 
   it('scores only through the mouth: no goal from behind the goal line or at no angle (W3 S3, owner reel S2 breakaway)', () => {
     const bad: string[] = []
