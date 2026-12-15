@@ -221,15 +221,7 @@ export function App(): JSX.Element {
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
       void syncCardCollection(client)
-      const dashRes = await client.getDashboard()
-      const ut = dashRes.type === 'dashboard' ? dashRes.dashboard.userTeam : null
-      setUserTeam({
-        teamId: ut?.teamId ?? '',
-        name: ut?.name ?? fallbackName,
-        abbreviation: ut?.abbreviation ?? '',
-        city: '', conference: '', division: '',
-        strength: 0, colors: { primary: 0, secondary: 0 },
-      })
+      setUserTeam(await clubInCareer(client, fallbackName))
       // Call ids are per-career counters that restart at zero, so a seen-set
       // left over from the last career would swallow this one's phone calls.
       resetPhoneSeen()
@@ -327,7 +319,7 @@ export function App(): JSX.Element {
                 : {})}
             />
           )}
-          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} />}
+          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} onClub={setUserTeam} />}
         </SimContext.Provider>
       )}
       <ToastStack />
@@ -337,7 +329,20 @@ export function App(): JSX.Element {
 
 /* ────────────────────────── shell ────────────────────────── */
 
-function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
+/** The club the loaded career is run from, as the shell needs it. */
+async function clubInCareer(client: SimClient, fallbackName: string): Promise<TeamInfo> {
+  const res = await client.getDashboard()
+  const ut = res.type === 'dashboard' ? res.dashboard.userTeam : null
+  return {
+    teamId: ut?.teamId ?? '',
+    name: ut?.name ?? fallbackName,
+    abbreviation: ut?.abbreviation ?? '',
+    city: '', conference: '', division: '',
+    strength: 0, colors: { primary: 0, secondary: 0 },
+  }
+}
+
+function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const client = useClient()
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
@@ -1011,6 +1016,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           return
         }
         void syncCardCollection(client)
+        // another save can be another club: the logo, the colours and every "is this mine" check follow it
+        props.onClub(await clubInCareer(client, props.team.name))
         resetNameIndex() // the loaded world may have different players
         resetPhoneSeen()
         sceneLedgerRef.current.reset()
