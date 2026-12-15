@@ -100,7 +100,7 @@ import { BroadcastCamera, fallbackFocus, type BroadcastInput } from './camera/br
 import { puckAhead } from './camera/ahead'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxedAt, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { ReplayCamera, type ReplayMode } from './camera/replay'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
@@ -2264,11 +2264,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Water bottles on the dasher ledge in front of each bench (static). */
   private buildBenchProps(): void {
-    const shaft = new THREE.BoxGeometry(0.09, 5.1, 0.07)
-    shaft.translate(0, 2.65, 0)
-    const blade = new THREE.BoxGeometry(0.06, 0.25, 0.85)
-    blade.translate(0, 0.14, 0.42)
-    const stick = mergeGeometries([shaft, blade])!
+    const stick = propStickGeometry(false)
     this.restSticks = new THREE.InstancedMesh(stick, new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.6 }), 40)
     this.restSticks.count = 0
     this.restSticks.frustumCulled = false
@@ -2535,7 +2531,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.fightSpots.clear()
     // the gear the two men drop: gloves in the team colour, the stick dark
     const gloveGeo = new THREE.BoxGeometry(0.42, 0.28, 0.62)
-    const stickGeo = new THREE.BoxGeometry(0.1, 0.08, 5.2)
+    const stickGeo = propStickGeometry(true)
     for (const f of fights) {
       if (f.cut) {
         const spots = new THREE.Group()
