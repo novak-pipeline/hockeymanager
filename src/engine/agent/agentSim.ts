@@ -310,7 +310,7 @@ const FACEOFF_HOLD: [number, number] = ACTION_FLOOR.faceoff.hold
 /** Seconds a defender needs between two real stick checks. */
 const POKE_RELOAD_S = ACTION_FLOOR.stick.poke.recover
 /** Chance a carrier holds up at the line when a mate is still offside. */
-const OFFSIDE_READ = 0.7
+const OFFSIDE_READ = 0.985
 /**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
