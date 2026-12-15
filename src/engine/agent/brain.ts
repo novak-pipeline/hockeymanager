@@ -482,6 +482,8 @@ export function xgAt(x: number, y: number, a: number): number {
   return shotXg({ x: x / 100, y: y / 42.5 }, a)
 }
 
+/** SAFE_BACK (Match logic 6): passes toward their blue line - `k` the price of a miss that runs out of the zone, `notReadyK` to a man not set for it. */
+export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, marginFt: 5, outV: 6, openFt: 9, reachFt: 5, k: 0.06, notReadyK: 0.3 }
 /** Expected value of having the puck at (x,y) for the side attacking `a`. */
 export function posValue(x: number, y: number, a: number): number {
   const adv = x * a
@@ -1500,6 +1502,29 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         opts.length = 0
         opts.push(...keep)
       }
+    }
+  }
+  // SAFE_BACK (Match logic 6, owner: "a lot of dumb missed passes or backwards passes that go out of the zone"): in their zone a pass
+  // toward the line is priced by where a miss goes - out over it the whole possession is gone - and goes only to a man who is there:
+  // set, his chest to it, well inside the line
+  if (SAFE_BACK.on && adv > BLUE_X && !opp.pulled) {
+    const py = r01(c.player.ratings.technical.passing)
+    const sig = (PASS_PLAY.aimBase + Math.pow(1 - py, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * PASS_PLAY.aimPressure)
+    for (const o of opts) {
+      const act = o.act
+      if (act.kind !== 'pass') continue
+      const dx = (act.at.x - c.x) * a
+      const L = Math.max(Math.hypot(dx, act.at.y - c.y), 1)
+      const end = act.at.x * a
+      // (a miss runs on past him about `runFt` ft, with the spread of his aim: does that cross the line?)
+      const past = end + (dx / L) * SAFE_BACK.runFt - sig * L * 2
+      if (past > BLUE_X || end > SAFE_BACK.highAdv) continue
+      const r = act.to
+      const off = Math.acos(clamp((r.hx * (c.x - r.x) + r.hy * (c.y - r.y)) / Math.max(Math.hypot(c.x - r.x, c.y - r.y), 0.1), -1, 1))
+      const ready = off < SAFE_BACK.faceRad && end > BLUE_X + SAFE_BACK.marginFt && r.vx * a > -SAFE_BACK.outV && nearestTo(opps, act.at.x, act.at.y).d > SAFE_BACK.openFt
+      const miss = clamp(1 - passCompletion({ x: c.x, y: c.y }, act.at, act.speed, c, opps) + (sig * L) / SAFE_BACK.reachFt * 0.25, 0, 1)
+      o.ev -= SAFE_BACK.k * miss
+      if (!ready && o.ev > 0) o.ev *= SAFE_BACK.notReadyK
     }
   }
   // Decision quality: good readers take the best option nearly every time.
