@@ -27,6 +27,7 @@
  * cloth, satin breezers, glossy helmet). → 14 draw calls for all players.
  */
 
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RIG, legDrop, solveTwoBone, type BodyPose, type V3 } from './pose'
@@ -65,7 +66,6 @@ const ROUGH: Record<Role, number> = {
   steel: 0.22, stick: 0.42, tape: 0.95, tapeW: 0.9, pad: 0.55, padTrim: 0.55, cage: 0.4, mask: 0.26,
 }
 
-const SKIN_TONES = [0xe0b79a, 0xc99a7a, 0xf1c9a9, 0xa8795a, 0xd9a887, 0x8a5a3c]
 const STICK_TONES = [0x16181b, 0x16181b, 0xe8e8e6, 0x3a3f46, 0x16181b, 0x9a1f24]
 
 // ── geometry builder ────────────────────────────────────────────────────────
@@ -774,7 +774,7 @@ export class AthleteRig {
   kit: Kit | null = null
   /** The visor's tint (vertex colour): dark smoked by default; the bench figures read clear (benchPeople.ts). */
   visorColor = 0x1a2128
-  readonly skin: number
+  skin: number
   readonly stickColor: number
   private readonly roles: Role[]
 
@@ -812,7 +812,7 @@ export class AthleteRig {
   }
 
   constructor(readonly goalie: boolean, readonly slot: number, material: THREE.Material | THREE.Material[], template?: AthleteTemplate | null) {
-    this.skin = SKIN_TONES[slot % SKIN_TONES.length]!
+    this.skin = SKIN_TONES[2]
     this.stickColor = STICK_TONES[(slot * 7) % STICK_TONES.length]!
     // An owner body keeps its own proportions: rest offsets + segment lengths
     // come from its joints. (Blender/procedural bodies are built on RIG.)
@@ -985,6 +985,14 @@ export class AthleteRig {
     P.needsUpdate = true
     if (N) N.needsUpdate = true
     this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
+  }
+
+  setSkinTone(index: number): void {
+    this.skin = SKIN_TONES[index] ?? SKIN_TONES[2]
+    if (this.roleOverride?.gloves !== undefined) this.roleOverride.gloves = this.skin
+    const gear = Array.isArray(this.mesh.material) && this.mesh.material[1]
+    if (gear) gear.userData.uSkin?.value.setHex(this.skin)
+    else this.recolor()
   }
 
   /** Write the kit into the vertex colours. */

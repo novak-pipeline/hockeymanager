@@ -120,6 +120,7 @@ export interface SeasonStats {
 }
 
 export interface Player {
+  skinTone?: number
   id: PlayerId
   name: string
   age: number

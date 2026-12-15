@@ -14,6 +14,7 @@
  * colour in the shader (gearMaterial).
  */
 
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
@@ -293,16 +294,19 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
  * The gear material (helmet, gloves, skates, pads, face): the owner's texture,
  * with its accent colour (yellow / gold texels) swapped for `accent`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number): THREE.MeshStandardMaterial {
-  const n = normal.clone()
-  n.channel = 1
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.32, metalness: 0 })
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false): THREE.MeshStandardMaterial {
+  normal.channel = 1
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
+  const uSkin = { value: new THREE.Color(SKIN_TONES[2]) }
+  m.userData.uSkin = uSkin
   m.userData.uAccent = uAccent
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
+    shader.uniforms.uSkin = uSkin
+    shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uSkin; uniform float uGoalieAtlas;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -314,11 +318,26 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
     // tint faces in the team colour).
     float k = smoothstep(0.18, 0.3, c.r) * smoothstep(0.3, 0.4, c.g / r) * (1.0 - smoothstep(0.8, 0.92, c.g / r)) * (1.0 - smoothstep(0.06, 0.14, c.b / r));
     vec3 tint = uAccent * clamp(c.r / 0.9, 0.0, 1.2);
-    diffuseColor.rgb = mix(c, tint, k);
+    // Translate the goalie face island to skater coordinates. Eyes have
+    // their own quadrant. Leave the mouth interior and all gear alone.
+    vec2 uv = vMapUv + uGoalieAtlas * vec2(0.5);
+    bool face = uv.x >= 0.5 && uv.x <= 1.0 && uv.y >= 0.5 && uv.y < 0.83;
+    // Scale linear albedo relative to the painted cheek, retaining local
+    // colour ratios, freckles, lip colour and the normal map's highlights.
+    if (face) {
+      diffuseColor.rgb = c * uSkin / vec3(0.745, 0.355, 0.215);
+      // Soft ice bounce under the visor. Scale by the painted detail so
+      // brows and stubble stay darker even in deep helmet shadow.
+      float bounce = 0.033 + 0.17 * (1.0 - smoothstep(0.02, 0.38, uSkin.g))
+        + 0.13 * (1.0 - smoothstep(0.02, 0.1, uSkin.g));
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
+    } else {
+      diffuseColor.rgb = mix(c, tint, k);
+    }
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v2'
+  m.customProgramCacheKey = () => 'owner-gear-v3'
   return m
 }
 

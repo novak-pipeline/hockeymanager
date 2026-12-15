@@ -829,7 +829,8 @@ export function MatchViewer(props: {
           const parts = fullName.trim().split(/\s+/)
           const hand = hands?.[id]
           const num = numbers?.[id]
-          playerLabels[id] = { lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}) }
+          const skinTone = game.playerSkinTones?.[id]
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)

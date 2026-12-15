@@ -83,30 +83,11 @@ export function handShape(pose: Fingers) {
   shapes.set(pose,geo)
   return geo
 }
-// Owner faces use the gear diffuse map. Average warm midtones on that map, excluding the yellow kit mask.
-function complexion(r: AthleteRig) {
-  const gear = Array.isArray(r.mesh.material) ? r.mesh.material[1] : null
-  const image = gear instanceof MeshStandardMaterial && gear.map?.image
-  if (!image || typeof document === 'undefined') return r.skin
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return r.skin
-  ctx.drawImage(image as CanvasImageSource,0,0,128,128)
-  const data = ctx.getImageData(0,0,128,128).data
-  let red=0, green=0, blue=0, n=0
-  for (let i=0;i<data.length;i+=4) {
-    const a=data[i]!, b=data[i+1]!, c=data[i+2]!
-    if (a>120 && a>b*1.12 && b>c && c>a*.45) { red+=a; green+=b; blue+=c; n++ }
-  }
-  return n ? (Math.round(red/n)<<16) | (Math.round(green/n)<<8) | Math.round(blue/n) : r.skin
-}
-
 const poses = new WeakMap<AthleteRig, (right:Fingers,left:Fingers)=>void>()
 
 export function bareHands(r: AthleteRig) {
   r.mesh.geometry = rigSection(r,false)
-  const material = new MeshStandardMaterial({color:complexion(r),roughness:.77,vertexColors:true})
+  const material = new MeshStandardMaterial({color:r.skin,roughness:.77,vertexColors:true})
   r.mesh.geometry.addEventListener('dispose',()=>material.dispose())
   for (const pose of ['open','point','puck','fist'] as const) handShape(pose)
   function wrist(h: 'L'|'R') {

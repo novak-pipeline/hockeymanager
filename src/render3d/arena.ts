@@ -6,6 +6,7 @@
  * Draw-call budget (static): ~31. The crowd is 3 instanced draws.
  */
 
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
@@ -951,7 +952,7 @@ ${gateShader}`)
     // winter-coat darks dominate a real crowd; a few whites / brights for texture
     const shirts = [0x1c1f26, 0x16181d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x8b1e2d, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xd8d8d2, 0x9aa0a8]
     const hair = [0x2a1d14, 0x121212, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x6d6d6d]
-    const skin = [0xe0b89a, 0xc99a78, 0xa87555, 0x8a5a3c, 0x5e3b27, 0xf0cdb4]
+    const skin = SKIN_TONES
     const homeKit = kitFor(this.homeColor, 'home')
     const awayKit = kitFor(this.awayColor, 'away')
     const m = new THREE.Matrix4()

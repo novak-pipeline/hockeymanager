@@ -13,6 +13,7 @@
  * See MODDING.md for the full documented schema with a worked example.
  */
 
+import { isSkinTone } from '../domain/skinTone'
 import {
   asLeagueId,
   asPlayerId,
@@ -133,6 +134,7 @@ export interface ModContract {
 }
 
 export interface ModPlayer {
+  skinTone?: number
   /**
    * Mod-stable external key used to cross-reference between databases, e.g.
    * "nhl-8478402". Must be unique within the mod.
@@ -521,6 +523,7 @@ function validatePlayer(raw: unknown, path: string): ModPlayer {
   if (!VALID_HANDEDNESS.has(r['handedness'] as string))
     fail(`${path}.handedness must be L | R, got ${JSON.stringify(r['handedness'])}`)
 
+  if (r['skinTone'] !== undefined && !isSkinTone(r['skinTone'])) fail(path + '.skinTone must be an integer from 0 to 7')
   if (r['faceId'] !== undefined) assertString(r['faceId'], `${path}.faceId`)
 
   if (r['overall'] !== undefined) {
@@ -1440,6 +1443,7 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
     injuryStatus: null,
     form: 0,
     externalId: modPlayer.externalId,
+    ...(modPlayer.skinTone !== undefined ? { skinTone: modPlayer.skinTone } : {}),
     ...(modPlayer.faceId !== undefined ? { faceId: modPlayer.faceId } : {}),
     ...(modPlayer.overall !== undefined ? { baseOverall: modPlayer.overall } : {}),
     ...(paOverall !== null ? { basePotential: paOverall }
@@ -1722,6 +1726,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           injuryStatus: null,
           form: 0,
           externalId: modPlayer.externalId,
+          ...(modPlayer.skinTone !== undefined ? { skinTone: modPlayer.skinTone } : {}),
           ...(modPlayer.faceId !== undefined ? { faceId: modPlayer.faceId } : {}),
           ...bioFields(modPlayer)
         }

@@ -15,6 +15,7 @@
  * Determinism: all randomness flows through seeded Rngs derived from the
  * career seed. Wall-clock time only ever appears in save metadata.
  */
+import { resolveSkinTone } from '../../domain/skinTone'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
 import {
@@ -1421,6 +1422,9 @@ export interface WatchedGame {
   homeColors: { primary: number; secondary: number }
   awayColors: { primary: number; secondary: number }
   playerNames: Record<string, string>
+  playerSkinTones?: Record<string, number>
+  /** Face-pack ids of players whose data holds no tone: a mod's skin-tones.json can still give them one (renderer/lib/skinTones.ts). */
+  playerFaceIds?: Record<string, string>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
   playerHands?: Record<string, 'L' | 'R'>
   /** Each player's sweater number (Player.jerseyNumber) — the 3D rigs and bench figures wear it.
@@ -13543,12 +13547,16 @@ export class Career {
     const h = this.data.teams.get(home)!
     const a = this.data.teams.get(away)!
     const playerNames: Record<string, string> = {}
+    const playerSkinTones: Record<string, number> = {}
+    const playerFaceIds: Record<string, string> = {}
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerNumbers: Record<string, number> = {}
     for (const id of [...h.roster, ...a.roster]) {
       const p = this.resolve(id)
       playerNames[id as string] = p.name
       playerHands[id as string] = p.handedness
+      playerSkinTones[id as string] = resolveSkinTone(id, p)
+      if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
@@ -13562,6 +13570,8 @@ export class Career {
       awayColors: { ...a.colors },
       playerNames,
       playerHands,
+      playerSkinTones,
+      playerFaceIds,
       playerNumbers,
       homeRafters: {
         titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),

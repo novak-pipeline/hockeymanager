@@ -50,6 +50,7 @@ const api = {
     > => ipcRenderer.invoke('mods:list'),
     read: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:read', id),
     face: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:face', faceId),
+    skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),
   },

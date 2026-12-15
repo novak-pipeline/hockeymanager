@@ -43,6 +43,7 @@ export interface SavedReplay extends ReplayMeta {
   homePlayerIds: string[]
   names: Record<string, string>
   numbers: Record<string, number>
+  skinTones?: Record<string, number>
   hands: Record<string, 'L' | 'R'>
   stream: GameStream
 }

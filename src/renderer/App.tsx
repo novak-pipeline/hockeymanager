@@ -1,6 +1,7 @@
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, MotionConfig } from 'framer-motion'
 import { SimClient } from '../worker/client'
+import { withModSkinTones } from './lib/skinTones'
 import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
@@ -879,7 +880,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }
           const res = await run(() => client.watch())
           if (res && res.type === 'watch') {
-            if (res.game) setWatched(res.game)
+            if (res.game) setWatched(await withModSkinTones(res.game))
             else toast('No user fixture next — simmed the day')
           }
         })()
@@ -960,7 +961,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         if (res.type !== 'watch' || !res.game) return res.type === 'error' ? `error: ${res.message}` : 'no game'
         setWatchMode('rink')
         setIceStart(null)
-        setWatched(res.game)
+        setWatched(await withModSkinTones(res.game))
         return `${res.game.awayAbbr}@${res.game.homeAbbr} · ${res.game.stream.length} events`
       },
       find: async (engine: 'classic' | 'agent', seeds: number[], opponents?: string[]): Promise<unknown> => {

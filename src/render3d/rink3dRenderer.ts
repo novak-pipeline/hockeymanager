@@ -14,6 +14,7 @@
  *   - MatchView emitted on every frame (matching 2D semantics exactly).
  */
 
+import { resolveSkinTone } from '../domain/skinTone'
 import { newBodyDyn, stepBodyDyn, type BodyDyn } from './bodyDynamics'
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -807,8 +808,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly foPuck = new THREE.Vector3()
   /** The linesman: a stick-less skater rig in stripes who drops the puck (null without authored athletes). */
   private linesman: PlayerPose | null = null
-  /** The officials' gear material (owner models): black gloves and trim, never a team's colour. */
-  private officialGear: THREE.MeshStandardMaterial | null = null
   /** The second linesman: he only comes out to break up a fight (fightChoreo.ts). */
   private linesman2: PlayerPose | null = null
   /** The two referees (officials.ts): deep at the goal line in their end, trailing at the far blue line. */
@@ -1425,9 +1424,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
+  // One uniform set per wearer, sharing textures and a single program.
+  private wearerGear(team: 'home' | 'away', goalie: boolean): THREE.MeshStandardMaterial {
+    const textures = this.ownerTex!
+    const t = goalie && textures.goalie ? textures.goalie : textures.skater
+    const kit = team === 'home' ? this.homeKit : this.awayKit
+    const m = gearMaterial(t.gearD, t.gearN, kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey, t === textures.goalie)
+    m.userData.team = team
+    this.ownerGearMats.push(m)
+    return m
+  }
+
   /** The gear accent (yellow in the owner's art) → each team's colour. */
   private updateOwnerAccents(): void {
     for (const m of this.ownerGearMats) {
+      if (m.userData.official) continue
       const kit = m.userData.team === 'home' ? this.homeKit : this.awayKit
       const accent = kit.jersey === 0xf4f4f2 ? kit.trim : kit.jersey
       ;(m.userData.uAccent as { value: THREE.Color }).value.setHex(accent)
@@ -1815,21 +1826,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN),
         goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN),
       }
-      const gear: Record<string, THREE.MeshStandardMaterial> = {}
-      for (const team of ['home', 'away'] as const) {
-        for (const role of ['skater', 'goalie'] as const) {
-          const t = role === 'goalie' && T.goalie ? T.goalie : T.skater
-          const m = gearMaterial(t.gearD, t.gearN, 0xffffff)
-          m.userData.team = team
-          m.userData.role = role
-          gear[`${team}:${role}`] = m
-          this.ownerGearMats.push(m)
-        }
-      }
-      this.updateOwnerAccents()
-      ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear[`${team}:${goalie ? 'goalie' : 'skater'}`]!, visor]
-      // the officials' gear: black where the players' is in the team colour (a linesman wore the home side's blue gloves)
-      this.officialGear = gearMaterial(T.skater.gearD, T.skater.gearN, 0x141414)
+      ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }
     const mocap = (m: Map<string, BakedClip> | null): Map<string, BakedClip> | null => (m && this.mocap ? withMocapClips(m) : m)
     const blenderClips = { skater: mocap(this.assets?.skater.clips ?? null), goalie: this.assets?.goalie.clips ?? null }
@@ -1920,10 +1917,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         o.rig.bones.stick.scale.setScalar(1e-4)
         o.rig.bones.stick_blade.scale.setScalar(1e-4)
       }
-      for (const o of [l, l2, r1, r2]) {
+      for (const [index, o] of [l, l2, r1, r2].entries()) {
         o.official = true
+        o.rig.setSkinTone(resolveSkinTone('official-' + index))
         bareHands(o.rig)
-        if (this.officialGear && Array.isArray(o.rig.mesh.material)) o.rig.mesh.material = [o.rig.mesh.material[0]!, this.officialGear, ...o.rig.mesh.material.slice(2)]
+        const gear = Array.isArray(o.rig.mesh.material) && o.rig.mesh.material[1]
+        if (gear) {
+          gear.userData.official = true
+          gear.userData.uAccent.value.setHex(0x141414)
+        }
       }
       this.paintOfficial()
     }
@@ -2006,10 +2008,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchOwnerUp = new AtlasUploader(this.renderer, this.benchOwnerAtlasTex, c)
       const T = this.ownerTex
       const clothes = { skater: clothesMaterial(this.benchOwnerAtlasTex, T.skater.clothesN), goalie: clothesMaterial(this.benchOwnerAtlasTex, (T.goalie ?? T.skater).clothesN) }
-      const gear = (team: 'home' | 'away', goalie: boolean): THREE.Material =>
-        this.ownerGearMats.find((m) => m.userData.team === team && m.userData.role === (goalie ? 'goalie' : 'skater')) ?? this.ownerGearMats.find((m) => m.userData.team === team)!
       const visor = visorMaterial()
-      ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], gear(team, goalie), visor]
+      ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
     }
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, coach = false): BenchFig => {
       // a coach: the owner's own man in street clothes when he was built (owner, 2026-12: coaches are real
@@ -2065,6 +2065,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Paint a bench figure's sweater (team kit + number; null = the coach's plain suit). */
   private paintBench(f: BenchFig, num: number | null): void {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
+    if (f.id) f.rig.setSkinTone(resolveSkinTone(f.id, this.labels[f.id]))
     const goalie = f.rig.goalie
     if (this.ownerPainter && this.benchOwnerAtlas && this.benchCivilians.has(f.rig)) {
       // a coach on the owner's body: his suit on the owner unwrap
@@ -2987,6 +2988,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.playerId = id
     if (id) this.paintSlot(pose)
     const info = id ? this.labels[id] : undefined
+    if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
     if (!id || !info) {

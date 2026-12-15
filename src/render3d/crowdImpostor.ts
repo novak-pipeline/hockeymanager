@@ -13,6 +13,7 @@
  *
  * Pure shader motion (no per-frame CPU work beyond a few uniforms).
  */
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import type { ArenaArt } from './arenaArt'
 import { kitFor } from './palette'
@@ -45,7 +46,7 @@ const POSE = { sit: 0, clap: 1, cheer: 2, fist: 3, dismay: 4, lean: 5 } as const
 const NEUTRAL_TOPS = [0x1c1f26, 0x16181d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x8b1e2d, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xd8d8d2, 0x9aa0a8, 0x2d2a33, 0x7a6a55]
 const PANTS = [0x1a1c22, 0x23262e, 0x2c3442, 0x3b3d42, 0x1e2633, 0x4a4036]
 const HAIR = [0x2a1d14, 0x121212, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x6d6d6d, 0x1e1712]
-const SKIN = [0xe0b89a, 0xc99a78, 0xa87555, 0x8a5a3c, 0x5e3b27, 0xf0cdb4, 0xd4a888]
+const SKIN = SKIN_TONES
 const HEADWEAR = [0x1a1a1a, 0x2b3a55, 0x8b1e2d, 0xd8d8d2, 0x3d5a40]
 
 export class ImpostorCrowd {

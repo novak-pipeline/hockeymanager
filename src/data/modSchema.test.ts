@@ -288,6 +288,16 @@ describe('validateModDatabase — invalid input', () => {
 /* ─────────────────────────── loadModDatabase ─────────────────────────── */
 
 describe('loadModDatabase', () => {
+  it('imports a palette index including zero and rejects invalid swatches', () => {
+    const db = makeFixtureMod(4)
+    const p = db.conferences[0]!.divisions[0]!.teams[0]!.players[0]!
+    p.skinTone = 0
+    const data = loadModDatabase(validateModDatabase(db), { seed: 42 })
+    expect([...data.players.values()].find(v => v.externalId === p.externalId)?.skinTone).toBe(0)
+    p.skinTone = 8
+    expect(() => validateModDatabase(db)).toThrow(/skinTone/)
+  })
+
   it('seeds every standing with a numeric ROW so tiebreakers never go NaN', () => {
     // The vanilla generator set regulationOtWins; the mod importer did not, and
     // the load-time backfill only covers SAVES. So a career started fresh from an

@@ -28,6 +28,7 @@ export interface RinkColors {
  * overlays without coupling to the domain Player type.
  */
 export interface PlayerLabel {
+  skinTone?: number
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number

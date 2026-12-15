@@ -59,6 +59,8 @@ function insideSleeve(source: Material) {
   const cached = variants.get(source)
   if (cached) return cached
   const m = source.clone()
+  // Material.clone JSON-copies userData, losing Color and the live uniform.
+  if (source.userData.uSkin) m.userData.uSkin = source.userData.uSkin
   m.side = DoubleSide
   m.customProgramCacheKey = () => source.customProgramCacheKey() + '-sleeve'
   m.onBeforeCompile = (shader,renderer) => {

@@ -184,7 +184,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     for (const [id, name] of Object.entries(replay.names)) {
       const n = replay.numbers[id]
       const h = replay.hands[id]
-      labels[id] = { lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}) }
+      const skinTone = replay.skinTones?.[id]
+      labels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(h ? { handedness: h } : {}) }
     }
     Rink3dRenderer.create(el, kits, render3dPrefs()).then((r) => {
       if (dead) { r.destroy(); return }
