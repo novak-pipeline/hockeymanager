@@ -10,11 +10,13 @@ import { Rng, deriveSeed } from '@engine/shared/rng'
 import { plural, prosaicList, stableSeed } from '@engine/story/prose'
 import { PACK_BLURB, PACK_NAMES, packMail, spikeMail } from '@engine/story/cardCopy'
 import type { CollectibleItem } from './office'
+import { ordinalOf } from '@engine/story/officeCopy'
+import type { CollectionReport } from '@domain/cardCollection'
 import type { PlayoffLine } from '@engine/story/hockeySoul'
 import {
-  TIER_NAMES, cardTrend, cardValue, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
+  FINISH_NAMES, TIER_NAMES, cardTrend, cardValue, finishOf, isRookieCard, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
   playoffNote, queueInsert, weightedOrder,
-  type Card, type CardLine, type CardState, type CardWorld, type PackOrder, type PackTheme, type SealedPack, type ThemePick,
+  type Card, type CardLine, type CardState, type CardWorld, type LegendPrint, type PackOrder, type PackTheme, type SealedPack, type ThemePick,
 } from './cardPacks'
 import { finishMissions, missionList, wantedPlayers, type MissionDef, type MissionWorld } from './cardMissions'
 import type { CardBinderView, CardLineView, CardPackView, CardView } from './views'
@@ -86,6 +88,8 @@ export interface CardDay {
   /** time for the monthly look at the price guide */
   checkSpikes: boolean
   awardsThisYear: ReadonlyArray<{ pid: string; award: string }>
+  /** this autumn's Hall class, once it is in, when one of them played for you */
+  hallNight?: { year: number; men: ReadonlyArray<{ pid: string; name: string }> }
 }
 
 const lineScore = (l: PlayoffLine): number =>
@@ -128,6 +132,12 @@ export function cardsAfterDay(d: CardDesk, x: CardDay): CardMail[] {
     pay(d, {
       theme: 'cup', key: `cup:${w.year}`, reason: { kind: 'cup', cup: x.cupName, opp: cup.opp, score: cup.score },
       picks: heroPicks(d, x.playoffLines, d.userTeamId, 12, rng), themed: 4,
+    }, mail)
+  }
+  if (x.hallNight) {
+    pay(d, {
+      theme: 'legends', key: `hall:${x.hallNight.year}`, reason: { kind: 'hall', names: x.hallNight.men.map((m) => m.name), year: x.hallNight.year },
+      honour: x.hallNight.men.flatMap((m) => [m.pid, m.name]), themed: 3,
     }, mail)
   }
   if (x.checkSpikes) mail.push(...spikes(d, x.awardsThisYear))
@@ -183,6 +193,7 @@ function officePacks(d: CardDesk, items: readonly CollectibleItem[], mail: CardM
   // the playoff MVP's foil goes into the Champions pack won the same night
   if (wins.size > 0 && !cupTonight) {
     pay(d, {
+      slot: `awards:${w.year}:${s.keys.filter((k) => k.startsWith(`awards:${w.year}:`)).length}`,
       theme: 'awards', key: `awards:${w.year}:${[...wins.values()][0]![0]!.id}`,
       reason: { kind: 'awards', wins: [...wins.values()].map((its) => ({ name: str(its[0]!, 'name'), awards: its.map((i) => str(i, 'award')) })) },
     }, mail)
@@ -192,6 +203,7 @@ function officePacks(d: CardDesk, items: readonly CollectibleItem[], mail: CardM
   const paid = s.keys.filter((k) => k.startsWith(`milestone:${w.year}:`)).length
   if (marks.length > 0 && paid < MILESTONE_PACKS_PER_SEASON) {
     pay(d, {
+      slot: `milestone:${w.year}:${paid}`,
       theme: 'milestone', key: `milestone:${w.year}:${marks[0]!.id}`, reason: { kind: 'milestone', marks: marks.map(markText) },
       picks: marks.flatMap((i) => (i.playerIds[0] ? [{ pid: i.playerIds[0], note: `${markText(i)}.` }] : [])), themed: 1,
     }, mail)
@@ -208,7 +220,8 @@ function officePacks(d: CardDesk, items: readonly CollectibleItem[], mail: CardM
 
   for (const it of fresh) {
     if (it.kind !== 'retiredNumber') continue
-    pay(d, { theme: 'legends', key: `retired:${it.id}`, reason: { kind: 'retired', name: str(it, 'name'), number: str(it, 'number') }, themed: 3 }, mail)
+    pay(d, { theme: 'legends', key: `retired:${it.id}`, reason: { kind: 'retired', name: str(it, 'name'), number: str(it, 'number') }, themed: 3,
+      slot: `retired:${str(it, 'number')}:${str(it, 'name')}`, honour: [...it.playerIds, str(it, 'name')] }, mail)
   }
 }
 
@@ -302,7 +315,8 @@ function setOf(c: Card): { id: string; label: string } {
     case 'auto': return { id: 'auto', label: 'Signed' }
     case 'one': return { id: 'one', label: 'One of one' }
     case 'rookie': return { id: 'rookie', label: 'Rookie cards' }
-    default: return { id: `base-${c.y}`, label: `${seasonOf(c.y)} league set` }
+    default: if (c.rc) return { id: 'rookie', label: 'Rookie cards' }
+      return { id: `base-${c.y}`, label: `${seasonOf(c.y)} league set` }
   }
 }
 
@@ -316,7 +330,8 @@ export function cardShort(c: Card): string {
     case 'legend': return 'Legends card'
     case 'auto': return 'signed card'
     case 'one': return 'one of one'
-    default: return `${seasonOf(c.y)} ${TIER_NAMES[c.tier]} card`
+    default: if (c.rc) return `${seasonOf(c.y)} rookie card`
+      return `${seasonOf(c.y)} ${TIER_NAMES[c.tier]} card`
   }
 }
 
@@ -324,9 +339,9 @@ const sv = (n: number): string => (n >= 1000 ? '1.000' : `.${String(n).padStart(
 function lineView(l: CardLine, label: string): CardLineView {
   return {
     label, gp: l.gp, ...(l.lg ? { league: l.lg } : {}),
-    ...(l.g !== undefined ? { g: l.g, a: l.a ?? 0 } : {}),
+    ...(l.g !== undefined ? { g: l.g } : {}), ...(l.a !== undefined ? { a: l.a } : {}),
     ...(l.w !== undefined ? { w: l.w } : {}), ...(l.so !== undefined ? { so: l.so } : {}),
-    ...(l.sv !== undefined ? { sv: sv(l.sv) } : {}),
+    ...(l.sv !== undefined ? { sv: sv(l.sv) } : {}), ...(l.pts !== undefined ? { pts: l.pts } : {}),
   }
 }
 
@@ -342,15 +357,34 @@ function heightOf(cm: number): string {
   return `${Math.floor(inches / 12)}'${inches % 12}"`
 }
 
+/** "1998–2014", from first and last season start years */
+function yearsOf(l: LegendPrint | undefined): string | undefined {
+  if (!l || l.to === undefined) return undefined
+  return l.from !== undefined ? `${l.from}–${l.to + 1}` : `Retired ${l.to + 1}`
+}
+
 export function cardView(b: BinderSource, c: Card): CardView {
   const w = b.desk.world
-  const legend = c.print === 'legend' || (c.print === 'auto' && c.age === undefined)
+  const leg = c.leg
+  const legend = c.print === 'legend' || leg !== undefined || (c.print === 'auto' && c.age === undefined)
   const value = cardValue(c, w.stature(c.pid), w.year)
   const team = c.tid ? b.team(c.tid) : null
   const set = setOf(c)
   const lines: CardLineView[] = []
   if (c.line && !legend) lines.push(lineView(c.line, c.line.y !== undefined ? seasonOf(c.line.y) : 'Season'))
-  if (c.career) lines.push(lineView(c.career, 'Career'))
+  const sameLine = (a: CardLine, z: CardLine): boolean => a.gp === z.gp && a.g === z.g && a.a === z.a && a.w === z.w
+  if (leg?.club && !(c.career && sameLine(c.career, leg.club))) lines.push(lineView(leg.club, 'With the club'))
+  // a Rookie Card's career is its rookie season, and that has a line of its own
+  if (c.career && !isRookieCard(c)) lines.push(lineView(c.career, 'Career'))
+  const rc = isRookieCard(c)
+  // his first season in the league: this one as it is played, then what was written down when it closed
+  const played = rc ? (c.rl && c.rl.y !== w.year ? c.rl : (c.print === 'draft' ? c.rl : w.seasonLine?.(c.pid, c.y) ?? c.rl)) : undefined
+  const fin = finishOf(c)
+  const draftLine = c.draft ? draftNote(c.draft).slice(0, -1) : undefined
+  const details: Array<[string, string]> = []
+  if (c.born) details.push(['Born', c.born])
+  if (draftLine && !c.note.includes(draftLine) && !rc) details.push(['Drafted', `${c.draft!.y}, round ${c.draft!.r}, ${ordinalOf(c.draft!.o)} overall`])
+  if (c.hand) details.push([c.pos === 'G' ? 'Catches' : 'Shoots', c.pos === 'G' ? (c.hand === 'L' ? 'Left' : 'Right') : c.hand === 'L' ? 'Left' : 'Right'])
   let today: string | undefined
   if (b.hasProfile(c.pid) && !legend) {
     if (b.retired(c.pid)) today = 'Retired.'
@@ -368,8 +402,15 @@ export function cardView(b: BinderSource, c: Card): CardView {
     ...(c.faceId ? { faceId: c.faceId } : {}),
     ...(c.tid ? { teamId: c.tid } : {}), ...(c.team ? { team: c.team } : {}),
     ...(team ? { teamAbbr: team.abbr, colors: { ...team.colors } } : {}),
-    year: c.y, seasonLabel: legend ? 'Legends' : seasonOf(c.y),
-    tier: c.tier, tierName: TIER_NAMES[c.tier], print: c.print, printLabel: PRINT_LABEL[c.print],
+    year: c.y, seasonLabel: legend ? (yearsOf(leg) ?? 'Legends') : seasonOf(c.y),
+    tier: c.tier, tierName: TIER_NAMES[c.tier], print: c.print, printLabel: PRINT_LABEL[c.print] || (rc ? 'Rookie card' : ''),
+    ...(fin ? { finish: fin, finishName: FINISH_NAMES[fin] } : {}), ...(c.sn ? { serial: `${String(c.sn[0]).padStart(String(c.sn[1]).length, '0')}/${c.sn[1]}` } : {}),
+    ...(rc ? { rc: true as const } : {}), ...(played ? { rookieLine: lineView(played, seasonOf(played.y ?? c.y)) } : {}),
+    ...(draftLine ? { draftLine } : {}), ...(c.scout ? { scout: c.scout } : {}), ...(details.length > 0 ? { details } : {}),
+    ...(legend ? { legend: {
+      honours: leg?.honours ?? [], ...(yearsOf(leg) ? { years: yearsOf(leg)! } : {}), ...(leg?.hall ? { hall: leg.hall } : {}),
+      ...(/Hall of Fame/.test(c.note) ? { inHall: true as const } : {}), ...(leg?.rafters !== undefined ? { rafters: leg.rafters } : {}),
+    } } : {}),
     setId: set.id, setLabel: set.label, note: c.note,
     bio: [c.ht ? heightOf(c.ht) : '', c.wt ? `${Math.round(c.wt * 2.20462)} lb` : '', c.nat ?? ''].filter(Boolean),
     ...(c.hand ? { shoots: c.hand } : {}), lines, fromLabel: `${PACK_NAMES[c.from]} pack`,
@@ -417,3 +458,24 @@ export function binderView(b: BinderSource): CardBinderView {
   }
 }
 
+
+/** This career's binder as the All Careers collection files it (src/domain/cardCollection.ts). */
+export function collectionReport(b: BinderSource, career: { id: string; gm?: string }): CollectionReport {
+  const { state: s, world: w } = b.desk
+  const t = b.team(b.desk.userTeamId)
+  return {
+    career: {
+      id: career.id, club: b.desk.clubName, abbr: t?.abbr ?? '', colors: t ? { ...t.colors } : { primary: 0x1f3a6b, secondary: 0x8a8f99 },
+      ...(career.gm ? { gm: career.gm } : {}), firstYear: s.startYear, year: w.year,
+    },
+    cards: s.cards.map((c) => {
+      // what only makes sense inside the career is left behind: his profile, today, the trend
+      const { today: _t, isNew: _n, trend: _r, hasProfile: _p, ...view } = cardView(b, c)
+      void _t; void _n; void _r; void _p
+      return {
+        key: `${c.pid}:${c.leg || c.print === 'legend' ? 'all' : c.y}:${c.print}${c.rc ? ':rc' : ''}`,
+        slot: c.slot ?? `old:${c.id}`, value: view.value, view: view as unknown as Record<string, unknown>,
+      }
+    }),
+  }
+}

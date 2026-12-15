@@ -14,8 +14,11 @@ import type { GamePlayerStat } from '@engine/shared/outcome'
 import type { AwardRecord, LegendRecord } from '@engine/story/records'
 import type { HallMember } from '@engine/story/hall'
 import { ratedOverall } from '@engine/ratings/composites'
+import type { ClubStatusRecord } from '@engine/story/clubStatus'
+import type { ImportedCareer } from '@engine/story/careerLedger'
+import { scoutLine } from '@engine/story/cardCopy'
 import type { ClubLegend } from './views'
-import type { CardCandidate, CardFacts, CardLine, CardTier, CardWorld, LegendCandidate } from './cardPacks'
+import type { CardCandidate, CardFacts, CardLine, CardTier, CardWorld, LegendCandidate, LegendPrint } from './cardPacks'
 
 type Totals = ReadonlyMap<PlayerId, GamePlayerStat>
 type Counts = ReadonlyMap<PlayerId, number>
@@ -37,12 +40,65 @@ export interface CardSource {
   /** the label the database uses for this league in career histories, if any */
   homeLeague: string | null
   career(pid: PlayerId): { goals: number; assists: number; gamesPlayed: number; shutouts: number }
-  isRookie(p: Player): boolean
+  /** what the database recorded of him in this league before the save; null = no record at all */
+  imported(p: Player): ImportedCareer | null
+  /** the club's own read of one attribute on the profile's 1–20 scale; undefined = not watched enough */
+  read?(p: Player, key: string): number | undefined
   awards: readonly AwardRecord[]
   hall: readonly HallMember[]
   legends: readonly ClubLegend[]
   /** the record book's retired men: their numbers go on a legend's back */
   retired: readonly LegendRecord[]
+  /** every club's earned standings: its legends and icons, with their numbers there */
+  clubRecords: readonly ClubStatusRecord[]
+  /** player id → club abbreviation, from the all-time record book */
+  recordClub: ReadonlyMap<string, string>
+  /** the league's names for its trophies */
+  awardName(id: string): string
+  cupName: string
+}
+
+/** Earliest season the Hall's dates can be trusted: imported record books mark "unknown" as 1900. */
+const KNOWN_YEAR = 1917
+/** A man with no record anywhere this young has no career to hide in a league's first season. */
+const FRESH_LEAGUE_ROOKIE_AGE = 20
+const DEBUT_MAX_AGE = 24
+
+/**
+ * Does the database have careers, but not the season just before the save began? Asked of that season
+ * itself: the save goes on adding other leagues' seasons to the same histories, so the newest row says nothing.
+ */
+export function missingLastSeason(recorded: ReadonlySet<number>, firstYear: number): boolean {
+  return !recorded.has(firstYear - 1) && [...recorded].some((y) => y < firstYear - 1)
+}
+
+/**
+ * Is this his first season in the league? Evidence only, because a Rookie Card is a claim for good:
+ *  - a game in the league in an earlier season, watched or imported, says no;
+ *  - drafted since the save began: yes;
+ *  - in the save's first season the past is only what the database recorded. If the database is missing
+ *    the season before (`gap`), a clean sheet proves nothing and he gets no card; with no database
+ *    record at all, only the very young and the league's own rookie of the year count;
+ *  - later on the save has watched him since its first day, so a clean sheet is proof.
+ */
+export function isRookieSeason(a: {
+  age: number; year: number; firstYear: number
+  playedBefore: boolean
+  imported: { gamesPlayed: number } | null
+  /** the database keeps careers for this league at all */
+  hasDatabase: boolean
+  /** the database stops short of the season before the save */
+  gap: boolean
+  draftYear?: number
+  rookieAward?: boolean
+}): boolean {
+  if (a.playedBefore || (a.imported && a.imported.gamesPlayed > 0)) return false
+  if ((a.draftYear !== undefined && a.draftYear >= a.firstYear)) return true
+  if (a.year <= a.firstYear) {
+    if (a.imported) return !a.gap
+    return !a.hasDatabase && (a.rookieAward === true || a.age <= FRESH_LEAGUE_ROOKIE_AGE)
+  }
+  return a.imported !== null || a.age - (a.year - a.firstYear) <= DEBUT_MAX_AGE
 }
 
 type Group = 'F' | 'D' | 'G'
@@ -103,6 +159,26 @@ function productionOf(p: Player, gp: number, t: GamePlayerStat | undefined, year
   return -1
 }
 
+/** A record book's line. It writes 0 for what nobody counted, so a zero that cannot be true is left out. */
+function bookLine(r: LegendRecord, g: boolean): CardLine | undefined {
+  if (g) return r.careerGames > 0 || (r.careerWins ?? 0) > 0 ? { gp: r.careerGames, w: r.careerWins ?? 0, ...(r.careerShutouts ? { so: r.careerShutouts } : {}) } : undefined
+  return skaterLine(r.careerGames, r.careerGoals, r.careerPoints - r.careerGoals, r.careerPoints)
+}
+function recordLine(r: ClubStatusRecord, g: boolean): CardLine | undefined {
+  if (g) return r.games > 0 || r.wins > 0 ? { gp: r.games, w: r.wins, ...(r.shutouts ? { so: r.shutouts } : {}) } : undefined
+  // a name off the games list: nobody wrote down a point either way
+  if (r.historical && r.goals === 0 && r.assists === 0 && r.points === 0) return r.games > 0 ? { gp: r.games } : undefined
+  // known only as a goal scorer: his assists were never written down
+  if (r.goals > 0 && r.assists === 0 && r.points <= r.goals) return { gp: r.games, g: r.goals }
+  return skaterLine(r.games, r.goals || Math.max(0, r.points - r.assists), r.assists || Math.max(0, r.points - r.goals), r.points)
+}
+function skaterLine(gp: number, g: number, a: number, pts: number): CardLine | undefined {
+  if (gp <= 0 && pts <= 0 && g <= 0) return undefined
+  // points with no goals and no assists behind them: the split was never recorded
+  if (pts > 0 && (g <= 0 || a <= 0)) return pts > 5 ? { gp, pts } : { gp, g, a }
+  return { gp, g, a }
+}
+
 const slug = (name: string): string => `lg:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 
 export function buildCardWorld(src: CardSource): CardWorld {
@@ -151,6 +227,33 @@ export function buildCardWorld(src: CardSource): CardWorld {
     for (const l of perClub.values()) l.sort((a, b) => b.pts - a.pts || (a.id < b.id ? -1 : 1)).forEach((x, i) => { if (x.pts > 0) clubPts.set(x.id, i + 1) })
   }
 
+  /* who is a rookie, from what the save and its database can prove */
+  let era: { first: number; gap: boolean } | null = null
+  const eraOf = (): { first: number; gap: boolean } => {
+    if (era) return era
+    let first = src.year
+    const recorded = new Set<number>()
+    for (const p of data.players.values()) {
+      for (const s of p.stats) if (s.season < first) first = s.season
+      for (const h of p.careerHistory ?? []) recorded.add(h.year)
+    }
+    return (era = { first, gap: missingLastSeason(recorded, first) })
+  }
+  const rookieAwards = new Set(src.awards.filter((a) => a.award === 'Rookie of the Year' && !a.scope && a.year === src.year).map((a) => a.playerId))
+  const rookies = new Map<string, boolean>()
+  const isRookie = (p: Player): boolean => {
+    const hit = rookies.get(p.id as string)
+    if (hit !== undefined) return hit
+    const e = eraOf()
+    const v = isRookieSeason({
+      age: p.age, year: src.year, firstYear: e.first, gap: e.gap, hasDatabase: src.homeLeague !== null,
+      playedBefore: p.stats.some((s) => s.league !== 'ahl' && s.season < src.year && s.gamesPlayed > 0),
+      imported: src.imported(p), ...(p.draftYear !== undefined ? { draftYear: p.draftYear } : {}), rookieAward: rookieAwards.has(p.id as string),
+    })
+    rookies.set(p.id as string, v)
+    return v
+  }
+
   const candidateOf = (p: Player): CardCandidate | null => {
     prepare()
     if (p.retiredYear !== undefined) return null
@@ -158,7 +261,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
     const tid = clubOf.get(pid)
     const team = tid ? data.teams.get(tid) : undefined
     if (tid && clubIds.has(tid)) {
-      return { pid, tier: tierOfRank(rank.get(pid) ?? 9999, groupOf(p.position), clubs), where: 'club', org: tid === uid }
+      return { pid, tier: tierOfRank(rank.get(pid) ?? 9999, groupOf(p.position), clubs), where: 'club', org: tid === uid, ...(isRookie(p) ? { rookie: true } : {}) }
     }
     if (team?.tier === 'ahl') return { pid, tier: 0, where: 'farm', org: team.parentTeamId === uid || p.rightsTeamId === uid }
     if (p.rightsTeamId && clubIds.has(p.rightsTeamId)) return { pid, tier: 0, where: 'prospect', org: p.rightsTeamId === uid }
@@ -207,6 +310,17 @@ export function buildCardWorld(src: CardSource): CardWorld {
     }
     return best ?? now[0]?.line()
   }
+  /** His line in the top league for one season: live, or as archived. */
+  const seasonLine = (pid: string, year: number): CardLine | undefined => {
+    const p = data.players.get(asPlayerId(pid))
+    if (!p) return undefined
+    const g = p.position === 'G'
+    const here = src.totals.get(p.id), hereGp = src.gp.get(p.id) ?? 0
+    if (year === src.year && here && hereGp > 0) return { y: year, ...statLine(g, here, hereGp, src.goalieWins.get(p.id), src.shutouts.get(p.id)) }
+    const s = p.stats.find((x) => x.season === year && x.league !== 'ahl' && x.gamesPlayed > 0)
+    if (!s) return undefined
+    return { y: year, ...statLine(g, { goals: s.ev.goals + s.pp.goals + s.pk.goals, assists: s.ev.assists + s.pp.assists + s.pk.assists, saves: s.saves, shotsAgainst: s.shotsAgainst }, s.gamesPlayed, s.wins, s.shutouts) }
+  }
   /** Goalie decisions are not kept below the top league: print games and save percentage only. */
   const farmLine = (l: CardLine): CardLine => {
     const { w: _w, so: _so, ...rest } = l
@@ -216,6 +330,13 @@ export function buildCardWorld(src: CardSource): CardWorld {
   const leagueNameOf = (p: Player): string => {
     const tid = clubOf.get(p.id as string)
     return (data.league.competitions ?? []).find((c) => tid && c.teamIds.includes(tid))?.name ?? 'Other leagues'
+  }
+
+  const clubByAbbr = new Map(data.league.teams.map((id) => { const t = data.teams.get(id); return [t?.abbreviation ?? '', t?.name ?? ''] as const }))
+  /** His draft, when it is this league's: a database can carry a junior club's draft at sixteen instead. */
+  const draftOf = (p: Player): Pick<CardFacts, 'draft'> => {
+    if (!p.draftYear || !p.draftOverall || p.age - (src.year - p.draftYear) < 17) return {}
+    return { draft: { y: p.draftYear, r: p.draftRound ?? 1, o: p.draftOverall, ...(p.draftClub ? { club: clubByAbbr.get(p.draftClub) || p.draftClub } : {}) } }
   }
 
   const factsOf = (pid: string): CardFacts | null => {
@@ -229,6 +350,8 @@ export function buildCardWorld(src: CardSource): CardWorld {
     const c = src.career(p.id)
     const g = p.position === 'G'
     const line = lineOf(p)
+    const read = src.read
+    const scout = scoutLine({ pos: p.position, role: p.role, ...(read ? { read: (k: string) => read(p, k) } : {}), key: pid })
     return {
       name: p.name, pos: p.position, age: p.age,
       ...(p.jerseyNumber ? { num: p.jerseyNumber } : {}),
@@ -236,71 +359,180 @@ export function buildCardWorld(src: CardSource): CardWorld {
       ...(p.faceId ? { faceId: p.faceId } : {}),
       ...(p.handedness ? { hand: p.handedness === 'L' ? 'L' as const : 'R' as const } : {}),
       ...(p.nationality ? { nat: p.nationality } : {}),
+      ...(p.birthplace ? { born: p.birthplace } : {}),
+      ...(scout ? { scout } : {}),
       ...(p.heightCm ? { ht: p.heightCm } : {}),
       ...(p.weightKg ? { wt: p.weightKg } : {}),
-      ...(p.draftYear && p.draftOverall ? { draft: { y: p.draftYear, r: p.draftRound ?? 1, o: p.draftOverall, ...(p.draftClub ? { club: p.draftClub } : {}) } } : {}),
+      ...draftOf(p),
       ...(line ? { line } : {}),
       ...(c.gamesPlayed > 0 ? { career: g ? { gp: c.gamesPlayed, so: c.shutouts } : { gp: c.gamesPlayed, g: c.goals, a: c.assists } } : {}),
       ...(cand && cand.where !== 'club' ? { where: cand.where } : {}),
-      ...(cand?.where === 'club' && src.isRookie(p) ? { rookie: true } : {}),
+      ...(cand?.rookie ? { rookie: true } : {}),
       ...(clubPts.has(pid) ? { clubRank: clubPts.get(pid)! } : {}),
     }
   }
 
-  /* legends: the club's own retired men and numbers, then the Hall */
-  let legends: LegendCandidate[] | null = null
-  const legendsOf = (): LegendCandidate[] => {
-    if (legends) return legends
-    const by = new Map<string, LegendCandidate>()
-    const team = data.teams.get(uid)
-    const book = new Map(src.retired.map((r) => [r.name.toLowerCase(), r]))
-    const base = (pid: string | undefined, name: string, pos: string | undefined): { id: string; facts: CardFacts } => {
-      const live = pid ? factsOf(pid) : null
-      const r = book.get(name.toLowerCase())
-      const at = pos ?? live?.pos ?? r?.position ?? ''
-      if (!live && r && r.careerGames > 0) {
-        const career: CardLine = at === 'G' ? { gp: r.careerGames, w: r.careerWins ?? 0, so: r.careerShutouts ?? 0 } : { gp: r.careerGames, g: r.careerGoals, a: Math.max(0, r.careerPoints - r.careerGoals) }
-        return { id: pid ?? slug(name), facts: { name, pos: at, career } }
-      }
-      if (live) { const { age: _age, where: _where, ...rest } = live; void _age; void _where; return { id: pid!, facts: { ...rest, name } } }
-      return { id: pid ?? slug(name), facts: { name, pos: at } }
-    }
-    const club = { ...(team ? { tid: uid as string, team: team.name } : {}) }
-    const key = (name: string): string => name.toLowerCase()
-    for (const r of team?.retiredNumbers ?? []) {
-      const b = base(r.playerId, r.player, undefined)
-      by.set(key(r.player), { pid: b.id, tier: 2, facts: { ...b.facts, ...club, num: r.number }, number: r.number, club: true })
-    }
-    for (const l of src.legends) {
-      const b = base(data.players.has(asPlayerId(l.playerId)) ? l.playerId : undefined, l.name, l.position)
-      const prev = by.get(key(l.name))
-      const tier: CardTier = l.peakOverall >= 88 ? 3 : l.peakOverall >= 82 ? 2 : 1
-      by.set(key(l.name), {
-        pid: prev?.pid ?? b.id, tier: Math.max(prev?.tier ?? 0, tier) as CardTier, retiredYear: l.retiredYear, club: true,
-        facts: { ...b.facts, ...(l.faceId ? { faceId: l.faceId } : {}), ...club, ...(prev?.number !== undefined ? { num: prev.number } : {}) },
-        ...(prev?.number !== undefined ? { number: prev.number } : {}),
-      })
-    }
-    for (const h of src.hall) {
-      if (h.category !== 'player') continue
-      const prev = by.get(key(h.name))
-      if (prev) { prev.hall = h.classYear; prev.tier = 3; continue }
-      const b = base(h.playerId, h.name, h.position)
-      // the Hall knows no club for a man the save never saw: his card carries none
-      by.set(key(h.name), { pid: b.id, tier: 3, facts: b.facts, hall: h.classYear, club: false })
-    }
-    legends = [...by.values()].sort((a, b) => (a.pid < b.pid ? -1 : 1))
-    return legends
-  }
-
   const awardsOf = new Map<string, string[]>()
+  const cupsOf = new Map<string, number>()
+  const honoursOf = new Map<string, Map<string, number>>()
   for (const a of src.awards) {
     // another league's honours and national-team medals do not move this hobby
     if (a.scope || /medal|Olympic|World Championship/.test(a.award)) continue
     const l = awardsOf.get(a.playerId) ?? []
     l.push(a.award)
     awardsOf.set(a.playerId, l)
+    if (a.award === 'Stanley Cup') { cupsOf.set(a.playerId, (cupsOf.get(a.playerId) ?? 0) + 1); continue }
+    const h = honoursOf.get(a.playerId) ?? new Map<string, number>()
+    h.set(a.award, (h.get(a.award) ?? 0) + 1)
+    honoursOf.set(a.playerId, h)
   }
+
+  /* legends: every club's retired greats and numbers, the Hall, and the record book's retired men */
+  let legends: LegendCandidate[] | null = null
+  const legendsOf = (): LegendCandidate[] => {
+    if (legends) return legends
+    const key = (name: string): string => name.toLowerCase()
+    interface Entry { name: string; pid?: string; pos?: string; faceId?: string; records: ClubStatusRecord[]; numbers: Array<{ tid: string; n: number }>; hall?: number | true; book?: LegendRecord; own?: ClubLegend }
+    const by = new Map<string, Entry>()
+    // a man still playing is not a legend yet, whatever an old record book calls him
+    const playing = new Set<string>()
+    const byId = new Map<string, Player>()
+    for (const p of data.players.values()) { byId.set(p.id as string, p); if (p.retiredYear === undefined) playing.add(key(p.name)) }
+    const entry = (name: string, pid: string | undefined, gone = false): Entry | null => {
+      const live = pid ? byId.get(pid) : undefined
+      if (live ? live.retiredYear === undefined : !gone && playing.has(key(name))) return null
+      const k = key(name)
+      let e = by.get(k)
+      if (!e) by.set(k, (e = { name, records: [], numbers: [] }))
+      if (live) e.pid = pid!
+      return e
+    }
+    for (const tid of data.league.teams) for (const r of data.teams.get(tid)?.retiredNumbers ?? []) entry(r.player, r.playerId)?.numbers.push({ tid: tid as string, n: r.number })
+    for (const r of src.clubRecords) {
+      if (r.tier !== 'legend' && r.tier !== 'icon') continue
+      const e = entry(r.name, r.playerId)
+      if (!e) continue
+      e.records.push(r)
+      // the old record book knows two positions, goalie and everybody else
+      if (!r.historical || r.position === 'G') e.pos ??= r.position
+      if (r.faceId) e.faceId ??= r.faceId
+    }
+    for (const l of src.legends) {
+      if (l.peakOverall < 82) continue
+      const e = entry(l.name, l.playerId)
+      if (!e) continue
+      e.own = l
+      e.pos ??= l.position
+      if (l.faceId) e.faceId ??= l.faceId
+    }
+    for (const h of src.hall) {
+      if (h.category !== 'player') continue
+      // the Hall and a dated retirement settle it: a namesake still playing is somebody else
+      const e = entry(h.name, h.playerId, !h.id.startsWith('hist-'))
+      if (!e) continue
+      e.hall = h.classYear >= KNOWN_YEAR + 28 ? h.classYear : true
+      if (h.position) e.pos = h.position
+    }
+    for (const r of src.retired) {
+      const great = r.hallOfFame || r.careerPoints >= 800 || (r.careerWins ?? 0) >= 300
+      const e = great ? entry(r.name, r.playerId, r.retiredYear > KNOWN_YEAR) : by.get(key(r.name)) ?? null
+      if (!e) continue
+      e.book = r
+      if (r.hallOfFame) e.hall ??= true
+      if (r.position) e.pos ??= r.position
+    }
+
+    const abbrTeam = new Map(data.league.teams.map((id) => [data.teams.get(id)?.abbreviation ?? '', id as string]))
+    const make = (e: Entry): LegendCandidate => {
+      const live = e.pid ? byId.get(e.pid) : undefined
+      const pos = live?.position ?? e.pos ?? ''
+      const g = pos === 'G'
+      // his best-known club: where he played most; a retired number, then the record book, when nobody counted
+      const best = [...e.records].sort((a, b) => b.games - a.games || b.points - a.points || (a.teamId < b.teamId ? -1 : 1))[0]
+      const games = new Map<string, number>()
+      for (const x of live?.stats ?? []) if (x.league !== 'ahl' && clubIds.has(asTeamId(x.teamId))) games.set(x.teamId, (games.get(x.teamId) ?? 0) + x.gamesPlayed)
+      const most = [...games].sort((a, b) => b[1] - a[1])[0]?.[0]
+      const own = e.numbers.find((n) => n.tid === (uid as string))
+      const bookAbbr = e.book ? src.recordClub.get(e.book.playerId) : undefined
+      const tid = best?.teamId ?? own?.tid ?? e.numbers[0]?.tid ?? most ?? (bookAbbr ? abbrTeam.get(bookAbbr) : undefined)
+      const team = tid ? data.teams.get(asTeamId(tid)) : undefined
+      const rafters = e.numbers.find((n) => n.tid === tid)?.n ?? best?.numberRetired
+      const num = rafters ?? e.numbers[0]?.n ?? live?.jerseyNumber
+
+      const totals = live ? src.career(live.id) : null
+      const club = best ? recordLine(best, g) : undefined
+      const book = e.book ? bookLine(e.book, g) : undefined
+      const pts = (l: CardLine | undefined): number => l?.pts ?? (l?.g ?? 0) + (l?.a ?? 0)
+      // the league's book and the club's can split the same points differently; a card shows one split, the club's
+      const career = book && club && !g && pts(book) === pts(club) ? { ...club, gp: Math.max(book.gp, club.gp) } : book ? book
+        : totals && totals.gamesPlayed > 0 ? (g ? { gp: totals.gamesPlayed, so: totals.shutouts } : { gp: totals.gamesPlayed, g: totals.goals, a: totals.assists }) : undefined
+
+      const seasons: number[] = []
+      for (const x of live?.stats ?? []) if (x.league !== 'ahl' && x.gamesPlayed > 0) seasons.push(x.season)
+      for (const h of live?.careerHistory ?? []) if (h.league === src.homeLeague && h.gamesPlayed > 0) seasons.push(h.year)
+      if (seasons.length === 0 && best && best.firstYear > KNOWN_YEAR) seasons.push(best.firstYear, best.lastYear)
+      const last = live?.retiredYear ?? (e.book && e.book.retiredYear > KNOWN_YEAR ? e.book.retiredYear : undefined)
+      const from = seasons.length > 0 ? Math.min(...seasons) : undefined
+      const to = seasons.length > 0 ? Math.max(...seasons) : last
+
+      const honours: string[] = []
+      const ids = [...new Set([e.pid, e.book?.playerId].filter((x): x is string => !!x))]
+      const won = new Map<string, number>()
+      let cups = e.book?.importedCups ?? 0
+      for (const id of ids) {
+        cups += cupsOf.get(id) ?? 0
+        for (const [a, n] of honoursOf.get(id) ?? []) won.set(a, (won.get(a) ?? 0) + n)
+      }
+      cups = Math.max(cups, ...e.records.map((r) => r.cupYears.length))
+      const times = (name: string, n: number): string => (n > 1 ? `${name}, ${n} times` : name)
+      if (cups > 0) honours.push(cups > 1 ? `Won the ${src.cupName} ${cups} times` : `Won the ${src.cupName}`)
+      for (const [a, n] of [...won].sort((x, y) => (AWARD_WORTH[y[0]] ?? AWARD_DEFAULT) * y[1] - (AWARD_WORTH[x[0]] ?? AWARD_DEFAULT) * x[1])) honours.push(times(src.awardName(a), n))
+      if (best && best.captainYears > 0) honours.push(best.captainYears === 1 ? 'Captain for a season' : `Captain for ${best.captainYears} seasons`)
+      if (best?.records.length) honours.push(`Franchise leader: ${best.records.join(', ')}`)
+
+      const tier: CardTier = e.hall !== undefined ? 3
+        : Math.max(e.numbers.length > 0 ? 2 : 1, best?.tier === 'legend' ? 2 : 1, e.own ? (e.own.peakOverall >= 88 ? 3 : 2) : 1) as CardTier
+      const leg: LegendPrint = {
+        honours: honours.slice(0, 5),
+        ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
+        ...(typeof e.hall === 'number' ? { hall: e.hall } : {}), ...(rafters !== undefined ? { rafters } : {}), ...(club ? { club } : {}),
+      }
+      const faceId = live?.faceId ?? e.faceId
+      return {
+        pid: e.pid ?? slug(e.name), tier, club: e.records.some((r) => r.teamId === (uid as string)) || !!own || !!e.own,
+        ...(e.hall !== undefined ? { hall: typeof e.hall === 'number' ? e.hall : 0 } : {}),
+        ...(to !== undefined ? { retiredYear: to } : {}), ...(rafters !== undefined ? { number: rafters } : {}),
+        facts: {
+          name: e.name, pos, ...(num !== undefined ? { num } : {}), ...(team ? { tid: tid!, team: team.name } : {}), ...(faceId ? { faceId } : {}),
+          ...(live ? {
+            hand: live.handedness === 'L' ? 'L' as const : 'R' as const, ...(live.nationality ? { nat: live.nationality } : {}),
+            ...(live.heightCm ? { ht: live.heightCm } : {}), ...(live.weightKg ? { wt: live.weightKg } : {}), ...(live.birthplace ? { born: live.birthplace } : {}),
+            ...draftOf(live),
+          } : {}),
+          ...(career ? { career } : {}), leg,
+        },
+      }
+    }
+    // "Ray" in one book and "Raymond" in another: same surname, same club, one first name inside the other
+    const all = [...by.values()].map(make)
+    const rich = (l: LegendCandidate): number => (l.facts.career ? 4 : 0) + (l.facts.leg?.club ? 2 : 0) + (l.hall !== undefined ? 1 : 0)
+    const split = (l: LegendCandidate): [string, string] => { const i = l.facts.name.lastIndexOf(' '); return [l.facts.name.slice(0, Math.max(0, i)).toLowerCase(), `${l.facts.name.slice(i + 1).toLowerCase()}|${l.facts.tid ?? ''}`] }
+    const bySurname = new Map<string, LegendCandidate[]>()
+    const same = new Set<LegendCandidate>()
+    for (const l of all) {
+      const [first, rest] = split(l)
+      const twin = (bySurname.get(rest) ?? []).find((o) => { const f = split(o)[0]; return Math.min(f.length, first.length) >= 3 && (f.startsWith(first) || first.startsWith(f)) })
+      if (twin) {
+        const [keep, drop] = rich(twin) >= rich(l) ? [twin, l] : [l, twin]
+        if (keep.number === undefined && drop.number !== undefined) { keep.number = drop.number; keep.facts = { ...keep.facts, num: drop.number, leg: { ...keep.facts.leg!, rafters: drop.number } } }
+        same.add(drop)
+      }
+      bySurname.set(rest, [...(bySurname.get(rest) ?? []), l])
+    }
+    legends = all.filter((l) => !same.has(l)).sort((a, b) => (a.pid < b.pid ? -1 : 1))
+    return legends
+  }
+
   const hallIds = new Set(src.hall.flatMap((h) => (h.playerId ? [h.playerId] : [])))
   const LEGEND_STATURE: Record<CardTier, number> = { 0: 6, 1: 10, 2: 28, 3: 60 }
   const stature = (pid: string): number => {
@@ -326,7 +558,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
     seed: src.seed, year: src.year, date: src.date, clubName: data.teams.get(uid)?.name ?? 'club',
     pool: poolOf,
     candidate: (pid) => { const p = data.players.get(asPlayerId(pid)); return p ? candidateOf(p) : null },
-    facts: factsOf, legends: legendsOf, stature,
+    facts: factsOf, legends: legendsOf, stature, seasonLine,
   }
 }
 

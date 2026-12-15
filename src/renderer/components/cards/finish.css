@@ -1,0 +1,144 @@
+/*
+ * The printed finishes (docs/CARD-PACKS.md). Each one is a stack of layers behind the print: one stack
+ * under the card's board and frame, one under the player in the window, so the foil never sits on a face.
+ *
+ * All of it hangs off one light. --lx/--ly (0–1) is where the light stands: the pointer while the card is
+ * held (--lit 1), else a slow drift (--ix/--iy), and the card's tilt is the same two numbers. Cards only
+ * drift while they are on screen and large, or hovered; a binder thumbnail rests at its own angle.
+ */
+@property --ix { syntax: '<number>'; inherits: true; initial-value: 0.5; }
+@property --iy { syntax: '<number>'; inherits: true; initial-value: 0.4; }
+@property --lit { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+.gc.fin {
+  --lx: calc(var(--ix) * (1 - var(--lit)) + var(--px, 0.5) * var(--lit));
+  --ly: calc(var(--iy) * (1 - var(--lit)) + var(--py, 0.5) * var(--lit));
+  transition: --lit 0.35s;
+}
+.gc.fin.live, .gc.fin:hover { animation: fx-drift 11s ease-in-out infinite alternate; animation-delay: var(--ph, 0s); }
+.gc.fin.live .gc-tilt, .gc.fin:hover .gc-tilt {
+  transition: none;
+  transform: rotateX(calc((0.5 - var(--ly)) * (9deg + 13deg * var(--lit)))) rotateY(calc((var(--lx) - 0.5) * (14deg + 12deg * var(--lit))));
+}
+@keyframes fx-drift {
+  0% { --ix: 0.06; --iy: 0.3; }
+  35% { --ix: 0.62; --iy: 0.78; }
+  70% { --ix: 0.38; --iy: 0.14; }
+  100% { --ix: 0.96; --iy: 0.6; }
+}
+
+.fx { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; isolation: isolate; contain: strict; }
+.fx i { position: absolute; inset: 0; display: block; }
+.fx .star {
+  inset: -10%;
+  background: var(--fx-star1) calc(var(--lx) * 60px) calc(var(--ly) * 40px) / 11em 11em;
+  -webkit-mask: var(--fx-star2) calc(var(--lx) * -90px) calc(var(--ly) * -70px) / 9.3em 9.3em;
+  mask: var(--fx-star2) calc(var(--lx) * -90px) calc(var(--ly) * -70px) / 9.3em 9.3em;
+  mix-blend-mode: plus-lighter;
+}
+
+/* the print over a finish: no white board, a hairline where it was */
+.fin .gc-front { background: none; }
+.fin .gc-front .gc-board { background: none; box-shadow: inset 0 0 0 0.12em rgba(255, 255, 255, 0.5); }
+.fin .gc-window { box-shadow: 0 0 0 0.14em rgba(255, 255, 255, 0.75), 0 0 0 0.3em rgba(8, 14, 24, 0.35); }
+.fin .gc-ice { display: none; }
+.fin .gc-sheen { opacity: calc(0.1 + var(--lit) * 0.25); background: radial-gradient(60% 45% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 70%); mix-blend-mode: soft-light; }
+.gc-serial { font-size: 1.35em; font-weight: 800; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gc-fin { font-size: 1.15em; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.gc-tags { display: flex; align-items: center; gap: 0.7em; }
+
+/* ────────────── Holo: the whole spectrum, etched with skate cuts ────────────── */
+.f-holo .fx { background: #aab6c4; }
+.f-holo .fx.win { background: color-mix(in srgb, var(--p) 76%, #060a14); }
+.fx .bands {
+  --r: #ff4f86, #ffa63a 13%, #fff35c 25%, #49f59a 39%, #36cfff 53%, #6a74ff 68%, #e860ff 84%, #ff4f86;
+  inset: -60%;
+  background: repeating-linear-gradient(calc(102deg + var(--lx) * 26deg), var(--r) 26em);
+  transform: translate(calc((var(--lx) - 0.5) * -64%), calc((var(--ly) - 0.5) * -40%));
+  opacity: 0.72;
+}
+.f-holo .fx.win .bands { mix-blend-mode: screen; opacity: 0.62; }
+.fx .cuts {
+  background: repeating-linear-gradient(calc(58deg - var(--lx) * 34deg), #8ff 0, #f7a 5em, #ff9 10em, #7fa 15em, #8bf 20em, #8ff 25em);
+  background-position: calc(var(--lx) * -34em) 0;
+  -webkit-mask: var(--fx-skate) center / cover;
+  mask: var(--fx-skate) center / cover;
+  mix-blend-mode: color-dodge;
+  opacity: 0.85;
+}
+/* the fan of colour that swings round the light */
+.fx .fan {
+  inset: -30%;
+  background: conic-gradient(from calc(var(--lx) * 300deg) at calc(20% + var(--lx) * 60%) calc(20% + var(--ly) * 60%),
+    transparent 0 4%, #ff3f7c 8%, #ffd23a 12%, #52ff9c 16%, #3cc8ff 20%, #a45cff 24%, transparent 30% 50%, #ff3f7c 55%, #ffd23a 60%, #52ff9c 64%, #3cc8ff 68%, #a45cff 73%, transparent 80%);
+  mix-blend-mode: hard-light;
+  opacity: 0.62;
+}
+.fx .spot { background: radial-gradient(46% 34% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.12) 55%, transparent 78%); mix-blend-mode: overlay; }
+.f-holo .gc-top, .f-holo .gc-foot { color: #0b1422; text-shadow: 0 0 0.5em rgba(255, 255, 255, 0.95), 0 0 0.15em #fff; }
+.f-holo .gc-fin, .f-holo .gc-front .gc-tier, .f-prism .gc-front .gc-tier { color: #0b1422; }
+
+/* ────────────── Cracked ice: every shard takes the light at its own angle ────────────── */
+.f-prism .fx { background: linear-gradient(160deg, #9fc6de, #55809e 50%, #a5cbe2); }
+.f-prism .fx.win { background: linear-gradient(170deg, color-mix(in srgb, var(--p) 64%, #1d4a6b), color-mix(in srgb, var(--p) 58%, #030b15)); }
+.fx .shard {
+  --d: calc(var(--lx) * 0.75 + var(--ly) * 0.45 - var(--at));
+  -webkit-mask: var(--m) center / 100% 100%;
+  mask: var(--m) center / 100% 100%;
+  background: linear-gradient(calc(var(--turn) + var(--lx) * 70deg), var(--c1), #fff calc(20% + var(--lx) * 60%), var(--c2));
+  opacity: clamp(0.2, calc(1.14 - 2.7 * max(var(--d), -1 * var(--d))), 1);
+}
+.fx.win .shard { mix-blend-mode: hard-light; }
+.fx .crack { background: var(--fx-crack) center / 100% 100%; opacity: 0.6; mix-blend-mode: plus-lighter; }
+.f-prism .fx.win .crack { opacity: 0.5; }
+.f-prism .gc-top, .f-prism .gc-foot { color: #071a2b; text-shadow: 0 0 0.45em #fff, 0 0 0.2em #fff; }
+
+/* ────────────── Gold foil: brushed metal with one glint running along it ────────────── */
+.f-gold .fx { background: linear-gradient(calc(96deg + var(--lx) * 14deg), #6d4505, #b67e17 16%, #e9bd4c 30%, #a36c0c 46%, #d8a42f 62%, #f2cf6a 74%, #8a5a08 92%); }
+.f-gold .fx.win { background: linear-gradient(calc(96deg + var(--lx) * 14deg), #4c2f03, #93640f 24%, #d09a2a 44%, #7c5108 66%, #b98320); }
+.fx .grain { background: var(--fx-brush) center / 26em 26em; mix-blend-mode: overlay; opacity: 0.95; }
+.fx .glint {
+  inset: 0 -60%;
+  background: linear-gradient(104deg, transparent 38%, rgba(255, 240, 180, 0.35) 45%, #fffbe6 49.5%, #fff 50%, rgba(255, 231, 150, 0.5) 53%, transparent 61%);
+  transform: translateX(calc((var(--lx) - 0.5) * 78%));
+  mix-blend-mode: plus-lighter;
+}
+.fx .glow { background: radial-gradient(70% 26% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 232, 150, 0.85), transparent 75%); mix-blend-mode: overlay; }
+.f-gold .gc-top, .f-gold .gc-foot { color: #2a1800; text-shadow: 0 0.06em 0 rgba(255, 240, 190, 0.75); }
+.f-gold .gc-front .gc-tier { color: #2a1800; }
+.f-gold .gc-rink circle, .f-gold .gc-rink path { stroke: #ffe9a8; opacity: 0.55; }
+.f-gold .gc-rink .dot { fill: #ffe9a8; }
+.f-gold .gc-num { -webkit-text-stroke-color: #fff0bd; }
+.f-gold .gc-line { border-color: #ffe08a; }
+.f-gold .star { opacity: 0.7; }
+
+/* ────────────── One of one: black steel turned on a lathe, with a red fire in the grooves ────────────── */
+.f-one .fx { background: #07080b; }
+.fx .disc {
+  inset: -45%;
+  background: conic-gradient(from calc(var(--lx) * 260deg + var(--ly) * 80deg) at 50% 47%,
+    #0a0b0f 0, #5d0f0a 5%, #ff5a36 8%, #ffe3c2 9.5%, #ff3a22 11%, #3c0805 16%, #0a0b0f 22%, #30343d 29%, #f2f5fa 31.5%, #3b404a 34%, #0a0b0f 41%,
+    #5d0f0a 50%, #ff5a36 54%, #ffe3c2 56%, #ff3a22 58%, #2d0604 64%, #0a0b0f 72%, #30343d 80%, #e4e9f0 82%, #30343d 84%, #0a0b0f 92%);
+}
+.fx .groove { background: repeating-radial-gradient(circle at 50% 47%, rgba(0, 0, 0, 0.72) 0 0.1em, transparent 0.16em 0.3em, rgba(255, 255, 255, 0.1) 0.36em, rgba(0, 0, 0, 0.72) 0.42em); }
+.f-one .fx.win .disc { opacity: 0.85; }
+.fx .ember { background: radial-gradient(52% 46% at 50% 62%, rgba(6, 7, 10, 0.75), transparent), radial-gradient(90% 34% at 50% 108%, rgba(255, 62, 30, 0.85), transparent); }
+.f-one .star { opacity: 0.85; }
+.f-one .gc-board { color: #fff; box-shadow: inset 0 0 0 0.14em #ff5a41 !important; }
+.f-one .gc-window { box-shadow: 0 0 0 0.16em #ff6a4c, 0 0 1.6em rgba(255, 60, 30, 0.75); }
+.f-one .gc-rink circle, .f-one .gc-rink path, .f-one .gc-rink .dot { display: none; }
+.f-one .gc-crest { filter: drop-shadow(0 0 0.12em #fff) drop-shadow(0 0 0.3em rgba(255, 255, 255, 0.75)) !important; }
+.f-one .gc-num { -webkit-text-stroke-color: #ffd2c4; opacity: 0.7; }
+.f-one .gc-top, .f-one .gc-foot { text-shadow: 0 0 0.5em #000, 0 0 0.2em #000; }
+.f-one .gc-tier, .f-one .gc-serial, .f-one .gc-fin { color: #ff8a70; }
+.f-one .gc-line { background: linear-gradient(90deg, #0b0c10, #1c1f27 60%, #0b0c10); border-color: #ff4b31; }
+
+/* the back of a finished card keeps its colour on the edge only, so it can be read */
+.gc-back.b-holo { background: repeating-linear-gradient(115deg, #ff7aa5, #ffc46e 6em, #f8f38a 10em, #7df3b4 15em, #74d6ff 20em, #a7a0ff 25em, #ff7aa5 30em); }
+.gc-back.b-prism { background: linear-gradient(120deg, #e8f7ff, #79a9ca 20%, #fff 32%, #92c5e2 48%, #f2fbff 60%, #6f9dbd 78%, #e8f7ff); }
+.gc-back.b-one { background: linear-gradient(125deg, #0a0b0f, #ff4b31 18%, #14161c 34%, #e4e9f0 48%, #14161c 60%, #ff4b31 80%, #0a0b0f); }
+.gc-back.b-gold { background: linear-gradient(120deg, #7a4f07, #ffe391 22%, #b57c14 46%, #fff0b5 68%, #8a5b09); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gc.fin, .gc.fin.live, .gc.fin:hover { animation: none; transition: none; --lit: 0 !important; }
+}

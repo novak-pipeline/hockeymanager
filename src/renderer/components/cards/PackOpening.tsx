@@ -1,7 +1,9 @@
 /**
  * Opening a pack (docs/CARD-PACKS.md): the sealed wrapper on a dark sheet of ice, the tear, then five
  * cards face down, turned one at a time with the best one last. A Gold, a Diamond or a one of one is
- * charged first: its light leaks round the edge, the room drops, and it turns in a burst.
+ * charged first: its light leaks round the edge, the room drops, and it turns in a burst. A rare finish
+ * has its own tell while the card is still face down: a Holo runs the spectrum round its edge, Cracked
+ * ice splits the cover, Gold foil gilds it from the bottom up, and a one of one puts the lights out.
  *
  * Click, Space or Enter moves on (and cuts a build-up short); Skip turns everything over; Esc leaves
  * once the cards are out. With reduced motion nothing flies, shakes or flashes: cards simply turn up.
@@ -11,10 +13,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import type { CardPackView, CardView } from '../../../worker/protocol'
 import { useClient } from '../../hooks/useSim'
+import { syncCardCollection } from '../../lib/cardCollection'
 import { cardSound, cardSoundsStart, cardSoundsStop } from '../../lib/cardSounds'
 import { bumpRefresh, toast } from '../store'
 import { RsButton } from '../Rinkside'
-import { CardCover, fmtValue, GameCard, glowOf, PackWrapper } from './GameCard'
+import { CardCover, fmtValue, GameCard, glowOf, lineOf, PackWrapper } from './GameCard'
+import { ensureArt } from './finishArt'
 import './packs.css'
 
 interface CardUi {
@@ -33,9 +37,15 @@ export const useCardUi = create<CardUi>((set) => ({
 type Phase = 'sealed' | 'tearing' | 'dealt' | 'show' | 'charge' | 'up' | 'done'
 
 /** Gold, Diamond and the earned specials get the build-up. */
-const isBig = (c: CardView): boolean => c.tier >= 2 || c.print === 'one' || c.print === 'auto' || c.print === 'foil'
-const isHuge = (c: CardView): boolean => c.tier === 3 || c.print === 'one' || c.print === 'auto'
-const chargeMs = (c: CardView): number => (c.print === 'one' ? 2300 : isHuge(c) ? 1700 : 950)
+const isBig = (c: CardView): boolean => !!c.finish || c.tier >= 2 || c.print === 'one' || c.print === 'auto' || c.print === 'foil'
+const isHuge = (c: CardView): boolean => !!c.finish || c.tier === 3 || c.print === 'one' || c.print === 'auto'
+const FINISH_CHARGE = { holo: 1700, prism: 1900, gold: 2000, one: 3000 } as const
+const chargeMs = (c: CardView): number => (c.finish ? FINISH_CHARGE[c.finish] : c.print === 'one' ? 2300 : isHuge(c) ? 1700 : 950)
+
+const FINISH_FLAKES = {
+  holo: ['#ff4f86', '#ffa63a', '#fff35c', '#49f59a', '#36cfff', '#6a74ff', '#e860ff', '#ffffff'],
+  prism: ['#ffffff', '#c9f1ff', '#8fdcff', '#b9a5ff', '#ffffff'], gold: ['#ffd257', '#b97c12', '#fff0b5', '#e2a92c'], one: ['#ff3a22', '#1a1c22', '#ffe3c2', '#ff3a22', '#0a0b0f'],
+} as const
 
 function useReduced(): boolean {
   const [r, setR] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -64,7 +74,7 @@ export function PackOpeningHost(): JSX.Element | null {
 }
 
 /** Ice spray and foil flakes for the big ones. One canvas, one loop, gone when the last flake lands. */
-function useBurst(): { canvas: React.RefObject<HTMLCanvasElement>; fire: (color: string, n: number, y: number) => void } {
+function useBurst(): { canvas: React.RefObject<HTMLCanvasElement>; fire: (colors: readonly string[], n: number, y: number) => void } {
   const canvas = useRef<HTMLCanvasElement>(null)
   const bits = useRef<Array<{ x: number; y: number; vx: number; vy: number; r: number; s: number; w: number; c: string; life: number }>>([])
   const raf = useRef(0)
@@ -90,15 +100,14 @@ function useBurst(): { canvas: React.RefObject<HTMLCanvasElement>; fire: (color:
     if (!raf.current) g.clearRect(0, 0, cv.width, cv.height)
   }, [])
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  const fire = useCallback((color: string, n: number, y: number): void => {
+  const fire = useCallback((tones: readonly string[], n: number, y: number): void => {
     const cv = canvas.current
     if (!cv) return
     cv.width = window.innerWidth
     cv.height = window.innerHeight
-    const tones = [color, '#ffffff', color, '#cfe6f5']
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = 5 + Math.random() * 17
-      bits.current.push({ x: cv.width / 2, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: Math.random() * 6, s: (Math.random() - 0.5) * 0.3, w: 5 + Math.random() * 9, c: tones[i % 4]!, life: 0.7 + Math.random() * 0.6 })
+      bits.current.push({ x: cv.width / 2, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: Math.random() * 6, s: (Math.random() - 0.5) * 0.3, w: 5 + Math.random() * 9, c: tones[i % tones.length]!, life: 0.7 + Math.random() * 0.6 })
     }
     if (!raf.current) raf.current = requestAnimationFrame(loop)
   }, [loop])
@@ -155,7 +164,7 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
     else cardSound.gold()
     if (!reduced) {
       setFlash((f) => f + 1)
-      fire(glowOf(c), isHuge(c) ? 170 : 80, h * 0.4)
+      fire(c.finish ? FINISH_FLAKES[c.finish] : [glowOf(c), '#ffffff', glowOf(c), '#cfe6f5'], c.finish ? 230 : isHuge(c) ? 170 : 80, h * 0.4)
     }
   }, [cards, reduced, fire, h])
 
@@ -170,7 +179,8 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
     timer.current = window.setTimeout(() => {
       if (!isBig(c)) { turn(i); return }
       setPhase('charge')
-      cardSound.charge()
+      if (c.finish === 'prism') cardSound.crack()
+      else cardSound.charge()
       timer.current = window.setTimeout(() => turn(i), chargeMs(c))
     }, i === cards.length - 1 ? 760 : 520)
   }, [cards, reduced, turn])
@@ -185,7 +195,9 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
         close()
         return
       }
+      for (const c of r.opened) ensureArt({ finish: c.finish, legend: !!c.legend })
       setCards(r.opened)
+      void syncCardCollection(client)
       setPhase('tearing')
       cardSound.tear()
       timer.current = window.setTimeout(() => { setPhase('dealt'); cardSound.deal() }, reduced ? 250 : 1350)
@@ -236,7 +248,7 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
   const hot = phase === 'up' && !!cur && isBig(cur)
 
   return (
-    <div ref={root} className={`po${phase === 'charge' || hot ? ' dark' : ''}`} role="dialog" aria-modal="true" aria-label={`${pack.name} pack`} tabIndex={-1}
+    <div ref={root} className={`po${phase === 'charge' || hot ? ' dark' : ''}${cur?.finish && (phase === 'charge' || hot) ? ` fin-${cur.finish}` : ''}`} role="dialog" aria-modal="true" aria-label={`${pack.name} pack`} tabIndex={-1}
       style={{ ['--glow' as string]: glow, ['--W' as string]: `${W}px` }} onClick={phase === 'done' ? undefined : next} data-phase={phase} data-at={at}>
       <div className="po-room" />
       <div className={`po-rays${hot && !reduced ? ' on' : ''}`} />
@@ -260,23 +272,28 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
         const up = phase === 'done' || (phase !== 'dealt' && (i < at || (i === at && phase === 'up')))
         const shine = up && isBig(c) && (i === at || phase === 'done')
         return (
-          <div key={c.id} className={`po-card${up ? ' up' : ''}${i === at && phase === 'charge' ? ' charge' : ''}${isBig(c) ? ' big' : ''}${shine ? ' shine' : ''}`}
+          <div key={c.id} className={`po-card${up ? ' up' : ''}${i === at && phase === 'charge' ? ` charge${c.finish ? ` tell-${c.finish}` : ''}` : ''}${isBig(c) ? ' big' : ''}${shine ? ' shine' : ''}`}
             style={{ ...place(i), ['--glow' as string]: glowOf(c) }}>
             <div className="po-flip">
-              <div className="po-face">{up && <><div className="po-halo" /><GameCard card={c} width={W} /></>}</div>
-              <div className="po-cover"><CardCover colors={pack.colors} teamId={pack.teamId} abbr={pack.teamAbbr} /></div>
+              <div className="po-face">{up && <><div className="po-halo" /><GameCard card={c} width={W} live={phase === 'done' || i === at} /></>}</div>
+              <div className="po-cover">
+                {i === at && phase === 'charge' && c.finish && <i className="po-edge" />}
+                <CardCover colors={pack.colors} teamId={pack.teamId} abbr={pack.teamAbbr} />
+                {i === at && phase === 'charge' && c.finish && <i className="po-tell" />}
+              </div>
             </div>
-            {phase === 'done' && <div className="po-val">{c.print === 'one' ? '1 of 1' : c.printLabel ? `${c.tierName} · ${c.printLabel}` : c.tierName}<small>Book value {fmtValue(c.value)}</small></div>}
+            {phase === 'done' && <div className="po-val">{[c.finishName ?? (c.print === 'one' ? 'One of one' : c.tierName), c.serial ?? '', c.finishName ? '' : c.printLabel].filter(Boolean).join(' · ')}<small>Book value {fmtValue(c.value)}</small></div>}
           </div>
         )
       })}
 
       {phase === 'up' && cur && (
         <div key={cur.id} className="po-plate" style={{ top: h * 0.5 + stageY, left: w * 0.5 + W * 0.56 + 44, width: Math.min(340, w * 0.5 - W * 0.56 - 70) }}>
-          <span className="tier">{cur.print === 'one' ? 'One of one' : cur.tierName}</span>
-          {cur.printLabel && cur.print !== 'one' && <span className="kind">{cur.printLabel}</span>}
+          <span className="tier">{cur.finishName ?? (cur.print === 'one' ? 'One of one' : cur.tierName)}</span>
+          {cur.serial && cur.finish !== 'one' && <span className="kind">Number {cur.serial.split('/')[0]} of {cur.serial.split('/')[1]}</span>}
+          {(cur.printLabel || cur.finish) && cur.print !== 'one' && <span className="kind">{[cur.finish ? `${cur.tierName} card` : '', cur.printLabel].filter(Boolean).join(', ')}</span>}
           <span className="val">Book value<b>{fmtValue(cur.value)}</b></span>
-          <p>{cur.note}</p>
+          <p>{lineOf(cur)}</p>
         </div>
       )}
 

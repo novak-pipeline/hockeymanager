@@ -4031,6 +4031,8 @@ export interface CardLineView {
   so?: number
   /** ".921" */
   sv?: string
+  /** points, when the record has them but not how they split; gp 0 = games unknown */
+  pts?: number
 }
 
 /** One card as the binder and the opening draw it. Everything printed on it was fixed when it was made. */
@@ -4067,6 +4069,22 @@ export interface CardView {
   value: number
   trend: number
   marks: number[]
+  /** printing finish (docs/CARD-PACKS.md): luck, separate from tier */
+  finish?: 'holo' | 'prism' | 'gold' | 'one'
+  finishName?: string
+  /** "07/25" on numbered finishes */
+  serial?: string
+  /** a true Rookie Card */
+  rc?: true
+  /** his rookie season in the league; absent until he has played in it */
+  rookieLine?: CardLineView
+  /** "2026 draft, round 1, 1st overall" */
+  draftLine?: string
+  /** the scouting line from the club's read of him when it was printed */
+  scout?: string
+  /** small print on the back: [label, value] */
+  details?: Array<[string, string]>
+  legend?: { years?: string; hall?: number; inHall?: true; rafters?: number; honours: string[] }
   /** where he is now, when that is known */
   today?: string
   isNew: boolean
@@ -4097,6 +4115,9 @@ export interface CardMissionView {
   doneLabel?: string
 }
 
+/** Response to 'getCardReport': this career's cards for the All Careers binder. */
+export type CardReportView = import('@domain/cardCollection').CollectionReport
+
 /** Response to 'getCards' (and part of 'openCardPack'). */
 export interface CardBinderView {
   clubName: string
@@ -4111,6 +4132,8 @@ export interface CardBinderView {
   byTier: [number, number, number, number]
   sets: Array<{ id: string; label: string; count: number }>
   missions: CardMissionView[]
+  /** this career's id in the All Careers binder */
+  careerId?: string
   /** packs earned this season */
   packsThisSeason: number
 }

@@ -58,12 +58,15 @@ interface CrestViewProps {
   colors?: { primary: number; secondary: number }
   className?: string
   style?: CSSProperties
+  /** The club's name, when `teamId` is not one of the loaded career's (a card from another career). */
+  name?: string
 }
 
 /** Crest — the team's real logo when a mod logo pack supplies one, else the
  *  coloured placeholder tile. Pass `colors` to paint the fallback tile. */
-export function CrestView({ teamId, abbr, colors, className, style }: CrestViewProps): JSX.Element {
-  const name = useContext(TeamNamesContext).get(teamId)
+export function CrestView({ teamId, abbr, colors, className, style, name: given }: CrestViewProps): JSX.Element {
+  const known = useContext(TeamNamesContext).get(teamId)
+  const name = given ?? known
   const logo = useLogo(name)
   if (logo) {
     return (

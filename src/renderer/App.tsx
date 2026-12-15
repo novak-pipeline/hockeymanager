@@ -4,6 +4,7 @@ import { SimClient } from '../worker/client'
 import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
+import { syncCardCollection } from './lib/cardCollection'
 import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
 import { listMods, readModDatabase, type ModListEntry } from '@renderer/lib/mods'
 import { MatchViewer } from './MatchViewer'
@@ -219,6 +220,7 @@ export function App(): JSX.Element {
       const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
+      void syncCardCollection(client)
       const dashRes = await client.getDashboard()
       const ut = dashRes.type === 'dashboard' ? dashRes.dashboard.userTeam : null
       setUserTeam({
@@ -477,6 +479,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       try {
         const res = await client.exportSave('Autosave')
         if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+        await syncCardCollection(client)
       } catch {
         /* autosave is best-effort; the manual Save button reports real errors */
       }
@@ -1007,6 +1010,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           toast(`Load failed: ${res.message}`, 'error')
           return
         }
+        void syncCardCollection(client)
         resetNameIndex() // the loaded world may have different players
         resetPhoneSeen()
         sceneLedgerRef.current.reset()

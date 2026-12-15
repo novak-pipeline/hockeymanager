@@ -1,7 +1,8 @@
 # Card packs
 
 Hockey card packs: a rare reward for things the career did. Earn a pack, open it, keep the cards in a
-binder. Built 2026-12-15 (first complete version).
+binder. Built 2026-12-15 (first complete version); round two the same day: rare finishes, true Rookie Cards,
+legends, the All Careers binder.
 
 ## Rules (owner, settled)
 
@@ -12,7 +13,8 @@ binder. Built 2026-12-15 (first complete version).
   card better than Bronze. The best card is always turned last.
 - Tier (Bronze, Silver, Gold, Diamond) is the player's level that season: his rank by rating among the
   league's men at his position (`TIER_CUTS`, per 32 clubs). It is printed and never changes.
-- No player twice for the same season in pack draws. The earned specials below are separate prints, so a
+- No player twice for the same season in pack draws, with one exception: a man carded on the farm can still get
+  his Rookie Card when he comes up. The earned specials below are separate prints, so a
   man can have a league card and an award foil from one season.
 - Book value is the only thing that moves. It has no unit and buys nothing.
 - Autopilot earns packs like anyone, never opens one and loses nothing. Sealed packs keep.
@@ -29,10 +31,10 @@ binder. Built 2026-12-15 (first complete version).
 | Awards Night | an award for one of yours | his foil |
 | Draft Class | the draft is over | up to three of your picks, the top of the class |
 | Year in Review | Season Wrapped is written | two award winners or scoring leaders |
-| Legends | a number retired; some missions | club history and the Hall, one of them signed |
+| Legends | a number retired; one of your former players goes into the Hall; some missions | three legends, the man it was earned for first; one is signed |
 | Collector | some missions | league + yours |
 
-Specials: **rookie card** (your pick's first game in the league), **award foil**, **1 of 1** (the goal that
+Specials: **debut** Rookie Card (your pick's first game in the league), **award foil**, **1 of 1** (the goal that
 won your Cup, read from the game's own goal events), **signed** legends, and a signed card of your top pick
 for finishing a draft class. A special goes into the next pack earned (two at most per pack).
 
@@ -40,9 +42,86 @@ for finishing a draft class. A special goes into the next pack earned (two at mo
 every player of each draft class of yours, ten men of a title roster, every 50-goal scorer and every rookie
 of the year since you took the job. Any edition counts. The printer leans toward men a mission still needs.
 
+## Finishes
+
+Luck, rolled per card when it is printed, separate from tier: a Bronze farmhand can come in gold foil and is still
+Bronze. Never upgraded, and the same on every reload (seed = career seed + pack key + player + print + season).
+
+| Finish | Odds per card | About | Numbered | Looks like |
+|---|---|---|---|---|
+| Holo | 1 in 24 | one pack in 5 | no | the whole spectrum, etched with skate cuts; a fan of colour swings round the light |
+| Cracked ice | 1 in 75 | one pack in 15 | /99 | a sheet broken into shards, six groups that catch the light at different angles |
+| Gold foil | 1 in 200 | one pack in 40 | /25 | brushed gold with one glint running along it |
+| One of one | 1 in 1,500 | one pack in 300 | 1/1 | black steel turned on a lathe, red fire in the grooves |
+
+Any finish: 1 card in 16, so about one pack in 4. The goal that wins your Cup is always a one of one; that one is
+earned, not rolled. Book value: ×2, ×3.5, ×6, ×10. The full spectrum belongs to Holo alone: a Diamond card has an icy
+edge, an award foil satin stock.
+
+In the opening each finish has its own tell while the card is face down: the spectrum runs round a Holo's edge, the
+cover cracks in three blows, it is gilded from the bottom up, or the lights go out and something red beats behind it.
+With reduced motion there are no tells, no drift and no tilt.
+
+**Cost.** Finishes are CSS layers hung off one light (`--lx`, `--ly`); textures are drawn on a canvas once. Only a
+card up close or on the opening stage drifts on its own, and a thumbnail moves when hovered. A page of 60 cards that
+are ALL finished scrolls at about 40 fps that way and at 3 if they all drift, so never set `live` on a grid.
+
+## Rookie Cards
+
+A card is a Rookie Card (`Card.rc`) when it is printed in the man's first season in the league, whichever pack it
+comes from, or is his draft-day card. It has the banner, the RC badge, the draft line, and his rookie season on the back
+(filled in as he plays, final at the season's end). His standing counts 1.6 times on it, so it moves further with his
+career than any other print of the same finish, the one of one aside.
+
+Who is a rookie (`isRookieSeason`) goes by evidence only:
+
+- a game in the league in an earlier season, in the save or in the database: never;
+- drafted since the save began: yes;
+- **the save's first season**: only what the database recorded counts. The real-roster mod has no 2025–26 rows, so a
+  clean sheet proves nothing there and the man gets no RC (only that summer's draftees do). In a new fictional league
+  nobody has a record: men of 20 or younger count, and the league's own rookie of the year;
+- later: the save has watched him from the start, so a clean sheet is proof.
+
+A database can carry a junior club's draft at 16 as a man's draft. The card leaves that out.
+
+## Legends
+
+`cardWorld.ts` builds them from the career's records: retired numbers of every club, retired legends and icons from
+the clubs' history, Hall of Fame players, and the record book's retired greats (in the Hall, 800 points or 300 wins).
+Nobody still playing is on the list. The card wears his best-known club: where he played most, else the club that
+retired his number, else the record book's. Career totals, his line with that club, years, Cups, awards, captaincy
+and franchise records go on it when the records have them.
+
+Imported record books write 0 for "nobody counted" and 1900 for "unknown year". Those are left blank, never printed as
+facts. Where the league's book and the club's split the same points differently, the card uses the club's.
+
+Earned in a Legends pack; otherwise one ordinary pack in 16 has one among its league cards. Each legend is printed once.
+
+## All Careers
+
+`<userData>/card-collection.json` holds every card pulled in any career, gzip, written like a save (tmp + rename). It
+is beside `saves/`, never in it. No save is read or written for it, deleting a save keeps its cards, and it has no
+effect on any career.
+
+- A career is `seed + league name`, the same on every save of it. A card is filed once, by its key (player, season,
+  print) **and** by its slot (which card of which earned pack). Reloading adds nothing; going back and playing a
+  season over cannot fill the same pack again. **The first card filed in a slot stays**, so after a replay the career's
+  own binder can hold a card All Careers does not.
+- Filed when a career is loaded, a pack is opened, the career autosaves and the tab is opened. Values follow the loaded
+  career and stay at the last known value otherwise; each card also keeps the most it was ever worth.
+- The last copy that read back clean is `card-collection.bak.json`. A damaged file is set aside as
+  `card-collection.damaged.json` and the backup is used.
+
+## Portraits and backs
+
+A player with no photo is drawn (`DrawnPlayer.tsx`), picked once from his id: 5 skater and 3 goalie poses, 4 helmets,
+3 visors, 4 cuts of hair, beards, 3 sweaters, 4 masks. Build follows his listed weight and the stick is on the side he
+shoots. The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
+best traits at 15 or more and the hole in his game at 7 or less, else his role.
+
 ## Book value
 
-`(tier floor + standing) × print multiplier × age of the edition` (`cardValue`). Standing (`cardWorld.ts`)
+`(tier floor + standing) × print multiplier × finish multiplier × age of the edition` (`cardValue`). Standing (`cardWorld.ts`)
 is public: rank by level, this season's scoring rate (last season's until 20 games), awards, round career
 numbers, the Hall. Potential is never read, so a value cannot give away a hidden rating.
 A mark is written once a summer; the trend is today against the last mark. A card that has doubled and
@@ -63,13 +142,15 @@ the awards are in and every 28 days of the season.
 |---|---|
 | State, printing, value, callouts | `src/engine/career/cardPacks.ts` |
 | Career → what the printer reads | `src/engine/career/cardWorld.ts` |
-| Triggers and the binder view | `src/engine/career/cardDesk.ts` |
+| Triggers, the binder view, the All Careers report | `src/engine/career/cardDesk.ts` |
+| All Careers: rules and merge (pure) / file / renderer side / tab | `src/domain/cardCollection.ts` / `src/main/cardCollection.ts` / `src/renderer/lib/cardCollection.ts` / `AllCareers.tsx` |
 | Missions | `src/engine/career/cardMissions.ts` |
 | Text | `src/engine/story/cardCopy.ts` |
 | Hooks | `career.ts`, "Card packs" section: `cardsDay`, season end, `cardsYearClose` |
-| Protocol | `getCards`, `openCardPack`, `markCardsSeen` → `cards`, `cardPack`; `DashboardView.cardPacks` |
+| Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
 | Card, cover, wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` |
-| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: mod face, else a drawn player. The face/jersey compositor replaces the body of `CardPortrait` |
+| Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
+| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: mod face, else `DrawnPlayer.tsx`. The face/jersey compositor replaces the body of `CardPortrait` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: existing match sounds at the match volume settings |
@@ -81,3 +162,7 @@ the awards are in and every 28 days of the season.
   `CARD_STACK=12` strengthens the club in the playoffs to see a Cup year.
 - `node scripts/dev/cards-snap.mjs --userdata=<dir> --out=<dir> [--clip] [--theme=Champions] [--office] [--reduced]`:
   opens a pack in the built app, browses the binder, saves, loads and compares.
+- `node scripts/dev/card-sheet.mjs --out=<dir> --views=finishes,rookie,legend,backs,portraits,grid [--fps]`: made-up cards
+  side by side, for judging a look without a save.
+- `node scripts/dev/card-finishes-snap.mjs --userdata=<dir> --out=<dir> --names="Save A,Save B" [--clip]`: finishes, Rookie
+  Cards, legends, the opening and All Careers in the built app, over several saves.

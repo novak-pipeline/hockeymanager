@@ -1,6 +1,7 @@
 /**
  * The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by set, tier and club,
- * the collection missions, and the Office's archive (what no longer fits on the wall). It is a screen
+ * All Careers (AllCareers.tsx: every card from every career), the collection missions, and the
+ * Office's archive (what no longer fits on the wall). It is a screen
  * of its own, so it works with the Office off, and the same component opens as a sheet over the Office.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,23 +12,27 @@ import { RsButton, RsHeading, RsPanel } from '../Rinkside'
 import type { NavParams, ScreenId } from '../NavContext'
 import { fmtValue, GameCard, PackWrapper } from './GameCard'
 import { useCardUi } from './PackOpening'
+import { AllCareers } from './AllCareers'
 import './binder.css'
 
-type Tab = 'cards' | 'missions' | 'archive'
-type Sort = 'value' | 'trend' | 'new' | 'tier' | 'name'
+type Tab = 'cards' | 'all' | 'missions' | 'archive'
+export type Sort = 'value' | 'trend' | 'new' | 'tier' | 'name'
 
-const SORTS: Array<{ id: Sort; label: string }> = [
+export const SORTS: Array<{ id: Sort; label: string }> = [
   { id: 'value', label: 'Highest value' },
   { id: 'trend', label: 'Biggest rise' },
   { id: 'new', label: 'Newest first' },
   { id: 'tier', label: 'Best tier' },
   { id: 'name', label: 'Name' },
 ]
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const
-const PAGE = 60
+export const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const
+export const FINISHES = [['holo', 'Holo'], ['prism', 'Cracked ice'], ['gold', 'Gold foil'], ['one', 'One of one']] as const
+export const PAGE = 60
+/** any: every finished card · a finish · none: plain stock */
+export const hasFinish = (c: CardView, want: string): boolean => !want || (want === 'any' ? !!c.finish : c.finish === want)
 
 const order = (c: CardView): number => Number(c.id.slice(1)) || 0
-const COMPARE: Record<Sort, (a: CardView, b: CardView) => number> = {
+export const COMPARE: Record<Sort, (a: CardView, b: CardView) => number> = {
   value: (a, b) => b.value - a.value || order(a) - order(b),
   trend: (a, b) => b.trend - a.trend || b.value - a.value,
   new: (a, b) => order(b) - order(a),
@@ -48,6 +53,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
   const [set, setSet] = useState('')
   const [tier, setTier] = useState('')
   const [club, setClub] = useState('')
+  const [finish, setFinish] = useState('')
   const [sort, setSort] = useState<Sort>('value')
   const [limit, setLimit] = useState(PAGE)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -55,16 +61,16 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
   const cards = data?.cards
   const clubs = useMemo(() => [...new Map((cards ?? []).filter((c) => c.teamId).map((c) => [c.teamId!, c.team ?? ''])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [cards])
   const shown = useMemo(
-    () => (cards ?? []).filter((c) => (!set || c.setId === set) && (!tier || c.tier === Number(tier)) && (!club || c.teamId === club)).sort(COMPARE[sort]),
-    [cards, set, tier, club, sort],
+    () => (cards ?? []).filter((c) => (!set || c.setId === set) && (!tier || c.tier === Number(tier)) && (!club || c.teamId === club) && hasFinish(c, finish)).sort(COMPARE[sort]),
+    [cards, set, tier, club, finish, sort],
   )
-  useEffect(() => setLimit(PAGE), [set, tier, club, sort])
+  useEffect(() => setLimit(PAGE), [set, tier, club, finish, sort])
 
   if (!data) return <ScreenStateNotices loading={loading} error={error} empty={false} emptyText="" />
   const best = data.cards.find((c) => c.id === data.bestId)
   const at = openId ? shown.findIndex((c) => c.id === openId) : -1
   const archive = office ? office.binder.map((id) => office.items.find((i) => i.id === id)).filter((i) => i !== undefined) : []
-  const filtered = !!(set || tier || club)
+  const filtered = !!(set || tier || club || finish)
   const doneCount = data.missions.filter((m) => m.done).length
 
   return (
@@ -76,7 +82,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
             : `${data.cards.length} cards: ${TIERS.map((t, i) => `${data.byTier[i]!} ${t}`).join(', ')}.`}</p>
         </div>
         <div className="bn-figs">
-          {best && <div className="bn-fig"><span>Most valuable</span><button onClick={() => { setTab('cards'); setSet(''); setTier(''); setClub(''); setOpenId(best.id) }}>{best.name}</button></div>}
+          {best && <div className="bn-fig"><span>Most valuable</span><button onClick={() => { setTab('cards'); setSet(''); setTier(''); setClub(''); setFinish(''); setOpenId(best.id) }}>{best.name}</button></div>}
           {best && <div className="bn-fig"><span>Collection value</span><b>{fmtValue(data.totalValue)}<small><Trend n={data.totalTrend} /></small></b></div>}
           {props.onClose && <RsButton variant="ghost" onClick={props.onClose}>Back to the office</RsButton>}
         </div>
@@ -99,7 +105,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
 
       <div className="bn-bar">
         <div className="bn-tabs" role="tablist">
-          {([['cards', `Cards (${data.cards.length})`], ['missions', `Missions (${doneCount} of ${data.missions.length})`], ['archive', `Office archive (${archive.length})`]] as const).map(([id, label]) => (
+          {([['cards', `Cards (${data.cards.length})`], ['all', 'All Careers'], ['missions', `Missions (${doneCount} of ${data.missions.length})`], ['archive', `Office archive (${archive.length})`]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`bn-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
@@ -113,6 +119,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
               <option value="">All tiers</option>
               {TIERS.map((t, i) => <option key={t} value={i}>{t} ({data.byTier[i]})</option>)}
             </select>
+            <FinishSelect cards={data.cards} value={finish} onChange={setFinish} />
             <select className="bn-sel" value={club} onChange={(e) => setClub(e.target.value)} aria-label="Club">
               <option value="">All clubs</option>
               {clubs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -134,7 +141,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
         </RsPanel>
       )}
       {tab === 'cards' && data.cards.length > 0 && shown.length === 0 && (
-        <RsPanel className="bn-empty"><h3>Nothing in this corner of the binder</h3><p>No card matches all three filters.</p></RsPanel>
+        <RsPanel className="bn-empty"><h3>Nothing in this corner of the binder</h3><p>No card matches all of these filters.</p></RsPanel>
       )}
       {tab === 'cards' && shown.length > 0 && (
         <>
@@ -151,6 +158,8 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
         </>
       )}
 
+      {tab === 'all' && <AllCareers {...(data.careerId ? { currentId: data.careerId } : {})} onNavigate={props.onNavigate} />}
+
       {tab === 'missions' && <div className="bn-missions">{[...data.missions].sort((a, b) => Number(a.done) - Number(b.done) || b.have / b.need - a.have / a.need).map((m) => <Mission key={m.id} m={m} />)}</div>}
 
       {tab === 'archive' && <Archive items={archive} onPlayer={(id) => props.onNavigate('player', { playerId: id })} />}
@@ -160,6 +169,17 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
           {...(at > 0 ? { onPrev: () => setOpenId(shown[at - 1]!.id) } : {})} {...(at < shown.length - 1 ? { onNext: () => setOpenId(shown[at + 1]!.id) } : {})} />
       )}
     </div>
+  )
+}
+
+export function FinishSelect(props: { cards: readonly CardView[]; value: string; onChange: (v: string) => void }): JSX.Element {
+  const n = (f: string): number => props.cards.filter((c) => c.finish === f).length
+  return (
+    <select className="bn-sel" value={props.value} onChange={(e) => props.onChange(e.target.value)} aria-label="Finish">
+      <option value="">Any finish</option>
+      <option value="any">Every rare finish ({props.cards.filter((c) => c.finish).length})</option>
+      {FINISHES.map(([id, label]) => <option key={id} value={id}>{label} ({n(id)})</option>)}
+    </select>
   )
 }
 
@@ -195,8 +215,8 @@ function Archive(props: { items: OfficeView['items']; onPlayer: (id: string) => 
   )
 }
 
-/** One card up close: both sides, what it is worth and how that moved. */
-export function CardDetail(props: { card: CardView; onClose: () => void; onPrev?: () => void; onNext?: () => void; onNavigate: (screen: ScreenId, params?: NavParams) => void }): JSX.Element {
+/** One card up close: both sides, what it is worth and how that moved. `career`: it is off the All Careers shelf. */
+export function CardDetail(props: { card: CardView; career?: { label: string; loaded: boolean; peak: number }; onClose: () => void; onPrev?: () => void; onNext?: () => void; onNavigate: (screen: ScreenId, params?: NavParams) => void }): JSX.Element {
   const { card: c, onClose, onPrev, onNext } = props
   const client = useClient()
   const ref = useRef<HTMLDivElement>(null)
@@ -222,20 +242,21 @@ export function CardDetail(props: { card: CardView; onClose: () => void; onPrev?
   return (
     <div ref={ref} className="cd" role="dialog" aria-modal="true" aria-label={c.name} tabIndex={-1} onClick={onClose}>
       <div className="cd-in" onClick={(e) => e.stopPropagation()}>
-        <GameCard card={c} width={w} />
+        <GameCard card={c} width={w} live />
         <GameCard card={c} width={w} back />
         <div className="cd-side">
           <div>
             <h2>{c.name}</h2>
-            <p className="kind">{c.setLabel}, {c.print === 'one' ? 'the only one printed' : c.tierName}</p>
+            <p className="kind">{[c.setLabel, c.print === 'one' ? 'the only one printed' : `${c.tierName} tier`, c.finishName && c.print !== 'one' ? `${c.finishName}${c.serial ? ` ${c.serial}` : ''}` : ''].filter(Boolean).join(', ')}</p>
           </div>
           <div>
-            <div className="cd-val"><b>{fmtValue(c.value)}</b><Trend n={c.trend} /></div>
-            <p className="kind">{c.value === printed ? 'Book value, the same as the day it was printed.' : `Book value. It was ${fmtValue(printed)} the day it was printed.`}</p>
+            <div className="cd-val"><b>{fmtValue(c.value)}</b>{!props.career && <Trend n={c.trend} />}</div>
+            <p className="kind">{props.career ? `Book value${props.career.loaded ? '' : ' when you last had this career open'}. It has been worth ${fmtValue(props.career.peak)} at most.` : c.value === printed ? 'Book value, the same as the day it was printed.' : `Book value. It was ${fmtValue(printed)} the day it was printed.`}</p>
           </div>
           {line.length > 2 && <Spark values={line} />}
           <dl>
             {c.today && <><dt>Today</dt><dd>{c.today}</dd></>}
+            {props.career && <><dt>Career</dt><dd>{props.career.label}</dd></>}
             <dt>Pulled from</dt><dd>{c.fromLabel}</dd>
           </dl>
           <div className="cd-acts">

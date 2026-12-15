@@ -268,6 +268,8 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getCards':
       return { id: req.id, type: 'cards', cards: must().getCardsView() }
+    case 'getCardReport':
+      return { id: req.id, type: 'cardReport', report: must().getCardReport() }
     case 'openCardPack': {
       const c = must()
       const r = c.openCardPack(req.packId)
