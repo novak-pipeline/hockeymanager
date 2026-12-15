@@ -560,10 +560,10 @@ describe('agent engine', () => {
     const dz = new Map<CoachSystemId, SeqCase<string>[]>()
     let labelled = 0
     for (const [k, [A, B]] of pairs.entries()) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const [hs, as] = i % 2 === 0 ? [A, B] : [B, A]
-        const h0 = team(k * 3 + i)
-        const a0 = team(k * 3 + i + 8)
+        const h0 = team(k * 4 + i)
+        const a0 = team(k * 4 + i + 8)
         const out = agentSimGame({ ...h0, coachSystem: hs, tactics: tacticsForSystem(hs, h0.tactics) }, { ...a0, coachSystem: as, tactics: tacticsForSystem(as, a0.tactics) }, resolve, { seed: 6100 + k * 10 + i })
         const { frames, passes } = systemFramesFromStream(out.stream)
         labelled += frames.filter((f) => f.homeSystem && f.awaySystem).length
