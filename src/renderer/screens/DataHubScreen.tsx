@@ -532,7 +532,8 @@ function ScatterPanel({
           </button>
         )}
       </div>
-      <div ref={boxRef} style={{ overflow: 'hidden' }}>
+      {/* inline-size containment: the chart must not hold its panel open when the window shrinks */}
+      <div ref={boxRef} style={{ overflowX: 'auto', overflowY: 'hidden', contain: 'inline-size' }}>
         {boxW > 0 && <PlayerScatter players={players} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} width={Math.max(480, boxW)} height={boxW > 1100 ? 430 : 360} />}
       </div>
       {expanded && (
