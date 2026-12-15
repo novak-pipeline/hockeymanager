@@ -7,6 +7,7 @@
 import { useState } from 'react'
 import type { PlayoffBracketView, SeriesView } from '../../worker/protocol'
 import { useTeamCrestColor } from '../components/Crest'
+import { inkOn } from '../components/ThemeScope'
 import { Notice, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -123,13 +124,15 @@ export function PlayoffsScreen(): JSX.Element {
               display: 'flex',
               flexDirection: 'column',
               gap: 'var(--sp-3)',
+              // rounds share the window; names get the room before the page does
               minWidth: 230,
-              flex: '0 0 230px',
+              flex: '1 1 230px',
+              maxWidth: 440,
             }}
           >
             <div
-              className="muted"
-              style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.7px', textAlign: 'center' }}
+              className="stat-tile-k"
+              style={{ textAlign: 'center' }}
             >
               {round.name}
             </div>
@@ -183,7 +186,7 @@ function SeriesSpotlight(props: { series: SeriesView; roundName: string; winsNee
   return (
     <div className="panel" data-testid="series-spotlight" style={{ padding: '14px 16px', border: '1px solid rgba(var(--accent-rgb),0.45)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
-        <span className="muted" style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.7px' }}>Your series · {roundName}</span>
+        <span className="stat-tile-k">Your series · {roundName}</span>
         <StakesChip label={series.stakesLabel ?? ''} />
         <span style={{ flex: 1 }} />
         {meetingDue && (
@@ -194,7 +197,7 @@ function SeriesSpotlight(props: { series: SeriesView; roundName: string; winsNee
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 16 }}>
         <BigSide name={hi.name} abbr={hi.abbr} seed={hi.seed} wins={hi.wins} winsNeeded={winsNeeded} color={hiColor} align="left" />
-        <div style={{ fontSize: 28, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{hi.wins}–{lo.wins}</div>
+        <div style={{ fontFamily: 'var(--display)', fontSize: 32, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{hi.wins}–{lo.wins}</div>
         <BigSide name={lo.name} abbr={lo.abbr} seed={lo.seed} wins={lo.wins} winsNeeded={winsNeeded} color={loColor} align="right" />
       </div>
       <GameStrip series={series} />
@@ -207,11 +210,11 @@ function BigSide(props: { name: string; abbr: string; seed: number; wins: number
   const { name, abbr, seed, wins, winsNeeded, color, align } = props
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexDirection: align === 'left' ? 'row' : 'row-reverse', textAlign: align }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: '50%', background: color, fontWeight: 800, fontSize: 13 }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: '50%', background: color, color: inkOn(parseInt(color.slice(1), 16) || 0), fontWeight: 800, fontSize: 13 }}>
         {abbr.slice(0, 3)}
       </span>
       <div>
-        <div style={{ fontWeight: 700, fontSize: 16 }}>{name}</div>
+        <div className="box-team">{name}</div>
         <div className="muted small">Seed {seed} · <WinPips wins={wins} winsNeeded={winsNeeded} winner={wins >= winsNeeded} /></div>
       </div>
     </div>
@@ -233,7 +236,7 @@ function GameStrip(props: { series: SeriesView }): JSX.Element {
             className="small"
             style={{
               minWidth: 86, padding: '5px 8px', borderRadius: 6, border: '1px solid var(--line)',
-              background: g ? 'var(--bg1)' : 'transparent', opacity: g ? 1 : 0.55, fontVariantNumeric: 'tabular-nums',
+              background: g ? 'var(--bg1)' : 'transparent', opacity: g ? 1 : 0.85, fontVariantNumeric: 'tabular-nums',
             }}
           >
             <div className="muted" style={{ fontSize: 10, fontWeight: 700 }}>G{i + 1}{g?.overtime ? ' · OT' : ''}</div>
@@ -339,8 +342,8 @@ function TeamRow(props: {
 }): JSX.Element {
   const { name, abbr, seed, wins, winsNeeded, color, leader, winner } = props
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-2)', opacity: winner === false && !leader && wins === 0 ? 0.7 : 1 }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: '50%', background: color, fontSize: 9, fontWeight: 700, flexShrink: 0 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-2)', opacity: winner === false && !leader && wins === 0 ? 0.88 : 1 }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: '50%', background: color, color: inkOn(parseInt(color.slice(1), 16) || 0), fontSize: 9, fontWeight: 700, flexShrink: 0 }}>
         {abbr.slice(0, 2)}
       </span>
       <span className="muted" style={{ fontSize: 11, width: 18, textAlign: 'right', flexShrink: 0 }}>({seed})</span>

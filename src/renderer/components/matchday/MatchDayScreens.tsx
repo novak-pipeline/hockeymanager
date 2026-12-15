@@ -120,7 +120,7 @@ export function IntermissionScreen(props: {
                 {r.penalties.map((p) => (
                   <div key={`${p.absT}-${p.playerId}`} className="md-goal" style={{ gridTemplateColumns: '44px 38px 1fr auto' }}>
                     <span className="clk">{p.clock}</span>
-                    <span className="abbr" style={{ color: props.inks[p.side] }}>{props.abbrs[p.side]}</span>
+                    <span className="abbr" style={{ '--ink': props.inks[p.side] } as CSSProperties}>{props.abbrs[p.side]}</span>
                     <span className="who">{p.playerName} <span className="ast">{p.infraction}</span></span>
                     <span className="clk">{p.minutes} min</span>
                   </div>
@@ -379,7 +379,7 @@ export function LiveMatchPanel(props: {
                 <div className="md-sub">In goal</div>
                 {goalies.map((g) => (
                   <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '2px 0' }}>
-                    <span><span style={{ color: props.inks[g.side], fontWeight: 800, marginRight: 6 }}>{abbrs[g.side]}</span>{g.name}</span>
+                    <span><span className="md-ink" style={{ '--ink': props.inks[g.side], fontWeight: 800, marginRight: 6 } as CSSProperties}>{abbrs[g.side]}</span>{g.name}</span>
                     <span className="md-num muted">{g.saves}/{g.shotsAgainst}</span>
                   </div>
                 ))}

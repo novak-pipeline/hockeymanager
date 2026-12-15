@@ -139,13 +139,13 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
 const OVERLAY: React.CSSProperties = { position: 'fixed', right: 20, bottom: 20, zIndex: 900 }
 const CARD: React.CSSProperties = {
   width: 340,
-  background: 'linear-gradient(180deg, var(--panel, #161a24) 0%, var(--bg1, #0f121a) 100%)',
-  border: '1px solid rgba(255,255,255,0.12)',
+  background: 'var(--ice-fill)',
+  border: '1px solid rgba(233,242,248,0.22)',
   borderRadius: 18,
   padding: '14px 14px 12px',
   boxShadow: '0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',
 }
 const BODY: React.CSSProperties = { marginTop: 10, maxHeight: 300, overflowY: 'auto', paddingRight: 2 }
 const BUBBLE: React.CSSProperties = { maxWidth: '84%', padding: '7px 10px', fontSize: 13, lineHeight: 1.45, borderRadius: 14, whiteSpace: 'pre-wrap' }
-const BUBBLE_ME: React.CSSProperties = { ...BUBBLE, background: 'var(--accent, #f5b301)', color: '#111', borderBottomRightRadius: 4 }
+const BUBBLE_ME: React.CSSProperties = { ...BUBBLE, background: 'var(--accent, #f5b301)', color: '#0a0f18', borderBottomRightRadius: 4 }
 const BUBBLE_THEM: React.CSSProperties = { ...BUBBLE, background: 'rgba(255,255,255,0.08)', borderBottomLeftRadius: 4 }

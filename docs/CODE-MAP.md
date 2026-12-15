@@ -57,8 +57,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
 - `broadcast-snaps.mjs` (64) —
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
 - `card-sheet.mjs` (51) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
@@ -82,6 +82,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playoffs-snap.mjs` (106) Load a spring save into the REAL app (isolated user data, off-screen, muted) and photograph the playoff screens (docs/PLAYOFFS.md): the Playoffs…
 - `profile-match-2d.mjs` (253) 2D MATCH-VIEWER CPU PROFILER (playtest finding C2: "2× speed in the 2D view is laggy").
 - `resign-farm-snap.mjs` (62) One-off: photograph the re-sign screen in the REAL app, on a prepared save sitting in the June window with expiring farm men.
+- `rinkside-snap.mjs` (205) Career-screen look check: load a save into the REAL built app (isolated user data, off-screen, muted), photograph a set of screens at 1920x1080 and…
 - `story-overlay-snaps.mjs` (188) story-overlay-snaps.mjs — stills of the watched game's live story layer (story lower-thirds, bench cam, flow strip, big-chance pull-in, the room)…
 - `title-arena-snap.mjs` (40) —
 - `trade-desk-snap.mjs` (118) Trade-desk snapshot: loads a COPY of a save in the BUILT app, opens Trades → Build a Trade with a partner, puts a package on the desk and…
@@ -718,8 +719,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1374) — · App
-- `MatchViewer.tsx` (2440) — · MatchViewer
+- `App.tsx` (1376) — · App
+- `MatchViewer.tsx` (2437) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
 
@@ -734,7 +735,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
 - `GMCareerPanels.tsx` (261) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, IdentityPanel, JobSecurityPanel, ApproachesPanel, InterviewDialog
-- `LeagueTicker.tsx` (149) — · LeagueTicker
+- `LeagueTicker.tsx` (168) — · LeagueTicker
 - `Linkify.tsx` (92) Linkify — turn any prose containing player names into clickable links to their profile. · resetNameIndex, useNameIndex, Linkify
 - `MarkForMeetingButton.tsx` (80) Compact "mark for meeting" control for dense table rows (stats, Data Hub). · MarkForMeetingButton
 - `MatchNightFrames.tsx` (337) Match night frames (P6, B6.1/B6.2) — the pregame match-day card and the postgame receipts rendered inside the ProcessingOverlay for SIMMED games. · PregameFrame, PostgameFrame
@@ -749,7 +750,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `PhoneTextOverlay.tsx` (152) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
 - `PlayerActionList.tsx` (450) — · PlayerActionListProps, PlayerActionList, PlayerActionsDropdown
 - `PlayerActionMenu.tsx` (73) — · PlayerActionMenu
-- `PlayerFace.tsx` (127) Renders a player face image, falling back to a coloured-initials avatar when no faceId is provided or the image cannot be loaded. · PlayerFace
+- `PlayerFace.tsx` (128) Renders a player face image, falling back to a coloured-initials avatar when no faceId is provided or the image cannot be loaded. · PlayerFace
 - `PlayoffOddsCard.tsx` (53) Monte-Carlo playoff odds, rendered as the user's conference race with the cut line. · oddsColor, PlayoffOddsCard
 - `PressConference.tsx` (291) Press conference modal — polls getPresser on refresh-bus bump, shows the question and allows the user to answer (with or without an Anthropic key). · PressConference
 - `ProcessingOverlay.tsx` (433) FM-style "Processing" overlay — pops up WHILE the sim advances to the next stoppage instead of dumping the GM onto the calendar screen. · ProcessingData, ProcessingOverlay
@@ -765,8 +766,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `StatBar.tsx` (76) Labelled horizontal progress bar for a single 0–99 attribute axis. · StatBarProps, StatBar
 - `Storylines.tsx` (51) Off-ice storylines (docs/STORYLINES.md) as a list: the dashboard's live threads (compact: the latest beat of each) and a player's own on his profile… · StorylineList
 - `SubTabBar.tsx` (51) — · SubTabBar
-- `TeamHeader.tsx` (332) TeamHeader — EHM-style team-navigation header shown at the top of every Team section sub-tab when the user browses any team (their own or others). · TeamHeader
-- `ThemeScope.tsx` (203) ThemeScope — scoped CSS variable override for team colors. · useTeamColors, teamColorHex, crestStyle, useGlobalTeamTheme, ThemeScope
+- `TeamHeader.tsx` (322) TeamHeader — EHM-style team-navigation header shown at the top of every Team section sub-tab when the user browses any team (their own or others). · TeamHeader
+- `ThemeScope.tsx` (240) ThemeScope — scoped CSS variable override for team colors. · useTeamColors, inkOn, teamColorHex, crestStyle, useGlobalTeamTheme, clubTheme +1
 - `Toast.tsx` (22) — · ToastStack
 - `TopBar.tsx` (74) — · TopBar
 - `TopNav.tsx` (198) — · TopNav
@@ -783,7 +784,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `recentForm.ts` (79) Recent Form read for the player profile: which number to chart per game, the season reference line, and a hot / cold / steady call that is true to… · FormTrend, FormPoint, FormRead, FORM_MIN_GAMES, svPctText, readRecentForm
 - `sortable.tsx` (200) Sortable tables — one implementation, used by every table in the app. · SortDir, SortValue, SortColumn, sortColumns, compareSortValues, sortRows +4
 - `store.ts` (70) — · ToastKind, ToastItem, UiStore, useUiStore, bumpRefresh, toast
-- `themes.ts` (50) — · THEME_OPTIONS, THEME_PRESETS
+- `themes.ts` (39) — · THEME_OPTIONS, THEME_PRESETS
 - `ui.tsx` (61) — · ScreenHeader, Panel, Notice, RawData, ScreenStateNotices
 
 ## src/renderer/components/broadcast
@@ -804,7 +805,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/matchday
 
-- `MatchDayPanels.tsx` (373) Match-day building blocks shared by the intermission, the postgame and the live side panel: team stat bars, the shot map, player ratings, the… · SideInks, sideInks, StatRow, StatBars, teamRows, ShotMap +8
+- `MatchDayPanels.tsx` (374) Match-day building blocks shared by the intermission, the postgame and the live side panel: team stat bars, the shot map, player ratings, the… · SideInks, sideInks, StatRow, StatBars, teamRows, ShotMap +8
 - `MatchDayScreens.tsx` (440) The match-day screens around a watched game (Track P): - IntermissionScreen — the break after a period: the period's stats, the scoring summary,… · IntermissionScreen, PostgameScreen, SideTab, LiveMatchPanel, DeadAir
 
 ## src/renderer/components/playback
@@ -851,6 +852,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `press.ts` (172) Renderer-side press corps bridge and press pump. · PressApi, HockeyBridgeWithPress, getPressSettings, setPressSettings, pollPress
 - `replays.ts` (84) My Replays, renderer side: building a replay from the game being watched, and the bridge to its file (src/main/replays.ts). · replayBridge, ClipAsk, buildReplay, saveReplay, listReplays, readReplay +1
 - `saves.ts` (119) Renderer-side save helpers. · SaveHeader, SaveRecord, SaveListEntry, HockeyBridge, CareerSaveInfo, saveCareer +3
+- `scatterNames.ts` (41) Where the names go on a scatter chart: each is tried beside, above and below its dot, biggest players first, and a name that would touch a dot,… · ScatterDot, ScatterBox, ScatterName, placeScatterNames
 - `sfx.ts` (821) MatchSfx — the watched game's soundscape (Web Audio). · adsrValue, clamp, dangerToSnapGain, dangerToWhooshGain, crowdFrequency, loadRecordedSfx +4
 - `sfxPlan.ts` (479) The watched game's sound plan — pure, DOM-free, computed once per game. · SFX_KEYS, SfxKey, BED_KEYS, EVENT_SFX, SfxBus, PlannedCue +13
 - `soundtrack.ts` (179) The soundtrack: track list, the listener's settings, and the shuffle order (pure, DOM-free). · Track, TRACKS, THEME, availableTracks, MUSIC_EVENT, MusicPrefs +8
@@ -860,14 +862,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `BoardMeetingScreen.tsx` (293) The Preseason Board Meeting — the first MeetingScene (Season Rhythm M1). · Backdrop, BoardMeetingScreen
 - `BoardScreen.tsx` (692) BoardScreen — Owner / Board room. · BoardScreen
-- `CalendarScreen.tsx` (502) — · CalendarScreen
+- `CalendarScreen.tsx` (460) — · CalendarScreen
 - `CardsScreen.tsx` (16) The card binder as a screen of its own (docs/CARD-PACKS.md), so packs can be opened and browsed with the 3D Office off or not installed. · CardsScreen
 - `ClubInfoPage.tsx` (407) Club Info — the club's own page, for any NHL club. · ClubInfoPage
 - `ClubPickerScreen.tsx` (424) NEW CAREER, steps 2 and 3 — the club, then the contract (playtest F6; front-end redesign 2026-12). · ClubPickerScreen
 - `CombineScreen.tsx` (314) The scouting combine: the event screen for the June 1 press. · CombineScreen
-- `DashboardScreen.tsx` (1440) — · DashboardScreen
-- `DataHubScreen.tsx` (1474) DataHubScreen — SciSports / StatsCentre-style analytics hub. · TeamDataHubBody, DataHubScreen
-- `DeadlineDayScreen.tsx` (437) Deadline Day — the tentpole hub, staged while the sim is held on deadline day. · DeadlineDayScreen
+- `DashboardScreen.tsx` (1425) — · DashboardScreen
+- `DataHubScreen.tsx` (1470) DataHubScreen — SciSports / StatsCentre-style analytics hub. · TeamDataHubBody, DataHubScreen
+- `DeadlineDayScreen.tsx` (439) Deadline Day — the tentpole hub, staged while the sim is held on deadline day. · DeadlineDayScreen
 - `DevCampScreen.tsx` (356) Development camp 2.0 — three days that matter. · DevCampScreen
 - `DevelopmentScreen.tsx` (336) DevelopmentScreen — FM-style Development Center: the org's young / high-upside players across the NHL roster and the AHL affiliate, with a… · DevelopmentScreen
 - `DraftLotteryScreen.tsx` (694) The draft lottery show. · DraftLotteryScreen
@@ -879,21 +881,21 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `FreeAgentMarketScreen.tsx` (500) The Free Agents tab (DEPTH 2) — the open market as its own destination, like Scouting: filter chips, name search, shortlist stars, two-way interest… · FreeAgentMarketScreen
 - `GMCareerScreen.tsx` (272) — · GMCareerScreen
 - `HistoryScreen.tsx` (1063) — · HistoryScreen
-- `InboxScreen.tsx` (1278) — · BreakingTag, InboxScreen
+- `InboxScreen.tsx` (1293) — · BreakingTag, InboxScreen
 - `JobMarketScreen.tsx` (321) Job Market — hire staff from the open market: head coaches (with roster-fit preview) and scouts. · JobMarketScreen
 - `LeadershipScreen.tsx` (223) Leadership — name your captain, hand out the A's, set sweater numbers. · LeadershipScreen
 - `LeagueScreen.tsx` (698) LeagueScreen — EHM-style mega-screen for the League section. · LeagueScreen
 - `LeagueStatsTableScreen.tsx` (199) LeagueStatsTableScreen — the full, sortable + filterable league statistics table (Skaters / Goalies). · LeagueStatsTableScreen
 - `LockerRoomScreen.tsx` (498) — · LockerRoomScreen
-- `MatchCenterScreen.tsx` (449) — · MatchCenterScreen
+- `MatchCenterScreen.tsx` (445) — · MatchCenterScreen
 - `MediaCircuitScreen.tsx` (163) MediaCircuitScreen (#90) — the GM's standing with each named pundit in the press corps. · MediaCircuitScreen
 - `MedicalScreen.tsx` (350) MedicalScreen — FM/FBM-style Medical Centre. · MedicalScreen
 - `MentorshipScreen.tsx` (100) — · MentorshipScreen
-- `NegotiationScreen.tsx` (733) The negotiation room — a stateful, multi-round contract table. · NegotiationScreen
+- `NegotiationScreen.tsx` (732) The negotiation room — a stateful, multi-round contract table. · NegotiationScreen
 - `NewCareerScreen.tsx` (165) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1098) — · OffseasonScreen
 - `PlayerProfileScreen.tsx` (2574) Player Profile — tabbed FM-style view. · PlayerProfileScreen
-- `PlayoffsScreen.tsx` (377) The Playoffs (docs/PLAYOFFS.md §4): the GM's own series first (the score, what the next game means, the storylines and the leaders, the staff… · PlayoffsScreen
+- `PlayoffsScreen.tsx` (380) The Playoffs (docs/PLAYOFFS.md §4): the GM's own series first (the score, what the next game means, the storylines and the leaders, the staff… · PlayoffsScreen
 - `PreDraftMeetingScreen.tsx` (204) The pre-draft war room — the scouting year's big meeting, a week before the draft. · PreDraftMeetingScreen
 - `ScheduleScreen.tsx` (218) — · ScheduleScreen
 - `ScoutMeetingScreen.tsx` (222) The convened recurring Scout Meeting — the recruitment desk's briefing. · ScoutMeetingScreen
@@ -901,16 +903,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScoutingScreen.tsx` (1997) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
 - `SettingsScreen.tsx` (300) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (300) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
-- `SquadScreen.tsx` (818) — · SquadScreen
+- `SquadScreen.tsx` (809) — · SquadScreen
 - `StaffBriefingScreen.tsx` (209) The convened Staff Meeting — the interactive war-room. · StaffBriefingScreen
 - `StaffMeetingScreen.tsx` (252) StaffMeetingScreen — the GM's meeting with his staff. · StaffMeetingScreen
 - `StandingsScreen.tsx` (329) — · StandingsScreen
 - `StatsScreen.tsx` (161) — · StatsScreen
-- `TacticsScreen.tsx` (1503) — · TacticsScreen
+- `TacticsScreen.tsx` (1502) — · TacticsScreen
 - `TeamScreen.tsx` (1002) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
 - `TeamStatsScreen.tsx` (241) TeamStatsScreen — Team > Statistics tab. · TeamStatsScreen
 - `TitleScreen.tsx` (198) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
-- `TradesScreen.tsx` (2178) — · TradesScreen
+- `TradesScreen.tsx` (2179) — · TradesScreen
 - `TrainingCampScreen.tsx` (669) Training camp — the BATTLES camp (depth audit 2026-09 §5). · TrainingCampScreen
 - `WaiverWireScreen.tsx` (113) — · WaiverWireScreen
 - `WarRoomScreen.tsx` (142) The Deadline War Room (Season Rhythm M4) — staged while the sim holds on deadline day. · WarRoomScreen

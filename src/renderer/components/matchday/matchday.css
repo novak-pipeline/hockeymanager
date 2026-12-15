@@ -1,18 +1,20 @@
 /* Match-day layer: intermission, postgame, live stats panel (Track P). */
 
 .md-label {
-  font-size: 10.5px;
+  font-family: var(--display);
+  font-size: 14.5px;
+  line-height: 1.2;
   text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--violet-h);
-  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--rs-frost);
+  font-weight: 700;
 }
 .md-num { font-variant-numeric: tabular-nums; }
 
 /* ── stat bars ── */
 .md-bars { display: flex; flex-direction: column; gap: 7px; }
 .md-bar-row { display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; gap: 6px; }
-.md-bar-row .v { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.md-bar-row .v { font-family: var(--display); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .md-bar-row .v.l { text-align: left; }
 .md-bar-row .v.r { text-align: right; }
 .md-bar-row .v.lead { color: var(--text); }
@@ -27,13 +29,13 @@
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 34px; height: 20px; padding: 0 5px; border-radius: 5px;
   font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
-  color: #0b0d11;
+  color: #0a0f18;
 }
 .md-rating.r-top { background: var(--green); }
 .md-rating.r-good { background: #9be29b; }
 .md-rating.r-avg { background: var(--bg3); color: var(--text); }
 .md-rating.r-poor { background: var(--amber); }
-.md-rating.r-bad { background: var(--red); color: #fff; }
+.md-rating.r-bad { background: var(--red); }
 
 .md-rrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 5px 2px; border-bottom: 1px solid rgba(44, 51, 64, 0.6); }
 .md-rrow .nm { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -55,8 +57,9 @@
 /* ── overlays (intermission / postgame) ── */
 .md-overlay {
   position: absolute; inset: 0; z-index: 40;
-  background: rgba(8, 9, 13, 0.94);
-  backdrop-filter: blur(6px);
+  background:
+    radial-gradient(1100px 460px at 80% -8%, rgba(var(--rs-frost-rgb), 0.12), transparent 70%),
+    rgba(10, 15, 24, 0.97);
   overflow: auto;
   padding: 18px 20px 24px;
   animation: fadeIn 0.2s ease;
@@ -64,9 +67,9 @@
 .md-sheet { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .md-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .md-score { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
-.md-score .team { display: flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
+.md-score .team { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; }
 .md-score .team .chip { width: 8px; height: 26px; border-radius: 2px; }
-.md-score .team .g { font-size: 34px; font-variant-numeric: tabular-nums; min-width: 26px; text-align: center; }
+.md-score .team .g { color: var(--rs-amber); text-shadow: 0 0 14px rgba(var(--rs-amber-rgb), 0.4); font-size: 52px; font-variant-numeric: tabular-nums; min-width: 26px; text-align: center; }
 .md-score .team.mine { color: var(--text); }
 .md-score .dash { color: var(--muted); font-size: 22px; }
 .md-grid { display: grid; gap: 14px; }
@@ -75,13 +78,13 @@
 @media (max-width: 980px) {
   .md-grid.c3, .md-grid.c2 { grid-template-columns: 1fr; }
 }
-.md-card { background: var(--bg1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.md-card { background: var(--ice-fill); border: 1px solid var(--ice-edge); border-top-color: var(--ice-edge-top); border-radius: 10px; padding: 12px 14px; min-width: 0; }
 .md-card > .md-label { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.md-foot { display: flex; justify-content: flex-end; gap: 8px; align-items: center; position: sticky; bottom: -24px; padding: 10px 0 0; background: linear-gradient(transparent, rgba(8, 9, 13, 0.94) 35%); }
+.md-foot { display: flex; justify-content: flex-end; gap: 8px; align-items: center; position: sticky; bottom: -24px; padding: 10px 0 0; background: linear-gradient(transparent, rgba(10, 15, 24, 0.97) 35%); }
 .md-foot .hint { font-size: 11px; color: var(--muted); margin-right: auto; }
 
 .md-seg { display: inline-flex; gap: 2px; background: var(--bg2); border-radius: 6px; padding: 2px; }
-.md-seg button { background: transparent; border: 0; color: var(--muted); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 4px; cursor: pointer; letter-spacing: 0.3px; }
+.md-seg button { background: transparent; border: 0; color: var(--muted); font-family: var(--display); font-size: 13.5px; font-weight: 700; padding: 3px 9px; border-radius: 4px; cursor: pointer; letter-spacing: 0.3px; }
 .md-seg button.on { background: var(--bg3); color: var(--text); }
 
 .md-goal { display: grid; grid-template-columns: 44px 38px 1fr auto; gap: 6px; align-items: baseline; font-size: 12.5px; padding: 4px 0; border-bottom: 1px solid rgba(44, 51, 64, 0.5); }
@@ -115,17 +118,17 @@
 
 /* ── live side panel ── */
 .md-side {
-  width: 290px; flex-shrink: 0; background: var(--bg1);
-  border: 1px solid var(--line); border-radius: 10px;
+  width: 290px; flex-shrink: 0; background: var(--ice-fill);
+  border: 1px solid var(--ice-edge); border-radius: 10px;
   display: flex; flex-direction: column; overflow: hidden;
 }
 .md-side-tabs { display: flex; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .md-side-tabs button {
   flex: 1; background: transparent; border: 0; color: var(--muted); cursor: pointer;
-  font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; padding: 8px 4px;
+  font-family: var(--display); font-size: 15px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; padding: 6px 4px;
   border-bottom: 2px solid transparent;
 }
-.md-side-tabs button.on { color: var(--text); border-bottom-color: var(--violet); }
+.md-side-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .md-side-body { flex: 1; overflow-y: auto; padding: 10px 12px; min-height: 0; }
 .md-side-body .md-sub { font-size: 10px; color: var(--muted); font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; margin: 12px 0 6px; }
 
@@ -148,3 +151,8 @@
 .md-room + .md-room { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .md-room .who { font-size: 10px; color: var(--violet-h); letter-spacing: 0.8px; text-transform: uppercase; font-weight: 800; margin-bottom: 3px; }
 .md-room .line { font-size: 13px; line-height: 1.5; color: var(--text); }
+
+/* a wide window: the sheets use it, so postgame is one scroll shorter */
+@media (min-width: 1600px) { .md-sheet { max-width: 1560px; } }
+/* a side's colour as WORDS is lifted toward white: straight red on navy was 2.9:1 */
+.md-goal .abbr, .md-ink { color: color-mix(in srgb, var(--ink, #fff) 58%, #fff) !important; }

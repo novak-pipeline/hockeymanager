@@ -14,6 +14,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { toast } from '../components/store'
 import { moraleColor, moraleWord, rosterFitWord } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { Dropdown } from '../components/Dropdown'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
 
@@ -413,7 +414,7 @@ function RinkToken({
       onDrop={(e) => { e.preventDefault(); onDrop(addr) }}
       style={{
         display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
-        minWidth: 130, padding: '6px 8px', gap: 2,
+        minWidth: 118, padding: '6px 7px', gap: 2,
         background: dragOver
           ? 'rgba(var(--accent-rgb),0.22)'
           : p ? 'rgba(20,26,38,0.82)' : 'rgba(20,26,38,0.45)',
@@ -441,7 +442,7 @@ function RinkToken({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
           <PlayerFace faceId={p.faceId} name={p.name} size={24} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, maxWidth: 96 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, maxWidth: 'clamp(84px, 6.9vw, 110px)' }}>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <PlayerLink playerId={p.playerId} name={p.name} />
               </span>
@@ -539,7 +540,7 @@ function TokenRow({
       {synergy && !packed && (
         <span
           className="small"
-          style={{ alignSelf: 'center', width: 116, flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11 }}
+          style={{ alignSelf: 'center', width: 'clamp(60px, 14vw - 130px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
           title={synergy.notes.join('\n')}
         >
           {synergyWord(synergy.score)}
@@ -560,10 +561,10 @@ function CondPip({ value }: { value: number }): JSX.Element {
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
       title={`Condition ${v}/100 — ${label}`}
     >
-      <span style={{ width: 36, height: 5, borderRadius: 3, background: 'var(--bg0)', overflow: 'hidden', display: 'inline-block' }}>
+      <span className="tac-cond" style={{ height: 5, borderRadius: 3, background: 'var(--bg0)', overflow: 'hidden', display: 'inline-block' }}>
         <span style={{ display: 'block', width: `${Math.max(0, Math.min(100, value))}%`, height: '100%', background: color }} />
       </span>
-      <span className="muted" style={{ fontSize: 10, minWidth: 16, textAlign: 'right' }}>{v}</span>
+      <span className="muted" style={{ fontSize: 10, minWidth: 18, textAlign: 'right' }}>{v}</span>
     </span>
   )
 }
@@ -621,12 +622,12 @@ function DepthChart({ squad, onRosterDragStart }: {
   ]
 
   return (
-    <Panel title="Depth Chart">
-      <div className="muted small" style={{ marginBottom: 'var(--sp-2)', opacity: 0.75 }}>
+    <Panel title="Depth Chart" className="tac-depth-panel">
+      <div className="muted small" style={{ marginBottom: 'var(--sp-2)' }}>
         Click a column to sort · drag a name onto the board to slot him in · click a name for the profile.
       </div>
       <div className="table-wrap">
-        <table className="table" style={{ fontSize: 12 }}>
+        <table className="table tac-depth">
           <thead>
             <tr>
               {HEADERS.map(([key, label]) => (
@@ -666,7 +667,8 @@ function DepthChart({ squad, onRosterDragStart }: {
                         e.dataTransfer.effectAllowed = 'move'
                         onRosterDragStart(r.playerId)
                       }}
-                      style={{ cursor: 'grab', ...(r.injury ? { opacity: 0.65 } : {}) }}
+                      className={r.injury ? 'is-out' : undefined}
+                      style={{ cursor: 'grab' }}
                       title={`${r.name} — drag onto the board to slot him in`}
                     >
                       <td>
@@ -737,7 +739,7 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
           {summary.coachName}’s system
         </span>
         <span style={{ fontWeight: 700, color: 'var(--accent)' }}>{summary.systemLabel}</span>
-        <span style={{ color: 'var(--accent)', fontSize: 11, opacity: 0.8 }}>ⓘ</span>
+        <span style={{ color: 'var(--accent)', fontSize: 11 }}>ⓘ</span>
         <span className="muted small">
           {summary.forecheckName} · {summary.dZoneName} D-zone · {summary.paceName}
         </span>
@@ -770,7 +772,7 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
               </Fragment>
             ))}
           </div>
-          <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)', opacity: 0.7 }}>
+          <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)' }}>
             Your coach owns the system — influence it in Front Office → Staff Meeting, or change coaches in Staff → Job Market.
           </div>
         </div>
@@ -914,7 +916,7 @@ function LeverReceiptBar({ receipts }: { receipts: NonNullable<TacticsView['rece
           Your assistant's read
         </span>
         <span style={{ fontWeight: 700, color: verdict.color }}>{verdict.text}</span>
-        <span style={{ color: 'var(--accent)', fontSize: 11, opacity: 0.8 }}>ⓘ</span>
+        <span style={{ color: 'var(--accent)', fontSize: 11 }}>ⓘ</span>
         <span className="small" style={{ marginLeft: 'auto', color: 'var(--muted)' }}>
           {gripes === 0 ? 'nothing on his list' : `${gripes} thing${gripes === 1 ? '' : 's'} on his list`}
         </span>
@@ -943,7 +945,7 @@ function LeverReceiptBar({ receipts }: { receipts: NonNullable<TacticsView['rece
               )
             })}
           </div>
-          <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)', opacity: 0.75, lineHeight: 1.5 }}>
+          <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)', lineHeight: 1.5 }}>
             He watches every practice and every shift. Move a player and ask him again.
           </div>
         </div>
@@ -1253,7 +1255,7 @@ export function TacticsScreen(): JSX.Element {
             </Notice>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(520px,2fr) minmax(320px,1fr)', gap: 'var(--sp-4)', alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) fit-content(min(51%, 700px))', gap: 'var(--sp-3)', alignItems: 'start' }}>
             {/* ── LEFT: rink line board ── */}
             <div className="stack">
               <div className="stack" style={{ gap: 'var(--sp-2)', marginBottom: -4 }}>
@@ -1272,29 +1274,26 @@ export function TacticsScreen(): JSX.Element {
                 {/* Toolbar — wraps instead of smushing */}
                 <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {/* How injuries/returns are handled each matchday. */}
-                  <select
-                    className="input"
-                    style={{ fontSize: 12, padding: '4px 8px' }}
+                  <Dropdown<'coach' | 'fillGaps'>
                     value={data.lineManagementMode ?? 'coach'}
-                    onChange={(e) => { void handleSetLineMode(e.target.value as 'coach' | 'fillGaps') }}
+                    options={[
+                      { value: 'coach', label: 'Coach adjusts lines' },
+                      { value: 'fillGaps', label: 'Coach fills gaps only' },
+                    ]}
+                    onChange={(v) => { void handleSetLineMode(v) }}
+                    ariaLabel="Who manages the lines"
                     title="How your lineup is managed when you sim: the coach can auto-adjust to dress the best available, or only fill gaps and leave the rest as you set it"
-                  >
-                    <option value="coach">Coach adjusts lines</option>
-                    <option value="fillGaps">Coach fills gaps only</option>
-                  </select>
+                  />
                   {/* Saved line setups: load from the dropdown, or save the current board. */}
-                  <select
-                    className="input"
-                    style={{ fontSize: 12, padding: '4px 8px' }}
+                  <Dropdown
                     value=""
-                    onChange={(e) => { if (e.target.value) void handleApplySetup(e.target.value) }}
+                    options={(data.lineSetups ?? []).map((n) => ({ value: n, label: n }))}
+                    onChange={(v) => { void handleApplySetup(v) }}
+                    placeholder={data.lineSetups && data.lineSetups.length > 0 ? 'Load setup…' : 'No saved setups'}
+                    disabled={!data.lineSetups || data.lineSetups.length === 0}
+                    ariaLabel="Saved line setups"
                     title="Load a saved line setup"
-                  >
-                    <option value="">
-                      {data.lineSetups && data.lineSetups.length > 0 ? 'Load setup…' : 'No saved setups'}
-                    </option>
-                    {(data.lineSetups ?? []).map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
+                  />
                   <button
                     className="btn btn-ghost btn-sm"
                     style={{ fontSize: 12, whiteSpace: 'nowrap' }}
@@ -1316,7 +1315,7 @@ export function TacticsScreen(): JSX.Element {
               </div>
 
               {/* Even-strength rink */}
-              <div style={{ position: 'relative', borderRadius: 'var(--radius)', overflow: 'hidden', border: '1px solid var(--line)', background: 'var(--bg1)', padding: 'var(--sp-4)' }}>
+              <div style={{ position: 'relative', borderRadius: 'var(--radius)', overflow: 'hidden', border: '1px solid var(--line)', background: 'var(--bg1)', padding: 'clamp(8px, 0.85vw, 16px)' }}>
                 <RinkBackdrop />
                 <div className="stack" style={{ position: 'relative', zIndex: 1, gap: 'var(--sp-4)' }}>
                   <div className="stack" style={{ gap: 'var(--sp-2)' }}>

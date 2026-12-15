@@ -57,8 +57,8 @@ export function NeedsBoard(props: { context: NeedsContext; onBrowse?: () => void
     <div className="panel" style={{ padding: 'var(--sp-3)' }}>
       <div className="row-between" style={{ alignItems: 'flex-start', gap: 'var(--sp-3)', flexWrap: 'wrap', marginBottom: 'var(--sp-3)' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }}>Next season · what the roster is missing</div>
-          <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>{data.headline}</div>
+          <div className="stat-tile-k">Next season · what the roster is missing</div>
+          <div className="card-headline">{data.headline}</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="small muted">Cap room next season</div>
@@ -88,11 +88,11 @@ function NeedCard(props: { need: NeedInContext; context: NeedsContext; capRoom: 
   const sev = SEVERITY[need.severity]
   const cap = props.compact ? 3 : 5
   return (
-    <div style={{ background: 'var(--bg2)', border: '1px solid var(--line)', borderLeft: `3px solid ${sev.color}`, borderRadius: 'var(--radius-sm)', padding: '10px 12px', minWidth: 0 }}>
+    <div className="sub-card" style={{ borderLeft: `3px solid ${sev.color}`, padding: '10px 12px', minWidth: 0 }}>
       <div className="row-between" style={{ alignItems: 'center', gap: 8, marginBottom: 2 }}>
         <div className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
           <Icon size={18} color={sev.color}>{need.kind === 'cap' ? <Icons.Money /> : need.group === 'G' ? <Icons.Shield /> : <Icons.Squad />}</Icon>
-          <span style={{ fontSize: 15, fontWeight: 800 }}>{capitalise(need.label)}</span>
+          <span className="sub-card-title">{capitalise(need.label)}</span>
         </div>
         <span className="chip" style={{ fontSize: 10, color: sev.color, borderColor: sev.color }}>{sev.label}</span>
       </div>

@@ -6,6 +6,7 @@
  * Presentation only — every number comes from render2d/matchday (the stream
  * fold), never computed here.
  */
+import type { CSSProperties } from 'react'
 import { useState } from 'react'
 import type {
   AssistantRead, GoalSummary, PlayerRating, ShotPoint, Side, StarView, TeamStats,
@@ -279,14 +280,14 @@ export function ScoringSummary(props: { goals: GoalSummary[]; abbrs: { home: str
           {list.map((g) => g.shootout ? (
             <div className="md-goal" key={`so-${g.absT}`}>
               <span className="clk">SO</span>
-              <span className="abbr" style={{ color: props.inks[g.side] }}>{props.abbrs[g.side]}</span>
+              <span className="abbr" style={{ '--ink': props.inks[g.side] } as CSSProperties}>{props.abbrs[g.side]}</span>
               <span className="who"><span style={{ fontWeight: 700 }}>Wins the shootout</span></span>
               <span className="sc">{g.away}–{g.home}</span>
             </div>
           ) : (
             <div className="md-goal" key={`${g.absT}-${g.scorerId}`}>
               <span className="clk">{g.clock}</span>
-              <span className="abbr" style={{ color: props.inks[g.side] }}>{props.abbrs[g.side]}</span>
+              <span className="abbr" style={{ '--ink': props.inks[g.side] } as CSSProperties}>{props.abbrs[g.side]}</span>
               <span className="who">
                 <span style={{ fontWeight: 700 }}>{g.scorerName}</span>
                 {STRENGTH[g.strength] && <span className="st"> {STRENGTH[g.strength]}</span>}

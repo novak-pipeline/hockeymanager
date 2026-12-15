@@ -185,7 +185,7 @@ export function DraftRankingsScreen(): JSX.Element {
           {rows.length === 0 && (
             <div className="muted small">No {moveFilter} to show at this stage.</div>
           )}
-          <table className="data-table" style={{ width: '100%' }}>
+          <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
                 <SortHeaders columns={analystColumns} sortKey={analystSort.sortKey} dir={analystSort.dir} onSort={analystSort.sortBy} />
@@ -217,7 +217,7 @@ export function DraftRankingsScreen(): JSX.Element {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
 
@@ -243,7 +243,7 @@ export function DraftRankingsScreen(): JSX.Element {
             The 14–16s <b>your own scouts</b> have filed on, best projected ceiling first. This list is
             yours, not the public book&apos;s — {data.radarUnseen.toLocaleString()} more are out there unwatched.
           </div>
-          <table className="data-table" style={{ width: '100%' }}>
+          <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
                 <SortHeaders columns={RADAR_COLS} sortKey={radarSort.sortKey} dir={radarSort.dir} onSort={radarSort.sortBy} />
@@ -263,7 +263,7 @@ export function DraftRankingsScreen(): JSX.Element {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
     </div>
@@ -347,7 +347,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
         </button>
         <span className="muted small">{shown.length} row{shown.length === 1 ? '' : 's'}</span>
       </div>}
-      <table className="data-table" style={{ width: '100%' }}>
+      <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
         <thead>
           <tr>
             <SortHeaders columns={SCOUT_BOARD_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
@@ -384,7 +384,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </Panel>
   )
 }

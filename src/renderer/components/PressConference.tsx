@@ -155,15 +155,15 @@ export function PressConference(props: { hold?: boolean; onLive?: (live: boolean
           maxWidth: 540,
           width: '100%',
           padding: 'var(--sp-5)',
-          border: '1px solid var(--violet-border)',
-          background: 'var(--bg2)',
+          borderTop: '3px solid var(--rs-red)',
+          boxShadow: 'var(--shadow-4)',
         }}
       >
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
           <Icon size={20} color="var(--violet-h)"><Icons.Interview /></Icon>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--violet-h)', textTransform: 'uppercase', letterSpacing: 0.8 }}>
+            <div className="card-headline" style={{ textTransform: 'uppercase' }}>
               Press Conference
             </div>
             <div className="muted small">

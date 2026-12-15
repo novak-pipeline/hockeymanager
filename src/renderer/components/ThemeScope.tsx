@@ -77,6 +77,39 @@ function ensureReadable(r: number, g: number, b: number): { r: number; g: number
   return { r, g, b }
 }
 
+/** WCAG relative luminance. */
+function relLum(r: number, g: number, b: number): number {
+  const lin = (v: number): number => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/** --bg2 in index.css: the lightest surface club-coloured words sit on. */
+const RAISED = relLum(0x1b, 0x25, 0x36)
+
+/** The club colour as WORDS and thin lines: blended toward white only as far as
+ *  it takes to clear `target` on a raised panel. A maroon or navy club keeps its
+ *  true colour on fills, but its labels must still be readable. */
+function legible(c: { r: number; g: number; b: number }, target: number): { r: number; g: number; b: number } {
+  for (let t = 0; t < 1; t += 0.04) {
+    const m = { r: Math.round(c.r + (255 - c.r) * t), g: Math.round(c.g + (255 - c.g) * t), b: Math.round(c.b + (255 - c.b) * t) }
+    if ((relLum(m.r, m.g, m.b) + 0.05) / (RAISED + 0.05) >= target) return m
+  }
+  return { r: 255, g: 255, b: 255 }
+}
+
+/** Ink for a solid fill: white or near-black, whichever reads better on it
+ *  (one of the two always clears 4.5:1; ThemeScope.test.ts sweeps the cube). */
+export function inkOn(color: number): string {
+  const { r, g, b } = intToRgb(color)
+  const lum = relLum(r, g, b)
+  const white = 1.05 / (lum + 0.05)
+  const dark = (lum + 0.05) / 0.0512 // #020409
+  return white >= 4.5 || white >= dark ? '#ffffff' : '#020409'
+}
+
 function toHex(r: number, g: number, b: number): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
 }
@@ -92,22 +125,20 @@ export function teamColorHex(color: number): string {
  * Crest placeholder colours from a team's real { primary, secondary }.
  * Fills with the primary (kept true — Pittsburgh stays black), letters in the
  * secondary, ringed in the secondary so a dark crest reads on a dark topbar.
- * If primary/secondary are too close in lightness, the text falls back to
- * black/white for contrast.
+ * If the secondary can't be read on the primary (under 4.5:1), the letters fall
+ * back to white or near-black; the ring keeps the second colour.
  */
 export function crestStyle(primary: number, secondary: number): {
   background: string; color: string; borderColor: string
 } {
   const p = intToRgb(primary)
   const s = intToRgb(secondary)
-  const pl = luminance(p.r, p.g, p.b)
-  const sl = luminance(s.r, s.g, s.b)
-  const fg = Math.abs(pl - sl) < 0.22
-    ? (pl < 0.5 ? { r: 255, g: 255, b: 255 } : { r: 16, g: 19, b: 26 })
-    : s
+  const pl = relLum(p.r, p.g, p.b)
+  const sl = relLum(s.r, s.g, s.b)
+  const readable = (Math.max(pl, sl) + 0.05) / (Math.min(pl, sl) + 0.05) >= 4.5
   return {
     background: toHex(p.r, p.g, p.b),
-    color: toHex(fg.r, fg.g, fg.b),
+    color: readable ? toHex(s.r, s.g, s.b) : inkOn(primary),
     borderColor: toHex(s.r, s.g, s.b),
   }
 }
@@ -121,35 +152,40 @@ export function crestStyle(primary: number, secondary: number): {
  */
 export function useGlobalTeamTheme(teamId: string): CSSProperties | undefined {
   const colors = useTeamColors(teamId)
-  return useMemo(() => {
-    if (!colors) return undefined
-    const p = intToRgb(colors.primary)
-    // Accent: a very dark primary (e.g. Pittsburgh black) reads as black on the
-    // dark UI — fall back to the secondary for the accent so it's vivid.
-    const chosen = luminance(p.r, p.g, p.b) < 0.22 ? colors.secondary : colors.primary
-    const { r, g, b } = intToRgb(chosen)
-    const a = ensureReadable(r, g, b)
-    const hex = toHex(a.r, a.g, a.b)
-    const hi = toHex(
-      Math.round(a.r + (255 - a.r) * 0.38),
-      Math.round(a.g + (255 - a.g) * 0.38),
-      Math.round(a.b + (255 - a.b) * 0.38),
-    )
-    // Surfaces stay neutral dark (from :root) — FM-style. The team colour only
-    // layers on as accent splashes (active nav, buttons, highlights, the hero).
-    // Pick legible ink for a solid accent fill: dark text on bright accents.
-    const ink = luminance(a.r, a.g, a.b) > 0.62 ? '#10131a' : '#ffffff'
-    return {
-      '--accent-rgb': `${a.r}, ${a.g}, ${a.b}`,
-      '--violet': hex,
-      '--violet-h': hi,
-      '--violet-dim': `rgba(${a.r},${a.g},${a.b},0.15)`,
-      '--violet-glow': `0 4px 24px rgba(${a.r},${a.g},${a.b},0.12)`,
-      '--accent': hex,
-      '--accent-ink': ink,
-      '--team-primary': hex,
-    } as CSSProperties
-  }, [colors])
+  return useMemo(() => (colors ? clubTheme(colors) : undefined), [colors])
+}
+
+/** The shell's accent tokens for a club's two colours (pure; see ThemeScope.test.ts). */
+export function clubTheme(colors: { primary: number; secondary: number }): CSSProperties {
+  const p = intToRgb(colors.primary)
+  // Accent: a very dark primary (e.g. Pittsburgh black) reads as black on the
+  // dark UI — fall back to the secondary for the accent so it's vivid.
+  const chosen = luminance(p.r, p.g, p.b) < 0.22 ? colors.secondary : colors.primary
+  const { r, g, b } = intToRgb(chosen)
+  const a = ensureReadable(r, g, b)
+  const hex = toHex(a.r, a.g, a.b)
+  const h = legible({
+    r: Math.round(a.r + (255 - a.r) * 0.38),
+    g: Math.round(a.g + (255 - a.g) * 0.38),
+    b: Math.round(a.b + (255 - a.b) * 0.38),
+  }, 6.2)
+  const hi = toHex(h.r, h.g, h.b)
+  const w = legible(a, 4.6)
+  const words = toHex(w.r, w.g, w.b)
+  // Surfaces stay neutral dark (from :root) — FM-style. The team colour only
+  // layers on as accent splashes (active nav, buttons, highlights, the hero).
+  // Pick legible ink for a solid accent fill: dark text on bright accents.
+  const ink = inkOn((a.r << 16) | (a.g << 8) | a.b)
+  return {
+    '--accent-rgb': `${a.r}, ${a.g}, ${a.b}`,
+    '--violet': hex,
+    '--violet-h': hi,
+    '--violet-dim': `rgba(${a.r},${a.g},${a.b},0.15)`,
+    '--violet-glow': `0 4px 24px rgba(${a.r},${a.g},${a.b},0.12)`,
+    '--accent': words,
+    '--accent-ink': ink,
+    '--team-primary': words,
+  } as CSSProperties
 }
 
 interface ThemeScopeProps {
@@ -178,7 +214,8 @@ export function ThemeScope({ colors, children, style, className }: ThemeScopePro
 
   const { r: pr, g: pg, b: pb } = intToRgb(colors.primary)
   const primaryAdj = ensureReadable(pr, pg, pb)
-  const primaryHex = toHex(primaryAdj.r, primaryAdj.g, primaryAdj.b)
+  const primaryWords = legible(primaryAdj, 4.6)
+  const primaryHex = toHex(primaryWords.r, primaryWords.g, primaryWords.b)
 
   const { r: sr, g: sg, b: sb } = intToRgb(colors.secondary)
   const secondaryAdj = ensureReadable(sr, sg, sb)
