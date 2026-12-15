@@ -340,7 +340,7 @@ describe('agent engine', () => {
       expect(p.x).toBeGreaterThan(89)
       expect(Math.abs(p.y)).toBeLessThan(3)
     }
-  })
+  }, 240000)
 
   it('stops the period clock at the whistle and plays 20 minutes of live time a period (W3 S3)', () => {
     const out = agentSimGame(team(1), team(2), resolve, { seed: 77 })

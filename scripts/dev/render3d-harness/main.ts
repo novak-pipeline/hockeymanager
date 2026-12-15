@@ -12,6 +12,7 @@ import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
+import { CELLY } from '@render3d/choreo'
 import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
 
 type Win = Record<string, unknown>
@@ -219,9 +220,13 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.get('ease') === '0') r.easeSwitches = false
 if (q.get('netfront') === '0') r.netFront = false
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
 if (q.get('rlead') === '0') r.leadOn = false
+if (q.get('scrumsurge') === '0') r.scrumSurge = false
+if (q.get('dekemove') === '0') r.dekeMove = false
+if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
 if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))
 if (q.get('rleadft')) r.leadMaxFt = Number(q.get('rleadft'))

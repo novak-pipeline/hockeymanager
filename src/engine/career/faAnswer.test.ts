@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { Player, Team } from '@domain'
-import { askTerms, capFloorFor, capUsedFor, faMoneyWeight, type FaChoice } from '@engine/league/contracts'
+import { askTerms, capFloorFor, capUsedFor, faMoneyWeight, leagueMinSalary, type FaChoice } from '@engine/league/contracts'
 import { ratedOverall } from '@engine/ratings/composites'
 import { CLEAR_MARGIN, answerOffer, faStature } from '@engine/league/faDecision'
 import type { ContractOffer } from '@engine/league/negotiation'
@@ -282,4 +282,62 @@ describe('the league under the same rule', () => {
     // The rule ran: some top names took their extra night this summer.
     expect(nights).toBeGreaterThan(0)
   }, 300_000)
+})
+
+describe('the floor binds on a full roster too', () => {
+  it('an AI club under the floor with every seat taken sends a cheap two-way man down and signs its way there', () => {
+    const data = generateLeague({ seed: 2029 })
+    const c = new Career(data, 2029, data.league.teams[3])
+    c.startAtOffseason()
+    // Camp week: the market has closed and the farms are stocked.
+    for (let i = 0; i < 200 && c.getOffseason()?.stage !== 'preseason'; i++) {
+      if (!c.advanceOffseason() && c.rosterStop()) c.signEmergencyRoster()
+    }
+    expect(c.getOffseason()?.stage).toBe('preseason')
+    const players = inner(c).data.players as Map<string, Player>
+    const teams = inner(c).data.teams as Map<string, Team>
+    const grp = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    const money = (p: Player): boolean => p.contract.twoWay === false && p.contract.salary > 2 * leagueMinSalary()
+    // An AI club whose farm has the two-way skaters to fill the seats its money leaves.
+    const farmOf = (t: Team): Team | undefined => (t.affiliateId ? teams.get(t.affiliateId) : undefined)
+    const club = (inner(c).data.league.teams as string[])
+      .map((id) => teams.get(id)!)
+      .find((t) => {
+        if (t.id === inner(c).userTeamId) return false
+        const kept = t.roster.filter((id) => !money(players.get(id)!)).length
+        const bodies = (farmOf(t)?.roster ?? []).filter((id) => players.get(id)!.contract.twoWay !== false && grp(players.get(id)!) !== 'G').length
+        return kept + bodies >= 25
+      })!
+    const farm = farmOf(club)!
+    // The club's real money walks to the market; cheap two-way farm men fill the seats.
+    for (const id of [...club.roster]) {
+      const p = players.get(id)!
+      if (!money(p)) continue
+      club.roster = club.roster.filter((x) => x !== id)
+      p.contract.yearsRemaining = 0
+      inner(c).faPool.push(id)
+    }
+    const goalies = (): number => club.roster.filter((x) => grp(players.get(x)!) === 'G').length
+    for (const id of [...farm.roster]) {
+      const p = players.get(id)!
+      if (club.roster.length >= 25) break
+      if (p.contract.twoWay === false || (grp(p) === 'G' && goalies() >= 3)) continue
+      farm.roster = farm.roster.filter((x) => x !== id)
+      club.roster.push(id)
+    }
+    expect(club.roster.length).toBeGreaterThanOrEqual(25)
+    const floor = capFloorFor(club.finances.salaryCap)
+    expect(capUsedFor(club, inner(c).data.players)).toBeLessThan(floor)
+    const before = new Set(club.roster as string[])
+    inner(c).enforceAiCapFloor()
+    expect(capUsedFor(club, inner(c).data.players)).toBeGreaterThanOrEqual(floor)
+    expect(club.roster.length).toBeLessThanOrEqual(25)
+    // Seats were opened by sending men down, never by cutting anyone loose.
+    const down = [...before].filter((id) => !(club.roster as string[]).includes(id))
+    expect(down.length).toBeGreaterThan(0)
+    for (const id of down) {
+      expect(farm.roster as string[]).toContain(id)
+      expect(players.get(id)!.contract.twoWay).not.toBe(false)
+    }
+  }, 60_000)
 })

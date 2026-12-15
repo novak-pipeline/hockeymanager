@@ -920,6 +920,16 @@ boards, ~35-45 deg) and cycle snaps from the half-wall; scaling their zone-keepi
 boards) did not change the share, so it is not committed. Calibration, 96 games per team-game: goals 3.16, shots 31.3, save% .908;
 gates (band, S1, S5, VT15, S8, mouth, goalie) pass.
 
+### Match logic 4e: fewer shots off the boards (2026-12-14)
+
+`WIDE_SHOT` (brain.ts decideCarrier, even strength / short): a shot from within 12 ft of the side boards or over 55 deg off the net,
+inside 50 ft, is worth x0.5 - the winger drives wide, cuts in or moves it across instead. 8 games: boards / sharp-angle share of shots
+on goal 33.7% -> 29.1% (slot 21.9 -> 22.9%, high slot 10.4 -> 12.1%). SHORT of the ~20% asked: x0.1 still read 28.4% - what is left
+is not the carrier's choice: one-timers fed out wide (~4 a game; `VAL.otMaxY` 32 -> 22-24 did not move the share), cycle snaps from
+10-20 ft on the half-wall and rush wrist shots the carrier takes when nothing else is on. Next lever: where the attack carries the
+puck (wide entries, the cycle on the wall), not the shot value. Calibration, 96 games per team-game: goals 2.98, shots 30.6, save%
+.912. Gates pass (the goal-mouth test timed out under load once, passes alone).
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound

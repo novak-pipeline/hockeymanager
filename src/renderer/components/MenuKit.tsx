@@ -1,11 +1,14 @@
 /**
  * MENU KIT — the shared pieces of the front end (title, new career, load,
  * settings-from-title): scene backdrop, club crest, keyboard/controller-style
- * focus navigation, key hints and the loading card. Styles in menus.css.
+ * focus navigation, key hints and the loading card. Styles in menus.css on the
+ * Rinkside tokens (rinkside.css; shared pieces in Rinkside.tsx).
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { getScene } from '../lib/mods'
 import { teamLogoUrl } from './Crest'
+import { RinkLines } from './Rinkside'
+import './rinkside.css'
 import './menus.css'
 
 /** The scene backdrop, or null when the bridge/art isn't there. */
@@ -44,6 +47,7 @@ export function MenuBackdrop(props: {
         />
       )}
       <div className="mk-scrim" />
+      {props.tone === 'work' && <RinkLines variant="flow" />}
       <div className="mk-grain" />
     </div>
   )
