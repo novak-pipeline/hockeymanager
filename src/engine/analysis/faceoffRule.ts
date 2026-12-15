@@ -64,6 +64,7 @@ export function expectedDot(detail: StoppageDetail | undefined, reason: string |
     case 'boardPin':
     case 'misc':
     case 'fight':
+    case 'injury':
       return Math.abs(pos.x) > 25 ? { kind: 'end', xs: sgn(pos.x), ys } : { kind: 'neutral', xs: sgn(pos.x), ys }
     default:
       return null // an old stream with no detail: not judged

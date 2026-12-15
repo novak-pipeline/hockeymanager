@@ -37,6 +37,8 @@ import type {
   Player,
   PlayerId,
   SkaterSnapshot,
+  InjuryCause,
+  InjuryEvent,
   StoppageDetail,
   Team,
   XY
@@ -49,6 +51,7 @@ import { benchTilt } from '@engine/shared/scoreEffects'
 import { S5_DEV } from './carrierTilt'
 import { FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { fragilityWeight } from '@engine/shared/inGameInjury'
+import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
 import { coachFitMultiplier, playbookFor } from '@engine/league/coachProfile'
 import { S4_DEV, systemLabel } from './systems'
 import { changedFields, changesAt, type MatchChange, type StopPoint } from '@engine/shared/matchChanges'
@@ -86,6 +89,7 @@ import {
   type MoveCmd,
   type Puck
 } from './physics'
+import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
 import { FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
@@ -416,8 +420,10 @@ export const MOMENTUM_PUSH = { on: true, goalS: 35, hitS: 20, hitForce: 22, pinn
  * into a shove-and-jostle - `scrumShare` x (bodies - 1, at most 2) of the time, up to four men tied up for
  * `scrumMinS`-`scrumMaxS` s of dead time (`StoppageEvent.scrum`); a man sent off has a word with the referee
  * `jawShare` x (0.5 + temper) of the time, for `jawMinS`-`jawMaxS` s by temper (`StoppageEvent.jaw`). Hashed draws.
+ * `hold` (2026-12-14): the men in it stay together (scrum.ts) - paired at arm's length, drifting, held on the ice
+ * until it breaks up; off, they were skating to the next dot from the whistle and 15 ft apart inside 2 s.
  */
-export const AFTER_WHISTLE = { on: true, creaseFt: 12, scrumShare: 0.3, scrumMinS: 1.5, scrumMaxS: 3.5, jawShare: 0.35, jawMinS: 1.5, jawMaxS: 4 }
+export const AFTER_WHISTLE = { on: true, creaseFt: 12, scrumShare: 0.3, scrumMinS: 1.5, scrumMaxS: 3.5, jawShare: 0.35, jawMinS: 1.5, jawMaxS: 4, hold: true }
 export const CHANGE_PLAY = { on: true, maxAtOnce: 2, dGapS: 2.5, dAdv: 5, abandonFt: 16, overdueS: 22, overdueTheirs: true }
 /**
  * Bodies in front of the net (2026-12-07, owner: "tie ups / scuffles in front
@@ -993,6 +999,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const b = sw.out
         if (b === w.carrier) continue // he gets rid of it first
         if ((downUntil.get(b) ?? -1) > now) continue // gets up first
+        if (inScrum(b) || withHurt(b)) continue // he has business at the net first (or with the man who is hurt)
         const dg = Math.hypot(b.x - gate.x, b.y - gate.y)
         // They've turned it over and are coming: a man still far from the
         // door stays on and plays (a change is abandoned, not completed into
@@ -1086,17 +1093,26 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * (a penalty whistle on the hit does not make him vanish mid-fall).
    */
   const downUntil = new Map<Body, number>()
+  /** The scrum on now (scrum.ts): its men stay in it, and on the ice, until it breaks up. */
+  let scrumOn = null as ScrumPlan<Body> | null
+  /** The man hurt now (injury.ts), from the moment he goes down until he is through the bench door. */
+  let hurt = null as Hurt | null
+  const inScrum = (b: Body): boolean => scrumOn !== null && !bout && now < scrumOn.until && scrumOn.men.has(b)
   const deferredDeploy = new Map<Side, { announce: boolean; onTheFly: boolean }>()
   const downOn = (s: Side): boolean => s.skaters.some((b) => (downUntil.get(b) ?? -1) > now)
+  /** Nobody is swapped off in place while he is down, in a scrum, or with the hurt man. */
+  const heldOn = (s: Side): boolean => downOn(s) || s.skaters.some((b) => inScrum(b) || withHurt(b))
+  /** The hurt man and the men helping him: no change takes them until he is off. */
+  const withHurt = (b: Body): boolean => hurt !== null && (hurt.b === b || hurt.helpers.includes(b))
   const runDeferredDeploys = (): void => {
     for (const [s, d] of [...deferredDeploy]) {
-      if (downOn(s)) continue
+      if (heldOn(s)) continue
       deferredDeploy.delete(s)
       deploySide(s, d.announce, d.onTheFly)
     }
   }
   const deploySide = (s: Side, announce: boolean, onTheFly = false): void => {
-    if (downOn(s)) {
+    if (heldOn(s)) {
       const prev = deferredDeploy.get(s)
       deferredDeploy.set(s, { announce: announce || !!prev?.announce, onTheFly: onTheFly && (prev?.onTheFly ?? true) })
       return
@@ -1268,15 +1284,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // at the crease is a shove-and-jostle round the net; a man sent off has a word with the referee.
     let scrum: { players: PlayerId[]; s: number } | undefined
     let jaw: { player: PlayerId; s: number } | undefined
-    if (AFTER_WHISTLE.on && detail === 'goalieFreeze' && by) {
+    if (AFTER_WHISTLE.on && detail === 'goalieFreeze' && by && !hurt) {
       const nx = -by.a * GOAL_X
       const near = (q: Body): boolean => Math.hypot(q.x - nx, q.y) < AFTER_WHISTLE.creaseFt
       const atk = oppOf(by).skaters.filter(near)
       const dfn = by.skaters.filter(near)
       const d = stableDraw(now, (atk[0]?.player.id as string) ?? 'x')
       if (atk.length > 0 && dfn.length > 0 && d < AFTER_WHISTLE.scrumShare * Math.min(2, atk.length + dfn.length - 1)) {
-        const men = [...atk, ...dfn].slice(0, 4)
         const secs = Math.round((AFTER_WHISTLE.scrumMinS + (AFTER_WHISTLE.scrumMaxS - AFTER_WHISTLE.scrumMinS) * stableDraw(now + 1, 'scrum')) * 10) / 10
+        scrumOn = AFTER_WHISTLE.hold ? planScrum(atk, dfn, now, secs) : null
+        const men = scrumOn ? [...scrumOn.men] : [...atk, ...dfn].slice(0, 4)
         scrum = { players: men.map((q) => q.player.id), s: secs }
         for (const q of men) setAct(q, 'tieUp', secs)
         if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 0) + 1
@@ -1310,7 +1327,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (delayed) assessDelayed()
     // THE CODE: somebody answers for the dirty hit at this whistle.
     const answered = settleTheCode()
-    if (!answered && !boutDue && !bout) postWhistleScrum()
+    if (!answered && !boutDue && !bout && !hurt) postWhistleScrum()
     if (boutDue) startBout()
     // Tired lines change at the whistle (after a fight: when the fighters are led off, endBout).
     for (const s of sides) {
@@ -2309,6 +2326,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       ev({ t: T(), period, type: 'blockedShot', shooter: sp.shooter.player.id, blocker: sp.blocker.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(dive ? { dive: true } : {}) })
       if (tm) tm.blocked++
       loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
+      maybeHurt(sp.blocker, 'block', sp.shooter)
       return
     }
     if (sp.outcome === 'miss') {
@@ -2683,7 +2701,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !H.shorthanded && !A.shorthanded) {
         for (const h of H.skaters) for (const a of A.skaters) if (!S10_DEV.fightNear || Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
       }
-      if (fp && pairs.length > 0) {
+      if (fp && pairs.length > 0 && !hurt) {
         fp.next++
         const [hF, aF] = pairs[weightedIndex(fp.rng, pairs.map(([h, a]) => fw(h) * fw(a)))]!
         if (hF && aF) {
@@ -2693,16 +2711,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
       const ij = ctx.injury
-      if (ij && !ij.done && ij.plan.atSecond <= absNow) {
-        ij.done = true
+      // Nothing happened to a man of that side inside the window (injury.ts maybeHurt): one pulls up on his own.
+      if (ij && !ij.done && absNow >= Math.min(ij.plan.atSecond + INJURY_PLAY.windowS, INJURY_PLAY.latestS) && flight?.kind !== 'shot') {
         const s = ij.plan.homeSide ? H : A
-        const sitting = new Set([...s.sim.penalties, ...s.sim.sidelined].map((b) => b.playerId as string))
-        const ids = [...s.sim.team.lines.forwards.flat(), ...s.sim.team.lines.defensePairs.flat()].filter((id) => !sitting.has(id as string))
-        if (ids.length > 0) {
-          const ps = ids.map((id) => s.sim.resolve(id))
-          const victim = ps[weightedIndex(ij.rng, ps.map((p) => fragilityWeight(p.ratings.physical.balance)))]
-          s.sim.sidelined.push({ expiresAt: Number.MAX_SAFE_INTEGER, playerId: victim.id })
-          stat(ctx, victim.id).leftGame = true
+        const out = s.skaters.filter((b) => b !== w.carrier && b.stun <= 0 && speedOf(b) >= INJURY_PLAY.strideFt && !s.leaving.has(b))
+        if (out.length > 0) goDown(out[weightedIndex(ij.rng, out.map((b) => fragilityWeight(b.player.ratings.physical.balance)))]!, 'nonContact')
+      }
+      // Play goes on over him until his side has the puck, or it plainly cannot.
+      if (hurt && hurt.whistleAt === null) {
+        const t = now - hurt.at
+        const s = sideOf(hurt.b)
+        if (flight?.kind !== 'shot' && (t > INJURY_PLAY.capS || (t >= INJURY_PLAY.ownPuckS && w.control !== null && w.control === s) || (hurt.serious && t >= INJURY_PLAY.seriousS))) {
+          stopPlay(nearestDot({ x: puck.x, y: puck.y }), 'neutral', null, 'other', 'injury')
         }
       }
     }
@@ -2760,12 +2780,20 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     } else if (pending) {
       if (bout) stepBout()
-      else faceoffTargets()
+      else {
+        faceoffTargets()
+        // (the men in a scrum stay in it; the rest go to their spots)
+        if (scrumOn && now < scrumOn.until) for (const [b, c] of scrumCmds(scrumOn, now)) cmds.set(b, c)
+        else scrumOn = null
+        if (hurt) stepHurt()
+      }
     } else {
       // Men on their way to the bench are the change's, not the shape's.
       for (const s of sides) {
         s.leaving.clear()
         for (const sw of changing.get(s)?.swaps ?? []) s.leaving.add(sw.out)
+        // (a man lying hurt is nobody's passing option)
+        if (hurt && s.skaters.includes(hurt.b)) s.leaving.add(hurt.b)
       }
       // W3 S6: a race for a free puck opens with the man the predicted path favours
       if (tm && !race && !w.carrier && flight && (flight.kind === 'loose' || flight.kind === 'dump') && puck.z <= 3) {
@@ -3044,6 +3072,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               const ang = Math.atan2(c.y - tier.y, c.x - tier.x) + rng.float(-1.2, 1.2)
               loosen(Math.cos(ang) * rng.float(4, 9), Math.sin(ang) * rng.float(4, 9), null, sideOf(tier))
               flight!.tried.set(c, now)
+              maybeHurt(c, 'tangle', tier)
             }
           }
         } else tieUp = null
@@ -3224,7 +3253,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             }
           }
         }
-        shaping.set(b, { ox, oy, sf })
+        // (a man in a scrum stands where it puts him, bodies and crease or not)
+        shaping.set(b, inScrum(b) || withHurt(b) ? { ox: 0, oy: 0, sf: 1 } : { ox, oy, sf })
       }
     }
 
@@ -3299,8 +3329,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // Contacts → hits (the physical game reads real collisions).
       for (const ct of contacts) {
         if (pending || celebration) break
+        if (hurt && (ct.a === hurt.b || ct.b === hurt.b)) continue // nobody finishes a check on a man who is down
         const r = resolveHit(w, ct, hitIntent, rng, ctx.intensity ?? 0)
         if (!r) continue
+        // this is the one (injury.ts): he goes down, and stays down
+        const hurtBy = hitHurts(r)
+        if (hurtBy) {
+          r.knockdown = true
+          r.pinned = false
+        }
         hitKey = true
         // The contact pair (constraints.ts): the hitter drives through (or
         // holds the pin), the man hit staggers, goes down, or is pinned - both
@@ -3311,10 +3348,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const recvS = r.knockdown ? Math.max(r.victim.stun, DOWN_S.knockdown) : r.pinned ? Math.max(r.victim.stun, DOWN_S.pinned) : r.victim.stun
         setAct(r.hitter, r.pinned ? 'pin' : 'hit', r.pinned ? ACTION_FLOOR.contact.pinDoer : ACTION_FLOOR.contact.hitDoer)
         setAct(r.victim, r.knockdown ? 'down' : r.pinned ? 'pinned' : 'stagger', recvS)
+        const pushFt = Math.max(0.1, Math.hypot(r.victim.x - r.hitter.x, r.victim.y - r.hitter.y))
         ev({
           t: T(),
           period,
           type: 'hit',
+          push: { x: Math.round(((r.victim.x - r.hitter.x) / pushFt) * 100) / 100, y: Math.round(((r.victim.y - r.hitter.y) / pushFt) * 100) / 100 },
           by: r.hitter.player.id,
           on: r.victim.player.id,
           pos: { x: r.victim.x / HALF_X, y: r.victim.y / HALF_Y },
@@ -3336,6 +3375,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
         if (r.penalty && !delayed) callPenalty(r.hitter, sideOf(r.hitter)!, r.penalty, r.victim)
         maybeTheCode(r)
+        if (hurtBy) goDown(r.victim, hurtBy, r.hitter)
       }
       now += DT
       // the period clock runs only in live play (stopped from the whistle to the drop)
@@ -3534,7 +3574,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
 
-    if (pending && !celebration && !bout) conductFaceoff()
+    if (pending && !celebration && !bout && !hurt) conductFaceoff()
     if (tm) {
       if (!pending && !celebration && deadAt === null) tm.liveSeconds += FRAME_DT
     }
@@ -3888,14 +3928,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (tm) tm.scrums++
     // they go at each other and tie up (dead time: the clock is stopped)
     const { h, a } = pick
-    const d = Math.max(0.1, Math.hypot(a.x - h.x, a.y - h.y))
-    const push = Math.min(8, d * 1.5)
-    h.vx += ((a.x - h.x) / d) * push
-    h.vy += ((a.y - h.y) / d) * push
-    a.vx -= ((a.x - h.x) / d) * push
-    a.vy -= ((a.y - h.y) / d) * push
-    setAct(h, 'tieUp', HEAT_PLAY.scrumS)
-    setAct(a, 'tieUp', HEAT_PLAY.scrumS)
+    // (a man already in the scrum at the net is where he is)
+    if (!inScrum(h) && !inScrum(a)) {
+      const d = Math.max(0.1, Math.hypot(a.x - h.x, a.y - h.y))
+      const push = Math.min(8, d * 1.5)
+      h.vx += ((a.x - h.x) / d) * push
+      h.vy += ((a.y - h.y) / d) * push
+      a.vx -= ((a.x - h.x) / d) * push
+      a.vy -= ((a.y - h.y) / d) * push
+      setAct(h, 'tieUp', HEAT_PLAY.scrumS)
+      setAct(a, 'tieUp', HEAT_PLAY.scrumS)
+    }
     const u = srng.float(0, 1)
     if (u >= HEAT_PLAY.rough + HEAT_PLAY.offset) return
     const absNow = absBase + clock
@@ -3918,10 +3961,99 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       sit(instigator, instigator === h ? a : h)
     }
   }
+  // --- A man hurt (injury.ts): he goes down, the whistle, off through the bench door. -------------------------
+  /** Tonight's injury is due for a man of this side who is out there and up. */
+  function injuryDue(b: Body): boolean {
+    const ij = ctx.injury
+    return !!ij && !ij.done && !hurt && !bout && !boutDue && !pending && absBase + clock >= ij.plan.atSecond && (ij.plan.homeSide ? H : A).skaters.includes(b)
+  }
+  function hitHurts(r: { victim: Body; force: number; boards: boolean; knockdown: boolean; pinned: boolean }): 'hit' | 'boards' | null {
+    if (!injuryDue(r.victim)) return null
+    if (!r.knockdown && !r.pinned && (r.force - 4) / 26 < INJURY_PLAY.hitForce) return null
+    const cause = r.boards ? 'boards' : 'hit'
+    return hurts(ctx.injury!.rng, cause, r.victim) ? cause : null
+  }
+  function maybeHurt(b: Body, cause: 'block' | 'tangle', by: Body): void {
+    if (injuryDue(b) && hurts(ctx.injury!.rng, cause, b)) goDown(b, cause, by)
+  }
+  function goDown(b: Body, cause: InjuryCause, by?: Body): void {
+    const s = sideOf(b)
+    if (!s) return
+    // (a fight's injury has no plan of its own: its draws are hashed from the moment, the game's dice untouched)
+    const inFight = cause === 'fight'
+    const serious = inFight || !ctx.injury ? stableDraw(now, b.player.id as string) < INJURY_PLAY.serious[cause] : ctx.injury.rng.chance(INJURY_PLAY.serious[cause])
+    if (!inFight) {
+      ctx.injury!.done = true
+      stat(ctx, b.player.id).leftGame = true
+      s.sim.sidelined.push({ expiresAt: Number.MAX_SAFE_INTEGER, playerId: b.player.id })
+    }
+    const e: InjuryEvent = {
+      t: T(), period, type: 'injury', player: b.player.id, team: s.sim.team.id, pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, cause,
+      severity: serious ? 'serious' : 'light', ...(by ? { byPlayer: by.player.id } : {})
+    }
+    ev(e)
+    hurt = { b, at: now, whistleAt: null, riseAt: Infinity, goAt: Infinity, serious, ev: e, helpers: [], mass: b.mass }
+    hitIntent.delete(b)
+    if (w.passTo === b) w.passTo = null
+    if (inFight) return // on his feet already: the linesmen have them apart
+    if (w.carrier === b) loosen(b.vx * 0.5, b.vy * 0.5, null)
+    b.stun = 1e6
+    // (men go round him: he is not shoved along the ice, nor held up on his way off)
+    b.mass *= 20
+    setAct(b, 'down', 1e6)
+    downUntil.set(b, Infinity)
+  }
+  function stepHurt(): void {
+    const h = hurt!
+    const s = sideOf(h.b)
+    if (!s) {
+      hurt = null
+      return
+    }
+    const sec = (t: number): number => Math.round((t - h.at) * 100) / 100
+    const k = h.serious ? 1 : 0
+    if (h.whistleAt === null) {
+      h.whistleAt = now
+      h.ev.whistleS = sec(now)
+      h.riseAt = h.ev.cause === 'fight' ? now : now + INJURY_PLAY.lieS[k] + 1.5 * stableDraw(now, h.b.player.id as string)
+      h.goAt = h.riseAt + (h.ev.cause === 'fight' ? 0.5 : INJURY_PLAY.riseS[k])
+      h.ev.riseS = sec(h.riseAt)
+      h.ev.goS = sec(h.goAt)
+      h.helpers = s.skaters
+        .filter((b) => b !== h.b && (downUntil.get(b) ?? -1) <= now)
+        .sort((p, q) => Math.hypot(p.x - h.b.x, p.y - h.b.y) - Math.hypot(q.x - h.b.x, q.y - h.b.y))
+        .slice(0, h.serious ? 2 : 1)
+      h.ev.helpers = h.helpers.map((b) => b.player.id)
+    }
+    // the draw waits for him
+    if (pending) pending.since = now
+    if (now >= h.riseAt && h.b.stun > 0) {
+      h.b.stun = 0
+      h.b.vx = h.b.vy = 0
+      acts.delete(h.b)
+      downUntil.delete(h.b)
+    }
+    // (a light one: his team-mate sees him up and leaves him to it)
+    if (!h.serious && now >= h.goAt) h.helpers = []
+    const gate = gateOf(s)
+    if (now >= h.goAt && (Math.hypot(h.b.x - gate.x, h.b.y - gate.y) <= DOOR_HANDOVER_FT || now - h.goAt > INJURY_PLAY.walkCapS)) {
+      h.ev.offS = sec(now)
+      h.b.mass = h.mass
+      hurt = null
+      // his place is taken at the door: by the change he is already part of, else a man sent on for him
+      if (!changing.get(s)?.swaps.some((x) => x.out === h.b)) {
+        creditShift(s, now)
+        deploySide(s, true)
+      }
+      return
+    }
+    for (const [b, c] of hurtCmds(h, now, gate)) cmds.set(b, c)
+  }
   function settleTheCode(): boolean {
     const c = codeDue
     codeDue = null
-    if (!c) return false
+    // (a man is lying there: nobody drops the gloves over him)
+    if (!c || hurt) return false
     const hs = sideOf(c.hitter)
     if (!hs || !c.side.skaters.includes(c.answerer) || !hs.skaters.includes(c.hitter) || boutDue || bout) return false
     const absNow = absBase + clock
@@ -4014,6 +4146,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   function endBout(): void {
     const b = bout!
     bout = null
+    const hurtSide = b.plan.injured
     const absNow = absBase + clock
     for (const [s, x, side] of [[H, b.h, 'home'], [A, b.a, 'away']] as const) {
       const hurt = b.plan.injured === side
@@ -4024,6 +4157,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       acts.delete(x)
     }
     if (tm) tm.fights++
+    // hurt in it (fight.ts): he is not led to the box, he is taken to his bench
+    if (hurtSide) goDown(hurtSide === 'home' ? b.h : b.a, 'fight', hurtSide === 'home' ? b.a : b.h)
     for (const s of sides) {
       creditShift(s, now)
       deploySide(s, true)

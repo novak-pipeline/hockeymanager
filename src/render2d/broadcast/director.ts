@@ -21,6 +21,7 @@
 import type { GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
+import { injuryCardLine, injuryFacts } from '@engine/story/injuryWords'
 import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
 import type {
@@ -493,6 +494,15 @@ export function directBroadcast(
         }
         // the call goes up as the gloves come off (the majors come later, at the box)
         say(game, 'game', at, 'fight', `fight:${at}`, { priority: 3 })
+        break
+      }
+      case 'injury': {
+        // Restrained (owner): the call at the whistle, the card as he leaves, the game camera throughout, no replay.
+        if (ev.whistleS === undefined) break
+        if (ev.cause !== 'fight') say(game, 'game', at + ev.whistleS + 0.8, 'injury.down', `injury:${at}`, { playerId: ev.player, priority: 3 })
+        if (ev.goS === undefined || ev.offS === undefined) break
+        say(game, 'game', at + ev.goS + 0.5, 'injury.off', `injuryoff:${at}`, { priority: 2 })
+        if (presentationOn) overlay(game, 'game', at + ev.goS + 1, 6500, 3, { kind: 'injuryCard', playerId: ev.player as string, line: injuryCardLine(injuryFacts(ev, (id) => surnameOf(nameOf(id))), stableSeed(`${gameKey}|injury|${at}`)) })
         break
       }
       case 'hit': {

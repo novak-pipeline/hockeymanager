@@ -73,6 +73,8 @@ export interface ActionCue {
   pinned?: boolean
   /** hit (agent engine, W3 S2): seconds the man hit is committed (stagger, fall + get-up, or pinned) */
   receiverS?: number
+  /** hit (agent engine, 2026-12-14): which way the man hit was driven (unit, world) */
+  push?: { x: number; z: number }
   /** faceoff (agent engine, additive): the centre who lost the draw */
   loserId?: string
   /** shot (agent engine): the release type */
@@ -230,6 +232,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         // the agent engine says outright whether he was pinned (absent on its hits = not pinned)
         ...(typeof pn === 'boolean' ? { pinned: pn } : ev.force !== undefined ? { pinned: false } : {}),
         ...(ev.receiverS !== undefined ? { receiverS: ev.receiverS } : {}),
+        ...(ev.push ? { push: { x: ev.push.x, z: ev.push.y } } : {}),
       })
     } else if ((ev as { type: string }).type === 'knockdown') {
       // additive agent-engine event (tolerant read): { player | on, by?, pos?, force? } — marks
@@ -476,6 +479,8 @@ export class Choreographer {
   private lastLateral = 0
   /** The last sliding save drawn (probes): the goalie, the save's time, the feet slid and the clip. */
   lastSlide: { id: string; at: number; ft: number; clip: string } | null = null
+  /** A man who stays on his feet is thrown along the push by the renderer (hitBody.ts): his reaction clip is played lighter. */
+  directedHits = false
   /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
   onHit: ((h: HitLanded) => void) | null = null
 
@@ -680,11 +685,20 @@ export class Choreographer {
       dx = hitter ? hitter.vx : target.vx
       dz = hitter ? hitter.vz : target.vz
     }
+    // (the engine's own contact line when it says: the drawn men turn round each other fast at contact, so their
+    // places in this one frame were up to 90 degrees off it)
+    if (this.directedHits && c.push) {
+      dx = c.push.x
+      dz = c.push.z
+    }
     const push = Math.hypot(dx, dz) > 1e-3 ? hitPushDir(dx, dz, target.angle) : 'back'
     // the engine's own impact + kind + knockdown when it has them (agent engine), else read it from the closing speed
     const plan = hitPlan(rel, distToBoards(wx, wz), c.force, c.hitKind, push, c.knockdown, c.pinned)
     // reactions scale with the impact: a light hit only part-weights the stagger
-    target.layer.play(plan.target, { weight: plan.target === 'hit_stagger' ? 0.45 + 0.55 * plan.hardness : 1 })
+    // (directedHits: the renderer throws his trunk along the push, hitBody.ts; the clip rocks him one way whatever
+    // side he is hit from, so it only adds its arms and its feet)
+    const clipK = !this.directedHits ? 1 : plan.target === 'hit_stagger' ? 0.4 : plan.target.startsWith('hit_stumble') ? 0.5 : 1
+    target.layer.play(plan.target, { weight: (plan.target === 'hit_stagger' ? 0.45 + 0.55 * plan.hardness : 1) * clipK })
     const meta = CLIPS[plan.target]!
     const len = (meta.hold ?? 0) + 1.2 + (meta.next ? 1.4 : 0)
     if (plan.pinned) {

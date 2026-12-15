@@ -51,6 +51,7 @@ import {
   type TeamId,
   type TeamTactics,
   type MoraleMemoryKind,
+  type InjuryEvent,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
@@ -684,6 +685,7 @@ import {
   moneyTotal,
   moneyWords,
 } from '@engine/story/inboxBeats'
+import { injuryFacts, injuryHowLine } from '@engine/story/injuryWords'
 import {
   speakTradeLine,
   talkPersona,
@@ -9723,14 +9725,17 @@ export class Career {
       // In-game departure: the sim saw him go down — the injury is guaranteed
       // (rollInjuries then skips him, so aggregate volume barely moves).
       if (s.leftGame && player.injuryStatus === null) {
-        const injury = injureNow(player, dayRng, medical)
+        // (a watched game says how: the engine's injury event; a fight's hurt man has one too)
+        const seen = res.stream.find((e): e is InjuryEvent => e.type === 'injury' && e.player === pid)
+        const injury = injureNow(player, dayRng, medical, seen?.cause)
         const teamId = this.teamOf(pid)
         this.noteInjury(player, injury, teamId)
         if (teamId === this.userTeamId) {
           const oppId = res.homeTeamId === this.userTeamId ? res.awayTeamId : res.homeTeamId
-          this.pushInjuryNews(player, injury, true, this.data.teams.get(oppId)?.name ?? 'the opposition')
-          // Hockey soul: the code — was it a hit, and whose?
-          if (this.phase === 'regularSeason') this.noteCodeDebt(player, res)
+          const how = seen ? injuryHowLine(injuryFacts(seen, (id) => this.data.players.get(id as PlayerId)?.name ?? ''), Math.round(seen.t)) : undefined
+          this.pushInjuryNews(player, injury, true, this.data.teams.get(oppId)?.name ?? 'the opposition', how)
+          // Hockey soul: the code — was it a hit, and whose? (seen in the game: only a hit is owed for)
+          if (this.phase === 'regularSeason' && (!seen || seen.cause === 'hit' || seen.cause === 'boards')) this.noteCodeDebt(player, res, seen?.byPlayer)
         }
       }
     }
@@ -9774,7 +9779,7 @@ export class Career {
   /** An injury to one of the user's players, written for the inbox. The
    *  headline speaks the way clubs do (a body region, a timeline); the body
    *  gives the diagnosis in words that sit in a sentence. */
-  private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string): void {
+  private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string, how?: string): void {
     const n = injury.gamesRemaining
     const games = `${n} game${n === 1 ? '' : 's'}`
     const written = writeBeat({
@@ -9796,7 +9801,7 @@ export class Career {
     })
     const headline = written?.headline ?? `${p.name} out ${games}`
     const body = written?.body ?? `${p.name} has ${injuryNoun(injury.description)} and is expected to miss ${games}.`
-    this.pushNews('injury', headline.charAt(0).toUpperCase() + headline.slice(1), body.charAt(0).toUpperCase() + body.slice(1), {
+    this.pushNews('injury', headline.charAt(0).toUpperCase() + headline.slice(1), body.charAt(0).toUpperCase() + body.slice(1) + (how ? ` ${how}` : ''), {
       playerId: p.id as string,
       teamId: this.userTeamId as string,
       // PHASE 0: a real absence (3+ games) for a KEY man (top-nine forward,
@@ -31764,7 +31769,7 @@ export class Career {
 
   /** The code: one of ours went down in-game. If a genuinely physical opponent
    *  was throwing hits, that is a debt the room will remember until the rematch. */
-  private noteCodeDebt(victim: Player, res: GameOutcome): void {
+  private noteCodeDebt(victim: Player, res: GameOutcome, by?: PlayerId): void {
     // Rare by design: a real absence (not a day-to-day knock), and at most
     // three debts a season, so the code stays an event and not a chore.
     if ((victim.injuryStatus?.gamesRemaining ?? 0) < 2) return
@@ -31780,7 +31785,7 @@ export class Career {
       if (!p || p.position === 'G') continue
       cands.push({ id: pid as string, name: p.name, hits: st.hits ?? 0, aggression: p.ratings.mental.aggression })
     }
-    const hitter = pickHitter(cands)
+    const hitter = (by && cands.find((c) => c.id === (by as string))) || pickHitter(cands)
     if (!hitter) return
     if (this.codeDebts.some((d) => d.year === this.year && d.oppId === oppId && d.answered === undefined)) return
     this.codeDebts.push({ year: this.year, day: this.currentDay, oppId, victimId: victim.id as string, hitterId: hitter.id, raised: false })
