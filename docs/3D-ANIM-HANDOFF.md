@@ -996,6 +996,31 @@ step he stood there. Now 0.985.
 
 C, `SAFE_BACK`: a pass toward their line is priced by where a miss runs to, and needs a man who is set, facing it, inside the line, with room.
 
+Shot mix (6b): A alone gave 71% of shots on goal from the slot and 4% from the point. `POINT_SHOT`: a D with a lane, or a lane and a mate in
+front of the goalie, shoots. The total is held by what reaches the net, not by fewer decisions: `SHOT_BLOCK.base` 1.5 -> 2.1, `missBase`
+0.3 -> 0.36, `missPress` 0.35 -> 0.8 (a man with a checker on him misses), `finishK` 0.82. First version, 10 games: slot 54%, point 15%, D 27% of shots on
+goal; a man in the slot with a clear lane still shoots 32%. The targets (D a quarter to a third of shots on goal, about 30 shots a team) are
+ESTIMATES: nothing in our docs measures them. Offsides: the pass check now reads the PUCK, not the carrier's body (he backed over the line
+and passed it in on top of his mates): 2-3 a game, most of them a puck bouncing off a man on his way out.
+
+Power play: it fell to 14% (from 16-18%): `SAFE_BACK` had priced the feed to the point out of the set-up (off on the power play now) and the
+stronger blocking shut its lanes (`PP_LANE` 0.5 -> 0.38); `ppFinishK` 1.42 -> 1.6. Past INCLOSE.deadline in tight the danger rules let go of the
+carrier and the shot comes first, from a decent angle only (VT16 camping came back without it, corner shots without the angle). The
+shot is set ABOVE the best other option: a fixed lift was outbid by VAL.oz. Camping 0 in 120 games (the gate's 40 pass by luck at ~1 in 40).
+A puck a side let slip over the line itself and a defender only knocked back in is a delayed offside (it was "the defenders put it in").
+
+Same 32 seeds, 6498476a against now: left the slot, then shot 3.56 and 3.56 a game (from the corner 3.1 and 2.8); why, now: passed up a clear
+lane 1.5, pushed wide by a man on him 1.1, wide on the goalie 0.7, lane blocked 0.3 - many of the first are shots loaded inside and released as
+he crossed the edge. Clear lane and he shoots 31.2% and 28.4%: the same ~49 shots a game from more clear-lane touches (160 and 172).
+Over 10 games these counts swing by more than one a game: compare them over 30.
+
+A line change a whistle started is cut back to ones and twos when play is on again before they are off (both D were seen leaving at once).
+
+Trap: `VAL.oz` also priced the puck LOST in a side's own end, so raising it made every breakout a panic (settled forechecks 28 -> 18 per three
+games). `VAL.ozRisk` (0.14) now prices the loss. At the dots: of the carriers who bring it there themselves after an entry (a quarter of
+entries) 12% have nobody within 8 ft, 3% through the middle. Tried and dropped: the goal-side man stepping out to a carrier chased from
+behind - it released the chaser and the new man came late (27% alone).
+
 The offside judge (VT18) and the sim disagree by 0.06 ft on when the puck has left the zone (0.75 against 0.625 + frames): a puck that bounces
 off the boards at 24.3 ft and is picked up by a man who is onside can read as a missed call.
 

@@ -188,8 +188,9 @@ export const AGENT_TUNING = {
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
   // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
-  // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68
-  finishK: 0.68,
+  // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
+  // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
+  finishK: 0.78,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -208,7 +209,9 @@ export const AGENT_TUNING = {
   /** Share of intercepted passes the scorer logs as the passer's giveaway (bookkeeping only: play is unchanged). */
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
-  missBase: 0.3,
+  missBase: 0.36,
+  /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. */
+  missPress: 0.8,
   /** Poke-check success scale (takeaways). */
   pokeK: 0.04,
   /** Stick-check success multiplier on a carrier who is standing still. */
@@ -238,7 +241,7 @@ export const AGENT_TUNING = {
   // with time) - and for the S8 kill (its lane and seam men, the box shading to
   // the puck). With the S8 set-ups, entries and the lane read in and the old
   // 1.12 the coach run read PP% 16.7 (S7 16.6): the play changed, not the finish.
-  ppFinishK: 1.42
+  ppFinishK: 1.6
 }
 
 /** The power play's finishing edge over the 5-on-5 xG surface (W3 S8: AGENT_TUNING.ppFinishK, tunable by the harness). */
@@ -683,6 +686,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   /** W3 S10: when the lineup's last change was done (the linesman's patience runs from here). */
   let linedAt = null as number | null
   let foHold = 0
+  /** The last time a side had the puck on a stick (blueLines: who let it over the line). */
+  let lastHeld = null as { side: Side; t: number } | null
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
   let celebration = null as { scorer: Body; side: Side; flyAt: number; tapAt: number; until: number } | null
   let delayed: DelayedPenalty | null = null
@@ -1008,6 +1013,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const stepChanges = (): void => {
     for (const [s, ch] of changing) {
       const gate = gateOf(s)
+      // (a whistle sends the whole line; play is on again before they are all off: ones and twos from here, never both defencemen -
+      // the one further from the door stays on and goes when his turn comes)
+      if (CHANGE_PLAY.on && !pending && ch.swaps.length > 1) {
+        const far = (q: { out: Body }): number => Math.hypot(q.out.x - gate.x, q.out.y - gate.y)
+        const keep: Change['swaps'] = []
+        for (const q of [...ch.swaps].sort((x, y) => far(x) - far(y))) {
+          const isD = q.out.player.position === 'D'
+          if (q.inId === null || (keep.length < CHANGE_PLAY.maxAtOnce && !(isD && keep.some((x) => x.out.player.position === 'D')))) keep.push(q)
+          else (ch.queue ??= []).push(q)
+        }
+        if (keep.length < ch.swaps.length) ch.swaps = keep
+      }
       for (let i = ch.swaps.length - 1; i >= 0; i--) {
         const sw = ch.swaps[i]
         const b = sw.out
@@ -2027,7 +2044,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       travel = Math.hypot(at.x - from.x, at.y - from.y)
     } else {
       const pMiss = clamp(
-        AGENT_TUNING.missBase * (1.35 - acc * 0.7) * (0.75 + dist / 110) * (1 + pressure * 0.35) * (tipper ? 1.25 : 1),
+        AGENT_TUNING.missBase * (1.35 - acc * 0.7) * (0.75 + dist / 110) * (1 + pressure * AGENT_TUNING.missPress) * (tipper ? 1.25 : 1),
         0.08,
         0.65
       )
@@ -3517,6 +3534,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (c.vx * s.a > 0) c.vx = 0
           puck.vx = c.vx
         }
+        lastHeld = { side: s, t: now }
         if (blueLines()) continue
       } else if (flight?.kind === 'shot' && flight.shot) {
         const sp = flight.shot
@@ -3818,7 +3836,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       lineKeyframe()
       const carried = w.carrier !== null && w.control === s
       // the defenders put it in their own zone: nobody is offside
-      if (!carried && propelledBy !== s) continue
+      // (... unless they only knocked it off the man of `s` who had just let it out over the line himself: his mates inside are offside)
+      if (!carried && propelledBy !== s && !(flight?.kind === 'loose' && lastHeld && lastHeld.side === s && now - lastHeld.t < 0.6)) continue
       if (checkOffside(s, carried)) return true
       s.entryAt = now
       if (!tm) continue
@@ -4263,7 +4282,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (f) f.untouched = false
     if (hs) propelledBy = hs
     // a delayed offside: an attacker it bounced off in the zone has touched it (whistle)
-    if (hs && w.delayedOffside === hs && zoneIn.get(hs) && hit.b !== hs.goalie) callOffside(hs, false)
+    if (hs && w.delayedOffside === hs && zoneIn.get(hs) && hit.b !== hs.goalie) {
+      if (tm) tm.dbg['offBounce'] = (tm.dbg['offBounce'] ?? 0) + 1
+      callOffside(hs, false)
+    }
   }
   /** Fastest free puck by what sent it, and any over the plausible cap for that action (constraints.ts PUCK_SPEED). */
   function notePuckSpeed(): void {

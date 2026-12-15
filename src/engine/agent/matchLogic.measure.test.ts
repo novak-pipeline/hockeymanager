@@ -15,6 +15,7 @@ import { it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { ODD, emptyChangeRush, emptyGoalie, emptyNetFront, emptyOdd, judgeChangeRush, judgeGoalie, judgeNetFront, judgeOdd } from '@engine/analysis/matchLogic'
+import { judgeSpecialTeams, sumSpecialTeams, type SpecialTeamsReport } from '@engine/analysis/specialTeams'
 import { AFTER_WHISTLE, AGENT_TUNING, BURST, CHANGE_PLAY, GOALIE_PLAY, MOMENTUM_PUSH, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
 import { BREAKAWAY_DEKE, DEKE, GAP_PLAY, KEEP_IN, PASS_PLAY, ZONE_PLAY, VAL, JOB_HOLD, PERSONA, PRESS_CLOSE, RUSH_PLAY, SLOT_D, SUPPORT_PLAY, SURGE, WALL_PRESS } from './brain'
 import { PHYS, SPRINT } from './physics'
@@ -41,6 +42,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   const team = (i: number) => data.teams.get(teams[i % teams.length]!)!
   const isD = (id: string): boolean => res(id as PlayerId)?.position === 'D'
   const gl = emptyGoalie()
+  const sts: SpecialTeamsReport[] = []
   const nf = emptyNetFront()
   const cr = emptyChangeRush()
   const od = emptyOdd()
@@ -58,6 +60,7 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   for (let i = 0; i < games; i++) {
     const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i, agentTelemetry: tm })
     judgeGoalie(out.stream, gl)
+    sts.push(judgeSpecialTeams(out.stream))
     judgeNetFront(out.stream, nf, `g${i}`)
     judgeChangeRush(out.stream, cr, isD, `g${i} seed ${5000 + i}`)
     judgeOdd(out.stream, od, `g${i}`)
@@ -111,8 +114,9 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   }
   const f2 = (x: number): string => x.toFixed(2)
   const share = (n: number, d: number): string => `${((100 * n) / Math.max(1, d)).toFixed(1)}%`
+  const st = sumSpecialTeams(sts)
   const lines = [
-    `games ${games}: goals ${f2(goals / games)} a game (pp ${f2(ppGoals / games)}, empty net ${f2(en / games)}), shots ${f2(shots / games)}, save% ${(1 - (goals - en) / Math.max(1, shots)).toFixed(4)} | GOALIE_PLAY ${JSON.stringify(GOALIE_PLAY)} finishK ${AGENT_TUNING.finishK}`,
+    `games ${games}: goals ${f2(goals / games)} a game (pp ${f2(ppGoals / games)}, PP% ${((100 * st.ppGoals) / Math.max(1, st.opps.home + st.opps.away)).toFixed(1)} of ${f2((st.opps.home + st.opps.away) / games)}, empty net ${f2(en / games)}), shots ${f2(shots / games)}, save% ${(1 - (goals - en) / Math.max(1, shots)).toFixed(4)} | GOALIE_PLAY ${JSON.stringify(GOALIE_PLAY)} finishK ${AGENT_TUNING.finishK}`,
     `GOALS by how the goalie was beaten: ${Object.entries(gl.by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n} (${share(n, gl.goals)}, he was ${f2((gl.offBy[k] ?? 0) / n)} ft off his spot)`).join(' | ')}`,
     `GOALIE off his set spot at the release (ft): all shots on goal median ${f2(pct(gl.offAll, 0.5))} p90 ${f2(pct(gl.offAll, 0.9))} | one-timers (${gl.offOneT.length}) median ${f2(pct(gl.offOneT, 0.5))} p90 ${f2(pct(gl.offOneT, 0.9))} | one-timers off a pass across the slot (${gl.offCross.length}, ${f2(gl.offCross.length / games)} a game) median ${f2(pct(gl.offCross, 0.5))} mean ${f2(mean(gl.offCross))} p90 ${f2(pct(gl.offCross, 0.9))}, scored ${gl.crossGoals} (${share(gl.crossGoals, gl.offCross.length)})`,
     `SHOOTING % by the extra net he had left open (none / up to 10% / 10-30% / over 30%): ${gl.gapShots.map((n, k) => `${share(gl.gapGoals[k]!, n)} of ${n}`).join(' | ')}`,

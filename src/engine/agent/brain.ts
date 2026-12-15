@@ -123,7 +123,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.4, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, ozRisk: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -237,7 +237,7 @@ export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45,
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
@@ -261,7 +261,7 @@ export const KEEP_IN = { on: true, marginS: 0.3 }
  * (laneOpen); from the point with a lane over `pointLane` x`pointK`. After `patientS` of possession the shot climbs to x`lateK` over
  * `patienceS`. A one-timer needs `otLane`, a loaded shot is pulled down under `holdLane`. `pointFt` is how far inside the line a point man stands.
  */
-export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.22, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
+export const ZONE_PLAY = { on: true, farFt: 28, farK: 0.4, lane: 0.55, shutK: 0.25, otLane: 0.6, holdLane: 0.05, pointFt: 6, patientS: 10, patienceS: 12, lateK: 1.5, pointLane: 0.7, pointK: 0.8 }
 export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, minXg: 0.2, longBackFt: 20, panicPressure: 0.6 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -482,6 +482,12 @@ export function xgAt(x: number, y: number, a: number): number {
   return shotXg({ x: x / 100, y: y / 42.5 }, a)
 }
 
+/**
+ * POINT_SHOT (Match logic 6): a D beyond `fromFt` of the net, inside `halfW`, with a lane of `lane` - or `screenLane` with a mate within
+ * `screenFt` of the net - shoots: worth `add` more, x`screenK` with the screen. (Estimate, no source in our docs: D take about a quarter to
+ * a third of a team's shots on goal.)
+ */
+export const POINT_SHOT = { on: true, fromFt: 40, halfW: 34, lane: 0.6, screenLane: 0.4, screenFt: 16, add: 0.3, screenK: 1.5 }
 /** SAFE_BACK (Match logic 6): passes toward their blue line - `k` the price of a miss that runs out of the zone, `notReadyK` to a man not set for it. */
 export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, marginFt: 5, outV: 6, openFt: 9, reachFt: 5, k: 0.06, notReadyK: 0.3 }
 /**
@@ -491,10 +497,10 @@ export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, margi
  * is as good as it will get he shoots (`nowK`), and more so the better he reads the game (`readK`); skating out of a good spot costs
  * him the chance he leaves (`leaveK`), skating to a better one is worth part of it (`pathK`). `minXg` is where the danger area starts; past
  * `maxAng` rad off the net's middle it is no chance (x`wideK`). Nothing goes INTO the slot without `roomFt` ft or a lane there (x`feedK` a
- * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.4
+ * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.5
  * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
  */
-export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.5, nowK: 3, readK: 4, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.15 }
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.36, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.35, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
 /** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
 export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
 /** Where each man is cutting to (by body: a game's bodies are its own). */
@@ -504,7 +510,9 @@ export function dangerAt(opps: readonly Body[], x: number, y: number, a: number,
 }
 
 /** Expected value of having the puck at (x,y) for the side attacking `a`. */
-export function posValue(x: number, y: number, a: number): number {
+/** `oz`: what their zone is worth as a base - VAL.oz for our own possession, VAL.ozRisk when it prices a puck LOST to the other side (raised
+ * with VAL.oz, every man in his own end threw it away before a forecheck could set: 28 -> 18 settled forechecks per three games). */
+export function posValue(x: number, y: number, a: number, oz: number = VAL.oz): number {
   const adv = x * a
   // In the zone: the possession is worth a base (a chance will come) plus
   // part of what a shot from here is worth — holding a spot is worth LESS
@@ -514,8 +522,8 @@ export function posValue(x: number, y: number, a: number): number {
     // Behind the goal line nothing can be made (no shot, the net in the way):
     // it is worth less than the same puck in front — you pass through, you
     // don't set up shop there.
-    if (adv > GOAL_X - 1) return VAL.oz * VAL.behindNet
-    return VAL.oz + VAL.kPos * xgAt(x, y, a)
+    if (adv > GOAL_X - 1) return oz * VAL.behindNet
+    return oz + VAL.kPos * xgAt(x, y, a)
   }
   // Outside their zone: the value of territory rises toward their blue line
   // (joining the zone value there), so a turnover deep in your own end costs
@@ -698,7 +706,7 @@ export function shotValue(me: Side, opps: readonly Body[], c: Body, x: number, y
   // far more often than a shot from the half-wall.
   let below = 0
   if (L > 45) for (const b of me.skaters) if (b !== c && (b.x - x) * a > 15) below++
-  const turnover = (1 - lane) * 0.6 * posValue(x, y, -a)
+  const turnover = (1 - lane) * 0.6 * posValue(x, y, -a, VAL.ozRisk)
   // A shot from a bad angle makes no play: the goalie steers it to the
   // corner, nobody can tip it. The rebound/tip value fades past ~45°.
   const angle = (Math.atan2(Math.abs(y), Math.max(Math.abs(nx - x), 0.1)) * 180) / Math.PI
@@ -780,7 +788,8 @@ export function dekeChance(c: Body, o: Body, goalie: boolean): number {
 }
 
 /** Shot blocking: per-body chance scale for a body square in the lane. */
-export const SHOT_BLOCK = { base: 1.5 }
+// (Match logic 6: 1.5 -> 2.1 with the point shots back and the slot shot from more: ~20 blocks a game, and lanes read open that were not)
+export const SHOT_BLOCK = { base: 2.1 }
 /**
  * W3 S9b, the long shot at an empty net: the puck takes ~1 s to get from the
  * red line to the goal, and a man down the lane steps into its path while it
@@ -959,7 +968,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // where the failed attempt leaves them the puck: off a block where he
     // stands; wide from our half it is iced back to our end
     const iced = adv < 0 && !me.shorthanded
-    const lost = (1 - lane) * posValue(c.x, c.y, -a) + lane * (1 - onTarget) * (iced ? posValue(-a * (GOAL_X - 20), 0, -a) : posValue(nx0, 0, -a))
+    const lost = (1 - lane) * posValue(c.x, c.y, -a, VAL.ozRisk) + lane * (1 - onTarget) * (iced ? posValue(-a * (GOAL_X - 20), 0, -a, VAL.ozRisk) : posValue(nx0, 0, -a, VAL.ozRisk))
     opts.push({ ev: pIn * VAL.shoot - lost, act: { kind: 'shoot' } })
   }
 
@@ -1107,7 +1116,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
         const dq1 = dangerAt(opps, qx, qy, a, Math.min(tc, 0.8))
         dangV = dq1 > dangNow ? DANGER.pathK * (dq1 - dangNow) * retEff : xgHere >= DANGER.minXg ? -DANGER.leaveK * (dangNow - dq1) : 0
       }
-      const cost = posValue(qx, qy, -a)
+      const cost = posValue(qx, qy, -a, VAL.ozRisk)
       // Holding it in close costs a little more every moment (the box closes).
       let ev = retEff * v - (1 - retEff) * cost * 0.9 * tilt.risk - (inClose && qClose ? INCLOSE.holdCost * heldClose : 0)
       ev = tilted(ev, protect ? tilt.protect : tilt.carry) - (oddMan && qCorner ? RUSH_PLAY.cornerCost : 0)
@@ -1186,7 +1195,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // carry round him was always worth as much, so nobody tried one (flow.measure: ~1 a game).
       // (on the way in - the neutral zone, their line: in the zone the ice behind him is read already)
       const past = FLOW_PLAY.on && FLOW_PLAY.dekes && !me.powerPlay && adv < BLUE_X + DEKE_PLAY.entryFt ? pb * DEKE_PLAY.pastV * VAL.oz * clamp(dekeSkill(c) * 2 - DEKE_PLAY.handsMin, 0, 1.4) : 0
-      const ev = tilted((pb * posValue(bx, by, a) + past - (1 - pb) * posValue(c.x, c.y, -a) * 0.9 * tilt.risk) * DEKE.valueS, tilt.deke)
+      const ev = tilted((pb * posValue(bx, by, a) + past - (1 - pb) * posValue(c.x, c.y, -a, VAL.ozRisk) * 0.9 * tilt.risk) * DEKE.valueS, tilt.deke)
       // The move fits the space: wide around a man who is inside him with
       // room on the outside; a toe drag on a man in stick reach; otherwise a
       // shoulder fake or the forehand-backhand.
@@ -1309,6 +1318,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (alone && (f.R.x - c.x) * a < 4) continue
       // Offside: never feed a man already over the line ahead of the puck.
       if (f.R.x * a > BLUE_X && adv < BLUE_X - 0.5) continue
+      // (read by the PUCK: backed up over the line with his body still inside and the puck out, he slid it straight back in on top of
+      // mates who were now offside - most of the 13 delayed offsides a game)
+      if (f.R.x * a > BLUE_X - 1 && w.puck.x * a < BLUE_X - 0.6 && me.skaters.some((b) => b !== c && b.x * a > BLUE_X + 1)) continue
       // Game flow: and from inside their zone no pass that lands ON their line
       // (a mate still coming over it): the puck slides back onto the line with
       // his own men inside (flow.measure: 3 touches in 96 games the stream's
@@ -1364,7 +1376,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // tied up or stripped before he can do anything with it.
       // (nobody in the slot has eleven feet: there a stick's length is open)
       v *= clamp(f.open / (slotMan ? DANGER_PLAY.slotOpenRef : 11), 0.2, givesGround ? 1 : 1.2)
-      const cost = posValue(f.R.x, f.R.y, -a)
+      const cost = posValue(f.R.x, f.R.y, -a, VAL.ozRisk)
       let ev = comp * v - (1 - comp) * cost * 0.8 * tilt.risk
       if (!gains) {
         ev -= PROGRESS.noGainK * tilt.progress * Math.max(v, 0)
@@ -1394,7 +1406,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const at = { x: a * 88, y: side * 30 }
       let chase = 0
       for (const r of me.skaters) if (r !== c) chase = Math.max(chase, 1 - clamp(reachTime(r, at.x, at.y) / 4, 0, 1))
-      const ev = (0.25 + chase * 0.25) * posValue(a * 80, side * 30, a) - 0.45 * posValue(a * 80, side * 30, -a) * 0.6
+      const ev = (0.25 + chase * 0.25) * posValue(a * 80, side * 30, a) - 0.45 * posValue(a * 80, side * 30, -a, VAL.ozRisk) * 0.6
       // (W3 S4: the system's entry style and its dump-and-change regroup)
       const sysK = entryK * (S4_DEV.tilts && pb.regroup === 'dumpChange' ? SYSTEM_TILT.dumpChange : 1)
       opts.push({ ev: tilted(ev * (0.8 + dumping * 0.4) * (ev > 0 ? sysK : 1 / sysK), tilt.dump), act: { kind: 'dump', at, speed: rimSpeed(c, at, 1.35), lift: 0, play: 'dumpIn' } })
@@ -1406,7 +1418,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const at = { x: c.x + a * 32, y: clamp(c.y + side * 6, -38, 38) }
       let chase = 0
       for (const r of me.skaters) chase = Math.max(chase, 1 - clamp(reachTime(r, at.x, at.y) / 3, 0, 1))
-      const ev = (0.3 + chase * 0.35) * posValue(at.x, at.y, a) - 0.5 * posValue(at.x, at.y, -a)
+      const ev = (0.3 + chase * 0.35) * posValue(at.x, at.y, a) - 0.5 * posValue(at.x, at.y, -a, VAL.ozRisk)
       opts.push({ ev: tilted(ev, tilt.chip), act: { kind: 'dump', at, speed: rimSpeed(c, at, 1.2), lift: 4, play: 'nzChip' } })
     }
     if (adv < -BLUE_X) {
@@ -1414,7 +1426,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (or a desperate man) fires it down the ice.
       const side = c.y >= 0 ? 1 : -1
       const chipAt = { x: a * 8, y: side * 40 }
-      const ev = 0.4 * posValue(chipAt.x, chipAt.y, a) - 0.5 * posValue(chipAt.x, chipAt.y, -a) * 0.8
+      const ev = 0.4 * posValue(chipAt.x, chipAt.y, a) - 0.5 * posValue(chipAt.x, chipAt.y, -a, VAL.ozRisk) * 0.8
       // (W3 S4: the rim breakout takes it off the boards up the strong side)
       // The boards (owner: "not sure if we have any chip / clear up the boards that I see"): the
       // glass-and-out is the play of a man with a forechecker on him (or killing a penalty, or
@@ -1443,7 +1455,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       for (const r of me.skaters) if (r !== c) tUs = Math.min(tUs, reachTime(r, at.x, at.y))
       for (const o of opps) tThem = Math.min(tThem, reachTime(o, at.x, at.y))
       const pUs = clamp(sigmoid((tThem - tUs) * 1.5), 0.1, 0.9)
-      const ev = pUs * posValue(at.x, at.y, a) - (1 - pUs) * posValue(at.x, at.y, -a) * 0.8 * tilt.risk
+      const ev = pUs * posValue(at.x, at.y, a) - (1 - pUs) * posValue(at.x, at.y, -a, VAL.ozRisk) * 0.8 * tilt.risk
       opts.push({ ev: tilted(ev, tilt.chip), act: { kind: 'dump', at, speed: rimSpeed(c, at, 1.2), lift: 0, play: 'rim' } })
     }
   }
@@ -1487,6 +1499,16 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     for (const o of opts) {
       const act = o.act
       if (act.kind === 'shoot' && others && o.ev > 0) o.ev *= !me.powerPlay && dNc > ZONE_PLAY.farFt ? distK : 1
+    }
+  }
+  // POINT_SHOT: the point man with a lane, or with a body in front of the goalie, puts it on net (tips, screens, rebounds)
+  if (POINT_SHOT.on && adv > BLUE_X && !opp.pulled && !me.powerPlay && c.player.position === 'D') {
+    const dN = Math.hypot(a * GOAL_X - c.x, c.y)
+    const lane = laneOpen(opps, c.x, c.y, a)
+    const screen = me.skaters.some((b) => b !== c && Math.hypot(a * GOAL_X - b.x, b.y) < POINT_SHOT.screenFt)
+    if (dN > POINT_SHOT.fromFt && Math.abs(c.y) < POINT_SHOT.halfW && lane >= (screen ? POINT_SHOT.screenLane : POINT_SHOT.lane)) {
+      const q = 0.6 + 0.8 * r01(c.player.ratings.technical.slapShot ?? c.player.ratings.technical.wristShot)
+      for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + POINT_SHOT.add * q * lane * (screen ? POINT_SHOT.screenK : 1)
     }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his
@@ -1544,7 +1566,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // SAFE_BACK (Match logic 6, owner: "a lot of dumb missed passes or backwards passes that go out of the zone"): in their zone a pass
   // toward the line is priced by where a miss goes - out over it the whole possession is gone - and goes only to a man who is there:
   // set, his chest to it, well inside the line
-  if (SAFE_BACK.on && adv > BLUE_X && !opp.pulled) {
+  if (SAFE_BACK.on && adv > BLUE_X && !opp.pulled && !me.powerPlay) {
     const py = r01(c.player.ratings.technical.passing)
     const sig = (PASS_PLAY.aimBase + Math.pow(1 - py, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * PASS_PLAY.aimPressure)
     for (const o of opts) {
@@ -1566,7 +1588,14 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   // DANGER: the slot is their ground to defend - the puck goes in there to be shot. Into a covered man, or on his own stick with no
   // lane waiting there, it is not the play (the puck went through the slot 300 times a game and 11% of those were shots)
-  if (danger && !me.powerPlay) {
+  // (past his moment in tight - INCLOSE.deadline - anything that gets it off his stick is on, and the shot first: VT16's crease camping)
+  const overdue = w.nearBy === c && w.nearSince >= 0 && w.t - w.nearSince > INCLOSE.deadline && !opp.pulled
+  // (over the best of the rest: a fixed lift was outbid by what holding the zone is worth, and he stood in the crease with it)
+  if (overdue && netAng < DANGER.maxAng) {
+    const top = Math.max(0, ...opts.map((o) => o.ev))
+    for (const o of opts) if (o.act.kind === 'shoot') o.ev = top + DANGER.overdueK
+  }
+  if (danger && !me.powerPlay && !overdue) {
     const inD = (x: number, y: number): boolean => x * a < GOAL_X - 2 && Math.abs(y) < SLOT_SHOOT.halfW && Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft
     const here = inD(c.x, c.y)
     for (const o of opts) {
@@ -1792,7 +1821,8 @@ function assignRoles(me: Side, pool: Body[], table: readonly RoleSpot[], targets
  */
 export const SCREEN = { minShotFt: 45, outFt: 6 }
 /** W3 S8: a power-play shot from beyond `minFt` is taken only through a lane at least this open (laneOpen); a one-timer on the power play likewise (`oneTimer`), else he catches it. */
-export const PP_LANE = { min: 0.5, minFt: 22, oneTimer: 0.5 }
+// (0.5 -> 0.38 with SHOT_BLOCK 1.5 -> 2.1: the same bodies in the lane as before)
+export const PP_LANE = { min: 0.38, minFt: 22, oneTimer: 0.38 }
 /** W3 S8: the power play's net-front man screens at least this hard (the playbook's screen is the 5-on-5 one). */
 export const PP_SCREEN_K = 0.85
 
@@ -2276,9 +2306,13 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // D can backpedal is met by a D who has pivoted and is skating.
       const lead = GAP_PLAY.on ? GAP_PLAY.leadS : D_SAFETY.gapLead
       const backOk = csp < presser.caps.topBack * 0.85
+      // (a mate of the carrier open in the middle with him: the middle comes first, he stays inside)
+      const beside = opp.skaters.some((o) => o !== threat && o.x * a < cx * a + 12 && Math.abs(o.y) < 18 && !me.skaters.some((q) => q !== presser && Math.hypot(q.x - o.x, q.y - o.y) < 12))
       cmds.set(presser, {
         tx: cx + threat.vx * lead + ux * gap,
-        ty: (cy + threat.vy * lead) * 0.8 + uy * gap,
+        // (GAP_PLAY: a man coming down the wall is steered, but from a stick away - the D sat 15-18 ft inside him, most of the
+        // entries with nobody near)
+        ty: (cy + threat.vy * lead) * (GAP_PLAY.on && !beside ? GAP_PLAY.wallK : 0.8) + uy * gap,
         speed: presser.caps.top,
         arrive: true,
         urgency: 1,

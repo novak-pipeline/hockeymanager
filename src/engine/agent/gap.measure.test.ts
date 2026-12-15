@@ -37,6 +37,9 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
   let freeOdd = 0
   let entries = 0
   let deep = 0
+  let dots = 0
+  let dotsFree = 0
+  let dotsWide = 0
   const why: Record<string, number> = {}
   const good: string[] = []
   const cr = emptyChangeRush()
@@ -50,6 +53,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
     let gainT = 0
     let side: boolean | null = null
     let red = -1
+    let came: string | null = null
     for (const e of out.stream) {
       if (e.type === 'faceoff') live = true
       if (e.type === 'whistle' || e.type === 'goal' || e.type === 'periodEnd') live = false
@@ -62,6 +66,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
         side = home
         gainT = playAbsT(e)
         red = -1
+        came = null
       }
       const a = (home ? 1 : -1) * Math.sign(e.awayGoalie.pos.x || 1)
       const me = (home ? e.home : e.away).find((s) => s.player === e.puckCarrier)
@@ -96,6 +101,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
       }
       if (cross(25)) {
         entries++
+        came = e.puckCarrier as string
         add('rush: blue line', nd)
         closing.push(V(me) - V(nD))
         if (any > 15) free++
@@ -109,6 +115,13 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
           why[k] = (why[k] ?? 0) + 1
         }
         if (nd < 11 && red > 0 && red < 22 && V(me) > 16 && V(nD) > 10 && good.length < 8) good.push(`seed ${5000 + g} P${e.period} ${(e.t - 4).toFixed(0)}-${(e.t + 4).toFixed(0)} s (gap ${red.toFixed(0)} ft at the red line, ${nd.toFixed(0)} at the blue, carrier ${V(me).toFixed(0)} ft/s, D ${V(nD).toFixed(0)})`)
+      }
+      if (came !== null && came !== e.puckCarrier) came = null
+      if (came !== null && cross(69)) {
+        dots++
+        came = null
+        if (any > 8) dotsFree++
+        if (any > 8 && Math.abs(cy) < 24) dotsWide++
       }
       if (cross(54)) add('rush / entry: top of the circles', nd)
       const dNet = Math.hypot(89 - cx, cy)
@@ -130,7 +143,7 @@ it.skipIf(!process.env.GAP_MEASURE)('gap: D to the carrier and to his check', ()
   const lines = [
     `games ${games} ${process.env.GAP_SET ?? ''}: carrier with nobody goal-side (level men beside him included) ${(cr.breakaways / games).toFixed(1)}, clear breakaways ${(clear / games).toFixed(1)}, odd-man rushes ${(cr.oddMan / games).toFixed(1)} a game`,
     `GAP ft, nearest D to the carrier, median / p90: ${Object.keys(G).sort().map((k) => `${k} ${q(G[k]!, 0.5)} / ${q(G[k]!, 0.9)}`).join(' | ')}`,
-    `ENTRIES carried in ${(entries / games).toFixed(1)} a game: nobody at all within 15 ft ${((100 * free) / Math.max(1, entries)).toFixed(1)}% (${((100 * freeOdd) / Math.max(1, entries)).toFixed(1)}% with the numbers), nearest D over 25 ft ${((100 * deep) / Math.max(1, entries)).toFixed(1)}%; carrier faster than the D by ft/s p50 ${q(closing, 0.5)} p90 ${q(closing, 0.9)} | over 25 ft because: ${Object.entries(why).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${((100 * n) / Math.max(1, deep)).toFixed(0)}%`).join(', ')}`,
+    `ENTRIES carried in ${(entries / games).toFixed(1)} a game: nobody at all within 15 ft ${((100 * free) / Math.max(1, entries)).toFixed(1)}% (${((100 * freeOdd) / Math.max(1, entries)).toFixed(1)}% with the numbers); the carrier himself gets to the dots on ${((100 * dots) / Math.max(1, entries)).toFixed(0)}%, there with nobody within 8 ft ${((100 * dotsFree) / Math.max(1, dots)).toFixed(0)}% (inside the dots' width ${((100 * dotsWide) / Math.max(1, dots)).toFixed(0)}%); nearest D over 25 ft ${((100 * deep) / Math.max(1, entries)).toFixed(1)}%; carrier faster than the D by ft/s p50 ${q(closing, 0.5)} p90 ${q(closing, 0.9)} | over 25 ft because: ${Object.entries(why).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${((100 * n) / Math.max(1, deep)).toFixed(0)}%`).join(', ')}`,
     ...good.map((s) => '  ' + s)
   ]
   mkdirSync('.cache', { recursive: true })
