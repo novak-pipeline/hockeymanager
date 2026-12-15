@@ -59,7 +59,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
 - `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
-- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
+- `broadcast-snaps.mjs` (64) —
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
 - `card-sheet.mjs` (51) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
 - `cards-snap.mjs` (128) Walk the card packs in the REAL built app: open a sealed pack, browse the binder, save, reload.
@@ -279,8 +279,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (4523) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
-- `brain.ts` (2828) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +62
+- `agentSim.ts` (4541) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
+- `brain.ts` (2941) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +66
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `fight.ts` (333) A fight, as a timed sequence (agent engine). · FightSide, FightPlan, Fighter, fighterOf, approachSeconds, planFight +7
@@ -294,7 +294,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scrum.ts` (147) The men in a post-whistle scrum stay in it (owner, 2026-12-14): opponents pair off at arm's length beside the net, hold on, drift and turn slowly,… · SCRUM, ScrumPlan, planScrum, scrumCmds
 - `specialTeams.ts` (306) W3 S8 — SPECIAL-TEAMS SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3, slice S8). · PpSystem, PP_SYSTEMS, PP_TABLES, ppShape, ppSystemOf, ppEntryShape +15
 - `systems.ts` (289) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
-- `telemetry.ts` (236) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
+- `telemetry.ts` (239) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
 - `world.ts` (151) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, World, BoardPlay, CarrierAction, sideOf, other +5
 
@@ -580,13 +580,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `cardCollection.ts` (86) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
-- `index.ts` (166) —
+- `index.ts` (168) —
+- `index.ts` (168) —
+- `index.ts` (168) —
 - `mods.ts` (328) Mod discovery and face-image IO for the main process. · ModListEntry, modsDirs, listMods, readModDatabase, readFace, readLogo +2
 - `musicArt.ts` (64) The soundtrack's audio files (main process, read-only). · MUSIC_FILE, musicDirs, listTracks, resolveMusicDir, registerMusicIpc
 - `officeArt.ts` (57) The Office's baked art, for the renderer (main process, read-only). · officeArtDirs, resolveOfficeDir, registerOfficeIpc
 - `press.ts` (179) Press corps IPC handlers — main process only. · registerPressIpc
 - `pressPrompts.ts` (194) Pure prompt builders for the AI press corps — no Electron, no SDK imports. · buildSystemPrompt, buildUserPrompt, ParsedArticle, parseArticle, buildPresserGradePrompt, PressToneResult +3
 - `readHeaderInWorker.ts` (13) The app's save-header reader: one worker thread per file (saveHeaderWorker.ts). · readHeaderInWorker
+- `replays.ts` (90) Saved replays (My Replays). · NAME_MAX, replaysDir, writeReplay, readReplay, listReplays, renameReplay +2
 - `saveHeader.ts` (88) The display header of a save (club, season, record, newest headlines) lifted out of its snapshot. · SaveHeader, SaveRecord, extractHeader
 - `saveHeaderWorker.ts` (13) Worker thread: unpack and parse one save file and post back its display header (saveHeader.ts), so the main process, and with it the window, never…
 - `saves.ts` (193) Save-file persistence (Electron main process). · SaveListEntry, savesDir, writeSave, readSave, HeaderReader, setHeaderReader +3
@@ -594,7 +597,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/preload
 
-- `index.ts` (101) — · HockeyApi
+- `index.ts` (110) — · HockeyApi
 
 ## src/render2d/broadcast
 
@@ -626,6 +629,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `matchStats.ts` (621) Match-day statistics, folded from the event stream (Track P: intermission, postgame, live stats panel). · Side, XG_PER_DANGER, HIGH_DANGER_XG, MatchDayGame, TimedEvent, MatchIndex +12
 - `ratings.ts` (195) FM-style match ratings (1–10) from the event stream, each explained by the things that moved it. · RatingDriver, PlayerRating, BASE_RATING, skaterDrivers, goalieDrivers, played +3
 - `reports.ts` (263) The match-day screens' data: the intermission report and the postgame. · StarView, starsFrom, IntermissionReport, buildIntermission, BoxSkaterRow, BoxGoalieRow +2
+
+## src/render2d/playback
+
+- `clip.ts` (103) A saved replay: the few seconds of the game stream it shows, with everything the picture needs (names, numbers, hands, kits, the camera). · CLIP_VERSION, CLIP_PAD_S, CLIP_MAX_S, CLIP_MIN_S, ClipCamera, ClipTeam +6
+- `marks.ts` (190) The playback bar's events and its axis (owner, 2026-12-15: "go back to events, but they're only revealed when you watch them for the first time so… · MarkKind, PlaybackMark, isMinor, MARK, playbackMarks, revealed +4
 
 ## src/render3d
 
@@ -671,9 +679,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
-- `rink3dRenderer.ts` (6623) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +3
-- `rink3dRenderer.ts` (6623) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +3
-- `rink3dRenderer.ts` (6623) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +3
+- `rink3dRenderer.ts` (6664) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +3
 - `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `stickMesh.ts` (357) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +12
@@ -708,8 +714,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1370) — · App
-- `MatchViewer.tsx` (2358) — · MatchViewer
+- `App.tsx` (1374) — · App
+- `MatchViewer.tsx` (2440) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
 
@@ -719,7 +725,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `BeatReader.tsx` (272) The Beat — a club's daily outlet as a News reader (docs/MEDIA-BEAT.md). · BeatReader
 - `ChoiceDialog.tsx` (119) — · ChoiceRequest, useChoiceDialog, askChoice, askText, ChoiceDialogHost
 - `ClubStatusBadge.tsx` (54) ClubStatusBadge — a player's earned standing at a club (Fan Favourite, Key Player, Club Icon, Club Legend). · CLUB_TIER_UI, ClubStatusBadge
-- `CommandPalette.tsx` (211) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
+- `CommandPalette.tsx` (215) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
 - `Crest.tsx` (175) Crest — a team's placeholder logo (coloured tile with its abbreviation), painted in the team's real { primary, secondary } colours. · teamLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest, useTeamCrestColor +2
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
@@ -764,7 +770,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `WrappedOverlay.tsx` (374) SEASON WRAPPED — the once-a-year card sequence (docs/SEASON-WRAPPED.md). · useWrappedUi, WrappedPlayer, WrappedHost
 - `dropdownNav.ts` (230) Keyboard behaviour for <Dropdown>, as a pure function. · Rect, MenuBox, MENU_MAX_HEIGHT, measureMenu, DropdownOption, DropdownNavState +5
 - `format.ts` (136) Display formatting helpers. · flagEmoji, nationIso, fmtDate, fmtMoney, fmtToi, moraleWord +4
-- `icons.tsx` (284) Icon system — ONE icon language for the whole app, built on Phosphor (@phosphor-icons/react, MIT, pinned exact). · AppIcon, Icons, IconName, categoryIcon, categoryColor, CategoryIcon
+- `icons.tsx` (288) Icon system — ONE icon language for the whole app, built on Phosphor (@phosphor-icons/react, MIT, pinned exact). · AppIcon, Icons, IconName, categoryIcon, categoryColor, CategoryIcon
 - `navConfig.ts` (123) — · IconKey, SubTab, NavSection, NavItem, buildNav
 - `playerActions.ts` (295) One list of player actions, shared by the right-click player menu and the Actions button on the player profile. · PlayerActionGroup, PlayerSubmenu, PlayerActionId, PlayerAction, PlayerActionSubject, PlayerActionHost +7
 - `playerMenuStore.ts` (36) — · PlayerMenuState, usePlayerMenu, openPlayerMenu
@@ -796,6 +802,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `MatchDayPanels.tsx` (373) Match-day building blocks shared by the intermission, the postgame and the live side panel: team stat bars, the shot map, player ratings, the… · SideInks, sideInks, StatRow, StatBars, teamRows, ShotMap +8
 - `MatchDayScreens.tsx` (440) The match-day screens around a watched game (Track P): - IntermissionScreen — the break after a period: the period's stats, the scoring summary,… · IntermissionScreen, PostgameScreen, SideTab, LiveMatchPanel, DeadAir
+
+## src/renderer/components/playback
+
+- `ClipPanel.tsx` (73) Save a replay: what it is called, how much of it, and the camera it opens on. · ClipDraft, clipDraftOf, ClipPanel
+- `EventList.tsx` (36) Highlights so far: everything the bar has revealed, newest first, and the way to My Replays. · EventList
+- `MarkIcon.tsx` (44) The playback bar's hockey glyphs: our own line drawings on a 24 grid, one colour (currentColor). · MarkIcon
+- `MyReplays.tsx` (278) My Replays: every saved replay on this machine, whatever career it came from. · CLIP_CAMERAS, HelmetMan, HelmetOptions, MyReplaysHost
+- `PlaybackBar.tsx` (225) The match's playback bar: a thin line with the night's events on it, revealed as they are watched, and one row of controls under it. · PlaybackBarProps, PlaybackBar, BarButton, BarMenu, BarChoice
+- `VolumeControl.tsx` (45) Sound from inside a watched game: mute and master on the bar, crowd and effects a click away. · VolumeControl
+- `markText.ts` (36) What a mark says when you point at it: the sheet's facts, no sentences. · periodName, surname, markText
 
 ## src/renderer/dev
 
@@ -829,6 +845,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `phoneTexts.ts` (41) phoneTexts.ts — the text thread open on the GM's phone, if any. · OpenTexts, openPhoneTexts, closePhoneTexts, currentPhoneTexts, subscribePhoneTexts
 - `playerSearchFilters.ts` (324) Recruitment → Search: the filter state, its translation into a worker query, the need → search mapping behind "See more" on the needs board, the… · ContractKey, SortKey, AttrRule, SearchFilters, DEFAULT_FILTERS, num +19
 - `press.ts` (172) Renderer-side press corps bridge and press pump. · PressApi, HockeyBridgeWithPress, getPressSettings, setPressSettings, pollPress
+- `replays.ts` (84) My Replays, renderer side: building a replay from the game being watched, and the bridge to its file (src/main/replays.ts). · replayBridge, ClipAsk, buildReplay, saveReplay, listReplays, readReplay +1
 - `saves.ts` (119) Renderer-side save helpers. · SaveHeader, SaveRecord, SaveListEntry, HockeyBridge, CareerSaveInfo, saveCareer +3
 - `sfx.ts` (821) MatchSfx — the watched game's soundscape (Web Audio). · adsrValue, clamp, dangerToSnapGain, dangerToWhooshGain, crowdFrequency, loadRecordedSfx +4
 - `sfxPlan.ts` (479) The watched game's sound plan — pure, DOM-free, computed once per game. · SFX_KEYS, SfxKey, BED_KEYS, EVENT_SFX, SfxBus, PlannedCue +13
@@ -888,7 +905,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `TacticsScreen.tsx` (1503) — · TacticsScreen
 - `TeamScreen.tsx` (1002) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
 - `TeamStatsScreen.tsx` (241) TeamStatsScreen — Team > Statistics tab. · TeamStatsScreen
-- `TitleScreen.tsx` (196) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
+- `TitleScreen.tsx` (198) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
 - `TradesScreen.tsx` (2178) — · TradesScreen
 - `TrainingCampScreen.tsx` (669) Training camp — the BATTLES camp (depth audit 2026-09 §5). · TrainingCampScreen
 - `WaiverWireScreen.tsx` (113) — · WaiverWireScreen

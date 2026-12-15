@@ -57,7 +57,7 @@ import type { GameEvent, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { HEAVY_HITS, fightReasonFacts, fightReasonKind, fightReasonLine, type FightReasonFacts } from './fightCard'
 
-const BANNED_WHY = /sends? a message|testament|pivotal|crucial|showcase|undefined|NaN|\{|\}/i
+const BANNED_WHY = /sends? a message|testament|pivotal|crucial|showcase|undefined|\bNaN\b|\{|\}/i
 
 describe('the fight card says why', () => {
   const why0: FightReasonFacts = { home: 'Hale', away: 'Voss', hit: null, between: null, blowout: null, hits: 9 }

@@ -3050,6 +3050,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.playing ? this.pause() : this.play()
   }
 
+  private oneFrame = 0
+  /** While paused: the picture moves on by `seconds` of game and holds (the playback bar's frame step). */
+  stepFrame(seconds: number): void {
+    if (!this.playing && this.timeline && this.clockPos < this.timeline.duration) this.oneFrame = seconds
+  }
+
   /**
    * How fast "1x" really runs. A watched game at true speed was too quick to take in (shot to goal
    * in under a second); the owner found 0.75-0.8 of real time the natural pace (2026-12-05). The
@@ -3754,6 +3760,36 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return true
   }
 
+  /** Who is under a point of the picture (CSS px in the host): a man's name plate, or his body. 'referee' / 'linesman' for an official. */
+  pickPlayer(x: number, y: number): string | null {
+    const all = this.allPoses()
+    for (const l of this.labelRects) {
+      if (x < l.left || x > l.left + l.w || y < l.top || y > l.top + l.h) continue
+      const p = all.find((q) => `${q.team}:${q.rig.slot}` === l.key)
+      if (p?.playerId) return p.playerId as string
+    }
+    const el = this.renderer.domElement
+    const at = (p: PlayerPose, h: number): THREE.Vector3 => this.projTmp.set(p.worldX.pos, h, p.worldZ.pos).project(this.camera)
+    let best: { id: string; z: number } | null = null
+    for (const p of [...all, ...this.officials()]) {
+      const id = p.official ? (this.referees.includes(p) ? REF_HELMET : LINESMAN_HELMET) : (p.playerId as string | null)
+      if (!id || !p.rig.visible || p.mode === 'idle') continue
+      const a = at(p, 0)
+      if (a.z > 1) continue
+      const fx = ((a.x + 1) / 2) * el.clientWidth
+      const fy = ((1 - a.y) / 2) * el.clientHeight
+      const z = a.z
+      const b = at(p, 6.3)
+      const hx = ((b.x + 1) / 2) * el.clientWidth
+      const hy = ((1 - b.y) / 2) * el.clientHeight
+      // his standing height on the screen, and about half of it either side (a man bent over his stick is wide)
+      const tall = Math.max(16, fy - hy)
+      if (y < hy - 4 || y > fy + 6 || Math.abs(x - (fx + hx) / 2) > Math.max(12, tall * 0.42)) continue
+      if (!best || z < best.z) best = { id, z }
+    }
+    return best?.id ?? null
+  }
+
   /** A player's head in CSS px on the host (for the on-ice goal / assist tag); null when off the ice or off camera. */
   projectPlayer(playerId: string): { x: number; y: number } | null {
     const p = this.allPoses().find((q) => q.playerId === playerId && q.rig.visible && q.mode !== 'idle')
@@ -4193,7 +4229,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // cap at 100ms to avoid spiral-of-death; a timestamp that runs BACKWARDS is a zero-length frame (a harness
     // taking the clock over stepped it back 5-6 s once: every playing clip got a negative time and sat at zero
     // weight until it had run that long again - a quarter of the skaters without their hold in every probe)
-    const dt = Math.min(Math.max(0, dtMs) / 1000, 0.1)
+    // (one frame on from a pause: the same step a playing game takes, then held again)
+    const one = this.oneFrame
+    this.oneFrame = 0
+    if (one > 0) this.playing = true
+    const dt = one > 0 ? one / Math.max(0.01, this.speed * this.pace) : Math.min(Math.max(0, dtMs) / 1000, 0.1)
     this.wallTime += dt
 
     if (this.playing && this.timeline) {
@@ -4255,6 +4295,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.composer.render(dt)
     if (this.probeSink) this.emitProbe(dt)
+    if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
   }
