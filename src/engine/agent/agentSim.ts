@@ -171,6 +171,8 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 // here, with the calibration test's numbers, never per-feature).
 // ---------------------------------------------------------------------------
 /** Facing the shot: past `sideRad` off the net he turns before he lets it go (the set lasts the turn, at most `maxS`); he keeps turning while his heading is more than acos(`turnCos`) off it. */
+/** Finish from a sharp angle (Match logic 4d): x1 up to `fromDeg` off the net's line, down to `minK` at `toDeg` and beyond. */
+export const SHARP_ANGLE = { on: true, fromDeg: 45, toDeg: 75, minK: 0.4 }
 export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
@@ -180,7 +182,7 @@ export const AGENT_TUNING = {
   // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
-  finishK: 0.84,
+  finishK: 0.9,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -2056,6 +2058,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (onRebound) eff *= 1.3 // rebound, goalie scrambling
         }
         eff *= 1 + Math.min(screen, 2) * AGENT_TUNING.screenXg // can't see it
+        // SHARP_ANGLE (owner: "shots from that close to the boards should have a lower chance of going in"): from a sharp angle
+        // the goalie on his post covers the near side whatever the open-net / moving reads say - past `fromDeg` the finish
+        // falls to `minK` at `toDeg` (it scored 5.1% from there, a fifth of all goals, against an NHL ~3%)
+        if (SHARP_ANGLE.on && !opp.pulled) {
+          const sdx = Math.abs(a * GOAL_X - shotFrom.x)
+          const sAng = (Math.atan2(Math.abs(shotFrom.y), Math.max(sdx, 0.01)) * 180) / Math.PI
+          if (sAng > SHARP_ANGLE.fromDeg) eff *= 1 - (1 - SHARP_ANGLE.minK) * clamp((sAng - SHARP_ANGLE.fromDeg) / (SHARP_ANGLE.toDeg - SHARP_ANGLE.fromDeg), 0, 1)
+        }
         // A man ON him in tight (SHOT_CONTEST): his stick and body are on the shooter's hands - hurried, lifted, off balance.
         if (SHOT_CONTEST.on && !tipped && !opp.pulled && dist < SHOT_CONTEST.inFt) {
           let cd = Infinity
