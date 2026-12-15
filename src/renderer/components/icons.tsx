@@ -111,6 +111,8 @@ import { FilmReelIcon } from '@phosphor-icons/react/dist/csr/FilmReel'
 import { DiceFiveIcon } from '@phosphor-icons/react/dist/csr/DiceFive'
 import { HourglassMediumIcon } from '@phosphor-icons/react/dist/csr/HourglassMedium'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
 
 /** Any icon in the vocabulary. Accepts Phosphor's props (size, weight, color…). */
 export type AppIcon = ComponentType<IconProps>
@@ -172,6 +174,8 @@ export const Icons = {
   Briefcase: duo(BriefcaseIcon),
   Deadline: duo(AlarmIcon),
   Cut: duo(ScissorsIcon),
+  Maximize: bold(CornersOutIcon),
+  Minimize: bold(CornersInIcon),
   DevCamp: duo(GraduationCapIcon),
   Board: duo(BankIcon),
   Phone: duo(PhoneIcon),

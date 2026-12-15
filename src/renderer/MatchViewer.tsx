@@ -10,6 +10,14 @@ import { RinkRenderer } from '@render2d'
 import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
 import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
+import { PlaybackAxis, playbackMarks, revealed } from '../render2d/playback/marks'
+import { BarButton, BarChoice, BarMenu, PlaybackBar } from './components/playback/PlaybackBar'
+import { VolumeControl } from './components/playback/VolumeControl'
+import { ClipPanel, clipDraftOf, type ClipDraft } from './components/playback/ClipPanel'
+import { EventList } from './components/playback/EventList'
+import { HelmetOptions } from './components/playback/MyReplays'
+import { buildReplay, replayBridge, saveReplay, useMyReplays } from './lib/replays'
+import { toast } from './components/store'
 import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
 import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
@@ -20,7 +28,7 @@ import { planGameSfx } from './lib/sfxPlan'
 import { MatchSoundscape } from './lib/matchSoundscape'
 import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
 import { render3dPrefs } from './lib/matchGraphics'
-import { planFor, currentSpeed, nextActiveJump, estimateWallSeconds, SKIP_SPEED } from '../render2d/playbackDirector'
+import { planFor, currentSpeed, nextActiveJump, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
 import {
   buildMatchIndex, computeMatchStats, buildIntermission, buildPostgame, rateMatch, assistantLiveLine,
@@ -186,7 +194,8 @@ function clipCaption(clip: ReplayClip, names: Record<string, string>): string {
 }
 
 // Plan-relative nudge multipliers (relative to current plan speed)
-const NUDGE_MULTIPLIERS = [0.5, 1, 2] as const
+const NUDGE_MULTIPLIERS = [0.25, 0.5, 1, 1.5, 2] as const
+const ON_OFF = [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] as const
 
 type PlaybackMode = WatchMode
 /**
@@ -208,11 +217,11 @@ function writePanelPref(v: SideTab | 'closed'): void {
   try { localStorage.setItem(LS_PANEL, v) } catch { /* ignore */ }
 }
 
-/** "~4 min" / "~50 sec" for a mode card, from the real plan of THIS game. */
-function wallLabel(sec: number): string {
-  if (sec < 90) return `~${Math.max(10, Math.round(sec / 10) * 10)} sec`
-  return `~${Math.round(sec / 60)} min`
-}
+/**
+ * How long each way of watching takes. Typical for any night, never this one: the real length of tonight's cut says
+ * how many goals there are, or that it goes to overtime (measured over full games: 68-70, 15-16, 5-7, 1-2.4 min).
+ */
+const MODE_TIMES: Record<WatchMode, string> = { full: '~70 min', extended: '~15 min', comprehensive: '~6 min', key: '1 to 3 min' }
 
 /** Wall time spent on each gap between highlights (clock spin + the read). */
 const FF_SPIN_MS = 900
@@ -345,6 +354,7 @@ export function MatchViewer(props: {
   const gameDurationRef    = useRef<number>(0)
   const lastAbsTRef        = useRef<number>(-1)
   /** W3 S9: a cut (seekFraction) is in progress - its synchronous render must not start another. */
+  const seekingRef         = useRef<boolean>(false)
   const cuttingRef         = useRef<boolean>(false)
   const viewRef            = useRef<MatchView | null>(null)
   const commentaryLinesRef = useRef<CommentaryLine[]>([])
@@ -449,7 +459,6 @@ export function MatchViewer(props: {
   // Controls
   const [sfxEnabled, setSfxEnabled]             = useState<boolean>(true)
 
-  // ── Broadcast package ────────────────────────────────────────────────────────
   const client = useContext(SimContext)
   const [presentation, setPresentation] = useState<PresentationSetting>(readPresentation)
   const [bctx, setBctx] = useState<BroadcastContext>(() => props.broadcast ?? fallbackBroadcastContext(game))
@@ -522,6 +531,26 @@ export function MatchViewer(props: {
   }, [game, bctx])
   const gameHeatRef = useRef<GameHeat>(gameHeat)
   gameHeatRef.current = gameHeat
+
+  const playoff = bctx.playoff
+  // ── The playback bar ─────────────────────────────────────────────────────────
+  const marks = useMemo(() => {
+    const home = new Set<string>(game.homePlayerIds)
+    return playbackMarks(game.stream, (id) => home.has(id))
+  }, [game])
+  const axis = useMemo(() => new PlaybackAxis(game.stream, playoff ? 1200 : 300), [game, playoff])
+  /** The furthest point watched tonight: nothing on the bar is from past it. Kept through a 2D / 3D switch. */
+  const furthestRef = useRef<{ game: WatchedGame; t: number }>({ game, t: 0 })
+  if (furthestRef.current.game !== game) furthestRef.current = { game, t: 0 }
+  const timelineRef = useRef<MatchTimeline | null>(null)
+  const kitsRef = useRef({ home: 0, away: 0 })
+  type BarPanel = 'camera' | 'settings' | 'events' | 'clip' | 'sound' | 'speed'
+  const [barPanel, setBarPanel] = useState<BarPanel | null>(null)
+  const openPanel = (k: BarPanel) => (o: boolean): void => setBarPanel((cur) => (o ? k : cur === k ? null : cur))
+  const [clip, setClip] = useState<ClipDraft | null>(null)
+  const [full, setFull] = useState(false)
+  /** The man clicked on the ice (or his name plate), and where. */
+  const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null)
 
   // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
   const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
@@ -602,18 +631,6 @@ export function MatchViewer(props: {
   const seedRef = useRef(seed)
   seedRef.current = seed
 
-  // Real wall-time estimates for the mode cards (F-9: "~60 sec" must be true).
-  const modeTimes = useMemo(() => {
-    const goals = game.stream.filter((e) => e.type === 'goal').length
-    const out = {} as Record<PlaybackMode, number>
-    for (const m of ['full', 'extended', 'comprehensive', 'key'] as const) {
-      const est = estimateWallSeconds(planFor(game.stream, m))
-      // + the goal celebration/replay the viewer holds for (replays on by default outside Key)
-      out[m] = est + goals * (m === 'key' ? 0 : 12.5)
-    }
-    return out
-  }, [game])
-
   // Sync refs
   nudgeRef.current       = nudge
   replayActiveRef.current = replayActive
@@ -638,7 +655,11 @@ export function MatchViewer(props: {
   useEffect(() => {
     const el = hostRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setHostSize({ w: el.clientWidth, h: el.clientHeight }))
+    // (the side panel is wider once the game is on: the picture is refitted, not cropped)
+    const ro = new ResizeObserver(() => {
+      setHostSize({ w: el.clientWidth, h: el.clientHeight })
+      rendererRef.current?.resize()
+    })
     ro.observe(el)
     setHostSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
@@ -697,6 +718,7 @@ export function MatchViewer(props: {
     const homeIds = new Set<string>(game.homePlayerIds)
     const timeline = new MatchTimeline(game.stream, (id) => homeIds.has(id))
     gameDurationRef.current = timeline.duration
+    timelineRef.current = timeline
 
     // Hockey convention: home wears its dark/colour jersey, the away team
     // always wears white. This avoids two similar-coloured teams being hard to
@@ -714,6 +736,8 @@ export function MatchViewer(props: {
       home: colors.home,
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
     }
+
+    kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }
 
     prevScoreRef.current      = { home: 0, away: 0 }
     lastAbsTRef.current       = -1
@@ -786,6 +810,7 @@ export function MatchViewer(props: {
         r.onUpdate((v) => {
           setView(v)
           viewRef.current = v
+          if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, v.progress * gameDurationRef.current)
           const d = renderer3dRef.current?.directorNow()
           const eyes = d?.cam === 'helmet' ? (d.who ?? null) : null
           if (eyes !== eyesOfRef.current) {
@@ -873,6 +898,9 @@ export function MatchViewer(props: {
   const _onUpdate = useCallback((v: MatchView): void => {
     const dur = gameDurationRef.current
     if (dur <= 0 || !v.playing) return
+
+    // (a seek draws one frame where it lands: nothing in it has just happened)
+    if (seekingRef.current) return
 
     const currentAbsT = v.progress * dur
 
@@ -1155,6 +1183,7 @@ export function MatchViewer(props: {
       const cur = fromAbsT + (toAbsT - fromAbsT) * eased
       setFfClock(_absToClock(cur))
       setFfAbs(Math.floor(cur / 2) * 2)
+      furthestRef.current.t = Math.max(furthestRef.current.t, cur)
       // The ticker keeps up with the spinning clock instead of freezing.
       let n = 0
       while (n < lines.length && lines[n]!.absT <= cur) n++
@@ -1585,6 +1614,23 @@ export function MatchViewer(props: {
     renderer3dRef.current?.setCamera(preset)
   }
 
+  const menName = (id: string): string =>
+    id === REF_HELMET ? 'Referee' : id === LINESMAN_HELMET ? 'Linesman' : `${game.playerNumbers?.[id] ?? ''} ${surnameOf(game.playerNames[id] ?? '')}`.trim()
+  /** Click a man on the ice: his helmet camera is one more click away. Anywhere else puts it away. */
+  function handlePick(e: React.MouseEvent): void {
+    const r = renderer3dRef.current
+    const b = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - b.left
+    const y = e.clientY - b.top
+    const id = r && phase === 'playing' && !replayActive ? r.pickPlayer(x, y) : null
+    setPicked(id ? { id, x: Math.max(100, Math.min(b.width - 100, x)), y } : null)
+  }
+  useEffect(() => {
+    if (!picked) return
+    const t = setTimeout(() => setPicked(null), 4000)
+    return () => clearTimeout(t)
+  }, [picked])
+
   function handleDirectorPace(p: DirectorPace): void {
     setDirectorPace(p)
     writeDirectorPace(p)
@@ -1655,7 +1701,12 @@ export function MatchViewer(props: {
   }
 
   function handleSeek(fraction: number): void {
-    rendererRef.current?.seekFraction(fraction)
+    seekingRef.current = true
+    try {
+      rendererRef.current?.seekFraction(fraction)
+    } finally {
+      seekingRef.current = false
+    }
     clearBroadcast()
     pullUntilRef.current = -Infinity
     const dur = gameDurationRef.current
@@ -1674,12 +1725,118 @@ export function MatchViewer(props: {
       setVisibleLines(backfill.slice(-50))
       lastCommentaryAbsT.current = at
       lastAbsTRef.current        = at
+      storyAbsRef.current        = at
       cursorRef.current?.seek(at)
+      // back before a goal, it can be scored (and celebrated) again; ahead of one, it is on the board
+      if (timelineRef.current) prevScoreRef.current = timelineRef.current.scoreAt(at)
+      lastGoalEventRef.current = null
+      postgameDismissedRef.current = postgameDismissedRef.current && at >= dur - 0.5
       // Also apply correct plan speed at seek destination
       const planSpd = currentSpeed(planRef.current, at)
       rendererRef.current?.setSpeed(planSpd * nudgeRef.current)
     }
   }
+
+  /** The live place in the game: a replay holds it. */
+  function nowAt(): number {
+    const v = replayActiveRef.current ? heldViewRef.current : viewRef.current
+    return (v?.progress ?? 0) * gameDurationRef.current
+  }
+  const barLocked = (): boolean => replayActiveRef.current || ffActiveRef.current
+  function seekTo(t: number): void {
+    const dur = gameDurationRef.current
+    if (dur <= 0 || barLocked()) return
+    // a goal replay waiting its turn belongs to the moment being left
+    pendingReplayRef.current = null
+    replaySkipRef.current = false
+    bannerUntilRef.current = Infinity
+    setGoalBanner(null)
+    handleSeek(Math.max(0, Math.min(1, t / dur)))
+  }
+  /** Back, or ahead. Ahead of the furthest point is a decision to skip: what it passes is shown. */
+  const handleSkip = (s: number): void => {
+    const at = nowAt()
+    // (the end of a period stops a skip: the intermission is not jumped by accident)
+    const brk = s > 0 ? matchIndexRef.current.intermissions.find((b) => b.absT > at + 0.5 && b.absT <= at + s && !shownBreaksRef.current.has(b.period)) : undefined
+    seekTo(brk ? brk.absT - 0.2 : at + s)
+  }
+  function handleFrame(dir: 1 | -1): void {
+    if (barLocked() || viewRef.current?.playing) return
+    const r = rendererRef.current
+    if (dir > 0 && r instanceof Rink3dRenderer) r.stepFrame(1 / 30)
+    else seekTo(nowAt() + dir / 30)
+  }
+  function handleLive(): void {
+    seekTo(furthestRef.current.t)
+    rendererRef.current?.play()
+  }
+  function toggleFull(): void {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    else if (full) setFull(false)
+    else {
+      setFull(true)
+      // (off-screen and test windows refuse it: the layout still fills the window)
+      void document.documentElement.requestFullscreen().catch(() => undefined)
+    }
+  }
+  useEffect(() => {
+    const onChange = (): void => { if (!document.fullscreenElement) setFull(false) }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    }
+  }, [])
+  useEffect(() => {
+    const id = requestAnimationFrame(() => rendererRef.current?.resize())
+    return () => cancelAnimationFrame(id)
+  }, [full])
+
+  /** Clip: what the last thing that happened was, else the last ten seconds. */
+  function openClip(open: boolean): void {
+    openPanel('clip')(open)
+    if (!open) { setClip(null); return }
+    rendererRef.current?.pause()
+    const at = nowAt()
+    const far = furthestRef.current.t
+    const last = revealed(marks, at).filter((m) => m.kind !== 'period' && at - m.t < 45).pop()
+    setClip(clipDraftOf(last ?? null, at, far, camPreset, helmetPlayer, game))
+  }
+  async function keepClip(d: ClipDraft): Promise<void> {
+    try {
+      await saveReplay(buildReplay(game, gameDurationRef.current, { name: d.name, from: d.from, to: Math.min(d.to, furthestRef.current.t), at: d.at, camera: d.camera, kits: kitsRef.current }))
+      toast('Saved to My Replays', 'success')
+      openClip(false)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'The replay could not be saved', 'error')
+    }
+  }
+
+  // The match's keys. (A replay on screen has its own: Space, Enter or Esc ends it.)
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  keysRef.current = (e) => {
+    if (phase !== 'playing' || e.ctrlKey || e.metaKey || e.altKey) return
+    const el = e.target as HTMLElement | null
+    if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) {
+      // a slider keeps its arrows; typing keeps everything
+      if (!(el instanceof HTMLInputElement && el.type === 'range' && !e.key.startsWith('Arrow'))) return
+    }
+    if (replayActiveRef.current && e.key.toLowerCase() !== 'm' && e.key.toLowerCase() !== 'f') return
+    const act: Record<string, () => void> = {
+      ' ': handlePause, k: handlePause, j: () => handleSkip(-10), l: () => handleSkip(10),
+      arrowleft: () => handleSkip(e.shiftKey ? -30 : -5), arrowright: () => handleSkip(e.shiftKey ? 30 : 5),
+      ',': () => handleFrame(-1), '.': () => handleFrame(1), f: toggleFull, m: handleSfxToggle, c: () => openClip(!clip),
+    }
+    const go = act[e.key.toLowerCase()]
+    if (!go) return
+    e.preventDefault()
+    go()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => keysRef.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   function handleReplayPref(p: ReplayPref): void {
     writeReplayPref(p)
@@ -1785,6 +1942,65 @@ export function MatchViewer(props: {
     </div>
   )
 
+  // The bar, redrawn ten times a second and when something on it changes, not with every frame of the picture (the
+  // handlers it is given read the game off refs; the settings they close over are in the list).
+  const barAt = Math.floor((held ? held.progress * gameDurationRef.current : ffAbs ?? absNow) * 10) / 10
+  const bar = useMemo(() => (phase !== 'playing' ? null : (
+    <PlaybackBar
+      axis={axis} marks={marks} names={game.playerNames} abbrs={abbrs} inks={inks}
+      at={barAt} furthest={furthestRef.current.t}
+      playing={!!view?.playing} ended={ended} locked={replayActive || ffClock !== null}
+      onToggle={handlePause} onSeek={seekTo} onSkip={handleSkip} onFrame={handleFrame} onLive={handleLive}
+      range={clip ? { from: clip.from, to: clip.to } : null} zoom={clip?.zoom ?? null}
+      onRange={(r) => setClip((c) => (c ? { ...c, ...r } : c))}
+      volume={<VolumeControl on={sfxEnabled} onMute={handleSfxToggle} open={barPanel === 'sound'} onOpen={openPanel('sound')} />}
+      speed={
+        <BarMenu icon={Icons.FastForward} title="Speed" label={`${nudge}×`} open={barPanel === 'speed'} onOpen={openPanel('speed')}>
+          <BarChoice label="Speed" value={nudge} options={NUDGE_MULTIPLIERS.map((m) => ({ id: m as number, label: `${m}×` }))} onPick={handleNudge} />
+        </BarMenu>
+      }
+      right={<>
+        {rendererMode === '3d' && (
+          <BarMenu icon={Icons.Broadcast} title="Camera" label={CAMERA_LABELS[camPreset]} open={barPanel === 'camera'} onOpen={openPanel('camera')}>
+            <h4>Camera</h4>
+            <BarChoice label="View" value={camPreset} options={CAMERA_PRESETS.map((c) => ({ id: c, label: CAMERA_LABELS[c], ...(CAMERA_HINTS[c] ? { hint: CAMERA_HINTS[c] } : {}) }))} onPick={handleCamPreset} />
+            {camPreset === 'director' && <BarChoice label="Cuts" value={directorPace} options={DIRECTOR_PACES} onPick={handleDirectorPace} />}
+            {camPreset === 'helmet' && (
+              <label className="pb-field"><span>Whose helmet</span>
+                <select value={helmetPlayer} onChange={(e) => handleHelmetPlayer(e.target.value)}>
+                  <option value="">Nearest the play</option>
+                  <HelmetOptions men={helmetOptions} />
+                </select>
+              </label>
+            )}
+          </BarMenu>
+        )}
+        <BarMenu icon={Icons.Cut} title="Clip (C)" label="Clip" sticky open={barPanel === 'clip'} onOpen={openClip}>
+          {clip && <ClipPanel draft={clip} onChange={setClip} men={helmetOptions} span={(t) => axis.clockAt(t)} onSave={(d) => void keepClip(d)} canSave={replayBridge() !== null} />}
+        </BarMenu>
+        <BarMenu icon={Icons.Star} title="Highlights so far" label="Highlights" open={barPanel === 'events'} onOpen={openPanel('events')} wide>
+          <EventList marks={revealed(marks, furthestRef.current.t)} names={game.playerNames} abbrs={abbrs} inks={inks}
+            onPick={(t) => { setBarPanel(null); seekTo(t); rendererRef.current?.play() }}
+            onReplays={() => { setBarPanel(null); rendererRef.current?.pause(); useMyReplays.getState().show() }} />
+        </BarMenu>
+        <BarMenu icon={Icons.Settings} title="Match settings" open={barPanel === 'settings'} onOpen={openPanel('settings')}>
+          <h4>Match settings</h4>
+          <BarChoice label="Picture" value={rendererMode} options={[{ id: '3d', label: '3D' }, { id: '2d', label: '2D' }]} onPick={(m) => { if (m !== rendererMode) handleToggleRenderer() }} />
+          <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
+          <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
+          <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
+          <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
+          <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
+          {playbackMode !== 'full' && <BarChoice label="Pull big chances into the highlights" value={chancePulls ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== chancePulls) handleChanceToggle() }} />}
+        </BarMenu>
+        <BarButton icon={full ? Icons.Minimize : Icons.Maximize} title={full ? 'Leave full screen (F)' : 'Full screen (F)'} active={full} onClick={toggleFull} />
+      </>}
+    />
+  )),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full])
+
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
@@ -1802,45 +2018,11 @@ export function MatchViewer(props: {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* 2D / 3D toggle */}
-          <div style={{ display: 'flex', gap: 4 }}>
-            {(['3d', '2d'] as const).map((m) => (
-              <button key={m} className="btn btn-ghost"
-                onClick={() => { if (rendererMode !== m) handleToggleRenderer() }}
-                style={rendererMode === m ? modeActiveStyle : {}}
-                title={`Switch to ${m.toUpperCase()} view`}
-              >{m.toUpperCase()}</button>
-            ))}
-          </div>
-
           {/* Match panel: live stats / ratings / feed beside the ice (F-6) */}
           <button className="btn btn-ghost" onClick={() => handlePanel(panel === 'closed' ? 'stats' : 'closed')}
             title={panel === 'closed' ? 'Show the match panel (stats, ratings, feed)' : 'Hide the match panel'}
             style={panel !== 'closed' ? modeActiveStyle : { opacity: 0.6 }}>
             <Icon size={14}><Icons.Chart /></Icon> Match panel
-          </button>
-
-          {/* Story layer: story lower-thirds, bench cam, flow strip */}
-          <button className="btn btn-ghost" onClick={handleStoryToggle}
-            title={storyOn ? 'Hide the story graphics, bench cam and momentum strip' : 'Show the story graphics, bench cam and momentum strip'}
-            style={storyOn ? modeActiveStyle : { opacity: 0.5 }}>
-            <Icon size={14}><Icons.Interview /></Icon> Story
-          </button>
-
-          {/* Condensed modes: pull skipped big chances into the cut */}
-          {playbackMode !== 'full' && (
-            <button className="btn btn-ghost" onClick={handleChanceToggle}
-              title={chancePulls ? 'Stop pulling big chances into the highlights' : 'Pull big chances the cut skips into the highlights'}
-              style={chancePulls ? modeActiveStyle : { opacity: 0.5 }}>
-              <Icon size={14}><Icons.Hot /></Icon> Big chances
-            </button>
-          )}
-
-          {/* SFX toggle */}
-          <button className="btn btn-ghost" onClick={handleSfxToggle}
-            title={sfxEnabled ? 'Mute SFX' : 'Enable SFX'}
-            style={sfxEnabled ? modeActiveStyle : { opacity: 0.5 }}>
-            <Icon size={14}>{sfxEnabled ? <Icons.Volume /> : <Icons.VolumeOff />}</Icon> SFX
           </button>
 
           <button onClick={props.onClose} className="btn">
@@ -1849,13 +2031,16 @@ export function MatchViewer(props: {
         </div>
       </div>
 
-      {/* ── Main layout: viewport + match panel ────────────────────────── */}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+      {/* ── The stage: viewport + match panel, the playback bar under them ── */}
+      <div className={`match-stage${full ? ' full' : ''}`}>
+      <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
-        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-          <div ref={hostRef} style={{
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size' }}>
+          <div ref={hostRef} className="match-canvas" onClick={handlePick} style={{
             width: '100%', aspectRatio: '2.35 / 1',
+            // (the 3D picture takes the height the window has, up to 16:9; the 2D rink is drawn 2.35 wide)
+            ...(rendererMode === '3d' ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 
@@ -1908,25 +2093,25 @@ export function MatchViewer(props: {
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <ModeCard
                   title="Full Game"
-                  subtitle={wallLabel(modeTimes.full)}
+                  subtitle={MODE_TIMES.full}
                   desc="Every shift, drama at 1×"
                   onClick={() => handleDropPuck('full')}
                 />
                 <ModeCard
                   title="Extended"
-                  subtitle={wallLabel(modeTimes.extended)}
+                  subtitle={MODE_TIMES.extended}
                   desc="Every chance, save, penalty and hit"
                   onClick={() => handleDropPuck('extended')}
                 />
                 <ModeCard
                   title="Comprehensive"
-                  subtitle={wallLabel(modeTimes.comprehensive)}
+                  subtitle={MODE_TIMES.comprehensive}
                   desc="Goals, big saves, fights, posts, big hits"
                   onClick={() => handleDropPuck('comprehensive')}
                 />
                 <ModeCard
                   title="Key Moments"
-                  subtitle={wallLabel(modeTimes.key)}
+                  subtitle={MODE_TIMES.key}
                   desc="Goals only"
                   onClick={() => handleDropPuck('key')}
                 />
@@ -1974,8 +2159,15 @@ export function MatchViewer(props: {
           {eyesOf && !replayActive && phase === 'playing' && (
             <div style={eyesTagStyle}>
               <span style={{ fontSize: 9, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>HELMET CAM</span>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>{eyesOf === REF_HELMET ? 'Referee' : eyesOf === LINESMAN_HELMET ? 'Linesman' : `${game.playerNumbers?.[eyesOf] ?? ''} ${surnameOf(game.playerNames[eyesOf] ?? '')}`.trim()}</span>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{menName(eyesOf)}</span>
             </div>
+          )}
+
+          {picked && phase === 'playing' && !replayActive && (
+            <button className="btn btn-primary btn-sm pb-pick" style={{ left: picked.x, top: Math.max(44, picked.y) }}
+              onClick={() => { handleHelmetPlayer(picked.id); handleCamPreset('helmet'); setPicked(null) }}>
+              Helmet cam: {menName(picked.id)}
+            </button>
           )}
 
           {/* Stoppage chip */}
@@ -2007,6 +2199,9 @@ export function MatchViewer(props: {
         )}
       </div>
 
+      {bar}
+      </div>
+
       {err && (
         <pre style={{
           marginTop: 12, padding: 12, background: '#2a1416',
@@ -2014,113 +2209,6 @@ export function MatchViewer(props: {
         }}>
           Renderer error: {err}
         </pre>
-      )}
-
-      {/* ── Playback controls (only visible after mode is picked) ───────── */}
-      {phase === 'playing' && (
-        <div style={{ marginTop: 12 }}>
-          {/* Row 1: pause + scrubber + nudge */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" style={{ minWidth: 88 }} onClick={handlePause}>
-              {view?.playing
-                ? <><Icon size={14}><Icons.Pause /></Icon> Pause</>
-                : view?.ended
-                  ? <><Icon size={14}><Icons.Restart /></Icon> Replay</>
-                  : <><Icon size={14}><Icons.Play /></Icon> Play</>}
-            </button>
-
-            <input type="range" min={0} max={1000}
-              value={Math.round((view?.progress ?? 0) * 1000)}
-              onChange={(e) => handleSeek(Number(e.target.value) / 1000)}
-              style={{ flex: 1, minWidth: 120 }}
-            />
-
-            {/* Nudge buttons — relative to plan speed */}
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <span style={{ color: MUTED, fontSize: 11 }}>Speed:</span>
-              {NUDGE_MULTIPLIERS.map((m) => (
-                <button key={m} className="btn"
-                  style={nudge === m ? { ...speedActiveStyle, fontSize: 12, padding: '4px 8px' } : { fontSize: 12, padding: '4px 8px' }}
-                  onClick={() => handleNudge(m)}
-                  title={m === 1 ? 'Plan speed' : m < 1 ? 'Half speed' : 'Double speed'}
-                >
-                  {m}×
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Row 2: camera presets (3D only) */}
-          {rendererMode === '3d' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
-              <span style={{ color: MUTED, fontSize: 12 }}>Camera:</span>
-              {CAMERA_PRESETS.map((preset) => (
-                <button key={preset} className="btn"
-                  style={{ fontSize: 12, padding: '5px 10px', ...(camPreset === preset ? speedActiveStyle : {}) }}
-                  title={CAMERA_HINTS[preset]}
-                  onClick={() => handleCamPreset(preset)}>
-                  {CAMERA_LABELS[preset]}
-                </button>
-              ))}
-              {camPreset === 'director' && (
-                <span style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }}>
-                  <span style={{ color: MUTED, fontSize: 12 }}>Cuts:</span>
-                  {DIRECTOR_PACES.map((p) => (
-                    <button key={p.id} className="btn" title={p.hint}
-                      style={{ fontSize: 12, padding: '4px 8px', ...(directorPace === p.id ? speedActiveStyle : {}) }}
-                      onClick={() => handleDirectorPace(p.id)}>{p.label}</button>
-                  ))}
-                </span>
-              )}
-              {camPreset === 'helmet' && (
-                <select
-                  aria-label="Helmet camera player"
-                  value={helmetPlayer}
-                  onChange={(e) => handleHelmetPlayer(e.target.value)}
-                  style={{ fontSize: 12, padding: '4px 8px' }}
-                >
-                  <option value="">Nearest the play</option>
-                  <option value={REF_HELMET}>Referee</option>
-                  <option value={LINESMAN_HELMET}>Linesman</option>
-                  {helmetOptions.map((t) => (
-                    <optgroup key={t.team} label={t.team}>
-                      {t.men.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                    </optgroup>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-
-          {/* Row 3: broadcast presentation + replays */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <span style={{ color: MUTED, fontSize: 12 }}>Presentation:</span>
-            {(['full', 'compact', 'off'] as const).map((p) => (
-              <button key={p} className="btn"
-                style={{ fontSize: 12, padding: '4px 10px', ...(presentation === p ? speedActiveStyle : {}) }}
-                onClick={() => handlePresentation(p)}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
-              </button>
-            ))}
-            <span style={{ color: MUTED, fontSize: 12, marginLeft: 8 }}>Replays:</span>
-            {(['auto', 'on', 'off'] as const).map((p) => (
-              <button key={p} className="btn"
-                title={p === 'auto' ? 'Goal replays in Full and Extended, none in Key Moments' : p === 'on' ? 'Replay every goal' : 'No replays'}
-                style={{ fontSize: 12, padding: '4px 10px', ...(replayPref === p ? speedActiveStyle : {}) }}
-                onClick={() => handleReplayPref(p)}>
-                {p === 'auto' ? 'Auto' : p === 'on' ? 'On' : 'Off'}
-              </button>
-            ))}
-            <button className="btn"
-              title={replayAngles ? 'Goal replays: the main replay only' : 'Goal replays: add the view from behind the net and from the shooter\'s side'}
-              style={{ fontSize: 12, padding: '4px 10px', ...(replayAngles ? speedActiveStyle : {}) }}
-              onClick={handleReplayAnglesToggle}>Extra angles</button>
-            <button className="btn"
-              title={periodReelOn ? 'Skip the highlights of each period at intermission' : 'Show the highlights of each period at intermission'}
-              style={{ fontSize: 12, padding: '4px 10px', ...(periodReelOn ? speedActiveStyle : {}) }}
-              onClick={handlePeriodReelToggle}>Period reel</button>
-          </div>
-        </div>
       )}
 
       {/* ── Intermission (F-3) and postgame (F-5): screens in the flow ──── */}
@@ -2171,12 +2259,6 @@ function ModeCard(props: {
 // ── Styles ────────────────────────────────────────────────────────────────────
 
 const modeActiveStyle: CSSProperties = {
-  background: 'var(--violet)',
-  color: '#04122b',
-  borderColor: 'var(--violet)',
-}
-
-const speedActiveStyle: CSSProperties = {
   background: 'var(--violet)',
   color: '#04122b',
   borderColor: 'var(--violet)',
@@ -2319,11 +2401,11 @@ const replayCaptionStyle: CSSProperties = {
 }
 
 const eyesTagStyle: CSSProperties = {
-  position: 'absolute', top: 14, right: 14,
+  position: 'absolute', top: 50, left: 14,
   background: 'rgba(8,10,18,0.72)', color: '#fff',
-  padding: '5px 12px', borderRadius: 4, borderRight: '3px solid #ffd700',
+  padding: '5px 12px', borderRadius: 4, borderLeft: '3px solid #ffd700',
   pointerEvents: 'none', zIndex: 13,
-  display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1,
+  display: 'flex', flexDirection: 'column', gap: 1,
 }
 
 const stoppageChipStyle: CSSProperties = {
