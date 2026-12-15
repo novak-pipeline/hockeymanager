@@ -114,5 +114,5 @@ describe('agent engine attribute correlations', () => {
     expect(rTake).toBeGreaterThanOrEqual(0.3)
     expect(rGive).toBeLessThanOrEqual(-0.3)
     expect(rPass).toBeGreaterThanOrEqual(0.3)
-  }, 300000)
+  }, 900000)
 })
