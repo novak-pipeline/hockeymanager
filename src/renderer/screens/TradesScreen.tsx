@@ -272,7 +272,7 @@ function TradeAssetBrowser(props: {
   const inputStyle: React.CSSProperties = { padding: '3px 6px', fontSize: 12, background: 'var(--bg0)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 4 }
 
   return (
-    <div className="stack" style={{ gap: 8 }}>
+    <div className="stack trade-assets" style={{ gap: 8 }}>
       {props.needs && <NeedsStrip title={props.needs.title} view={props.needs.view} />}
       {/* controls */}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -477,7 +477,8 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
     >
       <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
         {!compact && <PlayerFace faceId={p.faceId} name={p.name} size={24} />}
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {/* wraps on a narrow list: the stars drop to a second line instead of vanishing */}
+        <span style={{ minWidth: 0, overflow: 'hidden' }}>
           <PlayerLink playerId={p.playerId} name={p.name} />
           <span style={{ color: 'var(--muted)', marginLeft: 8, fontSize: 12 }}>
             {p.position} · {p.age}
@@ -889,7 +890,7 @@ function PartnerDropdown(props: {
     return () => window.removeEventListener('mousedown', onDown)
   }, [open])
   const cur = partners.find((p) => p.teamId === value)
-  const crestStyle = { width: 20, height: 20, flexShrink: 0 }
+  const crestStyle = { width: 24, height: 24, fontSize: 8.5, flexShrink: 0 }
   return (
     <div ref={ref} style={{ position: 'relative', maxWidth: 360 }}>
       <button
@@ -899,7 +900,7 @@ function PartnerDropdown(props: {
         style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', textAlign: 'left' }}
       >
         <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-          {cur && <TeamCrest teamId={cur.teamId} abbr={cur.teamAbbr} style={crestStyle} />}
+          {cur && <TeamCrest className="crest" teamId={cur.teamId} abbr={cur.teamAbbr} style={crestStyle} />}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {cur ? `${cur.teamName} (${cur.teamAbbr})` : 'Select a team…'}
           </span>

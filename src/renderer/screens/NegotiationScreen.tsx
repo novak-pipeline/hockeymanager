@@ -25,14 +25,13 @@ import { bumpRefresh, toast } from '../components/store'
 import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
 
 const CARD: React.CSSProperties = {
-  background: 'rgba(10,12,18,0.88)',
-  backdropFilter: 'blur(6px)',
-  border: '1px solid rgba(255,255,255,0.14)',
+  background: 'linear-gradient(135deg, rgba(233,242,248,0.06), rgba(159,196,221,0.015)), rgba(9,14,23,0.92)',
+  border: '1px solid rgba(233,242,248,0.17)',
   borderRadius: 8,
   padding: '10px 14px',
 }
 
-const LABEL: React.CSSProperties = { fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: 'var(--muted)' }
+const LABEL: React.CSSProperties = { fontFamily: 'var(--display)', fontSize: 13.5, fontWeight: 600, lineHeight: 1.2, letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--rs-frost)' }
 
 const TEMP_META: Record<NegotiationView['temperature'], { label: string; color: string }> = {
   warm: { label: 'Warm: talks are constructive', color: 'var(--success, #4caf7d)' },
@@ -285,7 +284,7 @@ export function NegotiationScreen(): JSX.Element {
               <div style={LABEL}>
                 Contract talks · {KIND_LABEL[view.kind]}{view.statusLine ? ` · ${view.statusLine}` : ` · ${view.rightsLabel}`}
               </div>
-              <h2 style={{ margin: '2px 0 0', fontSize: 22, fontWeight: 800 }}>{view.player.name}</h2>
+              <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800 }}>{view.player.name}</h2>
               <div className="muted" style={{ fontSize: 12 }}>
                 {view.player.position} · {view.player.age}{view.kind !== 'entryLevel' ? ` · currently ${view.currentSalary > 0 ? fmtMoney(view.currentSalary) : 'unsigned'}` : ''} · rep&apos;d by <b>{view.agentName}</b> <span style={{ fontStyle: 'italic' }}>({view.agentStyle})</span>
               </div>
@@ -441,7 +440,7 @@ export function NegotiationScreen(): JSX.Element {
                       onClick={() => void promiseRole(o.key)}
                     >
                       <b>{o.label}</b>
-                      <div className="muted" style={{ fontSize: 11 }}>{o.effect}</div>
+                      <div style={{ fontFamily: 'var(--rs-font-body)', fontSize: 11, fontWeight: 400, letterSpacing: 0, opacity: 0.85 }}>{o.effect}</div>
                     </button>
                   ))}
                 </div>
@@ -641,7 +640,7 @@ export function NegotiationScreen(): JSX.Element {
                 <span style={LABEL}>His demand</span>
                 <span style={{ fontSize: 11, color: temp.color, fontWeight: 700 }}>{temp.label}</span>
               </div>
-              <div style={{ fontSize: 18, fontWeight: 800 }}>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 800 }}>
                 {fmtMoney(view.askSalary)} × {view.askYears} {view.askYears === 1 ? 'yr' : 'yrs'}
               </div>
               <div className="muted" style={{ fontSize: 11.5 }}>

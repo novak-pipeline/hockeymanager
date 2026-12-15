@@ -39,7 +39,7 @@ const SHOPPED_COLS = sortColumns<ShoppedPlayerView>()([
 /** Stable identity so the sort hook is not handed a new array each render. */
 const NO_SHOPPED: ShoppedPlayerView[] = []
 
-const CARD_BG = 'rgba(8,10,15,0.85)'
+const CARD_BG = 'rgba(8,12,20,0.9)'
 const PANEL_BORDER = '1px solid rgba(255,255,255,0.12)'
 
 // ─── your phone: a concrete incoming offer ──────────────────────────────────────
@@ -120,7 +120,7 @@ function ShoppedRow(props: { p: ShoppedPlayerView; live: boolean; onWatch: (on: 
           : <span className="muted">{p.yearsRemaining}yr · {fmtMoney(p.salary)}</span>}
       </td>
       <td className="small muted" title={p.reasonLine}>{p.reasonLabel ?? ''}</td>
-      <td className="small" style={p.askPayable === false ? { color: 'var(--muted)' } : undefined}>{p.asking}</td>
+      <td className="small" style={{ whiteSpace: 'normal', minWidth: 150, ...(p.askPayable === false ? { color: 'var(--muted)' } : {}) }}>{p.asking}</td>
       <td className="num muted small">{p.value.toFixed(0)}</td>
       <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
         {live && (
@@ -154,7 +154,7 @@ function ClockBand(props: { clock: DeadlineClockView; warnings: DeadlineWarningV
         style={{ background: '#150b0e', border: '1px solid rgba(224,85,85,0.5)', borderRadius: 10, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}
       >
         <div style={{ minWidth: 176 }}>
-          <div style={{ fontSize: 30, fontWeight: 900, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 35, fontWeight: 800, lineHeight: 1.05, fontVariantNumeric: 'tabular-nums' }}>{clock.label}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger, #e05555)' }}>{clock.leftLabel}</div>
         </div>
 
@@ -225,7 +225,7 @@ const WIRE_COLOR: Record<string, string> = {
 function WireLine(props: { f: DeadlineFeedItemView }): JSX.Element {
   const { f } = props
   return (
-    <div style={{ background: CARD_BG, border: PANEL_BORDER, borderLeft: `3px solid ${WIRE_COLOR[f.kind ?? 'desk']}`, borderRadius: 8, padding: '7px 11px', fontSize: 12.5, lineHeight: 1.45, opacity: f.kind ? 1 : 0.7 }}>
+    <div style={{ background: CARD_BG, border: PANEL_BORDER, borderLeft: `3px solid ${WIRE_COLOR[f.kind ?? 'desk']}`, borderRadius: 8, padding: '7px 11px', fontSize: 12.5, lineHeight: 1.45, opacity: f.kind ? 1 : 0.88 }}>
       <span className="muted small" style={{ float: 'right', marginLeft: 8, fontVariantNumeric: 'tabular-nums' }}>{f.when}</span>
       {f.text}
       {f.note && <div style={{ fontStyle: 'italic', color: 'var(--muted)', marginTop: 2 }}>{f.note}</div>}
@@ -314,7 +314,7 @@ export function DeadlineDayScreen(): JSX.Element {
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--red)', display: 'inline-block', flexShrink: 0 }} />
             {clock?.closed ? 'Trade Deadline · Window shut' : 'Trade Deadline · Live'}
           </div>
-          <h2 style={{ margin: '2px 0 0', fontSize: 24, fontWeight: 900 }}>Deadline Day</h2>
+          <h2 className="screen-title" style={{ margin: '4px 0 2px' }}>Deadline Day</h2>
         </div>
 
         {/* stance + cap */}
@@ -329,7 +329,7 @@ export function DeadlineDayScreen(): JSX.Element {
         </div>
 
         {/* phone + wire */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'var(--sp-3)', maxWidth: 1240, marginBottom: 'var(--sp-3)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
           {/* YOUR PHONE */}
           <div>
             <div style={SECTION_LABEL}><Icon size={14}><Icons.Phone /></Icon> Your phone: offers on the desk {dd.incoming.length > 0 && <span className="badge">{dd.incoming.length}</span>}</div>
@@ -357,7 +357,7 @@ export function DeadlineDayScreen(): JSX.Element {
         </div>
 
         {/* blocks: yours and theirs */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.75fr) minmax(0,1.25fr)', gap: 'var(--sp-3)', maxWidth: 1240, marginBottom: 'var(--sp-3)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.75fr) minmax(0,1.25fr)', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
           <div>
             <div style={SECTION_LABEL}><Icon size={14}><Icons.Megaphone /></Icon> Your block: put a name out</div>
             {dd.myBlock && dd.myBlock.length > 0 ? (
@@ -426,9 +426,11 @@ const BAND_ROW: React.CSSProperties = {
   padding: '7px 12px', fontSize: 12.5,
 }
 const SECTION_LABEL: React.CSSProperties = {
-  fontSize: 11, letterSpacing: 1.5, textTransform: 'uppercase',
-  color: 'var(--accent, #d6a056)', marginBottom: 6, fontWeight: 700,
+  fontFamily: 'var(--display)', fontSize: 15.5, lineHeight: 1.2, letterSpacing: 1.4, textTransform: 'uppercase',
+  color: 'var(--text)', marginBottom: 6, fontWeight: 700,
   display: 'flex', alignItems: 'center', gap: 5,
+  // sits straight on the war-room photo: its own dark strip keeps it readable
+  background: CARD_BG, borderRadius: 6, padding: '4px 10px',
 }
 const EMPTY_BOX: React.CSSProperties = {
   background: CARD_BG, border: PANEL_BORDER, borderRadius: 8,

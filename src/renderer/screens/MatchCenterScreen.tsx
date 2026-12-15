@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { inkOn } from '../components/ThemeScope'
 import type {
   BoxScoreGoalieRow,
   BoxScoreSkaterRow,
@@ -276,6 +277,7 @@ function TeamScore(props: {
             height: 36,
             borderRadius: '50%',
             background: color,
+            color: inkOn(parseInt(color.replace('#', ''), 16) || 0),
             fontSize: 11,
             fontWeight: 700,
             flexShrink: 0,
@@ -283,18 +285,12 @@ function TeamScore(props: {
         >
           {abbr}
         </span>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{name}</span>
+        <span className="box-team">{name}</span>
       </div>
 
       {/* Score */}
       <div
-        style={{
-          fontSize: 48,
-          fontWeight: 800,
-          lineHeight: 1,
-          fontVariantNumeric: 'tabular-nums',
-          color: won ? 'var(--text)' : 'var(--muted)',
-        }}
+        className={`box-score${won ? ' won' : ''}`}
       >
         {goals}
       </div>

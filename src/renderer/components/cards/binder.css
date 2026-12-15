@@ -26,7 +26,7 @@
 
 .bn-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-bottom: 1px solid var(--rs-hair); }
 .bn-tabs { display: flex; gap: 4px; margin-right: 8px; }
-.bn-tab { all: unset; cursor: pointer; padding: 9px 14px; font: 700 17px var(--rs-font-display); letter-spacing: 0.02em; color: var(--rs-ink-dim); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.bn-tab { all: unset; cursor: pointer; padding: 9px 14px; font: 700 16px var(--rs-font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--rs-ink-dim); border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .bn-tab:hover { color: var(--rs-ink); }
 .bn-tab.on { color: var(--rs-ink); border-bottom-color: var(--rs-red); }
 .bn-tab:focus-visible { box-shadow: var(--rs-focus-ring); }

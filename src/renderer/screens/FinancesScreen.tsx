@@ -50,7 +50,7 @@ export function FinancesScreen(): JSX.Element {
           <div className="row" style={{ gap: 24, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <div>
               <div className="muted small">Fan interest</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{fans.data.interest}<span className="muted small"> / 100</span></div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 700 }}>{fans.data.interest}<span className="muted small"> / 100</span></div>
             </div>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 600 }}>{fans.data.label}</div>
@@ -245,7 +245,7 @@ function CapHeader(props: {
       {/* dollar labels */}
       <div className="row-between">
         <div>
-          <span style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
             {fmtMoney(capUsed)}
           </span>{' '}
           <span className="muted">used</span>

@@ -2006,12 +2006,9 @@ export function MatchViewer(props: {
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
       {/* ── Top bar ──────────────────────────────────────────────────────
           One scoreboard only: the broadcast bug on the ice (F-23). */}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        marginBottom: 12, gap: 10, flexWrap: 'wrap',
-      }}>
+      <div className="match-head">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-          <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: 0.4 }}>
+          <span className="match-head-teams">
             {game.awayAbbr} <span style={{ color: MUTED, fontWeight: 600 }}>@</span> {game.homeAbbr}
           </span>
           <span style={{ color: MUTED, fontSize: 12 }}>{game.awayName} at {game.homeName}</span>
@@ -2021,7 +2018,7 @@ export function MatchViewer(props: {
           {/* Match panel: live stats / ratings / feed beside the ice (F-6) */}
           <button className="btn btn-ghost" onClick={() => handlePanel(panel === 'closed' ? 'stats' : 'closed')}
             title={panel === 'closed' ? 'Show the match panel (stats, ratings, feed)' : 'Hide the match panel'}
-            style={panel !== 'closed' ? modeActiveStyle : { opacity: 0.6 }}>
+            style={panel !== 'closed' ? modeActiveStyle : undefined}>
             <Icon size={14}><Icons.Chart /></Icon> Match panel
           </button>
 
@@ -2083,7 +2080,7 @@ export function MatchViewer(props: {
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
                   <Icon color="var(--violet-h)" style={{ fontSize: 36 }}><Icons.Replay /></Icon>
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)', letterSpacing: 1 }}>
+                <div style={{ fontFamily: 'var(--display)', fontSize: 38, lineHeight: 1, fontWeight: 800, color: 'var(--text)', letterSpacing: 1.5 }}>
                   DROP THE PUCK
                 </div>
                 <div style={{ color: MUTED, fontSize: 13, marginTop: 6 }}>
@@ -2244,14 +2241,14 @@ function ModeCard(props: {
       style={{
         width: 160, padding: '16px 12px', textAlign: 'center', whiteSpace: 'normal',
         background: hover ? 'var(--bg3)' : 'var(--bg2)',
-        border: `1px solid ${hover ? 'var(--violet)' : 'var(--line)'}`,
+        border: `1px solid ${hover ? 'var(--accent)' : 'rgba(var(--rs-ice-rgb), 0.22)'}`,
         borderRadius: 10, cursor: 'pointer', transition: 'all 0.15s ease',
         display: 'flex', flexDirection: 'column', gap: 4,
       }}
     >
-      <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{props.title}</span>
+      <span style={{ fontWeight: 700, fontSize: 19, color: 'var(--text)' }}>{props.title}</span>
       <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--violet-h)' }}>{props.subtitle}</span>
-      <span style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{props.desc}</span>
+      <span style={{ fontFamily: 'var(--rs-font-body)', fontWeight: 400, fontSize: 11, letterSpacing: 0, color: 'var(--muted)', marginTop: 4 }}>{props.desc}</span>
     </button>
   )
 }
@@ -2260,7 +2257,7 @@ function ModeCard(props: {
 
 const modeActiveStyle: CSSProperties = {
   background: 'var(--violet)',
-  color: '#04122b',
+  color: 'var(--accent-ink)',
   borderColor: 'var(--violet)',
 }
 

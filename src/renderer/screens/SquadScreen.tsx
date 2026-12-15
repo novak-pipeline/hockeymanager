@@ -44,7 +44,7 @@ const SQUAD_STATUS_UI: Record<SquadStatus, { short: string; hint: string; bg: st
   keyPlayer:   { short: 'KEY',  hint: 'Key Player — franchise cornerstone', bg: 'var(--violet-dim)', fg: 'var(--violet-h)' },
   coreStarter: { short: 'CORE', hint: 'Core Starter — nightly regular',      bg: 'var(--violet-dim)', fg: 'var(--violet-h)' },
   rotation:    { short: 'DEPTH',hint: 'Rotation — depth role',               bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
-  topProspect: { short: 'HOT',  hint: 'Hot Prospect — protected future',      bg: 'var(--bg3)',        fg: 'var(--accent)' },
+  topProspect: { short: 'HOT',  hint: 'Hot Prospect — protected future',      bg: 'var(--bg3)',        fg: 'var(--violet-h)' },
   prospect:    { short: 'PROSP',hint: 'Young Prospect — still developing',    bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
   surplus:     { short: 'SURPL',hint: 'Surplus — expendable',                bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
 }
@@ -96,16 +96,7 @@ function ArchetypeLabel({ archetype }: { archetype: ArchetypeInfo | undefined })
   }
   return (
     <span
-      style={{
-        display: 'inline-block',
-        fontSize: 10,
-        fontWeight: 600,
-        color: 'var(--violet-h)',
-        background: 'var(--violet-dim)',
-        borderRadius: 3,
-        padding: '1px 5px',
-        whiteSpace: 'nowrap',
-      }}
+      className="squad-arch"
       title={archetype.descriptors.length > 0 ? archetype.descriptors.join(' · ') : archetype.label}
     >
       {archetype.label}
@@ -117,11 +108,11 @@ function CondBar({ value }: { value: number }): JSX.Element {
   const pct = Math.max(0, Math.min(100, value))
   const cls = pct < 50 ? 'meter-fill over' : pct < 75 ? 'meter-fill warn' : 'meter-fill'
   return (
-    <div style={{ width: 60 }}>
+    <div className="squad-cond">
       <div className="meter">
         <div className={cls} style={{ width: `${pct}%` }} />
       </div>
-      <div className="muted small" style={{ textAlign: 'right', marginTop: 2 }}>{pct}</div>
+      <span className="squad-cond-n">{pct}</span>
     </div>
   )
 }
@@ -349,7 +340,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : 'Roster') : (ahlData?.teamName ?? 'Farm Club')}>
+      <ScreenHeader title="Roster">
         <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
           {screenTab === 'nhl' && data && (
             <span className="muted small" style={{ whiteSpace: 'nowrap' }} title="Roster size · cap used vs ceiling">
@@ -555,7 +546,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                       {filtered.map((row) => {
                         const isGoalie = posGroup(row.position) === 'G'
                         return (
-                          <tr key={row.playerId} style={row.injury ? { opacity: 0.72 } : undefined}>
+                          <tr key={row.playerId} className={row.injury ? 'is-out' : undefined}>
                             <td>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <PlayerFace faceId={row.faceId} name={row.name} size={24} />
@@ -774,7 +765,7 @@ function AhlSquadPanel({
                       </td>
                     </tr>
                     {rows.map((row) => (
-                      <tr key={row.playerId} style={row.injury ? { opacity: 0.72 } : undefined}>
+                      <tr key={row.playerId} className={row.injury ? 'is-out' : undefined}>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <PlayerFace faceId={row.faceId} name={row.name} size={24} />

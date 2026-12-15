@@ -2,8 +2,8 @@ import type { CSSProperties } from 'react'
 
 /**
  * Selectable UI theme presets. 'team' is handled live in the shell (recolours
- * to the managed club). The rest are fixed palettes: a neutral dark surface ramp
- * + a single accent colour. 'indigo' is the original look (undefined = defaults).
+ * to the managed club). The rest are a single fixed accent colour; the surfaces
+ * always come from :root (index.css). 'indigo' is the original look (undefined = defaults).
  */
 
 export const THEME_OPTIONS: Array<{ id: string; label: string; swatch: string }> = [
@@ -15,19 +15,8 @@ export const THEME_OPTIONS: Array<{ id: string; label: string; swatch: string }>
   { id: 'gold', label: 'Gold', swatch: '#fbbf24' },
 ]
 
-/** Neutral dark surface ramp shared by the fixed-accent presets (matches :root). */
-const NEUTRAL = {
-  '--bg0': '#0b0d11',
-  '--bg1': '#14171e',
-  '--bg2': '#1d212b',
-  '--bg3': '#262c38',
-  '--line': '#2c3340',
-  '--muted': '#828c9e',
-}
-
-function preset(rgb: string, hex: string, hi: string, ink = '#fff'): CSSProperties {
+function preset(rgb: string, hex: string, hi: string, ink = '#0a0f18'): CSSProperties {
   return {
-    ...NEUTRAL,
     '--accent-rgb': rgb,
     '--violet': hex,
     '--violet-h': hi,
@@ -45,5 +34,5 @@ export const THEME_PRESETS: Record<string, CSSProperties | undefined> = {
   slate: preset('56, 189, 248', '#38bdf8', '#7dd3fc'),
   crimson: preset('244, 63, 94', '#fb5e76', '#fda4af'),
   emerald: preset('52, 211, 153', '#34d399', '#6ee7b7'),
-  gold: preset('251, 191, 36', '#fbbf24', '#fde68a', '#10131a'),
+  gold: preset('251, 191, 36', '#fbbf24', '#fde68a'),
 }

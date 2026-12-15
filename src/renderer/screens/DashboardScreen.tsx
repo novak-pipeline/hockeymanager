@@ -165,8 +165,7 @@ export function DashboardScreen(): JSX.Element {
 
       {d.gmFired && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('gmCareer')}
         >
           <Icon size={18}><Icons.Briefcase /></Icon>
@@ -176,8 +175,7 @@ export function DashboardScreen(): JSX.Element {
 
       {d.deadlinePending && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('trades')}
         >
           <Icon size={18}><Icons.Deadline /></Icon>
@@ -187,8 +185,7 @@ export function DashboardScreen(): JSX.Element {
 
       {d.campPending && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('trainingCamp')}
         >
           <Icon size={18}><Icons.Cut /></Icon>
@@ -205,7 +202,6 @@ export function DashboardScreen(): JSX.Element {
       {d.devCampPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('devCamp')}
         >
           <Icon size={18}><Icons.DevCamp /></Icon>
@@ -216,7 +212,6 @@ export function DashboardScreen(): JSX.Element {
       {d.boardMeetingPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('boardMeeting')}
         >
           <Icon size={18}><Icons.Board /></Icon>
@@ -227,7 +222,6 @@ export function DashboardScreen(): JSX.Element {
       {d.ownerRequestPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('board')}
         >
           <Icon size={18}><Icons.Phone /></Icon>
@@ -238,7 +232,6 @@ export function DashboardScreen(): JSX.Element {
       {(d.waiverClaimsAvailable ?? 0) > 0 && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('waivers')}
         >
           <Icon size={18}><Icons.Waivers /></Icon>
@@ -320,7 +313,7 @@ export function DashboardScreen(): JSX.Element {
                     the fixture facts share one line, so the Week Ahead below keeps
                     its room and its "Full calendar" link stays on screen. */}
                 <div className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-                  <div className="scoreline" style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                  <div className="scoreline dash-opponent" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
                     <span className="muted" style={{ fontSize: 14 }}>{d.nextGame.home ? 'vs' : '@'}</span>
                     <TeamCrest
                       className="crest"
@@ -507,7 +500,6 @@ function LastResultHero(props: {
   const { result, boxScore } = props
   if (!result) return <></>
 
-  const scoreLine = `${result.awayAbbr} ${result.awayGoals} – ${result.homeGoals} ${result.homeAbbr}`
   const ot = result.decidedBy !== 'regulation'
 
   // Derive Player of the Match from box score if available
@@ -540,8 +532,8 @@ function LastResultHero(props: {
   return (
     <div className="news-hero">
       <div className="news-hero-sub">Last result · {fmtDate(result.date)}</div>
-      <div className="news-hero-headline">
-        {scoreLine}
+      <div className="news-hero-headline dash-board">
+        {result.awayAbbr} <span className="dash-board-score">{result.awayGoals} – {result.homeGoals}</span> {result.homeAbbr}
         {ot && (
           <span
             className="chip chip-warn"
@@ -904,10 +896,7 @@ function MessagesPane({ inbox, unread, onOpen, onOpenItem, onMarkAllRead }: {
       {groups.map((g) => (
         <div key={g.label}>
           <div
-            style={{
-              fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--muted)',
-              background: 'var(--bg0)', borderRadius: 4, padding: '3px 8px', margin: '6px 0 2px',
-            }}
+            className="dash-daymark"
           >
             {g.label}
           </div>
@@ -1045,13 +1034,11 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
 
   return (
     <div
-      className="panel"
+      className="panel dash-news"
       onClick={() => onOpenItem(story.id)}
       title="Open this story in your inbox"
       style={{
-        padding: '12px 18px', cursor: 'pointer', position: 'relative', overflow: 'hidden',
-        background: 'linear-gradient(115deg, var(--bg1) 55%, rgba(var(--accent-rgb, 108,92,231), 0.14) 100%)',
-        flexShrink: 0,
+        padding: '12px 18px', cursor: 'pointer', position: 'relative', overflow: 'hidden', flexShrink: 0,
       }}
     >
       <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 4 }}>
@@ -1062,7 +1049,7 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
           {story.press?.byline ?? story.speaker ?? 'Club News'}
         </span>
       </div>
-      <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2, letterSpacing: -0.3, marginBottom: 4 }}>
+      <div className="dash-headline">
         {story.headline}
       </div>
       <div
@@ -1137,23 +1124,20 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--sp-4)',
         // One row at every size (QA 1366x768: the wrapped two-row hero cost the
         // grid ~40px); the identity block ellipsizes instead.
         flexWrap: 'nowrap',
-        padding: '9px 16px',
+        padding: '8px 16px 8px 20px',
         flexShrink: 0,
-        background:
-          'linear-gradient(100deg, rgba(var(--accent-rgb, 108,92,231), 0.22) 0%, rgba(var(--accent-rgb, 108,92,231), 0.07) 38%, var(--bg1) 72%)',
-        borderLeft: '3px solid rgb(var(--accent-rgb, 108,92,231))',
       }}
     >
       <TeamCrest className="crest" teamId={d.userTeam.teamId} abbr={d.userTeam.name.slice(0, 2)} style={{ width: 44, height: 44, fontSize: 15 }} />
       <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${d.year}`}>
-        <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1, letterSpacing: -0.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.userTeam.name}</div>
+        <div className="dash-hero-name">{d.userTeam.name}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {d.leagueName} · {d.year} ·{' '}
+          {/* the day first: it is what an ellipsis must never eat */}
           {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : `Day ${d.day}/${d.totalDays}`}
+          {' '}· {d.year} · {d.leagueName}
         </div>
       </div>
 
@@ -1161,9 +1145,9 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
 
       {/* record block */}
       <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-        <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.1 }}>
+        <div className="dash-hero-record">
           {s.wins}–{s.losses}–{s.overtimeLosses}
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginLeft: 7 }}>{s.points} pts</span>
+          <span className="dash-hero-pts">{s.points} pts</span>
         </div>
         <div className="muted" style={{ fontSize: 11 }}>
           {played ? `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
@@ -1177,13 +1161,14 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
         </div>
       )}
 
-      <span style={{ flex: 1 }} />
+      {/* open ice between the record and the verdicts: blue line + faceoff circle */}
+      <span className="dash-hero-ice" aria-hidden />
 
       {/* the verdict chips */}
-      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap', rowGap: 4, justifyContent: 'flex-end', flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap' }}>
+      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap', rowGap: 4, justifyContent: 'flex-end', flex: '0 0 auto', maxWidth: '62%', whiteSpace: 'nowrap' }}>
         <div title={`${fmtMoney(d.capUsed)} used of ${fmtMoney(d.salaryCap)}`} style={{ textAlign: 'right' }}>
-          <div className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 1 }}>Cap space</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: capColor, lineHeight: 1.1 }}>{fmtMoney(capFree)}</div>
+          <div className="dash-hero-k">Cap space</div>
+          <div className="dash-hero-cap" style={{ color: capColor }}>{fmtMoney(capFree)}</div>
         </div>
         {d.predictedRank !== undefined && played && (
           <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.rank} />
@@ -1317,8 +1302,8 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
     const mon = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][dt.getUTCMonth()]
     return (
       <div style={{ width: 38, textAlign: 'center', flexShrink: 0 }}>
-        <div style={{ fontSize: 8.5, letterSpacing: 1.1, color: 'var(--muted)' }}>{mon}</div>
-        <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1 }}>{dt.getUTCDate()}</div>
+        <div className="dash-date-mon">{mon}</div>
+        <div className="dash-date-day">{dt.getUTCDate()}</div>
       </div>
     )
   }
@@ -1341,7 +1326,7 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
       >
         {todayISO && dateCell(todayISO)}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: 'var(--violet-h)' }}>Today</div>
+          <div className="dash-today-k">Today</div>
           <div style={{ fontSize: 14, fontWeight: 700 }}>
             {offseason
               ? (d.offseasonStageLabel ?? 'The offseason')

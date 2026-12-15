@@ -229,7 +229,7 @@ function ScoutCard(props: {
     <div className="panel" style={{ background: 'var(--bg2)', padding: '8px var(--sp-3)' }}>
       {/* Compact summary row (always visible) */}
       <div style={{ display: 'grid', gridTemplateColumns: '34px 1.4fr 1.6fr auto', gap: 'var(--sp-3)', alignItems: 'center' }}>
-        <div style={{ fontSize: 18, fontWeight: 700, color: ratingColor, textAlign: 'center' }} title={`Ability ${scout.rating}${scout.judgment !== undefined ? ` · JA ${scout.judgment}` : ''}`}>
+        <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 700, color: ratingColor, textAlign: 'center' }} title={`Ability ${scout.rating}${scout.judgment !== undefined ? ` · JA ${scout.judgment}` : ''}`}>
           {scout.rating}
         </div>
         <div style={{ minWidth: 0 }}>
@@ -353,9 +353,9 @@ const REC_COLOR: Record<'A+' | 'A' | 'B' | 'C' | 'D', string> = {
 
 function HeaderCard({ label, value, sub }: { label: string; value: string; sub?: string }): JSX.Element {
   return (
-    <div style={{ flex: 1, minWidth: 150, padding: '12px 16px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)' }}>
-      <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase' }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 800, marginTop: 4, color: 'var(--accent, #f5b301)' }}>{value}</div>
+    <div className="stat-tile" style={{ flex: 1, minWidth: 150 }}>
+      <div className="stat-tile-k">{label}</div>
+      <div className="stat-tile-v">{value}</div>
       {sub && <div className="muted small" style={{ marginTop: 2 }}>{sub}</div>}
     </div>
   )
@@ -856,7 +856,7 @@ function ReportSheet({ find }: { find: ScoutFindView }): JSX.Element {
 
 /** A key cap beside a button label. */
 function Key({ k }: { k: string }): JSX.Element {
-  return <kbd style={{ fontSize: 10.5, fontFamily: 'inherit', fontWeight: 700, padding: '1px 5px', borderRadius: 4, border: '1px solid currentColor', opacity: 0.7, marginLeft: 8 }}>{k}</kbd>
+  return <kbd style={{ fontSize: 10.5, fontFamily: 'inherit', fontWeight: 700, padding: '1px 5px', borderRadius: 4, border: '1px solid currentColor', marginLeft: 8 }}>{k}</kbd>
 }
 
 /**
@@ -987,7 +987,7 @@ function ReportsTab({ finds, dismissedCount, supply, onTriage }: {
       ) : (
         <div className="panel" style={{ padding: 'var(--sp-5)', textAlign: 'center' }}>
           <div style={{ marginBottom: 8 }}><Icon size={24} color="var(--muted)"><Icons.Scouting /></Icon></div>
-          <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{waiting.length > 0 ? 'Nothing waiting at this position' : 'No reports waiting for your call'}</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 21, fontWeight: 700, marginBottom: 6 }}>{waiting.length > 0 ? 'Nothing waiting at this position' : 'No reports waiting for your call'}</div>
           <div className="muted" style={{ fontSize: 14, lineHeight: 1.6, maxWidth: 640, margin: '0 auto' }}>
             {supply && supply.filing === 0
               ? <>Point a scout at a league, a nation or the draft class under <b>Scouts &amp; Coverage</b> and his reports arrive here.</>
