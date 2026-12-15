@@ -1590,7 +1590,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // lane waiting there, it is not the play (the puck went through the slot 300 times a game and 11% of those were shots)
   // (past his moment in tight - INCLOSE.deadline - anything that gets it off his stick is on, and the shot first: VT16's crease camping)
   const overdue = w.nearBy === c && w.nearSince >= 0 && w.t - w.nearSince > INCLOSE.deadline && !opp.pulled
-  if (overdue && netAng < DANGER.maxAng) for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + DANGER.overdueK
+  // (over the best of the rest: a fixed lift was outbid by what holding the zone is worth, and he stood in the crease with it)
+  if (overdue && netAng < DANGER.maxAng) {
+    const top = Math.max(0, ...opts.map((o) => o.ev))
+    for (const o of opts) if (o.act.kind === 'shoot') o.ev = top + DANGER.overdueK
+  }
   if (danger && !me.powerPlay && !overdue) {
     const inD = (x: number, y: number): boolean => x * a < GOAL_X - 2 && Math.abs(y) < SLOT_SHOOT.halfW && Math.hypot(a * GOAL_X - x, y) < SLOT_SHOOT.ft
     const here = inD(c.x, c.y)

@@ -686,6 +686,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   /** W3 S10: when the lineup's last change was done (the linesman's patience runs from here). */
   let linedAt = null as number | null
   let foHold = 0
+  /** The last time a side had the puck on a stick (blueLines: who let it over the line). */
+  let lastHeld = null as { side: Side; t: number } | null
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
   let celebration = null as { scorer: Body; side: Side; flyAt: number; tapAt: number; until: number } | null
   let delayed: DelayedPenalty | null = null
@@ -3532,6 +3534,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (c.vx * s.a > 0) c.vx = 0
           puck.vx = c.vx
         }
+        lastHeld = { side: s, t: now }
         if (blueLines()) continue
       } else if (flight?.kind === 'shot' && flight.shot) {
         const sp = flight.shot
@@ -3833,7 +3836,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       lineKeyframe()
       const carried = w.carrier !== null && w.control === s
       // the defenders put it in their own zone: nobody is offside
-      if (!carried && propelledBy !== s) continue
+      // (... unless they only knocked it off the man of `s` who had just let it out over the line himself: his mates inside are offside)
+      if (!carried && propelledBy !== s && !(flight?.kind === 'loose' && lastHeld && lastHeld.side === s && now - lastHeld.t < 0.6)) continue
       if (checkOffside(s, carried)) return true
       s.entryAt = now
       if (!tm) continue

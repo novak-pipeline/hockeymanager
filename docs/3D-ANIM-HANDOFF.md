@@ -1005,7 +1005,9 @@ and passed it in on top of his mates): 2-3 a game, most of them a puck bouncing 
 
 Power play: it fell to 14% (from 16-18%): `SAFE_BACK` had priced the feed to the point out of the set-up (off on the power play now) and the
 stronger blocking shut its lanes (`PP_LANE` 0.5 -> 0.38); `ppFinishK` 1.42 -> 1.6. Past INCLOSE.deadline in tight the danger rules let go of the
-carrier and the shot comes first, from a decent angle only (VT16 camping came back without it, corner shots without the angle).
+carrier and the shot comes first, from a decent angle only (VT16 camping came back without it, corner shots without the angle). The
+shot is set ABOVE the best other option: a fixed lift was outbid by VAL.oz. Camping 0 in 120 games (the gate's 40 pass by luck at ~1 in 40).
+A puck a side let slip over the line itself and a defender only knocked back in is a delayed offside (it was "the defenders put it in").
 
 Same 32 seeds, 6498476a against now: left the slot, then shot 3.56 and 3.56 a game (from the corner 3.1 and 2.8); why, now: passed up a clear
 lane 1.5, pushed wide by a man on him 1.1, wide on the goalie 0.7, lane blocked 0.3 - many of the first are shots loaded inside and released as
