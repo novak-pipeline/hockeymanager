@@ -83,7 +83,7 @@ export function benchAssistantSpot(team: 'home' | 'away', k: number): BenchSpot 
 
 /** A penalised man's seat in his team's box (the second man in it sits beside him). */
 export function boxSpot(team: 'home' | 'away', k: number): BenchSpot {
-  return { x: BOX_CX[team] + k * 2.4 * towardCentre(team), z: BOX_SEAT_Z, y: BENCH_FLOOR_Y, heading: FACE_BOX_ICE, pose: 'seated' }
+  return { x: BOX_CX[team] + k * 3.1 * towardCentre(team), z: BOX_SEAT_Z, y: BENCH_FLOOR_Y, heading: FACE_BOX_ICE, pose: 'seated' }
 }
 
 /**

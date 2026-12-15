@@ -40,6 +40,8 @@ export interface HelmetInput {
   hasPuck: boolean
   /** The net he attacks (world x). */
   netX: number
+  signalWeight?: number
+  raised?: number
 }
 
 export class HelmetCamera {
@@ -70,8 +72,10 @@ export class HelmetCamera {
     const dz = at.z - ez
     const d = Math.max(4, Math.hypot(dx, dz))
     const turn = Math.hypot(dx, dz) > 1.5 ? wrap(Math.atan2(dx, dz) - inp.facing) : 0
-    const yaw = inp.facing + Math.max(-HELMET.neck, Math.min(HELMET.neck, turn))
-    const pitch = Math.max(HELMET.down, Math.min(HELMET.up, inp.hasPuck ? HELMET.carryTilt : Math.atan2(at.y - off.y, d)))
+    const w = inp.signalWeight ?? 0
+    const up = inp.raised ?? 0
+    const yaw = inp.facing - w * (0.12 + 0.1 * up) + (1 - w) * Math.max(-HELMET.neck, Math.min(HELMET.neck, turn))
+    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down, Math.min(HELMET.up, inp.hasPuck ? HELMET.carryTilt : Math.atan2(at.y - off.y, d)))
     if (this.cut) {
       this.who = who
       this.ox = snapSpring(off.x)
@@ -92,6 +96,6 @@ export class HelmetCamera {
     const py = this.oy.pos + HELMET.upFt
     const pz = inp.root.z + this.oz.pos + cy * HELMET.forwardFt
     const c = Math.cos(this.pitch.pos) * 20
-    return { px, py, pz, lx: px + sy * c, ly: py + Math.sin(this.pitch.pos) * 20, lz: pz + cy * c, fov: HELMET.fovDeg }
+    return { px, py, pz, lx: px + sy * c, ly: py + Math.sin(this.pitch.pos) * 20, lz: pz + cy * c, fov: HELMET.fovDeg + 14 * w }
   }
 }
