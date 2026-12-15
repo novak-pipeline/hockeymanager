@@ -3566,6 +3566,36 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return true
   }
 
+  /** Who is under a point of the picture (CSS px in the host): a man's name plate, or his body. 'referee' / 'linesman' for an official. */
+  pickPlayer(x: number, y: number): string | null {
+    const all = this.allPoses()
+    for (const l of this.labelRects) {
+      if (x < l.left || x > l.left + l.w || y < l.top || y > l.top + l.h) continue
+      const p = all.find((q) => `${q.team}:${q.rig.slot}` === l.key)
+      if (p?.playerId) return p.playerId as string
+    }
+    const el = this.renderer.domElement
+    const at = (p: PlayerPose, h: number): THREE.Vector3 => this.projTmp.set(p.worldX.pos, h, p.worldZ.pos).project(this.camera)
+    let best: { id: string; z: number } | null = null
+    for (const p of [...all, ...this.officials()]) {
+      const id = p.official ? (this.referees.includes(p) ? REF_HELMET : LINESMAN_HELMET) : (p.playerId as string | null)
+      if (!id || !p.rig.visible || p.mode === 'idle') continue
+      const a = at(p, 0)
+      if (a.z > 1) continue
+      const fx = ((a.x + 1) / 2) * el.clientWidth
+      const fy = ((1 - a.y) / 2) * el.clientHeight
+      const z = a.z
+      const b = at(p, 6.3)
+      const hx = ((b.x + 1) / 2) * el.clientWidth
+      const hy = ((1 - b.y) / 2) * el.clientHeight
+      // his standing height on the screen, and about half of it either side (a man bent over his stick is wide)
+      const tall = Math.max(16, fy - hy)
+      if (y < hy - 4 || y > fy + 6 || Math.abs(x - (fx + hx) / 2) > Math.max(12, tall * 0.42)) continue
+      if (!best || z < best.z) best = { id, z }
+    }
+    return best?.id ?? null
+  }
+
   /** A player's head in CSS px on the host (for the on-ice goal / assist tag); null when off the ice or off camera. */
   projectPlayer(playerId: string): { x: number; y: number } | null {
     const p = this.allPoses().find((q) => q.playerId === playerId && q.rig.visible && q.mode !== 'idle')

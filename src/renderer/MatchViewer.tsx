@@ -549,6 +549,9 @@ export function MatchViewer(props: {
   const openPanel = (k: BarPanel) => (o: boolean): void => setBarPanel((cur) => (o ? k : cur === k ? null : cur))
   const [clip, setClip] = useState<ClipDraft | null>(null)
   const [full, setFull] = useState(false)
+  /** The man clicked on the ice (or his name plate), and where. */
+  const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null)
+
   // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
   const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
   const soundscapeRef = useRef<MatchSoundscape | null>(null)
@@ -1612,6 +1615,21 @@ export function MatchViewer(props: {
 
   const menName = (id: string): string =>
     id === REF_HELMET ? 'Referee' : id === LINESMAN_HELMET ? 'Linesman' : `${game.playerNumbers?.[id] ?? ''} ${surnameOf(game.playerNames[id] ?? '')}`.trim()
+  /** Click a man on the ice: his helmet camera is one more click away. Anywhere else puts it away. */
+  function handlePick(e: React.MouseEvent): void {
+    const r = renderer3dRef.current
+    const b = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - b.left
+    const y = e.clientY - b.top
+    const id = r && phase === 'playing' && !replayActive ? r.pickPlayer(x, y) : null
+    setPicked(id ? { id, x: Math.max(100, Math.min(b.width - 100, x)), y } : null)
+  }
+  useEffect(() => {
+    if (!picked) return
+    const t = setTimeout(() => setPicked(null), 4000)
+    return () => clearTimeout(t)
+  }, [picked])
+
   function handleDirectorPace(p: DirectorPace): void {
     setDirectorPace(p)
     writeDirectorPace(p)
@@ -1959,7 +1977,7 @@ export function MatchViewer(props: {
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
         <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-          <div ref={hostRef} className="match-canvas" style={{
+          <div ref={hostRef} className="match-canvas" onClick={handlePick} style={{
             width: '100%', aspectRatio: '2.35 / 1',
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
@@ -2081,6 +2099,13 @@ export function MatchViewer(props: {
               <span style={{ fontSize: 9, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>HELMET CAM</span>
               <span style={{ fontSize: 13, fontWeight: 700 }}>{menName(eyesOf)}</span>
             </div>
+          )}
+
+          {picked && phase === 'playing' && !replayActive && (
+            <button className="btn btn-primary btn-sm pb-pick" style={{ left: picked.x, top: Math.max(44, picked.y) }}
+              onClick={() => { handleHelmetPlayer(picked.id); handleCamPreset('helmet'); setPicked(null) }}>
+              Helmet cam: {menName(picked.id)}
+            </button>
           )}
 
           {/* Stoppage chip */}
