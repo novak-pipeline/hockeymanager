@@ -110,6 +110,7 @@ import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } from './officials'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
+import { dekeOffset } from './dekeMove'
 import { FootLock } from './footLock'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
@@ -766,6 +767,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   inertia = false
   /** A scrum's pairs surge together and the broadcast frames it (harness ?scrumsurge=0: the old, glove-only shove). */
   scrumSurge = true
+  /** A deke moves the carried puck (dekeMove.ts; harness ?dekemove=0: the old, the puck at its carry spot). */
+  dekeMove = true
+  /** The deke clip a carrier is in, when it started (game s) and how long it runs. */
+  private readonly dekeAt = new WeakMap<PlayerPose, { clip: string; t0: number; span: number }>()
+  /** The skater in a deke clip with the sim's loose puck within his reach, or null. */
+  private dekerOf(snap: PosSnapshot): string | null {
+    const px = normXtoWorld(snap.puck.x)
+    const pz = normYtoWorld(snap.puck.y)
+    for (const p of [...this.homePoses, ...this.awayPoses]) {
+      if (p.playerId === null || !p.rig.visible || p.mode !== 'play' || !p.layer?.playing.some((n) => n.startsWith('deke_'))) continue
+      if (Math.hypot(px - p.worldX.pos, pz - p.worldZ.pos) < CARRY_REACH_FT) return p.playerId as string
+    }
+    return null
+  }
+  private dekeProgress(pose: PlayerPose): { kind: string; u: number } | null {
+    const clip = pose.layer?.playing.find((n) => n.startsWith('deke_')) ?? null
+    if (!clip) { this.dekeAt.delete(pose); return null }
+    let d = this.dekeAt.get(pose)
+    if (!d || d.clip !== clip || this.clockPos < d.t0) { d = { clip, t0: this.clockPos, span: pose.layer?.span(clip) ?? 0.7 }; this.dekeAt.set(pose, d) }
+    const kind = clip === 'deke_toedrag' ? 'toeDrag' : clip === 'deke_fake' ? 'shoulderFake' : clip === 'deke_wide' ? 'wide' : 'forehandBackhand'
+    return { kind, u: Math.min(1, Math.max(0, (this.clockPos - d.t0) / Math.max(0.2, d.span))) }
+  }
   private readonly inertializer = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
     ['hips', 'stick', 'stick_blade']
@@ -3790,8 +3813,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt > 0) this.inertiaT += dt
     const tl = this.timeline
     if (!tl) return
-    const snap = tl.sampleAt(absT)
-    if (!snap) return
+    const snap0 = tl.sampleAt(absT)
+    if (!snap0) return
+    // a deke is played out while the engine's puck is loose by his stick (it names no carrier through most of the
+    // move): the man in his deke clip with the sim's puck in reach is drawn as its carrier, so the puck rides his
+    // blade through the move (dekeMove.ts)
+    const deker = this.dekeMove && snap0.carrier === null ? this.dekerOf(snap0) : null
+    const snap = deker ? { ...snap0, carrier: deker as PlayerId } : snap0
     this.lastSnap = snap
     this.anticipatePickup(absT, snap, dt <= 0)
     this.lastCarrier = snap.carrier
@@ -5329,6 +5357,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (Math.hypot(x, z) < CARRY_REACH_FT) {
         // drawn on the forehand side, a little further out, stickhandled (carryDraw)
         puck = carryDraw(id, this.clockPos, pose.rig.rightHanded ? -x : x, z)
+        // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
+        const dk = this.dekeMove ? this.dekeProgress(pose) : null
+        if (dk) {
+          const o = dekeOffset(dk.kind, dk.u)
+          puck = { x: puck.x + o.dx, z: puck.z + o.dz }
+        }
       }
     }
     // The blade's hold on the puck eases on game time (PUCK_HOLD_TAU): in fast on
