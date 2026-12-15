@@ -1723,6 +1723,11 @@ const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|ou
 /** Days after a trade before the league market will move the same man again. */
 const TRADE_COOLDOWN_DAYS = 30
 
+
+/** The most a club will walk away from when it cuts depth to stock the market:
+ *  3% of the cap (about $2.8M on a $92M cap), a depth deal. */
+const RELEASE_MAX_CAP_SHARE = 0.03
+
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -13372,7 +13377,7 @@ export class Career {
     this.openQualifyingOffers()
     // Stock the open market from day one — the FA desk should never be empty
     // when the user arrives at July 1.
-    this.stockFreeAgentMarket()
+    this.stockFreeAgentMarket(true)
     const ai = aiResignDay({
       teams: this.data.teams,
       players: this.data.players,
@@ -15484,7 +15489,7 @@ export class Career {
         this.devCampPending = this.devCampInvitees().invitees.length > 0
         // Stock the open market so the resign stage (July 1) already has a
         // deep board — the FA desk is never empty.
-        this.stockFreeAgentMarket()
+        this.stockFreeAgentMarket(true)
         os.stage = 'resign'
         return true
       }
@@ -15625,7 +15630,7 @@ export class Career {
         this.applySpringDeals('freeAgent')
         // July 1: the market is already stocked (stocked when resign opened);
         // a light top-up plus the expiries make it a full frenzy. Announce it.
-        this.stockFreeAgentMarket()
+        this.stockFreeAgentMarket(true)
         this.warnShortRoster()
         {
           const poolNames = this.faPool
@@ -22953,7 +22958,7 @@ export class Career {
    * to a floor. Stars are never dumped; no club is gutted below 20. Idempotent
    * (already-released players are skipped), so it's safe to call repeatedly.
    */
-  private stockFreeAgentMarket(): number {
+  private stockFreeAgentMarket(summer = false): number {
     const KEEP = 23 // healthy NHL roster; bodies beyond this are surplus
     const FLOOR = 20 // never strip a club below this
     const POOL_FLOOR = 45 // aim for a market of at least this many names
@@ -22963,6 +22968,16 @@ export class Career {
     // that tops the market up could release a player the day after he signed.
     for (const w of this.offseason?.faWire ?? []) inPool.add(w.playerId)
     let added = 0
+    // Releasing a man here tears up his deal at no cost, so once the market has
+    // closed only cheap depth is cut loose: no GM walks away from a $15M veteran
+    // as "depth" at camp (found 2026-12-14: three were cut after the market had
+    // closed, leaving the club $10M under the floor).
+    // Real money goes only in the summer window, while the market is open (a
+    // club under the floor then has the whole summer to get back over it, and
+    // enforceAiCapFloor makes sure it does), or when a brand-new world stocks its
+    // first market (no deal has expired yet, so its only veterans are on real deals).
+    const bigReleases = summer || this.faPool.length === 0
+    const cheap = (t: Team, p: Player): boolean => bigReleases || p.contract.salary <= RELEASE_MAX_CAP_SHARE * t.finances.salaryCap
     // Weakest-first across the league so the floor is filled with true depth.
     const clubs = [...this.data.teams.values()].filter(
       (t) => t.tier !== 'ahl' && t.tier !== 'world' && t.id !== this.userTeamId
@@ -22989,7 +23004,7 @@ export class Career {
       if (surplus <= 0) continue
       const sheddable = team.roster
         .map((id) => this.data.players.get(id))
-        .filter((p): p is Player => !!p && p.contract.twoWay === false && p.age >= 27 && ratedOverall(p) < 80 && !holdsNoMove(p) && !inPool.has(p.id as string))
+        .filter((p): p is Player => !!p && p.contract.twoWay === false && p.age >= 27 && ratedOverall(p) < 80 && cheap(team, p) && !holdsNoMove(p) && !inPool.has(p.id as string))
         .sort((a, b) => ratedOverall(a) - ratedOverall(b))
       for (let i = 0; i < surplus && i < sheddable.length; i++) {
         if (team.roster.length <= FLOOR) break
@@ -23002,7 +23017,7 @@ export class Career {
     if (this.faPool.length < POOL_FLOOR) {
       const extra = clubs
         .flatMap((t) => t.roster.map((id) => ({ t, p: this.data.players.get(id) })))
-        .filter((x): x is { t: Team; p: Player } => !!x.p && x.p.contract.twoWay === false && x.p.age >= 28 && ratedOverall(x.p) < 74 && !holdsNoMove(x.p) && !inPool.has(x.p.id as string))
+        .filter((x): x is { t: Team; p: Player } => !!x.p && x.p.contract.twoWay === false && x.p.age >= 28 && ratedOverall(x.p) < 74 && cheap(x.t, x.p) && !holdsNoMove(x.p) && !inPool.has(x.p.id as string))
         .sort((a, b) => ratedOverall(a.p) - ratedOverall(b.p))
       for (const { t, p } of extra) {
         if (this.faPool.length >= POOL_FLOOR) break
