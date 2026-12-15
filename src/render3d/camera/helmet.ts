@@ -49,6 +49,8 @@ export interface HelmetInput {
   netX: number
   signalWeight?: number
   raised?: number
+  /** A linesman bent over the dot for a drop (0..1): he looks straight down at it, further than a man skating tilts his head. */
+  bent?: number
 }
 
 export class HelmetCamera {
@@ -78,7 +80,8 @@ export class HelmetCamera {
       : inp.puck
     const dx = at.x - ex
     const dz = at.z - ez
-    const d = Math.max(4, Math.hypot(dx, dz))
+    const bent = inp.bent ?? 0
+    const d = Math.max(4 - 2.8 * bent, Math.hypot(dx, dz))
     const turn = Math.hypot(dx, dz) > 1.5 ? wrap(Math.atan2(dx, dz) - inp.facing) : 0
     const w = inp.signalWeight ?? 0
     const up = inp.raised ?? 0
@@ -88,7 +91,7 @@ export class HelmetCamera {
     const drop = Math.atan2(inp.puck.y - off.y - HELMET.upFt, Math.max(1, Math.hypot(inp.puck.x - px0, inp.puck.z - pz0)))
     const carry = Math.min(HELMET.carryTilt, drop + HELMET.carryLow)
     const wide = inp.hasPuck ? 1 : 0
-    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down, Math.min(HELMET.up, inp.hasPuck ? carry : Math.atan2(at.y - off.y, d)))
+    const pitch = w * (0.83 * up - 0.46) + (1 - w) * Math.max(HELMET.down - 0.36 * bent, Math.min(HELMET.up, inp.hasPuck ? carry : Math.atan2(at.y - off.y, d)))
     if (this.cut) {
       this.who = who
       this.ox = snapSpring(off.x)

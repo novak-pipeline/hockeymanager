@@ -34,7 +34,8 @@ describe('match logic', () => {
     const gl = emptyGoalie()
     let entries = 0
     let through = 0
-    for (let i = 0; i < 6; i++) {
+    // (14 games since 2026-12-15, the bound unchanged: 6 games are ~35 goals, where one more through the middle is 3 points)
+    for (let i = 0; i < 14; i++) {
       const out = agentSimGame(team(i), team(i + 1), res, { seed: 5000 + i })
       judgeGoalie(out.stream, gl)
       let lastFrame: { hg: { x: number; y: number }; ag: { x: number; y: number } } | null = null
@@ -52,10 +53,10 @@ describe('match logic', () => {
     expect(gl.by['unlabelled'] ?? 0).toBeLessThanOrEqual(1) // (a shootout's nominal goal)
     expect(Object.keys(gl.by).length).toBeGreaterThanOrEqual(3)
     // through his middle is the rare five-hole, not the rule
-    expect(through / entries).toBeLessThan(0.25)
+    expect(through / entries, `${through} of ${entries}`).toBeLessThan(0.25)
     expect(gl.behindFrames).toBeGreaterThan(500)
     expect(gl.backTurned).toBe(0)
-  }, 120000)
+  }, 300000)
 
   it('a change on the fly goes in ones and twos, never both defencemen at once', () => {
     const cr = emptyChangeRush()
