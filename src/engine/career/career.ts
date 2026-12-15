@@ -70,9 +70,10 @@ import {
 import { emptyCards, markCardsSeen, normalizeCards, openPack, type CardState } from './cardPacks'
 import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
+import type { CollectionReport } from '@domain/cardCollection'
 import {
-  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, packView, settleMissions,
-  type BinderSource, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
+  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, collectionReport, packView, settleMissions,
+  type BinderSource, type CardDay, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
 } from './cardDesk'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
@@ -1036,7 +1037,7 @@ import {
 } from '@engine/league/scouting'
 import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
-import { searchPlayers as runPlayerSearch } from './playerSearch'
+import { readAttribute, searchPlayers as runPlayerSearch } from './playerSearch'
 import { buildTeamDynamics } from '@engine/career/dynamics'
 import {
   generateStaff,
@@ -17022,13 +17023,22 @@ export class Career {
   private cardDesk(): CardDesk {
     const uid = this.userTeamId as string
     const start = this.cards.startYear
+    const ours = new Set(this.orgPlayerIds())
     const world = buildCardWorld({
       data: this.data, seed: this.seed, year: this.year, date: this.cardDate(), userTeamId: this.userTeamId,
       totals: this.totals, gp: this.gp, goalieWins: this.goalieWins, shutouts: this.shutouts,
       ahlTotals: this.ahlTotals, ahlGp: this.ahlGp, worldTotals: this.worldSim.totals, worldGp: this.worldSim.gp,
       homeLeague: this.historyLeagueLabel(),
       career: (pid) => this.careerTotalsOf(pid),
-      isRookie: (p) => isTrueRookieSeason({ age: p.age, simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
+      imported: (p) => this.importedCareerOf(p),
+      read: (p, key) => {
+        const id = p.id as string
+        if (ours.has(id)) return readAttribute(p, key, 100, 1, true)
+        const k = knowledgeOf(this.scouting, id)
+        return k >= SCOUT_SEEN_THRESHOLD ? readAttribute(p, key, k, accuracyOf(this.scouting, id), false) : undefined
+      },
+      clubRecords: this.clubStatus.records, recordClub: this.recordBookClubs(),
+      awardName: (id) => this.trophyNames().award(id), cupName: this.trophyNames().championship,
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
       retired: this.recordsState.retiredLegends,
     })
@@ -17055,6 +17065,26 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+  }
+
+  /** Player id → the club the all-time book lists him with. */
+  private recordBookClubs(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const list of Object.values(this.recordsState.career)) for (const e of list) if (e.teamAbbr && !out.has(e.playerId)) out.set(e.playerId, e.teamAbbr)
+    return out
+  }
+
+  /** This autumn's Hall class, once it is in, if any of its players wore your sweater. */
+  private cardHallNight(): CardDay['hallNight'] {
+    const cls = this.recordsState.hall?.classes.find((c) => c.inducted && c.year === this.year)
+    if (!cls || this.cards.keys.includes(`hall:${cls.year}`)) return undefined
+    const uid = this.userTeamId as string
+    const men = cls.entries.filter((e) => {
+      if (e.category !== 'player') return false
+      const p = this.data.players.get(asPlayerId(e.playerId ?? e.id))
+      return this.clubStatus.records.some((r) => r.teamId === uid && r.playerId === e.id) || !!p?.stats.some((s) => s.teamId === uid && s.league !== 'ahl' && s.gamesPlayed > 0)
+    })
+    return men.length > 0 ? { year: cls.year, men: men.map((m) => ({ pid: m.playerId ?? m.id, name: m.name })) } : undefined
   }
 
   private cardDate(): string {
@@ -17088,14 +17118,15 @@ export class Career {
     const checkSpikes = !playoff && day % 28 === 0 && s.cards.length > 0
     const opening = !!ours && !s.keys.includes('opening')
     const won = playoff && ours ? this.cardSeriesWon() : []
-    if (!opening && !checkSpikes && won.length === 0 && this.office.items.length === s.officeSeen) return
+    const hallNight = playoff ? undefined : this.cardHallNight()
+    if (!opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen) return
     const final = won.find((x) => x.final)
     this.postCardMail((d) => cardsAfterDay(d, {
       played: !!ours, gamesManaged: this.office.gamesManaged, officeItems: this.office.items, seriesWon: won,
       playoffLines: [...this.playoffLinesAcc.values()], cupName: this.trophyNames().championship,
       cupGoal: final && ours ? this.cupWinningGoal(ours, day) : null,
       cupRoster: [...this.playoffLinesAcc.values()].filter((l) => l.teamId === uid).map((l) => l.id),
-      checkSpikes, awardsThisYear: [],
+      checkSpikes, awardsThisYear: [], ...(hallNight ? { hallNight } : {}),
     }))
   }
 
@@ -17158,7 +17189,15 @@ export class Career {
   }
 
   /** The binder: sealed packs, cards, missions (additive view, docs/CARD-PACKS.md). */
-  getCardsView(): CardBinderView { return binderView(this.cardBinder()) }
+  getCardsView(): CardBinderView { return { ...binderView(this.cardBinder()), careerId: this.cardCareerId() } }
+
+  /** A career is its world's seed and league: the same on every save and every timeline of it. */
+  private cardCareerId(): string { return `${this.seed}-${stableSeed(this.data.league.name)}` }
+
+  /** This career's cards for the All Careers binder. */
+  getCardReport(): CollectionReport {
+    return collectionReport(this.cardBinder(), { id: this.cardCareerId(), ...(this.gmStateInternal?.name ? { gm: this.gmStateInternal.name } : {}) })
+  }
 
   /** Break a seal: the cards printed when the pack was earned move to the binder. */
   openCardPack(packId: string): { pack: CardPackView; opened: CardView[] } | null {

@@ -28,7 +28,7 @@ export const PACK_BLURB: Record<PackTheme, string> = {
   challenge: 'Four from around the league, one of yours.',
   awards: 'Your award winner on foil.',
   wrapped: 'The season’s leaders and winners.',
-  legends: 'Club history and the Hall. One of them is signed.',
+  legends: 'Three legends of the game. One of them is signed.',
   mission: 'Four from around the league, one of yours.',
 }
 
@@ -46,6 +46,7 @@ export type PackReasonFacts =
   | { kind: 'wrapped'; y: number; rank: number }
   | { kind: 'retired'; name: string; number: number | string }
   | { kind: 'mission'; name: string }
+  | { kind: 'hall'; names: string[]; year: number }
 
 export function packReason(f: PackReasonFacts): string {
   switch (f.kind) {
@@ -61,6 +62,7 @@ export function packReason(f: PackReasonFacts): string {
     case 'awards': return `${f.wins.map((w) => `${w.name}: ${prosaicList(w.awards)}`).join('. ')}.`
     case 'wrapped': return `${season(f.y)} is closed. You finished ${ordinalOf(f.rank)}.`
     case 'retired': return `Number ${f.number} goes to the rafters for ${f.name}.`
+    case 'hall': return `Hall of Fame, class of ${f.year}: ${prosaicList(f.names)} went in.`
     case 'mission': return `Collection finished: ${f.name}.`
   }
 }
@@ -86,6 +88,58 @@ export function baseNote(f: CardFacts, key: string): string {
   if (f.draft) return draftNote(f.draft)
   const what = f.pos === 'G' ? 'Goaltender' : f.pos === 'D' ? 'Defenceman' : f.pos === 'C' ? 'Centre' : 'Winger'
   return `${what}${f.age ? `, ${f.age}` : ''}${f.nat ? `, ${f.nat}` : ''}.`
+}
+
+/* ────────────────────────── the scouting line ────────────────────────── */
+
+const ROLE_LINE: Partial<Record<string, string>> = {
+  sniper: 'Shoots first', playmaker: 'Looks for the pass first', twoWay: 'Plays both ends', powerForward: 'Goes to the net', enforcer: 'Plays it heavy',
+  offensiveD: 'Joins the rush', shutdownD: 'Takes the other side’s best line', stayAtHomeD: 'Stays home',
+}
+/** [what to say when it is a strength, what to say when it is the hole in his game] */
+const SKATER_READS: ReadonlyArray<readonly [key: string, strong: string, weak: string]> = [
+  ['wristShot', 'a wrist shot goalies do not see', 'the shot does not scare anyone'],
+  ['slapShot', 'a heavy slap shot', ''],
+  ['passing', 'a clean first pass', 'forces passes that are not there'],
+  ['stickhandling', 'good hands in traffic', 'loses pucks in traffic'],
+  ['speed', 'real speed', 'a step slow'],
+  ['acceleration', 'quick off the mark', 'slow to get going'],
+  ['strength', 'strong on the puck', 'gets pushed off pucks'],
+  ['vision', 'sees the late man', ''],
+  ['defensiveIQ', 'reads the play in his own end', 'gets lost in his own end'],
+  ['checking', 'finishes his checks', 'stays out of the corners'],
+  ['shotBlocking', 'gets in front of shots', ''],
+  ['stickChecking', 'a good stick', ''],
+  ['workRate', 'never takes a shift off', 'takes shifts off'],
+  ['faceoffs', 'wins draws', ''],
+]
+const GOALIE_READS: ReadonlyArray<readonly [key: string, strong: string, weak: string]> = [
+  ['reflexes', 'quick on the first shot', 'late on the first shot'],
+  ['positioningG', 'always square to the puck', 'gets caught off his angle'],
+  ['glove', 'a fast glove', 'shooters go glove side on him'],
+  ['blocker', 'sound on the blocker side', 'shooters go blocker side on him'],
+  ['reboundControl', 'leaves no rebounds', 'leaves rebounds in the slot'],
+  ['recovery', 'gets back for the second shot', 'stays down after the first save'],
+  ['puckHandlingG', 'plays the puck well', 'an adventure with the puck'],
+]
+const STRONG = 15, WEAK = 7
+
+/**
+ * One line from the club's own read of him (1–20, as the profile shows it): his two best traits and,
+ * when there is one, the hole in his game. Nobody watched him enough = his role only, or nothing.
+ */
+export function scoutLine(f: { pos: string; role?: string; read?: (key: string) => number | undefined; key: string }): string | undefined {
+  const reads = (f.pos === 'G' ? GOALIE_READS : SKATER_READS).filter(([k]) => k !== 'faceoffs' || f.pos === 'C')
+    .map(([k, strong, weak], i) => ({ v: f.read?.(k), strong, weak, i }))
+  const best = reads.filter((r) => r.v !== undefined && r.v >= STRONG).sort((a, b) => b.v! - a.v! || a.i - b.i).slice(0, 2)
+  const worst = reads.filter((r) => r.weak && r.v !== undefined && r.v <= WEAK).sort((a, b) => a.v! - b.v! || a.i - b.i)[0]
+  const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1)
+  const role = f.role ? ROLE_LINE[f.role] : undefined
+  const out: string[] = []
+  if (best.length > 0) out.push(`${cap(best.map((b) => b.strong).join(', '))}.`)
+  else if (role) out.push(`${role}.`)
+  if (worst) out.push(`${cap(worst.weak)}.`)
+  return out.length > 0 ? out.join(' ') : undefined
 }
 
 export function draftNote(d: { y: number; r: number; o: number; club?: string }): string {
@@ -114,9 +168,10 @@ export function cupGoalNote(a: { cup: string; game: number; score: string; opp: 
 export function legendNote(l: LegendCandidate): string {
   const bits: string[] = []
   if (l.number !== undefined) bits.push(`Number ${l.number} hangs from the rafters.`)
-  if (l.hall !== undefined) bits.push(`Hall of Fame, class of ${l.hall}.`)
-  if (bits.length === 0 && l.retiredYear !== undefined) bits.push(`Retired in ${l.retiredYear + 1}.`)
-  return bits.join(' ') || 'Club history.'
+  // an imported Hall does not always know the year a man went in
+  if (l.hall !== undefined) bits.push(l.hall > 0 ? `Hall of Fame, class of ${l.hall}.` : 'In the Hall of Fame.')
+  if (bits.length === 0 && l.retiredYear !== undefined) bits.push(`His last season was ${season(l.retiredYear)}.`)
+  return bits.join(' ') || (l.facts.team ? `From the ${possessive(l.facts.team)} record book.` : 'From the record book.')
 }
 
 export function signedNote(l: LegendCandidate): string { return `Signed. ${legendNote(l)}` }

@@ -129,8 +129,8 @@ import type { WrappedYear, WrappedYearbookView } from '@engine/story/wrapped'
 export type { OfficeView, OfficeItemView, OfficeChallengeView } from '@engine/career/views'
 import type { OfficeView } from '@engine/career/views'
 // Card packs (docs/CARD-PACKS.md) — additive.
-export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView } from '@engine/career/views'
-import type { CardBinderView, CardPackView, CardView } from '@engine/career/views'
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
+import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
 import type { TeamDynamicsView } from '@engine/career/views'
@@ -342,6 +342,8 @@ export type WorkerRequestBody =
   | { type: 'getCards' }
   /** Break a seal. The five cards were printed when the pack was earned. */
   | { type: 'openCardPack'; packId: string }
+  /** This career's cards as the All Careers binder files them. */
+  | { type: 'getCardReport' }
   /** The GM looked at new cards (omit ids = all of them). */
   | { type: 'markCardsSeen'; cardIds?: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
@@ -760,6 +762,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
   | { type: 'cards'; cards: CardBinderView }
+  | { type: 'cardReport'; report: CardReportView }
   | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
   | { type: 'feed'; feed: FeedView }

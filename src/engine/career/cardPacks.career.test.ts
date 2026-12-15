@@ -69,7 +69,7 @@ describe('card packs over a real season', () => {
       }
       expect(c.openCardPack(id), 'a pack opens once').toBeNull()
     }
-    const seen = c.getCardsView().cards.filter((x) => x.print === 'base').map((x) => `${x.playerId}:${x.year}`)
+    const seen = c.getCardsView().cards.filter((x) => x.print === 'base').map((x) => `${x.playerId}:${x.year}${x.rc ? ':rc' : ''}`)
     expect(new Set(seen).size).toBe(seen.length)
     const back = Career.fromSnapshot(JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-01-01'))))
     expect(back.getCardsView()).toEqual(c.getCardsView())

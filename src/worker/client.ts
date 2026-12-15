@@ -332,6 +332,10 @@ export class SimClient {
     return this.send({ type: 'getCards' })
   }
 
+  getCardReport(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCardReport' })
+  }
+
   openCardPack(packId: string): Promise<WorkerResponse> {
     return this.send({ type: 'openCardPack', packId })
   }
