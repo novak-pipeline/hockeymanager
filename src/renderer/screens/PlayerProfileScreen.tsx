@@ -956,11 +956,11 @@ function TabProfile({
           <div className="stat-label">Condition</div>
         </div>
         <div className="pp-vital">
-          <div style={{ fontSize: 13, fontWeight: 700, color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
+          <div className="pp-vital-v" style={{ color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
           <div className="stat-label">Morale</div>
         </div>
         <div className="pp-vital">
-          <div style={{ fontSize: 15, fontWeight: 700, color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
+          <div className="pp-vital-v" style={{ color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
             {d.form > 0 ? `+${d.form}` : d.form}
           </div>
           <div className="stat-label">Form</div>
@@ -981,7 +981,7 @@ function TabProfile({
   cards.push({ key: 'attributes', cols: [M], est: 110 + maxAttrRows * 23 * attrRows + 80, node: (
     <Panel title="Attributes">
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-        Rated 1–20 (20 = elite). Values marked <span style={{ opacity: 0.7 }}>*</span> are scout estimates. Hover for the range.
+        Rated 1–20 (20 = elite). Values marked <strong>*</strong> are scout estimates. Hover for the range.
       </div>
       <div className="pp-attr-grid">
         {d.attributeGroups.map((group) => (
@@ -1345,7 +1345,7 @@ function PositionRink({ positions }: { positions: Array<{ pos: string; level: st
         return (
           <g key={pp.pos}>
             <circle cx={cx} cy={cy} r="7" fill={col} stroke="#fff" strokeWidth={natural ? 1.6 : 1} opacity={natural ? 1 : 0.85} />
-            <text x={cx} y={cy + 2.6} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff">{pp.pos}</text>
+            <text x={cx} y={cy + 2.6} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="var(--rs-navy)">{pp.pos}</text>
           </g>
         )
       })}
