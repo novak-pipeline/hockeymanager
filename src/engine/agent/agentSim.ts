@@ -4114,7 +4114,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (f) f.untouched = false
     if (hs) propelledBy = hs
     // a delayed offside: an attacker it bounced off in the zone has touched it (whistle)
-    if (hs && w.delayedOffside === hs && zoneIn.get(hs) && hit.b !== hs.goalie) callOffside(hs, false)
+    if (hs && w.delayedOffside === hs && zoneIn.get(hs) && hit.b !== hs.goalie) {
+      if (tm) tm.dbg['offBounce'] = (tm.dbg['offBounce'] ?? 0) + 1
+      callOffside(hs, false)
+    }
   }
   /** Fastest free puck by what sent it, and any over the plausible cap for that action (constraints.ts PUCK_SPEED). */
   function notePuckSpeed(): void {

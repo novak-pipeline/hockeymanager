@@ -237,7 +237,7 @@ export const FACE_PLAY = { on: true, foreRad: 1.5, backRad: 1.1, maxTurnS: 0.45,
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
@@ -1309,6 +1309,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (alone && (f.R.x - c.x) * a < 4) continue
       // Offside: never feed a man already over the line ahead of the puck.
       if (f.R.x * a > BLUE_X && adv < BLUE_X - 0.5) continue
+      // (read by the PUCK: backed up over the line with his body still inside and the puck out, he slid it straight back in on top of
+      // mates who were now offside - most of the 13 delayed offsides a game)
+      if (f.R.x * a > BLUE_X - 1 && w.puck.x * a < BLUE_X - 0.6 && me.skaters.some((b) => b !== c && b.x * a > BLUE_X + 1)) continue
       // Game flow: and from inside their zone no pass that lands ON their line
       // (a mate still coming over it): the puck slides back onto the line with
       // his own men inside (flow.measure: 3 touches in 96 games the stream's
@@ -2276,9 +2279,13 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
       // D can backpedal is met by a D who has pivoted and is skating.
       const lead = GAP_PLAY.on ? GAP_PLAY.leadS : D_SAFETY.gapLead
       const backOk = csp < presser.caps.topBack * 0.85
+      // (a mate of the carrier open in the middle with him: the middle comes first, he stays inside)
+      const beside = opp.skaters.some((o) => o !== threat && o.x * a < cx * a + 12 && Math.abs(o.y) < 18 && !me.skaters.some((q) => q !== presser && Math.hypot(q.x - o.x, q.y - o.y) < 12))
       cmds.set(presser, {
         tx: cx + threat.vx * lead + ux * gap,
-        ty: (cy + threat.vy * lead) * 0.8 + uy * gap,
+        // (GAP_PLAY: a man coming down the wall is steered, but from a stick away - the D sat 15-18 ft inside him, most of the
+        // entries with nobody near)
+        ty: (cy + threat.vy * lead) * (GAP_PLAY.on && !beside ? GAP_PLAY.wallK : 0.8) + uy * gap,
         speed: presser.caps.top,
         arrive: true,
         urgency: 1,
