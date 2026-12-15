@@ -45,7 +45,10 @@ describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the Director, %s'
       const cuts = d.shots.filter((s) => isCut(s) && s.live && !s.why.startsWith('faceoff'))
       for (const s of cuts) {
         const stop = d.game.stops.find((q) => q.from > s.from && q.from <= s.to)
-        const f = d.fit(s.view, s.from, Math.min(s.to, stop ? stop.from : Infinity) - 0.1, 1)
+        // (a window stopped a tenth before a goal ends inside the no-cut time round its shot, and `fit` gives all of
+        // that back: a breakaway cut to under 2.6 s before the shot had nothing left to judge. It is judged to its own end.)
+        const end = stop && d.clear(stop.from - 0.1) ? stop.from : s.to
+        const f = d.fit(s.view, s.from, Math.min(s.to, end) - (end === s.to && stop ? 0 : 0.1), 1)
         expect(f, s.why).not.toBeNull()
       }
       for (let i = 1; i < cuts.length; i++) expect(cuts[i]!.from - cuts[i - 1]!.to).toBeGreaterThanOrEqual(PACE[pace].rest * 0.35 - 1e-6)
