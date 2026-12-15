@@ -199,3 +199,8 @@ export function crouchRig(rig: AthleteRig, p: { lean: number; twist: number; loo
   set(B.neck, (p.lean + p.look) * 0.5, p.twist * 0.3)
   set(B.head, p.look, 0)
 }
+
+/** The fingers uncurl at release while the wrist continues down. */
+export function dropFingers(time: number, release: number) {
+  return time <= release ? 'puck' : 'open'
+}

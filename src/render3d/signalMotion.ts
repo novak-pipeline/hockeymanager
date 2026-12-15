@@ -1,4 +1,5 @@
 /** Shoulder-relative targets in feet, timed from the start of the call. */
+import type { Fingers } from './officialHands'
 import type { Call } from './officialSignals'
 
 type Reach = [side: number, up: number, forward: number]
@@ -126,7 +127,10 @@ export function signal(c: Call, time: number, helmet: boolean) {
   const leftWeight = Math.max(whistle, left ? down*(1-box) : 0)
   if (whistle || left) left = mix(left ?? [0,-1.9,0.5], [-0.54,0.48,helmet ? 1.54 : 0.84], left ? whistle : 1)
   right = mix(mix(high, right, down), [0,-0.32,2.85], box)
-  return { yaw: down*(yaw*(1-box)+0.12*box)+0.22*(1-down),
+  const rightHand: Fingers = goal || point || c.name === 'offside' ? 'point'
+    : wash || c.name === 'icing' ? 'open' : 'fist'
+  const leftHand: Fingers = whistle > .2 || (penalty && leftWeight > .1) ? 'fist' : 'open'
+  return { rightHand, leftHand, yaw: down*(yaw*(1-box)+0.12*box)+0.22*(1-down),
     shin: c.name === 'tripping' ? (helmet ? 0.5 : 1)*snap*(1-box) : 0,
     elbow: c.name === 'elbowing' ? beat : 0,
     point, weight, raised: c.name === 'icing' ? 1 : 1-down, right, left, down, leftWeight,
