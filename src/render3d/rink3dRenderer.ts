@@ -86,6 +86,7 @@ interface OwnerRoleTex {
 import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
+import { HelmetCamera } from './camera/helmet'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -208,6 +209,8 @@ const CONTACT_FRAME_S = 0.1
 const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocusSpeed: number; springHL: number }> = {
   // tighter zone framing (D3) needs a little less lag than the old wide shot
   broadcast: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
+  action: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
+  helmet: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   overhead: { tauX: 1.2, tauZ: 1.2, maxFocusSpeed: 30, springHL: 1.5 },
   endzone: { tauX: 0.6, tauZ: 0.6, maxFocusSpeed: 80, springHL: 0.5 },
   follow: { tauX: 0.45, tauZ: 0.45, maxFocusSpeed: 90, springHL: 0.45 },
@@ -217,6 +220,8 @@ const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocus
 // peaked at 3,856°/s before (audit D1); a TV operator pans ≲ 30–60°/s.
 const MAX_CAM_YAW_RATE: Record<CameraPreset, number> = {
   broadcast: (30 * Math.PI) / 180,
+  action: (30 * Math.PI) / 180,
+  helmet: Infinity,
   overhead: Infinity,
   endzone: (60 * Math.PI) / 180,
   follow: (60 * Math.PI) / 180,
@@ -3056,7 +3061,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * so there is no bounce/transition from the old position.
    */
   setCamera(preset: CameraPreset): void {
-    this.camPreset = preset
+    // the Action Cam is the broadcast camera on a longer lens: every broadcast rule (cuts, goal sequence) holds
+    this.camPreset = preset === 'action' ? 'broadcast' : preset
+    this.bcam.action = preset === 'action'
+    this.helmetCam.reset()
     const puckWx = this.puckMesh.position.x
     const puckWz = this.puckMesh.position.z
     this.endzoneActiveSide = endzoneChooseEnd(this.endzoneActiveSide, puckWx)
@@ -3070,6 +3078,44 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   // ── Broadcast hand-off (render2d/broadcast/types: BroadcastShotConsumer + BroadcastProjector) ──
   // The director's camera requests. Every shot is a CUT in and a cut back out,
   // then a locked-off (steady) frame — impact comes from the overlays, never shake.
+  private readonly helmetCam = new HelmetCamera()
+  private helmetId: string | null = null
+  /** Whose eyes the helmet camera uses (null = whoever the play is around). He stays picked while he is on the bench. */
+  setHelmetPlayer(id: string | null): void {
+    if (id !== this.helmetId) this.helmetNow = null
+    this.helmetId = id
+  }
+  /** The man the helmet camera is on now: the one picked, or while he is off the ice the nearest team-mate to the puck. */
+  helmetNow: string | null = null
+
+  private helmetPose(gameDt: number): CamPose | null {
+    const up = this.allPoses().filter((q) => q.rig.visible && q.playerId !== null && (q.mode === 'play' || q.rig.goalie) && !q.official)
+    if (!up.length) return null
+    const dist = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
+    let p = this.helmetId ? up.find((q) => q.playerId === this.helmetId) : undefined
+    if (!p) {
+      const team = this.helmetId ? this.allPoses().find((q) => q.playerId === this.helmetId)?.team : undefined
+      const pool = up.filter((q) => !q.rig.goalie && (!team || q.team === team))
+      // (stay with the man it is on: a new one only when he goes off)
+      p = pool.find((q) => q.playerId === this.helmetNow) ?? pool.sort((a, b) => dist(a) - dist(b))[0] ?? up[0]!
+    }
+    this.helmetNow = p.playerId as string
+    const h = p.rig.bones.head
+    h.updateWorldMatrix(true, false)
+    const e = h.matrixWorld.elements
+    const snap = this.lastSnap
+    const own = p.team === 'home' ? this.homeGoaliePose : this.awayGoaliePose
+    return this.helmetCam.step(this.helmetNow, {
+      dt: gameDt,
+      root: { x: p.worldX.pos, z: p.worldZ.pos },
+      facing: p.angle,
+      head: { x: e[12]!, y: e[13]!, z: e[14]! },
+      puck: { x: this.puck.x, y: this.puckMesh.position.y, z: this.puck.z },
+      hasPuck: snap?.carrier === p.playerId,
+      netX: -(Math.sign(own?.worldX.pos || 1)) * NET_X,
+    })
+  }
+
   private shot: { cue: ShotCue; until: number; cut?: CameraCutRequest } | null = null
   private readonly projTmp = new THREE.Vector3()
 
@@ -5767,6 +5813,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.arena.setNearCut(0, 0)
       this.applyDebugCam()
       return
+    }
+
+    // ── The helmet camera (camera/helmet.ts): a man's own eyes, no director ──
+    if (this.camPreset === 'helmet') {
+      const pose = this.helmetPose(gameDt)
+      if (pose) {
+        if (this.helmetCam.cut) this.camCutFrame = true
+        this.syncSprings(pose)
+        this.applyPose(pose)
+        this.arena.setNearCut(0, 0)
+        this.applyDebugCam()
+        return
+      }
     }
 
     // A calm TV follow. Every layer only SMOOTHS; nothing here can add wobble.

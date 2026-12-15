@@ -58,7 +58,14 @@ import { teamLogoUrl } from './components/Crest'
 const MUTED = 'var(--muted)'
 const PANEL = 'var(--bg1)'
 
-const CAMERA_PRESETS: CameraPreset[] = ['broadcast', 'overhead', 'endzone', 'follow']
+const CAMERA_PRESETS: CameraPreset[] = ['broadcast', 'action', 'helmet', 'overhead', 'endzone', 'follow']
+const CAMERA_LABELS: Record<CameraPreset, string> = {
+  broadcast: 'Broadcast', action: 'Action', helmet: 'Helmet', overhead: 'Overhead', endzone: 'Endzone', follow: 'Follow',
+}
+const CAMERA_HINTS: Partial<Record<CameraPreset, string>> = {
+  action: 'The broadcast view, closer in',
+  helmet: 'Through one player’s eyes',
+}
 const LS_RENDERER = 'hockeyMatchRenderer'
 const LS_REPLAYS = 'hockeyMatchReplays'
 const LS_PANEL = 'hockeyMatchPanel'
@@ -387,6 +394,8 @@ export function MatchViewer(props: {
   const [view, setView]                 = useState<MatchView | null>(null)
   const [rendererMode, setRendererMode] = useState<'2d' | '3d'>(readRendererPref)
   const [camPreset, setCamPreset]       = useState<CameraPreset>('broadcast')
+  // whose eyes the helmet camera uses ('' = whoever is near the play)
+  const [helmetPlayer, setHelmetPlayer] = useState('')
   const [err, setErr]                   = useState<string | null>(null)
 
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('full')
@@ -569,6 +578,15 @@ export function MatchViewer(props: {
   matchIndexRef.current = matchIndex
   const inks = useMemo(() => sideInks(game.homeColors), [game])
   const abbrs = useMemo(() => ({ home: game.homeAbbr, away: game.awayAbbr }), [game])
+  // the helmet camera's picker: every man dressed, by club, in sweater order
+  const helmetOptions = useMemo(() => {
+    const home = new Set<string>(game.homePlayerIds)
+    const men = Object.entries(game.playerNames)
+      .map(([id, name]) => ({ id, home: home.has(id), n: game.playerNumbers?.[id], name }))
+      .sort((a, b) => (a.n ?? 100) - (b.n ?? 100) || a.name.localeCompare(b.name))
+      .map((m) => ({ id: m.id, home: m.home, label: m.n !== undefined ? `${m.n}  ${m.name}` : m.name }))
+    return [{ team: game.homeAbbr, men: men.filter((m) => m.home) }, { team: game.awayAbbr, men: men.filter((m) => !m.home) }]
+  }, [game])
   const seed = bctx.gameKey || `${game.awayAbbr}@${game.homeAbbr}`
   const seedRef = useRef(seed)
   seedRef.current = seed
@@ -748,6 +766,7 @@ export function MatchViewer(props: {
             ])
           }
           r.setCamera(camPreset)
+          r.setHelmetPlayer(helmetPlayer || null)
         } else {
           renderer3dRef.current = null
         }
@@ -1547,6 +1566,12 @@ export function MatchViewer(props: {
   }
 
 
+  function handleHelmetPlayer(id: string): void {
+    setHelmetPlayer(id)
+    const r = renderer3dRef.current
+    if (r instanceof Rink3dRenderer) r.setHelmetPlayer(id || null)
+  }
+
   function handlePresentation(p: PresentationSetting): void {
     writePresentation(p)
     setPresentation(p)
@@ -1999,10 +2024,26 @@ export function MatchViewer(props: {
               {CAMERA_PRESETS.map((preset) => (
                 <button key={preset} className="btn"
                   style={{ fontSize: 12, padding: '5px 10px', ...(camPreset === preset ? speedActiveStyle : {}) }}
+                  title={CAMERA_HINTS[preset]}
                   onClick={() => handleCamPreset(preset)}>
-                  {preset.charAt(0).toUpperCase() + preset.slice(1)}
+                  {CAMERA_LABELS[preset]}
                 </button>
               ))}
+              {camPreset === 'helmet' && (
+                <select
+                  aria-label="Helmet camera player"
+                  value={helmetPlayer}
+                  onChange={(e) => handleHelmetPlayer(e.target.value)}
+                  style={{ fontSize: 12, padding: '4px 8px' }}
+                >
+                  <option value="">Nearest the play</option>
+                  {helmetOptions.map((t) => (
+                    <optgroup key={t.team} label={t.team}>
+                      {t.men.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
             </div>
           )}
 
