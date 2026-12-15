@@ -161,12 +161,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clip-through.mjs` (74) How often an arm or the stick passes THROUGH the skater's own body, in live play, by cause.
 - `coach-shot.mjs` (30) Stills of a bench coach (the owner's street-clothes body when built): the harness's coach close-up, then the wide bench.
 - `crowd-react.mjs` (61) Arena art check: stills of the crowd at rest, after a goal and after a big hit, broadcast camera, frame-stepped at 60 Hz (headless Chrome, real GPU;…
+- `deke-probe.mjs` (53) Deke probe (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening").
 - `event-strips.mjs` (189) Animation gym, in-context half: close-up film strips of the REAL renderer around real stream events (shots, passes, receptions, hits), stepped frame…
 - `fight-meter.mjs` (412) Fight meter: does a fight in the 3D view read as two men fighting EACH OTHER?
 - `fight-strip.mjs` (103) Fight strip: a fight frozen at chosen moments on the real renderer (fixed 60 Hz clock), from a camera square to the pair: the pose-and-check loop…
 - `gait.ts` (108) Gait lab (bake-off for LOCOMOTION): one skating cycle sampled at N evenly spaced phases, side view, one row per source — the same phase and speed…
 - `gaitshot.mjs` (14) Screenshot the gait lab: node scripts/dev/render3d-harness/gaitshot.mjs out.png "speed=0.9&rows=proc,code,clip"
 - `goal-causes.mjs` (25) Every goal of a harness game with HOW the goalie was beaten (GoalEvent.beat), the shot behind it and its playback time and fraction (for `t=`): pick…
+- `goal-seq-probe.mjs` (53) Goal sequence probe (owner, 2026-12-14: "the celly close-up happened before the camera zoomed in on the player"; "he's glitching into the goalie").
 - `goal-tap-probe.mjs` (90) Goal-tap probe: after a goal the scoring line skates along its bench and taps gloves with the men there (agentSim celebration + rink3dRenderer…
 - `goal-times.mjs` (11) Goal times of a harness game (playback seconds) and its length: {"d":..., "goals":[...]}.
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
@@ -179,7 +181,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (430) —
+- `main.ts` (434) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
@@ -190,6 +192,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `record.mjs` (48) Record a video clip of the render3d harness straight from the WebGL canvas (MediaRecorder on canvas.captureStream — no ffmpeg needed).
 - `reel-record.mjs` (40) Record the viewer's clip reel (?viewer=1&reel=1): every clip the rig has, one after another on one skater, and write the schedule beside the video…
 - `ride-probe.mjs` (74) Ride probe: what athlete.ts rideGrips does to each skater's hold over a stretch of real play, on a fixed 60 Hz clock, grouped by what he is doing…
+- `scrum-probe.mjs` (62) Scrum probe (owner, 2026-12-14: "for the scrum I didn't really see anything happen").
 - `shot-facing.mjs` (38) At every shot: how is the shooter DRAWN at the release?
 - `shot-momentum.mjs` (87) Shot momentum probe (owner, 2026-12-14: "still seeing them rubber band when they shoot ...
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
@@ -262,7 +265,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/agent
 
 - `agentSim.ts` (4343) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, AGENT_TUNING, VAL_WINDUP +19
-- `brain.ts` (2730) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +56
+- `brain.ts` (2743) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +57
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (230) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +5
 - `fight.ts` (333) A fight, as a timed sequence (agent engine). · FightSide, FightPlan, Fighter, fighterOf, approachSeconds, planFight +7
@@ -607,9 +610,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchPeople.ts` (343) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +26
 - `bodyDynamics.ts` (90) Body dynamics: the weight a keyed pose lacks. · BodyDyn, BODY_DYN, newBodyDyn, stepBodyDyn
-- `choreo.ts` (953) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +13
+- `choreo.ts` (962) The choreographer: turns the event stream into authored clips on the right players at the right moment. · ActionKind, ActionCue, HitLanded, DEKE_CLIP, TipSplit, tipSplits +15
 - `clipLint.ts` (309) Clip lint (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every baked clip the renderer plays, checked on its OWN data (the retargeted 30 fps… · V3, LintClip, LintMeta, LINT_PARENT, LINT, qrot +9
 - `crowdImpostor.ts` (279) The impostor crowd (arena art present): every fan is one camera-facing quad cut from the Blender-rendered atlas… · FanSeat, CrowdReact, ImpostorCrowd
+- `dekeMove.ts` (50) The puck's move in a deke (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening"). · DEKE_MOVE, dekeOffset
 - `fightChoreo.ts` (368) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +15
 - `fightMotion.ts` (684) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +43
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
@@ -634,7 +638,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
-- `rink3dRenderer.ts` (5910) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, WATCH_PACE, SHOT_SWEEP, GOAL_SEQ +1
+- `rink3dRenderer.ts` (5984) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, WATCH_PACE, SHOT_SWEEP, GOAL_SEQ +1
 - `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `stickMesh.ts` (269) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +11
