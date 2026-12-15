@@ -2726,10 +2726,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       const signing = call && l === this.caller && !fight && l !== scrumLines &&
         !(l === dropper && f && absT >= f.set - 0.6)
-      const motion = signing && signal(call, absT, this.camPreset === 'helmet' && this.helmetId === REF_HELMET)
-      const boxPoint = motion && motion.point && motion.down > 0
-      const aimX = boxPoint ? 0 : gx
-      const aimZ = boxPoint ? -RINK_HALF_W : gz
+      const eyes = this.camPreset === 'helmet' ? this.helmetId : this.dirShot?.view.cam === 'helmet' ? this.dirShot.view.who : null
+      const motion = signing && signal(call, absT, eyes === (call.kind === 'line' ? LINESMAN_EYES : REF_EYES))
+      const report = motion && call.kind === 'penalty' && absT - call.t > 0.86
+      const offender = motion && !report && call.offender
+        ? this.homePoses.find(p => p.playerId === call.offender) ?? this.awayPoses.find(p => p.playerId === call.offender)
+        : null
+      const aimX = report ? 0 : motion && call.name === 'offside' ? Math.sign(gx || 1) * 25 : offender?.worldX.pos ?? gx
+      const aimZ = report ? -RINK_HALF_W : offender?.worldZ.pos ?? gz
       if (motion) {
         const sp = clearSpot(liveSpots[role], bodies, lying)
         tx = sp.x
@@ -2741,7 +2745,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.skateHeading(l, dt, simDt)
       this.officialPosture(l, dt, motion ? aimX : puckWx, motion ? aimZ : puckWz, 1 - bend)
       if (f && l === dropper) this.dropHand(l, f, absT, bend)
-      if (motion) gesture(l.rig, l.angle, motion)
+      if (motion) {
+        this.turnBone(l.rig.bones.spine, this.benchV.set(Math.cos(l.angle), 0, -Math.sin(l.angle)), motion.lean)
+        gesture(l.rig, l.angle, motion)
+      }
     }
   }
 
@@ -3384,7 +3391,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const next = this.faceoffs.find((f) => f.t + 1.6 > this.clockPos)
       const drop = next ? this.dropperFor.get(next.t) : undefined
       const was = ls.find((_, i) => `line${i}` === this.helmetNow)
-      const l = was ?? (this.caller && ls.includes(this.caller) ? this.caller : drop && ls.includes(drop) ? drop : ls[0])
+      const l = this.caller && ls.includes(this.caller) ? this.caller : was ?? (drop && ls.includes(drop) ? drop : ls[0])
       if (!l) return null
       this.helmetNow = `line${ls.indexOf(l)}`
       return this.eyes(l, this.helmetNow, gameDt)
@@ -3426,7 +3433,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const bent = p.official && this.foNow ? this.lineBend.get(p) ?? 0 : 0
     return this.helmetCam.step(who, {
       signalWeight: motion?.weight ?? 0,
-      raised: motion?.raised ?? 0,
+      raised: motion ? 1 - motion.down : 0, signalPitch: motion?.pitch ?? 0, signalYaw: motion?.yaw ?? 0,
       dt: gameDt,
       root: { x: p.worldX.pos, z: p.worldZ.pos },
       facing: p.angle,
@@ -6465,7 +6472,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private updateCamera(dt: number): void {
     const eyes = this.camPreset === 'helmet' ? this.helmetId : this.dirShot?.view.cam === 'helmet' ? this.dirShot.view.who : null
-    const nearPlane = (eyes === REF_HELMET || eyes === LINESMAN_HELMET) && this.call ? 0.21 : 0.5
+    const nearPlane = (eyes === REF_HELMET || eyes === LINESMAN_HELMET) && this.call && this.call.name !== 'tripping' ? 0.075 : 0.5
     if (this.camera.near !== nearPlane) {
       this.camera.near = nearPlane
       this.camera.updateProjectionMatrix()
