@@ -3,7 +3,8 @@
 Owner's goal: "the end of jank as we know it". Owner's route: pull the hockey tutorial videos we need off the
 internet and have Astra (Codex) copy the movement from them. The owner will not film (no ice nearby).
 
-**Status:** research done, nothing downloaded yet. Waiting for the owner's yes on the downloads below.
+**Status (2026-12-15):** the owner said yes. GEM-X runs here; the pilot stride and wrist shot track the real skater closely in 3D.
+Astra is carrying both onto the owner's skater (`codex/mocap1`). Use GEM-X's raw result: its contact step pins feet as if walking.
 
 ## What we learned first
 
