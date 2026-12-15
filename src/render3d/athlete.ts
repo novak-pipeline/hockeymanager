@@ -1767,8 +1767,18 @@ export class AthleteRig {
     const hi = B[`hand_${top}`].localToWorld(_rA.copy(this.gripPalm[top]))
     const lo = B[`hand_${low}`].localToWorld(_rB.copy(this.gripPalm[low]))
     const line = _rDir.copy(hi).sub(lo)
+    // Near full extension the low wrist can fall short. A pair of nearly
+    // coincident palms gives a poor shaft direction. Use the current solve's
+    // direction and minimum grip spacing as the low palm loses leverage.
+    // Keep the knob anchored and use no previous-frame shaft or blade.
+    const carried = _rUp.set(0, 1, 0).applyQuaternion(B.stick.getWorldQuaternion(_rQi))
+    const span = line.dot(carried)
+    if (span < RIDE.minSpanFt) {
+      const trust = smooth(0.25, RIDE.minSpanFt, span)
+      line.multiplyScalar(trust).addScaledVector(carried, RIDE.minSpanFt * (1 - trust))
+      lo.copy(hi).sub(line)
+    }
     const gap = line.length()
-    if (gap < 0.5) return
     line.multiplyScalar(1 / gap)
     const mid = hi.lerp(lo, 0.5)
     const len = this.dims.stickLen - RIDE.knobFt - gap * 0.5
@@ -2056,7 +2066,7 @@ export class AthleteRig {
     }
     if (paired) {
       seatPalm(hq, this.gripAxis.R!, this.gripPalm.R, dir, heel, L, wrist, this.lastGrip.R, wasRiding ? dt : 0, up)
-      seatPalm(lq, this.gripAxis.L!, this.gripPalm.L, dir, heel, Math.min(lowT, L - 1.15), lp, this.lastGrip.L, wasRiding ? dt : 0, up)
+      seatPalm(lq, this.gripAxis.L!, this.gripPalm.L, dir, heel, Math.min(lowT, L - RIDE.minSpanFt), lp, this.lastGrip.L, wasRiding ? dt : 0, up)
     } else {
       lp.y += lowShift - slide
       lp.applyQuaternion(sq).add(heel)
@@ -2105,7 +2115,7 @@ export class AthleteRig {
         this.lowSlideS[1] = 0
       }
       if (Math.abs(this.lowSlideS[0]) > 1e-5) {
-        lp.addScaledVector(dir, paired ? Math.min(this.lowSlideS[0], Math.max(0, L - lowT - 1.15)) : this.lowSlideS[0])
+        lp.addScaledVector(dir, paired ? Math.min(this.lowSlideS[0], Math.max(0, L - lowT - RIDE.minSpanFt)) : this.lowSlideS[0])
         stat.lowSlide = this.lowSlideS[0]
       }
 
@@ -2716,6 +2726,7 @@ export class AthleteRig {
  * hand's reach saturates, and how far it may slide DOWN the shaft to reach (ft).
  */
 export const RIDE = {
+  minSpanFt: 1.15,
   knobFt: 0.2, iceFt: 0.02, giveIn: 0.5, giveOut: 0.65, wristSoft: 0.35, reach: [0.86, 0.955], lowDown: 0.35,
   /** the share of the chest's pitch off the clip's own that the hold does NOT follow */
   leanKeep: 0.85,
