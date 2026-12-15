@@ -907,6 +907,19 @@ chord (blade 0.3 s after the release) stays ~80 deg off: the stick rises, so tha
 (old facing), `?sweepk=` (scale the offsets). Camera at the net (the shot's own target net, not the shooter's x sign):
 `node .cache/fromnet.mjs <port> <outPrefix> <shotT> [query]`.
 
+### Match logic 4d: sharp-angle shots (2026-12-14)
+
+Owner: "shots from that close to the boards should have a lower chance of going in". The facing measure now has SHOT ZONES (shots on
+goal and non-empty-net goals by zone: slot within 25 ft and 45 deg, high slot, circles, point beyond 50 ft, sharp angle / boards =
+over 55 deg off the net or within 12 ft of the side boards, below the goal line) and where the boards shots come from. `SHARP_ANGLE`
+(agentSim.ts shot resolution): past 45 deg off the net's line the finish falls to 0.4x at 75 deg (the goalie on his post covers the
+near side whatever the open-net / moving reads said). finishK 0.84 -> 0.90. 8 games, before -> after: sharp angle / boards sh% 5.1%
+-> 2.9% and 20.5% -> 9.1% of goals (NHL ~3%, well under a tenth of goals); slot 15.7% -> 23.7% sh%, 40.9% -> 49.1% of goals.
+NOT moved: the share of shots from there (34%). They are mostly rush wrist shots from the wing 30-50 ft out (within 12 ft of the
+boards, ~35-45 deg) and cycle snaps from the half-wall; scaling their zone-keeping worth in shotValue (tried: x0.3 inside 14 ft of the
+boards) did not change the share, so it is not committed. Calibration, 96 games per team-game: goals 3.16, shots 31.3, save% .908;
+gates (band, S1, S5, VT15, S8, mouth, goalie) pass.
+
 ## Net front, glove taps, officials, fight tie-up (2026-12-13, branch `worktree-agent-ade9a8a49f7e0439e`)
 
 Tools (all fixed 60 Hz clock, real renderer, `R3D_PORT=5193`): `netfront-probe.mjs` (every net-front tie-up and rebound

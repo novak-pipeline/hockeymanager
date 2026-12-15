@@ -55,6 +55,8 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
   let goals = 0
   let shots = 0
   let shotN = 0
+  const zones: Record<string, [number, number]> = {}
+  const boardsWhy: Record<string, number> = {}
   const blindBy: Record<string, number> = {}
   const byType: Record<string, [number, number]> = {}
   let backPasses = 0
@@ -207,6 +209,26 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
         // shots / shots on goal for calibration
         continue
       }
+      // SHOT ZONES: where shots on goal and goals come from (attacking frame, feet from the net)
+      if (e.type === 'shot' || e.type === 'goal') {
+        const pos = e.type === 'shot' ? e.from : e.pos
+        const tgt = e.type === 'shot' ? Math.sign(e.target.x || 1) : Math.sign(e.pos.x || 1)
+        const ax = Math.abs(tgt * 89 - pos.x * HX)
+        const ay = Math.abs(pos.y * HY)
+        const behind = pos.x * HX * tgt > 89
+        const dist = Math.hypot(ax, ay)
+        const angDeg = (Math.atan2(ay, Math.max(ax, 0.01)) * 180) / Math.PI
+        const z = behind ? 'below the goal line' : dist > 50 ? 'point / blue line' : dist <= 25 && angDeg <= 45 ? 'slot' : angDeg > 55 || ay > 30 ? 'sharp angle / boards' : dist <= 45 && ay < 15 ? 'high slot' : 'circles / mid'
+        const zz = (zones[z] ??= [0, 0])
+        if (e.type === 'shot') {
+          zz[0]++
+          if (z === 'sharp angle / boards') {
+            const k = `${(e as { origin?: string }).origin ?? '?'}/${e.shotType ?? '?'}/${Math.round(dist / 10) * 10}ft`
+            boardsWhy[k] = (boardsWhy[k] ?? 0) + 1
+          }
+        }
+        else if (!(e as { emptyNet?: boolean }).emptyNet && (e as { strength?: string }).strength !== 'en') zz[1]++
+      }
       if ((e.type === 'shot' || e.type === 'missedShot') && last) {
         // the shooter's chest against the shot line (from his release point to the net he shoots at) on the frame before
         const sh = [...last.home, ...last.away].find((q) => q.player === e.shooter)
@@ -264,6 +286,8 @@ it.skipIf(!process.env.FACE_MEASURE)('facing: passer, receiver, one-timer, D ret
     `FACE_PLAY ${JSON.stringify(FACE_PLAY)}`,
     `games ${games}: passes ${passes} (completed ${pc(completed, passes)}), goals ${(goals / games).toFixed(2)} shots ${(shots / games).toFixed(1)} giveaways ${(give / games).toFixed(1)} a game`,
     `SHOOTER chest off the shot line at release (the frame nearer it; ${shotN}): over 90 deg ${pc(shot90, shotN)} (${(shot90 / games).toFixed(1)} a game; not a backhand: ${pc(shot90fh, shotN)}, ${(shot90fh / games).toFixed(1)} a game) | by type (shots, over 90): ${Object.entries(byType).map(([k, v]) => `${k} ${v[0]}/${v[1]}`).join(', ')}`,
+    `SHOT ZONES (shots on goal / goals, not empty net; share of all; sh%): ${(() => { const S0 = Object.values(zones).reduce((a, v) => a + v[0], 0); const G0 = Object.values(zones).reduce((a, v) => a + v[1], 0); return Object.entries(zones).sort((a, b) => b[1][0] - a[1][0]).map(([k, v]) => `${k} ${pc(v[0], S0)} of shots, ${pc(v[1], G0)} of goals, sh% ${pc(v[1], v[0])}`).join(' | ') })()}`,
+    `BOARDS SHOTS by origin/type/distance: ${Object.entries(boardsWhy).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, n]) => `${k} ${(n / games).toFixed(1)}`).join(', ')}`,
     `PASSER chest off the pass line at release (the frame nearer it): over 90 deg ${pc(over90, passes)}, over 120 deg ${pc(over120, passes)} (${(over120 / games).toFixed(1)} a game; by kind ${Object.entries(blindBy).map(([k, n]) => `${k} ${(n / games).toFixed(1)}`).join(', ')}) | passes back toward his own goal (10+ ft) ${(backPasses / games).toFixed(1)} a game (${pc(backPasses, passes)})`,
     `RECEIVER at the catch (${recv}): chest within 90 deg of the puck ${pc(recvChest, recv)}, chest or blade side open ${pc(recvOk, recv)}`,
     `ONE-TIMER feeds (${ot}): shooter's chest within 90 deg of the passer at the release ${pc(otOk, ot)}`,
