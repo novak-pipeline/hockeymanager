@@ -435,7 +435,11 @@ const JAW_GESTURE = { outFt: 1.25, upFt: 0.15, swingFt: 0.3, hz: 1.4 } as const
 const SCRUM_DOT_S = 1.2
 /** A scrum's pairs drawn in to this far apart (ft, root to root), each man moved at most maxFt. */
 const SCRUM_PULL = { gapFt: 2.6, maxFt: 1.8 } as const
-const SCRUM_SHOVE = { ft: 0.18, hz: 1.9, pad: -0.1 } as const
+const SCRUM_SHOVE = { ft: 0.4, hz: 1.9, pad: -0.1 } as const
+/** A scrum pair surging together: this far either way along the pair (ft), this many pushes a second. */
+const SCRUM_SURGE = { ft: 0.75, hz: 0.8 } as const
+/** How much the broadcast tightens on a scrum (BroadcastInput.tighten, which the camera caps at 0.2). */
+const SCRUM_TIGHTEN = 0.2
 const GLOVE_TAP = { offFt: 6, alongFt: 3.4, maxY: 4.4, gloveFt: 0.3 } as const
 /** The coaches' step behind the bench (benchPeople BENCH_COACH_Y). */
 const BENCH_COACH_Y_FT = 1.7
@@ -760,6 +764,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * 1.2% vs 0.3%); the pops were in the grip solve, not the fades. Harness ?inertia=1 to try it.
    */
   inertia = false
+  /** A scrum's pairs surge together and the broadcast frames it (harness ?scrumsurge=0: the old, glove-only shove). */
+  scrumSurge = true
   private readonly inertializer = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
     ['hips', 'stick', 'stick_blade']
@@ -5188,13 +5194,37 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (id && p && sn.sc.ids.includes(id as string)) men.push({ id: id as string, side, x: normXtoWorld(p.x), z: normYtoWorld(p.y) })
       })
     }
-    for (const [a, b] of scrumPairs(men)) {
+    const pairs = scrumPairs(men)
+    for (const [a, b] of pairs) {
       const ma = men.find((m) => m.id === a)!
       const mb = men.find((m) => m.id === b)!
       const d = Math.hypot(mb.x - ma.x, mb.z - ma.z)
       if (d <= SCRUM_PULL.gapFt || out.has(a)) continue
       const k = (Math.min(d - SCRUM_PULL.gapFt, SCRUM_PULL.maxFt * 2) / 2 / d) * sn.w
       out.set(a, { dx: (mb.x - ma.x) * k, dz: (mb.z - ma.z) * k })
+    }
+    // (owner, 2026-12-14: "for the scrum I didn't really see anything happen"): each pair surges as one body, one
+    // man driving the other back a step and being driven back in turn (a push and a hold, SCRUM_SURGE), so the
+    // shove reads from the broadcast camera, not only a glove working on a chest
+    if (this.scrumSurge) {
+      const t = this.clockPos - sn.sc.t0
+      const done = new Set<string>()
+      for (const [a, b] of pairs) {
+        const key = a < b ? a + '|' + b : b + '|' + a
+        if (done.has(key)) continue
+        done.add(key)
+        const ma = men.find((m) => m.id === a)!
+        const mb = men.find((m) => m.id === b)!
+        const d = Math.hypot(mb.x - ma.x, mb.z - ma.z) || 1
+        // a push-and-hold rather than a sine: quick drive, a hold, back (a smoothstep there and back)
+        const ph = ((t * SCRUM_SURGE.hz) % 1 + 1) % 1
+        const u = ph < 0.5 ? ph * 2 : 2 - ph * 2
+        const s = (u * u * (3 - 2 * u) - 0.5) * 2 * SCRUM_SURGE.ft * sn.w * (key.charCodeAt(0) % 2 ? 1 : -1)
+        for (const id of [a, b]) {
+          const o = out.get(id) ?? { dx: 0, dz: 0 }
+          out.set(id, { dx: o.dx + ((mb.x - ma.x) / d) * s, dz: o.dz + ((mb.z - ma.z) / d) * s })
+        }
+      }
     }
     return out
   }
@@ -5783,7 +5813,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The broadcast camera's input this frame (W3 S7). */
   private broadcastInput(gameDt: number): BroadcastInput {
-    const dead = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : deadWindowAt(this.camDead, this.clockPos)
+    let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : deadWindowAt(this.camDead, this.clockPos)
+    // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
+    let scrumTight = 0
+    const scn = dead && this.scrumSurge ? this.scrumNow() : null
+    if (dead && scn && scn.w > 0.2) {
+      const ps = this.allPoses().filter((q) => q.rig.visible && scn.sc.ids.includes(q.playerId as string))
+      if (ps.length) {
+        dead = { x: ps.reduce((a, q) => a + q.worldX.pos, 0) / ps.length, z: ps.reduce((a, q) => a + q.worldZ.pos, 0) / ps.length }
+        scrumTight = SCRUM_TIGHTEN * scn.w
+      }
+    }
     const snap = this.lastSnap
     const pm = this.puckMesh.position
     const puck = { x: this.puck.x, y: pm.y, z: this.puck.z }
@@ -5808,7 +5848,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (keep.length === 1) keep.push({ x: puck.x, y: puck.y, z: puck.z })
     }
     this.lastKeep = keep.length
-    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : {}) }
+    return { dt: gameDt, aspect: this.camera.aspect, puck, carrier, focus, ahead, dead: dead ? { x: dead.x, z: dead.z } : null, ...(keep.length ? { keep } : {}), ...(!dead && this.surgeTighten > 0 ? { tighten: this.surgeTighten } : scrumTight > 0 ? { tighten: scrumTight } : {}) }
   }
 
   /** Put the camera at `p` (a pose the camera behaviours chose). */
