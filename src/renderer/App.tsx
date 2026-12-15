@@ -138,6 +138,8 @@ export function App(): JSX.Element {
         year: saves[0]!.year,
         phase: saves[0]!.phase,
         savedAt: saves[0]!.savedAt,
+        ...(saves[0]!.record ? { record: saves[0]!.record } : {}),
+        ...(saves[0]!.headlines ? { headlines: saves[0]!.headlines } : {}),
       }
     : null
 
