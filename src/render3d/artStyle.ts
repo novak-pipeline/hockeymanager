@@ -170,7 +170,7 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
   // enough for crisp shadows.
   banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.45, fillColor: 0xcfe0ff, shadowRadius: 4, mapSize: 4096 },
-  crowd: { bright: 0.24, tint: 0x9dbcec },
+  crowd: { bright: 0.19, tint: 0x9dbcec },
   fog: 0x07101d,
   background: 0x020409,
   contact: 1.6,
