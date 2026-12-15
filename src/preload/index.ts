@@ -27,6 +27,8 @@ const api = {
           year?: number
           phase?: string
           savedAt?: string
+          record?: { gp: number; w: number; l: number; otl: number; pts: number }
+          headlines?: string[]
         }
       }>
     > => ipcRenderer.invoke('saves:list'),
