@@ -88,7 +88,7 @@ import {
 } from './physics'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
-import { FACE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -182,7 +182,9 @@ export const AGENT_TUNING = {
   // in the high slot: goals 3.25 a team-game at 1.08); 1.02 -> 0.88 with the rink-lab skating caps (physics.ts PHYS, owner
   // decision 2026-12-14: 6.97 goals a game at 1.02, 96 games); 0.88 -> 0.82 with the slot shot rule (brain.ts SLOT_SHOOT) and the
   // tighter rush gap (RUSH_GAP): more shots from the slot, ~+0.6 goals a game at 0.88 (8 games)
-  finishK: 0.9,
+  // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
+  // over 96 games: 0.82
+  finishK: 0.82,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -1639,7 +1641,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     fumble = null
     // One-timer: the receiver shoots on arrival (W3 S8: on the power play
     // only through a lane - a killer who slid into it gets a caught puck, not a shot in the shins).
-    const oneT = w.oneTimerFor === b && !(S8_DEV.pp && s.powerPlay && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < PP_LANE.oneTimer)
+    // (ZONE_PLAY: at even strength too - fired into the men in front of him it was a blocked shot and the cycle was over)
+    const oneT = w.oneTimerFor === b && !(S8_DEV.pp && s.powerPlay && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < PP_LANE.oneTimer) &&
+      !(ZONE_PLAY.on && !s.powerPlay && Math.hypot(s.a * GOAL_X - b.x, b.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, b.x, b.y, s.a) < ZONE_PLAY.otLane)
     // Receive and settle (constraints.ts): the puck is not his to use until it
     // is on his blade and quiet - longer off a hard pass, shorter for good
     // hands. A one-timer is caught on the release.
@@ -1738,7 +1742,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const pressure = pressureOn(c, oppOf(s).skaters)
     // Aim error grows steeply as passing falls: the good passer hits the tape
     // under pressure, the poor one puts it in skates (completion shows it).
-    const sigma = (0.02 + Math.pow(1 - passing, 1.5) * 0.36) * (1 + pressure * 0.8) * (kind === 'dump' ? 1.5 : 1)
+    // PASS_PLAY (Match logic 5, owner: "players 'miss' a pass a lot"): the median passer's aim was off by 0.12 rad - 5 ft wide of the
+    // man on a 40 ft pass with nobody on him. Tighter for everybody; tired legs and a checker still cost him.
+    const sigma = PASS_PLAY.on && kind === 'pass'
+      ? (PASS_PLAY.aimBase + Math.pow(1 - passing, 1.5) * PASS_PLAY.aimSkill) * (1 + pressure * (c.x * s.a < -BLUE_X ? PASS_PLAY.aimForecheck : PASS_PLAY.aimPressure)) * (1 + (1 - c.energy) * PASS_PLAY.aimTired)
+      : (0.02 + Math.pow(1 - passing, 1.5) * 0.36) * (1 + pressure * 0.8) * (kind === 'dump' ? 1.5 : 1)
     const dx = at.x - puck.x
     const dy = at.y - puck.y
     const L = Math.max(Math.hypot(dx, dy), 0.1)
@@ -2799,6 +2807,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               windup = null
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
+          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !s.powerPlay && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane) {
+            // ZONE_PLAY: they got into the lane while he loaded it - he pulls it down and plays on (a third of all attempts were blocked)
+            if (tm) tm.dbg['shotPulled'] = (tm.dbg['shotPulled'] ?? 0) + 1
+            windup = null
+            cmds.set(c, shooterGlide(c, s, 0.9))
           } else if (now >= windup.at - 1e-6) {
             const ws = now - windup.from
             windup = null
@@ -2883,6 +2896,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
         }
         if (w.carrier === c && !cmds.has(c)) cmds.set(c, { tx: c.x + c.vx, ty: c.y + c.vy, speed: speedOf(c), arrive: false, urgency: 0.4 })
+      }
+      // PASS_PLAY: the man a pass is being wound up for holds his line and shows his stick - he went on with his support route
+      // (a new patch of ice every look) and was not where he was led.
+      if (PASS_PLAY.on && passWind?.to && !actOf(passWind.to) && !passWind.s.leaving.has(passWind.to)) {
+        const r = passWind.to
+        const v = speedOf(r)
+        const k = v > 5 ? 1 : 0
+        const keep = cmds.get(r)
+        cmds.set(r, { tx: r.x + r.vx * k, ty: r.y + r.vy * k, speed: v * k, arrive: k === 0, urgency: 0.5, ...(v < 12 || !keep ? { faceX: passWind.c.x, faceY: passWind.c.y } : keep.faceX !== undefined ? { faceX: keep.faceX, faceY: keep.faceY } : {}) })
       }
       // The physical game: who is lining somebody up.
       for (const s of sides) {
@@ -3331,6 +3353,20 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
       // (FACE_PLAY: still turned away from his target at the end of the sweep, he finishes the turn first - up to `maxWaitS`)
+      // (PASS_PLAY: he leads his man from where he is NOW - the lead was drawn at the decision, up to 0.9 s before the release,
+      // and the man had turned since; knocked down or off for a change, he is not ready: the pass is off)
+      if (passWind && now >= passWind.due - 1e-9 && PASS_PLAY.on && passWind.to) {
+        const r = passWind.to
+        if (r.stun > 0 || passWind.s.leaving.has(r)) passWind = null
+        else {
+          const a = passWind.s.a
+          let tf = Math.hypot(r.x - puck.x, r.y - puck.y) / passWind.speed
+          tf = Math.hypot(r.x + r.vx * tf - puck.x, r.y + r.vy * tf - puck.y) / passWind.speed
+          const wasIn = passWind.at.x * a > BLUE_X
+          const ax = clamp(r.x + r.vx * tf, -97, 97)
+          passWind.at = { x: wasIn && puck.x * a > BLUE_X ? a * Math.max(ax * a, BLUE_X + PASS_PLAY.lineFt) : ax, y: clamp(r.y + r.vy * tf, -40, 40) }
+        }
+      }
       if (passWind && now >= passWind.due - 1e-9 && FACE_PLAY.on && passWind.kind === 'pass' && passWind.pk !== 'rim' && passWind.pk !== 'drop' && passOff(passWind.c, passWind.at) > 0) {
         // (and if the turn never comes - he is held, or the man moved round behind him - the pass is off: he keeps it and
         // reads the play again; a blind one never leaves, owner: "blind backwards passes should nearly be 0")
@@ -3346,7 +3382,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (w.carrier === pw.c && w.control === pw.s && !pending) {
           // His man kept skating through the sweep: lead him by that much more.
           const late = now - pw.from
-          const at = pw.to ? { x: pw.at.x + pw.to.vx * late, y: pw.at.y + pw.to.vy * late } : pw.at
+          const at = PASS_PLAY.on ? pw.at : pw.to ? { x: pw.at.x + pw.to.vx * late, y: pw.at.y + pw.to.vy * late } : pw.at
           release(pw.c, pw.s, at, pw.speed, pw.lift, pw.kind, pw.to, pw.oneTimer, pw.pk)
           if (flight?.passEv) flight.passEv.releaseS = Math.round(late * 100) / 100
         }
@@ -4108,6 +4144,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // stick on it — he gets a try every tenth of a second, not one pass.
         const going = s.roles.get(b) === 'CHASE' || w.passTo === b
         if (now - (f.tried.get(b) ?? -99) < (going ? 0.1 : RETRY_S)) continue
+        // (PASS_PLAY: a mate it is not for lets it go by while it is still on its way to the man it is for - 27 a game were
+        // picked off by our own man in the lane)
+        if (PASS_PLAY.on && f.kind === 'pass' && f.side === s && f.to && b !== f.to && now - releasedAt < 1.2 && (f.to.x - puck.x) * pvx + (f.to.y - puck.y) * pvy > 0) continue
         // A saucer pass flies over the sticks in the lane.
         if (f.kind === 'pass' && f.side !== s && puck.z > 0.35) continue
         // Delayed offside: they know it — nobody touches it in the zone until
@@ -4165,8 +4204,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const touch = b === f.to ? 0.7 : d < 2.6 ? 0.45 : 0.15
       if (!rng.chance(touch)) continue
       f.untouched = false
-      puck.vx = pvx * 0.6 + rng.float(-6, 6)
-      puck.vy = pvy * 0.6 + rng.float(-6, 6)
+      if (PASS_PLAY.on && b === f.to) {
+        // (off the heel of his blade it dies by his feet: it ran on at 60% of a 70 ft/s pass, out of his reach)
+        puck.vx = b.vx + pvx * PASS_PLAY.bobbleK + rng.float(-6, 6)
+        puck.vy = b.vy + pvy * PASS_PLAY.bobbleK + rng.float(-6, 6)
+      } else {
+        puck.vx = pvx * 0.6 + rng.float(-6, 6)
+        puck.vy = pvy * 0.6 + rng.float(-6, 6)
+      }
       if (f.kind === 'pass' && !mine && f.passEv) {
         // Tipped by a defender: the pass is broken up.
         f.kind = 'loose'

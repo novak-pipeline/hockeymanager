@@ -16,7 +16,7 @@ import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { ODD, emptyChangeRush, emptyGoalie, emptyNetFront, emptyOdd, judgeChangeRush, judgeGoalie, judgeNetFront, judgeOdd } from '@engine/analysis/matchLogic'
 import { AFTER_WHISTLE, AGENT_TUNING, BURST, CHANGE_PLAY, GOALIE_PLAY, MOMENTUM_PUSH, NET_FRONT, SHOT_CONTEST, agentSimGame, emptyAgentTelemetry } from './agentSim'
-import { BREAKAWAY_DEKE, DEKE, VAL, JOB_HOLD, PERSONA, PRESS_CLOSE, RUSH_PLAY, SLOT_D, SUPPORT_PLAY, SURGE, WALL_PRESS } from './brain'
+import { BREAKAWAY_DEKE, DEKE, GAP_PLAY, KEEP_IN, PASS_PLAY, ZONE_PLAY, VAL, JOB_HOLD, PERSONA, PRESS_CLOSE, RUSH_PLAY, SLOT_D, SUPPORT_PLAY, SURGE, WALL_PRESS } from './brain'
 import { PHYS, SPRINT } from './physics'
 
 const pct = (a: number[], p: number): number => {
@@ -31,8 +31,9 @@ it.skipIf(!process.env.ML_MEASURE)('match logic: goalie, net front, changes', ()
   for (const kv of (process.env.ML_SET ?? '').split(',').filter(Boolean)) {
     const [path, v] = kv.split('=') as [string, string]
     const [obj, key] = path.split('.') as [string, string]
-    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE, BURST, MOMENTUM_PUSH, AFTER_WHISTLE, PERSONA, SPRINT, SURGE, SLOT_D, PRESS_CLOSE, JOB_HOLD, PHYS, VAL } as unknown as Record<string, Record<string, number | boolean>>)[obj]
-    if (tbl && key in tbl) tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
+    const tbl = ({ GOALIE_PLAY, AGENT_TUNING, CHANGE_PLAY, NET_FRONT, SUPPORT_PLAY, DEKE, RUSH_PLAY, WALL_PRESS, SHOT_CONTEST, BREAKAWAY_DEKE, BURST, MOMENTUM_PUSH, AFTER_WHISTLE, PERSONA, SPRINT, SURGE, SLOT_D, PRESS_CLOSE, JOB_HOLD, PHYS, VAL, GAP_PLAY, KEEP_IN, PASS_PLAY, ZONE_PLAY } as unknown as Record<string, Record<string, number | boolean>>)[obj]
+    if (!tbl || !(key in tbl)) throw new Error(`unknown ${path}`)
+    tbl[key] = typeof tbl[key] === 'boolean' ? v === '1' || v === 'true' : Number(v)
   }
   const data = generateLeague({ seed: 99 })
   const res = (id: PlayerId): Player => data.players.get(id)!
