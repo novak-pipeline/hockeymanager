@@ -8,7 +8,7 @@
  * soundscape and booth.
  */
 import {
-  Playlist, TRACKS, availableTracks, readMusicPrefs, writeMusicPrefs,
+  Playlist, THEME, TRACKS, availableTracks, readMusicPrefs, writeMusicPrefs,
   type MusicPrefs, type Track,
 } from './soundtrack'
 
@@ -42,6 +42,9 @@ const gainOf = (v: number): number => v * v
 class MusicPlayer {
   private prefs: MusicPrefs = readMusicPrefs()
   private tracks: Track[] = []
+  /** The title theme, if its audio is here; `title` = the menus before a career are up. */
+  private theme: Track | null = null
+  private title = false
   private readonly playlist = new Playlist([])
   private el: HTMLAudioElement | null = null
   private url: string | null = null
@@ -76,7 +79,12 @@ class MusicPlayer {
   }
 
   private wants(): boolean {
-    return this.prefs.on && !this.paused && this.holds.size === 0 && this.tracks.length > 0
+    return this.prefs.on && !this.paused && this.holds.size === 0 && (this.onTheme() || this.tracks.length > 0)
+  }
+
+  /** The theme is what should play now. */
+  private onTheme(): boolean {
+    return this.title && this.theme !== null
   }
 
   // ── lifecycle ──
@@ -91,6 +99,16 @@ class MusicPlayer {
     try { files = await bridge.list() } catch { /* no music */ }
     this.tracks = availableTracks(TRACKS, Array.isArray(files) ? files : [])
     this.playlist.setIds(this.tracks.map((t) => t.id))
+    this.theme = Array.isArray(files) && files.includes(THEME.file) ? THEME : null
+    this.publish()
+    this.sync()
+  }
+
+  /** The menus before a career are up (the theme loops), or a career has opened (it fades out for the songs). */
+  setTitle(on: boolean): void {
+    if (this.title === on) return
+    this.title = on
+    if (on) this.paused = false
     this.publish()
     this.sync()
   }
@@ -106,11 +124,17 @@ class MusicPlayer {
 
   next(): void {
     this.paused = false
+    if (this.onTheme()) { this.sync(); return }
     void this.load(this.playlist.next())
   }
 
   prev(): void {
     this.paused = false
+    if (this.onTheme()) {
+      if (this.el) this.el.currentTime = 0
+      this.sync()
+      return
+    }
     const { id, restart } = this.playlist.prevAt(this.el?.currentTime ?? 0)
     if (restart && this.el && this.loaded && this.loaded.id === id) {
       this.el.currentTime = 0
@@ -161,13 +185,25 @@ class MusicPlayer {
 
   /** Make what is heard match what is wanted. */
   private sync(): void {
+    // what is loaded belongs to the other side of the title screen: fade it out, then start what does belong
+    if (this.loaded && (this.loaded === this.theme) !== this.onTheme()) {
+      const swap = (): void => {
+        this.el?.pause()
+        if (this.loaded && (this.loaded === this.theme) !== this.onTheme()) this.loaded = null
+        this.publish()
+        this.sync()
+      }
+      if (this.el && !this.el.paused) this.fadeTo(0, swap)
+      else swap()
+      return
+    }
     if (!this.wants()) {
       const el = this.el
       if (el && !el.paused) this.fadeTo(0, () => el.pause())
       return
     }
     if (!this.loaded) {
-      void this.load(this.playlist.current() ?? this.playlist.next())
+      void this.load(this.onTheme() ? THEME.id : this.playlist.current() ?? this.playlist.next())
       return
     }
     const el = this.element()
@@ -176,7 +212,7 @@ class MusicPlayer {
   }
 
   private async load(id: string | null): Promise<void> {
-    const track = this.tracks.find((t) => t.id === id) ?? null
+    const track = this.onTheme() ? this.theme : this.tracks.find((t) => t.id === id) ?? null
     const token = ++this.loadToken
     if (!track) {
       this.loaded = null
@@ -194,8 +230,11 @@ class MusicPlayer {
     if (this.url) URL.revokeObjectURL(this.url)
     this.url = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'audio/ogg' }))
     el.src = this.url
+    el.loop = track === this.theme
     this.loaded = track
     this.publish()
+    // (the title came or went while the file was being read)
+    if ((track === this.theme) !== this.onTheme()) { this.sync(); return }
     if (!this.wants()) return
     el.volume = gainOf(this.prefs.volume)
     el.play().catch(() => this.armGesture())
@@ -203,6 +242,7 @@ class MusicPlayer {
 
   /** A track's file is missing or will not decode: forget it and move on. */
   private drop(track: Track): void {
+    if (track === this.theme) this.theme = null
     this.tracks = this.tracks.filter((t) => t.id !== track.id)
     this.playlist.setIds(this.tracks.map((t) => t.id))
     if (this.loaded?.id === track.id) this.loaded = null

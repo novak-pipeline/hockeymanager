@@ -196,8 +196,8 @@ function SoundtrackPanel(): JSX.Element {
     <Panel title="Soundtrack">
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
         <ToggleRow
-          label="Music between games"
-          note="Plays on every screen. It stops when you sit down to watch a game."
+          label="Music"
+          note="The title theme, and songs between games when they are installed. It stops when you sit down to watch a game."
           value={m.on}
           onChange={(v) => music.setOn(v)}
         />

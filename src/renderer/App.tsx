@@ -147,6 +147,12 @@ export function App(): JSX.Element {
       }
     : null
 
+  // The title theme plays on every menu before a career opens, then makes way (lib/musicPlayer.ts).
+  useEffect(() => {
+    music.setTitle(phase !== 'shell')
+    void music.start()
+  }, [phase])
+
   useEffect(() => {
     const c = new SimClient()
     setClient(c)

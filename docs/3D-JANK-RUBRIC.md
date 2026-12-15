@@ -2,7 +2,7 @@
 
 The owner should not have to judge every reel by eye. Every 3D/camera change is
 judged against this rubric by the agent that made it, on a **contact sheet**:
-key frames at the DEFAULT settings (Clean Broadcast style, broadcast camera,
+key frames at the DEFAULT settings (Arena Lights style, broadcast camera,
 1x speed). The work is not done until every line passes. The owner sees only the
 combined reel that passed.
 

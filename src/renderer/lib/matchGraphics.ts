@@ -9,8 +9,8 @@ import { ART_STYLES, type ArtStyle } from '../../render3d/artStyle'
 const LS_ART_STYLE = 'hockeyMatchArtStyle'
 const LS_MOCAP = 'hockeyMatchMocap'
 
-/** The style a player gets until they pick one (owner decision 2026-10-29: Clean Broadcast). */
-export const DEFAULT_ART_STYLE: ArtStyle = 'cleanBroadcast'
+/** The style a player gets until they pick one (owner decision 2026-12-15: Arena Lights; Clean Broadcast before). */
+export const DEFAULT_ART_STYLE: ArtStyle = 'arenaLights'
 
 /** The labels the player sees, in menu order. */
 export const ART_STYLE_OPTIONS: ReadonlyArray<{ value: ArtStyle; label: string }> = [

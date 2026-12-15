@@ -26,6 +26,10 @@ const isTrack = (t: unknown): t is Track => {
 /** Every track the game knows about, in album order. */
 export const TRACKS: readonly Track[] = ((manifest as { tracks?: unknown[] }).tracks ?? []).filter(isTrack)
 
+/** The title screen's theme (the owner's track). It loops on the menus before a career and is never in the shuffle;
+ *  not in the manifest, which scripts/music rewrites. */
+export const THEME: Track = { id: 'octane-riff', title: 'Octane Riff', file: 'octane-riff.ogg', seconds: 173, bpm: 0, mood: 'Title theme' }
+
 /** The tracks whose audio is actually on this machine. */
 export function availableTracks(tracks: readonly Track[], files: readonly string[]): Track[] {
   const have = new Set(files)
