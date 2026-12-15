@@ -33,6 +33,14 @@ const SCREENS = [
   ['stats', 'Competitions', 'Statistics'], ['trades', 'Transfers'], ['recruitment', 'Recruitment'],
   ['calendar', 'Schedule'], ['finances', 'Finances'], ['staff', 'Staff'], ['feed', 'The Feed'],
   ['dynamics', 'Dynamics'], ['clubinfo', 'Club Info'], ['datahub', 'Data Hub'],
+  ['match', 'Schedule', 'Match'], ['meeting', 'Home', 'Staff Meeting'], ['world', 'World'], ['worldintl', 'World', 'International'],
+  ['history', 'Competitions', 'History'], ['leagueoverview', 'Competitions', 'Overview'], ['freeagents', 'Free Agents'],
+  ['gmcareer', 'GM Career'], ['media', 'GM Career', 'Media'], ['training', 'Training'], ['medical', 'Medical Center'],
+  ['reports', 'Recruitment', 'Reports'], ['search', 'Recruitment', 'Search'], ['coverage', 'Recruitment', 'Scouts & Coverage'],
+  ['draftboard', 'Recruitment', 'Draft Board'], ['offers', 'Transfers', null, 'tab:Offers'], ['buildtrade', 'Transfers', null, 'tab:Build a Trade'],
+  // Only in a save parked on that part of the year (a missing item is skipped).
+  ['playoffs', 'Playoffs'], ['offseason', 'Offseason'], ['lottery', 'Offseason', 'Lottery'], ['combine', 'Offseason', 'Combine'],
+  ['draft', 'Offseason', 'Draft'], ['deadline', 'Home', null, 'beat'], ['watch', 'Home', null, 'watch'],
 ].filter((s) => !only || only.has(s[0]))
 
 const app = await _electron.launch({ args: [root, '--mute-audio'], cwd: root, env: { ...process.env, HOCKEY_MUTE: '1', HOCKEY_OFFSCREEN: '1' } })
@@ -152,6 +160,23 @@ try {
       await win.waitForTimeout(700)
       if (tab) await win.locator(`.subtabbar button:text-is("${tab}")`).click({ timeout: 4000 })
       await settle()
+      if (extra?.startsWith('tab:')) {
+        await win.locator('.shell-main .tabs .tab, .shell-main button', { hasText: extra.slice(4) }).first().click({ timeout: 6000 })
+        await settle()
+      }
+      if (extra === 'watch') { // last: it leaves the shell for the match viewer
+        // On an off day the button sims to the next one; press until a game opens.
+        for (let i = 0; i < 6 && !(await win.locator('.match-head').count()); i++) {
+          await win.keyboard.press('Escape')
+          await win.locator('.sim-secondary .btn', { hasText: 'Watch' }).click({ timeout: 20000 })
+          await win.locator('.match-head').waitFor({ timeout: 30000 }).catch(() => {})
+        }
+        await win.waitForTimeout(5000)
+      }
+      if (extra === 'beat') {
+        await win.locator('.topnav-beat', { hasText: 'Deadline day' }).first().click({ timeout: 3000 })
+        await settle()
+      }
       if (extra === 'player') {
         await win.locator('.shell-main table tbody tr .player-link').nth(2).click({ timeout: 6000 })
         await settle()

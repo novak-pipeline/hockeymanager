@@ -116,8 +116,9 @@ function ResultChip({ entry }: ResultChipProps): JSX.Element | null {
   }
   const score = `${r.homeGoals}–${r.awayGoals}`
   return (
-    <span className={cls} style={{ fontSize: 9, padding: '1px 4px', marginTop: 2 }}>
-      {label} {score}
+    <span className={`${cls} cal-game-result`}>
+      <span className="cal-game-score">{score}</span>
+      <span>{label}</span>
     </span>
   )
 }
@@ -204,7 +205,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
         >
           <Icon size={16}><Icons.ChevronLeft /></Icon>
         </button>
-        <span style={{ fontWeight: 600, fontSize: 16, color: 'var(--text)', minWidth: 180, textAlign: 'center' }}>
+        <span className="cal-month">
           {monthLabel(currentMonthKey)}
         </span>
         <button
@@ -242,15 +243,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
                 {DAY_LABELS.map((d) => (
                   <th
                     key={d}
-                    style={{
-                      padding: '4px 6px',
-                      fontSize: 11,
-                      color: 'var(--muted)',
-                      fontWeight: 600,
-                      textAlign: 'center',
-                      borderBottom: '1px solid var(--line)',
-                      width: '14.28%',
-                    }}
+                    className="cal-weekday"
                   >
                     {d}
                   </th>
@@ -290,7 +283,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
                           <span
                             style={{
                               fontSize: 11,
-                              color: isToday ? 'rgb(var(--accent-rgb, 108,92,231))' : inMonth ? 'var(--muted)' : 'rgba(255,255,255,0.15)',
+                              color: isToday ? 'var(--violet-h)' : inMonth ? 'var(--muted)' : 'rgba(159,176,195,0.74)',
                               fontWeight: isToday ? 800 : 400,
                               fontVariantNumeric: 'tabular-nums',
                               alignSelf: 'flex-end',
@@ -303,7 +296,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
                             {isToday && (
                               <span
                                 style={{
-                                  fontSize: 8, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase',
+                                  fontSize: 10, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase',
                                   color: 'var(--accent-ink)', background: 'rgb(var(--accent-rgb, 108,92,231))',
                                   borderRadius: 4, padding: '1px 5px',
                                 }}
@@ -379,7 +372,7 @@ function SpanBar({ span, dateISO, weekStart, weekEnd }: { span: CalendarSpan; da
       }}
     >
       {labelled
-        ? <>{span.label}{of > 1 ? <span style={{ fontWeight: 400, opacity: 0.8 }}> · {n}/{of}</span> : null}</>
+        ? <>{span.label}{of > 1 ? <span style={{ fontWeight: 400 }}> · {n}/{of}</span> : null}</>
         : '\u00a0'}
     </div>
   )
@@ -389,8 +382,8 @@ function cellStyle(inMonth: boolean, hasEntries: boolean): React.CSSProperties {
   return {
     verticalAlign: 'top',
     padding: '6px 7px',
-    minHeight: 110,
-    height: 118,
+    // Six weeks fit the window; short screens get shorter days, not a longer page.
+    height: 'clamp(82px, calc((100vh - 372px) / 6), 118px)',
     border: '1px solid var(--line)',
     background: inMonth
       ? hasEntries ? 'rgba(var(--accent-rgb),0.04)' : 'var(--bg1)'
@@ -443,59 +436,22 @@ function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
     )
   }
 
-  // game entry — the opponent's crest fills the cell (EHM-style), with the
-  // H/A tag and the result / Next badge overlaid. Played games open the box score.
+  // game entry: crest, who and where, and the score, laid across the width of
+  // the day. Played games open the box score.
   const isNext = entry.isNext
   const played = entry.result !== null
   return (
     <div
+      className={`cal-game${entry.home ? ' is-home' : ''}${isNext ? ' is-next' : ''}${played ? ' is-played' : ''}`}
       onClick={played ? () => nav.navigate('matchcenter', { gameId: entry.gameId }) : undefined}
       title={played ? `${entry.home ? 'vs' : '@'} ${entry.opponentName} — view box score` : `${entry.home ? 'vs' : '@'} ${entry.opponentName}`}
-      style={{
-        position: 'relative',
-        minHeight: 52,
-        borderRadius: 4,
-        overflow: 'hidden',
-        background: isNext ? 'rgba(var(--accent-rgb),0.14)' : 'transparent',
-        border: isNext ? '1px solid rgba(var(--accent-rgb),0.5)' : '1px solid transparent',
-        boxSizing: 'border-box',
-        cursor: played ? 'pointer' : 'default',
-        opacity: played ? 0.92 : 1,
-      }}
     >
-      {/* the big watermark crest */}
-      <TeamCrest
-        className="crest"
-        teamId={entry.opponentAbbr}
-        abbr={entry.opponentAbbr}
-        style={{
-          position: 'absolute', inset: 0, width: '100%', height: '100%',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 20, fontWeight: 800, borderRadius: 0,
-          opacity: played ? 0.5 : 0.9, pointerEvents: 'none',
-        }}
-      />
-      {/* readability scrim so overlays pop over busy logos */}
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8,10,15,0.35) 0%, rgba(8,10,15,0) 40%, rgba(8,10,15,0.55) 100%)', pointerEvents: 'none' }} />
-      {/* top-left H/A tag */}
-      <span
-        style={{
-          position: 'absolute', top: 2, left: 2, zIndex: 1,
-          fontSize: 9, fontWeight: 800, padding: '1px 4px', borderRadius: 3,
-          background: entry.home ? 'rgba(var(--accent-rgb),0.85)' : 'rgba(0,0,0,0.55)',
-          color: entry.home ? 'var(--accent-ink)' : '#fff',
-        }}
-      >
-        {entry.home ? 'H' : 'A'}
+      <TeamCrest className="crest cal-game-crest" teamId={entry.opponentAbbr} abbr={entry.opponentAbbr} />
+      <span className="cal-game-who">
+        <span className="cal-game-abbr"><span className="cal-game-at">{entry.home ? 'vs' : '@'}</span> {entry.opponentAbbr}</span>
+        <span className="cal-game-name">{entry.opponentName}</span>
       </span>
-      {/* bottom result / Next */}
-      <div style={{ position: 'absolute', bottom: 2, left: 2, right: 2, zIndex: 1, display: 'flex', justifyContent: 'center' }}>
-        {entry.result ? (
-          <ResultChip entry={entry} />
-        ) : isNext ? (
-          <span className="chip chip-warn" style={{ fontSize: 9, padding: '1px 5px' }}>Next</span>
-        ) : null}
-      </div>
+      {entry.result ? <ResultChip entry={entry} /> : isNext ? <span className="chip chip-warn cal-game-next">Next</span> : null}
     </div>
   )
 }
