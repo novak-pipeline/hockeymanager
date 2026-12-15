@@ -57,9 +57,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
-- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
+- `broadcast-snaps.mjs` (69) —
 - `cards-snap.mjs` (128) Walk the card packs in the REAL built app: open a sealed pack, browse the binder, save, reload.
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
@@ -248,6 +248,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/domain
 
+- `cardCollection.ts` (135) The All Careers binder (docs/CARD-PACKS.md): every card pulled in any career on this machine, kept in one file that no save owns. · CollectionCardIn, CollectionReport, CollectionCareer, CollectedCard, CardCollection, emptyCollection +3
 - `draft.ts` (113) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
 - `events.ts` (544) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +34
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
@@ -331,11 +332,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `buildViews.ts` (2349) Stateless view builders for the management screens. · ViewCtx, FogCtx, badge, standingRowView, buildStandingsView, buildSquadView +19
 - `callups.ts` (69) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (340) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
-- `cardDesk.ts` (420) The card desk (docs/CARD-PACKS.md): which career events earn a pack, and the binder as the UI draws it. · MILESTONE_PACKS_PER_SEASON, CardMail, CardDesk, settleMissions, SeriesWin, CupGoal +11
+- `cardDesk.ts` (482) The card desk (docs/CARD-PACKS.md): which career events earn a pack, and the binder as the UI draws it. · MILESTONE_PACKS_PER_SEASON, CardMail, CardDesk, settleMissions, SeriesWin, CupGoal +12
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
-- `cardPacks.ts` (412) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, PackTheme, CardLine, CardFacts +25
-- `cardWorld.ts` (337) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, tierOfRank, levelStature, bankedStature, buildCardWorld, parentClub
-- `career.ts` (44656) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
+- `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
+- `career.ts` (44695) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (465) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -389,7 +390,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (5907) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +263
+- `views.ts` (5930) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +264
 - `worldHistoryView.ts` (203) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +3
 
 ## src/engine/full
@@ -507,7 +508,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `beatWriter.ts` (43) writeBeat — the one call an inbox beat makes to turn a pool into words. · BeatText, writeBeat
 - `biography.ts` (1365) THE BIOGRAPHY — a career told as prose, on the Hades content model. · BioSeason, BioMove, BioAward, BiographyFacts, BiographyView, bioSeasonLabel +6
 - `broadcastStorylines.ts` (371) BROADCAST STORYLINES — what tonight's TV broadcast is ENTITLED to make a fuss about, decided before the puck drops. · StorylineKind, BroadcastSide, BroadcastStoryline, BroadcastPlayer, BroadcastLineup, BroadcastContext +7
-- `cardCopy.ts` (181) Card pack text (docs/CARD-PACKS.md): the reason on the wrapper, the line on the back of a card, the mail when a pack lands and the rare "this card… · PACK_NAMES, PACK_BLURB, PackReasonFacts, packReason, baseNote, draftNote +10
+- `cardCopy.ts` (236) Card pack text (docs/CARD-PACKS.md): the reason on the wrapper, the line on the back of a card, the mail when a pack lands and the rare "this card… · PACK_NAMES, PACK_BLURB, PackReasonFacts, packReason, baseNote, scoutLine +11
 - `careerLedger.ts` (141) CAREER LEDGER — what the game is actually entitled to claim about a man's career before this save began. · ImportedCareer, EMPTY_IMPORTED_CAREER, detectHistoryLeagueLabel, importedCareerIn, hasImportedHistory, DEBUT_PLAUSIBLE_MAX_AGE +2
 - `chronicle.ts` (421) The World Chronicle — the game's permanent memory (Living World epic, LW1). · ChronicleEventKind, ChronicleAsset, ChronicleEvent, HeadToHead, PlayerAcquisition, PlayerProvenance +18
 - `clubScenes.ts` (334) CLUB SCENES — the roleplay beats of running a whole organisation. · DRAFT_CALL_EVENTS, ARRIVAL_EVENTS, FARM_TRIP_EVENTS, RACE_EVENTS, CODE_EVENTS, CLUB_SCENES
@@ -562,7 +563,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/main
 
 - `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
-- `index.ts` (164) —
+- `cardCollection.ts` (86) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
+- `index.ts` (166) —
 - `mods.ts` (328) Mod discovery and face-image IO for the main process. · ModListEntry, modsDirs, listMods, readModDatabase, readFace, readLogo +2
 - `musicArt.ts` (64) The soundtrack's audio files (main process, read-only). · MUSIC_FILE, musicDirs, listTracks, resolveMusicDir, registerMusicIpc
 - `officeArt.ts` (57) The Office's baked art, for the renderer (main process, read-only). · officeArtDirs, resolveOfficeDir, registerOfficeIpc
@@ -576,7 +578,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/preload
 
-- `index.ts` (96) — · HockeyApi
+- `index.ts` (101) — · HockeyApi
 
 ## src/render2d/broadcast
 
@@ -680,7 +682,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1353) — · App
+- `App.tsx` (1357) — · App
 - `MatchViewer.tsx` (2304) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
@@ -692,7 +694,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ChoiceDialog.tsx` (119) — · ChoiceRequest, useChoiceDialog, askChoice, askText, ChoiceDialogHost
 - `ClubStatusBadge.tsx` (54) ClubStatusBadge — a player's earned standing at a club (Fan Favourite, Key Player, Club Icon, Club Legend). · CLUB_TIER_UI, ClubStatusBadge
 - `CommandPalette.tsx` (211) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
-- `Crest.tsx` (172) Crest — a team's placeholder logo (coloured tile with its abbreviation), painted in the team's real { primary, secondary } colours. · teamLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest, useTeamCrestColor +2
+- `Crest.tsx` (175) Crest — a team's placeholder logo (coloured tile with its abbreviation), painted in the team's real { primary, secondary } colours. · teamLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest, useTeamCrestColor +2
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
 - `GMCareerPanels.tsx` (261) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, IdentityPanel, JobSecurityPanel, ApproachesPanel, InterviewDialog
@@ -755,10 +757,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/cards
 
-- `CardBinder.tsx` (264) The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by set, tier and club, the collection missions, and the Office's… · Trend, CardBinder, CardDetail
-- `CardPortrait.tsx` (125) The portrait slot on a card (docs/CARD-PACKS.md). · PortraitProps, CardPortrait
-- `GameCard.tsx` (218) One card, front and back (docs/CARD-PACKS.md). · inkVars, glowOf, fmtValue, CardCover, GameCard, PackWrapper
-- `PackOpening.tsx` (298) Opening a pack (docs/CARD-PACKS.md): the sealed wrapper on a dark sheet of ice, the tear, then five cards face down, turned one at a time with the… · useCardUi, PackOpeningHost
+- `CardBinder.tsx` (285) The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by set, tier and club, All Careers (AllCareers.tsx: every card from… · Sort, SORTS, TIERS, FINISHES, PAGE, hasFinish +5
+- `CardPortrait.tsx` (32) The portrait slot on a card (docs/CARD-PACKS.md). · CardPortrait
+- `GameCard.tsx` (334) One card, front and back (docs/CARD-PACKS.md). · inkVars, glowOf, fmtValue, lineOf, CardCover, GameCard +1
+- `PackOpening.tsx` (315) Opening a pack (docs/CARD-PACKS.md): the sealed wrapper on a dark sheet of ice, the tear, then five cards face down, turned one at a time with the… · useCardUi, PackOpeningHost
 
 ## src/renderer/components/matchday
 
@@ -783,7 +785,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `broadcastPresentation.ts` (23) broadcastPresentation.ts — the watched game's broadcast-package setting (full / compact / off), stored in localStorage. · PresentationSetting, readPresentation, writePresentation
 - `cadence.ts` (93) Continue-cadence classification (EXCELLENCE B2.1, Gap #7). · STOP_SALIENCE, worthAStop, ReceiptStopFacts, receiptWorthAStop, shouldHoldOverlay
 - `calendarSpans.ts` (57) Presentation helpers for the calendar's multi-day windows (CalendarView.spans, built by engine/career/seasonSpans — the same source the stage… · SPAN_RGB, spansCovering, spanDayOf, spanMonths, spanRange
-- `cardSounds.ts` (45) Sounds for opening a pack: the match's own recordings through the match's own player, at the volumes set in Settings. · cardSoundsStart, cardSoundsStop, cardSound
+- `cardSounds.ts` (46) Sounds for opening a pack: the match's own recordings through the match's own player, at the volumes set in Settings. · cardSoundsStart, cardSoundsStop, cardSound
 - `gameFlow.ts` (239) GAME FLOW — the live momentum bar, the shot map and the big-chance alerts for a watched game, read straight off the event stream. · MOMENTUM_STEP_S, MOMENTUM_HALF_LIFE_S, BIG_CHANCE_DANGER, FlowShot, BigChance, GameFlow +4
 - `matchAudio.ts` (39) Match audio settings: master, effects and crowd volume for watched games (0..1 each). · MATCH_AUDIO_EVENT, MatchAudioPrefs, DEFAULT_MATCH_AUDIO, readMatchAudio, writeMatchAudio
 - `matchGraphics.ts` (50) Match graphics settings: the 3D renderer's player-facing options (Render3dOptions.artStyle / .mocap). · DEFAULT_ART_STYLE, ART_STYLE_OPTIONS, readArtStyle, writeArtStyle, readMocap, writeMocap +1
@@ -864,6 +866,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/worker
 
-- `client.ts` (1202) — · WorkerLike, SimClient
-- `protocol.ts` (894) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
-- `sim.worker.ts` (970) / <reference lib="webworker" />
+- `client.ts` (1206) — · WorkerLike, SimClient
+- `protocol.ts` (897) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
+- `sim.worker.ts` (972) / <reference lib="webworker" />
