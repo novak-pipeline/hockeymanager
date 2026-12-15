@@ -213,6 +213,9 @@ const CONTACT_FRAME_S = 0.1
 export const REF_HELMET = 'referee'
 const REF_SWAP_FT = 35
 
+/** A hurt man within this of the near boards (ft) is hidden by them from the broadcast camera. */
+const HURT_BOARDS_FT = 16
+
 /** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
 const BENCH_BUDGET = 10
 const BENCH_TURNS = 4
@@ -5328,6 +5331,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   // ── A man hurt (injuryScene.ts) ────────────────────────────────────────────────────────────────────────────
   private injuries: InjuryScene[] = []
+  /** How far the near boards are opened over a man hurt against them (0..1, eased). */
+  private hurtCut = 0
   /** Whose fall is being drawn, and for which injury. */
   private injuryFall: { s: InjuryScene; rig: AthleteRig } | null = null
   private injuryNow(): InjuryScene | null {
@@ -6234,7 +6239,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.syncSprings(pose)
       this.applyPose(pose)
       // board play: the near dasher softens around the puck as the boom engages
-      this.arena.setNearCut(this.bcam.nearCut, this.puck.x)
+      // (a man hurt on the near boards: they open over him, not over the puck, or the whole scene is behind them)
+      const hurtMan = this.injuryNow()
+      const hp = hurtMan ? this.allPoses().find((q) => q.rig.visible && (q.playerId as string | null) === hurtMan.id) : undefined
+      const atBoards = hp ? Math.max(0, Math.min(1, (-hp.worldZ.pos - (RINK_HALF_W - HURT_BOARDS_FT)) / 6)) : 0
+      this.hurtCut += (atBoards - this.hurtCut) * (1 - Math.exp(-dt / 0.35))
+      if (hp && this.hurtCut > this.bcam.nearCut) this.arena.setNearCut(this.hurtCut, hp.worldX.pos)
+      else this.arena.setNearCut(this.bcam.nearCut, this.puck.x)
       this.applyDebugCam()
       return
     }

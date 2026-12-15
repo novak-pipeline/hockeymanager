@@ -403,7 +403,7 @@ describe('a man hurt in a watched game', () => {
       const victim = skater(c.userTeam.roster)
       const by = skater(opp.roster)
       const debts: unknown[] = []
-      c.noteCodeDebt = (v: unknown, _r: unknown, h: unknown) => debts.push(h)
+      c.noteCodeDebt = (_v: unknown, _r: unknown, h: unknown) => debts.push(h)
       const stat = { toi: 300, goals: 0, assists: 0, shots: 0, hits: 0, plusMinus: 0, penaltyMinutes: 0, leftGame: true }
       const ev = { type: 'injury', period: 2, t: 400, playT: 1900, player: victim.id, team: c.userTeamId, pos: { x: 0, y: 0 }, cause, severity: 'serious', byPlayer: by.id }
       c.postGame({ homeTeamId: c.userTeamId, awayTeamId: opp.id, homeGoals: 1, awayGoals: 2, decidedBy: 'regulation', stream: [ev], playerStats: new Map([[victim.id, stat]]) }, new Rng(5))
