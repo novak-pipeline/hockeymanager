@@ -168,3 +168,23 @@ Still weak: pins (60 deg off the push: the clip turns him to the glass, and one 
 trunks overlap as often as before (5.5 frames); force barely separates hits under 0.3.
 
 Tools: `hit-meter.mjs` (numbers, `--modes=old,new`; `--strip` for frames, `--ev=scrum` for scrums), `hit-strip.py` (tiles them).
+
+## A man hurt (2026-12-15)
+
+The agent engine's `injury` event (`src/engine/agent/injury.ts`, `InjuryEvent` in events.ts), drawn by `src/render3d/injuryScene.ts`.
+
+- **Engine.** The plan is unchanged (`shared/inGameInjury.ts`: about 1 game in 5, which bench, from which second). From that second the first
+  fitting thing that happens to a man of that side on the ice hurts him: a hit, a blocked shot, a lost tangle, weighted by fragility. After
+  600 s without one he pulls up on his own. He stays down (`act: 'down'`), the whistle goes when his side has the puck, after 2.5 s when
+  serious, at 14 s at the latest, and the draw waits until he is through the bench door. Serious: two team-mates at his sides. Draws come from the
+  plan's own rng, so a game without an injury is byte-identical. Skaters only: there is no backup goalie path in the agent engine.
+- **Fights.** `FightEvent.injured` also emits an `injury` (cause `fight`): he is taken to his bench, not the box.
+- **Drawn.** Ragdoll fall held until `riseS` (`ActionLayer.play` takes `hold` and `nextSpeed`), slow get-up, then bent over (`braceRig`). The man
+  nearest leans over him; helpers are drawn in under his arms with a glove on his back. The broadcast stays on him, no cuts, no replay. No
+  trainer figure: the team-mate stands in. A seek into the scene shows the fall clip's last pose, not the ragdoll's.
+- **Falls near the boards.** The wall now stands for any knockdown within 16 ft (it was 8: a man hit 9 ft off came to rest in the seats), and
+  a man who stays down goes slack.
+- **Elsewhere.** Lower-third, booth lines and feed line from `engine/story/injuryWords.ts`; the career's injury reads the event (`injureNow(...,
+  cause)`: same games-out draw, a diagnosis that fits what was seen) and the mail says how it happened.
+
+Tools: `injury.measure.test.ts` (rate, causes, timing), `injury-strip.mjs`.

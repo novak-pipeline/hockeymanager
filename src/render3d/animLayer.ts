@@ -175,6 +175,9 @@ interface Active {
   supersededBy: Active | null
   /** Debug freeze-frames: full weight, no envelope. */
   fadeless: boolean
+  /** How long it holds its last pose (s; the clip's own `hold` unless the caller says), and the speed of the clip it chains into. */
+  hold: number
+  nextSpeed: number
   /** Seconds since it was started (the fade-in runs on this, not on the clip's time: a clip started part-way in still fades in). */
   age: number
 }
@@ -217,13 +220,13 @@ export class ActionLayer {
    * clip's contact frame up with the event time. Clips sharing body parts
    * with the new one are released (they fade out under it, no pop).
    */
-  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean } = {}): boolean {
+  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean; hold?: number; nextSpeed?: number } = {}): boolean {
     // owner-only slots fall back to the Blender clip when the import lacks them
     if (!this.clips.has(name) && CLIPS[name]?.fallback) name = CLIPS[name]!.fallback!
     const clip = this.clips.get(name)
     const meta = CLIPS[name]
     if (!clip || !meta) return false
-    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, age: 0 }
+    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, hold: opts.hold ?? meta.hold ?? 0, nextSpeed: opts.nextSpeed ?? 1, age: 0 }
     if (meta.base) {
       // A base hold goes in UNDER every other clip, above the base it replaces (which holds its pose under it
       // until this one is fully in). Actions never take a base out: they play over it, so each fades in from
@@ -284,7 +287,7 @@ export class ActionLayer {
     // faceoff_draw at 0.13 s into a 0.1 s fade went in at full weight in one frame)
     const fin = fi > 0 ? Math.min(1, a.age / fi) : 1
     const finS = fin * fin * (3 - 2 * fin)
-    const env = fadeInOnly ? finS : Math.min(finS, envelope(a.t, a.clip.duration, 0, fo, m.hold ?? 0))
+    const env = fadeInOnly ? finS : Math.min(finS, envelope(a.t, a.clip.duration, 0, fo, a.hold))
     let w = env
     if (a.release !== null) w = fo > 0 ? Math.min(w, 1 - Math.min(1, (a.t - a.release) / Math.max(0.01, fo))) : 0
     return Math.max(0, w) * a.scale
@@ -300,16 +303,16 @@ export class ActionLayer {
     for (const a of [...this.active]) {
       const m = a.meta
       if (!m.next || a.chained || a.release !== null) continue
-      const end = a.clip.duration + (m.hold ?? 0)
+      const end = a.clip.duration + a.hold
       if (a.t >= end - this.fades(m)[1]) {
         a.chained = true
-        this.play(m.next)
+        this.play(m.next, a.nextSpeed === 1 ? {} : { speed: a.nextSpeed })
       }
     }
     for (let i = this.active.length - 1; i >= 0; i--) {
       const a = this.active[i]!
       const m = a.meta
-      const end = a.clip.duration + (m.hold ?? 0)
+      const end = a.clip.duration + a.hold
       const released = a.release !== null && a.t - a.release >= this.fades(m)[1]
       const finished = !m.loop && a.t >= end && a.supersededBy === null
       const sup = a.supersededBy

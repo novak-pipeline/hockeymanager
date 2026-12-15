@@ -76,6 +76,10 @@ const CORE = new Set<BoneName>(['hips', 'spine', 'chest', 'head'])
 const LEG = new Set<BoneName>(['thigh_L', 'shin_L', 'thigh_R', 'shin_R'])
 /** A slab stands in for the boards when the hit is this close to them (ft). */
 const BOARDS_NEAR_FT = 8
+/** ... or this close for a knockdown: he slides there with the sim's man (one hit 9 ft off the wall came to rest in the second row). */
+const FALL_BOARDS_NEAR_FT = 16
+/** KNOCKDOWN: a man who stays down (hurt) longer than `holdS` goes slack `afterS` in, this share of the tone left: no arm stands up in the air. */
+const SLACK = { holdS: 3, afterS: 0.9, tone: 0.12 } as const
 
 const GRAVITY = -32.2 // ft/s²
 /** Collision groups (membership << 16 | filter). */
@@ -551,16 +555,18 @@ export class HitPhysics {
     })
     // the boards: the dasher + glass as one slab whose inner face is the boards line
     const nb = nearestBoards(imp.x, imp.z)
-    const nearBoards = imp.boards || nb.dist < BOARDS_NEAR_FT
+    const nearBoards = imp.boards || nb.dist < (free ? FALL_BOARDS_NEAR_FT : BOARDS_NEAR_FT)
     let slide: { x: number; z: number } | null = null
     if (nearBoards) {
       _q.setFromAxisAngle(Y, Math.atan2(nb.nx, nb.nz))
+      // (a man who stays down: a thick wall, so an arm that starts through it comes back to him - it hung over a thin one)
+      const thick = imp.holdS > SLACK.holdS ? 4 : 0.5
       const boards = world.createRigidBody(
         R.RigidBodyDesc.fixed()
-          .setTranslation(nb.x + nb.nx * 0.5, 4.5, nb.z + nb.nz * 0.5)
+          .setTranslation(nb.x + nb.nx * thick, 4.5, nb.z + nb.nz * thick)
           .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })
       )
-      world.createCollider(R.ColliderDesc.cuboid(14, 4.5, 0.5).setFriction(0.3).setCollisionGroups(G_ENV), boards)
+      world.createCollider(R.ColliderDesc.cuboid(14, 4.5, thick).setFriction(imp.holdS > SLACK.holdS ? 0.02 : 0.3).setCollisionGroups(G_ENV), boards)
     }
     if (imp.boards) {
       // he slides off along the glass the way he was travelling (else the push's tangent)
@@ -779,7 +785,8 @@ export class HitPhysics {
    * equal and opposite torques on the two bodies of a joint (no free momentum).
    */
   private tone(rd: Ragdoll, h: number, limp: number): void {
-    const gTone = 1 - Math.exp(-5 * limp * h)
+    const slack = rd.imp.holdS > SLACK.holdS ? 1 - (1 - SLACK.tone) * smooth(SLACK.afterS, SLACK.afterS + 0.6, rd.t) : 1
+    const gTone = 1 - Math.exp(-5 * limp * slack * h)
     const gDamp = 1 - Math.exp(-6 * h)
     const gLimit = 1 - Math.exp(-90 * h)
     for (let i = 0; i < SEGS.length; i++) {
