@@ -112,7 +112,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeOffset } from './dekeMove'
 import { FootLock } from './footLock'
-import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
+import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
 // Only the carrier and the players near the puck get a name — like FM — at a
@@ -318,6 +318,10 @@ const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0,
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
 /** The net-front glove's reach eases on and off over this long (s). */
 const NF_REACH_TAU_S = 0.1
+/** The whole net-front glove correction eases over this (s), whatever the reach chose this frame. */
+const NF_CORR_TAU_S = 0.08
+/** The bank into a turn to the carrier's / tie-up's upright lean and back (s). */
+const UPRIGHT_TAU_S = 0.18
 const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot)/
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
@@ -498,6 +502,10 @@ interface PlayerPose {
   netReach?: number
   /** The net-front reach's eased weight (netFrontArms). */
   nfReachW?: number
+  /** The eased net-front glove correction (ft, world), null when there is none. */
+  nfCorr?: THREE.Vector3 | null
+  /** 0 = the full bank into a turn, 1 = the carrier's / tie-up's small lean. */
+  uprightW?: number
   /** Going off after his team scored: 1 = skating to the far end of his bench, 2 = along it past the men there to the door (fist bumps). */
   lap?: 0 | 1 | 2
   worldX: Spring1D
@@ -789,6 +797,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const kind = clip === 'deke_toedrag' ? 'toeDrag' : clip === 'deke_fake' ? 'shoulderFake' : clip === 'deke_wide' ? 'wide' : 'forehandBackhand'
     return { kind, u: Math.min(1, Math.max(0, (this.clockPos - d.t0) / Math.max(0.2, d.span))) }
   }
+  /** Poses ease between rules (lean, net-front glove) and a blade never goes under the ice. Off = as before (harness ?ease=0). */
+  easeSwitches = true
   private readonly inertializer = new Inertializer(
     ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'stick', 'stick_blade'],
     ['hips', 'stick', 'stick_blade']
@@ -4279,8 +4289,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const k = dt > 0 ? 1 - Math.pow(0.5, dt / (isCarrier && goal > prev ? 0.03 : 0.1)) : 0
     const gw = prev + (goal - prev) * k
     this.groundW.set(pose, gw)
-    if (gw < 0.01 || lift < 0.02) return
-    const weight = gw
+    // (a blade UNDER the ice always comes up onto it: a braced tie-up pushed it as far as 1.9 ft in)
+    const under = this.easeSwitches && lift < -0.02 && rig.bones.stick.scale.x > 0.5
+    if (!under && (gw < 0.01 || lift < 0.02)) return
+    const weight = under ? 1 : gw
     const hand = rig.topHand
     hand.updateWorldMatrix(true, false)
     this.gPivot.setFromMatrixPosition(hand.matrixWorld)
@@ -4295,6 +4307,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.gAxis.set(-v.z / hLen, 0, v.x / hLen) // h × up
     this.gQ.setFromAxisAngle(this.gAxis, delta)
     // world' = T(pivot) · R · T(−pivot) · world
+    // the low glove, if it is on the shaft, goes with the shaft as the blade comes up
+    const low: 'L' | 'R' = rig.rightHanded ? 'R' : 'L'
+    let lowTo: THREE.Vector3 | null = null
+    if (under) {
+      const lh = new THREE.Vector3().setFromMatrixPosition(rig.bones[`hand_${low}`].matrixWorld)
+      const e = rig.bones.stick.matrixWorld.elements
+      const up = new THREE.Vector3(e[4], e[5], e[6]).normalize()
+      const heel = new THREE.Vector3(e[12], e[13], e[14])
+      const off = lh.clone().sub(heel)
+      if (off.addScaledVector(up, -off.dot(up)).length() < 0.45 && !(pose.netReach && pose.netReach > 0.01)) lowTo = lh.sub(this.gPivot).applyQuaternion(this.gQ).add(this.gPivot)
+    }
     this.gM.makeTranslation(this.gPivot.x, this.gPivot.y, this.gPivot.z).multiply(this.gM2.makeRotationFromQuaternion(this.gQ)).multiply(this.gM2.makeTranslation(-this.gPivot.x, -this.gPivot.y, -this.gPivot.z))
     for (const b of [rig.bones.stick, rig.bones.stick_blade]) {
       b.updateWorldMatrix(true, false)
@@ -4303,6 +4326,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       local.decompose(b.position, b.quaternion, b.scale)
       b.updateMatrixWorld(true)
     }
+    if (lowTo) rig.reachHand(low, lowTo)
   }
 
   private readonly bladeTmp = new THREE.Vector3()
@@ -4695,7 +4719,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // forearm through the other man, netfront-probe 2.6% -> 3.5%) and the puck carrier (his blade stays on the
     // puck, so a deeper bank swung his low forearm through his chest: clip-through, carry 18% -> 29% of frames):
     // they keep the old small lean
-    if (pose.netTie || pose.rig.gripState === 'carry') body.bodyRoll = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
+    // (eased from one lean to the other: switched, a man in a 40 degree turn stood up 1 ft in ONE frame as the puck
+    // came onto his blade or a tie-up took him - the owner, 2026-12-14: "glitching of body with players near the net")
+    const upright = pose.netTie || pose.rig.gripState === 'carry' ? 1 : 0
+    const uw = pose.uprightW ?? upright
+    pose.uprightW = dt === 0 || !this.easeSwitches ? upright : uw + (upright - uw) * (1 - Math.exp(-simDt / UPRIGHT_TAU_S))
+    if (pose.uprightW > 0.001) {
+      const small = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
+      body.bodyRoll += (small - body.bodyRoll) * pose.uprightW
+    }
     // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
     if (this.bodyDynamics) {
       let dyn = this.bodyDyn.get(pose)
@@ -4872,6 +4904,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private nfDt = 0
   private netFrontArms(): void {
     if (!this.netFront) return
+    // The reach below picks between fixed spots (on his man, backed off a third, slid along the shaft, back on the
+    // stick for a two-hand ride) and runs after the pose's own smoothing, so each choice moved the glove up to 2 ft
+    // in one frame. What it does to the hand is eased as a whole: the correction, not the hand (the hand still
+    // moves with the body).
+    const men = [...this.homePoses, ...this.awayPoses]
+    const before = men.map((p) => {
+      if (!this.easeSwitches || !p.rig.visible || p.rig.goalie || (!p.netTie && !p.nfCorr)) return null
+      const h: 'L' | 'R' = p.rig.rightHanded ? 'R' : 'L'
+      return { p, h, at: new THREE.Vector3().setFromMatrixPosition(p.rig.bones[`hand_${h}`].matrixWorld), arm: saveArm(p.rig, h) }
+    })
+    this.netFrontReach()
+    for (const b of before) {
+      if (!b) continue
+      const { p, h, at, arm } = b
+      const want = new THREE.Vector3().setFromMatrixPosition(p.rig.bones[`hand_${h}`].matrixWorld).sub(at)
+      if (!(this.nfDt > 0)) { p.nfCorr = want; continue }
+      const corr = (p.nfCorr ??= new THREE.Vector3())
+      corr.lerp(want, 1 - Math.exp(-this.nfDt / NF_CORR_TAU_S))
+      if (!p.netTie && corr.length() < 0.01) { p.nfCorr = null; continue }
+      if (corr.distanceTo(want) < 0.005) continue
+      restoreArm(p.rig, h, arm)
+      p.rig.reachHand(h, at.add(corr))
+    }
+  }
+  private netFrontReach(): void {
     const men = [...this.homePoses, ...this.awayPoses]
     const byId = (id: string) => men.find((q) => q.rig.visible && (q.playerId as string | null) === id) ?? null
     for (const p of men) {

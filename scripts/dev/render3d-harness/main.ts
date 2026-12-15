@@ -220,6 +220,7 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.get('ease') === '0') r.easeSwitches = false
 if (q.get('netfront') === '0') r.netFront = false
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
 if (q.get('rlead') === '0') r.leadOn = false
