@@ -112,6 +112,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeOffset } from './dekeMove'
 import { FootLock } from './footLock'
+import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -922,7 +923,49 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Body contacts (agent engine hit events: who, whom, where). */
-  private hits: Array<{ t: number; x: number; z: number; by: string; on: string }> = []
+  private hits: HitBeat[] = []
+  /** The trunks in a hit: the load, the drive, the man hit thrown the way he was pushed (hitBody.ts; harness ?hits=old). */
+  get hitBody(): boolean { return this.hitBodyOn }
+  set hitBody(on: boolean) { this.hitBodyOn = on; if (this.choreo) this.choreo.directedHits = on }
+  private hitBodyOn = true
+  /** The push of a hit whose stream does not say it (unit, world), fixed at contact; before it the hitter's line to his man. */
+  private readonly hitDir = new WeakMap<object, { x: number; z: number }>()
+  /** The bend of a man in a hit now, along the push, or null. */
+  private hitBendAt(pose: PlayerPose): { b: HitBend; dx: number; dz: number; thrown: boolean; meet: { rig: AthleteRig; u: number } | null } | null {
+    if (!this.hitBody || pose.playerId === null || pose.official || pose.rig.goalie || pose.mode !== 'play' || this.fightSolver?.owns(pose.rig)) return null
+    const id = pose.playerId as string
+    let best: ReturnType<typeof this.hitBendAt> = null
+    for (const h of this.hits) {
+      const u = this.clockPos - h.t
+      if (u > bendEnd(1)) continue
+      if (u < -HIT_BODY.loadS) break
+      if (h.by !== id && h.on !== id) continue
+      const b = h.by === id ? hitterBend(u, h) : hitBend(u, h)
+      if (!b) continue
+      let d = h.push ?? (u >= 0 ? this.hitDir.get(h) : undefined)
+      if (!d) {
+        const find = (q: string) => [...this.homePoses, ...this.awayPoses].find((p) => p.rig.visible && (p.playerId as string | null) === q)
+        const by = find(h.by)
+        const on = find(h.on)
+        if (!by || !on) continue
+        const x = on.worldX.pos - by.worldX.pos
+        const z = on.worldZ.pos - by.worldZ.pos
+        const n = Math.hypot(x, z)
+        if (n < 0.1) continue
+        d = { x: x / n, z: z / n }
+        if (u >= 0) this.hitDir.set(h, d)
+      }
+      let meet: { rig: AthleteRig; u: number } | null = null
+      if (h.by === id) {
+        const on = [...this.homePoses, ...this.awayPoses].find((p) => p.rig.visible && (p.playerId as string | null) === h.on)
+        if (on && Math.hypot(on.worldX.pos - pose.worldX.pos, on.worldZ.pos - pose.worldZ.pos) < 5) meet = { rig: on.rig, u }
+      }
+      const c = { b, dx: d.x, dz: d.z, thrown: h.on === id, meet }
+      // (two hits at once: the bigger bend)
+      if (!best || Math.abs(b.lean) + b.drop > Math.abs(best.b.lean) + best.b.drop) best = c
+    }
+    return best
+  }
 
   /**
    * Contact at a hit (W2, owner: "he wasn't even hit by anyone when he falls
@@ -937,6 +980,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (h.t > t + HIT_CONTACT_S) break
       if (h.by !== id && h.on !== id) continue
       const w = 1 - Math.abs(t - h.t) / HIT_CONTACT_S
+      if (this.hitBody && h.push) {
+        // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
+        const back = h.by === id ? HIT_BODY.apartFt : 0
+        return { x: tx + (h.x - h.push.x * back - tx) * w, z: tz + (h.z - h.push.z * back - tz) * w }
+      }
       // each man on his own side of the contact point, shoulder to shoulder
       const dx = tx - h.x
       const dz = tz - h.z
@@ -1696,6 +1744,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       )
       for (const p of all()) p.overlay = this.choreo.overlayFor(p)
       this.choreo.onHit = (h) => this.hitLanded(h)
+      this.choreo.directedHits = this.hitBody
       if (this.linesman) this.linesman.overlay = this.choreo.overlayFor(this.linesman)
       if (this.linesman2) this.linesman2.overlay = this.choreo.overlayFor(this.linesman2)
       for (const r of this.referees) r.overlay = this.choreo.overlayFor(r)
@@ -2980,7 +3029,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.penalties = stream.flatMap((e) => (e.type === 'penalty' ? [{ t: playAbsT(e), id: e.player as string }] : []))
     this.hits = cues
       .filter((c) => c.kind === 'hit' && c.actorId && c.targetId)
-      .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId! }))
+      .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId!, force: Math.min(1, Math.max(0, c.force ?? 0.4)), knockdown: c.knockdown === true, pinned: c.pinned === true, battle: c.hitKind === 'battle', ...(c.push ? { push: c.push } : {}) }))
     this.netTies = extractNetTies(stream)
     this.rebounds = extractRebounds(stream)
     this.blocks = extractBlocks(stream)
@@ -4780,7 +4829,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const sb = pose.playerId !== null && !pose.official && bw <= 0.001 && !nt ? this.stoppageBrace(pose.playerId as string) : 0
     // the back-checker's stick lift reaches long (a lunge over the carrier's hip)
     const lunge = pose.playerId !== null && !pose.official && bw <= 0.001 && !nt ? this.lungeAt(pose.playerId as string) : 0
-    pose.rig.preStick = bw > 0.001
+    // a hit: the hitter's load and drive, the man hit thrown along the push (hitBody.ts)
+    const hb = bw <= 0.001 ? this.hitBendAt(pose) : null
+    pose.rig.preStick = hb
+      ? (rig) => {
+          let b = hb.b
+          if (hb.meet) {
+            rig.root.updateMatrixWorld(true)
+            const me = this.chestOf(rig)
+            const him = this.chestOf(hb.meet.rig)
+            b = { ...b, shift: meetShift((him.x - me.x) * hb.dx + (him.z - me.z) * hb.dz, hb.meet.u) }
+          }
+          bendRig(rig, hb.dx, hb.dz, b, hb.thrown)
+        }
+      : bw > 0.001
       ? (rig) => braceRig(rig, BP.drop, BP.widen, BP.lean, bw)
       : sb > 0.001
       ? (rig) => braceRig(rig, STOP_BRACE.drop, STOP_BRACE.widen, STOP_BRACE.lean, sb)

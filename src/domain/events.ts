@@ -275,6 +275,8 @@ export type HitEvent = GameEventBase & {
   pinned?: boolean
   /** Additive (agent engine, W3 S2): seconds the man hit is committed (stagger, fall and get-up, or pinned). */
   receiverS?: number
+  /** Additive (agent engine, 2026-12-14): which way the man hit was driven, hitter to him at contact (unit vector in feet, pos's axes). */
+  push?: XY
 }
 
 export type PenaltyEvent = GameEventBase & {

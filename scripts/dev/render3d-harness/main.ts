@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
-import { agentSimGame } from '@engine/agent/agentSim'
+import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { CUBIC_SAMPLING } from '@render3d/animLayer'
@@ -31,6 +31,8 @@ const home = data.teams.get(data.league.teams[0]!)!
 const away = data.teams.get(data.league.teams[1]!)!
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
+// ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
+if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
 const out = sim(home, away, resolve, { seed: seed * 7 })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
@@ -224,6 +226,8 @@ if (q.get('netfront') === '0') r.netFront = false
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
 if (q.get('rlead') === '0') r.leadOn = false
 if (q.get('scrumsurge') === '0') r.scrumSurge = false
+// the checks before 2026-12-14 (no load or directed recoil, trunks closer): hitBody.ts
+if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }

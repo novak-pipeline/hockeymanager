@@ -1304,3 +1304,11 @@ Probes:
 
 Lowest skate through a shot is p50 0.13 ft against 0.17 before. Most of what is left is the stride's own
 recovery, where both skates are briefly up.
+
+## Scrums stay together, checks read (2026-12-14)
+
+- **Scrums** (`src/engine/agent/scrum.ts`, `AFTER_WHISTLE.hold`; harness `?scrumhold=0` = before): the engine only marked the men `tieUp`
+  and sent them to the next dot from the whistle. Now the nearest opponents pair off (two pairs at most, an odd man piles in on a lone
+  pair) 3 ft apart beside the net, drift and turn slowly, and no change takes them off until it breaks up. Nearest opponent from 0.75 s in,
+  p50 10.7 -> 3.1 ft (p90 25.5 -> 3.6), skated p50 16.3 -> 4.1 ft (24 games, `scrum.measure.test.ts`). The closing takes the first half second.
+- **Checks**: `docs/PHYSICS-HITS.md` "Reading from the broadcast camera" (`hitBody.ts`, `HitEvent.push`, `?hits=old`, `hit-meter.mjs`).

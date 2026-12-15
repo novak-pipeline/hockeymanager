@@ -140,3 +140,31 @@ fight, seed 4 has 3, seed 7 a fight that ends in a knockdown.
    the hitter back in his follow-through, and hold the linesmen off until he is up.
 3. Replays that always match: start the ragdoll from a pose sampled at the event's own time
    (not the frame's), and make dropped gloves and sticks in a fight rigid bodies.
+
+## Reading from the broadcast camera (2026-12-14)
+
+`src/render3d/hitBody.ts`, switch `Rink3dRenderer.hitBody` (harness `?hits=old` = the checks before). What was weak, measured on 89 hits
+(seeds 3 and 5, owner model, `hit-meter.mjs`: each hit played against the same seconds with no reaction at all): the ~70% of men who stay on
+their feet. Their head went 104-122 degrees off the push (chance is 90), because the reaction clip rocks one way whatever side the hit is from
+and the push was read off two drawn men turning round each other in that frame; and the hitter's trunk was through his man's.
+
+- `HitEvent.push` (additive, agent engine): the engine's own contact line, hitter to man hit. The ragdoll, the clip choice and the bend use it.
+- The man hit is drawn where the engine has him, the hitter `apartFt` behind him along the push (he was drawn on "his own side" of the
+  victim's own position, i.e. anywhere), and the hitter's hips see to the last of the gap (`meetShift`, chest to chest 1.2 ft).
+- The hitter sinks before contact and comes up through it; the man hit who stays up is thrown along the push by the force, over planted
+  skates (`bendRig` on `braceRig`), less what the glass leaves and never folded past `foldMax`. His reaction clip plays at 0.4-0.5 weight
+  (its arms and feet). Knockdowns are still the ragdoll's.
+
+| all 89 hits, p50 | old | new |
+|---|---|---|
+| hitter's hips down before contact | 0.32 ft | 0.71 ft |
+| chest to chest at contact | 0.59 ft (inside each other) | 1.23 ft |
+| frames with trunks > 0.15 ft into each other | 5.7 a hit | 3.4 |
+| root speed step, p50 / p90 | 6.9 / 9.4 ft/s | 4.7 / 6.7 ft/s |
+| stays up: head off the push's line | 122 deg | 27 deg |
+| stays up: head along the push (force > 0.3) | -0.49 ft (0.38) | 0.78 ft (1.50) |
+
+Still weak: pins (60 deg off the push: the clip turns him to the glass, and one man still hangs over the dasher line in a corner); knockdown
+trunks overlap as often as before (5.5 frames); force barely separates hits under 0.3.
+
+Tools: `hit-meter.mjs` (numbers, `--modes=old,new`; `--strip` for frames, `--ev=scrum` for scrums), `hit-strip.py` (tiles them).

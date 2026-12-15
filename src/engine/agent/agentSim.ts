@@ -3305,10 +3305,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const recvS = r.knockdown ? Math.max(r.victim.stun, DOWN_S.knockdown) : r.pinned ? Math.max(r.victim.stun, DOWN_S.pinned) : r.victim.stun
         setAct(r.hitter, r.pinned ? 'pin' : 'hit', r.pinned ? ACTION_FLOOR.contact.pinDoer : ACTION_FLOOR.contact.hitDoer)
         setAct(r.victim, r.knockdown ? 'down' : r.pinned ? 'pinned' : 'stagger', recvS)
+        const pushFt = Math.max(0.1, Math.hypot(r.victim.x - r.hitter.x, r.victim.y - r.hitter.y))
         ev({
           t: T(),
           period,
           type: 'hit',
+          push: { x: Math.round(((r.victim.x - r.hitter.x) / pushFt) * 100) / 100, y: Math.round(((r.victim.y - r.hitter.y) / pushFt) * 100) / 100 },
           by: r.hitter.player.id,
           on: r.victim.player.id,
           pos: { x: r.victim.x / HALF_X, y: r.victim.y / HALF_Y },
