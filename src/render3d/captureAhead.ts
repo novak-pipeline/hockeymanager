@@ -55,12 +55,15 @@ export class SkateAhead {
     let turn = 0
     for (let i = 1; i <= 3; i++) turn += bend(v[i - 1]!, v[i]!) / 0.3
     let stopIn: number | null = null
+    let reverse = false
     if (n.s > 7) {
       let m = 0
       v.forEach((q, i) => { if (q.s < v[m]!.s) m = i })
       const out = v[Math.min(v.length - 1, m + 4)]!
-      if (m > 0 && v[m]!.s < 0.4 * n.s && out.s > 2.5 && out.x * n.x + out.z * n.z < -0.2 * out.s * n.s) stopIn = m * 0.1
+      reverse = out.s > 2.5 && out.x * n.x + out.z * n.z < -0.2 * out.s * n.s
+      // back the other way, or brakes on harder than a glide could explain
+      if (m > 0 && (reverse ? v[m]!.s < 0.45 * n.s : v[m]!.s < 7.5 && (n.s - v[Math.min(m, 4)]!.s) / (Math.min(m, 4) * 0.1) > 13)) stopIn = m * 0.1
     }
-    return { speed: n.s, forward: n.x * Math.sin(heading) + n.z * Math.cos(heading), turn, accel: (soon.s - n.s) / 0.3, swing, stopIn }
+    return { speed: n.s, forward: n.x * Math.sin(heading) + n.z * Math.cos(heading), turn, accel: (soon.s - n.s) / 0.3, swing, stopIn, reverse }
   }
 }

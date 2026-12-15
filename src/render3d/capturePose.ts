@@ -163,7 +163,7 @@ export function cleanTake(clip: BakedClip, loop: boolean): BakedClip {
   }
   const made: BakedClip = { ...clip, rot: {}, pos: {} }
   // (the arms and the stick were solved frame by frame off marks on the video: they carry the most of it)
-  const often = (k: string) => (/arm|hand|stick/.test(k) ? 3 : 1)
+  const often = (k: string) => (/arm_L|hand_L/.test(k) ? 7 : /arm|hand|stick/.test(k) ? 3 : 1)
   const run = (src: Float32Array, n: number, times: number) => { for (let i = 0; i < times; i++) src = pass(src, n); return src }
   for (const k in clip.rot) made.rot[k as keyof BakedClip['rot']] = run(clip.rot[k as keyof BakedClip['rot']]!, 4, often(k))
   for (const k in clip.pos) made.pos[k as keyof BakedClip['pos']] = run(clip.pos[k as keyof BakedClip['pos']]!, 3, often(k))

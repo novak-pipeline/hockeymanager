@@ -532,8 +532,8 @@ const LINESMAN_BOARDS_Z = 38
 /** A linesman's skates keep this far from the body of a fighter who is down (ft). */
 const LINESMAN_CLEAR_FT = 2.4
 
-/** ?mc=1: half-life (s) of the blade after the sim's puck. */
-const CAPTURE_BLADE_HL = 0.05
+/** ?mc=1: half-life (s) of the blade after the sim's puck, and the carry it is drawn toward (root frame, ft), at most `max` of the way. */
+const CAPTURE_CARRY = { hl: 0.05, x: 2.2, z: 4.1, max: 1.5 }
 
 interface PlayerPose {
   captureName?: string | null
@@ -545,7 +545,7 @@ interface PlayerPose {
   capturePuck?: boolean
   capturePuckW?: number
   /** Where the blade is being taken (root frame, a spring on each axis): the sim's puck hops, his hands do not. */
-  captureBlade?: { x: [number, number]; z: [number, number] }
+  captureBlade?: { x: [number, number]; z: [number, number]; out: [number, number] }
   /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
   official?: boolean
   /** An official: how far his head is turned after the puck (rad, eased). */
@@ -5670,14 +5670,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.capturePuckW = pw
     let blade: { x: number; z: number } | null = null
     if (pose.capturePuck && hold.puck) {
-      const at = pose.captureBlade = had && pose.captureBlade ? pose.captureBlade : { x: [hold.puck.x, 0], z: [hold.puck.z, 0] }
+      const at = pose.captureBlade = had && pose.captureBlade ? pose.captureBlade : { x: [hold.puck.x, 0], z: [hold.puck.z, 0], out: [0, 0] }
+      // once it is his he pushes it out in front, where this low a stance has its blade: the sim's spot, two and a
+      // half feet off his skates, stood the stick up and his top glove at his chin
+      const dx = CAPTURE_CARRY.x - at.x[0], dz = CAPTURE_CARRY.z - at.z[0]
+      const far = Math.hypot(dx, dz) || 1
       if (simDt > 0) {
-        followSpring(at.x, hold.puck.x, CAPTURE_BLADE_HL, simDt)
-        followSpring(at.z, hold.puck.z, CAPTURE_BLADE_HL, simDt)
+        followSpring(at.x, hold.puck.x, CAPTURE_CARRY.hl, simDt)
+        followSpring(at.z, hold.puck.z, CAPTURE_CARRY.hl, simDt)
+        followSpring(at.out, id !== null && id === this.lastCarrier ? 1 : 0, 0.14, simDt)
       }
-      blade = { x: at.x[0], z: at.z[0] }
+      const k = (at.out[0] * Math.min(CAPTURE_CARRY.max, far)) / far
+      blade = { x: at.x[0] + dx * k, z: at.z[0] + dz * k }
     }
-    const firm = rig.guideCapture(blade, clock.move === 'cross', simDt)
+    const firm = rig.guideCapture(blade, clock.move === 'cross' || clock.move === 'stop', simDt)
     // (a glove closes on the shaft over a beat: the spring has no corner in it at either end)
     const grip = pose.captureGrip ??= [firm, 0]
     if (simDt > 0) followSpring(grip, firm, 0.09, simDt)
