@@ -21,6 +21,7 @@ import { CLIP_FPS } from './gltfAthlete'
 import { CLIPS, envelope, maskWeight, isArmBone, type ClipMask, type ClipMeta } from './animCatalog'
 import { blendRide, clipRide, newRideSample, type RideSample } from './rideGrip'
 import type { BoneName } from './athlete'
+import { cleanTake } from './capturePose'
 
 type Bones = Record<string, THREE.Bone>
 
@@ -217,9 +218,10 @@ export class ActionLayer {
         t = a.t
       } else return null
     }
-    const clip = this.clips.get(name)
+    let clip = this.clips.get(name)
     if (!clip || t === null || !Number.isFinite(t) || t < 0) return null
     const loop = !!CLIPS[name]?.loop
+    if (skating) clip = cleanTake(clip, loop)
     for (const key in bones) {
       if (key === 'root') continue
       const b = bones[key]!

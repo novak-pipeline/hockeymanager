@@ -1,0 +1,172 @@
+/**
+ * What play asks of a captured take and the take does not have (?mc=1): the lean of this curve, a touch deeper or taller
+ * stance. The skates stay where the capture put them and the knees take up the difference; nothing is restyled.
+ * Runs on the authored (left-handed) pose, before the mirror and the hand-off.
+ */
+import * as THREE from 'three'
+import type { AthleteRig } from './athlete'
+import type { BakedClip } from './gltfAthlete'
+import { solveTwoBone } from './pose'
+
+const _inv = new THREE.Matrix4()
+const _rootQ = new THREE.Quaternion()
+const _bank = new THREE.Quaternion()
+const _pq = new THREE.Quaternion()
+const _q = new THREE.Quaternion()
+const _qu = new THREE.Quaternion()
+const _qf = new THREE.Quaternion()
+const _a = new THREE.Vector3()
+const _b = new THREE.Vector3()
+const _c = new THREE.Vector3()
+const _d = new THREE.Vector3()
+const _pole = new THREE.Vector3()
+const X = new THREE.Vector3(1, 0, 0)
+const Z = new THREE.Vector3(0, 0, 1)
+const limb = () => ({ s: new THREE.Vector3(), e: new THREE.Vector3(), w: new THREE.Vector3(), q: new THREE.Quaternion() })
+const legs = { L: limb(), R: limb() }
+
+/** A bone's rotation in the rig's root frame. */
+function rootRot(b: THREE.Object3D, out: THREE.Quaternion): THREE.Quaternion {
+  return b.getWorldQuaternion(out).premultiply(_rootQ)
+}
+
+/**
+ * Carry a two-bone limb's end to `target` (root frame), keeping the plane and the twist it was bent in. `s0 e0 w0` is the
+ * limb as the capture has it; `s1` where its root is now. `endQ` is the end bone's own rotation, kept.
+ */
+export function bendLimb(rig: AthleteRig, upper: THREE.Bone, fore: THREE.Bone, end: THREE.Bone, s0: THREE.Vector3, e0: THREE.Vector3, w0: THREE.Vector3, s1: THREE.Vector3, target: THREE.Vector3, endQ: THREE.Quaternion): void {
+  rig.root.getWorldQuaternion(_rootQ).invert()
+  const a = e0.distanceTo(s0), b = w0.distanceTo(e0)
+  _a.copy(w0).sub(s0).normalize()
+  _b.copy(target).sub(s1).normalize()
+  _q.setFromUnitVectors(_a, _b)
+  // the elbow / knee off the line between the ends, turned with it
+  _c.copy(e0).sub(s0)
+  _c.addScaledVector(_a, -_c.dot(_a)).applyQuaternion(_q)
+  _pole.copy(s1).addScaledVector(_b, 0.5).add(_c.lengthSq() > 1e-6 ? _c.normalize().multiplyScalar(4) : _c)
+  const k = solveTwoBone(s1, target, a, b, _pole)
+  rootRot(upper, _qu)
+  rootRot(fore, _qf)
+  // the bones as they stand now point along these
+  _a.setFromMatrixPosition(fore.matrixWorld).sub(_d.setFromMatrixPosition(upper.matrixWorld)).applyQuaternion(_rootQ).normalize()
+  _b.set(k.elbow.x, k.elbow.y, k.elbow.z).sub(s1).normalize()
+  _qu.premultiply(_q.setFromUnitVectors(_a, _b))
+  _a.setFromMatrixPosition(end.matrixWorld).sub(_d.setFromMatrixPosition(fore.matrixWorld)).applyQuaternion(_rootQ).normalize()
+  _b.set(k.hand.x - k.elbow.x, k.hand.y - k.elbow.y, k.hand.z - k.elbow.z).normalize()
+  _qf.premultiply(_q.setFromUnitVectors(_a, _b))
+  upper.quaternion.copy(rootRot(upper.parent!, _pq).invert()).multiply(_qu)
+  fore.quaternion.copy(_pq.copy(_qu).invert()).multiply(_qf)
+  end.quaternion.copy(_pq.copy(_qf).invert()).multiply(endQ)
+  upper.updateMatrixWorld(true)
+}
+
+/** Turn a bone about an axis of the root frame. */
+function turn(b: THREE.Object3D, axis: THREE.Vector3, ang: number): void {
+  rootRot(b.parent!, _pq)
+  _q.setFromAxisAngle(axis, ang)
+  b.quaternion.premultiply(_pq).premultiply(_q).premultiply(_pq.invert())
+  b.updateMatrixWorld(true)
+}
+
+/**
+ * @param bank lean to add (rad, + = over to his left)
+ * @param drop hips down this far (ft; negative = taller)
+ * @param lean trunk forward this much more (rad)
+ */
+export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean: number): void {
+  const B = rig.bones
+  const ice = rig.dims.skate
+  rig.root.updateMatrixWorld(true)
+  _inv.copy(rig.root.matrixWorld).invert()
+  rig.root.getWorldQuaternion(_rootQ).invert()
+  // (about the line he travels: a lean to his left, +x, is a negative turn about z)
+  _bank.setFromAxisAngle(Z, -bank)
+  for (const h of ['L', 'R'] as const) {
+    const l = legs[h]
+    l.s.setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(_inv)
+    l.e.setFromMatrixPosition(B[`shin_${h}`].matrixWorld).applyMatrix4(_inv)
+    l.w.setFromMatrixPosition(B[`foot_${h}`].matrixWorld).applyMatrix4(_inv)
+    rootRot(B[`foot_${h}`], l.q).premultiply(_bank)
+  }
+  const p = B.hips.position
+  const s = Math.sin(bank), c = Math.cos(bank)
+  const y = p.y - drop
+  // the body goes in over his edges; half of it is the skates running wide of him
+  p.x += 0.5 * s * y
+  p.y = c * y
+  B.hips.quaternion.premultiply(_bank)
+  B.hips.updateMatrixWorld(true)
+  // where each skate belongs: on the ice under the same step, tipped onto its edge
+  let over = 0
+  const reach = 0.985 * (rig.dims.thigh + rig.dims.shin)
+  const to: Record<'L' | 'R', THREE.Vector3> = { L: _toL, R: _toR }
+  for (const h of ['L', 'R'] as const) {
+    const w = legs[h].w
+    to[h].set(w.x - 0.5 * s * y + s * ice, Math.max(ice - 0.02, w.y) - ice + c * ice, w.z)
+    _a.setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(_inv)
+    const d = _a.distanceTo(to[h])
+    // (as long as the capture itself had this leg; a skate coming off the ice asks for less and less)
+    const long = Math.max(reach, legs[h].w.distanceTo(legs[h].s))
+    const down = 1 - Math.min(1, Math.max(0, (w.y - ice) / 0.35))
+    if (d > long && down > 0) {
+      const flat = Math.hypot(_a.x - to[h].x, _a.z - to[h].z)
+      over = Math.max(over, down * down * (3 - 2 * down) * (_a.y - to[h].y - Math.sqrt(Math.max(0.04, long * long - flat * flat))))
+    }
+  }
+  if (over > 0) {
+    p.y -= Math.min(0.5, over)
+    B.hips.updateMatrixWorld(true)
+  }
+  for (const h of ['L', 'R'] as const) {
+    const l = legs[h]
+    _hipAt.setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(_inv)
+    bendLimb(rig, B[`thigh_${h}`], B[`shin_${h}`], B[`foot_${h}`], l.s, l.e, l.w, _hipAt, to[h], l.q)
+  }
+  if (Math.abs(lean) > 1e-3) {
+    turn(B.spine, X, lean)
+    turn(B.neck, X, -0.7 * lean)
+  }
+  // he keeps his eyes level through the curve
+  if (Math.abs(bank) > 1e-3) turn(B.neck, Z, 0.4 * bank)
+}
+const _toL = new THREE.Vector3()
+const _toR = new THREE.Vector3()
+const _hipAt = new THREE.Vector3()
+
+const taken = new WeakMap<BakedClip, BakedClip>()
+/**
+ * The take with the solver's single-frame jolts filtered out (a 1-4-6-4-1 low pass over the 30 fps keys, the usual
+ * clean-up of a capture): the bake set the hips off whichever blade was lowest, and at a landing that was a step.
+ */
+export function cleanTake(clip: BakedClip, loop: boolean): BakedClip {
+  const had = taken.get(clip)
+  if (had) return had
+  const last = clip.samples - 1
+  const at = (i: number) => (loop ? ((i % last) + last) % last : Math.max(0, Math.min(last, i)))
+  const K = [1, 4, 6, 4, 1]
+  const pass = (src: Float32Array, n: number): Float32Array => {
+    const out = new Float32Array(src.length)
+    for (let i = 0; i <= last; i++) {
+      const m = at(i) * n
+      for (let k = -2; k <= 2; k++) {
+        const o = at(i + k) * n
+        let sign = 1
+        if (n === 4 && src[m]! * src[o]! + src[m + 1]! * src[o + 1]! + src[m + 2]! * src[o + 2]! + src[m + 3]! * src[o + 3]! < 0) sign = -1
+        for (let j = 0; j < n; j++) out[i * n + j]! += (sign * K[k + 2]! * src[o + j]!) / 16
+      }
+      if (n === 4) {
+        const l = Math.hypot(out[i * 4]!, out[i * 4 + 1]!, out[i * 4 + 2]!, out[i * 4 + 3]!) || 1
+        for (let j = 0; j < 4; j++) out[i * 4 + j]! /= l
+      }
+    }
+    return out
+  }
+  const made: BakedClip = { ...clip, rot: {}, pos: {} }
+  // (the arms and the stick were solved frame by frame off marks on the video: they carry the most of it)
+  const often = (k: string) => (/arm|hand|stick/.test(k) ? 3 : 1)
+  const run = (src: Float32Array, n: number, times: number) => { for (let i = 0; i < times; i++) src = pass(src, n); return src }
+  for (const k in clip.rot) made.rot[k as keyof BakedClip['rot']] = run(clip.rot[k as keyof BakedClip['rot']]!, 4, often(k))
+  for (const k in clip.pos) made.pos[k as keyof BakedClip['pos']] = run(clip.pos[k as keyof BakedClip['pos']]!, 3, often(k))
+  taken.set(clip, made)
+  return made
+}

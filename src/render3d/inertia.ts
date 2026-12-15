@@ -83,7 +83,6 @@ interface RigInertia {
   ov: number[]
   px: number[]
   pv: number[]
-  handoff?: number
   frames: number
   active: number
   /** Who the rig was drawing and when it was last stepped (wall s): a new man or a gap starts over. */
@@ -126,7 +125,7 @@ export class Inertializer {
    * After the rig is fully posed this frame: read the input pose, start a transition when `sig` changed, apply
    * the decaying offset. `dt` <= 0 (a seek / a paused frame) resets.
    */
-  step(rig: object, B: Bones, sig: string, dt: number, who = '', now = 0, capture = false): void {
+  step(rig: object, B: Bones, sig: string, dt: number, who = '', now = 0): void {
     const nb = this.bones.length, np = this.posBones.length
     let st = this.rigs.get(rig)
     if (!st || !(dt > 0) || st.who !== who || now - st.last > 0.25 || now < st.last) {
@@ -152,7 +151,7 @@ export class Inertializer {
         _c.copy(_b).invert().premultiply(_a) // out * in^-1
         quatToVec(_c, st.ox, i * 3)
         const ang = Math.hypot(st.ox[i * 3]!, st.ox[i * 3 + 1]!, st.ox[i * 3 + 2]!)
-        if (!capture && ang > INERTIA.maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * INERTIA.maxAngle) / ang
+        if (ang > INERTIA.maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * INERTIA.maxAngle) / ang
         angVel(_a.fromArray(st.outQ1, i * 4), _b.fromArray(st.outQ, i * 4), dt, _w0)
         angVel(_a.fromArray(st.inQ1, i * 4), _b.fromArray(st.inQ, i * 4), dt, _w1)
         for (let k = 0; k < 3; k++) st.ov[i * 3 + k] = _w0[k]! - _w1[k]!
@@ -166,36 +165,14 @@ export class Inertializer {
         const p = b.position
         const off = [st.outP[i * 3]! - p.x, st.outP[i * 3 + 1]! - p.y, st.outP[i * 3 + 2]! - p.z]
         const l = Math.hypot(off[0]!, off[1]!, off[2]!)
-        const s = !capture && l > INERTIA.maxPos ? INERTIA.maxPos / l : 1
+        const s = l > INERTIA.maxPos ? INERTIA.maxPos / l : 1
         for (let k = 0; k < 3; k++) {
           st.px[i * 3 + k] = off[k]! * s
           st.pv[i * 3 + k] = Math.max(-INERTIA.maxVel, Math.min(INERTIA.maxVel, (st.outP[i * 3 + k]! - st.outP1[i * 3 + k]! - (st.inP[i * 3 + k]! - st.inP1[i * 3 + k]!)) / dt))
         }
       }
       st.active = 1
-      st.handoff = capture ? 0.12 : 0
     } else if (st.active) {
-      // A new take's first actual velocity is available one frame after the switch.
-      // Cancel its abrupt onset in the decaying offset, tapering to full cadence.
-      if (st.handoff && capture) {
-        const weight = st.handoff / 0.12
-        for (let i = 0; i < nb; i++) {
-          const b = B[this.bones[i]!]
-          if (!b) continue
-          _a.fromArray(st.inQ, i * 4).multiply(_b.copy(b.quaternion).invert())
-          _a.slerp(_b.identity(), 1 - weight)
-          quatToVec(vecToQuat(st.ox, i * 3, _c).multiply(_a), st.ox, i * 3)
-        }
-        for (let i = 0; i < np; i++) {
-          const p = B[this.posBones[i]!]?.position
-          if (!p) continue
-          for (let k = 0; k < 3; k++) {
-            const j = i * 3 + k
-            st.px[j] = st.px[j]! + weight * (st.inP[j]! - p.getComponent(k))
-          }
-        }
-        st.handoff = Math.max(0, st.handoff - dt)
-      }
       decaySpring(st.ox, st.ov, h, dt)
       decaySpring(st.px, st.pv, h, dt)
     }

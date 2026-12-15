@@ -37,6 +37,7 @@ import type { AthleteTemplate } from './gltfAthlete'
 import { GRIP_GEOM, GRIP_STATES, dominantGrip, squareBladeDir, type GripInput } from './gripState'
 import { BLADE_LEN_FT, StickMesh, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import type { RideSample } from './rideGrip'
+import { bendLimb } from './capturePose'
 
 export const BONE_NAMES = [
   'root', 'hips', 'spine', 'chest', 'neck', 'head',
@@ -1607,36 +1608,61 @@ export class AthleteRig {
    */
   private readonly lockDelta = { L: 0, R: 0 }
 
-  /** Guide a captured carry in the unmirrored root frame. Leave every joint below the shoulders alone. */
-  guideCapture(puck: { x: number; z: number }, dt: number): void {
-    if (!this.stick || !this.gripAxis.R || !this.gripAxis.L) return
+  /**
+   * The stick of a captured take, put where play needs it, with the arms that hold it (authored frame, before the
+   * mirror). With the puck the blade is on it, both gloves on the shaft. `ahead` is for a take whose coach trails his
+   * stick behind him: the top glove stays where he has it and the blade goes on the ice in front, on the forehand side.
+   * Otherwise the stick is the capture's own. Returns how firmly the low hand has the shaft (0 = it swings free).
+   */
+  guideCapture(puck: { x: number; z: number } | null, ahead: boolean, dt: number): number {
+    if (!this.stick || !this.gripAxis.R || !this.gripAxis.L) return 0
     this.frameDt = dt
     this.eased = dt > 0
     const b = this.bones
     this.root.updateMatrixWorld(true)
     _inv.copy(this.root.matrixWorld).invert()
-    const local = (bone: THREE.Bone) => toV3(bone.getWorldPosition(_v).applyMatrix4(_inv))
-    const r = local(b.upperarm_R), l = local(b.upperarm_L)
+    const local = (bone: THREE.Bone) => toV3(_v.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(_inv))
+    const palm = (h: 'L' | 'R') => toV3(_v.copy(this.gripPalm[h]).applyMatrix4(b[`hand_${h}`].matrixWorld).applyMatrix4(_inv))
+    const len = CAPTURE_KNOB
+    if (!puck && !ahead) {
+      const own = new THREE.Vector3(0, 1, 0).applyQuaternion(b.stick.quaternion)
+      const rel = sub3(palm('L'), toV3(b.stick.position))
+      return 1 - smooth3((len3(sub3(rel, scale3(own, rel.x * own.x + rel.y * own.y + rel.z * own.z))) - 0.1) / 0.5)
+    }
+    const r = local(b.upperarm_R), l = local(b.upperarm_L), held = palm('R')
     const toe = norm({ x: 1, y: 0, z: 0.28 })
-    const heel = add3({ x: puck.x, y: 0.02, z: puck.z }, scale3(toe, -BLADE_LEN_FT / 2))
-    const len = this.stick.len - 0.25
-    const top = this.seatTop(heel, local(b.hand_R), r, l, toV3(b.hips.position), len, HAND_GAP, null)
+    let heel: V3, top: V3
+    if (puck) {
+      heel = add3({ x: puck.x, y: 0.02, z: puck.z }, scale3(toe, -BLADE_LEN_FT / 2))
+      top = this.seatTop(heel, held, r, l, toV3(b.hips.position), len, HAND_GAP, null)
+    } else {
+      const flat = Math.sqrt(Math.max(0.5, len * len - (held.y - 0.02) ** 2))
+      heel = { x: held.x + Math.sin(AHEAD_RAD) * flat, y: 0.02, z: held.z + Math.cos(AHEAD_RAD) * flat }
+      top = held
+    }
     const axis = norm(sub3(top, heel))
     b.stick.position.set(heel.x, heel.y, heel.z)
     stickQuat(b.stick.quaternion, axis, toe, this.stick.phi)
     b.stick_blade.position.copy(b.stick.position)
     b.stick_blade.rotation.set(0, Math.atan2(-toe.z, toe.x), 0)
     this.holdArm(r, top, b.upperarm_R, b.forearm_R, b.hand_R, 'R')
-    this.holdArm(l, add3(top, scale3(axis, -HAND_GAP)), b.upperarm_L, b.forearm_L, b.hand_L, 'L')
+    if (puck) this.holdArm(l, add3(top, scale3(axis, -HAND_GAP)), b.upperarm_L, b.forearm_L, b.hand_L, 'L')
+    return puck ? 1 : 0
   }
 
-  /** Keep the shaft under the top palm while the joint offsets settle. */
-  seatCaptureKnob(): void {
+  /**
+   * After the hand-off: body, arms and stick each carried their own offset, so the grip is closed again as one piece.
+   * The shaft goes under the top palm with its blade on the ice, and the low glove (by `firm`) onto the shaft.
+   */
+  closeCaptureGrip(firm: number): void {
     if (!this.stick) return
-    const h = this.rightHanded ? 'L' : 'R'
+    const top = this.rightHanded ? 'L' : 'R', lo = top === 'L' ? 'R' : 'L'
     const b = this.bones
-    const palm = this.root.worldToLocal(b[`hand_${h}`].localToWorld(_rA.copy(this.gripPalm[h])))
-    const len = this.stick.len - 0.25
+    this.root.updateMatrixWorld(true)
+    _inv.copy(this.root.matrixWorld).invert()
+    const palmAt = (h: 'L' | 'R', out: THREE.Vector3) => out.copy(this.gripPalm[h]).applyMatrix4(b[`hand_${h}`].matrixWorld).applyMatrix4(_inv)
+    const palm = palmAt(top, _rA)
+    const len = CAPTURE_KNOB
     const axis = _rDir.set(0, 1, 0).applyQuaternion(b.stick.quaternion)
     const pitch = Math.max(0, Math.min(0.99, (palm.y - 0.02) / len))
     const flat = _rB.set(axis.x, 0, axis.z).normalize().multiplyScalar(Math.sqrt(1 - pitch * pitch))
@@ -1646,6 +1672,16 @@ export class AthleteRig {
     b.stick_blade.position.copy(b.stick.position)
     b.stick.updateMatrixWorld(true)
     b.stick_blade.updateMatrixWorld(true)
+    if (firm <= 0.01) return
+    const p = palmAt(lo, new THREE.Vector3())
+    const along = Math.max(1.6, Math.min(len - 0.5, p.clone().sub(b.stick.position).dot(flat)))
+    const miss = b.stick.position.clone().addScaledVector(flat, along).sub(p)
+    if (miss.lengthSq() < 1e-6) return
+    const at = (n: THREE.Bone) => new THREE.Vector3().setFromMatrixPosition(n.matrixWorld).applyMatrix4(_inv)
+    const up = b[`upperarm_${lo}`], fore = b[`forearm_${lo}`], hand = b[`hand_${lo}`]
+    const s = at(up), e = at(fore), w = at(hand)
+    const q = hand.getWorldQuaternion(new THREE.Quaternion()).premultiply(this.root.getWorldQuaternion(new THREE.Quaternion()).invert())
+    bendLimb(this, up, fore, hand, s, e, w, s, w.clone().addScaledVector(miss, firm), q)
   }
 
   private lockGrips(w: { L: number; R: number }): void {
@@ -3011,6 +3047,11 @@ const CARRY_WEAVE_FT = 0.3
 /** How far (ft) a clip's baked palm may sit off the shaft before the live hold takes the arm over (none → all). */
 const LOCK_MISS_FT = [0.12, 0.7] as const
 export const HAND_GAP = 1.4
+/** Where the captured takes hold the knob: ft up the shaft from the blade's heel. */
+const CAPTURE_KNOB = 4.75
+/** A trailed stick is brought round to here (rad off straight ahead, toward the forehand). */
+const AHEAD_RAD = 0.3
+const smooth3 = (x: number): number => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u) }
 export const HAND_GAP_MIN = 0.9
 /** How far the chest may turn off the root before the stick turns with it (rad). */
 const TORSO_FRAME_FREE = 0.2
