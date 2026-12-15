@@ -1941,6 +1941,65 @@ export function MatchViewer(props: {
     </div>
   )
 
+  // The bar, redrawn ten times a second and when something on it changes, not with every frame of the picture (the
+  // handlers it is given read the game off refs; the settings they close over are in the list).
+  const barAt = Math.floor((held ? held.progress * gameDurationRef.current : ffAbs ?? absNow) * 10) / 10
+  const bar = useMemo(() => (phase !== 'playing' ? null : (
+    <PlaybackBar
+      axis={axis} marks={marks} names={game.playerNames} abbrs={abbrs} inks={inks}
+      at={barAt} furthest={furthestRef.current.t}
+      playing={!!view?.playing} ended={ended} locked={replayActive || ffClock !== null}
+      onToggle={handlePause} onSeek={seekTo} onSkip={handleSkip} onFrame={handleFrame} onLive={handleLive}
+      range={clip ? { from: clip.from, to: clip.to } : null} zoom={clip?.zoom ?? null}
+      onRange={(r) => setClip((c) => (c ? { ...c, ...r } : c))}
+      volume={<VolumeControl on={sfxEnabled} onMute={handleSfxToggle} open={barPanel === 'sound'} onOpen={openPanel('sound')} />}
+      speed={
+        <BarMenu icon={Icons.FastForward} title="Speed" label={`${nudge}×`} open={barPanel === 'speed'} onOpen={openPanel('speed')}>
+          <BarChoice label="Speed" value={nudge} options={NUDGE_MULTIPLIERS.map((m) => ({ id: m as number, label: `${m}×` }))} onPick={handleNudge} />
+        </BarMenu>
+      }
+      right={<>
+        {rendererMode === '3d' && (
+          <BarMenu icon={Icons.Broadcast} title="Camera" label={CAMERA_LABELS[camPreset]} open={barPanel === 'camera'} onOpen={openPanel('camera')}>
+            <h4>Camera</h4>
+            <BarChoice label="View" value={camPreset} options={CAMERA_PRESETS.map((c) => ({ id: c, label: CAMERA_LABELS[c], ...(CAMERA_HINTS[c] ? { hint: CAMERA_HINTS[c] } : {}) }))} onPick={handleCamPreset} />
+            {camPreset === 'director' && <BarChoice label="Cuts" value={directorPace} options={DIRECTOR_PACES} onPick={handleDirectorPace} />}
+            {camPreset === 'helmet' && (
+              <label className="pb-field"><span>Whose helmet</span>
+                <select value={helmetPlayer} onChange={(e) => handleHelmetPlayer(e.target.value)}>
+                  <option value="">Nearest the play</option>
+                  <HelmetOptions men={helmetOptions} />
+                </select>
+              </label>
+            )}
+          </BarMenu>
+        )}
+        <BarMenu icon={Icons.Cut} title="Clip (C)" label="Clip" sticky open={barPanel === 'clip'} onOpen={openClip}>
+          {clip && <ClipPanel draft={clip} onChange={setClip} men={helmetOptions} span={(t) => axis.clockAt(t)} onSave={(d) => void keepClip(d)} canSave={replayBridge() !== null} />}
+        </BarMenu>
+        <BarMenu icon={Icons.Star} title="Highlights so far" label="Highlights" open={barPanel === 'events'} onOpen={openPanel('events')} wide>
+          <EventList marks={revealed(marks, furthestRef.current.t)} names={game.playerNames} abbrs={abbrs} inks={inks}
+            onPick={(t) => { setBarPanel(null); seekTo(t); rendererRef.current?.play() }}
+            onReplays={() => { setBarPanel(null); rendererRef.current?.pause(); useMyReplays.getState().show() }} />
+        </BarMenu>
+        <BarMenu icon={Icons.Settings} title="Match settings" open={barPanel === 'settings'} onOpen={openPanel('settings')}>
+          <h4>Match settings</h4>
+          <BarChoice label="Picture" value={rendererMode} options={[{ id: '3d', label: '3D' }, { id: '2d', label: '2D' }]} onPick={(m) => { if (m !== rendererMode) handleToggleRenderer() }} />
+          <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
+          <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
+          <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
+          <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
+          <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
+          {playbackMode !== 'full' && <BarChoice label="Pull big chances into the highlights" value={chancePulls ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== chancePulls) handleChanceToggle() }} />}
+        </BarMenu>
+        <BarButton icon={full ? Icons.Minimize : Icons.Maximize} title={full ? 'Leave full screen (F)' : 'Full screen (F)'} active={full} onClick={toggleFull} />
+      </>}
+    />
+  )),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full])
+
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
@@ -2137,58 +2196,7 @@ export function MatchViewer(props: {
         )}
       </div>
 
-      {phase === 'playing' && (
-        <PlaybackBar
-          axis={axis} marks={marks} names={game.playerNames} abbrs={abbrs} inks={inks}
-          at={held ? held.progress * gameDurationRef.current : ffAbs ?? absNow} furthest={furthestRef.current.t}
-          playing={!!view?.playing} ended={ended} locked={replayActive || ffClock !== null}
-          onToggle={handlePause} onSeek={seekTo} onSkip={handleSkip} onFrame={handleFrame} onLive={handleLive}
-          range={clip ? { from: clip.from, to: clip.to } : null} zoom={clip?.zoom ?? null}
-          onRange={(r) => setClip((c) => (c ? { ...c, ...r } : c))}
-          volume={<VolumeControl on={sfxEnabled} onMute={handleSfxToggle} open={barPanel === 'sound'} onOpen={openPanel('sound')} />}
-          speed={
-            <BarMenu icon={Icons.FastForward} title="Speed" label={`${nudge}×`} open={barPanel === 'speed'} onOpen={openPanel('speed')}>
-              <BarChoice label="Speed" value={nudge} options={NUDGE_MULTIPLIERS.map((m) => ({ id: m as number, label: `${m}×` }))} onPick={handleNudge} />
-            </BarMenu>
-          }
-          right={<>
-            {rendererMode === '3d' && (
-              <BarMenu icon={Icons.Broadcast} title="Camera" label={CAMERA_LABELS[camPreset]} open={barPanel === 'camera'} onOpen={openPanel('camera')}>
-                <h4>Camera</h4>
-                <BarChoice label="View" value={camPreset} options={CAMERA_PRESETS.map((c) => ({ id: c, label: CAMERA_LABELS[c], ...(CAMERA_HINTS[c] ? { hint: CAMERA_HINTS[c] } : {}) }))} onPick={handleCamPreset} />
-                {camPreset === 'director' && <BarChoice label="Cuts" value={directorPace} options={DIRECTOR_PACES} onPick={handleDirectorPace} />}
-                {camPreset === 'helmet' && (
-                  <label className="pb-field"><span>Whose helmet</span>
-                    <select value={helmetPlayer} onChange={(e) => handleHelmetPlayer(e.target.value)}>
-                      <option value="">Nearest the play</option>
-                      <HelmetOptions men={helmetOptions} />
-                    </select>
-                  </label>
-                )}
-              </BarMenu>
-            )}
-            <BarMenu icon={Icons.Cut} title="Clip (C)" label="Clip" sticky open={barPanel === 'clip'} onOpen={openClip}>
-              {clip && <ClipPanel draft={clip} onChange={setClip} men={helmetOptions} span={(t) => axis.clockAt(t)} onSave={(d) => void keepClip(d)} canSave={replayBridge() !== null} />}
-            </BarMenu>
-            <BarMenu icon={Icons.Star} title="Highlights so far" label="Highlights" open={barPanel === 'events'} onOpen={openPanel('events')} wide>
-              <EventList marks={revealed(marks, furthestRef.current.t)} names={game.playerNames} abbrs={abbrs} inks={inks}
-                onPick={(t) => { setBarPanel(null); seekTo(t); rendererRef.current?.play() }}
-                onReplays={() => { setBarPanel(null); rendererRef.current?.pause(); useMyReplays.getState().show() }} />
-            </BarMenu>
-            <BarMenu icon={Icons.Settings} title="Match settings" open={barPanel === 'settings'} onOpen={openPanel('settings')}>
-              <h4>Match settings</h4>
-              <BarChoice label="Picture" value={rendererMode} options={[{ id: '3d', label: '3D' }, { id: '2d', label: '2D' }]} onPick={(m) => { if (m !== rendererMode) handleToggleRenderer() }} />
-              <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
-              <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
-              <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
-              <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
-              <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
-              {playbackMode !== 'full' && <BarChoice label="Pull big chances into the highlights" value={chancePulls ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== chancePulls) handleChanceToggle() }} />}
-            </BarMenu>
-            <BarButton icon={full ? Icons.Minimize : Icons.Maximize} title={full ? 'Leave full screen (F)' : 'Full screen (F)'} active={full} onClick={toggleFull} />
-          </>}
-        />
-      )}
+      {bar}
       </div>
 
       {err && (
