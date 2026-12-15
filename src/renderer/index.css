@@ -83,6 +83,22 @@
   --text:  #e9f2f8;
   --muted: #9fb0c3;
 
+  /* Names screens already ask for that were never defined, so each fell back to
+     its own hard-coded colour (the World tables' blue-violet rows, for one). */
+  --accent-soft: rgba(var(--accent-rgb), 0.16);
+  --surface-raised: var(--bg2);
+  --surface-2: var(--bg2);
+  --surface-3: var(--bg3);
+  --panel: var(--bg1);
+  --panel2: var(--bg2);
+  --border: var(--line);
+  --violet-border: rgba(var(--accent-rgb), 0.45);
+  --fg: var(--text);
+  --text-dim: var(--muted);
+  --good: #34d399;
+  --bad: #ff6f6b;
+  --warning: #fbbf24;
+
   /* ── primary: violet (recoloured to the managed team via --accent-rgb) ── */
   --accent-rgb:  139, 92, 246;
   --violet:      #8b5cf6;
@@ -471,13 +487,15 @@ a:hover { text-decoration: underline; }
   border-radius: var(--radius-sm);
 }
 
+.data-table { border-collapse: collapse; font-size: 13px; }
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
 
-.table th {
+.table th,
+.data-table th {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -495,7 +513,8 @@ a:hover { text-decoration: underline; }
   white-space: nowrap;
 }
 
-.table td {
+.table td,
+.data-table td {
   padding: 5px 8px;
   border-top: 1px solid rgba(var(--rs-ice-rgb), 0.075);
   white-space: nowrap;
@@ -515,14 +534,17 @@ th.sortable:hover {
   background: var(--bg2);
 }
 
-.table tbody tr {
+.table tbody tr,
+.data-table tbody tr {
   transition: background 0.1s ease;
 }
-.table tbody tr:hover {
+.table tbody tr:hover,
+.data-table tbody tr:hover {
   background: rgba(var(--rs-ice-rgb), 0.07);
 }
 
-.table .num {
+.table .num,
+.data-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -686,6 +708,7 @@ th.sortable:hover {
   border-radius: 999px;
   overflow: hidden;
 }
+.meter, .meter-fill { display: block; } /* both are often spans: inline, the fill had no width */
 .meter-fill {
   height: 100%;
   background: var(--accent);
@@ -1220,6 +1243,10 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 }
 /* Narrower windows (1600x900 at 150% is 1067 CSS px of app; a 1920 laptop at
    125% is 1536): shed the secondary furniture before anything else moves. */
+/* With a gate flag up there is no room for the fixture too: it was a sliver. */
+@media (max-width: 2100px) {
+  .topnav-next:has(+ .topnav-beats) { display: none; }
+}
 @media (max-width: 1700px) {
   .topnav-version,
   .topnav-next { display: none; }
@@ -1229,9 +1256,14 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   /* 1366x768 (QA bots): Office / Back go icon-only so the date is never clipped
      ("15 Sep 20"), and a long Continue label ellipsizes (full text in its title). */
   .topnav-util-label { display: none; }
-  .topnav-actions .btn-hero { max-width: 320px; }
+  .topnav-actions .btn-hero { max-width: 258px; padding-left: 18px; padding-right: 14px; font-size: 16px; letter-spacing: 0.05em; }
   .topnav-actions .btn-hero-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topnav-club-name { max-width: 190px; font-size: 16px; }
+  .topnav-row1:has(.topnav-beats) .topnav-club-name { max-width: 112px; }
+  .topnav-row1, .topnav-actions { gap: 6px; }
+  /* two flags stack rather than run under the buttons */
+  .topnav-beats { flex-direction: column; align-items: stretch; gap: 2px; padding-left: 6px; margin-left: 0; flex-shrink: 0; }
+  button.topnav-beat { padding: 0 6px; justify-content: center; }
   .topnav-util-btn { padding: 5px 7px; }
   .sim-secondary .btn { padding: 6px 7px; }
 }
@@ -3319,6 +3351,20 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
 
 /* ── inbox: the preview before anything is opened ── */
 .inbox-preview-note { flex-shrink: 0; padding: 5px 2px 8px; font-size: 12px; color: var(--muted); }
+
+/* ── GM Career: two columns on a wide window ── */
+@media (min-width: 1500px) {
+  .gm-career { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .gm-career > .screen-header, .gm-career > .notice, .gm-career > .gm-wide { grid-column: 1 / -1; }
+}
+
+/* ── around the watched game (the picture and its playback bar are not touched) ── */
+.match-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.match-head-teams { font-family: var(--display); font-size: 25px; font-weight: 800; line-height: 1; letter-spacing: 0.05em; }
+.match-fullbleed { background: radial-gradient(1100px 460px at 80% -8%, rgba(var(--rs-frost-rgb), 0.11), transparent 70%), var(--bg0); }
+.box-score { font-family: var(--display); font-size: 62px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: rgba(var(--rs-amber-rgb), 0.8); }
+.box-score.won { color: var(--rs-amber); text-shadow: 0 0 16px rgba(var(--rs-amber-rgb), 0.45); }
+.box-team { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
 .tac-cond { width: 36px; }
 @media (max-width: 1500px) {
   .tac-depth-panel { padding: 10px; }

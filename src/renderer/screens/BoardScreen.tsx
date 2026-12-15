@@ -478,7 +478,7 @@ function VisionPlanPanel({ vision }: { vision: ClubVisionView }): JSX.Element {
             <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'center' }}>
               <Sparkline data={trend} width={220} height={44} fill color={confidenceColor(trend[trend.length - 1]!)} />
               <div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: confidenceColor(trend[trend.length - 1]!) }}>{trend[trend.length - 1]}</div>
+                <div style={{ fontFamily: 'var(--display)', fontSize: 26, fontWeight: 800, color: confidenceColor(trend[trend.length - 1]!) }}>{trend[trend.length - 1]}</div>
                 {delta !== undefined && (
                   <div className="muted small">{delta > 0 ? `+${delta}` : delta === 0 ? 'flat' : delta} this season</div>
                 )}

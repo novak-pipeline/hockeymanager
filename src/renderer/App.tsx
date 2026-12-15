@@ -1053,7 +1053,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       <ActionsContext.Provider value={actions}>
         <TeamColorsProvider>
         {watched ? (
-          <div className="match-fullbleed">
+          <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
               <SimView
                 game={watched}
