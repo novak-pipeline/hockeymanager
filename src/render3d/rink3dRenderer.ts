@@ -782,6 +782,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     } else this.inertializer.reset(r)
     if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
     else this.feet.reset(r)
+    r.fitHeldStick()
     r.settleTwist()
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
