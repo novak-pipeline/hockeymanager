@@ -22,6 +22,7 @@ import { isEvent } from '@domain'
 import { absTime } from '@render2d/timeline'
 import { playAbsT } from '@domain'
 import { normXtoWorld, normYtoWorld, wrapAngle } from './math'
+import { FACEOFF_POSE, leaveAt, type FaceoffRole } from './faceoffPose'
 import { NET_X } from './arena'
 import type { ActionLayer } from './animLayer'
 import { blendClip } from './animLayer'
@@ -591,17 +592,16 @@ export class Choreographer {
       this.faceoffCrouchers = this.faceoffTakers(c)
       const until = c.absT + 0.3
       for (const a of this.faceoffCrouchers) {
-        a.layer?.play('faceoff_crouch')
-        const o = this.faceoffCrouchers.find((b) => b !== a)
-        const tx = o ? o.worldX.pos : fx
-        const tz = o ? o.worldZ.pos : fz
-        a.faceOverride = { angle: Math.atan2(tx - a.worldX.pos, tz - a.worldZ.pos), until }
+        // (the trunk and legs: the stick stays in the two-handed hold, posed over the dot by faceoffPose.ts)
+        a.layer?.play('faceoff_crouch', { bodyOnly: true })
+        // square down the rink over the dot (at the other man himself, a foot off his mark turned them both)
+        a.faceOverride = { angle: Math.atan2(fx - a.worldX.pos >= 0 ? 1 : -1, 0), until }
       }
       this.faceoffWingers = []
       for (const a of this.all()) {
         if (a.rig.goalie || !a.rig.visible || !a.layer || this.faceoffCrouchers.includes(a)) continue
         if (Math.hypot(a.worldX.pos - fx, a.worldZ.pos - fz) > 32) continue
-        a.layer.play('faceoff_wing')
+        a.layer.play('faceoff_wing', { bodyOnly: true })
         this.faceoffWingers.push(a)
       }
       return
@@ -652,16 +652,15 @@ export class Choreographer {
       // the draw is a battle: on a tie-up (the engine's, else ~40% of draws,
       // stable per faceoff) both centres lock sticks and lean a shoulder in, and
       // the winner pulls it back a beat later; otherwise he wins it clean
-      const w = this.find(c.actorId)
       const tie = c.tieUp ?? hash01(`${c.actorId}@${c.absT.toFixed(2)}#tie`) < 0.4
-      for (const a of this.faceoffCrouchers) {
-        if (tie) {
-          a.layer?.play('faceoff_tieup')
-          if (a === w) this.pending.push({ at: this.clock + 0.35, run: () => a.layer?.play('faceoff_draw', { at: CLIPS.faceoff_draw!.contact ?? 0 }) })
-        } else if (a === w) a.layer?.play('faceoff_draw', { at: CLIPS.faceoff_draw!.contact ?? 0 })
-        else a.layer?.stop('faceoff_crouch')
-      }
-      for (const a of this.faceoffWingers) a.layer?.stop('faceoff_wing')
+      // Both stay down over it while the sticks fight for the puck (faceoffPose.ts centreBlade draws the clash, the
+      // pull and the lock); the legs come up as the pose lets go. (The draw and tie-up clips swung the stick with
+      // the chest turned away from the dot, a body's width from where the puck was.)
+      const cue = { t: c.absT, set: c.absT, x: 0, z: 0, winner: c.actorId, loser: c.loserId, tieUp: tie }
+      const up = (a: ChoreoActor, clip: string, role: FaceoffRole) =>
+        this.pending.push({ at: c.absT + leaveAt(cue, role, a.playerId ?? '') + FACEOFF_POSE.outS * 0.4, run: () => a.layer?.stop(clip) })
+      for (const a of this.faceoffCrouchers) up(a, 'faceoff_crouch', 'centre')
+      for (const a of this.faceoffWingers) up(a, 'faceoff_wing', 'wing')
       this.faceoffCrouchers = []
       this.faceoffWingers = []
       return

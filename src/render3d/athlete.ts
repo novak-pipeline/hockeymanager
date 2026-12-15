@@ -1871,7 +1871,7 @@ export class AthleteRig {
     // the pivot: the shaft point in the palm
     const Gs = _rGs.copy(heel).addScaledVector(dir, L)
     // where the low palm sits along the drawn shaft (from the heel)
-    const lowT = kL > 0.001 ? Math.min(L - HAND_GAP_MIN * 0.6, Math.max(0.6, lowClip - slide + lowShift)) : L * 0.6
+    const lowT = kL > 0.001 ? Math.min(L - HAND_GAP_MIN * 0.6, Math.max(0.6, lowClip - slide + lowShift - (grip?.lowDown ?? 0))) : L * 0.6
 
     // ── the ice plane in his own frame (the root banks into turns; a right shot's pose is mirrored afterwards) ──
     const up = _rUp.set(0, 1, 0).applyQuaternion(rootQi)
@@ -1900,6 +1900,17 @@ export class AthleteRig {
         P.addScaledVector(toe, -BLADE_LEN_FT * 0.5)
         puckHeel = P
       }
+    }
+    // A set top hand (a faceoff): the whole hold goes where the shaft runs from that hand to the blade's spot.
+    const seatW = puckHeel && grip?.seat ? grip.seat.w * pkW : 0
+    if (puckHeel && grip?.seat && seatW > 0) {
+      const T = _rA.set(grip.seat.x, grip.seat.y, 0)
+      const gone = L * L - (T.x - puckHeel.x) ** 2 - (T.y - puckHeel.y) ** 2
+      T.z = puckHeel.z - Math.sqrt(Math.max(0.25, gone))
+      T.sub(Gs).multiplyScalar(seatW)
+      Gs.add(T)
+      hp.add(T)
+      heel.add(T)
     }
     // Where the stick lies with the whole hold moved by `shift`: the heel on the ice on its bearing from the
     // hand (or on the puck's spot, the hand giving along that line), turned about the palm's shaft point.
@@ -1943,7 +1954,7 @@ export class AthleteRig {
           // the blade is left off the ice - a stop or a hard lean lifted it anyway - and the turn saturates
           // smoothly, so nothing steps where the cap comes in.
           const th = 2 * Math.acos(Math.min(1, Math.abs(dq.w)))
-          const cap = RIDE.turnIce + (RIDE.turnPuck - RIDE.turnIce) * (puckHeel ? pkW : 0)
+          const cap = RIDE.turnIce + (RIDE.turnPuck - RIDE.turnIce) * (puckHeel ? pkW : 0) + 4 * seatW
           if (th > 1e-4) dq.slerp(_rQ0.identity(), 1 - (cap * Math.tanh(th / cap)) / th)
         } else {
           G0.sub(move)

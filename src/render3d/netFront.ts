@@ -154,7 +154,9 @@ const _q = new THREE.Quaternion()
  * `preStick`), in his own frame, so it is the same whichever way he shoots (the pose is mirrored afterwards).
  * The legs are solved from the lowered hips onto the planted skates, knees out over the toes.
  */
-export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number, shift?: { x: number; z: number }): void {
+const _ax2 = new THREE.Vector3()
+const _up = new THREE.Vector3(0, 1, 0)
+export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number, shift?: { x: number; z: number }, flat = 0): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const r = rig.root
@@ -169,6 +171,12 @@ export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: num
     ank[h].applyMatrix4(_inv)
     // (+x is his left in his own frame)
     ank[h].x += (h === 'L' ? 1 : -1) * widen * w
+    if (flat > 0) {
+      // the skate flat on its blade, its own heading kept (a clip keyed up on his toes)
+      const f = _ax2.set(0, 0, 1).applyQuaternion(footQ[h])
+      footQ[h].slerp(_q.setFromAxisAngle(_up, Math.atan2(f.x, f.z)), flat)
+      ank[h].y += (rig.dims.skate - ank[h].y) * flat
+    }
   }
   B.hips.position.y -= drop * w
   if (shift) {
