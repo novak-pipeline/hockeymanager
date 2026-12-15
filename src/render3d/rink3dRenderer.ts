@@ -70,6 +70,7 @@ import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
 import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
+import { CaptureSkating } from './captureSkating'
 import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
@@ -530,7 +531,7 @@ const LINESMAN_CLEAR_FT = 2.4
 
 interface PlayerPose {
   captureName?: string | null
-  captureTime?: number
+  skating?: CaptureSkating
   /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
   official?: boolean
   /** An official: how far his head is turned after the puck (rad, eased). */
@@ -618,6 +619,8 @@ interface GoalLight {
 }
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
+  private readonly captureBank = new THREE.Quaternion()
+  private readonly captureAxis = new THREE.Vector3(0, 0, 1)
   private readonly captureEnabled = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mc') === '1'
   // ── THREE objects ──────────────────────────────────────────────────────────
   private readonly renderer: THREE.WebGLRenderer
@@ -883,14 +886,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const r = pose.rig
     if (!r.visible || this.fightSolver?.owns(r)) { this.inertializer.reset(r); this.feet.reset(r); return }
     const who = String(pose.playerId ?? '')
-    if (this.inertia) {
+    if (this.captureEnabled && pose.skating) {
+      const sig = pose.captureName ? pose.captureName + (pose.puckW && pose.puckW > 0 ? '+carry' : '') : 'standard'
+      this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT, true)
+    } else if (this.inertia) {
       const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
       this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
     } else this.inertializer.reset(r)
     // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
-    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
+    if (!pose.captureName && this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
     else this.feet.reset(r)
-    r.fitHeldStick()
+    if (!pose.captureName) r.fitHeldStick()
     r.settleTwist()
   }
   /** After a goal the line's free hands meet the bench's gloves (gloveTaps). Off = as before (harness ?glovetap=0). */
@@ -5583,19 +5589,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.captureEnabled) {
       const rig = pose.rig
       const forward = pose.vx * Math.sin(pose.angle) + pose.vz * Math.cos(pose.angle)
-      const straight = forward > 9 && Math.abs(pose.turnSm) < 0.65 && forward > 0.94 * Math.hypot(pose.vx, pose.vz)
-      pose.captureTime = (pose.captureTime ?? 0) + speedFt * simDt / CLIPS.mc_stride_loop!.groundSpeed!
-      pose.captureName = pose.layer && pose.mode === 'play' && !pose.official && !rig.preStick &&
+      const clock = pose.skating ??= new CaptureSkating()
+      clock.step(Math.hypot(pose.vx, pose.vz), forward, pose.turnSm, simDt, rig.rightHanded)
+      pose.captureName = clock.name && pose.layer && pose.mode === 'play' && !pose.official && !rig.preStick &&
         !this.hitPhys?.isActive(rig) && !this.fightSolver?.owns(rig)
-        ? pose.layer.capture(rig.bones, straight ? pose.captureTime : null) : null
+        ? pose.layer.capture(rig.bones, clock.time, clock.name, true) : null
       if (pose.captureName) {
         rig.root.position.set(pose.worldX.pos, 0, pose.worldZ.pos)
         rig.root.rotation.set(0, pose.angle, 0)
+        if (clock.bank) rig.bones.hips.quaternion.premultiply(this.captureBank.setFromAxisAngle(this.captureAxis, clock.bank))
+        if (hold.puck) rig.guideCapture(hold.puck, simDt)
+        rig.mirrorW = rig.rightHanded ? 1 : 0
         if (rig.rightHanded) rig.mirrorPose(1)
+        this.inertialize(pose, dt)
         rig.root.updateMatrixWorld(true)
-        rig.settleTwist()
-        this.inertializer.reset(rig)
-        this.feet.reset(rig)
+        if (clock.bank || this.inertializer.activeOn(rig)) rig.seatCaptureKnob()
         pose.labelY = rig.bones.hips.position.y + 3.4
         pose.labelOn = true
         return

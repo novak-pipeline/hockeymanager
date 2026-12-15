@@ -1,9 +1,9 @@
 """Offline GEM-X bake. --gem points to private NPZs and marks.json outside the tree.
-Each marks.json row under "shot" or "stride" contains a zero-based frame,
+Each marks.json row keyed by take contains a zero-based frame,
 butt xy, top xy, lower xy and heel xy. The 360 x 210 inspection crops use
 3.6 original pixels per pixel, starting at (570,150) and (150,150)
-respectively. Only differences enter the fit. Joint indices, skate windows
-and grip release belong to these two takes.
+for shot and stride respectively. Other takes use the same scale from
+the image origin. Only differences enter the fit.
 """
 import json
 import math
@@ -52,9 +52,11 @@ def ground(f):
     f.solve()
 
 
-def ice(f, shot, t):
+def ice(f, shot, t, lifts=None):
     # Contact windows from the footage. Only constrain height, never x/z.
-    if shot:
+    if lifts is not None:
+        left,right = lifts
+    elif shot:
         left = np.interp(t,[40,47,55,63],[0,.06,.1,0])
         right = 0
     else:
@@ -91,21 +93,28 @@ def ice(f, shot, t):
     ground(f)
 
 
-def body(rot, i, change, shot):
+def body(rot, i, change, shot, lifts=None, mirror=False):
     f = pk.Fk(False)
     f.solve()
     for n,k in SEG.items():
         def get(t):
-            return rotation(change @ Matrix(rot[t,k]).to_quaternion(),n)
+            other = n
+            if mirror and n[-2:] in ('_L','_R'):
+                other = n[:-1]+('L' if n.endswith('R') else 'R')
+            q = rotation(change @ Matrix(rot[t,SEG[other]]).to_quaternion(),other)
+            return Q((q.w,q.x,-q.y,-q.z)) if mirror else q
         q = get(i)
         if 0 < i < len(rot)-1:
             q = q.slerp(get(i-1).slerp(get(i+1),.5),.32)
+        if lifts is None and not shot and i >= 64 and n in ('upperarm_L','forearm_L','hand_L'):
+            for d in (1,2,3):
+                q = q.slerp(get(i-d).slerp(get(min(len(rot)-1,i+d)),.5),.32*min(1,(i-63)/4))
         world(f,n,q)
-    ice(f,shot,i)
+    ice(f,shot,i,lifts[::-1] if mirror else lifts)
     return f
 
 
-def fit(f, mark, shot, t, screen, px, free, prior=None):
+def fit(f, mark, shot, t, screen, px, free, backward, prior=None):
     # Minimise changes to both wrists subject to fixed shaft length and reach.
     butt,top,low,heel = mark.reshape(4,2)
     g = rig.RIG['stickLen'] - pk.KNOB
@@ -122,8 +131,12 @@ def fit(f, mark, shot, t, screen, px, free, prior=None):
     h = palms[0].y
     pitch = math.asin(min(.97,h/g)) if not air else math.asin(max(-.95,min(.95,-obs.y/g)))
     yaw = math.atan2(flat.x,flat.z)
+    if backward:
+        # Stacked wrists make the palm-to-palm azimuth ambiguous. The
+        # visible heel stays in front of the coach for the entire take.
+        yaw = math.atan2(obs.x,obs.z)
     if free:
-        yaw = .42
+        yaw = .42 if free == 1 else free
     reach = rig.RIG['upperArm']+rig.RIG['forearm']-.001
     def pose(v):
         x,z,a,b,gap,r,l,y = map(float,v)
@@ -143,20 +156,20 @@ def fit(f, mark, shot, t, screen, px, free, prior=None):
             hand = Q(shaft,l if j else r) @ pk.stick_frame(shaft,Y if j else -Y) @ local.inverted()
             w = knob-shaft*(gap*j)-hand @ gr['palm']
             targets.append((w,hand))
-            err.extend(w-wrists[j])
-            err.append(2.5*((w-elbows[j]).length-rig.RIG['forearm']))
+            err.extend((w-wrists[j]) * (6 if not shot and not j else 3 if not shot else 1.6))
+            err.append(5*((w-elbows[j]).length-rig.RIG['forearm']))
             err.append(penalty*max(0,(w-shoulders[j]).length-reach))
             err.append(.22*(l if j else r))
         def image(p):
             p = screen @ p
             return np.array([p.x,-p.y])
-        err.extend(.48*(image(-shaft*g)-(heel-top)/px))
+        err.extend((2.5 if air and 43 <= t <= 52 else .48)*(image(-shaft*g)-(heel-top)/px))
         err.extend(.25*(image(-shaft*(g+pk.KNOB))-(heel-butt)/px))
         if not free:
             err.extend(.35*(image(-shaft*gap)-(low-top)/px))
-        err.extend([.16*(gap-1.65),.2*(y-h),(2.4 if free else .25)*(a-yaw),16*min(0,base.y-.02)])
+        err.extend([.16*(gap-1.65),.2*(y-h),(4 if backward else 2.4 if free else .25)*(a-yaw),16*min(0,base.y-.02)])
         if prior is not None:
-            err.extend((v-prior)*[2,2,5,5,2,1,1,2])
+            err.extend((v-prior)*([2,2,5,5,2,1,1,2] if shot or free else [10,10,24,28,16,5,5,10]))
         return np.array(err),targets,base,shaft
     v = np.array([palms[0].x,palms[0].z,yaw,pitch,1.65,0.,0.,h])
     if prior is not None:
@@ -198,19 +211,43 @@ def fit(f, mark, shot, t, screen, px, free, prior=None):
             world(f,name+s,(q @ -Y).rotation_difference(delta) @ q)
         world(f,'hand_'+s,hand)
     for n,fn in [('stick',pk.stick_frame),('stick_blade',pk.blade_frame)]:
-        f.local[n] = fn(shaft,Z)
+        toe = Z.copy()
+        if free and free != 1:
+            # Trailing blade toes away from the boot, toward screen left.
+            toe = screen.inverted() @ (-X if free < 0 else X)
+            toe.y = 0
+        if air:
+            # Toe up through the high finish, then down for recovery.
+            toe = Z.lerp(Y,float(np.interp(t,[41,45,50,55],[0,.93,.9,0])))
+        f.local[n] = fn(shaft,toe)
         f.pos_local[n] = base.copy()
     f.solve()
 
 
-def loop(frames):
+def close_low(f, palm, axis):
+    # At a two-hand seam the low palm can drift off the interpolated shaft.
+    # Slide to its closest point and keep the captured elbow plane.
+    hand = f.wrot['hand_L']
+    offset = hand @ pk.GRIP['L']['palm']
+    gap = (palm - f.wpos['hand_L'] - offset).dot(axis)
+    root = f.wpos['upperarm_L']
+    el,wr = pk.solve_two_bone(root,palm-axis*gap-offset,rig.RIG['upperArm'],
+                              rig.RIG['forearm'],f.wpos['forearm_L'])
+    for name,delta in [('upperarm_L',el-root),('forearm_L',wr-el)]:
+        q = f.wrot[name]
+        world(f,name,(q @ -Y).rotation_difference(delta) @ q)
+    world(f,'hand_L',hand)
+    f.solve()
+
+
+def loop(frames, bounds=None, two=False):
     def distance(a,b):
         return sum(1-abs(a.local[n].dot(b.local[n])) for n in SEG)
     # The clip ends during the second recovery. Include both pushes and
     # overlap the returning right leg with the incoming two-skate glide.
-    i,j = min(((a,b) for a in range(4,13) for b in range(80,len(frames)-4)),
+    i,j = min(((a,b) for a in (bounds[0] if bounds else range(4,13)) for b in (bounds[1] if bounds else range(80,len(frames)-4))),
               key=lambda ij:sum(distance(frames[ij[0]+k],frames[ij[1]+k]) for k in range(-2,3)))
-    print('stride phases',i,j)
+    print('phases',i,j,flush=True)
     result = frames[i:j+1]
     for k in range(-4,5):
         a,b = frames[i+k],frames[j+k]
@@ -225,9 +262,9 @@ def loop(frames):
     # The last observed recovery is still moving fast when it meets the
     # opening glide. Smooth across the wrap, using neighbours on both sides.
     result.pop()
-    for _ in range(3):
+    for _ in range(2 if bounds else 6):
         prev = result.copy()
-        for k in range(-4,5):
+        for k in range(-6,7) if bounds else range(-9,10):
             a,b,c = prev[k-1],prev[k],prev[k+1]
             f = pk.Fk(False)
             for n in f.local:
@@ -237,7 +274,7 @@ def loop(frames):
             result[k] = f
     # Blending the wrist and shaft independently opens the top grip.
     # Re-seat the knob, preserving shaft length and heel height.
-    for k in range(-4,5):
+    for k in range(-6,7) if bounds else range(-9,10):
         f = result[k]
         gr = pk.GRIP['R']
         palm = f.wpos['hand_R'] + f.wrot['hand_R'] @ gr['palm']
@@ -247,42 +284,98 @@ def loop(frames):
         axis = V((old.x,0,old.z)).normalized()*math.sqrt(1-sy*sy)+Y*sy
         for n,fn in [('stick',pk.stick_frame),('stick_blade',pk.blade_frame)]:
             f.pos_local[n] = palm-axis*g
-            f.local[n] = fn(axis,Z)
+            f.local[n] = fn(axis,f.wrot['stick'] @ X)
         f.solve()
+        if two:
+            close_low(f,palm,axis)
     result.append(result[0])
     return result
 
 
 def author(directory, bake, only, out):
     path = Path(directory)
-    marks = json.loads((path/'marks.json').read_text(encoding='utf-8-sig'))
-    for name in ('stride','shot'):
-        if not any(n.startswith('mc_'+name) for n in only):
+    for name in ('stride','shot','xover','xstop','back','turnA','turnB'):
+        if not any(n.startswith('mc_'+name) for n in only) and not (name=='stride' and 'mc_glide' in only):
             continue
-        shot = name == 'shot'
-        data = np.load(path/(name+'_motion.npz'))
+        source = path if (path/(name+'_motion.npz')).exists() else path.parent/'mocap1'
+        keys = np.array(json.loads((source/'marks.json').read_text(encoding='utf-8-sig'))[name])
+        data = np.load(source/(name+'_motion.npz'))
         rot,j,cam = (data[k] for k in ('world_rot','world_joints','cam_joints'))
-        change = Q(Y,-math.pi/2 if shot else math.pi/2)
-        keys = np.array(marks[name])
-        frames,measure,inputs = [],[],[]
-        for t in range(len(j)):
-            f = body(rot,t,change,shot)
-            view = Q(X,math.pi) @ Matrix(data['cam_rot'][t,0]@rot[t,0].T).to_quaternion() @ change.inverted()
-            px = float(data['K'][t,0,0]/cam[t,0,2]/3.6/3.55)
-            mark = np.array([np.interp(t,keys[:,0],v) for v in keys.T[1:]])
-            inputs.append((f,mark,shot,t,view,px,not shot and t>=63))
-            frames.append(f)
-            ref = {n:list(change @ V(j[t,k+1]-j[t,k]).normalized()) for n,k in SEG.items()
-                   if n.split('_')[0] in ('thigh','shin','upperarm','forearm','head')}
-            ref['trunk'] = list(change @ V(j[t,4]-j[t,0]).normalized())
-            measure.append(dict(view=list(view),ref=ref,hip=list(map(float,cam[t,0]))))
-        raw = np.array([fit(*args) for args in inputs])
-        raw[:,2] = np.unwrap(raw[:,2])
-        padded = np.pad(raw,((2,2),(0,0)),mode='edge')
-        for t,args in enumerate(inputs):
-            prior = np.average(padded[t:t+5],axis=0,weights=[1,4,6,4,1])
-            fit(*args,prior)
-        (Path(out)/(name+'.json')).write_text(json.dumps(measure))
-        bake('mc_'+name,list(enumerate(frames)))
-        if not shot and 'mc_stride_loop' in only:
-            bake('mc_stride_loop',list(enumerate(loop(frames))))
+        shot = name=='shot'
+        circle = name in ('xover','xstop')
+        # Remove the path heading. Preserve the pelvis yaw relative to it.
+        lateral = j[:,67]-j[:,72]
+        angles = np.unwrap(np.arctan2(lateral[:,2],lateral[:,0]))
+        heading = np.convolve(np.pad(angles,9,mode='edge'),np.ones(19)/19,'valid')
+        if name in ('stride','shot','back'):
+            heading[:] = math.pi/2 if name=='stride' else -math.pi/2
+        span = {'xover':(0,70),'xstop':(35,110)}.get(name,(0,len(j)-1))
+        for mirror in ([False,True] if circle else [False]):
+            frames,measure,inputs = [],[],[]
+            print(name,mirror,flush=True)
+            for t in range(span[0],span[1]+1):
+                change = Q(Y,float(heading[t]))
+                lifts = None
+                if name not in ('stride','shot'):
+                    delta = (j[t,69,1]-j[t,74,1])*3.55
+                    lifts = (max(0,delta-.13),max(0,-delta-.13)) if name!='back' else (0,0)
+                # The backward coach holds the butt in his left hand.
+                f = body(rot,t,change,shot,lifts,mirror or name=='back')
+                view = Q(X,math.pi) @ Matrix(data['cam_rot'][t,0]@rot[t,0].T).to_quaternion() @ change.inverted()
+                px = float(data['K'][t,0,0]/cam[t,0,2]/3.6/3.55)
+                mark = np.array([np.interp(t,keys[:,0],v) for v in keys.T[1:]])
+                # The circle carries the shaft wide on the right, behind
+                # the hips in the side view. Mirror the camera constraint too.
+                free = name=='stride' and t>=63
+                if name=='turnA':
+                    # The ungloved left hand swings clear throughout the cut.
+                    # Follow the projected heel through the change of heading.
+                    free = float(np.interp(t,[0,35,45,55,63,74],[-.3,-.35,-.65,-1.25,-1.85,-2.2]))
+                if circle:
+                    free = -2.35 if name=='xover' else -1.55
+                    if mirror:
+                        view = Q((view.w,view.x,-view.y,-view.z))
+                        mark[::2] *= -1
+                        free = -free
+                screen = view
+                if name=='back':
+                    screen = Q((view.w,view.x,-view.y,-view.z))
+                    mark[::2] *= -1
+                inputs.append((f,mark,shot,t,screen,px,free,name=='back'))
+                frames.append(f)
+                ref = {n:list(change @ V(j[t,k+1]-j[t,k]).normalized()) for n,k in SEG.items()
+                       if n.split('_')[0] in ('thigh','shin','upperarm','forearm','head')}
+                ref['trunk'] = list(change @ V(j[t,4]-j[t,0]).normalized())
+                measure.append(dict(frame=t,view=list(view),ref=ref,hip=list(map(float,cam[t,0]))))
+            raw = np.array([fit(*args) for args in inputs])
+            raw[:,2] = np.unwrap(raw[:,2])
+            if not shot and not circle:
+                # Suppress single-frame changes of IK branch, not the capture.
+                pad = np.pad(raw,((2,2),(0,0)),mode='edge')
+                raw = np.median(np.stack([pad[i:i+len(raw)] for i in range(5)]),axis=0)
+            padded = np.pad(raw,((2,2),(0,0)),mode='edge')
+            for t,args in enumerate(inputs):
+                prior = np.average(padded[t:t+5],axis=0,weights=[1,4,6,4,1])
+                fit(*args,prior)
+            if name=='stride':
+                # Release the low hand from the last constrained pose into
+                # the recorded recovery without a one-frame wrist jump.
+                for k in range(63,68):
+                    for n in ('upperarm_L','forearm_L','hand_L'):
+                        frames[k].local[n] = frames[62].local[n].slerp(frames[k].local[n],(k-62)/6)
+                    frames[k].solve()
+            def emit(label,poses):
+                if 'mc_'+label in only:
+                    bake('mc_'+label,list(enumerate(poses)))
+            if not mirror:
+                (Path(out)/(name+'.json')).write_text(json.dumps(measure))
+                emit(name,frames)
+            if name=='stride':
+                emit('stride_loop',loop(frames))
+                emit('glide',loop(frames,([45],[62]),True))
+            if circle or name=='back':
+                bounds = ([10],[76])
+                if circle:
+                    # Same cycle and duration on both sides.
+                    bounds = ([14],[64]) if name=='xover' else ([13],[58])
+                emit(name+('_mirror' if mirror else '_loop'),loop(frames,bounds,name=='back'))

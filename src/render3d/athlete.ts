@@ -1607,6 +1607,47 @@ export class AthleteRig {
    */
   private readonly lockDelta = { L: 0, R: 0 }
 
+  /** Guide a captured carry in the unmirrored root frame. Leave every joint below the shoulders alone. */
+  guideCapture(puck: { x: number; z: number }, dt: number): void {
+    if (!this.stick || !this.gripAxis.R || !this.gripAxis.L) return
+    this.frameDt = dt
+    this.eased = dt > 0
+    const b = this.bones
+    this.root.updateMatrixWorld(true)
+    _inv.copy(this.root.matrixWorld).invert()
+    const local = (bone: THREE.Bone) => toV3(bone.getWorldPosition(_v).applyMatrix4(_inv))
+    const r = local(b.upperarm_R), l = local(b.upperarm_L)
+    const toe = norm({ x: 1, y: 0, z: 0.28 })
+    const heel = add3({ x: puck.x, y: 0.02, z: puck.z }, scale3(toe, -BLADE_LEN_FT / 2))
+    const len = this.stick.len - 0.25
+    const top = this.seatTop(heel, local(b.hand_R), r, l, toV3(b.hips.position), len, HAND_GAP, null)
+    const axis = norm(sub3(top, heel))
+    b.stick.position.set(heel.x, heel.y, heel.z)
+    stickQuat(b.stick.quaternion, axis, toe, this.stick.phi)
+    b.stick_blade.position.copy(b.stick.position)
+    b.stick_blade.rotation.set(0, Math.atan2(-toe.z, toe.x), 0)
+    this.holdArm(r, top, b.upperarm_R, b.forearm_R, b.hand_R, 'R')
+    this.holdArm(l, add3(top, scale3(axis, -HAND_GAP)), b.upperarm_L, b.forearm_L, b.hand_L, 'L')
+  }
+
+  /** Keep the shaft under the top palm while the joint offsets settle. */
+  seatCaptureKnob(): void {
+    if (!this.stick) return
+    const h = this.rightHanded ? 'L' : 'R'
+    const b = this.bones
+    const palm = this.root.worldToLocal(b[`hand_${h}`].localToWorld(_rA.copy(this.gripPalm[h])))
+    const len = this.stick.len - 0.25
+    const axis = _rDir.set(0, 1, 0).applyQuaternion(b.stick.quaternion)
+    const pitch = Math.max(0, Math.min(0.99, (palm.y - 0.02) / len))
+    const flat = _rB.set(axis.x, 0, axis.z).normalize().multiplyScalar(Math.sqrt(1 - pitch * pitch))
+    flat.y = pitch
+    b.stick.quaternion.premultiply(_rQ0.setFromUnitVectors(axis, flat))
+    b.stick.position.copy(palm).addScaledVector(flat, -len)
+    b.stick_blade.position.copy(b.stick.position)
+    b.stick.updateMatrixWorld(true)
+    b.stick_blade.updateMatrixWorld(true)
+  }
+
   private lockGrips(w: { L: number; R: number }): void {
     const B = this.bones
     const r = this.root

@@ -204,12 +204,12 @@ export class ActionLayer {
   }
 
   /** Direct full-body sample, including both gloves and the shaft. */
-  capture(bones: Bones, strideTime: number | null): string | null {
-    let name = 'mc_stride_loop'
+  capture(bones: Bones, strideTime: number | null, name = 'mc_stride_loop', skating = false): string | null {
     let t = strideTime
     for (const a of this.active) {
       if (a.release !== null || a.supersededBy || a.meta.base || a.name === 'stickhandle') continue
-      if (a.name === 'shot_wrist' || a.name === 'shot_wrist_b') {
+      if (skating && (a.meta.mask === 'lower' || a.name === 'skate_start' || a.name === 'hockey_stop')) continue
+      if (!skating && (a.name === 'shot_wrist' || a.name === 'shot_wrist_b')) {
         name = 'mc_shot'
         t = CLIPS.mc_shot!.contact! + (a.t - (a.clip.contact ?? a.meta.contact!)) / a.speed
       } else if (a.fadeless && a.name.startsWith('mc_')) {

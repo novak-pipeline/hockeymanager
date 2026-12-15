@@ -1474,3 +1474,25 @@ two frames behind the lower back. `GripInput.ownTorso`: `settleTorso` never let 
 peak was a post; the scorer's clips are let off it, nothing else is. The stick arm's turn is evened out over a few frames.
 The hands fix was checked by eye on every clip it reaches (falls, get-ups, stumbles, boards, fights, hug, salute) and on real falls,
 fights and saves: free hands now brace on the ice or guard instead of crossing to the stick; nothing got worse, nothing gated.
+
+### GEM-X skating set (2026-12-15, opt-in)
+
+The harness loads the scratch owner skater with `?mc=1&model=owner`. With the switch off it uses the regular import.
+Run Blender 5.1 in background on `build/owner-assets/skater.blend` with `--python scripts/blender/reauthor.py --`
+and the following arguments (the private capture folders are siblings, each with its own marks.json).
+
+```
+--gem K:/codex-lab/mocap2 --only mc_stride,mc_stride_loop,mc_shot,mc_glide,mc_xover,mc_xstop,mc_back,mc_turnA,mc_turnB,mc_xover_loop,mc_xstop_loop,mc_xover_mirror,mc_xstop_mirror,mc_back_loop
+```
+
+The left-shot rig holds the knob in R. The backward coach shoots the other way, so mirror the rig for the
+side-by-side. Circle direction is relative to shooting side until the rig's final mirror. Each mirrored circle
+has its own R-arm solve. The recorded loop bounds are stride 4–81, coast 45–62, xover 14–64, xstop 48–93 and
+back 10–76. The last key repeats the first. Keep the phase offsets in captureSkating.ts in sync when rebaking.
+Tracking the horizontal hip line removes the turn heading from the capture. The renderer supplies
+the heading. The bank adjustment uses the difference between the estimated recorded bank and atan(v * yawRate / g).
+The capture clock yields to action clips. Stop and tight turn enter near the cut because there is no advance cue.
+The full entry is in the solo take. The engine could supply advance stop timing if the whole entry is needed in play.
+
+See K:/codex-lab/report-mocap2.md for the measured tradeoffs and proof. Keep experimental. In particular check
+the coach's stacked gloves, the bottom glove during handoffs and skating speed coverage before widening use.

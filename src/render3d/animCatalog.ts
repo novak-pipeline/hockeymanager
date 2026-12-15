@@ -70,6 +70,17 @@ export interface ClipMeta {
 const f = (frame: number) => frame / 30
 
 export const CLIPS: Record<string, ClipMeta> = {
+  mc_glide: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_back_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 3.2, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xover_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 16.5, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xover_mirror: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 16.5, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xstop_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 21, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xstop_mirror: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 21, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xover: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_xstop: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_back: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_turnA: { mask: 'full', hands: 'clip', contact: f(42), fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_turnB: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   mc_shot: { mask: 'full', hands: 'clip', contact: f(39), fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   mc_stride: { mask: 'full', hands: 'clip', fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   // Red line relative to hips, frames 25–50: ~1100 px at 355 px/m in 25/30 s.
