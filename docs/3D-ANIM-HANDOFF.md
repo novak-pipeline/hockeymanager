@@ -1381,3 +1381,45 @@ recovery, where both skates are briefly up.
   pair) 3 ft apart beside the net, drift and turn slowly, and no change takes them off until it breaks up. Nearest opponent from 0.75 s in,
   p50 10.7 -> 3.1 ft (p90 25.5 -> 3.6), skated p50 16.3 -> 4.1 ft (24 games, `scrum.measure.test.ts`). The closing takes the first half second.
 - **Checks**: `docs/PHYSICS-HITS.md` "Reading from the broadcast camera" (`hitBody.ts`, `HitEvent.push`, `?hits=old`, `hit-meter.mjs`).
+
+## Faceoffs: square, clear of each other, and dropped (2026-12-15)
+
+Owner: "fix faceoffs, the players clip into each other and don't align / square up properly". Before, over 36 draws on
+seeds 3, 5 and 11: the centres stood 1.4 ft off the dot (heads 0.7 ft apart), a body part of one man was inside another's
+in 83% of set frames, chests were turned 44 deg off, and the puck fell from mid-air 3 ft from the linesman's hand.
+
+- **Engine** (`src/engine/agent/faceoff.ts`): where everybody lines up and which way he faces, against the painted marks. Centres 3.1 ft
+  back (toes on the front of the L), wingers 3.6 ft back on their own side of the hash marks and facing up ice (they all
+  faced the dot), and on a kill a defenceman takes the open hash. The drop waits until every man is on his spot (centres
+  1.2 ft, others 2) AND square (within 14 deg); the hold is 1.1-1.7 s (was 0.6-1.2, clock stopped). After the drop the two
+  centres are locked up for 0.35 s (clean) or 0.55 s (tie-up): they used to skate through each other at once. Who wins, and
+  where the puck goes, is drawn exactly as before.
+- **Stance** (`src/render3d/faceoffPose.ts`, wired in rink3dRenderer `faceoffStance` / `faceoffPart` / `faceoffBlade` /
+  `faceoffCrouch`): `faceoff_crouch` and `faceoff_wing` play `bodyOnly` (an ActionLayer option: trunk and legs, the stick stays in the
+  hold_two palms). Code sets the trunk, flat skates, the blade's spot and a top hand back by the hip (`GripInput.seat`, `lowDown`).
+  `foTrim` learns the blade's miss while he is set, because the ride gives way to arm reach. `faceoff_draw` and
+  `faceoff_tieup` are no longer played: the clash, the winner's pull and the lock are `centreBlade`.
+- **Off the draw** `faceoffRoom` draws any two men under 3.5 ft apart (the two centres 4.6 ft while they are bent) clear of each other,
+  by 1.4 ft each at most, gone 2 s after the drop.
+- **Linesman**: 3.2 ft off the dot, bends (`linesmanBend`), the puck is in his hand until he lets go (`dropHand`), then he backs off on the
+  side the puck did not go. His helmet camera looks down at the dot while he is bent.
+
+| 36 draws, seeds 3 / 5 / 11 | before | after |
+|---|---|---|
+| set: frames with a body in a body / a stick in a body | 1809 / 1125 of 2175 | **0 / 0 of 3270** |
+| 1.2 s after the drop: the same | 847 / 921 of 2591 | **50 / 68 of 2592** |
+| centres: heads / chests / skates apart (ft) | 0.7 / 2.3 / 2.0 | 3.1 / 5.2 / 5.5 |
+| centres off square: body p50 (worst) / chest p50 (deg) | 3 (118) / 44 | 0 (0) / 14 |
+| toes past the front of the L-mark (ft) | 1.7 over | 0.1 behind |
+| off the dot's line, worst (ft) | 2.0 | 0.0 |
+| wingers off facing up ice (deg) | 80 | 24 |
+| blade off the ice, wingers (ft) | 0.31 | 0.02 |
+| set to drop p50 (s) | 1.0 | 1.5 |
+| whistle to drop p50 / p90 (s, 4 games) | 12.4 / 19.2 | 13.3 / 21.7 |
+
+Calibration, the same 96 games (per team-game, before -> after): goals 3.18 -> 3.18, shots 32.6 -> 33.4, save% .906 -> .909, faceoffs
+26.6 -> 27.1, PP% 18.1 -> 15.9 (about one standard error of the difference on ~700 power plays; the defenceman on the hash on a kill may be part of it).
+
+Tools: `faceoff-probe.mjs` (the numbers above, and `--sheet=dir`: close, low, hash marks, overhead, linesman's eyes, broadcast) and
+`faceoff-clip.mjs` (a silent clip on a fixed clock). Left: a centre is never waved out; what still overlaps is forearms as
+the two centres come off the dot; a `skate_start` head pop of 0.3-0.5 ft a second after the drop was there before.
