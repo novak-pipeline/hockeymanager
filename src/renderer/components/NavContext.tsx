@@ -26,6 +26,8 @@ export type ScreenId =
   | 'combine'
   | 'gmCareer'
   | 'mediaCircuit'
+  /** The card binder: sealed packs, cards, missions, the Office archive (docs/CARD-PACKS.md). */
+  | 'cards'
   | 'staffMeeting'
   | 'staffBriefing'
   | 'scoutMeeting'

@@ -77,6 +77,8 @@ import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
+import { PackOpeningHost } from './components/cards/PackOpening'
+import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
@@ -1112,6 +1114,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </OfficeBoundary>
         )}
         <ChoiceDialogHost />
+        {/* Opening a card pack (docs/CARD-PACKS.md), from any screen or the office. */}
+        <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
@@ -1322,6 +1326,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'cards':
+      return <CardsScreen />
     case 'mediaCircuit':
       return <MediaCircuitScreen />
     case 'mentorship':

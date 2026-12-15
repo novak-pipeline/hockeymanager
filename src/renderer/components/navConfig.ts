@@ -6,7 +6,7 @@ export type IconKey =
   | 'home' | 'inbox' | 'feed' | 'squad' | 'squadPlanner' | 'dynamics' | 'tactics'
   | 'dataHub' | 'staff' | 'training' | 'medical' | 'devCenter'
   | 'schedule' | 'competitions' | 'world' | 'scouting' | 'transfers'
-  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'freeAgents' | 'gmCareer' | 'offseason'
+  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'cards' | 'freeAgents' | 'gmCareer' | 'offseason'
 
 export interface SubTab { id: ScreenId; label: string }
 
@@ -27,8 +27,9 @@ export interface NavItem {
   /** Optional in-page tabs shown under the topbar. */
   subTabs?: SubTab[]
   /** Render a badge: unread mail (dashboard.unreadNews), or how many things on
-   *  the offseason desk wait on the GM (dashboard.offseasonDecisions). */
-  badge?: 'unread' | 'offseason'
+   *  the offseason desk wait on the GM (dashboard.offseasonDecisions), or sealed
+   *  card packs (dashboard.cardPacks). */
+  badge?: 'unread' | 'offseason' | 'cards'
 }
 
 /** Build the full FM-style sidebar (phase adds Draft/Offseason/Playoffs to Competitions). */
@@ -115,6 +116,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'clubVision', label: 'Club Vision', icon: 'clubVision', section: 'club', screen: 'board', match: ['board'] },
     { id: 'gmCareer', label: 'GM Career', icon: 'gmCareer', section: 'club', screen: 'gmCareer', match: ['gmCareer', 'mediaCircuit'],
       subTabs: [{ id: 'gmCareer', label: 'Career' }, { id: 'mediaCircuit', label: 'Media' }] },
+    { id: 'cards', label: 'Card Binder', icon: 'cards', section: 'club', screen: 'cards', match: ['cards'], badge: 'cards' },
     { id: 'finances', label: 'Finances', icon: 'finances', section: 'club', screen: 'finances', match: ['finances'] },
   ]
 }
