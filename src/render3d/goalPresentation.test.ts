@@ -13,12 +13,16 @@ it('locks a clear view and reserves the big finishes for exceptional goals', () 
   const view = g.view(74, 0, [{ x: 66, z: 0 }])
   expect(view).not.toBe(angle)
   expect(g.view(74, 0, [])).toBe(view)
-  expect(new GoalGather('nine', 0).finish).toBe('nod')
-  const big = ['glass', 'slide', 'ride']
-  for (let i = 0; i < 64; i++) {
-    expect(big).not.toContain(new GoalGather(String(i), 1.1).finish)
-    expect(big).toContain(new GoalGather(String(i), 1.3).finish)
+  expect(new GoalGather('nine', 0).clip).toBe('celly_calm')
+  const seen = { normal: new Set<string>(), big: new Set<string>() }
+  for (let i = 0; i < 200; i++) {
+    seen.normal.add(new GoalGather(String(i), 1.1, undefined, i).clip)
+    seen.big.add(new GoalGather(String(i), 1.3, undefined, i).clip)
   }
+  expect(seen.normal.has('celly_glass')).toBe(false)
+  expect(seen.normal.size).toBe(6)
+  expect(seen.big.has('celly_glass')).toBe(true)
+  expect(seen.big.has('celly_calm')).toBe(false)
 })
 
 it('opens the puck hand on release and separates the point from a penalty fist', () => {

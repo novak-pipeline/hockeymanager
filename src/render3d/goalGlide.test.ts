@@ -26,11 +26,10 @@ describe('the scorer glides', () => {
       }
     }
   })
-  it('takes over from the stream and hands back to it without a step', () => {
+  it('takes over from the stream without a step', () => {
     const g = new GoalGlide(starts[0]!, 'knee')
     expect(g.share(GLIDE.from)).toBe(0)
     expect(g.share(2)).toBe(1)
-    expect(g.share(GLIDE.end)).toBeCloseTo(0)
   })
 })
 

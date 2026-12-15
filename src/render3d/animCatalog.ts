@@ -130,10 +130,19 @@ export const CLIPS: Record<string, ClipMeta> = {
   // ── celebrations & broadcast moments ──
   celly_fistpump: { mask: 'upper', hands: 'clip', fadeIn: 0.15, fadeOut: 0.3 },
   celly_armsup: { mask: 'full', hands: 'clip', fadeIn: 0.15, fadeOut: 0.35 },
-  // the scorer's (scripts/blender/celly.py, keyed from footage): down on one knee and sliding; an upright one-leg glide.
-  // (no fades: rink3dRenderer.ts cellySeam carries him in and out with the stick in his glove; a fade pulls the two apart)
-  celly_knee: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
-  celly_pump: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  // the scorer's and his team-mates' (scripts/blender/celly.py, keyed from footage)
+  // (no fades: rink3dRenderer.ts cellySeam carries a man in and out with the stick in his glove; a fade pulls the two apart)
+  celly_knee: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_knee_low: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_pump: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_wide: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_stick: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_calm: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_glass: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, next: 'celly_huddle' },
+  celly_huddle: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, loop: true },
+  mate_open: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, hold: 2.5 },
+  mate_hug: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, loop: true },
+  mate_cheer: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120, loop: true },
   celly_hug: { mask: 'full', hands: 'clip', fadeIn: 0.25, fadeOut: 0.35 },
   rookie_lap: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   salute: { mask: 'upper', hands: 'clip', fadeIn: 0.3, fadeOut: 0.4 },
@@ -364,9 +373,31 @@ export function hitPlan(relSpeedFtS: number, boardsDistFt: number, force?: numbe
 }
 
 /** The scorer's celebration (stable per player: a guy has "his" celebration). */
-export type ScorerClip = 'celly_knee' | 'celly_pump'
-export function celebrationFor(playerId: string): ScorerClip {
-  return hash01(playerId + '#celly') < 0.6 ? 'celly_knee' : 'celly_pump'
+/** What a scorer does (scripts/blender/celly.py). */
+export type ScorerClip = 'celly_knee' | 'celly_knee_low' | 'celly_pump' | 'celly_wide' | 'celly_stick' | 'celly_calm' | 'celly_glass'
+type Shares = Partial<Record<ScorerClip, number>>
+/** How often each is seen, from the footage (K:/codex-lab/celly5/study.md), by what the goal was worth. */
+const CELLY_SHARES: { blowout: Shares; behind: Shares; normal: Shares; big: Shares } = {
+  blowout: { celly_calm: 1 },
+  behind: { celly_calm: 0.7, celly_pump: 0.2, celly_stick: 0.1 },
+  normal: { celly_knee: 0.17, celly_knee_low: 0.13, celly_pump: 0.27, celly_wide: 0.16, celly_stick: 0.12, celly_calm: 0.15 },
+  big: { celly_glass: 0.34, celly_knee: 0.26, celly_wide: 0.16, celly_pump: 0.14, celly_stick: 0.1 },
+}
+const draw = (s: Shares, u: number): ScorerClip => {
+  const all = Object.entries(s) as Array<[ScorerClip, number]>
+  let x = u * all.reduce((n, [, v]) => n + v, 0)
+  for (const [c, v] of all) if ((x -= v) < 0) return c
+  return all[all.length - 1]![0]
+}
+/**
+ * The scorer's celebration: by the moment (goalGather.ts goalEnergy: 0 a blowout, under 1 a consolation, over 1.1 an
+ * overtime or late winner, a hat trick, a comeback), and by the man - each has a favourite he goes to about half the time.
+ */
+export function scorerClip(playerId: string, energy: number, goal: string): ScorerClip {
+  const s = CELLY_SHARES[energy <= 0 ? 'blowout' : energy < 0.9 ? 'behind' : energy > 1.1 ? 'big' : 'normal']
+  const fav = draw(CELLY_SHARES.normal, hash01(playerId + '#favourite'))
+  if (s[fav] && hash01(`${playerId}#again#${goal}`) < 0.5) return fav
+  return draw(s, hash01(`${playerId}#celly#${goal}`))
 }
 
 export interface LocoState {

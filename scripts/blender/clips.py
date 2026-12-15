@@ -520,7 +520,8 @@ def skater_clips(arm):
         return [(0, P(stick=carry(0.0))), (4, k1), (10, k2), (16, k3), (26, P(**down0))]
     A('hit_fall_side_L', side_fall(1))
     A('hit_fall_side_R', side_fall(-1))
-    glass = dict(handL=(0.95, hipY + 2.5, 1.15), handR=(-0.95, hipY + 2.35, 1.15), stick=dict(hand='R', dir=(0.1, 0.95, 0.25), grip=3.6))
+    # (the free glove on the glass beside his head: any nearer and the forearm lies across his face)
+    glass = dict(handL=(1.5, hipY + 1.95, 0.95), handR=(-0.95, hipY + 2.35, 1.15), stick=dict(hand='R', dir=(0.1, 0.95, 0.25), grip=3.6))
     A('pinned_boards', [
         (0, P(stick=carry(0.0))),
         (3, P(lean=-0.05, roll=0.1, look=(0.1, 0.9), L=leg(0.45, 0.2, 0.8), R=leg(0.45, 0.2, 0.8), hip=(0, None, 0.25), **glass)),

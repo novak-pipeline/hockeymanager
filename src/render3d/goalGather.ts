@@ -1,8 +1,8 @@
 /** The first few seconds of a goal. Keep each arrival on the same shoulder until the line leaves. */
 import { clampToRink } from './math'
 import { nearestBoards } from './rinkShape'
-import { hash01 } from './animCatalog'
-import { GLIDE, type GoalGlide } from './goalGlide'
+import { hash01, scorerClip, type ScorerClip } from './animCatalog'
+import type { GoalGlide } from './goalGlide'
 
 type Goal = { side: string; scorer?: string; period?: number; clock?: number }
 export function goalEnergy(goals: Goal[], i: number): number {
@@ -30,17 +30,43 @@ export function goalAngle(x: number, z: number): number {
   return Math.atan2(-Math.sign(x || 1), Math.max(-0.58, Math.min(0.75, -z / 25)))
 }
 
-type Man = { id: string; x: number; z: number }
+type Man = { id: string; x: number; z: number; /** Shoots right: the arm off his stick is the right one. */ right?: boolean }
+/** Where a team-mate goes: two with an arm round him, one behind who gets the helmet, one a step off the group. */
+export type MateRole = 'near' | 'tap' | 'edge'
+export interface Mate {
+  role: MateRole
+  /** +1 = on the scorer's left. */
+  side: 1 | -1
+  /** His free arm is on the scorer's side. */
+  easy: boolean
+  /** Seconds after the goal he opened his arms, and got there (Infinity: not yet); when he goes. */
+  open: number
+  at: number
+  leave: number
+}
+/** Seconds after the goal each sets off, and peels away (a beat apart, man by man). */
+const TURN_UP: Record<MateRole, { go: number; leave: number }> = { near: { go: 0.5, leave: 6.1 }, tap: { go: 0.5, leave: 5.9 }, edge: { go: 0.5, leave: 5.5 } }
+/** How they skate to him and back to the stream's own place for them: never faster than a hard stride, easing in. */
+const RIDE = { top: 23, gain: 2.3, accel: 26, openFt: 17, thereFt: 1.1, leave: 6.3 } as const
+/** Seconds after the goal the line is all back where the stream has it. */
+export const GATHER_END = 12
+/** Feet from the scorer: to his side, and behind him. */
+const PLACE: Record<MateRole, { side: number; back: number }> = { near: { side: 2.45, back: 0.3 }, tap: { side: 1.2, back: 2.45 }, edge: { side: 4.7, back: 1.9 } }
+
 export class GoalGather {
   private slots = new Map<string, number>()
+  readonly mates = new Map<string, Mate>()
   /** Which side of his line each man gives him room on: picked once, or a man crossing it would jump back and forth. */
   private aside = new Map<string, number>()
-  readonly offsets = new Map<string, { dx: number; dz: number; face?: number }>()
-  readonly gesture: number
-  finish: 'nod' | 'point' | 'pump' | 'salute' | 'slide' | 'ride' | 'glass'
-  pane?: ReturnType<typeof nearestBoards>
+  /** `face`: the way he turns; `turn`: whatever speed he moves at (in the group he faces it, not his travel). */
+  readonly offsets = new Map<string, { dx: number; dz: number; face?: number; turn?: boolean }>()
+  clip: ScorerClip
   landed = false
   viewOffset?: number
+  /** Where each man is drawn now and how fast he goes (ft, ft/s): he skates to his place, he is not slid there. */
+  private readonly rides = new Map<string, { x: number; z: number; vx: number; vz: number; home: boolean }>()
+  private readonly stream = new Map<string, { x: number; z: number }>()
+  private last = -1
   /** The scorer's own path (goalGlide.ts), planned by the renderer once he is off his shot. */
   glide: GoalGlide | null = null
   /** Which side of him the lens goes: the side of his stick, so the arm he throws up is never across his face. +1 = his left. */
@@ -51,11 +77,13 @@ export class GoalGather {
     const a = this.glide ? this.glide.at(2.2).heading : goalAngle(x,z)
     if (this.viewOffset === undefined) {
       let best = Infinity
-      for (const offset of this.glide ? [.4,.2,.62,-.12,.9,-.35,-.65,-.95].map(o => o * this.lensSide) : [0,.32,-.32,.65,-.65,.94,-.94]) {
+      // (at the glass his back is to the ice: from along the boards, level with him)
+      const want = this.glide?.kind === 'glass' ? 1.95 : .4
+      for (const offset of this.glide ? (want > 1 ? [1.95,1.6,2.3,-1.95,-1.6,-2.3] : [.4,.2,.62,-.12,.9,-.35,-.65,-.95]).map(o => o * this.lensSide) : [0,.32,-.32,.65,-.65,.94,-.94]) {
         const fx = Math.sin(a+offset), fz = Math.cos(a+offset)
         const off = (p: { x: number; z: number }) => nearestBoards(p.x+fx*20,p.z+fz*20).dist < 2 || Math.abs(p.z+fz*20)>41 || Math.abs(p.x+fx*20)>98
         if (this.glide ? false : off({ x, z })) continue
-        let cost = this.glide ? Math.abs(offset - .4 * this.lensSide) : Math.abs(offset)
+        let cost = this.glide ? Math.abs(offset - want * this.lensSide) : Math.abs(offset)
         // (the lens rides along: it has to be over ice from the cut to the end of his clip)
         if (this.glide) for (const t of [1.2,2.4,3.6]) if (off(this.glide.at(t))) cost += 3
         for (const p of traffic) {
@@ -68,41 +96,205 @@ export class GoalGather {
     }
     return a + (this.viewOffset ?? 0)
   }
-  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string) {
-    this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
-    this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
-      : this.gesture === 1 && passer ? 'point' : this.gesture === 3 ? 'salute' : 'pump'
+  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string, key: string | number = 0) {
+    this.clip = scorerClip(scorer, energy, String(key))
   }
 
-  step(men: Man[], t: number, foes: Man[] = []): void {
+  /**
+   * Who does what, settled once as they set off. A man is best on the side where the arm off his stick is the one
+   * next to the scorer; the two nearest take those places, the next comes in behind, the last stays at the edge.
+   */
+  private cast(men: Man[], centre: { x: number; z: number }, heading: number): void {
+    const far = (p: Man) => Math.hypot(p.x - centre.x, p.z - centre.z)
+    const line = men.filter((p) => p.id !== this.scorer && far(p) < 75).sort((a, b) => far(a) - far(b))
+    const free: Array<1 | -1> = [1, -1]
+    for (const [i, p] of line.entries()) {
+      const across = (p.x - centre.x) * Math.cos(heading) - (p.z - centre.z) * Math.sin(heading)
+      const good: 1 | -1 = p.right ? 1 : -1
+      const role: MateRole = i < 2 ? 'near' : i === 2 ? 'tap' : 'edge'
+      let side: 1 | -1 = role === 'near' ? (free.includes(good) ? good : free[0]!) : role === 'tap' ? (-this.lensSide as 1 | -1) : across > 0 ? 1 : -1
+      if (role === 'near') free.splice(free.indexOf(side), 1)
+      this.mates.set(p.id, { role, side, easy: side === good, open: Infinity, at: Infinity, leave: TURN_UP[role].leave + hash01(p.id + '#leave') * 0.4 })
+    }
+  }
+
+  step(men: Man[], t: number, foes: Man[] = [], along?: (id: string, z: number) => { dx: number; dz: number } | null): void {
     this.offsets.clear()
     const s = men.find(p => p.id === this.scorer)
-    const G = this.glide
-    if (!s || t <= 0 || t >= (G ? GLIDE.end : 5.2)) return
-    const on = G?.at(t)
-    const a = on ? on.heading + (this.viewOffset ?? 0) : goalAngle(s.x, s.z)
-    const fx = Math.sin(a), fz = Math.cos(a)
-    const centre = on ? { x: on.x, z: on.z } : clampToRink(s.x, s.z, 6)
-    if (!on && Math.abs(centre.z) < 10 && Math.abs(centre.x) > 79) {
-      centre.x += (Math.sign(centre.x) * 79 - centre.x) * rise((10 - Math.abs(centre.z)) / 4)
+    if (!s || t <= 0) return
+    if (this.glide) this.round(this.glide, s, men, t, foes, along)
+    else this.plain(s, men, t)
+  }
+
+  /** One man skated toward a spot that is itself moving; returns how far off it he still is. */
+  private ride(r: { x: number; z: number; vx: number; vz: number }, to: { x: number; z: number; vx: number; vz: number }, dt: number, id = ''): number {
+    const dx = to.x - r.x, dz = to.z - r.z, d = Math.hypot(dx, dz)
+    const pull = Math.min(RIDE.top, RIDE.gain * d) / (d || 1), with_ = rise((12 - d) / 9)
+    let wx = dx * pull + to.vx * with_, wz = dz * pull + to.vz * with_
+    // round the others, not through them (a wide berth on the way, arm's length once he is nearly there)
+    const berth = 2.4 + 2.2 * rise((d - 1) / 4)
+    for (const [k, q] of this.rides) {
+      if (k === id || q.home) continue
+      const ox = r.x - q.x, oz = r.z - q.z, o = Math.hypot(ox, oz)
+      if (o > berth || o < 0.01) continue
+      const f = ((berth - o) * 5) / o
+      // (off to the side of his line as well, or two men meeting head on only stop each other)
+      wx += ox * f - oz * f * 0.6
+      wz += oz * f + ox * f * 0.6
     }
-    if (!on && this.finish === 'glass') {
-      this.pane ??= nearestBoards(s.x,s.z)
-      const b = this.pane
-      if (b.dist > 25 || (Math.abs(b.z)<9 && Math.abs(s.x)<89)) this.finish = 'slide'
-      else {
-        centre.x = b.x - b.nx * 1.45
-        centre.z = b.z - b.nz * 1.45
+    const v = Math.hypot(wx, wz)
+    if (v > RIDE.top) { wx *= RIDE.top / v; wz *= RIDE.top / v }
+    const ax = wx - r.vx, az = wz - r.vz, a = Math.hypot(ax, az), most = RIDE.accel * dt
+    const k = a > most ? most / a : 1
+    r.vx += ax * k
+    r.vz += az * k
+    r.x += r.vx * dt
+    r.z += r.vz * dt
+    return d
+  }
+
+  /** With a path under him: his moment first, then the men come to him, ride along with him and go. */
+  private round(G: GoalGlide, s: Man, men: Man[], t: number, foes: Man[], along?: (id: string, z: number) => { dx: number; dz: number } | null): void {
+    if (t >= GATHER_END) return
+    const dt = this.last < 0 ? 0 : Math.max(0, Math.min(0.1, t - this.last))
+    this.last = t
+    const on = G.at(t), h = on.heading
+    if (!this.mates.size && t > 0.45) this.cast(men, G.at(3.5), G.at(3.5).heading)
+    // the lens's line: ahead of him along it (depth) and off it (across)
+    const a = h + (this.viewOffset ?? 0), fx = Math.sin(a), fz = Math.cos(a)
+    const line = (p: { x: number; z: number }) => ({ depth: (p.x - on.x) * fx + (p.z - on.z) * fz, across: (p.x - on.x) * fz - (p.z - on.z) * fx })
+    const aside = (id: string, across: number) => {
+      let side = this.aside.get(id)
+      if (side === undefined) {
+        // (along the boards there is only one way to give room: out onto the ice)
+        const end = G.at(2.8), b = nearestBoards(end.x, end.z)
+        side = b.dist < 13 ? (Math.sign(b.nx * -fz + b.nz * fx) || 1) : Math.sign(across) || 1
+        this.aside.set(id, side)
+      }
+      return side
+    }
+    const put = (p: Man, x: number, z: number, face?: number, turn?: boolean) => {
+      const q = clampToRink(x, z, 1.45)
+      this.offsets.set(p.id, { dx: q.x - p.x, dz: q.z - p.z, ...(face === undefined ? {} : { face }), ...(turn ? { turn } : {}) })
+    }
+    const vx = Math.sin(h) * on.speed, vz = Math.cos(h) * on.speed
+    const lx = Math.cos(h), lz = -Math.sin(h), ux = Math.sin(h), uz = Math.cos(h)
+    const out: Array<{ p: Man; x: number; z: number; face?: number; turn?: boolean }> = []
+    const before = new Map([...this.rides].map(([id, r]) => [id, { x: r.x, z: r.z }]))
+    // each man's own place in the stream, and how fast it goes
+    // (`along`: where the renderer draws him along his bench for the gloves, once he is back)
+    const home = (p: Man) => {
+      const o = along?.(p.id, p.z), x = p.x + (o?.dx ?? 0), z = p.z + (o?.dz ?? 0)
+      const was = this.stream.get(p.id), v = was && dt > 0 ? { vx: Math.max(-25, Math.min(25, (x - was.x) / dt)), vz: Math.max(-25, Math.min(25, (z - was.z) / dt)) } : { vx: 0, vz: 0 }
+      this.stream.set(p.id, { x, z })
+      return { x, z, ...v }
+    }
+    // back to the stream's place: skated, until he is on it
+    const back = (p: Man, r: { x: number; z: number; vx: number; vz: number; home: boolean }, at: ReturnType<typeof home>) => {
+      if (this.ride(r, at, dt, p.id) < 0.2) r.home = true
+      if (!r.home) out.push({ p, x: r.x, z: r.z })
+    }
+    const sAt = home(s)
+    if (t < RIDE.leave) {
+      const w = G.share(t)
+      out.push({ p: s, x: s.x + w * (on.x - s.x), z: s.z + w * (on.z - s.z), face: h, turn: true })
+      this.rides.set(s.id, { x: on.x, z: on.z, vx, vz, home: false })
+    } else {
+      const r = this.rides.get(s.id)
+      if (r && !r.home) back(s, r, sAt)
+    }
+    for (const p of men) {
+      if (p === s) continue
+      const m = this.mates.get(p.id), at = home(p)
+      if (!m || t < TURN_UP[m.role].go) continue
+      let r = this.rides.get(p.id)
+      if (!r) this.rides.set(p.id, r = { x: p.x, z: p.z, vx: at.vx, vz: at.vz, home: false })
+      if (t >= m.leave) { if (!r.home) back(p, r, at); continue }
+      // (he has his moment first: until then they ride behind him, off his shoulders, and close in as he comes out of it)
+      const wait = 1 - rise((t - 3) / 0.8)
+      const P = { side: PLACE[m.role].side + 3.5 * wait, back: PLACE[m.role].back + 4 * wait }
+      // drifting a little against him, never in step
+      const sway = Math.sin(t * 1.9 + hash01(p.id) * 6) * 0.12
+      const to = { x: on.x + lx * m.side * (P.side + sway) - ux * P.back, z: on.z + lz * m.side * (P.side + sway) - uz * P.back, vx, vz }
+      // round the outside of the picture while he has it to himself, never across it
+      const q = line(r)
+      if (t < 4 && q.depth > 0.4 && Math.hypot(to.x - r.x, to.z - r.z) > 2) {
+        const side = aside(p.id, q.across)
+        if (side * q.across < 6.5 || side !== Math.sign(line(to).across)) {
+          to.x = on.x + fz * side * 7 - fx * 2.5
+          to.z = on.z - fx * side * 7 - fz * 2.5
+        }
+      }
+      const d = this.ride(r, to, dt, p.id)
+      const gap = Math.hypot(on.x - r.x, on.z - r.z)
+      if (m.open === Infinity && t > 2.1 && gap < RIDE.openFt) m.open = t
+      if (m.at === Infinity && wait < 0.2 && m.open < t - 0.45 && d < RIDE.thereFt) { m.at = t; m.leave = Math.max(m.leave, Math.min(7, t + 1.5)) }
+      const near = rise((9 - gap) / 5)
+      const turn = m.role === 'tap' ? 0.25 : m.role === 'edge' ? 0.8 : m.easy ? 0.45 : 1.35
+      out.push({ p, x: r.x, z: r.z, ...(near > 0.3 ? { face: h - m.side * turn, turn: true } : {}) })
+    }
+    // nobody inside anybody (the scorer gives to no one while it is his): kept in the ride itself, so it stays smooth
+    for (let pass = 0; pass < 2; pass++) for (const [i, p] of out.entries()) for (const q of out.slice(0, i)) {
+      const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz)
+      // (arm in arm they are close; on the way in and out a man keeps his own width)
+      const own = p.p === s || q.p === s || [p, q].every((o) => (this.mates.get(o.p.id)?.at ?? Infinity) < t) ? 2.35 : 2.9
+      if (d >= own) continue
+      const angle = d > 0.01 ? Math.atan2(dx, dz) : hash01(p.p.id) * Math.PI * 2
+      const push = Math.min(own - d, dt * 14), nx = Math.sin(angle), nz = Math.cos(angle)
+      const both = q.p !== s || t >= RIDE.leave
+      for (const [o, k] of [[p, both ? 0.5 : 1], [q, both ? -0.5 : 0]] as const) {
+        o.x += nx * push * k
+        o.z += nz * push * k
+        const r = k ? this.rides.get(o.p.id) : undefined
+        if (!r) continue
+        r.x = o.x
+        r.z = o.z
+        // ...and he stops pressing into him
+        const into = (r.vx * nx + r.vz * nz) * Math.sign(k)
+        if (into < 0) { r.vx -= nx * into * Math.sign(k) * 0.5; r.vz -= nz * into * Math.sign(k) * 0.5 }
       }
     }
-    // his moment first: with a path under him the others set off late and reach him as he comes up out of it
-    const w = on ? rise((t - 1.85) / 1.95) * (1 - rise((t - 4.9) / 1.5))
-      : rise(t / (this.finish === 'glass' ? 1.82 : 1.25)) * (1 - rise((t - 3.55) / 1.05))
+    for (const o of out) {
+      const r = this.rides.get(o.p.id), was = before.get(o.p.id)
+      if (r && was && dt > 0 && (o.p !== s || t >= RIDE.leave)) {
+        const d = Math.hypot(r.x - was.x, r.z - was.z), most = 27 * dt
+        if (d > most) { o.x = r.x = was.x + ((r.x - was.x) * most) / d; o.z = r.z = was.z + ((r.z - was.z) * most) / d }
+      }
+      put(o.p, o.x, o.z, o.face, o.turn)
+    }
+    // the other side leaves him the ice: nobody skates through his celebration, the lens's line or the group round him
+    for (const p of foes) {
+      const hold = rise((t - 0.5) / 1.1) * (1 - rise((t - 7.6) / 1.4))
+      if (hold <= 0) continue
+      const { depth, across } = line(p)
+      let x = p.x, z = p.z
+      if (depth > -6 && depth < 26) {
+        const side = aside(p.id, across), go = side * Math.max(0, 9 - side * across) * hold * rise((depth + 6) / 5) * rise((26 - depth) / 5)
+        x += go * fz
+        z -= go * fx
+      }
+      const ox = x - on.x, oz = z - on.z, d = Math.hypot(ox, oz) || 1, push = Math.max(0, 11 - d) * hold / d
+      x += ox * push
+      z += oz * push
+      if (x !== p.x || z !== p.z) put(p, x, z)
+    }
+  }
+
+  /** No path (his model has no clip): the line gathers where he is. */
+  private plain(s: Man, men: Man[], t: number): void {
+    if (t >= 5.2) return
+    const a = goalAngle(s.x, s.z)
+    const fx = Math.sin(a), fz = Math.cos(a)
+    const centre = clampToRink(s.x, s.z, 6)
+    if (Math.abs(centre.z) < 10 && Math.abs(centre.x) > 79) {
+      centre.x += (Math.sign(centre.x) * 79 - centre.x) * rise((10 - Math.abs(centre.z)) / 4)
+    }
+    const w = rise(t / 1.25) * (1 - rise((t - 3.55) / 1.05))
     const distance = (p: Man) => Math.hypot(p.x - centre.x, p.z - centre.z)
     const targets = men.slice().sort((p, q) => distance(p) - distance(q)).map(p => {
       const d = distance(p)
       let k = this.slots.get(p.id)
-      if (p !== s && k === undefined && d < (on ? 42 : 19) && t < 3.5) {
+      if (p !== s && k === undefined && d < 19 && t < 3.5) {
         const sign = (p.x - s.x) * fz - (p.z - s.z) * fx > 0 ? 1 : -1
         const taken = [...this.slots.values()]
         k = [sign, -sign, 2 * sign, -2 * sign, 0].find(v => !taken.includes(v))
@@ -110,49 +302,23 @@ export class GoalGather {
       }
       const lateral = k ? Math.sign(k) * (Math.abs(k) === 1 ? 2.85 : 3.5) : 0
       const back = p === s ? 0 : Math.abs(k ?? 0) === 1 ? 0.55 : 3.75
-      const mix = p === s ? (G ? G.share(t) : w) : k === undefined ? 0 : w * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
-      const x = p.x + mix * (centre.x + lateral * fz - back * fx - p.x)
-      const z = p.z + mix * (centre.z - lateral * fx - back * fz - p.z)
-      return { p, x, z, face: on && p === s ? on.heading : p === s && this.finish === 'glass' && this.pane && t < 2.37
-        ? Math.atan2(this.pane.nx,this.pane.nz) + .8 : a - Math.sign(lateral) * .65 }
+      const mix = p === s ? w : k === undefined ? 0 : w * rise((19 - d) / 9)
+      return { p, x: p.x + mix * (centre.x + lateral * fz - back * fx - p.x), z: p.z + mix * (centre.z - lateral * fx - back * fz - p.z), face: a - Math.sign(lateral) * .65 }
     })
     // Hold a little room even on the way in and out, before the renderer's follow spring.
     for (let pass = 0; pass < 3; pass++) for (const [i, p] of targets.entries()) {
       for (let j = 0; j < i; j++) {
-        const q = targets[j], dx = p.x - q.x, dz = p.z - q.z
+        const q = targets[j]!, dx = p.x - q.x, dz = p.z - q.z
         const d = Math.hypot(dx, dz)
         if (d >= 2.85) continue
         const angle = d ? Math.atan2(dx, dz) : hash01(p.p.id) * Math.PI * 2
-        if (on && p.p === s) { q.x -= Math.sin(angle) * (2.85 - d) * w; q.z -= Math.cos(angle) * (2.85 - d) * w; continue }
         p.x += Math.sin(angle) * (2.85 - d) * w
         p.z += Math.cos(angle) * (2.85 - d) * w
       }
     }
-    // (feet he has to give way by: `want`, off the line from the scorer to the lens)
-    const room = (p: Man, want: number, k: number): { x: number; z: number } => {
-      const dx = p.x - centre.x, dz = p.z - centre.z
-      const depth = dx * fx + dz * fz, across = dx * fz - dz * fx
-      if (depth < -6 || depth > 24) return p
-      let side = this.aside.get(p.id)
-      if (side === undefined) this.aside.set(p.id, side = Math.sign(across) || 1)
-      const go = side * Math.max(0, want - side * across) * k * rise((depth + 6) / 5) * rise((24 - depth) / 5)
-      return { x: p.x + go * fz, z: p.z - go * fx }
-    }
-    for (const { p, x: px, z: pz, face } of targets) {
-      const { x, z } = on && p !== s && t < 4.2 ? room({ id: p.id, x: px, z: pz }, 4.2, rise((t - 0.6) / 0.7) * rise((4.2 - t) / 0.5)) : { x: px, z: pz }
+    for (const { p, x, z, face } of targets) {
       const q = clampToRink(x, z, 1.45)
       this.offsets.set(p.id, { dx: q.x - p.x, dz: q.z - p.z, face })
-    }
-    // the other side leaves him the ice: nobody skates through his celebration or between him and the lens
-    if (on) for (const p of foes) {
-      const hold = rise((t - 0.5) / 1.1) * (1 - rise((t - 5) / 1.5))
-      const r = room(p, 9, hold)
-      // ...nor into the group round him
-      const ox = r.x - centre.x, oz = r.z - centre.z, d = Math.hypot(ox, oz) || 1
-      const out = Math.max(0, 10 - d) * hold / d
-      if (r === p && !out) continue
-      const q = clampToRink(r.x + ox * out, r.z + oz * out, 1.45)
-      this.offsets.set(p.id, { dx: q.x - p.x, dz: q.z - p.z })
     }
   }
 }

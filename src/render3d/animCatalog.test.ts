@@ -16,7 +16,7 @@ import {
   distToBoards,
   hitPlan,
   hitPushDir,
-  celebrationFor,
+  scorerClip,
   locomotionWeights,
   wantsHockeyStop,
   withMocapClips,
@@ -32,7 +32,7 @@ describe('clip catalogue', () => {
       'skate_stride', 'skate_glide', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle',
       'shot_wrist', 'shot_slap', 'shot_onetimer', 'pass', 'faceoff_crouch', 'faceoff_draw',
       'check', 'check_boards', 'hit_stagger', 'hit_stumble', 'hit_fall', 'getup', 'pinned_boards',
-      'celly_fistpump', 'celly_armsup', 'celly_hug', 'celly_knee', 'celly_pump', 'rookie_lap', 'salute', 'bench_standup',
+      'celly_fistpump', 'celly_armsup', 'celly_hug', 'celly_knee', 'celly_knee_low', 'celly_pump', 'celly_wide', 'celly_stick', 'celly_calm', 'celly_glass', 'celly_huddle', 'mate_open', 'mate_hug', 'mate_cheer', 'rookie_lap', 'salute', 'bench_standup',
     ]) expect(SKATER_CLIPS).toContain(n)
     for (const n of ['g_stance', 'g_butterfly', 'g_glove_save', 'g_blocker_save', 'g_pad_save', 'g_scramble', 'g_dejected']) {
       expect(GOALIE_CLIPS).toContain(n)
@@ -216,10 +216,24 @@ describe('boards + hits', () => {
 })
 
 describe('celebrations', () => {
-  it('a player keeps the same celebration (stable, not random)', () => {
-    expect(celebrationFor('p42')).toBe(celebrationFor('p42'))
-    const kinds = new Set(Array.from({ length: 40 }, (_, i) => celebrationFor('p' + i)))
-    expect(kinds.size).toBe(2)
+  it('a goal keeps its celebration, a player has a favourite but not every time, and the knee and the pump lead', () => {
+    expect(scorerClip('p42', 1, '900')).toBe(scorerClip('p42', 1, '900'))
+    const all = new Map<string, number>()
+    for (let p = 0; p < 60; p++) {
+      const mine = new Map<string, number>()
+      for (let g = 0; g < 40; g++) {
+        const c = scorerClip('p' + p, 1, String(g * 37))
+        mine.set(c, (mine.get(c) ?? 0) + 1)
+        all.set(c, (all.get(c) ?? 0) + 1)
+      }
+      const top = Math.max(...mine.values()) / 40
+      expect(top).toBeGreaterThan(0.35)
+      expect(top).toBeLessThan(0.95)
+    }
+    const share = (c: string) => (all.get(c) ?? 0) / 2400
+    expect(share('celly_knee') + share('celly_knee_low')).toBeGreaterThan(0.2)
+    expect(share('celly_pump')).toBeGreaterThan(0.15)
+    expect(share('celly_calm')).toBeLessThan(0.3)
   })
 })
 

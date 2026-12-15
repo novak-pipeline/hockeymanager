@@ -109,7 +109,7 @@ type Bones = Record<string, THREE.Bone>
 
 export class Inertializer {
   private readonly rigs = new WeakMap<object, RigInertia>()
-  constructor(readonly bones: readonly string[], readonly posBones: readonly string[]) {}
+  constructor(readonly bones: readonly string[], readonly posBones: readonly string[], private readonly maxAngle: number = INERTIA.maxAngle) {}
 
   /** Forget a rig (a seek, a rig handed to another player, hidden). */
   reset(rig: object): void {
@@ -151,7 +151,7 @@ export class Inertializer {
         _c.copy(_b).invert().premultiply(_a) // out * in^-1
         quatToVec(_c, st.ox, i * 3)
         const ang = Math.hypot(st.ox[i * 3]!, st.ox[i * 3 + 1]!, st.ox[i * 3 + 2]!)
-        if (ang > INERTIA.maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * INERTIA.maxAngle) / ang
+        if (ang > this.maxAngle) for (let k = 0; k < 3; k++) st.ox[i * 3 + k] = (st.ox[i * 3 + k]! * this.maxAngle) / ang
         angVel(_a.fromArray(st.outQ1, i * 4), _b.fromArray(st.outQ, i * 4), dt, _w0)
         angVel(_a.fromArray(st.inQ1, i * 4), _b.fromArray(st.inQ, i * 4), dt, _w1)
         for (let k = 0; k < 3; k++) st.ov[i * 3 + k] = _w0[k]! - _w1[k]!

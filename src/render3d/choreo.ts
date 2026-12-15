@@ -29,7 +29,8 @@ import { blendClip } from './animLayer'
 import type { BakedClip } from './gltfAthlete'
 import {
   CLIPS,
-  celebrationFor,
+  scorerClip,
+  type ScorerClip,
   distToBoards,
   goalieLocoWeights,
   hitPlan,
@@ -484,6 +485,8 @@ export class Choreographer {
   directedHits = false
   onDeke?: (cue: ActionCue, goalie: boolean) => void
   goalEnergy: (t: number) => number = () => 1
+  /** The clip the renderer settled on for the man celebrating now. */
+  scorerClipNow: ((id: string) => ScorerClip | null) | null = null
   /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
   onHit: ((h: HitLanded) => void) | null = null
 
@@ -743,7 +746,8 @@ export class Choreographer {
       for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
       // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
       const energy = this.goalEnergy(c.absT)
-      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId))
+      // (the renderer's say, when he had to change his mind: no boards near enough to jump at, too slow to slide)
+      scorer.layer.play(this.scorerClipNow?.(c.actorId) ?? scorerClip(c.actorId, energy, String(c.absT)))
     }
     if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
     // Shoulder contact is driven by actual arrival in the renderer.
