@@ -53,6 +53,15 @@ const api = {
     status: (): Promise<{ available: boolean; bytes?: number }> => ipcRenderer.invoke('office:status'),
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('office:file', name),
   },
+  /** Saved replays (see src/main/replays.ts): their own files, not part of any career. */
+  replays: {
+    list: (): Promise<Array<Record<string, unknown>>> => ipcRenderer.invoke('replays:list'),
+    read: (id: string): Promise<string> => ipcRenderer.invoke('replays:read', id),
+    write: (id: string, json: string): Promise<void> => ipcRenderer.invoke('replays:write', id, json),
+    rename: (id: string, name: string): Promise<void> => ipcRenderer.invoke('replays:rename', id, name),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke('replays:delete', id),
+    export: (name: string, video: Uint8Array): Promise<string | null> => ipcRenderer.invoke('replays:export', name, video),
+  },
   /** The arena art for watched games (read-only; see src/main/arenaArt.ts). Absent art = procedural arena. */
   arena: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),

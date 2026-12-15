@@ -316,6 +316,17 @@ While it is on, the stock in-game shot cues (bench, penalty box, coach) are decl
 ceremonies still get theirs. Every cut and its reason is in `Rink3dRenderer.directorLog`. Measure the drawn picture with
 `scripts/dev/render3d-harness/director-meter.mjs`; look with `director-stills.mjs` and `director-reel.mjs`.
 
+### The playback bar and My Replays (2026-12-15)
+- `src/render2d/playback/marks.ts`: the events on the bar, `revealed()` and the axis. **No spoilers is a rule of this
+  file**: the axis is the game clock (60:00 until overtime is reached), marks exist only up to the furthest point
+  watched, and `playback.test.ts` checks that the drawn bar is identical whatever happens later. The mode cards show
+  typical lengths, not tonight's.
+- `src/renderer/components/playback/`: `PlaybackBar` (line, marks, controls), `VolumeControl`, `ClipPanel`,
+  `EventList`, `MyReplays`. Keys: Space/K play, J/L 10 s, arrows 5 s (Shift 30 s), `,` `.` one frame when paused,
+  F full screen, M mute, C clip. A skip stops at the end of a period, so an intermission is never jumped by accident.
+- A saved replay (`render2d/playback/clip.ts`) is its own slice of the stream with names, numbers, hands, kits and
+  camera (about 25 KB gzipped for 11 s), written by `src/main/replays.ts` to `<userData>/replays`, outside the saves.
+
 ## 6. Verification and gates
 - **Tests:**
   - `broadcastStorylines.test.ts`: earned-only, evidence rules, priority,

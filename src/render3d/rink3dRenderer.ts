@@ -2865,6 +2865,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.playing ? this.pause() : this.play()
   }
 
+  private oneFrame = 0
+  /** While paused: the picture moves on by `seconds` of game and holds (the playback bar's frame step). */
+  stepFrame(seconds: number): void {
+    if (!this.playing && this.timeline && this.clockPos < this.timeline.duration) this.oneFrame = seconds
+  }
+
   /**
    * How fast "1x" really runs. A watched game at true speed was too quick to take in (shot to goal
    * in under a second); the owner found 0.75-0.8 of real time the natural pace (2026-12-05). The
@@ -3999,7 +4005,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // cap at 100ms to avoid spiral-of-death; a timestamp that runs BACKWARDS is a zero-length frame (a harness
     // taking the clock over stepped it back 5-6 s once: every playing clip got a negative time and sat at zero
     // weight until it had run that long again - a quarter of the skaters without their hold in every probe)
-    const dt = Math.min(Math.max(0, dtMs) / 1000, 0.1)
+    // (one frame on from a pause: the same step a playing game takes, then held again)
+    const one = this.oneFrame
+    this.oneFrame = 0
+    if (one > 0) this.playing = true
+    const dt = one > 0 ? one / Math.max(0.01, this.speed * this.pace) : Math.min(Math.max(0, dtMs) / 1000, 0.1)
     this.wallTime += dt
 
     if (this.playing && this.timeline) {
@@ -4060,6 +4070,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.composer.render(dt)
     if (this.probeSink) this.emitProbe(dt)
+    if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
   }

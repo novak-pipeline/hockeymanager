@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import electronUpdater from 'electron-updater'
 import { registerSaveIpc, setHeaderReader } from './saves'
+import { registerReplayIpc } from './replays'
 import { readHeaderInWorker } from './readHeaderInWorker'
 import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
@@ -132,6 +133,7 @@ function createWindow(): void {
 app.whenReady().then(() => {
   setHeaderReader(readHeaderInWorker)
   registerSaveIpc(ipcMain)
+  registerReplayIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)
   registerOfficeIpc(ipcMain)

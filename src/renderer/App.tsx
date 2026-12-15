@@ -71,6 +71,8 @@ import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
 import { SaveManager } from './components/SaveManager'
+import { MyReplaysHost } from './components/playback/MyReplays'
+import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
@@ -277,6 +279,7 @@ export function App(): JSX.Element {
               onContinue={() => resumeInfo && void openSave(resumeInfo.slot, resumeInfo.teamName)}
               onNewCareer={() => setPhase('setup')}
               onLoad={() => setLoadOpen(true)}
+              onReplays={useMyReplays.getState().show}
               onSettings={() => setPhase('settings')}
               onQuit={() => window.close()}
             />
@@ -328,6 +331,7 @@ export function App(): JSX.Element {
           {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} />}
         </SimContext.Provider>
       )}
+      <MyReplaysHost />
       <ToastStack />
     </>
   )
