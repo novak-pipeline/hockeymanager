@@ -166,8 +166,11 @@ const CARTOONY: ArtStyleSpec = {
 const ARENA_LIGHTS: ArtStyleSpec = {
   ...CLEAN,
   restyle: false,
-  banks: { x: 46, z: 66, y: 74, aimX: 30, aimZ: 0, angle: 0.8, penumbra: 0.7, intensity: 2.5, color: 0xfff6e8, fill: 1.0, fillColor: 0xcfe0ff, shadowRadius: 4, mapSize: 2048 },
-  crowd: { bright: 0.15, tint: 0x9dbcec },
+  // Solved for an even sheet (owner, 2026-12-15: "way too much glare in the middle ... too dark in the corners"):
+  // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
+  // enough for crisp shadows.
+  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.45, fillColor: 0xcfe0ff, shadowRadius: 4, mapSize: 4096 },
+  crowd: { bright: 0.24, tint: 0x9dbcec },
   fog: 0x07101d,
   background: 0x020409,
   contact: 1.6,
@@ -178,12 +181,12 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   hemi: { sky: 0xb9d0f5, ground: 0x6f88ad, intensity: 0.3 },
   key: 0.12,
   rims: 0.6,
-  envIntensity: 0.16,
+  envIntensity: 0.22,
   cleanIce: false,
   kitFlatten: 0,
   numberScale: 1,
   bloom: 0.24,
-  grade: { sat: 1.1, contrast: 1.08, vignette: 0.3, warmth: -0.006, lift: 0 },
+  grade: { sat: 1.1, contrast: 1.08, vignette: 0.1, warmth: -0.006, lift: 0 },
 }
 
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {

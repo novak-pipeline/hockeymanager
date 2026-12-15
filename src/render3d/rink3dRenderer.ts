@@ -1429,12 +1429,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       l.position.set(sx * b.x, b.y, sz * b.z)
       l.target.position.set(sx * b.aimX, 0, sz * b.aimZ)
       l.castShadow = true
-      l.shadow.mapSize.setScalar(b.mapSize)
+      l.shadow.mapSize.setScalar(sz > 0 ? b.mapSize : b.mapSize / 2)
       l.shadow.radius = b.shadowRadius
       l.shadow.bias = -0.0005
       l.shadow.normalBias = 0.03
-      l.shadow.camera.near = 40
-      l.shadow.camera.far = 230
+      const reach = Math.hypot(b.x, b.y, b.z)
+      l.shadow.camera.near = Math.max(20, reach - 190)
+      l.shadow.camera.far = reach + 190
       this.scene.add(l, l.target)
     }
   }
