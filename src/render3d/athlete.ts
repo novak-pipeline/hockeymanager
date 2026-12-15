@@ -1105,7 +1105,10 @@ export class AthleteRig {
     const tsL = turnY(shL, hipT, -yawT)
     const tsR = turnY(shR, hipT, -yawT)
     // a body with glove data closes its gloves round the shaft (holdArm)
-    const holds = !this.goalie && !!this.stick && !!this.gripAxis.L && !!this.gripAxis.R
+    // (a man with no stick in his hands, on the bench or in stripes, has nothing to hold: the search for the grip was
+    // a third of every frame, spent on sticks nobody sees)
+    const bare = B.stick.scale.x < 0.5
+    const holds = !bare && !this.goalie && !!this.stick && !!this.gripAxis.L && !!this.gripAxis.R
     if (this.goalie) {
       heel = { x: -0.62, y: 0.02, z: 1.6 }
       bladeDir = { x: 1, y: 0, z: 0.05 }
@@ -1240,6 +1243,7 @@ export class AthleteRig {
               return this.holdAt(0, shR, pole, B.upperarm_R, B.forearm_R, this.holdFrame('R', _hr), sy, _h7.set(Pr.x, Pr.y, Pr.z), this.gripPalm.R, true)
             }
           : null
+        if (bare) return A
         return this.seatTop(heel, A, tsR, tsL, toV3(hipC), Lt, gapWant, hold)
       })()
       // The seat eases over time, in the chest's frame from his hip: the weighing
@@ -1610,7 +1614,7 @@ export class AthleteRig {
       const want = Math.min(len - 0.1, Math.max(0.3, P.clone().sub(heel).dot(dir)))
       const t = gripOnShaft(toV3(heel), toV3(dir), toV3(S), want, reach, 0.3, len - 0.1).t
       const G = heel.clone().addScaledVector(dir, t)
-      if (this.stick && this.gripAxis[h]) {
+      if (this.stick && this.gripAxis[h] && B.stick.scale.x >= 0.5) {
         // A body with glove data re-closes the glove round the shaft where the
         // clip moved it: nudging the clip's arm only put the PALM on the shaft
         // and left the glove 40-80 deg across it (one-timers, stops, starts).

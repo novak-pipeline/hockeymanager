@@ -209,6 +209,10 @@ const CONTACT_FRAME_S = 0.1
 export const REF_HELMET = 'referee'
 const REF_SWAP_FT = 35
 
+/** Bench men re-posed in one frame at most, and how many frames a calm bench takes to go round. */
+const BENCH_BUDGET = 10
+const BENCH_TURNS = 4
+
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
 // damped spring. The broadcast shot is deliberately slow and heavy, like a
@@ -1457,8 +1461,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const l = new THREE.SpotLight(sz > 0 ? b.color : b.fillColor, sz > 0 ? b.intensity : b.fill, 0, b.angle, b.penumbra, 0)
       l.position.set(sx * b.x, b.y, sz * b.z)
       l.target.position.set(sx * b.aimX, 0, sz * b.aimZ)
-      l.castShadow = true
-      l.shadow.mapSize.setScalar(sz > 0 ? b.mapSize : b.mapSize / 2)
+      // (only the two that make the shadows you see: the fill's are lost in the key's light and cost a pass each)
+      l.castShadow = sz > 0
+      l.shadow.mapSize.setScalar(b.mapSize)
       l.shadow.radius = b.shadowRadius
       l.shadow.bias = -0.0005
       l.shadow.normalBias = 0.03
@@ -2028,10 +2033,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       f.act = null
       this.paintBench(f, num)
     }
-    if (f.spot !== spot) {
-      f.spot = spot
-      f.posed = ''
-    }
+    // (by what it says, not which object it is: the spots are made afresh every frame, and taking each as a new seat
+    // re-posed the whole bench 60 times a second)
+    const was = f.spot
+    if (!was || was.x !== spot.x || was.z !== spot.z || was.y !== spot.y || was.heading !== spot.heading || was.pose !== spot.pose) f.posed = ''
+    f.spot = spot
     f.shown = true
   }
 
@@ -2071,6 +2077,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * his seat; a man about to go on walks to the door (no pop).
    */
   private benchLastT = -1
+  private benchTurn = 0
   private updateBench(absT: number, snap: PosSnapshot, dt: number): void {
     if (!this.bench) return
     const onIce = new Set<string>()
@@ -2090,6 +2097,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const boxed = boxedAt(this.benchPens, this.benchGoals, absT, onIce)
     const now = performance.now()
+    let budget = BENCH_BUDGET
+    let turn = 0
+    this.benchTurn++
     for (const team of ['home', 'away'] as const) {
       const b = this.bench[team]
       const inBox = boxed.filter((x) => x.side === team).map((x) => x.id)
@@ -2203,6 +2213,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const moving = mood !== 'calm' || act !== null
         // the head follows the play a few times a second, and only on screen
         if (!structural && (!f.rig.visible || now - f.posedWall < (moving ? 33 : 50))) continue
+        // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
+        // the next one slower still (it was 10 ms of a 27 ms frame)
+        if (!structural && (budget <= 0 || ((this.benchTurn + turn++) % BENCH_TURNS !== 0 && !moving))) continue
+        budget--
         f.posed = key
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
         this.poseBench(f, f.spot, look, x, z, heading)
