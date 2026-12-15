@@ -57,9 +57,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) —
-- `autopilot-watch.mjs` (58) —
-- `broadcast-snaps.mjs` (69) —
+- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
+- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `broadcast-snaps.mjs` (69) broadcast-snaps.mjs — screenshot the broadcast package on the dev harness.
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
 - `club-pages-snap.mjs` (109) One-off: load a saved long-history career into the REAL app (isolated user data, off-screen) and photograph Club Info (own club + a rival), a player…
 - `code-map.mjs` (98) —
@@ -703,6 +703,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ProgressTable.tsx` (63) Shared progress table — players' season ability/ceiling change with trend arrows. · ProgressTable
 - `RadarChart.tsx` (247) SVG hexagon radar chart for a six-axis RadarView. · RadarChartProps, RadarChart
 - `RecentFormCard.tsx` (162) — · RecentFormCard
+- `Rinkside.tsx` (102) RINKSIDE — the front-end look the owner picked (docs/ui-mockups/rinkside-title.html): an LED ticker, frosted-ice panels with skate scratches,… · RsPanel, RsButton, RsHeading, RsKicker, LedTicker, RinkLines
 - `SaveManager.tsx` (205) SAVE MANAGER (playtest F6) — save/load as a real game does it. · slugSlot, SaveManager
 - `ScoutGlobe.tsx` (411) The scouting globe (C4). · GlobeNation, ScoutGlobe
 - `SideNav.tsx` (51) — · SideNav
