@@ -211,7 +211,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
           <div className={answered ? '' : 'phone-face'} style={{ display: 'inline-block' }}>
             <PlayerFace faceId={live.faceId} name={live.callerName} size={72} />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 800, marginTop: 8 }}>{live.callerName}</div>
+          <div className="card-headline" style={{ marginTop: 8 }}>{live.callerName}</div>
           <div className="muted" style={{ fontSize: 12 }}>
             {answered
               ? `${live.callerRole} · on the line`
@@ -242,8 +242,8 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
 const OVERLAY: React.CSSProperties = { position: 'fixed', right: 20, bottom: 20, zIndex: 900 }
 const CARD: React.CSSProperties = {
   width: 280,
-  background: 'linear-gradient(180deg, var(--panel, #161a24) 0%, var(--bg1, #0f121a) 100%)',
-  border: '1px solid rgba(255,255,255,0.12)',
+  background: 'var(--ice-fill)',
+  border: '1px solid rgba(233,242,248,0.22)',
   borderRadius: 18,
   padding: '18px 16px',
   boxShadow: '0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',

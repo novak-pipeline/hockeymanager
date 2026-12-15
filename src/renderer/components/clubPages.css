@@ -76,7 +76,7 @@
   background: var(--bg1); border: 1px solid var(--line); border-radius: var(--radius);
   padding: var(--sp-3) var(--sp-4);
 }
-.ci-honour-count { font-size: 30px; font-weight: 900; min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.ci-honour-count { font-family: var(--display); font-size: 36px; font-weight: 900; min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 .ci-honour-gold .ci-honour-count { color: #e8b64c; }
 .ci-honour-silver .ci-honour-count { color: #b9c4d4; }
 .ci-honour-bronze .ci-honour-count { color: #c98d5b; }
@@ -148,7 +148,7 @@
   padding: 8px 10px; border-top: 3px solid var(--line);
 }
 .ci-season-year { font-size: 11px; color: var(--muted); font-weight: 700; }
-.ci-season-rank { font-size: 20px; font-weight: 850; line-height: 1.15; }
+.ci-season-rank { font-family: var(--display); font-size: 23px; font-weight: 850; line-height: 1.15; }
 .ci-season-rec { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ci-season-po { font-size: 11px; font-weight: 650; margin-top: 2px; }
 .ci-season-champion { border-top-color: #e8b64c; }
@@ -164,7 +164,7 @@
   clip-path: polygon(0 0, 100% 0, 100% 86%, 50% 100%, 0 86%);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.06);
 }
-.ci-banner-num { font-size: 24px; font-weight: 900; line-height: 1.05; }
+.ci-banner-num { font-family: var(--display); font-size: 29px; font-weight: 900; line-height: 1.05; }
 .ci-banner-name { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ci-banner-name .player-link { color: inherit; }
 
@@ -192,7 +192,7 @@
 @media (max-width: 1100px) { .cv-hero { grid-template-columns: 1fr; } }
 .cv-owner { display: flex; gap: var(--sp-4); align-items: flex-start; }
 .cv-eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
-.cv-mandate { font-size: 26px; font-weight: 850; letter-spacing: -0.3px; margin-top: 2px; }
+.cv-mandate { font-family: var(--display); font-size: 33px; font-weight: 800; letter-spacing: 0.01em; line-height: 1.05; text-transform: uppercase; margin-top: 2px; }
 .cv-quote { font-size: 14px; font-style: italic; line-height: 1.55; margin-top: 6px; color: var(--text); max-width: 60ch; }
 .cv-identity-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
 .cv-trait {

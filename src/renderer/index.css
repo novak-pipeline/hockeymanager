@@ -3195,7 +3195,8 @@ button.dash-banner:hover { filter: brightness(1.12); }
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   text-align: left; padding: 8px 12px; width: 100%;
 }
-.presser-option-hint { font-size: 11px; color: var(--muted); font-weight: 400; }
+.presser-option { white-space: normal; font-size: 16px; }
+.presser-option-hint { font-family: var(--rs-font-body); letter-spacing: 0; font-size: 11.5px; color: var(--muted); font-weight: 400; }
 
 /* Draft tab before the lottery (QA: was a raw "no draft in progress" warning). */
 .draft-not-open {
