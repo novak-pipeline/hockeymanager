@@ -123,6 +123,42 @@
 .po-halo { position: absolute; inset: -0.4%; border-radius: 4.4%; pointer-events: none; opacity: 0; transition: opacity 0.5s; box-shadow: 0 0 60px 8px color-mix(in srgb, var(--glow) 80%, transparent); }
 .po-card.up.shine .po-halo { opacity: 1; }
 
+/* the tell: what a rare finish does to the card before it turns */
+.po-edge, .po-tell { position: absolute; display: block; pointer-events: none; }
+.po-tell { z-index: 2; inset: 0; border-radius: 4.4%; overflow: hidden; }
+.po-edge { inset: -3%; border-radius: 7%; }
+.po-card.charge[class*='tell-'] .po-cover .gc-side { box-shadow: none; }
+/* Holo: the spectrum runs round the edge and the room takes its colours */
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.tell-holo .po-edge { background: conic-gradient(from var(--spin), #ff4f86, #ffa63a, #fff35c, #49f59a, #36cfff, #6a74ff, #e860ff, #ff4f86); filter: blur(0.5em) saturate(1.5); animation: po-spectrum 0.8s linear infinite, po-swell 1.7s ease-in both; }
+.tell-holo .po-tell { background: linear-gradient(112deg, transparent 34%, rgba(255, 79, 134, 0.7) 40%, rgba(255, 243, 92, 0.75) 46%, rgba(73, 245, 154, 0.75) 51%, rgba(54, 207, 255, 0.75) 56%, rgba(232, 96, 255, 0.7) 62%, transparent 68%) 0 0 / 260% 100%; mix-blend-mode: screen; animation: po-sweep 0.85s linear infinite; }
+.po.fin-holo .po-rays { background: conic-gradient(from 0deg, #ff4f86, #ffa63a, #fff35c, #49f59a, #36cfff, #6a74ff, #e860ff, #ff4f86); }
+.po.fin-holo .po-rays.on { opacity: 0.5; }
+.po.fin-holo .po-glow { filter: hue-rotate(0deg); animation: po-charge 0.42s ease-in-out infinite alternate, po-hue 1.4s linear infinite; }
+/* Cracked ice: the cover gives way in three blows */
+.tell-prism .po-edge { background: #cdf3ff; filter: blur(0.6em); animation: po-swell 1.9s ease-in both; }
+.tell-prism .po-tell { background: var(--fx-crack) center / 100% 100%, radial-gradient(60% 45% at 64% 31%, rgba(200, 242, 255, 0.75), transparent); filter: drop-shadow(0 0 0.3em #bdeeff); clip-path: circle(0 at 64% 31%); animation: po-crack 1.9s steps(1, end) both; }
+.po-card.charge.tell-prism .po-flip { animation: po-blows 1.9s linear both; }
+/* Gold foil: the cover is gilded from the bottom up */
+.tell-gold .po-edge { background: linear-gradient(180deg, #ffe391, #b57c14); filter: blur(0.6em); animation: po-swell 2s ease-in both; }
+.tell-gold .po-tell { background: linear-gradient(104deg, transparent 40%, #fffbe6 49%, #fff 50%, transparent 60%) 0 0 / 260% 100%, var(--fx-brush) center / 60% auto, linear-gradient(100deg, #8a5a08, #f2cf6a 30%, #a36c0c 52%, #ffe391 74%, #8a5a08); background-blend-mode: normal, overlay, normal; animation: po-gild 1.5s cubic-bezier(0.5, 0, 0.3, 1) both, po-sweep 1s 0.9s linear infinite; }
+.po-card.charge.tell-gold .po-flip { animation: none; }
+/* One of one: the lights go out, and something red is beating behind it */
+.po.fin-one .po-room { opacity: 0; transition: opacity 0.25s; }
+.po.fin-one .po-glow.charge { animation: none; opacity: 0; }
+.tell-one .po-edge { background: conic-gradient(from var(--spin), #ff2a12, #3a0603 20%, #ff2a12 38%, #3a0603 55%, #ffd0b5 62%, #ff2a12 70%, #3a0603 88%, #ff2a12); filter: blur(0.35em); animation: po-spectrum 2.4s linear infinite, po-heart 3s linear both; }
+.tell-one .po-tell { background: rgba(0, 0, 0, 0.86); animation: po-dim 0.3s ease-out both; }
+.po-card.charge.tell-one .po-flip { animation: none; }
+@keyframes po-spectrum { to { --spin: 360deg; } }
+@keyframes po-sweep { from { background-position: 130% 0, center, 0 0; } to { background-position: -60% 0, center, 0 0; } }
+@keyframes po-swell { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1.05); } }
+@keyframes po-hue { to { filter: hue-rotate(360deg); } }
+@keyframes po-crack { 0% { clip-path: circle(0 at 64% 31%); } 12% { clip-path: circle(22% at 64% 31%); } 42% { clip-path: circle(52% at 64% 31%); } 72% { clip-path: circle(120% at 64% 31%); } 100% { clip-path: circle(120% at 64% 31%); } }
+@keyframes po-blows { 0%, 11%, 18%, 41%, 48%, 71%, 80%, 100% { transform: rotateY(180deg); } 13% { transform: rotateY(180deg) translate(-5px, 4px) rotate(-1.2deg); } 43% { transform: rotateY(180deg) translate(7px, -4px) rotate(1.6deg); } 73% { transform: rotateY(180deg) translate(-9px, 6px) rotate(-2.2deg) scale(1.02); } }
+@keyframes po-gild { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes po-dim { from { opacity: 0; } }
+@keyframes po-heart { 0%, 8% { opacity: 0; } 12% { opacity: 1; } 17% { opacity: 0.25; } 21% { opacity: 0.85; } 36% { opacity: 0.1; } 40% { opacity: 1; } 45% { opacity: 0.25; } 49% { opacity: 0.9; } 62% { opacity: 0.12; } 66% { opacity: 1; } 70% { opacity: 0.35; } 74% { opacity: 1; } 84% { opacity: 0.3; } 90%, 100% { opacity: 1; transform: scale(1.04); } }
+
 /* what the card is, said under it */
 .po-plate { position: absolute; z-index: 8; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; pointer-events: none; animation: po-rise 0.5s 0.25s both cubic-bezier(0.16, 1, 0.3, 1); }
 .po-plate .tier { font: 800 52px/0.95 var(--rs-font-display); text-transform: uppercase; color: var(--glow); text-shadow: 0 0 26px color-mix(in srgb, var(--glow) 70%, transparent); }

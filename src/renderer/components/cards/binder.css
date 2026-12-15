@@ -65,6 +65,30 @@
 .bn-arch span { color: var(--rs-ink-faint); }
 .bn-arch p { grid-column: 1 / -1; margin: 2px 0 4px; max-width: 720px; line-height: 1.55; color: var(--rs-ink-dim); }
 
+/* All Careers: every binder on one shelf */
+.ac { display: flex; flex-direction: column; gap: 18px; }
+.ac-top { display: flex; align-items: center; gap: 48px; padding: 20px 28px; flex-wrap: wrap; }
+.ac-best { all: unset; cursor: pointer; display: flex; align-items: center; gap: 24px; }
+.ac-best:focus-visible { box-shadow: var(--rs-focus-ring); border-radius: 8px; }
+.ac-best > span { display: flex; flex-direction: column; gap: 5px; max-width: 250px; }
+.ac-best > span > small { font: 600 15px var(--rs-font-display); color: var(--rs-ink-dim); }
+.ac-best > span > b { font: 800 28px/1 var(--rs-font-display); }
+.ac-best > span > i { font: normal 800 40px/1 var(--rs-font-display); font-variant-numeric: tabular-nums; color: #ffd772; }
+.ac-best > span > em { font-style: normal; font-size: 13.5px; line-height: 1.4; color: var(--rs-ink-dim); }
+.ac-figs { margin: 0; flex: 1; display: grid; grid-template-columns: repeat(3, minmax(110px, 1fr)); gap: 20px 34px; }
+.ac-figs div { display: flex; flex-direction: column; gap: 3px; }
+.ac-figs dt { font: 600 15px var(--rs-font-display); color: var(--rs-ink-dim); }
+.ac-figs dd { margin: 0; font: 800 34px/1 var(--rs-font-display); font-variant-numeric: tabular-nums; }
+.ac-shelf { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; flex-shrink: 0; }
+.ac-shelf button { all: unset; box-sizing: border-box; cursor: pointer; flex-shrink: 0; min-width: 190px; padding: 11px 16px 11px 20px; display: flex; flex-direction: column; gap: 3px; border-radius: var(--rs-radius-sm); background: rgba(var(--rs-ice-rgb), 0.06); box-shadow: inset 8px 0 0 var(--line, var(--rs-frost)), inset 10px 0 0 var(--s, transparent); transition: background 0.15s; }
+.ac-shelf button:hover { background: rgba(var(--rs-ice-rgb), 0.11); }
+.ac-shelf button.on { background: rgba(var(--rs-ice-rgb), 0.17); outline: 2px solid var(--rs-frost); outline-offset: -2px; }
+.ac-shelf button:focus-visible { box-shadow: var(--rs-focus-ring); }
+.ac-shelf b { font: 800 18px/1.1 var(--rs-font-display); padding-left: 4px; }
+.ac-shelf span { font-size: 13px; color: var(--rs-ink-dim); padding-left: 4px; white-space: nowrap; }
+.ac-bar { border-bottom: none; }
+.bn-cell .ac-from { font-size: 13.5px; font-weight: 600; color: var(--rs-ink-dim); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* one card up close */
 .cd { position: fixed; inset: 0; z-index: 940; display: grid; place-items: center; background: rgba(4, 6, 11, 0.9); backdrop-filter: blur(8px); color: var(--rs-ink); outline: none; }
 .cd-in { display: grid; grid-template-columns: auto auto minmax(280px, 330px); gap: 36px; align-items: center; padding: 20px 84px; }
