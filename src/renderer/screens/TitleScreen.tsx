@@ -73,6 +73,7 @@ export function TitleScreen(props: {
   onContinue: () => void
   onNewCareer: () => void
   onLoad: () => void
+  onReplays: () => void
   onSettings: () => void
   onQuit: () => void
 }): JSX.Element {
@@ -153,6 +154,7 @@ export function TitleScreen(props: {
               onClick={props.onLoad}
               disabled={props.busy || props.saveCount === 0}
             />
+            <MenuItem label="My Replays" sub="Moments you kept, from every career" onClick={props.onReplays} disabled={props.busy} />
             <MenuItem label="Settings" sub="Theme, match graphics, audio, the press" onClick={props.onSettings} disabled={props.busy} />
             <MenuItem label="Quit" sub="Back to the desktop" onClick={props.onQuit} disabled={props.busy} />
           </div>

@@ -53,14 +53,9 @@ if (r === '2d') {
 await page.click('.bc-skip').catch(() => undefined)
 await page.waitForTimeout(800)
 const goals = await page.evaluate(() => window.__bc.goals)
-const target = Math.max(0, Math.floor(goals[0] * 1000) - 3)
-await page.evaluate((v) => {
-  const el = document.querySelector('input[type=range]')
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-  set.call(el, String(v))
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-  el.dispatchEvent(new Event('change', { bubbles: true }))
-}, target)
+// (the bar only scrubs what has been watched: skip ahead with the keys, 30 s then 5 s at a time)
+const target = goals[0] * (await page.evaluate(() => window.__bc.duration)) - 3
+for (let i = 0; i < Math.floor(target / 30); i++) { await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(40) }
 if (r === '2d') await snap('scorebug', '.bc-scorebug', 300)
 await snap('goal-onice-tag', '.bc-tag:not(.small)', 1200)
 await snap('goal-lower-third', '.bc-lt', 900)
