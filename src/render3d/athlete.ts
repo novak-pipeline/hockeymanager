@@ -1071,7 +1071,7 @@ export class AthleteRig {
     // the renderer's say over the body before the stick is placed (netFront.ts: a man braced in a tie-up)
     this.preStick?.(this)
     // the grip's torso lean (gripState.ts GRIP_BEND, a target) and the head up the ice
-    if (grip && !this.goalie) this.settleTorso(grip)
+    if (grip && !this.goalie && !grip.ownTorso) this.settleTorso(grip)
     r.updateMatrixWorld(true)
     // ── hands & stick, solved in root space ──
     _inv.copy(r.matrixWorld).invert()

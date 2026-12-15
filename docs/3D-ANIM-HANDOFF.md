@@ -1465,3 +1465,12 @@ exempt from the foot lock, `groundStick` and `keepGrip`. The other side gives hi
 knee slip under 0.4 ft/s. Still to do: arms_wide, stick_up_turn, glass_jump, calm, a second one_knee, the team-mates (still bent
 over in a carry), choice by moment, a favourite that varies, and removing the old `goalFinish.ts` bends.
 Rebuild: `npm run import:owner-assets` (adds the two clips, changes no other).
+
+### Celebrations, delivery A: a punch, not a wave (2026-12-15)
+
+The peak is an uppercut: elbow 90-110 deg, forearm upright beside the helmet, back of the glove outward (`Lt` about +1.5 turns the
+palm to him; negative turns it to the camera and reads as a wave), torn down past the hip, then one short low pull. The chest runs
+two frames behind the lower back. `GripInput.ownTorso`: `settleTorso` never let any trunk lean behind the vertical, which is why the
+peak was a post; the scorer's clips are let off it, nothing else is. The stick arm's turn is evened out over a few frames.
+The hands fix was checked by eye on every clip it reaches (falls, get-ups, stumbles, boards, fights, hug, salute) and on real falls,
+fights and saves: free hands now brace on the ice or guard instead of crossing to the stick; nothing got worse, nothing gated.

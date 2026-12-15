@@ -5564,7 +5564,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : nt
       ? (rig) => braceRig(rig, nt.role === 'd' ? NET_TIE.dropD : NET_TIE.dropF, nt.role === 'd' ? NET_TIE.widenD : NET_TIE.widenF, (nt.role === 'd' ? NET_TIE.leanD : NET_TIE.leanF) * (nt.close ?? 0) * (nt.room ?? 1), nt.w)
       : null
-    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, this.gripFor(pose, dt, simDt))
+    const hold = this.gripFor(pose, dt, simDt)
+    if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
+    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)

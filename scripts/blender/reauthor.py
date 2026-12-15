@@ -68,7 +68,7 @@ if '--strip' in argv:
     sc.display.shading.light = 'STUDIO'
     sc.display.shading.color_type = 'MATERIAL'
     sc.display.shading.show_cavity = True
-    sc.render.resolution_x = sc.render.resolution_y = 360
+    sc.render.resolution_x = sc.render.resolution_y = 420
     for m, c in (('own:clothes', (.75, .12, .12, 1)), ('own:gear', (.16, .17, .2, 1)), ('own:visor', (.5, .6, .7, 1))):
         if m in bpy.data.materials:
             bpy.data.materials[m].diffuse_color = c
@@ -76,7 +76,7 @@ if '--strip' in argv:
     ice = bpy.context.object
     im = bpy.data.materials.new('ice'); im.diffuse_color = (.8, .88, .95, 1); ice.data.materials.append(im)
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam
-    cam.data.lens = 70
+    cam.data.lens = 78
     for n in only:
         act = bpy.data.actions[n]
         ad.action = act
