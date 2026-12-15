@@ -1418,6 +1418,12 @@ export class AthleteRig {
       else {
         const g = !this.goalie && overlay.grip ? overlay.grip() : null
         if (g && (g.L > 0.001 || g.R > 0.001)) this.lockGrips(g)
+        // A clip with its own hands has the stick where those hands hold it. The stick was moved above for the hold's
+        // sake (reach, the real ice), and the glove stayed behind: it goes back to the clip's own place.
+        else if (g && clipStick && overlay.ride) {
+          overlay.stick(B)
+          r.updateMatrixWorld(true)
+        }
       }
     }
     if (this.mirrorW > 0.001) {

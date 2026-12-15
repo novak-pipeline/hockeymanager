@@ -408,8 +408,16 @@ export class ActionLayer {
     let L = 0
     let R = 0
     for (const a of this.active) {
-      if (a.meta.hands !== 'stick' || a.meta.mask === 'lower' || a.meta.bodyOnly) continue
+      if (a.meta.mask === 'lower' || a.meta.bodyOnly) continue
       const w = this.weight(a)
+      if (a.meta.hands !== 'stick') {
+        // a clip with its own hands (a celebration, a fall, fists) over the base hold: the hold's grip gives way as it
+        // comes in, the way ride() does. It did not, and both hands were hauled back onto the stick through his chest.
+        const free = 1 - Math.min(1, w)
+        L *= free
+        R *= free
+        continue
+      }
       R = Math.max(R, w)
       if (a.meta.grip !== 'R') L = Math.max(L, w)
     }
