@@ -70,7 +70,7 @@ import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
 import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
-import { CLIPS, withMocapClips } from './animCatalog'
+import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadTexture, visorMaterial } from './ownerKit'
@@ -123,7 +123,8 @@ import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScen
 import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom } from './goalRoom'
-import { finishPose, keepGrip, stickTap } from './goalFinish'
+import { keepGrip, stickTap } from './goalFinish'
+import { GLIDE, GoalGlide } from './goalGlide'
 import { GoalGather, goalAngle, goalEnergy, rise } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers } from './officialHands'
@@ -358,6 +359,8 @@ const NF_REACH_TAU_S = 0.1
 const NF_CORR_TAU_S = 0.08
 /** The bank into a turn to the carrier's / tie-up's upright lean and back (s). */
 const UPRIGHT_TAU_S = 0.18
+/** The scorer's celebrations (celly.py). */
+const SCORER_CLIP = /^celly_(knee|pump)$/
 const SKATES_DOWN_CLIP = /^(shot_|pass|deke_|poke|stickhandle|mocap_shot)/
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
@@ -881,7 +884,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const sig = `${(pose.layer?.playing ?? []).join('+')}|${r.gripState ?? ''}|${pose.mode}|${pose.netTie ? 1 : 0}`
       this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
     } else this.inertializer.reset(r)
-    if (this.footLock && !r.goalie) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
+    // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
+    if (this.footLock && !r.goalie && !pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) this.feet.step(r, who, dt, !!this.hitPhys?.isActive(r), (pose.layer?.playing ?? []).some((c) => SKATES_DOWN_CLIP.test(c)))
     else this.feet.reset(r)
     r.fitHeldStick()
     r.settleTwist()
@@ -3944,8 +3948,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }))) : [])
       : goalAngle(x,z)
     const wide = ph !== 'celly'
-    const d = wide ? 30 : 20
-    return { px: x + Math.sin(a) * d, py: wide ? 9.5 : 10.5, pz: z + Math.cos(a) * d, lx: x, ly: 3.6, lz: z, fov: wide ? 32 : 31 }
+    const glide = !!this.gather?.glide
+    const d = wide ? 30 : glide ? 17 : 20
+    return { px: x + Math.sin(a) * d, py: wide ? 9.5 : glide ? 7 : 10.5, pz: z + Math.cos(a) * d, lx: x, ly: glide ? 3.1 : 3.6, lz: z, fov: wide ? 32 : 31 }
   }
 
   /**
@@ -4472,7 +4477,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     this.scrumOff = this.scrumOffsets(snap)
     this.faceoffStance(absT, snap)
-    if (this.gather && this.goalSeq && this.goalSeq.t < 5.2) {
+    if (this.gather && this.goalSeq && this.goalSeq.t < (this.gather.glide ? GLIDE.end : 5.2)) {
+      this.planGlide(this.gather, this.goalSeq.t)
       const home = this.goalSeq.side === 'home'
       const pos = home ? snap.home : snap.away
       const men: Array<{ id: string; x: number; z: number }> = []
@@ -4481,7 +4487,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const q = pos[k]
         if (q && id) men.push({ id, x: normXtoWorld(q.x), z: normYtoWorld(q.y) })
       })
-      this.gather.step(men, this.goalSeq.t)
+      const foes = (home ? snap.awayIds : snap.homeIds)?.flatMap((id, k) => {
+        const q = (home ? snap.away : snap.home)[k]
+        return q && id ? [{ id: id as string, x: normXtoWorld(q.x), z: normYtoWorld(q.y) }] : []
+      })
+      this.gather.step(men, this.goalSeq.t, foes)
     } else this.gather = null
     this.injuryOffsets(snap)
     this.fightFrame(absT, snap, simDt, dt === 0) // FIGHT-POSE hook: the pair's frame, before the two men are posed
@@ -4940,6 +4950,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const rig = pose.rig
     // (not on the bench: his stick would go through the dasher)
     if (!rig.visible || rig.goalie || pose.mode === 'idle') { this.groundW.delete(pose); return }
+    // (a scorer's clip has its blade over the ice already: lifting it switched on and off and the stick jumped in his glove)
+    if (pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) { this.groundW.set(pose, 0); return }
     const w = rig.bladeWorld()
     if (!w) return
     const lift = w.y - 0.02
@@ -5368,9 +5380,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
       }
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
-      if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < 3.55) {
+      if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < (this.gather.glide ? 4.6 : 3.55)) {
         const slot = this.gather.offsets.get(pose.playerId)
-        if (slot && (pose.playerId === this.gather.scorer || smSpeed < 7)) target = slot.face
+        if (slot?.face !== undefined && (pose.playerId === this.gather.scorer || smSpeed < 7)) target = slot.face
       }
       const fo = pose.faceOverride
       if (fo && this.choreo && this.choreo.clock < fo.until) target = fo.angle
@@ -5419,6 +5431,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (pose.uprightW > 0.001) {
       const small = Math.max(-0.4, Math.min(0.4, pose.turnSm * 0.16 * (0.3 + Math.min(1, Math.max(0, pose.speedSm)))))
       body.bodyRoll += (small - body.bodyRoll) * pose.uprightW
+    }
+    // celebrating: a knee on the ice keeps him level; upright he leans into his curve, not so far as at speed
+    // (and the men coming to him are gliding in, not racing a corner: they lay down on the ice as they turned)
+    if (this.gather && pose.playerId && this.gather.offsets.has(pose.playerId)) body.bodyRoll = 0.36 * Math.tanh(body.bodyRoll / 0.36)
+    if (this.gather?.glide && this.goalSeq && this.gather.scorer === pose.playerId) {
+      const t = this.goalSeq.t
+      body.bodyRoll *= 1 - (celebrationFor(this.gather.scorer) === 'celly_knee' ? 0.9 : 0.4) * rise((t - 0.85) / 0.6) * (1 - rise((t - 4) / 0.7))
     }
     // the torso thrown by a change of speed (bodyDynamics.ts): weight on the keyed cycle
     if (this.bodyDynamics) {
@@ -5545,7 +5564,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : nt
       ? (rig) => braceRig(rig, nt.role === 'd' ? NET_TIE.dropD : NET_TIE.dropF, nt.role === 'd' ? NET_TIE.widenD : NET_TIE.widenF, (nt.role === 'd' ? NET_TIE.leanD : NET_TIE.leanF) * (nt.close ?? 0) * (nt.room ?? 1), nt.w)
       : null
-    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, this.gripFor(pose, dt, simDt))
+    const hold = this.gripFor(pose, dt, simDt)
+    if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
+    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)
@@ -5901,8 +5922,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const men = [...this.homePoses, ...this.awayPoses]
     const s = men.find(p => p.playerId === group.scorer && p.rig.visible)
     if (!s) return
-    finishPose(s.rig,s.angle,group.finish,t)
-    if (group.finish === 'glass' && !group.landed && t >= 1.9 && t < 2.4) {
+    if (!group.glide && group.finish === 'glass' && !group.landed && t >= 1.9 && t < 2.4) {
       const board = nearestBoards(s.worldX.pos,s.worldZ.pos)
       if (board.dist < 2.5) {
         group.landed = true
@@ -5918,6 +5938,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (p.team !== s.team) {
         const slump = rise((t - 0.4 - phase) / 0.65) * (1 - rise((t - 2.6 - phase) / 1))
         this.turnBone(B.neck, side, (0.22 + phase * 0.22) * slump)
+      } else if (p === s && group.glide) {
+        // his clip has all of him
       } else if (p === s) {
         const nod = Math.sin(Math.PI * rise((t - 0.24) / 0.85))
         const lift = rise((t - 0.5) / 0.6) * (1 - rise((t - 2.3) / 0.8))
@@ -5954,8 +5976,49 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     const line = men.filter(p => p.mode === 'play' && p.rig.visible)
-    for (const p of line) if (p.team === s.team) keepGrip(p.rig)
+    for (const p of line) if (p.team === s.team && !(p === s && group.glide)) keepGrip(p.rig)
+    if (group.glide) this.cellySeam(s, dt)
     if (dt > 0) goalRoom(line, s)
+  }
+
+  private readonly cellyIn = new Inertializer(
+    ['hips', 'spine', 'chest', 'neck', 'head', 'shoulder_L', 'upperarm_L', 'forearm_L', 'hand_L', 'shoulder_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R', 'held'],
+    ['hips', 'held'],
+  )
+  private readonly held = new THREE.Bone()
+  /**
+   * Into and out of the scorer's clip. The first inertializer runs before the hold's fitting, the grounding and the skate
+   * headings, so the pose it carries is not the one that was drawn, and his hands jumped 1.4 ft as the clip came in. This
+   * one runs last, on what is drawn, and it carries the stick in his TOP HAND's frame: the stick never leaves the glove.
+   */
+  private cellySeam(s: PlayerPose, dt: number): void {
+    const r = s.rig, B = r.bones, hand = r.topHand
+    r.root.updateMatrixWorld(true)
+    const rel = this.gM.copy(hand.matrixWorld).invert().multiply(B.stick.matrixWorld)
+    rel.decompose(this.held.position, this.held.quaternion, this.held.scale)
+    // (by its weight, not its name: on its last frame it is still listed and already gone from the pose)
+    const on = (s.layer?.bodyBusy() ?? 0) > 0.5 && s.layer!.playing.some((n) => SCORER_CLIP.test(n))
+    this.cellyIn.step(r, { ...B, held: this.held }, on ? 'clip' : 'hold', dt, String(s.playerId), this.inertiaT)
+    r.root.updateMatrixWorld(true)
+    const size = B.stick.scale.x
+    rel.compose(this.held.position, this.held.quaternion, this.held.scale).premultiply(hand.matrixWorld).premultiply(this.gM2.copy(B.stick.parent!.matrixWorld).invert())
+    rel.decompose(B.stick.position, B.stick.quaternion, this.held.scale)
+    B.stick.scale.setScalar(size)
+    B.stick.updateMatrixWorld(true)
+    r.settleTwist()
+  }
+
+  /** Once the scorer is off his shot: his path through the celebration, from where he is drawn and how fast he goes. */
+  private planGlide(group: GoalGather, t: number): void {
+    if (group.glide || t < GLIDE.from || t > 1 || !group.energy) return
+    const all = this.allPoses().filter((p) => p.rig.visible && p.mode === 'play')
+    const s = all.find((p) => p.playerId === group.scorer)
+    const clip = s && celebrationFor(group.scorer)
+    if (!s || !clip || !s.layer?.has(clip)) return
+    const men = [...all, ...this.officials()].filter((p) => p !== s)
+      .map((p) => ({ x: p.worldX.pos, z: p.worldZ.pos, vx: p.vx, vz: p.vz }))
+    group.lensSide = s.rig.rightHanded ? 1 : -1
+    group.glide = new GoalGlide({ x: s.worldX.pos, z: s.worldZ.pos, vx: s.vx, vz: s.vz, face: s.angle }, clip === 'celly_knee' ? 'knee' : 'upright', men, group.lensSide)
   }
 
   private stoppageArms(): void {

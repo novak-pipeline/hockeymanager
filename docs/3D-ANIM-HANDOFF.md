@@ -1448,3 +1448,29 @@ Calibration, the same 96 games (per team-game, before -> after): goals 3.18 -> 3
 Tools: `faceoff-probe.mjs` (the numbers above, and `--sheet=dir`: close, low, hash marks, overhead, linesman's eyes, broadcast) and
 `faceoff-clip.mjs` (a silent clip on a fixed clock). Left: a centre is never waved out; what still overlaps is forearms as
 the two centres come off the dot; a `skate_start` head pop of 0.3-0.5 ft a second after the drop was there before.
+
+## Goal celebrations re-authored from footage (2026-12-15, checkpoint: one knee, glide pump)
+
+Owner: "the goal celebrations are still bad, the arms are mangled". Two causes, neither in the old clips' keys:
+- `animLayer.ts gripWeights`: a clip with its own hands over the base hold left the hold's grip at full weight, so `lockGrips`
+  hauled both hands back onto the stick, through his chest. Every hands-'clip' clip had it (falls and get-ups too). Fixed there.
+- Blender eased each joint from key pose to key pose, and the one-handed stick on its own. `scripts/blender/celly.py` instead keys
+  plain numbers (hips, skates, fists, trunk, where he looks) on their own curves and solves the body on EVERY frame; the stick
+  follows the glove. Read the module header before adding a clip; `reauthor.py` re-bakes named clips in 10 s with pictures.
+
+Renderer: `goalGlide.ts` plans one path from his drawn speed (curls to open ice, digs in if the corner is too close) and the
+lens rides in front of him on his stick side; `cellySeam` carries him in and out with the stick in his top hand's frame. His clip is
+exempt from the foot lock, `groundStick` and `keepGrip`. The other side gives him the ice (`GoalGather.step` foes).
+12 goals, seeds 3 and 5, 60 Hz: worst single-frame jump 0.12 ft hips/head/hands, 0.07 skates, 0.15 stick; elbows 58-161 deg;
+knee slip under 0.4 ft/s. Still to do: arms_wide, stick_up_turn, glass_jump, calm, a second one_knee, the team-mates (still bent
+over in a carry), choice by moment, a favourite that varies, and removing the old `goalFinish.ts` bends.
+Rebuild: `npm run import:owner-assets` (adds the two clips, changes no other).
+
+### Celebrations, delivery A: a punch, not a wave (2026-12-15)
+
+The peak is an uppercut: elbow 90-110 deg, forearm upright beside the helmet, back of the glove outward (`Lt` about +1.5 turns the
+palm to him; negative turns it to the camera and reads as a wave), torn down past the hip, then one short low pull. The chest runs
+two frames behind the lower back. `GripInput.ownTorso`: `settleTorso` never let any trunk lean behind the vertical, which is why the
+peak was a post; the scorer's clips are let off it, nothing else is. The stick arm's turn is evened out over a few frames.
+The hands fix was checked by eye on every clip it reaches (falls, get-ups, stumbles, boards, fights, hug, salute) and on real falls,
+fights and saves: free hands now brace on the ice or guard instead of crossing to the stick; nothing got worse, nothing gated.

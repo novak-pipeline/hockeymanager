@@ -743,9 +743,7 @@ export class Choreographer {
       for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
       // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
       const energy = this.goalEnergy(c.absT)
-      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId), {
-        weight: Math.min(1, energy), speed: 0.77 + 0.12 * energy,
-      })
+      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId))
     }
     if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
     // Shoulder contact is driven by actual arrival in the renderer.

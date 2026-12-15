@@ -130,6 +130,10 @@ export const CLIPS: Record<string, ClipMeta> = {
   // ── celebrations & broadcast moments ──
   celly_fistpump: { mask: 'upper', hands: 'clip', fadeIn: 0.15, fadeOut: 0.3 },
   celly_armsup: { mask: 'full', hands: 'clip', fadeIn: 0.15, fadeOut: 0.35 },
+  // the scorer's (scripts/blender/celly.py, keyed from footage): down on one knee and sliding; an upright one-leg glide.
+  // (no fades: rink3dRenderer.ts cellySeam carries him in and out with the stick in his glove; a fade pulls the two apart)
+  celly_knee: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_pump: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
   celly_hug: { mask: 'full', hands: 'clip', fadeIn: 0.25, fadeOut: 0.35 },
   rookie_lap: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   salute: { mask: 'upper', hands: 'clip', fadeIn: 0.3, fadeOut: 0.4 },
@@ -360,8 +364,9 @@ export function hitPlan(relSpeedFtS: number, boardsDistFt: number, force?: numbe
 }
 
 /** The scorer's celebration (stable per player: a guy has "his" celebration). */
-export function celebrationFor(playerId: string): 'celly_fistpump' | 'celly_armsup' {
-  return hash01(playerId + '#celly') < 0.55 ? 'celly_fistpump' : 'celly_armsup'
+export type ScorerClip = 'celly_knee' | 'celly_pump'
+export function celebrationFor(playerId: string): ScorerClip {
+  return hash01(playerId + '#celly') < 0.6 ? 'celly_knee' : 'celly_pump'
 }
 
 export interface LocoState {

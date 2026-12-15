@@ -126,6 +126,8 @@ export interface GripInput {
    * lean folded him to ~60°, the owner's "hunch", 2026-11-04).
    */
   bend?: number
+  /** The clip has the whole trunk (a celebration): it may lean back. Otherwise the torso is never let behind the vertical. */
+  ownTorso?: boolean
   /** 0..1: how free the torso and head are of an action clip (1 = skating; the head is lifted up the ice by this much). */
   free?: number
   /**

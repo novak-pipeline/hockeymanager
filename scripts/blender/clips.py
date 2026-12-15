@@ -640,6 +640,10 @@ def skater_clips(arm):
         (40, P(stick=carry(0.0))),
     ])
 
+    # ── the scorer's celebrations (celly.py: solved on every frame, not keyed pose to pose) ──
+    import celly
+    celly.author(arm, lambda n, keys: author_fks(arm, n, keys), lambda n: (ONLY is None or n in ONLY) and n not in SKIP, REPORT)
+
     # ── video mocap (scripts/blender/mocap/*.json, docs/MOCAP-PIPELINE.md) ──
     import mocap
     mocap.author_all(arm, lambda n, keys: author_fks(arm, n, keys), lambda n: (ONLY is None or n in ONLY) and n not in SKIP)
