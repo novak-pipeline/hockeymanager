@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
-import { agentSimGame } from '@engine/agent/agentSim'
+import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { CUBIC_SAMPLING } from '@render3d/animLayer'
@@ -14,12 +14,16 @@ import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { CELLY } from '@render3d/choreo'
 import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
+import { planFor } from '@render2d/playbackDirector'
+import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
 const seed = Number(q.get('seed') ?? 3)
-const w = Number(q.get('w') ?? 1280)
-const h = Number(q.get('h') ?? 720)
+// (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
+const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
+const w = Number(q.get('w') ?? fitW)
+const h = Number(q.get('h') ?? Math.round((w * 9) / 16))
 const host = document.getElementById('host')!
 host.style.width = `${w}px`
 host.style.height = `${h}px`
@@ -31,6 +35,8 @@ const home = data.teams.get(data.league.teams[0]!)!
 const away = data.teams.get(data.league.teams[1]!)!
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
+// ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
+if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
 const out = sim(home, away, resolve, { seed: seed * 7 })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
@@ -91,6 +97,8 @@ if (q.get('logo') === '1') {
   }
   void r.setTeamLogos({ home: standIn(Number(q.get('home') ?? 0x1f4fbf), '#ffffff', 'H'), away: standIn(Number(q.get('away') ?? 0xc8102e), '#f2c14e', 'A') })
 }
+// ?cam=director[&cuts=calm|normal|lively]: the Director camera; its cut log is __r3d.directorLog
+if (q.has('cuts')) r.setDirectorPace(q.get('cuts') as DirectorPace)
 r.setCamera((q.get('cam') ?? 'broadcast') as CameraPreset)
 let last = ''
 r.onUpdate((v) => {
@@ -220,10 +228,14 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.has('blur')) r.motionBlur = Number(q.get('blur'))
+if (q.get('ease') === '0') r.easeSwitches = false
 if (q.get('netfront') === '0') r.netFront = false
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
 if (q.get('rlead') === '0') r.leadOn = false
 if (q.get('scrumsurge') === '0') r.scrumSurge = false
+// the checks before 2026-12-14 (no load or directed recoil, trunks closer): hitBody.ts
+if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
 if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
@@ -255,6 +267,8 @@ if (q.get('nftie')) for (const kv of q.get('nftie')!.split(',')) { const [k, v] 
 if (q.get('punchphys') === '0') r.fightPhysics = false
 win.__stream = out.stream
 win.__duration = tl.duration
+// the full-game cut of the dead time, as the match screen plays it (director-meter.mjs, director-reel.mjs)
+win.__fullPlan = planFor(out.stream, 'full')
 win.__goals = out.stream
   .filter((e) => e.type === 'goal')
   .map((e) => {

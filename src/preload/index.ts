@@ -34,6 +34,11 @@ const api = {
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)
   },
+  /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */
+  cards: {
+    read: (): Promise<unknown> => ipcRenderer.invoke('cards:read'),
+    sync: (report: unknown): Promise<unknown> => ipcRenderer.invoke('cards:sync', report),
+  },
   mods: {
     list: (): Promise<
       Array<{

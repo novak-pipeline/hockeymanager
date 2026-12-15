@@ -7,7 +7,7 @@ describe('art-style look test', () => {
   it('the default look is untouched: current is the default and has no spec', () => {
     expect(RENDER3D_DEFAULTS.artStyle).toBe('current')
     expect(artStyleSpec('current')).toBeNull()
-    expect(ART_STYLES).toEqual(['current', 'cleanBroadcast', 'cartoony'])
+    expect(ART_STYLES).toEqual(['current', 'arenaLights', 'cleanBroadcast', 'cartoony'])
   })
 
   it('the stylised looks keep the outline subtle in clean and bold in cartoony', () => {

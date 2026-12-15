@@ -154,7 +154,7 @@ const _q = new THREE.Quaternion()
  * `preStick`), in his own frame, so it is the same whichever way he shoots (the pose is mirrored afterwards).
  * The legs are solved from the lowered hips onto the planted skates, knees out over the toes.
  */
-export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number): void {
+export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: number, w: number, shift?: { x: number; z: number }): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const r = rig.root
@@ -171,6 +171,13 @@ export function braceRig(rig: AthleteRig, drop: number, widen: number, lean: num
     ank[h].x += (h === 'L' ? 1 : -1) * widen * w
   }
   B.hips.position.y -= drop * w
+  if (shift) {
+    // (world feet, over the skates: the legs below reach back to them)
+    const c = Math.cos(r.rotation.y)
+    const s = Math.sin(r.rotation.y)
+    B.hips.position.x += (shift.x * c - shift.z * s) * w
+    B.hips.position.z += (shift.x * s + shift.z * c) * w
+  }
   if (Math.abs(lean) > 1e-4) {
     B.spine.quaternion.multiply(_q.setFromAxisAngle(_ax, lean * 0.6 * w))
     B.chest.quaternion.multiply(_q.setFromAxisAngle(_ax, lean * 0.4 * w))

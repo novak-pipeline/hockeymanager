@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { AthleteRig } from './athlete'
+import { skaterPose } from './pose'
+import { bendEnd, bendRig, glassRoom, hitBend, hitterBend, meetShift } from './hitBody'
+
+const hit = (force: number, over = {}) => ({ force, knockdown: false, battle: false, ...over })
+const peak = (f: number): number => Math.max(...Array.from({ length: 60 }, (_, i) => hitBend(i / 30, hit(f))?.lean ?? 0))
+
+describe('checks read from the broadcast camera', () => {
+  it('the man hit goes further the harder the hit, starts from nothing and comes all the way back', () => {
+    expect(peak(0.1)).toBeLessThan(peak(0.3))
+    expect(peak(0.3)).toBeLessThan(peak(0.6))
+    expect(hitBend(0, hit(0.5))).toBeNull()
+    expect(hitBend(0.01, hit(0.5))!.lean).toBeLessThan(0.02)
+    expect(hitBend(bendEnd(0.5) - 0.01, hit(0.5))!.lean).toBeLessThan(0.02)
+    expect(hitBend(0.2, hit(1, { knockdown: true }))).toBeNull() // the ragdoll's
+  })
+
+  it('the hitter sinks before contact, and has come up through it after', () => {
+    const before = hitterBend(-0.15, hit(0.5))!
+    const after = hitterBend(0.12, hit(0.5))!
+    expect(before.drop).toBeGreaterThan(0.3)
+    expect(before.lean).toBeLessThan(0)
+    expect(after.drop).toBeLessThan(before.drop)
+    expect(after.lean).toBeGreaterThan(0.08)
+  })
+
+  it('no step in it: 60 frames a second never moves the trunk more than a few degrees a frame', () => {
+    for (const f of [0.1, 0.5, 1]) for (let i = -40; i < 100; i++) {
+      for (const g of [(u: number) => hitterBend(u, hit(f)), (u: number) => hitBend(u, hit(f))]) {
+        const a = g(i / 60)
+        const b = g((i + 1) / 60)
+        expect(Math.abs((b?.lean ?? 0) - (a?.lean ?? 0))).toBeLessThan(0.25)
+        expect(Math.abs((b?.shift ?? 0) - (a?.shift ?? 0))).toBeLessThan(0.25)
+      }
+    }
+  })
+
+  it('bends the trunk along the push over planted skates, whichever way he faces', () => {
+    for (const facing of [0, 1.3, -2.4]) {
+      const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial())
+      rig.apply(0, 0, facing, skaterPose(0, 0, 0), { mode: 'carry' })
+      rig.root.updateMatrixWorld(true)
+      const at = (b: 'neck' | 'foot_L' | 'foot_R') => rig.bones[b].getWorldPosition(new THREE.Vector3())
+      const n0 = at('neck')
+      const l0 = at('foot_L')
+      bendRig(rig, 0.6, 0.8, { lean: 0.5, shift: 0.4, drop: 0.2, widen: 0 })
+      const d = at('neck').sub(n0)
+      expect((d.x * 0.6 + d.z * 0.8) / Math.hypot(d.x, d.z)).toBeGreaterThan(0.97)
+      expect(d.x * 0.6 + d.z * 0.8).toBeGreaterThan(0.8)
+      expect(at('foot_L').distanceTo(l0)).toBeLessThan(0.15)
+    }
+  })
+
+  it('the hitter meets his man chest to chest: held off when too close, up to him when short, only round contact', () => {
+    expect(meetShift(0.5, 0)).toBeLessThan(-0.4)
+    expect(meetShift(1.7, 0)).toBeGreaterThan(0.3)
+    expect(Math.abs(meetShift(5, 0))).toBeLessThanOrEqual(0.7)
+    expect(Math.abs(meetShift(0.5, -0.4))).toBe(0)
+  })
+
+  it('stops at the glass', () => {
+    const b = { lean: 0.6, shift: 0.5, drop: 0.2, widen: 0 }
+    expect(glassRoom(0, 0, 0, 1, b)).toEqual({ x: 0, z: 1 })
+    expect(glassRoom(0, 40.5, 0, -1, b).z).toBe(-1) // away from it
+    expect(glassRoom(0, 40.5, 0, 1, b).z).toBeLessThan(0.75)
+    const along = glassRoom(0, 40.5, 0.6, 0.8, b)
+    expect(along.x).toBeCloseTo(0.6) // along the wall he still goes
+    expect(along.z).toBeLessThan(0.78)
+  })
+})

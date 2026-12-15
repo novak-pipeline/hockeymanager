@@ -266,6 +266,21 @@ function handle(req: WorkerRequest): WorkerResponse {
       c.markOfficeSeen(req.itemIds)
       return { id: req.id, type: 'office', office: c.getOfficeView() }
     }
+    case 'getCards':
+      return { id: req.id, type: 'cards', cards: must().getCardsView() }
+    case 'getCardReport':
+      return { id: req.id, type: 'cardReport', report: must().getCardReport() }
+    case 'openCardPack': {
+      const c = must()
+      const r = c.openCardPack(req.packId)
+      if (!r) throw new Error('That pack has already been opened.')
+      return { id: req.id, type: 'cardPack', pack: r.pack, opened: r.opened, cards: c.getCardsView() }
+    }
+    case 'markCardsSeen': {
+      const c = must()
+      c.markCardsSeen(req.cardIds)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
     case 'getTeamDynamics':
       return { id: req.id, type: 'teamDynamics', dynamics: must().getTeamDynamics(req.teamId) }
     case 'getDevCamp':

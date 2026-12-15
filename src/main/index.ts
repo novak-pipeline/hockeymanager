@@ -2,7 +2,9 @@ import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import electronUpdater from 'electron-updater'
-import { registerSaveIpc } from './saves'
+import { registerSaveIpc, setHeaderReader } from './saves'
+import { readHeaderInWorker } from './readHeaderInWorker'
+import { registerCollectionIpc } from './cardCollection'
 import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
 import { registerOfficeIpc } from './officeArt'
@@ -129,7 +131,9 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  setHeaderReader(readHeaderInWorker)
   registerSaveIpc(ipcMain)
+  registerCollectionIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)
   registerOfficeIpc(ipcMain)

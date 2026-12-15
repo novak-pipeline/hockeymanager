@@ -14,7 +14,7 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, writeArtStyle, writeMocap } from '../lib/matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, writeArtStyle, writeMocap, writeMotionBlur } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
@@ -114,6 +114,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
 function MatchGraphicsPanel(): JSX.Element {
   const [style, setStyle] = useState<ArtStyle>(readArtStyle())
   const [mocap, setMocap] = useState<boolean>(readMocap())
+  const [blur, setBlur] = useState<boolean>(readMotionBlur())
   return (
     <Panel title="Match Graphics">
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
@@ -133,6 +134,12 @@ function MatchGraphicsPanel(): JSX.Element {
           ))}
         </div>
       </div>
+      <ToggleRow
+        label="Motion blur"
+        note="A light streak on fast players and sticks in replays, close-ups and the helmet camera."
+        value={blur}
+        onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
+      />
       <ToggleRow
         label="Mocap animations (experimental)"
         note="Skating and shooting clips captured from real footage."
@@ -189,8 +196,8 @@ function SoundtrackPanel(): JSX.Element {
     <Panel title="Soundtrack">
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
         <ToggleRow
-          label="Music between games"
-          note="Plays on every screen. It stops when you sit down to watch a game."
+          label="Music"
+          note="The title theme, and songs between games when they are installed. It stops when you sit down to watch a game."
           value={m.on}
           onChange={(v) => music.setOn(v)}
         />

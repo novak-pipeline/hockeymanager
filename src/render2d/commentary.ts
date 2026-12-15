@@ -7,6 +7,7 @@
  */
 import type { GameStream, PlayerRef } from '@domain'
 import { playAbsT } from '@domain'
+import { injuryFacts, injuryFeedLine } from '@engine/story/injuryWords'
 
 export interface CommentaryLine {
   absT: number
@@ -428,6 +429,13 @@ export function generateCommentary(
         const tmpl = pickSeeded(HIT_PHRASES, seed)
         const text = tmpl.replace('{by}', byName).replace('{on}', onName)
         lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 1 })
+        break
+      }
+
+      case 'injury': {
+        const seed = mixSeed(at * 100 | 0, strHash(ev.player))
+        const text = injuryFeedLine(injuryFacts(ev, (id) => resolveName(id as PlayerRef, names, tracker, ev.period)), seed)
+        lines.push({ absT: at, period: ev.period, clock: clk, text, importance: 3 })
         break
       }
 

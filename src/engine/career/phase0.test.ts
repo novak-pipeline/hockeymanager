@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
+import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
 import { routeContinue } from './beatGates'
 import { playerValue } from '@engine/league/trades'
@@ -388,6 +389,30 @@ describe('injury mail: a stop only for a real absence of a key man (PHASE 0)', (
     if (depth) {
       c.pushInjuryNews(depth, inj(8), false, 'Boston')
       expect(last().salience).toBeUndefined()
+    }
+  })
+})
+
+describe('a man hurt in a watched game', () => {
+  it('the mail says how it happened, names the hitter, and only a hit is owed for', () => {
+    for (const cause of ['boards', 'block'] as const) {
+      const { c } = makeCareer(663)
+      c.phase = 'regularSeason'
+      const opp = [...c.data.teams.values()].find((t: any) => t.id !== c.userTeamId && t.roster.length > 15 && (t.tier === undefined || t.tier === 'nhl')) as any
+      const skater = (ids: any[]): any => ids.map((id) => c.data.players.get(id)).find((p: any) => p.position !== 'G' && p.injuryStatus === null)
+      const victim = skater(c.userTeam.roster)
+      const by = skater(opp.roster)
+      const debts: unknown[] = []
+      c.noteCodeDebt = (_v: unknown, _r: unknown, h: unknown) => debts.push(h)
+      const stat = { toi: 300, goals: 0, assists: 0, shots: 0, hits: 0, plusMinus: 0, penaltyMinutes: 0, leftGame: true }
+      const ev = { type: 'injury', period: 2, t: 400, playT: 1900, player: victim.id, team: c.userTeamId, pos: { x: 0, y: 0 }, cause, severity: 'serious', byPlayer: by.id }
+      c.postGame({ homeTeamId: c.userTeamId, awayTeamId: opp.id, homeGoals: 1, awayGoals: 2, decidedBy: 'regulation', stream: [ev], playerStats: new Map([[victim.id, stat]]) }, new Rng(5))
+      const mail = c.news.find((n: any) => n.category === 'injury' && n.body.includes('in the second period'))
+      expect(mail, cause).toBeTruthy()
+      if (cause === 'boards') expect(mail.body).toContain(by.name)
+      else expect(mail.body).toMatch(/block/)
+      expect(victim.injuryStatus.kind).not.toBe('illness')
+      expect(debts).toEqual(cause === 'boards' ? [by.id] : [])
     }
   })
 })

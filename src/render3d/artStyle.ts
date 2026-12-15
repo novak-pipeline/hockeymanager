@@ -16,10 +16,48 @@
 import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 
-export type ArtStyle = 'current' | 'cleanBroadcast' | 'cartoony'
-export const ART_STYLES: readonly ArtStyle[] = ['current', 'cleanBroadcast', 'cartoony']
+export type ArtStyle = 'current' | 'arenaLights' | 'cleanBroadcast' | 'cartoony'
+export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'cleanBroadcast', 'cartoony']
+
+/**
+ * 'arenaLights' (owner, 2026-12-15: "dark and cold ... maybe it's just a lighting thing ... better shadows and light
+ * in general"): the realistic look as it is, lit like a building on game night. Four banks over the sheet, each with
+ * its own soft shadows, instead of one flat overhead key; the bowl and the crowd in the dark; a darker touch of
+ * shadow under the skates; white ice with no light panels painted on it.
+ */
+export interface BankSpec {
+  /** Bank spots: x / z out from centre ice, height, how far toward centre each one aims (ft). */
+  x: number
+  z: number
+  y: number
+  aimX: number
+  aimZ: number
+  angle: number
+  penumbra: number
+  /** The two banks across the rink from the camera: they light the men from behind and throw the shadows toward it. */
+  intensity: number
+  color: number
+  /** The two banks on the camera's side: the fill on the men's near side. */
+  fill: number
+  fillColor: number
+  shadowRadius: number
+  mapSize: number
+}
 
 export interface ArtStyleSpec {
+  /** false = lighting and grade only: player materials, kits and outlines stay as they are. */
+  restyle?: boolean
+  /** The light banks that replace the key's shadow (arenaLights). */
+  banks?: BankSpec
+  /** Crowd brightness (1 = as built) and tint; fog colour; the contact shadow under each man (opacity). */
+  crowd?: { bright: number; tint: number }
+  fog?: number
+  contact?: number
+  /** Light panels and pools drawn in the ice shader (1 = as built). */
+  icePanels?: number
+  /** Gloss left on the sheet (1 = as built): a bank across the rink must not glare off it. */
+  iceGloss?: number
+  background?: number
   /** 0 = PBR lighting as is, 1 = pure ramp lighting. */
   toonMix: number
   /** Half-lambert threshold of the lit/shadow band and its softness. */
@@ -125,8 +163,34 @@ const CARTOONY: ArtStyleSpec = {
   grade: { sat: 1.15, contrast: 1.1, vignette: 0.08, warmth: 0.02, lift: 0.0 },
 }
 
+const ARENA_LIGHTS: ArtStyleSpec = {
+  ...CLEAN,
+  restyle: false,
+  // Solved for an even sheet (owner, 2026-12-15: "way too much glare in the middle ... too dark in the corners"):
+  // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
+  // enough for crisp shadows.
+  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.45, fillColor: 0xcfe0ff, shadowRadius: 4, mapSize: 4096 },
+  crowd: { bright: 0.19, tint: 0x9dbcec },
+  fog: 0x07101d,
+  background: 0x020409,
+  contact: 1.6,
+  icePanels: 0,
+  iceGloss: 0,
+  toneMapping: THREE.ACESFilmicToneMapping,
+  exposure: 0.97,
+  hemi: { sky: 0xb9d0f5, ground: 0x6f88ad, intensity: 0.3 },
+  key: 0.12,
+  rims: 0.6,
+  envIntensity: 0.22,
+  cleanIce: false,
+  kitFlatten: 0,
+  numberScale: 1,
+  bloom: 0.24,
+  grade: { sat: 1.1, contrast: 1.08, vignette: 0.1, warmth: -0.006, lift: 0 },
+}
+
 export function artStyleSpec(style: ArtStyle): ArtStyleSpec | null {
-  return style === 'cleanBroadcast' ? CLEAN : style === 'cartoony' ? CARTOONY : null
+  return style === 'arenaLights' ? ARENA_LIGHTS : style === 'cleanBroadcast' ? CLEAN : style === 'cartoony' ? CARTOONY : null
 }
 
 /** Shared per-frame uniforms: every restyled material reads the same objects. */

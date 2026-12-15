@@ -318,6 +318,22 @@ export function PenaltyCall(props: { ctx: BroadcastContext; playerId: string; in
   )
 }
 
+/** A man hurt: who, what happened, how he got off (the line is the engine's facts, injuryWords.ts). */
+export function InjuryCard(props: { ctx: BroadcastContext; playerId: string; line: string }): JSX.Element {
+  const p = props.ctx.players[props.playerId]
+  const side = p?.side ?? 'home'
+  const c = colorsFor(props.ctx, side)
+  return (
+    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+      {p && <FaceCutout player={p} color={c.main} className="face" />}
+      <div className="txt">
+        <div className="k">INJURY · {side === 'home' ? props.ctx.homeAbbr : props.ctx.awayAbbr} · {p?.jerseyNumber !== undefined ? `#${p.jerseyNumber} ` : ''}{p?.name ?? 'Unknown'}</div>
+        <div className="d">{props.line}</div>
+      </div>
+    </div>
+  )
+}
+
 /** The FIGHT card: both men (home first), and the result as the scorebug prints it. */
 export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId: string; winnerId: string | null; result: string; reason?: string | undefined }): JSX.Element {
   const hp = props.ctx.players[props.homeId]
@@ -488,6 +504,7 @@ export function BroadcastOverlayLayer(props: {
           }
           case 'powerPlay': node = null; break
           case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} />; break
+          case 'injuryCard': node = <InjuryCard ctx={ctx} playerId={d.playerId} line={d.line} />; break
           case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} reason={d.reason} />; break
         }
         if (!node) return null

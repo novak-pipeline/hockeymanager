@@ -20,7 +20,7 @@
  * harness (build step #5) to refine.
  */
 import { moraleBaseline, fadeMoraleMemory, rememberMorale, easeMoraleMemory, MEMORY_NOTES } from './moraleMemory'
-import type { CompositeRatings, Injury, InjuryKind, Player, PlayerId, Team } from '@domain'
+import type { CompositeRatings, Injury, InjuryCause, InjuryKind, Player, PlayerId, Team } from '@domain'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
@@ -190,20 +190,34 @@ export function rollInjuries(args: {
   return out
 }
 
+/** A description that says how it happened fits only that cause; the plain ones fit any. */
+function fitsCause(d: string, cause: InjuryCause): boolean {
+  if (/stretch save|slash|blindside|to the head/.test(d)) return false // (never something the picture showed)
+  if (/block/.test(d)) return cause === 'block'
+  if (/fight/.test(d)) return cause === 'fight'
+  if (/\bhit\b/.test(d)) return cause === 'hit' || cause === 'boards'
+  if (/knee-on-knee/.test(d)) return cause === 'hit' || cause === 'tangle'
+  if (/rut|awkward fall/.test(d)) return cause === 'nonContact' || cause === 'tangle'
+  return true
+}
+
 /**
  * Force an injury NOW — for a player who went down during the game (the sim
  * marked him `leftGame`). Same kind/duration distributions as the post-game
  * roll, so aggregate injury shape is unchanged; the difference is you saw it
- * happen. No-op (returns the existing injury) if he's already hurt.
+ * happen. No-op (returns the existing injury) if he's already hurt. `cause`:
+ * what the watched game showed, so the diagnosis does not contradict it.
  */
-export function injureNow(player: Player, rng: Rng, medical?: number): Injury {
+export function injureNow(player: Player, rng: Rng, medical?: number, cause?: InjuryCause): Injury {
   if (player.injuryStatus !== null) return player.injuryStatus
-  const kind = rollKind(rng)
+  const rolled = rollKind(rng)
+  // (seen on the ice, it is not the flu: the games out come off the same scale as a body injury's)
+  const kind: InjuryKind = cause && rolled === 'illness' ? (cause === 'hit' || cause === 'boards' || cause === 'fight' ? 'upperBody' : 'lowerBody') : rolled
   const gamesOut = rollGamesOut(rng, kind, medical)
   const injury: Injury = {
     kind,
     gamesRemaining: gamesOut,
-    description: rng.pick(INJURY_DESCRIPTIONS[kind]),
+    description: rng.pick(cause ? INJURY_DESCRIPTIONS[kind].filter((d) => fitsCause(d, cause)) : INJURY_DESCRIPTIONS[kind]),
     totalGames: gamesOut
   }
   player.injuryStatus = injury

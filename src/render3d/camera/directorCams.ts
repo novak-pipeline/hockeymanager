@@ -1,0 +1,142 @@
+/**
+ * The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards,
+ * behind the rush, down on the ice at a faceoff, on a man's face. Each one either stands on the rink's long axis
+ * (neutral) or on the broadcast side looking across (−z to +z), so a cut to it or from it never crosses the line:
+ * the team going left to right still is.
+ *
+ * Pure (no THREE): the plan drives the same cameras over the stream to see whether the puck stays in the picture
+ * before it asks for the shot.
+ */
+import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
+import type { CamPose } from './project'
+import type { End } from './directorRead'
+
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man'
+
+export interface StandInput {
+  dt: number
+  t: number
+  aspect: number
+  puck: { x: number; y: number; z: number }
+  ahead: ReadonlyArray<{ x: number; z: number }>
+  /** The man a 'man' stand is on. */
+  subject?: { x: number; z: number } | null
+}
+
+/** Over the end boards: where it stands, how far it turns after the puck (1 = all the way), the lens. */
+export const ENDZONE = { x: 113, y: 35, turn: 0.72, margin: 0.1, minFov: 34, maxFov: 54 } as const
+const ENDZONE_LIM: { turn: AxisLimits; lens: AxisLimits } = {
+  turn: { vmax: 0.7, amax: 1.4, jmax: 9, hl: 0.28 },
+  lens: { vmax: 22, amax: 40, jmax: 200, hl: 0.45 },
+}
+export const CHASE = { back: 27, up: 10.5, fov: 50, ahead: 17 } as const
+const CHASE_LIM: { x: AxisLimits; z: AxisLimits } = {
+  x: { vmax: 60, amax: 110, jmax: 700, hl: 0.22 },
+  z: { vmax: 45, amax: 90, jmax: 600, hl: 0.3 },
+}
+
+/** Behind the glass at the end of the dot's zone, low; at a neutral-zone dot from the broadcast side. */
+export function lowDotPose(x: number, z: number): CamPose {
+  if (Math.abs(x) < 40) return sideDotPose(x, z)
+  const end = Math.sign(x)
+  // beside the net, never through it: the stand is on the dot's own side of the cage
+  const pz = z * 0.9 + Math.sign(z || 1) * 2
+  return { px: end * 98, py: 7.4, pz: Math.max(-26, Math.min(26, pz)), lx: x - end * 4, ly: 2.6, lz: z, fov: 34 }
+}
+
+/** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
+export function sideDotPose(x: number, z: number): CamPose {
+  const toward = x === 0 ? 0 : -Math.sign(x)
+  return { px: x + toward * 9, py: 15, pz: Math.max(-39, z - 28), lx: x, ly: 1.8, lz: z + 1, fov: 27 }
+}
+
+/** The first rows behind the far glass, away from the benches, close enough for faces. */
+export const CROWD_POSE: CamPose = { px: -46, py: 9.5, pz: 2, lx: -62, ly: 11, lz: 56, fov: 15 }
+
+/** On one man, from centre ice's side and the broadcast side of him. */
+export function manPose(x: number, z: number, back = 21): CamPose {
+  const toward = x === 0 ? 1 : -Math.sign(x)
+  return { px: x + toward * back, py: 6.4, pz: Math.max(-40, z - back * 0.55), lx: x, ly: 3.7, lz: z, fov: 24 }
+}
+
+export class StandCamera {
+  private fov: Axis = axisAt(40)
+  private ax: Axis = axisAt(0)
+  private az: Axis = axisAt(0)
+  private started = false
+  constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number }) {}
+
+  step(inp: StandInput): CamPose | null {
+    const first = !this.started
+    this.started = true
+    switch (this.kind) {
+      case 'endzone': {
+        // the net at the bottom of the picture, the puck wherever it is in the zone: the lens opens to hold both
+        const E = ENDZONE
+        const lead = inp.ahead[inp.ahead.length - 1] ?? inp.puck
+        const far = (x: number): number => Math.max(6, E.x - this.at.end * x)
+        const down = (x: number): number => Math.atan2(E.y, far(x))
+        const net = down(this.at.end * 88)
+        const puck = Math.min(down(inp.puck.x), down(lead.x))
+        const lo = Math.max(net, puck) + E.margin
+        const hi = Math.min(net, puck) - E.margin
+        const side = (inp.puck.z * 0.6 + lead.z * 0.4) / far(inp.puck.x)
+        const fov = Math.max(E.minFov, Math.min(E.maxFov, ((lo - hi) * 180) / Math.PI))
+        const tilt = (lo + hi) / 2
+        const yaw = Math.atan(side) * E.turn
+        if (first) {
+          this.ax = axisAt(tilt)
+          this.az = axisAt(yaw)
+          this.fov = axisAt(fov)
+        } else {
+          this.ax = axisStep(this.ax, tilt, inp.dt, ENDZONE_LIM.turn)
+          this.az = axisStep(this.az, yaw, inp.dt, ENDZONE_LIM.turn)
+          this.fov = axisStep(this.fov, fov, inp.dt, ENDZONE_LIM.lens)
+        }
+        const d = -this.at.end * 60
+        return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
+      }
+      case 'lowDot':
+        return lowDotPose(this.at.x, this.at.z)
+      case 'sideDot':
+        return sideDotPose(this.at.x, this.at.z)
+      case 'chase': {
+        const d = this.at.end
+        const lead = inp.ahead[inp.ahead.length - 1] ?? inp.puck
+        // it trails the puck up ice and never backs up past it (a shot runs away from it, into the picture)
+        const wx = Math.max(-92, Math.min(92, inp.puck.x - d * CHASE.back))
+        const tx = d * Math.min(d * wx, 58)
+        const tz = Math.max(-30, Math.min(30, (inp.puck.z * 0.6 + lead.z * 0.4) * 0.82))
+        if (first) {
+          this.ax = axisAt(tx)
+          this.az = axisAt(tz)
+        } else {
+          const ahead = d * (tx - this.ax.pos) < 0 ? this.ax.pos : tx
+          this.ax = axisStep(this.ax, ahead, inp.dt, CHASE_LIM.x)
+          this.az = axisStep(this.az, tz, inp.dt, CHASE_LIM.z)
+        }
+        const lx = this.ax.pos + d * (CHASE.back + CHASE.ahead)
+        // the net stays in the picture: the look is drawn toward the middle as the play comes in on it
+        const k = Math.max(0, Math.min(1, (d * this.ax.pos - 10) / 45))
+        return { px: this.ax.pos, py: CHASE.up, pz: this.az.pos, lx, ly: 1.2, lz: this.az.pos * (1 - 0.65 * k), fov: CHASE.fov }
+      }
+      case 'man':
+        if (!inp.subject) return null
+        if (first) {
+          this.ax = axisAt(inp.subject.x)
+          this.az = axisAt(inp.subject.z)
+        } else {
+          this.ax = axisStep(this.ax, inp.subject.x, inp.dt, CHASE_LIM.x)
+          this.az = axisStep(this.az, inp.subject.z, inp.dt, CHASE_LIM.z)
+        }
+        return manPose(this.ax.pos, this.az.pos)
+    }
+  }
+}
+
+/** Neutral stands look along the rink; the rest must look across it from the broadcast side. */
+export function keepsTheLine(p: CamPose): boolean {
+  const dx = Math.abs(p.lx - p.px)
+  const dz = p.lz - p.pz
+  return dz >= 0 || dx > 1.7 * Math.abs(dz)
+}

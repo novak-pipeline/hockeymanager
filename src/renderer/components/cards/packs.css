@@ -1,0 +1,189 @@
+/* The wrapper and the opening (docs/CARD-PACKS.md). --glow is the light of the card in play. */
+
+/* ────────────── the sealed pack ────────────── */
+.pk {
+  --pw: 270px;
+  position: relative;
+  width: var(--pw);
+  aspect-ratio: 5 / 7.6;
+  font-size: calc(var(--pw) / 27);
+  font-family: var(--rs-font-display);
+  color: #fff;
+  text-align: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1.8em 2em rgba(0, 0, 0, 0.55));
+}
+.pk-half {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--line) 60%, #000), var(--line) 18%, color-mix(in srgb, var(--line) 76%, #fff) 32%, var(--line) 46%, color-mix(in srgb, var(--line) 70%, #000) 70%, color-mix(in srgb, var(--line) 82%, #fff) 88%, color-mix(in srgb, var(--line) 60%, #000));
+}
+/* crimped ends */
+.pk-half::before, .pk-half::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2.6em;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.34) 0 0.18em, rgba(0, 0, 0, 0.22) 0.18em 0.42em), linear-gradient(180deg, #dfe8ef, #93a4b4);
+}
+.pk-half::before { top: 0; }
+.pk-half::after { bottom: 0; }
+.pk-body { clip-path: polygon(0 4.4em, 9% 4.9em, 21% 4.2em, 34% 5em, 48% 4.3em, 61% 4.95em, 73% 4.25em, 87% 4.9em, 100% 4.3em, 100% 100%, 0 100%); }
+.pk-strip { clip-path: polygon(0 0, 100% 0, 100% 4.34em, 87% 4.94em, 73% 4.29em, 61% 4.99em, 48% 4.34em, 34% 5.04em, 21% 4.24em, 9% 4.94em, 0 4.44em); }
+.pk-art { position: absolute; left: 0; right: 0; top: 2.6em; bottom: 2.6em; overflow: hidden; }
+.pk-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pk-art svg * { fill: none; stroke: var(--s); stroke-width: 3; opacity: 0.5; }
+.pk-art svg .fat { stroke-width: 12; opacity: 0.8; }
+.pk .pk-crest {
+  position: absolute;
+  left: 50%;
+  top: 37%;
+  transform: translate(-50%, -50%);
+  font-size: 2.9em;
+  width: 3.1em;
+  height: 3.1em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  box-shadow: 0 0.4em 1.4em rgba(0, 0, 0, 0.5);
+}
+.pk-name { position: absolute; left: 0; right: 0; bottom: 4.6em; padding: 0.9em 0.6em 0.8em; background: linear-gradient(180deg, rgba(6, 9, 15, 0.8), rgba(6, 9, 15, 0.92)); border-top: 0.25em solid var(--s); border-bottom: 0.25em solid var(--s); }
+.pk-name b { display: block; font-size: 3em; line-height: 0.95; font-weight: 800; text-transform: uppercase; letter-spacing: 0.01em; }
+.pk-name b.long { font-size: 2.45em; }
+.pk-name span { display: block; margin-top: 0.35em; font-size: 1.25em; font-weight: 600; letter-spacing: 0.08em; opacity: 0.88; }
+.pk-foil { position: absolute; inset: 0; background: linear-gradient(112deg, transparent 30%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.08) 54%, transparent 66%); background-size: 260% 100%; background-position: var(--mx, 70%) 0; mix-blend-mode: overlay; pointer-events: none; }
+/* the Champions and Legends wrappers are gold */
+.pk-gold .pk-half { background: linear-gradient(100deg, #7a5208, #d9a326 18%, #fff0b4 32%, #d9a326 46%, #8b5d0a 70%, #eebf4b 88%, #7a5208); }
+
+/* ────────────── the stage ────────────── */
+.po { position: fixed; inset: 0; z-index: 950; overflow: hidden; background: #04060b; color: var(--rs-ink); font-family: var(--rs-font-body); cursor: pointer; user-select: none; outline: none; }
+.po-room {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(52% 46% at 50% 42%, rgba(var(--rs-frost-rgb), 0.2), transparent 72%),
+    linear-gradient(180deg, transparent 62%, rgba(var(--rs-frost-rgb), 0.09) 62.2%, transparent 100%),
+    #060a12;
+  transition: opacity 0.6s;
+}
+.po-room::after { content: ''; position: absolute; left: 0; right: 0; top: 62%; bottom: 0; background: var(--rs-scratches); opacity: 0.7; -webkit-mask-image: linear-gradient(180deg, transparent, #000 40%); mask-image: linear-gradient(180deg, transparent, #000 40%); }
+.po.dark .po-room { opacity: 0.35; }
+.po-glow { position: absolute; left: 50%; top: 40%; width: 130vh; height: 130vh; transform: translate(-50%, -50%) scale(0.6); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--glow) 62%, transparent), transparent 62%); opacity: 0; transition: opacity 0.5s, transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: none; }
+.po-glow.soft { opacity: 0.28; transform: translate(-50%, -50%) scale(0.75); }
+.po-glow.hot { opacity: 0.75; transform: translate(-50%, -50%) scale(1); }
+.po-glow.charge { animation: po-charge 0.42s ease-in-out infinite alternate; }
+.po-rays {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--glow) 46%, transparent) 0deg 4deg, transparent 4deg 15deg, color-mix(in srgb, var(--glow) 28%, transparent) 15deg 17deg, transparent 17deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 4%, rgba(0, 0, 0, 0.5) 18%, transparent 42%);
+  mask-image: radial-gradient(circle, #000 4%, rgba(0, 0, 0, 0.5) 18%, transparent 42%);
+}
+.po-rays.on { opacity: 0.85; animation: po-spin 40s linear infinite; }
+.po-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #fff, var(--glow) 40%, transparent 78%); opacity: 0; pointer-events: none; z-index: 6; }
+.po-flash.go { animation: po-flash 0.75s ease-out; }
+.po-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7; }
+
+.po-head { position: absolute; left: 0; right: 0; top: 3.2vh; text-align: center; z-index: 5; pointer-events: none; }
+.po-head h2 { margin: 0; font: 800 clamp(28px, 4.8vh, 48px)/1 var(--rs-font-display); text-transform: uppercase; }
+.po-head p { margin: 10px auto 0; max-width: 680px; padding: 0 20px; font-size: 16px; line-height: 1.45; color: var(--rs-ink-dim); }
+.po-hint { position: absolute; left: 0; right: 0; bottom: 2.6vh; text-align: center; z-index: 5; font: 600 16px var(--rs-font-display); letter-spacing: 0.06em; color: var(--rs-ink-dim); pointer-events: none; }
+.po-hint kbd { font: 700 13px var(--rs-font-display); border: 1px solid var(--rs-hair-2); border-radius: 4px; padding: 2px 7px; margin: 0 4px; color: var(--rs-ink); background: rgba(var(--rs-ice-rgb), 0.07); }
+.po-skip { position: absolute; right: 24px; top: 22px; z-index: 9; display: flex; gap: 8px; }
+
+/* the pack on the stage, and the tear */
+.po-pack { position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%); z-index: 4; animation: po-in 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+.po-pack .pk { animation: po-float 4.2s ease-in-out infinite; }
+.po-pack.tear .pk { animation: po-shiver 0.42s linear; }
+.po-pack.tear .pk-strip { animation: po-strip 1s 0.34s cubic-bezier(0.3, 0.1, 0.5, 1) forwards; transform-origin: 100% 100%; }
+.po-pack.tear .pk-body { animation: po-drop 0.75s 0.78s cubic-bezier(0.5, 0, 0.9, 0.4) forwards; }
+.po-slit { position: absolute; left: -14%; right: -14%; top: 3.9em; height: 1.4em; border-radius: 50%; background: radial-gradient(closest-side, #fff, color-mix(in srgb, var(--glow) 60%, transparent) 55%, transparent); opacity: 0; filter: blur(2px); }
+.po-pack.tear .po-slit { animation: po-slit 0.95s 0.26s ease-out; }
+
+/* a card: placed by transform, flipped inside */
+.po-card { position: absolute; left: 50%; top: 50%; width: var(--W); aspect-ratio: 5 / 7; margin: calc(var(--W) * -0.7) 0 0 calc(var(--W) * -0.5); perspective: 1600px; transition: transform 0.62s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.4s; }
+.po-flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(180deg); transition: transform 0.62s cubic-bezier(0.3, 0.1, 0.2, 1); }
+.po-card.up .po-flip { transform: rotateY(0deg); }
+.po-card.big.up .po-flip { transition: transform 0.85s cubic-bezier(0.12, 1.3, 0.3, 1); }
+.po-face, .po-cover { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; font-size: calc(var(--W) / 25); }
+.po-cover { transform: rotateY(180deg); }
+.po-card.charge .po-flip { animation: po-tremble 0.11s linear infinite; }
+.po-card.charge .po-cover .gc-side { box-shadow: 0 0 4em 0.6em var(--glow), 0 0 0.5em 0.15em #fff; }
+.po-halo { position: absolute; inset: -0.4%; border-radius: 4.4%; pointer-events: none; opacity: 0; transition: opacity 0.5s; box-shadow: 0 0 60px 8px color-mix(in srgb, var(--glow) 80%, transparent); }
+.po-card.up.shine .po-halo { opacity: 1; }
+
+/* the tell: what a rare finish does to the card before it turns */
+.po-edge, .po-tell { position: absolute; display: block; pointer-events: none; }
+.po-tell { z-index: 2; inset: 0; border-radius: 4.4%; overflow: hidden; }
+.po-edge { inset: -3%; border-radius: 7%; }
+.po-card.charge[class*='tell-'] .po-cover .gc-side { box-shadow: none; }
+/* Holo: the spectrum runs round the edge and the room takes its colours */
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.tell-holo .po-edge { background: conic-gradient(from var(--spin), #ff4f86, #ffa63a, #fff35c, #49f59a, #36cfff, #6a74ff, #e860ff, #ff4f86); filter: blur(0.5em) saturate(1.5); animation: po-spectrum 0.8s linear infinite, po-swell 1.7s ease-in both; }
+.tell-holo .po-tell { background: linear-gradient(112deg, transparent 34%, rgba(255, 79, 134, 0.7) 40%, rgba(255, 243, 92, 0.75) 46%, rgba(73, 245, 154, 0.75) 51%, rgba(54, 207, 255, 0.75) 56%, rgba(232, 96, 255, 0.7) 62%, transparent 68%) 0 0 / 260% 100%; mix-blend-mode: screen; animation: po-sweep 0.85s linear infinite; }
+.po.fin-holo .po-rays { background: conic-gradient(from 0deg, #ff4f86, #ffa63a, #fff35c, #49f59a, #36cfff, #6a74ff, #e860ff, #ff4f86); }
+.po.fin-holo .po-rays.on { opacity: 0.5; }
+.po.fin-holo .po-glow { filter: hue-rotate(0deg); animation: po-charge 0.42s ease-in-out infinite alternate, po-hue 1.4s linear infinite; }
+/* Cracked ice: the cover gives way in three blows */
+.tell-prism .po-edge { background: #cdf3ff; filter: blur(0.6em); animation: po-swell 1.9s ease-in both; }
+.tell-prism .po-tell { background: var(--fx-crack) center / 100% 100%, radial-gradient(60% 45% at 64% 31%, rgba(200, 242, 255, 0.75), transparent); filter: drop-shadow(0 0 0.3em #bdeeff); clip-path: circle(0 at 64% 31%); animation: po-crack 1.9s steps(1, end) both; }
+.po-card.charge.tell-prism .po-flip { animation: po-blows 1.9s linear both; }
+/* Gold foil: the cover is gilded from the bottom up */
+.tell-gold .po-edge { background: linear-gradient(180deg, #ffe391, #b57c14); filter: blur(0.6em); animation: po-swell 2s ease-in both; }
+.tell-gold .po-tell { background: linear-gradient(104deg, transparent 40%, #fffbe6 49%, #fff 50%, transparent 60%) 0 0 / 260% 100%, var(--fx-brush) center / 60% auto, linear-gradient(100deg, #8a5a08, #f2cf6a 30%, #a36c0c 52%, #ffe391 74%, #8a5a08); background-blend-mode: normal, overlay, normal; animation: po-gild 1.5s cubic-bezier(0.5, 0, 0.3, 1) both, po-sweep 1s 0.9s linear infinite; }
+.po-card.charge.tell-gold .po-flip { animation: none; }
+/* One of one: the lights go out, and something red is beating behind it */
+.po.fin-one .po-room { opacity: 0; transition: opacity 0.25s; }
+.po.fin-one .po-glow.charge { animation: none; opacity: 0; }
+.tell-one .po-edge { background: conic-gradient(from var(--spin), #ff2a12, #3a0603 20%, #ff2a12 38%, #3a0603 55%, #ffd0b5 62%, #ff2a12 70%, #3a0603 88%, #ff2a12); filter: blur(0.35em); animation: po-spectrum 2.4s linear infinite, po-heart 3s linear both; }
+.tell-one .po-tell { background: rgba(0, 0, 0, 0.86); animation: po-dim 0.3s ease-out both; }
+.po-card.charge.tell-one .po-flip { animation: none; }
+@keyframes po-spectrum { to { --spin: 360deg; } }
+@keyframes po-sweep { from { background-position: 130% 0, center, 0 0; } to { background-position: -60% 0, center, 0 0; } }
+@keyframes po-swell { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1.05); } }
+@keyframes po-hue { to { filter: hue-rotate(360deg); } }
+@keyframes po-crack { 0% { clip-path: circle(0 at 64% 31%); } 12% { clip-path: circle(22% at 64% 31%); } 42% { clip-path: circle(52% at 64% 31%); } 72% { clip-path: circle(120% at 64% 31%); } 100% { clip-path: circle(120% at 64% 31%); } }
+@keyframes po-blows { 0%, 11%, 18%, 41%, 48%, 71%, 80%, 100% { transform: rotateY(180deg); } 13% { transform: rotateY(180deg) translate(-5px, 4px) rotate(-1.2deg); } 43% { transform: rotateY(180deg) translate(7px, -4px) rotate(1.6deg); } 73% { transform: rotateY(180deg) translate(-9px, 6px) rotate(-2.2deg) scale(1.02); } }
+@keyframes po-gild { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes po-dim { from { opacity: 0; } }
+@keyframes po-heart { 0%, 8% { opacity: 0; } 12% { opacity: 1; } 17% { opacity: 0.25; } 21% { opacity: 0.85; } 36% { opacity: 0.1; } 40% { opacity: 1; } 45% { opacity: 0.25; } 49% { opacity: 0.9; } 62% { opacity: 0.12; } 66% { opacity: 1; } 70% { opacity: 0.35; } 74% { opacity: 1; } 84% { opacity: 0.3; } 90%, 100% { opacity: 1; transform: scale(1.04); } }
+
+/* what the card is, said under it */
+.po-plate { position: absolute; z-index: 8; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; pointer-events: none; animation: po-rise 0.5s 0.25s both cubic-bezier(0.16, 1, 0.3, 1); }
+.po-plate .tier { font: 800 52px/0.95 var(--rs-font-display); text-transform: uppercase; color: var(--glow); text-shadow: 0 0 26px color-mix(in srgb, var(--glow) 70%, transparent); }
+.po-plate .kind { font: 700 24px/1 var(--rs-font-display); color: var(--rs-ink); }
+.po-plate .val { font: 600 19px/1.1 var(--rs-font-display); color: var(--rs-ink-dim); }
+.po-plate .val b { display: block; margin-top: 4px; font-size: 40px; line-height: 1; font-weight: 800; color: var(--rs-ink); font-variant-numeric: tabular-nums; }
+.po-plate p { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--rs-ink-dim); }
+.po-val { position: absolute; left: -10%; right: -10%; top: calc(100% + 14px); text-align: center; font: 800 20px/1.15 var(--rs-font-display); color: var(--glow); }
+.po-val small { display: block; margin-top: 3px; font-size: 15px; font-weight: 600; color: var(--rs-ink-dim); }
+.po-done { position: absolute; left: 0; right: 0; bottom: 5vh; z-index: 8; display: flex; gap: 14px; justify-content: center; cursor: default; }
+
+@keyframes po-spin { to { transform: rotate(360deg); } }
+@keyframes po-charge { from { opacity: 0.25; transform: translate(-50%, -50%) scale(0.6); } to { opacity: 0.62; transform: translate(-50%, -50%) scale(0.84); } }
+@keyframes po-flash { 0% { opacity: 0; } 12% { opacity: 0.95; } 100% { opacity: 0; } }
+@keyframes po-float { 0%, 100% { transform: translateY(0) rotate(-0.6deg); } 50% { transform: translateY(-9px) rotate(0.6deg); } }
+@keyframes po-in { from { opacity: 0; transform: translate(-50%, -38%) scale(0.86); } }
+@keyframes po-shiver { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px) rotate(-1deg); } 45% { transform: translateX(5px) rotate(1.2deg); } 70% { transform: translateX(-5px) rotate(-1deg); } }
+@keyframes po-strip { 0% { transform: none; } 45% { transform: translate(4%, -3%) rotate(9deg); } 100% { transform: translate(70%, -46%) rotate(64deg); opacity: 0; } }
+@keyframes po-drop { to { transform: translateY(70%) rotate(-3deg); opacity: 0; } }
+@keyframes po-slit { 0% { opacity: 0; transform: scaleX(0.1); } 40% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scale(1.2, 5); } }
+@keyframes po-tremble { 0%, 100% { transform: rotateY(180deg) translate(0, 0); } 25% { transform: rotateY(180deg) translate(1.5px, -1px) rotate(0.35deg); } 75% { transform: rotateY(180deg) translate(-1.5px, 1px) rotate(-0.35deg); } }
+@keyframes po-rise { from { opacity: 0; transform: translate(-18px, -50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .po * { animation: none !important; }
+  .po-card, .po-flip, .po-glow, .po-rays { transition: none !important; }
+  .po-pack.tear { opacity: 0; transition: opacity 0.2s; }
+}

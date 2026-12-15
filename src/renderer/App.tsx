@@ -4,6 +4,7 @@ import { SimClient } from '../worker/client'
 import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
+import { syncCardCollection } from './lib/cardCollection'
 import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
 import { listMods, readModDatabase, type ModListEntry } from '@renderer/lib/mods'
 import { MatchViewer } from './MatchViewer'
@@ -77,6 +78,8 @@ import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
+import { PackOpeningHost } from './components/cards/PackOpening'
+import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
@@ -119,6 +122,8 @@ export function App(): JSX.Element {
   // Every save on disk. The newest powers Continue on the title screen; the
   // whole list is what the load manager browses.
   const [saves, setSaves] = useState<CareerSaveInfo[]>([])
+  // Until the first read is done the title must not claim there is no career.
+  const [savesRead, setSavesRead] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   // What the front end shows while a slow hop runs (world build, job, save).
@@ -143,6 +148,12 @@ export function App(): JSX.Element {
       }
     : null
 
+  // The title theme plays on every menu before a career opens, then makes way (lib/musicPlayer.ts).
+  useEffect(() => {
+    music.setTitle(phase !== 'shell')
+    void music.start()
+  }, [phase])
+
   useEffect(() => {
     const c = new SimClient()
     setClient(c)
@@ -157,6 +168,7 @@ export function App(): JSX.Element {
     void listCareerSaves()
       .then((slots) => setSaves([...slots].sort((a, b) => b.mtimeMs - a.mtimeMs)))
       .catch(() => { /* no bridge / no saves — just show the new-career flow */ })
+      .finally(() => setSavesRead(true))
     return () => {
       c.dispose()
       setClient(null)
@@ -208,15 +220,8 @@ export function App(): JSX.Element {
       const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
-      const dashRes = await client.getDashboard()
-      const ut = dashRes.type === 'dashboard' ? dashRes.dashboard.userTeam : null
-      setUserTeam({
-        teamId: ut?.teamId ?? '',
-        name: ut?.name ?? fallbackName,
-        abbreviation: ut?.abbreviation ?? '',
-        city: '', conference: '', division: '',
-        strength: 0, colors: { primary: 0, secondary: 0 },
-      })
+      void syncCardCollection(client)
+      setUserTeam(await clubInCareer(client, fallbackName))
       // Call ids are per-career counters that restart at zero, so a seen-set
       // left over from the last career would swallow this one's phone calls.
       resetPhoneSeen()
@@ -260,6 +265,7 @@ export function App(): JSX.Element {
             <TitleScreen
               resume={resumeInfo}
               saveCount={saves.length}
+              savesLoading={!savesRead}
               busy={busy}
               engineVersion={engine}
               onContinue={() => resumeInfo && void openSave(resumeInfo.slot, resumeInfo.teamName)}
@@ -313,7 +319,7 @@ export function App(): JSX.Element {
                 : {})}
             />
           )}
-          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} />}
+          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} onClub={setUserTeam} />}
         </SimContext.Provider>
       )}
       <ToastStack />
@@ -323,7 +329,20 @@ export function App(): JSX.Element {
 
 /* ────────────────────────── shell ────────────────────────── */
 
-function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
+/** The club the loaded career is run from, as the shell needs it. */
+async function clubInCareer(client: SimClient, fallbackName: string): Promise<TeamInfo> {
+  const res = await client.getDashboard()
+  const ut = res.type === 'dashboard' ? res.dashboard.userTeam : null
+  return {
+    teamId: ut?.teamId ?? '',
+    name: ut?.name ?? fallbackName,
+    abbreviation: ut?.abbreviation ?? '',
+    city: '', conference: '', division: '',
+    strength: 0, colors: { primary: 0, secondary: 0 },
+  }
+}
+
+function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const client = useClient()
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
@@ -465,6 +484,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       try {
         const res = await client.exportSave('Autosave')
         if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+        await syncCardCollection(client)
       } catch {
         /* autosave is best-effort; the manual Save button reports real errors */
       }
@@ -995,6 +1015,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           toast(`Load failed: ${res.message}`, 'error')
           return
         }
+        void syncCardCollection(client)
+        // another save can be another club: the logo, the colours and every "is this mine" check follow it
+        props.onClub(await clubInCareer(client, props.team.name))
         resetNameIndex() // the loaded world may have different players
         resetPhoneSeen()
         sceneLedgerRef.current.reset()
@@ -1112,6 +1135,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </OfficeBoundary>
         )}
         <ChoiceDialogHost />
+        {/* Opening a card pack (docs/CARD-PACKS.md), from any screen or the office. */}
+        <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
@@ -1322,6 +1347,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'cards':
+      return <CardsScreen />
     case 'mediaCircuit':
       return <MediaCircuitScreen />
     case 'mentorship':

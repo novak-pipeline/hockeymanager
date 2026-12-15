@@ -41,7 +41,7 @@ describe('stored voice / writer preferences from before the removal', () => {
   it('are ignored: the surviving settings read their defaults', () => {
     vi.stubGlobal('localStorage', memoryStorage(OLD_PREFS))
     expect(readPresentation()).toBe('full')
-    expect(readArtStyle()).toBe('cleanBroadcast')
+    expect(readArtStyle()).toBe('arenaLights')
     expect(readMocap()).toBe(false)
     expect(readMatchAudio()).toEqual(DEFAULT_MATCH_AUDIO)
   })

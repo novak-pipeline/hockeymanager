@@ -75,15 +75,23 @@ function atBench(x: number, z: number): boolean {
  * The boards' straights are one long panel each, so the opening is cut in the material: nothing
  * of it is drawn in front of a bench.
  */
-function openAtBenches<T extends THREE.Material>(mat: T): T {
+// The sliding gate cuts through both the dasher and the pane above it.
+const gateShader = `
+uniform vec2 boxDoors;
+void gate(vec3 p) {
+  float gap = p.x < 0.0 ? boxDoors.x : boxDoors.y;
+  if (p.z < -40.0 && abs(abs(p.x) - 9.0) < gap * 1.85) discard;
+}`
+function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.Vector2 }): T {
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.boxDoors = doors
     const NL = String.fromCharCode(10)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
       .replace('#include <project_vertex>', '#include <project_vertex>' + NL + 'vBenchW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;' + gateShader)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `gate(vBenchW); if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
     if (mat.transparent) {
       // More of the bowl reflects at grazing angles. Keep play legible
       // through the near glass and leave the opaque top rail alone.
@@ -108,6 +116,8 @@ export class Arena {
   readonly reflectUniforms = {
     tReflect: { value: null as THREE.Texture | null },
     uReflectMatrix: { value: new THREE.Matrix4() },
+    /** Light panels and pools painted on the ice by its shader (1 = as built, 0 = the real lights only). */
+    uPanels: { value: 1 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
@@ -117,6 +127,10 @@ export class Arena {
   private readonly netRings: Array<{ t: number; amp: number; bar: boolean }> = [{ t: 9, amp: 0, bar: false }, { t: 9, amp: 0, bar: false }]
   private readonly crowdUniforms = { uTime: { value: 0 }, uExcite: { value: 0 } }
   /** W3 S7: the near dasher softened around board play (x: centre, y: half-width ft, z: strength 0..1). */
+  private readonly boxDoors = { value: new THREE.Vector2() }
+  setBoxDoor(side: 'home' | 'away', open: number): void {
+    this.boxDoors.value[side === 'home' ? 'x' : 'y'] = open
+  }
   private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
   private ribbonTex: THREE.CanvasTexture | null = null
   private iceMap: THREE.Texture | null = null
@@ -228,6 +242,20 @@ export class Arena {
     this.ceiling.visible = v
   }
 
+  /** How much the sheet shines (1 = as built). */
+  setIceGloss(k: number): void {
+    const ice = this.group.getObjectByName('ice') as THREE.Mesh | undefined
+    const m = ice?.material
+    if (!(m instanceof THREE.MeshPhysicalMaterial)) return
+    m.clearcoat = k
+    m.specularIntensity = 0.6 * k
+  }
+
+  /** Crowd brightness and tint (artStyle.ts `crowd`). */
+  dimCrowd(bright: number, tint: number): void {
+    this.impostors?.setLight(bright, tint)
+  }
+
   get environment(): THREE.Texture {
     return this.envRT.texture
   }
@@ -324,11 +352,12 @@ export class Arena {
       shader.uniforms.tReflect = u.tReflect
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
+      shader.uniforms.uPanels = u.uPanels
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nvarying vec4 vReflectUv;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;')
         .replace(
           '#include <opaque_fragment>',
           `{
@@ -342,11 +371,11 @@ export class Arena {
   vec2 pools = cos(ice * vec2(0.116, 0.142));
   float fill = 0.5 + 0.25 * (pools.x + pools.y);
   // (owner 2026-12-14: the strong pools and hard light panels read as blocky; keep them faint and soft)
-  outgoingLight *= mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill);
+  outgoingLight *= mix(vec3(1.0), mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill), uPanels);
   float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
   // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
   float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
-  panel = 0.16 * panel * panel + 0.0 * tube;
+  panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 
@@ -413,14 +442,14 @@ export class Arena {
     })
     const glass = sweptMesh([{ o: 0.35, y: BOARD_H + 0.12 }, { o: 0.35, y: BOARD_H + GLASS_H }], glassMat)
     glass.renderOrder = 2
-    openAtBenches(glassMat)
+    openAtBenches(glassMat, this.boxDoors)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
     this.buildGlassFlex(glassMat, edgeMat)
-    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat)))
+    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat, this.boxDoors)))
 
     // stanchions every ~8 ft (skip the bench doors on the far side)
-    const st = stationsAlong(OUTLINE, 8, 2).filter((p) => !atBench(p.x, p.z))
+    const st = stationsAlong(OUTLINE, 8, 2).filter((p) => !atBench(p.x, p.z) && !(p.z < -40 && Math.abs(Math.abs(p.x) - 9) < 2))
     const post = new THREE.BoxGeometry(0.16, GLASS_H, 0.16)
     post.translate(0, BOARD_H + GLASS_H / 2, 0)
     const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.35, metalness: 0.6 }), st.length)
@@ -441,6 +470,7 @@ export class Arena {
    */
   private softenNearBoards(mat: THREE.MeshStandardMaterial): void {
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.boxDoors = this.boxDoors
       shader.uniforms.uNearCut = this.nearCutUniform
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
@@ -454,8 +484,10 @@ varying vec3 vCutWorld;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;
-uniform vec3 uNearCut;`)
+uniform vec3 uNearCut;
+${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  gate(vCutWorld);
   if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
     float fx = 1.0 - smoothstep(uNearCut.y * 0.6, uNearCut.y, abs(vCutWorld.x - uNearCut.x));
     float keep = 1.0 - 0.7 * uNearCut.z * fx;
@@ -767,7 +799,10 @@ uniform vec3 uNearCut;`)
     const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
     const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
+    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
+    let n = 0
     for (const cx of [-9, 9]) {
+      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, (BOARD_H + GLASS_H) / 2, z0 + 0.38))
       const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
       floor.position.set(cx, 0.3, z0 - 2.5)
       this.group.add(floor)
@@ -778,6 +813,7 @@ uniform vec3 uNearCut;`)
       wall.position.set(cx, 2, z0 - 5.3)
       this.group.add(wall)
     }
+    this.group.add(jambs)
   }
 
   /** Seated figure: torso block + head (head baked slightly darker via vertex colors). */

@@ -51,6 +51,7 @@ import {
   type TeamId,
   type TeamTactics,
   type MoraleMemoryKind,
+  type InjuryEvent,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
@@ -67,6 +68,14 @@ import {
   officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
+import { emptyCards, markCardsSeen, normalizeCards, openPack, type CardState } from './cardPacks'
+import { buildCardWorld, parentClub } from './cardWorld'
+import { ordinalOf } from '@engine/story/officeCopy'
+import type { CollectionReport } from '@domain/cardCollection'
+import {
+  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, collectionReport, packView, settleMissions,
+  type BinderSource, type CardDay, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
+} from './cardDesk'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
@@ -676,6 +685,7 @@ import {
   moneyTotal,
   moneyWords,
 } from '@engine/story/inboxBeats'
+import { injuryFacts, injuryHowLine } from '@engine/story/injuryWords'
 import {
   speakTradeLine,
   talkPersona,
@@ -1029,7 +1039,7 @@ import {
 } from '@engine/league/scouting'
 import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
-import { searchPlayers as runPlayerSearch } from './playerSearch'
+import { readAttribute, searchPlayers as runPlayerSearch } from './playerSearch'
 import { buildTeamDynamics } from '@engine/career/dynamics'
 import {
   generateStaff,
@@ -1308,6 +1318,9 @@ import {
   type DeadlineWarningView,
   type ShoppedPlayerView,
   type OfficeView,
+  type CardBinderView,
+  type CardPackView,
+  type CardView,
   type OfficeItemView,
   type OfficeChallengeView,
   type DeadlineFeedItemView,
@@ -6804,6 +6817,7 @@ export class Career {
     this.runBeatDay(day, outcomes, false)
     // The Office: box scores into the ledgers (streaks, firsts, challenges), then the chronicle.
     this.officeDay(day, outcomes, false)
+    this.cardsDay(day, outcomes, false)
   }
 
   /** Dashboard ticker line for an arc: actor name + latest beat. */
@@ -9711,14 +9725,17 @@ export class Career {
       // In-game departure: the sim saw him go down — the injury is guaranteed
       // (rollInjuries then skips him, so aggregate volume barely moves).
       if (s.leftGame && player.injuryStatus === null) {
-        const injury = injureNow(player, dayRng, medical)
+        // (a watched game says how: the engine's injury event; a fight's hurt man has one too)
+        const seen = res.stream.find((e): e is InjuryEvent => e.type === 'injury' && e.player === pid)
+        const injury = injureNow(player, dayRng, medical, seen?.cause)
         const teamId = this.teamOf(pid)
         this.noteInjury(player, injury, teamId)
         if (teamId === this.userTeamId) {
           const oppId = res.homeTeamId === this.userTeamId ? res.awayTeamId : res.homeTeamId
-          this.pushInjuryNews(player, injury, true, this.data.teams.get(oppId)?.name ?? 'the opposition')
-          // Hockey soul: the code — was it a hit, and whose?
-          if (this.phase === 'regularSeason') this.noteCodeDebt(player, res)
+          const how = seen ? injuryHowLine(injuryFacts(seen, (id) => this.data.players.get(id as PlayerId)?.name ?? ''), Math.round(seen.t)) : undefined
+          this.pushInjuryNews(player, injury, true, this.data.teams.get(oppId)?.name ?? 'the opposition', how)
+          // Hockey soul: the code — was it a hit, and whose? (seen in the game: only a hit is owed for)
+          if (this.phase === 'regularSeason' && (!seen || seen.cause === 'hit' || seen.cause === 'boards')) this.noteCodeDebt(player, res, seen?.byPlayer)
         }
       }
     }
@@ -9762,7 +9779,7 @@ export class Career {
   /** An injury to one of the user's players, written for the inbox. The
    *  headline speaks the way clubs do (a body region, a timeline); the body
    *  gives the diagnosis in words that sit in a sentence. */
-  private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string): void {
+  private pushInjuryNews(p: Player, injury: NonNullable<Player['injuryStatus']>, inGame: boolean, oppName: string, how?: string): void {
     const n = injury.gamesRemaining
     const games = `${n} game${n === 1 ? '' : 's'}`
     const written = writeBeat({
@@ -9784,7 +9801,7 @@ export class Career {
     })
     const headline = written?.headline ?? `${p.name} out ${games}`
     const body = written?.body ?? `${p.name} has ${injuryNoun(injury.description)} and is expected to miss ${games}.`
-    this.pushNews('injury', headline.charAt(0).toUpperCase() + headline.slice(1), body.charAt(0).toUpperCase() + body.slice(1), {
+    this.pushNews('injury', headline.charAt(0).toUpperCase() + headline.slice(1), body.charAt(0).toUpperCase() + body.slice(1) + (how ? ` ${how}` : ''), {
       playerId: p.id as string,
       teamId: this.userTeamId as string,
       // PHASE 0: a real absence (3+ games) for a KEY man (top-nine forward,
@@ -14008,6 +14025,7 @@ export class Career {
     }
     // The Office: playoff box scores (homegrown, deadline pickups' points), then the chronicle.
     this.officeDay(day, beatOutcomes, true)
+    this.cardsDay(day, beatOutcomes, true)
     // The beat covers every playoff game of yours: grades, injuries, gameday.
     if (beatOutcomes.some((o) => o.homeTeamId === this.userTeamId || o.awayTeamId === this.userTeamId)) {
       this.runBeatDay(day, beatOutcomes, true)
@@ -15051,6 +15069,7 @@ export class Career {
 
         // The Office: the season's titles, awards, retired numbers and season-end challenges.
         this.officeSeasonEndHook(sorted)
+        this.postCardMail((d) => cardsSeasonEnd(d, { officeItems: this.office.items, awards: this.cardAwards() }))
 
         // International honours: an annual World Championship hands Gold/Silver/
         // Bronze to the three strongest nations; every player on a medal roster
@@ -16739,6 +16758,7 @@ export class Career {
     this.recordWrappedScoutCalls()
     // The Office: a HINDSIGHT verdict puts a sticker on the trade's frame (and may finish 'Won the trade').
     officeHindsight(this.office, this.officeWorld(), built.cards.map((c) => c.subject ?? '').filter(Boolean))
+    this.cardsYearClose(facts)
   }
 
   /* ─────────────────────── The Office (docs/THE-OFFICE.md) ─────────────────────── */
@@ -16880,7 +16900,7 @@ export class Career {
     const madePlayoffs = po ? (po.rounds[0]?.series ?? []).some((s) => (s.highSeedTeamId as string) === uid || (s.lowSeedTeamId as string) === uid) : false
     const rosterIds = team.roster.map((id) => id as string)
     const rosterSet = new Set(rosterIds)
-    const thisYearAwards = this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && a.award !== 'Stanley Cup')
+    const thisYearAwards = this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && !/Cup|medal|Olympic|World Championship/.test(a.award))
     const signingOf = (pid: string): { signYear: number; contractYears: number } | null => {
       for (let i = this.chronicle.events.length - 1; i >= 0; i--) {
         const e = this.chronicle.events[i]!
@@ -16993,6 +17013,209 @@ export class Career {
     const s = this.office
     s.fresh = itemIds ? s.fresh.filter((id) => !itemIds.includes(id)) : []
   }
+
+  /* ─────────────────────── Card packs (docs/CARD-PACKS.md) ─────────────────────── */
+
+  /** Sealed packs and the binder. Reads the career only: no sim number and no RNG stream is touched. */
+  private cardState: CardState | null = null
+  private cardsOff = false
+  private get cards(): CardState {
+    // A career that already has an office history starts collecting from here, not from its past.
+    if (!this.cardState) this.cardState = emptyCards(this.year, this.office.gamesManaged > 1 ? this.office.items.length : 0)
+    return this.cardState
+  }
+
+  private cardDesk(): CardDesk {
+    const uid = this.userTeamId as string
+    const start = this.cards.startYear
+    const ours = new Set(this.orgPlayerIds())
+    const world = buildCardWorld({
+      data: this.data, seed: this.seed, year: this.year, date: this.cardDate(), userTeamId: this.userTeamId,
+      totals: this.totals, gp: this.gp, goalieWins: this.goalieWins, shutouts: this.shutouts,
+      ahlTotals: this.ahlTotals, ahlGp: this.ahlGp, worldTotals: this.worldSim.totals, worldGp: this.worldSim.gp,
+      homeLeague: this.historyLeagueLabel(),
+      career: (pid) => this.careerTotalsOf(pid),
+      imported: (p) => this.importedCareerOf(p),
+      read: (p, key) => {
+        const id = p.id as string
+        if (ours.has(id)) return readAttribute(p, key, 100, 1, true)
+        const k = knowledgeOf(this.scouting, id)
+        return k >= SCOUT_SEEN_THRESHOLD ? readAttribute(p, key, k, accuracyOf(this.scouting, id), false) : undefined
+      },
+      clubRecords: this.clubStatus.records, recordClub: this.recordBookClubs(),
+      awardName: (id) => this.trophyNames().award(id), cupName: this.trophyNames().championship,
+      awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
+      retired: this.recordsState.retiredLegends,
+    })
+    const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
+    const man = (pid: string): { pid: string; name: string } => ({ pid, name: nameOf(pid) })
+    const drafts = new Map<number, Array<{ pid: string; name: string }>>()
+    for (const e of this.chronicle.events) {
+      if (e.kind !== 'draftPick' || e.year < start || e.teamIds[0] !== uid || !e.playerIds[0]) continue
+      drafts.set(e.year + 1, [...(drafts.get(e.year + 1) ?? []), man(e.playerIds[0])])
+    }
+    const fifty: string[] = []
+    for (const p of this.data.players.values()) {
+      const past = p.stats.some((s) => s.season >= start && s.league !== 'ahl' && s.ev.goals + s.pp.goals + s.pk.goals >= 50)
+      if (past || (this.totals.get(p.id)?.goals ?? 0) >= 50) fifty.push(p.id as string)
+    }
+    const rookies = new Set(this.recordsState.awards.filter((a) => a.award === 'Rookie of the Year' && !a.scope && a.year >= start).map((a) => a.playerId))
+    return {
+      state: this.cards, world, userTeamId: uid, clubName: this.userTeam.name,
+      missions: {
+        drafts: [...drafts].sort((a, b) => b[0] - a[0]).map(([classYear, men]) => ({ classYear, men })),
+        fifty: fifty.map(man), rookies: [...rookies].map(man), rookieAward: this.trophyNames().award('Rookie of the Year'),
+        cupName: this.trophyNames().championship, nameOf,
+        clubs: this.data.league.teams.map((id) => ({ id: id as string, abbr: this.data.teams.get(id)?.abbreviation ?? '' })),
+        parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
+      },
+    }
+  }
+
+  /** Player id → the club the all-time book lists him with. */
+  private recordBookClubs(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const list of Object.values(this.recordsState.career)) for (const e of list) if (e.teamAbbr && !out.has(e.playerId)) out.set(e.playerId, e.teamAbbr)
+    return out
+  }
+
+  /** This autumn's Hall class, once it is in, if any of its players wore your sweater. */
+  private cardHallNight(): CardDay['hallNight'] {
+    const cls = this.recordsState.hall?.classes.find((c) => c.inducted && c.year === this.year)
+    if (!cls || this.cards.keys.includes(`hall:${cls.year}`)) return undefined
+    const uid = this.userTeamId as string
+    const men = cls.entries.filter((e) => {
+      if (e.category !== 'player') return false
+      const p = this.data.players.get(asPlayerId(e.playerId ?? e.id))
+      return this.clubStatus.records.some((r) => r.teamId === uid && r.playerId === e.id) || !!p?.stats.some((s) => s.teamId === uid && s.league !== 'ahl' && s.gamesPlayed > 0)
+    })
+    return men.length > 0 ? { year: cls.year, men: men.map((m) => ({ pid: m.playerId ?? m.id, name: m.name })) } : undefined
+  }
+
+  private cardDate(): string {
+    const iso = this.todayISO()
+    return new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  }
+
+  /** Run a card hook and post its mail. Pack mail carries its own ids, so no other story's id moves. */
+  private postCardMail(hook: (d: CardDesk) => CardMail[], desk: CardDesk = this.cardDesk()): void {
+    if (this.cardsOff) return
+    for (const m of hook(desk)) {
+      const counter = this.newsCounter
+      const item = this.pushNews('league', m.headline, m.body, {
+        teamId: this.userTeamId as string, salience: 30, ...(m.playerId ? { playerId: m.playerId } : {}),
+        action: { label: m.pack ? 'Open the pack' : 'Open the binder', screen: 'cards' },
+      })
+      this.newsCounter = counter
+      item.id = `card${++this.cards.n}`
+    }
+  }
+
+  private cardAwards(): Array<{ pid: string; award: string }> {
+    return this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && !/Cup|medal|Olympic|World Championship/.test(a.award))
+      .map((a) => ({ pid: a.playerId, award: this.trophyNames().award(a.award) }))
+  }
+
+  private cardsDay(day: number, outcomes: GameOutcome[], playoff: boolean): void {
+    const s = this.cards
+    const uid = this.userTeamId as string
+    const ours = outcomes.find((o) => (o.homeTeamId as string) === uid || (o.awayTeamId as string) === uid)
+    const checkSpikes = !playoff && day % 28 === 0 && s.cards.length > 0
+    const opening = !!ours && !s.keys.includes('opening')
+    const won = playoff && ours ? this.cardSeriesWon() : []
+    const hallNight = playoff ? undefined : this.cardHallNight()
+    if (!opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen) return
+    const final = won.find((x) => x.final)
+    this.postCardMail((d) => cardsAfterDay(d, {
+      played: !!ours, gamesManaged: this.office.gamesManaged, officeItems: this.office.items, seriesWon: won,
+      playoffLines: [...this.playoffLinesAcc.values()], cupName: this.trophyNames().championship,
+      cupGoal: final && ours ? this.cupWinningGoal(ours, day) : null,
+      cupRoster: [...this.playoffLinesAcc.values()].filter((l) => l.teamId === uid).map((l) => l.id),
+      checkSpikes, awardsThisYear: [], ...(hallNight ? { hallNight } : {}),
+    }))
+  }
+
+  /** The club's won series this spring that have not paid a pack yet. */
+  private cardSeriesWon(): SeriesWin[] {
+    const po = this.playoffs
+    if (!po) return []
+    return po.rounds.flatMap((r, i) => r.series.filter((x) => x.winnerTeamId === this.userTeamId).map((x) => {
+      const high = x.highSeedTeamId === this.userTeamId
+      const final = !!po.championTeamId && po.championTeamId === this.userTeamId && i === po.rounds.length - 1
+      const oppId = high ? x.lowSeedTeamId : x.highSeedTeamId
+      return {
+        round: r.round, final, roundName: r.name, oppId: oppId as string, opp: this.data.teams.get(oppId)?.name ?? 'other side',
+        score: high ? `${x.highSeedWins}–${x.lowSeedWins}` : `${x.lowSeedWins}–${x.highSeedWins}`,
+      }
+    })).filter((x) => !this.cards.keys.includes(x.final ? `cup:${this.year}` : `series:${this.year}:${x.round}`))
+  }
+
+  /** The goal that put the club ahead for good in the game that won the Cup. */
+  private cupWinningGoal(o: GameOutcome, day: number): CupGoal | null {
+    const home = o.homeTeamId === this.userTeamId
+    const [gf, ga] = home ? [o.homeGoals, o.awayGoals] : [o.awayGoals, o.homeGoals]
+    if (gf <= ga) return null
+    const roster = new Set(this.userTeam.roster)
+    const goals = o.stream.flatMap((e) => (e.type === 'goal' && roster.has(e.scorer) ? [e.scorer] : []))
+    const pid = goals[ga]
+    const last = this.playoffs?.rounds[this.playoffs.rounds.length - 1]?.series[0]
+    if (!pid) return null
+    return { pid: pid as string, game: last?.games.length ?? 0, score: `${gf}–${ga}`, date: officeDateLabel(this.year, day), overtime: o.decidedBy !== 'regulation' }
+  }
+
+  /** The draft has closed the league year: the Draft Class and Year in Review packs, then the marks. */
+  private cardsYearClose(f: WrappedFacts): void {
+    const uid = this.userTeamId as string
+    const draft = this.chronicle.events.filter((e) => e.kind === 'draftPick' && e.year === this.year && e.playerIds[0])
+      .map((e) => ({ pid: e.playerIds[0]!, name: this.data.players.get(asPlayerId(e.playerIds[0]!))?.name ?? '', overall: e.details?.overallPick ?? 999, mine: e.teamIds[0] === uid }))
+      .sort((a, b) => a.overall - b.overall)
+    const season = officeSeasonLabel(this.year)
+    const honours = new Map<string, { pid: string; note?: string }>()
+    for (const a of this.cardAwards()) if (!honours.has(a.pid)) honours.set(a.pid, { pid: a.pid, note: `${a.award}, ${season}.` })
+    const top = [...f.lines].sort((a, b) => b.pts - a.pts || (a.player.id < b.player.id ? -1 : 1)).slice(0, 10)
+    top.forEach((l, i) => { if (!honours.has(l.player.id)) honours.set(l.player.id, { pid: l.player.id, note: `${l.pts} points in ${season}, ${i === 0 ? 'first' : ordinalOf(i + 1)} in the league.` }) })
+    const desk = this.cardDesk()
+    this.postCardMail((d) => [...cardsYearClose(d, {
+      officeItems: this.office.items, classYear: this.year + 1, draft, honours: [...honours.values()],
+      rank: f.standings.find((s) => s.teamId === uid)?.rank ?? f.standings.length,
+    }), ...settleMissions(d)], desk)
+  }
+
+  private cardBinder(): BinderSource {
+    return {
+      desk: this.cardDesk(),
+      team: (id) => {
+        const t = this.data.teams.get(asTeamId(id))
+        return t ? { abbr: t.abbreviation, name: t.name, colors: { primary: t.colors.primary, secondary: t.colors.secondary } } : null
+      },
+      hasProfile: (pid) => this.data.players.has(asPlayerId(pid)),
+      retired: (pid) => this.data.players.get(asPlayerId(pid))?.retiredYear !== undefined,
+    }
+  }
+
+  /** The binder: sealed packs, cards, missions (additive view, docs/CARD-PACKS.md). */
+  getCardsView(): CardBinderView { return { ...binderView(this.cardBinder()), careerId: this.cardCareerId() } }
+
+  /** A career is its world's seed and league: the same on every save and every timeline of it. */
+  private cardCareerId(): string { return `${this.seed}-${stableSeed(this.data.league.name)}` }
+
+  /** This career's cards for the All Careers binder. */
+  getCardReport(): CollectionReport {
+    return collectionReport(this.cardBinder(), { id: this.cardCareerId(), ...(this.gmStateInternal?.name ? { gm: this.gmStateInternal.name } : {}) })
+  }
+
+  /** Break a seal: the cards printed when the pack was earned move to the binder. */
+  openCardPack(packId: string): { pack: CardPackView; opened: CardView[] } | null {
+    const pack = openPack(this.cards, packId)
+    if (!pack) return null
+    const b = this.cardBinder()
+    const mine = new Set(pack.cards.map((c) => c.id))
+    const opened = this.cards.cards.filter((c) => mine.has(c.id)).map((c) => cardView(b, c))
+    this.postCardMail(settleMissions, b.desk)
+    return { pack: packView(b, pack), opened }
+  }
+
+  markCardsSeen(ids?: string[]): void { markCardsSeen(this.cards, ids) }
 
   /** Every player the user's organisation holds (NHL roster + affiliate). */
   private orgPlayerIds(): string[] {
@@ -31546,7 +31769,7 @@ export class Career {
 
   /** The code: one of ours went down in-game. If a genuinely physical opponent
    *  was throwing hits, that is a debt the room will remember until the rematch. */
-  private noteCodeDebt(victim: Player, res: GameOutcome): void {
+  private noteCodeDebt(victim: Player, res: GameOutcome, by?: PlayerId): void {
     // Rare by design: a real absence (not a day-to-day knock), and at most
     // three debts a season, so the code stays an event and not a chore.
     if ((victim.injuryStatus?.gamesRemaining ?? 0) < 2) return
@@ -31562,7 +31785,7 @@ export class Career {
       if (!p || p.position === 'G') continue
       cands.push({ id: pid as string, name: p.name, hits: st.hits ?? 0, aggression: p.ratings.mental.aggression })
     }
-    const hitter = pickHitter(cands)
+    const hitter = (by && cands.find((c) => c.id === (by as string))) || pickHitter(cands)
     if (!hitter) return
     if (this.codeDebts.some((d) => d.year === this.year && d.oppId === oppId && d.answered === undefined)) return
     this.codeDebts.push({ year: this.year, day: this.currentDay, oppId, victimId: victim.id as string, hitterId: hitter.id, raised: false })
@@ -32454,6 +32677,7 @@ export class Career {
       divisionStandings: divisionRows,
       divisionName: division?.name ?? '',
       unreadNews: this.curatedInboxNews().filter((n) => !n.read).length,
+      ...(this.cardState && this.cardState.packs.length > 0 ? { cardPacks: this.cardState.packs.length } : {}),
       topScorers: scorers.map(({ id, pts, g, a }) => ({
         ...badge(this.resolve(id)),
         points: pts,
@@ -43752,6 +43976,7 @@ export class Career {
       chronicle: structuredClone(this.chronicle),
       wrapped: structuredClone(this.wrapped),
       ...(this.officeState ? { office: structuredClone(this.officeState) } : {}),
+      ...(this.cardState ? { cards: structuredClone(this.cardState) } : {}),
       gmPersonas: structuredClone(this.gmPersonas),
       leagueMarket: {
         clock: this.marketClock,
@@ -44038,6 +44263,7 @@ export class Career {
     // folds the chronicle's user history (titles, picks, big trades) onto the wall.
     career.officeState = snapshot.office ? structuredClone(snapshot.office) : null
     if (career.officeState) normalizeOffice(career.officeState)
+    career.cardState = snapshot.cards ? normalizeCards(structuredClone(snapshot.cards), career.year) : null
     // Older saves predate Season Wrapped: an empty yearbook, cursor at the
     // chronicle's current end so the first wrap covers only what follows.
     career.wrapped = snapshot.wrapped
