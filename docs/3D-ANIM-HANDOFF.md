@@ -1007,6 +1007,13 @@ Power play: it fell to 14% (from 16-18%): `SAFE_BACK` had priced the feed to the
 stronger blocking shut its lanes (`PP_LANE` 0.5 -> 0.38); `ppFinishK` 1.42 -> 1.6. Past INCLOSE.deadline in tight the danger rules let go of the
 carrier and the shot comes first, from a decent angle only (VT16 camping came back without it, corner shots without the angle).
 
+Same 32 seeds, 6498476a against now: left the slot, then shot 3.56 and 3.56 a game (from the corner 3.1 and 2.8); why, now: passed up a clear
+lane 1.5, pushed wide by a man on him 1.1, wide on the goalie 0.7, lane blocked 0.3 - many of the first are shots loaded inside and released as
+he crossed the edge. Clear lane and he shoots 31.2% and 28.4%: the same ~49 shots a game from more clear-lane touches (160 and 172).
+Over 10 games these counts swing by more than one a game: compare them over 30.
+
+A line change a whistle started is cut back to ones and twos when play is on again before they are off (both D were seen leaving at once).
+
 Trap: `VAL.oz` also priced the puck LOST in a side's own end, so raising it made every breakout a panic (settled forechecks 28 -> 18 per three
 games). `VAL.ozRisk` (0.14) now prices the loss. At the dots: of the carriers who bring it there themselves after an entry (a quarter of
 entries) 12% have nobody within 8 ft, 3% through the middle. Tried and dropped: the goal-side man stepping out to a carrier chased from

@@ -500,7 +500,7 @@ export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, margi
  * pass, x`carryInK` a carry). `VAL.oz` 0.14 -> 0.5
  * with it: the possession is worth keeping, so the marginal shots from the wall went and the total stayed put.
  */
-export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.45, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.55, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
+export const DANGER = { on: true, minXg: 0.09, ft: 40, lane: 0.36, nowK: 6, readK: 7, fallK: 0.97, pathK: 0.2, leaveK: 1.2, glideK: 0.35, faceFt: 48, backK: 0.1, roomFt: 18, feedK: 0.02, carryInK: 0.03, maxAng: 0.87, wideK: 0.08, overdueK: 0.15 }
 /** GET_OPEN (Match logic 6): a man idling (`stillV` ft/s) in their slot area cuts `stepFt` ft to the best open spot on the danger map, within `roamFt` of his place. */
 export const GET_OPEN = { on: true, ft: 45, halfW: 26, stillV: 4, stepFt: 8, roamFt: 14, holdS: 1.6 }
 /** Where each man is cutting to (by body: a game's bodies are its own). */

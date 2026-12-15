@@ -190,7 +190,7 @@ export const AGENT_TUNING = {
   // Match logic 5 (cycles, tighter gaps): fewer harmless shots from distance, more from in close: 6.51 goals a game and .902 at 0.9
   // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
   // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
-  finishK: 0.82,
+  finishK: 0.78,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -1011,6 +1011,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const stepChanges = (): void => {
     for (const [s, ch] of changing) {
       const gate = gateOf(s)
+      // (a whistle sends the whole line; play is on again before they are all off: ones and twos from here, never both defencemen -
+      // the one further from the door stays on and goes when his turn comes)
+      if (CHANGE_PLAY.on && !pending && ch.swaps.length > 1) {
+        const far = (q: { out: Body }): number => Math.hypot(q.out.x - gate.x, q.out.y - gate.y)
+        const keep: Change['swaps'] = []
+        for (const q of [...ch.swaps].sort((x, y) => far(x) - far(y))) {
+          const isD = q.out.player.position === 'D'
+          if (q.inId === null || (keep.length < CHANGE_PLAY.maxAtOnce && !(isD && keep.some((x) => x.out.player.position === 'D')))) keep.push(q)
+          else (ch.queue ??= []).push(q)
+        }
+        if (keep.length < ch.swaps.length) ch.swaps = keep
+      }
       for (let i = ch.swaps.length - 1; i >= 0; i--) {
         const sw = ch.swaps[i]
         const b = sw.out
