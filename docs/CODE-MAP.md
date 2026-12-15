@@ -182,7 +182,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (435) —
+- `main.ts` (438) —
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
@@ -648,7 +648,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
-- `rink3dRenderer.ts` (6135) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, WATCH_PACE, SHOT_SWEEP, GOAL_SEQ +1
+- `rink3dRenderer.ts` (6181) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, WATCH_PACE, SHOT_SWEEP +2
 - `rinkShape.ts` (173) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +3
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
 - `stickMesh.ts` (357) The skater's stick, drawn by the renderer (not the body mesh). · STICK_LEN_FT, BLADE_LEN_FT, BLADE_H_FT, BLADE_T_FT, HOSEL_BACK_FT, SHAFT_W_FT +12
@@ -681,7 +681,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1353) — · App
-- `MatchViewer.tsx` (2304) — · MatchViewer
+- `MatchViewer.tsx` (2305) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
 
@@ -786,7 +786,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardSounds.ts` (45) Sounds for opening a pack: the match's own recordings through the match's own player, at the volumes set in Settings. · cardSoundsStart, cardSoundsStop, cardSound
 - `gameFlow.ts` (239) GAME FLOW — the live momentum bar, the shot map and the big-chance alerts for a watched game, read straight off the event stream. · MOMENTUM_STEP_S, MOMENTUM_HALF_LIFE_S, BIG_CHANCE_DANGER, FlowShot, BigChance, GameFlow +4
 - `matchAudio.ts` (39) Match audio settings: master, effects and crowd volume for watched games (0..1 each). · MATCH_AUDIO_EVENT, MatchAudioPrefs, DEFAULT_MATCH_AUDIO, readMatchAudio, writeMatchAudio
-- `matchGraphics.ts` (50) Match graphics settings: the 3D renderer's player-facing options (Render3dOptions.artStyle / .mocap). · DEFAULT_ART_STYLE, ART_STYLE_OPTIONS, readArtStyle, writeArtStyle, readMocap, writeMocap +1
+- `matchGraphics.ts` (60) Match graphics settings: the 3D renderer's player-facing options (Render3dOptions.artStyle / .mocap). · DEFAULT_ART_STYLE, ART_STYLE_OPTIONS, readArtStyle, writeArtStyle, readMotionBlur, writeMotionBlur +3
 - `matchSoundscape.ts` (116) Runs a game's sound plan against the viewer's clock (DOM-free; MatchSfx is the sink). · SoundSink, SoundscapeView, SOUND_JUMP_S, MatchSoundscape
 - `mods.ts` (80) Renderer-side helpers for the mod bridge exposed by the preload script. · ModListEntry, listMods, readModDatabase, getScene, getFace, getLogo +1
 - `musicPlayer.ts` (251) The music player: one <audio> element playing the soundtrack between games. · MusicState, music
@@ -844,7 +844,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScoutMeetingScreen.tsx` (222) The convened recurring Scout Meeting — the recruitment desk's briefing. · ScoutMeetingScreen
 - `ScoutProfileScreen.tsx` (193) Scout profile — a staff scout's page: attributes, info & current assignment, and the players he's watching / has surfaced. · ScoutProfileScreen
 - `ScoutingScreen.tsx` (1997) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
-- `SettingsScreen.tsx` (293) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
+- `SettingsScreen.tsx` (300) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (300) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (818) — · SquadScreen
 - `StaffBriefingScreen.tsx` (209) The convened Staff Meeting — the interactive war-room. · StaffBriefingScreen

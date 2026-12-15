@@ -7,7 +7,7 @@ import {
 } from '@render2d'
 import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
-import { Rink3dRenderer, type CameraPreset } from '@render3d'
+import { REF_HELMET, Rink3dRenderer, type CameraPreset } from '@render3d'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
 import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
 import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
@@ -2037,6 +2037,7 @@ export function MatchViewer(props: {
                   style={{ fontSize: 12, padding: '4px 8px' }}
                 >
                   <option value="">Nearest the play</option>
+                  <option value={REF_HELMET}>Referee</option>
                   {helmetOptions.map((t) => (
                     <optgroup key={t.team} label={t.team}>
                       {t.men.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}

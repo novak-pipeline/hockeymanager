@@ -31,6 +31,15 @@ export function writeArtStyle(v: ArtStyle): void {
   try { localStorage.setItem(LS_ART_STYLE, v) } catch { /* ignore */ }
 }
 
+/** Motion blur on the players, sticks and puck (the rink itself never blurs). On unless switched off. */
+const LS_BLUR = 'hockeyMatchMotionBlur'
+export function readMotionBlur(): boolean {
+  try { return localStorage.getItem(LS_BLUR) !== 'off' } catch { return true }
+}
+export function writeMotionBlur(on: boolean): void {
+  try { localStorage.setItem(LS_BLUR, on ? 'on' : 'off') } catch { /* ignore */ }
+}
+
 /** Video-mocap clips: experimental, off unless switched on. */
 export function readMocap(): boolean {
   try { return localStorage.getItem(LS_MOCAP) === 'on' } catch { return false }
@@ -40,10 +49,11 @@ export function writeMocap(on: boolean): void {
 }
 
 /** The options a watched game hands Rink3dRenderer.create (defaults left out). */
-export function render3dPrefs(): { artStyle?: ArtStyle; mocap?: boolean } {
-  const out: { artStyle?: ArtStyle; mocap?: boolean } = {}
+export function render3dPrefs(): { artStyle?: ArtStyle; mocap?: boolean; motionBlur?: number } {
+  const out: { artStyle?: ArtStyle; mocap?: boolean; motionBlur?: number } = {}
   const style = readArtStyle()
   if (style !== 'current') out.artStyle = style
   if (readMocap()) out.mocap = true
+  if (readMotionBlur()) out.motionBlur = 1
   return out
 }

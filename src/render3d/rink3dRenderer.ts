@@ -87,6 +87,7 @@ import { ActionLayer } from './animLayer'
 import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { HitPhysics } from './hitPhysics'
 import { HelmetCamera } from './camera/helmet'
+import { MotionBlurPass } from './motionBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { nearestBoards } from './rinkShape'
 import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
@@ -154,11 +155,13 @@ export interface Render3dOptions {
   mocap?: boolean
   /** Art-direction look test (artStyle.ts): 'current' (default) = the semi-realistic look, untouched. */
   artStyle?: ArtStyle
+  /** Motion blur on the players, sticks and puck (motionBlur.ts): 0 = off (default), 1 = light. */
+  motionBlur?: number
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current' }
+export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'current', motionBlur: 0 }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -201,6 +204,10 @@ const PUCK_REBASE_KEY = '\u0000rebase'
 const WINDUP_JOIN_FTS = 100
 /** A swing's contact is shown by the first frame drawn after it, when that frame is no later than this (game s). */
 const CONTACT_FRAME_S = 0.1
+
+/** setHelmetPlayer's id for the referees' view, and how much nearer (ft) the other referee must be to take it over. */
+export const REF_HELMET = 'referee'
+const REF_SWAP_FT = 35
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -588,6 +595,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly camera: THREE.PerspectiveCamera
   private composer!: EffectComposer
   private bloom!: UnrealBloomPass
+  private blurPass: MotionBlurPass | null = null
+  private blurK = 0
+  /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
+  set motionBlur(strength: number) {
+    this.blurK = Math.max(0, strength)
+    if (!this.blurPass) return // (set before the passes are built: buildPost picks it up)
+    this.blurPass.strength = this.blurK
+    this.blurPass.enabled = this.blurK > 0
+    this.blurPass.forget()
+  }
+  get motionBlur(): number {
+    return this.blurK
+  }
   /** Non-default art style (null = 'current': nothing restyled). */
   private art: ArtStyleRuntime | null = null
   private hemiLight!: THREE.HemisphereLight
@@ -1168,6 +1188,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     inst.buildScene()
     inst.applyArtStyle()
+    inst.motionBlur = o.motionBlur
     inst.buildPost(w, h)
     // Compile every program now, so the first line change / goal never hitches
     // on a shader compile mid-game. compile() skips INVISIBLE objects (bench
@@ -1371,6 +1392,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.composer.setPixelRatio(pr)
     this.composer.setSize(w, h)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.blurPass = new MotionBlurPass(this.camera, () => [...this.allPoses(), ...this.officials()].filter((p) => p.rig.visible && p.mode !== 'idle').map((p): THREE.Object3D => p.rig.root).concat(this.puckMesh))
+    this.motionBlur = this.blurK
+    this.composer.addPass(this.blurPass)
     // Subtle: only the rig fixtures, video board, goal lamps and hot ice
     // specular cross the threshold — broadcast glow, not a music video.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), this.art?.spec.bloom ?? 0.3, 0.5, 1.35)
@@ -3089,6 +3113,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   helmetNow: string | null = null
 
   private helmetPose(gameDt: number): CamPose | null {
+    // the referee's view: the one nearer the puck, kept until the play has clearly gone to the other end's man
+    if (this.helmetId === REF_HELMET) {
+      const refs = this.referees.filter((q) => q.rig.visible)
+      const d = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
+      const near = [...refs].sort((a, b) => d(a) - d(b))[0]
+      if (!near) return null
+      const was = refs.find((q) => `ref${this.referees.indexOf(q)}` === this.helmetNow)
+      const ref = was && d(was) < d(near) + REF_SWAP_FT ? was : near
+      this.helmetNow = `ref${this.referees.indexOf(ref)}`
+      return this.eyes(ref, this.helmetNow, gameDt)
+    }
     const up = this.allPoses().filter((q) => q.rig.visible && q.playerId !== null && (q.mode === 'play' || q.rig.goalie) && !q.official)
     if (!up.length) return null
     const dist = (q: PlayerPose): number => Math.hypot(q.worldX.pos - this.puck.x, q.worldZ.pos - this.puck.z)
@@ -3100,18 +3135,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       p = pool.find((q) => q.playerId === this.helmetNow) ?? pool.sort((a, b) => dist(a) - dist(b))[0] ?? up[0]!
     }
     this.helmetNow = p.playerId as string
+    return this.eyes(p, this.helmetNow, gameDt)
+  }
+
+  private eyes(p: PlayerPose, who: string, gameDt: number): CamPose {
     const h = p.rig.bones.head
     h.updateWorldMatrix(true, false)
     const e = h.matrixWorld.elements
     const snap = this.lastSnap
     const own = p.team === 'home' ? this.homeGoaliePose : this.awayGoaliePose
-    return this.helmetCam.step(this.helmetNow, {
+    return this.helmetCam.step(who, {
       dt: gameDt,
       root: { x: p.worldX.pos, z: p.worldZ.pos },
       facing: p.angle,
       head: { x: e[12]!, y: e[13]!, z: e[14]! },
       puck: { x: this.puck.x, y: this.puckMesh.position.y, z: this.puck.z },
-      hasPuck: snap?.carrier === p.playerId,
+      hasPuck: p.playerId !== null && snap?.carrier === p.playerId,
       netX: -(Math.sign(own?.worldX.pos || 1)) * NET_X,
     })
   }
@@ -3790,6 +3829,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.cullBench()
     if (this.quality < 2) this.renderReflection()
     this.art?.frame(this.camera, this.renderer.domElement.clientHeight || 720)
+    // Close up only: at the broadcast camera a streak is a pixel or two, which nobody can see (the owner could not
+    // tell it was on), so the wide shots stay as sharp as they can be.
+    if (this.blurPass && this.blurK > 0) {
+      const close = this.camPreset === 'helmet' || this.camPreset === 'follow' || this.replayCam !== null || this.shot !== null || (this.goalSeq !== null && goalPhaseAt(this.goalSeq.t) !== 'done')
+      if (close && !this.blurPass.enabled) this.blurPass.forget()
+      this.blurPass.enabled = close
+    }
     this.composer.render(dt)
     if (this.probeSink) this.emitProbe(dt)
     const cpu = performance.now() - t0

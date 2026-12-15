@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, render3dPrefs, writeArtStyle, writeMocap } from './matchGraphics'
+import { ART_STYLE_OPTIONS, readArtStyle, readMocap, render3dPrefs, writeArtStyle, writeMocap, writeMotionBlur } from './matchGraphics'
 import { ART_STYLES } from '../../render3d/artStyle'
 
 function memoryStorage(): Storage {
@@ -21,7 +21,7 @@ describe('match graphics settings', () => {
   it('defaults to Clean Broadcast with mocap off', () => {
     expect(readArtStyle()).toBe('cleanBroadcast')
     expect(readMocap()).toBe(false)
-    expect(render3dPrefs()).toEqual({ artStyle: 'cleanBroadcast' })
+    expect(render3dPrefs()).toEqual({ artStyle: 'cleanBroadcast', motionBlur: 1 })
   })
 
   it('labels every renderer style, Classic first', () => {
@@ -33,9 +33,10 @@ describe('match graphics settings', () => {
     writeArtStyle('cartoony')
     writeMocap(true)
     expect(readArtStyle()).toBe('cartoony')
-    expect(render3dPrefs()).toEqual({ artStyle: 'cartoony', mocap: true })
+    expect(render3dPrefs()).toEqual({ artStyle: 'cartoony', mocap: true, motionBlur: 1 })
     writeArtStyle('current')
     writeMocap(false)
+    writeMotionBlur(false)
     expect(render3dPrefs()).toEqual({})
   })
 

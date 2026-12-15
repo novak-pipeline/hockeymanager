@@ -18,8 +18,10 @@ import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
 const seed = Number(q.get('seed') ?? 3)
-const w = Number(q.get('w') ?? 1280)
-const h = Number(q.get('h') ?? 720)
+// (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
+const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
+const w = Number(q.get('w') ?? fitW)
+const h = Number(q.get('h') ?? Math.round((w * 9) / 16))
 const host = document.getElementById('host')!
 host.style.width = `${w}px`
 host.style.height = `${h}px`
@@ -220,6 +222,7 @@ if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
 if (q.get('fightpose') === '0') r.fightPose = false
 // ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.has('blur')) r.motionBlur = Number(q.get('blur'))
 if (q.get('ease') === '0') r.easeSwitches = false
 if (q.get('netfront') === '0') r.netFront = false
 // ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
