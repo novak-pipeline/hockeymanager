@@ -86,6 +86,7 @@ import {
   type MoveCmd,
   type Puck
 } from './physics'
+import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
 import { S8_DEV } from './specialTeams'
 import { FACE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
@@ -414,8 +415,10 @@ export const MOMENTUM_PUSH = { on: true, goalS: 35, hitS: 20, hitForce: 22, pinn
  * into a shove-and-jostle - `scrumShare` x (bodies - 1, at most 2) of the time, up to four men tied up for
  * `scrumMinS`-`scrumMaxS` s of dead time (`StoppageEvent.scrum`); a man sent off has a word with the referee
  * `jawShare` x (0.5 + temper) of the time, for `jawMinS`-`jawMaxS` s by temper (`StoppageEvent.jaw`). Hashed draws.
+ * `hold` (2026-12-14): the men in it stay together (scrum.ts) - paired at arm's length, drifting, held on the ice
+ * until it breaks up; off, they were skating to the next dot from the whistle and 15 ft apart inside 2 s.
  */
-export const AFTER_WHISTLE = { on: true, creaseFt: 12, scrumShare: 0.3, scrumMinS: 1.5, scrumMaxS: 3.5, jawShare: 0.35, jawMinS: 1.5, jawMaxS: 4 }
+export const AFTER_WHISTLE = { on: true, creaseFt: 12, scrumShare: 0.3, scrumMinS: 1.5, scrumMaxS: 3.5, jawShare: 0.35, jawMinS: 1.5, jawMaxS: 4, hold: true }
 export const CHANGE_PLAY = { on: true, maxAtOnce: 2, dGapS: 2.5, dAdv: 5, abandonFt: 16, overdueS: 22, overdueTheirs: true }
 /**
  * Bodies in front of the net (2026-12-07, owner: "tie ups / scuffles in front
@@ -991,6 +994,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const b = sw.out
         if (b === w.carrier) continue // he gets rid of it first
         if ((downUntil.get(b) ?? -1) > now) continue // gets up first
+        if (inScrum(b)) continue // he has business at the net first
         const dg = Math.hypot(b.x - gate.x, b.y - gate.y)
         // They've turned it over and are coming: a man still far from the
         // door stays on and plays (a change is abandoned, not completed into
@@ -1084,17 +1088,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * (a penalty whistle on the hit does not make him vanish mid-fall).
    */
   const downUntil = new Map<Body, number>()
+  /** The scrum on now (scrum.ts): its men stay in it, and on the ice, until it breaks up. */
+  let scrumOn = null as ScrumPlan<Body> | null
+  const inScrum = (b: Body): boolean => scrumOn !== null && !bout && now < scrumOn.until && scrumOn.men.has(b)
   const deferredDeploy = new Map<Side, { announce: boolean; onTheFly: boolean }>()
   const downOn = (s: Side): boolean => s.skaters.some((b) => (downUntil.get(b) ?? -1) > now)
+  /** Nobody is swapped off in place while he is down or in a scrum. */
+  const heldOn = (s: Side): boolean => downOn(s) || s.skaters.some(inScrum)
   const runDeferredDeploys = (): void => {
     for (const [s, d] of [...deferredDeploy]) {
-      if (downOn(s)) continue
+      if (heldOn(s)) continue
       deferredDeploy.delete(s)
       deploySide(s, d.announce, d.onTheFly)
     }
   }
   const deploySide = (s: Side, announce: boolean, onTheFly = false): void => {
-    if (downOn(s)) {
+    if (heldOn(s)) {
       const prev = deferredDeploy.get(s)
       deferredDeploy.set(s, { announce: announce || !!prev?.announce, onTheFly: onTheFly && (prev?.onTheFly ?? true) })
       return
@@ -1273,8 +1282,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const dfn = by.skaters.filter(near)
       const d = stableDraw(now, (atk[0]?.player.id as string) ?? 'x')
       if (atk.length > 0 && dfn.length > 0 && d < AFTER_WHISTLE.scrumShare * Math.min(2, atk.length + dfn.length - 1)) {
-        const men = [...atk, ...dfn].slice(0, 4)
         const secs = Math.round((AFTER_WHISTLE.scrumMinS + (AFTER_WHISTLE.scrumMaxS - AFTER_WHISTLE.scrumMinS) * stableDraw(now + 1, 'scrum')) * 10) / 10
+        scrumOn = AFTER_WHISTLE.hold ? planScrum(atk, dfn, now, secs) : null
+        const men = scrumOn ? [...scrumOn.men] : [...atk, ...dfn].slice(0, 4)
         scrum = { players: men.map((q) => q.player.id), s: secs }
         for (const q of men) setAct(q, 'tieUp', secs)
         if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 0) + 1
@@ -2752,7 +2762,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     } else if (pending) {
       if (bout) stepBout()
-      else faceoffTargets()
+      else {
+        faceoffTargets()
+        // (the men in a scrum stay in it; the rest go to their spots)
+        if (scrumOn && now < scrumOn.until) for (const [b, c] of scrumCmds(scrumOn, now)) cmds.set(b, c)
+        else scrumOn = null
+      }
     } else {
       // Men on their way to the bench are the change's, not the shape's.
       for (const s of sides) {
@@ -3202,7 +3217,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             }
           }
         }
-        shaping.set(b, { ox, oy, sf })
+        // (a man in a scrum stands where it puts him, bodies and crease or not)
+        shaping.set(b, inScrum(b) ? { ox: 0, oy: 0, sf: 1 } : { ox, oy, sf })
       }
     }
 
@@ -3852,14 +3868,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (tm) tm.scrums++
     // they go at each other and tie up (dead time: the clock is stopped)
     const { h, a } = pick
-    const d = Math.max(0.1, Math.hypot(a.x - h.x, a.y - h.y))
-    const push = Math.min(8, d * 1.5)
-    h.vx += ((a.x - h.x) / d) * push
-    h.vy += ((a.y - h.y) / d) * push
-    a.vx -= ((a.x - h.x) / d) * push
-    a.vy -= ((a.y - h.y) / d) * push
-    setAct(h, 'tieUp', HEAT_PLAY.scrumS)
-    setAct(a, 'tieUp', HEAT_PLAY.scrumS)
+    // (a man already in the scrum at the net is where he is)
+    if (!inScrum(h) && !inScrum(a)) {
+      const d = Math.max(0.1, Math.hypot(a.x - h.x, a.y - h.y))
+      const push = Math.min(8, d * 1.5)
+      h.vx += ((a.x - h.x) / d) * push
+      h.vy += ((a.y - h.y) / d) * push
+      a.vx -= ((a.x - h.x) / d) * push
+      a.vy -= ((a.y - h.y) / d) * push
+      setAct(h, 'tieUp', HEAT_PLAY.scrumS)
+      setAct(a, 'tieUp', HEAT_PLAY.scrumS)
+    }
     const u = srng.float(0, 1)
     if (u >= HEAT_PLAY.rough + HEAT_PLAY.offset) return
     const absNow = absBase + clock
