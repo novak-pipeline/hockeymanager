@@ -5666,7 +5666,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the blade goes to the puck as soon as it is coming to him, and lets go as soon as it leaves
     const pw = hold.puck ? hold.puckW ?? 1 : 0
     const had = pose.capturePuck
-    pose.capturePuck = pw > 0.97 || (pw > 0.05 && pw >= (pose.capturePuckW ?? 0))
+    pose.capturePuck = pw > 0.97 || (!!had && pw > 0.75) || (pw > 0.05 && pw >= (pose.capturePuckW ?? 0))
     pose.capturePuckW = pw
     let blade: { x: number; z: number } | null = null
     if (pose.capturePuck && hold.puck) {
@@ -5686,7 +5686,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const firm = rig.guideCapture(blade, clock.move === 'cross' || clock.move === 'stop', simDt)
     // (a glove closes on the shaft over a beat: the spring has no corner in it at either end)
     const grip = pose.captureGrip ??= [firm, 0]
-    if (simDt > 0) followSpring(grip, firm, 0.09, simDt)
+    if (simDt > 0) followSpring(grip, firm, 0.12, simDt)
     pose.captureFirm = Math.max(0, Math.min(1, grip[0]))
     rig.mirrorW = rig.rightHanded ? 1 : 0
     if (rig.rightHanded) rig.mirrorPose(1)

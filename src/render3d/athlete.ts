@@ -1627,7 +1627,7 @@ export class AthleteRig {
     if (!puck && !ahead) {
       const own = new THREE.Vector3(0, 1, 0).applyQuaternion(b.stick.quaternion)
       const rel = sub3(palm('L'), toV3(b.stick.position))
-      return 1 - smooth3((len3(sub3(rel, scale3(own, rel.x * own.x + rel.y * own.y + rel.z * own.z))) - 0.1) / 0.5)
+      return 1 - smooth3((len3(sub3(rel, scale3(own, rel.x * own.x + rel.y * own.y + rel.z * own.z))) - 0.05) / 0.8)
     }
     const r = local(b.upperarm_R), held = palm('R')
     const toe = norm({ x: 1, y: 0, z: 0.28 })
