@@ -53,18 +53,21 @@ function recordLine(r: SaveRecord): string {
 
 /** What the LED ribbon carries: the save's own news, led by the club's record.
  *  With no save there is no news to run, so it says what the front door offers. */
-function tickerItems(r: ResumeInfo | null): string[] {
+function tickerItems(r: ResumeInfo | null, loading: boolean): string[] {
   if (r?.headlines && r.headlines.length > 0) {
     const abbr = r.teamAbbr ?? monogram(r.teamName)
     const lead = r.record && r.record.gp > 0 ? [`${abbr} ${recordLine(r.record)} · ${r.record.pts} pts`] : []
     return [...lead, ...r.headlines]
   }
+  if (loading) return ['Reading your saves']
   return ['No career on file', 'Pick a league, pick a club, sign the contract', 'Fictional clubs by default', 'Community rosters load as mods']
 }
 
 export function TitleScreen(props: {
   resume: ResumeInfo | null
   saveCount: number
+  /** The saves are still being read: say so, never "no career". */
+  savesLoading?: boolean
   busy: boolean
   engineVersion: string
   onContinue: () => void
@@ -83,7 +86,7 @@ export function TitleScreen(props: {
     <div className="menu-root menu-title">
       <MenuBackdrop scene="title-alt" tone="hero" />
       <RinkLines variant="title" />
-      <LedTicker tag={live ? 'Live' : 'Wire'} items={tickerItems(r)} label={live ? 'Latest from your career' : 'The Show'} />
+      <LedTicker tag={live ? 'Live' : 'Wire'} items={tickerItems(r, !!props.savesLoading)} label={live ? 'Latest from your career' : 'The Show'} />
 
       <div className="mt-col">
         <header className="mt-brand mk-enter">
@@ -112,6 +115,15 @@ export function TitleScreen(props: {
               </span>
               <span className="mt-hero-go">Play</span>
             </button>
+          ) : props.savesLoading ? (
+            <div className="mt-hero mt-hero-new rs-panel title-item" role="status">
+              <span className="mt-hero-icon"><Icon size={24}><Icons.Briefcase /></Icon></span>
+              <span className="mt-hero-text">
+                <span className="mt-hero-kicker">Continue</span>
+                <span className="mt-hero-club">Reading your saves</span>
+                <span className="mt-hero-meta">Your last career shows up here</span>
+              </span>
+            </div>
           ) : (
             <button
               className="mt-hero mt-hero-new rs-panel rs-goal title-item"
@@ -131,13 +143,13 @@ export function TitleScreen(props: {
           )}
 
           <div className="mt-list">
-            {r && (
+            {(r || props.savesLoading) && (
               <MenuItem label="New career" sub="Start over with a new club" onClick={props.onNewCareer} disabled={props.busy} />
             )}
             <MenuItem
               label="Load career"
               count={props.saveCount > 0 ? `${props.saveCount} ${props.saveCount === 1 ? 'save' : 'saves'}` : undefined}
-              sub={props.saveCount === 0 ? 'Nothing saved yet' : 'Saved careers on this machine'}
+              sub={props.savesLoading ? 'Reading your saves' : props.saveCount === 0 ? 'Nothing saved yet' : 'Saved careers on this machine'}
               onClick={props.onLoad}
               disabled={props.busy || props.saveCount === 0}
             />

@@ -108,6 +108,8 @@ export class Arena {
   readonly reflectUniforms = {
     tReflect: { value: null as THREE.Texture | null },
     uReflectMatrix: { value: new THREE.Matrix4() },
+    /** Light panels and pools painted on the ice by its shader (1 = as built, 0 = the real lights only). */
+    uPanels: { value: 1 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
@@ -228,6 +230,20 @@ export class Arena {
     this.ceiling.visible = v
   }
 
+  /** How much the sheet shines (1 = as built). */
+  setIceGloss(k: number): void {
+    const ice = this.group.getObjectByName('ice') as THREE.Mesh | undefined
+    const m = ice?.material
+    if (!(m instanceof THREE.MeshPhysicalMaterial)) return
+    m.clearcoat = k
+    m.specularIntensity = 0.6 * k
+  }
+
+  /** Crowd brightness and tint (artStyle.ts `crowd`). */
+  dimCrowd(bright: number, tint: number): void {
+    this.impostors?.setLight(bright, tint)
+  }
+
   get environment(): THREE.Texture {
     return this.envRT.texture
   }
@@ -324,11 +340,12 @@ export class Arena {
       shader.uniforms.tReflect = u.tReflect
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
+      shader.uniforms.uPanels = u.uPanels
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nvarying vec4 vReflectUv;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;')
         .replace(
           '#include <opaque_fragment>',
           `{
@@ -342,11 +359,11 @@ export class Arena {
   vec2 pools = cos(ice * vec2(0.116, 0.142));
   float fill = 0.5 + 0.25 * (pools.x + pools.y);
   // (owner 2026-12-14: the strong pools and hard light panels read as blocky; keep them faint and soft)
-  outgoingLight *= mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill);
+  outgoingLight *= mix(vec3(1.0), mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill), uPanels);
   float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
   // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
   float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
-  panel = 0.16 * panel * panel + 0.0 * tube;
+  panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
 

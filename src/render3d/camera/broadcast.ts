@@ -37,6 +37,9 @@ export const BROADCAST_RIG = {
   /** The widest auto-zoom goes (ft). */
   widthMaxFt: 124,
   minVfovDeg: 20,
+  /** The Action Cam: the same camera and rules on a longer lens (share of the width, and how tight the lens may go). */
+  actionZoom: 0.66,
+  actionMinVfovDeg: 12,
   /** |look x| limit: the frame's far edge stops just past the end boards. */
   lookClampX: 76,
   /** How much the camera body trucks with the play (the rest is pan). */
@@ -126,7 +129,7 @@ export interface BroadcastState {
 }
 
 /** The gantry's pose for a look point, a lens width and a boom (0..1). */
-export function broadcastPose(lx: number, lz: number, width: number, boom: number, aspect: number): CamPose {
+export function broadcastPose(lx: number, lz: number, width: number, boom: number, aspect: number, minVfov: number = BROADCAST_RIG.minVfovDeg): CamPose {
   const R = BROADCAST_RIG
   const pitch = ((R.pitchDeg + R.boomDeg * Math.max(0, Math.min(1, boom))) * Math.PI) / 180
   const px = lx * R.truck
@@ -134,14 +137,14 @@ export function broadcastPose(lx: number, lz: number, width: number, boom: numbe
   const back = R.dist * Math.cos(pitch)
   const D = Math.hypot(lx - px, py, back)
   const halfH = Math.atan(width / 2 / D)
-  const fov = Math.max(R.minVfovDeg, (2 * Math.atan(Math.tan(halfH) / Math.max(0.5, aspect)) * 180) / Math.PI)
+  const fov = Math.max(minVfov, (2 * Math.atan(Math.tan(halfH) / Math.max(0.5, aspect)) * 180) / Math.PI)
   return { px, py, pz: lz - back, lx, ly: 0, lz, fov }
 }
 
 /** The look z that keeps the frame's bottom edge at or inside `edgeZ`. */
-function lzFloor(width: number, boom: number, aspect: number, edgeZ: number): number {
+function lzFloor(width: number, boom: number, aspect: number, edgeZ: number, minVfov: number): number {
   const R = BROADCAST_RIG
-  const pose = broadcastPose(0, 0, width, boom, aspect)
+  const pose = broadcastPose(0, 0, width, boom, aspect, minVfov)
   const pitch = Math.atan2(pose.py, -pose.pz)
   const bottomRay = pitch + (pose.fov * Math.PI) / 360
   const back = -pose.pz
@@ -161,10 +164,10 @@ export function baseWidth(lookX: number): number {
 }
 
 /** The look coordinate (x or z) at which `pt` lands at screen coordinate `u`. */
-function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number, boom: number, pt: { x: number; y: number; z: number }, u: number): number {
+function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number, boom: number, pt: { x: number; y: number; z: number }, u: number, minVfov: number): number {
   let l = axis === 'x' ? pose.lx : pose.lz
   const at = (v: number): number => {
-    const p = axis === 'x' ? broadcastPose(v, pose.lz, width, boom, aspect) : broadcastPose(pose.lx, v, width, boom, aspect)
+    const p = axis === 'x' ? broadcastPose(v, pose.lz, width, boom, aspect, minVfov) : broadcastPose(pose.lx, v, width, boom, aspect, minVfov)
     const n = projectNdc(p, aspect, pt.x, pt.y, pt.z)
     return axis === 'x' ? n.x : n.y
   }
@@ -182,6 +185,11 @@ function solveLook(axis: 'x' | 'z', pose: CamPose, aspect: number, width: number
 
 export class BroadcastCamera {
   s: BroadcastState = { lx: axisAt(0), lz: axisAt(0), width: axisAt(BROADCAST_RIG.widthNeutralFt), boom: axisAt(0) }
+  /** The Action Cam (BROADCAST_RIG.actionZoom): closer, same rules; shots and rushes still open the lens. */
+  action = false
+  private get minVfov(): number {
+    return this.action ? BROADCAST_RIG.actionMinVfovDeg : BROADCAST_RIG.minVfovDeg
+  }
   /** True on a step that hard-cut (a stoppage cut or a snap); never in live play. */
   cut = false
   /** Near-boards softening wanted by the frame (0..1; follows the boom). */
@@ -190,7 +198,7 @@ export class BroadcastCamera {
   }
 
   pose(aspect: number): CamPose {
-    return broadcastPose(this.s.lx.pos, this.s.lz.pos, this.s.width.pos, this.s.boom.pos, aspect)
+    return broadcastPose(this.s.lx.pos, this.s.lz.pos, this.s.width.pos, this.s.boom.pos, aspect, this.minVfov)
   }
 
   /** The frame the camera wants for this input (no limits; a snap goes straight here). */
@@ -216,10 +224,10 @@ export class BroadcastCamera {
     const near = inp.dead ? dOf(aim) : Math.min(dOf(inp.puck), dOf(inp.focus), ...(inp.ahead ?? []).map(dOf))
     const boom = smooth01((F.boomFrom - near) / (F.boomFrom - F.boomTo))
     let lx = Math.max(-R.lookClampX, Math.min(R.lookClampX, aim.x))
-    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
+    const width0 = Math.min(R.widthMaxFt, Math.max(baseWidth(lx) * (this.action ? R.actionZoom : 1) * (1 - Math.max(0, Math.min(0.2, inp.tighten ?? 0))), keepWidth))
     const boomNow = this.s.boom.pos
     const edge = R.nearEdgeZ + (R.nearEdgeBoomZ - R.nearEdgeZ) * Math.max(boom, boomNow)
-    let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
+    let lz = Math.max(lzFloor(width0, boomNow, inp.aspect, edge, this.minVfov), Math.max(-R.lookClampZ, Math.min(R.lookClampZ, aim.z)))
     let width = width0
     if (!inp.dead) {
       // framing rules, solved at the camera's present lens and boom
@@ -227,8 +235,8 @@ export class BroadcastCamera {
       const wNow = this.s.width.pos
       const pk = inp.puck
       const box = (axis: 'x' | 'z', pt: { x: number; y: number; z: number }, u: number): [number, number] => {
-        const a = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, u)
-        const b = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, -u)
+        const a = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, u, this.minVfov)
+        const b = solveLook(axis, cur, inp.aspect, wNow, boomNow, pt, -u, this.minVfov)
         return [Math.min(a, b), Math.max(a, b)]
       }
       // the puck now is the hard rule; where it will be (the stream's next

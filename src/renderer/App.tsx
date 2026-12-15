@@ -77,6 +77,8 @@ import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
+import { PackOpeningHost } from './components/cards/PackOpening'
+import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
@@ -119,6 +121,8 @@ export function App(): JSX.Element {
   // Every save on disk. The newest powers Continue on the title screen; the
   // whole list is what the load manager browses.
   const [saves, setSaves] = useState<CareerSaveInfo[]>([])
+  // Until the first read is done the title must not claim there is no career.
+  const [savesRead, setSavesRead] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   // What the front end shows while a slow hop runs (world build, job, save).
@@ -157,6 +161,7 @@ export function App(): JSX.Element {
     void listCareerSaves()
       .then((slots) => setSaves([...slots].sort((a, b) => b.mtimeMs - a.mtimeMs)))
       .catch(() => { /* no bridge / no saves — just show the new-career flow */ })
+      .finally(() => setSavesRead(true))
     return () => {
       c.dispose()
       setClient(null)
@@ -260,6 +265,7 @@ export function App(): JSX.Element {
             <TitleScreen
               resume={resumeInfo}
               saveCount={saves.length}
+              savesLoading={!savesRead}
               busy={busy}
               engineVersion={engine}
               onContinue={() => resumeInfo && void openSave(resumeInfo.slot, resumeInfo.teamName)}
@@ -1112,6 +1118,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </OfficeBoundary>
         )}
         <ChoiceDialogHost />
+        {/* Opening a card pack (docs/CARD-PACKS.md), from any screen or the office. */}
+        <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
@@ -1322,6 +1330,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'cards':
+      return <CardsScreen />
     case 'mediaCircuit':
       return <MediaCircuitScreen />
     case 'mentorship':

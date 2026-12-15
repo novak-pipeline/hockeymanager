@@ -1,13 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig, stickQuat } from './athlete'
-import { HEEL_ANGLE_MAX, HEEL_ANGLE_MIN, STICK_LEN_FT, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
+import { HEEL_ANGLE_MAX, HEEL_ANGLE_MIN, STICK_LEN_FT, StickMesh, propStickGeometry, levelBladeLocal, stickLenFor, stickLook } from './stickMesh'
 import { CARRY_DRAW, PUCK_CATCHUP_FTS, carryDraw, puckTrackStep, type PuckTrack } from './math'
 import { isLance, type GripSample } from './gripTruth'
 import { vt23PuckOnBlade, type VTInput } from './viewerTruth'
 import type { ProbeFrame } from './viewerProbe'
 
 describe('the drawn stick (stickMesh.ts)', () => {
+  it('keeps the same shaft through a compressed grip as the low arm reaches its limit', () => {
+    const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
+    const b = rig.bones
+    Object.assign(rig.rideStat, { on: true, kR: 1, kL: 1 })
+    rig.gripAxis.L = new THREE.Vector3(0, 1, 0)
+    rig.gripAxis.R = new THREE.Vector3(0, 1, 0)
+    const heelAt = (gap: number) => {
+      b.stick.position.set(0, 0, 3)
+      b.stick.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.7)
+      b.hand_R.position.copy(b.hand_R.parent!.worldToLocal(new THREE.Vector3(0, 3.8, 0)))
+      b.hand_L.position.copy(b.hand_L.parent!.worldToLocal(new THREE.Vector3(gap, 3.8, 0)))
+      rig.fitHeldStick()
+      return b.stick.position.clone()
+    }
+    expect(heelAt(0.499).distanceTo(heelAt(0.501))).toBeLessThan(0.01)
+    expect(heelAt(0).distanceTo(heelAt(0.001))).toBeLessThan(0.01)
+  })
+
   it('is real-hockey sized with team-neutral looks', () => {
     for (let s = 0; s < 20; s++) {
       expect(stickLenFor(s)).toBeGreaterThan(4.85)
@@ -30,6 +48,34 @@ describe('the drawn stick (stickMesh.ts)', () => {
       expect(heel).toBeGreaterThanOrEqual(HEEL_ANGLE_MIN - 1e-9)
       expect(heel).toBeLessThanOrEqual(HEEL_ANGLE_MAX + 1e-9)
     }
+  })
+
+  it('keeps both shots upright with the forehand curl beyond puck contact', () => {
+    for (const side of [-1, 1]) {
+      const bone = new THREE.Bone()
+      bone.rotation.z = side * Math.PI / 4
+      const stick = new StickMesh(stickLook(0), 5, side === 1 ? 0 : Math.PI)
+      bone.add(stick.blade)
+      stick.sync(bone, side === -1, new THREE.Vector3(0, 0, 1), null, 0)
+      bone.updateMatrixWorld(true)
+      const center = stick.bladeCentre(bone, side === -1, new THREE.Vector3())
+      const p = stick.blade.geometry.getAttribute('position')
+      const points = Array.from({ length: p.count }, (_, i) =>
+        new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(stick.blade.matrixWorld))
+      expect(Math.min(...points.map(v => v.y))).toBeGreaterThan(-0.00001)
+      const contact = points.filter(v => Math.abs(v.x - center.x) < 0.001)
+      expect(Math.min(...contact.map(v => v.y))).toBeCloseTo(0, 5)
+      expect(Math.max(...contact.map(v => v.y))).toBeCloseTo(0.24, 5)
+      expect(Math.max(...contact.map(v => Math.abs(v.z - center.z)))).toBeCloseTo(0.0105, 5)
+      expect(points.filter(v => side * v.x > 0.87).every(v => v.z > 0.05)).toBe(true)
+    }
+  })
+
+  it('keeps the dropped stick flat with its toe curled off the ice', () => {
+    const g = propStickGeometry(true)
+    g.computeBoundingBox()
+    expect(g.boundingBox!.min.y).toBeGreaterThan(-0.05)
+    expect(g.boundingBox!.max.y).toBeGreaterThan(0.07)
   })
 
   it('a code pose twists the shaft so the blade points where the grip wants it', () => {

@@ -128,6 +128,9 @@ import type { WrappedYear, WrappedYearbookView } from '@engine/story/wrapped'
 // The Office (docs/THE-OFFICE.md) — NEW view types, added alongside (additive).
 export type { OfficeView, OfficeItemView, OfficeChallengeView } from '@engine/career/views'
 import type { OfficeView } from '@engine/career/views'
+// Card packs (docs/CARD-PACKS.md) — additive.
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView } from '@engine/career/views'
+import type { CardBinderView, CardPackView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
 import type { TeamDynamicsView } from '@engine/career/views'
@@ -334,6 +337,13 @@ export type WorkerRequestBody =
   | { type: 'getOffice' }
   /** The GM looked at new arrivals (omit ids = all of them). Returns the office. */
   | { type: 'markOfficeSeen'; itemIds?: string[] }
+  /* ── Card packs (additive; docs/CARD-PACKS.md) ── */
+  /** The binder: sealed packs, every card, missions. */
+  | { type: 'getCards' }
+  /** Break a seal. The five cards were printed when the pack was earned. */
+  | { type: 'openCardPack'; packId: string }
+  /** The GM looked at new cards (omit ids = all of them). */
+  | { type: 'markCardsSeen'; cardIds?: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }
@@ -749,6 +759,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'wrapped'; wrapped: WrappedYear | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
+  | { type: 'cards'; cards: CardBinderView }
+  | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
   | { type: 'feed'; feed: FeedView }
   | { type: 'beat'; beat: BeatView }
