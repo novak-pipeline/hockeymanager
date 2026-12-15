@@ -57,8 +57,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
-- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
+- `autopilot-dashboard.mjs` (208) —
+- `autopilot-watch.mjs` (58) —
 - `broadcast-snaps.mjs` (64) —
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
 - `card-sheet.mjs` (51) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
@@ -718,7 +718,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1374) — · App
+- `App.tsx` (1376) — · App
 - `MatchViewer.tsx` (2440) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
@@ -734,7 +734,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
 - `GMCareerPanels.tsx` (261) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, IdentityPanel, JobSecurityPanel, ApproachesPanel, InterviewDialog
-- `LeagueTicker.tsx` (149) — · LeagueTicker
+- `LeagueTicker.tsx` (168) — · LeagueTicker
 - `Linkify.tsx` (92) Linkify — turn any prose containing player names into clickable links to their profile. · resetNameIndex, useNameIndex, Linkify
 - `MarkForMeetingButton.tsx` (80) Compact "mark for meeting" control for dense table rows (stats, Data Hub). · MarkForMeetingButton
 - `MatchNightFrames.tsx` (337) Match night frames (P6, B6.1/B6.2) — the pregame match-day card and the postgame receipts rendered inside the ProcessingOverlay for SIMMED games. · PregameFrame, PostgameFrame
@@ -749,7 +749,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `PhoneTextOverlay.tsx` (152) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
 - `PlayerActionList.tsx` (450) — · PlayerActionListProps, PlayerActionList, PlayerActionsDropdown
 - `PlayerActionMenu.tsx` (73) — · PlayerActionMenu
-- `PlayerFace.tsx` (127) Renders a player face image, falling back to a coloured-initials avatar when no faceId is provided or the image cannot be loaded. · PlayerFace
+- `PlayerFace.tsx` (128) Renders a player face image, falling back to a coloured-initials avatar when no faceId is provided or the image cannot be loaded. · PlayerFace
 - `PlayoffOddsCard.tsx` (53) Monte-Carlo playoff odds, rendered as the user's conference race with the cut line. · oddsColor, PlayoffOddsCard
 - `PressConference.tsx` (291) Press conference modal — polls getPresser on refresh-bus bump, shows the question and allows the user to answer (with or without an Anthropic key). · PressConference
 - `ProcessingOverlay.tsx` (433) FM-style "Processing" overlay — pops up WHILE the sim advances to the next stoppage instead of dumping the GM onto the calendar screen. · ProcessingData, ProcessingOverlay
@@ -765,8 +765,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `StatBar.tsx` (76) Labelled horizontal progress bar for a single 0–99 attribute axis. · StatBarProps, StatBar
 - `Storylines.tsx` (51) Off-ice storylines (docs/STORYLINES.md) as a list: the dashboard's live threads (compact: the latest beat of each) and a player's own on his profile… · StorylineList
 - `SubTabBar.tsx` (51) — · SubTabBar
-- `TeamHeader.tsx` (332) TeamHeader — EHM-style team-navigation header shown at the top of every Team section sub-tab when the user browses any team (their own or others). · TeamHeader
-- `ThemeScope.tsx` (203) ThemeScope — scoped CSS variable override for team colors. · useTeamColors, teamColorHex, crestStyle, useGlobalTeamTheme, ThemeScope
+- `TeamHeader.tsx` (322) TeamHeader — EHM-style team-navigation header shown at the top of every Team section sub-tab when the user browses any team (their own or others). · TeamHeader
+- `ThemeScope.tsx` (240) ThemeScope — scoped CSS variable override for team colors. · useTeamColors, inkOn, teamColorHex, crestStyle, useGlobalTeamTheme, ThemeScope
 - `Toast.tsx` (22) — · ToastStack
 - `TopBar.tsx` (74) — · TopBar
 - `TopNav.tsx` (198) — · TopNav
@@ -783,7 +783,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `recentForm.ts` (79) Recent Form read for the player profile: which number to chart per game, the season reference line, and a hot / cold / steady call that is true to… · FormTrend, FormPoint, FormRead, FORM_MIN_GAMES, svPctText, readRecentForm
 - `sortable.tsx` (200) Sortable tables — one implementation, used by every table in the app. · SortDir, SortValue, SortColumn, sortColumns, compareSortValues, sortRows +4
 - `store.ts` (70) — · ToastKind, ToastItem, UiStore, useUiStore, bumpRefresh, toast
-- `themes.ts` (50) — · THEME_OPTIONS, THEME_PRESETS
+- `themes.ts` (39) — · THEME_OPTIONS, THEME_PRESETS
 - `ui.tsx` (61) — · ScreenHeader, Panel, Notice, RawData, ScreenStateNotices
 
 ## src/renderer/components/broadcast
@@ -879,7 +879,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `FreeAgentMarketScreen.tsx` (500) The Free Agents tab (DEPTH 2) — the open market as its own destination, like Scouting: filter chips, name search, shortlist stars, two-way interest… · FreeAgentMarketScreen
 - `GMCareerScreen.tsx` (272) — · GMCareerScreen
 - `HistoryScreen.tsx` (1063) — · HistoryScreen
-- `InboxScreen.tsx` (1278) — · BreakingTag, InboxScreen
+- `InboxScreen.tsx` (1279) — · BreakingTag, InboxScreen
 - `JobMarketScreen.tsx` (321) Job Market — hire staff from the open market: head coaches (with roster-fit preview) and scouts. · JobMarketScreen
 - `LeadershipScreen.tsx` (223) Leadership — name your captain, hand out the A's, set sweater numbers. · LeadershipScreen
 - `LeagueScreen.tsx` (698) LeagueScreen — EHM-style mega-screen for the League section. · LeagueScreen

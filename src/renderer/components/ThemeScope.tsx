@@ -77,6 +77,39 @@ function ensureReadable(r: number, g: number, b: number): { r: number; g: number
   return { r, g, b }
 }
 
+/** WCAG relative luminance. */
+function relLum(r: number, g: number, b: number): number {
+  const lin = (v: number): number => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/** --bg2 in index.css: the lightest surface club-coloured words sit on. */
+const RAISED = relLum(0x1b, 0x25, 0x36)
+
+/** The club colour as WORDS and thin lines: blended toward white only as far as
+ *  it takes to clear `target` on a raised panel. A maroon or navy club keeps its
+ *  true colour on fills, but its labels must still be readable. */
+function legible(c: { r: number; g: number; b: number }, target: number): { r: number; g: number; b: number } {
+  for (let t = 0; t < 1; t += 0.04) {
+    const m = { r: Math.round(c.r + (255 - c.r) * t), g: Math.round(c.g + (255 - c.g) * t), b: Math.round(c.b + (255 - c.b) * t) }
+    if ((relLum(m.r, m.g, m.b) + 0.05) / (RAISED + 0.05) >= target) return m
+  }
+  return { r: 255, g: 255, b: 255 }
+}
+
+/** Ink for a solid fill: white or near-black, whichever reads better on it
+ *  (across the 77 club palettes the worst case is 4.5:1). */
+export function inkOn(color: number): string {
+  const { r, g, b } = intToRgb(color)
+  const lum = relLum(r, g, b)
+  const white = 1.05 / (lum + 0.05)
+  const dark = (lum + 0.05) / 0.056 // #0a0f18
+  return white >= 4.5 || white >= dark ? '#ffffff' : '#0a0f18'
+}
+
 function toHex(r: number, g: number, b: number): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
 }
@@ -130,24 +163,27 @@ export function useGlobalTeamTheme(teamId: string): CSSProperties | undefined {
     const { r, g, b } = intToRgb(chosen)
     const a = ensureReadable(r, g, b)
     const hex = toHex(a.r, a.g, a.b)
-    const hi = toHex(
-      Math.round(a.r + (255 - a.r) * 0.38),
-      Math.round(a.g + (255 - a.g) * 0.38),
-      Math.round(a.b + (255 - a.b) * 0.38),
-    )
+    const h = legible({
+      r: Math.round(a.r + (255 - a.r) * 0.38),
+      g: Math.round(a.g + (255 - a.g) * 0.38),
+      b: Math.round(a.b + (255 - a.b) * 0.38),
+    }, 5.5)
+    const hi = toHex(h.r, h.g, h.b)
+    const w = legible(a, 4.6)
+    const words = toHex(w.r, w.g, w.b)
     // Surfaces stay neutral dark (from :root) — FM-style. The team colour only
     // layers on as accent splashes (active nav, buttons, highlights, the hero).
     // Pick legible ink for a solid accent fill: dark text on bright accents.
-    const ink = luminance(a.r, a.g, a.b) > 0.62 ? '#10131a' : '#ffffff'
+    const ink = inkOn((a.r << 16) | (a.g << 8) | a.b)
     return {
       '--accent-rgb': `${a.r}, ${a.g}, ${a.b}`,
       '--violet': hex,
       '--violet-h': hi,
       '--violet-dim': `rgba(${a.r},${a.g},${a.b},0.15)`,
       '--violet-glow': `0 4px 24px rgba(${a.r},${a.g},${a.b},0.12)`,
-      '--accent': hex,
+      '--accent': words,
       '--accent-ink': ink,
-      '--team-primary': hex,
+      '--team-primary': words,
     } as CSSProperties
   }, [colors])
 }
@@ -178,7 +214,8 @@ export function ThemeScope({ colors, children, style, className }: ThemeScopePro
 
   const { r: pr, g: pg, b: pb } = intToRgb(colors.primary)
   const primaryAdj = ensureReadable(pr, pg, pb)
-  const primaryHex = toHex(primaryAdj.r, primaryAdj.g, primaryAdj.b)
+  const primaryWords = legible(primaryAdj, 4.6)
+  const primaryHex = toHex(primaryWords.r, primaryWords.g, primaryWords.b)
 
   const { r: sr, g: sg, b: sb } = intToRgb(colors.secondary)
   const secondaryAdj = ensureReadable(sr, sg, sb)

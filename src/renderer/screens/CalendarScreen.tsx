@@ -304,7 +304,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
                               <span
                                 style={{
                                   fontSize: 8, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase',
-                                  color: '#fff', background: 'rgb(var(--accent-rgb, 108,92,231))',
+                                  color: 'var(--accent-ink)', background: 'rgb(var(--accent-rgb, 108,92,231))',
                                   borderRadius: 4, padding: '1px 5px',
                                 }}
                               >
@@ -483,7 +483,7 @@ function CalendarCell({ entry }: { entry: CalendarEntry }): JSX.Element {
           position: 'absolute', top: 2, left: 2, zIndex: 1,
           fontSize: 9, fontWeight: 800, padding: '1px 4px', borderRadius: 3,
           background: entry.home ? 'rgba(var(--accent-rgb),0.85)' : 'rgba(0,0,0,0.55)',
-          color: '#fff',
+          color: entry.home ? 'var(--accent-ink)' : '#fff',
         }}
       >
         {entry.home ? 'H' : 'A'}

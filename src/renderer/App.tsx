@@ -18,6 +18,7 @@ import { UserTeamContext } from './components/UserTeamContext'
 import { TopNav } from './components/TopNav'
 import { LeagueTicker } from './components/LeagueTicker'
 import { SideNav } from './components/SideNav'
+import { RinkLines } from './components/Rinkside'
 import { MentorCard } from './components/MentorCard'
 import { TeamColorsProvider } from './components/Crest'
 import { SubTabBar } from './components/SubTabBar'
@@ -1069,6 +1070,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
             <div className="app-body">
               <SideNav dashboard={dashboard} />
               <div className="app-right">
+                <RinkLines variant="flow" />
                 <TopNav
                   teamId={props.team.teamId}
                   clubName={props.team.name}
@@ -1081,7 +1083,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                   onOffice={openOffice}
                   officeNote={officeUnavailableNote(officeStatus)}
                 />
-                {nav.screen === 'dashboard' && <LeagueTicker />}
+                {nav.screen === 'dashboard' && <LeagueTicker dashboard={dashboard} />}
                 <CommandPalette />
                 <PhoneCallOverlay
                   hold={overlayHold || interruptOwner === 'presser' || textsLive || (officeOpen && !officePhone)}

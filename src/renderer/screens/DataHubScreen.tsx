@@ -1424,7 +1424,7 @@ export function DataHubScreen(): JSX.Element {
                   cursor: 'pointer',
                   fontSize: 11,
                   fontWeight: 700,
-                  color: scope === s ? '#fff' : 'var(--muted)',
+                  color: scope === s ? 'var(--accent-ink)' : 'var(--muted)',
                   textTransform: 'uppercase',
                   letterSpacing: 0.5,
                 }}

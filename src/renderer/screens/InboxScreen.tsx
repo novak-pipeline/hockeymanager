@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { inkOn } from '../components/ThemeScope'
 import { isBreakingNews, type NewsCategory } from '@domain'
 import type { DevelopmentCenterView, InboxView, NewsItem } from '../../worker/protocol'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -66,7 +67,7 @@ function TeamCrest(props: { abbr: string; primaryColor: number; size?: number })
         justifyContent: 'center',
         fontSize,
         fontWeight: 800,
-        color: '#fff',
+        color: inkOn(primaryColor),
         flexShrink: 0,
         userSelect: 'none',
         letterSpacing: -0.5,

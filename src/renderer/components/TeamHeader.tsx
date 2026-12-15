@@ -124,17 +124,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'var(--sp-2)',
-        padding: '6px var(--sp-3)',
-        background: 'var(--bg2)',
-        borderBottom: '2px solid var(--team-primary, var(--line))',
-        flexWrap: 'wrap',
-      }}
-    >
+    <div className="team-header">
       {/* Team-navigation cluster: prev / affiliate / next as one segmented
           control. Only shown while BROWSING another club — on your own screens
           it's clutter (you reach the farm via the roster's AHL tab or the
@@ -198,7 +188,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
         }}
       />
 
-      <span style={{ fontWeight: 600, fontSize: 14 }}>
+      <span className="team-header-name">
         {viewedTeam?.name ?? viewedTeamId}
       </span>
 

@@ -1,6 +1,10 @@
 /*
- * Hockey Manager design system — FM24-quality dark theme.
- * Deep indigo palette, violet primary, magenta/pink hero actions.
+ * The Show design system — the RINKSIDE look carried through the career
+ * (docs/ui-mockups/rinkside-title.html; tokens and the title's pieces live in
+ * components/rinkside.css). Navy arena, frosted-ice panels with skate
+ * scratches, rink lines as the shell's edges, Barlow Condensed for everything
+ * that labels, Inter for everything you read. The managed club's colour is the
+ * accent (--accent-rgb); goal-light red marks the main call and what is urgent.
  * All chrome built from CSS tokens + utility classes; no inline style constants.
  */
 
@@ -51,16 +55,33 @@
   color-scheme: dark;
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
-  /* ── surfaces (neutral dark, FM-style; team accent layers on top) ── */
-  --bg0:   #0b0d11; /* app background */
-  --bg1:   #14171e; /* panels / cards */
-  --bg2:   #1d212b; /* raised elements */
-  --bg3:   #262c38; /* hover / selected */
-  --line:  #2c3340; /* hairlines */
+  /* ── surfaces (arena navy; team accent layers on top). Solid, so sticky
+        headers, menus and popovers can sit on them ── */
+  --bg0:   #0a0f18; /* app background */
+  --bg1:   #121a28; /* panels / cards */
+  --bg2:   #1b2536; /* raised elements */
+  --bg3:   #253247; /* hover / selected */
+  --line:  #2b384b; /* hairlines */
+
+  /* Frosted ice, cheap enough for every panel: gradients only, no blur. The
+     cold sheen and the scratches live in the heading band and fade into solid
+     navy by 130px, so no table row ever sits on texture. */
+  --ice-fill:
+    linear-gradient(180deg, rgba(18, 26, 40, 0) 0, rgba(18, 26, 40, 0.97) 130px),
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(80deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 37px),
+    linear-gradient(115deg, rgba(var(--rs-ice-rgb), 0.085), rgba(var(--rs-frost-rgb), 0.03) 70%),
+    var(--bg1);
+  --ice-edge: rgba(var(--rs-ice-rgb), 0.15);
+  --ice-edge-top: rgba(var(--rs-ice-rgb), 0.27);
+  /* The goal light as a fill under white text (4.9:1; --rs-red itself is 4.3). */
+  --goal: #d42a25;
+  --goal-rgb: 229, 50, 45;
+  --display: var(--rs-font-display, 'Barlow Condensed', 'Inter', sans-serif);
 
   /* ── ink ── */
-  --text:  #e8eaf0;
-  --muted: #828c9e;
+  --text:  #e9f2f8;
+  --muted: #9fb0c3;
 
   /* ── primary: violet (recoloured to the managed team via --accent-rgb) ── */
   --accent-rgb:  139, 92, 246;
@@ -69,20 +90,20 @@
   --violet-dim:  rgba(var(--accent-rgb), 0.15);
   --violet-glow: 0 4px 24px rgba(var(--accent-rgb), 0.10);
   /* legible ink on top of a solid accent fill (dark for bright accents) */
-  --accent-ink: #fff;
+  --accent-ink: #0a0f18;
 
   /* ── hero action: ALWAYS the managed club's colour (set live on .app-shell) ── */
   --hero-rgb: var(--accent-rgb);
   --hero-ink: var(--accent-ink);
   --grad-hero: linear-gradient(100deg, rgb(var(--hero-rgb)), rgba(var(--hero-rgb), 0.78));
-  --pink:    #ec4899;
+  --pink:    var(--goal); /* count badges: the goal light */
   --orange:  #f97316;
 
   /* ── secondary accents ── */
   --cyan:   #22d3ee;
   --green:  #34d399;
   --amber:  #fbbf24;
-  --red:    #f43f5e;
+  --red:    #ff6f6b; /* ink; --goal is the fill */
 
   /* legacy aliases (keep screens compiling) */
   --accent:  var(--violet);
@@ -92,7 +113,7 @@
 
   /* ── shape ── */
   --radius-sm: 6px;
-  --radius:    12px;
+  --radius:    10px;
   --radius-lg: 16px;
 
   /* ── spacing scale ── */
@@ -117,7 +138,7 @@
   /* accent glow for hero surfaces */
   --shadow-accent: 0 6px 28px rgba(var(--accent-rgb), 0.22);
   /* inset hairline that reads as a crisp top edge on raised cards */
-  --edge-top: inset 0 1px 0 rgba(255,255,255,0.04);
+  --edge-top: inset 0 1px 0 rgba(var(--rs-ice-rgb), 0.06);
 
   /* ── type scale (fluid-ish, tuned for a dense management UI) ── */
   --fs-2xs: 10px;
@@ -186,35 +207,51 @@ a:hover { text-decoration: underline; }
 /* ── panels / cards ── */
 
 .panel {
-  background: var(--bg1);
-  border: 1px solid var(--line);
+  background: var(--ice-fill);
+  border: 1px solid var(--ice-edge);
+  border-top-color: var(--ice-edge-top);
   border-radius: var(--radius);
   padding: var(--sp-4);
-  box-shadow: var(--violet-glow);
 }
 
 .panel-title {
-  color: var(--violet-h);
-  font-size: 10px;
+  font-family: var(--display);
+  color: var(--rs-frost);
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.15;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.14em;
   margin-bottom: var(--sp-3);
 }
 
-/* Team-scoped tinting: panel titles and screen titles pick up the team's primary color. */
-.team-scope .panel-title {
-  color: var(--team-primary, var(--violet-h));
+/* The heading tick: a slash of the club's colour, leaning the way the blue line
+ * does on the title screen. It carries the team tint (a rival's page shows the
+ * rival's colour), so the words themselves can stay ice and readable. */
+.panel-title:empty::before { display: none; }
+.panel-title:not(:empty)::before,
+.screen-title::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 0.72em;
+  margin-right: 0.6em;
+  background: var(--accent);
+  transform: skewX(-12deg);
 }
-
-.team-scope .screen-title {
-  color: var(--team-primary, var(--text));
-}
+.team-scope .panel-title:not(:empty)::before,
+.team-scope .screen-title::before { background: var(--team-primary, var(--accent)); }
 
 .screen-title {
-  font-size: 19px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 29px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text);
 }
+.screen-title::before { width: 6px; margin-right: 0.4em; }
 
 .screen-header {
   display: flex;
@@ -231,21 +268,24 @@ a:hover { text-decoration: underline; }
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
-  padding: 7px 14px;
-  background: var(--bg2);
+  padding: 6px 14px;
+  background: rgba(var(--rs-ice-rgb), 0.08);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.22);
   border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 500;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.035em;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--violet);
-  background: var(--bg3);
+  border-color: rgba(var(--rs-ice-rgb), 0.45);
+  background: rgba(var(--rs-ice-rgb), 0.15);
 }
 
 .btn:disabled {
@@ -267,56 +307,69 @@ a:hover { text-decoration: underline; }
 
 /* violet primary */
 .btn-primary {
-  background: var(--violet);
-  border-color: transparent;
-  color: #fff;
-  font-weight: 600;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%), var(--violet);
+  border-color: rgba(var(--rs-ice-rgb), 0.18);
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--violet-h);
+  background: var(--violet);
   border-color: transparent;
+  filter: brightness(1.1);
 }
 
-/* hero: always the managed club's colour */
+/* hero: always the managed club's colour, lit by the goal light on its edge */
 .btn-hero {
-  background: linear-gradient(100deg, rgb(var(--hero-rgb)), rgba(var(--hero-rgb), 0.78));
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%), rgb(var(--hero-rgb));
   border-color: transparent;
   color: var(--hero-ink);
-  font-weight: 700;
-  box-shadow: 0 0 18px rgba(var(--hero-rgb), 0.35);
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  box-shadow: 0 0 18px rgba(var(--hero-rgb), 0.30), -5px 0 18px rgba(var(--goal-rgb), 0.45);
+}
+.btn-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--rs-red);
+  border-right: 2px solid var(--rs-navy);
 }
 .btn-hero:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 55%), rgb(var(--hero-rgb));
   border-color: transparent;
   filter: brightness(1.08);
-  transform: scale(1.02);
-  box-shadow: 0 0 28px rgba(var(--hero-rgb), 0.50);
+  box-shadow: 0 0 26px rgba(var(--hero-rgb), 0.45), -5px 0 26px rgba(var(--goal-rgb), 0.7);
 }
 
 .btn-ghost {
   background: transparent;
 }
 .btn-ghost:hover:not(:disabled) {
-  background: var(--bg3);
+  background: rgba(var(--rs-ice-rgb), 0.1);
 }
 
 .btn-danger {
   background: transparent;
-  border-color: rgba(244, 63, 94, 0.4);
+  border-color: rgba(var(--goal-rgb), 0.4);
   color: var(--red);
 }
 .btn-danger:hover:not(:disabled) {
   border-color: var(--red);
-  background: rgba(244, 63, 94, 0.10);
+  background: rgba(var(--goal-rgb), 0.10);
 }
 
 .btn-sm {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 3px 10px;
+  font-size: 13.5px;
 }
 
 .btn-lg {
-  padding: 10px 22px;
-  font-size: 14px;
+  padding: 9px 24px;
+  font-size: 17px;
 }
 
 /* ── inputs ── */
@@ -426,21 +479,23 @@ a:hover { text-decoration: underline; }
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bg1);
-  color: var(--violet-h);
-  font-size: 10px;
+  background: var(--th-bg, #182234);
+  color: var(--rs-frost);
+  font-family: var(--display);
+  font-size: 12.5px;
   font-weight: 700;
+  line-height: 1.2;
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.07em;
   text-align: left;
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(var(--rs-ice-rgb), 0.22);
   white-space: nowrap;
 }
 
 .table td {
   padding: 5px 8px;
-  border-top: 1px solid rgba(42,34,64,0.6);
+  border-top: 1px solid rgba(var(--rs-ice-rgb), 0.075);
   white-space: nowrap;
 }
 
@@ -462,7 +517,7 @@ th.sortable:hover {
   transition: background 0.1s ease;
 }
 .table tbody tr:hover {
-  background: var(--bg3);
+  background: rgba(var(--rs-ice-rgb), 0.07);
 }
 
 .table .num {
@@ -471,8 +526,8 @@ th.sortable:hover {
 }
 
 .table tr.is-user {
-  background: rgba(var(--accent-rgb), 0.10);
-  border-left: 2px solid var(--violet);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.07));
+  box-shadow: inset 3px 0 0 var(--violet);
 }
 .table tr.is-user td {
   font-weight: 600;
@@ -486,8 +541,8 @@ th.sortable:hover {
   gap: var(--sp-1);
   padding: 2px 8px;
   background: var(--bg2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.18);
+  border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -520,8 +575,8 @@ th.sortable:hover {
 
 .chip-danger {
   color: var(--red);
-  border-color: rgba(244,63,94,0.4);
-  background: rgba(244,63,94,0.10);
+  border-color: rgba(var(--goal-rgb),0.4);
+  background: rgba(var(--goal-rgb),0.10);
 }
 
 .chip-success {
@@ -553,9 +608,10 @@ th.sortable:hover {
 /* ── stats hero numbers ── */
 
 .stat .stat-value {
-  font-size: 28px;
+  font-family: var(--display);
+  font-size: 31px;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -577,19 +633,23 @@ th.sortable:hover {
 }
 
 .tab {
-  padding: 7px 14px;
+  padding: 6px 14px;
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-family: var(--display);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
   transition: color 0.12s ease, border-color 0.12s ease;
 }
 .tab:hover { color: var(--text); }
 .tab.active {
-  color: var(--violet-h);
+  color: var(--text);
+  font-weight: 700;
   border-bottom-color: var(--violet);
 }
 
@@ -611,7 +671,7 @@ th.sortable:hover {
 }
 .notice-info  { color: var(--muted); }
 .notice-warn  { border-color: rgba(251,191,36,0.4);  background: rgba(251,191,36,0.07);  color: var(--amber); }
-.notice-danger{ border-color: rgba(244,63,94,0.4);   background: rgba(244,63,94,0.07);   color: var(--red); }
+.notice-danger{ border-color: rgba(var(--goal-rgb),0.4);   background: rgba(var(--goal-rgb),0.07);   color: var(--red); }
 
 /* ── meter (cap usage etc.) ── */
 
@@ -782,10 +842,16 @@ th.sortable:hover {
 .pp-pos-level { font-size: 11px; font-weight: 600; }
 
 .app-shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
+  /* The dark arena bowl: light falling on the ice from the top right. */
+  background:
+    radial-gradient(1100px 560px at 82% -8%, rgba(var(--rs-frost-rgb), 0.13), transparent 70%),
+    radial-gradient(900px 620px at 20% 108%, rgba(var(--rs-blue-rgb), 0.12), transparent 70%),
+    var(--bg0);
 }
 
 /* ── shell body: left sidenav + right column ── */
@@ -796,6 +862,7 @@ th.sortable:hover {
   overflow: hidden;
 }
 .app-right {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -803,12 +870,18 @@ th.sortable:hover {
   overflow: hidden;
 }
 
+/* Rink lines behind the screens: they show in the gutters between panels and
+ * never behind text that matters (panels are opaque by their first rows). */
+.app-right > .rs-rinklines { z-index: 0; }
+.app-right > .shell-main { position: relative; }
+
 /* ── left sidebar (FM-style labelled list) ── */
 .sidebar {
   flex-shrink: 0;
-  width: 192px;
-  background: var(--bg0);
-  border-right: 1px solid var(--line);
+  width: 196px;
+  background: linear-gradient(180deg, rgba(6, 9, 15, 0.55), rgba(6, 9, 15, 0.9));
+  /* the goal line */
+  border-right: 2px solid rgba(var(--goal-rgb), 0.42);
   display: flex;
   flex-direction: column;
   z-index: 20;
@@ -829,30 +902,39 @@ th.sortable:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border: none;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
   cursor: pointer;
-  font: inherit;
-  font-size: 13px;
+  font-family: var(--display);
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   text-align: left;
   white-space: nowrap;
   transition: background 0.1s ease, color 0.1s ease;
 }
 .sidebar-item:hover { background: var(--bg2); color: var(--text); }
 .sidebar-item.active {
-  background: var(--violet-dim);
-  color: var(--violet-h);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.26), rgba(var(--rs-ice-rgb), 0.05));
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 .sidebar-divider {
   height: 1px;
   margin: 7px 10px;
   background: var(--line);
   opacity: 0.7;
+}
+/* 768-high laptops: the whole list fits without its own scrollbar. */
+@media (max-height: 820px) {
+  .sidebar-item { padding-top: 3px; padding-bottom: 3px; font-size: 15px; }
+  .sidebar-divider { margin: 4px 10px; }
 }
 .sidebar-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 /* soundtrack transport at the foot of the sidebar */
@@ -896,10 +978,12 @@ th.sortable:hover {
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--pink);
+  background: var(--goal);
   color: #fff;
-  font-size: 9px;
+  font-family: var(--display);
+  font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -907,14 +991,15 @@ th.sortable:hover {
 
 /* ── in-page sub-tab bar ── */
 .subtabbar {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
   gap: 2px;
   padding: 0 var(--sp-4);
   height: 38px;
-  background: var(--bg1);
-  border-bottom: 1px solid var(--line);
+  background: rgba(6, 9, 15, 0.55);
+  border-bottom: 1px solid rgba(var(--rs-ice-rgb), 0.14);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -924,31 +1009,34 @@ th.sortable:hover {
   background: none;
   color: var(--muted);
   cursor: pointer;
-  font: inherit;
-  font-size: 12.5px;
+  font-family: var(--display);
+  font-size: 15.5px;
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   padding: 0 12px;
   white-space: nowrap;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   transition: color 0.12s ease, border-color 0.12s ease;
 }
 .subtab:hover:not(:disabled) { color: var(--text); }
-.subtab.active { color: var(--violet-h); border-bottom-color: var(--accent); }
+.subtab.active { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 .subtab:disabled { opacity: 0.35; cursor: default; }
 
 .topnav-version {
   font-size: 10px;
   color: var(--muted);
-  opacity: 0.5;
   padding: 0 4px;
 }
 
 /* ── top nav bar ── */
 
 .topnav {
+  position: relative;
   flex-shrink: 0;
-  background: var(--bg1);
-  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(var(--rs-ice-rgb), 0.07), rgba(var(--rs-ice-rgb), 0.02)), #0c121d;
+  /* the blue line */
+  border-bottom: 2px solid rgba(var(--rs-blue-rgb), 0.85);
   display: flex;
   flex-direction: column;
   box-shadow: 0 2px 16px rgba(0,0,0,0.4);
@@ -962,7 +1050,6 @@ th.sortable:hover {
   gap: var(--sp-3);
   padding: 0 var(--sp-4);
   height: 52px;
-  border-bottom: 1px solid var(--line);
 }
 
 /* row 2: main nav links */
@@ -1002,8 +1089,12 @@ th.sortable:hover {
 }
 
 .topnav-club-name {
+  font-family: var(--display);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 17px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   white-space: nowrap;
   color: var(--text);
 }
@@ -1029,8 +1120,11 @@ th.sortable:hover {
 }
 
 .topnav-date-main {
-  font-weight: 700;
-  font-size: 14px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   white-space: nowrap;
   color: var(--text);
   flex-shrink: 0;
@@ -1121,7 +1215,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   .topnav-util-label { display: none; }
   .topnav-actions .btn-hero { max-width: 320px; }
   .topnav-actions .btn-hero-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .topnav-club-name { max-width: 150px; }
+  .topnav-club-name { max-width: 190px; font-size: 16px; }
   .topnav-util-btn { padding: 5px 7px; }
   .sim-secondary .btn { padding: 6px 7px; }
 }
@@ -1131,21 +1225,24 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 10px;
+  padding: 4px 10px;
+  min-height: 30px;
   background: transparent;
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.2);
   border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 500;
+  font-family: var(--display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   cursor: pointer;
   transition: color 0.12s, border-color 0.12s, background 0.12s;
   white-space: nowrap;
 }
 .topnav-util-btn:hover:not(:disabled) {
   color: var(--text);
-  border-color: var(--violet);
-  background: var(--bg3);
+  border-color: rgba(var(--rs-ice-rgb), 0.45);
+  background: rgba(var(--rs-ice-rgb), 0.1);
 }
 .topnav-util-btn:disabled { opacity: 0.4; cursor: default; }
 
@@ -1243,8 +1340,9 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   display: flex;
   align-items: center;
   gap: 1px;
-  background: var(--bg2);
-  border: 1px solid var(--line);
+  min-height: 30px;
+  background: rgba(var(--rs-ice-rgb), 0.07);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.2);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
@@ -1253,8 +1351,8 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   border: none;
   border-radius: 0;
   background: transparent;
-  font-size: 12px;
-  padding: 6px 10px;
+  font-size: 14.5px;
+  padding: 4px 10px;
   color: var(--muted);
 }
 .sim-secondary .btn:hover:not(:disabled) {
@@ -1558,7 +1656,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   font-weight: 700;
 }
 .last-five .w { background: rgba(52,211,153,0.18); color: var(--green); }
-.last-five .l { background: rgba(244,63,94,0.18);  color: var(--red); }
+.last-five .l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .last-five .o { background: rgba(251,191,36,0.15); color: var(--amber); }
 
 .scoreline {
@@ -1574,7 +1672,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   align-items: center;
   gap: var(--sp-2);
   padding: 5px 0;
-  border-bottom: 1px solid rgba(42,34,64,0.5);
+  border-bottom: 1px solid rgba(var(--rs-ice-rgb), 0.075);
   font-size: 13px;
 }
 .fixture-row:last-child { border-bottom: none; }
@@ -1591,7 +1689,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   flex-shrink: 0;
 }
 .fixture-result.w { background: rgba(52,211,153,0.18); color: var(--green); }
-.fixture-result.l { background: rgba(244,63,94,0.18);  color: var(--red); }
+.fixture-result.l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .fixture-result.o { background: rgba(251,191,36,0.16); color: var(--amber); }
 .fixture-result.upcoming { background: var(--bg3); color: var(--muted); font-size: 9px; }
 
@@ -1653,7 +1751,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   align-items: flex-start;
   gap: var(--sp-2);
   padding: 6px 0;
-  border-bottom: 1px solid rgba(42,34,64,0.5);
+  border-bottom: 1px solid rgba(var(--rs-ice-rgb), 0.075);
   cursor: pointer;
   border-radius: var(--radius-sm);
   transition: background 0.1s;
@@ -1675,11 +1773,11 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 /* ── news hero card ── */
 
 .news-hero {
-  background: linear-gradient(135deg, var(--bg2), var(--bg1));
-  border: 1px solid var(--line);
+  background: var(--ice-fill);
+  border: 1px solid var(--ice-edge);
+  border-top-color: var(--ice-edge-top);
   border-radius: var(--radius);
   padding: var(--sp-4);
-  box-shadow: var(--violet-glow);
 }
 
 .news-hero-headline {
@@ -1783,16 +1881,18 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   50%       { opacity: 0.45; }
 }
 
-/* ── league ticker (ESPN BottomLine-style crawl, bottom of shell) ── */
+/* ── league ticker: the LED ribbon from the title screen, at shell size. The
+ * title's dot-matrix mask eats too much of a 15px letter, so the lamp grid is a
+ * faint scanline laid over solid amber text instead. ── */
 
 .ticker {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
-  height: 30px;
-  background: var(--bg0);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  height: 32px;
+  background: #06090f;
+  border-bottom: 1px solid rgba(var(--rs-amber-rgb), 0.35);
   z-index: 15;
 }
 .ticker--collapsed { height: 22px; }
@@ -1800,8 +1900,11 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.05em;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   padding: 0 12px;
   cursor: pointer;
 }
@@ -1811,29 +1914,40 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-right: 1px solid var(--line);
-  background: var(--bg1);
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid rgba(var(--rs-amber-rgb), 0.35);
+  background: #0c121d;
 }
 .ticker-brand {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-width: 78px;
+  justify-content: center;
+  padding: 0 12px;
+  margin-right: 6px;
+  background: var(--goal);
+  font-family: var(--display);
   font-weight: 700;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: rgb(var(--accent-rgb));
-  margin-right: 2px;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  color: #fff;
 }
 .ticker-mode {
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
-  padding: 2px 6px;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
   border-radius: 4px;
   cursor: pointer;
 }
 .ticker-mode:hover { color: var(--text); background: var(--bg3); }
-.ticker-mode.is-active { color: var(--accent-ink); background: rgb(var(--accent-rgb)); }
+.ticker-mode.is-active { color: var(--text); background: rgba(var(--rs-ice-rgb), 0.16); }
 .ticker-hide {
   border: none;
   background: transparent;
@@ -1852,7 +1966,16 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   display: flex;
   align-items: center;
 }
-.ticker-empty { color: var(--muted); padding: 0 12px; font-style: italic; }
+.ticker-viewport::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(6, 9, 15, 0.28) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(6, 9, 15, 0.28) 0 1px, transparent 1px 3px);
+}
+.ticker-empty { color: var(--rs-amber); padding: 0 14px; font-family: var(--display); font-size: 15px; letter-spacing: 0.06em; }
 
 .ticker-track {
   display: inline-flex;
@@ -1867,16 +1990,22 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .ticker-item {
   border: none;
   background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  padding: 0 16px;
-  border-right: 1px solid var(--line);
+  color: var(--rs-amber);
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-shadow: 0 0 7px rgba(var(--rs-amber-rgb), 0.55);
+  padding: 0 18px;
+  border-right: 1px solid rgba(255, 255, 255, 0.32);
   cursor: pointer;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.ticker-item:hover { color: var(--violet-h); }
-.ticker-item.is-accent { color: rgb(var(--accent-rgb)); font-weight: 600; }
+.ticker-item:hover { color: #fff; }
+.ticker-item.is-accent { color: #fff; text-shadow: 0 0 7px rgba(255, 255, 255, 0.45); }
 
 @keyframes ticker-scroll {
   from { transform: translateX(0); }
@@ -2022,8 +2151,9 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 /* Card — the flagship surface primitive */
 .card {
   position: relative;
-  background: var(--bg1);
-  border: 1px solid var(--line);
+  background: var(--ice-fill);
+  border: 1px solid var(--ice-edge);
+  border-top-color: var(--ice-edge-top);
   border-radius: var(--radius);
   box-shadow: var(--shadow-2), var(--edge-top);
 }
@@ -2054,21 +2184,22 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   border-bottom: 1px solid var(--line);
 }
 .card-eyebrow {
-  font-size: var(--fs-2xs);
+  font-family: var(--display);
+  font-size: 13.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--muted);
+  letter-spacing: 0.14em;
+  color: var(--rs-frost);
 }
 
 /* Stat primitive — big scannable number + label + optional delta */
 .ui-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ui-stat-value {
-  font-size: var(--fs-2xl);
+  font-family: var(--display);
+  font-size: 27px;
   font-weight: 800;
-  line-height: var(--lh-tight);
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.5px;
   color: var(--text);
 }
 .ui-stat-value.lg { font-size: var(--fs-4xl); }
@@ -2101,7 +2232,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .ui-badge.soft  { color: var(--violet-h); background: rgba(var(--accent-rgb),0.14); border-color: rgba(var(--accent-rgb),0.30); }
 .ui-badge.success { color: var(--green); background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.30); }
 .ui-badge.warn    { color: var(--amber); background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.30); }
-.ui-badge.danger  { color: var(--red);   background: rgba(244,63,94,0.12);  border-color: rgba(244,63,94,0.30); }
+.ui-badge.danger  { color: var(--red);   background: rgba(var(--goal-rgb),0.12);  border-color: rgba(var(--goal-rgb),0.30); }
 .ui-badge.neutral { color: var(--muted); background: var(--bg2); border-color: var(--line); }
 
 /* Meter primitive — animated fill */
@@ -2175,7 +2306,8 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 
 .feed-column {
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--ice-edge);
+  border-top-color: var(--ice-edge-top);
   border-radius: var(--radius);
   background: var(--bg1);
   overflow: hidden;
@@ -2302,7 +2434,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   letter-spacing: var(--tracking-cap);
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  background: rgba(244,63,94,0.16);
+  background: rgba(var(--goal-rgb),0.16);
   color: var(--red);
 }
 
@@ -2335,7 +2467,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .feed-follow.on:hover {
   border-color: var(--red);
   color: var(--red);
-  background: rgba(244,63,94,0.08);
+  background: rgba(var(--goal-rgb),0.08);
 }
 
 .feed-body {
@@ -2702,7 +2834,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   flex-shrink: 0;
 }
 .sim-status.won { background: rgba(52,211,153,0.10); border-color: rgba(52,211,153,0.35); }
-.sim-status.lost { background: rgba(244,63,94,0.10); border-color: rgba(244,63,94,0.35); }
+.sim-status.lost { background: rgba(var(--goal-rgb),0.10); border-color: rgba(var(--goal-rgb),0.35); }
 .sim-status-lead { font-weight: 700; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .sim-status-detail { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 
@@ -2784,7 +2916,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .savemgr-actions { display: flex; gap: var(--sp-1); flex-shrink: 0; }
 .savemgr-actions .btn { white-space: nowrap; }
 .btn.danger { border-color: var(--red); color: var(--red); }
-.btn.danger:hover { background: rgba(244,63,94,0.12); }
+.btn.danger:hover { background: rgba(var(--goal-rgb),0.12); }
 
 .savemgr-foot {
   padding: 10px 18px;
@@ -2923,3 +3055,29 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 /* Tactics line board: the token whose depth picker is open sits above its neighbours. */
 .rink-token { position: relative; }
 .rink-token:focus-within { z-index: 30; }
+
+/* ── club strip on every Team screen: a slash of the viewed club's colour
+ * across the ice, with its name in lights ── */
+.team-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: 6px var(--sp-3);
+  background:
+    linear-gradient(112deg, color-mix(in srgb, var(--team-primary, var(--accent)) 34%, transparent) 0 190px, transparent 190.5px 200px,
+      color-mix(in srgb, var(--team-primary, var(--accent)) 16%, transparent) 200.5px 218px, transparent 218.5px),
+    var(--bg2);
+  border: 1px solid var(--ice-edge);
+  border-bottom: 2px solid var(--team-primary, var(--line));
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.team-header-name {
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
