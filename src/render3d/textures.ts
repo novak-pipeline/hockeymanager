@@ -114,8 +114,8 @@ export function buildRibbonCanvas(homeColor: number, logo?: LogoImage | null): H
       ctx.textBaseline = 'middle'
       if (logo) {
         drawLogo(ctx, logo, x + 8, 8, 48, 48)
-        ctx.fillText('THE SHOW', x + seg / 2 + 24, 33, seg - 76)
-      } else ctx.fillText('THE SHOW', x + seg / 2, 33)
+        ctx.fillText('DYNASTY', x + seg / 2 + 24, 33, seg - 76)
+      } else ctx.fillText('DYNASTY', x + seg / 2, 33)
     } else if (logo && i % 4 === 2) {
       // the club: its logo three-up on its colour
       ctx.fillStyle = css(homeColor)
