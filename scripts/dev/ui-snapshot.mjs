@@ -152,6 +152,11 @@ async function gamesPlayed(win) {
 }
 
 async function snap(win, slug) {
+  if (STEAM) {
+    // Store shots: no coach-mark popups, and let fades and art settle first.
+    try { await win.click('text=Turn off notes', { timeout: 600 }) } catch { /* none showing */ }
+    await win.waitForTimeout(1800)
+  }
   shot += 1
   // Clicking topbar controls can leave scroll containers shifted at narrow
   // widths (the shell overflows below ~1400px — known UI debt); reset every
@@ -167,6 +172,12 @@ async function snap(win, slug) {
   console.log(`  📸 ${file}`)
 }
 
+// UI_SNAP_STEAM=1: store screenshots. Needs HOCKEY_USER_DATA (scratch saves) and
+// HOCKEY_OFFSCREEN=1 set by the caller, so the owner's saves and screens are never touched.
+const STEAM = process.env.UI_SNAP_STEAM === '1'
+if (STEAM && (!process.env.HOCKEY_USER_DATA || process.env.HOCKEY_OFFSCREEN !== '1')) {
+  throw new Error('UI_SNAP_STEAM needs HOCKEY_USER_DATA and HOCKEY_OFFSCREEN=1')
+}
 const app = await _electron.launch({
   args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'],
   cwd: root,
@@ -178,17 +189,25 @@ const win = await app.firstWindow()
 // DevTools protocol, so an off-screen window still screenshots correctly.
 try {
   const bw = await app.browserWindow(win)
-  await bw.evaluate((w) => {
+  await bw.evaluate((w, steam) => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { screen } = require('electron')
     const primary = screen.getPrimaryDisplay()
     const other = screen.getAllDisplays().find((d) => d.id !== primary.id)
+    // Store-screenshot mode (UI_SNAP_STEAM=1): exact 1920x1080 page, and leave the
+    // window where HOCKEY_OFFSCREEN put it (off every display) instead of moving it.
+    if (steam) {
+      w.setContentSize(1920, 1080)
+      // Off-display windows get clamped by Windows, so pin the page itself to 1920x1080.
+      w.webContents.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: { width: 1920, height: 1080 }, viewPosition: { x: 0, y: 0 }, viewSize: { width: 1920, height: 1080 }, deviceScaleFactor: 1, scale: 1 })
+      return
+    }
     w.setSize(1760, 990)
     const target = other
       ? { x: other.bounds.x + 40, y: other.bounds.y + 40 } // a real secondary monitor
       : { x: primary.bounds.x + primary.bounds.width + 60, y: primary.bounds.y + 40 } // just off the primary's right edge
     w.setPosition(Math.round(target.x), Math.round(target.y))
-  })
+  }, STEAM)
 } catch { /* best effort */ }
 win.on('console', (msg) => {
   if (msg.type() === 'error') consoleErrors.push(msg.text())
