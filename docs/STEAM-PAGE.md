@@ -68,8 +68,7 @@ top three. Add 3D only if 3D ships.
 - Genre: Simulation, Sports, Strategy, Indie.
 - Features: Single-player, Steam Achievements (only if they exist at launch), Steam Cloud (only if saves sync).
 - Languages: English (interface, full text). No audio voice languages unless voice ships.
-- Release date display: **"2027"** while the date can move (Max said quality comes before the date). Switch to a
-  month only once it is fixed. A Coming Soon page must be public at least two weeks before release.
+- Release date display: **"Coming soon"** (Max, 2026-12-19). Switch to a real date only once it is fixed. A Coming Soon page must be public at least two weeks before release.
 - Price: set later in Steamworks pricing (plan: $19.99, Valve's suggested regional prices).
 
 ## Content survey and AI disclosure (draft, check against the survey's current wording)

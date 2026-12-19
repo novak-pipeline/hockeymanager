@@ -217,14 +217,13 @@ export function KeyHints(props: { hints: Array<[string, string]> }): JSX.Element
 export function Wordmark(props: { size: 'hero' | 'small' }): JSX.Element {
   return (
     <div className={`mk-wordmark ${props.size}`}>
-      <span className="mk-wm-the">THE</span>
-      <span className="mk-wm-show">SHOW</span>
+      <span className="mk-wm-show">DYNASTY</span>
       {props.size === 'hero' && (
         <span className="mk-wm-rule" aria-hidden>
           <i className="b" /><i className="r" /><i className="b" />
         </span>
       )}
-      {props.size === 'hero' && <span className="mk-wm-sub">Franchise Hockey Manager</span>}
+      {props.size === 'hero' && <span className="mk-wm-sub">Hockey Manager</span>}
     </div>
   )
 }

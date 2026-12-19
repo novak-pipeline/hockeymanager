@@ -1,8 +1,8 @@
 {
   "name": "the-show-fhm",
-  "productName": "The Show: Franchise Hockey Manager",
+  "productName": "Dynasty Hockey Manager",
   "version": "0.0.1",
-  "description": "The Show: Franchise Hockey Manager — single-player hockey management simulation (Football Manager / EHM spirit).",
+  "description": "Dynasty Hockey Manager — single-player hockey management simulation (Football Manager / EHM spirit).",
   "author": "max",
   "license": "UNLICENSED",
   "private": true,

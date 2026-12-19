@@ -87,7 +87,7 @@ export function TitleScreen(props: {
     <div className="menu-root menu-title">
       <MenuBackdrop scene="title-alt" tone="hero" />
       <RinkLines variant="title" />
-      <LedTicker tag={live ? 'Live' : 'Wire'} items={tickerItems(r, !!props.savesLoading)} label={live ? 'Latest from your career' : 'The Show'} />
+      <LedTicker tag={live ? 'Live' : 'Wire'} items={tickerItems(r, !!props.savesLoading)} label={live ? 'Latest from your career' : 'Dynasty Hockey Manager'} />
 
       <div className="mt-col">
         <header className="mt-brand mk-enter">

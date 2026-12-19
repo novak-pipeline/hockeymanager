@@ -1,7 +1,7 @@
 # HOCKEY GAME
 ## Claude Code Project Context
 
-A single-player hockey management simulation in the spirit of **Football Manager** and **Eastside Hockey Manager (EHM)** — built to eventually surpass EHM and ship on Steam. There is currently no active hockey GM game on the market (Franchise Hockey Manager discontinued ~2021, EHM abandoned), so this targets a genuinely underserved niche.
+A single-player hockey management simulation in the spirit of **Football Manager** and **Eastside Hockey Manager (EHM)** — built to eventually surpass EHM and ship on Steam. Shipping title: **Dynasty Hockey Manager** (decided 2026-12-19; "The Show" is the old working name). Competition is thin but real: Franchise Hockey Manager (OOTP) is still yearly (FHM 13, Nov 2026), plus Hockey Legacy Manager; EHM is abandoned. Never use "Franchise Hockey Manager" or "The Show" as the title.
 
 **Start here:** read `docs/ARCHITECTURE.md` (full system design) and `docs/DATA-SOURCES.md` (hockey data plan) before doing anything. They contain the agreed design and decisions.
 
