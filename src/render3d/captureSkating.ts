@@ -70,6 +70,12 @@ export class CaptureSkating {
   /** Hips down (ft) and trunk forward (rad) from the take: a stander stands easier, a man backing up at speed sits lower. */
   drop = 0
   lean = 0
+  get recover(): number {
+    if (this.move !== 'tight') return 0
+    const t = clamp((this.frame - 48) / 12, 0, 1)
+    return t * t * (3 - 2 * t)
+  }
+
   private frame = 9
   private accel = 0
   private curve = 0
@@ -166,8 +172,8 @@ export class CaptureSkating {
     // (braking he sits down over his skates)
     const brake = this.move === 'glide' ? clamp((-s.accel - 4) / 14, 0, 1) * clamp(s.speed / 10, 0, 1) : 0
     const slow = clamp(1 - s.speed / 7, 0, 1)
-    const deep = this.start > 0 ? 0.2 : this.move === 'back' ? 0.5 * clamp(s.speed / 14, 0, 1) : this.move === 'stop' ? 0.3 : this.move === 'tight' ? 0.15 : this.move === 'cross' ? 0.04 : this.name === 'mc_stride_loop' ? -0.3 * slow + 0.3 * brake : 0
-    const fwd = this.start > 0 ? 0.14 : this.move === 'back' ? 0.16 * clamp(s.speed / 12, 0, 1) : this.move === 'stop' ? 0.12 : this.name === 'mc_stride_loop' ? -0.16 * slow - 0.08 * brake : 0
+    const deep = this.start > 0 ? 0.2 : this.move === 'back' ? 0.5 * clamp(s.speed / 14, 0, 1) : this.move === 'stop' ? 0.3 : this.move === 'tight' ? 0.15 : this.move === 'cross' ? -0.12 : this.name === 'mc_stride_loop' ? -0.3 * slow + 0.3 * brake : 0
+    const fwd = this.start > 0 ? 0.14 : this.move === 'back' ? 0.16 * clamp(s.speed / 12, 0, 1) : this.move === 'stop' ? 0.06 : this.move === 'cross' ? -0.1 : this.name === 'mc_stride_loop' ? -0.16 * slow - 0.08 * brake : 0
     const k = 1 - Math.exp(-dt / (this.start > 0 ? 0.12 : 0.25))
     this.wide += ((this.move === 'back' ? 1 + 0.45 * clamp((s.speed - 4) / 10, 0, 1) : 1) - this.wide) * k
     this.drop += (deep - this.drop) * k

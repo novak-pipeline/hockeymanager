@@ -102,7 +102,7 @@ function turn(b: THREE.Object3D, axis: THREE.Vector3, ang: number): void {
  * @param lean trunk forward this much more (rad)
  * @param wide his skates swing this many times as far from where they ride under him (a bigger cut at more speed)
  */
-export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean: number, wide = 1): void {
+export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean: number, wide = 1, recover = 0): void {
   const B = rig.bones
   const ice = rig.dims.skate
   rig.root.updateMatrixWorld(true)
@@ -117,6 +117,12 @@ export function settleCapture(rig: AthleteRig, bank: number, drop: number, lean:
     l.w.setFromMatrixPosition(B[`foot_${h}`].matrixWorld).applyMatrix4(_inv)
     if (wide !== 1) l.t.set(l.w.x + (l.w.x - (h === 'L' ? 0.75 : -0.85)) * (wide - 1), l.w.y, l.w.z + (l.w.z - 0.05) * (wide - 1))
     else l.t.copy(l.w)
+    // Ease the lifted skate back under the hip as the tight turn unwinds.
+    if (recover > 0 && l.t.y > ice) {
+      const w = recover * Math.min(1, (l.t.y - ice) / 0.45)
+      l.t.y += (ice - l.t.y) * w
+      l.t.z += (l.s.z - l.t.z) * w * 0.45
+    }
     rootRot(B[`foot_${h}`], l.q).premultiply(_bank)
   }
   const p = B.hips.position
@@ -200,4 +206,75 @@ export function cleanTake(clip: BakedClip, loop: boolean): BakedClip {
   for (const k in clip.pos) made.pos[k as keyof BakedClip['pos']] = run(clip.pos[k as keyof BakedClip['pos']]!, 3, often(k))
   taken.set(clip, made)
   return made
+}
+
+/** Re-express lateral flex as humeral roll. The forearm's world transform and both endpoints
+ * stay put. In the owner rig -Y runs down the arm, +Z is the inside of the elbow. */
+export function captureHinge(upper: THREE.Quaternion, fore: THREE.Quaternion, hand: THREE.Quaternion): void {
+  const d = _a.set(0, -1, 0).applyQuaternion(fore)
+  const radial = Math.hypot(d.x, d.z)
+  if (radial > 1e-6) {
+    const yaw = Math.atan2(d.x, d.z)
+    const slack = Math.asin(Math.min(0.99, 0.28 / radial))
+    const roll = yaw - Math.max(-slack, Math.min(slack, yaw))
+    _q.setFromAxisAngle(Y, roll)
+    upper.multiply(_q)
+    fore.premultiply(_q.invert())
+  }
+  // Limit wrist swing independently of pronation.
+  d.set(0, -1, 0).applyQuaternion(hand)
+  const angle = Math.acos(THREE.MathUtils.clamp(-d.y, -1, 1))
+  const limit = 75 * Math.PI / 180
+  if (angle > limit) {
+    _b.set(-d.z, 0, d.x).normalize()
+    if (_b.lengthSq() < 1e-8) _b.copy(X)
+    hand.premultiply(_q.setFromAxisAngle(_b, limit - angle))
+  }
+}
+
+const hi = new THREE.Vector3(), low = new THREE.Vector3()
+const gradHi = new THREE.Vector3(), gradLow = new THREE.Vector3()
+const shaft = new THREE.Vector3()
+const knob = 4.75
+
+/** Minimise the heel's height error by swinging each whole arm from the shoulder.
+ * The derivative of (high.y - low.y) - pitch * span gives the correction axis.
+ * Two bounded steps keep the solve continuous even when the gloves nearly meet. */
+export function followPalms(rig: AthleteRig, roll = 0): void {
+  const B = rig.bones
+  const top = rig.rightHanded ? 'L' : 'R', bottom = top === 'L' ? 'R' : 'L'
+  rig.root.updateMatrixWorld(true)
+  _inv.copy(rig.root.matrixWorld).invert()
+  rig.root.getWorldQuaternion(_rootQ).invert()
+  const read = (h: 'L' | 'R', out: THREE.Vector3) =>
+    out.copy(rig.gripPalm[h]).applyMatrix4(B[`hand_${h}`].matrixWorld).applyMatrix4(_inv)
+  const swing = (bone: THREE.Bone, grad: THREE.Vector3, scale: number) => {
+    const size = grad.length()
+    if (size > 1e-7) turn(bone, grad.divideScalar(size), 0.04 * Math.tanh(size * scale / 0.04))
+  }
+  for (let i = 0; i <= 2; i++) {
+    read(top, hi)
+    read(bottom, low)
+    const span = shaft.subVectors(hi, low).length()
+    if (span < 1e-5) return
+    shaft.divideScalar(span)
+    const pitch = (hi.y - 0.02) / knob
+    const error = span * (shaft.y - pitch)
+    if (i === 2 || Math.abs(error) < 0.0001) break
+    const u = B[`upperarm_${top}`], l = B[`upperarm_${bottom}`]
+    const normal = _c.copy(Y).addScaledVector(shaft, -pitch)
+    gradLow.setFromMatrixPosition(l.matrixWorld).applyMatrix4(_inv).sub(low).cross(normal)
+    gradHi.setFromMatrixPosition(u.matrixWorld).applyMatrix4(_inv).sub(hi).negate().cross(normal.addScaledVector(Y, -span / knob))
+    const scale = -error / (0.015 + gradHi.lengthSq() + gradLow.lengthSq())
+    swing(u, gradHi, scale)
+    swing(l, gradLow, scale)
+  }
+  const stick = B.stick
+  const was = _b.copy(Y).applyQuaternion(stick.quaternion)
+  stick.quaternion.premultiply(_q.setFromUnitVectors(was, shaft))
+  if (roll) stick.quaternion.multiply(_q.setFromAxisAngle(Y, roll))
+  stick.position.copy(hi).addScaledVector(shaft, -knob)
+  B.stick_blade.position.copy(stick.position)
+  stick.updateMatrixWorld(true)
+  B.stick_blade.updateMatrixWorld(true)
 }

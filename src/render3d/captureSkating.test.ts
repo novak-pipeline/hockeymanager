@@ -1,3 +1,6 @@
+import { Quaternion, Vector3 } from 'three'
+import { captureHinge } from './capturePose'
+import { carryPoint, carryShare } from './captureTouch'
 import { describe, expect, it } from 'vitest'
 import { CaptureSkating, joinAt, type SkateInput } from './captureSkating'
 import { JOINS } from './captureJoins'
@@ -110,5 +113,48 @@ describe('skate ahead', () => {
     expect(s.stopIn).toBeCloseTo(0.6, 1)
     expect(path((t) => [0, 20 * t - t * t]).read('a', 2, 0)!.stopIn).toBeNull()
     expect(path((t) => [0, t]).read('nobody', 2, 0)).toBeNull()
+  })
+})
+
+describe('captured arms', () => {
+  it('puts lateral flex on shoulder roll while preserving the elbow and wrist positions', () => {
+    const down = new Vector3(0, -1, 0)
+    for (const yaw of [-2.7, -1, 0.1, 1, 2.7]) {
+      const up = new Quaternion()
+      const fore = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
+        .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -1.4))
+      const initial = fore.clone()
+      const hand = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 2)
+      captureHinge(up, fore, hand)
+      expect(down.clone().applyQuaternion(up).distanceTo(down)).toBeLessThan(1e-6)
+      expect(up.clone().multiply(fore).angleTo(initial)).toBeLessThan(1e-6)
+      const bend = down.clone().applyQuaternion(fore)
+      expect(bend.z).toBeGreaterThan(0)
+      expect(Math.abs(bend.x)).toBeLessThan(0.35)
+      expect(down.angleTo(down.clone().applyQuaternion(hand))).toBeCloseTo(75 * Math.PI / 180)
+    }
+  })
+  it('keeps a reachable puck and caps a miss at a foot', () => {
+    expect(carryShare(0, 0)).toBe(1)
+    expect(carryShare(0.6, 0.4)).toBe(1)
+    expect(carryShare(-3, 4)).toBeCloseTo(0.2)
+  })
+  it('keeps the full puck inside the curved boards while limiting the miss', () => {
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      const sx = x * 89.72, sz = z * 36.84
+      const c = carryPoint(x * 85, z * 40, sx, sz, 0.125)
+      expect(Math.hypot(c.x - sx, c.z - sz)).toBeLessThanOrEqual(1 + 1e-9)
+      expect(Math.hypot(Math.abs(c.x) - 72, Math.abs(c.z) - 14.5)).toBeLessThanOrEqual(28 - 0.125)
+    }
+  })
+  it('continues through both quiet strides during long braking', () => {
+    const c = new CaptureSkating()
+    run(c, at({ accel: -6 }), 1)
+    for (let i = 0; i < 90; i++) {
+      const previous = c.time
+      c.step(at({ accel: -6 }), dt, false)
+      expect(c.time).not.toBe(previous)
+    }
+    expect(c.leg).toBeGreaterThan(2)
   })
 })

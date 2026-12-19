@@ -70,10 +70,10 @@ import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
 import { measurePosture } from './postureTruth'
 import { blendGrip, chooseGrip, gripBend, PUCK_HOLD_TAU, type GripInput, type GripState, type GripWeights } from './gripState'
 import { loadAthleteAssets, loadOwnerAssets, mergeClips, type AthleteAssets, type BakedClip, type OwnerAssets, type OwnerTextures } from './gltfAthlete'
+import { carryPoint, carryShare } from './captureTouch'
 import { CaptureSkating } from './captureSkating'
 import { SkateAhead } from './captureAhead'
-import { PuckTouch } from './captureTouch'
-import { settleCapture } from './capturePose'
+import { captureHinge, followPalms, settleCapture } from './capturePose'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
@@ -123,7 +123,7 @@ import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } f
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { FootLock, followSpring } from './footLock'
+import { FootLock } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
@@ -533,24 +533,12 @@ const LINESMAN_BOARDS_Z = 38
 /** A linesman's skates keep this far from the body of a fighter who is down (ft). */
 const LINESMAN_CLEAR_FT = 2.4
 
-/** ?mc=1, the mirrored tight turn: where the blade runs and the top glove sits (root frame, left-handed shot, ft). */
-const FLIP_BLADE = { x: 1.9, z: 3.4 }
-const FLIP_TOP = { x: -0.45, y: 2.7, z: 0.9 }
-/** ?mc=1: half-life (s) of the blade after the sim's puck, and how far the puck is drawn toward his forehand (to x, root frame, at most `side` ft). */
-const CAPTURE_CARRY = { hl: 0.04, x: 1.5, side: 0.4 }
 
 interface PlayerPose {
   captureName?: string | null
   skating?: CaptureSkating
-  /** A captured take: how firmly the low glove has the shaft (0..1) and the spring behind it. */
-  captureFirm?: number
-  captureGrip?: [number, number]
-  /** A captured take with the puck on its blade, and the puck's hold last frame. */
-  capturePuck?: boolean
-  capturePuckW?: number
-  /** Where the blade is being taken (root frame, a spring on each axis): the sim's puck hops, his hands do not. */
-  captureBlade?: { x: [number, number]; z: [number, number]; hands: [number, number] }
-  captureTouch?: PuckTouch
+  captureReach?: number
+  captureRoll?: number
   /** A linesman: no stick, no push-off / hockey-stop clips, stands up straighter than a player. */
   official?: boolean
   /** An official: how far his head is turned after the puck (rad, eased). */
@@ -913,9 +901,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const B = r.bones as unknown as Record<string, THREE.Bone>
       if (pose.captureName) {
         this.feet.reset(r)
-        this.captureBlend.step(r, r.root, B, `${pose.captureName}#${pose.skating?.leg ?? 0}${pose.capturePuck ? '+puck' : ''}`, dt, who, this.inertiaT, CAPTURE_BLEND.takeS)
-        r.closeCaptureGrip(pose.captureFirm ?? 1)
-        r.settleTwist()
+        this.captureBlend.step(r, r.root, B, `${pose.captureName}#${pose.skating?.leg ?? 0}`, dt, who, this.inertiaT, CAPTURE_BLEND.takeS)
+        for (const h of ['L', 'R'] as const) {
+          captureHinge(B[`upperarm_${h}`]!.quaternion, B[`forearm_${h}`]!.quaternion, B[`hand_${h}`]!.quaternion)
+        }
+        followPalms(r, pose.captureRoll)
         this.captureBlend.commit(r, r.root, B)
         return
       }
@@ -4678,8 +4668,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Follow the actual blade through the contact frame, then let the flight take over.
     if (carrierPose?.captureName && blade && (carrierId === snap.carrier ||
       (carrierPose.captureName === 'mc_shot' && cue?.kind === 'shot' && cue.absT - absT <= CONTACT_FRAME_S))) {
-      pTargetX = blade.x
-      pTargetZ = blade.z
+      const dx = blade.x - puckWx, dz = blade.z - puckWz
+      const share = carrierPose.captureName === 'mc_shot' ? 1 : carryShare(dx, dz)
+      pTargetX = puckWx + dx * share
+      pTargetZ = puckWz + dz * share
       direct = true
       this.carrierWx = carrierPose.worldX.pos
       this.carrierWz = carrierPose.worldZ.pos
@@ -4867,7 +4859,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // ...and never outside the boards (W3 S8, VT20: the handoff correction
     // carried a puck the sim held 0.3 ft inside the corner 1 ft out through it)
     {
-      const c = clampToRink(this.puck.x, this.puck.z)
+      const c = carrierPose?.captureName && carrierPose.captureName !== 'mc_shot' && carrierPose.playerId === snap.carrier
+        ? carryPoint(this.puck.x, this.puck.z, puckWx, puckWz, PUCK_R)
+        : clampToRink(this.puck.x, this.puck.z)
       if (c.x !== this.puck.x || c.z !== this.puck.z) this.puck = { ...this.puck, x: c.x, z: c.z, cx: this.puck.cx + c.x - this.puck.x, cz: this.puck.cz + c.z - this.puck.z }
     }
 
@@ -5627,7 +5621,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const hold = this.gripFor(pose, dt, simDt)
     if (hold && pose.layer?.playing.some((n) => SCORER_CLIP.test(n))) hold.ownTorso = true
     if (this.captureEnabled) {
-      if (this.poseCaptured(pose, hold, dt, simDt)) return
+      if (this.poseCaptured(pose, dt, simDt)) return
     }
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold)
     pose.rig.preStick = null
@@ -5651,7 +5645,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** ?mc=1: the whole man from one captured take (captureSkating.ts). False = this frame belongs to the ordinary pose. */
-  private poseCaptured(pose: PlayerPose, hold: GripInput, dt: number, simDt: number): boolean {
+  private poseCaptured(pose: PlayerPose, dt: number, simDt: number): boolean {
     const rig = pose.rig
     const clock = pose.skating ??= new CaptureSkating(this.allPoses().indexOf(pose))
     const id = pose.mode === 'play' ? (pose.playerId as string | null) : null
@@ -5667,45 +5661,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!pose.captureName) return false
     // the coach turns tight one way only: the other way is his body mirrored, and the stick solved again in the same hands
     const flip = clock.name.endsWith('_flip')
-    if (flip) { rig.mirrorPose(1); pose.captureName = clock.name }
+    if (flip) { rig.mirrorPose(1, true); pose.captureName = clock.name }
     rig.root.position.set(pose.worldX.pos, 0, pose.worldZ.pos)
     rig.root.rotation.set(0, pose.angle, 0)
-    settleCapture(rig, clock.bank, clock.drop, clock.lean, clock.wide)
-    // the blade goes to the puck as soon as it is coming to him, and lets go as soon as it leaves
-    const pw = hold.puck ? hold.puckW ?? 1 : 0
-    const had = pose.capturePuck
-    pose.capturePuck = pw > 0.97 || (!!had && pw > 0.75) || (pw > 0.05 && pw >= (pose.capturePuckW ?? 0))
-    pose.capturePuckW = pw
-    let blade: { x: number; z: number } | null = null
-    if (pose.capturePuck && hold.puck) {
-      // the sim's own puck, not the ordinary carry's drawn spot: a step to his forehand, and the touches he makes on it
-      const snap = this.lastSnap
-      let px = hold.puck.x, pz = hold.puck.z
-      const mine = id !== null && id === (snap?.carrier as string | null) && id === this.lastCarrier && !hold.deke
-      if (snap && mine) {
-        const dx = normXtoWorld(snap.puck.x) - pose.worldX.pos, dz = normYtoWorld(snap.puck.y) - pose.worldZ.pos
-        const s = Math.sin(pose.angle), c = Math.cos(pose.angle)
-        const x = (dx * c - dz * s) * (rig.rightHanded ? -1 : 1), z = dx * s + dz * c
-        if (Math.hypot(x, z) < CARRY_REACH_FT) {
-          px = x + Math.max(0, Math.min(CAPTURE_CARRY.side, CAPTURE_CARRY.x - x))
-          pz = z
-        }
-      }
-      const at = pose.captureBlade = had && pose.captureBlade ? pose.captureBlade : { x: [px, 0], z: [pz, 0], hands: [0, 0] }
-      const touch = pose.captureTouch ??= new PuckTouch(this.allPoses().indexOf(pose))
-      if (simDt > 0) {
-        followSpring(at.x, px, CAPTURE_CARRY.hl, simDt)
-        followSpring(at.z, pz, CAPTURE_CARRY.hl, simDt)
-        followSpring(at.hands, mine ? 1 : 0, 0.14, simDt)
-        touch.step(simDt, clock.move === 'glide')
-      }
-      blade = { x: at.x[0] + touch.x * at.hands[0], z: at.z[0] + touch.z * at.hands[0] }
-    }
-    const firm = rig.guideCapture(blade ?? (flip ? FLIP_BLADE : null), clock.move === 'cross' || clock.move === 'stop', simDt, flip ? { ...FLIP_TOP } : null)
-    // (a glove closes on the shaft over a beat: the spring has no corner in it at either end)
-    const grip = pose.captureGrip ??= [firm, 0]
-    if (simDt > 0) followSpring(grip, firm, 0.12, simDt)
-    pose.captureFirm = Math.max(0, Math.min(1, grip[0]))
+    // Ease a small reach in and out with possession. The elbows stay in the take.
+    const snap = this.lastSnap
+    const mine = snap && id !== null && id === snap.carrier
+    const k = 1 - Math.exp(-Math.max(0, simDt) / 0.12)
+    const reach = pose.captureReach ?? 0, roll = pose.captureRoll ?? 0
+    const side = mine ? (normXtoWorld(snap.puck.x) - pose.worldX.pos) * Math.cos(pose.angle)
+      - (normYtoWorld(snap.puck.y) - pose.worldZ.pos) * Math.sin(pose.angle) : 0
+    pose.captureRoll = roll + (0.08 * Math.tanh(side) - roll) * k
+    pose.captureReach = reach + ((mine ? 0.045 : 0) - reach) * k
+    settleCapture(rig, clock.bank, clock.drop, clock.lean + pose.captureReach, clock.wide, clock.recover)
     rig.mirrorW = rig.rightHanded ? 1 : 0
     if (rig.rightHanded) rig.mirrorPose(1)
     this.inertialize(pose, dt)

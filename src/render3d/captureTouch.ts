@@ -1,43 +1,25 @@
-/**
- * The touches a captured carrier makes on the puck (?mc=1): across and back, never quite the same width or the same
- * beat, with a look-see pause now and then. Only where the blade goes; the hands, forearms and shoulders follow the
- * stick (athlete.ts guideCapture). A stand-in until there is a captured stickhandle.
- */
-export const TOUCH = { /** Across, ft, coasting and with a stride under him. */ wide: 0.3, busy: 0.14, /** Forward and back, as a share of it. */ deep: 0.45, minS: 0.2, spanS: 0.22, pause: 0.16 }
+import { clampToRink } from './math'
 
-export class PuckTouch {
-  x = 0
-  z = 0
-  private n = 0
-  private t = 0
-  private dur = 0.3
-  private side = 1
-  private from = { x: 0, z: 0 }
-  private to = { x: 0, z: 0 }
-  constructor(private readonly seed = 0) {}
+/** A captured carrier may reach toward the blade by at most one foot from the sim. */
+export function carryShare(dx: number, dz: number): number {
+  return 1 / Math.max(1, Math.hypot(dx, dz))
+}
 
-  private rnd(k: number): number {
-    const h = Math.sin((this.n * 3 + k) * 78.233 + this.seed * 12.9898) * 43758.5453
-    return h - Math.floor(h)
-  }
-
-  step(dt: number, coasting: boolean): void {
-    this.t += dt
-    if (this.t >= this.dur) {
-      this.t = Math.min(dt, this.t - this.dur)
-      this.n++
-      const size = (coasting ? TOUCH.wide : TOUCH.busy) * (0.55 + 0.75 * this.rnd(0))
-      this.from = this.to
-      if (this.rnd(2) < TOUCH.pause) this.dur = 0.3 + 0.2 * this.rnd(1)
-      else {
-        this.side = -this.side
-        this.to = { x: this.side * size, z: (this.rnd(2) - 0.5) * 2 * TOUCH.deep * size }
-        this.dur = TOUCH.minS + TOUCH.spanS * this.rnd(1)
-      }
-    }
-    const u = Math.min(1, this.t / this.dur)
-    const k = u * u * u * (10 + u * (6 * u - 15))
-    this.x = this.from.x + (this.to.x - this.from.x) * k
-    this.z = this.from.z + (this.to.z - this.from.z) * k
-  }
+/** A tracker offset can outlive a pickup. Limit the final point as well as the target.
+ * At rounded corners the sim point itself can be beyond the boards. Interpolate inside
+ * the convex rink from the nearest legal point to the candidate, up to the one-foot limit. */
+export function carryPoint(x: number, z: number, simX: number, simZ: number, radius: number): { x: number; z: number } {
+  const dx = x - simX, dz = z - simZ
+  const share = carryShare(dx, dz)
+  const c = clampToRink(simX + dx * share, simZ + dz * share)
+  if ((c.x - simX) ** 2 + (c.z - simZ) ** 2 <= 1 + 1e-9) return c
+  const near = clampToRink(simX, simZ, radius)
+  const a = near.x - simX, b = near.z - simZ
+  const room = 1 - a * a - b * b
+  if (room <= 0) return near
+  const u = c.x - near.x, v = c.z - near.z
+  const dot = a * u + b * v
+  const len2 = u * u + v * v
+  const k = (Math.sqrt(dot * dot + len2 * room) - dot) / len2
+  return { x: near.x + k * u, z: near.z + k * v }
 }
