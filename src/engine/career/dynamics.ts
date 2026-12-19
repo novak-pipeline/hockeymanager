@@ -512,8 +512,20 @@ export function buildTeamDynamics(args: {
   const viewOf = new Map(views.map((v) => [v.playerId, v]))
 
   // ── summary bars ──
-  // Atmosphere = room morale. Cohesion = mean pairwise familiarity (fallback to morale).
-  const fam = lr?.familiarity ?? []
+  // Atmosphere = room morale. Cohesion = mean familiarity of the CURRENT linemates and D pairs
+  // (fallback to morale). The stored list also keeps every pair that ever shared a line, fading
+  // slowly; averaging those made a settled team read "barely played together" after line shuffles.
+  // A current pair that has never played together counts as 0.
+  const famAll = lr?.familiarity ?? []
+  const famNow = new Map(famAll)
+  const currentPairs = new Set<string>()
+  for (const line of facts.lines?.forwards ?? []) {
+    for (let i = 0; i < line.length; i++) for (let j = i + 1; j < line.length; j++) currentPairs.add(pairKey(String(line[i]), String(line[j])))
+  }
+  for (const pair of facts.lines?.defensePairs ?? []) currentPairs.add(pairKey(String(pair[0]), String(pair[1])))
+  const fam: Array<[string, number]> = currentPairs.size > 0 && famAll.length > 0
+    ? [...currentPairs].map((k) => [k, famNow.get(k) ?? 0])
+    : famAll
   const cohesionRaw = fam.length > 0
     ? fam.reduce((s, [, v]) => s + v, 0) / fam.length
     : (lr?.roomMorale ?? 55) * 0.8
