@@ -237,10 +237,45 @@ const gradHi = new THREE.Vector3(), gradLow = new THREE.Vector3()
 const shaft = new THREE.Vector3()
 const knob = 4.75
 
-/** Minimise the heel's height error by swinging each whole arm from the shoulder.
+/** Roll around the wrist-to-palm line. This keeps the captured arm, the
+ * centre of the glove and the stick fixed even during a change of take. */
+function seatGlove(rig: AthleteRig, side: 'L' | 'R', under: boolean): void {
+  const hand = rig.bones[`hand_${side}`]
+  const axis = rig.gripAxis[side]
+  if (!axis) return
+  const pivot = _a.copy(rig.gripPalm[side]).normalize()
+  const normal = _b.copy(X).addScaledVector(axis, -axis.x).normalize()
+  if (side === 'L') normal.negate()
+  const up = _c.copy(Y).addScaledVector(shaft, -shaft.y).normalize()
+  if (!under) up.negate()
+  up.applyQuaternion(rootRot(hand, _qf).invert())
+  // Only intervene near the edge of the grip. Measure the two projected
+  // directions in the plane normal to the swivel axis.
+  const margin = 0.04
+  if (normal.dot(up) >= margin) return
+  const parallel = pivot.dot(normal) * pivot.dot(up)
+  const x = normal.dot(up) - parallel
+  const y = _d.crossVectors(normal, up).dot(pivot)
+  const radius = Math.hypot(x, y)
+  if (radius < 1e-6) return
+  const angle = Math.atan2(y, x)
+  const allowed = Math.acos(THREE.MathUtils.clamp((margin - parallel) / radius, -1, 1))
+  hand.quaternion.multiply(_q.setFromAxisAngle(pivot, angle - Math.sign(angle) * allowed))
+  // With the swivel almost vertical, even a full turn can leave the
+  // palm edge-on. Tip the glove by at most one degree in this case.
+  if (radius + parallel <= 0) {
+    normal.applyQuaternion(_q)
+    const tip = _d.crossVectors(normal, up).normalize()
+    hand.quaternion.multiply(_q.setFromAxisAngle(tip, Math.min(0.017, 0.005 - radius - parallel)))
+  }
+  hand.updateMatrixWorld(true)
+}
+
+/** Marked two-hand takes adjust only the shaft. For legacy clips,
+ * minimise the heel's height error by swinging each whole arm from the shoulder.
  * The derivative of (high.y - low.y) - pitch * span gives the correction axis.
  * Two bounded steps keep the solve continuous even when the gloves nearly meet. */
-export function followPalms(rig: AthleteRig, roll = 0): void {
+export function followPalms(rig: AthleteRig, roll = 0, fixedArms = false): void {
   const B = rig.bones
   const top = rig.rightHanded ? 'L' : 'R', bottom = top === 'L' ? 'R' : 'L'
   rig.root.updateMatrixWorld(true)
@@ -260,6 +295,20 @@ export function followPalms(rig: AthleteRig, roll = 0): void {
     shaft.divideScalar(span)
     const pitch = (hi.y - 0.02) / knob
     const error = span * (shaft.y - pitch)
+    if (fixedArms) {
+      // Leave both elbows and shoulders in the take. Allow a small change
+      // of lie inside the padding of the lower glove, pivoting at the knob.
+      const lie = Math.asin(THREE.MathUtils.clamp(shaft.y, -1, 1))
+      const target = Math.asin(THREE.MathUtils.clamp(pitch, -1, 1))
+      // Keep contact corrections inside a glove even on a wide grip.
+      const limit = Math.min(0.15, 0.14 / span)
+      const angle = lie + THREE.MathUtils.clamp((target - lie) * 0.72, -limit, limit)
+      shaft.y = 0
+      if (shaft.lengthSq() < 1e-10) shaft.copy(Z)
+      shaft.normalize().multiplyScalar(Math.cos(angle))
+      shaft.y = Math.sin(angle)
+      break
+    }
     if (i === 2 || Math.abs(error) < 0.0001) break
     const u = B[`upperarm_${top}`], l = B[`upperarm_${bottom}`]
     const normal = _c.copy(Y).addScaledVector(shaft, -pitch)
@@ -270,6 +319,10 @@ export function followPalms(rig: AthleteRig, roll = 0): void {
     swing(l, gradLow, scale)
   }
   const stick = B.stick
+  if (fixedArms) {
+    seatGlove(rig, top, false)
+    seatGlove(rig, bottom, true)
+  }
   const was = _b.copy(Y).applyQuaternion(stick.quaternion)
   stick.quaternion.premultiply(_q.setFromUnitVectors(was, shaft))
   if (roll) stick.quaternion.multiply(_q.setFromAxisAngle(Y, roll))

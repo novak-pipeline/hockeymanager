@@ -905,7 +905,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         for (const h of ['L', 'R'] as const) {
           captureHinge(B[`upperarm_${h}`]!.quaternion, B[`forearm_${h}`]!.quaternion, B[`hand_${h}`]!.quaternion)
         }
-        followPalms(r, pose.captureRoll)
+        followPalms(r, pose.captureRoll, pose.skating.twoHands)
         this.captureBlend.commit(r, r.root, B)
         return
       }
@@ -5647,7 +5647,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** ?mc=1: the whole man from one captured take (captureSkating.ts). False = this frame belongs to the ordinary pose. */
   private poseCaptured(pose: PlayerPose, dt: number, simDt: number): boolean {
     const rig = pose.rig
-    const clock = pose.skating ??= new CaptureSkating(this.allPoses().indexOf(pose))
+    const clock = pose.skating ??= new CaptureSkating(this.allPoses().indexOf(pose), !!pose.layer?.has('mc_carryA'))
     const id = pose.mode === 'play' ? (pose.playerId as string | null) : null
     clock.step((id !== null && simDt > 0 ? this.skateAhead.read(id, this.clockPos, pose.angle) : null) ?? {
       speed: Math.hypot(pose.vx, pose.vz),
@@ -5673,7 +5673,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       - (normYtoWorld(snap.puck.y) - pose.worldZ.pos) * Math.sin(pose.angle) : 0
     pose.captureRoll = roll + (0.08 * Math.tanh(side) - roll) * k
     pose.captureReach = reach + ((mine ? 0.045 : 0) - reach) * k
-    settleCapture(rig, clock.bank, clock.drop, clock.lean + pose.captureReach, clock.wide, clock.recover)
+    settleCapture(rig, clock.bank, clock.drop, clock.lean + (clock.twoHands ? 0 : pose.captureReach), clock.wide, clock.recover)
     rig.mirrorW = rig.rightHanded ? 1 : 0
     if (rig.rightHanded) rig.mirrorPose(1)
     this.inertialize(pose, dt)

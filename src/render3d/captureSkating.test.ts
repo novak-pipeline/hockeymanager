@@ -1,5 +1,6 @@
-import { Quaternion, Vector3 } from 'three'
-import { captureHinge } from './capturePose'
+import type { AthleteRig } from './athlete'
+import { Bone, Quaternion, Vector3 } from 'three'
+import { captureHinge, followPalms } from './capturePose'
 import { carryPoint, carryShare } from './captureTouch'
 import { describe, expect, it } from 'vitest'
 import { CaptureSkating, joinAt, type SkateInput } from './captureSkating'
@@ -156,5 +157,59 @@ describe('captured arms', () => {
       expect(c.time).not.toBe(previous)
     }
     expect(c.leg).toBeGreaterThan(2)
+  })
+})
+
+describe('marked two-hand skating', () => {
+  it('keeps both gloves on the shaft at the same knob and lie for either shooting side', () => {
+    for (const rightHanded of [false, true]) {
+      const root = new Bone()
+      const top = new Bone(), low = new Bone(), stick = new Bone(), blade = new Bone()
+      root.add(top, low, stick, blade)
+      root.rotation.y = 1
+      top.position.set(0, 3.1, 1)
+      low.position.set(rightHanded ? 0.8 : -0.8, 2.15, 1.9)
+      const rig = {
+        rightHanded, root, gripAxis: { L: null, R: null }, gripPalm: { L: new Vector3(), R: new Vector3() },
+        bones: { hand_L: rightHanded ? top : low, hand_R: rightHanded ? low : top, stick, stick_blade: blade },
+      } as unknown as AthleteRig
+      followPalms(rig, 0.05, true)
+      const axis = new Vector3(0, 1, 0).applyQuaternion(stick.quaternion)
+      expect(stick.position.clone().addScaledVector(axis, 4.75).distanceTo(top.position)).toBeLessThan(1e-6)
+      expect(low.position.clone().sub(stick.position).cross(axis).length()).toBeLessThan(0.14)
+      expect(Math.abs(blade.position.y)).toBeLessThan(0.25)
+      expect(low.quaternion.angleTo(new Quaternion())).toBe(0)
+    }
+  })
+  it('rolls an inverted low palm underneath without translating either wrist', () => {
+    const root = new Bone(), top = new Bone(), low = new Bone(), stick = new Bone(), blade = new Bone()
+    root.add(top, low, stick, blade)
+    top.position.set(0, 3.6, 1)
+    low.position.set(0, 2.65, 2.15)
+    low.rotation.y = -0.5
+    const palm = new Vector3(0, -0.5, 0)
+    const rig = {
+      rightHanded: false, root, gripAxis: { L: new Vector3(0, 0, -1), R: null }, gripPalm: { L: palm, R: palm },
+      bones: { hand_R: top, hand_L: low, stick, stick_blade: blade },
+    } as unknown as AthleteRig
+    const before = low.localToWorld(palm.clone())
+    followPalms(rig, 0, true)
+    const axis = new Vector3(0, 1, 0).applyQuaternion(stick.quaternion)
+    const up = new Vector3(0, 1, 0).addScaledVector(axis, -axis.y)
+    expect(new Vector3(-1, 0, 0).applyQuaternion(low.quaternion).dot(up)).toBeGreaterThan(0)
+    expect(low.localToWorld(palm.clone()).distanceTo(before)).toBeLessThan(1e-6)
+  })
+  it('uses marked forward takes through a short speed change and mirrors edge selection', () => {
+    for (const mirrored of [false, true]) {
+      const c = new CaptureSkating(0, true)
+      run(c, at({}), 2, mirrored)
+      expect(c.name).toBe('mc_wide')
+      run(c, at({ speed: 3 }), 0.2, mirrored)
+      expect(c.name).toBe('mc_wide')
+      run(c, at({ turn: 1.6 }), 2, mirrored)
+      expect(c.name).toBe(mirrored ? 'mc_carryC' : 'mc_edges')
+      run(c, at({ forward: -12 }), 2, mirrored)
+      expect(c.name).toBe('mc_back_loop')
+    }
   })
 })

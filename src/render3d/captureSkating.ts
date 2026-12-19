@@ -50,6 +50,7 @@ export const SKATE = {
 
 /** Clip lengths (frames a cycle, or the last frame). */
 const FRAMES: Record<string, number> = { mc_stride_loop: 77, mc_xover_loop: 50, mc_xover_mirror: 50, mc_back_loop: 66, mc_turnA: 74, mc_turnB: 78, mc_turnB_flip: 78 }
+const FORWARD = ['mc_wide', 'mc_carryB', 'mc_approach', 'mc_strideIn'] as const
 const mod = (x: number, n: number) => ((x % n) + n) % n
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x))
 
@@ -96,7 +97,32 @@ export class CaptureSkating {
   private side = 0
   /** Which tight turn: the coach's, or his mirrored. */
   private round = 'mc_turnB'
-  constructor(private readonly seed = 0) {}
+  constructor(private readonly seed = 0, readonly twoHands = false) {}
+
+  /** The marked carries are full cycles. Keep the same push through short coasts.
+   * Do not splice the old free-arm crossover onto a puck carry. */
+  private carry(s: SkateInput, dt: number, turn: number): void {
+    const back = s.speed > 2 && s.forward < -0.35 * s.speed
+    const cut = Math.abs(turn) > 0.85 && s.speed > 6
+    const slow = s.speed < (this.name === 'mc_carryA' ? 8 : 5)
+    const next = back ? 'mc_back_loop' : slow ? 'mc_carryA'
+      : cut ? (turn > 0 ? 'mc_edges' : 'mc_carryC')
+      : FORWARD[this.seed % FORWARD.length]!
+    if (next === this.name) this.waited = 0
+    else this.waited += dt
+    if (!this.name || (this.held > 1.5 && this.waited > 0.32)) {
+      this.name = next
+      this.held = this.waited = 0
+      // Offset the starting phase so teammates do not push in lockstep.
+      this.time = (this.seed * 0.381966) % 1
+    }
+    this.move = this.name === 'mc_back_loop' ? 'back' : cut ? 'cross' : slow ? 'glide' : 'stride'
+    const speed = clamp(s.speed / 15 + s.accel / 60, 0.5, 1.3)
+    this.rate += (speed - this.rate) * (1 - Math.exp(-dt / 0.15))
+    this.time += dt * this.rate
+    const bank = clamp(Math.atan2(s.speed * turn, 32.2), -0.11, 0.11)
+    this.bank += (bank - this.bank) * (1 - Math.exp(-dt / 0.18))
+  }
   /** The stop he is in turns him back the way he came. */
   private back = false
 
@@ -133,6 +159,7 @@ export class CaptureSkating {
     s = { ...s, accel: this.accel, turn: this.curve }
     // the takes are a left-handed shot's: a right-handed man's turn to his left is the clip's turn to its right
     const turn = mirrored ? -s.turn : s.turn
+    if (this.twoHands) return this.carry(s, dt, turn)
     const left = turn > 0
     const want = this.want(s)
     if (want === 'tight' && this.move !== 'tight') this.round = (mirrored ? -(s.swing ?? 0) : s.swing ?? 0) > 0 ? 'mc_turnB' : 'mc_turnB_flip'

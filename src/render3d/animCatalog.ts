@@ -70,6 +70,13 @@ export interface ClipMeta {
 const f = (frame: number) => frame / 30
 
 export const CLIPS: Record<string, ClipMeta> = {
+  mc_carryA: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_carryB: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_carryC: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_edges: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_wide: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_approach: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
+  mc_strideIn: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   mc_glide: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   mc_back_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 3.2, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },
   mc_xover_loop: { mask: 'full', hands: 'clip', loop: true, groundSpeed: 16.5, fadeIn: 0, fadeOut: 0.1, ownerOnly: true },

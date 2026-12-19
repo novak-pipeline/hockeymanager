@@ -294,8 +294,10 @@ def loop(frames, bounds=None, two=False):
 
 def author(directory, bake, only, out):
     path = Path(directory)
-    for name in ('stride','shot','xover','xstop','back','turnA','turnB'):
-        if not any(n.startswith('mc_'+name) for n in only) and not (name=='stride' and 'mc_glide' in only):
+    carries = ('carryA','edges','strideIn','wide','carryB','approach','carryC')
+    for name in ('stride','shot','xover','xstop','back','turnA','turnB',*carries):
+        carry = name in carries
+        if not any(n == 'mc_'+name or n.startswith('mc_'+name+'_') for n in only) and not (name=='stride' and 'mc_glide' in only):
             continue
         source = path if (path/(name+'_motion.npz')).exists() else path.parent/'mocap1'
         keys = np.array(json.loads((source/'marks.json').read_text(encoding='utf-8-sig'))[name])
@@ -319,8 +321,8 @@ def author(directory, bake, only, out):
                 if name not in ('stride','shot'):
                     delta = (j[t,69,1]-j[t,74,1])*3.55
                     lifts = (max(0,delta-.13),max(0,-delta-.13)) if name!='back' else (0,0)
-                # The backward coach holds the butt in his left hand.
-                f = body(rot,t,change,shot,lifts,mirror or name=='back')
+                # The backward and carry coaches hold the butt in their left hand.
+                f = body(rot,t,change,shot,lifts,mirror or carry or name=='back')
                 view = Q(X,math.pi) @ Matrix(data['cam_rot'][t,0]@rot[t,0].T).to_quaternion() @ change.inverted()
                 px = float(data['K'][t,0,0]/cam[t,0,2]/3.6/3.55)
                 mark = np.array([np.interp(t,keys[:,0],v) for v in keys.T[1:]])
@@ -338,7 +340,7 @@ def author(directory, bake, only, out):
                         mark[::2] *= -1
                         free = -free
                 screen = view
-                if name=='back':
+                if carry or name=='back':
                     screen = Q((view.w,view.x,-view.y,-view.z))
                     mark[::2] *= -1
                 inputs.append((f,mark,shot,t,screen,px,free,name=='back'))
@@ -369,7 +371,11 @@ def author(directory, bake, only, out):
                     bake('mc_'+label,list(enumerate(poses)))
             if not mirror:
                 (Path(out)/(name+'.json')).write_text(json.dumps(measure))
-                emit(name,frames)
+                if carry:
+                    # Both gloves stay on the shaft through the cyclic overlap.
+                    emit(name,loop(frames,(range(4,15),range(len(frames)-16,len(frames)-4)),True))
+                else:
+                    emit(name,frames)
             if name=='stride':
                 emit('stride_loop',loop(frames))
                 emit('glide',loop(frames,([45],[62]),True))
