@@ -624,6 +624,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `crest.ts` (155) Procedural club crests from a club's identity spec (domain/clubIdentity CrestSpec): an outline shape (shield, roundel, pennant...), a rim, the… · CrestLod, CrestLayer, CrestText, CrestArt, CrestInput, CREST_FONT +3
 - `emblems.ts` (330) The crest emblem library: one simple, original glyph per club motif, drawn here in a 100×100 box (centre 50,50) from basic shapes. · Ink, EmblemPart, Emblem, emblemKey, emblemFor, EMBLEM_KEYS
 - `geom.ts` (108) Tiny path kit for the club art (crests, emblems, jersey swatches): SVG path strings made only of absolute M / L / Q / C / T / Z commands, so one… · poly, line, rect, ellipse, circle, ring +5
+- `kit.ts` (86) Kit resolution: a club's KitSpec (domain/clubIdentity, colours by role) turned into concrete 0xRRGGBB colours, plus the number-font stacks. · ResolvedBand, ResolvedKit, resolveKit, NUMBER_FONTS, numberFontCss, trimColours +1
 
 ## src/render2d
 
@@ -757,6 +758,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Dropdown.tsx` (232) — · Dropdown
 - `FlagIcon.tsx` (129) — · FlagIcon
 - `GMCareerPanels.tsx` (261) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, IdentityPanel, JobSecurityPanel, ApproachesPanel, InterviewDialog
+- `JerseySwatch.tsx` (240) JerseySwatch — one club sweater as SVG from its kit spec (render2d/clubArt/kit): body, sleeves with their stripes, hem stripes, shoulder yoke,… · JerseySwatchProps, JerseySwatch, KitKey, KIT_LABEL, clubKit, KitTrio
 - `LeagueTicker.tsx` (168) — · LeagueTicker
 - `Linkify.tsx` (92) Linkify — turn any prose containing player names into clickable links to their profile. · resetNameIndex, useNameIndex, Linkify
 - `MarkForMeetingButton.tsx` (80) Compact "mark for meeting" control for dense table rows (stats, Data Hub). · MarkForMeetingButton

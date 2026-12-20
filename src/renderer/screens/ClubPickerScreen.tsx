@@ -19,6 +19,7 @@ import type { TeamInfo } from '../../worker/protocol'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { fmtMoney } from '../components/format'
+import { KitTrio } from '../components/JerseySwatch'
 import { ClubCrest, KeyHints, MenuBackdrop, Steps, clubVars, useMenuNav } from '../components/MenuKit'
 import { getLanguage, localeOf, t, useT } from '../i18n'
 
@@ -257,6 +258,11 @@ function BrowseStep(props: {
                 </div>
               </div>
               <p className="nc-brief-text">{sit.brief}</p>
+              {club.identity && (
+                <div className="nc-kits" aria-label="Sweaters">
+                  <KitTrio identity={club.identity} palette={club.colors} abbr={club.abbreviation} size={58} />
+                </div>
+              )}
               <div className="nc-meter">
                 <div className="nc-meter-label"><span>{t('picker.projection')}</span><strong>{t('picker.rankOf', { rank: ordinal(rank), total })}</strong></div>
                 <div className="nc-proj-strip" aria-hidden>
