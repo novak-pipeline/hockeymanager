@@ -58,6 +58,7 @@ import { DraftLotteryScreen } from './screens/DraftLotteryScreen'
 import { CombineScreen } from './screens/CombineScreen'
 import { GMCareerScreen } from './screens/GMCareerScreen'
 import { MediaCircuitScreen } from './screens/MediaCircuitScreen'
+import { useGamepadNav, useKeyboardReach } from './hooks/useGamepadNav'
 import { MentorshipScreen } from './screens/MentorshipScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -121,6 +122,9 @@ export function App(): JSX.Element {
   // Language is an app setting; reading it here re-renders the whole tree when
   // Settings switches it, so the change applies without a restart.
   useLanguage()
+  // The controller (docs/STEAM-DECK.md): D-pad moves focus, A presses, B backs out, Start continues.
+  useGamepadNav()
+  useKeyboardReach()
   const [client, setClient] = useState<SimClient | null>(null)
   const [engine, setEngine] = useState('…')
   const [phase, setPhase] = useState<AppPhase>('title')

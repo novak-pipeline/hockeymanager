@@ -65,6 +65,7 @@ export function CommandPalette(): JSX.Element | null {
         e.preventDefault()
         setOpen((o) => !o)
       } else if (e.key === 'Escape' && open) {
+        e.preventDefault()
         close()
       }
     }
@@ -153,6 +154,10 @@ export function CommandPalette(): JSX.Element | null {
       }}
     >
       <div
+        className="cmd-palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 520, maxWidth: '90vw', background: 'var(--bg1)',

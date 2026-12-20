@@ -4,6 +4,8 @@
  * focus navigation, key hints and the loading card. Styles in menus.css on the
  * Rinkside tokens (rinkside.css; shared pieces in Rinkside.tsx).
  */
+import { usePadActive } from '../hooks/useGamepadNav'
+import { padGlyph } from '../lib/padNav'
 import type { ClubIdentity } from '@domain/clubIdentity'
 import { IdentityCrest } from './ClubArt'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
@@ -213,11 +215,13 @@ export function useMenuNav(
 
 /** The key legend along the bottom edge, like a console front end. */
 export function KeyHints(props: { hints: Array<[string, string]> }): JSX.Element {
+  // With a controller in hand (docs/STEAM-DECK.md) the legend shows its buttons, not keys.
+  const pad = usePadActive()
   return (
     <div className="mk-hints" aria-hidden>
       {props.hints.map(([k, label]) => (
         <span key={label} className="mk-hint">
-          <kbd>{k}</kbd>
+          <kbd className={pad ? 'pad' : undefined}>{pad ? padGlyph(k) : k}</kbd>
           {label}
         </span>
       ))}

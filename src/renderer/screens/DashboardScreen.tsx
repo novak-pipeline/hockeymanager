@@ -908,6 +908,7 @@ function MessagesPane({ inbox, unread, onOpen, onOpenItem, onMarkAllRead }: {
           {g.rows.map((item) => (
             <div
               key={item.id}
+              data-reach
               onClick={() => onOpenItem(item.id)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px',
