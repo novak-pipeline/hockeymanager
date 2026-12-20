@@ -5,9 +5,8 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Skating posture from real footage (Astra): mocap7 + mocap8 committed on codex/mocap1; mocap9 (stop + crossover + top forearm) running since 07:27 2026-12-20; merge to improve-loop after it passes
-- [ ] Contracts pass 3 (agent): goalie price curve, arbitration ceiling, AI matches the GM's offer sheets, LTIR for injury recalls
-- [ ] Season chronicle + record chases + trade trees + history facts in copy (agent)
+- [ ] Skating posture from real footage (Astra): mocap9 committed on codex/mocap1 (81bc1bd3); mocap10 (the hockey stop only) running since 08:30 2026-12-20; merge to improve-loop after it passes
+- [ ] Steam Workshop for mods, game side (agent): manifest, Mods screen, packaging, data-only safety
 
 ## Next, in order
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
@@ -31,6 +30,10 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- [x] 2026-12-20 Season chronicle, record chases, trade trees, history facts (597db785); past-tense pass (5c4c49b5)
+- [x] 2026-12-20 Feed highlights: League Highlights clips re-created from the game sheet, weekly Top 5, draft class on tape (76d095c7). Export not built: 3D fails the jank rubric
+- [x] 2026-12-20 Contracts pass 3: goalie price curve, arbitration ceiling + GM-filed hearings, AI owners clear room for the GM's offer sheets, LTIR for call-ups
+- [x] 2026-12-20 Steam Deck: 1280x800, controller + keyboard, Cloud-ready saves, 38 achievements (owner's Steamworks steps in docs/STEAM-DECK.md)
 - 2026-12-20 Contracts audit merged (91194287): AI keeps young RFAs (51 walked -> 13), give-ground talks, honest clauses, UFAs test July, offers seeded with the asked clause (18/28 -> 28/28), RFA discount, AI in-season extensions, 35+ term caps, offer-sheet matching, AI opens under the cap. docs/CONTRACTS-AUDIT.md
 - 2026-12-20 First hour merged (8fba8398): opening-night hook from real save state, 10 first-encounter hints EN/DE. Open: one Continue skips 10 weeks, day-one season label mismatch (2025 vs 2026-27), captain dialog, board meeting skips camp week. docs/FIRST-HOUR.md
 - 2026-12-20 Crests + sweaters merged (38e36d0c): original crest per club, home/away/alt in UI and 3D, kit sheet sent to Max for taste notes
