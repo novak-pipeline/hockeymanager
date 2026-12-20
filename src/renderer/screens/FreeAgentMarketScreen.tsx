@@ -5,6 +5,7 @@
  * Lives in the sidebar year-round; outside the July window it shows what the
  * market IS (empty or leftovers) instead of pretending it doesn't exist.
  */
+import { HelpLink } from '../components/HelpLink'
 import { useMemo, useState } from 'react'
 import type { FinanceView } from '../../worker/protocol'
 import type { FaHubRowView, RfaBoardView, FaHubView, RfaTargetView, DashboardView } from '../../engine/career/views'
@@ -258,7 +259,7 @@ export function FreeAgentMarketScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.freeAgents')}>
+      <ScreenHeader title={t('screen.freeAgents')} help="rfaUfa">
         <span className="muted small">The open market — every talk starts with his agent</span>
       </ScreenHeader>
       <ScreenStateNotices loading={loading && !hub} error={error} empty={false} emptyText="" />
@@ -283,8 +284,9 @@ export function FreeAgentMarketScreen(): JSX.Element {
           {showRfa && (<>
           <p className="muted small" style={{ marginTop: 10, marginBottom: 10 }}>
             These men are signed to rights but unsigned to terms. Tender an offer sheet, the player
-            signs it, and his club then has a <b>7-day window</b> to match your number — or let him
+            signs it, and his club then has <b>five market days</b> to match your number — or let him
             walk and take your own draft picks as compensation. Overpay to make the match hurt.
+            {' '}<HelpLink topic="offerSheets" />
           </p>
           <div className="table-wrap">
             <table className="table">
@@ -333,7 +335,7 @@ export function FreeAgentMarketScreen(): JSX.Element {
                             title={
                               capTight
                                 ? 'You may not have the cap room to fit this sheet'
-                                : `Tender ${fmtMoney(t.offerSalary)} × ${t.offerYears} — the club then gets the 7-day match window`
+                                : `Tender ${fmtMoney(t.offerSalary)} × ${t.offerYears} — the club then has five market days to match`
                             }
                             onClick={() => void offerSheet(t.playerId, t.offerSalary, t.offerYears)}
                           >

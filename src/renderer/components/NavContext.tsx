@@ -94,6 +94,8 @@ export type ScreenId =
   | 'trainingCamp'
   | 'leadership'
   | 'settings'
+  /** The GM encyclopedia (screens/EncyclopediaScreen.tsx); params.topic picks the article. */
+  | 'encyclopedia'
   // Legacy aliases kept for backward compat (redirect to new equivalents)
   | 'schedule'
   | 'history'
@@ -183,6 +185,8 @@ export interface NavParams {
   givePicks?: string
   /** Picks to ask for on THEIR side (comma-separated ids): the war room's pick swap. */
   receivePicks?: string
+  /** Encyclopedia deep-link: the article to open (lib/encyclopedia.ts ENCYCLOPEDIA_TOPICS). */
+  topic?: string
 }
 
 export interface NavApi {

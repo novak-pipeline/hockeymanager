@@ -40,7 +40,7 @@ export function FinancesScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.finances')} />
+      <ScreenHeader title={t('screen.finances')} help="cap" />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

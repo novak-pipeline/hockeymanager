@@ -19,7 +19,7 @@
  * Posts still come from the salience engine — only what genuinely deviates
  * from the recorded expectations gets published. Nothing here invents facts.
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FeedView, FeedAuthor } from '../../worker/protocol'
 import { authorFollowers } from '@engine/story/salience'
 import { dayToDateISO } from '../../engine/career/views'
@@ -34,6 +34,8 @@ import { BeatReader } from '../components/BeatReader'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { t } from '../i18n'
 import { useHighlights } from '../components/playback/HighlightPlayer'
+
+const FEED_PAGE = 40
 
 type Tab = 'foryou' | 'following' | 'media' | 'wire' | 'beat'
 
@@ -188,6 +190,19 @@ function FeedBody(props: {
     }
   }, [feed.posts, tab, account, following])
 
+  // The timeline holds up to 400 posts; drawing them all made the Feed the slowest screen to open (docs/PERF.md).
+  // The newest page draws at once, and the next one comes in as you scroll to the end (or press the button).
+  const [shown, setShown] = useState(FEED_PAGE)
+  useEffect(() => setShown(FEED_PAGE), [tab, account])
+  const moreRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setShown((n) => n + FEED_PAGE) }, { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown, posts.length])
+
   const [likes, setLikes] = useState<Set<string>>(readLikes)
   const like = useCallback((id: string): void => {
     setLikes((prev) => {
@@ -245,7 +260,7 @@ function FeedBody(props: {
         ) : posts.length === 0 ? (
           <EmptyTimeline tab={tab} account={!!account} followed={following.size} />
         ) : (
-          posts.map((p) => (
+          posts.slice(0, shown).map((p) => (
             <PostCard
               key={p.id}
               post={p}
@@ -263,6 +278,11 @@ function FeedBody(props: {
               onArticle={props.onArticle}
             />
           ))
+        )}
+        {!(tab === 'beat' && !account) && posts.length > shown && (
+          <button ref={moreRef} className="btn btn-sm feed-more" onClick={() => setShown((n) => n + FEED_PAGE)}>
+            {t('feed.showOlder', { count: Math.min(FEED_PAGE, posts.length - shown) })}
+          </button>
         )}
       </div>
 

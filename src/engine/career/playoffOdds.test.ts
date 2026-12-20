@@ -85,3 +85,26 @@ describe('playoff odds — the forecast answers to results', () => {
       .toEqual(career.getPlayoffOdds().rows.map((r) => r.playoffPct))
   })
 })
+
+describe('playoff odds — remembered for the day (docs/PERF.md)', () => {
+  it('answers a second ask from memory with the same numbers, and runs again when a day is played', () => {
+    const data = generateLeague({ seed: 2031 })
+    const career = new Career(data, 2031, data.league.teams[2]!)
+    for (let d = 0; d < 6; d++) career.advanceDay()
+    const a = career.getPlayoffOdds()
+    const t0 = performance.now()
+    const b = career.getPlayoffOdds()
+    const cachedMs = performance.now() - t0
+    expect(b).toEqual(a)
+    expect(b).not.toBe(a) // a copy: a caller editing it cannot change the next answer
+    b.rows[0]!.playoffPct = -1
+    expect(career.getPlayoffOdds().rows[0]!.playoffPct).toBe(a.rows[0]!.playoffPct)
+    expect(cachedMs).toBeLessThan(20)
+    // A fresh career on the same save state computes the same answer from scratch.
+    const fresh = Career.fromSnapshot(career.exportSnapshot('x', 'y')).getPlayoffOdds()
+    expect(fresh).toEqual(a)
+    career.advanceDay()
+    const c = career.getPlayoffOdds()
+    expect(c.rows.reduce((n, r) => n + r.gamesPlayed, 0)).toBeGreaterThan(a.rows.reduce((n, r) => n + r.gamesPlayed, 0))
+  })
+})

@@ -95,6 +95,8 @@
   --text-dim: var(--muted);
   --good: #34d399;
   --bad: #ff6f6b;
+  --good-rgb: 52, 211, 153;
+  --bad-rgb: 239, 68, 68;
   --warning: #fbbf24;
 
   /* ── primary: violet (recoloured to the managed team via --accent-rgb) ── */
@@ -603,8 +605,8 @@ th.sortable:hover {
 
 .chip-success {
   color: var(--green);
-  border-color: rgba(52,211,153,0.4);
-  background: rgba(52,211,153,0.10);
+  border-color: rgba(var(--good-rgb),0.4);
+  background: rgba(var(--good-rgb),0.10);
 }
 
 .chip-hero {
@@ -1807,7 +1809,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   font-size: 10px;
   font-weight: 700;
 }
-.last-five .w { background: rgba(52,211,153,0.18); color: var(--green); }
+.last-five .w { background: rgba(var(--good-rgb),0.18); color: var(--green); }
 .last-five .l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .last-five .o { background: rgba(251,191,36,0.15); color: var(--amber); }
 
@@ -1840,7 +1842,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   font-weight: 700;
   flex-shrink: 0;
 }
-.fixture-result.w { background: rgba(52,211,153,0.18); color: var(--green); }
+.fixture-result.w { background: rgba(var(--good-rgb),0.18); color: var(--green); }
 .fixture-result.l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .fixture-result.o { background: rgba(251,191,36,0.16); color: var(--amber); }
 .fixture-result.upcoming { background: var(--bg3); color: var(--muted); font-size: 9px; }
@@ -1992,7 +1994,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   flex-shrink: 0;
 }
 .rank-chip.top3 { background: rgba(var(--accent-rgb),0.2); color: var(--violet-h); }
-.rank-chip.top8 { background: rgba(52,211,153,0.15); color: var(--green); }
+.rank-chip.top8 { background: rgba(var(--good-rgb),0.15); color: var(--green); }
 
 /* ── utility classes ── */
 
@@ -2382,7 +2384,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .ui-badge svg { width: 12px; height: 12px; }
 .ui-badge.solid { color: var(--accent-ink); background: rgb(var(--accent-rgb)); }
 .ui-badge.soft  { color: var(--violet-h); background: rgba(var(--accent-rgb),0.14); border-color: rgba(var(--accent-rgb),0.30); }
-.ui-badge.success { color: var(--green); background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.30); }
+.ui-badge.success { color: var(--green); background: rgba(var(--good-rgb),0.12); border-color: rgba(var(--good-rgb),0.30); }
 .ui-badge.warn    { color: var(--amber); background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.30); }
 .ui-badge.danger  { color: var(--red);   background: rgba(var(--goal-rgb),0.12);  border-color: rgba(var(--goal-rgb),0.30); }
 .ui-badge.neutral { color: var(--muted); background: var(--bg2); border-color: var(--line); }
@@ -3020,7 +3022,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   background: var(--bg1);
   flex-shrink: 0;
 }
-.sim-status.won { background: rgba(52,211,153,0.10); border-color: rgba(52,211,153,0.35); }
+.sim-status.won { background: rgba(var(--good-rgb),0.10); border-color: rgba(var(--good-rgb),0.35); }
 .sim-status.lost { background: rgba(var(--goal-rgb),0.10); border-color: rgba(var(--goal-rgb),0.35); }
 .sim-status-lead { font-weight: 700; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .sim-status-detail { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -3098,6 +3100,10 @@ button.dash-banner:hover { filter: brightness(1.12); }
   padding: 1px 5px; border-radius: var(--radius-pill);
   background: rgba(34,211,238,0.16); color: var(--cyan);
 }
+/* A question asked over an open modal (the save list's recovery offer, the mods warning) sits above it. */
+.modal-backdrop.choice-backdrop { z-index: 130; }
+.savemgr-tag.bad, .savemgr-load .savemgr-tag.bad { background: rgba(var(--goal-rgb),0.18); color: var(--red); }
+.savemgr-row.damaged .savemgr-meta { white-space: normal; }
 .savemgr-meta { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .savemgr-meta.dim { font-size: var(--fs-xs); opacity: 0.8; font-variant-numeric: tabular-nums; }
 .savemgr-actions { display: flex; gap: var(--sp-1); flex-shrink: 0; }
@@ -3542,3 +3548,120 @@ html.pad-nav :focus {
 }
 .ach-card:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .mk-hint kbd.pad { border-radius: 999px; min-width: 1.6em; text-align: center; }
+
+/* ── Rating help tooltips (components/HelpTip.tsx) ── */
+.helptip-trigger { cursor: help; border-bottom: 1px dotted var(--line-strong, rgba(255,255,255,0.25)); outline: none; }
+.helptip-trigger:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 2px; }
+.helptip-card {
+  position: fixed; z-index: 500; pointer-events: none;
+  background: var(--bg1, #111827); color: var(--text); border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px); box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  padding: 10px 12px; font-size: var(--fs-sm, 13px); line-height: 1.45;
+}
+.helptip-title { font-weight: 800; margin-bottom: 4px; }
+.helptip-what { color: var(--text); }
+.helptip-moves { margin: 6px 0 0; padding-left: 16px; color: var(--muted); }
+.helptip-moves li { margin: 2px 0; }
+.helptip-extra { margin-top: 6px; color: var(--accent2, var(--muted)); font-weight: 600; }
+
+/* ── "?" links to the GM encyclopedia (components/HelpLink.tsx) ── */
+.help-link {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 3px 10px 3px 4px; border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--line); background: var(--bg2); color: var(--muted);
+  font: inherit; font-size: var(--fs-xs, 12px); font-weight: 600; cursor: pointer;
+}
+.help-link:hover, .help-link:focus-visible { color: var(--text); border-color: var(--accent); }
+.help-link-q {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-weight: 800; font-size: 11px;
+}
+.screen-header .help-link { margin-right: auto; }
+
+/* ── GM encyclopedia (screens/EncyclopediaScreen.tsx) ── */
+.ency-layout { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.ency-toc { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.ency-toc-item {
+  text-align: left; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid transparent;
+  background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-base, 14px); font-weight: 600; cursor: pointer;
+}
+.ency-toc-item:hover { color: var(--text); background: var(--bg2); }
+.ency-toc-item.on { color: var(--text); background: var(--violet-dim, var(--bg2)); border-color: var(--accent); }
+.ency-article { max-width: 78ch; padding: var(--sp-4) var(--sp-5, 24px); line-height: 1.6; }
+.ency-h { margin: 0 0 4px; font-family: var(--display); font-size: 1.6em; }
+.ency-lede { margin: 0 0 var(--sp-3); color: var(--muted); font-size: 1.05em; }
+.ency-article p { margin: 0 0 var(--sp-3); }
+.ency-list { margin: 0 0 var(--sp-3); padding-left: 20px; }
+.ency-list li { margin: 3px 0; }
+
+/* ── Accessibility (lib/accessibility.ts; Settings → Accessibility) ── */
+/* Colour-blind-safe: good/bad become blue/orange (Okabe–Ito), which every common colour-vision type tells apart. */
+html.cb-safe {
+  --good: #56b4e9;
+  --bad: #e69f00;
+  --green: #56b4e9;
+  --red: #f0a020;
+  --good-rgb: 86, 180, 233;
+  --bad-rgb: 230, 159, 0;
+  --goal: #c26a00;
+  --goal-rgb: 213, 94, 0;
+}
+/* ...and shapes, so colour is never the only signal: a win is a circle, a loss a square, an OT loss a diamond. */
+html.cb-safe .form-dot[data-r='L'] { border-radius: 1px !important; }
+html.cb-safe .form-dot[data-r='O'] { border-radius: 1px !important; transform: rotate(45deg) scale(0.82); }
+html.cb-safe .chip-success::before, html.cb-safe .ui-badge.success::before { content: '▲ '; font-size: 0.8em; }
+html.cb-safe .chip-danger::before, html.cb-safe .ui-badge.danger::before { content: '▼ '; font-size: 0.8em; }
+/* Reduced motion: no sliding, pulsing, marquee or animated transitions. */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ── Narrow layout: text scaled to 120%+ on a 1280-wide screen lays the page out at ~1070 CSS px or less
+ *    (Settings → Accessibility → Text size; measured with scripts/dev/deck-1280.mjs --scale=1.4). ── */
+@media (max-width: 1150px) {
+  /* The sidebar becomes an icon rail; each item keeps its name as a tooltip and for screen readers. */
+  .sidebar { width: 56px; }
+  .sidebar-label, .sidebar-music { display: none; }
+  .sidebar-item { justify-content: center; padding-left: 0; padding-right: 0; }
+  .sidebar-badge { position: absolute; top: 1px; right: 3px; }
+  /* The top bar wraps its actions onto a second line rather than pushing Continue off the edge. */
+  .topnav-row1 { height: auto; flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  .topnav-actions { flex-wrap: wrap; row-gap: 6px; justify-content: flex-end; }
+  .topnav-club-name { max-width: 160px; }
+  .shell-main { padding: var(--sp-3); }
+  /* Screen headers and tab rows wrap instead of pushing the page sideways; tighter page tabs fit one row. */
+  .screen-header, .tabs { flex-wrap: wrap; row-gap: 6px; }
+  .subtab { padding: 0 9px; }
+  .subtabbar { padding: 0 var(--sp-2); }
+  .screen-header > .muted, .tabs > .muted { white-space: normal !important; min-width: 0; }
+  .screen-header > * { min-width: 0; }
+  .screen-header > .row, .tabs > .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+  /* A stack's one column is the screen's width, not its widest table's: headers and tab rows wrap to fit, and a
+     wide table scrolls on its own. */
+  .stack { grid-template-columns: minmax(0, 1fr); }
+  /* The club picker: three clubs a row so full names fit (the grid scrolls). */
+  .nc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nc-grid.dense { grid-auto-rows: minmax(52px, auto); }
+  .nc-grid.dense .nc-club-name { -webkit-line-clamp: 2; font-size: 12.5px; overflow-wrap: anywhere; }
+}
+
+/* ── Keyboard shortcut list ("?"; components/ShortcutOverlay.tsx) ── */
+.keys-overlay { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+.keys-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-4); padding: var(--sp-4); }
+.keys-h { margin: 0 0 var(--sp-2); font-family: var(--display); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.keys-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.keys-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.keys-table td:first-child { white-space: nowrap; width: 1%; }
+.keys-pad { text-align: right; width: 1%; white-space: nowrap; }
+.keys-overlay kbd {
+  display: inline-block; min-width: 22px; padding: 1px 7px; border: 1px solid rgba(var(--rs-ice-rgb), 0.3); border-bottom-width: 2px;
+  border-radius: 4px; background: var(--bg2); font-family: var(--mono, monospace); font-size: 12.5px; text-align: center; color: var(--text);
+}
+.keys-overlay kbd.pad { border-radius: 10px; color: var(--muted); }
+.keys-foot { margin-top: var(--sp-3); }
+
+/* The Feed: the next page of posts (FeedScreen.tsx). */
+.feed-more { display: block; margin: var(--sp-3) auto; }

@@ -25,11 +25,15 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
 import { resetHints, setHintsEnabled, useHints } from '../lib/hints'
 import { toast } from '../components/store'
+import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
+import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
+import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
-type SettingsTab = 'display' | 'sound'
+type SettingsTab = 'display' | 'access' | 'sound'
 const SETTINGS_TABS: Array<[SettingsTab, MessageKey]> = [
   ['display', 'settings.tabDisplay'],
+  ['access', 'a11y.tab'],
   ['sound', 'settings.tabSound'],
 ]
 
@@ -130,6 +134,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
           {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /><ReportPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
       </section>
@@ -143,6 +148,9 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <LanguagePanel />
       <CareerHelpPanel />
       <HintsPanel />
+      <AccessibilityPanel />
+      <SavesPanel />
+      <ReportPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
       <MatchAudioPanel />
@@ -305,6 +313,108 @@ function ToggleRow(props: {
         <div className="muted small">{props.note}</div>
       </div>
     </label>
+  )
+}
+
+/** Report a problem: a local folder with the career, the log and version info (lib/bugReport.ts). Nothing is sent. */
+function ReportPanel(): JSX.Element {
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<MadeReport | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const available = typeof window !== 'undefined' && !!window.hockey?.reports
+  const make = async (): Promise<void> => {
+    setBusy(true); setErr(null)
+    try { setMade(await makeReport(note)); setNote('') } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <Panel title={t('report.title')}>
+      <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+        <div className="muted small">{t('report.lede')}</div>
+        <textarea
+          className="input report-note"
+          rows={3}
+          maxLength={4000}
+          value={note}
+          placeholder={t('report.placeholder')}
+          aria-label={t('report.noteLabel')}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-sm btn-primary" data-nav data-report="make" disabled={busy || !available} onClick={() => void make()}>
+            {busy ? t('report.making') : t('report.make')}
+          </button>
+          <button className="btn btn-sm" data-nav data-report="open" disabled={!available} onClick={() => void openReports(made?.dir)}>
+            {made ? t('report.openThis') : t('report.openFolder')}
+          </button>
+        </div>
+        {made && (
+          <div className="small report-done" role="status">
+            {t(made.withCareer ? 'report.doneCareer' : 'report.doneNoCareer', { folder: made.dir.split(/[\\/]/).pop() ?? made.dir })}
+          </div>
+        )}
+        {err && <div className="small" style={{ color: 'var(--bad)' }}>{err}</div>}
+        {!available && <div className="muted small">{t('report.desktopOnly')}</div>}
+      </div>
+    </Panel>
+  )
+}
+
+/** App settings: colour-blind-safe palette, text scale, reduced motion (lib/accessibility.ts). */
+function AccessibilityPanel(): JSX.Element {
+  const p = useA11y()
+  return (
+    <Panel title={t('a11y.title')}>
+      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+        <ToggleRow label={t('a11y.colorSafe')} note={t('a11y.colorSafeNote')} value={p.colorSafe} onChange={(v) => writeA11y({ ...p, colorSafe: v })} />
+        <div className="stack" style={{ gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{t('a11y.textScale')}</span>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label={t('a11y.textScale')}>
+            {TEXT_SCALES.map((f) => (
+              <button
+                key={f}
+                role="radio"
+                aria-checked={p.textScale === f}
+                data-nav
+                data-text-scale={f}
+                className={`btn btn-sm${p.textScale === f ? ' btn-primary' : ''}`}
+                onClick={() => writeA11y({ ...p, textScale: f })}
+              >
+                {Math.round(f * 100)}%
+              </button>
+            ))}
+          </div>
+          <span className="muted small">{t('a11y.textScaleNote')}</span>
+        </div>
+        <ToggleRow label={t('a11y.reducedMotion')} note={t('a11y.reducedMotionNote')} value={p.reducedMotion} onChange={(v) => writeA11y({ ...p, reducedMotion: v })} />
+      </div>
+    </Panel>
+  )
+}
+
+/** App setting: how many autosaves rotate (src/main/saves.ts rotateAutosaves; docs/STEAM-DECK.md §3). */
+function SavesPanel(): JSX.Element {
+  const [keep, setKeep] = useState(readAutosaveKeep())
+  return (
+    <Panel title={t('saves.keepTitle')}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="radiogroup" aria-label={t('saves.keepLabel')}>
+        <span style={{ fontSize: 13, fontWeight: 600, marginRight: 6 }}>{t('saves.keepLabel')}</span>
+        {AUTOSAVE_KEEP_OPTIONS.map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={keep === n}
+            data-nav
+            data-autosave-keep={n}
+            className={`btn btn-sm${keep === n ? ' btn-primary' : ''}`}
+            onClick={() => { writeAutosaveKeep(n); setKeep(n) }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <div className="muted small" style={{ marginTop: 'var(--sp-2)' }}>{t('saves.keepNote')}</div>
+    </Panel>
   )
 }
 

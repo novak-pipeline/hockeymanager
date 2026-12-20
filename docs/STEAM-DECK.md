@@ -34,6 +34,37 @@ Before / after, 57 screens at exactly 1280x800 (2026-12-20; "before" is the same
 
 The two stats tables carry 23 columns and scroll inside their panel; the right stick scrolls them sideways.
 
+### Accessibility (Settings → Accessibility)
+
+`src/renderer/lib/accessibility.ts`, app settings in localStorage (`hm.a11y`), applied to the whole window:
+
+- **Colour-blind-safe colours**: `html.cb-safe` swaps good/bad from green/red to blue/orange (Okabe-Ito; every
+  `--good`/`--bad`/`--green`/`--red` and the `--good-rgb`/`--bad-rgb` tints in `index.css`), the goal lamp to
+  vermilion, and adds shapes so nothing rests on colour alone: last-five form dots are circles (W), squares (L) and
+  diamonds (OT); success/danger chips and badges carry ▲/▼.
+- **Text size 90–140%**: the window's zoom (`webFrame.setZoomFactor` through the preload), so every inline pixel size
+  scales together and Chromium reflows the page. At 1280 wide, 120% and up lays the page out at 1067 CSS px or less,
+  and the narrow-layout rules at the end of `index.css` (`max-width: 1150px`) take over: the sidebar becomes an icon
+  rail (names stay as tooltips), the top bar wraps its buttons onto a second line, page tabs tighten, screen headers
+  and tab rows wrap, a stack's column is the screen's width rather than its widest table's, and the club picker goes
+  three to a row.
+- **Reduce motion**: `html.reduce-motion` stops CSS animations and transitions, and framer-motion runs with
+  `reducedMotion="always"`; the OS setting is honoured as before. Watched games still play.
+
+Measured with `node scripts/dev/deck-1280.mjs --desktop --scale=1.4` (57 screens, 1280x800 window, page at 914x571
+CSS px; 2026-12-20). The script now also counts buttons hidden past the edge of a box that clips (Continue pushed out
+of the top bar), and names the widest element in each sideways scroller.
+
+| measure | 100% | 140% before | 140% after |
+|---|---|---|---|
+| screens that scroll sideways as a page | 0 | 0 | 0 |
+| controls cut off or clipped out of sight (Continue) | 0 | 52 screens | 0 |
+| text clipped inside its box | 0 | 22 (club picker names) | 0 |
+| boxes that scroll sideways | 2 (both Statistics tables) | 21 | 5 (Statistics x2, Roster and Development tables, the AGM depth chart) |
+| clickable things Tab and the pad cannot reach | 1 | 1 | 1 |
+
+The five that still scroll at 140% are wide tables and the five-column depth chart, inside their own panel.
+
 ## 2. Controls
 
 `src/renderer/hooks/useGamepadNav.ts` (browser Gamepad API, standard mapping; the Deck under Steam Input presents an
@@ -58,6 +89,15 @@ Keyboard: Tab reaches the sidebar, the topbar and the page; Enter presses; Escap
 Space continues; Ctrl+K opens the palette. `node scripts/dev/deck-pad.mjs` drives the built app with a scripted
 gamepad and the keyboard and prints PASS/FAIL per step.
 
+Shortcuts (`src/renderer/lib/shortcuts.ts` is the one table; `hooks/useShortcuts.ts` acts on it; **?** lists them,
+with the pad button beside each key it matches, plus the keys of the screen you are on): F1 the GM Encyclopedia,
+Ctrl+S save, Alt+Left back, **[ ]** previous/next page tab (the pad's LB/RB), **{ }** previous/next sidebar item
+(LT/RT), and go-to letters H Home, I Inbox, R Roster, T Tactics, C Calendar, S Standings, X Trades, F Finances,
+N The Feed (O the office, as before). They never take a key the pad sends into the page (Enter, Esc, Space, the
+arrows, Ctrl+K) or Tab; they do nothing while typing, under an open dialog, in the office or while a game is watched
+(there only **?** works, and lists the match keys); the scout report triage keeps its own S, L and P.
+`shortcuts.test.ts` fails on a clash.
+
 ## 3. Cloud saves (Steam Auto-Cloud, no SDK)
 
 The save folder is ready for Auto-Cloud:
@@ -77,6 +117,26 @@ The save folder is ready for Auto-Cloud:
   keep, which is the right question.
 - Old saves (plain JSON from before compression, and every save from before achievements) still load
   (`src/main/saves.test.ts`, `src/engine/career/achievements.career.test.ts`).
+- **Autosave rotation** (`rotateAutosaves` in `src/main/saves.ts`): the game keeps the last N autosaves (Settings →
+  Saves: 1, 3, 5, 10 or 20; default 5) as `autosave.json`, `autosave-1.json` … `autosave-(N-1).json`. Autosaves run
+  every ~12 seconds of play, so a copy only moves down the line when the newest copy is at least five minutes older
+  than it; five copies cover at least twenty minutes of play. A damaged autosave is never rotated in over a good one.
+  Turning the number down deletes the copies past it. Every copy is its own `*.json`, so Auto-Cloud carries them.
+- **Damaged saves** (cut off, garbled bytes, zeros after a power cut, not a career): the main process reports them
+  with a `SAVE_DAMAGED:` message; the save list shows them with a DAMAGED tag instead of hiding them; Continue on the
+  title skips them; loading one finds the newest autosave that opens (`src/renderer/lib/saveRecovery.ts`) and asks
+  "Load the autosave?" with its club, season and time, instead of failing.
+- **Tests** (`src/main/saveRecovery.test.ts`): rotation order, spacing, turning the count down, a damaged autosave
+  kept out of the rotation; a file cut off halfway, garbled bytes, zeros, junk text and a non-career JSON all read as
+  damaged, and recovery lands on the newest good copy and plays on; and real saves exported by the game's own code at
+  four past commits (2026-06-19, 07-20, 10-04, 12-13; fictional league) in `src/main/__fixtures__/old-saves` list,
+  load, play a week and save again.
+- **Report a problem** (Settings → Accessibility tab, and the Settings page): writes
+  `<userData>/reports/report-<date>-<time>/` with `career.json` (the open career, gzipped like any save, so it loads
+  from the saves folder), `log.txt` (the last 400 lines of the session: the main process's console and every page
+  console message, kept in memory only), `info.json` (game and runtime versions, OS, CPU model and threads, memory,
+  the screen, language, accessibility settings and window size; no names, paths or accounts), `note.txt` and a
+  README. Nothing is sent; "Open this report" opens the folder (`src/main/bugReport.ts`; tests in `bugReport.test.ts`).
 
 ## 4. Achievements
 

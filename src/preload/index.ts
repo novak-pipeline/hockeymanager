@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
 
 /**
  * The window.hockey bridge. The renderer-side contract lives in
@@ -11,8 +11,8 @@ const api = {
   /** DEV ONLY: true when the main process enabled the viewer-truth probe (never packaged). */
   devViewerProbe: ipcRenderer.sendSync('dev:viewerProbe') === true,
   saves: {
-    write: (slot: string, json: string): Promise<void> =>
-      ipcRenderer.invoke('saves:write', slot, json),
+    write: (slot: string, json: string, keep?: number): Promise<void> =>
+      ipcRenderer.invoke('saves:write', slot, json, keep),
     read: (slot: string): Promise<string> => ipcRenderer.invoke('saves:read', slot),
     list: (): Promise<
       Array<{
@@ -30,6 +30,7 @@ const api = {
           record?: { gp: number; w: number; l: number; otl: number; pts: number }
           headlines?: string[]
         }
+        damaged?: boolean
       }>
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)
@@ -38,6 +39,15 @@ const api = {
   achievements: {
     read: (): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:read'),
     unlock: (ids: string[]): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:unlock', ids),
+  },
+  /** Text scaling (Settings → Accessibility, src/renderer/lib/accessibility.ts): the window's zoom, 0.9–1.4. */
+  setZoom: (f: number): void => { if (typeof f === 'number' && f >= 0.9 && f <= 1.4) webFrame.setZoomFactor(f) },
+  /** Local problem reports (src/main/bugReport.ts): a folder under userData/reports; nothing is sent anywhere. */
+  reports: {
+    create: (input: { note?: string | undefined; saveJson?: string | undefined; context?: Record<string, unknown> | undefined }): Promise<{ dir: string; files: string[] }> =>
+      ipcRenderer.invoke('reports:create', input),
+    open: (dir?: string): Promise<string | null> => ipcRenderer.invoke('reports:open', dir),
+    list: (): Promise<string[]> => ipcRenderer.invoke('reports:list'),
   },
   /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
   deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,

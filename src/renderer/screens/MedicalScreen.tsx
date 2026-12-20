@@ -45,7 +45,7 @@ function condColor(c: number): string {
 
 /** #171: severity chip colours. */
 function severityBg(s: NonNullable<MedicalRow['severity']>): string {
-  return s === 'day-to-day' ? 'var(--amber-dim, rgba(245,158,11,0.18))' : s === 'weeks' ? 'rgba(239,68,68,0.16)' : 'rgba(239,68,68,0.28)'
+  return s === 'day-to-day' ? 'var(--amber-dim, rgba(245,158,11,0.18))' : s === 'weeks' ? 'rgba(var(--bad-rgb),0.16)' : 'rgba(var(--bad-rgb),0.28)'
 }
 function severityFg(s: NonNullable<MedicalRow['severity']>): string {
   return s === 'day-to-day' ? 'var(--amber, #f59e0b)' : 'var(--danger)'
@@ -84,7 +84,7 @@ function BodyDiagram(props: { region: Region; size?: number }): JSX.Element {
     return region === r ? HURT : BODY
   }
   const glow = (r: Exclude<Region, null>): { filter?: string } =>
-    region === r ? { filter: 'drop-shadow(0 0 4px rgba(239,68,68,0.9))' } : {}
+    region === r ? { filter: 'drop-shadow(0 0 4px rgba(var(--bad-rgb),0.9))' } : {}
 
   return (
     <svg viewBox="0 0 100 190" width={w} height={h} aria-hidden>
@@ -234,7 +234,7 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.medical')}>
+      <ScreenHeader title={t('screen.medical')} help="ltir">
         <span className="muted small">
           {d.injuredCount} injured · {d.rows.filter((r) => r.riskLabel === 'High').length} high-risk
         </span>

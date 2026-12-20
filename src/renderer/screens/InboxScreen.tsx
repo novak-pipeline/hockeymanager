@@ -185,8 +185,8 @@ export function BreakingTag({ compact }: { compact?: boolean }): JSX.Element {
         letterSpacing: 1,
         lineHeight: compact ? '12px' : '16px',
         color: 'var(--red)',
-        border: '1px solid rgba(244,63,94,0.55)',
-        background: 'rgba(244,63,94,0.10)',
+        border: '1px solid rgba(var(--bad-rgb),0.55)',
+        background: 'rgba(var(--bad-rgb),0.10)',
         borderRadius: 3,
         padding: compact ? '0 4px' : '0 6px',
         verticalAlign: 'middle',
@@ -1167,7 +1167,7 @@ function PressArticlePane(props: {
 
 const DIGEST_GRADE_COLOR: Record<string, string> = {
   'A+': 'var(--success)',
-  A: 'rgba(52,211,153,0.85)',
+  A: 'rgba(var(--good-rgb),0.85)',
   B: 'var(--accent2)',
   C: 'var(--amber, #f59e0b)',
 }

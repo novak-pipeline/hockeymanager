@@ -22871,7 +22871,7 @@ export class Career {
         twoWay: p.contract.twoWay !== false,
         claimDeadlineInDays: Math.max(0, w.placedDay + Career.WAIVER_WINDOW_DAYS - this.currentDay),
         canClaim,
-        ...(canClaim ? {} : { blockReason: rosterFull ? 'Roster full (26)' : 'No cap space' }),
+        ...(canClaim ? {} : { blockReason: rosterFull ? `Roster full (${ROSTER_HARD_CAP})` : 'No cap space' }),
       }
     })
   }
@@ -23167,8 +23167,8 @@ export class Career {
     this.pushNews(
       'contract',
       `Offer sheet tendered to ${player.name}`,
-      `${player.name} has signed your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${owner.name} now have the ` +
-      `7-day match window to match it or let him walk for ${this.compLabel(this.offerSheetComp(salary)) || 'no'} compensation. ` +
+      `${player.name} has signed your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${owner.name} now have ` +
+      `five market days to match it or let him walk for ${this.compLabel(this.offerSheetComp(salary)) || 'no'} compensation. ` +
       `The clock is ticking.`,
       { playerId, teamId: owner.id as string }
     )
@@ -23226,7 +23226,7 @@ export class Career {
           'contract',
           `${owner.abbreviation} match your offer sheet for ${player.name}`,
           `${owner.name} used the full window and matched your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ` +
-          `${player.name} stays put — and can't be traded for a year — but you made them pay up.` +
+          `${player.name} stays put, but you made them pay up.` +
           (cleared ? ` They had to send ${cleared.name} down to the farm to find the room.` : ''),
           { playerId, teamId: owner.id as string }
         )
@@ -42060,11 +42060,27 @@ export class Career {
    * final points. Deterministic per (seed, day) so the number is stable until the
    * next game is played.
    */
+  /** The last odds and what they were run on: 600 seasons cost ~60 ms, and the answer only moves when a day is
+   *  played or a roster or the standings change (the draw is seeded by the day). Not saved. docs/PERF.md. */
+  private playoffOddsCache: { key: string; view: PlayoffOddsView } | null = null
+
   getPlayoffOdds(): PlayoffOddsView {
     const userId = this.userTeamId as string
     if (this.phase !== 'regularSeason') {
       return { available: false, simulations: 0, userTeamId: userId, rows: [] }
     }
+    let key = `${this.currentDay}|${userId}|${this.data.league.schedule.length}`
+    for (const t of this.data.league.teams) {
+      const st = this.standings.get(t)
+      key += `|${st?.gamesPlayed ?? 0}:${st?.points ?? 0}:${(this.data.teams.get(t)?.roster ?? []).join(',')}`
+    }
+    if (this.playoffOddsCache?.key === key) return structuredClone(this.playoffOddsCache.view)
+    const view = this.computePlayoffOdds(userId)
+    this.playoffOddsCache = { key, view: structuredClone(view) }
+    return view
+  }
+
+  private computePlayoffOdds(userId: string): PlayoffOddsView {
     const N = 600
     const teamIds = [...this.data.league.teams]
 

@@ -6,7 +6,7 @@ import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, Watche
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
-import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
+import { listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { MatchViewer } from './MatchViewer'
@@ -85,6 +85,11 @@ import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
+import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
+import { useA11y } from './lib/accessibility'
+import { useShortcuts } from './hooks/useShortcuts'
+import { ShortcutOverlay } from './components/ShortcutOverlay'
+import { setReportSource } from './lib/bugReport'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -153,17 +158,19 @@ export function App(): JSX.Element {
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
-  const resumeInfo: ResumeInfo | null = saves.length > 0
+  // Continue opens the newest save that reads; a damaged file is left to Load, which offers the autosave (docs/STEAM-DECK.md §3).
+  const newestGood = saves.find((sv) => !sv.damaged)
+  const resumeInfo: ResumeInfo | null = newestGood
     ? {
-        slot: saves[0]!.slot,
-        teamName: saves[0]!.teamName,
-        ...(saves[0]!.teamAbbr ? { teamAbbr: saves[0]!.teamAbbr } : {}),
-        ...(saves[0]!.teamColors ? { teamColors: saves[0]!.teamColors } : {}),
-        year: saves[0]!.year,
-        phase: saves[0]!.phase,
-        savedAt: saves[0]!.savedAt,
-        ...(saves[0]!.record ? { record: saves[0]!.record } : {}),
-        ...(saves[0]!.headlines ? { headlines: saves[0]!.headlines } : {}),
+        slot: newestGood.slot,
+        teamName: newestGood.teamName,
+        ...(newestGood.teamAbbr ? { teamAbbr: newestGood.teamAbbr } : {}),
+        ...(newestGood.teamColors ? { teamColors: newestGood.teamColors } : {}),
+        year: newestGood.year,
+        phase: newestGood.phase,
+        savedAt: newestGood.savedAt,
+        ...(newestGood.record ? { record: newestGood.record } : {}),
+        ...(newestGood.headlines ? { headlines: newestGood.headlines } : {}),
       }
     : null
 
@@ -246,11 +253,15 @@ export function App(): JSX.Element {
       ...(info ? { team: { name: info.teamName, abbr: info.teamAbbr ?? '', ...(info.teamColors ? { colors: info.teamColors } : {}) } } : {}),
     })
     try {
-      const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
+      // A damaged file offers the newest autosave that opens (docs/STEAM-DECK.md §3).
+      const [opened] = await Promise.all([loadCareerOrRecover(slot, info?.saveName ?? fallbackName, () => setLoading(null)), beat(450)])
+      if (!opened) return
+      const { snapshot } = opened
       // Made with other mods than the ones running? Say so before loading (docs/WORKSHOP.md).
       if (!(await checkSaveMods(snapshot.mods, () => setLoading(null)))) return
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
+      if (opened.recoveredWhen) toast(t('saves.recovered', { when: opened.recoveredWhen }), 'success')
       void syncCardCollection(client)
       setUserTeam(await clubInCareer(client, fallbackName))
       // Call ids are per-career counters that restart at zero, so a seen-set
@@ -387,6 +398,7 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
 }
 
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
+  const a11yMotion = useA11y().reducedMotion
   const client = useClient()
   // Achievements: toast new unlocks after anything moves the career, and keep the install's record current.
   useAchievementAnnouncer(client)
@@ -1047,6 +1059,26 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     void writeSave(SAVE_SLOT, suggestedSaveName)
   }
 
+  // Keyboard shortcuts and the "?" list of them (lib/shortcuts.ts).
+  const [keysOpen, setKeysOpen] = useState(false)
+  const onSaveRef = useRef(onSave)
+  onSaveRef.current = onSave
+  const saveByKey = useCallback(() => onSaveRef.current(), [])
+  useShortcuts({ nav: navApi, watched: watched !== null, officeOpen, overlayOpen: keysOpen, setOverlay: setKeysOpen, onSave: saveByKey })
+
+  // Settings → Report a problem adds this career to the report folder (lib/bugReport.ts).
+  const reportCtxRef = useRef<Record<string, unknown>>({})
+  const lastScreenRef = useRef<string>(nav.screen)
+  if (nav.screen !== 'settings') lastScreenRef.current = nav.screen
+  reportCtxRef.current = { club: props.team.name, engineVersion: props.engineVersion, date: dashboard?.date ?? null, phase: dashboard?.phase ?? null, screenBefore: lastScreenRef.current }
+  useEffect(() => {
+    setReportSource(async () => {
+      const res = await client.exportSave('Problem report')
+      return res.type === 'save' ? { json: saveText(res.snapshot), context: reportCtxRef.current } : null
+    })
+    return () => setReportSource(null)
+  }, [client])
+
   /** Load a chosen slot into the running career (F6: the GM picks the save;
    *  it no longer silently opens whichever file was newest). */
   const openSlot = (slot: string, label: string): void => {
@@ -1055,7 +1087,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       busyRef.current = true
       setBusy(true)
       try {
-        const snapshot = await loadCareer(slot)
+        const opened = await loadCareerOrRecover(slot, label)
+        if (!opened) return
+        const { snapshot } = opened
         if (!(await checkSaveMods(snapshot.mods))) return
         const res = await client.importSave(snapshot)
         if (res.type === 'error') {
@@ -1073,7 +1107,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         setHistory([])
         setSavesOpen(false)
         bumpRefresh()
-        toast(`Loaded “${label}”`, 'success')
+        toast(opened.recoveredWhen ? t('saves.recovered', { when: opened.recoveredWhen }) : `Loaded “${label}”`, 'success')
       } catch (err) {
         toast(`Load failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
       } finally {
@@ -1094,6 +1128,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     <NavContext.Provider value={navApi}>
       <ActionsContext.Provider value={actions}>
         <TeamColorsProvider>
+        {keysOpen && <ShortcutOverlay screen={watched ? 'match' : nav.screen} onClose={() => setKeysOpen(false)} />}
         {watched ? (
           <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
@@ -1138,7 +1173,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 <PressConference hold={overlayHold || interruptOwner === 'phone' || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
-                  <MotionConfig reducedMotion="user">
+                  <MotionConfig reducedMotion={a11yMotion ? 'always' : 'user'}>
                     {/* SHIP-BLOCKER FIX: this used to be an AnimatePresence with
                       * mode="wait" and an exit animation. Under StrictMode's
                       * double-mount (React 19 + framer-motion 12) the exit never
@@ -1409,6 +1444,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <Notice kind="info">Locker room — navigate via Team &gt; Roster.</Notice>
     case 'settings':
       return <SettingsScreen />
+    case 'encyclopedia':
+      return <EncyclopediaScreen />
 
     // ── Legacy aliases (redirect to renamed equivalents) ──
     case 'schedule':

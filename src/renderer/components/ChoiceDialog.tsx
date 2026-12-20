@@ -79,7 +79,7 @@ export function ChoiceDialogHost(): JSX.Element | null {
 
   if (!open) return null
   return (
-    <div className="modal-backdrop" onClick={() => answer(false)}>
+    <div className="modal-backdrop choice-backdrop" onClick={() => answer(false)}>
       <div
         className="modal"
         style={{ maxWidth: 460 }}

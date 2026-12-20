@@ -535,7 +535,7 @@ const STAFF_ATTR_GROUPS: Array<{ title: string; attrs: Array<[keyof NonNullable<
 
 function staffAttrColor(v: number): string {
   if (v >= 17) return 'var(--success)'
-  if (v >= 14) return 'rgba(52,211,153,0.85)'
+  if (v >= 14) return 'rgba(var(--good-rgb),0.85)'
   if (v >= 8) return 'var(--accent2)'
   return 'var(--danger)'
 }

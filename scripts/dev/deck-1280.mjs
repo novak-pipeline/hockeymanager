@@ -6,7 +6,10 @@
  *
  * Usage:
  *   npm run build
- *   node scripts/dev/deck-1280.mjs [--out=<dir>] [--quick] [--size=1280x800] [--desktop]
+ *   node scripts/dev/deck-1280.mjs [--out=<dir>] [--quick] [--size=1280x800] [--desktop] [--scale=1.4] [--colorsafe]
+ *
+ *   --scale sets Settings → Accessibility → Text size (90–140%) before the walk: the window stays W x H and the page
+ *   lays out at W/scale CSS pixels, so the findings are what a player at that text size trips over.
  *
  *   Runs the app in Deck mode (HOCKEY_DECK=1, as Steam's SteamDeck=1 does on the device) unless --desktop.
  *
@@ -26,6 +29,8 @@ const arg = (name, dflt) => {
   return hit ? hit.slice(name.length + 3) : dflt
 }
 const QUICK = process.argv.includes('--quick')
+const SCALE = Number(arg('scale', '1'))
+const COLORSAFE = process.argv.includes('--colorsafe')
 const [W, H] = arg('size', '1280x800').split('x').map(Number)
 const outDir = arg('out', join(tmpdir(), `hockey-deck-${Date.now()}`))
 mkdirSync(outDir, { recursive: true })
@@ -62,10 +67,30 @@ function measureDeck() {
     const r = el.getBoundingClientRect()
     if (r.width === 0 || r.height === 0) continue
     const onScreen = r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw
+    // A button hidden past the edge of a box that clips and does not scroll (the top bar pushing Continue out of sight).
+    if (el.tagName === 'BUTTON' && r.bottom > 0 && r.top < vh) {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const acs = getComputedStyle(a)
+        if (/auto|scroll/.test(acs.overflowX)) break
+        if (!/hidden|clip/.test(acs.overflowX)) continue
+        const ar = a.getBoundingClientRect()
+        const over = Math.max(r.right - ar.right, ar.left - r.left)
+        if (over > r.width / 2) offRight.push({ where: path(el), px: Math.round(over), text: ((el.textContent ?? '').trim() || el.getAttribute('aria-label') || 'button').slice(0, 60) })
+        break
+      }
+    }
     if (!onScreen) continue
     // A box that scrolls sideways (a wide table): on a Deck that is a reach with the trackpad.
     if (/auto|scroll/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 40) {
-      hScroll.push({ where: path(el), px: el.scrollWidth - el.clientWidth })
+      // The widest thing inside it: what to fix.
+      const box = el.getBoundingClientRect()
+      let worst = null
+      for (const d of el.querySelectorAll('*')) {
+        const dr = d.getBoundingClientRect()
+        if (dr.width === 0) continue
+        if (!worst || dr.right > worst.right + 0.5 || (Math.abs(dr.right - worst.right) <= 0.5 && dr.width < worst.width)) worst = { right: dr.right, width: dr.width, el: d }
+      }
+      hScroll.push({ where: path(el), px: el.scrollWidth - el.clientWidth, widest: worst && worst.right > box.right + 1 ? path(worst.el) : '' })
     }
     const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent).join(' ').trim()
     // Clickable but out of reach of Tab and the controller: a pointer cursor with nothing focusable on or around it.
@@ -127,7 +152,9 @@ async function check(win, slug) {
   await win.evaluate(() => { for (const el of document.querySelectorAll('*')) { if (el.scrollLeft) el.scrollLeft = 0 } })
   shot += 1
   const file = join(outDir, `${String(shot).padStart(2, '0')}-${slug}.png`)
-  await win.screenshot({ path: file })
+  // Playwright's own shot crops to the unzoomed viewport when text is scaled; Electron's capture is the whole window.
+  const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'))
+  writeFileSync(file, Buffer.from(png, 'base64'))
   const m = await win.evaluate(measureDeck)
   report.push({ screen: slug, screenshot: file, ...m })
   console.log(`  ${slug}: pageX=${m.pageScrollX} hScroll=${m.hScroll.length} offRight=${m.offRight.length} clipped=${m.clipped.length} small=${m.small.length} unreachable=${m.unreachable.length} minFont=${m.minFont}`)
@@ -168,6 +195,12 @@ try {
   const size = await win.evaluate(() => [innerWidth, innerHeight])
   console.log(`viewport ${size[0]}x${size[1]}`)
   if (size[0] !== W || size[1] !== H) throw new Error(`viewport is ${size[0]}x${size[1]}, not ${W}x${H}`)
+  if (SCALE !== 1 || COLORSAFE) {
+    await win.evaluate(([s, c]) => localStorage.setItem('hm.a11y', JSON.stringify({ textScale: s, colorSafe: c, reducedMotion: false })), [SCALE, COLORSAFE])
+    await win.reload()
+    await win.waitForSelector('.title-menu', { timeout: 30000 })
+    console.log(`text scale ${SCALE}: page lays out at ${(await win.evaluate(() => [innerWidth, innerHeight])).join('x')}`)
+  }
   await check(win, 'title')
   await win.locator('.title-item').nth(-2).click()
   await win.waitForSelector('.menu-settings', { timeout: 5000 })
@@ -227,7 +260,7 @@ try {
 const sum = (k) => report.reduce((n, r) => n + (Array.isArray(r[k]) ? r[k].length : r[k] > 0 ? 1 : 0), 0)
 const fonts = report.map((r) => r.minFont).filter((f) => f != null)
 const lines = [
-  `Deck layout check — ${W}x${H}, ${report.length} screens`,
+  `Deck layout check — ${W}x${H}${SCALE !== 1 ? ` at ${Math.round(SCALE * 100)}% text` : ''}, ${report.length} screens`,
   `screens with page horizontal scroll: ${sum('pageScrollX')}`,
   `sideways scrollers on screen: ${sum('hScroll')}`,
   `cut off at the right edge: ${sum('offRight')}`,
@@ -240,7 +273,7 @@ for (const r of report) {
   if (!bad) continue
   lines.push(`\n## ${r.screen}  (${r.screenshot})`)
   if (r.pageScrollX) lines.push(`  page scrolls sideways by ${r.pageScrollX}px`)
-  for (const f of r.hScroll) lines.push(`  [hscroll ${f.px}px] ${f.where}`)
+  for (const f of r.hScroll) lines.push(`  [hscroll ${f.px}px] ${f.where}${f.widest ? `  (widest: ${f.widest})` : ''}`)
   for (const f of r.offRight) lines.push(`  [off-right ${f.px}px] "${f.text}" — ${f.where}`)
   for (const f of r.clipped.filter((c) => c.kind === 'clip')) lines.push(`  [clip ${f.px}px] "${f.text}" — ${f.where}`)
   for (const f of r.small.slice(0, 12)) lines.push(`  [${f.px}px] "${f.text}" — ${f.where}`)

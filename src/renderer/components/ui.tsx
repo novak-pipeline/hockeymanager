@@ -1,11 +1,14 @@
+import { HelpLink } from './HelpLink'
+import type { EncyclopediaTopic } from '../lib/encyclopedia'
 import type { ReactNode } from 'react'
 
 /** Shared presentational atoms used by every screen. */
 
-export function ScreenHeader(props: { title: string; children?: ReactNode }): JSX.Element {
+export function ScreenHeader(props: { title: string; children?: ReactNode; help?: EncyclopediaTopic }): JSX.Element {
   return (
     <div className="screen-header">
       <h1 className="screen-title">{props.title}</h1>
+      {props.help && <HelpLink topic={props.help} />}
       {props.children}
     </div>
   )

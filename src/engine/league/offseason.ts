@@ -102,7 +102,7 @@ function groupsOf(raw: RawAttributes): MutableGroup[] {
 /* ────────────────────────── development & aging ────────────────────────── */
 
 /** Physical attributes that erode fastest with age. */
-const FAST_DECLINE = new Set(['speed', 'acceleration', 'agility', 'stamina'])
+export const FAST_DECLINE = new Set(['speed', 'acceleration', 'agility', 'stamina'])
 
 /**
  * Close a fraction (`rate`, jittered per attribute) of each attribute's gap to
