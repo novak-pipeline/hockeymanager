@@ -26765,7 +26765,7 @@ export class Career {
       for (const pid of team.roster) {
         const p = this.data.players.get(pid)
         if (!p || p.position === 'G') continue
-        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue: BLOCK_FLOOR_VALUE })
+        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue: this.blockFloorValue() })
         if (reason) wouldMove.push({ playerId: p.id as string, name: p.name, position: p.position, reason: this.blockReasonWords(reason, p, team).label, value: playerValue(p) })
       }
       wouldMove.sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1))
@@ -30789,7 +30789,33 @@ export class Career {
     // The bar is a real trade chip (MIN_SHOP_VALUE). A thin league that fields
     // almost nobody above it still has a block: the best of what clubs would move.
     const full = this.blockRowsAt(MIN_SHOP_VALUE, ranks)
-    return full.length >= Career.BLOCK_MIN_ROWS ? full : this.blockRowsAt(BLOCK_FLOOR_VALUE, ranks)
+    return full.length >= Career.BLOCK_MIN_ROWS ? full : this.blockRowsAt(this.blockFloorValue(), ranks)
+  }
+
+  private blockFloorMemo: { key: string; value: number } | null = null
+  /** The lowest value a man can have and still be "on the block" rather than
+   *  on waivers, read off the live league: the median of what its NHL
+   *  skaters are worth as trade assets, never above {@link BLOCK_FLOOR_VALUE}.
+   *  A fixed number sat above every depth player once the league's talent was
+   *  NHL-even, and the block lost its "no job for him" names. */
+  private blockFloorValue(): number {
+    const key = `${this.year}:${this.currentDay}:${this.phase}`
+    if (this.blockFloorMemo?.key === key) return this.blockFloorMemo.value
+    const vals: number[] = []
+    for (const tid of this.data.league.teams) {
+      for (const pid of this.data.teams.get(tid)?.roster ?? []) {
+        const p = this.data.players.get(pid)
+        if (p && p.position !== 'G') vals.push(playerValue(p))
+      }
+    }
+    vals.sort((a, b) => a - b)
+    // A man worth less than the league's median skater as an asset is waiver
+    // fodder; above it a man the club has no job for is a name on the block.
+    // (Measured 2026-12-20: the median is about 1.0 in-season in 16- and
+    // 32-club worlds alike; the old fixed 2 sat near the 75th percentile.)
+    const value = vals.length ? Math.min(BLOCK_FLOOR_VALUE, Math.max(0.01, vals[Math.floor(vals.length * 0.5)]!)) : BLOCK_FLOOR_VALUE
+    this.blockFloorMemo = { key, value }
+    return value
   }
 
   private blockRowsAt(minValue: number, ranks?: Map<string, number>): Array<{ player: Player; teamId: TeamId; reason: BlockReason }> {

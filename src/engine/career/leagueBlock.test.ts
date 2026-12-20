@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
-import { availabilityOf, blockReasonOf, clubDepthOf, clubRoleOf, rosterCapUsed, type ClubLens } from '@engine/league/trades'
+import { MIN_SHOP_VALUE, availabilityOf, blockReasonOf, clubDepthOf, clubRoleOf, rosterCapUsed, type ClubLens } from '@engine/league/trades'
 import { Career } from './career'
 
 const clearCalls = (c: Career): void => { (c as unknown as { gmRep: { contacts: unknown[] } }).gmRep.contacts = [] }
@@ -99,6 +99,30 @@ describe('the league block', () => {
     expect(keyRows).toBeLessThan(rows * 0.25)
   }, 240_000)
 
+  it('the block floor is read off the league, so 16-club and 32-club worlds both list depth men with no job', () => {
+    // The floor is a low percentile of the league's own asset values, not a
+    // fixed number: in an NHL-even 32-club league every depth man is worth less
+    // than the old fixed floor of 2, and the block lost its "no job for him" rows.
+    for (const teamCount of [16, 32]) {
+      const data = generateLeague({ seed: 616, teamCount })
+      const c = new Career(data, 616, data.league.teams[0]!)
+      const deadline = (c as unknown as { deadlineDay: number }).deadlineDay
+      const floor = (c as unknown as { blockFloorValue(): number }).blockFloorValue()
+      expect(floor, `${teamCount} clubs`).toBeGreaterThan(0)
+      expect(floor, `${teamCount} clubs`).toBeLessThanOrEqual(2)
+      let logjam = 0, rows = 0
+      for (const day of [Math.round(deadline * 0.3), Math.round(deadline * 0.5), deadline - 6]) {
+        stepTo(c, day)
+        if (c.getDashboard().phase !== 'regularSeason' || !c.getTrades().tradingOpen) continue
+        const block = c.getLeagueBlock()
+        rows += block.length
+        logjam += block.filter((r) => r.reason === 'logjam').length
+      }
+      expect(rows, `${teamCount} clubs`).toBeGreaterThan(0)
+      expect(logjam, `${teamCount} clubs list depth men`).toBeGreaterThan(0)
+    }
+  }, 240_000)
+
   it('one string does not fit a star and a depth man', () => {
     // Read the board in two leagues at several points of the season: one
     // league's board can be one to three names a day (AI clubs now clear
@@ -116,7 +140,11 @@ describe('the league block', () => {
       // Dearer men cost more: the top of the board is not cheaper than the bottom.
       const first = block[0]!, last = block[block.length - 1]!
       expect(first.value).toBeGreaterThanOrEqual(last.value)
-      if (first.value - last.value >= 1) expect(first.asking).not.toBe(last.asking)
+      // A real trade chip at the top does not cost what the cheapest man costs.
+      // (Depth men worth 1 to 4 with no job all go for a late pick, the floor of
+      // any ask, so two of them can share one; that is not the star-and-depth
+      // case this test is about.)
+      if (first.value >= MIN_SHOP_VALUE && first.value - last.value >= 1) expect(first.asking).not.toBe(last.asking)
     }
     }
     expect(asks.size).toBeGreaterThan(2)
