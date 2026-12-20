@@ -39,7 +39,10 @@ describe('the league block', () => {
       const data = generateLeague({ seed })
       const c = new Career(data, seed, data.league.teams[0]!)
       const deadline = (c as unknown as { deadlineDay: number }).deadlineDay
-      for (const day of [15, Math.round(deadline * 0.5), deadline - 6, deadline - 1]) {
+      // Early season was day 15 of a ~90-day run to the deadline (the 60-game
+      // calendar); the 82-game calendar reaches its deadline later, so the same
+      // point of the season scales with it.
+      for (const day of [Math.round(deadline * 15 / 90), Math.round(deadline * 0.5), deadline - 6, deadline - 1]) {
         stepTo(c, day)
         if (c.getDashboard().phase !== 'regularSeason') break
         const block = c.getLeagueBlock()

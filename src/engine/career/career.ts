@@ -19111,11 +19111,40 @@ export class Career {
 
   /* ─────────────── #182 training-camp PTO invites ─────────────── */
 
+  /** #182: the rating a tryout veteran needs to be worth a camp invite: the
+   *  league's own depth line, the median club's 12th forward and 6th defenceman
+   *  (rated). A tryout is a fringe veteran pushing for the last spot, so the bar
+   *  moves with the league's talent scale; the old fixed 62 sat in the top six
+   *  of most clubs (about the 70th percentile of NHL skaters) and no such man is
+   *  ever left unsigned, so camp had no tryouts to offer (found 2026-12-20). */
+  private campTryoutBar(): number {
+    const lines: number[] = []
+    for (const t of this.data.teams.values()) {
+      if (t.tier === 'ahl' || t.tier === 'world') continue
+      const fwd: number[] = []
+      const def: number[] = []
+      for (const id of t.roster) {
+        const p = this.data.players.get(id)
+        if (!p || p.position === 'G') continue
+        ;(p.position === 'D' ? def : fwd).push(ratedOverall(p))
+      }
+      fwd.sort((a, b) => b - a)
+      def.sort((a, b) => b - a)
+      if (fwd[11] !== undefined) lines.push(fwd[11])
+      if (def[5] !== undefined) lines.push(def[5])
+    }
+    if (lines.length === 0) return 62
+    lines.sort((a, b) => a - b)
+    return lines[Math.floor(lines.length / 2)]!
+  }
+
   /** #182: unsigned veterans the GM may bring to main camp on a pro tryout —
-   *  aging depth on the open market (nobody holds their rights). A broader pool
-   *  than the AGM auto-pick so there's a real choice. Deterministic order. */
+   *  aging depth on the open market (nobody holds their rights), rated at or
+   *  above the league's depth line ({@link campTryoutBar}). A broader pool than
+   *  the AGM auto-pick so there's a real choice. Deterministic order. */
   private campPtoEligible(): Player[] {
     this.stockFreeAgentMarket()
+    const bar = this.campTryoutBar()
     const faSet = new Set(this.faPool.map((id) => id as string))
     const out: Player[] = []
     for (const id of faSet) {
@@ -19124,16 +19153,19 @@ export class Career {
       const rights = p.rightsTeamId as string | undefined
       if (rights !== undefined && rights !== null) continue
       const ovr = ratedOverall(p)
-      if (p.age >= 28 && ovr >= 62 && ovr <= 82) out.push(p)
+      if (p.age >= 28 && ovr >= bar && ovr <= 82) out.push(p)
     }
     return out.sort((a, b) => ratedOverall(b) - ratedOverall(a) || Career.pidNum(a.id as string) - Career.pidNum(b.id as string))
   }
 
-  /** #182: the AGM's default PTO shortlist (used when the GM hasn't curated one). */
+  /** #182: the AGM's default PTO shortlist (used when the GM hasn't curated one):
+   *  veterans a little above the depth line, so the auto-pick brings men who can
+   *  push for a spot rather than camp bodies. */
   private defaultCampPtoInvites(): string[] {
     const ptoRng = this.rngFor(9604, this.year)
+    const bar = this.campTryoutBar()
     return this.campPtoEligible()
-      .filter((p) => ratedOverall(p) >= 66 && ratedOverall(p) <= 79)
+      .filter((p) => ratedOverall(p) >= bar + 2 && ratedOverall(p) <= 79)
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) + ptoRng.float(-2, 2))
       .slice(0, 3)
       .map((p) => p.id as string)

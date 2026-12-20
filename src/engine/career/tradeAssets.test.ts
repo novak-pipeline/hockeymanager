@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import { asPlayerId, asTeamId, type Player, type PlayerId, type Team, type TeamId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { Career } from './career'
+import { ratedOverall } from '@engine/ratings/composites'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -157,8 +158,13 @@ describe('A5 — a notable trade makes a noise', () => {
     const star = roster
       .filter((p) => p.position !== 'G')
       .sort((a, b) => (b.baseOverall ?? 0) - (a.baseOverall ?? 0))[0]!
+    // Make him the franchise player outright: his skills as well as his rating
+    // anchor, so he reads at `overall` whatever the generated club's best man was.
+    const comps = star.composites as unknown as Record<string, number>
+    for (const k of Object.keys(comps)) if (typeof comps[k] === 'number') comps[k] = Math.max(comps[k]!, overall)
     star.baseOverall = overall
     star.contract.noTradeClause = false
+    expect(ratedOverall(star)).toBeGreaterThanOrEqual(overall)
     return star
   }
 
@@ -167,13 +173,14 @@ describe('A5 — a notable trade makes a noise', () => {
     const star = makeStar(h, 92)
     const partner = h.career.getTrades().partners[0]!
 
-    h.raw.executeUserTrade({
+    const _r: { ok: boolean } = h.raw.executeUserTrade({
       partnerTeamId: partner.teamId,
       givePlayerIds: [star.id as string],
       givePickIds: [],
       receivePlayerIds: [],
       receivePickIds: [partner.picks[0]!.id],
     })
+    expect(_r.ok).toBe(true)
 
     // 1. A headline on the GM's desk that NAMES him.
     const items = h.career.getInbox().items.filter((n) => n.category === 'trade')

@@ -80,7 +80,7 @@ export const de: Messages = {
   'setup.sub': 'Du kommst im Juni, der Draft ist gelaufen. Free Agency, Trainingslager und die Kaderschnitte vor dem ersten Spiel liegen bei dir.',
   'setup.dbAria': 'Datenbank der Welt',
   'setup.fictionalName': 'Fiktive Welt',
-  'setup.fictionalFacts': '16 Vereine · 2 Conferences · 4 Divisionen',
+  'setup.fictionalFacts': '32 Vereine · 2 Conferences · 4 Divisionen · 82 Spiele',
   'setup.fictionalNote': 'Jeder Verein, jeder Spieler, jedes Banner erfunden. Jedes Mal eine neue Welt, außer du legst den Seed fest.',
   'setup.modClubs': { one: '{count} Verein', other: '{count} Vereine' },
   'setup.modSeason': ' · Kader {season}',
