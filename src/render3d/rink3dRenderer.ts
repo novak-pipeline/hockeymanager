@@ -3034,6 +3034,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
+    // A replacement starts with his own grip on his first visible frame.
+    if (id && !this.captureEnabled) pose.rig.mirrorW = pose.rig.rightHanded ? 1 : 0
     if (!id || !info) {
       pose.labelText = null
       return
@@ -4766,7 +4768,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const timing = active ? this.dekeAt.get(carrierPose) : null
         const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx) : 0
         catchingDeke = follow > 0
-        const lim = bd > cap ? follow + (1 - follow) * cap / bd : 1
+        // Let the puck ride the blade in open ice. Restore the sim leash
+        // approaching either blue line or the goal lines.
+        const line = Math.min(Math.abs(Math.abs(puckWx) - 25), 89 - Math.abs(puckWx))
+        const ride = carrierPose.rig.skatingLoad * Math.max(0, Math.min(1, (line - 3) / 6))
+        const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
       }
@@ -5626,6 +5632,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
       ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, Math.hypot(pose.vx, pose.vz) / 8)
       : 0
+    pose.rig.brake = load * (pose.layer?.stopWeight() ?? 0)
+    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - Math.hypot(pose.vx, pose.vz)) / 6))
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)

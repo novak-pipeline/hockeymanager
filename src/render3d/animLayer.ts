@@ -431,6 +431,12 @@ export class ActionLayer {
     return w
   }
 
+  stopWeight(): number {
+    let brake = 0
+    for (const a of this.active) if (a.name === 'hockey_stop') brake = Math.max(brake, this.weight(a))
+    return brake
+  }
+
   /** How much of the skating hold survives the action clips above it. */
   skatingHold(): number {
     let base = 0

@@ -46,6 +46,21 @@ it('loads the skating hold only while the action clips leave the body free', () 
   expect(layer.skatingHold()).toBe(1)
 })
 
+it('loads the brake with the stop fade while keeping the two-hand base', () => {
+  const layer = new ActionLayer(new Map(['hold_two', 'hockey_stop'].map(n => [n, constClip(n, [], 0, 1)])))
+  layer.play('hold_two')
+  layer.update(0.5)
+  expect(layer.stopWeight()).toBe(0)
+  layer.play('hockey_stop')
+  layer.update(0.1)
+  expect(layer.stopWeight()).toBeCloseTo(0.5)
+  expect(layer.skatingHold()).toBe(1)
+  layer.update(0.3)
+  expect(layer.stopWeight()).toBe(1)
+  layer.update(1)
+  expect(layer.stopWeight()).toBe(0)
+})
+
 describe('whole-body capture', () => {
   it('uses one clock for the limbs and shaft and yields to other actions', () => {
     const b = bones()

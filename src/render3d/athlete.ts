@@ -1030,6 +1030,8 @@ export class AthleteRig {
 
   /** Weight of the owner's two-glove skating posture, also used by the foot lock. */
   skatingLoad = 0
+  brake = 0
+  coast = 0
 
   /**
    * Pose the skeleton.
@@ -1045,7 +1047,7 @@ export class AthleteRig {
     // The cross step already banks the pelvis. Ease the extra whole-body
     // roll on hard turns so the head stays over the inside edge.
     const bank = pose.bodyRoll
-    r.rotation.set(0, heading, -bank + skatingLoad * (bank - 0.55 * Math.tanh(bank / 0.55)))
+    r.rotation.set(0, heading, -bank + skatingLoad * (bank - (0.55 - 0.38 * this.coast) * Math.tanh(bank / 0.55)))
     // the pose's hip height assumes RIG leg lengths; re-solve it for this body's
     let hipY = pose.hipHeight
     const d = this.dims
@@ -1536,7 +1538,7 @@ export class AthleteRig {
     if (this.skatingLoad > 0) {
       // Pitch from the hips. Counter the extra tilt at the neck, keeping
       // the helmet brim just below level in profile.
-      const pitch = this.skatingLoad * Math.min(0.52, (0.79 - lean - d) * 1.25)
+      const pitch = this.skatingLoad * Math.min(0.52, (0.79 - 0.39 * this.brake - lean - d) * 1.25)
       const faceY = _v.set(0, 0, 1).applyQuaternion(B.head.getWorldQuaternion(_q0)).y
       const chin = this.skatingLoad * THREE.MathUtils.clamp(faceY + 0.24, -0.35, 0.35)
       this.pitchBone(B.neck, chin - pitch)
@@ -2085,9 +2087,9 @@ export class AthleteRig {
       // elbow solve. Keep some of the clip's lateral puck handling.
       const load = this.skatingLoad
       if (load > 0) {
-        seat.x += (-1.12 - seat.x) * load * 0.8
-        seat.y += (B.hips.position.y + 0.08 - seat.y) * load
-        seat.z += (0.95 - 0.45 * pkW - seat.z) * load * 0.8
+        seat.x += (-1.02 - seat.x) * load * 0.96
+        seat.y += (B.hips.position.y - 0.19 - seat.y) * load
+        seat.z += (0.36 - 0.08 * pkW - seat.z) * load * 0.97
         const bearing = _rA.set(0.43 + 0.23 * pkW, 0, 0.9 - 0.15 * pkW)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
@@ -2210,7 +2212,7 @@ export class AthleteRig {
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
         const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
-        const clearanceFt = 1.16 - this.skatingLoad * (0.24 + 0.24 * pkW)
+        const clearanceFt = 1.16 - this.skatingLoad * (0.54 + 0.02 * pkW)
         if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
           const push = Math.min(1.85, (clearanceFt - depth) / Math.max(0.5, front.lengthSq()))
@@ -2429,6 +2431,12 @@ export class AthleteRig {
         const flex = (d1 - along) * w1.dot(hand) + hh * n1.dot(pole)
         const strength = smooth(0, 0.62, 0.62 - flex / b)
         n1.addScaledVector(pole, strength * 0.52).normalize()
+      }
+      if (h === 'R' && this.skatingLoad > 0) {
+        // Fold the upper arm back along the ribs. Project the desired
+        // elbow direction onto the existing shoulder-to-wrist circle.
+        const low = _fm.crossVectors(_rA.set(-0.28, -0.65, -1), w1)
+        if (low.lengthSq() > 0.01) n1.lerp(low.normalize(), 0.86 * this.skatingLoad).normalize()
       }
       const prev = this.lastPlane[h]
       prev.addScaledVector(w1, -prev.dot(w1))

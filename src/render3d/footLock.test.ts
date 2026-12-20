@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Euler, Quaternion, Vector3 } from 'three'
-import { followSpring, skateContact } from './footLock'
+import { Euler, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
+import { AthleteRig } from './athlete'
+import { skaterPose } from './pose'
+import { FootLock, followSpring, skateContact } from './footLock'
 
 it('levels a planted runner without straightening the edge or replacing a free foot', () => {
   const clip = new Quaternion().setFromEuler(new Euler(0.65, 0.8, 0.3, 'YXZ'))
@@ -35,4 +37,25 @@ describe('footLock hips spring', () => {
     // still dips most of the way
     expect(Math.min(...out)).toBeLessThan(2.8)
   })
+})
+
+it('gathers both runners under a glide and turns them together for a stop', () => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  rig.coast = 1
+  for (const brake of [0, 1]) {
+    rig.brake = brake
+    for (let i = 0; i < 30; i++) {
+      rig.apply(0, i / 3, 0, skaterPose(i / 30, 0.6, 0), { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'test', 1 / 30, false)
+    }
+    const { foot_L: left, foot_R: right } = rig.bones
+    const position = (foot: typeof left) => foot.getWorldPosition(new Vector3())
+    if (!brake) expect(Math.abs(position(left).z - position(right).z)).toBeLessThan(0.2)
+    for (const foot of [left, right]) {
+      expect(Math.abs(position(foot).y - rig.dims.skate)).toBeLessThan(0.1)
+      const toe = foot.getWorldDirection(new Vector3())
+      expect(brake ? toe.x : toe.z).toBeGreaterThan(0.9)
+    }
+  }
 })

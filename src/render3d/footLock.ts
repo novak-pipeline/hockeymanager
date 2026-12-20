@@ -138,7 +138,7 @@ export class FootLock {
     if (FOOT_LOCK.hipSmooth && !free) {
       // a critically damped spring chasing the clip's height (goal velocity 0: the V's corner is filtered out)
       const y = B.hips.position.y
-      followSpring(st.hs, y - 0.18 * rig.skatingLoad, FOOT_LOCK.hipHalflife, dt)
+      followSpring(st.hs, y + (2.61 - y) * rig.skatingLoad - 0.025 * rig.coast - 0.32 * rig.brake, FOOT_LOCK.hipHalflife, dt)
       if (Math.abs(st.hs[0]! - y) > 0.6) { st.hs[0] = y + Math.sign(st.hs[0]! - y) * 0.6; st.hs[1] = 0 }
       if (Math.abs(st.hs[0]! - y) > 1e-4) {
         B.hips.position.y = st.hs[0]!
@@ -197,18 +197,39 @@ export class FootLock {
       if (!free && rig.skatingLoad > 0) {
         const y = c.y
         _off.copy(c).sub(r.position).applyQuaternion(_pq.copy(r.quaternion).invert())
-        _off.x *= 1 - 0.09 * rig.skatingLoad
-        if (f.local) _off.lerp(f.local, rig.skatingLoad * Math.exp(-dt / 0.028))
+        const side = h === 'L' ? 1 : -1
+        const settle = Math.max(rig.coast, rig.brake)
+        const recovery = rig.skatingLoad / (1 + 1.25 * _off.z * _off.z)
+        _off.x *= 1 - 0.09 * rig.skatingLoad - 0.12 * recovery
+        _off.z *= 1 - 0.53 * recovery
+        _off.x += (side * 0.49 - 0.77 * rig.brake - _off.x) * settle * 0.86
+        _off.z += (0.24 + rig.brake * (0.43 + side * 0.27) - _off.z) * settle * 0.94
+        // Place the outside skate ahead of the support skate through
+        // the bank. Keep its path continuous through a change of edge.
+        const curve = -r.rotation.z * (1 - settle) * rig.skatingLoad
+        _off.z -= side * curve * 0.64
+        _off.x += curve * 0.42
+        if (f.local) _off.lerp(f.local, rig.skatingLoad * Math.exp(-dt / 0.052))
         else f.local = new THREE.Vector3()
         f.local.copy(_off)
         c.copy(_off).applyQuaternion(r.quaternion).add(r.position)
         const lift = Math.max(0, y - d.skate)
-        skateContact(footQ[h], lift, rig.skatingLoad)
+        // The blade follows the turn, banking less than the body.
+        // Avoid interpolating through a reversed toe at push-off.
+        const heading = yaw + 1.57 * rig.brake + 1.2 * curve + side * (1 - settle) * 0.14
+        _pq.setFromAxisAngle(_off.set(0, 1, 0), heading)
+        _pq.multiply(_fq.setFromAxisAngle(_off.set(0, 0, 1), r.rotation.z * 0.65 - 0.19 * rig.brake))
+        if (rig.skatingLoad >= 1) footQ[h].copy(_pq)
+        else {
+          skateContact(footQ[h], lift, rig.skatingLoad)
+          footQ[h].slerp(_pq, rig.skatingLoad)
+        }
         // The ankle is above the steel along the boot's up axis. On an
         // edge that offset is shorter in world Y than in an upright boot.
         const up = _off.set(0, 1, 0).applyQuaternion(footQ[h]).y
-        const edge = d.skate * (1 - Math.max(0.78, up)) / (1 + 4 * lift)
-        c.y = y - (lift * 0.38 + edge) * rig.skatingLoad
+        const edge = d.skate * (1 - Math.max(0.78, up))
+        const rise = 0.078 * Math.tanh(lift * 3) * (1 - settle) * (1 - Math.abs(curve))
+        c.y = y - (lift - rise + edge + 0.012) * rig.skatingLoad
         moved = true
       } else f.local = null
       const far = Math.hypot(c.x - f.x, c.z - f.z) > FOOT_LOCK.releaseFt
@@ -240,7 +261,9 @@ export class FootLock {
     _hint.set(Math.sin(yaw), 0, Math.cos(yaw)).addScaledVector(_off.set(Math.cos(yaw), 0, -Math.sin(yaw)), h === 'L' ? 0.35 : -0.35).normalize()
     _mid.copy(_hip).add(target).multiplyScalar(0.5)
     _off.copy(kneeWas).sub(_mid)
-    _pole.copy(_mid).addScaledVector(_off.lengthSq() > 1e-4 ? _off.normalize() : _hint, 3)
+    if (_off.lengthSq() < 1e-4) _off.copy(_hint)
+    _off.normalize().lerp(_hint, 0.32 * rig.skatingLoad + 0.64 * Math.max(rig.coast, rig.brake))
+    _pole.copy(_mid).addScaledVector(_off, 3)
     const s = solveTwoBone(_hip, target, d.thigh, d.shin, _pole)
     _knee.set(s.elbow.x, s.elbow.y, s.elbow.z)
     _end.set(s.hand.x, s.hand.y, s.hand.z)
