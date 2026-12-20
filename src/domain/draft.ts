@@ -80,6 +80,12 @@ export interface OffseasonState {
   /** The emergency fill ran and even it could not reach the legal minimum, so
    *  the roster stop stands down rather than trap him. Optional for saves. */
   rosterStopWaived?: boolean
+  /** First-hour pass: where the late summer stands once the market has
+   *  closed (stage 'preseason'). 0 = the day the market closed, 1 = August 15
+   *  (the college rights deadline, a stop only when the GM has kids on it),
+   *  2 = September 14, the eve of camp. Absent = 2: saves written before the
+   *  late-summer stops existed land on the eve of camp as they always did. */
+  lateSummerBeat?: number
   /** The June 1 rights deadline has been run this summer. Optional for saves. */
   juneRightsRun?: boolean
   /** Offseason 3.0: the free-agent class as it stood at the market's open,

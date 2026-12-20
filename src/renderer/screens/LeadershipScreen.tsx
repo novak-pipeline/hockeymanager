@@ -116,8 +116,8 @@ export function LeadershipScreen(): JSX.Element {
       {noCaptain && (
         <Notice kind="warn">
           <div>
-            Name a captain before the season opens — the room needs a leader in the letter. Alternates
-            and numbers are up to you; the C is the one call you have to make.
+            Name a captain before camp opens. His mood goes through the whole room after every game, good
+            nights and bad. Alternates and numbers are up to you; the C is the one call you have to make.
             {roomPickName && <> The room already looks to <b>{roomPickName}</b>: press his C to make it official, or pick another man.</>}
           </div>
           <button className="btn btn-sm" style={{ marginTop: 8 }} disabled={busy}

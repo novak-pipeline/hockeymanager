@@ -209,9 +209,9 @@ const RIGHTS_DIGEST_LEAD: Record<RightsWarnStage, ContentVariant[]> = {
     `Get to these while you can. The playoffs don't shut the phones, but {date} does.`,
   ]),
   college: pool('rights.dg.college', [
-    `College kids on the clock. Press on from the market and the calendar runs past {date}, and these are gone.`,
-    `The market closes next, camp comes after it, and {date} falls in between. These rights go with it.`,
-    `Nobody here has signed. {date} is the end of it, and the next press carries you past it.`,
+    `College kids on the clock. The market closes next, and the calendar stops on {date} for these. Unsigned that night, they're gone.`,
+    `The market closes next, camp comes after it, and {date} falls in between. The calendar holds on that day. These rights don't outlast it.`,
+    `Nobody here has signed. {date} is the end of it. You get that day to close, and not one more.`,
   ]),
   last: pool('rights.dg.last', [
     `Last call. Today is {date}. Press on and these rights are gone.`,

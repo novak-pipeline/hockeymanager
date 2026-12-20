@@ -197,6 +197,8 @@ export function DashboardScreen(): JSX.Element {
           <span>
             {(d.campDay ?? 8) >= 8
               ? 'CUT DAY — the battles have verdicts. Make the calls before the opener, or the coach makes them for you.'
+              : (d.campDay ?? 1) >= 5
+                ? 'TRAINING CAMP — the first preseason game is in. One more, then cut day.'
               : (d.campDay ?? 1) >= 3
                 ? 'TRAINING CAMP — the Blue-Red games are in. The preseason games settle the battles.'
                 : 'TRAINING CAMP — the battles are named. Give a contender the look, then play the Blue-Red games.'}
@@ -786,7 +788,7 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
         </div>
       )}
       {os?.stage === 'preseason' && (
-        <span className="muted small">Camp is underway — the roster battles resolve before the opener.</span>
+        <span className="muted small">The market has closed. Training camp opens September 15, and the coach names the roster battles on day one.</span>
       )}
       {/* Loop audit F16: awards and draft weeks used to render an empty desk
           (a dashboard law breach). They show the summer's settled facts and

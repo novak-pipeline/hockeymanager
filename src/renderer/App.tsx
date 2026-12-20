@@ -798,10 +798,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         if (!decision.alreadyThere && decision.screen === 'leadership') {
           // Loop audit F13: the game's own dialog, both answers named, not an OS box.
           void askChoice({
-            title: 'No captain named',
-            body: 'The season cannot open without a captain.\nThe coach can name the man the room already follows, or you can pick the C yourself.',
-            confirmLabel: 'Let the coach name him',
-            cancelLabel: 'Pick the C myself',
+            // First-hour pass: say what the C does, and when this is (the eve
+            // of camp), not just that the game will not move without him.
+            title: t('captainGate.title'),
+            body: t('captainGate.body'),
+            confirmLabel: t('captainGate.coach'),
+            cancelLabel: t('captainGate.mine'),
           }).then((ok) => { if (ok) void run(() => client.nameCaptainByCoach()); else navigate('leadership') })
           return
         }
@@ -848,7 +850,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         }
         if (!decision.alreadyThere) navigate(decision.screen)
         else if (decision.screen === 'leadership')
-          toast('Name a captain to open the season — pick the C on this screen.')
+          toast(t('captainGate.toast'))
         else toast(decision.message ?? 'Settle this screen first, then Continue.', 'error')
         return
       case 'route':

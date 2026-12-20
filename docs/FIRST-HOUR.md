@@ -72,17 +72,21 @@ Two natural stops, both after work is done and before the next thing starts:
    camp day one, stacked under the camp note, before the 23 existed.
    *Fixed:* it now waits for camp to break.
 4. **Ten weeks vanish in one press** (FA day 8 → 15 Sep). No "summer's over"
-   beat, no look at the roster the GM built before camp opens. Open.
+   beat, no look at the roster the GM built before camp opens. *Fixed (second
+   pass, below):* the late summer stops on the market's last day, on August 15
+   when he has college kids on that clock, and on the eve of camp.
 5. **Season labels disagree on day one.** The top bar says 2026–27 season; the
    inbox says "Owner sets the 2025–26 mandate" and "2025–26 season begins"; the
    dashboard band reads "Development camp · 2025". A new player can't tell which
    season he's in. Open (engine mail and band labels, outside this pass).
 6. **Captain gate is unexplained.** "Name your captain to start the season"
    arrives as a blocking dialog with no word on what the C does. The coach
-   option keeps it forgiving. Open.
+   option keeps it forgiving. *Fixed (second pass):* asked on the eve of camp,
+   with what the C does in the sim.
 7. **The board meeting moves the calendar.** Answering the last item takes the
    date from 23 Sep to 1 Oct (game day) while the GM is still in the boardroom;
-   the week between camp and the opener is never seen. Open.
+   the week between camp and the opener is never seen. *Fixed (second pass):*
+   the date holds on 23 Sep until he presses on to opening night.
 8. **Inbox piles up unread** (9+ by camp) because the first summer generates a
    lot of mail with no Needs me nudge. Partly addressed by the Needs me hint.
 
@@ -135,3 +139,36 @@ and German.
 
 See the hook and hint screenshots listed in the commit messages; the harness
 reproduces them: `node scripts/dev/first-hour-snap.mjs --dwell --board=sit --tour`.
+
+## Second pass (2026-12-20): every summer stop, the captain, the boardroom
+
+Re-run of the harness before and after, fictional (seed 424242, St. Louis) and
+the nhl-ehm mod (Colorado), the walk acting like a veteran (no `--dwell`).
+
+| Press from | Before | After |
+|---|---|---|
+| FA day 7 (7 Jul) | → **15 Sep**, captain dialog, still offseason | → **8 Jul**, the market's last day; label "Continue — September 14, the eve of camp" |
+| 8 Jul | — | → **15 Aug** only if he holds college rights that run out that day ("Continue — August 15: college rights on N unsigned prospects"); otherwise → **14 Sep** |
+| 15 Aug | — | → 14 Sep; the college deadline runs on this press, so 15 Aug is still his day to sign them |
+| 14 Sep | — | "Name your captain before camp opens", the AGM's "Camp opens tomorrow" mail (the summer's signings off the July wire, NHL roster count, the cap, the C); then "Continue — training camp opens" → 15 Sep |
+| Blue-Red done (17 Sep) | → 22 Sep, both preseason games and cut day in one press | → **19 Sep**, the first preseason game; a look still counts for the second |
+| 19 Sep | — | → 22 Sep, the second game, then cut day |
+| Board meeting answered (23 Sep) | date flips to **1 Oct** in the boardroom | stays **23 Sep**; "Continue to Oct 1" goes to the opener's match-day frame |
+
+Steps from career start to the first game: 36 before, 38 after, on both
+databases. The two extra presses are the eve of camp and the second preseason
+game; the 8 Jul stop replaces the 15 Sep landing. The longest single press is
+now 8 Jul → 14 Sep, and its label names the date it goes to.
+
+The captain dialog now reads "Name a captain before camp": camp opens tomorrow,
+the room has no captain, and the C's mood goes through the whole room after
+every game (the dynamics model's room-morale engine), with "Let the coach name
+him" / "Pick the C myself". It no longer arrives on the press that ends free
+agency.
+
+Still open: #5 (season labels on day one). Seen on this pass and left: the
+Summer U18 Cup (Aug 4–9) is played and mailed on the press that leaves 8 Jul,
+so its draft-board pieces land in the 14 Sep pile (a stop for it is only worth
+it when the GM sent a scout there); the inbox list does not put the newest mail
+on top; the press from dev camp's final reads lands on 28 Jun (re-signing day
+1), so 25–27 Jun are never seen.

@@ -203,8 +203,11 @@ export function TrainingCampScreen(): JSX.Element {
   const bi = beatIndex(campDay)
   const title = atCutDay
     ? 'Cut day — the calls are yours'
+    : campDay >= 5 ? 'The first preseason game is in'
     : bi === 2 ? 'The Blue-Red games are in' : 'The battles are named'
-  const nextLabel = campDay < 3 ? 'Play the Blue-Red scrimmages' : 'Play the preseason games'
+  // One preseason game a press (first-hour pass): a look given after the
+  // first game dresses for the second.
+  const nextLabel = campDay < 3 ? 'Play the Blue-Red scrimmages' : campDay < 5 ? 'Play the first preseason game' : 'Play the second preseason game'
 
   return (
     <section style={{ height: '100%' }}>
@@ -246,7 +249,7 @@ export function TrainingCampScreen(): JSX.Element {
                       <span className="muted">{g.kind === 'scrimmage' ? g.label.replace('The ', '') : g.label.replace('Preseason ', '')}:</span> {g.result}
                     </div>
                   ))}
-                  {b.key === 'pre' && games.length === 0 && (camp.schedule ?? []).filter((s) => s.activity.startsWith('Preseason')).map((s) => (
+                  {b.key === 'pre' && (camp.schedule ?? []).filter((s) => s.activity.startsWith('Preseason') && !s.info).map((s) => (
                     <div key={s.label} className="small muted" style={{ marginTop: 2 }}>{s.activity.replace('Preseason: ', '')}</div>
                   ))}
                 </div>
@@ -420,7 +423,7 @@ function BattleCard(props: {
       )}
       {!atCutDay && (
         <div className="small muted" style={{ marginTop: 8 }}>
-          {played ? 'The preseason games are next — every contender dresses.' : 'Give up to two men the look: top-six minutes (or the start in goal). More ice is more chance to shine, and to be exposed.'}
+          {played ? 'Every contender dresses for the preseason games still to play. A look still counts until the last one.' : 'Give up to two men the look: top-six minutes (or the start in goal). More ice is more chance to shine, and to be exposed.'}
         </div>
       )}
     </div>

@@ -248,7 +248,7 @@ import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from '@engine/c
 import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
-import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP } from '@engine/career/seasonSpans'
+import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP } from '@engine/career/seasonSpans'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1668,6 +1668,8 @@ const PICK_YEARS_AHEAD = 3
  *  (the NHL rule is 10 games / 24 days; we key off the games estimate). */
 const LTIR_MIN_GAMES = 10
 const FA_WINDOW_DAYS = FREE_AGENCY.days
+/** OffseasonState.lateSummerBeat of the eve of camp (the last summer stop). */
+const LATE_SUMMER_EVE = 2
 /** Development camp: up to this many summer programmes. */
 const DEV_FOCUS_SLOTS = 3
 const FOCUS_WORDS: Record<string, string> = {
@@ -11880,9 +11882,11 @@ export class Career {
     this.faPendingOffers = []
     for (const s of [...this.pendingOfferSheets]) this.resolveOneOfferSheet(s)
     this.pendingOfferSheets = []
-    // August 15 falls between the market and camp.
-    this.resolveRightsDeadlines(this.year + 1, 'college')
+    // The late summer runs in stops (lateSummerBeat): today, the day the
+    // market closed; August 15 when the GM has college kids on that clock (the
+    // deadline resolves on the press that leaves it); the eve of camp.
     os.stage = 'preseason'
+    os.lateSummerBeat = 0
     delete os.marketClosed
     delete os.rosterStopWaived
     // Dev camp (early July) is over by the time we reach preseason/training
@@ -12079,6 +12083,39 @@ export class Career {
       `Counting the farm, the organisation can't ice a team. We need ${prosaicList(need)}. The market's open and those deals are yours to make. ` +
       `If the window closes with the hole still there, the calendar stops until you fill it. You'll also have an emergency option: press it and ${this.agmFirstName()} signs the cheapest bodies it takes, one year each. Nobody signs unless you say so.`,
       { teamId: this.userTeamId as string })
+  }
+
+  /** The eve of camp (first-hour pass): the summer's over, and the AGM puts
+   *  the roster the GM built in front of him before the coach names the
+   *  battles. Every line is a fact of the save: the summer's own signings off
+   *  the July wire, the bodies under contract, the cap, the C. */
+  private mailCampEve(): void {
+    const team = this.userTeam
+    const wire = (this.offseason?.faWire ?? []).filter((w) => w.yours)
+    const signed = wire.map((w) => `${w.name} (${w.position}, ${moneyShort(w.salary)} for ${w.years} year${w.years === 1 ? '' : 's'})`)
+    const skaters = team.roster.filter((id) => this.data.players.get(id)?.position !== 'G').length
+    const goalies = team.roster.length - skaters
+    const used = this.userCapUsed()
+    const cap = team.finances.salaryCap
+    const capLine = used > cap
+      ? `We're ${moneyShort(used - cap)} over the cap, and that has to be fixed by opening night.`
+      : `We're at ${moneyShort(used)} with the cap at ${moneyShort(cap)}: ${moneyShort(cap - used)} of room.`
+    const openers = [
+      `Camp opens in the morning. ${team.roster.length} on the big-club roster: ${skaters} skaters, ${goalies} in goal.`,
+      `The summer's done. Tomorrow's the first skate, with ${team.roster.length} men on the NHL roster (${skaters} skaters, ${goalies} goalies).`,
+      `First practice is tomorrow. You go in with ${team.roster.length} under NHL contract: ${skaters} skaters and ${goalies} goalies.`,
+    ]
+    const agm = (() => { try { return this.getTeamStaff(this.userTeamId as string).assistantGM?.name } catch { return undefined } })()
+    const lines = [openers[Math.abs(this.year) % openers.length]!]
+    lines.push(signed.length > 0
+      ? `Off the market this summer: ${prosaicList(signed)}.`
+      : `We didn't sign anyone on the open market this summer.`)
+    lines.push(capLine)
+    if (!this.captainsSetupComplete()) {
+      lines.push(`The room still has no captain. The C's mood goes through the whole room after every game, so he matters. Name him before camp, or let the coach pick the man the room already follows.`)
+    }
+    lines.push(`The coach names the camp battles on day one.`)
+    this.pushNews('contract', 'Camp opens tomorrow', lines.join(' '), { teamId: this.userTeamId as string, ...(agm ? { speaker: agm } : {}) })
   }
 
   /** If the user's club cannot ice a legal lineup (12 healthy F / 6 D / 2 G)
@@ -16867,6 +16904,22 @@ export class Career {
         return true
       }
       case 'preseason': {
+        // First-hour pass: the market's close is no longer a ten-week jump to
+        // camp. The late summer stops where something waits on the GM.
+        const late = os.lateSummerBeat ?? LATE_SUMMER_EVE
+        if (late < LATE_SUMMER_EVE) {
+          if (late === 0 && this.collegeRightsLapsing() > 0) {
+            // August 15: the college kids' last day. The deadline runs on the
+            // press that leaves it, so today is still his to sign them.
+            os.lateSummerBeat = 1
+            this.warnExpiringRights('last', new Set(), 'college')
+            return true
+          }
+          this.resolveRightsDeadlines(this.year + 1, 'college')
+          os.lateSummerBeat = LATE_SUMMER_EVE
+          this.mailCampEve()
+          return true
+        }
         // Leadership gate: the season shouldn't open until the GM has named a
         // captain. This is enforced in the RENDERER (the captainsPending dash
         // flag blocks Continue and routes to the Leadership screen) rather than
@@ -17356,7 +17409,10 @@ export class Career {
 
   /** True while the season can't open because the user hasn't named a captain. */
   captainsPending(): boolean {
-    return this.offseason?.stage === 'preseason' && !this.captainsSetupComplete()
+    // Asked on the eve of camp, not the day the market closes: the summer
+    // stops in between must not be blocked by it.
+    const os = this.offseason
+    return os?.stage === 'preseason' && (os.lateSummerBeat ?? LATE_SUMMER_EVE) >= LATE_SUMMER_EVE && !this.captainsSetupComplete()
   }
 
   /** Drop a post-draft recap into the inbox: your haul and who still needs a
@@ -21941,7 +21997,7 @@ export class Career {
 
   /** Days 5 and 7: two preseason games against real clubs, played by the
    *  quick sim. Results never touch the standings. Every contender dresses. */
-  private playCampPreseason(): void {
+  private playCampPreseason(only?: number): void {
     const camp = this.trainingCamp
     if (!camp) return
     const opps = this.campOpponents()
@@ -21967,6 +22023,9 @@ export class Career {
     const me = this.userTeam
     if (!this.campSideReady(group)) return
     opps.forEach((opp, i) => {
+      // First-hour pass: one game a press, so a look given after the first
+      // game dresses for the second.
+      if (only !== undefined && i !== only) return
       const day = i === 0 ? 5 : 7
       const us = this.campSquadTeam(`${me.id as string}-camp`, me.abbreviation, me.name, group, starters[i % Math.max(1, starters.length)])
       const home = i === 0 ? us : opp
@@ -22102,8 +22161,28 @@ export class Career {
       this.runBeatCampDay(3)
       return
     }
+    if (day < 5) {
+      // The first preseason game is its own day (camp day 5): the GM sees it,
+      // and can move his looks, before the second.
+      const before = (camp.games ?? []).length
+      this.playCampPreseason(0)
+      camp.campDay = 5
+      this.rerankCamp()
+      const first = (camp.games ?? []).slice(before).find((g) => g.kind === 'preseason')
+      if (first) {
+        this.pushNews(
+          'scouting',
+          `Preseason: ${first.result}`,
+          `The first preseason game is in. Where the battles stand:` + this.campBattleDigest() +
+          `\n\nOne more exhibition, then cut day.`,
+          { teamId }
+        )
+      }
+      this.runBeatCampDay(5)
+      return
+    }
     if (day < 8) {
-      this.playCampPreseason()
+      this.playCampPreseason(1)
       camp.campDay = 8
       this.rerankCamp()
       this.fileBattleReports()
@@ -25852,7 +25931,7 @@ export class Career {
     const os = this.offseason
     // Each clock turns over the day its rights ran: June 1, or August 15.
     const resolved = path === 'college'
-      ? os?.stage === 'preseason'
+      ? os?.stage === 'preseason' && (os.lateSummerBeat ?? LATE_SUMMER_EVE) >= LATE_SUMMER_EVE
       : os?.stage !== 'awards' || (os.summerBeat ?? 0) >= 3
     return resolved ? this.year + 2 : this.year + 1
   }
@@ -26212,6 +26291,23 @@ export class Career {
       const p = this.data.players.get(asPlayerId(id))
       if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
       if (home.path === 'college' || this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
+      if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > cycle) continue
+      if (this.elcAgmSigns.has(id) && this.agmWillClose(p, this.prospectStanceFor(p, home))) continue
+      n++
+    }
+    return n
+  }
+
+  /** The GM's unsigned college kids whose rights run out on August 15 this
+   *  summer (the AGM's agreed closes excluded): the late-summer stop's reason. */
+  private collegeRightsLapsing(): number {
+    if (this.phase !== 'offseason' || this.offseason?.stage !== 'preseason') return 0
+    const cycle = this.nextDeadlineYear('college')
+    let n = 0
+    for (const [id, home] of this.rightsHomes()) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || (p.rightsTeamId as string | undefined) !== (this.userTeamId as string)) continue
+      if (home.path !== 'college' || this.signedEntryLevel(p) || !elcEligibleAge(p.age)) continue
       if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > cycle) continue
       if (this.elcAgmSigns.has(id) && this.agmWillClose(p, this.prospectStanceFor(p, home))) continue
       n++
@@ -32954,7 +33050,7 @@ export class Career {
       // Market day 0 is the morning of July 1 (your first look, offers
       // tabled); market day 1 is the same July 1 from noon — the frenzy.
       case 'freeAgency': return faDateISO(summerYear, os.faDay)
-      case 'preseason': return campDateISO(summerYear, 1)
+      case 'preseason': return lateSummerDateISO(summerYear, os.lateSummerBeat ?? LATE_SUMMER_EVE)
     }
   }
 
@@ -32971,6 +33067,11 @@ export class Career {
       return campDateISO(this.year, camp.campDay ?? 1)
     }
     if (this.boardMeetingYear !== null) return boardMeetingDateISO(this.year)
+    // First-hour pass: answering the board does not move the calendar. Camp
+    // has broken and no day of the season has been played, so it is still the
+    // morning of the meeting until the GM presses on to opening night (the
+    // meeting used to flip the date to game day while he sat in the boardroom).
+    if (camp?.resolved) return boardMeetingDateISO(this.year)
     return null
   }
 
@@ -34329,7 +34430,10 @@ export class Career {
         if (this.trainingCamp && !this.trainingCamp.resolved) {
           const cd = this.trainingCamp.campDay ?? 1
           if (this.trainingCamp.battles) {
-            return cd >= 8 ? 'Continue — break camp' : cd < 3 ? 'Continue — the Blue-Red scrimmages' : 'Continue — preseason games, then cut day'
+            return cd >= 8 ? 'Continue — break camp'
+              : cd < 3 ? 'Continue — the Blue-Red scrimmages'
+              : cd < 5 ? 'Continue — the first preseason game'
+              : 'Continue — the second preseason game, then cut day'
           }
           return cd >= 8 ? 'Continue — break camp' : cd === 7 ? 'Continue to cut day' : `Continue — camp day ${cd + 1}`
         }
@@ -34386,7 +34490,12 @@ export class Career {
           : (this.offseason?.faDay ?? 0) + 1 === ARB_HEARING_DAY && this.arbitrationCases.some((c) => c.heard === false)
             ? `Continue — arbitration hearing${this.arbitrationCases.filter((c) => c.heard === false).length === 1 ? '' : 's'}, July ${ARB_HEARING_DAY}`
             : `Continue — free agency day ${(this.offseason?.faDay ?? 0) + 1}`,
-        preseason: this.captainsPending() ? 'Name your captain to start the season' : 'Continue — start the new season',
+        // The late summer: the market has closed; the stops ahead are named.
+        preseason: (this.offseason?.lateSummerBeat ?? LATE_SUMMER_EVE) === 0 && this.collegeRightsLapsing() > 0
+          ? `Continue — August 15: college rights on ${this.collegeRightsLapsing()} unsigned prospect${this.collegeRightsLapsing() === 1 ? '' : 's'}`
+          : (this.offseason?.lateSummerBeat ?? LATE_SUMMER_EVE) < LATE_SUMMER_EVE
+            ? 'Continue — September 14, the eve of camp'
+            : this.captainsPending() ? 'Name your captain before camp opens' : 'Continue — training camp opens',
       }
       return labels[stage]
     })()
@@ -34509,7 +34618,10 @@ export class Career {
                     ? 'Re-signing window — last day'
                     : `Re-signing window — day ${(this.offseason.resignDay ?? 0) + 1}`,
                 freeAgency: `Free agency — day ${this.offseason.faDay + 1}`,
-                preseason: 'Training camp',
+                // The late summer (first-hour pass): camp is not open yet.
+                preseason: (this.offseason.lateSummerBeat ?? LATE_SUMMER_EVE) >= LATE_SUMMER_EVE
+                  ? 'Eve of camp'
+                  : (this.offseason.lateSummerBeat ?? 0) === 1 ? 'College rights deadline' : 'The market has closed',
               } as Record<string, string>
             )[this.offseason.stage],
           }

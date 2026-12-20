@@ -421,3 +421,59 @@ describe('3. talks run on the real calendar', () => {
     expect(cls.prospects.map((x: any) => x.rank)).toEqual(cls.prospects.map((_: unknown, i: number) => i + 1))
   })
 })
+
+/* First-hour pass: the market's close is no longer a ten-week jump to camp. */
+describe('the late summer stops', () => {
+  function atMarketClose(): { career: Career; user: TeamId; home: Record<'OHL' | 'NCAA' | 'SHL', Player[]> } {
+    const w = world()
+    w.career.startAtOffseason()
+    const inner = c(w.career)
+    inner.offseason.stage = 'freeAgency'
+    inner.offseason.faDay = FA_LAST_DAY
+    inner.devCampPending = false
+    return w
+  }
+
+  it('the close lands on the market\'s last day, then the eve of camp, where the captain is asked', () => {
+    const { career } = atMarketClose()
+    const inner = c(career)
+    inner.userTeam.captainId = undefined
+    career.advanceOffseason()
+    expect(inner.offseason.stage).toBe('preseason')
+    const closed = career.getDashboard()
+    expect(closed.date).toMatch(/-07-08$/)
+    expect(closed.captainsPending).toBeFalsy()
+    expect(closed.continueLabel).toBe('Continue — September 14, the eve of camp')
+    expect(routeContinue({ dashboard: closed, screen: 'dashboard', lastRoute: null }).kind).toBe('advance')
+
+    career.advanceOffseason()
+    const eve = career.getDashboard()
+    expect(eve.date).toMatch(/-09-14$/)
+    expect(eve.captainsPending).toBe(true)
+    expect(eve.continueLabel).toBe('Name your captain before camp opens')
+    const mail = career.getInbox().items.find((n) => n.headline === 'Camp opens tomorrow')
+    expect(mail?.body).toMatch(/no captain/)
+    expect(mail?.body).not.toMatch(/undefined|NaN/)
+
+    career.advanceOffseason() // headless: the leadership gate lives in the renderer
+    expect(inner.phase).toBe('regularSeason')
+  })
+
+  it('a college kid on the August 15 clock stops the calendar on his last day, and lapses leaving it', () => {
+    const { career, user, home } = atMarketClose()
+    const inner = c(career)
+    const college = rights(home.NCAA[0]!, user, 2022)
+    college.rightsDeadlineYear = inner.year + 1
+    college.age = 22
+    career.advanceOffseason()
+    expect(career.getDashboard().continueLabel).toBe('Continue — August 15: college rights on 1 unsigned prospect')
+    career.advanceOffseason()
+    const deadline = career.getDashboard()
+    expect(deadline.date).toMatch(/-08-15$/)
+    expect(college.rightsTeamId).toBe(user)
+    expect(deadline.continueLabel).toBe('Continue — September 14, the eve of camp')
+    career.advanceOffseason()
+    expect(career.getDashboard().date).toMatch(/-09-14$/)
+    expect(college.rightsTeamId).toBeUndefined()
+  })
+})
