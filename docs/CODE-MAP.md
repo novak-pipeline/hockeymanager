@@ -282,6 +282,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clubs.ts` (503) The 32 fictional clubs of the default league (Continental Hockey League). · AffiliateName, CityName, colourDistance, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
 - `generate.ts` (1042) League generation (build step #2). · LeagueData, GenerateOptions, TEAM_CALIBER_MEAN, TEAM_CALIBER_SD, PLAYER_CALIBER_SD, DEFAULT_TACTICS +8
 - `index.ts` (5) Barrel for the data layer.
+- `leagueRules.ts` (100) The league's rules edition as data (docs/YEARLY-UPDATES.md §2): the one file a yearly update edits when the cap, the minimum, the roster limit or… · RuleTiming, LeagueRules, RULE_TIMING, LEAGUE_RULES, validateLeagueRules
 - `leagueWorld.ts` (122) Builds the wider hockey world: turns parsed league/club membership into `Competition[]` — the NHL's feeders (AHL/ECHL/CHL/USHL/NCAA) and the… · RawCompetition, defaultTier, BuildCompetitionsArgs, buildCompetitions
 - `modSchema.ts` (2004) Mod database format, validator, and loader. · clubDisplayName, ModPlayerAttributes, ModContract, ModPlayer, ModCareerSeason, ModStaff +12
 - `names.ts` (25) Fictional name pools. · FIRST_NAMES, LAST_NAMES
