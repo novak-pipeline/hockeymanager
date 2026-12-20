@@ -36,6 +36,13 @@ function worldContract(ovr: number, strength: number, rng: Rng): { salary: numbe
   return { salary: Math.max(indexed(150_000), salary), years }
 }
 
+/** A stable index in [0, n) from a player id. */
+function hashPick(id: string, n: number): number {
+  let h = 2166136261
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return (h >>> 0) % n
+}
+
 /** Amateur programs: junior, college, U20 loops. Their paper is a stub, not a job. */
 const AMATEUR_LEAGUE = /(^|\s)(u\d\d|j\d\d|junior|jr\.?)(\s|$)/i
 /** What a senior world club carries once the summer is done. Above it, it lets
@@ -53,6 +60,13 @@ const NHL_MARKET_MAX_AGE = 33
 const NHL_MARKET_CHANCE = 0.35
 /** How far below a club's top-18 average a man can be and still make it. */
 const FIT_MARGIN = 4
+/** A man this good is a pro: he signs in a league at least this strong (not the ECHL, not a junior loop). */
+const PRO_FLOOR_OVR = 60
+const PRO_FLOOR_STRENGTH = 0.4
+/** Nations whose players the KHL counts as its own; anyone else is an import. */
+const KHL_HOME = new Set(['russia', 'belarus', 'kazakhstan', 'latvia'])
+/** An import the KHL pays for. */
+const KHL_IMPORT_OVR = 62
 
 interface WorldClubInfo {
   competition: Competition
@@ -262,6 +276,16 @@ export function worldFreeAgencySweep(args: {
 
   const signings: WorldSigning[] = []
   const signed = new Set<string>()
+  const avgCache = new Map<string, number>()
+  const avgOf = (tid: TeamId): number => {
+    const hit = avgCache.get(tid as string)
+    if (hit !== undefined) return hit
+    const t = teams.get(tid)
+    const ovrs = (t?.roster ?? []).map((id) => players.get(id)).filter((x): x is Player => !!x).map(ratedOverall).sort((a, b) => b - a).slice(0, 18)
+    const v = ovrs.length ? ovrs.reduce((a, b) => a + b, 0) / ovrs.length : 40
+    avgCache.set(tid as string, v)
+    return v
+  }
 
   for (const p of candidates) {
     const ovr = ratedOverall(p)
@@ -272,14 +296,32 @@ export function worldFreeAgencySweep(args: {
     // Age eligibility: junior loops enforce their upper limit, and the NCAA
     // is amateur — no professional signs there whatever the export says.
     const eligible = (comp: Competition): boolean => {
-      const cap = comp.upperAgeLimit ?? (comp.abbrev.toUpperCase() === 'NCAA' ? 24 : 99)
+      // A man on the open market is not going back to school: college players
+      // reach it only when their eligibility is done (collegeFreeAgency.ts).
+      if (comp.abbrev.toUpperCase() === 'NCAA') return false
+      const cap = comp.upperAgeLimit ?? 99
       return p.age <= cap
     }
     const withRoom = slots.filter((s) => roomOf(s.teamId) > 0 && eligible(s.comp))
     if (withRoom.length === 0) continue
+    // A club signs a man it would dress: within FIT_MARGIN of its top-18. A real
+    // pro does not drop to the ECHL or a junior loop because it is "home", and
+    // the KHL takes imports only when they are clearly better than its own.
+    const fits = (s: Slot): boolean => ovr >= avgOf(s.teamId) - FIT_MARGIN
+    const worthy = (s: Slot): boolean => !(ovr >= PRO_FLOOR_OVR && s.comp.strength < PRO_FLOOR_STRENGTH)
+    const importOk = (s: Slot): boolean =>
+      s.nation === nat || canonicalLeagueKey(s.comp.abbrev, s.comp.name) !== 'KHL' || KHL_HOME.has(nat) || ovr >= KHL_IMPORT_OVR
+    const good = withRoom.filter((s) => worthy(s) && importOk(s))
+    const fitting = good.filter(fits)
+    // Abroad, he goes where a club calls, not always to the strongest league:
+    // the fitting leagues split the imports (stable per man).
+    const abroad = fitting.filter((s) => s.nation !== nat)
+    const leagues = [...new Set(abroad.map((s) => s.comp.id))]
+    const chosen = leagues.length > 0 ? leagues[hashPick(p.id as string, leagues.length)] : undefined
+    const abroadPick = chosen ? abroad.filter((s) => s.comp.id === chosen) : []
     const homeFirst = nat
-      ? [...withRoom.filter((s) => s.nation === nat), ...withRoom.filter((s) => s.nation !== nat)]
-      : withRoom
+      ? [...fitting.filter((s) => s.nation === nat), ...abroadPick, ...abroad, ...good, ...withRoom]
+      : [...abroadPick, ...fitting, ...good, ...withRoom]
     const slot = homeFirst[0]!
     const team = teams.get(slot.teamId)
     if (!team) continue
