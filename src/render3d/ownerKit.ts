@@ -19,6 +19,8 @@ import * as THREE from 'three'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
 import { ATLAS_GRID } from './textures'
+import { drawCrest } from '@render2d/clubArt/crest'
+import { numberFontCss, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
 
 /** Pixels per player slot in the owner kit atlas (6×6 slots → 3072²). */
 export const OWNER_SLOT_PX = 512
@@ -46,6 +48,52 @@ async function imageData(url: string): Promise<{ data: Uint8ClampedArray; size: 
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`
 
+/* ── club kit specs on the owner sweater ─────────────────────────────────────
+ * The owner skater's sweater unwrap (owner_textures.py kit map), measured: the torso is the centre
+ * column (back hem edge at v 0.162, front hem edge at v 0.845, ~0.0038 UV per cm), the sleeves run
+ * out sideways with their cuffs at u 0.125 / 0.875 (~0.004 UV per cm), the neck hole sits at
+ * (0.5, 0.49) inside a yoke ellipse, and the socks hang from v 0.025 (~0.0045 UV per cm). With a
+ * club identity kit every sweater / sock texel takes its colour from the spec by where it sits, so
+ * the owner's baked stripe layout is replaced by the club's own; the fabric shading stays. */
+const OWN = { backHem: 0.162, frontHem: 0.845, torsoCm: 0.0038, cuff: 0.375, sleeveCm: 0.004, sockTop: 0.025, sockCm: 0.0045 }
+
+function bandAt(bands: ResolvedBand[], dcm: number, start: number): number | null {
+  let d = start
+  for (const b of bands) {
+    if (dcm >= d && dcm < d + b.width) return b.hex
+    d += b.width
+  }
+  return null
+}
+
+const rgbArr = (h: number): number[] => [(h >> 16) & 255, (h >> 8) & 255, h & 255]
+
+/** The spec colour of one owner-unwrap texel (u, v in 0..1, v down) of kit-map class `cls`. */
+function specTexel(k: ResolvedKit, cls: number, u: number, v: number): number[] {
+  if (cls === 4) return rgbArr(k.pants)
+  if (cls === 5) {
+    const dcm = (v - OWN.sockTop) / OWN.sockCm
+    return rgbArr(bandAt(k.socks.stripes, dcm, 18) ?? k.socks.base)
+  }
+  const du = Math.abs(u - 0.5)
+  const dv = v - 0.49
+  // collar ring round the neck hole
+  if ((du / 0.05) ** 2 + (dv / 0.085) ** 2 < 1) return rgbArr(k.collar.hex)
+  const sh = k.shoulders
+  if (sh.style !== 'none') {
+    const ry = sh.style === 'capeYoke' ? 0.135 : 0.11
+    const inYoke = (du / 0.15) ** 2 + (dv / ry) ** 2 < 1
+    if (inYoke && (sh.style !== 'contrastShoulders' || du > 0.07)) return rgbArr(sh.hex)
+  }
+  if (du > 0.16 && v > 0.3 && v < 0.7) {
+    // sleeve: distance up from the cuff
+    const dcm = (OWN.cuff - du) / OWN.sleeveCm
+    return rgbArr(bandAt(k.sleeve, dcm, 12) ?? k.body)
+  }
+  const dcm = v < 0.5 ? (v - OWN.backHem) / OWN.torsoCm : (OWN.frontHem - v) / OWN.torsoCm
+  return rgbArr(bandAt(k.hem, dcm, 2) ?? k.body)
+}
+
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
   /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
@@ -70,7 +118,8 @@ export class OwnerKitPainter {
 
   /** The team's sweater (no number): kit colour per texel class × shade. Cached per kit. */
   team(role: Role, kit: Kit): HTMLCanvasElement {
-    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}`
+    const spec = kit.art && role === 'skater' ? kit.art.kit : null
+    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${spec ? ':' + JSON.stringify(spec) : ''}`
     const hit = this.teams.get(key)
     if (hit) return hit
     const s = this.src[role] ?? this.src.skater!
@@ -90,7 +139,8 @@ export class OwnerKitPainter {
       } else {
         const sh0 = k[i + 1]! / 200
         const sh = sh0 + (Math.min(1, 0.55 + sh0 * 0.45) - sh0) * this.flatten
-        const p = pal[cls]!
+        const px = (i / 4) % s.size
+        const p = spec ? specTexel(spec, cls, px / s.size, (i / 4 - px) / s.size / s.size) : pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
         o[i + 2] = p[2]! * sh
@@ -232,7 +282,8 @@ export class OwnerKitPainter {
       ctx.rotate(rot)
       const big = k.startsWith('number') ? this.numberScale : 1
       const px = Math.max(6, Math.round(bh * 0.95 * big))
-      ctx.font = `${weight} ${px}px "Arial Black", Impact, sans-serif`
+      // the club's number font when it wears an identity kit (the name bar keeps the block face)
+      ctx.font = kit.art && k.startsWith('number') ? numberFontCss(kit.art.kit.numbers.font, px) : `${weight} ${px}px "Arial Black", Impact, sans-serif`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.lineJoin = 'round'
@@ -252,6 +303,17 @@ export class OwnerKitPainter {
     for (const k of ['crestFront', 'crestLeft', 'crestRight'] as const) {
       const b = box(k)
       if (!b) continue
+      if (kit.art) {
+        // the club's own crest, upright in its box
+        const side = Math.min(b.w, b.h) * 0.98
+        const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
+        ctx.save()
+        ctx.translate(b.x + b.w / 2, b.y + b.h / 2)
+        ctx.rotate(rot)
+        drawCrest(ctx, kit.art.crest, -side / 2, -side / 2, side)
+        ctx.restore()
+        continue
+      }
       const r = Math.min(b.w, b.h) * 0.48
       const cx = b.x + b.w / 2
       const cy = b.y + b.h / 2

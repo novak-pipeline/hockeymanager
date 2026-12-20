@@ -7,6 +7,8 @@ import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
+import type { RinkColors } from '@render2d/rendererContract'
+import { teamKitArt } from '@render2d/clubArt/kit'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
@@ -31,8 +33,10 @@ const hud = document.getElementById('hud')!
 
 const data = generateLeague({ seed })
 const resolve = (id: PlayerId): Player => data.players.get(id)!
-const home = data.teams.get(data.league.teams[0]!)!
-const away = data.teams.get(data.league.teams[1]!)!
+// ?homeClub=BOS&awayClub=TOR picks the two clubs by abbreviation (default: the league's first two)
+const byAbbr = (a: string | null) => (a ? [...data.teams.values()].find((t) => t.abbreviation === a) : undefined)
+const home = byAbbr(q.get('homeClub')) ?? data.teams.get(data.league.teams[0]!)!
+const away = byAbbr(q.get('awayClub')) ?? data.teams.get(data.league.teams[1]!)!
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 // ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
@@ -45,7 +49,14 @@ const forceHand = q.get('hand') as 'L' | 'R' | null
 const labels: Record<string, { lastName: string; handedness: 'L' | 'R' }> = {}
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness }
 
-const colors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
+if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
+  if (!q.has('home')) colors.home = home.colors.primary
+  if (!q.has('away')) colors.away = away.colors.primary
+  if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
+  if (away.identity) colors.awayKit = teamKitArt(away.identity, away.colors, 'away', away.abbreviation)
+}
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
 if (q.get('arena') !== '0') {
