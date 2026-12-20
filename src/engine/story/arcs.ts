@@ -177,6 +177,8 @@ const MAX_LIVE_ARCS = 24
 /** Tension thresholds that trigger escalation news. */
 const TENSION_THRESHOLD_MID = 40
 const TENSION_THRESHOLD_HIGH = 70
+/** A point streak is first worth a post at this length (shorter runs are tracked, not posted). */
+const STREAK_NEWS_AT = 7
 
 /* ─────────────────────────── helpers ─────────────────────────── */
 
@@ -670,9 +672,12 @@ function detectHotStreak(
 
       const name = inputs.playerName(pid)
 
+      // 2026-12-20 (prose audit): a run is news at 7 games, then once more if
+      // it becomes a long one. Posting at 5, 6 and 10 for every 0.55-point
+      // scorer put the same streak lines ~190 times each into four seasons.
       if (
-        (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-        (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+        streak === STREAK_NEWS_AT ||
+        (streak > STREAK_NEWS_AT && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
       ) {
         // The run lengthens: drawn from the same pool as the opening beat, keyed
         // by its length so each rung reads differently. (It used to be one
@@ -740,6 +745,8 @@ function detectHotStreak(
     state.arcs.push(arc)
     handled.add(pl.playerId)
 
+    // Tracked from 5 (stars) or 8 (others), but only posted once it is a real run.
+    if (streak < STREAK_NEWS_AT) continue
     const name = inputs.playerName(pl.playerId)
     const beat = streakBeat(
       HOT_STREAK_POOL,
