@@ -707,7 +707,7 @@ import {
   type NoTakersReason, type TextKind, type TextSlots,
 } from '@engine/story/tradeTexts'
 import {
-  buildAsk, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
+  buildAsk, cheapestAddition, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
 import { needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
@@ -27831,7 +27831,7 @@ export class Career {
             beat: 'shortfall', partnerId, thread: advanced.thread,
             moved: advanced.moved, gap: advanced.gap, chasingCore: core,
           }),
-          slots: this.talkSlots(partnerId, { target: chasedName, short: shortfallWords(evaln.counterAskValue) }),
+          slots: this.talkSlots(partnerId, { target: chasedName, short: this.honestShortWords(partnerId, give, receive, evaln.counterAskValue) }),
           seedKey: tKey,
         }),
       }
@@ -27842,7 +27842,7 @@ export class Career {
     // (which left a whole pursuit stuck on "he's weighing it" forever), he tells
     // you now that you're short — and the pursuit ages toward a walk on repeats,
     // exactly as a lowball does. Answered inline in his own voice.
-    if (evaln.verdict === 'counter' && !this.canBuildCounterOffer(give, receive, evaln.counterAskValue)) {
+    if (evaln.verdict === 'counter' && !this.canBuildCounterOffer(partnerId, give, receive, evaln.counterAskValue)) {
       if (threadStage(advanced.thread) === 'walk') {
         this.storeThread(walkThread(advanced.thread, this.currentDay, this.deadlineSoon()))
         this.adjustRelationship(partnerId as string, -3)
@@ -28163,58 +28163,66 @@ export class Career {
   }
 
   /** DEPTH 3: turn the partner's residual "wants this much more" into a concrete
-   *  counter — the smallest user asset that covers the gap (or the two biggest
-   *  if none does), tabled as a real, acceptable {@link StoredTradeOffer}. */
-  /** The user-side sweetener a counter would ask for, or null if none exists:
-   *  the least-overpaying single asset that covers the gap, else the two best
-   *  pieces if together they get there. A counter has to be one you could
-   *  actually SAY YES to, so sweeteners that break your cap are excluded. */
+   *  counter, tabled as a real, acceptable {@link StoredTradeOffer}. */
+  /** The user-side sweetener a counter would ask for, or null if none exists.
+   *
+   *  The gap `evaluateProposal` names is in the partner's own currency (its
+   *  lens, and a quality ladder that counts a second piece for less than the
+   *  first), so "the smallest asset worth the gap" used to come back short:
+   *  the audit (docs/TRADING-AUDIT.md) found the partner turning down 6 of 6
+   *  of its own counters when they were put back to it. The sweetener is now
+   *  SEARCHED with the partner's real evaluation in the loop, at his firmest
+   *  mood (`cheapestAddition`): the cheapest addition he then says yes to on
+   *  any day, out of what the GM could send him and still be under the cap.
+   *  `_gap` is kept for the call sites; the search reads the gap itself. */
   private selectCounterAssets(
+    partnerId: TeamId,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
-    gap: number,
+    _gap: number,
   ): Array<{ value: number; player?: Player; pick?: DraftPick }> | null {
     const inGivePlayers = new Set(give.players.map((p) => p.id as string))
     const inGivePicks = new Set(give.picks.map((pk) => this.pickId(pk)))
-    const assets: Array<{ value: number; player?: Player; pick?: DraftPick }> = []
-    for (const id of this.userTeam.roster) {
-      const p = this.data.players.get(id)
-      if (!p || inGivePlayers.has(p.id as string) || p.contract.noTradeClause) continue
-      assets.push({ value: playerValue(p), player: p })
-    }
-    for (const pk of this.picks) {
-      if (pk.ownerTeamId !== this.userTeamId || inGivePicks.has(this.pickId(pk))) continue
-      assets.push({ value: pickValue(pk, { year: this.year }), pick: pk })
-    }
-    if (assets.length === 0) return null
+    const inReceive = new Set(receive.players.map((p) => p.id as string))
+    const candidates = this.askCandidates(partnerId).filter((c) =>
+      c.kind === 'pick' ? !inGivePicks.has(this.pickId(c.pick)) : !inGivePlayers.has(c.player.id as string) && !inReceive.has(c.player.id as string))
+    if (candidates.length === 0) return null
+    const receiveIds = receive.players.map((p) => p.id)
+    const add = cheapestAddition({
+      candidates,
+      evaluate: (extra) => this.firmEvaluation(partnerId,
+        { players: [...give.players, ...extra.players], picks: [...give.picks, ...extra.picks] }, receive),
+      fits: (extra) => this.userTradeOverage(receiveIds, [...give.players, ...extra.players].map((p) => p.id), partnerId) <= 0,
+    })
+    if (!add || add.length === 0) return null
+    return add.map((c) => (c.kind === 'pick' ? { value: c.value, pick: c.pick } : { value: c.value, player: c.player }))
+  }
 
-    const salOf = (p: Player): number => p.contract.salary - (p.contract.retainedByOthers ?? 0)
-    const capAfterBase =
-      rosterCapUsed(this.userTeam, this.data.players) +
-      receive.players.reduce((s, p) => s + salOf(p), 0) -
-      give.players.reduce((s, p) => s + salOf(p), 0)
-    const ceiling = this.userTeam.finances.salaryCap
-    const fits = (picked: Array<{ player?: Player }>): boolean =>
-      capAfterBase - picked.reduce((s, a) => s + (a.player ? salOf(a.player) : 0), 0) <= ceiling
-
-    const covering = assets.filter((a) => a.value >= gap).sort((a, b) => a.value - b.value)
-    const affordableSingle = covering.find((a) => fits([a]))
-    if (affordableSingle) return [affordableSingle]
-    const top = [...assets].sort((a, b) => b.value - a.value).slice(0, 2)
-    if (top.reduce((s, a) => s + a.value, 0) < gap * 0.9) return null
-    if (!fits(top)) return null
-    return top
+  /** How far short a package is, in pick words, measured by what it would
+   *  actually take: the market value of the cheapest addition the partner then
+   *  accepts. The partner's own gap figure is in his currency and undersold the
+   *  price ("add a mid-round pick", then the pick did not do it). With nothing
+   *  in the GM's organisation that closes it, the partner's figure stands. */
+  private honestShortWords(
+    partnerId: TeamId,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+    gap: number,
+  ): string {
+    const add = this.selectCounterAssets(partnerId, give, receive, gap)
+    return shortfallWords(add ? add.reduce((s, a) => s + a.value, 0) : gap)
   }
 
   /** Whether the partner's counter is one the user could actually cover. When
    *  false, a 'counter' verdict is really a shortfall — he wants more than your
    *  remaining, cap-legal assets can add — and should be answered as one. */
   private canBuildCounterOffer(
+    partnerId: TeamId,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
     gap: number,
   ): boolean {
-    return this.selectCounterAssets(give, receive, gap) !== null
+    return this.selectCounterAssets(partnerId, give, receive, gap) !== null
   }
 
   private buildCounterOffer(
@@ -28231,7 +28239,7 @@ export class Career {
       final?: boolean | undefined
     }
   ): StoredTradeOffer | null {
-    const chosen = this.selectCounterAssets(give, receive, gap)
+    const chosen = this.selectCounterAssets(partnerId, give, receive, gap)
     if (!chosen) return null
 
     const addPlayers = chosen.filter((a) => a.player).map((a) => a.player!)
