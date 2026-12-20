@@ -587,7 +587,8 @@ describe('summer takeover (#145) + camps (M3)', () => {
     let staged: Career | null = null
     let ptoId = ''
     for (const seed of [515, 616, 7, 42, 313, 99, 1234, 88, 2024, 555, 31, 777]) {
-      const data = generateLeague({ seed })
+      // 16 clubs: this scenario fixture was built on the 16-club league (pool sizes, seeds that stage it).
+      const data = generateLeague({ seed, teamCount: 16 })
       const c = new Career(data, seed, data.league.teams[0])
       c.startAtOffseason()
       for (let i = 0; i < 40; i++) {

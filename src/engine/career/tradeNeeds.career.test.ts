@@ -12,7 +12,8 @@ import { Career } from './career'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function midSeason(seed: number, teamIdx = 0, day = 30): { career: Career; c: any } {
-  const data = generateLeague({ seed })
+  // 16 clubs: this scenario fixture was built on the 16-club league (pool sizes, seeds that stage it).
+  const data = generateLeague({ seed, teamCount: 16 })
   const career = new Career(data, seed, data.league.teams[teamIdx]!)
   const c = career as any
   for (let guard = 0; guard < 300; guard++) {

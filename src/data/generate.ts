@@ -202,13 +202,16 @@ function makeContract(rng: Rng, ovr: number, startYear: number, age: number): Co
  * .75–.88, worst .18–.35 — about twice the NHL's (best ~.70–.76, worst
  * ~.33–.40, sd ~.07–.09; NHL_STANDINGS_TARGETS in src/calibrate). Measured
  * (32 clubs, 82 games): even clubSd 0 with free draws left sd ~.10, because
- * roster luck alone (three stars or three busts at one position) spreads clubs.
- * So each club's position groups are now dealt by stratified draws
- * (stratifiedOffsets) and clubSd is narrowed, with playerSd widened by the same
- * total so every player's rating distribution is unchanged.
+ * roster luck alone (a club dealt mostly stars or mostly busts) spreads clubs.
+ * So each club's skaters (one group) and goalies are now centred on the club
+ * (centredOffsets) and clubSd is narrowed, with playerSd widened by the same
+ * total so every player's rating distribution is unchanged. Result over 12
+ * seeds (32 clubs, 82 games, clubSd 1.5): best .69–.77 (mean .73), worst
+ * .34–.43 (mean .39), sd .063–.099 (mean .080), 3.08 goals per team-game,
+ * payrolls 79–99% of the cap.
  */
 export const TEAM_CALIBER_MEAN = 55
-export const TEAM_CALIBER_SD = 1.25
+export const TEAM_CALIBER_SD = 1.5
 export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEAM_CALIBER_SD)
 
 /**
@@ -285,36 +288,21 @@ function makeName(rng: Rng): string {
   return `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`
 }
 
-/** Inverse standard-normal CDF (Acklam's rational approximation, |err| < 1e-9). */
-function invNorm(p: number): number {
-  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239]
-  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572]
-  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783]
-  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416]
-  const lo = 0.02425
-  if (p < lo) {
-    const q = Math.sqrt(-2 * Math.log(p))
-    return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1)
-  }
-  if (p > 1 - lo) return -invNorm(1 - p)
-  const q = p - 0.5
-  const r = q * q
-  return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) /
-    (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1)
-}
-
 /**
- * Stratified caliber offsets for one position group of one club: each of the n
- * players draws from his own 1/n slice of the normal curve, in shuffled order.
- * Every player's caliber is still exactly Normal(0, sd) league-wide (the slice
- * position is uniform), but no club is dealt three stars or three busts at one
- * position by pure luck — the roster-luck noise that made the generated
- * standings twice as spread as the NHL's.
+ * Caliber offsets for a group of n players of one club, drawn freely and then
+ * centred on the club (their mean removed). Each player's offset is still
+ * exactly Normal(0, sd) league-wide (the draw is widened by sqrt(n/(n-1)) to
+ * pay for the centring), and the roster keeps its natural, lumpy shape — the
+ * gaps that give a club real needs. What goes is the roster-luck shift of the
+ * whole group (a club dealt mostly stars, or mostly busts), the noise that made
+ * the generated standings twice as spread as the NHL's.
  */
-function stratifiedOffsets(rng: Rng, n: number, sd: number): number[] {
-  const out: number[] = []
-  for (let i = 0; i < n; i++) out.push(invNorm((i + rng.float(0.001, 0.999)) / n) * sd)
-  return rng.shuffle(out)
+function centredOffsets(rng: Rng, n: number, sd: number): number[] {
+  if (n <= 1) return Array.from({ length: n }, () => rng.normal(0, sd))
+  const wide = sd * Math.sqrt(n / (n - 1))
+  const raw = Array.from({ length: n }, () => rng.normal(0, wide))
+  const mean = raw.reduce((a, b) => a + b, 0) / n
+  return raw.map((x) => x - mean)
 }
 
 function makePlayer(
@@ -763,10 +751,14 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const roster: Player[] = []
     // Forwards: ~⅓ centers, rest wingers.
     const centerCount = Math.max(4, Math.round(forwardsPerTeam / 3))
-    const cOff = stratifiedOffsets(rng, Math.min(centerCount, forwardsPerTeam), PLAYER_CALIBER_SD)
-    const wOff = stratifiedOffsets(rng, Math.max(0, forwardsPerTeam - centerCount), PLAYER_CALIBER_SD)
-    const dOff = stratifiedOffsets(rng, defensePerTeam, PLAYER_CALIBER_SD)
-    const gOff = stratifiedOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
+    // Skaters are centred as one group, so a club's total talent is controlled
+    // while its shape stays free — one club deep down the middle and thin on the
+    // blue line, another the reverse. Goalies are centred as their own pair.
+    const sOff = centredOffsets(rng, forwardsPerTeam + defensePerTeam, PLAYER_CALIBER_SD)
+    const cOff = sOff.slice(0, centerCount)
+    const wOff = sOff.slice(centerCount, forwardsPerTeam)
+    const dOff = sOff.slice(forwardsPerTeam)
+    const gOff = centredOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
     for (let i = 0; i < forwardsPerTeam; i++) {
       const pos: Position = i < centerCount ? 'C' : 'W'
       const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount])

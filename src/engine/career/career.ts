@@ -23231,7 +23231,11 @@ export class Career {
   private stockFreeAgentMarket(summer = false): number {
     const KEEP = 23 // healthy NHL roster; bodies beyond this are surplus
     const FLOOR = 20 // never strip a club below this
-    const POOL_FLOOR = 45 // aim for a market of at least this many names
+    // Aim for a market of at least this many names: 45 for a 16-club league,
+    // scaled with the league (the floor-fill sheds the league's weakest depth,
+    // so a fixed 45 drawn from 32 clubs is a far thinner market of 50s).
+    const nhlClubs = [...this.data.teams.values()].filter((t) => t.tier !== 'ahl' && t.tier !== 'world').length
+    const POOL_FLOOR = Math.round(45 * Math.max(16, nhlClubs) / 16)
     const inPool = new Set(this.faPool.map((id) => id as string))
     // A man a club signed THIS summer is not surplus it would cut: the July
     // market signs more on day one now (the frenzy), and without this a view

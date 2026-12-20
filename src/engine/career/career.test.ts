@@ -14,7 +14,7 @@ describe('buildTeamList', () => {
   it('lists every team with a strength rating and colors', () => {
     const data = generateLeague({ seed: 1 })
     const list = buildTeamList(data)
-    expect(list).toHaveLength(16)
+    expect(list).toHaveLength(32)
     for (const t of list) {
       expect(t.strength).toBeGreaterThan(0)
       expect(t.name).toBeTruthy()
@@ -56,10 +56,12 @@ describe('Career — playoff odds', () => {
       expect(r.projectedPoints).toBeGreaterThanOrEqual(r.points) // can only gain points
       expect(r.gamesRemaining).toBeGreaterThan(0) // day 0: full slate ahead
     }
-    // Two conferences, top 4 each = 8 playoff spots; total odds ≈ 800%.
+    // Total odds ≈ 100% per playoff spot: 16 spots in the 32-club default (8 per
+    // conference). Same per-spot bounds as the old 8-spot league (650..950 / 8).
+    const spots = a.rows.length >= 24 ? 16 : 8
     const totalPct = a.rows.reduce((s, r) => s + r.playoffPct, 0)
-    expect(totalPct).toBeGreaterThan(650)
-    expect(totalPct).toBeLessThan(950)
+    expect(totalPct).toBeGreaterThan((650 / 8) * spots)
+    expect(totalPct).toBeLessThan((950 / 8) * spots)
   })
 })
 
@@ -214,7 +216,9 @@ describe('Career — regular season', () => {
   })
 
   it('runs the whole season then flips into the playoffs', () => {
-    const data = generateLeague({ seed: 5 })
+    // Pinned to the legacy 16-club league: the exact day count below is that
+    // calendar's arithmetic (the default is now 32 clubs / 82 games).
+    const data = generateLeague({ seed: 5, teamCount: 16 })
     const career = new Career(data, 5, data.league.teams[0])
     let days = 0
     while (career.advanceDay()) days++
@@ -277,8 +281,8 @@ describe('Career — regular season', () => {
     const anyPlayer = career.getSquad().rows[0].playerId
     expect(career.getPlayer(anyPlayer).attributeGroups.length).toBeGreaterThanOrEqual(4)
     expect(career.getTactics().lines.forwards).toHaveLength(4)
-    expect(career.getSchedule().entries).toHaveLength(60)
-    expect(career.getStandings().overall).toHaveLength(16)
+    expect(career.getSchedule().entries).toHaveLength(82)
+    expect(career.getStandings().overall).toHaveLength(32)
     expect(career.getStats().points.length).toBeGreaterThan(0)
     expect(career.getFinances().payroll.length).toBeGreaterThan(20)
     // League-average payroll is an NHL-only figure — including the AHL/world tiers
@@ -288,7 +292,7 @@ describe('Career — regular season', () => {
       expect(fin.leagueAvgPayroll).toBeGreaterThan(fin.salaryFloor)
       expect(fin.leagueAvgPayroll).toBeLessThanOrEqual(fin.salaryCap)
     }
-    expect(career.getTrades().partners).toHaveLength(15)
+    expect(career.getTrades().partners).toHaveLength(31) // every other club in the 32-club default
     expect(career.getInbox().items.length).toBeGreaterThan(0)
     expect(career.getLastBoxScore()).not.toBeNull()
   })
@@ -301,9 +305,9 @@ describe('Career — full year cycle', () => {
     const career = new Career(data, 77, userId)
     const firstYear = career.year
 
-    // Guard well above 60 match days + ~21 playoff days + offseason stages.
+    // Guard well above the 82-game calendar + ~60 playoff days + offseason stages.
     let guard = 0
-    while (career.year === firstYear && guard++ < 200) {
+    while (career.year === firstYear && guard++ < 400) {
       // step() intentionally halts on the user-gated entry draft; conduct it.
       if (career.draftPending()) { career.autoDraft(); continue }
       expect(career.step()).toBe(true)
@@ -372,7 +376,7 @@ describe('Career — full year cycle', () => {
     for (let i = 0; i < 6 && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason()
     const draft = career.getDraft()
     expect(draft).not.toBeNull()
-    expect(draft!.board).toHaveLength(16 * 7) // 16 teams × 7 rounds
+    expect(draft!.board).toHaveLength(32 * 7) // 32 teams × 7 rounds
     expect(career.getDashboard().draftPending).toBe(true) // Continue is gated here
     career.advanceDraft() // sim to user pick (or end)
     const mid = career.getDraft()!
@@ -535,7 +539,7 @@ describe('Career — story layer', () => {
 
     const snap = career.exportSnapshot('odds', '2026-06-10T00:00:00.000Z')
     expect(snap.expectations).toBeDefined()
-    expect(snap.expectations!.preseason).toHaveLength(16)
+    expect(snap.expectations!.preseason).toHaveLength(32)
     expect(snap.expectations!.year).toBe(career.year)
 
     const dash = career.getDashboard()
@@ -555,7 +559,7 @@ describe('Career — story layer', () => {
 
     const snap = career.exportSnapshot('lr', '2026-06-10T00:00:00.000Z')
     expect(snap.lockerRooms).toBeDefined()
-    expect(snap.lockerRooms!).toHaveLength(16)
+    expect(snap.lockerRooms!).toHaveLength(32)
 
     const view = career.getLockerRoom()
     expect(view.captain).not.toBeNull()
@@ -575,8 +579,9 @@ describe('Career — story layer', () => {
     expect(before.lastDeadlineRecap).toBeNull()
     expect(before.deadlinePassed).toBe(false)
 
-    // Advance through the deadline (deadline = 75% of the ~120-day staggered season).
-    career.advance(100)
+    // Advance through the deadline (deadline = 75% of the staggered season; the
+    // batch stops at the deadline hold, so a long advance lands on it).
+    career.advance(200)
     // The batch stops at the deadline hold; the day's recap is written at the buzzer.
     career.advanceDeadlineClock('buzzer', { force: true })
     const after = career.getTentpoles()
@@ -750,8 +755,8 @@ describe('Career — story layer', () => {
     const fresh = restored.exportSnapshot('fresh', '2026-06-10T00:00:00.000Z')
     expect(fresh.arcs).toEqual({ arcs: [], counter: 0 })
     expect(fresh.records!.seasons).toEqual([])
-    expect(fresh.expectations!.preseason).toHaveLength(16)
-    expect(fresh.lockerRooms!).toHaveLength(16)
+    expect(fresh.expectations!.preseason).toHaveLength(32)
+    expect(fresh.lockerRooms!).toHaveLength(32)
     expect(fresh.tentpoles!.lotteryDone).toBe(false)
     expect(restored.getLockerRoom().captain).not.toBeNull()
     // And it keeps playing.
@@ -1829,7 +1834,9 @@ describe('Career — wider-world quick-sim', () => {
    * prospect pool, not synthetic prospects.
    */
   function withJuniorProspects(seed: number, age?: number): { data: ReturnType<typeof generateLeague>; amateurIds: Set<string> } {
-    const data = generateLeague({ seed })
+    // A 16-club league: the 300 minted amateurs cover its whole draft class
+    // (a 32-club class is 254 and needs a deeper junior fixture).
+    const data = generateLeague({ seed, teamCount: 16 })
     // Mint a deep pool of real amateurs (age 17–18 ⇒ draft-eligible).
     let n = 90000
     const { players: amateurs } = generateDraftClass({

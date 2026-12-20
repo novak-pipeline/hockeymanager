@@ -244,10 +244,10 @@ describe('generateLeague', () => {
     }
   })
 
-  it('a 16-club league still draws the original 16 franchises on a 60-game schedule', () => {
+  it('a 16-club league still builds a 4×4 league on a 60-game schedule', () => {
     const { league, teams } = generateLeague({ seed: 3, teamCount: 16 })
     expect(league.teams).toHaveLength(16)
-    expect(teams.get(league.teams[0]!)!.name).toBe('Riverside Rapids')
+    expect(teams.get(league.teams[0]!)!.name).toBe('Boston Ironsides')
     for (const d of league.divisions) expect(d.teamIds).toHaveLength(4)
     const n = league.schedule.filter((g) => g.homeTeamId === league.teams[0] || g.awayTeamId === league.teams[0]).length
     expect(n).toBe(60)

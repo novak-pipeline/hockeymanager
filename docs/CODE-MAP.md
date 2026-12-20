@@ -253,15 +253,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/calibrate
 
 - `importNhl.ts` (601) NHL play-by-play → calibration targets (dev tool, run manually). · buildSequenceTargets
-- `index.ts` (118) Calibration targets derived from real NHL play-by-play (build step #5). · XgSurface, EventRates, SequenceTargets, CalibrationTargets, CALIBRATION_TARGETS, lookupXg
+- `index.ts` (133) Calibration targets derived from real NHL play-by-play (build step #5). · XgSurface, EventRates, SequenceTargets, CalibrationTargets, CALIBRATION_TARGETS, NHL_STANDINGS_TARGETS +1
 
 ## src/data
 
-- `generate.ts` (978) League generation (build step #2). · LeagueData, GenerateOptions, DEFAULT_TACTICS, buildSchedule, ScheduleTeam, WeightedScheduleOptions +5
+- `clubs.ts` (502) The 32 fictional clubs of the default league (Continental Hockey League). · AffiliateName, CityName, colourDistance, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
+- `generate.ts` (1041) League generation (build step #2). · LeagueData, GenerateOptions, TEAM_CALIBER_MEAN, TEAM_CALIBER_SD, PLAYER_CALIBER_SD, DEFAULT_TACTICS +8
 - `index.ts` (5) Barrel for the data layer.
 - `leagueWorld.ts` (122) Builds the wider hockey world: turns parsed league/club membership into `Competition[]` — the NHL's feeders (AHL/ECHL/CHL/USHL/NCAA) and the… · RawCompetition, defaultTier, BuildCompetitionsArgs, buildCompetitions
 - `modSchema.ts` (2004) Mod database format, validator, and loader. · clubDisplayName, ModPlayerAttributes, ModContract, ModPlayer, ModCareerSeason, ModStaff +12
-- `names.ts` (54) Fictional name pools. · FIRST_NAMES, LAST_NAMES, CityName, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
+- `names.ts` (25) Fictional name pools. · FIRST_NAMES, LAST_NAMES
 - `nationNames.ts` (397) Per-nation name + hometown pools for generated players (youth intake, fallback draft classes). · NamePicker, FAMOUS_HOCKEY_SURNAMES, NationPool, NATION_POOLS, poolFor, generateNationName
 
 ## src/domain
@@ -271,7 +272,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `events.ts` (573) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +36
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
-- `index.ts` (15) Barrel for the domain model.
+- `clubIdentity.ts` (102) Club identity spec: colours, character, crest and the three kits of a club, as plain DATA. · KitColour, StripeBand, ShoulderStyle, CollarStyle, NumberFont, KitSpec +5
+- `index.ts` (16) Barrel for the domain model.
 - `league.ts` (174) — · Division, Conference, ScheduledGame, GameResult, Standing, DraftProspect +5
 - `news.ts` (184) Structured news/inbox items — replaces the free-text string feed. · NewsCategory, ProspectOfferRef, NewsItem, DigestProspectRef, BREAKING_SALIENCE, FEED_TO_INBOX_SALIENCE +2
 - `player.ts` (451) — · Position, Handedness, Personality, Contract, ContractPayYear, EntryLevelTerms +10
