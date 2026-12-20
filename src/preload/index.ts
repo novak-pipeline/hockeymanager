@@ -51,6 +51,8 @@ const api = {
       Array<{
         id: string
         name: string
+        kind?: 'database' | 'era'
+        version?: string
         season?: string
         teamCount: number
       }>
@@ -60,6 +62,12 @@ const api = {
     skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),
+    /** The Mods screen (src/main/mods.ts catalogRows): every installed mod, its status and problems. */
+    catalog: (refresh?: boolean): Promise<unknown> => ipcRenderer.invoke('mods:catalog', refresh === true),
+    setState: (next: { disabled: string[]; order: string[] }): Promise<unknown> => ipcRenderer.invoke('mods:setState', next),
+    preview: (id: string): Promise<string | null> => ipcRenderer.invoke('mods:preview', id),
+    prepare: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:prepare', id),
+    openFolder: (which: 'mods' | 'staging', id?: string): Promise<string | null> => ipcRenderer.invoke('mods:openFolder', which, id),
   },
   /** The Office's baked art (read-only; see src/main/officeArt.ts). Absent art = normal UI. */
   office: {

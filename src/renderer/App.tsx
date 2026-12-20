@@ -7,7 +7,8 @@ import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
 import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
-import { listMods, readModDatabase, type ModListEntry } from '@renderer/lib/mods'
+import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
+import { ModsScreen } from './screens/ModsScreen'
 import { MatchViewer } from './MatchViewer'
 import { SimView } from './SimView'
 import { ActionsContext, type ShellActions, type WatchMode } from './components/ActionsContext'
@@ -93,7 +94,7 @@ import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './
 import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -147,6 +148,8 @@ export function App(): JSX.Element {
   // Mod picker state
   const [availableMods, setAvailableMods] = useState<ModListEntry[]>([])
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
+  /** Where the Mods screen goes back to. */
+  const [modsBack, setModsBack] = useState<'title' | 'setup'>('title')
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -191,12 +194,22 @@ export function App(): JSX.Element {
     }
   }, [])
 
+  /** The Mods screen changed what runs: re-read the database list, drop a pick that is gone. */
+  const refreshMods = (): void => {
+    void listMods().then((mods) => {
+      setAvailableMods(mods)
+      setSelectedModId((id) => (id && !mods.some((m) => m.id === id) ? '' : id))
+    })
+  }
+
   const createLeague = async (): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
     setLoading(selectedModId
       ? { title: t('loading.modTitle'), detail: t('loading.modDetail') }
       : { title: t('loading.buildTitle'), detail: t('loading.buildDetail') })
+    // The career remembers its mods (database + faces/kits running now); every save carries the list.
+    setCareerMods(modsForNewCareer(await runningMods(), selectedModId))
     let res
     if (selectedModId) {
       // Load the real-roster mod database then send it to the worker.
@@ -234,6 +247,8 @@ export function App(): JSX.Element {
     })
     try {
       const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
+      // Made with other mods than the ones running? Say so before loading (docs/WORKSHOP.md).
+      if (!(await checkSaveMods(snapshot.mods, () => setLoading(null)))) return
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
       void syncCardCollection(client)
@@ -289,6 +304,7 @@ export function App(): JSX.Element {
               onLoad={() => setLoadOpen(true)}
               onReplays={useMyReplays.getState().show}
               onSettings={() => setPhase('settings')}
+              onMods={() => { setModsBack('title'); setPhase('mods') }}
               onQuit={() => window.close()}
             />
           )}
@@ -307,8 +323,17 @@ export function App(): JSX.Element {
               setSelectedModId={setSelectedModId}
               onCreate={() => void createLeague()}
               onBack={() => setPhase('title')}
+              onManageMods={() => { setModsBack('setup'); setPhase('mods') }}
             />
           )}
+          {phase === 'mods' && (
+            <ModsScreen
+              onBack={() => setPhase(modsBack)}
+              backLabel={modsBack === 'setup' ? t('common.back') : t('common.mainMenu')}
+              onChanged={refreshMods}
+            />
+          )}
+          {phase !== 'shell' && <ChoiceDialogHost />}
           {phase === 'picking' && (
             <ClubPickerScreen
               teams={teams}
@@ -1031,6 +1056,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       setBusy(true)
       try {
         const snapshot = await loadCareer(slot)
+        if (!(await checkSaveMods(snapshot.mods))) return
         const res = await client.importSave(snapshot)
         if (res.type === 'error') {
           toast(`Load failed: ${res.message}`, 'error')

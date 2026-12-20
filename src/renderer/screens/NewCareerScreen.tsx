@@ -34,6 +34,8 @@ export function NewCareerScreen(props: {
   setSelectedModId: (id: string) => void
   onCreate: () => void
   onBack: () => void
+  /** Open the Mods screen (switch roster mods on/off, load order). */
+  onManageMods?: () => void
 }): JSX.Element {
   const [showSeed, setShowSeed] = useState(false)
   useT()
@@ -52,8 +54,8 @@ export function NewCareerScreen(props: {
       id: m.id,
       kind: 'mod' as const,
       name: m.name,
-      facts: `${t('setup.modClubs', { count: m.teamCount })}${m.season ? t('setup.modSeason', { season: m.season }) : ''}`,
-      note: t('setup.modNote'),
+      facts: `${t('setup.modClubs', { count: m.teamCount })}${m.season ? t('setup.modSeason', { season: m.season }) : ''}${m.version ? ` · v${m.version}` : ''}`,
+      note: m.kind === 'era' ? t('setup.eraNote') : t('setup.modNote'),
     })),
   ]
   const chosen = databases.find((d) => d.id === props.selectedModId) ?? databases[0]!
@@ -147,6 +149,11 @@ export function NewCareerScreen(props: {
           ) : (
             <button className="mk-ghost nc-seed-toggle setup-seed-toggle" onClick={() => setShowSeed(true)} data-nav disabled={props.busy}>
               <Icon size={16}><Icons.Dice /></Icon> {t('setup.seedRandom')}
+            </button>
+          )}
+          {props.onManageMods && (
+            <button className="mk-ghost nc-mods-link" onClick={props.onManageMods} data-nav disabled={props.busy}>
+              <Icon size={16}><Icons.Settings /></Icon> {t('setup.manageMods')}
             </button>
           )}
         </div>
