@@ -131,7 +131,7 @@ writing 2-3, release and notes 1-2, hotfix 1). The first one is about **12-15**,
 |---|---|
 | Engine tuning: games simmed after the update play by the new numbers | Rosters, players, ratings, contracts or caps already in the save |
 | Rules marked `onLoad` in `RULE_TIMING` (floor ratio, minimum, entry-level, two-way, roster limits), from the next day | Rules marked `newCareers` (opening season, opening cap): those are new careers only |
-| Rules marked `nextRollover` (cap growth), from next summer | Past stats, history, awards, the chronicle |
+| Rules marked `nextRollover` (cap growth, the real-cap track `realCaps`), from next summer | Past stats, history, awards, the chronicle |
 | New writing; UI; fixes | Ids (player, team, pick) or the meaning of a stored field |
 | New optional systems that start empty or off in an old save | Dropping or renaming a snapshot field; changing the envelope to `version: 2` without a migration chain in `validateSnapshot` |
 | A rule-flag migration with one inbox note saying what changed | A migration that runs silently and changes a GM decision |
@@ -164,7 +164,11 @@ Already there, run at each release:
 9. The M1 grep of the packaged build for real club and player names = 0.
 10. `MODCHECK=1` mod verify (dev only) and the example mods' `gameVersion` ranges still match the new version.
 
-Still missing: an **old save carried across a rollover** under the new rules (§4, item 5).
+Built 2026-12-20: `src/main/saveRollover.test.ts` carries the summer fixture across the rollover into the next
+season under this build (item 5); `SAVE_ROLLOVER_ALL=1` adds the mid-season fixtures (a whole season simmed first).
+Note: since item 3, a running fictional career's ceiling follows the real figures at its next rollover (the June
+2026 summer fixture opens 2026-27 at $104.0M, not $92.0M). That is Max's decision (§6, 3) and a `nextRollover`
+rule; the patch notes must say it.
 
 ---
 
@@ -284,6 +288,19 @@ to a paid yearly edition.
   10% max, 84 games, moved dates, a half-way deadline) and checks each change lands. The ELC bonus limit is still a
   constant. Not yet following a moved July 1: the arbitration inbox lines still say "July 6".
 - **A mod's own season (item 2).** See §1b.
+- **Version stamp (item 4).** Each save carries `startedOn` (the game version and rules edition the career was
+  started on, never rewritten) and `savedWith` (the build that wrote the file), from `src/data/buildStamp.ts`
+  (package.json's version, `LEAGUE_RULES.edition`). The save card reads "Started on 2025-26 rules (v0.0.1)". A save
+  from before stamps loads; its start stays unknown (no card line) and it is stamped `savedWith` when saved again.
+  `src/main/saveStamp.test.ts`.
+- **Old save across a rollover (item 5).** `src/main/saveRollover.test.ts`, in the normal suite (about 10 s): the
+  June 2026 summer fixture is played by the autopilot through the summer and ten days into 2026-27. It checks 0
+  critical issues, the season label and schedule moved on a year, each club's ceiling took exactly this edition's
+  rollover, every club ices 18-26 players with two goalies under 110% of its ceiling and above half of it, no player
+  on two clubs, no retired man rostered, and it saves again. `SAVE_ROLLOVER_ALL=1` runs the four mid-season fixtures
+  too (all five pass, about 2 minutes). The June 2026 fixture predates the #176 payroll fix: its clubs open at 19-56%
+  of the cap (one at 118%), so for such a save the floor check is relative (no worse than 70% of the share it was
+  saved with). The summer rollover improves it (29-81% of $104.0M afterwards).
 - **The fictional cap follows the real one (item 3).** `realCaps` in the rules edition holds the real ceilings by
   season: **2026-27 $104.0M and 2027-28 $113.5M, as reported for the 2025 CBA extension. These must be checked
   against the published CBA text before release.** A new career opens at its season's figure (`editionCapFor`):
