@@ -139,7 +139,7 @@ const BOARD_LOWER_POOL: ContentVariant[] = [
   { id: 'sbn.lo.roles', conditions: { rolesDiffer: true },
     text: `Our scouts project a {ourRole}; the industry is selling a {theirRole}. They would let him slide rather than pay the consensus price (#{ourRank} vs #{consensusRank}).` },
   { id: 'sbn.lo.makeupBad', conditions: { reasonKind: 'makeupBad' },
-    text: `The viewings were fine; the interviews were not. {reason} — enough that our staff dropped him to #{ourRank} against a public #{consensusRank}.` },
+    text: `The viewings were fine; the interviews were not, because {reason}. That was enough for our staff to drop him to #{ourRank} against a public #{consensusRank}.` },
   { id: 'sbn.lo.makeupBad2', conditions: { reasonKind: 'makeupBad' },
     text: `On tools alone he is a #{consensusRank}. Our scouts do not draft tools alone, and {reason}, so he sits #{ourRank}.` },
   { id: 'sbn.lo.twoWayBad', conditions: { reasonKind: 'twoWayBad' },
