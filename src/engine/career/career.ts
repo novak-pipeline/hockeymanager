@@ -12079,6 +12079,20 @@ export class Career {
       .filter((h) => h.short > 0)
   }
 
+  /** The new league year's ceiling for every league club, once. The rollover skips clubs already raised. */
+  private raiseCapForNewLeagueYear(season: number): void {
+    let raised = false
+    for (const teamId of this.data.league.teams) {
+      const t = this.data.teams.get(teamId)
+      if (!t || t.finances.capSeason === season) continue
+      t.finances.salaryCap = rolloverCap(t.finances.salaryCap, season)
+      t.finances.budget = budgetForCap(t.finances.salaryCap)
+      t.finances.capSeason = season
+      raised = true
+    }
+    if (raised) this.installEconomy()
+  }
+
   /** July 1: if the GM is short of a legal roster, he hears it while the market
    *  is open and the choice of who to sign is still his. */
   private warnShortRoster(): void {
@@ -16516,6 +16530,10 @@ export class Career {
             { playerId: o.playerId })
         }
         this.resignOffers = []
+        // July 1 is the new league year: the cap rises today, as in the NHL, so the
+        // summer market spends against next season's ceiling (it used to wait for the
+        // rollover at the end of preseason, leaving payrolls near 79% of the new cap).
+        this.raiseCapForNewLeagueYear(this.year + 1)
         // Any offer sheet the GM ignored resolves as a walk — the RFA signs with
         // the suitor and the compensation comes back. (Decline mutates the list.)
         for (const sheet of [...this.offerSheets]) this.declineOfferSheet(sheet.playerId)
@@ -19160,8 +19178,11 @@ export class Career {
         const t = this.data.teams.get(teamId)
         if (!t) continue
         // On the edition's track the ceiling follows the real one (leagueRules.realCaps); off it, capGrowth.
+        // Already raised on July 1 (the new league year): leave it.
+        if (t.finances.capSeason === newYear) continue
         t.finances.salaryCap = rolloverCap(t.finances.salaryCap, newYear)
         t.finances.budget = budgetForCap(t.finances.salaryCap)
+        t.finances.capSeason = newYear
       }
     }
     // The economy moves with the ceiling: every ask, the fair-salary curve, the
