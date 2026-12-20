@@ -22196,8 +22196,9 @@ export class Career {
     const ask = askTerms(player, this.year)
     const ovr = ratedOverall(player)
     const overpay = salary / Math.max(1, ask.salary)
-    const ownerCapUsed = owner.roster.reduce((s, rid) => s + (this.data.players.get(rid)?.contract.salary ?? 0), 0)
-    const ownerCanFit = ownerCapUsed - player.contract.salary + salary <= owner.finances.salaryCap
+    // The sheet is a deal for next season: it has to fit next season's books,
+    // where every other expiring contract is already off (CONTRACTS-AUDIT F11).
+    const ownerCanFit = this.fitsNextSeasonBooks(owner, player, salary)
     const rng = this.rngFor(8024, this.offseason?.faDay ?? 0, Career.pidNum(playerId))
     // Real-life bias: cap-healthy clubs almost always match a good young player;
     // a steep overpay or a can't-fit cap sheet is what pries him loose.
@@ -22208,7 +22209,7 @@ export class Career {
 
     if (matched) {
       try {
-        signPlayer({ team: owner, player, salary, years, year: this.dealYear, players: this.data.players })
+        signPlayer({ team: owner, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
         repairLines(owner, this.data.players)
         this.adjustRelationship(owner.id as string, -3)
         this.pushNews(
@@ -22896,6 +22897,43 @@ export class Career {
    * otherwise he walks and the suitor's OWN picks go back as compensation
    * (no own picks, no sheet). At most one sheet a summer league-wide.
    */
+  /**
+   * An owner matching an offer sheet on a good young man makes the room the
+   * way a real GM does: the cheapest depth contract that covers the shortfall
+   * goes to the farm (through waivers if he needs them; a claim frees the room
+   * too). Depth means outside the club's top nine and rated below the man
+   * being kept. Returns the man moved, or null when no single move covers it.
+   */
+  private clearRoomToMatch(owner: Team, keep: Player, salary: number): Player | null {
+    const summer = this.capSummerOf
+    const hit = (p: Player): number => (summer === undefined ? p.contract.salary : capHitFor(p, summer))
+    const shortfall = capUsedFor(owner, this.data.players, summer) - hit(keep) + salary - owner.finances.salaryCap
+    if (shortfall <= 0) return null
+    const ahl = owner.affiliateId ? this.data.teams.get(owner.affiliateId) : undefined
+    if (!ahl) return null
+    const men = owner.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const top = new Set(men.slice().sort((a, b) => ratedOverall(b) - ratedOverall(a)).slice(0, 9).map((p) => p.id as string))
+    const out = men
+      .filter((p) => p.id !== keep.id && !top.has(p.id as string) && !holdsNoMove(p) && ratedOverall(p) < ratedOverall(keep) && hit(p) >= shortfall)
+      .sort((a, b) => hit(a) - hit(b) || ratedOverall(a) - ratedOverall(b))[0]
+    if (!out) return null
+    owner.roster = owner.roster.filter((id) => id !== out.id)
+    const claimed = this.requiresWaivers(out) ? this.processWaivers(out, owner.id) : null
+    if (!claimed) ahl.roster.push(out.id)
+    repairLines(owner, this.data.players)
+    repairLines(ahl, this.data.players)
+    return out
+  }
+
+  /** Would `salary` for `player` fit `team`'s books for the season the deal
+   *  starts? In the summer that is next season (expiring deals are off). */
+  private fitsNextSeasonBooks(team: Team, player: Player, salary: number): boolean {
+    const summer = this.capSummerOf
+    const used = capUsedFor(team, this.data.players, summer)
+    const his = summer === undefined ? player.contract.salary : capHitFor(player, summer)
+    return used - his + salary <= team.finances.salaryCap
+  }
+
   private aiOfferSheets(): void {
     const rng = this.rngFor(8031, this.year)
     const clubs = this.data.league.teams
@@ -22933,17 +22971,29 @@ export class Career {
         pk.year === slot.year && pk.round === slot.round && pk.originalTeamId === s0.t.id && pk.ownerTeamId === s0.t.id))
       if (ownPicks.some((x) => x === undefined)) continue
       const ownerGm = this.gmPersonaFor(tgt.owner.id)
-      const canFit = capUsedFor(tgt.owner, this.data.players) - tgt.p.contract.salary + salary <= tgt.owner.finances.salaryCap
-      const matchP = canFit ? 0.7 + 0.25 * ownerGm.loyalty : 0
+      // Next season's books, where the sheet's money lands. Until 2026-12-20 this
+      // read this season's, with every expiring deal still on them, so no owner
+      // could ever fit a sheet and none was matched in four autopilot summers.
+      // A good young man is worth the squeeze: an owner who can fit him keeps
+      // him, and one who can't sends a depth contract down to make the room.
+      const young = tgt.p.age <= 24 && ratedOverall(tgt.p) >= 76
+      let cleared: Player | null = null
+      let canFit = this.fitsNextSeasonBooks(tgt.owner, tgt.p, salary)
+      if (!canFit && young) {
+        cleared = this.clearRoomToMatch(tgt.owner, tgt.p, salary)
+        canFit = cleared !== null && this.fitsNextSeasonBooks(tgt.owner, tgt.p, salary)
+      }
+      const matchP = canFit ? (cleared ? 1 : Math.min(0.97, 0.7 + 0.25 * ownerGm.loyalty + (young ? 0.15 : 0))) : 0
       const tele = this.telemetry.season(this.year)
       tele.offerSheets.aiAi++
       const comp = this.compLabel(slots.map((x) => x.round))
       if (rng.chance(matchP)) {
-        signPlayer({ team: tgt.owner, player: tgt.p, salary, years, year: this.dealYear, players: this.data.players })
+        signPlayer({ team: tgt.owner, player: tgt.p, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
         this.shapeAiDeals([{ playerId: tgt.p.id, teamId: tgt.owner.id }])
         this.pushNews('contract', `${tgt.owner.abbreviation} match ${s0.t.abbreviation}'s offer sheet for ${tgt.p.name}`,
           `${s0.gm.name} (${s0.gm.styleLabel}) tried to pry ${tgt.p.name} loose from a cap-tight ${tgt.owner.name} with a ` +
-          `$${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${ownerGm.name} matched — and the squeeze on his cap sheet just got tighter.`,
+          `$${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${ownerGm.name} matched — and the squeeze on his cap sheet just got tighter.` +
+          (cleared ? ` To make the room, ${cleared.name} went down to the farm.` : ''),
           { playerId: tgt.p.id as string, teamId: tgt.owner.id as string })
       } else {
         tgt.owner.roster = tgt.owner.roster.filter((x) => x !== tgt.p.id)

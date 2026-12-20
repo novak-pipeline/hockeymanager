@@ -815,3 +815,13 @@ describe('AI clubs extend their core early (CONTRACTS-AUDIT F8)', () => {
     expect(aiExtensionOffer({ team, player: depth, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })).toBeNull()
   })
 })
+
+describe('old men sign short (CONTRACTS-AUDIT F9)', () => {
+  it('two years at most from 35, one from 38, a year more for the elite', () => {
+    for (let i = 0; i < 80; i++) {
+      expect(askTerms(mkSkater(`old35-${i}`, 70, 36), 2027).years).toBeLessThanOrEqual(2)
+      expect(askTerms(mkSkater(`old39-${i}`, 70, 39), 2027).years).toBe(1)
+      expect(askTerms(mkSkater(`elite39-${i}`, 95, 39), 2027).years).toBeLessThanOrEqual(2)
+    }
+  })
+})

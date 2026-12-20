@@ -258,7 +258,11 @@ function askYears(age: number, ovr: number, rng: Rng): number {
   else if (age <= 32) base = ovr >= 80 ? 4 : 2
   else base = ovr >= 85 ? 2 : 1
   const years = base + rng.range(-1, 1)
-  return Math.min(7, Math.max(1, years))
+  // Old men sign short: two years at most from 35 and one from 38, a year more
+  // for an elite player. (The seven-year ceiling is the open-market maximum.)
+  const elite = ovr >= 85
+  const oldCap = age >= 38 ? (elite ? 2 : 1) : age >= 35 ? (elite ? 3 : 2) : 7
+  return Math.min(7, oldCap, Math.max(1, years))
 }
 
 /**
