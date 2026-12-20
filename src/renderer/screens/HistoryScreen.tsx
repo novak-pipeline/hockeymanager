@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
-import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView } from '@engine/career/views'
+import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView, SeasonStoryView, TradeTreeNodeView, TradeTreeView } from '@engine/career/views'
 import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
-import { PlayerLink, TeamLink } from '../components/NavContext'
+import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -34,11 +34,13 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
 ])
 import { useClient, useScreenData } from '../hooks/useSim'
 import { col } from '../i18n/columns'
+import { useT } from '../i18n'
 
 /* ── tab ids ── */
-type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts'
+type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts' | 'chronicle' | 'trades'
 
-const TABS: Array<{ id: TabId; label: string }> = [
+const TABS: Array<{ id: TabId; label: string; labelKey?: 'history.tab.chronicle' | 'history.tab.trades' }> = [
+  { id: 'chronicle', label: 'Chronicle', labelKey: 'history.tab.chronicle' },
   { id: 'records', label: 'Records' },
   { id: 'seasons', label: 'Seasons' },
   { id: 'awards',  label: 'Awards' },
@@ -46,6 +48,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'hall',    label: 'The Hall' },
   { id: 'franchises', label: 'Franchises' },
   { id: 'drafts', label: 'Draft Grades' },
+  { id: 'trades', label: 'Trade Trees', labelKey: 'history.tab.trades' },
 ]
 
 /* ── gold accent helpers ── */
@@ -78,7 +81,9 @@ export function HistoryScreen(): JSX.Element {
     () => client.getHistory(),
     (r) => (r.type === 'history' ? r.history : null),
   )
-  const [tab, setTab] = useState<TabId>('records')
+  const nav = useNav()
+  const [tab, setTab] = useState<TabId>(nav.params.tab === 'chronicle' ? 'chronicle' : 'records')
+  const t = useT()
 
   return (
     <section className="stack">
@@ -108,13 +113,13 @@ export function HistoryScreen(): JSX.Element {
 
       {/* Tabs */}
       <div className="tabs">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <button
-            key={t.id}
-            className={`tab${tab === t.id ? ' active' : ''}`}
-            onClick={() => setTab(t.id)}
+            key={tb.id}
+            className={`tab${tab === tb.id ? ' active' : ''}`}
+            onClick={() => setTab(tb.id)}
           >
-            {t.label}
+            {tb.labelKey ? t(tb.labelKey) : tb.label}
           </button>
         ))}
       </div>
@@ -135,6 +140,8 @@ export function HistoryScreen(): JSX.Element {
           {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
           {tab === 'franchises' && <FranchisesTab franchises={data.franchises ?? []} />}
           {tab === 'drafts' && <DraftGradesTab classes={data.draftGrades ?? []} />}
+          {tab === 'chronicle' && <ChronicleTab stories={data.seasonStories ?? []} />}
+          {tab === 'trades' && <TradeTreesTab trees={data.tradeTrees ?? []} />}
         </>
       )}
     </section>
@@ -1058,6 +1065,115 @@ function FranchisesTab(props: { franchises: FranchiseHistoryView[] }): JSX.Eleme
           </div>
         </Panel>
       )}
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Chronicle: one story per season of your club
+   ═══════════════════════════════════════════════════════════════ */
+
+function ChronicleTab(props: { stories: SeasonStoryView[] }): JSX.Element {
+  const { stories } = props
+  const t = useT()
+  const [year, setYear] = useState<number | null>(null)
+  const story = stories.find((s) => s.year === year) ?? stories[0]
+  if (!story) return <Notice kind="info">{t('history.chronicle.empty')}</Notice>
+  return (
+    <div className="stack">
+      {stories.length > 1 && (
+        <div className="tabs" data-testid="chronicle-seasons">
+          {stories.map((s) => (
+            <button key={s.year} className={`tab${s.year === story.year ? ' active' : ''}`} onClick={() => setYear(s.year)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <Panel title={story.live ? t('history.chronicle.liveTitle', { season: story.label }) : story.label}>
+        <div data-testid="chronicle-story">
+          <div style={{ fontWeight: 600, color: GOLD, marginBottom: 4 }}>{story.headline}</div>
+          <div className="small" style={{ marginBottom: 10 }}>{story.summary}</div>
+          {story.beats.length === 0
+            ? <div className="muted small">{t('history.chronicle.noBeats')}</div>
+            : (
+              <table className="table">
+                <tbody>
+                  {story.beats.map((b, i) => (
+                    <tr key={i} data-testid="chronicle-beat">
+                      <td className="muted small" style={{ width: 80, whiteSpace: 'nowrap' }}>{b.when}</td>
+                      <td className="small">
+                        {b.playerId ? <PlayerLink playerId={b.playerId} name={b.text} /> : b.text}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Trade trees: what each asset became
+   ═══════════════════════════════════════════════════════════════ */
+
+function TreeNodeRow(props: { node: TradeTreeNodeView; depth: number }): JSX.Element {
+  const { node, depth } = props
+  return (
+    <div style={{ marginLeft: depth * 16, borderLeft: depth > 0 ? `1px solid ${GOLD_BORDER}` : undefined, paddingLeft: depth > 0 ? 8 : 0, marginTop: 4 }}>
+      <div className="small">
+        <strong>{node.playerId ? <PlayerLink playerId={node.playerId} name={node.label} /> : node.label}</strong>
+        <span className="muted"> {node.line}</span>
+      </div>
+      {node.via && <div className="muted small" style={{ marginLeft: 16, marginTop: 2 }}>{node.via}</div>}
+      {(node.children ?? []).map((c, i) => <TreeNodeRow key={i} node={c} depth={depth + 1} />)}
+    </div>
+  )
+}
+
+function TradeTreesTab(props: { trees: TradeTreeView[] }): JSX.Element {
+  const t = useT()
+  const [open, setOpen] = useState<string | null>(null)
+  const mine = props.trees.filter((x) => x.userInvolved)
+  const league = props.trees.filter((x) => !x.userInvolved)
+  if (props.trees.length === 0) return <Notice kind="info">{t('history.trades.empty')}</Notice>
+  const list = (trees: TradeTreeView[]): JSX.Element => (
+    <div className="stack" style={{ gap: 6 }}>
+      {trees.map((tr) => {
+        const isOpen = open === tr.eventId
+        return (
+          <div key={tr.eventId} data-testid="trade-tree" style={{ border: '1px solid var(--line)', borderRadius: 6, padding: '6px 10px' }}>
+            <button className="linkish" style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }} onClick={() => setOpen(isOpen ? null : tr.eventId)}>
+              <div className="small"><strong>{tr.headline}</strong> <span className="muted">({tr.when})</span></div>
+              <div className="muted small">{tr.verdict}</div>
+            </button>
+            {isOpen && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginTop: 8 }}>
+                {tr.sides.map((sd) => (
+                  <div key={sd.teamId}>
+                    <div className="small" style={{ fontWeight: 600 }}><TeamLink teamId={sd.teamId} name={sd.name} /></div>
+                    <div className="muted small" style={{ marginBottom: 4 }}>{sd.summary}</div>
+                    {sd.nodes.length === 0
+                      ? <div className="muted small">{t('history.trades.nothing')}</div>
+                      : sd.nodes.map((n, i) => <TreeNodeRow key={i} node={n} depth={0} />)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+  return (
+    <div className="stack">
+      <Panel title={t('history.trades.mine')}>
+        {mine.length > 0 ? list(mine) : <div className="muted small">{t('history.trades.noneMine')}</div>}
+      </Panel>
+      {league.length > 0 && <Panel title={t('history.trades.league')}>{list(league)}</Panel>}
     </div>
   )
 }

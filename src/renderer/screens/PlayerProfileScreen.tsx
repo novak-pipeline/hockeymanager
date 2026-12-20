@@ -1112,7 +1112,9 @@ function TabProfile({
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
           {d.draftLine && <div className="pp-band-row small" data-testid="pp-draft-line">{d.draftLine}</div>}
+          {d.tradeOrigin && <div className="pp-band-row small muted" data-testid="pp-trade-origin">{d.tradeOrigin}</div>}
           {(d.tradeHindsight ?? []).map((t, i) => <div key={`th${i}`} className="pp-band-row small muted" data-testid="pp-trade-hindsight">{t}</div>)}
+          {(d.recordChases ?? []).map((t, i) => <div key={`rc${i}`} className="pp-band-row small" data-testid="pp-record-chase" title={t}>{t}</div>)}
           {d.clubStatus?.map((c) => (
             <div key={c.teamId} className="pp-band-row small" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               <ClubStatusBadge tier={c.tier} note={c.story} />

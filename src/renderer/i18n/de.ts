@@ -549,4 +549,17 @@ export const de: Messages = {
   'hint.devCamp': 'Das Camp läuft Tag für Tag. Selbst spielen oder den Stab machen lassen und die Berichte lesen.',
   'hint.boardMeeting': 'Jeden Punkt selbst beantworten oder den AGM schicken, der jede Frage sicher spielt.',
   'hint.squad': 'Rechtsklick auf einen Spieler zeigt jede Aktion: Vertrag, Rolle, Farmteam, Trade-Block.',
+
+  /* ── history: chronicle + trade trees ── */
+  'history.tab.chronicle': 'Chronik',
+  'history.tab.trades': 'Trade-Bäume',
+  'history.chronicle.empty': 'Noch keine Saison zu erzählen. Die Chronik beginnt mit dem ersten Spiel.',
+  'history.chronicle.liveTitle': '{season} bisher',
+  'history.chronicle.open': 'Saisonchronik ›',
+  'history.chronicle.noBeats': 'Noch nichts, was es wert wäre, aufgeschrieben zu werden.',
+  'history.trades.empty': 'Noch keine Trades in den Büchern.',
+  'history.trades.mine': 'Deine Deals',
+  'history.trades.league': 'Rund um die Liga',
+  'history.trades.noneMine': 'Du hast noch keinen Trade gemacht.',
+  'history.trades.nothing': 'Nichts kam zurück.',
 }

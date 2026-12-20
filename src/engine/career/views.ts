@@ -981,6 +981,11 @@ export interface PositionProficiencyView {
 export interface PlayerProfileView extends PlayerBadge {
   /** Consequences: "Acquired from X for Y — how it's aged" lines (newest last). Additive. */
   tradeHindsight?: string[]
+  /** Record chases under way this season ("On pace for 61 goals. The Florida
+   *  Panthers record...: Pavel Bure's 59 in 2000–01."), biggest first, max 3. Additive. */
+  recordChases?: string[]
+  /** How he got here, when a trade (or a traded pick) brought him: one line. Additive. */
+  tradeOrigin?: string
   teamId: string | null
   teamName: string | null
   /** Positions the player can play, with proficiency (natural first). */
@@ -3720,6 +3725,9 @@ export interface CareerSnapshot {
   }
   /** Draft report cards and their re-grades. Optional/additive; absent = no history. */
   draftGrades?: import('./draftGrades').DraftGradeLedger
+  /** Season chronicle: the GM's club, one closed story per season, plus the
+   *  facts of the season just finished (captured before the summer's moves). Additive. */
+  seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
   draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */
@@ -4677,6 +4685,60 @@ export interface ScoutingView {
  * League history hub — all-time record boards, archived seasons, award history
  * and retired legends / Hall of Fame. Response to 'getHistory'.
  */
+/* ── Trade trees (docs/CHRONICLE.md). Additive. ── */
+
+export interface TradeTreeNodeView {
+  /** The man's name, or the pick in words ("PHI's 2028 first-round pick"). */
+  label: string
+  playerId?: string
+  position?: string
+  /** What it became, one factual line ("212 points in 340 games for BOS, and still there."). */
+  line: string
+  /** Over the children when it was flipped ("BOS got back:"). */
+  via?: string
+  children?: TradeTreeNodeView[]
+}
+
+export interface TradeTreeSideView {
+  teamId: string
+  abbr: string
+  name: string
+  /** "BOS got 312 points and 41 goalie wins from it, one flip deep." */
+  summary: string
+  /** What this side received in the deal, each with its branch. */
+  nodes: TradeTreeNodeView[]
+}
+
+export interface TradeTreeView {
+  eventId: string
+  /** "in the summer of 2028" / "during the 2027–28 season". */
+  when: string
+  year: number
+  headline: string
+  userInvolved: boolean
+  /** Who has had the better of it, in words, or "too early to call". */
+  verdict: string
+  sides: TradeTreeSideView[]
+}
+
+export interface SeasonStoryBeatView {
+  when: string
+  kind: string
+  text: string
+  playerId?: string
+  teamId?: string
+}
+
+/** One season of the GM's club told from what happened (seasonChronicle.ts). */
+export interface SeasonStoryView {
+  year: number
+  label: string
+  live: boolean
+  headline: string
+  summary: string
+  beats: SeasonStoryBeatView[]
+}
+
 export interface HistoryView {
   /** Top-10 single-season boards (value descending). */
   singleSeason: {
@@ -4707,6 +4769,10 @@ export interface HistoryView {
   hall?: HallView
   /** Draft report cards and their re-grades, newest class first. Optional/additive. */
   draftGrades?: DraftClassHistoryView[]
+  /** Trade trees: the GM's deals newest first, then the league's that grew most. Additive. */
+  tradeTrees?: TradeTreeView[]
+  /** The GM's club, one story per season (current season first, live). Additive. */
+  seasonStories?: SeasonStoryView[]
 }
 
 export interface HallMemberView {

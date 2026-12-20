@@ -17,6 +17,8 @@ import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
 import { pickStable } from './prose'
 import { HALL_WAIT_SEASONS, hallFromImport, type HallState, type ImportedHallMember } from './hall'
+import type { StreakBook } from './recordChase'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -109,6 +111,9 @@ export interface RecordsState {
   /** The Hall: members, classes, the waiting list of builders. Optional/additive;
    *  an old save builds it from `retiredLegends` on load (see ensureHall). */
   hall?: HallState
+  /** The save's own streak book (longest point streaks, longest team winning
+   *  streaks), sim era only. Optional/additive; created on the first run filed. */
+  streakBook?: StreakBook
 }
 
 /** Return a fresh, empty RecordsState suitable for a new career. */
@@ -512,7 +517,8 @@ function fmtValue(stat: string, value: number): string {
 function recordBreakHeadline(entry: RecordEntry, stat: string): string {
   const label = recordLabel(stat)
   const fv = fmtValue(stat, entry.value)
-  return `${entry.playerName} breaks the all-time league record for single-season ${label}s with ${fv}`
+  // Season end: the chase was told as it happened; this is the final number on the book.
+  return `${entry.playerName} finishes with ${fv} ${label}s, an all-time league record`
 }
 
 function recordBreakBody(
@@ -522,10 +528,10 @@ function recordBreakBody(
 ): string {
   const fv = fmtValue(stat, entry.value)
   const label = recordLabel(stat)
-  let body = `${entry.playerName} (${entry.teamAbbr}) recorded ${fv} ${label}s in the ${entry.year} season.`
+  let body = `${entry.playerName} (${entry.teamAbbr}) finished the ${seasonLabel(entry.year)} season with ${fv} ${label}s, the most in a single season in league history.`
   if (displaced) {
     const dv = fmtValue(stat, displaced.value)
-    body += ` The previous record was held by ${displaced.playerName} (${displaced.teamAbbr}, ${displaced.year}) with ${dv}.`
+    body += ` The old mark was ${dv}, set by ${displaced.playerName} (${displaced.teamAbbr}) in ${seasonLabel(displaced.year)}.`
   }
   return body
 }
@@ -706,6 +712,21 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
     const prior = bookAtSeasonStart[key] ?? []
     if (!best || prior.length < RECORD_BOOK_MIN_ENTRIES) continue
     if (best.value <= prior[0]!.value) continue
+    if (key === 'savePct') {
+      // No imported book carries save percentage: its board is the save's own
+      // seasons, so it is the best since the save began, never "all-time".
+      const since = seasonLabel(state.seasons.find((sn) => sn.userTeamRank > 0)?.year ?? year)
+      const prev = prior[0]!
+      const fv = fmtValue(key, best.value)
+      newsSeeds.push({
+        category: 'milestone',
+        headline: `${best.playerName} posts the best save percentage since ${since}: ${fv}`,
+        body: `${best.playerName} (${best.teamAbbr}) finished the ${seasonLabel(year)} season at ${fv}, ` +
+          `ahead of ${prev.playerName}'s ${fmtValue(key, prev.value)} (${prev.teamAbbr}, ${seasonLabel(prev.year)}) for the best in the league since ${since}.`,
+        playerId: best.playerId,
+      })
+      continue
+    }
     newsSeeds.push({
       category: 'milestone',
       headline: recordBreakHeadline(best, key),
