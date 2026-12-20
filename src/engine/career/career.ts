@@ -593,7 +593,7 @@ import {
   type WatchItem,
   type WireItem,
 } from '@engine/story/beatDesk'
-import { FARM_DEALS_HEADS_UP, INSIDER_INJURY, LEAGUE_RADAR } from '@engine/story/beatPools'
+import { AI_EXTENSION_NEWS, FARM_DEALS_HEADS_UP, INSIDER_INJURY, LEAGUE_RADAR } from '@engine/story/beatPools'
 import {
   discloseInjury,
   nextDisclosureBeat,
@@ -827,6 +827,9 @@ import {
   aiResignFarmDay,
   arbitrationEligible,
   ownClubAsk,
+  aiExtensionOffer,
+  aiExtensionSlot,
+  AI_EXTENSION_OVERALL,
   askTerms,
   capUsedFor,
   capHitFor,
@@ -2162,6 +2165,8 @@ export class Career {
   /** Deals signed in-season that start NEXT season (Playtest 2026-08-26 §E2).
    *  They do not touch the running contract; the rollover writes them on. */
   private pendingExtensions: PendingExtension[] = []
+  /** AI clubs' early extensions (aiExtensionTick), kept apart from the GM's own. */
+  private aiPendingExtensions: PendingExtension[] = []
   /** Deals agreed in the spring that start next season (see applySpringDeals). */
   private springDeals: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: ContractOffer; age: number; rolePitch?: NegotiationState['rolePitch'] }> = []
   /** The season whose undecided-RFA prompt the GM has answered. Not saved: a
@@ -11799,6 +11804,11 @@ export class Career {
       const attempts = dl <= 5 ? 2.2 : dl <= 20 ? 1.7 : 1.5
       // The holiday freeze stops the clock on league talks too.
       if (!this.inTradeFreeze(day)) this.leagueMarketTick(dl <= 5 ? 'deadline' : 'inSeason', attempts, day)
+      if (this.phase === 'regularSeason') {
+        const last = this.matchDays[this.matchDays.length - 1] ?? 0
+        this.currentDay = day
+        if (last > 0) this.aiExtensionTick('season', day / last)
+      }
     }
     this.currentDay = day
     if (this.phase === 'regularSeason') this.storyTickDay(day, outcomes)
@@ -15874,6 +15884,8 @@ export class Career {
           // call back to the runner-up, once each a man.
           memo: (os.faMemo ??= {}),
         })
+        // The quiet days after the frenzy: AI clubs extend their core.
+        this.aiExtensionTick('summer', os.faDay)
         // The men who chose a rival over the GM's offer signed this day too.
         res.signings.unshift(...answered)
         this.shapeAiDeals(res.signings)
@@ -25500,7 +25512,7 @@ export class Career {
     for (let k = 0; k < 5; k++) {
       const season = first + k
       const dead = this.deadCapSchedule.filter((e) => e.year === season).reduce((s, e) => s + e.amount, 0)
-      const ext = this.pendingExtensions
+      const ext = this.userPendingExtensions()
         .filter((e) => season >= e.startYear && season < e.startYear + e.years)
         .reduce((s, e) => s + e.salary, 0)
       const onDeals = roster.filter((p) => p.contract.yearsRemaining > k && p.id !== player.id)
@@ -25875,7 +25887,7 @@ export class Career {
       onOwnRoster: onRoster,
       beforeJuly: this.ownSummerTalksOpen(),
       pastJanuary: this.pastJanuaryFirst(),
-      alreadyExtended: this.pendingExtensions.some((e) => e.playerId === playerId),
+      alreadyExtended: this.allPendingExtensions().some((e) => e.playerId === playerId),
     })
   }
 
@@ -25887,6 +25899,89 @@ export class Career {
   }
 
   /** The season a deal being extended today starts paying, one past its last year. */
+  /** Extensions on men the GM holds now: his own deals, and any AI deal that
+   *  came with a player he traded for. An extended man he traded away is no
+   *  longer on his books. */
+  private userPendingExtensions(): PendingExtension[] {
+    const org = this.ownOrgIds()
+    return this.allPendingExtensions().filter((e) => org.has(e.playerId))
+  }
+
+  /** Every signed extension not yet started, the GM's and the AI clubs'. */
+  private allPendingExtensions(): PendingExtension[] {
+    return [...this.pendingExtensions, ...this.aiPendingExtensions]
+  }
+
+  /**
+   * AI clubs lock up their core a year early (aiExtensionSlot): in the quiet
+   * days of July, through the fall, and in the run-up to the deadline. The
+   * deal waits in aiPendingExtensions and starts at rollover like the GM's own.
+   * `at` is the FA day in summer, or the share of the regular season played.
+   */
+  private aiExtensionTick(mode: 'summer' | 'season', at: number): void {
+    if (mode === 'season' && this.deadlineDay > 0 && this.currentDay > this.deadlineDay) return
+    const startYear = this.extensionStartYear()
+    const extended = new Set(this.allPendingExtensions().map((e) => e.playerId))
+    const due: Array<{ team: Team; p: Player; when: 'summer' | 'fall' | 'winter' }> = []
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      for (const id of team.roster) {
+        const p = this.data.players.get(id)
+        if (!p || p.contract.yearsRemaining !== 1 || extended.has(id as string)) continue
+        if (ratedOverall(p) < AI_EXTENSION_OVERALL) continue
+        const slot = aiExtensionSlot(p, this.year)
+        if (slot.when === 'june') continue
+        if (mode === 'summer' ? slot.when !== 'summer' || at < slot.at : slot.when === 'summer' || at < slot.at) continue
+        // A man on a one-year deal can't extend until January 1 (TALKS_CALENDAR).
+        if (p.contract.termYears === 1 && (mode === 'summer' || at < 0.4)) continue
+        due.push({ team, p, when: slot.when })
+      }
+    }
+    if (due.length === 0) return
+    const ctx = this.resignPersonaCtx()
+    for (const { team, p, when } of due) {
+      let committed = 0
+      for (const id of team.roster) {
+        const q = this.data.players.get(id)
+        if (!q) continue
+        const ext = this.allPendingExtensions().find((e) => e.playerId === (id as string))
+        committed += ext ? ext.salary : q.contract.yearsRemaining > 1 ? q.contract.salary : 0
+      }
+      const offer = aiExtensionOffer({
+        team, player: p, players: this.data.players, year: this.year, committedNext: committed,
+        persona: ctx.personaOf(team.id), posture: ctx.postureOf(team.id),
+      })
+      if (!offer) continue
+      this.aiPendingExtensions.push({
+        playerId: p.id as string, salary: offer.salary, years: offer.years,
+        signedYear: this.year, startYear, clause: 'none', signingBonusPct: 0,
+        noTradeClause: false, aiTeamId: team.id as string,
+      })
+      this.telemetry.season(this.year).aiExtensions[when]++
+      this.reportAiExtension(team, p, offer)
+    }
+  }
+
+  /** The wire line for an AI extension (game-writing: facts only, one voice). */
+  private reportAiExtension(team: Team, p: Player, offer: { salary: number; years: number }): void {
+    const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
+    const n = words[offer.years] ?? String(offer.years)
+    const pos = p.position === 'D' ? 'defenceman' : p.position === 'G' ? 'goaltender' : p.position === 'C' ? 'centre' : 'winger'
+    const body = renderStable(AI_EXTENSION_NEWS, { rfa: contractStatus(p) === 'RFA' }, `aiext|${p.id as string}|${this.year}`, {
+      team: team.name, name: p.name, pos,
+      term: `${n} year${offer.years === 1 ? '' : 's'}`,
+      termAdj: `${n}-year`,
+      more: `${n} more year${offer.years === 1 ? '' : 's'}`,
+      aav: moneyWords(offer.salary),
+    })
+    const star = ratedOverall(p) >= 80
+    this.pushNews('contract', `${team.abbreviation} extend ${p.name}`, body, {
+      playerId: p.id as string, teamId: team.id as string, salience: star ? 50 : 25,
+    })
+  }
+
   private extensionStartYear(): number {
     return this.year + (this.contractsRolledOver() ? 2 : 1)
   }
@@ -25912,7 +26007,7 @@ export class Career {
   private extensionCapCheck(salary: number): ReturnType<typeof fitsNextSeason> {
     return fitsNextSeason({
       roster: this.ownRosterPlayers(),
-      pending: this.pendingExtensions,
+      pending: this.userPendingExtensions(),
       salary,
       cap: this.userTeam.finances.salaryCap,
       deadCapNextSeason: this.deadCapSchedule
@@ -25930,12 +26025,13 @@ export class Career {
    */
   private applyPendingExtensions(newYear: number): Set<string> {
     const started = new Set<string>()
-    if (this.pendingExtensions.length === 0) {
+    if (this.pendingExtensions.length === 0 && this.aiPendingExtensions.length === 0) {
       this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
       return started
     }
-    const due = this.pendingExtensions.filter((e) => e.startYear <= newYear)
+    const due = this.allPendingExtensions().filter((e) => e.startYear <= newYear)
     this.pendingExtensions = this.pendingExtensions.filter((e) => e.startYear > newYear)
+    this.aiPendingExtensions = this.aiPendingExtensions.filter((e) => e.startYear > newYear)
     for (const e of due) {
       const p = this.data.players.get(asPlayerId(e.playerId))
       // A man who retired before his extension started never collects on it.
@@ -25955,6 +26051,8 @@ export class Career {
       started.add(e.playerId)
       // A man on a signed extension is never an expiring contract.
       this.resignStatus.delete(asPlayerId(e.playerId))
+      // An AI club's extension was news the day it was signed.
+      if (!this.ownOrgIds().has(e.playerId)) continue
       this.pushNews(
         'contract',
         `${p.name}'s extension kicks in`,
@@ -25968,7 +26066,7 @@ export class Career {
 
   /** The extensions on the books, for the UI. */
   getPendingExtensions(): Array<PendingExtension & { name: string }> {
-    return this.pendingExtensions.map((e) => ({
+    return this.userPendingExtensions().map((e) => ({
       ...e,
       name: this.data.players.get(asPlayerId(e.playerId))?.name ?? e.playerId,
     }))
@@ -33324,7 +33422,7 @@ export class Career {
      *  guess whether an offer he was made is actionable. ── */
     if (profile.profileContract) {
       const idStr = pid as string
-      const signed = this.pendingExtensions.find((e) => e.playerId === idStr)
+      const signed = this.allPendingExtensions().find((e) => e.playerId === idStr)
       if (signed) {
         profile.profileContract.extension = {
           salary: signed.salary, years: signed.years, startYear: signed.startYear,
@@ -37938,7 +38036,7 @@ export class Career {
     const subject = r.subjectId ? this.data.players.get(asPlayerId(r.subjectId)) : undefined
     const subjectSigned =
       !!subject &&
-      (subject.contract.yearsRemaining > 1 || this.pendingExtensions.some((x) => x.playerId === r.subjectId)) &&
+      (subject.contract.yearsRemaining > 1 || this.allPendingExtensions().some((x) => x.playerId === r.subjectId)) &&
       this.ownOrgIds().has(r.subjectId as string)
     const verdict = judgeOwnerCommitment(r, {
       arrivals,
@@ -44514,6 +44612,7 @@ export class Career {
       coachTenure: [...this.coachTenure.entries()],
       midSeasonCoachFirings: this.midSeasonCoachFirings,
       pendingExtensions: this.pendingExtensions.map((e) => ({ ...e })),
+      aiPendingExtensions: this.aiPendingExtensions.map((e) => ({ ...e })),
       ...(this.springDeals.length > 0 ? { springDeals: structuredClone(this.springDeals) } : {}),
       faPool: this.faPool.map((id) => id as string),
       extensionDiscounts: this.extensionDiscounts.map((d) => ({ ...d })),
@@ -44909,6 +45008,7 @@ export class Career {
     career.midSeasonCoachFirings = snapshot.midSeasonCoachFirings ?? 0
     // E2: an extension answered before the save survives it, with its teeth.
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
+    career.aiPendingExtensions = (snapshot.aiPendingExtensions ?? []).map((e) => ({ ...e }))
     career.springDeals = structuredClone(snapshot.springDeals ?? [])
     career.extensionDiscounts = (snapshot.extensionDiscounts ?? []).map((d) => ({ ...d }))
     // E1: which farm stories have already been told, so a reload never repeats one.

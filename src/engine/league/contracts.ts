@@ -640,6 +640,60 @@ export function testsMarket(player: Player, year: number): boolean {
   return roll < Math.max(0.05, Math.min(0.45, p))
 }
 
+/** Core men only: an AI club extends the players it builds around early and
+ *  leaves the depth to June. */
+export const AI_EXTENSION_OVERALL = 72
+
+/**
+ * WHEN AN AI CLUB EXTENDS ITS MAN, if it does. Real clubs lock up most of
+ * their core a year early: some the week the market quiets in July, more
+ * through the fall, a few in the run-up to the deadline; the rest go to June.
+ * Before 2026-12-20 every AI re-signing happened in one June batch (one AI
+ * extension in four autopilot seasons; docs/CONTRACTS-AUDIT.md). Deterministic
+ * per man and season: `summer` from FA day 3 on, `fall` and `winter` as a share
+ * of the regular season (the deadline sits at 0.75), `june` for no early deal.
+ */
+export function aiExtensionSlot(player: Player, year: number): { when: 'summer' | 'fall' | 'winter' | 'june'; at: number } {
+  const rng = new Rng(deriveSeed(hashId(player.id as string), year, 9101))
+  const r = rng.float(0, 1)
+  const at = rng.float(0, 1)
+  if (r < 0.3) return { when: 'summer', at: 3 + Math.floor(at * 6) }
+  if (r < 0.6) return { when: 'fall', at: at * 0.35 }
+  if (r < 0.75) return { when: 'winter', at: 0.45 + at * 0.28 }
+  return { when: 'june', at: 0 }
+}
+
+/**
+ * The deal an AI club offers its own final-year man today, or null when it
+ * won't: he isn't core, it doesn't want him back, his camp wants July 1, or
+ * the deal doesn't fit NEXT season's books with a cushion. `committedNext` is
+ * the club's payroll already promised to next season (deals running past this
+ * one plus extensions already signed). Priced like a June re-signing
+ * (ownClubAsk), so an early deal is neither a bargain nor a premium.
+ */
+export function aiExtensionOffer(args: {
+  team: Team
+  player: Player
+  players: Map<PlayerId, Player>
+  year: number
+  committedNext: number
+  persona: { loyalty: number; capDiscipline: number }
+  posture: 'contend' | 'retool' | 'rebuild'
+}): { salary: number; years: number } | null {
+  const { team, player, players, year } = args
+  if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
+  if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
+  const status = contractStatus(player)
+  if (status === 'UFA') {
+    if (!personaWantsBack(team, player, players, args.persona, args.posture)) return null
+    if (testsMarket(player, year)) return null
+  }
+  const ask = ownClubAsk(player, year)
+  const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
+  if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return null
+  return { salary: ask.salary, years: Math.min(8, ask.years) }
+}
+
 /**
  * Resign stage: each AI club offers its expiring keepers their full ask, best
  * players first, while the new deal fits under the cap (the expiring player's

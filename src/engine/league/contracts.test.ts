@@ -25,7 +25,9 @@ import {
   releasePlayer,
   signPlayer,
   testsMarket,
-  ownClubAsk
+  ownClubAsk,
+  aiExtensionSlot,
+  aiExtensionOffer
 } from './contracts'
 
 /** Raw attributes with every field set to the same value, for control. */
@@ -776,5 +778,40 @@ describe('a restricted man asks his own club less (CONTRACTS-AUDIT F7)', () => {
     expect(share(young)).toBeGreaterThanOrEqual(0.79)
     expect(share(arb)).toBeLessThan(1)
     expect(share(arb)).toBeGreaterThan(share(young) - 0.001)
+  })
+})
+
+describe('AI clubs extend their core early (CONTRACTS-AUDIT F8)', () => {
+  it('spreads the early deals over summer, fall and the run-up to the deadline, and leaves some to June', () => {
+    const tally = { summer: 0, fall: 0, winter: 0, june: 0 }
+    for (let i = 0; i < 400; i++) {
+      const slot = aiExtensionSlot(mkSkater(`slot-${i}`, 78, 26), 2027)
+      tally[slot.when]++
+      if (slot.when === 'winter') expect(slot.at).toBeLessThan(0.75) // before the deadline
+      expect(aiExtensionSlot(mkSkater(`slot-${i}`, 78, 26), 2027)).toEqual(slot)
+    }
+    expect(tally.summer + tally.fall).toBeGreaterThan(tally.winter)
+    expect(tally.winter).toBeGreaterThan(0)
+    expect(tally.june).toBeGreaterThan(0)
+  })
+
+  it('offers a final-year core man his own-club price when it fits next season', () => {
+    const data = gen()
+    const team = teamAt(data, 1)
+    const p = mkSkater('ext-core', 80, 24)
+    p.contract.yearsRemaining = 1
+    data.players.set(p.id, p)
+    team.roster.push(p.id)
+    const persona = { loyalty: 0.5, capDiscipline: 0.5 }
+    const offer = aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })
+    expect(offer).toEqual({ salary: ownClubAsk(p, 2026).salary, years: Math.min(8, ownClubAsk(p, 2026).years) })
+    // Not with two years left, not for depth, not when next season is full.
+    p.contract.yearsRemaining = 2
+    expect(aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })).toBeNull()
+    p.contract.yearsRemaining = 1
+    expect(aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: team.finances.salaryCap, persona, posture: 'retool' })).toBeNull()
+    const depth = mkSkater('ext-depth', 55, 24)
+    depth.contract.yearsRemaining = 1
+    expect(aiExtensionOffer({ team, player: depth, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })).toBeNull()
   })
 })

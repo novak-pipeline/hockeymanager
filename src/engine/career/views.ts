@@ -3640,6 +3640,8 @@ export interface CareerSnapshot {
   midSeasonCoachFirings?: number
   /** In-season extensions signed but not yet started (E2). Optional/additive. */
   pendingExtensions?: PendingExtension[]
+  /** AI clubs' early extensions waiting to start (additive 2026-12-20). */
+  aiPendingExtensions?: PendingExtension[]
   /** Deals agreed in the spring that start next season. Optional/additive. */
   springDeals?: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: import('../league/negotiation').ContractOffer; age: number; rolePitch?: import('../league/negotiation').NegotiationState['rolePitch'] }>
   /** The free-agent market as it stood. Without it a load rebuilt the list from

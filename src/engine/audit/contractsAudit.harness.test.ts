@@ -347,6 +347,8 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
     let prev = snapshot(c)
     const seen = new Map<string, Snap>(prev)
     let prevFa = new Set<string>((c.faPool as any[]).map(String))
+    const overState = new Map<string, boolean>()
+    const overEvents: any[] = []
     const openings: any[] = []
     const batteries: any[] = []
     const classes: any[] = []
@@ -359,6 +361,24 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
       onStep: () => {
         const now = snapshot(c)
         const w = where(c)
+        // Over-cap watch: the step on which an AI club first crosses the
+        // ceiling, and what came onto its NHL roster that step.
+        for (const tid of c.data.league.teams) {
+          if (tid === c.userTeamId) continue
+          const t = c.data.teams.get(tid)
+          if (!t) continue
+          const used = capUsedFor(t, c.data.players)
+          const isOver = used > t.finances.salaryCap
+          const key = t.abbreviation
+          const was = overState.get(key)
+          if (isOver && !was) {
+            const ids: string[] = t.roster.map(String)
+            const arrivals = ids.filter((id) => { const a = prev.get(id); return !a || a.team !== key || a.farm || a.salary !== now.get(id)?.salary })
+              .map((id) => { const p = c.data.players.get(id); const a = prev.get(id); const b = now.get(id); return `${p?.name} ${a ? (a.team !== key ? 'from ' + a.team : a.farm ? 'up from farm' : 'new deal') : 'new'} $${r2((b?.salary ?? 0) / 1e6)}M${a && a.team === key && !a.farm ? ' (was $' + r2(a.salary / 1e6) + 'M)' : ''}` })
+            overEvents.push({ year: c.year, phase: c.phase, stage: c.offseason?.stage ?? '', faDay: c.offseason?.faDay ?? null, day: c.currentDay, team: key, pct: r1((used / t.finances.salaryCap) * 100), arrivals: arrivals.slice(0, 8) })
+          }
+          overState.set(key, isOver)
+        }
         for (const [id, s] of now) {
           const p0 = prev.get(id)
           if (p0 && p0.salary === s.salary && p0.expiry === s.expiry) continue
@@ -444,7 +464,9 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
         user: signings.filter((s) => s.user).map((s) => `${s.year} ${s.kind} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years} ask ${s.askPct}`),
       },
       classes, openings, batteries,
-      telemetry: c.telemetry?.seasons ? [...c.telemetry.seasons.values()].map((s: any) => ({ year: s.year, offerSheets: s.offerSheets, faSignings: s.faSignings, resigns: s.resigns, floorSignings: s.floorSignings })) : null,
+      telemetry: c.telemetry?.seasons ? [...c.telemetry.seasons.values()].map((s: any) => ({ year: s.year, offerSheets: s.offerSheets, faSignings: s.faSignings, resigns: s.resigns, aiExtensions: s.aiExtensions, floorSignings: s.floorSignings })) : null,
+      overEvents,
+      contractNews: (c.news ?? []).filter((n: any) => / extend | match .*offer sheet|test the market/.test(n.headline)).slice(-40).map((n: any) => `${n.headline} | ${n.body}`),
     }
     if (OUT) writeFileSync(OUT, JSON.stringify({ ...report, rows: signings }, null, 2))
     console.log(JSON.stringify({ seasons: played, signings: report.signings.byKind }, null, 1))

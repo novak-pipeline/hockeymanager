@@ -846,3 +846,19 @@ export const LEAGUE_RADAR: ContentVariant[] = [
   { id: 'lr.c', text: `The hot seat list, updated: {list}. Boards are watching.` },
   { id: 'lr.d', text: `If you are a head coach on this list, your phone is not ringing for good reasons: {list}.` },
 ]
+
+/* AI club extends a final-year man before June (wire / beat writer).
+ * slots: {team} {name} {pos} {term} "three years", {termAdj} "three-year",
+ * {more} "three more years", {aav} "$6.5 million". ctx: rfa. */
+export const AI_EXTENSION_NEWS: ContentVariant[] = [
+  { id: 'ax.r.a', conditions: { rfa: true }, text: `The {team} signed {name} to a {termAdj} extension worth {aav} a season. It starts next season; he was a year from restricted free agency.` },
+  { id: 'ax.r.b', conditions: { rfa: true }, text: `{name} won't get to restricted free agency. The {team} extended the {pos} for {term} at {aav} a season, from next season on.` },
+  { id: 'ax.r.c', conditions: { rfa: true }, text: `The {team} got {name} done early: {term} at {aav} a season, starting when his current deal runs out next summer.` },
+  { id: 'ax.r.d', conditions: { rfa: true }, text: `A year before his rights came up, {name} signed on for {more} with the {team} at {aav} a season.` },
+  { id: 'ax.r.e', conditions: { rfa: true }, text: `No qualifying offer needed. The {team} and {name} agreed on {term} at {aav} a season, kicking in next season.` },
+  { id: 'ax.u.a', conditions: { rfa: false }, text: `The {team} signed {name} to a {termAdj} extension worth {aav} a season. He was a year from unrestricted free agency.` },
+  { id: 'ax.u.b', conditions: { rfa: false }, text: `{name} won't be on next summer's market. The {team} extended the {pos} for {term} at {aav} a season.` },
+  { id: 'ax.u.c', conditions: { rfa: false }, text: `The {team} took {name} off the board a year early: {term} at {aav} a season, starting next season.` },
+  { id: 'ax.u.d', conditions: { rfa: false }, text: `{name} signed for {more} with the {team} at {aav} a season, a year before he could have walked.` },
+  { id: 'ax.u.e', conditions: { rfa: false }, text: `The {team} kept their {pos}. {name} agreed to {term} at {aav} a season, starting when his current deal ends.` },
+]
