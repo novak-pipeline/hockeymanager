@@ -981,6 +981,9 @@ export interface PositionProficiencyView {
 export interface PlayerProfileView extends PlayerBadge {
   /** Consequences: "Acquired from X for Y — how it's aged" lines (newest last). Additive. */
   tradeHindsight?: string[]
+  /** Record chases under way this season ("On pace for 61 goals. The Florida
+   *  Panthers record...: Pavel Bure's 59 in 2000–01."), biggest first, max 3. Additive. */
+  recordChases?: string[]
   teamId: string | null
   teamName: string | null
   /** Positions the player can play, with proficiency (natural first). */
@@ -4675,6 +4678,42 @@ export interface ScoutingView {
  * League history hub — all-time record boards, archived seasons, award history
  * and retired legends / Hall of Fame. Response to 'getHistory'.
  */
+/* ── Trade trees (docs/CHRONICLE.md). Additive. ── */
+
+export interface TradeTreeNodeView {
+  /** The man's name, or the pick in words ("PHI's 2028 first-round pick"). */
+  label: string
+  playerId?: string
+  position?: string
+  /** What it became, one factual line ("212 points in 340 games for BOS, and still there."). */
+  line: string
+  /** Over the children when it was flipped ("BOS got back:"). */
+  via?: string
+  children?: TradeTreeNodeView[]
+}
+
+export interface TradeTreeSideView {
+  teamId: string
+  abbr: string
+  name: string
+  /** "BOS got 312 points and 41 goalie wins from it, one flip deep." */
+  summary: string
+  /** What this side received in the deal, each with its branch. */
+  nodes: TradeTreeNodeView[]
+}
+
+export interface TradeTreeView {
+  eventId: string
+  /** "in the summer of 2028" / "during the 2027–28 season". */
+  when: string
+  year: number
+  headline: string
+  userInvolved: boolean
+  /** Who has had the better of it, in words, or "too early to call". */
+  verdict: string
+  sides: TradeTreeSideView[]
+}
+
 export interface HistoryView {
   /** Top-10 single-season boards (value descending). */
   singleSeason: {

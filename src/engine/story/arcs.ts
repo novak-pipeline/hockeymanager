@@ -68,6 +68,11 @@ export interface ArcsState {
   arcs: Arc[]
   /** Monotonically increasing; used to generate stable arc IDs. */
   counter: number
+  /** Milestone approaches already told (`${playerId}|${stat}|${milestone}`).
+   *  The approach arc can be evicted by the live-arc cap and re-created; this
+   *  is what stops "closing in on 100 goals" running four times at 91.
+   *  Optional/additive. */
+  announced?: string[]
 }
 
 /**
@@ -1266,7 +1271,15 @@ function detectMilestone(
           })
         }
       } else if (!existingMilestoneIds.has(pl.playerId) && !existingArc && milestone - currentVal <= MILESTONE_APPROACH_WINDOW) {
-        // Approaching — create arc.
+        // Approaching — create arc. Told once per milestone, however often the
+        // arc is evicted and re-created.
+        const toldKey = `${pl.playerId}|${stat}|${milestone}`
+        const announced = (state.announced ??= [])
+        const alreadyTold = announced.includes(toldKey)
+        if (!alreadyTold) {
+          announced.push(toldKey)
+          if (announced.length > 800) announced.splice(0, announced.length - 800)
+        }
         const remaining = milestone - currentVal
         state.counter += 1
         const arc: Arc = {
@@ -1298,7 +1311,7 @@ function detectMilestone(
           `ms|${pl.playerId}|${stat}|${milestone}`,
         )
         const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
-        seeds.push({
+        if (!alreadyTold) seeds.push({
           category: 'milestone',
           headline: msV ? cap(renderTemplate(msV.text, msSlots)) : `${name} closing in on ${fmt(milestone)} career ${stat}`,
           body: msV ? cap(renderTemplate(msV.text2 ?? '', msSlots)) : `${name} has ${fmt(currentVal)} career ${stat}.`,

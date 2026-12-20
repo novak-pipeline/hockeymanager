@@ -451,7 +451,6 @@ import type {
 import {
   archiveSeason,
   emptyRecords,
-  recordWatch,
   registerRetirements,
   RECORD_BOOK_MIN_ENTRIES,
   seedRecordsHistory,
@@ -660,6 +659,24 @@ import {
 import { markUsed, renderTemplate, tidyProse, type ContentCtx, type ContentUse, type ContentVariant } from '@engine/story/contentEngine'
 import { feedPostHeadline, aOrAn, oneSentence, playoffSafePool, possessive, prosaicList, renderStable, stableSeed } from '@engine/story/prose'
 import { writeBeat } from '@engine/story/beatWriter'
+import {
+  buildClubChaseBook,
+  chaseKey,
+  chaseStage,
+  emptyStreakBook,
+  fileStreak,
+  projectSeason,
+  stagesThrough,
+  streakRecord,
+  STAGE_RANK,
+  STREAK_BOOK_MIN_RUN,
+  type BookLine,
+  type ChaseStage,
+  type ChaseStat,
+  type ChaseTarget,
+  type StreakBook,
+} from '@engine/story/recordChase'
+import { RECORD_CHASE_POOL } from '@engine/story/recordChaseWords'
 import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCallup, type PosGroup } from './callups'
 import {
   ANNIVERSARY_POOL,
@@ -2008,11 +2025,6 @@ export class Career {
    *  transient (re-seeds after load, which is correct — nothing to re-announce). */
   private milestonesFired = new Set<string>()
   private milestonesSeeded = false
-  /** In-season all-time single-season record chase/break news already fired
-   *  (`${pid}:points:break:${year}` …). Seeded on first tick so a mid-season load
-   *  never re-announces; transient (re-seeds after load, which is correct). */
-  private recordWatchFired = new Set<string>()
-  private recordWatchSeeded = false
   /** `${oppId}:${gameDay}` matchups already given an advance-scout report (transient). */
   private oppReported = new Set<string>()
   /** Per-player opinion timeline (rating/stars/knowledge over the season). */
@@ -3733,59 +3745,326 @@ export class Career {
     }
   }
 
-  /**
-   * The moment a player actually BREAKS the all-time single-season points or
-   * goals record. The existing pace-watch already flags who's ON TRACK; this is
-   * the discrete "the record is gone" beat (for anyone in the league), which a
-   * projection can't give. Seeds already-broken keys on the first tick so a
-   * mid-season load can't re-announce. Fires from storyTickDay.
-   */
-  private emitRecordWatch(_day: number, outcomes: GameOutcome[]): void {
-    // A half-written book holds no records: until a board carries real marks,
-    // its "#1" is just whoever led the league last year (playtest C4).
-    const established = (b: { length: number }): boolean => b.length >= RECORD_BOOK_MIN_ENTRIES
-    const ptsRec = established(this.recordsState.singleSeason.points) ? this.recordsState.singleSeason.points[0] : undefined
-    const gRec = established(this.recordsState.singleSeason.goals) ? this.recordsState.singleSeason.goals[0] : undefined
-    if (!ptsRec && !gRec) return
-    const y = this.year
+  /* ───────────────────── record chases (docs/CHRONICLE.md) ───────────────────── */
 
-    // Seed already-broken thresholds silently (covers a mid-season load).
-    if (!this.recordWatchSeeded) {
-      for (const [pid, t] of this.totals) {
-        const key = pid as string
-        if (ptsRec && t.goals + t.assists > ptsRec.value) this.recordWatchFired.add(`${key}:points:${y}`)
-        if (gRec && t.goals > gRec.value) this.recordWatchFired.add(`${key}:goals:${y}`)
+  /** The GM's club books (season, rookie, franchise career), built once a season (the
+   *  archived lines they read only change at rollover). Transient. */
+  private chaseBookCache: {
+    key: string
+    club: { season: ChaseTarget[]; rookie: ChaseTarget[]; career: ChaseTarget[] }
+    /** playerId → his archived (pre-season) totals at the GM's club. */
+    atClub: Map<string, { gp: number; goals: number; assists: number; wins: number; shutouts: number }>
+  } | null = null
+  /** First tick of this Career instance: an old save loaded mid-season marks
+   *  the chases already under way as told, so nothing re-announces. */
+  private chaseSeeded = false
+
+  private chaseBooks(): NonNullable<Career['chaseBookCache']> {
+    const clubId = this.userTeamId as string
+    const key = `${this.year}|${clubId}`
+    if (this.chaseBookCache?.key === key) return this.chaseBookCache
+    const team = this.userTeam
+    const label = this.historyLeagueLabel()
+    const retiredFrom = new Map(this.clubStatus.retiredFrom)
+    const clubLines: BookLine[] = []
+    const clubSimYears = new Set<number>()
+    for (const p of this.data.players.values()) {
+      const nhl = p.stats.filter((s) => s.league !== 'ahl')
+      const imported = this.importedCareerOf(p)
+      const firstNhl = nhl.reduce<number | null>((m, s) => (s.gamesPlayed > 0 && (m === null || s.season < m) ? s.season : m), null)
+      const simYears = new Set<number>()
+      for (const s of nhl) {
+        if (s.gamesPlayed <= 0) continue
+        const line: BookLine = {
+          playerId: p.id as string, name: p.name, position: p.position, year: s.season, gp: s.gamesPlayed,
+          goals: s.ev.goals + s.pp.goals + s.pk.goals, assists: s.ev.assists + s.pp.assists + s.pk.assists,
+          wins: s.wins ?? 0, shutouts: s.shutouts, pim: s.penaltyMinutes,
+          // A true first NHL season: no imported games in this league, young enough to debut.
+          rookie: s.season === firstNhl && (!imported || imported.gamesPlayed === 0) &&
+            p.age - (this.year - s.season) <= DEBUT_PLAUSIBLE_MAX_AGE,
+        }
+        const mine = s.teamId === clubId ||
+          (s.teamId === 'FA' && p.retiredYear === s.season && retiredFrom.get(p.id as string) === clubId)
+        if (!mine) continue
+        simYears.add(s.season)
+        clubSimYears.add(s.season)
+        clubLines.push(line)
       }
-      this.recordWatchSeeded = true
-      return
+      if (label !== null) {
+        for (const h of p.careerHistory ?? []) {
+          if (h.league !== label || h.club !== team.name || simYears.has(h.year)) continue
+          clubLines.push({
+            playerId: p.id as string, name: p.name, position: p.position, year: h.year, gp: h.gamesPlayed,
+            goals: h.goals, assists: h.assists, wins: h.wins, shutouts: h.shutouts, pim: h.penaltyMinutes, rookie: false,
+          })
+        }
+      }
     }
+    const importedAll = this.clubStatus.importedRecords ?? []
+    const club = buildClubChaseBook({
+      lines: clubLines,
+      imported: importedAll.filter((r) => r.club === team.name),
+      simSeasons: clubSimYears.size,
+    })
+    const atClub = new Map<string, { gp: number; goals: number; assists: number; wins: number; shutouts: number }>()
+    for (const l of clubLines) {
+      const t = atClub.get(l.playerId) ?? { gp: 0, goals: 0, assists: 0, wins: 0, shutouts: 0 }
+      t.gp += l.gp; t.goals += l.goals; t.assists += l.assists; t.wins += l.wins; t.shutouts += l.shutouts
+      atClub.set(l.playerId, t)
+    }
+    this.chaseBookCache = { key, club, atClub }
+    return this.chaseBookCache
+  }
 
-    const played = new Set<string>()
-    for (const res of outcomes) for (const [pid] of res.playerStats) played.add(pid as string)
-    for (const pid of played) {
-      const p = this.data.players.get(asPlayerId(pid))
-      const t = this.totals.get(asPlayerId(pid))
-      if (!p || !t) continue
-      if (ptsRec) this.checkRecordBreak(pid, p, 'points', t.goals + t.assists, ptsRec)
-      if (gRec) this.checkRecordBreak(pid, p, 'goals', t.goals, gRec)
+  /** League single-season marks (established boards only). Save percentage is
+   *  left out: no imported book carries it, so its board is the save's own era. */
+  private leagueSeasonTargets(): ChaseTarget[] {
+    const out: ChaseTarget[] = []
+    const ss = this.recordsState.singleSeason
+    for (const stat of ['goals', 'assists', 'points', 'wins', 'shutouts'] as const) {
+      const board = ss[stat] ?? []
+      if (board.length < RECORD_BOOK_MIN_ENTRIES) continue
+      const top = board[0]!
+      out.push({ scope: 'league', stat, mark: { value: top.value, holder: top.playerName, holderId: top.playerId, year: top.year } })
+    }
+    return out
+  }
+
+  private ensureStreakBook(): StreakBook {
+    return (this.recordsState.streakBook ??= emptyStreakBook(this.year))
+  }
+
+  /** A finished point streak goes on the save's streak book. */
+  private filePointStreak(pid: string, run: number): void {
+    if (run < STREAK_BOOK_MIN_RUN) return
+    const p = this.data.players.get(asPlayerId(pid))
+    const tid = this.teamOf(asPlayerId(pid))
+    const team = tid ? this.data.teams.get(tid) : undefined
+    if (!p || !team) return
+    fileStreak(this.ensureStreakBook(), 'points', { value: run, id: pid, name: p.name, teamId: team.id as string, teamAbbr: team.abbreviation, year: this.year })
+  }
+
+  /** A finished team winning streak goes on the save's streak book. */
+  private fileWinStreak(teamId: string, run: number): void {
+    if (run < STREAK_BOOK_MIN_RUN) return
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!team) return
+    fileStreak(this.ensureStreakBook(), 'teamWins', { value: run, id: teamId, name: team.name, teamId, teamAbbr: team.abbreviation, year: this.year })
+  }
+
+  /** Season over: the runs still going end with it. */
+  private fileOpenStreaks(): void {
+    for (const [pid, n] of this.pointStreaks) this.filePointStreak(pid, n)
+    for (const [tid, n] of this.teamStreaks) if (n > 0) this.fileWinStreak(tid, n)
+  }
+
+  /** Every live chase for one man today: [target, his value, stage]. */
+  private chasesFor(pid: string): Array<{ t: ChaseTarget; value: number; stage: ChaseStage; own: boolean }> {
+    const p = this.data.players.get(asPlayerId(pid))
+    const tot = this.totals.get(asPlayerId(pid))
+    const gp = this.gp.get(asPlayerId(pid)) ?? 0
+    if (!p || !tot || gp <= 0 || p.retiredYear !== undefined) return []
+    const tid = this.teamOf(asPlayerId(pid))
+    if (!tid) return []
+    const teamGp = this.standings.get(tid)?.gamesPlayed ?? 0
+    const ctx = { teamGp, totalGames: this.userGamesScheduled() }
+    const own = (tid as string) === (this.userTeamId as string)
+    const goalie = p.position === 'G'
+    const season: Record<ChaseStat, number> = {
+      goals: tot.goals, assists: tot.assists, points: tot.goals + tot.assists,
+      wins: this.goalieWins.get(asPlayerId(pid)) ?? 0, shutouts: this.shutouts.get(asPlayerId(pid)) ?? 0,
+      pim: tot.penaltyMinutes, games: gp, savePct: 0, pointStreak: this.pointStreaks.get(pid) ?? 0,
+    }
+    const fits = (stat: ChaseStat): boolean =>
+      stat === 'games' ? true : (stat === 'wins' || stat === 'shutouts') ? goalie : !goalie
+    const subj = (value: number) => ({ playerId: pid, name: p.name, position: p.position, teamId: tid as string, gp, value })
+    const out: Array<{ t: ChaseTarget; value: number; stage: ChaseStage; own: boolean }> = []
+    const consider = (t: ChaseTarget, value: number): void => {
+      if (!fits(t.stat)) return
+      // Breaking your own mark is no chase (a man past his own number last year still is).
+      if (t.mark.holderId === pid && t.mark.year === this.year) return
+      const stage = chaseStage(t, subj(value), ctx)
+      if (stage) out.push({ t, value, stage, own })
+    }
+    for (const t of this.leagueSeasonTargets()) consider(t, season[t.stat])
+    const books = this.chaseBooks()
+    // (No league rookie book: the imported club books lose relocated clubs'
+    // marks, so "the league's rookie record" would name the wrong man.)
+    const rookie = isTrueRookieSeason({ age: p.age, simSeasons: p.stats.filter((s) => s.league !== 'ahl').length, imported: this.importedCareerOf(p) })
+    if (own) {
+      for (const t of books.club.season) consider(t, season[t.stat])
+      if (rookie) for (const t of books.club.rookie) consider(t, season[t.stat])
+      const past = books.atClub.get(pid) ?? { gp: 0, goals: 0, assists: 0, wins: 0, shutouts: 0 }
+      const career: Record<ChaseStat, number> = {
+        goals: past.goals + tot.goals, assists: past.assists + tot.assists, points: past.goals + past.assists + tot.goals + tot.assists,
+        games: past.gp + gp, wins: past.wins + season.wins, shutouts: past.shutouts + season.shutouts, pim: 0, savePct: 0, pointStreak: 0,
+      }
+      for (const t of books.club.career) {
+        // His own franchise mark is not a chase; and a holder still playing
+        // here moves the mark every night he plays.
+        if (t.mark.holderId === pid) continue
+        consider(this.liveCareerMark(t, books.atClub), career[t.stat])
+      }
+    }
+    const book = this.recordsState.streakBook
+    if (!goalie && book && this.year > book.since) {
+      const rec = streakRecord(book, 'points')
+      if (rec) consider({ scope: 'streak', stat: 'pointStreak', mark: { value: rec.value, holder: rec.name, holderId: rec.id, year: rec.year }, since: book.since }, season.pointStreak)
+    }
+    return out
+  }
+
+  /** A franchise career mark with its holder's live season added, when he is
+   *  still on the GM's club: the book was closed at rollover, he wasn't. */
+  private liveCareerMark(t: ChaseTarget, atClub: Map<string, { gp: number; goals: number; assists: number; wins: number; shutouts: number }>): ChaseTarget {
+    const hid = t.mark.holderId
+    if (!hid || (this.teamOf(asPlayerId(hid)) as string | undefined) !== (this.userTeamId as string)) return t
+    const past = atClub.get(hid)
+    const tot = this.totals.get(asPlayerId(hid))
+    const gp = this.gp.get(asPlayerId(hid)) ?? 0
+    if (!past || !tot || gp <= 0) return t
+    const live: Partial<Record<ChaseStat, number>> = {
+      goals: past.goals + tot.goals, assists: past.assists + tot.assists, points: past.goals + past.assists + tot.goals + tot.assists,
+      games: past.gp + gp, wins: past.wins + (this.goalieWins.get(asPlayerId(hid)) ?? 0), shutouts: past.shutouts + (this.shutouts.get(asPlayerId(hid)) ?? 0),
+    }
+    const v = live[t.stat]
+    return v !== undefined && v > t.mark.value ? { ...t, mark: { ...t.mark, value: v } } : t
+  }
+
+  /** The slots every chase line fills from (all from the books and the live line). */
+  private chaseSlots(pid: string, t: ChaseTarget, value: number): Record<string, string> {
+    const p = this.data.players.get(asPlayerId(pid))!
+    const tid = this.teamOf(asPlayerId(pid))
+    const team = tid ? this.data.teams.get(tid) : undefined
+    const club = team?.name ?? 'club'
+    const teamGp = tid ? this.standings.get(tid)?.gamesPlayed ?? 0 : 0
+    const left = Math.max(0, this.userGamesScheduled() - teamGp)
+    const STAT: Record<ChaseStat, [string, string]> = {
+      goals: ['goal', 'goals'], assists: ['assist', 'assists'], points: ['point', 'points'], wins: ['win', 'wins'],
+      shutouts: ['shutout', 'shutouts'], pim: ['penalty minute', 'penalty minutes'], games: ['game', 'games'],
+      savePct: ['save', 'saves'], pointStreak: ['game', 'games'],
+    }
+    const [one, many] = STAT[t.stat]
+    const fmt = (n: number): string => n.toLocaleString('en-US')
+    const nStat = (n: number): string => `${fmt(n)} ${n === 1 ? one : many}`
+    const gap = Math.max(0, t.mark.value - value)
+    const proj = Math.round(projectSeason(value, { teamGp, totalGames: this.userGamesScheduled() }))
+    const ownMark = t.mark.holderId === pid
+    const yr = t.mark.year !== undefined ? seasonLabel(t.mark.year) : ''
+    const holderLine = ownMark
+      ? `his own ${fmt(t.mark.value)}${yr ? ` from ${yr}` : ''}`
+      : `${possessive(t.mark.holder)} ${fmt(t.mark.value)}${yr ? ` in ${yr}` : ''}`
+    const surname = p.name.split(' ').slice(-1)[0] ?? p.name
+    const book =
+      t.scope === 'league' ? `the league record for ${many} in a season`
+        : t.scope === 'club' ? `the ${club} record for ${many} in a season`
+          : t.scope === 'franchise' ? `the franchise record for career ${many}`
+            : t.scope === 'leagueRookie' ? `the league record for ${many} by a rookie`
+              : t.scope === 'clubRookie' ? `the ${club} rookie record for ${many}`
+                : `the longest point streak since ${t.since !== undefined ? seasonLabel(t.since) : ''}`
+    return {
+      name: p.name, surname, club, n: fmt(value), nStat: capFirst(nStat(value)), stat: many, statOne: one,
+      proj: fmt(proj), projStat: nStat(proj), rec: fmt(t.mark.value), recStat: nStat(t.mark.value),
+      holder: ownMark ? 'his own mark' : t.mark.holder, holderLine, HolderLine: capFirst(holderLine),
+      book, Book: capFirst(book), gp: fmt(this.gp.get(asPlayerId(pid)) ?? 0), left: fmt(left),
+      leftGames: left === 0 ? 'no games' : `${fmt(left)} ${left === 1 ? 'game' : 'games'}`,
+      gapStat: gap === 0 ? 'none' : `${gap <= 10 ? numberWord(gap) : fmt(gap)} ${gap === 1 ? one : many}`,
+      since: t.since !== undefined ? seasonLabel(t.since) : '',
     }
   }
 
-  private checkRecordBreak(
-    pid: string, p: Player, kind: 'points' | 'goals', seasonTotal: number,
-    rec: { value: number; playerName: string; year: number },
-  ): void {
-    const key = `${pid}:${kind}:${this.year}`
-    if (seasonTotal <= rec.value || this.recordWatchFired.has(key)) return
-    this.recordWatchFired.add(key)
-    const label = kind === 'points' ? 'point' : 'goal'
-    if (this.userTeam.roster.some((r) => (r as string) === pid)) {
-      officeRecord(this.office, this.officeWorld(), { pid, label: `single-season ${kind}`, value: seasonTotal, oldName: rec.playerName, oldValue: rec.value, oldYear: rec.year, day: this.currentDay })
+  /**
+   * Record chases on a match day, for the men who played. The GM's own players
+   * at every stage; anyone else only for a league mark, on pace (Feed) or
+   * broken (news). At most two lines a day: the rest keep until a quieter one.
+   */
+  private emitRecordChases(outcomes: GameOutcome[]): void {
+    if (this.phase !== 'regularSeason') return
+    const keys = this.recordsState.emittedPaceKeys
+    const told = new Set(keys)
+    const played = new Set<string>()
+    for (const res of outcomes) for (const [pid] of res.playerStats) played.add(pid as string)
+    if (!this.chaseSeeded) {
+      this.chaseSeeded = true
+      const teamGp = this.standings.get(this.userTeamId)?.gamesPlayed ?? 0
+      const anyThisYear = keys.some((k) => k.startsWith('chase:') && k.split(':')[4] === String(this.year))
+      if (teamGp > 5 && !anyThisYear) {
+        for (const pid of this.totals.keys()) {
+          for (const c of this.chasesFor(pid as string)) for (const s of stagesThrough(c.stage)) keys.push(chaseKey(c.t, pid as string, this.year, s))
+        }
+        return
+      }
     }
-    this.pushNews('milestone',
-      `${p.name} breaks the all-time single-season ${kind} record`,
-      `${p.name} is up to ${seasonTotal} ${label}s — passing ${rec.playerName}'s ${rec.value} from ${rec.year} for the most in a single season in league history. A record that stood for years, gone. History, made.`,
-      { playerId: pid, salience: 95 })
+    type Cand = { pid: string; t: ChaseTarget; value: number; stage: ChaseStage; own: boolean; pri: number }
+    const cands: Cand[] = []
+    for (const pid of played) {
+      for (const c of this.chasesFor(pid)) {
+        if (told.has(chaseKey(c.t, pid, this.year, c.stage))) continue
+        // Another club's man: the league's marks only, the pace and the break only.
+        if (!c.own && (c.stage === 'closing' || c.stage === 'tied')) continue
+        const scopeW = c.t.scope === 'league' ? 40 : c.t.scope === 'streak' ? 25 : c.t.scope === 'franchise' ? 20 : 10
+        cands.push({ pid, ...c, pri: (c.own ? 100 : 0) + STAGE_RANK[c.stage] * 10 + scopeW })
+      }
+    }
+    if (cands.length === 0) return
+    cands.sort((a, b) => b.pri - a.pri || (a.pid < b.pid ? -1 : a.pid > b.pid ? 1 : 0))
+    const kindOf = (t: ChaseTarget): string =>
+      t.scope === 'franchise' ? 'career' : t.scope === 'leagueRookie' || t.scope === 'clubRookie' ? 'rookie' : t.scope === 'streak' ? 'streak' : 'season'
+    let sent = 0
+    const perPlayer = new Set<string>()
+    for (const c of cands) {
+      if (sent >= 2) break
+      // One line per man a day: the biggest chase speaks for him.
+      if (perPlayer.has(c.pid)) { for (const s of stagesThrough(c.stage)) keys.push(chaseKey(c.t, c.pid, this.year, s)); continue }
+      const slots = this.chaseSlots(c.pid, c.t, c.value)
+      const left = Number(slots.left!.replace(/,/g, ''))
+      const w = writeBeat({
+        pool: RECORD_CHASE_POOL, ctx: { stage: c.stage, kind: kindOf(c.t), final: left === 0 }, slots,
+        key: `chase|${c.t.scope}|${c.t.stat}|${c.pid}|${this.year}|${c.stage}`,
+        ledger: this.contentLedger, year: this.year, day: this.currentDay,
+      })
+      for (const s of stagesThrough(c.stage)) keys.push(chaseKey(c.t, c.pid, this.year, s))
+      perPlayer.add(c.pid)
+      if (!w) continue
+      const p = this.data.players.get(asPlayerId(c.pid))!
+      const tid = this.teamOf(asPlayerId(c.pid))
+      const salience = c.stage === 'broken' ? (c.t.scope === 'league' ? 92 : 80) : c.stage === 'tied' ? 70 : c.stage === 'closing' ? 62 : 58
+      this.pushNews('milestone', capFirst(w.headline), capFirst(w.body), {
+        playerId: c.pid, ...(tid ? { teamId: tid as string } : {}), salience,
+        ...(!c.own && c.stage === 'pace' ? { reach: 'ambient' as const } : {}),
+      })
+      if (c.stage === 'broken') {
+        chronicleEvent(this.chronicle, {
+          year: this.year, day: this.currentDay, kind: 'recordBroken',
+          teamIds: tid ? [tid as string] : [], playerIds: [c.pid],
+          headline: `${p.name} broke ${slots.book}`,
+          details: { moment: `${c.t.scope}:${c.t.stat}`, value: c.value, quote: slots.holderLine },
+          userInvolved: c.own,
+        })
+        if (c.own && c.t.scope === 'league' && (c.t.stat === 'points' || c.t.stat === 'goals')) {
+          officeRecord(this.office, this.officeWorld(), { pid: c.pid, label: `single-season ${c.t.stat}`, value: c.value, oldName: c.t.mark.holder, oldValue: c.t.mark.value, oldYear: c.t.mark.year ?? this.year, day: this.currentDay })
+        }
+      }
+      sent++
+    }
+  }
+
+  /** "On pace for 61 goals; the club record is 59 (Pavel Bure, 2000–01)" — the
+   *  profile's chase lines, from the same judge as the news. */
+  private recordChaseLines(pid: string): string[] {
+    if (this.phase !== 'regularSeason') return []
+    const chases = this.chasesFor(pid)
+    if (chases.length === 0) return []
+    const order = (c: (typeof chases)[number]): number => STAGE_RANK[c.stage] * 10 + (c.t.scope === 'league' ? 5 : c.t.scope === 'franchise' ? 3 : 1)
+    return [...chases].sort((a, b) => order(b) - order(a)).slice(0, 3).map((c) => {
+      const s = this.chaseSlots(pid, c.t, c.value)
+      switch (c.stage) {
+        case 'pace': return `On pace for ${s.projStat}. ${s.Book}: ${s.holderLine}.`
+        case 'closing': return `${capFirst(s.gapStat!)} from ${s.book} (${s.holderLine}).`
+        case 'tied': return `Level with ${s.holderLine} for ${s.book}.`
+        default: return `Holds ${s.book} at ${s.n}, past ${s.holderLine}.`
+      }
+    })
   }
 
   /** A player's CURRENT-season games and time on ice (seconds), from the live
@@ -4534,6 +4813,7 @@ export class Career {
     const prev = this.teamStreaks.get(teamId) ?? 0
     const next = won ? (prev > 0 ? prev + 1 : 1) : prev < 0 ? prev - 1 : -1
     this.teamStreaks.set(teamId, next)
+    if (!won && prev > 0) this.fileWinStreak(teamId, prev)
     // Surface only the USER's club streak to the inbox (club voice) — pushing every
     // team's run would flood the capped news feed. All streaks are still tracked,
     // ready for a future leaguewide ticker feed.
@@ -6765,6 +7045,7 @@ export class Career {
           this.pointStreaks.set(id, (this.pointStreaks.get(id) ?? 0) + 1)
           this.scorelessStreaks.set(id, 0)
         } else {
+          this.filePointStreak(id, this.pointStreaks.get(id) ?? 0)
           this.pointStreaks.set(id, 0)
           this.scorelessStreaks.set(id, (this.scorelessStreaks.get(id) ?? 0) + 1)
         }
@@ -6879,20 +7160,6 @@ export class Career {
       this.tickPressure(currentRank, gamesPlayed, sorted)
       /* ── E3: other clubs fire people too ── */
       this.tickCoachCarousel(sorted, totalGames, day)
-    }
-
-    /* ── all-time record pace watch every ~5 match days ── */
-    const dayIdx = this.matchDays.indexOf(day)
-    if (dayIdx >= 0 && dayIdx % 5 === 4) {
-      this.pushSeeds(
-        recordWatch({
-          state: this.recordsState,
-          seasonLines: this.buildSeasonLines(),
-          year,
-          teamGamesPlayed: this.standings.get(this.userTeamId)?.gamesPlayed ?? 0,
-          totalSeasonGames: this.matchDays.length,
-        }).newsSeeds
-      )
     }
 
     /* ── locker rooms for every team that played ── */
@@ -7024,7 +7291,7 @@ export class Career {
     // Voice triggers riding the same box scores: hat tricks, first NHL goals.
     this.emitVoiceGameEvents(outcomes)
     // In-season chase/break of the all-time single-season record.
-    this.emitRecordWatch(day, outcomes)
+    this.emitRecordChases(outcomes)
     // The daily beat, the injury disclosure layer, the hot seat, the claims,
     // and the presser (docs/MEDIA-BEAT.md). Last, so it reads the finished day.
     this.runBeatDay(day, outcomes, false)
@@ -18272,6 +18539,8 @@ export class Career {
     })
 
     this.archiveSeasonStats()
+    // The runs still going end with the season (filed under the season they ran in).
+    this.fileOpenStreaks()
     // World Renewal: crown anything left, then fold every world line into careers.
     if (this.data.league.competitions) {
       this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
@@ -18436,6 +18705,8 @@ export class Career {
     this.tentpoles = createInitialTentpolesState()
     this.lastDeadlineRecap = null
     this.lastLottery = null
+    // Last season's chase keys are spent.
+    this.recordsState.emittedPaceKeys = this.recordsState.emittedPaceKeys.filter((k) => !k.startsWith('chase:') || Number(k.split(':')[4]) >= this.year)
     this.pointStreaks.clear()
     this.scorelessStreaks.clear()
     this.lastAnniversaryDay = -999
@@ -33363,6 +33634,8 @@ export class Career {
     profile.watched = this.isWatched(playerId)
     const hindsight = this.tradeHindsightLines(playerId)
     if (hindsight.length > 0) profile.tradeHindsight = hindsight
+    const chases = this.recordChaseLines(playerId)
+    if (chases.length > 0) profile.recordChases = chases
     if (playerAwards.length > 0) profile.awards = playerAwards
 
     // A1: the career as prose, over recorded facts only. Sits at the top of the
