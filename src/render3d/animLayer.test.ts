@@ -28,6 +28,62 @@ function bones(): Record<string, THREE.Bone> {
 
 const angleX = (b: THREE.Bone) => 2 * Math.atan2(b.quaternion.x, b.quaternion.w)
 
+it('loads the skating hold only while the action clips leave the body free', () => {
+  const layer = new ActionLayer(new Map(['hold_two', 'pass', 'shot_wrist'].map(n => [n, constClip(n, [], 0, 1)])))
+  expect(layer.skatingHold()).toBe(0)
+  layer.play('hold_two')
+  layer.update(0.5)
+  expect(layer.skatingHold()).toBe(1)
+  layer.play('pass')
+  layer.update(0.075)
+  expect(layer.skatingHold()).toBeCloseTo(0.5)
+  layer.update(0.2)
+  expect(layer.skatingHold()).toBe(0)
+  layer.play('shot_wrist')
+  layer.update(0.2)
+  expect(layer.skatingHold()).toBe(0)
+  layer.update(1)
+  expect(layer.skatingHold()).toBe(1)
+})
+
+it('loads the brake with the stop fade while keeping the two-hand base', () => {
+  const layer = new ActionLayer(new Map(['hold_two', 'hockey_stop'].map(n => [n, constClip(n, [], 0, 1)])))
+  layer.play('hold_two')
+  layer.update(0.5)
+  expect(layer.stopWeight()).toBe(0)
+  layer.play('hockey_stop')
+  layer.update(0.1)
+  expect(layer.stopWeight()).toBeCloseTo(0.5)
+  expect(layer.skatingHold()).toBe(1)
+  layer.update(0.3)
+  expect(layer.stopWeight()).toBe(1)
+  layer.update(1)
+  expect(layer.stopWeight()).toBe(0)
+})
+
+describe('whole-body capture', () => {
+  it('uses one clock for the limbs and shaft and yields to other actions', () => {
+    const b = bones()
+    const layer = new ActionLayer(new Map(['mc_stride_loop', 'pass'].map(n => [n, constClip(n, Object.keys(b), 0.7, 1)])))
+    expect(layer.capture(b, null)).toBeNull()
+    expect(layer.capture(b, 3.5)).toBe('mc_stride_loop')
+    for (const bone of Object.values(b)) expect(angleX(bone)).toBeCloseTo(0.7)
+    layer.play('pass')
+    expect(layer.capture(b, 0)).toBeNull()
+  })
+
+  it('aligns the owner wrist contact to frame 39 even off stride', () => {
+    const shot = constClip('mc_shot', ['stick'], 0, 2)
+    shot.rot.stick!.set([Math.sin(0.5), 0, 0, Math.cos(0.5)], 39 * 4)
+    const original = { ...constClip('shot_wrist', [], 0, 1), contact: 0.2 }
+    const layer = new ActionLayer(new Map([[shot.name, shot], [original.name, original]]))
+    const b = bones()
+    layer.play(original.name, { at: 0.2 })
+    expect(layer.capture(b, null)).toBe('mc_shot')
+    expect(angleX(b.stick!)).toBeCloseTo(1)
+  })
+})
+
 describe('blendClip', () => {
   it('upper mask moves the spine but never the legs; body pass skips arms and stick', () => {
     const B = bones()

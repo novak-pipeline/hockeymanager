@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { followSpring } from './footLock'
+import { Euler, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
+import { AthleteRig } from './athlete'
+import { oneHot } from './gripState'
+import { skaterPose } from './pose'
+import { FootLock, followSpring, skateContact } from './footLock'
+
+it('levels a planted runner without straightening the edge or replacing a free foot', () => {
+  const clip = new Quaternion().setFromEuler(new Euler(0.65, 0.8, 0.3, 'YXZ'))
+  const forward = (q: Quaternion) => new Vector3(0, 0, 1).applyQuaternion(q)
+  const planted = clip.clone()
+  skateContact(planted, 0, 1)
+  expect(forward(planted).y).toBeCloseTo(0)
+  expect(forward(planted).z).toBeCloseTo(Math.cos(0.8))
+  expect(new Euler().setFromQuaternion(planted, 'YXZ').z).toBeCloseTo(0.3)
+  const free = clip.clone()
+  skateContact(free, 0, 0)
+  expect(free.angleTo(clip)).toBeCloseTo(0)
+  skateContact(free, 0.7, 1)
+  expect(forward(free).y).toBeLessThan(0)
+  expect(forward(free).y).toBeGreaterThan(forward(clip).y)
+})
 
 describe('footLock hips spring', () => {
   it('rounds a V-shaped bob (no one-frame velocity flip) and keeps most of a slow move', () => {
@@ -18,4 +38,64 @@ describe('footLock hips spring', () => {
     // still dips most of the way
     expect(Math.min(...out)).toBeLessThan(2.8)
   })
+})
+
+it('gathers both runners under a glide and turns them together for a stop', () => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  rig.coast = 1
+  for (const brake of [0, 1]) {
+    rig.brake = brake
+    for (let i = 0; i < 30; i++) {
+      rig.apply(0, i / 3, 0, skaterPose(i / 30, 0.6, 0), { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'test', 1 / 30, false)
+    }
+    const { foot_L: left, foot_R: right } = rig.bones
+    const position = (foot: typeof left) => foot.getWorldPosition(new Vector3())
+    if (!brake) expect(Math.abs(position(left).z - position(right).z)).toBeLessThan(0.2)
+    for (const foot of [left, right]) {
+      expect(Math.abs(position(foot).y - rig.dims.skate)).toBeLessThan(0.1)
+      const toe = foot.getWorldDirection(new Vector3())
+      expect(brake ? toe.x : toe.z).toBeGreaterThan(0.9)
+    }
+  }
+})
+
+it('loads the hips behind staggered blades during a two-handed stop', () => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  rig.brake = rig.coast = 1
+  const grip = { w: oneHot('carry') }
+  for (let i = 0; i < 30; i++) {
+    rig.apply(0, i / 3, 0, skaterPose(i / 30, 0.6, 0), { mode: 'carry' }, null, grip, 1)
+    lock.step(rig, 'stop', 1 / 30, false)
+  }
+  const left = rig.bones.foot_L.getWorldPosition(new Vector3())
+  const right = rig.bones.foot_R.getWorldPosition(new Vector3())
+  const hips = rig.bones.hips.getWorldPosition(new Vector3())
+  expect(right.z - left.z).toBeGreaterThan(1.35)
+  expect(right.x - left.x).toBeGreaterThan(0.15)
+  expect(hips.y).toBeLessThan(2.1)
+  expect((left.z + right.z) / 2 - hips.z).toBeGreaterThan(1)
+})
+
+it('steps across in front of the support foot on either bank', () => {
+  for (const sign of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+    const lock = new FootLock()
+    rig.crossBeat = -1
+    for (let i = 0; i < 30; i++) {
+      const pose = skaterPose(0, 0.75, sign)
+      pose.bodyRoll = sign * 0.76
+      rig.apply(0, i / 2, 0, pose, { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'cross', 1 / 30, false)
+    }
+    const { foot_L: left, foot_R: right } = rig.bones
+    const delta = right.getWorldPosition(new Vector3()).sub(left.getWorldPosition(new Vector3()))
+    expect(sign * delta.z).toBeGreaterThan(1)
+    expect(delta.x).toBeGreaterThan(0.6)
+    for (const foot of [left, right]) {
+      expect(Math.abs(foot.getWorldPosition(new Vector3()).y - rig.dims.skate)).toBeLessThan(0.1)
+    }
+  }
 })

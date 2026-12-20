@@ -21,6 +21,7 @@ import { CLIP_FPS } from './gltfAthlete'
 import { CLIPS, envelope, maskWeight, isArmBone, type ClipMask, type ClipMeta } from './animCatalog'
 import { blendRide, clipRide, newRideSample, type RideSample } from './rideGrip'
 import type { BoneName } from './athlete'
+import { cleanTake } from './capturePose'
 
 type Bones = Record<string, THREE.Bone>
 
@@ -201,6 +202,33 @@ export class ActionLayer {
 
   has(name: string): boolean {
     return this.clips.has(name)
+  }
+
+  /** Direct full-body sample, including both gloves and the shaft. */
+  capture(bones: Bones, strideTime: number | null, name = 'mc_stride_loop', skating = false): string | null {
+    let t = strideTime
+    for (const a of this.active) {
+      if (a.release !== null || a.supersededBy || a.meta.base || a.name === 'stickhandle') continue
+      if (skating && (a.meta.mask === 'lower' || a.name === 'skate_start' || a.name === 'hockey_stop')) continue
+      if (!skating && (a.name === 'shot_wrist' || a.name === 'shot_wrist_b')) {
+        name = 'mc_shot'
+        t = CLIPS.mc_shot!.contact! + (a.t - (a.clip.contact ?? a.meta.contact!)) / a.speed
+      } else if (a.fadeless && a.name.startsWith('mc_')) {
+        name = a.name
+        t = a.t
+      } else return null
+    }
+    let clip = this.clips.get(name)
+    if (!clip || t === null || !Number.isFinite(t) || t < 0) return null
+    const loop = !!CLIPS[name]?.loop
+    if (skating) clip = cleanTake(clip, loop)
+    for (const key in bones) {
+      if (key === 'root') continue
+      const b = bones[key]!
+      sampleRot(clip, key, t, loop, b.quaternion)
+      if (key === 'hips' || key === 'stick' || key === 'stick_blade') samplePos(clip, key, t, loop, b.position)
+    }
+    return name
   }
 
   /** A clip's length including its held end pose (s), null if the rig lacks it. */
@@ -401,6 +429,22 @@ export class ActionLayer {
     let w = 0
     for (const a of this.active) if (a.meta.mask !== 'lower' && a.meta.mask !== 'arms') w = Math.max(w, this.weight(a))
     return w
+  }
+
+  stopWeight(): number {
+    let brake = 0
+    for (const a of this.active) if (a.name === 'hockey_stop') brake = Math.max(brake, this.weight(a))
+    return brake
+  }
+
+  /** How much of the skating hold survives the action clips above it. */
+  skatingHold(): number {
+    let base = 0
+    for (const a of this.active) {
+      if (a.meta.base) base = Math.max(base, this.weight(a))
+      else if (a.meta.mask !== 'lower' && a.name !== 'hockey_stop') base *= 1 - this.weight(a)
+    }
+    return base
   }
 
   /** How strongly each hand must be locked onto the shaft now (stick-hands clips). */

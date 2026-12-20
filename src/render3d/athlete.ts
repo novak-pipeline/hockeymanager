@@ -1028,17 +1028,29 @@ export class AthleteRig {
     col.needsUpdate = true
   }
 
+  /** Weight of the owner's two-glove skating posture, also used by the foot lock. */
+  skatingLoad = 0
+  readonly brakeSpring: [number, number] = [0, 0]
+  crossBeat = 0
+  brakeEntrySpeed = 0
+  brake = 0
+  coast = 0
+
   /**
    * Pose the skeleton.
    * @param wx,wz   world position   @param heading  yaw (rad)
    * @param stick   'carry' (blade on the ice at the puck spot), 'shoot'
    *                (0..1 swing progress), 'raise' (celebration)
    */
-  apply(wx: number, wz: number, heading: number, pose: BodyPose, stick: { mode: 'carry' | 'shoot' | 'raise'; t?: number }, overlay?: PoseOverlay | null, grip?: GripInput | null): void {
+  apply(wx: number, wz: number, heading: number, pose: BodyPose, stick: { mode: 'carry' | 'shoot' | 'raise'; t?: number }, overlay?: PoseOverlay | null, grip?: GripInput | null, skatingLoad = 0): void {
+    this.skatingLoad = skatingLoad
     const B = this.bones
     const r = this.root
     r.position.set(wx, 0, wz)
-    r.rotation.set(0, heading, -pose.bodyRoll)
+    // The cross step already banks the pelvis. Ease the extra whole-body
+    // roll on hard turns so the head stays over the inside edge.
+    const bank = pose.bodyRoll
+    r.rotation.set(0, heading, -bank + skatingLoad * (bank - (0.55 - 0.38 * this.coast) * Math.tanh(bank / 0.55)))
     // the pose's hip height assumes RIG leg lengths; re-solve it for this body's
     let hipY = pose.hipHeight
     const d = this.dims
@@ -1526,6 +1538,26 @@ export class AthleteRig {
       this.pitchBone(B.spine, d * 0.67)
       this.pitchBone(B.chest, d * 0.33)
     }
+    if (this.skatingLoad > 0) {
+      // Pitch from the hips. Counter the extra tilt at the neck, keeping
+      // the helmet brim just below level in profile.
+      const pitch = this.skatingLoad * Math.min(0.52, (0.79 - 0.39 * this.brake - lean - d) * 1.25)
+      const faceY = _v.set(0, 0, 1).applyQuaternion(B.head.getWorldQuaternion(_q0)).y
+      const chin = this.skatingLoad * THREE.MathUtils.clamp(faceY + 0.24, -0.35, 0.35)
+      this.pitchBone(B.neck, chin - pitch)
+      this.pitchBone(B.spine, pitch)
+      if (this.brake > 0) {
+        // Turn across travel first, then bank back against the loaded steel.
+        const w = this.brake
+        B.hips.position.y -= 0.52 * w
+        B.hips.position.z -= 0.69 * w
+        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(0, 1, 0), 1.14 * w))
+        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(1, 0, 0), -0.46 * w))
+        B.hips.updateMatrixWorld(true)
+        this.pitchBone(B.spine, -0.71 * w)
+        this.pitchBone(B.neck, 0.68 * w)
+      }
+    }
     if (free <= 0.001) return
     // two hands on the stick: the shoulders turn a little toward the blade side,
     // the bottom-hand shoulder forward (how a real carrier gets his bottom hand
@@ -1557,7 +1589,7 @@ export class AthleteRig {
    * own shaft as well, so the blade's toe points out on the right. Top hand =
    * hand_L, blade on his right.
    */
-  private mirrorPose(w: number): void {
+  mirrorPose(w: number, keepHands = false): void {
     const B = this.bones
     const mq = (q: THREE.Quaternion) => q.set(q.x, -q.y, -q.z, q.w)
     // w < 1: a rig handed over to a player who shoots the other way eases into
@@ -1565,11 +1597,13 @@ export class AthleteRig {
     const put = (q: THREE.Quaternion, m: THREE.Quaternion) => (w >= 1 ? q.copy(m) : q.slerp(m, w))
     for (const n of MIRROR_CENTRE) put(B[n].quaternion, mq(_q1.copy(B[n].quaternion)))
     for (const [a, b] of MIRROR_PAIRS) {
+      if (keepHands && !/^(thigh|shin|foot)/.test(a)) continue
       _q0.copy(B[a].quaternion)
       put(B[a].quaternion, mq(_q1.copy(B[b].quaternion)))
       put(B[b].quaternion, mq(_q1.copy(_q0)))
     }
     B.hips.position.x *= 1 - 2 * w
+    if (keepHands) return
     for (const n of ['stick', 'stick_blade'] as const) {
       put(B[n].quaternion, mq(_q1.copy(B[n].quaternion)).multiply(HALF_TURN_Y))
       B[n].position.x *= 1 - 2 * w
@@ -1761,7 +1795,9 @@ export class AthleteRig {
    */
   fitHeldStick(): void {
     const stat = this.rideStat
-    if (!stat.on || stat.kR < 0.999 || stat.kL < 0.999 || (this.mirrorW > 0.001 && this.mirrorW < 0.999)) return
+    if (!stat.on || (this.mirrorW > 0.001 && this.mirrorW < 0.999)) return
+    const paired = stat.kR >= 0.999 && stat.kL >= 0.999
+    if (!paired && !this.skatingLoad) return
     const B = this.bones
     const top = this.mirrorW > 0.5 ? 'L' : 'R'
     const low = top === 'L' ? 'R' : 'L'
@@ -1782,6 +1818,9 @@ export class AthleteRig {
       const excess = turn - THREE.MathUtils.clamp(turn, -1.39, 1.39)
       if (excess) hand.quaternion.multiply(_rQ0.setFromAxisAngle(axis, excess))
     }
+    // A fading hold still needs the correct palm sides, but its partly
+    // blended wrists cannot define a stable shaft direction yet.
+    if (!paired) return
     const hi = B[`hand_${top}`].localToWorld(_rA.copy(this.gripPalm[top]))
     const lo = B[`hand_${low}`].localToWorld(_rB.copy(this.gripPalm[low]))
     const line = _rDir.copy(hi).sub(lo)
@@ -2058,6 +2097,21 @@ export class AthleteRig {
       const high = wrist.dot(up) - shoulder.dot(up) + 0.28
       const drop = 0.5 * (high + Math.hypot(high, 0.12))
       seat.y -= drop
+      // Move both palms as one rigid hold before the existing wrist and
+      // elbow solve. Keep some of the clip's lateral puck handling.
+      const load = this.skatingLoad
+      if (load > 0) {
+        // Reach wide for balance, but let the puck steer the blade during a carry.
+        const reach = this.brake * (1 - pkW)
+        seat.x += (-1.02 + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
+        seat.y += (B.hips.position.y - 0.19 - seat.y) * load
+        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.84 * this.brake - 0.42 * reach - seat.z) * load * 0.97
+        const bearing = _rA.set(0.43 + 0.23 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
+        bearing.addScaledVector(up, -bearing.dot(up)).normalize()
+        const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
+        bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
+        heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
+      }
       const turn = _rQ0.setFromUnitVectors(dir, _rA.copy(seat).sub(heel).normalize())
       sq.premultiply(turn)
       hq.premultiply(turn)
@@ -2174,9 +2228,10 @@ export class AthleteRig {
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
         const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
-        if (depth < 1.16) {
+        const clearanceFt = 1.16 - this.skatingLoad * (0.54 + 0.02 * pkW)
+        if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
-          const push = Math.min(1.85, (1.16 - depth) / Math.max(0.5, front.lengthSq()))
+          const push = Math.min(1.85, (clearanceFt - depth) / Math.max(0.5, front.lengthSq()))
           heel.addScaledVector(front, push)
           wrist.addScaledVector(front, push)
           lp.addScaledVector(front, push)
@@ -2392,6 +2447,12 @@ export class AthleteRig {
         const flex = (d1 - along) * w1.dot(hand) + hh * n1.dot(pole)
         const strength = smooth(0, 0.62, 0.62 - flex / b)
         n1.addScaledVector(pole, strength * 0.52).normalize()
+      }
+      if (h === 'R' && this.skatingLoad > 0) {
+        // Fold the upper arm back along the ribs. Project the desired
+        // elbow direction onto the existing shoulder-to-wrist circle.
+        const low = _fm.crossVectors(_rA.set(-0.28 + 0.19 * (1 - this.coast), -0.65 - 1.12 * (1 - this.coast), -1), w1)
+        if (low.lengthSq() > 0.01) n1.lerp(low.normalize(), 0.86 * this.skatingLoad).normalize()
       }
       const prev = this.lastPlane[h]
       prev.addScaledVector(w1, -prev.dot(w1))
