@@ -144,10 +144,13 @@ function applyGrowth(
  * jitter; monotone non-increasing and floored at 1. Height never changes.
  */
 function applyDecline(ratings: RawAttributes, seasonAge: number, rng: Rng): void {
-  const fast = 1.2 + Math.max(0, seasonAge - 33) * 0.9
+  // Slopes past 33 at ~0.6 of the old ones (2026-12-20): against 20 NHL seasons
+  // (delta method) our skaters lost ~1.5x the real points per 82 games from 34
+  // to 38, even once the season read stopped double-declining most veterans.
+  const fast = 1.2 + Math.max(0, seasonAge - 33) * 0.55
   const slowPhysical = fast * 0.45
-  const technical = seasonAge >= 32 ? 0.5 + Math.max(0, seasonAge - 33) * 0.4 : 0
-  const mental = seasonAge >= 35 ? 0.3 + (seasonAge - 35) * 0.25 : 0
+  const technical = seasonAge >= 32 ? 0.5 + Math.max(0, seasonAge - 33) * 0.25 : 0
+  const mental = seasonAge >= 35 ? 0.3 + (seasonAge - 35) * 0.15 : 0
 
   const drop = (group: MutableGroup, key: string, rate: number): void => {
     if (rate <= 0) return
@@ -166,6 +169,22 @@ function applyDecline(ratings: RawAttributes, seasonAge: number, rng: Rng): void
     for (const key of Object.keys(ratings.goalie)) drop(asGroup(ratings.goalie), key, technical)
   }
   for (const key of Object.keys(ratings.mental)) drop(asGroup(ratings.mental), key, mental)
+}
+
+/**
+ * The prime years are not frozen (2026-12-20). Real NHL forwards hold level at
+ * 26-27 on average but individuals move, and from 28 the legs start to go a
+ * little (about -1 to -2 points per 82 games a year by 29). Before this, every
+ * skater aged 26-29 changed by exactly zero. Speed and acceleration lose one
+ * point with probability `chance` each (whole-point steps, so rounding can't
+ * swallow a small rate).
+ */
+function applyPrimeErosion(ratings: RawAttributes, chance: number, rng: Rng): void {
+  const phys = asGroup(ratings.physical)
+  for (const key of Object.keys(phys)) {
+    if (!FAST_DECLINE.has(key)) continue
+    if (rng.chance(chance)) phys[key] = Math.max(1, phys[key] - 1)
+  }
 }
 
 function toGamesLookup(
@@ -300,6 +319,44 @@ const JUNIOR_PAR_FORWARD: ReadonlyArray<readonly [number, number]> = [
 ]
 /** Junior defencemen produce this share of a forward of the same composite (same fit: 0.65-0.80 by band). */
 const JUNIOR_PAR_DEFENCE_SHARE = 0.72
+
+/**
+ * Par points per game for a skater of `ovr` (composite) in THIS league: what men
+ * of that rating actually produce in our sim, role and ice time included.
+ * Development reads a season against it, so a man scoring like his peers reads 1.0.
+ *
+ * Fitted 2026-12-20 on two autopilot seasons of the imported world (seed 2029,
+ * skaters with 20+ games, games-weighted by 5-point band; aging audit harness).
+ * It replaced `expectedPointsFor`, a prime-top-line curve that sat 1.4x (stars)
+ * to 2.6x (depth) above real production: the league's mean ratio read 0.6, half
+ * the league was an "under-performer" every summer (growth halved, a second
+ * decline pass for every vet 29+, a morale hit), and 2-3% ever read as over.
+ */
+const PRO_PAR_FORWARD: ReadonlyArray<readonly [number, number]> = [
+  [40, 0.08], [47.5, 0.11], [52.5, 0.155], [57.5, 0.205], [62.5, 0.245], [67.5, 0.32],
+  [72.5, 0.485], [77.5, 0.66], [82.5, 0.76], [87.5, 0.87], [92.5, 0.965], [99, 1.08],
+]
+const PRO_PAR_DEFENCE: ReadonlyArray<readonly [number, number]> = [
+  [40, 0.08], [47.5, 0.11], [52.5, 0.17], [57.5, 0.2], [62.5, 0.22], [67.5, 0.255],
+  [72.5, 0.365], [77.5, 0.455], [82.5, 0.515], [87.5, 0.635], [92.5, 0.7], [99, 0.78],
+]
+
+function interpTable(t: ReadonlyArray<readonly [number, number]>, ovr: number): number {
+  const x = Math.max(t[0]![0], Math.min(t[t.length - 1]![0], ovr))
+  for (let i = 1; i < t.length; i++) {
+    const [x1, y1] = t[i]!
+    if (x <= x1) {
+      const [x0, y0] = t[i - 1]!
+      return y0 + (y1 - y0) * ((x - x0) / (x1 - x0))
+    }
+  }
+  return t[t.length - 1]![1]
+}
+
+/** Par points per game for a skater of `ovr` in a pro league (see PRO_PAR_FORWARD). */
+export function proParPoints(ovr: number, position: Position): number {
+  return interpTable(position === 'D' ? PRO_PAR_DEFENCE : PRO_PAR_FORWARD, ovr)
+}
 
 /** Par NHLe points per game for a skater of `ovr` (composite) playing junior. */
 export function juniorParPoints(ovr: number, position: Position): number {
@@ -467,6 +524,12 @@ export function developPlayers(args: {
       const arc = devArc(p.id as unknown as string)
       const bias = args.attributeBias ? args.attributeBias(p.id) : undefined
       applyGrowth(p.ratings, p.potential, baseRate * personaFactor * gamesFactor * growthMult * growthScale * arc, rng, bias)
+    } else if (seasonAge < declineAge && !isGoalie) {
+      // The prime (skaters 26-29): late bloomers keep finding a little, and
+      // from 28 the legs begin to go.
+      const arc = devArc(p.id as unknown as string)
+      if (arc > 1.2) applyGrowth(p.ratings, p.potential, 0.1 * (arc - 1) * growthMult, rng)
+      if (seasonAge >= peakAge + 2) applyPrimeErosion(p.ratings, seasonAge >= peakAge + 3 ? 0.55 : 0.35, rng)
     } else if (seasonAge >= declineAge) {
       // Goalie decline is also gentler — treat the curve as if they were a few
       // years younger so a 36-year-old netminder slips like a 33-year-old skater.

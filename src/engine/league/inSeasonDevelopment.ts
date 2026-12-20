@@ -58,7 +58,7 @@ const FAST_DECLINE = new Set(['speed', 'acceleration', 'agility', 'stamina'])
 export function seasonBudget(seasonAge: number, gapOverall: number): number {
   if (seasonAge >= 30) {
     // Gentle in-season decline, steepening past 32.
-    return -(0.6 + Math.max(0, seasonAge - 32) * 0.4)
+    return -(0.6 + Math.max(0, seasonAge - 32) * 0.25) // slope with the offseason decline, 2026-12-20
   }
   if (seasonAge >= 26) return 0 // plateau — in-season movement comes from the offseason only
   const ageW =
