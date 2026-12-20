@@ -172,14 +172,18 @@ export function LeagueStatsTableScreen(props: { teamId?: string } = {}): JSX.Ele
           </thead>
           <tbody>
             {sorted.map((r, i) => (
-              <tr key={r.playerId}>
+              // Your own players stand out in the league table (Max 2026-12-20):
+              // the same tinted row the standings give your club.
+              <tr key={r.playerId} className={!scoped && r.teamAbbr === data.userTeamAbbr ? 'is-user' : undefined}>
                 <td className="num" style={{ color: 'var(--muted)', fontSize: 11 }}>{i + 1}</td>
                 <td>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <PlayerLink playerId={r.playerId} name={r.name} />
                   </span>
                 </td>
-                {!scoped && <td className="muted small">{r.teamAbbr}</td>}
+                {!scoped && (r.teamAbbr === data.userTeamAbbr
+                  ? <td className="small" style={{ color: 'var(--violet-h)', fontWeight: 700 }}>{r.teamAbbr}</td>
+                  : <td className="muted small">{r.teamAbbr}</td>)}
                 {mode === 'skaters' && <td className="muted small">{(r as LeagueSkaterStatRow).position}</td>}
                 <td className="num muted">{r.age}</td>
                 {cols.map((c) => (

@@ -44822,7 +44822,12 @@ ${owner}`, {
       const abbr = team.abbreviation
       const squad = this.getTeamPlayerStats(teamId as string)
       for (const r of [...squad.skaters, ...squad.goalies]) {
-        const rookie = r.age <= 21
+        // A rookie is a first-year NHL player, the Calder rule, not a young one:
+        // age alone flagged a 21-year-old in his third season (Max 2026-12-20).
+        const rp = this.data.players.get(asPlayerId(r.playerId))
+        const rookie = rp
+          ? isTrueRookieSeason({ age: rp.age, simSeasons: rp.stats.length, imported: this.importedCareerOf(rp) })
+          : false
         if (r.goalie) {
           const g = r.goalie
           goalies.push({

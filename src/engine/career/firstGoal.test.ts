@@ -17,13 +17,22 @@ const FIRST_GOAL = /first (career goal|goal in the league|big-league goal)/i
 
 /** Sim a regular season, returning every "first NHL goal" beat that fired. */
 function firstGoalNews(career: Career, days = 400): Array<{ headline: string; playerId?: string }> {
+  // The inbox keeps the newest NEWS_LIMIT items (600 inside ~120 days), so a
+  // first-goal story from October is gone by the end of the season. Read the
+  // news every 20 days and keep every first-goal story seen.
+  const seen = new Map<string, { headline: string; playerId?: string }>()
+  const collect = (): void => {
+    for (const n of career.exportSnapshot('t', '2026-01-01').news) {
+      if (!FIRST_GOAL.test(n.headline) && !FIRST_GOAL.test(n.body)) continue
+      seen.set(`${n.id ?? n.headline}|${n.playerId ?? ''}`, { headline: n.headline, ...(n.playerId ? { playerId: n.playerId } : {}) })
+    }
+  }
   for (let i = 0; i < days; i++) {
     if (!career.advanceDay()) break
+    if (i % 20 === 19) collect()
   }
-  return career
-    .exportSnapshot('t', '2026-01-01')
-    .news.filter((n) => FIRST_GOAL.test(n.headline) || FIRST_GOAL.test(n.body))
-    .map((n) => ({ headline: n.headline, ...(n.playerId ? { playerId: n.playerId } : {}) }))
+  collect()
+  return [...seen.values()]
 }
 
 describe('first NHL goal — who may be called a debutant', () => {
