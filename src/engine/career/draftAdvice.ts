@@ -26,6 +26,7 @@
  */
 import { isEligible, renderTemplate, type ContentCtx, type ContentVariant } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
+import { localizeVariant } from '@engine/story/l10n/localize'
 
 export type DraftGroup = 'F' | 'D' | 'G'
 /** What an advisor is in the room to argue. */
@@ -438,9 +439,9 @@ function pickRotating(source: ContentVariant[], ctx: ContentCtx, key: string, st
   for (const off of offsets) {
     if (off >= best.length) continue
     const v = best[(start + off) % best.length]!
-    if (!used.has(v.id)) { used.add(v.id); return v }
+    if (!used.has(v.id)) { used.add(v.id); return localizeVariant(v) }
   }
-  return best[start]!
+  return localizeVariant(best[start]!)
 }
 
 const cap = (s: string): string => (s.length > 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s)

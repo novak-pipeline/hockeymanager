@@ -12,6 +12,7 @@
 import type { ContentCtx, ContentVariant } from '@engine/story/contentEngine'
 import { isEligible, renderTemplate } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
+import { localizeVariant } from '@engine/story/l10n/localize'
 
 /**
  * Most-specific eligible variant not in `avoid`, tie-broken by a stable hash
@@ -34,7 +35,7 @@ export function pickFresh(
   const from = fresh.length > 0 ? fresh : best.filter((v) => !used.has(v.id)).length > 0 ? best.filter((v) => !used.has(v.id)) : best
   const pick = from[stableSeed(key) % from.length]!
   used.add(pick.id)
-  return pick
+  return localizeVariant(pick)
 }
 
 /** Render a fresh pick; '' when nothing is eligible. */

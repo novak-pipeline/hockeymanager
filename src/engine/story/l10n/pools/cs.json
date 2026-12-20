@@ -1,0 +1,1071 @@
+{
+  "lang": "cs",
+  "slotValues": {
+    "pos": {
+      "defenceman": "obránce",
+      "goalie": "brankář",
+      "goaltender": "brankář",
+      "centre": "centr",
+      "winger": "křídelník",
+      "D": "O",
+      "C": "C",
+      "LW": "LK",
+      "RW": "PK",
+      "G": "B"
+    },
+    "injury": {
+      "a back injury": "zranění zad",
+      "a broken finger": "zlomený prst",
+      "a bruised foot from a blocked shot": "pohmožděná noha po zblokované střele",
+      "a charley horse": "pohmožděné stehno",
+      "a concussion": "otřes mozku",
+      "a groin strain": "natažené tříslo",
+      "a hand injury": "zranění ruky",
+      "a hip pointer": "pohmožděná kyčel",
+      "a knee injury": "zranění kolena",
+      "a lower-body injury": "zranění dolní části těla",
+      "a separated shoulder": "poraněný ramenní kloub",
+      "a sprained MCL from a knee-on-knee hit": "natažený vnitřní postranní vaz v koleni po střetu koleno na koleno",
+      "a sprained ankle": "podvrtnutý kotník",
+      "a virus": "viróza",
+      "a wrist injury": "zranění zápěstí",
+      "an illness": "nemoc",
+      "an upper-body injury": "zranění horní části těla",
+      "bruised ribs": "pohmožděná žebra",
+      "food poisoning": "otrava jídlem",
+      "the flu": "chřipka"
+    },
+    "area": {
+      "upper-body injury": "zranění horní části těla",
+      "lower-body injury": "zranění dolní části těla",
+      "head injury": "zranění hlavy",
+      "illness": "nemoc"
+    },
+    "suffix": {
+      " (OT)": " (pp)",
+      " (SO)": " (sn)"
+    },
+    "term": {
+      "one year": "jeden rok",
+      "two years": "dva roky",
+      "three years": "tři roky",
+      "four years": "čtyři roky",
+      "five years": "pět let",
+      "six years": "šest let",
+      "seven years": "sedm let",
+      "eight years": "osm let"
+    },
+    "termAdj": {
+      "one-year": "roční",
+      "two-year": "dvouletý",
+      "three-year": "tříletý",
+      "four-year": "čtyřletý",
+      "five-year": "pětiletý",
+      "six-year": "šestiletý",
+      "seven-year": "sedmiletý",
+      "eight-year": "osmiletý"
+    },
+    "more": {
+      "one more year": "na další rok",
+      "two more years": "na další dva roky",
+      "three more years": "na další tři roky",
+      "four more years": "na další čtyři roky",
+      "five more years": "na dalších pět let",
+      "six more years": "na dalších šest let",
+      "seven more years": "na dalších sedm let",
+      "eight more years": "na dalších osm let"
+    }
+  },
+  "variants": {
+    "bd.dl.w.1": {
+      "text": "{agm} vás zastoupil před představenstvem",
+      "text2": "{agm} absolvoval zasedání představenstva. Atmosféra byla přátelská a on ji takovou udržel: cíl přijal tak, jak byl napsán, a o nic nežádal.",
+      "src": "ea002867"
+    },
+    "bd.dl.w.2": {
+      "text": "Zasedání představenstva: {agm} přijal cíl",
+      "text2": "Majitelé měli dobrou náladu a {agm} ji nepokoušel. Cíl přijat, žádné sliby navíc.",
+      "src": "7ba70c72"
+    },
+    "bd.dl.w.3": {
+      "text": "{agm}: poznámky ze zasedací místnosti",
+      "text2": "Krátce. Představenstvu se líbí, kam to směřuje, {agm} poděkoval a cíl platí tak, jak ho napsali.",
+      "src": "7780b783"
+    },
+    "bd.dl.f.1": {
+      "text": "{agm} vyřídil zasedání představenstva",
+      "text2": "{agm} šel místo vás na předsezonní zasedání představenstva. Hrál to na jistotu: přijal cíl a nedělal vlny.",
+      "src": "685d1f7f"
+    },
+    "bd.dl.f.2": {
+      "text": "Zasedání představenstva: {agm} to vzal stručně",
+      "text2": "{agm} šel za vás a držel se zpátky. Cíl odkýval a k ničemu dalšímu se nezavázal.",
+      "src": "fee8fb78"
+    },
+    "bd.dl.f.3": {
+      "text": "{agm} hlásí výsledek zasedání",
+      "text2": "Představenstvo stanovilo cíl a {agm} se o něj nepřel. Žádné nové sliby v zápisu.",
+      "src": "4655edf8"
+    },
+    "bd.dl.c.1": {
+      "text": "{agm} to v zasedačce schytal za vás",
+      "text2": "Atmosféra byla napjatá a {agm} to vydržel za vás. Cíl přijal a o nic nežádal.",
+      "src": "af28123c"
+    },
+    "bd.dl.c.2": {
+      "text": "Zasedání představenstva: {agm} šel sám",
+      "text2": "Majitelé chtěli odpovědi. {agm} jim zopakoval cíl slovo od slova a neslíbil nic, co by nemohl dodržet.",
+      "src": "f2e965d3"
+    },
+    "bd.dl.c.3": {
+      "text": "Zpráva ze zasedačky, píše {agm}",
+      "text2": "Nikdo se neusmál. {agm} přijal cíl a uchránil klub před novými sliby.",
+      "src": "ad403c01"
+    },
+    "bd.cn.1": {
+      "text": "Předsezonní zasedání představenstva skončilo",
+      "src": "d477812f"
+    },
+    "bd.cn.2": {
+      "text": "Cíl představenstva pro sezonu {season} je v zápisu",
+      "src": "b509e11f"
+    },
+    "bd.cn.3": {
+      "text": "Zápis ze zasedání představenstva, sezona {season}",
+      "src": "b027b843"
+    },
+    "bd.cn.4": {
+      "text": "Zasedání představenstva: na čem jste se dohodli pro sezonu {season}",
+      "src": "02f723a9"
+    },
+    "fo.welcome.summer": {
+      "text": "Vítejte ve vedení klubu {team}",
+      "text2": "Draft je za ligou a léto patří vám: vyřešte končící smlouvy, zvládněte 1. červenec, uspořádejte rozvojový kemp a z tréninkového kempu vyberte svých 23. Sezona to všechno posoudí.",
+      "src": "4fedd4aa"
+    },
+    "fo.fa.open": {
+      "text": "Trh volných hráčů je otevřen: k mání {count, plural, one {# hráč} few {# hráči} many {# hráče} other {# hráčů}}",
+      "text2": "Okno je otevřené a nabídka bohatá: veteráni bez smlouvy, oběti platového stropu i končící kontrakty. Jména, která stojí za pozornost: {names}. Kompletní trh najdete v sekci Volní hráči.",
+      "src": "e2eeb2c1"
+    },
+    "fo.fa.open.more": {
+      "text": "Trh volných hráčů je otevřen: k mání {count, plural, one {# hráč} few {# hráči} many {# hráče} other {# hráčů}}",
+      "text2": "Okno je otevřené a nabídka bohatá: veteráni bez smlouvy, oběti platového stropu i končící kontrakty. Jména, která stojí za pozornost: {names} a {more, plural, one {# další} few {# další} many {# dalšího} other {# dalších}}. Kompletní trh najdete v sekci Volní hráči.",
+      "src": "af4a22ea"
+    },
+    "fo.frenzy": {
+      "text": "ŠÍLENSTVÍ: po otevření trhu volných hráčů rozdáno {total}",
+      "text2": "Trh se otevřel v poledne a peníze se hýbaly rychle: první den {signings, plural, one {# smlouva} few {# smlouvy} many {# smlouvy} other {# smluv}}, celkem {total} v závazcích. Největší tahy: {top}. Nejvíc utrácel tým {spender}: {spend}.",
+      "src": "c84e77b2",
+      "review": "ŠÍLENSTVÍ for FRENZY: check it works as a market headline"
+    },
+    "fo.frenzy.gm": {
+      "text": "ŠÍLENSTVÍ: po otevření trhu volných hráčů rozdáno {total}",
+      "text2": "Trh se otevřel v poledne a peníze se hýbaly rychle: první den {signings, plural, one {# smlouva} few {# smlouvy} many {# smlouvy} other {# smluv}}, celkem {total} v závazcích. Největší tahy: {top}. Nejvíc utrácel tým {spender}: {spend} – {gm} ({gmStyle}) přišel nakupovat.",
+      "src": "14c5b529"
+    },
+    "fo.frenzy.item": {
+      "text": "{name} → {abbr} ({aav} × {years, plural, one {# rok} few {# roky} many {# roku} other {# let}})",
+      "src": "1bf719ac"
+    },
+    "fo.frenzy.day2": {
+      "text": "Šílenství, druhý den: podepisuje druhá vlna",
+      "text2": "Trh se hýbal dál: nové působiště našli {names}, zatímco kluby zalepovaly díry, které nechal první den.",
+      "src": "1e120fc9"
+    },
+    "fo.ext.head": {
+      "text": "{abbr} prodloužil smlouvu s hráčem {name}",
+      "src": "18cf4d1b"
+    },
+    "fo.captain": {
+      "text": "{name} jmenován kapitánem",
+      "text2": "{name} bude nosit C v týmu {team}. Vedení mu tím vyjádřilo důvěru.",
+      "src": "4049b020"
+    },
+    "fo.recall": {
+      "text": "{name} povolán z farmy {ahl}",
+      "text2": "{name} ({pos}, {age}) byl povolán z farmy.",
+      "src": "3422ca91"
+    },
+    "fo.assign": {
+      "text": "{name} poslán na farmu {ahl}",
+      "text2": "{name} ({pos}, {age}) byl poslán na farmu.",
+      "src": "a2379407"
+    },
+    "fo.assign.waivers": {
+      "text": "{name} poslán na farmu {ahl}",
+      "text2": "{name} ({pos}, {age}) prošel waivers a byl poslán na farmu.",
+      "src": "59b06baf",
+      "review": "\"prošel waivers\": anglicism used in NHL coverage; check"
+    },
+    "fo.trade.weighing": {
+      "text": "{abbr} zvažuje vaši nabídku",
+      "text2": "{gm} si váš návrh vzal k posouzení – ozve se za den či dva.",
+      "src": "3fd62205"
+    },
+    "fo.trade.moved": {
+      "text": "Obchod s klubem {abbr} padl",
+      "text2": "Než se {partner} ozval, situace se změnila – návrh je mrtvý.",
+      "src": "706efb32"
+    },
+    "fo.res.win.home": {
+      "text": "{when}: Výhra {us}:{them}{suffix} doma, soupeř {opp}",
+      "src": "8f5ee4ef"
+    },
+    "fo.res.win.away": {
+      "text": "{when}: Výhra {us}:{them}{suffix} venku, soupeř {opp}",
+      "src": "5ebb3fbc"
+    },
+    "fo.res.loss.home": {
+      "text": "{when}: Prohra {us}:{them}{suffix} doma, soupeř {opp}",
+      "src": "06c8e3c0"
+    },
+    "fo.res.loss.away": {
+      "text": "{when}: Prohra {us}:{them}{suffix} venku, soupeř {opp}",
+      "src": "055b3ed5"
+    },
+    "fo.res.otl.home": {
+      "text": "{when}: Prohra za bod {us}:{them}{suffix} doma, soupeř {opp}",
+      "src": "1f9c122b",
+      "review": "'Prohra za bod' chosen so it stays true for overtime (pp) and shootout (sn) losses alike"
+    },
+    "fo.res.otl.away": {
+      "text": "{when}: Prohra za bod {us}:{them}{suffix} venku, soupeř {opp}",
+      "src": "fb1cc158"
+    },
+    "rum.unhappy.a": {
+      "text": "{name} je v týmu {team} nespokojený a chce výměnu",
+      "text2": "{name} požádal vedení týmu {team} o výměnu. Kluby s volným místem pod stropem už volají zpátky.",
+      "src": "fd4e4fb3"
+    },
+    "rum.unhappy.b": {
+      "text": "{name} chce pryč z týmu {team}",
+      "text2": "{name} dal týmu {team} jasně najevo, že chce výměnu. S platem {cap} za sezonu se nebude měnit snadno.",
+      "src": "6a237c53"
+    },
+    "rum.unhappy.b2": {
+      "text": "{name} chce odejít z týmu {team}",
+      "text2": "{name} řekl vedení týmu {team}, že chce výměnu. {age}letý {pos} s platem {cap}: pokud ho chtějí prodat, trh pro něj existuje.",
+      "src": "f036d8c6"
+    },
+    "rum.unhappy.c": {
+      "text": "Zprávy z týmu {team}: {name} požádal o výměnu",
+      "text2": "{name} chce výměnu. V týmu {team} by byli raději, kdyby to neřekl nahlas, ale teď to stejně ví každý konkurenční generální manažer.",
+      "src": "0ea5cbce"
+    },
+    "rum.expiring.a": {
+      "text": "Smlouva hráče {namePoss} končí a tým {team} musí rozhodnout",
+      "text2": "{name} je {age}letý, zbývá mu rok smlouvy a o prodloužení nikdo nic nepotvrdí. Kluby, které shánějí posilu na zbytek sezony, ho mají na seznamu.",
+      "src": "f83dfbee"
+    },
+    "rum.expiring.b": {
+      "text": "Je to poslední sezona, kterou {name} stráví v týmu {team}?",
+      "text2": "Rok do konce smlouvy a tým {team} zatím s hráčem {name} neprodloužil. Zbytek ligy si toho všiml.",
+      "src": "3773fb62"
+    },
+    "rum.expiring.c": {
+      "text": "Týmu {team} možná dochází čas s hráčem {name}",
+      "text2": "Prodloužit, vyměnit, nebo o něj v červenci přijít zadarmo. Tým {team} se u hráče {name} zatím nerozhodl.",
+      "src": "b240fea4"
+    },
+    "rum.seller.a": {
+      "text": "Tým {team} je otevřený nabídkám na hráče {name}",
+      "text2": "Tým {team} je u dna tabulky a {name} má svou cenu. Nabídky by si poslechli. Zájem je zatím v počátcích.",
+      "src": "8f099f52"
+    },
+    "rum.seller.b": {
+      "text": "{name} je největší cenou v kádru týmu {team}, který nikam nesměřuje",
+      "text2": "Tým {team} už nehraje o nic a {name} je ten dílek, který by pomohl někomu jinému. Telefony začaly zvonit.",
+      "src": "eda30d38"
+    },
+    "rum.seller.c": {
+      "text": "Konkurence krouží kolem hráče {name}, tým {team} ztrácí kontakt",
+      "text2": "Tabulka rozhodla za tým {team}. Poslouchá nabídky na hráče {name}. Je to {age}letý {pos} s platem {cap}.",
+      "src": "732ebe94",
+      "review": "'ztrácí kontakt' for 'slip out of it' (the playoff race): check"
+    },
+    "rum.any": {
+      "text": "{name} spojován s odchodem z týmu {team}",
+      "text2": "Tým {team} by si telefonát ohledně hráče {name} vyslechl. Nic není blízko, ale nic nebylo ani popřeno.",
+      "src": "bfe89969"
+    },
+    "rum.hot.a": {
+      "text": "Výměnné spekulace sílí: odchází {name} z týmu {team}?",
+      "text2": "Telefonátů kvůli {age}letému hráči {name} přibylo. Tým {team} už vedl víc než jeden vážný rozhovor.",
+      "src": "786475ce"
+    },
+    "rum.hot.b": {
+      "text": "O hráče {name} se prý zajímají tři kluby",
+      "text2": "Tým {team} dostává za hráče {name} skutečné nabídky. Ptají se ho na to dvakrát týdně a on už přestal předstírat, že o ničem neví.",
+      "src": "0bee93bb"
+    },
+    "rum.hot.c": {
+      "text": "{name} ke konkurentovi týmu {team}? Telefonáty začínají být vážné",
+      "text2": "Tým {team} přešel u hráče {name} od poslouchání k vyjednávání. Nikdo ze zúčastněných veřejně moc neříká.",
+      "src": "bb39c6ba"
+    },
+    "rum.hot.d": {
+      "text": "Tým {team} se prý blíží dohodě o hráči {name}",
+      "text2": "Druhý klub zatím nikdo nejmenuje. U hráče {name} se přešlo od spekulací k logistice.",
+      "src": "fc94ef2e"
+    },
+    "rum.hot.e": {
+      "text": "Trh s hráčem {name} je dokořán",
+      "text2": "Polovina favoritů volala do týmu {team} kvůli hráči {name} a požadovaná cena tento týden dvakrát stoupla.",
+      "src": "45c81c95"
+    },
+    "rum.hot.f": {
+      "text": "Tým {team} stanovil cenu za hráče {name}",
+      "text2": "{age}letý {pos} s platem {cap}. Tým {team} volajícím řekl, co za něj chce, a aspoň jeden klub nezavěsil.",
+      "src": "aaad1458"
+    },
+    "rum.hot.g": {
+      "text": "{name} vynechal rozhovory s novináři, spekulace sílí",
+      "text2": "{name} po tréninku nebyl k zastižení. Tým {team} o něm jedná s více než jedním klubem.",
+      "src": "8ac8b947"
+    },
+    "rum.hot.h": {
+      "text": "Skauti v hale kvůli hráči {name}",
+      "text2": "Profesionální skauti z několika klubů se tento týden přišli podívat na tým {team}. Většina z nich kvůli hráči {name}.",
+      "src": "e1952a15"
+    },
+    "rum.hot.i": {
+      "text": "{abbr} poslouchá nabídky na hráče {name} a linka je obsazená",
+      "text2": "Tým {team} dostal kvůli hráči {name} tolik telefonátů, že se už mluví o tom, co přijde zpátky. Takový {pos} s platem {cap} se hodí do spousty kádrů.",
+      "src": "edfdcb56"
+    },
+    "rum.hot.j": {
+      "text": "{name} se svými výkony dostal na trh",
+      "text2": "Tým {team} neplánoval hráče {name} pustit. Nabídky to změnily a teď je porovnává.",
+      "src": "4f845130"
+    },
+    "rum.hot.unhappy.a": {
+      "text": "{name} pořád chce pryč a týmu {team} docházejí důvody říct ne",
+      "text2": "Žádost o výměnu nezmizela. Tým {team} předložil nabídky na hráče {name} trenérskému štábu, což dosud neudělal.",
+      "src": "19d4cad2"
+    },
+    "rum.hot.unhappy.b": {
+      "text": "Tým {team} a {name}: patová situace se blíží konci",
+      "text2": "{name} chce nový začátek a řekl to nahlas. Tým {team} chce protihodnotu, která nebude vypadat jako dárek. Na rozdílu mezi tím se teď pracuje.",
+      "src": "ff55e6fa"
+    },
+    "rum.hot.unhappy.c": {
+      "text": "{age}letý {pos}, který chce vyhrávat jinde",
+      "text2": "{name} už nemá moc sezon na to, aby je promrhal v týmu, který přešlapuje na místě, a tým {team} to ví. Favorité se ptali, kolik by stál.",
+      "src": "7ace8b2d"
+    },
+    "rum.hot.unhappy.d": {
+      "text": "{name} je {age}letý a už chce novou adresu",
+      "text2": "Tým {team} kolem něj draftoval a plánoval. Teď {name} chce pryč a volající kluby chtějí vědět, jestli s náladou klesla i cena.",
+      "src": "400567f3"
+    },
+    "rum.hot.expiring.a": {
+      "text": "Tým {team} nenechá hráče {name} odejít zadarmo",
+      "text2": "Žádné prodloužení, rok smlouvy a uzávěrka přestupů na krku. Tým {team} by za hráče {name} raději vzal volbu v draftu teď, než aby v červenci sledoval, jak podepisuje jinde.",
+      "src": "1db5969f"
+    },
+    "rum.hot.expiring.b": {
+      "text": "{name} je největší posilou do konce sezony, která je k mání",
+      "text2": "S platem {cap} za zbytek sezony se {name} vejde jen do týmů, které si udělaly místo. Ty, které to udělaly, se už týmu {team} ozvaly.",
+      "src": "c1a75fab"
+    },
+    "rum.hot.expiring.c": {
+      "text": "{name} by mohl být posilou favorita před uzávěrkou",
+      "text2": "{age}letý {pos} s končící smlouvou je nejstarší obchod v učebnici. Tým {team} přijímá telefonáty kvůli hráči {name} a cena je volba v draftu a perspektivní hráč.",
+      "src": "705abebc",
+      "review": "'nejstarší obchod v učebnici' carries 'the oldest trade in the book' literally"
+    },
+    "rum.hot.expiring.d": {
+      "text": "Favorité chtějí obránce a {name} hraje poslední rok smlouvy",
+      "text2": "Každý tým z play-off tvrdí, že před uzávěrkou potřebuje dalšího obránce. Tým {team} jednoho má, s rokem smlouvy, a kvůli hráči {name} zvedá telefony.",
+      "src": "a18b4eb1"
+    },
+    "rum.hot.expiring.e": {
+      "text": "Trh s brankáři: nabízí se {name}",
+      "text2": "Gólmani, kteří utáhnou závěr sezony, se před uzávěrkou objevují zřídka. Tým {team} má v posledním roce smlouvy brankáře {name} a vymění ho, pokud bude protihodnota správná.",
+      "src": "0a9c8ff0"
+    },
+    "rum.hot.seller.a": {
+      "text": "Tým {team} prodává a na prodej je {name}",
+      "text2": "Boj o play-off je pro tým {team} u konce. Nejlepší, co může z téhle sezony vytěžit, je protihodnota za hráče {name}, a chce ji získat před uzávěrkou.",
+      "src": "a45119ed"
+    },
+    "rum.hot.seller.b": {
+      "text": "Tým {team} by hráče {name} pustil, ale jen za hodně",
+      "text2": "{name} je {age}letý, takže tým {team} nikam nespěchá. Poslouchat ale bude a volající kluby vědí, že cena začíná volbou v prvním kole.",
+      "src": "f70e1c2f"
+    },
+    "rum.hot.seller.c": {
+      "text": "Špičkový centr ve slabém týmu: o hráče {name} je zájem",
+      "text2": "Centři, kteří zvládnou hrát proti nejlepším soupeřům, se před uzávěrkou neobjevují často. Tým {team} má jednoho takového a z boje o play-off už vypadl. Jmenuje se {name}.",
+      "src": "7552cbda"
+    },
+    "rum.hot.seller.d": {
+      "text": "Tým {team} by hráče {name} vyměnil, ale někdo musí unést {cap}",
+      "text2": "Zájem o hráče {name} je skutečný. Problém je strop: kupec musí poslat peníze zpátky nebo mít místo na {cap}, a takových je jen pár.",
+      "src": "f3cfc2fb"
+    },
+    "rum.hot.unhappy.c2": {
+      "text": "{name} chce ještě jednu skutečnou šanci, ale ne v týmu {team}",
+      "text2": "Ve {age} letech požádal {name} o přesun někam, kde má letos na jaře šanci. Tým {team} začal poslouchat kluby, které mu ji můžou nabídnout.",
+      "src": "74faca7a"
+    },
+    "rum.hot.unhappy.c3": {
+      "text": "Tým {team} zvažuje, jakou cenu má ještě {age}letý {name}",
+      "text2": "{name} chce pryč. Je to {pos} v letech a protihodnota za takového hráče se každým týdnem zmenšuje. Tým {team} ví, že dlouho čekat nemůže.",
+      "src": "f2009b07",
+      "review": "'{pos} v letech' renders 'a {pos} his age' so the position word stays nominative"
+    },
+    "rum.hot.unhappy.d2": {
+      "text": "Tým {team} hráče {name} nedaruje, ať chce, co chce",
+      "text2": "{name} je {age}letý, nespokojený a pod smlouvou. Tým {team} poslouchá, ale volající kluby slyšely, že tak mladý hráč stojí skutečná aktiva.",
+      "src": "28b2ffa9"
+    },
+    "rum.hot.unhappy.d3": {
+      "text": "Usmíří se tým {team} s hráčem {name}, nebo už je čas?",
+      "text2": "Schůzky jeho názor nezměnily. {name} pořád chce výměnu a tým {team} začal telefonáty brát vážně.",
+      "src": "2ff0a714"
+    },
+    "rum.hot.expiring.b2": {
+      "text": "Tým {team} by kvůli výměně hráče {name} část platu zaplatil sám",
+      "text2": "{name} stojí {cap} a smlouva v létě končí. Kluby, které o něj stojí, chtějí, aby si tým {team} část nechal, a tým {team} neřekl ne.",
+      "src": "e54812b6"
+    },
+    "rum.hot.expiring.b3": {
+      "text": "Hráče {name} si může dovolit jen pár favoritů",
+      "text2": "U posily za {cap} třídí zájemce strop. Tým {team} má krátký seznam klubů, kam se {name} vejde, a prochází ho.",
+      "src": "1ad50797"
+    },
+    "rum.hot.expiring.c2": {
+      "text": "{name} možná hraje poslední zápasy za tým {team}",
+      "text2": "{age} let, rok smlouvy, žádná řeč o prodloužení. {name} je {pos}, jakého favorité na jaře rádi mají, a telefonáty kvůli němu chodí. Tým {team} je přijímá.",
+      "src": "850f9019"
+    },
+    "rum.hot.expiring.c3": {
+      "text": "Zkušenost na prodej: tým {team} nabízí hráče {name}",
+      "text2": "Favorité mají rádi {age}leté hráče, kteří už prošli play-off. Tým {team} má jednoho s končící smlouvou: {name}.",
+      "src": "e3101721"
+    },
+    "rum.hot.expiring.d2": {
+      "text": "{name} by se hodil do třetí obranné dvojice favorita",
+      "text2": "Když je to {pos} v posledním roce smlouvy, zařadí se snadno. Tým {team} přijal telefonáty kvůli hráči {name} od víc než jednoho týmu z play-off.",
+      "src": "d5092008"
+    },
+    "rum.hot.expiring.d3": {
+      "text": "Tým {team} testuje trh s hráčem {name}",
+      "text2": "{name} zatím prodloužení nemá a tým {team} zjišťuje, co by přinesl {age}letý {pos}.",
+      "src": "b89cd1e7"
+    },
+    "rum.hot.expiring.e2": {
+      "text": "Tým {team} by hráče {name} za správnou cenu pustil",
+      "text2": "{name} je v posledním roce smlouvy a tým {team} se chce podívat na jiného brankáře. Volající kluby chtějí gólmana na závěr sezony.",
+      "src": "bf5a8257"
+    },
+    "rum.hot.expiring.e3": {
+      "text": "Brankář s končící smlouvou: o hráče {name} je zájem",
+      "text2": "Tým {team} s hráčem {name} neprodloužil a {age}letý brankář s platem {cap} je levná pojistka pro něčí play-off.",
+      "src": "71e4321d"
+    },
+    "rum.hot.seller.b2": {
+      "text": "{name} není nedotknutelný, ale skoro",
+      "text2": "Tým {team} je mimo boj o play-off a {name} je {age}letý. Poslouchat budou, ale než řeknou ano, budou chtít mladého hráče nebo volbu v prvním kole.",
+      "src": "e7615ba3"
+    },
+    "rum.hot.seller.b3": {
+      "text": "Přestavující se tým {team} dostává dotazy na hráče {name}",
+      "text2": "Kluby se ptaly, jestli přestavba počítá i s hráčem {name}. V týmu {team} tvrdí, že ano, pokud je nějaká nabídka nepřiměje změnit názor.",
+      "src": "a6fd0bdc"
+    },
+    "rum.hot.seller.c2": {
+      "text": "Tým {team} poslouchá nabídky na hráče {name} a favorité potřebují centry",
+      "text2": "Favorit, kterému chybí centr, by mohl dopadnout hůř než s hráčem {name}. Tým {team} je mimo hru a je otevřený jeho prodeji.",
+      "src": "ec813529"
+    },
+    "rum.hot.seller.c3": {
+      "text": "{name} by proměnil první dvě lajny favorita",
+      "text2": "Tým {team} prodává a {name} je {age}letý {pos} s platem {cap}. Seznam klubů, kterým chybí centr, je dlouhý.",
+      "src": "627a8772"
+    },
+    "rum.hot.seller.d2": {
+      "text": "Tým {team} by kvůli výměně hráče {name} ponechal část platu",
+      "text2": "{name} stojí {cap} a spousta kupců se do toho nevejde. Tým {team} řekl, že by si část nechal, pokud bude protihodnota správná.",
+      "src": "5fb65bfc"
+    },
+    "rum.hot.seller.d3": {
+      "text": "Otázka jménem {cap} visí nad hráčem {name}",
+      "text2": "Tým {team} chce hráče {name} vyměnit a kluby, které o něj stojí, se ptají, kolik platu s ním přijde. Odpověď rozhodne, kam půjde.",
+      "src": "9f3be589",
+      "review": "'Otázka jménem {cap}' to keep the money slot uninflected; check it reads"
+    },
+    "ax.r.a": {
+      "text": "Tým {team} podepsal s hráčem {name} {termAdj} kontrakt v hodnotě {aav} za sezonu. Platí od příští sezony; za rok by byl chráněným volným hráčem.",
+      "src": "7119cf73"
+    },
+    "ax.r.b": {
+      "text": "{name}, {pos} týmu {team}, se mezi chráněné volné hráče nedostane. Prodloužení: {term} za {aav} za sezonu, od příští sezony.",
+      "src": "b5b51031",
+      "review": "chráněný / nechráněný volný hráč used for RFA / UFA; check against Czech NHL coverage"
+    },
+    "ax.r.c": {
+      "text": "Tým {team} to s hráčem {name} vyřešil s předstihem: {term} za {aav} za sezonu, od chvíle, kdy mu příští léto skončí současná smlouva.",
+      "src": "992770f9"
+    },
+    "ax.r.d": {
+      "text": "Rok před vypršením práv se {name} upsal týmu {team} {more} za {aav} za sezonu.",
+      "src": "49aa1633"
+    },
+    "ax.r.e": {
+      "text": "Kvalifikační nabídka nebude potřeba. Tým {team} a {name} se dohodli: {term} za {aav} za sezonu, od příští sezony.",
+      "src": "f13d7369"
+    },
+    "ax.u.a": {
+      "text": "{name} zůstává: tým {team} s ním podepsal {termAdj} kontrakt za {aav} za sezonu. Za rok by byl nechráněným volným hráčem.",
+      "src": "a5f0fcf9"
+    },
+    "ax.u.b": {
+      "text": "Příští léto na trhu nebude. {name}, {pos} týmu {team}, prodloužil na {term} za {aav} za sezonu.",
+      "src": "5cfdee51"
+    },
+    "ax.u.c": {
+      "text": "Tým {team} stáhl hráče {name} z trhu o rok dřív: {term} za {aav} za sezonu, od příští sezony.",
+      "src": "4bd3f769"
+    },
+    "ax.u.d": {
+      "text": "{name} se upsal týmu {team} {more} za {aav} za sezonu, rok předtím, než mohl odejít.",
+      "src": "c968a6da"
+    },
+    "ax.u.e": {
+      "text": "Tým {team} si hráče udržel: {pos} {name} kývl na {term} za {aav} za sezonu, od konce současné smlouvy.",
+      "src": "a8c449bd"
+    },
+    "gs.cb.a": {
+      "text": "Prohrávali {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}, přesto vyhráli: {score} nad týmem {opp}",
+      "src": "71df0955"
+    },
+    "gs.cb.b": {
+      "text": "Obrat proti týmu {opp} po ztrátě {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}}",
+      "src": "8354b254"
+    },
+    "gs.cb.c": {
+      "text": "Tým {us} se vyhrabal ze ztráty {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} proti týmu {opp}",
+      "src": "65b059c2"
+    },
+    "gs.cb.d": {
+      "text": "Ze ztráty {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} k výhře {score}",
+      "src": "af150d47"
+    },
+    "gs.cb.e": {
+      "text": "Tým {opp} ztratil vedení {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}",
+      "src": "31e09ff0"
+    },
+    "gs.cb.f": {
+      "text": "Výhra po obratu nad týmem {opp}, {score}",
+      "src": "3273fd8b"
+    },
+    "gs.cb.g": {
+      "text": "Nikdo neodešel dřív: tým {us} smazal ztrátu {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}}",
+      "src": "d4bd36b2"
+    },
+    "gs.cb.h": {
+      "text": "Dva body z ničeho proti týmu {opp}",
+      "src": "72a562cc"
+    },
+    "gs.cb.i": {
+      "text": "Prohrávali s týmem {opp} {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}, pak už ne",
+      "src": "b6ff944d"
+    },
+    "gs.cb.ot.a": {
+      "text": "Prohrávali {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}, vyhráli v prodloužení: {score} nad týmem {opp}",
+      "src": "c91243b0"
+    },
+    "gs.cb.ot.b": {
+      "text": "Obrat vynutil prodloužení a tým {us} bral i druhý bod",
+      "src": "c95678ab",
+      "review": "'bral i druhý bod' for 'take the extra point' (the OT-win point)"
+    },
+    "gs.cb.ot.c": {
+      "text": "Ztráta {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}}, vítězný gól v prodloužení, {score}",
+      "src": "ad7fc827"
+    },
+    "gs.cb.big.a": {
+      "text": "Prohrávali s týmem {opp} o tři góly a stejně vyhráli",
+      "src": "9bfaabb7"
+    },
+    "gs.cb.big.b": {
+      "text": "Zatím největší obrat sezony: {score} nad týmem {opp}",
+      "src": "98180892"
+    },
+    "gs.cb.big.c": {
+      "text": "Tým {us} nechal tým {opp} odskočit {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} a stejně vyhrál",
+      "src": "51d2dc8f"
+    },
+    "gs.cb.po.a": {
+      "text": "Obrat v play-off: tým {us} smazal ztrátu {deficit, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} a porazil tým {opp}",
+      "src": "6f60d565"
+    },
+    "gs.cb.po.b": {
+      "text": "Prohrávali v play-off {deficit, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} a otočili to",
+      "src": "fa1fd892"
+    },
+    "gs.cb.po.c": {
+      "text": "Obrat v play-off zaskočil tým {opp}, {score}",
+      "src": "c93ed014"
+    },
+    "gs.bl.a": {
+      "text": "Vedení {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} je pryč, prohra {score} s týmem {opp}",
+      "src": "1d5cbce2"
+    },
+    "gs.bl.b": {
+      "text": "Tým {opp} dohnal ztrátu {lead, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} a vyhrál",
+      "src": "cb4f632c"
+    },
+    "gs.bl.c": {
+      "text": "Vedli {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}, prohráli {score}",
+      "src": "c228a7db"
+    },
+    "gs.bl.d": {
+      "text": "Zápas, který utekl: prohra {score} s týmem {opp}",
+      "src": "eec7d02f"
+    },
+    "gs.bl.e": {
+      "text": "Náskok {lead, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} proti týmu {opp} nestačil",
+      "src": "db39cb13"
+    },
+    "gs.bl.f": {
+      "text": "Tým {us} pustil tým {opp} z háčku",
+      "src": "3446074e"
+    },
+    "gs.bl.g": {
+      "text": "Vedení promrháno, body pryč: prohra {score} s týmem {opp}",
+      "src": "4c9b2db6"
+    },
+    "gs.bl.h": {
+      "text": "Jak tohle mohlo utéct? Tým {opp} vyhrál {score}",
+      "src": "0b1fb033"
+    },
+    "gs.bl.i": {
+      "text": "Tým {opp} otočil ztrátu {lead, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}}",
+      "src": "a65486fc"
+    },
+    "gs.bl.ot.a": {
+      "text": "Vedení {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} pryč a s ním i bod navíc",
+      "src": "7cfb66df"
+    },
+    "gs.bl.ot.b": {
+      "text": "Zachráněný bod ze zápasu, ve kterém vedli {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}",
+      "src": "4dfc93ac"
+    },
+    "gs.bl.ot.c": {
+      "text": "Vedli {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}, v prodloužení prohráli s týmem {opp}",
+      "src": "6455bc0f"
+    },
+    "gs.bl.big.a": {
+      "text": "Vedení {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} a nic z toho",
+      "src": "c148fd16"
+    },
+    "gs.bl.big.b": {
+      "text": "Tým {opp} smazal ztrátu {lead, plural, one {# gólu} few {# gólů} many {# gólu} other {# gólů}} a zaskočil tým {us}",
+      "src": "7f563c24"
+    },
+    "gs.bl.big.c": {
+      "text": "Vedli {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} a prohráli: večer, kdy se všechno rozpadlo",
+      "src": "17ae48d1"
+    },
+    "gs.bl.po.a": {
+      "text": "Vedení {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}} v play-off proti týmu {opp} je pryč",
+      "src": "141d987a"
+    },
+    "gs.bl.po.b": {
+      "text": "Tým {opp} ukradl zápas play-off, ve kterém prohrával {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}",
+      "src": "077ad13f"
+    },
+    "gs.bl.po.c": {
+      "text": "Tým {us} prohospodařil v play-off vedení {lead, plural, one {o # gól} few {o # góly} many {o # gólu} other {o # gólů}}",
+      "src": "f447842b"
+    },
+    "gs.gr.a": {
+      "text": "{goalie} předvedl {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} při výhře {score} nad týmem {opp}",
+      "src": "6e7c8539"
+    },
+    "gs.gr.b": {
+      "text": "Víc střel, méně gólů: {goalie} odolal týmu {opp}",
+      "src": "6735cc9b"
+    },
+    "gs.gr.c": {
+      "text": "{goalie} ukradl týmu {opp} dva body",
+      "src": "d4c904ec"
+    },
+    "gs.gr.d": {
+      "text": "{saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} a {goalie} má výhru",
+      "src": "f91f8f99"
+    },
+    "gs.gr.e": {
+      "text": "Tým {opp} bombardoval brankáře {goalie}, ale neuspěl",
+      "src": "fb6bf6a5"
+    },
+    "gs.gr.f": {
+      "text": "Výhra brankáře: {goalie} chytil {saves} z {shotsAgainst, plural, one {# střely} few {# střel} many {# střely} other {# střel}}",
+      "src": "b7978e8e"
+    },
+    "gs.gr.g": {
+      "text": "{goalie} rozhodl výhru {score}",
+      "src": "78484eb3"
+    },
+    "gs.gr.h": {
+      "text": "{oppShots, plural, one {# střela nestačila} few {# střely nestačily} many {# střely nestačily} other {# střel nestačilo}}: {goalie} trápil tým {opp}",
+      "src": "f59eb6a2"
+    },
+    "gs.gr.po.a": {
+      "text": "{goalie} podržel tým ve vítězném zápase play-off proti týmu {opp}",
+      "src": "0bf46261"
+    },
+    "gs.gr.po.b": {
+      "text": "Brankář {goalie}: {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} v play-off",
+      "src": "41b01fd3"
+    },
+    "gs.gr.po.c": {
+      "text": "{goalie} vyhrál zápas play-off skoro sám",
+      "src": "32b069c5"
+    },
+    "gs.gs.a": {
+      "text": "Tým {opp} nasázel brankáři {goalie} {goalsAgainst, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}",
+      "src": "ec1052f5"
+    },
+    "gs.gs.b": {
+      "text": "Dlouhý večer v brance: {goalie}, prohra {score}",
+      "src": "1b01541b"
+    },
+    "gs.gs.c": {
+      "text": "Tým {opp} utekl, {score}",
+      "src": "52d0502a"
+    },
+    "gs.gs.d": {
+      "text": "Debakl s týmem {opp}: {score}",
+      "src": "084885c9"
+    },
+    "gs.gs.e": {
+      "text": "Inkasovali {goalsAgainst, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} a nenašli odpověď",
+      "src": "321f4b94"
+    },
+    "gs.gs.f": {
+      "text": "{goalie} bez pomoci, tým {opp} vyhrál {score}",
+      "src": "327d969e"
+    },
+    "gs.gs.g": {
+      "text": "Tým {opp} střílel góly podle libosti, {score}",
+      "src": "a54ba8f8"
+    },
+    "gs.gs.h": {
+      "text": "Zápas na zapomenutí: {score} s týmem {opp}",
+      "src": "c5a61969"
+    },
+    "gs.gs.i": {
+      "text": "Tým {opp} dnes nic nezastavilo – {goalsAgainst, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} z {shotsAgainst, plural, one {# střely} few {# střel} many {# střely} other {# střel}}",
+      "src": "57e7a832"
+    },
+    "gs.gs.po.a": {
+      "text": "Tým {opp} rozdrtil v play-off tým {us}, {score}",
+      "src": "e1bea14a"
+    },
+    "gs.gs.po.b": {
+      "text": "Výprask v play-off: brankáři {goalie} nasázeli {goalsAgainst, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}",
+      "src": "85c5d575"
+    },
+    "gs.gs.po.c": {
+      "text": "Tlak v sérii roste po debaklu {score}",
+      "src": "3a78a558"
+    },
+    "pn.ht.a": {
+      "text": "Hattrick hráče {name} při výhře {score} nad týmem {opp}",
+      "text2": "{name} dal tři góly a tým {opp} ho celý večer marně hledal.",
+      "src": "aa9cb504"
+    },
+    "pn.ht.b": {
+      "text": "{name} dal tři góly, tým {opp} padl {score}",
+      "text2": "Tři góly hráče {name} a tým {opp} nenašel způsob, jak ho vyřadit ze hry.",
+      "src": "0d990f10"
+    },
+    "pn.ht.c": {
+      "text": "Tři góly hráče {namePoss} potopily tým {opp}",
+      "text2": "{name} měl na konci večera hattrick a tým {opp} se většinu zápasu snažil odhadnout, kde se objeví příště.",
+      "src": "44d2bc45"
+    },
+    "pn.ht.d": {
+      "text": "Tři góly: {name}",
+      "text2": "{name} završil hattrick proti týmu {opp}. Víc si od jednoho hráče přát nejde.",
+      "src": "4a8c92e1"
+    },
+    "pn.ht.e": {
+      "text": "{name} zvládl všechno proti týmu {opp}",
+      "text2": "Hattrick hráče {name} při výhře {score}. Byl nejlepším hráčem na ledě a nebylo to ani těsné.",
+      "src": "c875d79e"
+    },
+    "pn.ht.f": {
+      "text": "{name} završil hattrick",
+      "text2": "{name} se proti týmu {opp} trefil třikrát. Na led létaly čepice, dva body jsou v kapse.",
+      "src": "cf32a748"
+    },
+    "pn.ht.g": {
+      "text": "Hattrick hráče {namePoss} táhl tým k výhře {score}",
+      "text2": "Tři góly hráče {name} a tým {opp} neměl odpověď ani na jeden.",
+      "src": "8d01299e"
+    },
+    "pn.ht.h": {
+      "text": "{name} třikrát spálil tým {opp}",
+      "text2": "{name} dal týmu {opp} tři góly. Jejich brankář si rozbor videa neužije.",
+      "src": "fdd67650",
+      "review": "'spálil' (burned) for 'torches': check the slang"
+    },
+    "pn.htl.a": {
+      "text": "{name} dal tři góly a stejně to nestačilo",
+      "text2": "Hattrick hráče {name}, a přesto prohra. {score} s týmem {opp}.",
+      "src": "d6b1554d"
+    },
+    "pn.htl.b": {
+      "text": "Zbytečný hattrick, tým {opp} vyhrál {score}",
+      "text2": "{name} dal tři góly. Nestačilo to a tým {opp} bral výhru.",
+      "src": "e6eed2d5"
+    },
+    "pn.htl.c": {
+      "text": "Tři góly hráče {namePoss} přišly v prohraném zápase",
+      "text2": "Na tenhle hattrick bude {name} vzpomínat zvláštně: tři góly a prohra, {score} s týmem {opp}.",
+      "src": "65b076a0"
+    },
+    "pn.four.a": {
+      "text": "Čtyři góly hráče {name}",
+      "text2": "{name} dal týmu {opp} {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}. Zápasy se čtyřmi góly jednoho hráče se v celé lize objeví jen párkrát za sezonu.",
+      "src": "8fb02bd0"
+    },
+    "pn.four.b": {
+      "text": "{name} dal týmu {opp} {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}",
+      "text2": "{goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} za jeden večer pro hráče {name}. Tým {opp} na něj neměl odpověď.",
+      "src": "8d9656e1"
+    },
+    "pn.four.c": {
+      "text": "{goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}, jeden večer: {name} řádil",
+      "text2": "{goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} hráče {name} za jeden večer. To se nevidí často.",
+      "src": "d1d2418c"
+    },
+    "pn.bn.a": {
+      "text": "Večer za {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}}: {name}",
+      "text2": "{name} dal týmu {opp} {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} a přidal {assists, plural, one {# asistenci} few {# asistence} many {# asistence} other {# asistencí}}.",
+      "src": "051578d6"
+    },
+    "pn.bn.b": {
+      "text": "{name} se podílel na {pts} gólech proti týmu {opp}",
+      "text2": "{name} skončil s bilancí {goals}+{assists} – měl prsty skoro ve všem, co se povedlo.",
+      "src": "a99066e4"
+    },
+    "pn.bn.c": {
+      "text": "{name} zaplnil zápis o utkání",
+      "text2": "{pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}} hráče {name} proti týmu {opp}: {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}, {assists, plural, one {# asistence} few {# asistence} many {# asistence} other {# asistencí}}.",
+      "src": "e7059580",
+      "review": "'zaplnil zápis o utkání' for 'fills the scoresheet': check the idiom"
+    },
+    "pn.bn.d": {
+      "text": "Hráč {namePoss} vedl tým: {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}}",
+      "text2": "Večer za {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}} pro hráče {name}, který byl na ledě u většiny škod proti týmu {opp}.",
+      "src": "fabfb488"
+    },
+    "pn.bn.e": {
+      "text": "{name} řídil hru proti týmu {opp}",
+      "text2": "{goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} a {assists, plural, one {# asistence} few {# asistence} many {# asistence} other {# asistencí}} pro hráče {name}. Tým {opp} na něj nenašel nikoho, kdo by mu stačil.",
+      "src": "cf475957"
+    },
+    "pn.bn.f": {
+      "text": "{name}: {goals}+{assists}",
+      "text2": "Statistika říká {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}} pro hráče {name}, a to nevystihuje, kolik hry šlo přes něj.",
+      "src": "6ec86cb5"
+    },
+    "pn.bn.g": {
+      "text": "Velký večer hráče {name}, tým {opp} zvládnut",
+      "text2": "{name} nasbíral {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}}. Když hraje takhle, vypadá špička sestavy úplně jinak.",
+      "src": "9e74fe1c"
+    },
+    "pn.bn.h": {
+      "text": "{name} má {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}} v jednom zápase",
+      "text2": "{name} se podílel na {pts} gólech proti týmu {opp} – sám dal {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} a připsal si {assists, plural, one {# asistenci} few {# asistence} many {# asistence} other {# asistencí}}.",
+      "src": "b991ce88"
+    },
+    "pn.bnl.a": {
+      "text": "{pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}} pro hráče {name}, pro tým nic",
+      "text2": "{name} dal {goals, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}}, přidal {assists, plural, one {# asistenci} few {# asistence} many {# asistence} other {# asistencí}} a stejně jel domů s prohrou. {score} s týmem {opp}.",
+      "src": "be506ef4"
+    },
+    "pn.bnl.b": {
+      "text": "Velký večer hráče {namePoss} skončil prohrou",
+      "text2": "{name} nasbíral {pts, plural, one {# bod} few {# body} many {# bodu} other {# bodů}}, ale nestačilo to. Tým {opp} vyhrál {score}.",
+      "src": "de39ef5c"
+    },
+    "pn.bnl.c": {
+      "text": "{name} udělal svoje při prohře {score}",
+      "text2": "{name} se podílel na {pts} gólech. Problém byl na druhé straně kluziště.",
+      "src": "8130a7d0"
+    },
+    "pn.set.a": {
+      "text": "{name} připravil {assists, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} proti týmu {opp}",
+      "text2": "Žádný gól hráče {name}, a nevadilo to: {assists, plural, one {# asistence} few {# asistence} many {# asistence} other {# asistencí}}, každá z nich přihrávka, kterou stačilo jen dokončit.",
+      "src": "b70a1d8d"
+    },
+    "pn.set.b": {
+      "text": "{assists, plural, one {# asistence} few {# asistence} many {# asistence} other {# asistencí}} pro hráče {name}",
+      "text2": "{name} připravil proti týmu {opp} {assists, plural, one {# gól} few {# góly} many {# gólu} other {# gólů}} a sám neskóroval.",
+      "src": "c7d4b5c2"
+    },
+    "pn.set.c": {
+      "text": "{name} jako nahrávač proti týmu {opp}",
+      "text2": "{assists, plural, one {# asistence} few {# asistence} many {# asistence} other {# asistencí}} hráče {name}, který celý večer nacházel volného spoluhráče.",
+      "src": "e0be0302"
+    },
+    "pn.so.a": {
+      "text": "{name} vychytal nulu proti týmu {opp}",
+      "text2": "{saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}}, žádný inkasovaný gól. Tým {opp} na brankáře {name} nikdy nepřišel.",
+      "src": "bc8a63de"
+    },
+    "pn.so.b": {
+      "text": "Čisté konto pro brankáře {name}: {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} proti týmu {opp}",
+      "text2": "{name} zastavil všech {saves} střel, kterým čelil, a vychytal nulu.",
+      "src": "1d4ef22b"
+    },
+    "pn.so.c": {
+      "text": "{name} zastavil všech {saves}",
+      "text2": "Čisté konto brankáře {name}. Tým {opp} měl své šance a on měl odpověď na každou.",
+      "src": "b07d56de"
+    },
+    "pn.so.d": {
+      "text": "{name} bez chyby při výhře {score}",
+      "text2": "{saves} střel, {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}}. {name} si nulu proti týmu {opp} zasloužil.",
+      "src": "e9b04b39"
+    },
+    "pn.so.e": {
+      "text": "Nula pro tým {opp}",
+      "text2": "{name} předvedl {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} a tým {opp} se na tabuli vůbec nedostal.",
+      "src": "e2f90e6e"
+    },
+    "pn.so.f": {
+      "text": "{name} zavřel bránu před týmem {opp}",
+      "text2": "{name} nebyl prověřován často, a když byl, zasáhl. {saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}}, čisté konto.",
+      "src": "4d6a2c92"
+    },
+    "pn.so.g": {
+      "text": "Čisté konto po {saves} zákrocích: {name}",
+      "text2": "{name} nepustil tým {opp} na tabuli, výhra {score}.",
+      "src": "2026fe93"
+    },
+    "pn.so.h": {
+      "text": "{name} si vychytal čisté konto",
+      "text2": "Žádný gól z {saves} střel. {name} má nulu proti týmu {opp}.",
+      "src": "98ac0040"
+    },
+    "pn.sob.a": {
+      "text": "{name} zastavil všech {saves} a vychytal nulu",
+      "text2": "{saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}} a čisté konto brankáře {name}. Tým {opp} měl puk hodně a nic z toho.",
+      "src": "2f719902"
+    },
+    "pn.sob.b": {
+      "text": "{saves, plural, one {# zákrok} few {# zákroky} many {# zákroku} other {# zákroků}}, nula gólů: {name} zazdil tým {opp}",
+      "text2": "Tým {opp} vyslal na brankáře {name} {saves} střel. Měl odpověď na všechny.",
+      "src": "837c781c"
+    },
+    "pn.sob.c": {
+      "text": "{name} odolal {saves} střelám a vychytal nulu",
+      "text2": "Rušný večer, a čistý. {name} zastavil {saves} střel týmu {opp}.",
+      "src": "bbf2890f"
+    },
+    "inj.dtd.a": {
+      "text": "{name}: stav se posuzuje den po dni",
+      "text2": "Diagnóza: {injury}. {name} vynechá {games}, nic, co by zdravotníky znepokojovalo.",
+      "src": "bcd590e2"
+    },
+    "inj.dtd.b": {
+      "text": "{name} vynechá {games}",
+      "text2": "{name} má potíže: {injury}. Vrátit by se měl, až tým odehraje {games}.",
+      "src": "6442f965"
+    },
+    "inj.dtd.c": {
+      "text": "{name} stojí mimo: {area}",
+      "text2": "{name} vynechá {games}, důvod: {injury}. Krátkodobě.",
+      "src": "28fa4f81"
+    },
+    "inj.dtd.d": {
+      "text": "Krátká absence hráče {name}",
+      "text2": "Příčina: {injury}. {name} bude mimo hru na {games}.",
+      "src": "0f14baaf"
+    },
+    "inj.short.a": {
+      "text": "{name} mimo hru na {games}",
+      "text2": "Diagnóza: {injury}. Podle zdravotníků vynechá {name} {games}.",
+      "src": "9b003058"
+    },
+    "inj.short.b": {
+      "text": "{name} mimo, důvod: {area}",
+      "text2": "{name} je mimo hru, zranění: {injury}. Měl by vynechat {games}.",
+      "src": "236cb0f7"
+    },
+    "inj.short.c": {
+      "text": "{name} by měl vynechat {games}",
+      "text2": "Diagnóza zní: {injury}. {name} by měl být zpátky za týden nebo dva.",
+      "src": "c6d0fab1"
+    },
+    "inj.short.d": {
+      "text": "{name}: stav se posuzuje týden po týdnu",
+      "text2": "{name} je zraněný ({injury}); odhad: {games}.",
+      "src": "85870134"
+    },
+    "inj.weeks.a": {
+      "text": "{name} mimo zhruba na {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}",
+      "text2": "Diagnóza: {injury}. Klub počítá, že {name} vynechá {games}.",
+      "src": "bdf6f3aa"
+    },
+    "inj.weeks.b": {
+      "text": "Rána pro sestavu: {name} vynechá {games}",
+      "text2": "{name} kvůli zranění ({injury}) vynechá {games}, v kalendáři zhruba {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}.",
+      "src": "32b311d0"
+    },
+    "inj.weeks.c": {
+      "text": "Hráče {name} čeká absence na {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}",
+      "text2": "{name} je mimo, zranění: {injury}. Jeho minuty bude muset nějakou dobu brát někdo jiný.",
+      "src": "b83c68a4"
+    },
+    "inj.weeks.d": {
+      "text": "{name} mimo na týdny, důvod: {area}",
+      "text2": "{name} je mimo, zranění: {injury}. Odhad: {games}.",
+      "src": "b412246a"
+    },
+    "inj.long.a": {
+      "text": "{name} mimo dlouhodobě",
+      "text2": "Diagnóza: {injury}. {name} by měl vynechat {games}. To je velká část sezony.",
+      "src": "3f85ef08"
+    },
+    "inj.long.b": {
+      "text": "Vážné zranění hráče {name}",
+      "text2": "{name} vynechá {games}, důvod: {injury}. Klub bude potřebovat plán na měsíce bez něj.",
+      "src": "d9efc897"
+    },
+    "inj.long.c": {
+      "text": "{name} má před sebou dlouhou cestu zpátky",
+      "text2": "Diagnóza: {injury}. Odhad pro hráče {name}: {games} mimo hru.",
+      "src": "8e990808"
+    },
+    "inj.long.d": {
+      "text": "{name} přijde o {games}",
+      "text2": "Diagnóza zní: {injury}. {name} bude zpátky zhruba za {weeks, plural, one {# týden} few {# týdny} many {# týdne} other {# týdnů}}.",
+      "src": "1ef4e039"
+    },
+    "inj.ig.a": {
+      "text": "{name} se zranil proti týmu {opp}, vynechá {games}",
+      "text2": "{name} odstoupil ze zápasu a už se nevrátil. Diagnóza: {injury}; vynechá {games}.",
+      "src": "1a80e430"
+    },
+    "inj.ig.b": {
+      "text": "{name} opustil zápas, důvod: {area}",
+      "text2": "{name} odešel do kabiny a už se nevrátil. Diagnóza: {injury}; mimo hru bude na {games}.",
+      "src": "92391ae8"
+    },
+    "inj.ig.c": {
+      "text": "{name} zápas nedohrál",
+      "text2": "{name} odstoupil zraněný proti týmu {opp}. Diagnóza: {injury}, odhad: {games}.",
+      "src": "973e3039"
+    }
+  }
+}

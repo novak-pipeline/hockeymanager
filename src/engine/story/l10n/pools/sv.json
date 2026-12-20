@@ -1,0 +1,1071 @@
+{
+  "lang": "sv",
+  "slotValues": {
+    "pos": {
+      "defenceman": "back",
+      "goalie": "målvakt",
+      "goaltender": "målvakt",
+      "centre": "center",
+      "winger": "ytter",
+      "D": "B",
+      "C": "C",
+      "LW": "VF",
+      "RW": "HF",
+      "G": "MV"
+    },
+    "injury": {
+      "a back injury": "ryggskada",
+      "a broken finger": "fingerfraktur",
+      "a bruised foot from a blocked shot": "smäll på foten efter ett blockerat skott",
+      "a charley horse": "lårkaka",
+      "a concussion": "hjärnskakning",
+      "a groin strain": "sträckning i ljumsken",
+      "a hand injury": "handskada",
+      "a hip pointer": "kontusion på höften",
+      "a knee injury": "knäskada",
+      "a lower-body injury": "underkroppsskada",
+      "a separated shoulder": "axelledsskada",
+      "a sprained MCL from a knee-on-knee hit": "ledbandsskada i knät efter en knä mot knä-tackling",
+      "a sprained ankle": "stukad fotled",
+      "a virus": "virus",
+      "a wrist injury": "handledsskada",
+      "an illness": "sjukdom",
+      "an upper-body injury": "överkroppsskada",
+      "bruised ribs": "smäll mot revbenen",
+      "food poisoning": "matförgiftning",
+      "the flu": "influensa"
+    },
+    "area": {
+      "upper-body injury": "överkroppsskada",
+      "lower-body injury": "underkroppsskada",
+      "head injury": "huvudskada",
+      "illness": "sjukdom"
+    },
+    "suffix": {
+      " (OT)": " (förl.)",
+      " (SO)": " (str.)"
+    },
+    "term": {
+      "one year": "ett år",
+      "two years": "två år",
+      "three years": "tre år",
+      "four years": "fyra år",
+      "five years": "fem år",
+      "six years": "sex år",
+      "seven years": "sju år",
+      "eight years": "åtta år"
+    },
+    "termAdj": {
+      "one-year": "ettårig",
+      "two-year": "tvåårig",
+      "three-year": "treårig",
+      "four-year": "fyraårig",
+      "five-year": "femårig",
+      "six-year": "sexårig",
+      "seven-year": "sjuårig",
+      "eight-year": "åttaårig"
+    },
+    "more": {
+      "one more year": "ett år till",
+      "two more years": "två år till",
+      "three more years": "tre år till",
+      "four more years": "fyra år till",
+      "five more years": "fem år till",
+      "six more years": "sex år till",
+      "seven more years": "sju år till",
+      "eight more years": "åtta år till"
+    }
+  },
+  "variants": {
+    "bd.dl.w.1": {
+      "text": "{agm} satt med styrelsen i ditt ställe",
+      "text2": "{agm} tog styrelsemötet. Stämningen var vänlig och han höll den så: han godtog målsättningen som den var skriven och bad inte om något.",
+      "src": "ea002867"
+    },
+    "bd.dl.w.2": {
+      "text": "Styrelsemöte: {agm} godtog målsättningen",
+      "text2": "Ägarna var på gott humör och {agm} satte det inte på prov. Målsättningen godkänd, inga löften utöver den.",
+      "src": "7ba70c72"
+    },
+    "bd.dl.w.3": {
+      "text": "Anteckningar från styrelserummet: {agm} sammanfattar",
+      "text2": "En kort historia. Styrelsen gillar vart det här är på väg, {agm} tackade, och målsättningen står kvar som de skrev den.",
+      "src": "7780b783"
+    },
+    "bd.dl.f.1": {
+      "text": "{agm} skötte styrelsemötet",
+      "text2": "Du skickade {agm} till försäsongens styrelsemöte. Han spelade säkert: godtog målsättningen och rörde inte om.",
+      "src": "685d1f7f"
+    },
+    "bd.dl.f.2": {
+      "text": "Styrelsemöte: {agm} höll det kort",
+      "text2": "{agm} gick i ditt ställe och höll en låg profil. Han skrev under på målsättningen och lovade inget annat.",
+      "src": "fee8fb78"
+    },
+    "bd.dl.f.3": {
+      "text": "{agm} rapporterar från styrelsen",
+      "text2": "Styrelsen satte sitt mål och {agm} ifrågasatte det inte. Inga nya löften till protokollet.",
+      "src": "4655edf8"
+    },
+    "bd.dl.c.1": {
+      "text": "{agm} tog smällen i styrelserummet",
+      "text2": "Det var spänd stämning och {agm} satt igenom det åt dig. Han godtog målsättningen och bad inte om något.",
+      "src": "af28123c"
+    },
+    "bd.dl.c.2": {
+      "text": "Styrelsemöte: {agm} gick in ensam",
+      "text2": "Ägarna ville ha svar. {agm} gav dem tillbaka målsättningen, ord för ord, och lovade inget han inte kunde hålla.",
+      "src": "f2e965d3"
+    },
+    "bd.dl.c.3": {
+      "text": "{agm} om styrelsemötet",
+      "text2": "Ingen log. {agm} godtog målet och höll klubben borta från nya löften.",
+      "src": "ad403c01"
+    },
+    "bd.cn.1": {
+      "text": "Försäsongens styrelsemöte avslutat",
+      "src": "d477812f"
+    },
+    "bd.cn.2": {
+      "text": "Styrelsens mål för {season} är till protokollet",
+      "src": "b509e11f"
+    },
+    "bd.cn.3": {
+      "text": "Protokoll från styrelsemötet {season}",
+      "src": "b027b843"
+    },
+    "bd.cn.4": {
+      "text": "Styrelsemöte: det här kom ni överens om för {season}",
+      "src": "02f723a9"
+    },
+    "fo.welcome.summer": {
+      "text": "Välkommen till kansliet i {team}",
+      "text2": "Draften är avklarad och sommaren är din: lös de utgående kontrakten, förbered dig för 1 juli, kör utvecklingslägret och välj ut dina 23 efter träningslägret. Säsongen kommer att döma allt det.",
+      "src": "4fedd4aa"
+    },
+    "fo.fa.open": {
+      "text": "Free agency har öppnat: {count} spelare på marknaden",
+      "text2": "Fönstret är öppet och utbudet är stort: kontraktslösa veteraner, lönetaksoffer och utgångna kontrakt, allt finns att få. Namn att hålla koll på: {names}. Free agent-sidan visar hela marknaden.",
+      "src": "e2eeb2c1"
+    },
+    "fo.fa.open.more": {
+      "text": "Free agency har öppnat: {count} spelare på marknaden",
+      "text2": "Fönstret är öppet och utbudet är stort: kontraktslösa veteraner, lönetaksoffer och utgångna kontrakt, allt finns att få. Namn att hålla koll på: {names} och {more} till. Free agent-sidan visar hela marknaden.",
+      "src": "af4a22ea"
+    },
+    "fo.frenzy": {
+      "text": "RUSCH: {total} i kontrakt när free agency öppnar",
+      "text2": "Marknaden öppnade vid tolv och pengarna rörde sig snabbt: {signings} värvningar första dagen, {total} i totala åtaganden. De stora kontrakten: {top}. Störst spenderare: {spender} med {spend}.",
+      "src": "c84e77b2",
+      "review": "\"FRENZY\" återgivet som \"RUSCH\": kontrollera tonen"
+    },
+    "fo.frenzy.gm": {
+      "text": "RUSCH: {total} i kontrakt när free agency öppnar",
+      "text2": "Marknaden öppnade vid tolv och pengarna rörde sig snabbt: {signings} värvningar första dagen, {total} i totala åtaganden. De stora kontrakten: {top}. Störst spenderare: {spender} med {spend}, och {gm} ({gmStyle}) kom för att handla.",
+      "src": "14c5b529"
+    },
+    "fo.frenzy.item": {
+      "text": "{name} → {abbr} ({aav} × {years} år)",
+      "src": "1bf719ac"
+    },
+    "fo.frenzy.day2": {
+      "text": "Rusch, dag två: andra vågen skriver på",
+      "text2": "Marknaden fortsatte röra sig: {names} har alla hittat nya klubbar när lagen fyllde hålen som första dagen lämnade.",
+      "src": "1e120fc9"
+    },
+    "fo.ext.head": {
+      "text": "{abbr} förlänger med {name}",
+      "src": "18cf4d1b"
+    },
+    "fo.captain": {
+      "text": "{name} utsedd till kapten",
+      "text2": "{name} bär C:et för {team}. En förtroendeförklaring från klubbledningen.",
+      "src": "4049b020"
+    },
+    "fo.recall": {
+      "text": "{name} uppkallad från {ahl}",
+      "text2": "{name} ({pos}, {age}) har kallats upp från farmarlaget.",
+      "src": "3422ca91"
+    },
+    "fo.assign": {
+      "text": "{name} skickad till {ahl}",
+      "text2": "{name} ({pos}, {age}) har skickats ner till farmarlaget.",
+      "src": "a2379407"
+    },
+    "fo.assign.waivers": {
+      "text": "{name} skickad till {ahl}",
+      "text2": "{name} ({pos}, {age}) gick igenom waivers och har skickats ner till farmarlaget.",
+      "src": "59b06baf"
+    },
+    "fo.trade.weighing": {
+      "text": "{abbr} funderar på ditt bud",
+      "text2": "{gm} tar betänketid på ditt förslag. Han hör av sig om en dag eller två.",
+      "src": "3fd62205"
+    },
+    "fo.trade.moved": {
+      "text": "Affären med {abbr} sprack",
+      "text2": "När {partner} återkom hade läget förändrats: förslaget är dött.",
+      "src": "706efb32"
+    },
+    "fo.res.win.home": {
+      "text": "{when}: Vinst {us}-{them}{suffix} mot {opp}",
+      "src": "8f5ee4ef"
+    },
+    "fo.res.win.away": {
+      "text": "{when}: Vinst {us}-{them}{suffix} borta mot {opp}",
+      "src": "5ebb3fbc"
+    },
+    "fo.res.loss.home": {
+      "text": "{when}: Förlust {us}-{them}{suffix} mot {opp}",
+      "src": "06c8e3c0"
+    },
+    "fo.res.loss.away": {
+      "text": "{when}: Förlust {us}-{them}{suffix} borta mot {opp}",
+      "src": "055b3ed5"
+    },
+    "fo.res.otl.home": {
+      "text": "{when}: Förlust {us}-{them}{suffix} mot {opp}, men en poäng",
+      "src": "1f9c122b",
+      "review": "\"OT loss\" återgiven som \"men en poäng\": suffixet anger redan förl./str., och \"förlust i förlängning\" vore fel efter straffar"
+    },
+    "fo.res.otl.away": {
+      "text": "{when}: Förlust {us}-{them}{suffix} borta mot {opp}, men en poäng",
+      "src": "fb1cc158"
+    },
+    "rum.unhappy.a": {
+      "text": "{name} missnöjd i {team}, vill bli trejdad",
+      "text2": "{name} har bett {team} att trejda honom. Klubbar med utrymme under lönetaket ringer redan tillbaka.",
+      "src": "fd4e4fb3"
+    },
+    "rum.unhappy.b": {
+      "text": "{name} vill lämna {team}",
+      "text2": "{name} har gjort klart för {team} att han vill bli trejdad. Med {cap} per säsong blir han inte lätt att flytta.",
+      "src": "6a237c53"
+    },
+    "rum.unhappy.b2": {
+      "text": "{name} vill bort från {team}",
+      "text2": "{name} har sagt till {team} att han vill bli trejdad. För {cap} finns det en marknad för en {age}-årig {pos}, om de vill utnyttja den.",
+      "src": "f036d8c6"
+    },
+    "rum.unhappy.c": {
+      "text": "Signaler från {team}: {name} har bett om att få flytta",
+      "text2": "{name} vill bli trejdad. {team} hade helst sett att han inte sagt det högt, och varje rivaliserande GM vet om det nu ändå.",
+      "src": "0ea5cbce"
+    },
+    "rum.expiring.a": {
+      "text": "{namePoss} kontrakt löper ut, och {team} står inför ett beslut",
+      "text2": "{name} är {age} år med ett år kvar och inga förlängningssamtal som någon vill bekräfta. Klubbar som letar hyrspelare har honom på listan.",
+      "src": "f83dfbee"
+    },
+    "rum.expiring.b": {
+      "text": "Sista säsongen för {name} i {team}?",
+      "text2": "Ett år kvar på kontraktet, och {team} har inte gjort något för att förlänga med {name}. Resten av ligan har märkt det.",
+      "src": "3773fb62"
+    },
+    "rum.expiring.c": {
+      "text": "Tiden kan vara på väg att rinna ut för {team} med {name}",
+      "text2": "Förläng, trejda eller förlora honom gratis i juli. {team} har ännu inte valt för {name}.",
+      "src": "b240fea4"
+    },
+    "rum.seller.a": {
+      "text": "{team} lyssnar på bud för {name}",
+      "text2": "{team} ligger nära botten och {name} är värd något. De skulle lyssna. Intresset är i ett tidigt skede.",
+      "src": "8f099f52"
+    },
+    "rum.seller.b": {
+      "text": "{name} är kronjuvelen i ett {team} på väg ingenstans",
+      "text2": "{team} är borta från slutspelsracet och {name} är pjäsen som skulle hjälpa någon annan. Samtalen har börjat.",
+      "src": "eda30d38",
+      "review": "\"ett {team}\" (neutrum framför lagnamn) som i \"ett tandlöst Frölunda\": kontrollera att det läses naturligt"
+    },
+    "rum.seller.c": {
+      "text": "Rivaler kretsar kring {name} när {team} tappar",
+      "text2": "Tabellen har fattat beslutet åt {team}. De lyssnar på bud för {name}, en {age}-årig {pos} som tjänar {cap}.",
+      "src": "732ebe94"
+    },
+    "rum.any": {
+      "text": "{name} kopplas ihop med en flytt från {team}",
+      "text2": "{team} skulle ta ett samtal om {name}. Inget är nära, och inget har dementerats heller.",
+      "src": "bfe89969"
+    },
+    "rum.hot.a": {
+      "text": "Trejdryktena hettar till: {name} nära att lämna {team}?",
+      "text2": "Samtalen om {name} har ökat. {team} har haft mer än ett seriöst samtal om {age}-åringen.",
+      "src": "786475ce"
+    },
+    "rum.hot.b": {
+      "text": "Tre klubbar ska vara intresserade av {name}",
+      "text2": "{team} tar emot riktiga bud på {name}. Han har fått frågan två gånger i veckan och har slutat låtsas att han inte vet.",
+      "src": "0bee93bb"
+    },
+    "rum.hot.c": {
+      "text": "{name} till en rival till {team}? Samtalen blir allvarliga",
+      "text2": "{team} har gått från att lyssna på bud för {name} till att förhandla. Ingen inblandad säger mycket offentligt.",
+      "src": "bb39c6ba"
+    },
+    "rum.hot.d": {
+      "text": "{team} ska vara nära en affär kring {name}",
+      "text2": "Ingen vill ännu nämna den andra klubben. För {name} har det gått från spekulation till logistik.",
+      "src": "fc94ef2e"
+    },
+    "rum.hot.e": {
+      "text": "Marknaden för {name} är vidöppen",
+      "text2": "Halva toppskiktet har ringt {team} om {name}, och priset har gått upp två gånger den här veckan.",
+      "src": "45c81c95"
+    },
+    "rum.hot.f": {
+      "text": "{team} sätter ett pris på {name}",
+      "text2": "En {age}-årig {pos} för {cap}. {team} har berättat för dem som ringer vad som krävs, och minst en klubb lade inte på.",
+      "src": "aaad1458"
+    },
+    "rum.hot.g": {
+      "text": "{name} skippar mediesnacket när trejdryktena växer",
+      "text2": "{name} var inte tillgänglig efter träningen. {team} pratar med mer än en klubb om honom.",
+      "src": "8ac8b947"
+    },
+    "rum.hot.h": {
+      "text": "Scouter på plats för {name}",
+      "text2": "Proffsscouter från flera klubbar var på plats och såg {team} den här veckan. De flesta var där för {name}.",
+      "src": "e1952a15"
+    },
+    "rum.hot.i": {
+      "text": "{abbr} lyssnar på bud för {name}, och telefonen går varm",
+      "text2": "{team} har fått så många samtal om {name} att diskussionen nu handlar om vad som kommer tillbaka. En {pos} för {cap} passar i många trupper.",
+      "src": "edfdcb56"
+    },
+    "rum.hot.j": {
+      "text": "{name} har spelat sig in på marknaden",
+      "text2": "{team} planerade inte att trejda {name}. Buden ändrade på det, och nu jämför de dem.",
+      "src": "4f845130"
+    },
+    "rum.hot.unhappy.a": {
+      "text": "{name} vill fortfarande bort, och {team} har allt färre skäl att säga nej",
+      "text2": "Trejdönskemålet har inte försvunnit. {team} har lagt fram bud på {name} för tränarstaben, ett steg de inte tagit tidigare.",
+      "src": "19d4cad2"
+    },
+    "rum.hot.unhappy.b": {
+      "text": "{team} och {name}: dödläget närmar sig sitt slut",
+      "text2": "{name} vill ha en nystart och har sagt det. {team} vill ha en motprestation som inte ser ut som en gåva. Glappet mellan de två är vad man jobbar med.",
+      "src": "ff55e6fa"
+    },
+    "rum.hot.unhappy.c": {
+      "text": "En {age}-årig {pos} som vill vinna någon annanstans",
+      "text2": "{name} har inte många säsonger kvar att slösa på ett lag som står och stampar, och {team} vet det. Topplag har frågat vad han skulle kosta.",
+      "src": "7ace8b2d"
+    },
+    "rum.hot.unhappy.d": {
+      "text": "{name} är {age} och vill redan byta adress",
+      "text2": "{team} draftade kring honom och planerade kring honom. Nu vill {name} bort, och klubbarna som ringer vill veta om priset sjönk i takt med humöret.",
+      "src": "400567f3"
+    },
+    "rum.hot.expiring.a": {
+      "text": "{team} släpper inte {name} gratis",
+      "text2": "Ingen förlängning, ett år kvar och trade deadline nära. {team} tar hellre ett draftval för {name} nu än ser honom skriva på någon annanstans i juli.",
+      "src": "1db5969f"
+    },
+    "rum.hot.expiring.b": {
+      "text": "{name} är den största hyrspelaren på marknaden",
+      "text2": "Med {cap} för resten av säsongen passar {name} bara lag som har frigjort utrymme. {team} har hört av dem som gjort det.",
+      "src": "c1a75fab"
+    },
+    "rum.hot.expiring.c": {
+      "text": "{name} kan bli en deadline-förstärkning för ett topplag",
+      "text2": "En {age}-årig {pos} på ett utgående kontrakt är den äldsta trejden i boken. {team} tar samtal om {name} och priset är ett draftval och en talang.",
+      "src": "705abebc"
+    },
+    "rum.hot.expiring.d": {
+      "text": "Topplagen vill ha en back, och {name} är inne på sista året av sitt kontrakt",
+      "text2": "Varje slutspelslag säger att det behöver en back till vid deadline. {team} har en med ett år kvar, och de har svarat i telefonen om {name}.",
+      "src": "a18b4eb1"
+    },
+    "rum.hot.expiring.e": {
+      "text": "Målvaktsmarknaden: det är {name} som erbjuds",
+      "text2": "Målvakter som kan bära ett lag på slutspurten dyker sällan upp vid deadline. {team} har {name} på sista året av hans kontrakt, och de trejdar honom om motprestationen är rätt.",
+      "src": "0a9c8ff0"
+    },
+    "rum.hot.seller.a": {
+      "text": "{team} är säljare, och det är {name} de säljer",
+      "text2": "Slutspelsracet är över för {team}. Det bästa de kan få ut av säsongen är en motprestation för {name}, och de försöker få den före deadline.",
+      "src": "a45119ed"
+    },
+    "rum.hot.seller.b": {
+      "text": "{team} kan tänka sig att trejda {name}, men bara för ett rejält paket",
+      "text2": "{name} är {age}, så {team} har ingen brådska. De lyssnar ändå, och klubbarna som ringer vet att priset börjar med ett förstarundsval.",
+      "src": "f70e1c2f"
+    },
+    "rum.hot.seller.c": {
+      "text": "En toppcenter i ett dåligt lag: {name} lockar samtal",
+      "text2": "Centrar som kan matcha mot motståndarnas bästa dyker sällan upp vid deadline. {team} har en i {name}, och de är borta från racet.",
+      "src": "7552cbda"
+    },
+    "rum.hot.seller.d": {
+      "text": "{team} kan trejda {name}, men någon måste få plats med {cap}",
+      "text2": "Intresset för {name} är äkta. Lönetaket är problemet: en köpare måste skicka tillbaka pengar eller ha utrymme för {cap}, och bara ett fåtal har det.",
+      "src": "f3cfc2fb"
+    },
+    "rum.hot.unhappy.c2": {
+      "text": "{name} vill ha en sista riktig chans, och inte i {team}",
+      "text2": "Som {age}-åring har {name} bett att få gå till ett lag med chans i vår. {team} har börjat lyssna på klubbarna som kan erbjuda honom det.",
+      "src": "74faca7a"
+    },
+    "rum.hot.unhappy.c3": {
+      "text": "{team} väger vad {name}, {age}, fortfarande är värd",
+      "text2": "{name} vill bort, och motprestationen för en {pos} i hans ålder krymper för varje vecka. {team} vet att de inte kan vänta mycket längre.",
+      "src": "f2009b07"
+    },
+    "rum.hot.unhappy.d2": {
+      "text": "{team} skänker inte bort {name}, vad han än vill",
+      "text2": "{name} är {age}, missnöjd och under kontrakt. {team} lyssnar, men klubbarna som ringer har fått veta att en så ung spelare kostar riktiga tillgångar.",
+      "src": "28b2ffa9"
+    },
+    "rum.hot.unhappy.d3": {
+      "text": "Kan {team} lösa det med {name}, eller är det dags?",
+      "text2": "Mötena har inte ändrat hans inställning. {name} vill fortfarande bli trejdad, och {team} har börjat ta samtalen på allvar.",
+      "src": "2ff0a714"
+    },
+    "rum.hot.expiring.b2": {
+      "text": "{team} kan stå för en del av lönen för att bli av med {name}",
+      "text2": "{name} kostar {cap} och kontraktet går ut i sommar. Klubbarna som vill ha honom vill att {team} behåller en del av det, och {team} har inte sagt nej.",
+      "src": "e54812b6"
+    },
+    "rum.hot.expiring.b3": {
+      "text": "Bara ett fåtal topplag har råd med {name}",
+      "text2": "Lönetaket sköter sorteringen när det gäller en hyrspelare för {cap}. {team} har en kort lista med klubbar som kan få plats med {name}, och de jobbar sig igenom den.",
+      "src": "1ad50797"
+    },
+    "rum.hot.expiring.c2": {
+      "text": "{name} kan spela sina sista matcher för {team}",
+      "text2": "{age} år, ett år kvar, inget snack om förlängning. {team} har en {pos} som topplagen gillar inför våren, och samtalen om {name} strömmar in.",
+      "src": "850f9019"
+    },
+    "rum.hot.expiring.c3": {
+      "text": "Rutin till salu: {team} erbjuder {name}",
+      "text2": "Topplag gillar en {age}-åring som har gått igenom ett slutspel tidigare. {team} har en på ett utgående kontrakt i {name}.",
+      "src": "e3101721",
+      "review": "\"i {name}\" (= \"in {name}\") kan låta anglicistiskt"
+    },
+    "rum.hot.expiring.d2": {
+      "text": "{name} skulle passa i ett topplags tredje backpar",
+      "text2": "En {pos} på sista året av sitt kontrakt är lätt att passa in. {team} har tagit samtal om {name} från mer än ett slutspelslag.",
+      "src": "d5092008"
+    },
+    "rum.hot.expiring.d3": {
+      "text": "{team} känner på marknaden för {name}",
+      "text2": "Ingen förlängning än för {name}, och {team} har hört sig för om vad en {age}-årig {pos} ger tillbaka.",
+      "src": "b89cd1e7"
+    },
+    "rum.hot.expiring.e2": {
+      "text": "{team} kan trejda {name} för rätt motprestation",
+      "text2": "{name} är inne på sista året av sitt kontrakt och {team} har en annan målvakt de vill titta på. Klubbarna som ringer vill ha en målvakt för slutspurten.",
+      "src": "bf5a8257"
+    },
+    "rum.hot.expiring.e3": {
+      "text": "En målvakt på utgående kontrakt: {name} väcker intresse",
+      "text2": "{team} har inte förlängt med {name}, och en {age}-årig målvakt för {cap} är en billig försäkring inför någons slutspel.",
+      "src": "71e4321d"
+    },
+    "rum.hot.seller.b2": {
+      "text": "{name} är inte oantastlig, men nästan",
+      "text2": "{team} är borta från racet och {name} är {age}. De lyssnar, men vill ha en ung spelare eller ett förstarundsval tillbaka innan de säger ja.",
+      "src": "e7615ba3"
+    },
+    "rum.hot.seller.b3": {
+      "text": "{team} bygger om och får samtal om {name}",
+      "text2": "Klubbar har frågat om ombygget inkluderar {name}. {team} säger att han är en del av det, om inte ett bud får dem att ändra sig.",
+      "src": "a6fd0bdc"
+    },
+    "rum.hot.seller.c2": {
+      "text": "{team} lyssnar på bud för {name}, och topplagen behöver centrar",
+      "text2": "Ett topplag som är tunt på mitten kan göra sämre affärer än {name}. {team} är borta från racet och öppna för att trejda honom.",
+      "src": "ec813529"
+    },
+    "rum.hot.seller.c3": {
+      "text": "{name} skulle förändra ett topplags topp sex",
+      "text2": "{team} är säljare och {name} är en {age}-årig {pos} för {cap}. Listan över klubbar som är tunna på mitten är lång.",
+      "src": "627a8772"
+    },
+    "rum.hot.seller.d2": {
+      "text": "{team} kan behålla lön för att trejda {name}",
+      "text2": "{name} kostar {cap}, och många köpare kan inte få plats med det. {team} har sagt att de kan behålla en del om motprestationen är rätt.",
+      "src": "5fb65bfc"
+    },
+    "rum.hot.seller.d3": {
+      "text": "Frågan om {cap} som hänger över {name}",
+      "text2": "{team} vill trejda {name}, och klubbarna som vill ha honom har frågat hur mycket lön som följer med. Svaret avgör var han hamnar.",
+      "src": "9f3be589"
+    },
+    "ax.r.a": {
+      "text": "{team} har skrivit en {termAdj} kontraktsförlängning med {name} värd {aav} per säsong. Den gäller från nästa säsong; han var ett år från att bli begränsad free agent.",
+      "src": "7119cf73"
+    },
+    "ax.r.b": {
+      "text": "{name} blir inte begränsad free agent. {team} har förlängt med sin {pos} på {term} för {aav} per säsong, från och med nästa säsong.",
+      "src": "b5b51031"
+    },
+    "ax.r.c": {
+      "text": "{team} fick klart med {name} tidigt: {term} för {aav} per säsong, med start när hans nuvarande kontrakt går ut nästa sommar.",
+      "src": "992770f9"
+    },
+    "ax.r.d": {
+      "text": "Ett år innan hans rättigheter blev aktuella skrev {name} på för {more} med {team} för {aav} per säsong.",
+      "src": "49aa1633"
+    },
+    "ax.r.e": {
+      "text": "Inget kvalificerande erbjudande behövs. {team} och {name} har kommit överens om {term} för {aav} per säsong, med start nästa säsong.",
+      "src": "f13d7369"
+    },
+    "ax.u.a": {
+      "text": "{team} har skrivit en {termAdj} kontraktsförlängning med {name} värd {aav} per säsong. Han var ett år från att bli helt fri att skriva på var han ville.",
+      "src": "a5f0fcf9",
+      "review": "UFA omskrivet (\"helt fri att skriva på var han ville\"): kontrollera mot svensk NHL-bevakning"
+    },
+    "ax.u.b": {
+      "text": "{name} kommer inte att finnas på marknaden nästa sommar. {team} har förlängt med sin {pos} på {term} för {aav} per säsong.",
+      "src": "5cfdee51"
+    },
+    "ax.u.c": {
+      "text": "{team} plockade bort {name} från marknaden ett år tidigt: {term} för {aav} per säsong, med start nästa säsong.",
+      "src": "4bd3f769"
+    },
+    "ax.u.d": {
+      "text": "{name} har skrivit på för {more} med {team} för {aav} per säsong, ett år innan han hade kunnat gå.",
+      "src": "c968a6da"
+    },
+    "ax.u.e": {
+      "text": "{team} behåller sin {pos}. {name} har gått med på {term} för {aav} per säsong, med start när hans nuvarande kontrakt löper ut.",
+      "src": "a8c449bd"
+    },
+    "gs.cb.a": {
+      "text": "Under med {deficit}, vände och vann: {score} mot {opp}",
+      "src": "71df0955"
+    },
+    "gs.cb.b": {
+      "text": "Vändning mot {opp} efter {deficit} måls underläge",
+      "src": "8354b254"
+    },
+    "gs.cb.c": {
+      "text": "{us} hämtar upp {deficit} mål mot {opp}",
+      "src": "65b059c2"
+    },
+    "gs.cb.d": {
+      "text": "Från {deficit} mål under till seger med {score}",
+      "src": "af150d47"
+    },
+    "gs.cb.e": {
+      "text": "{opp} släppte en ledning med {deficit} mål",
+      "src": "31e09ff0"
+    },
+    "gs.cb.f": {
+      "text": "Vändningsseger mot {opp}, {score}",
+      "src": "3273fd8b"
+    },
+    "gs.cb.g": {
+      "text": "Ingen gick hem tidigt: {us} raderar ett underläge på {deficit} mål",
+      "src": "d4bd36b2"
+    },
+    "gs.cb.h": {
+      "text": "Två poäng ur ingenting mot {opp}",
+      "src": "72a562cc"
+    },
+    "gs.cb.i": {
+      "text": "Under med {deficit} mot {opp}, sedan inte längre",
+      "src": "b6ff944d"
+    },
+    "gs.cb.ot.a": {
+      "text": "Under med {deficit}, vinst i förlängningen: {score} mot {opp}",
+      "src": "c91243b0"
+    },
+    "gs.cb.ot.b": {
+      "text": "Vändningen tvingar fram förlängning, och {us} tar extrapoängen",
+      "src": "c95678ab"
+    },
+    "gs.cb.ot.c": {
+      "text": "{deficit} mål under, avgörande i förlängningen, {score}",
+      "src": "ad7fc827"
+    },
+    "gs.cb.big.a": {
+      "text": "Tre mål under mot {opp} och vann ändå",
+      "src": "9bfaabb7"
+    },
+    "gs.cb.big.b": {
+      "text": "Säsongens vändning hittills: {score} mot {opp}",
+      "src": "98180892"
+    },
+    "gs.cb.big.c": {
+      "text": "{us} ger {opp} {deficit} måls ledning och vinner ändå",
+      "src": "51d2dc8f"
+    },
+    "gs.cb.po.a": {
+      "text": "Slutspelsvändning: {us} hämtar upp {deficit} mål och slår {opp}",
+      "src": "6f60d565"
+    },
+    "gs.cb.po.b": {
+      "text": "Under med {deficit} i en slutspelsmatch, och de kom tillbaka",
+      "src": "fa1fd892"
+    },
+    "gs.cb.po.c": {
+      "text": "Chock för {opp} efter slutspelsvändning, {score}",
+      "src": "c93ed014"
+    },
+    "gs.bl.a": {
+      "text": "{lead} måls ledning försvann i förlusten med {score} mot {opp}",
+      "src": "1d5cbce2"
+    },
+    "gs.bl.b": {
+      "text": "{opp} kommer tillbaka från {lead} mål under och vinner",
+      "src": "cb4f632c"
+    },
+    "gs.bl.c": {
+      "text": "Ledde med {lead}, förlorade med {score}",
+      "src": "c228a7db"
+    },
+    "gs.bl.d": {
+      "text": "Den som slank iväg: {score} mot {opp}",
+      "src": "eec7d02f",
+      "review": "\"The one that got away\": idiomet översatt fritt"
+    },
+    "gs.bl.e": {
+      "text": "En ledning med {lead} mål räckte inte mot {opp}",
+      "src": "db39cb13"
+    },
+    "gs.bl.f": {
+      "text": "{us} släpper {opp} ur greppet",
+      "src": "3446074e"
+    },
+    "gs.bl.g": {
+      "text": "Ledning bortslarvad, poängen borta: förlust med {score} mot {opp}",
+      "src": "4c9b2db6"
+    },
+    "gs.bl.h": {
+      "text": "Hur kunde det gå så? {opp} vinner med {score}",
+      "src": "0b1fb033"
+    },
+    "gs.bl.i": {
+      "text": "{opp} vänder från {lead} mål under",
+      "src": "a65486fc"
+    },
+    "gs.bl.ot.a": {
+      "text": "{lead} måls ledning borta, sedan extrapoängen också",
+      "src": "7cfb66df"
+    },
+    "gs.bl.ot.b": {
+      "text": "En poäng räddad i en match de ledde med {lead}",
+      "src": "4dfc93ac"
+    },
+    "gs.bl.ot.c": {
+      "text": "Ledde med {lead}, förlorade efter förlängning mot {opp}",
+      "src": "6455bc0f"
+    },
+    "gs.bl.big.a": {
+      "text": "En ledning med {lead} mål, och inget att visa för det",
+      "src": "c148fd16"
+    },
+    "gs.bl.big.b": {
+      "text": "{opp} raderar ett underläge på {lead} mål och chockar {us}",
+      "src": "7f563c24"
+    },
+    "gs.bl.big.c": {
+      "text": "Ledde med {lead} och förlorade: kvällen då allt rasade",
+      "src": "17ae48d1"
+    },
+    "gs.bl.po.a": {
+      "text": "En slutspelsledning med {lead} mål rinner iväg mot {opp}",
+      "src": "141d987a"
+    },
+    "gs.bl.po.b": {
+      "text": "{opp} stjäl en slutspelsmatch där de låg under med {lead}",
+      "src": "077ad13f"
+    },
+    "gs.bl.po.c": {
+      "text": "{us} tappar en slutspelsledning med {lead} mål",
+      "src": "f447842b"
+    },
+    "gs.gr.a": {
+      "text": "{goalie} gör {saves, plural, one {# räddning} other {# räddningar}} i segern med {score} mot {opp}",
+      "src": "6e7c8539"
+    },
+    "gs.gr.b": {
+      "text": "Utskjutna men inte besegrade: {goalie} stänger ute {opp}",
+      "src": "6735cc9b",
+      "review": "\"Outshot, not outscored\": ordleken inte bevarad fullt ut"
+    },
+    "gs.gr.c": {
+      "text": "{goalie} stjäl två poäng från {opp}",
+      "src": "d4c904ec"
+    },
+    "gs.gr.d": {
+      "text": "{saves, plural, one {# räddning} other {# räddningar}}, och {goalie} tar segern",
+      "src": "f91f8f99"
+    },
+    "gs.gr.e": {
+      "text": "{opp} pepprar {goalie} och kommer till korta",
+      "src": "fb6bf6a5"
+    },
+    "gs.gr.f": {
+      "text": "En målvaktsseger: {goalie} stoppar {saves} av {shotsAgainst} skott",
+      "src": "b7978e8e"
+    },
+    "gs.gr.g": {
+      "text": "{goalie} gör skillnaden i segern med {score}",
+      "src": "78484eb3"
+    },
+    "gs.gr.h": {
+      "text": "{oppShots} skott räckte inte: {goalie} frustrerar {opp}",
+      "src": "f59eb6a2"
+    },
+    "gs.gr.po.a": {
+      "text": "{goalie} står pall i slutspelssegern mot {opp}",
+      "src": "0bf46261"
+    },
+    "gs.gr.po.b": {
+      "text": "{goalie} med {saves, plural, one {# räddning} other {# räddningar}} i slutspelsmatchen",
+      "src": "41b01fd3"
+    },
+    "gs.gr.po.c": {
+      "text": "{goalie} vinner en slutspelsmatch nästan på egen hand",
+      "src": "32b069c5"
+    },
+    "gs.gs.a": {
+      "text": "{opp} sätter {goalsAgainst} mål bakom {goalie}",
+      "src": "ec1052f5"
+    },
+    "gs.gs.b": {
+      "text": "Lång kväll i målet för {goalie} i förlusten med {score}",
+      "src": "1b01541b"
+    },
+    "gs.gs.c": {
+      "text": "{opp} drar ifrån, {score}",
+      "src": "52d0502a"
+    },
+    "gs.gs.d": {
+      "text": "Utklassade av {opp}: {score}",
+      "src": "084885c9"
+    },
+    "gs.gs.e": {
+      "text": "{goalsAgainst} insläppta mål, och inga svar",
+      "src": "321f4b94"
+    },
+    "gs.gs.f": {
+      "text": "{goalie} lämnad i sticket när {opp} vinner med {score}",
+      "src": "327d969e"
+    },
+    "gs.gs.g": {
+      "text": "{opp} gör mål som de vill i kanonaden, {score}",
+      "src": "a54ba8f8",
+      "review": "\"kanonaden\" för \"rout\": kontrollera"
+    },
+    "gs.gs.h": {
+      "text": "En match att glömma: {score} mot {opp}",
+      "src": "c5a61969"
+    },
+    "gs.gs.i": {
+      "text": "Inget stoppade {opp} i kväll: {goalsAgainst} mål på {shotsAgainst} skott",
+      "src": "57e7a832"
+    },
+    "gs.gs.po.a": {
+      "text": "{opp} kör över {us} i slutspelsmatchen, {score}",
+      "src": "e1bea14a"
+    },
+    "gs.gs.po.b": {
+      "text": "Slutspelsstryk: {goalsAgainst} mål bakom {goalie}",
+      "src": "85c5d575"
+    },
+    "gs.gs.po.c": {
+      "text": "Pressen ökar i serien efter stryket med {score}",
+      "src": "3a78a558"
+    },
+    "pn.ht.a": {
+      "text": "Hattrick för {name} i segern med {score} mot {opp}",
+      "text2": "Tre mål för {name}, och {opp} letade efter honom hela kvällen.",
+      "src": "aa9cb504"
+    },
+    "pn.ht.b": {
+      "text": "{name} gör tre när {opp} faller med {score}",
+      "text2": "Tre mål för {name}, och {opp} hittade aldrig ett sätt att få bort honom ur matchen.",
+      "src": "0d990f10"
+    },
+    "pn.ht.c": {
+      "text": "{namePoss} tremålskväll sänker {opp}",
+      "text2": "{name} hade hattrick när kvällen var slut, och {opp} ägnade större delen av den åt att försöka lista ut var han skulle dyka upp härnäst.",
+      "src": "44d2bc45"
+    },
+    "pn.ht.d": {
+      "text": "Tre för {name}",
+      "text2": "{name} fullbordade sitt hattrick mot {opp}. Svårt att begära mer av en spelare.",
+      "src": "4a8c92e1"
+    },
+    "pn.ht.e": {
+      "text": "{name} gör allt mot {opp}",
+      "text2": "Hattrick av {name} i segern med {score}. Han var bäst på isen, och det var inte ens jämnt.",
+      "src": "c875d79e"
+    },
+    "pn.ht.f": {
+      "text": "{name} fullbordar hattricket",
+      "text2": "{name} hittade nätet tre gånger mot {opp}. Kepsarna regnade ner på isen; de två poängen är bärgade.",
+      "src": "cf32a748",
+      "review": "kepsar på isen är en nordamerikansk tradition: kontrollera formuleringen"
+    },
+    "pn.ht.g": {
+      "text": "{namePoss} hattrick bär segern med {score}",
+      "text2": "Tre mål av {name}, och {opp} hade inget svar på något av dem.",
+      "src": "8d01299e"
+    },
+    "pn.ht.h": {
+      "text": "{name} sätter eld på {opp} med tre mål",
+      "text2": "{name} gjorde tre mål mot {opp}. Deras målvakt kommer inte att njuta av videogenomgången.",
+      "src": "fdd67650"
+    },
+    "pn.htl.a": {
+      "text": "{name} gör tre, och det räcker ändå inte",
+      "text2": "Hattrick av {name}, och förlust ändå. {score} mot {opp}.",
+      "src": "d6b1554d"
+    },
+    "pn.htl.b": {
+      "text": "Hattricket förgäves när {opp} vinner med {score}",
+      "text2": "{name} gjorde tre mål. Det räckte inte, och {opp} tog segern.",
+      "src": "e6eed2d5"
+    },
+    "pn.htl.c": {
+      "text": "{namePoss} tre mål kom i en förlust",
+      "text2": "Det blir ett märkligt hattrick för {name} att minnas: tre mål och en förlust, {score} mot {opp}.",
+      "src": "65b076a0"
+    },
+    "pn.four.a": {
+      "text": "Fyra mål för {name}",
+      "text2": "{name} gjorde {goals} mål mot {opp}. Fyramålsmatcher händer en handfull gånger per säsong i hela ligan.",
+      "src": "8fb02bd0"
+    },
+    "pn.four.b": {
+      "text": "{name} gör {goals} mål mot {opp}",
+      "text2": "{goals} mål på en kväll för {name}. {opp} hade inget svar på honom.",
+      "src": "8d9656e1"
+    },
+    "pn.four.c": {
+      "text": "{goals} mål, en kväll: {name} härjar fritt",
+      "text2": "{goals} mål för {name} på en kväll. Det händer inte ofta.",
+      "src": "d1d2418c"
+    },
+    "pn.bn.a": {
+      "text": "{pts} poäng på en kväll för {name}",
+      "text2": "{name} gjorde {goals} mål och {assists} assist mot {opp}.",
+      "src": "051578d6"
+    },
+    "pn.bn.b": {
+      "text": "{name} delaktig i {pts} mål mot {opp}",
+      "text2": "{name} slutade på {goals}+{assists}, delaktig i nästan allt som gick rätt.",
+      "src": "a99066e4"
+    },
+    "pn.bn.c": {
+      "text": "{name} fyller protokollet",
+      "text2": "{pts} poäng för {name} mot {opp}: {goals} mål, {assists} assist.",
+      "src": "e7059580"
+    },
+    "pn.bn.d": {
+      "text": "{namePoss} {pts} poäng visar vägen",
+      "text2": "En kväll med {pts} poäng för {name}, som var på isen när det mesta av skadan gjordes mot {opp}.",
+      "src": "fabfb488"
+    },
+    "pn.bn.e": {
+      "text": "{name} styr showen mot {opp}",
+      "text2": "{goals} mål och {assists} assist för {name}. {opp} hittade ingen som kunde matcha honom.",
+      "src": "cf475957"
+    },
+    "pn.bn.f": {
+      "text": "{name}: {goals}+{assists}",
+      "text2": "Protokollet säger {pts} poäng för {name}, och det underskattar hur mycket av matchen som gick genom honom.",
+      "src": "6ec86cb5"
+    },
+    "pn.bn.g": {
+      "text": "Storkväll för {name} när {opp} körs över",
+      "text2": "{name} gjorde {pts} poäng. När han spelar så ser toppen av laguppställningen väldigt annorlunda ut.",
+      "src": "9e74fe1c"
+    },
+    "pn.bn.h": {
+      "text": "{name} gör {pts} poäng i en match",
+      "text2": "{name} var inblandad i {pts} mål mot {opp}: {goals, plural, one {# eget} other {# egna}}, {assists, plural, one {# framspelat} other {# framspelade}}.",
+      "src": "b991ce88"
+    },
+    "pn.bnl.a": {
+      "text": "{pts} poäng för {name}, inga för laget",
+      "text2": "{name} gjorde {goals} mål och {assists} assist och åkte ändå hem med en förlust. {score} mot {opp}.",
+      "src": "be506ef4"
+    },
+    "pn.bnl.b": {
+      "text": "{namePoss} storkväll slutar med förlust",
+      "text2": "{pts} poäng av {name} räckte inte. {opp} vann med {score}.",
+      "src": "de39ef5c"
+    },
+    "pn.bnl.c": {
+      "text": "{name} gör sitt i förlusten med {score}",
+      "text2": "{name} var inblandad i {pts} mål. Problemet fanns i andra änden av isen.",
+      "src": "8130a7d0"
+    },
+    "pn.set.a": {
+      "text": "{name} spelar fram till {assists} mål mot {opp}",
+      "text2": "Inga mål för {name}, och det spelade ingen roll: {assists} assist, varenda en en passning som någon bara behövde förvalta.",
+      "src": "b70a1d8d"
+    },
+    "pn.set.b": {
+      "text": "{assists} assist för {name}",
+      "text2": "{name} låg bakom {assists} mål mot {opp} utan att göra ett själv.",
+      "src": "c7d4b5c2"
+    },
+    "pn.set.c": {
+      "text": "{name} levererar mot {opp}",
+      "text2": "{assists} assist av {name}, som hittade den fria spelaren hela kvällen.",
+      "src": "e0be0302"
+    },
+    "pn.so.a": {
+      "text": "{name} håller nollan mot {opp}",
+      "text2": "{saves, plural, one {# räddning} other {# räddningar}}, inga insläppta mål. {opp} knäckte aldrig {name}.",
+      "src": "bc8a63de"
+    },
+    "pn.so.b": {
+      "text": "Nolla för {name}: {saves, plural, one {# räddning} other {# räddningar}} mot {opp}",
+      "text2": "{name} stoppade {saves, plural, one {det enda skottet han mötte} other {alla # skott han mötte}} och höll nollan.",
+      "src": "1d4ef22b"
+    },
+    "pn.so.c": {
+      "text": "{name} stoppar allt ({saves} skott)",
+      "text2": "En nolla för {name}. {opp} fick sina lägen och han hade svar på varenda ett.",
+      "src": "b07d56de",
+      "review": "rubriken anger skottantalet i parentes i stället för \"stops all {saves}\""
+    },
+    "pn.so.d": {
+      "text": "{name} felfri i segern med {score}",
+      "text2": "{saves, plural, one {# skott, # räddning} other {# skott, # räddningar}}. {name} förtjänade nollan mot {opp}.",
+      "src": "e9b04b39"
+    },
+    "pn.so.e": {
+      "text": "Noll för {opp}",
+      "text2": "{name} gjorde {saves, plural, one {# räddning} other {# räddningar}} och {opp} kom aldrig på tavlan.",
+      "src": "e2f90e6e"
+    },
+    "pn.so.f": {
+      "text": "{name} stänger dörren för {opp}",
+      "text2": "{name} sattes inte på prov ofta, och när han gjorde det stod han emot. {saves, plural, one {# räddning} other {# räddningar}}, nolla.",
+      "src": "4d6a2c92"
+    },
+    "pn.so.g": {
+      "text": "Nolla med {saves, plural, one {# räddning} other {# räddningar}} för {name}",
+      "text2": "{name} höll {opp} mållösa i segern med {score}.",
+      "src": "2026fe93"
+    },
+    "pn.so.h": {
+      "text": "{name} tar nollan",
+      "text2": "Inga insläppta mål på {saves} skott. {name} får nollan mot {opp}.",
+      "src": "98ac0040"
+    },
+    "pn.sob.a": {
+      "text": "{name} stoppar alla {saves} och håller nollan",
+      "text2": "{saves} räddningar och nolla för {name}. {opp} hade mycket puck och inget att visa för det.",
+      "src": "2f719902"
+    },
+    "pn.sob.b": {
+      "text": "{saves} räddningar, noll mål: {name} murar igen mot {opp}",
+      "text2": "{opp} sköt {saves} skott på {name}. Han hade svar på alla.",
+      "src": "837c781c"
+    },
+    "pn.sob.c": {
+      "text": "{name} står emot {saves} skott och håller nollan",
+      "text2": "En hektisk kväll, och en ren. {name} stoppade {saves} skott mot {opp}.",
+      "src": "bbf2890f"
+    },
+    "inj.dtd.a": {
+      "text": "{name} bedöms från dag till dag",
+      "text2": "{name} är ute med {injury} och missar {games}. Inget som oroar staben.",
+      "src": "bcd590e2"
+    },
+    "inj.dtd.b": {
+      "text": "{name} missar {games}",
+      "text2": "{name} dras med {injury}. Räkna med honom tillbaka efter {games}.",
+      "src": "6442f965"
+    },
+    "inj.dtd.c": {
+      "text": "{name} står över med {area}",
+      "text2": "{name} är borta i {games} med {injury}. Kortsiktigt.",
+      "src": "28fa4f81"
+    },
+    "inj.dtd.d": {
+      "text": "Kort frånvaro för {name}",
+      "text2": "Diagnosen: {injury}. {name} blir borta i {games}.",
+      "src": "0f14baaf"
+    },
+    "inj.short.a": {
+      "text": "{name} borta i {games}",
+      "text2": "{name} har drabbats av {injury}. Den medicinska staben räknar med att han missar {games}.",
+      "src": "9b003058"
+    },
+    "inj.short.b": {
+      "text": "{name} ute med {area}",
+      "text2": "{name} är ute med {injury} och väntas missa {games}.",
+      "src": "236cb0f7"
+    },
+    "inj.short.c": {
+      "text": "{name} väntas missa {games}",
+      "text2": "Diagnosen är {injury}. {name} bör vara tillbaka om en vecka eller två.",
+      "src": "c6d0fab1"
+    },
+    "inj.short.d": {
+      "text": "{name} bedöms vecka för vecka",
+      "text2": "{name} dras med {injury}; bedömningen är {games}.",
+      "src": "85870134"
+    },
+    "inj.weeks.a": {
+      "text": "{name} borta i cirka {weeks, plural, one {# vecka} other {# veckor}}",
+      "text2": "{name} har drabbats av {injury}. Klubben räknar med att han missar {games}.",
+      "src": "bdf6f3aa"
+    },
+    "inj.weeks.b": {
+      "text": "Tungt för laget: {name} borta i {games}",
+      "text2": "{name} missar {games} med {injury}, vilket är ungefär {weeks, plural, one {# vecka} other {# veckor}} i kalendern.",
+      "src": "32b311d0"
+    },
+    "inj.weeks.c": {
+      "text": "{weeks, plural, one {# vecka} other {# veckor}} utan {name}",
+      "text2": "Diagnosen för {name}: {injury}. Någon annan får ta hans istid ett tag.",
+      "src": "b83c68a4"
+    },
+    "inj.weeks.d": {
+      "text": "{name} borta i veckor med {area}",
+      "text2": "{name} är ute med {injury}. Tidsramen är {games}.",
+      "src": "b412246a"
+    },
+    "inj.long.a": {
+      "text": "{name} borta på lång sikt",
+      "text2": "{name} har drabbats av {injury} och väntas missa {games}. Det är en stor del av säsongen.",
+      "src": "3f85ef08"
+    },
+    "inj.long.b": {
+      "text": "Allvarlig skada för {name}",
+      "text2": "{name} missar {games} med {injury}. Klubben behöver en plan för månaderna utan honom.",
+      "src": "d9efc897"
+    },
+    "inj.long.c": {
+      "text": "Lång väg tillbaka för {name}",
+      "text2": "Diagnosen för {name}: {injury}, och en beräknad frånvaro på {games}.",
+      "src": "8e990808"
+    },
+    "inj.long.d": {
+      "text": "Ingen {name} på {games}",
+      "text2": "{name} har drabbats av {injury}. Ungefär {weeks, plural, one {# vecka} other {# veckor}} innan han är tillbaka.",
+      "src": "1ef4e039",
+      "review": "\"Ingen {name} på {games}\" som rubrik för \"lost for\": kontrollera tonen"
+    },
+    "inj.ig.a": {
+      "text": "{name} skadad mot {opp}, borta i {games}",
+      "text2": "{name} lämnade matchen och kom inte tillbaka. Diagnosen är {injury}; han väntas missa {games}.",
+      "src": "1a80e430"
+    },
+    "inj.ig.b": {
+      "text": "{name} lämnar matchen med {area}",
+      "text2": "{name} gick till omklädningsrummet och kom inte tillbaka. Det rör sig om {injury}; han är borta i {games}.",
+      "src": "92391ae8"
+    },
+    "inj.ig.c": {
+      "text": "{name} fullföljde inte matchen",
+      "text2": "{name} skadade sig mot {opp}. Diagnosen är {injury}, och bedömningen är {games}.",
+      "src": "973e3039"
+    }
+  }
+}

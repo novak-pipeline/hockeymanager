@@ -11,6 +11,7 @@ import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
 import { planLiveStory } from '@engine/story/liveStory'
+import { setProseLanguage } from '@engine/story/l10n/lang'
 import type { WorkerRequest, WorkerResponse } from './protocol'
 import {
   SCENARIO_KINDS, SCENARIO_META, bestPerKind, findScenarios, streamFingerprint,
@@ -97,6 +98,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'pong', at: Date.now() }
     case 'version':
       return { id: req.id, type: 'version', engine: ENGINE_VERSION }
+    case 'setLanguage':
+      return { id: req.id, type: 'ok', note: setProseLanguage(req.lang) }
     case 'newLeague': {
       pendingData = generateLeague(
         req.teamCount ? { seed: req.seed, teamCount: req.teamCount } : { seed: req.seed }

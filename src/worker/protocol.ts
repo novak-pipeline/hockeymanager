@@ -283,6 +283,8 @@ export type WorkerRequestBody =
   /* ── session ── */
   | { type: 'ping' }
   | { type: 'version' }
+  /** The prose language for text written from now on (inbox, news, reports); app setting, never saved. Additive. */
+  | { type: 'setLanguage'; lang: string }
   | { type: 'newLeague'; seed: number; teamCount?: number }
   /** Load a real-roster mod database (parsed JSON from the mod bridge). */
   | { type: 'newLeagueFromMod'; mod: unknown; seed: number }

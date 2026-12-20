@@ -431,6 +431,7 @@ export const de: Messages = {
   /* ── settings ── */
   'settings.language': 'Sprache',
   'settings.languageNote': 'Menüs, Bildschirme und Schaltflächen. Spielkommentar, Post und Nachrichten bleiben vorerst auf Englisch.',
+  'settings.languageNote2': 'Menüs, Ansichten und Schaltflächen sowie die häufigsten Mails und Meldungen. Spielkommentar und längere Berichte bleiben vorerst auf Englisch.',
   'settings.tabsAria': 'Bereiche der Einstellungen',
   'settings.tabDisplay': 'Anzeige',
   'settings.tabSound': 'Ton',

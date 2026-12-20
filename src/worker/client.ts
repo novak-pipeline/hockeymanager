@@ -84,6 +84,11 @@ export class SimClient {
     return this.send({ type: 'version' })
   }
 
+  /** The language new game prose is written in (the UI language). */
+  setLanguage(lang: string): Promise<WorkerResponse> {
+    return this.send({ type: 'setLanguage', lang })
+  }
+
   newLeague(seed: number, teamCount?: number): Promise<WorkerResponse> {
     return this.send(
       teamCount === undefined ? { type: 'newLeague', seed } : { type: 'newLeague', seed, teamCount }
