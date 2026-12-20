@@ -43,7 +43,7 @@ function LanguagePanel(): JSX.Element {
   const lang = useLanguage()
   return (
     <Panel title={t('settings.language')}>
-      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('settings.languageNote')}</div>
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('settings.languageNote2')}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }} role="radiogroup" aria-label={t('settings.language')}>
         {LANGUAGES.map((l) => {
           const active = lang === l.id

@@ -3,7 +3,7 @@
  * everything presentational lives here so screens agree on formats.
  */
 
-import { fmtDayMonth, getLanguage } from '../i18n'
+import { fmtDayMonth, getLanguage, localeOf } from '../i18n'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -50,6 +50,17 @@ export function fmtDate(iso: string): string {
 
 /** Plain dollars → compact label: 3500000 → '$3.5M', 850000 → '$850K'. */
 export function fmtMoney(amount: number): string {
+  // Other languages take the locale's own compact currency: "3,5 M $", "3,5 млн $", "3,5 Mio. $".
+  if (getLanguage() !== 'en') {
+    const abs = Math.abs(amount)
+    const digits = abs >= 100_000_000 ? 0 : abs >= 10_000_000 ? 1 : abs >= 1_000_000 ? 2 : 0
+    try {
+      return new Intl.NumberFormat(localeOf(), {
+        style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+        notation: abs >= 1_000 ? 'compact' : 'standard', maximumFractionDigits: digits,
+      }).format(amount)
+    } catch { /* fall through to the English shape */ }
+  }
   const sign = amount < 0 ? '-' : ''
   const abs = Math.abs(amount)
   if (abs >= 1_000_000) {
@@ -59,6 +70,15 @@ export function fmtMoney(amount: number): string {
   }
   if (abs >= 1_000) return `${sign}$${Math.round(abs / 1_000)}K`
   return `${sign}$${Math.round(abs)}`
+}
+
+/** A plain number in the active language's digits and separators (1 234,5 / 1,234.5). */
+export function fmtNum(n: number, maxFractionDigits = 0): string {
+  try {
+    return new Intl.NumberFormat(localeOf(), { maximumFractionDigits: maxFractionDigits }).format(n)
+  } catch {
+    return String(n)
+  }
 }
 
 function trimZeros(text: string): string {

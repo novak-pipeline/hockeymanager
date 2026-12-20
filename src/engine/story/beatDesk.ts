@@ -19,6 +19,8 @@
 import { Rng } from '@engine/shared/rng'
 import { isEligible, markUsed, selectVariant, type ContentCtx, type ContentUse, type ContentVariant } from './contentEngine'
 import { pickStable, stableSeed } from './prose'
+import { localizeSlots, translatedLanguageOf } from './l10n/localize'
+import { expandPlurals } from './l10n/grammar'
 import type { BeatOutlet, MarketProfile } from './mediaCast'
 import {
   COACH_QUOTE, CLAIM_BODY, CLAIM_HEAD, DY_HEAD, DY_LEDE, DY_WHY, FT_HEAD, FT_LEDE, GD_HEAD, GD_LEDE,
@@ -178,6 +180,14 @@ export function say(c: DeskCtx, pool: ContentVariant[], ctx: ContentCtx, slots: 
  * starts a number.
  */
 export function fill(text: string, slots: Record<string, string>): string {
+  // A translated line (l10n/pools): its language's plurals and derived slots, no English tidying.
+  const lang = translatedLanguageOf(text)
+  if (lang) {
+    const s = localizeSlots(slots, lang)
+    return expandPlurals(text, s, lang)
+      .replace(/\{([a-zA-Z0-9_.]+)\}/g, (_m, k: string) => s[k] ?? `{${k}}`)
+      .replace(/ {2,}/g, ' ').replace(/ ([,.](?!\d))/g, '$1').trim()
+  }
   return text
     .replace(/\{([a-zA-Z0-9_.]+)\}/g, (_m, k: string) => slots[k] ?? `{${k}}`)
     .replace(/ {2,}/g, ' ')

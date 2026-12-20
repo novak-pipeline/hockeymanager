@@ -419,6 +419,11 @@ import {
   type PreDraftPlan,
   type PreDraftProspect,
 } from './preDraftMeeting'
+import { say, proseList } from '@engine/story/l10n/say'
+import {
+  FO_WELCOME_SUMMER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
+} from './frontOfficeMail'
 import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
 import {
   buildScoutMeetingScene,
@@ -10764,7 +10769,9 @@ export class Career {
     const resultWhen = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][resultDate.getUTCMonth()]} ${resultDate.getUTCDate()}`
     const resultItem = this.pushNews(
       'result',
-      `${resultWhen}: ${outcome} ${us}-${them}${suffix} ${userIsHome ? 'vs' : '@'} ${opp.abbreviation}`,
+      say(FO_RESULT[outcome === 'Win' ? 'win' : outcome === 'Loss' ? 'loss' : 'otl'][userIsHome ? 'home' : 'away'], {
+        when: resultWhen, us: String(us), them: String(them), suffix, opp: opp.abbreviation,
+      }).headline,
       scoreline,
       { teamId: opp.id as string }
     )
@@ -14356,13 +14363,8 @@ export class Career {
     // for the summer.
     if (this.openingCapNoteId) this.news = this.news.filter((n) => n.id !== this.openingCapNoteId)
     this.openingCapNoteId = this.postOpeningCapNote()
-    this.pushNews(
-      'league',
-      `Welcome to the ${this.userTeam.name} front office`,
-      `The draft is behind the league and the summer is yours: settle your expiring contracts, work July 1, ` +
-      `run development camp, and pick your 23 out of training camp. The season will judge all of it.`,
-      { teamId: this.userTeamId as string }
-    )
+    const welcome = say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
+    this.pushNews('league', welcome.headline, welcome.body, { teamId: this.userTeamId as string })
   }
 
   /** Past the draft in a summer, that draft's picks are spent: none may stay on
@@ -16600,14 +16602,12 @@ export class Career {
             })
             .filter(Boolean)
           if (this.faPool.length > 0) {
-            this.pushNews(
-              'contract',
-              `Free agency is open: ${this.faPool.length} on the market`,
-              `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. ` +
-              `Names to know: ${poolNames.join(', ')}${this.faPool.length > poolNames.length ? `, and ${this.faPool.length - poolNames.length} more` : ''}. ` +
-              `The Free Agents desk has the whole market.`,
-              {}
-            )
+            const more = this.faPool.length - poolNames.length
+            const fa = say(more > 0 ? FO_FA_OPEN_MORE : FO_FA_OPEN, {
+              // "A, B, C, and 84 more" keeps a plain comma run; a closed list takes the language's "A, B and C".
+              count: String(this.faPool.length), names: more > 0 ? poolNames.join(', ') : proseList(poolNames), more: String(more),
+            })
+            this.pushNews('contract', fa.headline, fa.body, {})
           }
         }
         // Repair every club's lines for July 1 — but never let one malformed
@@ -16749,7 +16749,7 @@ export class Career {
             .map((s) => {
               const p = this.resolve(s.playerId)
               const t = this.data.teams.get(s.teamId)!
-              return `${p.name} → ${t.abbreviation} ($${(s.salary / 1e6).toFixed(2)}M × ${s.years}y)`
+              return say(FO_FRENZY_ITEM, { name: p.name, abbr: t.abbreviation, aav: `$${(s.salary / 1e6).toFixed(2)}M`, years: String(s.years) }).headline
             })
           const spendByTeam = new Map<string, number>()
           for (const s of res.signings) {
@@ -16758,22 +16758,16 @@ export class Career {
           const [bigSpenderId, bigSpend] = [...spendByTeam.entries()].sort((a, b) => b[1] - a[1])[0]!
           const spender = this.data.teams.get(asTeamId(bigSpenderId))!
           const spenderGm = bigSpenderId === (this.userTeamId as string) ? null : this.gmPersonaFor(asTeamId(bigSpenderId))
-          this.pushNews(
-            'contract',
-            `FRENZY: $${(total / 1e6).toFixed(0)}M committed as free agency opens`,
-            `The market opened at noon and the money moved fast — ${res.signings.length} signings on day one, ` +
-            `$${(total / 1e6).toFixed(0)}M in total commitments. The big tickets: ${top.join('; ')}. ` +
-            `Biggest spender: ${spender.name} at $${(bigSpend / 1e6).toFixed(0)}M${spenderGm ? ` — ${spenderGm.name} (${spenderGm.styleLabel}) came to shop` : ''}.`,
-            { teamId: bigSpenderId }
-          )
+          const frenzy = say(spenderGm ? FO_FRENZY_GM : FO_FRENZY, {
+            total: `$${(total / 1e6).toFixed(0)}M`, signings: String(res.signings.length), top: top.join('; '),
+            spender: spender.name, spend: `$${(bigSpend / 1e6).toFixed(0)}M`,
+            gm: spenderGm?.name ?? '', gmStyle: spenderGm?.styleLabel ?? '',
+          })
+          this.pushNews('contract', frenzy.headline, frenzy.body, { teamId: bigSpenderId })
         } else if (marketDay === 2 && res.signings.length > 0) {
           const names = res.signings.slice(0, 4).map((s) => this.resolve(s.playerId).name)
-          this.pushNews(
-            'contract',
-            'Frenzy, day two: the second wave signs',
-            `The market kept moving: ${names.join(', ')} all found homes as clubs filled the holes day one left open.`,
-            {}
-          )
+          const day2 = say(FO_FRENZY_DAY2, { names: proseList(names) })
+          this.pushNews('contract', day2.headline, day2.body, {})
         }
         // Individual signing items: notable names only (no firehose of depth deals).
         for (const s of res.signings) {
@@ -22554,12 +22548,8 @@ export class Career {
 
     // News + transaction for the user's org only.
     if (nhlTeam.id === this.userTeamId || ahlTeam.parentTeamId === this.userTeamId) {
-      this.pushNews(
-        'contract',
-        `${p.name} recalled from ${ahlTeam.abbreviation}`,
-        `${p.name} (${p.position}, ${p.age}) has been recalled from the farm.`,
-        { playerId: playerId, teamId: nhlTeam.id as string }
-      )
+      const recall = say(FO_RECALL, { name: p.name, ahl: ahlTeam.abbreviation, pos: p.position, age: String(p.age) })
+      this.pushNews('contract', recall.headline, recall.body, { playerId: playerId, teamId: nhlTeam.id as string })
       const txResult = recordTransaction(this.transactionLedger, {
         day: this.currentDay,
         year: this.year,
@@ -22677,12 +22667,8 @@ export class Career {
     // without drama; that's the job.)
     if (isUser && cleared) this.recordWorldAction('sentDown', playerId, 'open')
     if (isUser) {
-      this.pushNews(
-        'contract',
-        `${p.name} assigned to ${ahlTeam.abbreviation}`,
-        `${p.name} (${p.position}, ${p.age})${cleared ? ' cleared waivers and' : ' has been'} assigned to the farm.`,
-        { playerId: playerId, teamId: ahlTeam.id as string }
-      )
+      const sent = say(cleared ? FO_ASSIGN_WAIVERS : FO_ASSIGN, { name: p.name, ahl: ahlTeam.abbreviation, pos: p.position, age: String(p.age) })
+      this.pushNews('contract', sent.headline, sent.body, { playerId: playerId, teamId: ahlTeam.id as string })
       const txResult = recordTransaction(this.transactionLedger, {
         day: this.currentDay,
         year: this.year,
@@ -27222,7 +27208,7 @@ export class Career {
       aav: moneyWords(offer.salary),
     })
     const star = ratedOverall(p) >= 80
-    this.pushNews('contract', `${team.abbreviation} extend ${p.name}`, body, {
+    this.pushNews('contract', say(FO_AI_EXTENSION_HEAD, { abbr: team.abbreviation, name: p.name }).headline, body, {
       playerId: p.id as string, teamId: team.id as string, salience: star ? 50 : 25,
     })
   }
@@ -29522,12 +29508,8 @@ export class Career {
       gapBand: advanced.gap,
     })
     const gmName = this.gmPersonaFor(partnerId)?.name ?? `${partner.name}'s GM`
-    this.pushNews(
-      'trade',
-      `${partner.abbreviation} are weighing your offer`,
-      `${gmName} took your proposal under advisement — he'll get back to you in a day or two.`,
-      { teamId: partnerId as string }
-    )
+    const weighing = say(FO_TRADE_WEIGHING, { abbr: partner.abbreviation, gm: gmName })
+    this.pushNews('trade', weighing.headline, weighing.body, { teamId: partnerId as string })
     return {
       verdict: 'pending',
       message: `${gmName} is considering it — expect an answer in about ${days} day${days === 1 ? '' : 's'}.`,
@@ -29590,8 +29572,8 @@ export class Career {
     const stillHave = pt.proposal.givePlayerIds.every((id) => this.orgHolds(asPlayerId(id), this.userTeamId))
     const stillTheirs = pt.proposal.receivePlayerIds.every((id) => this.orgHolds(asPlayerId(id), partner.id))
     if (!stillHave || !stillTheirs) {
-      this.pushNews('trade', `The deal with ${partner.abbreviation} fell through`,
-        `By the time ${partner.name} came back, the pieces had moved — the proposal is dead.`, { teamId: partnerId as string })
+      const moved = say(FO_TRADE_MOVED, { abbr: partner.abbreviation, partner: partner.name })
+      this.pushNews('trade', moved.headline, moved.body, { teamId: partnerId as string })
       return
     }
     if (pt.verdict === 'accept') {
@@ -46085,9 +46067,8 @@ export class Career {
       this.chronicleCaptaincy(playerId, previous)
       this.noteCaptaincySnub(p, previous)
     }
-    this.pushNews('league', `${p.name} named captain`,
-      `${p.name} will wear the C for the ${team.name}. A vote of confidence from the front office.`,
-      { playerId, teamId: this.userTeamId as string })
+    const capt = say(FO_CAPTAIN, { name: p.name, team: team.name })
+    this.pushNews('league', capt.headline, capt.body, { playerId, teamId: this.userTeamId as string })
     return { ok: true }
   }
 

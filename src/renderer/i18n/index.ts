@@ -7,12 +7,18 @@
  * - The language is an APP setting (localStorage, next to the theme), never part
  *   of a career save, and switching it re-renders live: components read it with
  *   `useLanguage()` / `useT()`, which subscribe to changes.
- * - Engine-generated prose (inbox, news, Feed, reports, commentary) is NOT routed
- *   through here yet — see docs/LOCALIZATION.md for the plan.
+ * - Engine-generated prose (inbox, news, Feed, reports) is translated on the
+ *   worker side per variant (src/engine/story/l10n); the renderer tells the worker
+ *   the language with the `setLanguage` message — see docs/LOCALIZATION.md.
  */
 import { useSyncExternalStore } from 'react'
 import { en, type MessageKey } from './en'
 import { de } from './de'
+import { fr } from './fr'
+import { sv } from './sv'
+import { fi } from './fi'
+import { cs } from './cs'
+import { ru } from './ru'
 
 export type { MessageKey } from './en'
 
@@ -31,7 +37,7 @@ export type Messages = Record<MessageKey, Message>
 /** A language in progress: missing keys fall back to English. */
 export type PartialMessages = Partial<Record<MessageKey, Message>>
 
-export type Lang = 'en' | 'de'
+export type Lang = 'en' | 'de' | 'fr' | 'sv' | 'fi' | 'cs' | 'ru'
 
 export interface LanguageInfo {
   id: Lang
@@ -44,9 +50,14 @@ export interface LanguageInfo {
 export const LANGUAGES: readonly LanguageInfo[] = [
   { id: 'en', name: 'English', locale: 'en-CA' },
   { id: 'de', name: 'Deutsch', locale: 'de-DE' },
+  { id: 'fr', name: 'Français', locale: 'fr-CA' },
+  { id: 'sv', name: 'Svenska', locale: 'sv-SE' },
+  { id: 'fi', name: 'Suomi', locale: 'fi-FI' },
+  { id: 'cs', name: 'Čeština', locale: 'cs-CZ' },
+  { id: 'ru', name: 'Русский', locale: 'ru-RU' },
 ]
 
-const TABLES: Record<Lang, PartialMessages> = { en, de }
+const TABLES: Record<Lang, PartialMessages> = { en, de, fr, sv, fi, cs, ru }
 
 /** Every language table, for the completeness test and the overflow checker. */
 export function languageTable(lang: Lang): PartialMessages {

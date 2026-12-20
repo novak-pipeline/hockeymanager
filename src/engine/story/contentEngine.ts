@@ -11,6 +11,8 @@
  * engine code. Consumers build a ContentCtx from sim state and call select().
  */
 import type { Rng } from '@engine/shared/rng'
+import { localizeSlots, localizeVariant, translatedLanguageOf } from './l10n/localize'
+import { expandPlurals } from './l10n/grammar'
 
 /* ────────────────────────────── model ────────────────────────────── */
 
@@ -87,7 +89,9 @@ export function selectVariant(args: {
   if (fresh.length > 0) {
     const top = Math.max(...fresh.map((v) => Object.keys(v.conditions ?? {}).length))
     const best = fresh.filter((v) => Object.keys(v.conditions ?? {}).length === top)
-    return best[rng.int(best.length)]
+    // Selection ran on the English pool (ids, conditions, ledger); only the words
+    // come back in the prose language — per variant, English when untranslated.
+    return localizeVariant(best[rng.int(best.length)]!)
   }
   // Exhausted: repeat the one whose last use is oldest. The ledger is append-
   // only, so a variant's POSITION is its recency — a day stamp is not: when a
@@ -96,7 +100,7 @@ export function selectVariant(args: {
   // variant every time.
   const lastUse = new Map<string, number>()
   ledger.forEach((u, i) => lastUse.set(u.variantId, i))
-  return [...eligible].sort((a, b) => (lastUse.get(a.id) ?? -1) - (lastUse.get(b.id) ?? -1))[0]
+  return localizeVariant([...eligible].sort((a, b) => (lastUse.get(a.id) ?? -1) - (lastUse.get(b.id) ?? -1))[0]!)
 }
 
 /** Record a use (mutates the ledger array; caller persists it). Bounded. */
@@ -121,11 +125,20 @@ export function renderTemplate(
   slots: Record<string, string>,
   callback?: Record<string, string>
 ): string {
+  // A translated template (l10n/pools) gets its language's grammar: plural
+  // blocks chosen per locale, derived slots ({namePoss}) reshaped, and none of
+  // the English-only tidying below ("a 8" → "an 8" would break Czech "a" = and).
+  const lang = translatedLanguageOf(text)
+  if (lang) {
+    slots = localizeSlots(slots, lang)
+    text = expandPlurals(text, slots, lang)
+  }
   let out = text.replace(/\{callback:([^{}]*(?:\{cb\.[^}]+\}[^{}]*)*)\}/g, (_m, inner: string) => {
     if (!callback) return ''
     return inner.replace(/\{cb\.([a-zA-Z0-9_]+)\}/g, (_m2, key: string) => callback[key] ?? '')
   })
   out = out.replace(/\{([a-zA-Z0-9_.]+)\}/g, (_m, key: string) => slots[key] ?? `{${key}}`)
+  if (lang) return out.replace(/ {2,}/g, ' ').replace(/ ([,.](?!\d))/g, '$1').trim()
   // a space before a decimal ('put up .934') is real; only a stray space before punctuation goes
   return tidyProse(out.replace(/ {2,}/g, ' ').replace(/ ([,;!?]|\.(?!\d))/g, '$1').trim())
 }

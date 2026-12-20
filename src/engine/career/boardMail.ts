@@ -12,6 +12,7 @@
 import type { ContentCtx, ContentUse, ContentVariant } from '@engine/story/contentEngine'
 import { isEligible, markUsed, renderTemplate } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
+import { localizeVariant } from '@engine/story/l10n/localize'
 
 export function pickSeasonal(
   pool: ContentVariant[],
@@ -37,6 +38,7 @@ export function pickSeasonal(
     pick = [...best].sort((a, b) => (lastUse.get(a.id) ?? -1) - (lastUse.get(b.id) ?? -1))[0]!
   }
   markUsed(ledger, pick.id, year, day)
+  pick = localizeVariant(pick)
   return { headline: renderTemplate(pick.text, slots), body: pick.text2 !== undefined ? renderTemplate(pick.text2, slots) : '' }
 }
 

@@ -3,7 +3,7 @@
  *
  * Usage:
  *   npm run build
- *   node scripts/dev/i18n-overflow.mjs [--lang=de] [--out=<dir>] [--quick]
+ *   node scripts/dev/i18n-overflow.mjs [--lang=de] [--out=<dir>] [--quick] [--size=1280x800]
  *
  *   --quick  front end only (title, settings, new career, club picker): no
  *            career, ~20 s instead of minutes.
@@ -26,6 +26,8 @@ const arg = (name, dflt) => {
 }
 const LANG = arg('lang', 'de')
 const QUICK = process.argv.includes('--quick')
+// The window's CONTENT size (default 1280x800, the smallest supported layout): --size=1440x900
+const [SIZE_W, SIZE_H] = arg('size', '1280x800').split('x').map(Number)
 const outDir = arg('out', join(tmpdir(), `hockey-i18n-${LANG}-${Date.now()}`))
 mkdirSync(outDir, { recursive: true })
 const userData = mkdtempSync(join(tmpdir(), 'hockey-i18n-userdata-'))
@@ -145,7 +147,7 @@ try { setPriority(app.process().pid, osConst.priority.PRIORITY_BELOW_NORMAL) } c
 const win = await app.firstWindow()
 try {
   const bw = await app.browserWindow(win)
-  await bw.evaluate((w) => { w.setSize(1440, 900); w.setPosition(-32000, -32000) })
+  await bw.evaluate((w, [cw, ch]) => { w.setContentSize(cw, ch); w.setPosition(-32000, -32000) }, [SIZE_W, SIZE_H])
 } catch { /* best effort */ }
 // Belt and braces on silence: nothing in the page may play sound.
 await win.addInitScript?.(() => {
@@ -159,6 +161,23 @@ try {
   await win.evaluate((lang) => localStorage.setItem('hm.language', lang), LANG)
   await win.reload()
   await win.waitForSelector('.title-menu', { timeout: 30000 })
+  // Window chrome and DPI rounding make setContentSize land a few px off: correct once against the real viewport.
+  try {
+    for (let i = 0; i < 4; i++) {
+      const [iw, ih] = await win.evaluate(() => [innerWidth, innerHeight])
+      if (iw === SIZE_W && ih === SIZE_H) break
+      const bw2 = await app.browserWindow(win)
+      await bw2.evaluate((w, [cw, ch]) => { const [x, y] = w.getContentSize(); w.setContentSize(x + cw, y + ch) }, [SIZE_W - iw, SIZE_H - ih])
+      await win.waitForTimeout(300)
+    }
+  } catch { /* best effort */ }
+  // Still off (Windows DPI rounding at 150%)? Pin the page viewport itself.
+  try {
+    const [iw, ih] = await win.evaluate(() => [innerWidth, innerHeight])
+    if (iw !== SIZE_W || ih !== SIZE_H) await win.setViewportSize({ width: SIZE_W, height: SIZE_H })
+  } catch { /* best effort */ }
+  const vp = await win.evaluate(() => `${innerWidth}x${innerHeight} @${devicePixelRatio}`)
+  console.log(`  viewport ${vp} (asked ${SIZE_W}x${SIZE_H})`)
   await check(win, 'title')
 
   await win.locator('.title-item').nth(-2).click() // Settings (second to last: Quit is last)
@@ -237,8 +256,12 @@ try {
 // (engine prose, names, numbers — still English in slice 1, and ellipsis on a
 // long mail subject is by design; reported for information only).
 const table = readFileSync(join(root, 'src', 'renderer', 'i18n', `${LANG}.ts`), 'utf8')
-const values = [...table.matchAll(/'[\w.]+':\s*'((?:[^'\\]|\\.)*)'/g), ...table.matchAll(/(?:one|few|many|other|two|zero):\s*'((?:[^'\\]|\\.)*)'/g)]
-  .map((m) => m[1].replace(/\\'/g, "'"))
+// Values may be single- or double-quoted ("l'équipe" in French).
+const values = [
+  ...table.matchAll(/'[\w.]+':\s*'((?:[^'\\]|\\.)*)'/g), ...table.matchAll(/(?:one|few|many|other|two|zero):\s*'((?:[^'\\]|\\.)*)'/g),
+  ...table.matchAll(/'[\w.]+':\s*"((?:[^"\\]|\\.)*)"/g), ...table.matchAll(/(?:one|few|many|other|two|zero):\s*"((?:[^"\\]|\\.)*)"/g),
+]
+  .map((m) => m[1].replace(/\\'/g, "'").replace(/\\"/g, '"'))
   .map((v) => ({ whole: v.trim(), parts: v.split(/\{\w+\}/).map((s) => s.trim()).filter((s) => s.length >= 2), slotted: /\{\w+\}/.test(v) }))
   .filter((v) => v.parts.length)
 // Unslotted strings must match whole; slotted ones by all their fixed parts.

@@ -599,6 +599,7 @@ export const en = {
   /* ── settings ── */
   'settings.language': 'Language',
   'settings.languageNote': 'The menus, screens and buttons. Match commentary, mail and news stay in English for now.',
+  'settings.languageNote2': 'The menus, screens and buttons, and the mail and news you read most. Match commentary and the longer reports stay in English for now.',
   'settings.tabsAria': 'Settings sections',
   'settings.tabDisplay': 'Display',
   'settings.tabSound': 'Sound',

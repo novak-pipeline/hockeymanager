@@ -1,0 +1,117 @@
+/**
+ * Front-office mail that used to be literal strings in career.ts — the welcome note, free agency opening, the frenzy, captaincy, recalls, trade replies and the result line — moved into authored variants (one per shape, picked by the caller) so l10n/pools can translate them. English output is unchanged.
+ *
+ * Each is rendered with `say(variant, slots)` (story/l10n/say.ts). Ids are
+ * stable: translations key on them.
+ */
+import type { ContentVariant } from '@engine/story/contentEngine'
+
+/* ── the summer takeover ── */
+export const FO_WELCOME_SUMMER: ContentVariant = {
+  id: 'fo.welcome.summer',
+  text: `Welcome to the {team} front office`,
+  text2: `The draft is behind the league and the summer is yours: settle your expiring contracts, work July 1, run development camp, and pick your 23 out of training camp. The season will judge all of it.`,
+}
+
+/* ── free agency ── slots: {count} {names} {more} */
+export const FO_FA_OPEN: ContentVariant = {
+  id: 'fo.fa.open',
+  text: `Free agency is open: {count} on the market`,
+  text2: `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. Names to know: {names}. The Free Agents desk has the whole market.`,
+}
+export const FO_FA_OPEN_MORE: ContentVariant = {
+  id: 'fo.fa.open.more',
+  text: `Free agency is open: {count} on the market`,
+  text2: `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. Names to know: {names}, and {more} more. The Free Agents desk has the whole market.`,
+}
+
+/* ── July 1 ── slots: {total} {signings} {top} {spender} {spend} {gm} {gmStyle} */
+export const FO_FRENZY: ContentVariant = {
+  id: 'fo.frenzy',
+  text: `FRENZY: {total} committed as free agency opens`,
+  text2: `The market opened at noon and the money moved fast — {signings} signings on day one, {total} in total commitments. The big tickets: {top}. Biggest spender: {spender} at {spend}.`,
+}
+export const FO_FRENZY_GM: ContentVariant = {
+  id: 'fo.frenzy.gm',
+  text: `FRENZY: {total} committed as free agency opens`,
+  text2: `The market opened at noon and the money moved fast — {signings} signings on day one, {total} in total commitments. The big tickets: {top}. Biggest spender: {spender} at {spend} — {gm} ({gmStyle}) came to shop.`,
+}
+/** One big ticket in the frenzy list. slots: {name} {abbr} {aav} {years} */
+export const FO_FRENZY_ITEM: ContentVariant = {
+  id: 'fo.frenzy.item',
+  text: `{name} → {abbr} ({aav} × {years}y)`,
+}
+/** slots: {names} */
+export const FO_FRENZY_DAY2: ContentVariant = {
+  id: 'fo.frenzy.day2',
+  text: `Frenzy, day two: the second wave signs`,
+  text2: `The market kept moving: {names} all found homes as clubs filled the holes day one left open.`,
+}
+
+/* ── an AI club extends one of its own ── slots: {abbr} {name} (body: AI_EXTENSION_NEWS) */
+export const FO_AI_EXTENSION_HEAD: ContentVariant = {
+  id: 'fo.ext.head',
+  text: `{abbr} extend {name}`,
+}
+
+/* ── the GM names a captain ── slots: {name} {team} */
+export const FO_CAPTAIN: ContentVariant = {
+  id: 'fo.captain',
+  text: `{name} named captain`,
+  text2: `{name} will wear the C for the {team}. A vote of confidence from the front office.`,
+}
+
+/* ── a recall from the farm ── slots: {name} {ahl} {pos} {age} */
+export const FO_RECALL: ContentVariant = {
+  id: 'fo.recall',
+  text: `{name} recalled from {ahl}`,
+  text2: `{name} ({pos}, {age}) has been recalled from the farm.`,
+}
+
+/* ── sent down to the farm ── slots: {name} {ahl} {pos} {age} */
+export const FO_ASSIGN: ContentVariant = {
+  id: 'fo.assign',
+  text: `{name} assigned to {ahl}`,
+  text2: `{name} ({pos}, {age}) has been assigned to the farm.`,
+}
+export const FO_ASSIGN_WAIVERS: ContentVariant = {
+  id: 'fo.assign.waivers',
+  text: `{name} assigned to {ahl}`,
+  text2: `{name} ({pos}, {age}) cleared waivers and assigned to the farm.`,
+}
+
+/* ── trade replies ── slots: {abbr} {gm} / {abbr} {partner} */
+export const FO_TRADE_WEIGHING: ContentVariant = {
+  id: 'fo.trade.weighing',
+  text: `{abbr} are weighing your offer`,
+  text2: `{gm} took your proposal under advisement — he'll get back to you in a day or two.`,
+}
+export const FO_TRADE_MOVED: ContentVariant = {
+  id: 'fo.trade.moved',
+  text: `The deal with {abbr} fell through`,
+  text2: `By the time {partner} came back, the pieces had moved — the proposal is dead.`,
+}
+
+/* ── the result line ── slots: {when} {us} {them} {suffix} {opp}
+ * {suffix} is ' (OT)', ' (SO)' or '' — the glossary translates it. */
+export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', ContentVariant>> = {
+  win: {
+    home: { id: 'fo.res.win.home', text: `{when}: Win {us}-{them}{suffix} vs {opp}` },
+    away: { id: 'fo.res.win.away', text: `{when}: Win {us}-{them}{suffix} @ {opp}` },
+  },
+  loss: {
+    home: { id: 'fo.res.loss.home', text: `{when}: Loss {us}-{them}{suffix} vs {opp}` },
+    away: { id: 'fo.res.loss.away', text: `{when}: Loss {us}-{them}{suffix} @ {opp}` },
+  },
+  otl: {
+    home: { id: 'fo.res.otl.home', text: `{when}: OT loss {us}-{them}{suffix} vs {opp}` },
+    away: { id: 'fo.res.otl.away', text: `{when}: OT loss {us}-{them}{suffix} @ {opp}` },
+  },
+}
+
+/** Every variant above, as one pool — for the translation check and the coverage table. */
+export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
+  FO_WELCOME_SUMMER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
+  ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),
+]

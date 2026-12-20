@@ -1,0 +1,1071 @@
+{
+  "lang": "de",
+  "slotValues": {
+    "pos": {
+      "defenceman": "Verteidiger",
+      "goalie": "Goalie",
+      "goaltender": "Torhüter",
+      "centre": "Center",
+      "winger": "Flügelstürmer",
+      "D": "V",
+      "C": "C",
+      "LW": "LF",
+      "RW": "RF",
+      "G": "G"
+    },
+    "injury": {
+      "a back injury": "Rückenverletzung",
+      "a broken finger": "Fingerbruch",
+      "a bruised foot from a blocked shot": "Fußprellung nach einem geblockten Schuss",
+      "a charley horse": "Pferdekuss",
+      "a concussion": "Gehirnerschütterung",
+      "a groin strain": "Leistenzerrung",
+      "a hand injury": "Handverletzung",
+      "a hip pointer": "Hüftprellung",
+      "a knee injury": "Knieverletzung",
+      "a lower-body injury": "Unterkörperverletzung",
+      "a separated shoulder": "Schultereckgelenksprengung",
+      "a sprained MCL from a knee-on-knee hit": "Innenbandverletzung nach einem Knie-an-Knie-Check",
+      "a sprained ankle": "Knöchelverstauchung",
+      "a virus": "Virusinfekt",
+      "a wrist injury": "Handgelenksverletzung",
+      "an illness": "Erkrankung",
+      "an upper-body injury": "Oberkörperverletzung",
+      "bruised ribs": "Rippenprellung",
+      "food poisoning": "Lebensmittelvergiftung",
+      "the flu": "Grippe"
+    },
+    "area": {
+      "upper-body injury": "Oberkörperverletzung",
+      "lower-body injury": "Unterkörperverletzung",
+      "head injury": "Kopfverletzung",
+      "illness": "Erkrankung"
+    },
+    "suffix": {
+      " (OT)": " (n.V.)",
+      " (SO)": " (n.P.)"
+    },
+    "term": {
+      "one year": "ein Jahr",
+      "two years": "zwei Jahre",
+      "three years": "drei Jahre",
+      "four years": "vier Jahre",
+      "five years": "fünf Jahre",
+      "six years": "sechs Jahre",
+      "seven years": "sieben Jahre",
+      "eight years": "acht Jahre"
+    },
+    "termAdj": {
+      "one-year": "einjährige",
+      "two-year": "zweijährige",
+      "three-year": "dreijährige",
+      "four-year": "vierjährige",
+      "five-year": "fünfjährige",
+      "six-year": "sechsjährige",
+      "seven-year": "siebenjährige",
+      "eight-year": "achtjährige"
+    },
+    "more": {
+      "one more year": "ein weiteres Jahr",
+      "two more years": "zwei weitere Jahre",
+      "three more years": "drei weitere Jahre",
+      "four more years": "vier weitere Jahre",
+      "five more years": "fünf weitere Jahre",
+      "six more years": "sechs weitere Jahre",
+      "seven more years": "sieben weitere Jahre",
+      "eight more years": "acht weitere Jahre"
+    }
+  },
+  "variants": {
+    "bd.dl.w.1": {
+      "text": "{agm} vertrat Sie vor dem Vorstand",
+      "text2": "{agm} übernahm die Vorstandssitzung. Die Stimmung war freundlich, und er sorgte dafür, dass es so blieb: Er akzeptierte die Zielvorgabe wie formuliert und forderte nichts.",
+      "src": "ea002867"
+    },
+    "bd.dl.w.2": {
+      "text": "Vorstandssitzung: {agm} akzeptierte die Zielvorgabe",
+      "text2": "Die Eigentümer waren gut gelaunt, und {agm} stellte das nicht auf die Probe. Zielvorgabe angenommen, keine Zusagen darüber hinaus.",
+      "src": "7ba70c72"
+    },
+    "bd.dl.w.3": {
+      "text": "{agm} berichtet aus dem Sitzungssaal",
+      "text2": "Eine kurze Sache. Dem Vorstand gefällt die Richtung, {agm} bedankte sich, und die Zielvorgabe bleibt, wie sie formuliert wurde.",
+      "src": "7780b783"
+    },
+    "bd.dl.f.1": {
+      "text": "{agm} erledigte die Vorstandssitzung",
+      "text2": "Sie haben {agm} zur Vorstandssitzung vor der Saison geschickt. Er ging auf Nummer sicher: Zielvorgabe akzeptiert, kein Aufsehen.",
+      "src": "685d1f7f"
+    },
+    "bd.dl.f.2": {
+      "text": "Vorstandssitzung: {agm} fasste sich kurz",
+      "text2": "{agm} ging an Ihrer Stelle hin und hielt den Kopf unten. Er nickte die Zielvorgabe ab und verpflichtete sich zu nichts weiter.",
+      "src": "fee8fb78"
+    },
+    "bd.dl.f.3": {
+      "text": "{agm} meldet sich aus der Vorstandssitzung",
+      "text2": "Der Vorstand setzte sein Ziel, und {agm} widersprach nicht. Keine neuen Zusagen im Protokoll.",
+      "src": "4655edf8"
+    },
+    "bd.dl.c.1": {
+      "text": "{agm} hielt im Sitzungssaal den Kopf hin",
+      "text2": "Es war eine angespannte Runde, und {agm} saß sie für Sie aus. Er akzeptierte die Zielvorgabe und forderte nichts.",
+      "src": "af28123c"
+    },
+    "bd.dl.c.2": {
+      "text": "Vorstandssitzung: {agm} ging allein hinein",
+      "text2": "Die Eigentümer wollten Antworten. {agm} gab ihnen die Zielvorgabe Wort für Wort zurück und versprach nichts, was er nicht halten konnte.",
+      "src": "f2e965d3"
+    },
+    "bd.dl.c.3": {
+      "text": "Der Bericht von {agm} aus dem Sitzungssaal",
+      "text2": "Niemand lächelte. {agm} akzeptierte das Ziel und hielt den Klub aus neuen Zusagen heraus.",
+      "src": "ad403c01"
+    },
+    "bd.cn.1": {
+      "text": "Vorstandssitzung vor der Saison beendet",
+      "src": "d477812f"
+    },
+    "bd.cn.2": {
+      "text": "Die Zielvorgabe des Vorstands für {season} steht im Protokoll",
+      "src": "b509e11f"
+    },
+    "bd.cn.3": {
+      "text": "Protokoll der Vorstandssitzung {season}",
+      "src": "b027b843"
+    },
+    "bd.cn.4": {
+      "text": "Vorstandssitzung: Was Sie für {season} vereinbart haben",
+      "src": "02f723a9"
+    },
+    "fo.welcome.summer": {
+      "text": "Willkommen im Front Office von {team}",
+      "text2": "Der Draft ist vorbei, und der Sommer gehört Ihnen: Regeln Sie die auslaufenden Verträge, bereiten Sie den 1. Juli vor, leiten Sie das Entwicklungscamp und wählen Sie nach dem Trainingslager Ihre 23 aus. Die Saison wird über all das urteilen.",
+      "src": "4fedd4aa"
+    },
+    "fo.fa.open": {
+      "text": "Free Agency eröffnet: {count} Spieler auf dem Markt",
+      "text2": "Das Fenster ist offen, und das Angebot ist groß: vertragslose Veteranen, Opfer des Salary Caps und auslaufende Verträge, alles zu haben. Namen, die man kennen sollte: {names}. Der Free-Agents-Bereich zeigt den ganzen Markt.",
+      "src": "e2eeb2c1"
+    },
+    "fo.fa.open.more": {
+      "text": "Free Agency eröffnet: {count} Spieler auf dem Markt",
+      "text2": "Das Fenster ist offen, und das Angebot ist groß: vertragslose Veteranen, Opfer des Salary Caps und auslaufende Verträge, alles zu haben. Namen, die man kennen sollte: {names} und {more} weitere. Der Free-Agents-Bereich zeigt den ganzen Markt.",
+      "src": "af4a22ea"
+    },
+    "fo.frenzy": {
+      "text": "KAUFRAUSCH: {total} an Verträgen zum Start der Free Agency",
+      "text2": "Der Markt öffnete um zwölf, und das Geld bewegte sich schnell: {signings} Verpflichtungen am ersten Tag, {total} an Vertragsvolumen insgesamt. Die dicksten Brocken: {top}. Größter Geldgeber: {spender} mit {spend}.",
+      "src": "c84e77b2",
+      "review": "\"FRENZY\" als \"KAUFRAUSCH\": Ton prüfen"
+    },
+    "fo.frenzy.gm": {
+      "text": "KAUFRAUSCH: {total} an Verträgen zum Start der Free Agency",
+      "text2": "Der Markt öffnete um zwölf, und das Geld bewegte sich schnell: {signings} Verpflichtungen am ersten Tag, {total} an Vertragsvolumen insgesamt. Die dicksten Brocken: {top}. Größter Geldgeber: {spender} mit {spend}. {gm} ({gmStyle}) kam zum Einkaufen.",
+      "src": "14c5b529"
+    },
+    "fo.frenzy.item": {
+      "text": "{name} → {abbr} ({aav} × {years} J.)",
+      "src": "1bf719ac"
+    },
+    "fo.frenzy.day2": {
+      "text": "Kaufrausch, Tag zwei: Die zweite Welle unterschreibt",
+      "text2": "Der Markt blieb in Bewegung: {names} haben alle einen neuen Klub gefunden, während die Teams die Lücken füllten, die der erste Tag offen gelassen hatte.",
+      "src": "1e120fc9"
+    },
+    "fo.ext.head": {
+      "text": "{abbr} verlängert mit {name}",
+      "src": "18cf4d1b"
+    },
+    "fo.captain": {
+      "text": "{name} wird Kapitän",
+      "text2": "{name} trägt das C für {team}. Ein Vertrauensbeweis der Klubführung.",
+      "src": "4049b020"
+    },
+    "fo.recall": {
+      "text": "{name} von {ahl} hochgezogen",
+      "text2": "{name} ({pos}, {age}) wurde aus dem Farmteam hochgezogen.",
+      "src": "3422ca91"
+    },
+    "fo.assign": {
+      "text": "{name} ins Farmteam ({ahl}) geschickt",
+      "text2": "{name} ({pos}, {age}) wurde ins Farmteam geschickt.",
+      "src": "a2379407"
+    },
+    "fo.assign.waivers": {
+      "text": "{name} ins Farmteam ({ahl}) geschickt",
+      "text2": "{name} ({pos}, {age}) ist durch den Waiver gerutscht und wurde ins Farmteam geschickt.",
+      "src": "59b06baf",
+      "review": "\"durch den Waiver gerutscht\": DEL has no waivers; check the idiom"
+    },
+    "fo.trade.weighing": {
+      "text": "{abbr} prüft Ihr Angebot",
+      "text2": "{gm} hat Ihren Vorschlag zur Prüfung mitgenommen. Er meldet sich in ein, zwei Tagen.",
+      "src": "3fd62205"
+    },
+    "fo.trade.moved": {
+      "text": "Der Deal mit {abbr} ist geplatzt",
+      "text2": "Bis {partner} sich zurückmeldete, hatte sich die Lage verändert: Der Vorschlag ist tot.",
+      "src": "706efb32"
+    },
+    "fo.res.win.home": {
+      "text": "{when}: Sieg {us}:{them}{suffix} gegen {opp}",
+      "src": "8f5ee4ef"
+    },
+    "fo.res.win.away": {
+      "text": "{when}: Sieg {us}:{them}{suffix} bei {opp}",
+      "src": "5ebb3fbc"
+    },
+    "fo.res.loss.home": {
+      "text": "{when}: Niederlage {us}:{them}{suffix} gegen {opp}",
+      "src": "06c8e3c0"
+    },
+    "fo.res.loss.away": {
+      "text": "{when}: Niederlage {us}:{them}{suffix} bei {opp}",
+      "src": "055b3ed5"
+    },
+    "fo.res.otl.home": {
+      "text": "{when}: Niederlage {us}:{them}{suffix} gegen {opp}, ein Punkt",
+      "src": "1f9c122b",
+      "review": "\"OT loss\" als \"ein Punkt\" wiedergegeben: das Suffix sagt schon n.V./n.P., und \"Niederlage n.V.\" wäre nach Penaltyschießen falsch"
+    },
+    "fo.res.otl.away": {
+      "text": "{when}: Niederlage {us}:{them}{suffix} bei {opp}, ein Punkt",
+      "src": "fb1cc158"
+    },
+    "rum.unhappy.a": {
+      "text": "{name} unzufrieden bei {team} und will getradet werden",
+      "text2": "{name} hat {team} gebeten, ihn abzugeben. Klubs mit Platz unter dem Salary Cap rufen schon zurück.",
+      "src": "fd4e4fb3"
+    },
+    "rum.unhappy.b": {
+      "text": "{name} will weg von {team}",
+      "text2": "{name} hat {team} klargemacht, dass er einen Trade will. Bei {cap} pro Saison wird er nicht leicht abzugeben sein.",
+      "src": "6a237c53"
+    },
+    "rum.unhappy.b2": {
+      "text": "{name} will {team} verlassen",
+      "text2": "{name} hat {team} gesagt, dass er einen Trade will. Für {cap} gibt es einen Markt für einen {age}-jährigen {pos}, wenn sie ihn nutzen wollen.",
+      "src": "f036d8c6"
+    },
+    "rum.unhappy.c": {
+      "text": "Aus dem Umfeld von {team}: {name} bittet um einen Wechsel",
+      "text2": "{name} will einen Trade. {team} wäre es lieber gewesen, er hätte es nicht laut gesagt, und jeder gegnerische GM weiß es jetzt sowieso.",
+      "src": "0ea5cbce"
+    },
+    "rum.expiring.a": {
+      "text": "{namePoss} Vertrag läuft aus, und {team} muss entscheiden",
+      "text2": "{name} ist {age}, hat noch ein Jahr Vertrag, und Verlängerungsgespräche will niemand bestätigen. Klubs, die einen Mietspieler suchen, haben ihn auf der Liste.",
+      "src": "f83dfbee"
+    },
+    "rum.expiring.b": {
+      "text": "Ist das die letzte Saison von {name} bei {team}?",
+      "text2": "Ein Jahr Restlaufzeit, und {team} hat keine Anstalten gemacht, mit {name} zu verlängern. Der Rest der Liga hat es bemerkt.",
+      "src": "3773fb62"
+    },
+    "rum.expiring.c": {
+      "text": "{team} läuft bei {name} womöglich die Zeit davon",
+      "text2": "Verlängern, traden oder im Juli ablösefrei verlieren. {team} hat sich bei {name} noch nicht entschieden.",
+      "src": "b240fea4"
+    },
+    "rum.seller.a": {
+      "text": "{team} offen für Angebote für {name}",
+      "text2": "{team} steht nahe am Tabellenende, und {name} hat einen Wert. Man würde zuhören. Das Interesse ist noch früh.",
+      "src": "8f099f52"
+    },
+    "rum.seller.b": {
+      "text": "{name}: das Prunkstück eines {team}-Kaders ohne Perspektive",
+      "text2": "{team} ist raus aus dem Rennen, und {name} ist das Teil, das jemand anderem helfen würde. Die Anrufe haben begonnen.",
+      "src": "eda30d38",
+      "review": "\"{team}-Kader\" als Bindestrich-Kompositum mit Klubnamen: prüfen, ob das natürlich liest"
+    },
+    "rum.seller.c": {
+      "text": "Rivalen umkreisen {name}, während {team} abrutscht",
+      "text2": "Die Tabelle hat für {team} entschieden. Man hört sich Angebote für {name} an, einen {age}-jährigen {pos} für {cap}.",
+      "src": "732ebe94"
+    },
+    "rum.any": {
+      "text": "{name} mit einem Abschied von {team} in Verbindung gebracht",
+      "text2": "{team} würde einen Anruf wegen {name} annehmen. Nichts steht kurz bevor, aber dementiert wurde auch nichts.",
+      "src": "bfe89969"
+    },
+    "rum.hot.a": {
+      "text": "Trade-Gerüchte nehmen Fahrt auf: Verlässt {name} {team}?",
+      "text2": "Die Anrufe wegen {name} haben zugenommen. {team} hat mehr als ein ernsthaftes Gespräch über den {age}-Jährigen geführt.",
+      "src": "786475ce"
+    },
+    "rum.hot.b": {
+      "text": "Drei Klubs sollen an {name} interessiert sein",
+      "text2": "{team} erhält echte Angebote für {name}. Er wird zweimal pro Woche danach gefragt und tut nicht mehr so, als wüsste er von nichts.",
+      "src": "0bee93bb"
+    },
+    "rum.hot.c": {
+      "text": "{name} zu einem Rivalen von {team}? Die Gespräche werden ernst",
+      "text2": "{team} ist bei {name} vom Zuhören zum Verhandeln übergegangen. Öffentlich sagt keiner der Beteiligten viel.",
+      "src": "bb39c6ba"
+    },
+    "rum.hot.d": {
+      "text": "{team} soll kurz vor einem Deal um {name} stehen",
+      "text2": "Den anderen Klub will noch niemand nennen. Für {name} ist aus Spekulation Logistik geworden.",
+      "src": "fc94ef2e"
+    },
+    "rum.hot.e": {
+      "text": "Der Markt für {name} ist weit offen",
+      "text2": "Die Hälfte der Titelanwärter hat bei {team} wegen {name} angerufen, und der geforderte Preis ist diese Woche zweimal gestiegen.",
+      "src": "45c81c95"
+    },
+    "rum.hot.f": {
+      "text": "{team} nennt einen Preis für {name}",
+      "text2": "Ein {age}-jähriger {pos} für {cap}. {team} hat den Anrufern gesagt, was es kostet, und mindestens ein Klub hat nicht aufgelegt.",
+      "src": "aaad1458"
+    },
+    "rum.hot.g": {
+      "text": "{name} meidet die Presse, die Trade-Gerüchte wachsen",
+      "text2": "{name} stand nach dem Training nicht zur Verfügung. {team} spricht mit mehr als einem Klub über ihn.",
+      "src": "8ac8b947"
+    },
+    "rum.hot.h": {
+      "text": "Scouts in der Halle wegen {name}",
+      "text2": "Profiscouts mehrerer Klubs haben sich diese Woche {team} angesehen. Die meisten waren wegen {name} da.",
+      "src": "e1952a15"
+    },
+    "rum.hot.i": {
+      "text": "{abbr} hört sich bei {name} um, und das Telefon steht nicht still",
+      "text2": "{team} hat so viele Anrufe wegen {name} bekommen, dass es inzwischen darum geht, was zurückkommt. Ein {pos} für {cap} passt in viele Kader.",
+      "src": "edfdcb56"
+    },
+    "rum.hot.j": {
+      "text": "{name} hat sich auf den Markt gespielt",
+      "text2": "{team} hatte nicht vor, {name} abzugeben. Die Angebote haben das geändert, und jetzt werden sie verglichen.",
+      "src": "4f845130"
+    },
+    "rum.hot.unhappy.a": {
+      "text": "{name} will weiterhin weg, und {team} gehen die Gründe für ein Nein aus",
+      "text2": "Der Trade-Wunsch ist nicht verschwunden. {team} hat Angebote für {name} dem Trainerstab vorgelegt, ein Schritt, den man vorher nicht gegangen war.",
+      "src": "19d4cad2"
+    },
+    "rum.hot.unhappy.b": {
+      "text": "{team} und {name}: Die Hängepartie ist fast vorbei",
+      "text2": "{name} will einen Neuanfang und hat das gesagt. {team} will eine Gegenleistung, die nicht wie ein Geschenk aussieht. An der Lücke dazwischen wird gearbeitet.",
+      "src": "ff55e6fa"
+    },
+    "rum.hot.unhappy.c": {
+      "text": "Ein {age}-jähriger {pos}, der woanders gewinnen will",
+      "text2": "{name} hat nicht mehr viele Saisons übrig, um sie bei einem Team zu verschwenden, das auf der Stelle tritt, und {team} weiß das. Titelanwärter haben gefragt, was er kosten würde.",
+      "src": "7ace8b2d"
+    },
+    "rum.hot.unhappy.d": {
+      "text": "{name} ist {age} und will schon eine neue Adresse",
+      "text2": "{team} hat um ihn herum gedraftet und um ihn herum geplant. Jetzt will {name} weg, und die anrufenden Klubs wollen wissen, ob der Preis mit der Stimmung gesunken ist.",
+      "src": "400567f3"
+    },
+    "rum.hot.expiring.a": {
+      "text": "{team} lässt {name} nicht ablösefrei ziehen",
+      "text2": "Keine Verlängerung, ein Jahr Restlaufzeit, und die Trade Deadline naht. {team} nimmt lieber jetzt einen Draftpick für {name}, als zuzusehen, wie er im Juli woanders unterschreibt.",
+      "src": "1db5969f"
+    },
+    "rum.hot.expiring.b": {
+      "text": "{name} ist der größte Mietspieler auf dem Markt",
+      "text2": "Bei {cap} für den Rest der Saison passt {name} nur zu Teams, die Platz geschaffen haben. {team} hat von denen gehört, die das getan haben.",
+      "src": "c1a75fab"
+    },
+    "rum.hot.expiring.c": {
+      "text": "{name} könnte die Deadline-Verstärkung für einen Titelanwärter sein",
+      "text2": "Ein {age}-jähriger {pos} mit auslaufendem Vertrag ist der älteste Trade im Buch. {team} nimmt Anrufe wegen {name} an, und der Preis ist ein Pick plus ein Talent.",
+      "src": "705abebc"
+    },
+    "rum.hot.expiring.d": {
+      "text": "Titelanwärter suchen einen Verteidiger, und {name} ist im letzten Vertragsjahr",
+      "text2": "Jedes Playoff-Team sagt zur Deadline, es brauche noch einen Verteidiger. {team} hat einen mit einem Jahr Restlaufzeit und geht wegen {name} ans Telefon.",
+      "src": "a18b4eb1"
+    },
+    "rum.hot.expiring.e": {
+      "text": "Goalie-Markt: {name} wird angeboten",
+      "text2": "Goalies, die ein Team durch den Schlussspurt tragen können, sind zur Deadline selten zu haben. {team} hat {name} im letzten Vertragsjahr und gibt ihn ab, wenn die Gegenleistung stimmt.",
+      "src": "0a9c8ff0"
+    },
+    "rum.hot.seller.a": {
+      "text": "{team} ist Verkäufer, und {name} ist die Ware",
+      "text2": "Das Playoff-Rennen ist für {team} gelaufen. Das Beste, was man aus dieser Saison noch herausholen kann, ist eine Gegenleistung für {name}, und die will man vor der Deadline.",
+      "src": "a45119ed"
+    },
+    "rum.hot.seller.b": {
+      "text": "{team} würde {name} abgeben, aber nur gegen ein großes Paket",
+      "text2": "{name} ist {age}, also hat {team} keine Eile. Zuhören wird man trotzdem, und die anrufenden Klubs wissen, dass der Preis bei einem Erstrundenpick beginnt.",
+      "src": "f70e1c2f"
+    },
+    "rum.hot.seller.c": {
+      "text": "Ein Top-Center in einem schwachen Team: {name} sorgt für Anrufe",
+      "text2": "Center, die gegen die besten Spieler des Gegners bestehen, sind zur Deadline selten zu haben. {team} hat mit {name} einen solchen, und das Rennen ist gelaufen.",
+      "src": "7552cbda"
+    },
+    "rum.hot.seller.d": {
+      "text": "{team} würde {name} traden, aber jemand muss {cap} unterbringen",
+      "text2": "Das Interesse an {name} ist echt. Das Problem ist der Cap: Ein Käufer muss Gehalt zurückschicken oder Platz für {cap} haben, und das haben nur wenige.",
+      "src": "f3cfc2fb"
+    },
+    "rum.hot.unhappy.c2": {
+      "text": "{name} will noch eine echte Chance, aber nicht bei {team}",
+      "text2": "Mit {age} hat {name} darum gebeten, irgendwohin zu wechseln, wo er in diesem Frühjahr eine Chance hat. {team} hört sich inzwischen bei den Klubs um, die ihm das bieten können.",
+      "src": "74faca7a"
+    },
+    "rum.hot.unhappy.c3": {
+      "text": "{team} prüft, was {name} mit {age} noch wert ist",
+      "text2": "{name} will weg, und die Gegenleistung für einen {pos} in seinem Alter schrumpft jede Woche. {team} weiß, dass man nicht mehr lange warten kann.",
+      "src": "f2009b07"
+    },
+    "rum.hot.unhappy.d2": {
+      "text": "{team} verschenkt {name} nicht, was immer er will",
+      "text2": "{name} ist {age}, unzufrieden und unter Vertrag. {team} hört zu, aber den anrufenden Klubs wurde gesagt, dass ein so junger Spieler echte Werte kostet.",
+      "src": "28b2ffa9"
+    },
+    "rum.hot.unhappy.d3": {
+      "text": "Kann {team} es mit {name} noch kitten, oder ist es Zeit?",
+      "text2": "Die Gespräche haben seine Meinung nicht geändert. {name} will weiterhin einen Trade, und {team} nimmt die Anrufe inzwischen ernst.",
+      "src": "2ff0a714"
+    },
+    "rum.hot.expiring.b2": {
+      "text": "{team} würde Gehalt schlucken, um {name} abzugeben",
+      "text2": "{name} kostet {cap}, und der Vertrag endet im Sommer. Die interessierten Klubs wollen, dass {team} einen Teil davon übernimmt, und {team} hat nicht Nein gesagt.",
+      "src": "e54812b6"
+    },
+    "rum.hot.expiring.b3": {
+      "text": "Nur wenige Titelanwärter können sich {name} leisten",
+      "text2": "Bei einem Mietspieler für {cap} sortiert der Cap aus. {team} hat eine kurze Liste von Klubs, die {name} unterbringen können, und arbeitet sie ab.",
+      "src": "1ad50797"
+    },
+    "rum.hot.expiring.c2": {
+      "text": "{name} bestreitet womöglich seine letzten Spiele für {team}",
+      "text2": "{age}, ein Jahr Restlaufzeit, keine Rede von einer Verlängerung. {team} hat einen {pos}, den Titelanwärter für das Frühjahr mögen, und die Anrufe wegen {name} kommen.",
+      "src": "850f9019"
+    },
+    "rum.hot.expiring.c3": {
+      "text": "Erfahrung zu verkaufen: {team} bietet {name} an",
+      "text2": "Titelanwärter mögen einen {age}-Jährigen, der schon einen Playoff-Lauf hinter sich hat. {team} hat mit {name} so einen, mit auslaufendem Vertrag.",
+      "src": "e3101721"
+    },
+    "rum.hot.expiring.d2": {
+      "text": "{name} würde ins dritte Verteidigerpaar eines Titelanwärters passen",
+      "text2": "Ein {pos} im letzten Vertragsjahr lässt sich leicht einbauen. {team} hat Anrufe wegen {name} von mehr als einem Playoff-Team bekommen.",
+      "src": "d5092008"
+    },
+    "rum.hot.expiring.d3": {
+      "text": "{team} testet den Markt für {name}",
+      "text2": "Noch keine Verlängerung für {name}, und {team} hat sich erkundigt, was ein {age}-jähriger {pos} einbringt.",
+      "src": "b89cd1e7"
+    },
+    "rum.hot.expiring.e2": {
+      "text": "{team} würde {name} für die richtige Gegenleistung abgeben",
+      "text2": "{name} ist im letzten Vertragsjahr, und {team} will sich einen anderen Goalie ansehen. Die anrufenden Klubs suchen einen Torhüter für den Schlussspurt.",
+      "src": "bf5a8257"
+    },
+    "rum.hot.expiring.e3": {
+      "text": "Ein Goalie mit auslaufendem Vertrag: {name} weckt Interesse",
+      "text2": "{team} hat nicht mit {name} verlängert, und ein {age}-jähriger Goalie für {cap} ist eine günstige Versicherung für den Playoff-Lauf eines anderen.",
+      "src": "71e4321d"
+    },
+    "rum.hot.seller.b2": {
+      "text": "{name} ist nicht unantastbar, aber fast",
+      "text2": "{team} ist raus aus dem Rennen, und {name} ist {age}. Man hört zu, will aber einen jungen Spieler oder einen Erstrundenpick zurück, bevor man zusagt.",
+      "src": "e7615ba3"
+    },
+    "rum.hot.seller.b3": {
+      "text": "{team} baut um und bekommt Anrufe wegen {name}",
+      "text2": "Klubs haben gefragt, ob der Umbruch auch {name} betrifft. {team} sagt, er sei Teil davon, es sei denn, ein Angebot ändert die Meinung im Klub.",
+      "src": "a6fd0bdc"
+    },
+    "rum.hot.seller.c2": {
+      "text": "{team} hört sich bei {name} um, und Titelanwärter brauchen Center",
+      "text2": "Ein Titelanwärter mit Lücke in der Mitte könnte es schlechter treffen als mit {name}. {team} ist raus und offen für einen Trade.",
+      "src": "ec813529"
+    },
+    "rum.hot.seller.c3": {
+      "text": "{name} würde die Top Six eines Titelanwärters verändern",
+      "text2": "{team} ist Verkäufer, und {name} ist ein {age}-jähriger {pos} für {cap}. Die Liste der Klubs mit Lücke in der Mitte ist lang.",
+      "src": "627a8772"
+    },
+    "rum.hot.seller.d2": {
+      "text": "{team} würde Gehalt einbehalten, um {name} zu traden",
+      "text2": "{name} kostet {cap}, und viele Käufer können das nicht unterbringen. {team} hat signalisiert, einen Teil zu übernehmen, wenn die Gegenleistung stimmt.",
+      "src": "5fb65bfc"
+    },
+    "rum.hot.seller.d3": {
+      "text": "{cap}: Die Frage, die über {name} schwebt",
+      "text2": "{team} will {name} abgeben, und die interessierten Klubs haben gefragt, wie viel Gehalt mitkommt. Die Antwort entscheidet, wo er landet.",
+      "src": "9f3be589",
+      "review": "\"The {cap} question\" umgestellt zu \"{cap}: Die Frage, …\""
+    },
+    "ax.r.a": {
+      "text": "{team} hat {name} eine {termAdj} Vertragsverlängerung über {aav} pro Saison gegeben. Sie gilt ab der nächsten Saison; er wäre in einem Jahr Restricted Free Agent geworden.",
+      "src": "7119cf73"
+    },
+    "ax.r.b": {
+      "text": "{name} wird kein Restricted Free Agent. {team} hat mit seinem {pos} um {term} zu {aav} pro Saison verlängert, ab der nächsten Saison.",
+      "src": "b5b51031"
+    },
+    "ax.r.c": {
+      "text": "{team} hat {name} früh unter Dach und Fach gebracht: {term} zu {aav} pro Saison, beginnend mit dem Ablauf seines aktuellen Vertrags im nächsten Sommer.",
+      "src": "992770f9"
+    },
+    "ax.r.d": {
+      "text": "Ein Jahr bevor seine Rechte zur Debatte standen, unterschrieb {name} bei {team} für {more} zu {aav} pro Saison.",
+      "src": "49aa1633"
+    },
+    "ax.r.e": {
+      "text": "Kein Qualifying Offer nötig. {team} und {name} haben sich auf {term} zu {aav} pro Saison geeinigt, gültig ab der nächsten Saison.",
+      "src": "f13d7369"
+    },
+    "ax.u.a": {
+      "text": "{team} hat {name} eine {termAdj} Vertragsverlängerung über {aav} pro Saison gegeben. Er wäre in einem Jahr Unrestricted Free Agent geworden.",
+      "src": "a5f0fcf9"
+    },
+    "ax.u.b": {
+      "text": "{name} wird im nächsten Sommer nicht auf dem Markt sein. {team} hat mit seinem {pos} um {term} zu {aav} pro Saison verlängert.",
+      "src": "5cfdee51"
+    },
+    "ax.u.c": {
+      "text": "{team} hat {name} ein Jahr früher vom Markt genommen: {term} zu {aav} pro Saison, ab der nächsten Saison.",
+      "src": "4bd3f769"
+    },
+    "ax.u.d": {
+      "text": "{name} unterschrieb bei {team} für {more} zu {aav} pro Saison, ein Jahr bevor er hätte gehen können.",
+      "src": "c968a6da"
+    },
+    "ax.u.e": {
+      "text": "{team} hält seinen {pos}. {name} unterschrieb für {term} zu {aav} pro Saison, beginnend mit dem Ende seines aktuellen Vertrags.",
+      "src": "a8c449bd"
+    },
+    "gs.cb.a": {
+      "text": "{deficit} hinten, trotzdem gewonnen: {score} gegen {opp}",
+      "src": "71df0955"
+    },
+    "gs.cb.b": {
+      "text": "Aufholjagd gegen {opp} nach {deficit, plural, one {# Tor} other {# Tore}} Rückstand",
+      "src": "8354b254"
+    },
+    "gs.cb.c": {
+      "text": "{us} holt gegen {opp} einen Rückstand von {deficit, plural, one {# Tor} other {# Toren}} auf",
+      "src": "65b059c2"
+    },
+    "gs.cb.d": {
+      "text": "Von {deficit, plural, one {# Tor} other {# Toren}} Rückstand zum {score}-Sieg",
+      "src": "af150d47"
+    },
+    "gs.cb.e": {
+      "text": "{opp} verspielt einen Vorsprung von {deficit, plural, one {# Tor} other {# Toren}}",
+      "src": "31e09ff0"
+    },
+    "gs.cb.f": {
+      "text": "Comeback-Sieg gegen {opp}, {score}",
+      "src": "3273fd8b"
+    },
+    "gs.cb.g": {
+      "text": "Keiner ging früher: {us} macht {deficit, plural, one {# Tor} other {# Tore}} Rückstand wett",
+      "src": "d4bd36b2"
+    },
+    "gs.cb.h": {
+      "text": "Zwei Punkte aus dem Nichts gegen {opp}",
+      "src": "72a562cc"
+    },
+    "gs.cb.i": {
+      "text": "Gegen {opp} mit {deficit} hinten, dann nicht mehr",
+      "src": "b6ff944d"
+    },
+    "gs.cb.ot.a": {
+      "text": "{deficit} hinten, in der Verlängerung gewonnen: {score} gegen {opp}",
+      "src": "c91243b0"
+    },
+    "gs.cb.ot.b": {
+      "text": "Aufholjagd erzwingt die Verlängerung, und {us} holt den Zusatzpunkt",
+      "src": "c95678ab"
+    },
+    "gs.cb.ot.c": {
+      "text": "{deficit, plural, one {# Tor} other {# Tore}} Rückstand, Siegtor in der Verlängerung, {score}",
+      "src": "ad7fc827"
+    },
+    "gs.cb.big.a": {
+      "text": "Drei Tore hinten gegen {opp} und trotzdem gewonnen",
+      "src": "9bfaabb7"
+    },
+    "gs.cb.big.b": {
+      "text": "Das Comeback der bisherigen Saison: {score} gegen {opp}",
+      "src": "98180892"
+    },
+    "gs.cb.big.c": {
+      "text": "{us} lässt {opp} {deficit} Tore vorlegen und gewinnt trotzdem",
+      "src": "51d2dc8f"
+    },
+    "gs.cb.po.a": {
+      "text": "Playoff-Comeback: {us} dreht {deficit, plural, one {# Tor} other {# Tore}} Rückstand und schlägt {opp}",
+      "src": "6f60d565"
+    },
+    "gs.cb.po.b": {
+      "text": "{deficit} hinten in einem Playoff-Spiel, und sie kamen zurück",
+      "src": "fa1fd892"
+    },
+    "gs.cb.po.c": {
+      "text": "Playoff-Aufholjagd schockt {opp}, {score}",
+      "src": "c93ed014"
+    },
+    "gs.bl.a": {
+      "text": "Vorsprung von {lead, plural, one {# Tor} other {# Toren}} weg: {score}-Niederlage gegen {opp}",
+      "src": "1d5cbce2"
+    },
+    "gs.bl.b": {
+      "text": "{opp} dreht {lead, plural, one {# Tor} other {# Tore}} Rückstand und gewinnt",
+      "src": "cb4f632c"
+    },
+    "gs.bl.c": {
+      "text": "{lead} vorne, {score} verloren",
+      "src": "c228a7db"
+    },
+    "gs.bl.d": {
+      "text": "Da war mehr drin: {score} gegen {opp}",
+      "src": "eec7d02f",
+      "review": "\"The one that got away\" frei übertragen (\"Da war mehr drin\")"
+    },
+    "gs.bl.e": {
+      "text": "Ein Vorsprung von {lead, plural, one {# Tor} other {# Toren}} reichte nicht gegen {opp}",
+      "src": "db39cb13"
+    },
+    "gs.bl.f": {
+      "text": "{us} lässt {opp} vom Haken",
+      "src": "3446074e"
+    },
+    "gs.bl.g": {
+      "text": "Führung verspielt, Punkte weg: {score}-Niederlage gegen {opp}",
+      "src": "4c9b2db6"
+    },
+    "gs.bl.h": {
+      "text": "Wie konnte das passieren? {opp} gewinnt {score}",
+      "src": "0b1fb033"
+    },
+    "gs.bl.i": {
+      "text": "{opp} kommt nach {lead, plural, one {# Tor} other {# Tore}} Rückstand zurück",
+      "src": "a65486fc"
+    },
+    "gs.bl.ot.a": {
+      "text": "Vorsprung von {lead, plural, one {# Tor} other {# Toren}} weg, dann auch noch der Zusatzpunkt",
+      "src": "7cfb66df"
+    },
+    "gs.bl.ot.b": {
+      "text": "Ein Punkt gerettet aus einem Spiel, das man mit {lead} geführt hatte",
+      "src": "4dfc93ac"
+    },
+    "gs.bl.ot.c": {
+      "text": "Mit {lead} geführt, nach Verlängerung gegen {opp} verloren",
+      "src": "6455bc0f"
+    },
+    "gs.bl.big.a": {
+      "text": "{lead} Tore vorne, und nichts dafür bekommen",
+      "src": "c148fd16"
+    },
+    "gs.bl.big.b": {
+      "text": "{opp} dreht {lead} Tore Rückstand und schockt {us}",
+      "src": "7f563c24"
+    },
+    "gs.bl.big.c": {
+      "text": "{lead} vorne und verloren: der Abend, an dem alles zerfiel",
+      "src": "17ae48d1"
+    },
+    "gs.bl.po.a": {
+      "text": "Vorsprung von {lead, plural, one {# Tor} other {# Toren}} in den Playoffs gegen {opp} verspielt",
+      "src": "141d987a"
+    },
+    "gs.bl.po.b": {
+      "text": "{opp} stiehlt ein Playoff-Spiel nach {lead, plural, one {# Tor} other {# Tore}} Rückstand",
+      "src": "077ad13f"
+    },
+    "gs.bl.po.c": {
+      "text": "{us} verspielt in den Playoffs einen Vorsprung von {lead, plural, one {# Tor} other {# Toren}}",
+      "src": "f447842b"
+    },
+    "gs.gr.a": {
+      "text": "{goalie} mit {saves, plural, one {# Parade} other {# Paraden}} beim {score}-Sieg gegen {opp}",
+      "src": "6e7c8539"
+    },
+    "gs.gr.b": {
+      "text": "Unterlegen bei den Schüssen, nicht auf der Anzeigetafel: {goalie} stoppt {opp}",
+      "src": "6735cc9b",
+      "review": "\"Outshot, not outscored\": Wortspiel nicht erhalten"
+    },
+    "gs.gr.c": {
+      "text": "{goalie} klaut {opp} zwei Punkte",
+      "src": "d4c904ec"
+    },
+    "gs.gr.d": {
+      "text": "{saves, plural, one {# Parade} other {# Paraden}}, und {goalie} holt den Sieg",
+      "src": "f91f8f99"
+    },
+    "gs.gr.e": {
+      "text": "{opp} bombardiert {goalie} und geht leer aus",
+      "src": "fb6bf6a5"
+    },
+    "gs.gr.f": {
+      "text": "Ein Torhütersieg: {goalie} hält {saves} von {shotsAgainst} Schüssen",
+      "src": "b7978e8e"
+    },
+    "gs.gr.g": {
+      "text": "{goalie} macht beim {score}-Sieg den Unterschied",
+      "src": "78484eb3"
+    },
+    "gs.gr.h": {
+      "text": "{oppShots} Schüsse, nicht genug: {goalie} zermürbt {opp}",
+      "src": "f59eb6a2"
+    },
+    "gs.gr.po.a": {
+      "text": "{goalie} ist der Fels beim Playoff-Sieg gegen {opp}",
+      "src": "0bf46261"
+    },
+    "gs.gr.po.b": {
+      "text": "{saves, plural, one {# Parade} other {# Paraden}} in den Playoffs von {goalie}",
+      "src": "41b01fd3"
+    },
+    "gs.gr.po.c": {
+      "text": "{goalie} gewinnt ein Playoff-Spiel fast im Alleingang",
+      "src": "32b069c5"
+    },
+    "gs.gs.a": {
+      "text": "{opp} schenkt {goalie} {goalsAgainst} Tore ein",
+      "src": "ec1052f5"
+    },
+    "gs.gs.b": {
+      "text": "Langer Abend im Tor für {goalie} bei der {score}-Niederlage",
+      "src": "1b01541b"
+    },
+    "gs.gs.c": {
+      "text": "{opp} zieht davon, {score}",
+      "src": "52d0502a"
+    },
+    "gs.gs.d": {
+      "text": "Abgeschossen von {opp}: {score}",
+      "src": "084885c9"
+    },
+    "gs.gs.e": {
+      "text": "{goalsAgainst} Gegentore, und keine Antworten",
+      "src": "321f4b94"
+    },
+    "gs.gs.f": {
+      "text": "{goalie} im Stich gelassen, {opp} gewinnt {score}",
+      "src": "327d969e"
+    },
+    "gs.gs.g": {
+      "text": "{opp} trifft nach Belieben beim {score}-Kantersieg",
+      "src": "a54ba8f8"
+    },
+    "gs.gs.h": {
+      "text": "Abhaken: {score} gegen {opp}",
+      "src": "c5a61969"
+    },
+    "gs.gs.i": {
+      "text": "Nichts hielt {opp} heute auf: {goalsAgainst} Tore aus {shotsAgainst} Schüssen",
+      "src": "57e7a832"
+    },
+    "gs.gs.po.a": {
+      "text": "{opp} überrollt {us} im Playoff-Spiel, {score}",
+      "src": "e1bea14a"
+    },
+    "gs.gs.po.b": {
+      "text": "Playoff-Klatsche: {goalsAgainst} Tore gegen {goalie}",
+      "src": "85c5d575"
+    },
+    "gs.gs.po.c": {
+      "text": "Druck in der Serie nach der {score}-Packung",
+      "src": "3a78a558"
+    },
+    "pn.ht.a": {
+      "text": "Hattrick von {name} beim {score}-Sieg gegen {opp}",
+      "text2": "Drei Tore für {name}, und {opp} suchte ihn den ganzen Abend.",
+      "src": "aa9cb504"
+    },
+    "pn.ht.b": {
+      "text": "{name} trifft dreifach, {opp} unterliegt {score}",
+      "text2": "Drei Tore für {name}, und {opp} fand nie ein Mittel, ihn aus dem Spiel zu nehmen.",
+      "src": "0d990f10"
+    },
+    "pn.ht.c": {
+      "text": "{namePoss} Drei-Tore-Abend versenkt {opp}",
+      "text2": "{name} hatte am Ende des Abends einen Hattrick, und {opp} verbrachte den Großteil davon mit dem Versuch herauszufinden, wo er als Nächstes auftauchen würde.",
+      "src": "44d2bc45"
+    },
+    "pn.ht.d": {
+      "text": "Drei für {name}",
+      "text2": "{name} machte seinen Hattrick gegen {opp} perfekt. Mehr kann man von einem Spieler kaum verlangen.",
+      "src": "4a8c92e1"
+    },
+    "pn.ht.e": {
+      "text": "{name} macht gegen {opp} alles",
+      "text2": "Ein Hattrick von {name} beim {score}-Sieg. Er war der beste Spieler auf dem Eis, und zwar mit Abstand.",
+      "src": "c875d79e"
+    },
+    "pn.ht.f": {
+      "text": "{name} schnürt den Hattrick",
+      "text2": "{name} traf dreimal gegen {opp}. Die Kappen flogen aufs Eis; die zwei Punkte sind eingetütet.",
+      "src": "cf32a748",
+      "review": "Kappen aufs Eis ist eine nordamerikanische Tradition: Formulierung prüfen"
+    },
+    "pn.ht.g": {
+      "text": "{namePoss} Hattrick trägt den {score}-Sieg",
+      "text2": "Drei Tore von {name}, und {opp} hatte auf keines eine Antwort.",
+      "src": "8d01299e"
+    },
+    "pn.ht.h": {
+      "text": "{name} schießt {opp} mit drei Toren ab",
+      "text2": "{name} traf dreimal gegen {opp}. Deren Goalie wird die Videoanalyse nicht genießen.",
+      "src": "fdd67650"
+    },
+    "pn.htl.a": {
+      "text": "{name} trifft dreimal, und es reicht trotzdem nicht",
+      "text2": "Ein Hattrick von {name}, und trotzdem eine Niederlage. {score} gegen {opp}.",
+      "src": "d6b1554d"
+    },
+    "pn.htl.b": {
+      "text": "Hattrick umsonst: {opp} gewinnt {score}",
+      "text2": "{name} traf dreimal. Es reichte nicht, und {opp} nahm den Sieg mit.",
+      "src": "e6eed2d5"
+    },
+    "pn.htl.c": {
+      "text": "{namePoss} drei Tore in einer Niederlage",
+      "text2": "Ein seltsamer Hattrick für {name} in der Erinnerung: drei Tore und eine Niederlage, {score} gegen {opp}.",
+      "src": "65b076a0"
+    },
+    "pn.four.a": {
+      "text": "Vier Tore für {name}",
+      "text2": "{name} traf {goals}-mal gegen {opp}. Vier-Tore-Spiele gibt es ligaweit nur eine Handvoll Mal pro Saison.",
+      "src": "8fb02bd0"
+    },
+    "pn.four.b": {
+      "text": "{name} trifft {goals}-mal gegen {opp}",
+      "text2": "{goals} Tore an einem Abend für {name}. {opp} hatte keine Antwort auf ihn.",
+      "src": "8d9656e1"
+    },
+    "pn.four.c": {
+      "text": "{goals} Tore, ein Abend: {name} dreht auf",
+      "text2": "{goals} Tore für {name} an einem Abend. Das passiert nicht oft.",
+      "src": "d1d2418c"
+    },
+    "pn.bn.a": {
+      "text": "{pts}-Punkte-Abend für {name}",
+      "text2": "{name} kam gegen {opp} auf {goals, plural, one {# Tor} other {# Tore}} und {assists, plural, one {# Vorlage} other {# Vorlagen}}.",
+      "src": "051578d6"
+    },
+    "pn.bn.b": {
+      "text": "{name} an {pts} Toren gegen {opp} beteiligt",
+      "text2": "{name} kam auf {goals}+{assists} und war an fast allem beteiligt, was gut lief.",
+      "src": "a99066e4",
+      "review": "Scorer-Notation \"{goals}+{assists}\" statt \"G/A\""
+    },
+    "pn.bn.c": {
+      "text": "{name} sammelt Scorerpunkte",
+      "text2": "{pts} Punkte für {name} gegen {opp}: {goals, plural, one {# Tor} other {# Tore}}, {assists, plural, one {# Vorlage} other {# Vorlagen}}.",
+      "src": "e7059580"
+    },
+    "pn.bn.d": {
+      "text": "{namePoss} {pts} Punkte zeigen den Weg",
+      "text2": "Ein {pts}-Punkte-Abend von {name}, der gegen {opp} bei den meisten Treffern auf dem Eis stand.",
+      "src": "fabfb488"
+    },
+    "pn.bn.e": {
+      "text": "{name} führt Regie gegen {opp}",
+      "text2": "{goals, plural, one {# Tor} other {# Tore}} und {assists, plural, one {# Vorlage} other {# Vorlagen}} für {name}. {opp} fand niemanden, der mit ihm mithalten konnte.",
+      "src": "cf475957"
+    },
+    "pn.bn.f": {
+      "text": "{name}: {goals}+{assists}",
+      "text2": "Der Spielbericht weist {pts} Punkte für {name} aus, und das wird nicht annähernd dem gerecht, wie viel über ihn lief.",
+      "src": "6ec86cb5"
+    },
+    "pn.bn.g": {
+      "text": "Großer Abend für {name}, {opp} im Griff",
+      "text2": "{name} kam auf {pts} Punkte. Wenn er so spielt, sieht die Spitze der Aufstellung ganz anders aus.",
+      "src": "9e74fe1c"
+    },
+    "pn.bn.h": {
+      "text": "{name} mit {pts} Punkten in einem Spiel",
+      "text2": "{name} war gegen {opp} an {pts} Toren beteiligt: {goals} selbst erzielt, {assists} vorbereitet.",
+      "src": "b991ce88"
+    },
+    "pn.bnl.a": {
+      "text": "{pts} Punkte für {name}, keiner fürs Team",
+      "text2": "{name} kam auf {goals, plural, one {# Tor} other {# Tore}} und {assists, plural, one {# Vorlage} other {# Vorlagen}} und fuhr trotzdem mit einer Niederlage nach Hause. {score} gegen {opp}.",
+      "src": "be506ef4"
+    },
+    "pn.bnl.b": {
+      "text": "{namePoss} großer Abend endet mit Niederlage",
+      "text2": "{pts} Punkte von {name} reichten nicht. {opp} gewann {score}.",
+      "src": "de39ef5c"
+    },
+    "pn.bnl.c": {
+      "text": "{name} erledigt seinen Teil bei der {score}-Niederlage",
+      "text2": "{name} war an {pts} Toren beteiligt. Das Problem lag am anderen Ende des Eises.",
+      "src": "8130a7d0"
+    },
+    "pn.set.a": {
+      "text": "{name} bereitet {assists} Tore gegen {opp} vor",
+      "text2": "Kein Tor für {name}, und es spielte keine Rolle: {assists} Vorlagen, jede davon ein Pass, den jemand nur noch verwerten musste.",
+      "src": "b70a1d8d"
+    },
+    "pn.set.b": {
+      "text": "{assists} Vorlagen für {name}",
+      "text2": "{name} legte gegen {opp} {assists} Tore auf, ohne selbst eines zu erzielen.",
+      "src": "c7d4b5c2"
+    },
+    "pn.set.c": {
+      "text": "{name} als Vorlagengeber gegen {opp}",
+      "text2": "{assists} Vorlagen von {name}, der den ganzen Abend den freien Mann fand.",
+      "src": "e0be0302"
+    },
+    "pn.so.a": {
+      "text": "{name} hält gegen {opp} die Null",
+      "text2": "{saves, plural, one {# Parade} other {# Paraden}}, kein Gegentor. {opp} fand nie ein Mittel gegen {name}.",
+      "src": "bc8a63de"
+    },
+    "pn.so.b": {
+      "text": "Shutout für {name}: {saves, plural, one {# Parade} other {# Paraden}} gegen {opp}",
+      "text2": "{name} hielt {saves, plural, one {den einzigen Schuss, der auf ihn kam} other {alle # Schüsse, die auf ihn kamen}}, und feierte den Shutout.",
+      "src": "1d4ef22b"
+    },
+    "pn.so.c": {
+      "text": "{name} hält alles ({saves, plural, one {# Schuss} other {# Schüsse}})",
+      "text2": "Ein Shutout für {name}. {opp} hatte seine Chancen, und er hatte auf jede eine Antwort.",
+      "src": "b07d56de"
+    },
+    "pn.so.d": {
+      "text": "{name} makellos beim {score}-Sieg",
+      "text2": "{saves, plural, one {# Schuss, # Parade} other {# Schüsse, # Paraden}}. {name} hat sich die Null gegen {opp} verdient.",
+      "src": "e9b04b39"
+    },
+    "pn.so.e": {
+      "text": "Null für {opp}",
+      "text2": "{name} kam auf {saves, plural, one {# Parade} other {# Paraden}}, und {opp} blieb ohne Tor.",
+      "src": "e2f90e6e"
+    },
+    "pn.so.f": {
+      "text": "{name} macht gegen {opp} dicht",
+      "text2": "{name} wurde nicht oft geprüft, und wenn doch, war er da. {saves, plural, one {# Parade} other {# Paraden}}, Shutout.",
+      "src": "4d6a2c92"
+    },
+    "pn.so.g": {
+      "text": "Shutout mit {saves, plural, one {# Parade} other {# Paraden}} für {name}",
+      "text2": "{name} hielt {opp} beim {score}-Sieg ohne Tor.",
+      "src": "2026fe93"
+    },
+    "pn.so.h": {
+      "text": "{name} sichert sich den Shutout",
+      "text2": "Kein Gegentor bei {saves, plural, one {# Schuss} other {# Schüssen}}. {name} feiert gegen {opp} die Null.",
+      "src": "98ac0040"
+    },
+    "pn.sob.a": {
+      "text": "{name} hält alle {saves} Schüsse zum Shutout",
+      "text2": "{saves} Paraden und ein Shutout für {name}. {opp} hatte viel von der Scheibe und nichts davon.",
+      "src": "2f719902"
+    },
+    "pn.sob.b": {
+      "text": "{saves} Paraden, null Tore: {name} ist für {opp} eine Wand",
+      "text2": "{opp} feuerte {saves} Schüsse auf {name} ab. Er hatte auf alle eine Antwort.",
+      "src": "837c781c"
+    },
+    "pn.sob.c": {
+      "text": "{name} übersteht {saves} Schüsse zum Shutout",
+      "text2": "Ein arbeitsreicher Abend, und ein sauberer. {name} hielt gegen {opp} {saves} Schüsse.",
+      "src": "bbf2890f"
+    },
+    "inj.dtd.a": {
+      "text": "{name} von Tag zu Tag fraglich",
+      "text2": "{name} fällt mit {injury} aus und verpasst {games}. Nichts, was dem Stab Sorgen macht.",
+      "src": "bcd590e2"
+    },
+    "inj.dtd.b": {
+      "text": "{name} verpasst {games}",
+      "text2": "Diagnose bei {name}: {injury}. Rechnen Sie nach {games} wieder mit ihm.",
+      "src": "6442f965"
+    },
+    "inj.dtd.c": {
+      "text": "{name} pausiert mit {area}",
+      "text2": "{name} fällt {games} mit {injury} aus. Kurzfristig.",
+      "src": "28fa4f81"
+    },
+    "inj.dtd.d": {
+      "text": "Kurze Pause für {name}",
+      "text2": "Wegen {injury} fehlt {name} {games}.",
+      "src": "0f14baaf",
+      "review": "\"Wegen {injury}\" ohne Artikel (Schlagzeilenstil): prüfen"
+    },
+    "inj.short.a": {
+      "text": "{name} fällt {games} aus",
+      "text2": "Diagnose bei {name}: {injury}. Die medizinische Abteilung rechnet damit, dass er {games} verpasst.",
+      "src": "9b003058"
+    },
+    "inj.short.b": {
+      "text": "{name} fällt mit {area} aus",
+      "text2": "{name} fehlt mit {injury} und wird voraussichtlich {games} verpassen.",
+      "src": "236cb0f7"
+    },
+    "inj.short.c": {
+      "text": "{name} verpasst voraussichtlich {games}",
+      "text2": "Diagnose: {injury}. {name} sollte in ein, zwei Wochen zurück sein.",
+      "src": "c6d0fab1"
+    },
+    "inj.short.d": {
+      "text": "{name} wird Woche für Woche bewertet",
+      "text2": "{name} fällt mit {injury} aus; die Prognose lautet {games}.",
+      "src": "85870134"
+    },
+    "inj.weeks.a": {
+      "text": "{name} fällt etwa {weeks, plural, one {# Woche} other {# Wochen}} aus",
+      "text2": "Diagnose bei {name}: {injury}. Der Klub rechnet damit, dass er {games} verpasst.",
+      "src": "bdf6f3aa"
+    },
+    "inj.weeks.b": {
+      "text": "Rückschlag für die Aufstellung: {name} fällt {games} aus",
+      "text2": "{name} verpasst {games} mit {injury}, das sind ungefähr {weeks, plural, one {# Woche} other {# Wochen}} im Kalender.",
+      "src": "32b311d0"
+    },
+    "inj.weeks.c": {
+      "text": "{name} droht eine {weeks}-wöchige Pause",
+      "text2": "Wegen {injury} fehlt {name}. Jemand anderes muss für eine Weile seine Eiszeit übernehmen.",
+      "src": "b83c68a4"
+    },
+    "inj.weeks.d": {
+      "text": "{area} setzt {name} wochenlang außer Gefecht",
+      "text2": "{name} fällt mit {injury} aus. Der Zeitrahmen: {games}.",
+      "src": "b412246a"
+    },
+    "inj.long.a": {
+      "text": "{name} fällt langfristig aus",
+      "text2": "Diagnose bei {name}: {injury}. Er wird voraussichtlich {games} verpassen. Das ist ein großer Teil der Saison.",
+      "src": "3f85ef08"
+    },
+    "inj.long.b": {
+      "text": "Schwere Verletzung für {name}",
+      "text2": "{name} verpasst {games} mit {injury}. Der Klub braucht einen Plan für die Monate ohne ihn.",
+      "src": "d9efc897"
+    },
+    "inj.long.c": {
+      "text": "Langer Weg zurück für {name}",
+      "text2": "{injury}, und voraussichtlich {games} Pause für {name}.",
+      "src": "8e990808",
+      "review": "Satz beginnt mit der artikellosen Diagnose (\"Gehirnerschütterung, und …\"): prüfen"
+    },
+    "inj.long.d": {
+      "text": "{name} fällt für {games} aus",
+      "text2": "Wegen {injury} fehlt {name}. Rund {weeks, plural, one {# Woche} other {# Wochen}}, bis er zurück ist.",
+      "src": "1ef4e039"
+    },
+    "inj.ig.a": {
+      "text": "{name} verletzt gegen {opp}, fällt {games} aus",
+      "text2": "{name} verließ das Spiel und kehrte nicht zurück. Diagnose: {injury}; er wird voraussichtlich {games} verpassen.",
+      "src": "1a80e430"
+    },
+    "inj.ig.b": {
+      "text": "{name} verlässt das Spiel mit {area}",
+      "text2": "{name} ging in die Kabine und kam nicht zurück. Diagnose: {injury}; er fällt {games} aus.",
+      "src": "92391ae8"
+    },
+    "inj.ig.c": {
+      "text": "{name} konnte das Spiel nicht beenden",
+      "text2": "{name} verletzte sich gegen {opp}. Die Diagnose lautet {injury}, die Prognose {games}.",
+      "src": "973e3039"
+    }
+  }
+}

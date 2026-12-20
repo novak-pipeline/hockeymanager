@@ -1,0 +1,1069 @@
+{
+  "lang": "fi",
+  "slotValues": {
+    "pos": {
+      "defenceman": "puolustaja",
+      "goalie": "maalivahti",
+      "goaltender": "maalivahti",
+      "centre": "sentteri",
+      "winger": "laitahyökkääjä",
+      "D": "P",
+      "C": "KH",
+      "LW": "VL",
+      "RW": "OL",
+      "G": "MV"
+    },
+    "injury": {
+      "a back injury": "selkävamma",
+      "a broken finger": "murtunut sormi",
+      "a bruised foot from a blocked shot": "blokatun laukauksen aiheuttama jalkaterän ruhje",
+      "a charley horse": "reiden lihasruhje",
+      "a concussion": "aivotärähdys",
+      "a groin strain": "nivusvenähdys",
+      "a hand injury": "kätevamma",
+      "a hip pointer": "lonkan ruhje",
+      "a knee injury": "polvivamma",
+      "a lower-body injury": "alavartalon vamma",
+      "a separated shoulder": "olkanivelen sijoiltaanmeno",
+      "a sprained MCL from a knee-on-knee hit": "polvitaklauksen aiheuttama sisemmän sivusiteen venähdys",
+      "a sprained ankle": "nilkan nyrjähdys",
+      "a virus": "virustauti",
+      "a wrist injury": "rannevamma",
+      "an illness": "sairaus",
+      "an upper-body injury": "ylävartalon vamma",
+      "bruised ribs": "kylkiluiden ruhje",
+      "food poisoning": "ruokamyrkytys",
+      "the flu": "influenssa"
+    },
+    "area": {
+      "upper-body injury": "ylävartalon vamma",
+      "lower-body injury": "alavartalon vamma",
+      "head injury": "päävamma",
+      "illness": "sairaus"
+    },
+    "suffix": {
+      " (OT)": " (ja)",
+      " (SO)": " (vl)"
+    },
+    "term": {
+      "one year": "yksi vuosi",
+      "two years": "kaksi vuotta",
+      "three years": "kolme vuotta",
+      "four years": "neljä vuotta",
+      "five years": "viisi vuotta",
+      "six years": "kuusi vuotta",
+      "seven years": "seitsemän vuotta",
+      "eight years": "kahdeksan vuotta"
+    },
+    "termAdj": {
+      "one-year": "yksivuotinen",
+      "two-year": "kaksivuotinen",
+      "three-year": "kolmivuotinen",
+      "four-year": "nelivuotinen",
+      "five-year": "viisivuotinen",
+      "six-year": "kuusivuotinen",
+      "seven-year": "seitsenvuotinen",
+      "eight-year": "kahdeksanvuotinen"
+    },
+    "more": {
+      "one more year": "yhdeksi lisävuodeksi",
+      "two more years": "kahdeksi lisävuodeksi",
+      "three more years": "kolmeksi lisävuodeksi",
+      "four more years": "neljäksi lisävuodeksi",
+      "five more years": "viideksi lisävuodeksi",
+      "six more years": "kuudeksi lisävuodeksi",
+      "seven more years": "seitsemäksi lisävuodeksi",
+      "eight more years": "kahdeksaksi lisävuodeksi"
+    }
+  },
+  "variants": {
+    "bd.dl.w.1": {
+      "text": "{agm} edusti sinua hallituksen kokouksessa",
+      "text2": "{agm} hoiti hallituksen kokouksen. Tunnelma oli hyvä, ja hän piti sen sellaisena: hyväksyi tavoitteen sellaisenaan eikä pyytänyt mitään.",
+      "src": "ea002867"
+    },
+    "bd.dl.w.2": {
+      "text": "Hallituksen kokous: {agm} hyväksyi tavoitteen",
+      "text2": "Omistajat olivat hyvällä tuulella, eikä {agm} lähtenyt koettelemaan sitä. Tavoite hyväksyttiin, muita lupauksia ei annettu.",
+      "src": "7ba70c72"
+    },
+    "bd.dl.w.3": {
+      "text": "{agm}: muistiinpanot hallituksen kokouksesta",
+      "text2": "Lyhyesti: hallitus pitää suunnasta, {agm} kiitti, ja tavoite pysyy sellaisena kuin hallitus sen kirjoitti.",
+      "src": "7780b783"
+    },
+    "bd.dl.f.1": {
+      "text": "{agm} hoiti hallituksen kokouksen",
+      "text2": "{agm} kävi puolestasi harjoituskauden hallituksen kokouksessa. Hän pelasi varman päälle: hyväksyi tavoitteen eikä nostanut meteliä.",
+      "src": "685d1f7f"
+    },
+    "bd.dl.f.2": {
+      "text": "Hallituksen kokous: {agm} piti sen lyhyenä",
+      "text2": "{agm} meni paikallesi ja pysytteli matalana. Hän kuittasi tavoitteen eikä sitoutunut mihinkään muuhun.",
+      "src": "fee8fb78"
+    },
+    "bd.dl.f.3": {
+      "text": "{agm} palasi hallituksen kokouksesta",
+      "text2": "Hallitus asetti tavoitteensa, eikä {agm} ryhtynyt kiistelemään. Uusia lupauksia ei kirjattu.",
+      "src": "4655edf8"
+    },
+    "bd.dl.c.1": {
+      "text": "{agm} otti hallituksen kokouksessa paineet vastaan",
+      "text2": "Tunnelma oli kireä, ja {agm} istui kokouksen puolestasi. Hän hyväksyi tavoitteen eikä pyytänyt mitään.",
+      "src": "af28123c"
+    },
+    "bd.dl.c.2": {
+      "text": "Hallituksen kokous: {agm} meni yksin",
+      "text2": "Omistajat halusivat vastauksia. {agm} toisti heille tavoitteen sanasta sanaan eikä luvannut mitään, mitä ei voi pitää.",
+      "src": "f2e965d3"
+    },
+    "bd.dl.c.3": {
+      "text": "Kokousraportti, laatijana {agm}",
+      "text2": "Kukaan ei hymyillyt. {agm} hyväksyi tavoitteen ja piti seuran erossa uusista lupauksista.",
+      "src": "ad403c01"
+    },
+    "bd.cn.1": {
+      "text": "Harjoituskauden hallituksen kokous on pidetty",
+      "src": "d477812f"
+    },
+    "bd.cn.2": {
+      "text": "Hallituksen tavoite kaudelle {season} on kirjattu",
+      "src": "b509e11f"
+    },
+    "bd.cn.3": {
+      "text": "Pöytäkirja: kauden {season} hallituksen kokous",
+      "src": "b027b843"
+    },
+    "bd.cn.4": {
+      "text": "Hallituksen kokous: tästä sovittiin kaudelle {season}",
+      "src": "02f723a9"
+    },
+    "fo.welcome.summer": {
+      "text": "{team}: tervetuloa johtoon",
+      "text2": "Varaustilaisuus on liigalta takana, ja kesä on sinun: hoida päättyvät sopimukset, tee työsi 1. heinäkuuta, vedä kehitysleiri ja valitse harjoitusleiriltä 23 pelaajan joukkue. Kausi arvioi kaiken tämän.",
+      "src": "4fedd4aa"
+    },
+    "fo.fa.open": {
+      "text": "Vapaiden agenttien markkinat auki: tarjolla {count, plural, one {# pelaaja} other {# pelaajaa}}",
+      "text2": "Ikkuna on auki ja tarjontaa riittää: sopimuksetta jääneitä veteraaneja, palkkakaton uhreja ja päättyneitä sopimuksia. Tunnettuja nimiä: {names}. Vapaat agentit -näkymässä on koko markkina.",
+      "src": "e2eeb2c1"
+    },
+    "fo.fa.open.more": {
+      "text": "Vapaiden agenttien markkinat auki: tarjolla {count, plural, one {# pelaaja} other {# pelaajaa}}",
+      "text2": "Ikkuna on auki ja tarjontaa riittää: sopimuksetta jääneitä veteraaneja, palkkakaton uhreja ja päättyneitä sopimuksia. Tunnettuja nimiä: {names} ja {more, plural, one {# muu} other {# muuta}}. Vapaat agentit -näkymässä on koko markkina.",
+      "src": "af4a22ea"
+    },
+    "fo.frenzy": {
+      "text": "RYNTÄYS: {total} kiinni heti, kun markkinat aukesivat",
+      "text2": "Markkinat aukesivat keskipäivällä ja raha liikkui nopeasti: {signings, plural, one {# sopimus} other {# sopimusta}} ensimmäisenä päivänä, yhteensä {total}. Isoimmat diilit: {top}. Eniten rahaa käytti {spender}: {spend}.",
+      "src": "c84e77b2",
+      "review": "RYNTÄYS for FRENZY: check it reads as a market headline"
+    },
+    "fo.frenzy.gm": {
+      "text": "RYNTÄYS: {total} kiinni heti, kun markkinat aukesivat",
+      "text2": "Markkinat aukesivat keskipäivällä ja raha liikkui nopeasti: {signings, plural, one {# sopimus} other {# sopimusta}} ensimmäisenä päivänä, yhteensä {total}. Isoimmat diilit: {top}. Eniten rahaa käytti {spender}: {spend} – {gm} ({gmStyle}) tuli ostoksille.",
+      "src": "14c5b529"
+    },
+    "fo.frenzy.item": {
+      "text": "{name} → {abbr} ({aav} × {years} v)",
+      "src": "1bf719ac"
+    },
+    "fo.frenzy.day2": {
+      "text": "Ryntäys, päivä kaksi: toinen aalto allekirjoittaa",
+      "text2": "Markkinat liikkuivat yhä: uuden seuran löysivät {names}, kun seurat paikkasivat avauspäivän jättämiä aukkoja.",
+      "src": "1e120fc9"
+    },
+    "fo.ext.head": {
+      "text": "{abbr} jatkoi sopimusta: {name}",
+      "src": "18cf4d1b"
+    },
+    "fo.captain": {
+      "text": "{name} nimettiin kapteeniksi",
+      "text2": "{name} kantaa C-kirjainta joukkueessa {team}. Seurajohdolta luottamuksenosoitus.",
+      "src": "4049b020",
+      "review": "joukkueessa + nominative club name (no inflection allowed); check it reads naturally"
+    },
+    "fo.recall": {
+      "text": "{name} nostettiin farmista: {ahl}",
+      "text2": "{name} ({pos}, {age}) on nostettu farmista.",
+      "src": "3422ca91"
+    },
+    "fo.assign": {
+      "text": "{name} siirrettiin farmiin: {ahl}",
+      "text2": "{name} ({pos}, {age}) on siirretty farmijoukkueeseen.",
+      "src": "a2379407"
+    },
+    "fo.assign.waivers": {
+      "text": "{name} siirrettiin farmiin: {ahl}",
+      "text2": "{name} ({pos}, {age}) selvisi siirtolistalta ja siirrettiin farmijoukkueeseen.",
+      "src": "59b06baf"
+    },
+    "fo.trade.weighing": {
+      "text": "{abbr} harkitsee tarjoustasi",
+      "text2": "{gm} otti ehdotuksesi harkintaan – vastaus tulee päivän parin sisällä.",
+      "src": "3fd62205"
+    },
+    "fo.trade.moved": {
+      "text": "Kauppa kaatui: {abbr}",
+      "text2": "Siinä vaiheessa kun {partner} palasi asiaan, palaset olivat jo liikkuneet – ehdotus on kuollut.",
+      "src": "706efb32"
+    },
+    "fo.res.win.home": {
+      "text": "{when}: Voitto {us}–{them}{suffix} kotona, vastassa {opp}",
+      "src": "8f5ee4ef"
+    },
+    "fo.res.win.away": {
+      "text": "{when}: Voitto {us}–{them}{suffix} vieraissa, vastassa {opp}",
+      "src": "5ebb3fbc"
+    },
+    "fo.res.loss.home": {
+      "text": "{when}: Tappio {us}–{them}{suffix} kotona, vastassa {opp}",
+      "src": "06c8e3c0"
+    },
+    "fo.res.loss.away": {
+      "text": "{when}: Tappio {us}–{them}{suffix} vieraissa, vastassa {opp}",
+      "src": "055b3ed5"
+    },
+    "fo.res.otl.home": {
+      "text": "{when}: Jatkoaikatappio {us}–{them}{suffix} kotona, vastassa {opp}",
+      "src": "1f9c122b",
+      "review": "jatkoaikatappio also used for shootout losses (suffix vl) — as in the English 'OT loss'"
+    },
+    "fo.res.otl.away": {
+      "text": "{when}: Jatkoaikatappio {us}–{them}{suffix} vieraissa, vastassa {opp}",
+      "src": "fb1cc158"
+    },
+    "rum.unhappy.a": {
+      "text": "{team}: tyytymätön {name} pyytää kauppaa",
+      "text2": "{name} on pyytänyt, että {team} siirtää hänet muualle. Seurat, joilla on tilaa palkkakaton alla, soittelevat jo takaisin.",
+      "src": "fd4e4fb3"
+    },
+    "rum.unhappy.b": {
+      "text": "{name} haluaa pois seurasta {team}",
+      "text2": "{name} on tehnyt selväksi, että haluaa kaupan, ja {team} on kuullut viestin. Kun palkka on {cap} kaudessa, häntä ei siirretä helposti.",
+      "src": "6a237c53",
+      "review": "seurasta + nominative club name: forced by the no-inflection rule"
+    },
+    "rum.unhappy.b2": {
+      "text": "{name} haluaa pois seurasta {team}",
+      "text2": "{name} on kertonut seuralle haluavansa kaupan. {age}-vuotias {pos}, palkka {cap}: sellaiselle löytyy kysyntää, jos {team} haluaa käyttää tilaisuuden.",
+      "src": "f036d8c6"
+    },
+    "rum.unhappy.c": {
+      "text": "{team} -leiristä kuuluu: {name} pyytää siirtoa",
+      "text2": "{name} haluaa kaupan. {team} olisi toivonut, ettei hän sanoisi sitä ääneen, mutta nyt jokainen kilpaileva urheilujohtaja tietää sen joka tapauksessa.",
+      "src": "0ea5cbce",
+      "review": "space-hyphen compound after a club name ('{team} -leiristä'); correct orthography, but check it is acceptable"
+    },
+    "rum.expiring.a": {
+      "text": "Sopimus päättymässä: {namePoss} – {team} joutuu tekemään päätöksen",
+      "text2": "{name} on {age}-vuotias, sopimusta on vuosi jäljellä, eikä kukaan vahvista jatkosopimusneuvotteluja. Vuokrapelaajaa etsivillä seuroilla hän on listalla.",
+      "src": "f83dfbee"
+    },
+    "rum.expiring.b": {
+      "text": "Onko tämä viimeinen kausi, jonka {name} pelaa seurassa {team}?",
+      "text2": "{name} pelaa sopimuksensa viimeistä vuotta, eikä {team} ole tehnyt jatkosopimusta. Muu liiga on huomannut.",
+      "src": "3773fb62"
+    },
+    "rum.expiring.c": {
+      "text": "Aika käy vähiin: {team} ja {name}",
+      "text2": "Jatketaanko, myydäänkö vai päästetäänkö ilmaiseksi heinäkuussa? Pelaaja on {name}, eikä {team} ole vielä valinnut.",
+      "src": "b240fea4"
+    },
+    "rum.seller.a": {
+      "text": "{team} kuuntelee tarjouksia: {name}",
+      "text2": "{team} on sarjan pohjilla, ja {name} on jonkin arvoinen. Seura kuuntelisi. Kiinnostus on vasta alussa.",
+      "src": "8f099f52"
+    },
+    "rum.seller.b": {
+      "text": "{team} ei ole menossa mihinkään – {name} on sen arvokkain pala",
+      "text2": "{team} on pudonnut kisasta, ja {name} on se palanen, joka auttaisi jotakuta muuta. Puhelut ovat alkaneet.",
+      "src": "eda30d38"
+    },
+    "rum.seller.c": {
+      "text": "Kilpailijat kiertävät: {name} kiinnostaa, kun {team} putoaa kisasta",
+      "text2": "Sarjataulukko on tehnyt päätöksen: {team} kuuntelee tarjouksia. Kohteena {name}, {age}-vuotias {pos}, palkka {cap}.",
+      "src": "732ebe94"
+    },
+    "rum.any": {
+      "text": "Siirtohuhu: {name} pois, {team} kuuntelee",
+      "text2": "{team} on valmis keskustelemaan, jos joku soittaa. {name} ei ole lähdössä huomenna, mutta mitään ei ole kiistettykään.",
+      "src": "bfe89969"
+    },
+    "rum.hot.a": {
+      "text": "{team} – onko {name} lähdössä? Kauppapuheet kuumenevat",
+      "text2": "Puhelut lisääntyvät: {name} kiinnostaa. {team} on käynyt useamman vakavan keskustelun {age}-vuotiaasta.",
+      "src": "786475ce"
+    },
+    "rum.hot.b": {
+      "text": "Kolme seuraa kiinnostunut – kohteena {name}",
+      "text2": "{team} saa todellisia tarjouksia, ja kohteena on {name}. Häneltä kysytään asiasta kahdesti viikossa, eikä hän enää esitä tietämätöntä.",
+      "src": "0bee93bb"
+    },
+    "rum.hot.c": {
+      "text": "Siirtyykö {name} kilpailijalle? {team} käy jo vakavia puheluita",
+      "text2": "{team} on siirtynyt kuuntelemisesta neuvottelemiseen, ja pöydällä on {name}. Kukaan osapuolista ei sano julkisesti paljoa.",
+      "src": "bb39c6ba"
+    },
+    "rum.hot.d": {
+      "text": "{team} lähellä kauppaa – kyseessä {name}",
+      "text2": "Kukaan ei vielä nimeä toista seuraa. Pelaaja on {name}, ja hänen kohdallaan puhutaan jo käytännön järjestelyistä eikä spekulaatiosta.",
+      "src": "fc94ef2e"
+    },
+    "rum.hot.e": {
+      "text": "{name}: kisa on täysin auki",
+      "text2": "{team} on saanut puhelun puolelta kärkijoukkueista: kaikki kysyvät, mitä {name} maksaa. Hintapyyntö on noussut tällä viikolla kahdesti.",
+      "src": "45c81c95"
+    },
+    "rum.hot.f": {
+      "text": "{team} asetti hinnan: {name}",
+      "text2": "{age}-vuotias {pos}, palkka {cap}. {team} on kertonut soittajille, mitä se vaatii, eikä ainakaan yksi seura lyönyt luuria korvaan.",
+      "src": "aaad1458"
+    },
+    "rum.hot.g": {
+      "text": "{name} väisti median kauppapuheiden kasvaessa",
+      "text2": "{name} ei ollut tavattavissa harjoitusten jälkeen. {team} neuvottelee hänestä useamman seuran kanssa.",
+      "src": "8ac8b947"
+    },
+    "rum.hot.h": {
+      "text": "Tarkkailijat paikalla – kohteena {name}",
+      "text2": "{team} pelasi tällä viikolla usean seuran ammattilaistarkkailijoiden edessä. Useimmat heistä olivat paikalla yhden pelaajan takia: {name}.",
+      "src": "e1952a15"
+    },
+    "rum.hot.i": {
+      "text": "{abbr} kuuntelee: {name} – ja linja on varattu",
+      "text2": "Puheluita on tullut niin paljon, että {team} puhuu jo vastineesta. {name} on {pos}, palkka {cap}, ja sellainen sopii moneen kokoonpanoon.",
+      "src": "edfdcb56"
+    },
+    "rum.hot.j": {
+      "text": "{name} pelasi itsensä markkinoille",
+      "text2": "{team} ei suunnitellut myyvänsä, mutta tarjoukset muuttivat sen. {name} on nyt kaupan, ja seura vertailee tarjouksia.",
+      "src": "4f845130"
+    },
+    "rum.hot.unhappy.a": {
+      "text": "{name} haluaa yhä pois, eikä {team} enää keksi syitä kieltäytyä",
+      "text2": "{name} pyysi kauppaa, eikä pyyntö ole kadonnut. {team} on vienyt hänestä saadut tarjoukset valmennusryhmälle, mitä se ei ole ennen tehnyt.",
+      "src": "19d4cad2"
+    },
+    "rum.hot.unhappy.b": {
+      "text": "{team} ja {name}: vastakkainasettelu lähestyy loppuaan",
+      "text2": "{name} haluaa uuden alun ja on sanonut sen ääneen. {team} haluaa vastineen, joka ei näytä lahjoitukselta. Näiden välistä kuilua yritetään nyt kuroa umpeen.",
+      "src": "ff55e6fa"
+    },
+    "rum.hot.unhappy.c": {
+      "text": "{age}-vuotias {pos} haluaa voittaa muualla",
+      "text2": "{name} ei voi tuhlata montaa jäljellä olevaa kautta joukkueessa, joka polkee paikallaan, ja {team} tietää sen. Kärkijoukkueet ovat kysyneet hinnan.",
+      "src": "7ace8b2d"
+    },
+    "rum.hot.unhappy.d": {
+      "text": "{name} on {age}-vuotias ja haluaa jo uuteen osoitteeseen",
+      "text2": "{team} teki varauksensa ja suunnitelmansa hänen ympärilleen. Nyt {name} haluaa pois, ja soittavat seurat haluavat tietää, laskiko hintapyyntö samaa tahtia tunnelman kanssa.",
+      "src": "400567f3"
+    },
+    "rum.hot.expiring.a": {
+      "text": "Ilmaiseksi ei lähde: {team} ja {name}",
+      "text2": "Ei jatkosopimusta, vuosi jäljellä ja takaraja lähellä. {team} ottaa mieluummin varausvuoron nyt kuin katsoo heinäkuussa, kun {name} allekirjoittaa muualla.",
+      "src": "1db5969f"
+    },
+    "rum.hot.expiring.b": {
+      "text": "{name} on markkinoiden isoin vuokrapelaaja",
+      "text2": "Palkka {cap}, loppukausi jäljellä: {name} mahtuu vain joukkueisiin, jotka ovat raivanneet tilaa palkkakaton alle. {team} on kuullut niistä, jotka ovat sen tehneet.",
+      "src": "c1a75fab"
+    },
+    "rum.hot.expiring.c": {
+      "text": "{name} voi olla kärkijoukkueen täydennys ennen kauppojen takarajaa",
+      "text2": "{age}-vuotias {pos} päättyvällä sopimuksella on kirjan vanhin kauppa. {team} ottaa puheluita vastaan, kohteena {name}, ja hinta on varausvuoro ja lupaus.",
+      "src": "705abebc",
+      "review": "'kirjan vanhin kauppa' is a literal carry of 'the oldest trade in the book'; check the idiom lands"
+    },
+    "rum.hot.expiring.d": {
+      "text": "Kärkijoukkueet haluavat puolustajan – {name} pelaa sopimuksensa viimeistä vuotta",
+      "text2": "Jokainen pudotuspelijoukkue sanoo tarvitsevansa takarajalla yhden puolustajan lisää. {team} omistaa sellaisen, jolla on vuosi sopimusta jäljellä, ja puhelimeen on vastattu: kohteena {name}.",
+      "src": "a18b4eb1"
+    },
+    "rum.hot.expiring.e": {
+      "text": "Maalivahtimarkkinat: {name} on se, jota kaupataan",
+      "text2": "Maalivahteja, jotka jaksavat kantaa joukkueen loppukirin läpi, tulee takarajalla harvoin tarjolle. {team} myy, jos vastine on oikea: {name} pelaa sopimuksensa viimeistä vuotta.",
+      "src": "0a9c8ff0"
+    },
+    "rum.hot.seller.a": {
+      "text": "{team} on myyjä, ja myytävänä on {name}",
+      "text2": "{team} on pudonnut pudotuspelikisasta. Paras, mitä seura voi kaudesta enää saada, on vastine, kun {name} myydään, ja se halutaan ennen takarajaa.",
+      "src": "a45119ed"
+    },
+    "rum.hot.seller.b": {
+      "text": "{team} myisi, mutta vain kovaan hintaan: {name}",
+      "text2": "{name} on {age}-vuotias, joten {team} ei pidä kiirettä. Seura kuitenkin kuuntelee, ja soittajat tietävät, että hinta alkaa ensimmäisen kierroksen varausvuorosta.",
+      "src": "f70e1c2f"
+    },
+    "rum.hot.seller.c": {
+      "text": "Huippusentteri huonossa joukkueessa: {name} kiinnostaa",
+      "text2": "Sentterit, jotka pystyvät pelaamaan vastustajan parhaita vastaan, tulevat harvoin tarjolle takarajalla. {team} omistaa sellaisen, ja se on pudonnut kisasta. Nimi on {name}.",
+      "src": "7552cbda"
+    },
+    "rum.hot.seller.d": {
+      "text": "{name}: {team} myisi, mutta {cap} pitää mahduttaa jonnekin",
+      "text2": "{name} kiinnostaa aidosti. Ongelma on palkkakatto: ostajan on lähetettävä rahaa takaisin tai sillä on oltava tilaa {cap} verran, ja sellaisia on vain muutama.",
+      "src": "f3cfc2fb"
+    },
+    "rum.hot.unhappy.c2": {
+      "text": "{name} haluaa vielä yhden oikean yrityksen, eikä {team} ole se paikka",
+      "text2": "{age}-vuotias {name} on pyytänyt siirtoa joukkueeseen, jolla on mahdollisuus tänä keväänä. {team} on alkanut kuunnella seuroja, jotka voivat tarjota sellaisen.",
+      "src": "74faca7a"
+    },
+    "rum.hot.unhappy.c3": {
+      "text": "Mitä {age}-vuotias {name} on vielä arvoinen? {team} punnitsee",
+      "text2": "{name} haluaa pois. Hän on {pos}, ja sen ikäisestä pelaajasta saatava vastine pienenee viikko viikolta. {team} tietää, ettei odottaa voi enää kauan.",
+      "src": "f2009b07"
+    },
+    "rum.hot.unhappy.d2": {
+      "text": "{team} ei anna ketään ilmaiseksi, halusi {name} mitä tahansa",
+      "text2": "{name} on {age}-vuotias, tyytymätön ja sopimuksen alainen. {team} kuuntelee, mutta soittajille on kerrottu, että näin nuori pelaaja maksaa oikeaa omaisuutta.",
+      "src": "28b2ffa9"
+    },
+    "rum.hot.unhappy.d3": {
+      "text": "Saako {team} asiat kuntoon, vai onko {name} jo lähdössä?",
+      "text2": "Tapaamiset eivät ole muuttaneet hänen mieltään. {name} haluaa yhä kaupan, ja {team} on alkanut ottaa puhelut vakavasti.",
+      "src": "2ff0a714"
+    },
+    "rum.hot.expiring.b2": {
+      "text": "{team} valmis syömään palkkaa: {name} kaupan",
+      "text2": "{name} maksaa {cap}, ja sopimus päättyy kesällä. Häntä haluavat seurat toivovat, että {team} pitää osan siitä, eikä {team} ole sanonut ei.",
+      "src": "e54812b6"
+    },
+    "rum.hot.expiring.b3": {
+      "text": "Vain harvalla kärkijoukkueella on varaa: {name}",
+      "text2": "Kun vuokrapelaaja maksaa {cap}, palkkakatto tekee karsinnan. {team} käy läpi lyhyttä listaa seuroista, joihin {name} mahtuu.",
+      "src": "1ad50797"
+    },
+    "rum.hot.expiring.c2": {
+      "text": "{name} saattaa pelata viimeisiä otteluitaan {team} -paidassa",
+      "text2": "{age} vuotta, vuosi sopimusta jäljellä, eikä puhetta jatkosta. {name} on {pos}, jollaista kärkijoukkueet hakevat kevääksi, ja {team} vastaa jo puheluihin.",
+      "src": "850f9019",
+      "review": "space-hyphen compound '{team} -paidassa'; check it is acceptable"
+    },
+    "rum.hot.expiring.c3": {
+      "text": "Kokemusta kaupan: {team} tarjoaa, kohteena {name}",
+      "text2": "Kärkijoukkueet pitävät {age}-vuotiaista, jotka ovat käyneet pudotuspelikevään läpi. {team} omistaa sellaisen päättyvällä sopimuksella: {name}.",
+      "src": "e3101721"
+    },
+    "rum.hot.expiring.d2": {
+      "text": "{name} sopisi kärkijoukkueen kolmanteen pakkipariin",
+      "text2": "Viimeistä sopimusvuottaan pelaava {pos} on helppo sovittaa kokoonpanoon. {team} on ottanut useamman pudotuspelijoukkueen puheluita vastaan, kohteena {name}.",
+      "src": "d5092008"
+    },
+    "rum.hot.expiring.d3": {
+      "text": "{team} testaa markkinoita: {name}",
+      "text2": "{name} on yhä ilman jatkosopimusta, ja {team} on kysellyt, mitä {age}-vuotias {pos} toisi vastineeksi.",
+      "src": "b89cd1e7"
+    },
+    "rum.hot.expiring.e2": {
+      "text": "{team} myisi oikeasta vastineesta: {name}",
+      "text2": "{name} pelaa sopimuksensa viimeistä vuotta, ja {team} haluaa katsoa toista maalivahtia. Soittavat seurat haluavat maalivahdin loppukiriin.",
+      "src": "bf5a8257"
+    },
+    "rum.hot.expiring.e3": {
+      "text": "Maalivahti päättyvällä sopimuksella: {name} kiinnostaa",
+      "text2": "{team} ei ole jatkanut sopimusta, ja {name} pelaa viimeistä vuottaan. {age}-vuotias maalivahti palkalla {cap} on halpa vakuutus jonkun pudotuspeleihin.",
+      "src": "71e4321d"
+    },
+    "rum.hot.seller.b2": {
+      "text": "{name} ei ole koskematon, mutta lähes",
+      "text2": "{team} on pudonnut kisasta, ja {name} on {age}-vuotias. Seura kuuntelee, mutta haluaa vastineeksi nuoren pelaajan tai ykköskierroksen varauksen ennen kuin suostuu.",
+      "src": "e7615ba3"
+    },
+    "rum.hot.seller.b3": {
+      "text": "Uudelleenrakentava {team} saa kyselyitä: {name}",
+      "text2": "Seurat ovat kysyneet, kuuluuko {name} uudelleenrakennukseen. {team} sanoo, että kuuluu – ellei jokin tarjous muuta seuran mieltä.",
+      "src": "a6fd0bdc"
+    },
+    "rum.hot.seller.c2": {
+      "text": "{team} kuuntelee, ja kärkijoukkueet tarvitsevat senttereitä: {name}",
+      "text2": "Kärkijoukkue, jolta puuttuu sentteri, voisi tehdä huonomminkin: {name} on saatavilla. {team} on pudonnut kisasta ja valmis myymään.",
+      "src": "ec813529"
+    },
+    "rum.hot.seller.c3": {
+      "text": "{name} muuttaisi kärkijoukkueen kaksi ylintä ketjua",
+      "text2": "{team} on myyjä, ja {name} on {age}-vuotias {pos}, palkka {cap}. Lista seuroista, joilta puuttuu sentteri, on pitkä.",
+      "src": "627a8772"
+    },
+    "rum.hot.seller.d2": {
+      "text": "{team} valmis pitämään osan palkasta: {name}",
+      "text2": "{name} maksaa {cap}, eikä moni ostaja mahduta sitä. {team} on sanonut pitävänsä osan, jos vastine on oikea.",
+      "src": "5fb65bfc"
+    },
+    "rum.hot.seller.d3": {
+      "text": "{name} ja {cap}: kysymys, joka roikkuu ilmassa",
+      "text2": "{team} haluaa myydä, ja {name} kiinnostaa. Seurat ovat kysyneet, paljonko palkkaa tulee mukana. Vastaus ratkaisee, minne hän päätyy.",
+      "src": "9f3be589"
+    },
+    "ax.r.a": {
+      "text": "{team} teki jatkosopimuksen, ja {name} pysyy. Sopimus on {termAdj} ja arvoltaan {aav} kaudessa. Se alkaa ensi kaudella; hänestä olisi tullut vuoden päästä rajoitettu vapaa agentti.",
+      "src": "7119cf73"
+    },
+    "ax.r.b": {
+      "text": "{name} ei ehdi rajoitetuksi vapaaksi agentiksi. {team} jatkoi sopimusta, ja seuran {pos} pysyy: {term}, {aav} kaudessa, ensi kaudesta alkaen.",
+      "src": "b5b51031",
+      "review": "'seuran {pos} pysyy' places the position word in apposition to avoid inflecting it"
+    },
+    "ax.r.c": {
+      "text": "{team} hoiti asian ajoissa: {name} jatkaa. Sopimus: {term}, {aav} kaudessa, ja se alkaa, kun nykyinen sopimus päättyy ensi kesänä.",
+      "src": "992770f9"
+    },
+    "ax.r.d": {
+      "text": "Vuosi ennen kuin hänen oikeutensa olisivat tulleet auki, {name} ja {team} sopivat jatkosta {more}, {aav} kaudessa.",
+      "src": "49aa1633"
+    },
+    "ax.r.e": {
+      "text": "Karsintatarjousta ei tarvita. {team} ja {name} sopivat: {term}, {aav} kaudessa, ensi kaudesta alkaen.",
+      "src": "f13d7369",
+      "review": "karsintatarjous for 'qualifying offer': check the term Finnish NHL coverage uses"
+    },
+    "ax.u.a": {
+      "text": "{name} jatkaa: {team} teki hänen kanssaan sopimuksen, joka on {termAdj} ja arvoltaan {aav} kaudessa. Vuoden päästä hän olisi ollut rajoittamaton vapaa agentti.",
+      "src": "a5f0fcf9"
+    },
+    "ax.u.b": {
+      "text": "{name} ei tule ensi kesän markkinoille. Seuran {pos} jatkaa: {team} teki sopimuksen, {term}, {aav} kaudessa.",
+      "src": "5cfdee51"
+    },
+    "ax.u.c": {
+      "text": "{team} vei pelaajan pois markkinoilta vuotta etuajassa: {name}, {term}, {aav} kaudessa, ensi kaudesta alkaen.",
+      "src": "4bd3f769"
+    },
+    "ax.u.d": {
+      "text": "{name} ja {team} sopivat jatkosta {more}, {aav} kaudessa – vuotta ennen kuin hän olisi voinut lähteä.",
+      "src": "c968a6da"
+    },
+    "ax.u.e": {
+      "text": "{team} piti pelaajansa. Seuran {pos} {name} hyväksyi sopimuksen: {term}, {aav} kaudessa, voimaan nykyisen sopimuksen päätyttyä.",
+      "src": "a8c449bd"
+    },
+    "gs.cb.a": {
+      "text": "{deficit} maalin takaa voittoon: {score}, vastassa {opp}",
+      "src": "71df0955"
+    },
+    "gs.cb.b": {
+      "text": "Takaa-ajo palkittiin: {opp} johti jo {deficit} maalilla",
+      "src": "8354b254"
+    },
+    "gs.cb.c": {
+      "text": "{us} nousi {deficit} maalin kuopasta, vastassa {opp}",
+      "src": "65b059c2"
+    },
+    "gs.cb.d": {
+      "text": "{deficit} maalin tappiolta voittoon, lopputulos {score}",
+      "src": "af150d47"
+    },
+    "gs.cb.e": {
+      "text": "{opp} hukkasi {deficit} maalin johdon",
+      "src": "31e09ff0"
+    },
+    "gs.cb.f": {
+      "text": "Kirivoitto: {opp} kaatui {score}",
+      "src": "3273fd8b"
+    },
+    "gs.cb.g": {
+      "text": "Kukaan ei lähtenyt aikaisin: {us} kuittasi {deficit} maalin eron",
+      "src": "d4bd36b2"
+    },
+    "gs.cb.h": {
+      "text": "Kaksi pistettä tyhjästä, vastustajana {opp}",
+      "src": "72a562cc"
+    },
+    "gs.cb.i": {
+      "text": "{opp} johti {deficit} maalilla – kunnes ei enää",
+      "src": "b6ff944d"
+    },
+    "gs.cb.ot.a": {
+      "text": "{deficit} maalin takaa jatkoajalla voittoon: {score}, vastassa {opp}",
+      "src": "c91243b0"
+    },
+    "gs.cb.ot.b": {
+      "text": "Kiri vei jatkoajalle, ja {us} otti lisäpisteen",
+      "src": "c95678ab"
+    },
+    "gs.cb.ot.c": {
+      "text": "{deficit} maalin takaa, jatkoajan voittomaali, {score}",
+      "src": "ad7fc827"
+    },
+    "gs.cb.big.a": {
+      "text": "Kolmen maalin takaa voittoon, vastassa {opp}",
+      "src": "9bfaabb7"
+    },
+    "gs.cb.big.b": {
+      "text": "Kauden kovin nousu tähän asti: {opp} kaatui {score}",
+      "src": "98180892"
+    },
+    "gs.cb.big.c": {
+      "text": "{us} antoi {deficit} maalin etumatkan, ja {opp} hävisi silti",
+      "src": "51d2dc8f"
+    },
+    "gs.cb.po.a": {
+      "text": "Pudotuspelikiri: {us} nousi {deficit} maalin takaa, {opp} kaatui",
+      "src": "6f60d565"
+    },
+    "gs.cb.po.b": {
+      "text": "{deficit} maalin tappiolla pudotuspeleissä – ja nousu tuli",
+      "src": "fa1fd892"
+    },
+    "gs.cb.po.c": {
+      "text": "Pudotuspelikiri tyrmäsi: {opp} kaatui {score}",
+      "src": "c93ed014"
+    },
+    "gs.bl.a": {
+      "text": "{lead} maalin johto valui hukkaan, {opp} voitti {score}",
+      "src": "1d5cbce2"
+    },
+    "gs.bl.b": {
+      "text": "{opp} nousi {lead} maalin takaa voittoon",
+      "src": "cb4f632c"
+    },
+    "gs.bl.c": {
+      "text": "{lead} maalin johto, tappio {score}",
+      "src": "c228a7db"
+    },
+    "gs.bl.d": {
+      "text": "Tämä karkasi käsistä: {opp} voitti {score}",
+      "src": "eec7d02f"
+    },
+    "gs.bl.e": {
+      "text": "{lead} maalin etumatka ei riittänyt, vastassa {opp}",
+      "src": "db39cb13"
+    },
+    "gs.bl.f": {
+      "text": "{opp} pääsi koukusta, kun {us} löysäsi otteen",
+      "src": "3446074e"
+    },
+    "gs.bl.g": {
+      "text": "Johto hukattu, pisteet menivät: {opp} voitti {score}",
+      "src": "4c9b2db6"
+    },
+    "gs.bl.h": {
+      "text": "Miten tämä pääsi käymään? {opp} vei voiton {score}",
+      "src": "0b1fb033"
+    },
+    "gs.bl.i": {
+      "text": "{opp} kirii {lead} maalin takaa",
+      "src": "a65486fc"
+    },
+    "gs.bl.ot.a": {
+      "text": "{lead} maalin johto meni, ja lisäpiste sen mukana",
+      "src": "7cfb66df"
+    },
+    "gs.bl.ot.b": {
+      "text": "Piste pelastettu ottelusta, jossa johdettiin {lead} maalilla",
+      "src": "4dfc93ac"
+    },
+    "gs.bl.ot.c": {
+      "text": "{lead} maalin johto, tappio jatkoajalla: {opp} vei voiton",
+      "src": "6455bc0f"
+    },
+    "gs.bl.big.a": {
+      "text": "{lead} maalin johto, eikä mitään käteen",
+      "src": "c148fd16"
+    },
+    "gs.bl.big.b": {
+      "text": "{opp} kuittasi {lead} maalin eron, ja {us} jäi tyrmistyneenä tyhjin käsin",
+      "src": "7f563c24"
+    },
+    "gs.bl.big.c": {
+      "text": "{lead} maalin johdosta tappioon: ilta, jona kaikki hajosi",
+      "src": "17ae48d1"
+    },
+    "gs.bl.po.a": {
+      "text": "{lead} maalin pudotuspelijohto karkasi, vastassa {opp}",
+      "src": "141d987a"
+    },
+    "gs.bl.po.b": {
+      "text": "{opp} varasti pudotuspelivoiton {lead} maalin takaa",
+      "src": "077ad13f"
+    },
+    "gs.bl.po.c": {
+      "text": "{us} hukkasi {lead} maalin johdon pudotuspeleissä",
+      "src": "f447842b"
+    },
+    "gs.gr.a": {
+      "text": "{goalie}: {saves} torjuntaa, {opp} kaatui {score}",
+      "src": "6e7c8539"
+    },
+    "gs.gr.b": {
+      "text": "Laukauksissa alakynnessä, maaleissa ei: {goalie} torjui, {opp} jäi nuolemaan näppejään",
+      "src": "6735cc9b"
+    },
+    "gs.gr.c": {
+      "text": "{goalie} varasti kaksi pistettä, {opp} tyhjin käsin",
+      "src": "d4c904ec"
+    },
+    "gs.gr.d": {
+      "text": "{saves} torjuntaa, ja {goalie} sai voiton",
+      "src": "f91f8f99"
+    },
+    "gs.gr.e": {
+      "text": "{opp} pommitti, {goalie} piti pintansa",
+      "src": "fb6bf6a5"
+    },
+    "gs.gr.f": {
+      "text": "Maalivahdin voitto: {goalie} torjui {saves}/{shotsAgainst}",
+      "src": "b7978e8e"
+    },
+    "gs.gr.g": {
+      "text": "{goalie} teki eron, voitto {score}",
+      "src": "78484eb3"
+    },
+    "gs.gr.h": {
+      "text": "{oppShots} laukausta ei riittänyt: {opp} törmäsi seinään nimeltä {goalie}",
+      "src": "f59eb6a2"
+    },
+    "gs.gr.po.a": {
+      "text": "{goalie} seisoi pystyssä pudotuspelivoitossa, {opp} kaatui",
+      "src": "0bf46261"
+    },
+    "gs.gr.po.b": {
+      "text": "{goalie} torjui pudotuspeliottelussa {saves} kertaa",
+      "src": "41b01fd3"
+    },
+    "gs.gr.po.c": {
+      "text": "{goalie} voitti pudotuspeliottelun lähes yksin",
+      "src": "32b069c5"
+    },
+    "gs.gs.a": {
+      "text": "{opp} teki {goalsAgainst} maalia, maalissa {goalie}",
+      "src": "ec1052f5"
+    },
+    "gs.gs.b": {
+      "text": "Pitkä ilta: {goalie} maalissa, tappio {score}",
+      "src": "1b01541b"
+    },
+    "gs.gs.c": {
+      "text": "{opp} karkasi, {score}",
+      "src": "52d0502a"
+    },
+    "gs.gs.d": {
+      "text": "{opp} murskasi: {score}",
+      "src": "084885c9"
+    },
+    "gs.gs.e": {
+      "text": "{goalsAgainst} päästettyä maalia, eikä vastauksia",
+      "src": "321f4b94"
+    },
+    "gs.gs.f": {
+      "text": "{goalie} jäi yksin, {opp} voitti {score}",
+      "src": "327d969e"
+    },
+    "gs.gs.g": {
+      "text": "{opp} teki maaleja mielensä mukaan, {score}",
+      "src": "a54ba8f8"
+    },
+    "gs.gs.h": {
+      "text": "Unohdettava ilta: {opp} voitti {score}",
+      "src": "c5a61969"
+    },
+    "gs.gs.i": {
+      "text": "{opp} ei pysähtynyt tänä iltana: {goalsAgainst} maalia {shotsAgainst} laukauksesta",
+      "src": "57e7a832"
+    },
+    "gs.gs.po.a": {
+      "text": "{opp} murskasi pudotuspeleissä, {us} kaatui {score}",
+      "src": "e1bea14a"
+    },
+    "gs.gs.po.b": {
+      "text": "Pudotuspelien selkäsauna: {goalsAgainst} maalia, maalissa {goalie}",
+      "src": "85c5d575"
+    },
+    "gs.gs.po.c": {
+      "text": "Paine kasvaa sarjassa murskatappion jälkeen: {score}",
+      "src": "3a78a558"
+    },
+    "pn.ht.a": {
+      "text": "Hattutemppu: {name} – {opp} kaatui {score}",
+      "text2": "{name} teki kolme maalia, ja {opp} jahtasi häntä koko illan turhaan.",
+      "src": "aa9cb504"
+    },
+    "pn.ht.b": {
+      "text": "{name} iski kolme, {opp} kaatui {score}",
+      "text2": "Kolme maalia, eikä {opp} keksinyt keinoa ottaa häntä pois pelistä. Tekijä: {name}.",
+      "src": "0d990f10"
+    },
+    "pn.ht.c": {
+      "text": "Pelaaja {namePoss} teki kolme, {opp} upposi",
+      "text2": "{name} oli tehnyt hattutempun illan päätteeksi, ja {opp} yritti suurimman osan illasta arvata, missä hän olisi seuraavaksi.",
+      "src": "44d2bc45"
+    },
+    "pn.ht.d": {
+      "text": "Kolme maalia: {name}",
+      "text2": "{name} viimeisteli hattutemppunsa, vastassa {opp}. Yhdeltä pelaajalta ei voi pyytää enempää.",
+      "src": "4a8c92e1"
+    },
+    "pn.ht.e": {
+      "text": "{name} teki kaiken, vastassa {opp}",
+      "text2": "{name} teki hattutempun, voitto {score}. Hän oli kaukalon paras pelaaja, eikä se ollut edes tiukkaa.",
+      "src": "c875d79e"
+    },
+    "pn.ht.f": {
+      "text": "{name} viimeisteli hattutempun",
+      "text2": "{name} löysi maalin kolmesti, vastassa {opp}. Lippikset lensivät jäälle, kaksi pistettä pankkiin.",
+      "src": "cf32a748"
+    },
+    "pn.ht.g": {
+      "text": "Pelaaja {namePoss} kantoi hattutempullaan, voitto {score}",
+      "text2": "{name} teki kolme maalia, eikä {opp} löytänyt vastausta yhteenkään.",
+      "src": "8d01299e"
+    },
+    "pn.ht.h": {
+      "text": "{name} rokotti kolmesti, vastassa {opp}",
+      "text2": "{name} teki kolme maalia, vastassa {opp}. Vastustajan maalivahti ei nauti videopalaverista.",
+      "src": "fdd67650"
+    },
+    "pn.htl.a": {
+      "text": "{name} teki kolme, eikä se riittänyt",
+      "text2": "{name} teki hattutempun, ja silti tuli tappio: {opp} voitti {score}.",
+      "src": "d6b1554d"
+    },
+    "pn.htl.b": {
+      "text": "Hattutemppu hukkaan, {opp} voitti {score}",
+      "text2": "{name} teki kolme. Se ei riittänyt, ja {opp} vei voiton.",
+      "src": "e6eed2d5"
+    },
+    "pn.htl.c": {
+      "text": "Kolme maalia tappiossa: {namePoss}",
+      "text2": "Outo hattutemppu muistettavaksi: {name} teki kolme maalia ja hävisi, {opp} voitti {score}.",
+      "src": "65b076a0"
+    },
+    "pn.four.a": {
+      "text": "Neljä maalia: {name}",
+      "text2": "{name} teki {goals} maalia, vastassa {opp}. Neljän maalin otteluita nähdään koko liigassa kourallinen kaudessa.",
+      "src": "8fb02bd0"
+    },
+    "pn.four.b": {
+      "text": "{name} teki {goals} maalia, vastassa {opp}",
+      "text2": "{goals} maalia yhdessä illassa: {name}. {opp} ei keksinyt hänelle vastausta.",
+      "src": "8d9656e1"
+    },
+    "pn.four.c": {
+      "text": "{goals} maalia, yksi ilta: {name} riehui",
+      "text2": "{goals} maalia yhdessä illassa, tekijänä {name}. Sellaista ei näe usein.",
+      "src": "d1d2418c"
+    },
+    "pn.bn.a": {
+      "text": "{pts} pisteen ilta: {name}",
+      "text2": "{name} teki tehot {goals}+{assists}, vastassa {opp}.",
+      "src": "051578d6"
+    },
+    "pn.bn.b": {
+      "text": "{name} mukana {pts} maalissa, vastassa {opp}",
+      "text2": "{name} päätti illan tehoin {goals}+{assists} – mukana lähes kaikessa, mikä onnistui.",
+      "src": "a99066e4"
+    },
+    "pn.bn.c": {
+      "text": "{name} täytti pöytäkirjan",
+      "text2": "{name} keräsi {pts} pistettä, vastassa {opp}: tehot {goals}+{assists}.",
+      "src": "e7059580"
+    },
+    "pn.bn.d": {
+      "text": "{namePoss} näytti tietä: {pts} pistettä",
+      "text2": "{pts} pisteen ilta: {name} oli jäällä suurimmassa osassa tuhoa, vastassa {opp}.",
+      "src": "fabfb488"
+    },
+    "pn.bn.e": {
+      "text": "{name} johti peliä, vastassa {opp}",
+      "text2": "Tehot {goals}+{assists}: {name}. {opp} ei löytänyt ketään, joka olisi pärjännyt hänelle.",
+      "src": "cf475957"
+    },
+    "pn.bn.f": {
+      "text": "{name}: {goals}+{assists}",
+      "text2": "Pöytäkirjan mukaan {name} teki {pts} pistettä, mutta se vähättelee sitä, kuinka paljon peliä kulki hänen kauttaan.",
+      "src": "6ec86cb5"
+    },
+    "pn.bn.g": {
+      "text": "Isot tehot: {name}, ja {opp} hoideltiin",
+      "text2": "{name} keräsi {pts} pistettä. Kun hän pelaa noin, kokoonpanon kärki näyttää aivan toiselta.",
+      "src": "9e74fe1c"
+    },
+    "pn.bn.h": {
+      "text": "{name} teki {pts} pistettä yhdessä ottelussa",
+      "text2": "{name} oli mukana {pts} maalissa, vastassa {opp}: {goals, plural, one {# oma} other {# omaa}}, {assists, plural, one {# syöttö} other {# syöttöä}}.",
+      "src": "b991ce88"
+    },
+    "pn.bnl.a": {
+      "text": "{pts} pistettä: {name}, joukkueelle ei mitään",
+      "text2": "{name} teki tehot {goals}+{assists} ja lähti silti kotiin tappion kanssa. {opp} voitti {score}.",
+      "src": "be506ef4"
+    },
+    "pn.bnl.b": {
+      "text": "{namePoss}: iso ilta päättyi tappioon",
+      "text2": "{name} keräsi {pts} pistettä, mutta se ei riittänyt. {opp} voitti {score}.",
+      "src": "de39ef5c"
+    },
+    "pn.bnl.c": {
+      "text": "{name} teki osansa, tappio {score}",
+      "text2": "{name} oli mukana {pts} maalissa. Ongelma oli kaukalon toisessa päässä.",
+      "src": "8130a7d0"
+    },
+    "pn.set.a": {
+      "text": "{name} syötti {assists} maalia, vastassa {opp}",
+      "text2": "{name} ei tehnyt maalia, eikä sillä ollut väliä: {assists} syöttöpistettä, ja jokainen niistä oli syöttö, joka piti vain viimeistellä.",
+      "src": "b70a1d8d"
+    },
+    "pn.set.b": {
+      "text": "{assists} syöttöpistettä: {name}",
+      "text2": "{name} pohjusti {assists} maalia ilman omaa osumaa, vastassa {opp}.",
+      "src": "c7d4b5c2"
+    },
+    "pn.set.c": {
+      "text": "{name} pelinrakentajana, vastassa {opp}",
+      "text2": "{name} kirjasi {assists} syöttöpistettä ja löysi vapaan miehen koko illan.",
+      "src": "e0be0302"
+    },
+    "pn.so.a": {
+      "text": "{name} pysäytti kaiken: {opp} ilman maalia",
+      "text2": "{saves} torjuntaa, ei päästettyjä. {opp} ei koskaan ratkaissut, miten {name} voitetaan.",
+      "src": "bc8a63de"
+    },
+    "pn.so.b": {
+      "text": "Nollapeli: {name}, {saves} torjuntaa, vastassa {opp}",
+      "text2": "{name} torjui kaikki {saves} laukausta ja kirjasi nollapelin.",
+      "src": "1d4ef22b"
+    },
+    "pn.so.c": {
+      "text": "{name} torjui kaikki {saves}",
+      "text2": "Nollapeli: {name}. {opp} sai paikkansa, ja hänellä oli vastaus jokaiseen.",
+      "src": "b07d56de"
+    },
+    "pn.so.d": {
+      "text": "{name} virheetön, voitto {score}",
+      "text2": "{saves} laukausta, {saves} torjuntaa. {name} ansaitsi nollansa, vastassa {opp}.",
+      "src": "e9b04b39"
+    },
+    "pn.so.e": {
+      "text": "{opp} jäi nollille",
+      "text2": "{name} torjui {saves} kertaa, eikä {opp} päässyt taululle.",
+      "src": "e2f90e6e"
+    },
+    "pn.so.f": {
+      "text": "{name} sulki oven, vastassa {opp}",
+      "text2": "{name} ei joutunut koetukselle usein, ja kun joutui, hän pysäytti kiekon. {saves} torjuntaa, nollapeli.",
+      "src": "4d6a2c92"
+    },
+    "pn.so.g": {
+      "text": "{saves} torjunnan nollapeli: {name}",
+      "text2": "{name} piti maalinsa puhtaana, {opp} jäi ilman, voitto {score}.",
+      "src": "2026fe93"
+    },
+    "pn.so.h": {
+      "text": "{name} ansaitsi nollapelin",
+      "text2": "Ei päästettyjä {saves} laukauksesta. {name} sai nollansa, vastassa {opp}.",
+      "src": "98ac0040"
+    },
+    "pn.sob.a": {
+      "text": "{name} torjui kaikki {saves} – nollapeli",
+      "text2": "{saves} torjuntaa ja nollapeli: {name}. {opp} hallitsi kiekkoa, mutta ei saanut mitään aikaan.",
+      "src": "2f719902"
+    },
+    "pn.sob.b": {
+      "text": "{saves} torjuntaa, nolla maalia: {name} muurasi, vastassa {opp}",
+      "text2": "{opp} ampui {saves} laukausta. {name} vastasi jokaiseen.",
+      "src": "837c781c"
+    },
+    "pn.sob.c": {
+      "text": "{name} kesti {saves} laukausta, nollapeli",
+      "text2": "Kiireinen ilta, ja puhdas. {name} torjui {saves}, vastassa {opp}.",
+      "src": "bbf2890f"
+    },
+    "inj.dtd.a": {
+      "text": "{name} päivä kerrallaan",
+      "text2": "Vamma: {injury}. {name} jää sivuun, arvio {games}. Lääkintätiimiä se ei huoleta.",
+      "src": "bcd590e2"
+    },
+    "inj.dtd.b": {
+      "text": "{name} jää sivuun – arvio {games}",
+      "text2": "Kyseessä on {injury}. {name} palaa, kun {games} on pelattu.",
+      "src": "6442f965"
+    },
+    "inj.dtd.c": {
+      "text": "{name} sivussa: {area}",
+      "text2": "{name} on poissa – {injury}. Lyhyt tauko, arvio {games}.",
+      "src": "28fa4f81"
+    },
+    "inj.dtd.d": {
+      "text": "Lyhyt poissaolo: {name}",
+      "text2": "Syynä {injury}: {name} on sivussa, arvio {games}.",
+      "src": "0f14baaf"
+    },
+    "inj.short.a": {
+      "text": "{name} sivussa: {games}",
+      "text2": "Kyseessä on {injury}. Lääkintätiimin arvio: {name} on poissa {games}.",
+      "src": "9b003058"
+    },
+    "inj.short.b": {
+      "text": "{name} sivussa, syynä {area}",
+      "text2": "{name} on sivussa vamman takia: {injury}. Hänen odotetaan olevan poissa {games}.",
+      "src": "236cb0f7"
+    },
+    "inj.short.c": {
+      "text": "Arvio: {name} poissa {games}",
+      "text2": "Kyseessä on {injury}. {name} palannee viikon tai kahden päästä.",
+      "src": "c6d0fab1"
+    },
+    "inj.short.d": {
+      "text": "{name} viikko kerrallaan",
+      "text2": "{name} on sivussa: {injury}. Arvio on {games}.",
+      "src": "85870134"
+    },
+    "inj.weeks.a": {
+      "text": "{name} sivussa noin {weeks, plural, one {# viikon} other {# viikkoa}}",
+      "text2": "{name} on loukkaantunut: {injury}. Seuran arvio poissaolosta: {games}.",
+      "src": "bdf6f3aa"
+    },
+    "inj.weeks.b": {
+      "text": "Isku kokoonpanolle: {name} sivussa {games}",
+      "text2": "{name} on poissa {games} – kyseessä on {injury}. Kalenterissa se tarkoittaa noin {weeks, plural, one {# viikon} other {# viikkoa}}.",
+      "src": "32b311d0"
+    },
+    "inj.weeks.c": {
+      "text": "{name}: edessä {weeks} viikon tauko",
+      "text2": "Vamma: {injury}. {name} on sivussa, ja jonkun muun on otettava hänen peliaikansa hetkeksi.",
+      "src": "b83c68a4"
+    },
+    "inj.weeks.d": {
+      "text": "{area}: {name} sivussa viikkoja",
+      "text2": "{name} on sivussa – {injury}. Aikataulu: {games}.",
+      "src": "b412246a"
+    },
+    "inj.long.a": {
+      "text": "{name} sivussa pitkään",
+      "text2": "Kyseessä on {injury}, ja {name} on poissa arviolta {games}. Se on iso osa kautta.",
+      "src": "3f85ef08"
+    },
+    "inj.long.b": {
+      "text": "Vakava loukkaantuminen: {name}",
+      "text2": "{name} on poissa {games}, syynä {injury}. Seuran on suunniteltava kuukaudet ilman häntä.",
+      "src": "d9efc897"
+    },
+    "inj.long.c": {
+      "text": "{name}: pitkä tie takaisin",
+      "text2": "Diagnoosi: {injury}. {name} on sivussa arviolta {games}.",
+      "src": "8e990808"
+    },
+    "inj.long.d": {
+      "text": "{name} poissa {games}",
+      "text2": "Kyseessä on {injury}. {name} palaa arviolta {weeks} viikon päästä.",
+      "src": "1ef4e039"
+    },
+    "inj.ig.a": {
+      "text": "{name} loukkaantui, vastassa {opp} – poissa {games}",
+      "text2": "{name} poistui ottelusta eikä palannut. Kyseessä on {injury}; arvio: {games}.",
+      "src": "1a80e430"
+    },
+    "inj.ig.b": {
+      "text": "{name} poistui ottelusta: {area}",
+      "text2": "{name} lähti pukukoppiin eikä palannut. Kyseessä on {injury}; arvio: {games}.",
+      "src": "92391ae8"
+    },
+    "inj.ig.c": {
+      "text": "{name} ei pelannut ottelua loppuun",
+      "text2": "{name} loukkaantui, vastassa {opp}. Diagnoosi: {injury}, arvio {games}.",
+      "src": "973e3039"
+    }
+  }
+}

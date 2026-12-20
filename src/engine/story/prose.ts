@@ -23,6 +23,7 @@
  *     the only phrasing the player ever sees.
  */
 import { isEligible, renderTemplate, type ContentCtx, type ContentVariant } from './contentEngine'
+import { localizeVariant } from './l10n/localize'
 
 /** Regular-season talk that is false in a playoff game (points, the table, three-on-three). */
 export const REGULAR_SEASON_TALK = /\b(two points|both points|(?<!at )one point|a point (?:salvaged|from)|extra point|points? (?:in the bank|gone)|standings|league table|three-on-three|shootout|skills competition)\b/i
@@ -134,7 +135,7 @@ export function pickStable(pool: ContentVariant[], ctx: ContentCtx, key: string)
   if (eligible.length === 0) return null
   const top = Math.max(...eligible.map((v) => Object.keys(v.conditions ?? {}).length))
   const best = eligible.filter((v) => Object.keys(v.conditions ?? {}).length === top)
-  return best[stableSeed(key) % best.length]!
+  return localizeVariant(best[stableSeed(key) % best.length]!)
 }
 
 /** {@link pickStable}, rendered. Returns '' when nothing is eligible. */

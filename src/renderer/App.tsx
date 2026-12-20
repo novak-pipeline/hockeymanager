@@ -129,7 +129,7 @@ function writeWatchMode(v: WatchMode): void {
 export function App(): JSX.Element {
   // Language is an app setting; reading it here re-renders the whole tree when
   // Settings switches it, so the change applies without a restart.
-  useLanguage()
+  const uiLang = useLanguage()
   // The controller (docs/STEAM-DECK.md): D-pad moves focus, A presses, B backs out, Start continues.
   useGamepadNav()
   useKeyboardReach()
@@ -179,6 +179,11 @@ export function App(): JSX.Element {
     music.setTitle(phase !== 'shell')
     void music.start()
   }, [phase])
+
+  // New game prose (inbox, news, reports) is written in the UI language from the next line on.
+  useEffect(() => {
+    if (client) void client.setLanguage(uiLang)
+  }, [client, uiLang])
 
   useEffect(() => {
     const c = new SimClient()

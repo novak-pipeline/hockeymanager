@@ -207,7 +207,7 @@ export interface TickRumorsResult {
  *
  * Slots: {name} {team} {abbr}
  */
-const RUMOR_SPAWN_POOL: ContentVariant[] = [
+export const RUMOR_SPAWN_POOL: ContentVariant[] = [
   // Slots: {name} {last} {team} {abbr} {age} {pos} {cap}. Conditions: why,
   // plus rich (cap hit ≥ $5M) so "an expensive contract" is only ever said of
   // one (audit F11: it was said of near-minimum depth players).
@@ -246,7 +246,7 @@ const RUMOR_SPAWN_POOL: ContentVariant[] = [
     text2: `{team} would take a call on {name}. Nothing is close, and nothing has been denied either.` },
 ]
 
-const RUMOR_HOT_POOL: ContentVariant[] = [
+export const RUMOR_HOT_POOL: ContentVariant[] = [
   // The mill at a boil. Every man whose heat crosses the line reads one of
   // these, so the pool is deep and every line carries a fact about HIM
   // ({age} {pos} {cap}) instead of "are believed to be in contact" (178× a
