@@ -428,3 +428,62 @@ export function agmNeedsLine(facts: NeedsReadFacts, key: string): string {
 export function agmNeedsPool(): string[] {
   return [...NEED_MET, ...NEED_MET_FUTURES, ...NEED_OPEN].map((v) => v.text)
 }
+
+/* ───────────────────────── why they want more ───────────────────────── */
+
+/**
+ * WHY a club asks more than the market says (trading audit 2026-12-20: a fair
+ * offer on market numbers is short on the partner's book, and the desk only
+ * said how short). The reasons are the partner book's own terms
+ * (`judgePackages`): it keeps a premium on its own man by his role, it counts
+ * the best piece coming in at full value and the rest for much less, and a
+ * man with no job on its roster is worth next to nothing to it. Words only,
+ * never a number (owner rule).
+ */
+export interface WhyMoreFacts {
+  team: string
+  /** Their man leaving and what he is to them, when they price him above market. */
+  keep?: { name: string; role: 'key' | 'core' | 'regular' }
+  /** Several pieces going their way that they add up to less than the sum. */
+  twoForOne?: { best: string }
+  /** Our players who would have no job on their roster. */
+  noJob?: string[]
+}
+
+const WHY_KEEP: Record<'key' | 'core' | 'regular', ContentVariant[]> = {
+  key: [
+    { id: 'agm.why.key1', text: '{team} rate {name} higher than the market does. He is one of the men they build around, and nobody sells that at the going rate.' },
+    { id: 'agm.why.key2', text: 'To {team}, {name} is worth more than his market price. He is at the top of their lineup, and they would have to replace him.' },
+  ],
+  core: [
+    { id: 'agm.why.core1', text: '{team} price {name} above the market. He is a core piece for them, and they charge for the hole he leaves.' },
+    { id: 'agm.why.core2', text: '{name} plays a big role for {team}, so they want more than the market number to move him.' },
+  ],
+  regular: [
+    { id: 'agm.why.reg1', text: '{team} want a little over market for {name}. He is a regular for them and they have to fill his spot.' },
+  ],
+}
+const WHY_TWO_FOR_ONE: ContentVariant[] = [
+  { id: 'agm.why.two1', text: 'Two pieces do not add up to one for them. They count {best} in full and the rest for a lot less.' },
+  { id: 'agm.why.two2', text: 'They are paying for {best}. The rest is a throw-in to them, not half a player.' },
+]
+const WHY_NO_JOB: ContentVariant[] = [
+  { id: 'agm.why.job1', text: '{name} would not have a job on their roster, so they barely count him.' },
+  { id: 'agm.why.job2', text: 'They have no spot for {name}. A man they would not dress is worth little to them.' },
+]
+
+/** One or two sentences: the biggest reason first. Empty when there is none. */
+export function agmWhyMoreLine(facts: WhyMoreFacts, key: string): string {
+  const parts: string[] = []
+  if (facts.keep) parts.push(renderStable(WHY_KEEP[facts.keep.role], {}, `${key}#why-keep`, { team: facts.team, name: facts.keep.name }))
+  if (facts.twoForOne) parts.push(renderStable(WHY_TWO_FOR_ONE, {}, `${key}#why-two`, { best: facts.twoForOne.best }))
+  else if (facts.noJob && facts.noJob.length > 0) {
+    parts.push(renderStable(WHY_NO_JOB, {}, `${key}#why-job`, { name: facts.noJob[0]! }))
+  }
+  return parts.slice(0, 2).join(' ')
+}
+
+/** Every why line, for the tests. */
+export function agmWhyMorePool(): string[] {
+  return [...WHY_KEEP.key, ...WHY_KEEP.core, ...WHY_KEEP.regular, ...WHY_TWO_FOR_ONE, ...WHY_NO_JOB].map((v) => v.text)
+}

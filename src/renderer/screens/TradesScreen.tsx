@@ -257,6 +257,9 @@ function TradeAssetBrowser(props: {
   needTagTitle?: string
   /** The needs these tags are read against, shown above the list. */
   needs?: { title: string; view: ClubNeedsView }
+  /** The other club's list only: ask them to take a no-trade man's case to
+   *  his agent (would he waive to come to us?). */
+  onAskNtc?: (id: string) => void
 }): JSX.Element {
   const [f, setF] = useState<AssetFilters>(DEFAULT_ASSET_FILTERS)
   const [showFilters, setShowFilters] = useState(false)
@@ -327,11 +330,23 @@ function TradeAssetBrowser(props: {
             </button>
             {expanded && (
               <div className="stack" style={{ gap: compact ? 2 : 4, marginTop: 4 }}>
-                {g.rows.map((p) => (
-                  <AssetRowButton key={p.playerId} p={p} selected={props.selectedPlayers.has(p.playerId)} compact={compact}
-                    showRead={props.showRead === true} onToggle={() => props.onTogglePlayer(p.playerId)}
-                    {...(props.needTags?.[p.playerId] ? { need: props.needTags[p.playerId]!, needTitle: props.needTagTitle ?? '' } : {})} />
-                ))}
+                {g.rows.map((p) => {
+                  const row = (
+                    <AssetRowButton key={p.playerId} p={p} selected={props.selectedPlayers.has(p.playerId)} compact={compact}
+                      showRead={props.showRead === true} onToggle={() => props.onTogglePlayer(p.playerId)}
+                      {...(props.needTags?.[p.playerId] ? { need: props.needTags[p.playerId]!, needTitle: props.needTagTitle ?? '' } : {})} />
+                  )
+                  if (!p.noTradeClause || !props.onAskNtc) return row
+                  const ask = props.onAskNtc
+                  return (
+                    <div key={p.playerId} style={{ display: 'flex', gap: 4, alignItems: 'stretch' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>{row}</div>
+                      <button type="button" className="btn btn-ghost btn-sm" data-testid="ask-ntc"
+                        title={`Ask them to take it to ${p.name}'s agent: would he waive his no-trade clause to come to you?`}
+                        onClick={() => ask(p.playerId)}>Ask his agent</button>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </div>
@@ -1233,6 +1248,13 @@ function ProposeTab(props: {
               selectedPicks={theirPickIds}
               onTogglePlayer={(id) => setTheirPlayerIds(toggleSet(theirPlayerIds, id))}
               onTogglePick={(id) => setTheirPickIds(toggleSet(theirPickIds, id))}
+              onAskNtc={(id) => {
+                void client.askClubApproachNtc(id).then((r) => {
+                  if (r.type === 'error') toast(r.message, 'error')
+                  else if (r.type === 'ntcNegotiation') toast(r.message, r.verdict === 'granted' ? 'success' : 'info')
+                  props.onRefetch()
+                })
+              }}
               showRead
               {...(partner.theirAssetsMeeting ? { needTags: partner.theirAssetsMeeting, needTagTitle: 'You need this' } : {})}
             />
@@ -1300,6 +1322,11 @@ const ASSESS_TONE: Record<TradeAssessmentView['tone'], string> = {
   love: 'var(--success)', good: 'var(--success)', fair: 'var(--muted)',
   caution: 'var(--amber, #f59e0b)', lopsided: 'var(--danger)', blocked: 'var(--danger)', empty: 'var(--muted)',
 }
+/** Market temperature colours: a hot market is a busy phone. */
+const HEAT_TONE: Record<'hot' | 'warm' | 'quiet' | 'cold', string> = {
+  hot: 'var(--danger)', warm: 'var(--amber, #f59e0b)', quiet: 'var(--muted)', cold: 'var(--muted)',
+}
+
 const INTEREST_TONE: Record<TradeInterestView['lean'], { color: string; label: string }> = {
   warm: { color: 'var(--success)', label: 'Interested' },
   tepid: { color: 'var(--amber, #f59e0b)', label: 'Wants more' },
@@ -1457,6 +1484,27 @@ function DealDeskPanel(props: {
             </div>
           )}
 
+          {/* Market temperature: the clubs that would bid for each man today,
+              off the real bid engine (a shopping round for yours; the clubs
+              you are up against for theirs). */}
+          {draft.marketHeat && draft.marketHeat.length > 0 && (
+            <div data-testid="deal-heat" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--muted)', marginBottom: 4 }}>THE MARKET</div>
+              {draft.marketHeat.map((h) => {
+                const who = [...draft.give, ...draft.receive].find((a) => a.key === h.playerId)?.name ?? ''
+                return (
+                  <div key={`${h.side}-${h.playerId}`} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, marginTop: 2 }}>
+                    <span className="chip" title={`${h.clubs} club${h.clubs === 1 ? '' : 's'} would bid today`}
+                      style={{ fontSize: 10, fontWeight: 700, color: HEAT_TONE[h.heat], borderColor: HEAT_TONE[h.heat], flexShrink: 0 }}>
+                      {h.heat.toUpperCase()}
+                    </span>
+                    <span><b>{who}</b> <span className="muted">{h.line}</span></span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
           {/* THE HEADLINE is the partner's book (judgePackages), capped by the
               projected answer: a deal they'd reject is never headlined green. */}
           {(() => {
@@ -1493,6 +1541,10 @@ function DealDeskPanel(props: {
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{draft.lensLine}</div>
             </div>
+          )}
+          {/* Why they want more than the market says, in plain words. */}
+          {draft.whyLine && (
+            <div data-testid="deal-why" style={{ fontSize: 12, marginTop: 6 }}>{draft.whyLine}</div>
           )}
 
           {draft.marketVerdict !== 'empty' && (

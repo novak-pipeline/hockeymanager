@@ -364,7 +364,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (44755) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
+- `career.ts` (44876) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, WatchedGame +6
 - `clubBeats.ts` (282) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (465) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -418,7 +418,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (190) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (5934) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +264
+- `views.ts` (5952) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +265
 - `worldHistoryView.ts` (203) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +3
 
 ## src/engine/full
@@ -438,7 +438,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/league
 
 - `agentRapport.ts` (179) The GM's standing with contract AGENTS — a persistent relationship that gives negotiations memory and consequence. · AgentStanding, AgentRelationship, AgentRapportState, seedAgentRapport, normalizeAgentRapport, relationOf +7
-- `aiMarket.ts` (935) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +7
+- `aiMarket.ts` (960) THE LEAGUE MARKET — AI-to-AI trades with character (docs/LIVING-WORLD-ECONOMY-AND-AI.md). · MarketWindow, MarketClub, LeagueDealArgs, DealRationale, LeagueDeal, marketNeeds +10
 - `ambientNews.ts` (75) Ambient league milestone news — pure story flavour that makes the league feel alive (hot/cold team streaks). · streakMilestone
 - `archetypes.ts` (847) Player archetype classification + line-synergy model. · Archetype, ArchetypeMeta, ARCHETYPE_META, ClassifyResult, classifyArchetype, LineSynergyResult +11
 - `board.ts` (852) Owner / Board Expectations — the franchise drama engine. · Mandate, MANDATE_LABEL, BoardState, NewsSeed, SetSeasonMandateArgs, SetSeasonMandateResult +11
@@ -494,8 +494,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `sponsors.ts` (75) Club sponsorships: a handful of commercial deals (title, jersey, arena) that contribute to the club's revenue. · SponsorDeal, buildSponsors, sponsorTotal, sponsorKindLabel
 - `staff.ts` (807) Staff generation and AGM Report system. · StaffAttributes, STAFF_ATTRIBUTE_LABELS, StaffMember, TeamStaff, AgmRankedPlayer, AgmReport +9
 - `staffMeeting.ts` (143) Staff meeting agenda + discussion. · AgendaTopic, AgendaTopicOption, PLAYER_TOPICS, AgendaItem, DiscussionResult, agendaLabel +1
-- `tentpoles.ts` (1256) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +31
-- `tradeAsk.ts` (245) The ASK: what a club would actually take for one of its men, built from the same judgement that says yes (`evaluateProposal`), never from a table. · AskCandidatePlayer, AskCandidatePick, AskCandidate, AskPackage, AskOption, buildAsk +7
+- `tentpoles.ts` (1359) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +31
+- `tradeAsk.ts` (274) The ASK: what a club would actually take for one of its men, built from the same judgement that says yes (`evaluateProposal`), never from a table. · AskCandidatePlayer, AskCandidatePick, AskCandidate, AskPackage, AskOption, buildAsk +8
 - `tradeRead.ts` (431) Your assistant GM's read of a trade you are building, and the deal desk's one-line market verdict — in words, never percentages. · ReadTone, ReadAnswer, ReadBlock, ReadNote, ReadFacts, agmTradeRead +10
 - `trades.ts` (2954) Trade system (build step #6): asset valuation, AI evaluation of user proposals, trade execution, and AI-initiated offers. · fairSalaryFor, isRental, setRightsShare, rightsShareOf, playerValue, onIceValue +104
 - `worldFreeAgency.ts` (313) Global free-agent market (#5). · WorldSigning, renewWorldContracts, placeInWorld, worldFreeAgencySweep
@@ -530,7 +530,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/story
 
-- `arcs.ts` (1663) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcInputs +8
+- `arcs.ts` (1754) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcInputs +8
 - `beatDesk.ts` (917) THE DAILY BEAT — article builders (docs/MEDIA-BEAT.md). · BeatKind, SeasonAct, Tilt, BeatSection, BeatGrade, BeatQA +40
 - `beatPools.ts` (849) Authored pools for THE DAILY BEAT (docs/MEDIA-BEAT.md) — the local outlet that covers one club every day: practice notebooks, gameday previews,… · NB_HEAD, NB_LEDE, COACH_QUOTE, GD_HEAD, GD_LEDE, WATCH +27
 - `beatWriter.ts` (43) writeBeat — the one call an inbox beat makes to turn a pool into words. · BeatText, writeBeat
@@ -593,8 +593,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `cardCollection.ts` (86) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
-- `index.ts` (168) —
-- `index.ts` (168) —
 - `index.ts` (168) —
 - `mods.ts` (353) Mod discovery and face-image IO for the main process. · ModListEntry, modsDirs, listMods, readModDatabase, readFace, readSkinTones +3
 - `musicArt.ts` (64) The soundtrack's audio files (main process, read-only). · MUSIC_FILE, musicDirs, listTracks, resolveMusicDir, registerMusicIpc
@@ -736,8 +734,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1381) — · App
-- `App.tsx` (1381) — · App
-- `App.tsx` (1381) — · App
 - `MatchViewer.tsx` (2438) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (14) —
@@ -777,11 +773,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `RecentFormCard.tsx` (162) — · RecentFormCard
 - `Rinkside.tsx` (102) RINKSIDE — the front-end look the owner picked (docs/ui-mockups/rinkside-title.html): an LED ticker, frosted-ice panels with skate scratches,… · RsPanel, RsButton, RsHeading, RsKicker, LedTicker, RinkLines
 - `SaveManager.tsx` (200) SAVE MANAGER (playtest F6) — save/load as a real game does it. · slugSlot, SaveManager
-- `SaveManager.tsx` (200) SAVE MANAGER (playtest F6) — save/load as a real game does it. · slugSlot, SaveManager
-- `SaveManager.tsx` (200) SAVE MANAGER (playtest F6) — save/load as a real game does it. · slugSlot, SaveManager
 - `ScoutGlobe.tsx` (411) The scouting globe (C4). · GlobeNation, ScoutGlobe
-- `SideNav.tsx` (57) — · SideNav
-- `SideNav.tsx` (57) — · SideNav
 - `SideNav.tsx` (57) — · SideNav
 - `StacksUpCard.tsx` (45) "How you stack up" — the club's rank across the league on every axis the front office tracks. · StacksUpCard
 - `Stars.tsx` (233) — · StarTier, STAR_TIERS, starTier, fmtStars, StarKind, StarRating +3
@@ -793,15 +785,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `Toast.tsx` (22) — · ToastStack
 - `TopBar.tsx` (74) — · TopBar
 - `TopNav.tsx` (199) — · TopNav
-- `TopNav.tsx` (199) — · TopNav
-- `TopNav.tsx` (199) — · TopNav
 - `UserTeamContext.tsx` (13) Provides the user's own teamId (set once at career start, never changes within a session) to any screen that needs to distinguish "my club" from… · UserTeamContext, useUserTeamId
 - `WrappedOverlay.tsx` (374) SEASON WRAPPED — the once-a-year card sequence (docs/SEASON-WRAPPED.md). · useWrappedUi, WrappedPlayer, WrappedHost
 - `dropdownNav.ts` (230) Keyboard behaviour for <Dropdown>, as a pure function. · Rect, MenuBox, MENU_MAX_HEIGHT, measureMenu, DropdownOption, DropdownNavState +5
 - `format.ts` (140) Display formatting helpers. · flagEmoji, nationIso, fmtDate, fmtMoney, fmtToi, moraleWord +4
 - `icons.tsx` (288) Icon system — ONE icon language for the whole app, built on Phosphor (@phosphor-icons/react, MIT, pinned exact). · AppIcon, Icons, IconName, categoryIcon, categoryColor, CategoryIcon
-- `navConfig.ts` (124) — · IconKey, SubTab, NavSection, NavItem, buildNav
-- `navConfig.ts` (124) — · IconKey, SubTab, NavSection, NavItem, buildNav
 - `navConfig.ts` (124) — · IconKey, SubTab, NavSection, NavItem, buildNav
 - `playerActions.ts` (295) One list of player actions, shared by the right-click player menu and the Actions button on the player profile. · PlayerActionGroup, PlayerSubmenu, PlayerActionId, PlayerAction, PlayerActionSubject, PlayerActionHost +7
 - `playerMenuStore.ts` (36) — · PlayerMenuState, usePlayerMenu, openPlayerMenu
@@ -897,19 +885,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `BoardMeetingScreen.tsx` (293) The Preseason Board Meeting — the first MeetingScene (Season Rhythm M1). · Backdrop, BoardMeetingScreen
 - `BoardScreen.tsx` (693) BoardScreen — Owner / Board room. · BoardScreen
-- `BoardScreen.tsx` (693) BoardScreen — Owner / Board room. · BoardScreen
-- `BoardScreen.tsx` (693) BoardScreen — Owner / Board room. · BoardScreen
-- `CalendarScreen.tsx` (461) — · CalendarScreen
-- `CalendarScreen.tsx` (461) — · CalendarScreen
 - `CalendarScreen.tsx` (461) — · CalendarScreen
 - `CardsScreen.tsx` (16) The card binder as a screen of its own (docs/CARD-PACKS.md), so packs can be opened and browsed with the 3D Office off or not installed. · CardsScreen
 - `ClubInfoPage.tsx` (407) Club Info — the club's own page, for any NHL club. · ClubInfoPage
 - `ClubPickerScreen.tsx` (426) NEW CAREER, steps 2 and 3 — the club, then the contract (playtest F6; front-end redesign 2026-12). · ClubPickerScreen
-- `ClubPickerScreen.tsx` (426) NEW CAREER, steps 2 and 3 — the club, then the contract (playtest F6; front-end redesign 2026-12). · ClubPickerScreen
-- `ClubPickerScreen.tsx` (426) NEW CAREER, steps 2 and 3 — the club, then the contract (playtest F6; front-end redesign 2026-12). · ClubPickerScreen
 - `CombineScreen.tsx` (315) The scouting combine: the event screen for the June 1 press. · CombineScreen
-- `DashboardScreen.tsx` (1427) — · DashboardScreen
-- `DashboardScreen.tsx` (1427) — · DashboardScreen
 - `DashboardScreen.tsx` (1427) — · DashboardScreen
 - `DataHubScreen.tsx` (1472) DataHubScreen — SciSports / StatsCentre-style analytics hub. · TeamDataHubBody, DataHubScreen
 - `DeadlineDayScreen.tsx` (439) Deadline Day — the tentpole hub, staged while the sim is held on deadline day. · DeadlineDayScreen
@@ -917,24 +897,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `DevelopmentScreen.tsx` (337) DevelopmentScreen — FM-style Development Center: the org's young / high-upside players across the NHL roster and the AHL affiliate, with a… · DevelopmentScreen
 - `DraftLotteryScreen.tsx` (695) The draft lottery show. · DraftLotteryScreen
 - `DraftRankingsScreen.tsx` (392) NHL Draft Prospect Rankings — the analyst/media consensus board of the draft-eligible class, modelled on real prospect services (Central Scouting,… · DraftRankingsScreen
-- `DraftRankingsScreen.tsx` (392) NHL Draft Prospect Rankings — the analyst/media consensus board of the draft-eligible class, modelled on real prospect services (Central Scouting,… · DraftRankingsScreen
-- `DraftRankingsScreen.tsx` (392) NHL Draft Prospect Rankings — the analyst/media consensus board of the draft-eligible class, modelled on real prospect services (Central Scouting,… · DraftRankingsScreen
 - `DraftScreen.tsx` (951) — · DraftScreen
 - `DynamicsScreen.tsx` (258) DynamicsScreen — FM-style squad dynamics: cohesion/atmosphere/leadership, a hierarchy pyramid, social groups, and a happiness grid. · DynamicsScreen
 - `FeedScreen.tsx` (669) The Feed (docs/THE-FEED.md) — the league's social layer. · FeedScreen
 - `FinancesScreen.tsx` (417) — · FinancesScreen
 - `FreeAgentMarketScreen.tsx` (501) The Free Agents tab (DEPTH 2) — the open market as its own destination, like Scouting: filter chips, name search, shortlist stars, two-way interest… · FreeAgentMarketScreen
-- `FreeAgentMarketScreen.tsx` (501) The Free Agents tab (DEPTH 2) — the open market as its own destination, like Scouting: filter chips, name search, shortlist stars, two-way interest… · FreeAgentMarketScreen
-- `FreeAgentMarketScreen.tsx` (501) The Free Agents tab (DEPTH 2) — the open market as its own destination, like Scouting: filter chips, name search, shortlist stars, two-way interest… · FreeAgentMarketScreen
-- `GMCareerScreen.tsx` (274) — · GMCareerScreen
-- `GMCareerScreen.tsx` (274) — · GMCareerScreen
 - `GMCareerScreen.tsx` (274) — · GMCareerScreen
 - `HistoryScreen.tsx` (1064) — · HistoryScreen
 - `InboxScreen.tsx` (1325) — · BreakingTag, InboxScreen
-- `InboxScreen.tsx` (1325) — · BreakingTag, InboxScreen
-- `InboxScreen.tsx` (1325) — · BreakingTag, InboxScreen
-- `JobMarketScreen.tsx` (322) Job Market — hire staff from the open market: head coaches (with roster-fit preview) and scouts. · JobMarketScreen
-- `JobMarketScreen.tsx` (322) Job Market — hire staff from the open market: head coaches (with roster-fit preview) and scouts. · JobMarketScreen
 - `JobMarketScreen.tsx` (322) Job Market — hire staff from the open market: head coaches (with roster-fit preview) and scouts. · JobMarketScreen
 - `LeadershipScreen.tsx` (224) Leadership — name your captain, hand out the A's, set sweater numbers. · LeadershipScreen
 - `LeagueScreen.tsx` (699) LeagueScreen — EHM-style mega-screen for the League section. · LeagueScreen
@@ -946,14 +916,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `MentorshipScreen.tsx` (101) — · MentorshipScreen
 - `NegotiationScreen.tsx` (733) The negotiation room — a stateful, multi-round contract table. · NegotiationScreen
 - `NewCareerScreen.tsx` (162) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
-- `NewCareerScreen.tsx` (162) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
-- `NewCareerScreen.tsx` (162) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1099) — · OffseasonScreen
 - `PlayerProfileScreen.tsx` (2576) Player Profile — tabbed FM-style view. · PlayerProfileScreen
-- `PlayerProfileScreen.tsx` (2576) Player Profile — tabbed FM-style view. · PlayerProfileScreen
-- `PlayerProfileScreen.tsx` (2576) Player Profile — tabbed FM-style view. · PlayerProfileScreen
-- `PlayoffsScreen.tsx` (381) The Playoffs (docs/PLAYOFFS.md §4): the GM's own series first (the score, what the next game means, the storylines and the leaders, the staff… · PlayoffsScreen
-- `PlayoffsScreen.tsx` (381) The Playoffs (docs/PLAYOFFS.md §4): the GM's own series first (the score, what the next game means, the storylines and the leaders, the staff… · PlayoffsScreen
 - `PlayoffsScreen.tsx` (381) The Playoffs (docs/PLAYOFFS.md §4): the GM's own series first (the score, what the next game means, the storylines and the leaders, the staff… · PlayoffsScreen
 - `PreDraftMeetingScreen.tsx` (205) The pre-draft war room — the scouting year's big meeting, a week before the draft. · PreDraftMeetingScreen
 - `ScheduleScreen.tsx` (220) — · ScheduleScreen
@@ -961,29 +925,17 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScoutProfileScreen.tsx` (195) Scout profile — a staff scout's page: attributes, info & current assignment, and the players he's watching / has surfaced. · ScoutProfileScreen
 - `ScoutingScreen.tsx` (1998) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
 - `SettingsScreen.tsx` (339) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
-- `SettingsScreen.tsx` (339) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
-- `SettingsScreen.tsx` (339) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (301) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
-- `SquadScreen.tsx` (811) — · SquadScreen
-- `SquadScreen.tsx` (811) — · SquadScreen
 - `SquadScreen.tsx` (811) — · SquadScreen
 - `StaffBriefingScreen.tsx` (209) The convened Staff Meeting — the interactive war-room. · StaffBriefingScreen
 - `StaffMeetingScreen.tsx` (253) StaffMeetingScreen — the GM's meeting with his staff. · StaffMeetingScreen
 - `StandingsScreen.tsx` (333) — · StandingsScreen
-- `StandingsScreen.tsx` (333) — · StandingsScreen
-- `StandingsScreen.tsx` (333) — · StandingsScreen
 - `StatsScreen.tsx` (163) — · StatsScreen
 - `TacticsScreen.tsx` (1503) — · TacticsScreen
 - `TeamScreen.tsx` (1003) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
-- `TeamScreen.tsx` (1003) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
-- `TeamScreen.tsx` (1003) TeamScreen — EHM-style mega-screen for the Team section. · TeamScreen
 - `TeamStatsScreen.tsx` (243) TeamStatsScreen — Team > Statistics tab. · TeamStatsScreen
 - `TitleScreen.tsx` (201) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
-- `TitleScreen.tsx` (201) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
-- `TitleScreen.tsx` (201) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
-- `TradesScreen.tsx` (2180) — · TradesScreen
-- `TradesScreen.tsx` (2180) — · TradesScreen
-- `TradesScreen.tsx` (2180) — · TradesScreen
+- `TradesScreen.tsx` (2206) — · TradesScreen
 - `TrainingCampScreen.tsx` (669) Training camp — the BATTLES camp (depth audit 2026-09 §5). · TrainingCampScreen
 - `WaiverWireScreen.tsx` (114) — · WaiverWireScreen
 - `WarRoomScreen.tsx` (142) The Deadline War Room (Season Rhythm M4) — staged while the sim holds on deadline day. · WarRoomScreen
