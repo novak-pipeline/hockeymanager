@@ -13515,6 +13515,7 @@ export class Career {
       year: this.year,
       dealYear: this.dealYear,
       rng: this.rngFor(8003),
+      summerOf: this.year,
       ...this.resignPersonaCtx(),
     })
     this.shapeAiDeals(ai.signings)
@@ -15613,6 +15614,7 @@ export class Career {
           year: this.year,
           dealYear: this.dealYear,
           rng,
+          summerOf: this.year,
           ...this.resignPersonaCtx(),
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length

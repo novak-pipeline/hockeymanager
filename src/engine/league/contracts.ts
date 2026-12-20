@@ -613,8 +613,15 @@ export function aiResignDay(args: {
    *  Absent -> the original "keep anyone >= 55" rule. */
   personaOf?: (teamId: TeamId) => { loyalty: number; capDiscipline: number }
   postureOf?: (teamId: TeamId) => 'contend' | 'retool' | 'rebuild'
+  /** The league year whose summer it is. A re-signing is a deal for NEXT
+   *  season, so it has to fit next season's books (see {@link capHitFor}):
+   *  every other expiring contract is already off them. Absent: this
+   *  season's books, with every expiring deal still counted, which made
+   *  clubs with real room let their best young RFAs walk for nothing
+   *  (docs/CONTRACTS-AUDIT.md). */
+  summerOf?: number
 }): { signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> } {
-  const { teams, players, userTeamId, year, rng } = args
+  const { teams, players, userTeamId, year, rng, summerOf } = args
   const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> = []
 
   // The farm side is aiResignFarmDay.
@@ -650,7 +657,9 @@ export function aiResignDay(args: {
         if (!offerAcceptable(player, ask, ask, rng)) continue
       }
       const ask = askTerms(player, year)
-      const prospective = capUsedFor(team, players) - player.contract.salary + ask.salary
+      const prospective = summerOf === undefined
+        ? capUsedFor(team, players) - player.contract.salary + ask.salary
+        : capUsedFor(team, players, summerOf) - capHitFor(player, summerOf) + ask.salary
       if (prospective > team.finances.salaryCap) continue
       // A disciplined GM keeps a cushion — but never at the cost of his best.
       if (args.personaOf) {
@@ -664,7 +673,7 @@ export function aiResignDay(args: {
           .some((p) => p.id === player.id)
         if (!topThree && prospective > team.finances.salaryCap - cushion) continue
       }
-      signPlayer({ team, player, salary: ask.salary, years: ask.years, year: args.dealYear ?? year, players })
+      signPlayer({ team, player, salary: ask.salary, years: ask.years, year: args.dealYear ?? year, players, summerOf })
       signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years })
     }
   }
