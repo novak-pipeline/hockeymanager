@@ -56,6 +56,7 @@ interface FootState {
 interface RigLock {
   L: FootState | null
   R: FootState | null
+  curve: [number, number]
   rx: number
   rz: number
   who: string
@@ -118,7 +119,7 @@ export class FootLock {
     const B = rig.bones
     let st = this.rigs.get(rig)
     if (!st || st.who !== who || !(dt > 0)) {
-      st = { L: null, R: null, rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
+      st = { L: null, R: null, curve: [0, 0], rx: r.position.x, rz: r.position.z, who, hs: [B.hips.position.y, 0], gd: [0, 0] }
       this.rigs.set(rig, st)
       return
     }
@@ -187,6 +188,9 @@ export class FootLock {
     const still = free || !FOOT_LOCK.plant ? 0 : 1 - Math.min(1, Math.max(0, (sp - FOOT_LOCK.stillFt) / (FOOT_LOCK.goFt - FOOT_LOCK.stillFt)))
     const k = 1 - Math.exp(-dt / FOOT_LOCK.tau)
     const yaw = r.rotation.y
+    // Let the underpush finish as speed falls through the coast blend.
+    const turn = -r.rotation.z * (1 - Math.max(rig.coast, rig.brake)) * rig.skatingLoad
+    followSpring(st.curve, turn, 0.047, dt)
     for (const h of ['L', 'R'] as const) {
       const c = clipAnk[h]
       const onIce = c.y < d.skate + FOOT_LOCK.onIceFt
@@ -202,14 +206,20 @@ export class FootLock {
         const recovery = rig.skatingLoad / (1 + 1.25 * _off.z * _off.z)
         _off.x *= 1 - 0.09 * rig.skatingLoad - 0.12 * recovery
         _off.z *= 1 - 0.53 * recovery
-        _off.x += (side * 0.49 - 0.77 * rig.brake - _off.x) * settle * 0.86
-        _off.z += (0.24 + rig.brake * (0.43 + side * 0.27) - _off.z) * settle * 0.94
+        _off.x += (side * 0.49 * (1 - 0.65 * rig.brake) + 0.16 * rig.brake - _off.x) * settle * 0.86
+        _off.z += (0.24 + rig.brake * (0.35 - side * 0.55) - _off.z) * settle * 0.94
         // Place the outside skate ahead of the support skate through
         // the bank. Keep its path continuous through a change of edge.
-        const curve = -r.rotation.z * (1 - settle) * rig.skatingLoad
+        const curve = st.curve[0] * rig.skatingLoad
         _off.z -= side * curve * 0.64
         _off.x += curve * 0.42
-        if (f.local) _off.lerp(f.local, rig.skatingLoad * Math.exp(-dt / 0.052))
+        // Separate the paths in depth before the outside foot crosses.
+        const bank = Math.min(1, Math.abs(curve) * 2.35)
+        const beat = 0.5 - 0.5 * rig.crossBeat
+        const step = bank * bank * beat
+        _off.z -= side * curve * (bank * (0.65 + beat * 1.32))
+        _off.x += (curve * 0.32 - side * 0.84 - _off.x) * step
+        if (f.local) _off.lerp(f.local, Math.exp(-dt / (0.052 + 0.045 * Math.min(1, 4 * bank))) * (rig.skatingLoad + bank * (1 - rig.skatingLoad ** 2) * 0.48))
         else f.local = new THREE.Vector3()
         f.local.copy(_off)
         c.copy(_off).applyQuaternion(r.quaternion).add(r.position)
@@ -218,7 +228,7 @@ export class FootLock {
         // Avoid interpolating through a reversed toe at push-off.
         const heading = yaw + 1.57 * rig.brake + 1.2 * curve + side * (1 - settle) * 0.14
         _pq.setFromAxisAngle(_off.set(0, 1, 0), heading)
-        _pq.multiply(_fq.setFromAxisAngle(_off.set(0, 0, 1), r.rotation.z * 0.65 - 0.19 * rig.brake))
+        _pq.multiply(_fq.setFromAxisAngle(_off.set(0, 0, 1), r.rotation.z * 0.65 - 0.34 * rig.brake))
         if (rig.skatingLoad >= 1) footQ[h].copy(_pq)
         else {
           skateContact(footQ[h], lift, rig.skatingLoad)
@@ -228,7 +238,7 @@ export class FootLock {
         // edge that offset is shorter in world Y than in an upright boot.
         const up = _off.set(0, 1, 0).applyQuaternion(footQ[h]).y
         const edge = d.skate * (1 - Math.max(0.78, up))
-        const rise = 0.078 * Math.tanh(lift * 3) * (1 - settle) * (1 - Math.abs(curve))
+        const rise = 0.078 * Math.tanh(lift * 3) * (1 - settle) * (1 - bank)
         c.y = y - (lift - rise + edge + 0.012) * rig.skatingLoad
         moved = true
       } else f.local = null
@@ -243,7 +253,7 @@ export class FootLock {
       f.w += ((f.planted ? still : 0) - f.w) * k
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
-      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw)
+      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.1)
     }
   }
 

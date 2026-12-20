@@ -123,7 +123,7 @@ import { officialSpots, clearSpot, simFacingOf, OFFICIALS, type OfficialRole } f
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { FootLock } from './footLock'
+import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { HIT_BODY, bendEnd, bendRig, hitBend, hitterBend, meetShift, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
@@ -660,6 +660,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private atlasTex!: THREE.CanvasTexture
   private atlasDirty = false
   private blobs!: THREE.InstancedMesh
+  private shavings!: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
   private reflectRT!: THREE.WebGLRenderTarget
   private readonly reflectCam = new THREE.PerspectiveCamera()
   private static readonly BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
@@ -2019,11 +2020,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.blobs = new THREE.InstancedMesh(
       blobGeo,
       new THREE.MeshBasicMaterial({ map: this.arena.blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
-      rigs.length + 1
+      rigs.length * 3 + 1
     )
     this.blobs.frustumCulled = false
     this.blobs.renderOrder = 1
     this.scene.add(this.blobs)
+    const snow = new THREE.BufferGeometry()
+    snow.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 72 * rigs.length), 3))
+    this.shavings = new THREE.Points(snow, new THREE.PointsMaterial({
+      size: 0.14, transparent: true, opacity: 0.68, depthWrite: false, toneMapped: false,
+    }))
+    this.shavings.frustumCulled = false
+    this.scene.add(this.shavings)
   }
 
   /**
@@ -4953,7 +4961,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         else if (d < -Math.PI / 2) d += Math.PI
         want = Math.max(-0.85, Math.min(0.85, d)) * onIce * Math.min(1, (v - 2.5) / 3)
       }
-      cur.off = prev.off + (want - prev.off) * k
+      cur.off = (prev.off + (want - prev.off) * k) * (1 - rig.brake)
       if (Math.abs(cur.off) < 1e-4) continue
       // turn the foot about world up at the ankle: local' = parentWorld⁻¹ · R_y · world
       foot.getWorldQuaternion(this.sQ)
@@ -5125,6 +5133,34 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
     m.makeScale(1.1, 1, 1.1).setPosition(this.puck.x, 0.035, this.puck.z)
     this.blobs.setMatrixAt(poses.length, m)
+    const snow = this.shavings.geometry.getAttribute('position')
+    let flakes = 0
+    let count = poses.length + 1
+    for (const p of poses) {
+      if (!p.rig.visible || !p.rig.skatingLoad) continue
+      for (const foot of [p.rig.bones.foot_L, p.rig.bones.foot_R]) {
+        const e = foot.matrixWorld.elements
+        m.makeScale(1.45, 1, 1.45).setPosition(e[12], 0.042, e[14])
+        this.blobs.setMatrixAt(count++, m)
+        if (p.rig.brake <= 0.3) continue
+        // Emit along the runner, out across its edge. Reconstruct the
+        // short ballistic arcs from the game clock so paused views hold.
+        const force = (p.rig.brake - 0.3) / 0.7
+        for (let j = 0; j < 36 * force; j++) {
+          const t = (this.clockPos * 5 + j * 0.618) % 1
+          const along = ((j * 0.347) % 1 - 0.5) * (1 + t)
+          const out = t * force * (0.5 + (j * 0.73) % 1)
+          snow.setXYZ(flakes++, e[12] - e[4] * 0.74 + e[8] * along - e[0] * out,
+            0.04 + out * (1 - t) * 2.4, e[14] - e[6] * 0.74 + e[10] * along - e[2] * out)
+        }
+      }
+    }
+    this.shavings.visible = flakes > 0
+    if (flakes) {
+      this.shavings.geometry.setDrawRange(0, flakes)
+      snow.needsUpdate = true
+    }
+    this.blobs.count = count
     this.blobs.instanceMatrix.needsUpdate = true
   }
 
@@ -5632,7 +5668,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
       ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, Math.hypot(pose.vx, pose.vz) / 8)
       : 0
-    pose.rig.brake = load * (pose.layer?.stopWeight() ?? 0)
+    pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78)
+    const stop = pose.rig.brakeSpring
+    if (!load) stop[0] = stop[1] = 0
+    else followSpring(stop, load * (pose.layer?.stopWeight() ?? 0), 0.065, dt)
+    pose.rig.brake = stop[0] < 0.001 ? 0 : stop[0]
     pose.rig.coast = load * Math.max(0, Math.min(1, (18 - Math.hypot(pose.vx, pose.vz)) / 6))
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null

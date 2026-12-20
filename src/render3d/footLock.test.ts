@@ -59,3 +59,24 @@ it('gathers both runners under a glide and turns them together for a stop', () =
     }
   }
 })
+
+it('steps across in front of the support foot on either bank', () => {
+  for (const sign of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+    const lock = new FootLock()
+    rig.crossBeat = -1
+    for (let i = 0; i < 30; i++) {
+      const pose = skaterPose(0, 0.75, sign)
+      pose.bodyRoll = sign * 0.76
+      rig.apply(0, i / 2, 0, pose, { mode: 'carry' }, null, null, 1)
+      lock.step(rig, 'cross', 1 / 30, false)
+    }
+    const { foot_L: left, foot_R: right } = rig.bones
+    const delta = right.getWorldPosition(new Vector3()).sub(left.getWorldPosition(new Vector3()))
+    expect(sign * delta.z).toBeGreaterThan(1)
+    expect(delta.x).toBeGreaterThan(0.6)
+    for (const foot of [left, right]) {
+      expect(Math.abs(foot.getWorldPosition(new Vector3()).y - rig.dims.skate)).toBeLessThan(0.1)
+    }
+  }
+})
