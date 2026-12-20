@@ -44,13 +44,14 @@ vitest config; read the `CA_OUT` JSON.
 | 2 | **Asking again worked.** The agent conceded a share of the gap every round, whether the GM moved or not, with no floor. | The same 75% offer signed 11 of 24 men, depth players at three-quarters of their ask in 5-12 rounds (Devine $3.10M on a $4.13M ask). The same 85% offer walked a star's ask down 15% over 30 rounds (Reinhart $7.93M to $6.75M). | **Fixed** b6715c07: 0 of 25 sign, all pause within 2-9 rounds |
 | 3 | **Good-faith bargaining was punished, and the two routes disagreed.** A good-faith ladder from 80% could pause a star after two rounds. The re-sign window's counter was the full ask less a sliver, the same every time. | Ladder 0.80 +2%: 15 of 24 signed, 9 paused (stars after 2 rounds). Window: 0.90 and 0.85 countered 25 of 25 at ~99% of the ask; 0.88 tabled thirteen times, countered thirteen times. Room grinds to 75%, window demands 99%. | **Fixed** b6715c07: ladder signs 20 of 25 at 88-100% of the ask; the window counters at the camp's floor (90-97% of the ask) and tabling it is a yes |
 | 4 | **A no-move clause bought a discount from anyone.** An unasked-for full NMC was worth ~4-5% of salary even to a 24-year-old depth forward. | 0.92 + full NMC signed 12 of 24, more than the full ask with no clause (11 of 24). | **Fixed** 21993390: 8 of 25 |
-| 5 | **The stated ask didn't sign.** Men who expect a clause refuse their own salary and term without it. The screen does show "wants full no-move protection", but the reply didn't say what was missing. | "Ask" with no clause: 13 of 24 open, not signed. | **Partly fixed** b6715c07: the agent now names the missing clause when money and term already match |
+| 5 | **The stated ask didn't sign.** Men who expect a clause refuse their own salary and term without it. The screen does show "wants full no-move protection", but the builder opened every offer with no clause and no bonus. | "Ask" with no clause: 10-13 of 24-28 open, not signed. | **Fixed** b6715c07 (agent names the missing clause) and 11070155 (the builder starts with his clause and bonus): full ask as seeded signs 28 of 28 |
 | 6 | **Once clubs could afford their own men, the July 1 class thinned.** With #1 fixed, every UFA a club wanted and could fit re-signed in June. | UFAs rated 70+ reaching July 1: 8, 7, 8, 13 a summer (before #1: 16, 10, 16, 19). | **Fixed** efa016f0: some unrestricted men test the market by personality; 10, 12, 16, 20 a summer; unsigned 70+ at opening night still 0 |
-| 7 | **No RFA discount.** RFA re-signings price at the full open-market ask. | RFA 75-79 re-signed at 6.26% of the cap vs UFA 75-79 at 5.31%; ask share 1.0 for every RFA band. Real RFAs (bridge deals, arbitration comparables) sign under UFA value. | Open |
-| 8 | **AI clubs never extend in-season.** Every AI re-signing happens in one June batch. | ~250-300 AI re-signings a summer, 1 AI "extension" in four seasons. No star extension news in the winter. | Open (feature-sized) |
-| 9 | **35+ multi-year deals are common.** | 209 multi-year deals for men 35+ in four summers (~52 a year), some at 39-40 on three years (Zuccarello 40 x3, Palat 36 x3 at a fringe rating). Most are farm or minimum deals; the cap charge on retirement does apply. | Open, low |
-| 10 | **A few AI clubs open the season over the cap.** | 1-3 clubs a year at 100.2-106.1% (MIN 106.1% in 2028). After #1: 1 a year at 100.3-103.2%. | Open, low |
-| 11 | **Offer sheets: one a year, never matched.** | AI-AI offer sheets 1 a year, all walked (Wallstedt G 89 MIN to PIT at 16.3% x8). One at the user in four years. Frequency is right; a club never matching is not. | Open, low |
+| 7 | **No RFA discount.** RFA re-signings price at the full open-market ask. | RFA 75-79 re-signed at 6.2% of the cap vs UFA 75-79 at 5.2%; ask share 1.0 for every RFA band. Real RFAs (bridge deals, arbitration comparables) sign under UFA value. | **Fixed** 8f01551c: restricted years 20% under market (10% with arbitration rights); RFAs re-sign at 0.90-0.93 of market; 75-79 RFA 5.5% vs UFA 5.3% (the UFA band includes 31+ veterans on age discounts) |
+| 8 | **AI clubs never extend in-season.** Every AI re-signing happens in one June batch. | ~250-300 AI re-signings a summer, 1 AI "extension" in four seasons. No star extension news in the winter. | **Fixed** e0eb8f36: 43, 34, 30, 19 early AI extensions a season (summer 60, fall 43, pre-deadline 23 over four), each a news line |
+| 9 | **35+ multi-year deals.** | First read was inflated: the harness reported summer terms one year long (fixed 11070155). Corrected: 61 multi-year deals for men 35+ in four summers, 22 of them for men 38+ (Ovechkin at 42, Giroux at 39, Crosby at 40). | **Fixed** ebe322ef: two years at most from 35, one from 38, a year more for the elite; 38+ multi-year 22 to 1, 35+ 61 to 37 |
+| 10 | **A few AI clubs open the season over the cap.** | 1-3 clubs a year at 100.2-106.1% (MIN 106.1% in 2028). Cause after #1: the AI opening chart promoted farm men with no cap check (every day-0 case). | **Fixed** 6cab6d9f: 2026 none, 2027 DET 100.4% (a day-one emergency recall, LTIR-style), 2028 STL 100.0% (every farm option already at the minimum). TOR 2025 is the imported real roster |
+| 11 | **Offer sheets: one a year, never matched.** | AI-AI offer sheets 1 a year, all walked (Wallstedt G 89 MIN to PIT at 16.3% x8). The owner checked this season's books, with every expiring deal still on them. | **Fixed** ebe322ef: next-season books, and an owner short of room for a good young man sends a depth contract down to match; the one AI-AI sheet in the re-run was matched |
+| 12 | **Top goalies are priced like scoring stars.** | Goalie asks follow the skater curve: Logan Thompson extended one year at $17.7M, Scott Wedgewood re-signed at $11.75M; goalies 78+ went from 4.8% to 7.0% of the cap over four seasons. | Open |
 
 Checked and **healthy**:
 
@@ -100,11 +101,11 @@ signs.
 
 ## What's left, ranked
 
-1. RFA leverage discount (#7): RFA asks priced a step under the UFA ask, for
-   the AI and the user alike, with arbitration comparables as the ceiling.
-2. AI in-season extensions (#8): contenders lock up their stars in the
-   winter, and the news says so.
-3. Clauses in the shown ask (#5): an option to seed the offer builder with the
-   clause he wants, or show its price next to the demand.
-4. 35+ term (#9) and the last over-cap openings (#10).
-5. AI matching offer sheets (#11).
+1. Goalie pricing (#12): a goalie curve of its own, so a starter is paid like
+   a starter and not like a 90-point winger.
+2. RFA leverage in the room: the restricted price applies, but arbitration
+   comparables don't yet cap an RFA's ask the way a hearing would.
+3. User offer sheets still read the owner's match odds off overpay and fit
+   only; an AI owner doesn't yet clear room to match the GM's sheet.
+4. In-season emergency recalls can still put a club a call-up over the cap
+   with no LTIR bookkeeping behind it.
