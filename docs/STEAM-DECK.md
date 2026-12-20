@@ -77,6 +77,20 @@ The save folder is ready for Auto-Cloud:
   keep, which is the right question.
 - Old saves (plain JSON from before compression, and every save from before achievements) still load
   (`src/main/saves.test.ts`, `src/engine/career/achievements.career.test.ts`).
+- **Autosave rotation** (`rotateAutosaves` in `src/main/saves.ts`): the game keeps the last N autosaves (Settings →
+  Saves: 1, 3, 5, 10 or 20; default 5) as `autosave.json`, `autosave-1.json` … `autosave-(N-1).json`. Autosaves run
+  every ~12 seconds of play, so a copy only moves down the line when the newest copy is at least five minutes older
+  than it; five copies cover at least twenty minutes of play. A damaged autosave is never rotated in over a good one.
+  Turning the number down deletes the copies past it. Every copy is its own `*.json`, so Auto-Cloud carries them.
+- **Damaged saves** (cut off, garbled bytes, zeros after a power cut, not a career): the main process reports them
+  with a `SAVE_DAMAGED:` message; the save list shows them with a DAMAGED tag instead of hiding them; Continue on the
+  title skips them; loading one finds the newest autosave that opens (`src/renderer/lib/saveRecovery.ts`) and asks
+  "Load the autosave?" with its club, season and time, instead of failing.
+- **Tests** (`src/main/saveRecovery.test.ts`): rotation order, spacing, turning the count down, a damaged autosave
+  kept out of the rotation; a file cut off halfway, garbled bytes, zeros, junk text and a non-career JSON all read as
+  damaged, and recovery lands on the newest good copy and plays on; and real saves exported by the game's own code at
+  four past commits (2026-06-19, 07-20, 10-04, 12-13; fictional league) in `src/main/__fixtures__/old-saves` list,
+  load, play a week and save again.
 
 ## 4. Achievements
 

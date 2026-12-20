@@ -11,8 +11,8 @@ const api = {
   /** DEV ONLY: true when the main process enabled the viewer-truth probe (never packaged). */
   devViewerProbe: ipcRenderer.sendSync('dev:viewerProbe') === true,
   saves: {
-    write: (slot: string, json: string): Promise<void> =>
-      ipcRenderer.invoke('saves:write', slot, json),
+    write: (slot: string, json: string, keep?: number): Promise<void> =>
+      ipcRenderer.invoke('saves:write', slot, json, keep),
     read: (slot: string): Promise<string> => ipcRenderer.invoke('saves:read', slot),
     list: (): Promise<
       Array<{
@@ -30,6 +30,7 @@ const api = {
           record?: { gp: number; w: number; l: number; otl: number; pts: number }
           headlines?: string[]
         }
+        damaged?: boolean
       }>
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)

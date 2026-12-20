@@ -3098,6 +3098,10 @@ button.dash-banner:hover { filter: brightness(1.12); }
   padding: 1px 5px; border-radius: var(--radius-pill);
   background: rgba(34,211,238,0.16); color: var(--cyan);
 }
+/* A question asked over an open modal (the save list's recovery offer, the mods warning) sits above it. */
+.modal-backdrop.choice-backdrop { z-index: 130; }
+.savemgr-tag.bad, .savemgr-load .savemgr-tag.bad { background: rgba(var(--goal-rgb),0.18); color: var(--red); }
+.savemgr-row.damaged .savemgr-meta { white-space: normal; }
 .savemgr-meta { display: block; color: var(--muted); font-size: var(--fs-sm); }
 .savemgr-meta.dim { font-size: var(--fs-xs); opacity: 0.8; font-variant-numeric: tabular-nums; }
 .savemgr-actions { display: flex; gap: var(--sp-1); flex-shrink: 0; }

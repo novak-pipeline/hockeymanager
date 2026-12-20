@@ -6,7 +6,7 @@ import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, Watche
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
-import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
+import { listCareerSaves, loadCareerOrRecover, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { MatchViewer } from './MatchViewer'
@@ -153,17 +153,19 @@ export function App(): JSX.Element {
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
-  const resumeInfo: ResumeInfo | null = saves.length > 0
+  // Continue opens the newest save that reads; a damaged file is left to Load, which offers the autosave (docs/STEAM-DECK.md §3).
+  const newestGood = saves.find((sv) => !sv.damaged)
+  const resumeInfo: ResumeInfo | null = newestGood
     ? {
-        slot: saves[0]!.slot,
-        teamName: saves[0]!.teamName,
-        ...(saves[0]!.teamAbbr ? { teamAbbr: saves[0]!.teamAbbr } : {}),
-        ...(saves[0]!.teamColors ? { teamColors: saves[0]!.teamColors } : {}),
-        year: saves[0]!.year,
-        phase: saves[0]!.phase,
-        savedAt: saves[0]!.savedAt,
-        ...(saves[0]!.record ? { record: saves[0]!.record } : {}),
-        ...(saves[0]!.headlines ? { headlines: saves[0]!.headlines } : {}),
+        slot: newestGood.slot,
+        teamName: newestGood.teamName,
+        ...(newestGood.teamAbbr ? { teamAbbr: newestGood.teamAbbr } : {}),
+        ...(newestGood.teamColors ? { teamColors: newestGood.teamColors } : {}),
+        year: newestGood.year,
+        phase: newestGood.phase,
+        savedAt: newestGood.savedAt,
+        ...(newestGood.record ? { record: newestGood.record } : {}),
+        ...(newestGood.headlines ? { headlines: newestGood.headlines } : {}),
       }
     : null
 
@@ -246,11 +248,15 @@ export function App(): JSX.Element {
       ...(info ? { team: { name: info.teamName, abbr: info.teamAbbr ?? '', ...(info.teamColors ? { colors: info.teamColors } : {}) } } : {}),
     })
     try {
-      const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
+      // A damaged file offers the newest autosave that opens (docs/STEAM-DECK.md §3).
+      const [opened] = await Promise.all([loadCareerOrRecover(slot, info?.saveName ?? fallbackName, () => setLoading(null)), beat(450)])
+      if (!opened) return
+      const { snapshot } = opened
       // Made with other mods than the ones running? Say so before loading (docs/WORKSHOP.md).
       if (!(await checkSaveMods(snapshot.mods, () => setLoading(null)))) return
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
+      if (opened.recoveredWhen) toast(t('saves.recovered', { when: opened.recoveredWhen }), 'success')
       void syncCardCollection(client)
       setUserTeam(await clubInCareer(client, fallbackName))
       // Call ids are per-career counters that restart at zero, so a seen-set
@@ -1055,7 +1061,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       busyRef.current = true
       setBusy(true)
       try {
-        const snapshot = await loadCareer(slot)
+        const opened = await loadCareerOrRecover(slot, label)
+        if (!opened) return
+        const { snapshot } = opened
         if (!(await checkSaveMods(snapshot.mods))) return
         const res = await client.importSave(snapshot)
         if (res.type === 'error') {
@@ -1073,7 +1081,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         setHistory([])
         setSavesOpen(false)
         bumpRefresh()
-        toast(`Loaded “${label}”`, 'success')
+        toast(opened.recoveredWhen ? t('saves.recovered', { when: opened.recoveredWhen }) : `Loaded “${label}”`, 'success')
       } catch (err) {
         toast(`Load failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
       } finally {

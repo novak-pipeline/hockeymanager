@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteCareerSave, listCareerSaves, type CareerSaveInfo } from '../lib/saves'
+import { isAutosaveSlot } from '../lib/saveRecovery'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { fmtDate } from './format'
@@ -134,21 +135,22 @@ export function SaveManager(props: {
             <p className="savemgr-empty">{t('saves.empty')}</p>
           )}
           {(rows ?? []).map((r, i) => (
-            <div className={`savemgr-row${r.slot === 'autosave' ? ' auto' : ''}`} key={r.slot}>
+            <div className={`savemgr-row${isAutosaveSlot(r.slot) ? ' auto' : ''}${r.damaged ? ' damaged' : ''}`} key={r.slot} data-slot={r.slot}>
               {r.teamAbbr ? (
                 <ClubCrest name={r.teamName} abbr={r.teamAbbr} {...(r.teamColors ? { colors: r.teamColors } : {})} size={40} className="savemgr-crest" />
               ) : (
                 <span className="savemgr-icon">
-                  <Icon size={18}>{r.slot === 'autosave' ? <Icons.Bell /> : <Icons.History />}</Icon>
+                  <Icon size={18}>{isAutosaveSlot(r.slot) ? <Icons.Bell /> : <Icons.History />}</Icon>
                 </span>
               )}
               <span className="savemgr-id">
                 <span className="savemgr-name">
                   {r.saveName}
-                  {r.slot === 'autosave' && <span className="savemgr-tag">{t('saves.auto')}</span>}
+                  {isAutosaveSlot(r.slot) && <span className="savemgr-tag">{t('saves.auto')}</span>}
+                  {r.damaged && <span className="savemgr-tag bad">{t('saves.damaged')}</span>}
                 </span>
                 <span className="savemgr-meta">
-                  {r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {tMaybe(`phase.${r.phase}`, r.phase)}
+                  {r.damaged ? t('saves.damagedMeta') : <>{r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {tMaybe(`phase.${r.phase}`, r.phase)}</>}
                 </span>
                 <span className="savemgr-meta dim">
                   {timeLabel(r.savedAt, r.mtimeMs)} · {sizeLabel(r.sizeBytes)}
@@ -164,7 +166,7 @@ export function SaveManager(props: {
                 >
                   {t('common.load')}
                 </button>
-                {props.mode === 'manage' && r.slot !== 'autosave' && (
+                {props.mode === 'manage' && !isAutosaveSlot(r.slot) && (
                   <button
                     className="btn btn-sm"
                     disabled={busy}

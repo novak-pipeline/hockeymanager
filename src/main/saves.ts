@@ -44,7 +44,18 @@ export interface SaveListEntry {
   mtimeMs: number
   sizeBytes: number
   header: SaveHeader
+  /** The file is there but cannot be opened: cut off, garbled, or not a save at all. Listed so the player sees it
+   *  and the game can offer the newest good autosave instead (src/renderer/lib/saveRecovery.ts). */
+  damaged?: boolean
 }
+
+/** The autosave slot and its rotated copies, newest first: autosave, autosave-1 … autosave-(keep-1). */
+export const AUTOSAVE_SLOT = 'autosave'
+export const AUTOSAVE_KEEP_DEFAULT = 5
+export const AUTOSAVE_KEEP_MAX = 20
+/** Rotated copies sit at least this far apart, so twelve-second autosaves never push a whole session out in a minute. */
+export const AUTOSAVE_ROTATE_GAP_MS = 5 * 60 * 1000
+export const isAutosaveSlot = (slot: string): boolean => slot === AUTOSAVE_SLOT || /^autosave-\d{1,2}$/.test(slot)
 
 function assertValidSlot(slot: string): void {
   if (typeof slot !== 'string' || !SLOT_PATTERN.test(slot)) {
@@ -71,9 +82,10 @@ const slotPath = (slot: string): string => join(savesDir(), `${slot}.json`)
  */
 let tmpCounter = 0
 
-export async function writeSave(slot: string, json: string): Promise<void> {
+export async function writeSave(slot: string, json: string, opts: { keep?: number; gapMs?: number } = {}): Promise<void> {
   assertValidSlot(slot)
   if (typeof json !== 'string') throw new Error('save payload must be a string')
+  if (slot === AUTOSAVE_SLOT) await rotateAutosaves(opts.keep ?? AUTOSAVE_KEEP_DEFAULT, opts.gapMs)
   const dest = slotPath(slot)
   // A temp name of its own per write: two writes of one slot (autosave racing a manual save) never share a file.
   const tmp = `${dest}.${process.pid}-${++tmpCounter}.tmp`
@@ -91,6 +103,54 @@ export async function writeSave(slot: string, json: string): Promise<void> {
   } catch (err) {
     await fs.unlink(tmp).catch(() => undefined)
     throw err
+  }
+}
+
+const mtimeOf = async (path: string): Promise<number | null> => {
+  try { return (await fs.stat(path)).mtimeMs } catch { return null }
+}
+
+/**
+ * Autosave rotation: keep the last `keep` autosaves (autosave.json plus autosave-1 … autosave-(keep-1)). Before the
+ * autosave is overwritten, the copy on disk moves down to autosave-1 when the newest rotated copy is at least
+ * AUTOSAVE_ROTATE_GAP_MS older than it; the oldest falls off the end. Copies beyond the kept count (the player turned
+ * the number down) are removed. A damaged autosave is never rotated in over a good copy: it is only copied if it
+ * still unpacks. Each step is a rename, so a crash mid-rotation loses at most the oldest copy.
+ */
+export async function rotateAutosaves(keep: number, gapMs = AUTOSAVE_ROTATE_GAP_MS): Promise<void> {
+  const k = Math.max(1, Math.min(AUTOSAVE_KEEP_MAX, Math.floor(Number.isFinite(keep) ? keep : AUTOSAVE_KEEP_DEFAULT)))
+  const dir = savesDir()
+  // Drop copies past the kept count.
+  for (const f of await fs.readdir(dir)) {
+    const m = /^autosave-(\d{1,2})\.json$/.exec(f)
+    if (m && Number(m[1]) > k - 1) await fs.unlink(join(dir, f)).catch(() => undefined)
+  }
+  if (k <= 1) return
+  const current = slotPath(AUTOSAVE_SLOT)
+  const curMtime = await mtimeOf(current)
+  if (curMtime === null) return
+  const newestCopy = await mtimeOf(slotPath(`${AUTOSAVE_SLOT}-1`))
+  if (newestCopy !== null && curMtime - newestCopy < gapMs) return
+  if (!(await opensCleanly(current))) return
+  for (let i = k - 1; i >= 2; i--) {
+    const from = slotPath(`${AUTOSAVE_SLOT}-${i - 1}`)
+    if ((await mtimeOf(from)) !== null) await fs.rename(from, slotPath(`${AUTOSAVE_SLOT}-${i}`)).catch(() => undefined)
+  }
+  // Copy, not move: if the new autosave's write then fails, autosave.json is still the last good one.
+  const tmp = `${slotPath(`${AUTOSAVE_SLOT}-1`)}.${process.pid}-${++tmpCounter}.tmp`
+  await fs.copyFile(current, tmp)
+  await fs.utimes(tmp, curMtime / 1000, curMtime / 1000).catch(() => undefined)
+  await fs.rename(tmp, slotPath(`${AUTOSAVE_SLOT}-1`))
+}
+
+/** True when the file unpacks and parses as a JSON object: the cheap half of "is this a save" (the snapshot check
+ *  is the renderer's, through validateSnapshot). */
+async function opensCleanly(path: string): Promise<boolean> {
+  try {
+    const parsed: unknown = JSON.parse(await readSlotJson(path))
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+  } catch {
+    return false
   }
 }
 
@@ -115,16 +175,24 @@ async function readSlotJson(path: string): Promise<string> {
   return buf.toString('utf8')
 }
 
+/** Thrown when a save file is there but will not open. The message starts with DAMAGED_PREFIX so the renderer can
+ *  tell it from a missing file across IPC (Electron passes only the message). */
+export const DAMAGED_PREFIX = 'SAVE_DAMAGED:'
+
 export async function readSave(slot: string): Promise<string> {
   assertValidSlot(slot)
+  let text: string
   try {
-    return await readSlotJson(slotPath(slot))
+    text = await readSlotJson(slotPath(slot))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new Error(`save slot "${slot}" not found`)
     }
-    throw err
+    // zlib: unexpected end of file (cut off mid-write or mid-sync), incorrect header check (garbled bytes).
+    throw new Error(`${DAMAGED_PREFIX} save "${slot}" cannot be unpacked (${(err as Error).message})`)
   }
+  if (text.trim() === '' || text.charCodeAt(0) === 0) throw new Error(`${DAMAGED_PREFIX} save "${slot}" is empty`)
+  return text
 }
 
 /**
@@ -176,6 +244,11 @@ export async function listSaves(): Promise<SaveListEntry[]> {
       next[slot] = { mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header }
       entries.push({ slot, mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header })
     } catch {
+      // Listed, not hidden: the player should see that the file is there and broken, and Load offers a way back.
+      try {
+        const stat = await fs.stat(join(dir, file))
+        entries.push({ slot, mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header: {}, damaged: true })
+      } catch { /* gone */ }
       continue
     }
   }
@@ -203,11 +276,11 @@ export async function deleteSave(slot: string): Promise<void> {
  * each operation before touching the filesystem.
  */
 export function registerSaveIpc(ipcMain: IpcMain): void {
-  ipcMain.handle('saves:write', (_event, slot: unknown, json: unknown) => {
+  ipcMain.handle('saves:write', (_event, slot: unknown, json: unknown, keep: unknown) => {
     if (typeof slot !== 'string' || typeof json !== 'string') {
       throw new Error('saves:write expects (slot: string, json: string)')
     }
-    return writeSave(slot, json)
+    return writeSave(slot, json, typeof keep === 'number' && Number.isFinite(keep) ? { keep } : {})
   })
 
   ipcMain.handle('saves:read', (_event, slot: unknown) => {

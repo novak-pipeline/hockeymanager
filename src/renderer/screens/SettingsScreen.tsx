@@ -25,6 +25,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
 import { resetHints, setHintsEnabled, useHints } from '../lib/hints'
 import { toast } from '../components/store'
+import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
 type SettingsTab = 'display' | 'sound'
@@ -129,7 +130,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /><SavesPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
       </section>
@@ -143,6 +144,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <LanguagePanel />
       <CareerHelpPanel />
       <HintsPanel />
+      <SavesPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
       <MatchAudioPanel />
@@ -305,6 +307,32 @@ function ToggleRow(props: {
         <div className="muted small">{props.note}</div>
       </div>
     </label>
+  )
+}
+
+/** App setting: how many autosaves rotate (src/main/saves.ts rotateAutosaves; docs/STEAM-DECK.md §3). */
+function SavesPanel(): JSX.Element {
+  const [keep, setKeep] = useState(readAutosaveKeep())
+  return (
+    <Panel title={t('saves.keepTitle')}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="radiogroup" aria-label={t('saves.keepLabel')}>
+        <span style={{ fontSize: 13, fontWeight: 600, marginRight: 6 }}>{t('saves.keepLabel')}</span>
+        {AUTOSAVE_KEEP_OPTIONS.map((n) => (
+          <button
+            key={n}
+            role="radio"
+            aria-checked={keep === n}
+            data-nav
+            data-autosave-keep={n}
+            className={`btn btn-sm${keep === n ? ' btn-primary' : ''}`}
+            onClick={() => { writeAutosaveKeep(n); setKeep(n) }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <div className="muted small" style={{ marginTop: 'var(--sp-2)' }}>{t('saves.keepNote')}</div>
+    </Panel>
   )
 }
 
