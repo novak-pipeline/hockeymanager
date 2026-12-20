@@ -5623,7 +5623,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
-    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold)
+    const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
+      ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, Math.hypot(pose.vx, pose.vz) / 8)
+      : 0
+    pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
     // a hit reaction: the physics bends the animated pose (never the root; hitPhysics.ts)

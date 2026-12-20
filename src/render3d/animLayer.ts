@@ -431,6 +431,16 @@ export class ActionLayer {
     return w
   }
 
+  /** How much of the skating hold survives the action clips above it. */
+  skatingHold(): number {
+    let base = 0
+    for (const a of this.active) {
+      if (a.meta.base) base = Math.max(base, this.weight(a))
+      else if (a.meta.mask !== 'lower' && a.name !== 'hockey_stop') base *= 1 - this.weight(a)
+    }
+    return base
+  }
+
   /** How strongly each hand must be locked onto the shaft now (stick-hands clips). */
   gripWeights(): { L: number; R: number } {
     let L = 0
