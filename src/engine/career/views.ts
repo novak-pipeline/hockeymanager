@@ -2151,6 +2151,11 @@ export interface TradeDraftView {
    *  read off the real bid engine (the one a shopping call runs). Additive
    *  (2026-12-20, EXCELLENCE gap 8). */
   marketHeat?: MarketHeatView[]
+  /** Additive (2026-12-20): the AGM's plain-words reason the partner wants more
+   *  than the market says (they rate their man above market; two pieces do not
+   *  add up to one for them; a man with no job on their roster). Present only
+   *  when their book is short. Never a number. */
+  whyLine?: string
 }
 
 /** One player's trade market, from the clubs that would put a package on the

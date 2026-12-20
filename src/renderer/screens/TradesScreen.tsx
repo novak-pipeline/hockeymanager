@@ -1520,6 +1520,10 @@ function DealDeskPanel(props: {
               <div style={{ fontSize: 12, color: 'var(--muted)' }}>{draft.lensLine}</div>
             </div>
           )}
+          {/* Why they want more than the market says, in plain words. */}
+          {draft.whyLine && (
+            <div data-testid="deal-why" style={{ fontSize: 12, marginTop: 6 }}>{draft.whyLine}</div>
+          )}
 
           {draft.marketVerdict !== 'empty' && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10 }}>

@@ -1005,7 +1005,7 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmNeedsLine, agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
+import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -1776,6 +1776,12 @@ function heatLine(side: 'yours' | 'theirs', clubs: number, names: string[]): str
 const NEAR_MISS_SHARE = 0.6
 /** ...or at most about a mid-round pick on the trade currency. */
 const NEAR_MISS_FLOOR = 6
+/** The desk says "they rate him above the market" when their keep price on
+ *  their man is at least this much over his market value. */
+const WHY_KEEP_OVER = 1.08
+/** ...and "two pieces don't add up to one" when they count our side at less
+ *  than this share of its pieces' market values added up. */
+const WHY_TWO_FOR_ONE_SHARE = 0.8
 
 
 /** The most a club will walk away from when it cuts depth to stock the market:
@@ -26802,6 +26808,7 @@ export class Career {
     let partnerGiveTotal: number | undefined
     let partnerReceiveTotal: number | undefined
     let lensLine: string | undefined
+    let whyLine: string | undefined
     if (lens && partnerClub && give.length > 0 && receive.length > 0) {
       const gp = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
       const farm = this.farmIdsIn(gp, leavingPartner, partnerId)
@@ -26822,6 +26829,24 @@ export class Career {
       const stance = POSTURE_WORD[this.clubPostureFor(partnerId).posture]
       const marketGive = marketPackageValue(give)
       if (marketGive > 0) lensLine = lensLineFor(partnerClub.name, stance, (j.gain - marketGive) / marketGive)
+      // WHY they want more than the market says, in the partner book's own
+      // terms (judgePackages): only when that book is short.
+      if (j.gain < j.loss) {
+        const facts: WhyMoreFacts = { team: partnerClub.name }
+        const out = j.bestOutPlayer
+        if (out && (j.bestOutRole === 'key' || j.bestOutRole === 'core' || j.bestOutRole === 'regular') &&
+          j.bestOut > Math.max(0, playerValue(out)) * WHY_KEEP_OVER) {
+          facts.keep = { name: out.name, role: j.bestOutRole }
+        }
+        const pieces = give.filter((a) => a.value > 0)
+        const sum = pieces.reduce((acc, a) => acc + a.value, 0)
+        if (pieces.length >= 2 && j.gain < sum * WHY_TWO_FOR_ONE_SHARE) {
+          facts.twoForOne = { best: [...pieces].sort((a, b) => b.value - a.value)[0]!.name }
+        }
+        if (j.noRoleArrivals.length > 0) facts.noJob = j.noRoleArrivals.map((p) => p.name)
+        const line = agmWhyMoreLine(facts, draftKey)
+        if (line) whyLine = line
+      }
     }
 
     // Reuse the assistant-GM read verbatim so the two panels never disagree.
@@ -26891,6 +26916,7 @@ export class Career {
       ...(partnerGiveTotal !== undefined ? { partnerGiveTotal } : {}),
       ...(partnerReceiveTotal !== undefined ? { partnerReceiveTotal } : {}),
       ...(lensLine !== undefined ? { lensLine } : {}),
+      ...(whyLine !== undefined ? { whyLine } : {}),
       agmName: agm.agmName,
       agmLine: agm.line,
       agmTone: agm.tone,
