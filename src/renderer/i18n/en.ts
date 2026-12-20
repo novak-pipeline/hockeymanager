@@ -592,6 +592,8 @@ export const en = {
   'board.split': 'Split',
   'board.splitsOnly': { one: 'Show the {count} split', other: 'Show the {count} splits' },
   'board.withRoom': 'sees him about where the room does',
+  'scoutTrips.moreLeagues': { one: 'Show {count} more league', other: 'Show {count} more leagues' },
+  'scoutTrips.fewerLeagues': 'Show fewer leagues',
   'scoutTrips.title': 'Scouting trips',
   'scoutTrips.blurb': "Send a scout to a tournament and he sees the whole field at once: every kid who dresses goes on his board with his own read. His regular brief waits while he's away, and every trip comes out of the season's travel money.",
   'scoutTrips.budget': 'Travel money',

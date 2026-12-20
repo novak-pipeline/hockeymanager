@@ -199,6 +199,9 @@ export interface TripReportKid {
   reason: string
   /** His lean vs the room (value points). */
   lean: number
+  /** He has no particular view on the kid (his reason is a shrug): never one of
+   *  "the ones I came home talking about". */
+  flat?: boolean
   /** How the department values the kid (board value; higher first). */
   value: number
 }
@@ -256,8 +259,8 @@ const kindOf = (e: ScoutTripEvent): string => (e === 'combine' ? 'combine' : e =
 export function tripReport(a: TripReportArgs): { headline: string; body: string; leadId?: string } {
   const slots = { scout: a.scoutName, event: a.label, n: String(a.seen) }
   const headline = renderTemplate(pickStable(HEADLINES, {}, `${a.key}:h`)!.text, slots)
-  const liked = a.kids.filter((k) => k.lean >= 1).sort((x, y) => (y.value + y.lean * 1.5) - (x.value + x.lean * 1.5)).slice(0, 3)
-  const cooler = a.kids.filter((k) => k.lean <= -2 && !liked.includes(k)).sort((x, y) => y.value - x.value)[0]
+  const liked = a.kids.filter((k) => k.lean >= 1 && !k.flat).sort((x, y) => (y.value + y.lean * 1.5) - (x.value + x.lean * 1.5)).slice(0, 3)
+  const cooler = a.kids.filter((k) => k.lean <= -2 && !k.flat && !liked.includes(k)).sort((x, y) => y.value - x.value)[0]
   if (liked.length === 0 && !cooler) {
     return { headline, body: renderTemplate(pickStable(NOBODY, {}, `${a.key}:n`)!.text, slots) }
   }

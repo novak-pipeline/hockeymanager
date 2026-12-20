@@ -22,6 +22,9 @@ export const ROOM_LEAN_SCALE = 0.75
 /** Two scouts this many places apart on a kid is a split worth naming. */
 export const SPLIT_GAP = 8
 
+/** The staff board names at most this many splits (the widest). */
+export const MAX_SPLITS = 10
+
 /** A sunk name (the GM sided with the low scout) drops this many places on draft day. */
 export const SINK_PLACES = 5
 

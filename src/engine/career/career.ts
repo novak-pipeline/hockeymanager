@@ -278,7 +278,7 @@ import { projectProspect, hashSigned, type ProspectProjection } from '@engine/ca
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
-import { ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
+import { MAX_SPLITS, ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { callLine, judgeClass, revealMail, trustLine, trustOf, type ClassVerdict, type FiledBoard, type PickReveal, type ScoutReveal } from '@engine/career/scoutReveal'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
@@ -39469,7 +39469,7 @@ export class Career {
         playerId: id, name: p.name,
         tag: intl ? `${nationCode(p.nationality ?? '')}, ${p.position}` : `${club?.club ?? 'unattached'}, ${p.position}`,
         ...(line ? { line } : {}),
-        reason: eyeReason(eye, r, p, region, used), lean: r.lean, value: 200 - rank,
+        reason: eyeReason(eye, r, p, region, used), lean: r.lean, value: 200 - rank, ...(r.mode === 'flat' ? { flat: true } : {}),
       })
     }
     const rep = tripReport({ scoutName: staff.name, event: t.event, label: t.label, seen: t.seen?.length ?? 0, kids, key: `${t.scoutId}:${t.event}:${t.year}:${t.competitionId ?? ''}` })
@@ -39716,8 +39716,7 @@ export class Career {
       })
       if (picks.length === 0 && scouts.every((x) => x.edge === null)) continue
       const mail = revealMail({ year: e.year, picks, scouts, key: `reveal:${e.year}` })
-      const head = staff[0]
-      this.pushNews('scouting', mail.headline, mail.body, { ...(head ? { speaker: head.name } : {}), salience: 55 })
+      this.pushNews('scouting', mail.headline, mail.body, { salience: 55 })
       this.draftRankCache = null
     }
   }
@@ -43903,6 +43902,14 @@ export class Career {
       if (takes.length >= 2 && lo.rank - hi.rank >= SPLIT_GAP && (hi.lean ?? 0) > 0.5 && (lo.lean ?? 0) < -0.5) row.split = splitLine(hi, lo)
       const rl = roomLean.get(row.playerId) ?? 0
       if (Math.abs(rl) >= 1) row.roomLean = Math.round(rl * 10) / 10
+    }
+    // A big department always has two men far apart somewhere; the board names
+    // only the widest arguments, so a split still means something.
+    const named = scoutBoard.filter((r) => r.split)
+    if (named.length > MAX_SPLITS) {
+      const gap = (r: ScoutBoardRowView): number => (r.splits![r.splits!.length - 1]!.rank - r.splits![0]!.rank)
+      const keep = new Set(named.sort((a, b) => gap(b) - gap(a) || a.rank - b.rank).slice(0, MAX_SPLITS).map((r) => r.playerId))
+      for (const r of scoutBoard) if (r.split && !keep.has(r.playerId)) delete r.split
     }
     const scoutBoards = scouts.map((s) => {
       const seen = history.get(s.id as string) ?? new Set<string>()

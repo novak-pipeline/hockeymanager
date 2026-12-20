@@ -11,6 +11,8 @@ import { Panel } from './ui'
 import { fmtMoney } from './format'
 import { t } from '../i18n'
 
+const LEAGUES_SHOWN = 5
+
 export function ScoutTripsPanel({ data, onBook, onCancel }: {
   data: ScoutingView
   onBook: (scoutId: string, opt: ScoutTripOptionView) => void
@@ -18,6 +20,7 @@ export function ScoutTripsPanel({ data, onBook, onCancel }: {
 }): JSX.Element | null {
   const trips = data.trips
   const [pick, setPick] = useState<Record<string, string>>({})
+  const [allLeagues, setAllLeagues] = useState(false)
   if (!trips) return null
   const left = trips.budget - trips.spent
   const live = trips.trips.filter((x) => x.status !== 'done')
@@ -26,6 +29,11 @@ export function ScoutTripsPanel({ data, onBook, onCancel }: {
   const free = data.scouts.filter((s) => !busy.has(s.scoutId))
   const keyOf = (o: ScoutTripOptionView): string => `${o.event}:${o.competitionId ?? ''}`
   const pct = Math.max(0, Math.min(100, Math.round((trips.spent / Math.max(1, trips.budget)) * 100)))
+  // The tournaments first, then junior playoffs biggest field first; past the
+  // first few leagues the list folds away.
+  const tourneys = trips.options.filter((o) => o.event !== 'playoffs')
+  const leagues = trips.options.filter((o) => o.event === 'playoffs').sort((a, b) => b.field - a.field)
+  const shown = [...tourneys, ...(allLeagues ? leagues : leagues.slice(0, LEAGUES_SHOWN))]
 
   return (
     <Panel title={t('scoutTrips.title')}>
@@ -33,7 +41,7 @@ export function ScoutTripsPanel({ data, onBook, onCancel }: {
       <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
         <span className="small">{t('scoutTrips.budget')}: <b>{fmtMoney(left)}</b> {t('scoutTrips.leftOf', { total: fmtMoney(trips.budget) })}</span>
         <div style={{ flex: '1 1 160px', maxWidth: 260, height: 6, background: 'var(--line)', borderRadius: 3 }}>
-          <div style={{ width: `${pct}%`, height: 6, borderRadius: 3, background: pct >= 85 ? 'var(--amber)' : 'var(--violet-h, var(--accent))' }} />
+          <div style={{ width: `${pct}%`, height: 6, borderRadius: 3, background: pct >= 85 ? 'var(--amber)' : 'var(--success)' }} />
         </div>
       </div>
 
@@ -67,7 +75,7 @@ export function ScoutTripsPanel({ data, onBook, onCancel }: {
             </tr>
           </thead>
           <tbody>
-            {trips.options.map((o) => {
+            {shown.map((o) => {
               const k = keyOf(o)
               const chosen = pick[k] ?? free[0]?.scoutId ?? ''
               const cant = free.length === 0 || o.cost > left
@@ -94,6 +102,11 @@ export function ScoutTripsPanel({ data, onBook, onCancel }: {
             })}
           </tbody>
         </table>
+      )}
+      {leagues.length > LEAGUES_SHOWN && (
+        <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setAllLeagues((v) => !v)}>
+          {allLeagues ? t('scoutTrips.fewerLeagues') : t('scoutTrips.moreLeagues', { count: leagues.length - LEAGUES_SHOWN })}
+        </button>
       )}
 
       {done.length > 0 && (

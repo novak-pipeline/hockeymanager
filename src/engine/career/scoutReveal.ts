@@ -128,7 +128,9 @@ export function trustLine(t: { key: TrustKey; edge: number; n: number }, classes
     ? `${TRUST_LABEL.trust}: his order beat the book by ${places} places a kid, on ${over}.`
     : t.key === 'check'
       ? `${TRUST_LABEL.check}: the book was ${places} places a kid closer than him, on ${over}.`
-      : `${TRUST_LABEL.book}: within ${places} places a kid of the public book, on ${over}.`
+      : Math.abs(t.edge) < 0.5
+        ? `${TRUST_LABEL.book}: level with the public book, on ${over}.`
+        : `${TRUST_LABEL.book}: within ${places} places a kid of the public book, on ${over}.`
 }
 
 /** A named call in a line: "2026: had Larsen 12th, the book 30th; he's the 9th-best of the class now." */

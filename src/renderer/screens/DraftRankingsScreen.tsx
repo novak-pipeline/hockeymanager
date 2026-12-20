@@ -172,19 +172,19 @@ export function DraftRankingsScreen(): JSX.Element {
                     </button>
                   ))}
                 </div>
-                <div className="row" data-testid="board-lean" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                <div className="row" data-testid="board-lean" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
                   <span className="small" style={{ fontWeight: 700 }}>{t('board.leanTitle')}</span>
-                  <button type="button" className={`btn btn-sm${data.scoutBoards.some((b) => b.leanedOn) ? '' : ' btn-primary'}`}
-                    onClick={() => { void client.setBoardLean(null).then((r) => { if (r.type === 'error') toast(r.message, 'error'); else { bumpRefresh(); refetch() } }) }}>
-                    {t('board.leanRoom')}
-                  </button>
-                  {data.scoutBoards.filter((b) => (b.seenCount ?? b.rows.length) > 0).map((b) => (
-                    <button key={b.scoutId} type="button" className={`btn btn-sm${b.leanedOn ? ' btn-primary' : ''}`}
-                      onClick={() => { void client.setBoardLean(b.scoutId).then((r) => { if (r.type === 'error') toast(r.message, 'error'); else { bumpRefresh(); refetch() } }) }}>
-                      {b.scoutName}
-                    </button>
-                  ))}
-                  <span className="muted small" style={{ flexBasis: '100%' }}>{t('board.leanBlurb')}</span>
+                  <select
+                    value={data.scoutBoards.find((b) => b.leanedOn)?.scoutId ?? ''}
+                    onChange={(e) => { const v = e.target.value || null; void client.setBoardLean(v).then((r) => { if (r.type === 'error') toast(r.message, 'error'); else { bumpRefresh(); refetch() } }) }}
+                    style={{ minWidth: 220 }}
+                  >
+                    <option value="">{t('board.leanRoom')}</option>
+                    {data.scoutBoards.filter((b) => (b.seenCount ?? b.rows.length) > 0).map((b) => (
+                      <option key={b.scoutId} value={b.scoutId}>{b.scoutName}{b.trackRecord?.trustLabel ? ` · ${b.trackRecord.trustLabel}` : ''}</option>
+                    ))}
+                  </select>
+                  <span className="muted small">{t('board.leanBlurb')}</span>
                 </div>
               </Panel>
             )}

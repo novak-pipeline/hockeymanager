@@ -70,7 +70,9 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                 {data.eye && <div className="small" data-testid="scout-eye-line" style={{ marginTop: 6, maxWidth: 520 }}>{data.eye.line}</div>}
                 {data.trackRecord && <div className="small" data-testid="scout-track-line" style={{ marginTop: 3, maxWidth: 560, color: trackColor(data.trackRecord) }}>
                   {data.trackRecord.trustLabel && <span className="chip" style={{ fontSize: 10, marginRight: 6, color: trackColor(data.trackRecord) }}>{data.trackRecord.trustLabel}</span>}
-                  {data.trackRecord.line}
+                  {data.trackRecord.trustLabel && data.trackRecord.line.startsWith(`${data.trackRecord.trustLabel}: `)
+                    ? data.trackRecord.line.slice(data.trackRecord.trustLabel.length + 2)
+                    : data.trackRecord.line}
                 </div>}
                 {data.trackRecord?.calls?.map((c) => <div key={c} className="muted small" data-testid="scout-track-call" style={{ marginTop: 2, maxWidth: 560 }}>{c}</div>)}
               </div>

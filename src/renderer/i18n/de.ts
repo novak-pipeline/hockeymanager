@@ -593,6 +593,8 @@ export const de: Messages = {
   'board.split': 'Uneins',
   'board.splitsOnly': { one: 'Den {count} Streitfall zeigen', other: 'Die {count} Streitfälle zeigen' },
   'board.withRoom': 'sieht ihn ungefähr wie der Raum',
+  'scoutTrips.moreLeagues': { one: '{count} weitere Liga zeigen', other: '{count} weitere Ligen zeigen' },
+  'scoutTrips.fewerLeagues': 'Weniger Ligen zeigen',
   'scoutTrips.title': 'Scouting-Reisen',
   'scoutTrips.blurb': 'Schick einen Scout zu einem Turnier, und er sieht das ganze Feld auf einmal: Jeder Spieler, der aufläuft, landet mit seiner eigenen Einschätzung auf seinem Board. Sein normaler Auftrag ruht, solange er weg ist, und jede Reise geht vom Reiseetat der Saison ab.',
   'scoutTrips.budget': 'Reiseetat',
