@@ -182,18 +182,22 @@ export interface EyeRead {
 export function scoutEyeRead(eye: ScoutEye, p: Player, region: ScoutRegion | null): EyeRead {
   const shape = traitShape(p)
   let eyeSum = 0
-  let top: { lens: EyeLens; c: number } | null = null
+  const parts: Array<{ lens: EyeLens; c: number }> = []
   for (const l of EYE_LENSES) {
     const c = eye.weights[l] * shape[l] * LENS_SCALE
     eyeSum += c
-    if (!top || Math.abs(c) > Math.abs(top.c)) top = { lens: l, c }
+    parts.push({ lens: l, c })
   }
   eyeSum = Math.max(-EYE_LEAN_CAP, Math.min(EYE_LEAN_CAP, eyeSum))
   const home = region !== null && region === eye.home ? HOME_BONUS : 0
   const misread = (h01(`${eye.scoutId}:${p.id as string}:misread`) * 2 - 1) * MISREAD_MAX * eye.misread
   const lean = Math.round((eyeSum + home + misread) * 10) / 10
-  // The reason is the term that actually moved him — and only when the trait
-  // really stands out in the kid's game, so the line is true.
+  // The reason is the biggest term pushing the SAME way as his overall lean
+  // (a scout who is higher on a kid never explains it with a knock), and only
+  // when the trait really stands out in the kid's game, so the line is true.
+  const sign = Math.sign(lean)
+  let top: { lens: EyeLens; c: number } | null = null
+  for (const q of parts) if ((sign === 0 || Math.sign(q.c) === sign) && (!top || Math.abs(q.c) > Math.abs(top.c))) top = q
   let mode: EyeMode = 'flat'
   let lens: EyeLens | null = null
   if (top && Math.abs(top.c) >= 1.2 && Math.abs(shape[top.lens]) >= REASON_MARGIN && Math.abs(top.c) >= home * 0.8) {
@@ -203,7 +207,7 @@ export function scoutEyeRead(eye: ScoutEye, p: Player, region: ScoutRegion | nul
     else if (w < -0.5) mode = d > 0 ? 'doubt+' : 'doubt-'
     else mode = 'flat'
     lens = mode === 'flat' ? null : top.lens
-  } else if (home > 0) {
+  } else if (home > 0 && lean > 0) {
     mode = 'home'
   }
   return { lean, mode, lens }
@@ -224,24 +228,24 @@ const vv = (id: string, mode: EyeMode, lens: EyeLens | null, text: string): Cont
 /** Generic lines per mode, cloned onto every trait so siblings stay equally specific. */
 const GENERIC: Record<'love+' | 'love-' | 'doubt+' | 'doubt-', string[]> = {
   'love+': [
-    '{Tool} is the strength, and it\'s the thing I pay for.',
+    '{Tool} {is} the strength, and that\'s what I pay for.',
     'I keep coming back to {tool}. That part of his game plays at our level now.',
     'Start with {tool}. The rest of {last} I can live with.',
   ],
   'love-': [
-    '{Tool} isn\'t there yet, and it\'s the first thing I look at.',
-    'I can\'t get past {tool}. It\'s the weak spot in his game.',
-    'Everything good he does, {tool} gives some of it back.',
+    '{Tool} {isnt} there yet, and that\'s the first thing I look at.',
+    'I can\'t get past {tool}. That\'s the weak spot in his game.',
+    'Everything good he does, {tool} {gives} some of it back.',
   ],
   'doubt+': [
     'Everybody\'s selling {tool}. I want to see what else he brings.',
-    '{Tool} gets {last} noticed. I don\'t draft on it.',
+    '{Tool} {gets} {last} noticed. I don\'t draft on that.',
     'Take away {tool} and I\'m not sure what\'s left.',
   ],
   'doubt-': [
     'People knock him for {tool}. I don\'t.',
-    '{Tool} is the knock on {last}, and it\'s the one I care least about.',
-    'Fine, {tool} is behind. The rest of his game isn\'t.',
+    '{Tool} {is} the knock on {last}, and that\'s the one I care least about.',
+    'Fine, {tool} {is} behind. The rest of his game isn\'t.',
   ],
 }
 
@@ -326,8 +330,11 @@ export function eyeReason(eye: ScoutEye, read: EyeRead, p: Player, region: Scout
   const tool = read.lens ? (goalie ? TOOL_GOALIE : TOOL_SKATER)[read.lens] : ''
   const last = p.name.split(' ').slice(-1)[0] ?? p.name
   const reg = region ?? eye.home
+  // "the hands are", "his reads are", "the skating is".
+  const plural = /\b(hands|reads|blocker)$/.test(tool)
   return cap(renderTemplate(v.text, {
     tool, Tool: cap(tool), last, region: reg, Region: reg, Frame: frameWords(p),
+    is: plural ? 'are' : 'is', isnt: plural ? 'aren\'t' : 'isn\'t', gets: plural ? 'get' : 'gets', gives: plural ? 'give' : 'gives',
   }))
 }
 

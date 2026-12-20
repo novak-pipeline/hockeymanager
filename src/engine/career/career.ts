@@ -278,6 +278,7 @@ import { projectProspect, hashSigned, type ProspectProjection } from '@engine/ca
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
 import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
+import { ROOM_LEAN_SCALE, SPLIT_GAP, splitLine } from '@engine/career/scoutSplits'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
 import { readBandOf } from '@engine/career/playerSearch'
@@ -1254,6 +1255,7 @@ import {
   type DraftRankingsView,
   type DraftRankRowView,
   type ScoutBoardRowView,
+  type ScoutSplitView,
   type DashboardView,
   type WeekPlanView,
   type ScoutTrackRecordView,
@@ -37374,7 +37376,7 @@ export class Career {
     const ranks = this.getDraftRankings()
     // Our scouts' board; where it is empty (no class filed yet), the class order.
     const clubInfo = this.worldClubInfoByPid()
-    const rows: Array<{ playerId: string; rank: number; consensusRank: number; seen: boolean; name: string; position: string; age: number; teamName?: string; leagueAbbr: string }> =
+    const rows: Array<{ playerId: string; rank: number; consensusRank: number; seen: boolean; name: string; position: string; age: number; teamName?: string; leagueAbbr: string; splits?: ScoutSplitView[] }> =
       ranks.scoutBoard.length > 0
         ? ranks.scoutBoard.slice(0, 15)
         : this.remainingProspects().slice(0, 15).map((dp, i) => {
@@ -37415,6 +37417,19 @@ export class Career {
       (combine?.rows ?? []).filter((r) => r[key] >= v).length
     const interviewedHere = new Set([...(combine?.interviewed ?? []), ...[...this.interviews.keys()]])
     const warClubs = this.worldClubInfoByPid()
+    // Scouts in this room, by staff id → speaker id (the split item needs both ends present).
+    const roomSpeaker = new Map<string, string>([[scouts[0]?.id as string, headScout.id], ...scouts.slice(1, 4).map((m, i) => [m.id as string, `as${i}`] as [string, string])])
+    const splitOf = (r: (typeof rows)[number]): PreDraftProspect['split'] | undefined => {
+      const takes = (r.splits ?? []).filter((t) => roomSpeaker.has(t.scoutId) && t.reason)
+      if (takes.length < 2) return undefined
+      const hi = takes[0]!, lo = takes[takes.length - 1]!
+      if (lo.rank - hi.rank < SPLIT_GAP) return undefined
+      // The room argues it only when the two men really are on opposite sides
+      // of the department (one for, one against), so each reason backs his rank.
+      if ((hi.lean ?? 0) <= 0.5 || (lo.lean ?? 0) >= -0.5) return undefined
+      const side = (t: ScoutSplitView) => ({ speakerId: roomSpeaker.get(t.scoutId)!, name: t.scoutName, rank: t.rank, reason: t.reason })
+      return { hi: side(hi), lo: side(lo), readers: r.splits?.length ?? takes.length }
+    }
     const board: PreDraftProspect[] = rows.map((r) => {
       const p = this.resolve(asPlayerId(r.playerId))
       const line = this.prospectSeasonLine(p)
@@ -37448,6 +37463,7 @@ export class Career {
         ...(p.injuryStatus ? { injury: p.injuryStatus.description } : {}),
         ...(!p.injuryStatus && know >= 75 && (p.injuryProneness ?? 0) >= 75 ? { durability: true } : {}),
         scoutTilt: tilt,
+        ...(() => { const sp = splitOf(r); return sp ? { split: sp } : {} })(),
       }
     })
     // Our slots this year, with where each came from.
@@ -39536,6 +39552,27 @@ export class Career {
    *  or more seasons ago, how many are NHL regulars now — against the public
    *  board's top 20 of the same classes. The loop EHM players know: keep the
    *  scout whose calls come good, move on from the one who oversells. */
+  /** The scout the GM leans on when the room splits (counts three times in
+   *  the staff board's consensus). Null = everyone counts the same. */
+  private boardLeanScoutId: string | null = null
+
+  /** Lean on one scout's eye for the staff board, or back to the room (null). */
+  setBoardLean(scoutId: string | null): { ok: boolean; message?: string } {
+    if (scoutId !== null && !this.userScoutStaff().some((m) => m.id === scoutId)) return { ok: false, message: 'That scout is not on our staff.' }
+    this.boardLeanScoutId = scoutId
+    this.draftRankCache = null
+    return { ok: true }
+  }
+
+  /** How much the room should lean on a scout's eye, from how his past calls
+   *  aged (weight 1 = about the book). */
+  private scoutTrust(scoutId: string): { weight: number } {
+    const tr = this.scoutTrackRecord(scoutId)
+    if (tr.classesJudged === 0) return { weight: 1 }
+    const edge = (tr.hits - tr.publicHits) / Math.max(1, tr.classesJudged)
+    return { weight: Math.max(0.6, Math.min(1.6, 1 + edge * 0.15)) }
+  }
+
   private scoutTrackRecord(scoutId: string): ScoutTrackRecordView {
     const nhl = new Set<string>()
     for (const tid of this.data.league.teams) for (const id of this.data.teams.get(tid)?.roster ?? []) nhl.add(id as string)
@@ -43502,7 +43539,7 @@ export class Career {
   private draftRankCache: { key: string; view: DraftRankingsView } | null = null
 
   getDraftRankings(): DraftRankingsView {
-    const cacheKey = `${this.year}:${this.currentDay}:${this.draftRankPhase()}:${this.userScoutStaff().length}:${this.interviews.size}`
+    const cacheKey = `${this.year}:${this.currentDay}:${this.draftRankPhase()}:${this.userScoutStaff().length}:${this.interviews.size}:${this.boardLeanScoutId ?? ''}`
     if (this.draftRankCache && this.draftRankCache.key === cacheKey) return this.draftRankCache.view
     const phase = this.draftRankPhase()
     type Cand = { row: Omit<DraftRankRowView, 'rank'>; input: RankInput; player: Player }
@@ -43597,11 +43634,53 @@ export class Career {
     const consensusRankOf = new Map<string, number>()
     ordered.forEach((id, i) => consensusRankOf.set(id, i + 1))
 
-    // Build a board (top 64): VALUE first (guarantees the monotonicity rule), then
-    // the scout signal as a tie-breaker for near-equal prospects only.
+    // ── What each scout saw ────────────────────────────────────────────────
+    // Every scout reads the kids HE watched through his own eye (scoutEye.ts):
+    // the lean ranks, the reason explains. Computed once, used three ways: the
+    // staff board starts from the scouts' consensus, each scout's own board, and
+    // the splits ("Lindqvist has him 9th, Bergstrom 31st").
+    const scouts = this.getTeamStaff(this.userTeamId as string).scouts
+    const history = new Map((this.scouting.scoutHistory ?? []).map(([sid, pids]) => [sid, new Set(pids)] as const))
+    const eyes = new Map<string, ReturnType<typeof scoutEyeOf>>()
+    const readsBy = new Map<string, Map<string, { lean: number; reason: string }>>()
+    for (const s of scouts) {
+      const seenBy = history.get(s.id as string) ?? new Set<string>()
+      const eye = scoutEyeOf(s, this.scoutNationOf(s.id as string))
+      eyes.set(s.id as string, eye)
+      const reads = new Map<string, { lean: number; reason: string }>()
+      for (const c of cands) {
+        if (!seenBy.has(c.row.playerId)) continue
+        const region = regionOf(c.row.leagueAbbr, c.player.nationality)
+        const r = scoutEyeRead(eye, c.player, region)
+        reads.set(c.row.playerId, { lean: r.lean, reason: eyeReason(eye, r, c.player, region) })
+      }
+      readsBy.set(s.id as string, reads)
+    }
+    // The room's lean on a kid: the trust-weighted mean of the scouts who saw
+    // him (the scout the GM leans on counts three times), damped by how much
+    // the department knows. A kid one scout loves and nobody else saw moves a
+    // little; one the whole room is high on moves a lot.
+    const leanScout = this.boardLeanScoutId && scouts.some((m) => m.id === this.boardLeanScoutId) ? this.boardLeanScoutId : null
+    const weightOf = new Map(scouts.map((m) => [m.id as string, this.scoutTrust(m.id as string).weight * (m.id === leanScout ? 3 : 1)] as const))
+    const roomLean = new Map<string, number>()
+    for (const c of cands) {
+      const id = c.row.playerId
+      let num = 0, den = 0
+      for (const [sid, reads] of readsBy) {
+        const r = reads.get(id)
+        if (!r) continue
+        const w = weightOf.get(sid) ?? 1
+        num += r.lean * w; den += w
+      }
+      if (den > 0) roomLean.set(id, (num / den) * ROOM_LEAN_SCALE * ((meta.get(id)?.knowledge ?? 0) / 100))
+    }
+    const staffValueOf = (c: Cand): number => valueOf(c) + (roomLean.get(c.row.playerId) ?? 0)
+
+    // Build a board (top 64): VALUE (with the room's lean) first, then the
+    // scout signal as a tie-breaker for near-equal prospects only.
     const buildBoard = (signalOf: (c: Cand) => number): ScoutBoardRowView[] =>
       [...cands]
-        .sort((a, b) => valueOf(b) - valueOf(a) || signalOf(b) - signalOf(a))
+        .sort((a, b) => staffValueOf(b) - staffValueOf(a) || signalOf(b) - signalOf(a))
         .slice(0, 64)
         .map((c, i) => {
           const id = c.row.playerId
@@ -43645,21 +43724,39 @@ export class Career {
     // scoutDraftBias) — as a real shift, not a tie-break, so two scouts who
     // watched the same kids can genuinely disagree. The staff consensus above
     // stays the board the war room drafts from.
-    const scouts = this.getTeamStaff(this.userTeamId as string).scouts
-    const history = new Map((this.scouting.scoutHistory ?? []).map(([sid, pids]) => [sid, new Set(pids)] as const))
     const staffRankOf = new Map(scoutBoard.map((r) => [r.playerId, r.rank]))
+    // Where each scout would put a kid on the WHOLE board (the department's
+    // value plus his lean on the kids he saw): comparable numbers, so a split
+    // reads "9th vs 31st" and not "9th of his 30 vs 31st of his 200".
+    const fullRankBy = new Map<string, Map<string, number>>()
+    for (const s of scouts) {
+      const reads = readsBy.get(s.id as string)!
+      if (reads.size === 0) continue
+      const order = [...cands].sort((a, b) =>
+        valueOf(b) + (reads.get(b.row.playerId)?.lean ?? 0) - (valueOf(a) + (reads.get(a.row.playerId)?.lean ?? 0)) || (a.row.playerId < b.row.playerId ? -1 : 1))
+      fullRankBy.set(s.id as string, new Map(order.map((c, i) => [c.row.playerId, i + 1] as const)))
+    }
+    for (const row of scoutBoard) {
+      const takes = scouts.flatMap((s) => {
+        const r = readsBy.get(s.id as string)?.get(row.playerId)
+        const rank = fullRankBy.get(s.id as string)?.get(row.playerId)
+        return r && rank !== undefined ? [{ scoutId: s.id as string, scoutName: s.name, rank, reason: r.reason, lean: Math.round(r.lean * 10) / 10 }] : []
+      })
+      if (takes.length === 0) continue
+      takes.sort((a, b) => a.rank - b.rank)
+      row.splits = takes
+      const hi = takes[0]!, lo = takes[takes.length - 1]!
+      // A split is two men far apart AND on opposite sides of the department
+      // (one for him, one against), so each man's reason backs his number.
+      if (takes.length >= 2 && lo.rank - hi.rank >= SPLIT_GAP && (hi.lean ?? 0) > 0.5 && (lo.lean ?? 0) < -0.5) row.split = splitLine(hi, lo)
+      const rl = roomLean.get(row.playerId) ?? 0
+      if (Math.abs(rl) >= 1) row.roomLean = Math.round(rl * 10) / 10
+    }
     const scoutBoards = scouts.map((s) => {
       const seen = history.get(s.id as string) ?? new Set<string>()
       const mine = cands.filter((c) => seen.has(c.row.playerId))
-      // His eye, once; each kid read through it once (the lean ranks, the
-      // reason explains — the same read, so the words match the move).
-      const eye = scoutEyeOf(s, this.scoutNationOf(s.id as string))
-      const reads = new Map<string, { lean: number; reason: string }>()
-      for (const c of mine) {
-        const region = regionOf(c.row.leagueAbbr, c.player.nationality)
-        const r = scoutEyeRead(eye, c.player, region)
-        reads.set(c.row.playerId, { lean: r.lean, reason: eyeReason(eye, r, c.player, region) })
-      }
+      const eye = eyes.get(s.id as string)!
+      const reads = readsBy.get(s.id as string)!
       const leanOf = (c: Cand): number => reads.get(c.row.playerId)?.lean ?? 0
       const rows: ScoutBoardRowView[] = [...mine]
         .sort((a, b) => valueOf(b) + leanOf(b) - (valueOf(a) + leanOf(a)) || (a.row.playerId < b.row.playerId ? -1 : 1))
@@ -43686,6 +43783,7 @@ export class Career {
         rows,
         trackRecord: this.scoutTrackRecord(s.id as string),
         eye: eyeSummary(eye),
+        ...(leanScout === s.id ? { leanedOn: true } : {}),
       }
     })
 
@@ -46384,6 +46482,7 @@ export class Career {
         meetings: [...this.playoffMeetingsHeld],
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
+      ...(this.boardLeanScoutId ? { boardLeanScoutId: this.boardLeanScoutId } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
       ...(this.seasonChronicle.stories.length || this.seasonChronicle.pending ? { seasonChronicle: structuredClone(this.seasonChronicle) } : {}),
       mentorships: [...this.mentorships.entries()],
@@ -46658,6 +46757,7 @@ export class Career {
       if (!ps && snapshot.playoffs) career.playoffPreviewed = snapshot.playoffs.rounds.flatMap((r) => r.series.map((x) => x.id))
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
+    career.boardLeanScoutId = snapshot.boardLeanScoutId ?? null
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }
     career.seasonChronicle = snapshot.seasonChronicle ? structuredClone(snapshot.seasonChronicle) : { stories: [] }
     career.mentorships = new Map(snapshot.mentorships ?? [])

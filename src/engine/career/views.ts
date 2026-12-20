@@ -1689,6 +1689,27 @@ export interface ScoutBoardRowView extends DraftRankRowView {
   staffRank?: number
   /** The pre-draft war room's call on him (locked at the top, moved up, off the board). Additive. */
   warRoom?: 'locked' | 'boosted' | 'dnd'
+  /** Staff board: every scout who saw him, where he'd put him on the whole
+   *  board and why, highest first. Additive. */
+  splits?: ScoutSplitView[]
+  /** Staff board: the room's split in one line when two scouts are far apart,
+   *  e.g. "Lindqvist has him 9th, Bergstrom 31st". Additive. */
+  split?: string
+  /** Staff board: how far the scouts' eyes moved him off the department value
+   *  (value points, + = the room is higher). Additive. */
+  roomLean?: number
+}
+
+/** One scout's take on a prospect on the staff board. */
+export interface ScoutSplitView {
+  scoutId: string
+  scoutName: string
+  /** Where he would put him on the whole board. */
+  rank: number
+  /** His one-line reason (from his eye), or a plain line when he sees him with the room. */
+  reason: string
+  /** His lean on the kid (value points, + = higher than the department). Additive. */
+  lean?: number
 }
 
 /** How a scout's past draft boards have aged (the scout track record). */
@@ -1728,7 +1749,7 @@ export interface DraftRankingsView {
   /** Per-scout boards — each individual scout's ranking (their own bias/variance). */
   /** Each scout's OWN ranking: only prospects he personally watched, on his
    *  own read. `seenCount` and `trackRecord` are additive. */
-  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView; eye?: ScoutEyeView }[]
+  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView; eye?: ScoutEyeView; leanedOn?: boolean }[]
   /** Analyst FULL-ordering rank (1-based) for every eligible prospect — past the
    *  published top board too, so off-board prospects get a concrete "Nth-round"
    *  projection. playerId → rank. */
@@ -2864,6 +2885,8 @@ export interface PreDraftPlanView {
   locked: string[]
   boosted: string[]
   dnd: string[]
+  /** Moved down our list (sided with the low scout on a split). Additive. */
+  sunk?: string[]
   plan: 'bpa' | 'need'
   needGroup?: 'F' | 'D' | 'G'
   delegated: boolean
@@ -3749,6 +3772,8 @@ export interface CareerSnapshot {
   seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
   draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
+  /** The scout the GM leans on for the staff board. Optional/additive. */
+  boardLeanScoutId?: string
   /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */
   juniorPlayoffStock?: { year: number; bumps: Array<[string, number]> }
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */

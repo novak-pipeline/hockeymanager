@@ -13,6 +13,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { bumpRefresh, toast } from '../components/store'
 import { useHighlights } from '../components/playback/HighlightPlayer'
 
 /** The analyst board. "Move" only exists once there is a previous board. */
@@ -78,7 +79,7 @@ function Stars({ value, potential }: { value: number; potential?: boolean }): JS
 
 export function DraftRankingsScreen(): JSX.Element {
   const client = useClient()
-  const { data, loading, error } = useScreenData(
+  const { data, loading, error, refetch } = useScreenData(
     () => client.getDraftRankings(),
     (r) => (r.type === 'draftRankings' ? r.draftRankings : null)
   )
@@ -170,6 +171,20 @@ export function DraftRankingsScreen(): JSX.Element {
                       )}
                     </button>
                   ))}
+                </div>
+                <div className="row" data-testid="board-lean" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                  <span className="small" style={{ fontWeight: 700 }}>{t('board.leanTitle')}</span>
+                  <button type="button" className={`btn btn-sm${data.scoutBoards.some((b) => b.leanedOn) ? '' : ' btn-primary'}`}
+                    onClick={() => { void client.setBoardLean(null).then((r) => { if (r.type === 'error') toast(r.message, 'error'); else { bumpRefresh(); refetch() } }) }}>
+                    {t('board.leanRoom')}
+                  </button>
+                  {data.scoutBoards.filter((b) => (b.seenCount ?? b.rows.length) > 0).map((b) => (
+                    <button key={b.scoutId} type="button" className={`btn btn-sm${b.leanedOn ? ' btn-primary' : ''}`}
+                      onClick={() => { void client.setBoardLean(b.scoutId).then((r) => { if (r.type === 'error') toast(r.message, 'error'); else { bumpRefresh(); refetch() } }) }}>
+                      {b.scoutName}
+                    </button>
+                  ))}
+                  <span className="muted small" style={{ flexBasis: '100%' }}>{t('board.leanBlurb')}</span>
                 </div>
               </Panel>
             )}
@@ -311,7 +326,9 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
   personal?: boolean
 }): JSX.Element {
   const [seenOnly, setSeenOnly] = useState(false)
-  const shown = seenOnly ? rows.filter((r) => r.seen) : rows
+  const [splitsOnly, setSplitsOnly] = useState(false)
+  const shown = rows.filter((r) => (!seenOnly || r.seen) && (!splitsOnly || !!r.split))
+  const splitCount = rows.filter((r) => !!r.split).length
   // Sort the filtered set — a header click re-orders what the toggle left visible.
   const { sorted, sortKey, dir, sortBy } = useTableSort(shown, SCOUT_BOARD_COLS, { key: null })
   if (rows.length === 0 && personal) {
@@ -359,6 +376,11 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
         <button type="button" className={`btn btn-sm${seenOnly ? ' btn-primary' : ''}`} onClick={() => setSeenOnly((v) => !v)}>
           {seenOnly ? 'Showing only prospects we have seen' : 'Show only prospects we have seen'}
         </button>
+        {splitCount > 0 && (
+          <button type="button" className={`btn btn-sm${splitsOnly ? ' btn-primary' : ''}`} onClick={() => setSplitsOnly((v) => !v)}>
+            {t('board.splitsOnly', { count: splitCount })}
+          </button>
+        )}
         <span className="muted small">{shown.length} row{shown.length === 1 ? '' : 's'}</span>
       </div>}
       <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
@@ -384,6 +406,16 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
                     potential grade — the staff's position is stated in words. */}
                 {(personal || p.verdict !== 'inline') && (
                   <div className="muted" style={{ fontSize: 10, lineHeight: 1.3 }}>{p.note}</div>
+                )}
+                {!personal && p.split && (
+                  <div data-testid="board-split" style={{ fontSize: 10.5, lineHeight: 1.35, color: 'var(--amber)', marginTop: 1 }}
+                    title={(p.splits ?? []).map((x) => `${x.scoutName} (${x.rank}): ${x.reason || t('board.withRoom')}`).join('\n')}>
+                    {t('board.split')}: {p.split}
+                    {(() => {
+                      const hi = p.splits?.[0], lo = p.splits?.[p.splits.length - 1]
+                      return hi && lo ? <span className="muted"> · “{hi.reason || t('board.withRoom')}” / “{lo.reason || t('board.withRoom')}”</span> : null
+                    })()}
+                  </div>
                 )}
               </td>
               <td style={{ textAlign: 'center' }}>{p.age}</td>

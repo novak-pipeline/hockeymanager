@@ -583,6 +583,8 @@ export type WorkerRequestBody =
   /** Send a scout to a tournament / cancel a booked trip (scoutTrips.ts). Additive. */
   | { type: 'bookScoutTrip'; scoutId: string; event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs'; competitionId?: string }
   | { type: 'cancelScoutTrip'; scoutId: string }
+  /** Lean on one scout's eye for the staff board (null = the whole room). Additive. */
+  | { type: 'setBoardLean'; scoutId: string | null }
   /** Scouting Centre triage (FM-style): track / un-track / pass / re-scout a find. */
   | { type: 'shortlistProspect'; playerId: string }
   | { type: 'unshortlistProspect'; playerId: string }

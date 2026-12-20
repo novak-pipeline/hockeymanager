@@ -816,6 +816,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not book the trip' }
       return { id: req.id, type: 'scouting', scouting: must().getScouting() }
     }
+    case 'setBoardLean': {
+      const res = must().setBoardLean(req.scoutId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not change the board' }
+      return { id: req.id, type: 'draftRankings', draftRankings: must().getDraftRankings() }
+    }
     case 'cancelScoutTrip': {
       const res = must().cancelScoutTrip(req.scoutId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not cancel the trip' }

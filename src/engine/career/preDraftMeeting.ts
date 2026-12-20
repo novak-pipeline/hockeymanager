@@ -26,6 +26,7 @@
 import type { MeetingLine, MeetingSpeaker } from './boardMeeting'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { sayFresh } from './staffMeetingLines'
+import { SINK_PLACES, SPLIT_AGAINST, SPLIT_FOR, SPLIT_FRAME } from './scoutSplits'
 
 export type DraftGroupW = 'F' | 'D' | 'G'
 
@@ -58,7 +59,13 @@ export interface PreDraftProspect {
   durability?: boolean
   /** Each area scout's tilt on him (positive = higher than the room). */
   scoutTilt?: Record<string, number>
+  /** Two of the scouts in this room far apart on him (scoutSplits.ts): the
+   *  high and low man, where each has him on the whole board, and why. */
+  split?: { hi: SplitSide; lo: SplitSide; readers: number }
 }
+
+/** One end of a split: the scout (a speaker id in this room) and his take. */
+export interface SplitSide { speakerId: string; name: string; rank: number; reason: string }
 
 export interface PreDraftPick {
   overall: number
@@ -123,6 +130,7 @@ export type PreDraftAction =
   | { type: 'lock'; ids: string[] }
   | { type: 'boost'; id: string }
   | { type: 'dnd'; id: string }
+  | { type: 'sink'; id: string }
   | { type: 'plan'; plan: 'bpa' | 'need'; group?: DraftGroupW }
 
 export interface PreDraftOption {
@@ -153,6 +161,8 @@ export interface PreDraftPlan {
   boosted: string[]
   /** Off our board: never auto-picked, never recommended. */
   dnd: string[]
+  /** Moved down our list (the GM sided with the low scout on a split). Additive. */
+  sunk?: string[]
   plan: 'bpa' | 'need'
   needGroup?: DraftGroupW
   /** The head scout ran it (the GM skipped the room). */
@@ -352,6 +362,34 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     if (items.length >= 4) break
   }
 
+  // ── 2b. where the room splits: two scouts far apart on a kid we can reach ──
+  const split = board
+    .filter((p) => !pitched.has(p.playerId) && p.split && availabilityAt(p, firstPick) !== 'gone')
+    .sort((a, b) => (b.split!.lo.rank - b.split!.hi.rank) - (a.split!.lo.rank - a.split!.hi.rank) || a.ourRank - b.ourRank)[0]
+  if (split?.split) {
+    const { hi, lo, readers } = split.split
+    pitched.add(split.playerId)
+    const kid = last(split.name)
+    const frame = say(SPLIT_FRAME, { many: readers > 2 }, `spf:${split.playerId}`, { last: kid, n: String(readers), room: ord(split.ourRank) })
+    items.push({
+      id: nextId(),
+      speakerId: hi.speakerId,
+      title: `Where we split: ${split.name}`,
+      intro: [{ speakerId: hi.speakerId, text: say(SPLIT_FOR, {}, `spa:${split.playerId}`, { last: kid, rank: ord(hi.rank), reason: hi.reason }) }],
+      replies: [
+        { speakerId: lo.speakerId, text: say(SPLIT_AGAINST, {}, `spb:${split.playerId}`, { last: kid, rank: ord(lo.rank), reason: lo.reason, hi: hi.name.split(' ')[0] ?? hi.name }) },
+        ...(frame ? [{ speakerId: hs.id === hi.speakerId || hs.id === lo.speakerId ? (input.agm.id) : hs.id, text: frame }] : []),
+      ],
+      facts: [`${last(hi.name)} has him ${ord(hi.rank)}, ${last(lo.name)} ${ord(lo.rank)}; our board ${ord(split.ourRank)}, the public ${ord(split.consensusRank)}`, evidenceOf(split)],
+      options: [
+        { id: 'hi', label: `Go with ${last(hi.name)}`, detail: `${split.name} moves up our list`, action: { type: 'boost', id: split.playerId } },
+        { id: 'lo', label: `Go with ${last(lo.name)}`, detail: `${split.name} drops ${SINK_PLACES} places on our list`, action: { type: 'sink', id: split.playerId } },
+        { id: 'room', label: 'Leave it to the room', detail: `He stays ${ord(split.ourRank)}, where the scouts' reads average out`, action: { type: 'none' } },
+      ],
+      defaultOptionId: 'room',
+    })
+  }
+
   // ── 3. red flags (character, medical, a top name we never saw) ──
   // When most of the board is unseen, that is one honest admission about the
   // department's year, not a string of per-player flags.
@@ -527,6 +565,10 @@ export function applyPreDraftChoices(scene: PreDraftScene, choices: Record<strin
         plan.dnd.push(a.id)
         receipts.push(`${nameOf.get(a.id) ?? 'He'} is off our board.`)
         break
+      case 'sink':
+        plan.sunk = [...(plan.sunk ?? []), a.id]
+        receipts.push(`${nameOf.get(a.id) ?? 'He'} drops down our list.`)
+        break
       case 'plan':
         plan.plan = a.plan
         if (a.group) plan.needGroup = a.group
@@ -553,11 +595,13 @@ export function planOrder<T extends { id: string; boardRank: number; group: Draf
   const live = cands.filter((c) => !dnd.has(c.id))
   const lockIdx = new Map(plan.locked.map((id, i) => [id, i]))
   const boosted = new Set(plan.boosted)
+  const sunk = new Set(plan.sunk ?? [])
   const key = (c: T): number => {
     const li = lockIdx.get(c.id)
     if (li !== undefined) return -1000 + li
     let k = c.boardRank
     if (boosted.has(c.id)) k -= 5
+    if (sunk.has(c.id)) k += SINK_PLACES
     if (plan.plan === 'need' && plan.needGroup && c.group === plan.needGroup) k -= 3
     return k
   }
