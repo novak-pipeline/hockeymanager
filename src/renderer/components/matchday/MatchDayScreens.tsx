@@ -276,7 +276,7 @@ export function PostgameScreen(props: {
               {!tied && (
                 <span style={{
                   fontSize: 12, fontWeight: 800, padding: '3px 10px', borderRadius: 999, letterSpacing: 0.6,
-                  background: r.won ? 'rgba(52,211,153,0.15)' : 'rgba(244,63,94,0.15)',
+                  background: r.won ? 'rgba(var(--good-rgb),0.15)' : 'rgba(var(--bad-rgb),0.15)',
                   color: r.won ? 'var(--green)' : 'var(--red)',
                 }}>{r.won ? 'WIN' : 'LOSS'}</span>
               )}

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
 
 /**
  * The window.hockey bridge. The renderer-side contract lives in
@@ -40,6 +40,8 @@ const api = {
     read: (): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:read'),
     unlock: (ids: string[]): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:unlock', ids),
   },
+  /** Text scaling (Settings → Accessibility, src/renderer/lib/accessibility.ts): the window's zoom, 0.9–1.4. */
+  setZoom: (f: number): void => { if (typeof f === 'number' && f >= 0.9 && f <= 1.4) webFrame.setZoomFactor(f) },
   /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
   deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,
   /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */

@@ -315,6 +315,8 @@ function LastFiveDots(props: { value: string }): JSX.Element {
         return (
           <span
             key={i}
+            className="form-dot"
+            data-r={c}
             title={c === 'W' ? 'Win' : c === 'L' ? 'Loss' : 'OT Loss'}
             style={{
               width: 10,

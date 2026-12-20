@@ -95,6 +95,8 @@
   --text-dim: var(--muted);
   --good: #34d399;
   --bad: #ff6f6b;
+  --good-rgb: 52, 211, 153;
+  --bad-rgb: 239, 68, 68;
   --warning: #fbbf24;
 
   /* ── primary: violet (recoloured to the managed team via --accent-rgb) ── */
@@ -603,8 +605,8 @@ th.sortable:hover {
 
 .chip-success {
   color: var(--green);
-  border-color: rgba(52,211,153,0.4);
-  background: rgba(52,211,153,0.10);
+  border-color: rgba(var(--good-rgb),0.4);
+  background: rgba(var(--good-rgb),0.10);
 }
 
 .chip-hero {
@@ -1807,7 +1809,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   font-size: 10px;
   font-weight: 700;
 }
-.last-five .w { background: rgba(52,211,153,0.18); color: var(--green); }
+.last-five .w { background: rgba(var(--good-rgb),0.18); color: var(--green); }
 .last-five .l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .last-five .o { background: rgba(251,191,36,0.15); color: var(--amber); }
 
@@ -1840,7 +1842,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   font-weight: 700;
   flex-shrink: 0;
 }
-.fixture-result.w { background: rgba(52,211,153,0.18); color: var(--green); }
+.fixture-result.w { background: rgba(var(--good-rgb),0.18); color: var(--green); }
 .fixture-result.l { background: rgba(var(--goal-rgb),0.18);  color: var(--red); }
 .fixture-result.o { background: rgba(251,191,36,0.16); color: var(--amber); }
 .fixture-result.upcoming { background: var(--bg3); color: var(--muted); font-size: 9px; }
@@ -1992,7 +1994,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   flex-shrink: 0;
 }
 .rank-chip.top3 { background: rgba(var(--accent-rgb),0.2); color: var(--violet-h); }
-.rank-chip.top8 { background: rgba(52,211,153,0.15); color: var(--green); }
+.rank-chip.top8 { background: rgba(var(--good-rgb),0.15); color: var(--green); }
 
 /* ── utility classes ── */
 
@@ -2382,7 +2384,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
 .ui-badge svg { width: 12px; height: 12px; }
 .ui-badge.solid { color: var(--accent-ink); background: rgb(var(--accent-rgb)); }
 .ui-badge.soft  { color: var(--violet-h); background: rgba(var(--accent-rgb),0.14); border-color: rgba(var(--accent-rgb),0.30); }
-.ui-badge.success { color: var(--green); background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.30); }
+.ui-badge.success { color: var(--green); background: rgba(var(--good-rgb),0.12); border-color: rgba(var(--good-rgb),0.30); }
 .ui-badge.warn    { color: var(--amber); background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.30); }
 .ui-badge.danger  { color: var(--red);   background: rgba(var(--goal-rgb),0.12);  border-color: rgba(var(--goal-rgb),0.30); }
 .ui-badge.neutral { color: var(--muted); background: var(--bg2); border-color: var(--line); }
@@ -3020,7 +3022,7 @@ button.dash-banner:hover { filter: brightness(1.12); }
   background: var(--bg1);
   flex-shrink: 0;
 }
-.sim-status.won { background: rgba(52,211,153,0.10); border-color: rgba(52,211,153,0.35); }
+.sim-status.won { background: rgba(var(--good-rgb),0.10); border-color: rgba(var(--good-rgb),0.35); }
 .sim-status.lost { background: rgba(var(--goal-rgb),0.10); border-color: rgba(var(--goal-rgb),0.35); }
 .sim-status-lead { font-weight: 700; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .sim-status-detail { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -3591,3 +3593,57 @@ html.pad-nav :focus {
 .ency-article p { margin: 0 0 var(--sp-3); }
 .ency-list { margin: 0 0 var(--sp-3); padding-left: 20px; }
 .ency-list li { margin: 3px 0; }
+
+/* ── Accessibility (lib/accessibility.ts; Settings → Accessibility) ── */
+/* Colour-blind-safe: good/bad become blue/orange (Okabe–Ito), which every common colour-vision type tells apart. */
+html.cb-safe {
+  --good: #56b4e9;
+  --bad: #e69f00;
+  --green: #56b4e9;
+  --red: #f0a020;
+  --good-rgb: 86, 180, 233;
+  --bad-rgb: 230, 159, 0;
+  --goal: #c26a00;
+  --goal-rgb: 213, 94, 0;
+}
+/* ...and shapes, so colour is never the only signal: a win is a circle, a loss a square, an OT loss a diamond. */
+html.cb-safe .form-dot[data-r='L'] { border-radius: 1px !important; }
+html.cb-safe .form-dot[data-r='O'] { border-radius: 1px !important; transform: rotate(45deg) scale(0.82); }
+html.cb-safe .chip-success::before, html.cb-safe .ui-badge.success::before { content: '▲ '; font-size: 0.8em; }
+html.cb-safe .chip-danger::before, html.cb-safe .ui-badge.danger::before { content: '▼ '; font-size: 0.8em; }
+/* Reduced motion: no sliding, pulsing, marquee or animated transitions. */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ── Narrow layout: text scaled to 120%+ on a 1280-wide screen lays the page out at ~1070 CSS px or less
+ *    (Settings → Accessibility → Text size; measured with scripts/dev/deck-1280.mjs --scale=1.4). ── */
+@media (max-width: 1150px) {
+  /* The sidebar becomes an icon rail; each item keeps its name as a tooltip and for screen readers. */
+  .sidebar { width: 56px; }
+  .sidebar-label, .sidebar-music { display: none; }
+  .sidebar-item { justify-content: center; padding-left: 0; padding-right: 0; }
+  .sidebar-badge { position: absolute; top: 1px; right: 3px; }
+  /* The top bar wraps its actions onto a second line rather than pushing Continue off the edge. */
+  .topnav-row1 { height: auto; flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  .topnav-actions { flex-wrap: wrap; row-gap: 6px; justify-content: flex-end; }
+  .topnav-club-name { max-width: 160px; }
+  .shell-main { padding: var(--sp-3); }
+  /* Screen headers and tab rows wrap instead of pushing the page sideways; tighter page tabs fit one row. */
+  .screen-header, .tabs { flex-wrap: wrap; row-gap: 6px; }
+  .subtab { padding: 0 9px; }
+  .subtabbar { padding: 0 var(--sp-2); }
+  .screen-header > .muted, .tabs > .muted { white-space: normal !important; min-width: 0; }
+  .screen-header > * { min-width: 0; }
+  .screen-header > .row, .tabs > .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+  /* A stack's one column is the screen's width, not its widest table's: headers and tab rows wrap to fit, and a
+     wide table scrolls on its own. */
+  .stack { grid-template-columns: minmax(0, 1fr); }
+  /* The club picker: three clubs a row so full names fit (the grid scrolls). */
+  .nc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nc-grid.dense { grid-auto-rows: minmax(52px, auto); }
+  .nc-grid.dense .nc-club-name { -webkit-line-clamp: 2; font-size: 12.5px; overflow-wrap: anywhere; }
+}

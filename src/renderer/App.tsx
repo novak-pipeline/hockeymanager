@@ -86,6 +86,7 @@ import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
+import { useA11y } from './lib/accessibility'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -394,6 +395,7 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
 }
 
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
+  const a11yMotion = useA11y().reducedMotion
   const client = useClient()
   // Achievements: toast new unlocks after anything moves the career, and keep the install's record current.
   useAchievementAnnouncer(client)
@@ -1147,7 +1149,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 <PressConference hold={overlayHold || interruptOwner === 'phone' || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
-                  <MotionConfig reducedMotion="user">
+                  <MotionConfig reducedMotion={a11yMotion ? 'always' : 'user'}>
                     {/* SHIP-BLOCKER FIX: this used to be an AnimatePresence with
                       * mode="wait" and an exit animation. Under StrictMode's
                       * double-mount (React 19 + framer-motion 12) the exit never

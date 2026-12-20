@@ -47,7 +47,9 @@ writeFileSync(join(saves, 'my-season-k3f9a2.json'), bytes.subarray(0, Math.floor
 let n = 0
 const snap = async (win, slug) => {
   const file = join(OUT, `${String(++n).padStart(2, '0')}-${slug}.png`)
-  await win.screenshot({ path: file })
+  // Playwright's own shot crops to the unzoomed viewport when text is scaled; Electron's capture is the whole window.
+  const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'))
+  writeFileSync(file, Buffer.from(png, 'base64'))
   console.log(`  shot ${file}`)
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))

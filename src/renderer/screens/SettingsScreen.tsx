@@ -25,12 +25,14 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
 import { resetHints, setHintsEnabled, useHints } from '../lib/hints'
 import { toast } from '../components/store'
+import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
-type SettingsTab = 'display' | 'sound'
+type SettingsTab = 'display' | 'access' | 'sound'
 const SETTINGS_TABS: Array<[SettingsTab, MessageKey]> = [
   ['display', 'settings.tabDisplay'],
+  ['access', 'a11y.tab'],
   ['sound', 'settings.tabSound'],
 ]
 
@@ -130,7 +132,8 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /><SavesPanel /></div></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
       </section>
@@ -144,6 +147,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <LanguagePanel />
       <CareerHelpPanel />
       <HintsPanel />
+      <AccessibilityPanel />
       <SavesPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
@@ -307,6 +311,38 @@ function ToggleRow(props: {
         <div className="muted small">{props.note}</div>
       </div>
     </label>
+  )
+}
+
+/** App settings: colour-blind-safe palette, text scale, reduced motion (lib/accessibility.ts). */
+function AccessibilityPanel(): JSX.Element {
+  const p = useA11y()
+  return (
+    <Panel title={t('a11y.title')}>
+      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+        <ToggleRow label={t('a11y.colorSafe')} note={t('a11y.colorSafeNote')} value={p.colorSafe} onChange={(v) => writeA11y({ ...p, colorSafe: v })} />
+        <div className="stack" style={{ gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{t('a11y.textScale')}</span>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} role="radiogroup" aria-label={t('a11y.textScale')}>
+            {TEXT_SCALES.map((f) => (
+              <button
+                key={f}
+                role="radio"
+                aria-checked={p.textScale === f}
+                data-nav
+                data-text-scale={f}
+                className={`btn btn-sm${p.textScale === f ? ' btn-primary' : ''}`}
+                onClick={() => writeA11y({ ...p, textScale: f })}
+              >
+                {Math.round(f * 100)}%
+              </button>
+            ))}
+          </div>
+          <span className="muted small">{t('a11y.textScaleNote')}</span>
+        </div>
+        <ToggleRow label={t('a11y.reducedMotion')} note={t('a11y.reducedMotionNote')} value={p.reducedMotion} onChange={(v) => writeA11y({ ...p, reducedMotion: v })} />
+      </div>
+    </Panel>
   )
 }
 

@@ -331,7 +331,7 @@ function ConditionHeart({ value, size = 18 }: { value: number; size?: number }):
 
 function attrColor20(v20: number): string {
   if (v20 >= 17) return 'var(--success)'
-  if (v20 >= 14) return 'rgba(52,211,153,0.85)'
+  if (v20 >= 14) return 'rgba(var(--good-rgb),0.85)'
   if (v20 >= 8) return 'var(--accent2)'
   return 'var(--danger)'
 }
@@ -418,7 +418,7 @@ function InfoRow({ label, value }: { label: string; value: string | number | nul
 /* ── Report card grade display ── */
 function gradeColor(g: ReportGrade): string {
   if (g === 'A+' || g === 'A') return 'var(--success, #4caf72)'
-  if (g === 'B+' || g === 'B') return 'rgba(52,211,153,0.9)'
+  if (g === 'B+' || g === 'B') return 'rgba(var(--good-rgb),0.9)'
   if (g === 'C+' || g === 'C') return 'var(--accent2, #e0b341)'
   if (g === 'D') return '#e08a3c'
   return 'var(--danger, #d8584f)'
@@ -428,7 +428,7 @@ function gradeColor(g: ReportGrade): string {
 function prospectGradeColor(g: string): string {
   const c = g.charAt(0)
   if (c === 'A') return 'var(--success, #4caf72)'
-  if (c === 'B') return 'rgba(52,211,153,0.9)'
+  if (c === 'B') return 'rgba(var(--good-rgb),0.9)'
   if (c === 'C') return 'var(--accent2, #e0b341)'
   if (c === 'D') return '#e08a3c'
   return 'var(--danger, #d8584f)'
@@ -1328,7 +1328,7 @@ function ThisSeasonStrip({ season, isGoalie }: { season: PlayerProfileView['seas
 
 const POS_LEVEL_COLOR: Record<string, string> = {
   Natural: 'var(--success)',
-  Accomplished: 'rgba(52,211,153,0.85)',
+  Accomplished: 'rgba(var(--good-rgb),0.85)',
   Competent: 'var(--accent2)',
   Unproved: 'var(--muted)',
 }

@@ -34,6 +34,37 @@ Before / after, 57 screens at exactly 1280x800 (2026-12-20; "before" is the same
 
 The two stats tables carry 23 columns and scroll inside their panel; the right stick scrolls them sideways.
 
+### Accessibility (Settings → Accessibility)
+
+`src/renderer/lib/accessibility.ts`, app settings in localStorage (`hm.a11y`), applied to the whole window:
+
+- **Colour-blind-safe colours**: `html.cb-safe` swaps good/bad from green/red to blue/orange (Okabe-Ito; every
+  `--good`/`--bad`/`--green`/`--red` and the `--good-rgb`/`--bad-rgb` tints in `index.css`), the goal lamp to
+  vermilion, and adds shapes so nothing rests on colour alone: last-five form dots are circles (W), squares (L) and
+  diamonds (OT); success/danger chips and badges carry ▲/▼.
+- **Text size 90–140%**: the window's zoom (`webFrame.setZoomFactor` through the preload), so every inline pixel size
+  scales together and Chromium reflows the page. At 1280 wide, 120% and up lays the page out at 1067 CSS px or less,
+  and the narrow-layout rules at the end of `index.css` (`max-width: 1150px`) take over: the sidebar becomes an icon
+  rail (names stay as tooltips), the top bar wraps its buttons onto a second line, page tabs tighten, screen headers
+  and tab rows wrap, a stack's column is the screen's width rather than its widest table's, and the club picker goes
+  three to a row.
+- **Reduce motion**: `html.reduce-motion` stops CSS animations and transitions, and framer-motion runs with
+  `reducedMotion="always"`; the OS setting is honoured as before. Watched games still play.
+
+Measured with `node scripts/dev/deck-1280.mjs --desktop --scale=1.4` (57 screens, 1280x800 window, page at 914x571
+CSS px; 2026-12-20). The script now also counts buttons hidden past the edge of a box that clips (Continue pushed out
+of the top bar), and names the widest element in each sideways scroller.
+
+| measure | 100% | 140% before | 140% after |
+|---|---|---|---|
+| screens that scroll sideways as a page | 0 | 0 | 0 |
+| controls cut off or clipped out of sight (Continue) | 0 | 52 screens | 0 |
+| text clipped inside its box | 0 | 22 (club picker names) | 0 |
+| boxes that scroll sideways | 2 (both Statistics tables) | 21 | 5 (Statistics x2, Roster and Development tables, the AGM depth chart) |
+| clickable things Tab and the pad cannot reach | 1 | 1 | 1 |
+
+The five that still scroll at 140% are wide tables and the five-column depth chart, inside their own panel.
+
 ## 2. Controls
 
 `src/renderer/hooks/useGamepadNav.ts` (browser Gamepad API, standard mapping; the Deck under Steam Input presents an
