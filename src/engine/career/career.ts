@@ -249,6 +249,7 @@ import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
+import { rolloverCap } from '@data/leagueRules'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -895,7 +896,6 @@ import {
   contractStatus,
   farmDealFits,
   farmPriority,
-  grownCap,
   initialPicks,
   leagueMinSalary,
   twoWayCeiling,
@@ -19155,7 +19155,8 @@ export class Career {
       for (const teamId of this.data.league.teams) {
         const t = this.data.teams.get(teamId)
         if (!t) continue
-        t.finances.salaryCap = grownCap(t.finances.salaryCap)
+        // On the edition's track the ceiling follows the real one (leagueRules.realCaps); off it, capGrowth.
+        t.finances.salaryCap = rolloverCap(t.finances.salaryCap, newYear)
         t.finances.budget = budgetForCap(t.finances.salaryCap)
       }
     }
@@ -26855,7 +26856,7 @@ export class Career {
         deadCap: k === 0 ? this.userDeadCap : dead,
         players: k === 0 ? roster.length : onDeals.length,
       })
-      ceiling = grownCap(ceiling)
+      ceiling = rolloverCap(ceiling, season + 1)
     }
     return rows
   }

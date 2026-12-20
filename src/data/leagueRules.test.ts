@@ -3,7 +3,7 @@
  * reads them, every rule says when it reaches a running career, and the validator names what is wrong.
  */
 import { describe, expect, it } from 'vitest'
-import { LEAGUE_RULES, RULE_TIMING, validateLeagueRules, type LeagueRules } from './leagueRules'
+import { LEAGUE_RULES, RULE_TIMING, editionCapFor, rolloverCap, validateLeagueRules, type LeagueRules } from './leagueRules'
 import { DEFAULT_SALARY_CAP, generateLeague } from './generate'
 import {
   CAP_FLOOR, CAP_FLOOR_RATIO, CAP_GROWTH, capFloorFor, entryLevelSalary, grownCap, leagueMinSalary, MAX_ROSTER_SIZE, twoWayCeiling,
@@ -22,6 +22,7 @@ describe('league rules edition', () => {
       leagueMinSalary: 750_000, entryLevelSalary: 900_000, twoWayThreshold: 1_100_000, maxRosterSize: 26, rosterSoftMax: 23,
       maxTermOwnClub: 8, maxTermFreeAgent: 7, maxContractShare: 0.2, gamesPerSeason: 82,
       seasonOpens: '10-01', draftDay: '06-20', freeAgencyOpens: '07-01', campOpens: '09-15', tradeDeadlineShare: 0.75,
+      realCaps: { 2026: 104_000_000, 2027: 113_500_000 },
     })
     expect(Object.isFrozen(LEAGUE_RULES)).toBe(true)
   })
@@ -113,6 +114,20 @@ describe('league rules edition', () => {
     }
     expect(validateLeagueRules({ ...LEAGUE_RULES, draftDay: '06-27', freeAgencyOpens: '07-01', campOpens: '09-20', seasonOpens: '12-01' })
       .some((p) => p.startsWith('seasonOpens:'))).toBe(true)
-    expect(validateLeagueRules({ ...LEAGUE_RULES, edition: '2026-27', startYear: 2026, salaryCap: 92_000_000 })).toEqual([])
+    expect(validateLeagueRules({ ...LEAGUE_RULES, edition: '2026-27', startYear: 2026, salaryCap: 104_000_000, realCaps: { 2027: 113_500_000 } })).toEqual([])
+  })
+
+  it('the fictional ceiling follows the real one: $88M in 2025-26, then the reported figures, then capGrowth', () => {
+    expect(editionCapFor(2025)).toBe(88_000_000)
+    expect(editionCapFor(2026)).toBe(104_000_000)
+    expect(editionCapFor(2027)).toBe(113_500_000)
+    expect(editionCapFor(2028)).toBe(118_600_000)
+    // A career on the track takes the real figure at each rollover; off it (an era mod's own cap) it grows 4.5%.
+    expect(rolloverCap(88_000_000, 2026)).toBe(104_000_000)
+    expect(rolloverCap(104_000_000, 2027)).toBe(113_500_000)
+    expect(rolloverCap(113_500_000, 2028)).toBe(grownCap(113_500_000))
+    expect(rolloverCap(50_000_000, 2026)).toBe(grownCap(50_000_000))
+    expect(rolloverCap(88_000_000, 2027)).toBe(grownCap(88_000_000))
+    expect(validateLeagueRules({ ...LEAGUE_RULES, realCaps: { 2024: 90e6, 2026: 1e6 } }).filter((p) => p.startsWith('realCaps:')).length).toBe(2)
   })
 })

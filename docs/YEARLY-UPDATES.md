@@ -232,6 +232,7 @@ to a paid yearly edition.
    calibration. Decide after year one, on the reviews.
 3. **Should the fictional cap follow the real one** ($104.0M in 2026-27, $113.5M in 2027-28), or stay its own $88M
    world? Recommended: follow it, so numbers in the game match the ones players read about. It needs tool 3 first.
+   **Decided 2026-12-20: follow it.** Built (§4, item 3, below).
 4. **Do big CBA changes reach running careers?** Recommended: new careers only by default, with an opt-in "adopt at
    next rollover" switch later.
 5. **The 84-game season.** Adopt it in 1.0 or in the first Season Update? Recommended: the first Season Update,
@@ -272,3 +273,41 @@ to a paid yearly edition.
 - `src/main/__fixtures__/old-saves/2026-12-20-5b650237-offseason.json.gz`: the first summer fixture.
   `saveRecovery.test.ts` now plays an offseason save on.
 - `src/main/saveUpdate.test.ts`: an old save keeps its league, season and every ceiling on this build.
+
+### Built 2026-12-20 (second pass)
+
+- **Rules edition part 2 (item 1).** `leagueRules.ts` now also holds the contract terms (`maxTermOwnClub` 8,
+  `maxTermFreeAgent` 7), the max-contract share (`maxContractShare` 0.2), the season length (`gamesPerSeason` 82,
+  for the full 32-club shape; the weighted schedule drops division meetings to reach it) and the key dates
+  (`seasonOpens` 10-01, `draftDay` 06-20, `freeAgencyOpens` 07-01, `campOpens` 09-15, `tradeDeadlineShare` 0.75).
+  The engine reads them; no value changed. `leagueRules.override.test.ts` swaps in an edited edition (7/6 terms,
+  10% max, 84 games, moved dates, a half-way deadline) and checks each change lands. The ELC bonus limit is still a
+  constant. Not yet following a moved July 1: the arbitration inbox lines still say "July 6".
+- **A mod's own season (item 2).** See §1b.
+- **The fictional cap follows the real one (item 3).** `realCaps` in the rules edition holds the real ceilings by
+  season: **2026-27 $104.0M and 2027-28 $113.5M, as reported for the 2025 CBA extension. These must be checked
+  against the published CBA text before release.** A new career opens at its season's figure (`editionCapFor`):
+  $88M if it opens in 2025-26, as today; $104.0M in 2026-27. At each rollover a career on the edition's track (its
+  ceiling equals the edition's for the season just ended: the fictional league, or a mod opened at the real cap)
+  takes the next real figure (`rolloverCap`); unlisted seasons and mods with their own cap grow 4.5% as before.
+  The generator prices salaries as shares of the ceiling (its curve and minimum are written against $88M,
+  `SALARY_SCALE_BASE_CAP`), and a league opened above $88M starts with the wage index that ceiling implies, so
+  the minimum, entry-level and two-way figures scale too. Year one ($88M, 2025-26) is byte-identical.
+
+  Measured (4 seeds, every club, opening night): payroll 81-99% of the cap, mean 88.5-89.9%, top three earners
+  ~40% of the payroll, at both $88M (2025-26) and $104.0M (2026-27); the shares match to 0.1 point
+  (`generate.test.ts` pins it). Autopilot, seed 2029, two seasons from each start, 0 critical:
+
+  | Opening night of | Before (4.5% a year) | After (real figures) |
+  |---|---|---|
+  | 2025-26 career, 2025-26 | $88.0M, 83-98%, mean 89.8% | same |
+  | 2025-26 career, 2026-27 | $92.0M, 74-97%, mean 87.5% | $104.0M, 74-86%, mean 78.9% |
+  | 2025-26 career, 2027-28 | $96.1M, 69-98%, mean 85.1% (one club under 70%) | $113.5M, 72-89%, mean 77.9% |
+  | 2026-27 career, 2027-28 | | $113.5M, 74-95%, mean 84.6% |
+  | 2026-27 career, 2028-29 | | $118.6M, 72-99%, mean 83.4% |
+
+  No club over the cap and none under 70% after the change. **But the big jump leaves payrolls low for a year:**
+  the engine raises every ceiling at the rollover, after the summer market, so clubs spend the 2026 summer against
+  $88M and then open 2026-27 at 79% of $104M. Real clubs know the new cap on July 1. Recommended next step (Max's
+  call, it changes the timing for every career): raise the ceiling to next season's figure when free agency opens,
+  not at the rollover.

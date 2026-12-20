@@ -332,3 +332,42 @@ describe('cap-credible payrolls (#176)', () => {
     expect(sal[0]).toBeLessThanOrEqual(Math.round(t.finances.salaryCap * 0.18))
   })
 })
+
+describe('salaries are shares of the cap (YEARLY-UPDATES.md §4, item 3)', () => {
+  const shares = (startYear: number, seed: number): { cap: number; pct: number[]; top3: number[]; min: number[] } => {
+    const data = generateLeague({ seed, startYear })
+    const out = { cap: 0, pct: [] as number[], top3: [] as number[], min: [] as number[] }
+    for (const tid of data.league.teams) {
+      const t = data.teams.get(tid)!
+      const sal = t.roster.map((id) => data.players.get(id)!.contract.salary).sort((a, b) => b - a)
+      const used = sal.reduce((a, b) => a + b, 0)
+      out.cap = t.finances.salaryCap
+      out.pct.push(used / t.finances.salaryCap)
+      out.top3.push((sal[0]! + sal[1]! + sal[2]!) / used)
+      out.min.push(sal[sal.length - 1]! / t.finances.salaryCap)
+    }
+    return out
+  }
+
+  it('a 2026-27 league opens at the real $104.0M with the same payroll shape as a 2025-26 one at $88M', () => {
+    for (const seed of [616, 7, 42, 2024]) {
+      const a = shares(2025, seed), b = shares(2026, seed)
+      expect(a.cap).toBe(88_000_000)
+      expect(b.cap).toBe(104_000_000)
+      b.pct.forEach((p, i) => {
+        // The #176 band: under the ceiling, never a skeleton, and the same share as at $88M (25k rounding aside).
+        expect(p).toBeLessThanOrEqual(1.0001)
+        expect(p).toBeGreaterThan(0.6)
+        expect(Math.abs(p - a.pct[i]!)).toBeLessThan(0.005)
+        expect(Math.abs(b.top3[i]! - a.top3[i]!)).toBeLessThan(0.005)
+        expect(Math.abs(b.min[i]! - a.min[i]!)).toBeLessThan(0.0005)
+      })
+      expect(b.pct.reduce((x, y) => x + y, 0) / b.pct.length).toBeGreaterThan(0.82)
+    }
+  })
+
+  it('a league opened above the base ceiling starts with the wage index that ceiling implies', () => {
+    expect(generateLeague({ seed: 3, startYear: 2025 }).league.economy).toBeUndefined()
+    expect(generateLeague({ seed: 3, startYear: 2026 }).league.economy).toEqual({ baseCap: 88_000_000 })
+  })
+})

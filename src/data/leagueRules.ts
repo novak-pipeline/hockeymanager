@@ -58,6 +58,14 @@ export interface LeagueRules {
   campOpens: string
   /** The trade deadline as a share of the regular season's last match day (0.75 = three quarters through). */
   tradeDeadlineShare: number
+  /**
+   * The real NHL ceiling by season (2026 = 2026-27), which the fictional league follows: a new career opening in a
+   * listed season gets that ceiling, and a career on the edition's track (its ceiling equals the edition's for the
+   * season ending) takes the next listed figure at the rollover instead of `capGrowth`. Unlisted seasons grow by
+   * `capGrowth`. The opening season keeps `salaryCap`. A mod with a ceiling of its own off the track keeps growing
+   * by `capGrowth`.
+   */
+  realCaps: Readonly<Record<number, number>>
 }
 
 /** When each rule reaches a running career (see the file header). */
@@ -84,6 +92,9 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   freeAgencyOpens: 'onLoad',
   campOpens: 'onLoad',
   tradeDeadlineShare: 'onLoad',
+  // Read at the rollover: a running career on the edition's track (the fictional league, or a mod opened at the
+  // real ceiling) takes the next real figure next summer.
+  realCaps: 'nextRollover',
 }
 
 /** The rules this build ships. A yearly update edits these and says so in its patch notes. */
@@ -107,7 +118,35 @@ export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
   freeAgencyOpens: '07-01',
   campOpens: '09-15',
   tradeDeadlineShare: 0.75,
+  // As reported for the 2025 CBA extension. CHECK AGAINST THE PUBLISHED TEXT BEFORE RELEASE (YEARLY-UPDATES.md §1a).
+  realCaps: Object.freeze({ 2026: 104_000_000, 2027: 113_500_000 }),
 })
+
+/**
+ * The ceiling the fictional salary scale was written against: the generator's salary curve, the league minimum,
+ * entry-level and two-way figures are in these dollars, and a league opened at another ceiling prices them as the
+ * same share of its own (the wage index, src/engine/league/economy.ts). Not a rule: a yearly update never moves it.
+ */
+export const SALARY_SCALE_BASE_CAP = 88_000_000
+
+/** The ceiling of a season on the edition's track: `salaryCap` up to the opening season, the real figure where one
+ *  is listed, else the last known figure grown by `capGrowth` a season (rounded to $100k, like the rollover). */
+export function editionCapFor(year: number, r: LeagueRules = LEAGUE_RULES): number {
+  if (year <= r.startYear) return r.salaryCap
+  const listed = r.realCaps[year]
+  if (listed !== undefined) return listed
+  return Math.round((editionCapFor(year - 1, r) * r.capGrowth) / 100_000) * 100_000
+}
+
+/**
+ * A club's ceiling for `newYear` at the rollover. On the edition's track (its ceiling equals the edition's for the
+ * season just ended) it takes the edition's figure, so it follows the real cap; off it (a mod's own era cap, a
+ * custom league) it grows by `capGrowth`, as it always did.
+ */
+export function rolloverCap(oldCap: number, newYear: number, r: LeagueRules = LEAGUE_RULES): number {
+  if (r.realCaps[newYear] !== undefined && oldCap === editionCapFor(newYear - 1, r)) return editionCapFor(newYear, r)
+  return Math.round((oldCap * r.capGrowth) / 100_000) * 100_000
+}
 
 /** A rules date ("MM-DD") as month (1-12) and day. */
 export function ruleMonthDay(md: string): { month: number; day: number } {
@@ -153,6 +192,10 @@ export function validateLeagueRules(r: LeagueRules): string[] {
   if (!(r.maxContractShare > 0.05 && r.maxContractShare <= 0.5)) out.push('maxContractShare: above 0.05, at most 0.5')
   if (!Number.isInteger(r.gamesPerSeason) || r.gamesPerSeason < 40 || r.gamesPerSeason > 100) out.push('gamesPerSeason: 40 to 100')
   if (!(r.tradeDeadlineShare > 0.3 && r.tradeDeadlineShare < 1)) out.push('tradeDeadlineShare: between 0.3 and 1')
+  for (const [y, cap] of Object.entries(r.realCaps ?? {})) {
+    if (!(Number(y) > r.startYear)) out.push(`realCaps: ${y} is not after the opening season`)
+    if (!(typeof cap === 'number' && Number.isFinite(cap) && cap >= r.salaryCap)) out.push(`realCaps: ${y} must be a ceiling at least salaryCap`)
+  }
   const dates = ['seasonOpens', 'draftDay', 'freeAgencyOpens', 'campOpens'] as const
   const ok = (md: unknown): boolean => {
     if (typeof md !== 'string' || !/^\d{2}-\d{2}$/.test(md)) return false

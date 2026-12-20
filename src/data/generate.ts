@@ -33,7 +33,7 @@ import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
-import { LEAGUE_RULES } from './leagueRules'
+import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP, editionCapFor } from './leagueRules'
 
 /** In-memory league database: the League plus its resolved entities. */
 export interface LeagueData {
@@ -175,10 +175,11 @@ function makePersonality(rng: Rng): Personality {
   }
 }
 
-function makeContract(rng: Rng, ovr: number, startYear: number, age: number): Contract {
-  // Rough cap-era salary curve: replacement ~0.8M, stars ~12M.
+function makeContract(rng: Rng, ovr: number, startYear: number, age: number, cap: number): Contract {
+  // Rough cap-era salary curve: replacement ~0.8M, stars ~12M against an $88M ceiling, priced as a SHARE of the
+  // ceiling so a league opened under a bigger cap keeps the same payroll shape (YEARLY-UPDATES.md §4, item 3).
   const base = 0.7 + Math.pow(Math.max(0, ovr - 45) / 45, 2.2) * 11
-  const salary = Math.round(base * 1e6)
+  const salary = Math.round(base * 1e6 * (cap / SALARY_SCALE_BASE_CAP))
   const years = rng.range(1, 6)
   return {
     salary,
@@ -228,9 +229,11 @@ export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEA
  * blows past ~18% of the cap. Contenders (higher caliber) spend closer to the
  * ceiling; rebuilders sit lower. Deterministic — driven by the same seeded rng.
  */
-const NHL_MIN_SALARY = 775_000
+const NHL_MIN_SALARY_BASE = 775_000
 function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, cap: number): void {
   if (roster.length === 0) return
+  // The minimum is a share of the ceiling too (the wage index moves it the same way in-career).
+  const NHL_MIN_SALARY = Math.round(NHL_MIN_SALARY_BASE * (cap / SALARY_SCALE_BASE_CAP))
   const maxHit = Math.round(cap * 0.18)
   // Contenders push toward the ceiling; cellar clubs carry more slack.
   // Scaled to the club-caliber spread (±2 sd → 0..1), so payrolls keep the
@@ -312,7 +315,8 @@ function makePlayer(
   position: Position,
   teamCaliber: number,
   startYear: number,
-  caliberOffset?: number
+  caliberOffset?: number,
+  cap: number = SALARY_SCALE_BASE_CAP
 ): Player {
   const caliber = clampRating(caliberOffset === undefined ? rng.normal(teamCaliber, 8) : teamCaliber + caliberOffset)
   const age = Math.round(Math.min(40, Math.max(18, rng.normal(26, 4))))
@@ -336,7 +340,7 @@ function makePlayer(
     potential: makePotential(rng, raw, age),
     composites,
     personality: makePersonality(rng),
-    contract: makeContract(rng, ovr, startYear, age),
+    contract: makeContract(rng, ovr, startYear, age, cap),
     stats: [],
     fatigue: 0,
     morale: rng.range(50, 80),
@@ -715,6 +719,9 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
   if (teamCount % 2 !== 0 || teamCount < 4) {
     throw new Error(`teamCount must be even and ≥ 4, got ${teamCount}`)
   }
+  // The fictional ceiling follows the real one: the edition's cap for the opening season ($88M in 2025-26,
+  // $104.0M in 2026-27). Salaries are shares of it, so the payroll shape holds whatever it is.
+  const salaryCap = editionCapFor(startYear)
   if (teamCount > FRANCHISES.length) {
     throw new Error(`only ${FRANCHISES.length} franchises defined; need ${teamCount}`)
   }
@@ -780,17 +787,17 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const gOff = centredOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
     for (let i = 0; i < forwardsPerTeam; i++) {
       const pos: Position = i < centerCount ? 'C' : 'W'
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount])
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount], salaryCap)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < defensePerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i])
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i], salaryCap)
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < goaliesPerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber, startYear, gOff[i])
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber, startYear, gOff[i], salaryCap)
       // Demote the second goalie's role label.
       if (i > 0) p.role = 'backup'
       roster.push(p)
@@ -813,7 +820,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       roster: roster.map((p) => p.id),
       lines,
       tactics: structuredClone(DEFAULT_TACTICS),
-      finances: { budget: budgetForCap(DEFAULT_SALARY_CAP), salaryCap: DEFAULT_SALARY_CAP, capUsed: 0, revenue: 0 },
+      finances: { budget: budgetForCap(salaryCap), salaryCap, capUsed: 0, revenue: 0 },
       staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },
       ...(franchise.identity ? { identity: structuredClone(franchise.identity) } : {})
     }
@@ -923,7 +930,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       roster: ahlRoster.map((p) => p.id),
       lines: ahlLines,
       tactics: structuredClone(DEFAULT_TACTICS),
-      finances: { budget: 12e6, salaryCap: DEFAULT_SALARY_CAP, capUsed: ahlCapUsed, revenue: 0 },
+      finances: { budget: 12e6, salaryCap, capUsed: ahlCapUsed, revenue: 0 },
       staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },
       tier: 'ahl',
       parentTeamId: nhlTeamId,
@@ -956,6 +963,9 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     ahlTeams: ahlTeamIds,
     ahlSchedule,
     ahlStandings,
+    // Prices (minimum, entry-level, two-way, asks) are in $88M-ceiling dollars; a league opened under another
+    // ceiling starts with the wage index that ceiling implies, exactly as a 2025 career has once its cap reaches it.
+    ...(salaryCap !== SALARY_SCALE_BASE_CAP ? { economy: { baseCap: SALARY_SCALE_BASE_CAP } } : {}),
   }
 
   return { league, teams, players }
