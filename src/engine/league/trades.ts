@@ -35,6 +35,7 @@ import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
 import { payTolerance, talentShift, wageIndex } from './economy'
 import { clubNeeds, needFitMultiplier, type ClubNeed } from './clubNeeds'
+import { LEAGUE_RULES } from '@data/leagueRules'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 
@@ -1232,7 +1233,7 @@ export function marketPackageValue(
 
 /** Above this many NHL bodies a club is out of roster room: every extra man it
  *  is handed means a waiver or a demotion it did not plan for. */
-export const ROSTER_SOFT_MAX = 23
+export const ROSTER_SOFT_MAX = LEAGUE_RULES.rosterSoftMax
 /** What each body over the soft max costs, in trade points. */
 const EXTRA_BODY_COST = 4
 
