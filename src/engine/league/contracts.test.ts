@@ -12,6 +12,7 @@ import {
 } from '@domain'
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
+import { setGoalieMarket } from './economy'
 import {
   aiFreeAgencyDay,
   aiResignDay,
@@ -822,6 +823,41 @@ describe('old men sign short (CONTRACTS-AUDIT F9)', () => {
       expect(askTerms(mkSkater(`old35-${i}`, 70, 36), 2027).years).toBeLessThanOrEqual(2)
       expect(askTerms(mkSkater(`old39-${i}`, 70, 39), 2027).years).toBe(1)
       expect(askTerms(mkSkater(`elite39-${i}`, 95, 39), 2027).years).toBeLessThanOrEqual(2)
+    }
+  })
+})
+
+describe('goalies are paid for starting, not for a rating (CONTRACTS-AUDIT F12)', () => {
+  const goalie = (id: string, age = 28): Player => ({ ...mkSkater(id, 75, age), position: 'G' as Position })
+  const read = new Map<string, { tier: number; standing?: number }>()
+  const share = (id: string, tier: number, standing: number | undefined, age = 28): number => {
+    read.set(id, standing === undefined ? { tier } : { tier, standing })
+    return askTerms(goalie(id, age), 2027).salary / 88_000_000
+  }
+  it('elite starters 8-11% of the cap, solid starters 4-6%, backups 1-3% however well rated', () => {
+    setGoalieMarket((p) => read.get(p.id as string))
+    try {
+      const elite = share('g-elite', 1, 1)
+      expect(elite).toBeGreaterThan(0.095)
+      expect(elite).toBeLessThan(0.115)
+      const solid = share('g-solid', 0.78, 1)
+      expect(solid).toBeGreaterThan(0.04)
+      expect(solid).toBeLessThan(0.07)
+      // A backup rated among the league's twenty best: tandem money at most.
+      const goodBackup = share('g-goodbackup', 0.7, 0)
+      expect(goodBackup).toBeLessThan(0.04)
+      const backup = share('g-backup', 0.45, 0)
+      expect(backup).toBeGreaterThan(0.008)
+      expect(backup).toBeLessThan(0.03)
+      // The best-ranked man in the league who has been backing up gets part of
+      // the way on his rating: a 1B's money, well short of a No. 1's.
+      const topBackup = share('g-topbackup', 0.97, 0)
+      expect(topBackup).toBeLessThan(elite * 0.65)
+      expect(topBackup).toBeGreaterThan(backup)
+      // An old starter comes down.
+      expect(share('g-old', 1, 1, 36)).toBeLessThan(elite * 0.85)
+    } finally {
+      setGoalieMarket(null)
     }
   })
 })

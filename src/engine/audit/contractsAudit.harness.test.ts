@@ -134,6 +134,40 @@ function books(c: any): any {
     const xs = rows.filter((r) => r.pos === pos && r.ovr >= 78)
     if (xs.length) byPos80[pos] = { n: xs.length, medianCapPct: r2(median(xs.map((r) => r.capPct))) }
   }
+  // Goalies by role (the club's starter = first goalie on the depth chart, or
+  // its best-rated) and rating band, against skaters of the same band.
+  const gRows: Array<{ role: string; ovr: number; capPct: number; line: string }> = []
+  for (const tid of c.data.league.teams) {
+    const t = c.data.teams.get(tid)
+    if (!t) continue
+    const gs = t.roster.map((id: any) => c.data.players.get(id)).filter((p: any) => p && p.position === 'G')
+      .sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a))
+    const starterId = (t.lines?.goalies?.[0] && gs.some((g: any) => g.id === t.lines.goalies[0])) ? t.lines.goalies[0] : gs[0]?.id
+    for (const g of gs) {
+      const capPct = (g.contract.salary / cap) * 100
+      const role = g.id === starterId ? 'starter' : 'backup'
+      gRows.push({ role, ovr: ratedOverall(g), capPct, line: `${g.name} ${t.abbreviation} ${role} ${ratedOverall(g)} a${g.age} ${r1(capPct)}% ${g.contract.yearsRemaining}y` })
+    }
+  }
+  const goalies: Record<string, any> = {}
+  for (const role of ['starter', 'backup']) {
+    const band: Record<string, any> = {}
+    for (const b of OVR_ORDER) {
+      const xs = gRows.filter((r) => r.role === role && ovrBucket(r.ovr) === b)
+      if (xs.length) band[b] = { n: xs.length, medianCapPct: r2(median(xs.map((r) => r.capPct))), max: r2(Math.max(...xs.map((r) => r.capPct))) }
+    }
+    const all = gRows.filter((r) => r.role === role)
+    goalies[role] = { n: all.length, medianCapPct: r2(median(all.map((r) => r.capPct))), byOvr: band }
+  }
+  const skaterBand: Record<string, number> = {}
+  for (const b of OVR_ORDER) {
+    const xs = rows.filter((r) => r.pos !== 'G' && ovrBucket(r.ovr) === b)
+    if (xs.length) skaterBand[b] = r2(median(xs.map((r) => r.capPct)))
+  }
+  goalies.skatersByOvr = skaterBand
+  goalies.goalieShareOfCap = r2(gRows.reduce((a, r) => a + r.capPct, 0) / Math.max(1, c.data.league.teams.length))
+  goalies.top = [...gRows].sort((a, b) => b.capPct - a.capPct).slice(0, 10).map((r) => r.line)
+  goalies.pricyBackups = gRows.filter((r) => r.role === 'backup' && r.capPct > 3).map((r) => r.line).slice(0, 10)
   // Value outliers: cheap stars and expensive depth.
   const sorted = [...rows].sort((a, b) => b.capPct - a.capPct)
   const top = sorted.slice(0, 12).map((r) => `${r.name} ${r.team} ${r.pos} ${r.ovr} a${r.age} ${r1(r.capPct)}% ${r.yrs}y`)
@@ -144,7 +178,7 @@ function books(c: any): any {
   return {
     cap, players: rows.length,
     leagueAvgSalaryPctCap: r2(mean(rows.map((r) => r.capPct))),
-    byOvr, byAge75, byPos80,
+    byOvr, byAge75, byPos80, goalies,
     over10pct: rows.filter((r) => r.capPct >= 10).length, over13pct: rows.filter((r) => r.capPct >= 13).length,
     top, cheapStars: cheapStars.slice(0, 12), cheapStarsN: cheapStars.length, pricyDepth: pricyDepth.slice(0, 12), pricyDepthN: pricyDepth.length,
     yearsLeftHist: tally(rows, (r) => String(Math.min(8, r.yrs))),
@@ -460,6 +494,8 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
         offerSheetsOrOdd: signings.filter((s) => s.kind.startsWith('offerSheet') || s.kind === 'other-new').map((s) => `${s.year} ${s.phase}/${s.stage} ${s.kind} ${s.prevTeam}->${s.team} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years}`).slice(0, 30),
         biggest: [...signings].filter((s) => s.kind !== 'elc').sort((a, b) => b.capPct - a.capPct).slice(0, 20).map((s) => `${s.year} ${s.kind}${s.user ? '(U)' : ''} ${s.team} ${s.name} ${s.pos} ${s.ovr} a${s.age} ${s.status} ${s.capPct}% x${s.years} (ask ${s.askPct})`),
         age35multi: signings.filter((s) => s.age >= 35 && s.years >= 2).map((s) => `${s.year} ${s.kind} ${s.team} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years}`),
+        goalies: summarise(signings.filter((s) => s.pos === 'G' && s.kind !== 'elc')),
+        goalieDeals: signings.filter((s) => s.pos === 'G' && s.kind !== 'elc' && s.capPct >= 4).map((s) => `${s.year} ${s.kind}${s.user ? '(U)' : ''} ${s.team} ${s.name} ${s.ovr} a${s.age} ${s.capPct}% x${s.years}`).slice(0, 30),
         longYoung: signings.filter((s) => s.age <= 22 && s.years >= 6 && s.kind !== 'elc').length,
         user: signings.filter((s) => s.user).map((s) => `${s.year} ${s.kind} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years} ask ${s.askPct}`),
       },

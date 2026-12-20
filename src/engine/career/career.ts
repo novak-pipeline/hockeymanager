@@ -353,7 +353,7 @@ import {
 } from '@engine/league/gmPersona'
 import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
-import { indexed, maxContract, setAskModifier, setCeiling, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
+import { indexed, maxContract, setAskModifier, setCeiling, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
   buildSeasonReviewScene,
@@ -29765,6 +29765,7 @@ export class Career {
     if (!league.economy || !(league.economy.baseCap > 0)) league.economy = { baseCap: cap }
     setWageIndex(cap / league.economy.baseCap)
     setCeiling(cap)
+    setGoalieMarket((p) => this.goalieMarketRead(p))
     // The year's anchors live in the save (league.economy), not on the Career:
     // a reload must not measure them again from mid-season rosters.
     if (this.talentYear !== this.year) {
@@ -29922,6 +29923,66 @@ export class Career {
     }
     m *= 1 + Math.min(0.08, cups * 0.04) + Math.min(0.08, honours * 0.04)
     return Math.max(0.85, Math.min(1.3, m))
+  }
+
+  /**
+   * THE GOALIE MARKET READ (economy.ts `setGoalieMarket`). `tier` is where he
+   * stands among the goalies on NHL rosters (1 = the best, 0 = past twice the
+   * number of clubs). `standing` is how much of a starter he has been: his share
+   * of his club's games this season (once 20 are played) or last, whichever is
+   * higher, so a starter who missed half a season to injury is still a starter.
+   * 30% of the games or fewer reads as a backup, 60% or more as a No. 1. With no
+   * record to read (a new league, an import), the club's depth chart says who
+   * the starter is.
+   */
+  private goalieMarketRead(p: Player): { tier: number; standing?: number } | undefined {
+    if (p.position !== 'G') return undefined
+    const ladder = this.goalieLadder()
+    if (ladder.ovrs.length < 8) return undefined
+    const ovr = ratedOverall(p)
+    let above = 0
+    for (const o of ladder.ovrs) if (o > ovr) above++
+    const tier = 1 - above / Math.max(1, 2 * this.data.league.teams.length)
+    const shares: number[] = []
+    const gpNow = this.gp.get(p.id) ?? 0
+    if (ladder.gamesNow >= 20) shares.push(gpNow / ladder.gamesNow)
+    const lastSeason = p.stats.reduce((m, s) => ((s.league ?? 'nhl') === 'nhl' && s.gamesPlayed > 0 ? Math.max(m, s.season) : m), -1)
+    if (lastSeason >= this.year - 2) {
+      const gp = p.stats.filter((s) => s.season === lastSeason && (s.league ?? 'nhl') === 'nhl').reduce((a, s) => a + s.gamesPlayed, 0)
+      shares.push(gp / ladder.seasonGames)
+    }
+    if (shares.length === 0) {
+      const chart = ladder.chart.get(p.id as string)
+      return chart === undefined ? { tier } : { tier, standing: chart }
+    }
+    return { tier, standing: Math.max(0, Math.min(1, (Math.max(...shares) - 0.3) / 0.3)) }
+  }
+
+  /** Per-day cache for goalieMarketRead: NHL goalies' ratings, the games played
+   *  so far this season, the schedule length, and who each depth chart starts. */
+  private goalieLadderCache: { key: string; ovrs: number[]; gamesNow: number; seasonGames: number; chart: Map<string, number> } | null = null
+  private goalieLadder(): { ovrs: number[]; gamesNow: number; seasonGames: number; chart: Map<string, number> } {
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.offseason?.faDay ?? 0}`
+    if (this.goalieLadderCache?.key === key) return this.goalieLadderCache
+    const ovrs: number[] = []
+    const chart = new Map<string, number>()
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      for (const id of t.roster) {
+        const g = this.data.players.get(id)
+        if (g?.position === 'G') ovrs.push(ratedOverall(g))
+      }
+      const [first, second] = t.lines?.goalies ?? []
+      if (first) chart.set(first as string, 1)
+      if (second && second !== first) chart.set(second as string, 0)
+    }
+    let gamesNow = 0
+    for (const n of this.gp.values()) if (n > gamesNow) gamesNow = n
+    const clubs = Math.max(1, this.data.league.teams.length)
+    const seasonGames = Math.max(20, Math.round((this.data.league.schedule.length * 2) / clubs) || 82)
+    this.goalieLadderCache = { key, ovrs, gamesNow, seasonGames, chart }
+    return this.goalieLadderCache
   }
 
   /** Where in the calendar a user trade lands, for the world-health telemetry. */

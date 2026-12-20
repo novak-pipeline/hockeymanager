@@ -31,7 +31,7 @@
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
-import { askModifierFor, indexed, maxContract, talentShift, wageIndex } from './economy'
+import { askModifierFor, ceilingNow, goalieMarketFor, indexed, maxContract, talentShift, wageIndex } from './economy'
 import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
 
 /** Cheapest legal contract in BASE-YEAR dollars; asks never fall below the
@@ -265,6 +265,49 @@ function askYears(age: number, ovr: number, rng: Rng): number {
   return Math.min(7, oldCap, Math.max(1, years))
 }
 
+/** A goalie's price as a share of the cap: a starter's by league tier, and the
+ *  backup's flat band. */
+const goalieStarterShare = (tier: number): number => 0.015 + 0.09 * Math.pow(tier, 2.5)
+const goalieBackupShare = (tier: number): number => 0.009 + 0.022 * tier
+/** How far a well-ranked goalie who has not been starting is paid toward a
+ *  starter's price on his rating alone (the 1A/1B tandem money, not a No. 1's). */
+const GOALIE_RATING_PULL = 0.35
+
+/**
+ * WHAT A GOALIE ASKS. Clubs pay for the man who starts, not for a rating:
+ * the league's best starters take 8-11% of the cap, a solid starter 4-6%,
+ * and a backup 1-3% however well he is rated, because nobody pays a No. 1's
+ * money for 25 starts. The price runs from the backup band to the starter
+ * curve by how much of a starter he has been (see `goalieMarketFor`); a goalie
+ * ranked among the league's best who has been backing up gets part of the way
+ * on his rating, which is the tandem money a 1B gets on the market. Old men
+ * come down: from 34 the price falls 8% a year (to half at most).
+ *
+ * Before 2026-12-20 goalies were priced on the skaters' curve. The goalie
+ * ratings run high (backups rated 78-80 were common), so career backups asked
+ * 5-7% of the cap, a 35-year-old extended for one year at 11.3%, and one
+ * re-signed at $17.7M a season (docs/CONTRACTS-AUDIT.md).
+ */
+function goalieAsk(player: Player, ovr: number, rng: Rng): number {
+  const read = goalieMarketFor(player)
+  // No Career installed (pure tests): the league ladder read off his rating.
+  const tier = read?.tier ?? Math.max(0, Math.min(1, (ovr - 65) / 28))
+  const onRating = Math.max(0, Math.min(1, (tier - 0.6) / 0.3))
+  const standing = read?.standing ?? (read ? onRating : Math.max(0, Math.min(1, (tier - 0.45) / 0.3)))
+  const eff = Math.max(standing, GOALIE_RATING_PULL * onRating)
+  const backup = goalieBackupShare(tier)
+  let share = backup + eff * Math.max(0, goalieStarterShare(tier) - backup)
+  if (player.age >= 34) share *= Math.max(0.5, 1 - 0.08 * (player.age - 33))
+  share *= rng.float(0.96, 1.04)
+  // In base-year dollars against the ceiling the league opened with, then the
+  // wage index and the season he just had, like every other ask.
+  const baseCap = ceilingNow() > 0 ? ceilingNow() / wageIndex() : GOALIE_BASE_CAP
+  const m = share * baseCap * wageIndex() * askModifierFor(player)
+  return Math.max(leagueMinSalary(), Math.min(maxContract(), roundTo25k(m)))
+}
+/** The ceiling a goalie's share is read against when no Career is installed. */
+const GOALIE_BASE_CAP = 88_000_000
+
 /**
  * Market asking terms. Deterministic per (player, year): the same player asks
  * the same terms every time they're queried in a given offseason.
@@ -273,6 +316,10 @@ export function askTerms(player: Player, year: number): { salary: number; years:
   // Priced by his standing in today's league (economy.ts talent anchor).
   const ovr = playerOverall(player) + talentShift()
   const rng = new Rng(deriveSeed(hashId(player.id), year))
+  if (player.position === 'G') {
+    const salary = goalieAsk(player, ovr, rng)
+    return { salary, years: askYears(player.age, ovr, rng) }
+  }
 
   // Same shape as the generation curve, in millions.
   let m = 0.7 + Math.pow(Math.max(0, ovr - 45) / 45, 2.2) * 11
