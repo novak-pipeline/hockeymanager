@@ -1,0 +1,91 @@
+/**
+ * THE HIGHLIGHTS DESK — what the career keeps between a game and the clip somebody opens days later.
+ *
+ *   moments   every moment worth a clip this season (moments.ts), bounded; the day's posts and the weekly Top 5
+ *             both read from here.
+ *   games     the night's lineups and goalies for each game that left a moment needing re-enactment: a clip opened
+ *             after a trade still plays the men who dressed that night.
+ *   tapes     real tape from the user's watched games, already cut (a few seconds each), bounded.
+ *   lastTop5  the day key of the last Top 5, so one goes out every seven days.
+ *
+ * JSON-safe (it rides the save). The cost per sim day is the moment scan of each box score and a few small copies:
+ * nothing is simulated until a clip is opened.
+ */
+import type { GameStream, Lines } from '@domain'
+import type { HighlightMoment } from './moments'
+
+export const DESK_LIMITS = { moments: 160, games: 90, tapes: 14, keepScore: 46 } as const
+export const TOP5_EVERY_DAYS = 7
+/** Highlights posts a day at most: the league's best, the user club's best, and the Top 5 on its day. */
+export const HIGHLIGHT_DAILY_CAP = 3
+
+export interface DeskGame {
+  home: Lines
+  away: Lines
+  /** Who was in net for each side (most shots faced). */
+  goalies: { home?: string; away?: string }
+  playoff: boolean
+}
+
+export interface DeskTape {
+  stream: GameStream
+  from: number
+  to: number
+  at: number
+}
+
+export interface HighlightDeskState {
+  moments: HighlightMoment[]
+  games: Array<[string, DeskGame]>
+  tapes: Array<[string, DeskTape]>
+  lastTop5: number
+}
+
+export function emptyDesk(): HighlightDeskState {
+  return { moments: [], games: [], tapes: [], lastTop5: 0 }
+}
+
+/** A day key that orders across seasons. */
+export const deskDayKey = (year: number, day: number): number => year * 1000 + day
+
+/** Keep the newest N (lists are appended in time order). */
+function cap<T>(xs: T[], n: number): void {
+  if (xs.length > n) xs.splice(0, xs.length - n)
+}
+
+export function deskAddMoments(desk: HighlightDeskState, ms: readonly HighlightMoment[]): void {
+  for (const m of ms) if (m.score >= DESK_LIMITS.keepScore && !desk.moments.some((x) => x.id === m.id)) desk.moments.push(m)
+  cap(desk.moments, DESK_LIMITS.moments)
+}
+
+export function deskAddGame(desk: HighlightDeskState, key: string, g: DeskGame): void {
+  if (desk.games.some(([k]) => k === key)) return
+  desk.games.push([key, g])
+  cap(desk.games, DESK_LIMITS.games)
+}
+
+export function deskAddTape(desk: HighlightDeskState, momentId: string, t: DeskTape): void {
+  desk.tapes = desk.tapes.filter(([k]) => k !== momentId)
+  desk.tapes.push([momentId, t])
+  cap(desk.tapes, DESK_LIMITS.tapes)
+}
+
+/** The week's moments since the last Top 5 (inclusive of today). */
+export function momentsSince(desk: HighlightDeskState, fromKey: number, toKey: number): HighlightMoment[] {
+  return desk.moments.filter((m) => {
+    const k = deskDayKey(m.year, m.day)
+    return k > fromKey && k <= toKey
+  })
+}
+
+/** Old saves and odd files: a usable desk whatever came off the disk. */
+export function normalizeDesk(x: unknown): HighlightDeskState {
+  const d = x as Partial<HighlightDeskState> | null | undefined
+  if (!d || typeof d !== 'object') return emptyDesk()
+  return {
+    moments: Array.isArray(d.moments) ? d.moments : [],
+    games: Array.isArray(d.games) ? d.games : [],
+    tapes: Array.isArray(d.tapes) ? d.tapes : [],
+    lastTop5: typeof d.lastTop5 === 'number' ? d.lastTop5 : 0,
+  }
+}

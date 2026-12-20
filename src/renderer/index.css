@@ -2646,6 +2646,17 @@ button.dash-banner:hover { filter: brightness(1.12); }
   overflow-wrap: anywhere;
 }
 
+.feed-body.pre { white-space: pre-line; }
+/* Highlights in the Feed: the clip tile under a post (FeedScreen ClipTile) */
+.feed-clip {
+  appearance: none; display: flex; align-items: center; gap: 10px; width: min(100%, 420px); height: 64px;
+  margin: 0 0 8px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); cursor: pointer;
+  background: linear-gradient(135deg, #0b1220 0%, #16233a 60%, #0b1220 100%); color: #e8eef8; font: inherit;
+}
+.feed-clip:hover { border-color: var(--cyan); }
+.feed-clip-play { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,0.14); }
+.feed-clip-label { font-weight: 600; font-size: var(--fs-sm); flex: 1; text-align: left; }
+.feed-clip-count { font: 700 20px 'Barlow Condensed', sans-serif; opacity: 0.7; }
 .feed-actions { display: flex; align-items: center; gap: var(--sp-4); }
 .feed-spacer { flex: 1; }
 .feed-action,

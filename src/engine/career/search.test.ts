@@ -1,3 +1,4 @@
+import { HIGHLIGHT_DAILY_CAP } from '@engine/highlights/desk'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { feedStoryReachesInbox, isBreakingNews, type PlayerId } from '@domain'
@@ -340,7 +341,14 @@ describe('Feed Phase A (salience engine)', () => {
     // MEDIA-BEAT: the beat outlet's link posts are a third stream with their own
     // cap (BEAT_LINK_DAILY_CAP), not pundit takes.
     const beatPerDay = new Map<number, number>()
+    // Highlights in the Feed: @LeagueReels is a fourth stream with its own cap (src/engine/highlights).
+    const reelPerDay = new Map<number, number>()
     for (const p of feed.posts) {
+      if (p.authorId === 'reel') {
+        expect(p.highlight?.momentIds.length).toBeGreaterThan(0)
+        reelPerDay.set(p.day, (reelPerDay.get(p.day) ?? 0) + 1)
+        continue
+      }
       if (kindOf(p) === 'beat') {
         beatPerDay.set(p.day, (beatPerDay.get(p.day) ?? 0) + 1)
         continue
@@ -354,6 +362,7 @@ describe('Feed Phase A (salience engine)', () => {
     for (const n of voicePerDay.values()) expect(n).toBeLessThanOrEqual(VOICE_DAILY_CAP)
     for (const n of beatPerDay.values()) expect(n).toBeLessThanOrEqual(BEAT_LINK_DAILY_CAP)
     for (const n of clubPerDay.values()) expect(n).toBeLessThanOrEqual(CLUB_DAILY_CAP)
+    for (const n of reelPerDay.values()) expect(n).toBeLessThanOrEqual(HIGHLIGHT_DAILY_CAP)
     for (const n of perDay.values()) expect(n).toBeLessThanOrEqual(DAILY_POST_BUDGET + VOICE_DAILY_CAP + CLUB_DAILY_CAP)
     // Curation floor: with no follows, only floor-clearing (70+) posts may
     // have mirrored into the inbox — and a feed-channel story that survives

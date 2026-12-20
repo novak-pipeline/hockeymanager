@@ -885,6 +885,10 @@ export class SimClient {
     return this.send({ type: 'getBoxScoreFor', gameId })
   }
 
+  getHighlightClip(momentId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getHighlightClip', momentId })
+  }
+
   acceptArbitration(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'acceptArbitration', playerId })
   }
