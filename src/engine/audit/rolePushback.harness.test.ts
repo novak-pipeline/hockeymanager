@@ -3,6 +3,7 @@
  * every skater in three generated leagues (docs/ROLES.md numbers).
  */
 import { describe, it } from 'vitest'
+import { ratedOverall } from '@engine/ratings/composites'
 import { appendFileSync } from 'node:fs'
 import { generateLeague } from '@data/generate'
 import { naturalRole, ROLE_PRESTIGE, rolesFor } from '@engine/league/roles'
@@ -26,7 +27,7 @@ describe.skipIf(process.env.ROLE_AUDIT !== '1')('role pushback rates', () => {
           add('all', r); add(move, r)
           if (step > 0) {
             add(p.age <= 23 ? 'down: age<=23' : p.age >= 30 ? 'down: age>=30' : 'down: 24-29', r)
-            if ((p.ratedOverall ?? 0) >= 76) add('down: star (76+)', r)
+            if (ratedOverall(p) >= 76) add('down: star (76+)', r)
           }
         }
       }

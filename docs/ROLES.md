@@ -51,6 +51,7 @@ Measured over every skater in three generated leagues (all role moves, 16,224 as
 | down, age ≤ 23 | 83% | 17% | 0% |
 | down, age 24–29 | 61% | 28% | 12% |
 | down, age 30+ | 47% | 38% | 15% |
+| down, a star (rated 76+) | 45% | 37% | 19% |
 | all asks | 84% | 12% | 4% |
 
 ## Balance (measured)
