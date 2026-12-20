@@ -653,8 +653,27 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
   const voice = ownerVoice(facts.owner.demeanor, rng, facts.year, `${facts.owner.id}|review`)
 
   const opening: MeetingLine[] = []
-  // The verdict, in the owner's voice, with the season's real shape.
-  if (facts.wonCup) {
+  // A dismissal told from the record (gmFiring.ts): the decision, the reason
+  // the record supports, September's promises read back, what he leaves
+  // behind, the money, and the market. It replaces the verdict opener.
+  if (facts.fired && facts.firing) {
+    const lines = firingLines(facts.firing, `fire|${facts.year}|${facts.teamName}`)
+    const say = (part: string): void => { for (const l of lines) if (l.part === part) opening.push({ speakerId: l.speakerId, text: l.text }) }
+    opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
+    say('reason')
+    for (const p of facts.promises) {
+      opening.push({
+        speakerId: 'owner',
+        text: p.resolved === 'met'
+          ? `September, this room, your words: "${p.text}." Delivered. Noted.`
+          : `September, this room, your words: "${p.text}." It didn't happen. I keep the minutes.`,
+      })
+    }
+    if (facts.promises.length === 0) say('promise')
+    say('credit')
+    say('pay')
+    say('phone')
+  } else if (facts.wonCup) {
     opening.push({ speakerId: 'owner', text: `Sit down — no, actually, stand. Everyone should be standing. We won the whole thing. Whatever was said in September, tonight it's champagne.` })
   } else {
     switch (facts.verdict) {
@@ -673,7 +692,7 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
     }
   }
   // The receipts: every promise, quoted, with its verdict.
-  for (const p of facts.promises) {
+  if (!(facts.fired && facts.firing)) for (const p of facts.promises) {
     opening.push({
       speakerId: 'owner',
       text: p.resolved === 'met'
@@ -681,12 +700,11 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
         : `September, this room, your words: "${p.text}." It didn't happen. I keep the minutes.`,
     })
   }
-  if (facts.promises.length === 0) {
+  if (facts.promises.length === 0 && !(facts.fired && facts.firing)) {
     opening.push({ speakerId: 'agm', text: `For the record — no outstanding commitments from September. The slate was the standings.` })
   }
-  if (facts.fired) {
+  if (facts.fired && !facts.firing) {
     opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
-    if (facts.firing) opening.push(...firingLines(facts.firing, `fire|${facts.year}|${facts.teamName}`))
   }
 
   // One agenda item: your answer. Options vary by how the year went.

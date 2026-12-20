@@ -41,6 +41,8 @@ export interface FiringFacts {
 export interface FiringLine {
   speakerId: 'owner' | 'agm'
   text: string
+  /** Which part of the case it makes, so the scene can order it. */
+  part: 'reason' | 'promise' | 'credit' | 'pay' | 'phone'
 }
 
 const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
@@ -63,7 +65,7 @@ export function firingCase(f: Pick<FiringFacts, 'missStreak' | 'warnings'>): 'st
 const REASON_POOL: ContentVariant[] = [
   { id: 'fire.streak.a', conditions: { why: 'streak' }, text: `{rankRun}. That's {streak} straight seasons short of the bar, and I don't see the line turning.` },
   { id: 'fire.streak.b', conditions: { why: 'streak' }, text: `I went back over it last night. {rankRun}. {streakCap} years in a row we came up short of what we said in September.` },
-  { id: 'fire.streak.c', conditions: { why: 'streak' }, text: `{streakCap} seasons running, below the line: {rankRun}. I gave it another year once. I can't give it another one now.` },
+  { id: 'fire.streak.c', conditions: { why: 'streak' }, text: `{streakCap} seasons running below the line. {rankRun}. I gave it another year once. I can't give it another one now.` },
   { id: 'fire.warned.a', conditions: { why: 'warned' }, text: `I put it in writing {warnTimes} this season. We finished {rankNow}, and the bar was {target}. That was the warning.` },
   { id: 'fire.warned.b', conditions: { why: 'warned' }, text: `{rankNow}. You had {warnLetters} from this office before the season was out, and nothing changed.` },
   { id: 'fire.warned.c', conditions: { why: 'warned' }, text: `The ask was {target}. We finished {rankNow}. I warned you {warnTimes}, on paper, and I meant every word.` },
@@ -109,8 +111,8 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
   const out: FiringLine[] = []
   const why = firingCase(f)
   const rankRun = f.ranks.length >= 2
-    ? `${prosaicList(f.ranks.map((r) => ordinal(r.rank)))}`
-    : now !== undefined ? ordinal(now) : ''
+    ? prosaicList(f.ranks.map((r) => ordinal(r.rank)))
+    : now !== undefined ? `we finished ${ordinal(now)}` : 'we finished short again'
   const slots: Record<string, string> = {
     rankRun: cap(rankRun),
     rankNow: now !== undefined ? ordinal(now) : 'where we finished',
@@ -124,11 +126,11 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
     seasonsCap: cap(word(f.seasons)),
   }
   const reason = pickStable(REASON_POOL, { why }, `${key}|why`)
-  if (reason) out.push({ speakerId: 'owner', text: renderTemplate(reason.text, slots) })
+  if (reason) out.push({ speakerId: 'owner', part: 'reason', text: renderTemplate(reason.text, slots) })
 
   if (f.promisesBroken > 0) {
     const p = pickStable(PROMISE_POOL, { many: f.promisesBroken > 1 }, `${key}|prom`)
-    if (p) out.push({ speakerId: 'owner', text: renderTemplate(p.text, { broken: word(f.promisesBroken), brokenCap: cap(word(f.promisesBroken)) }) })
+    if (p) out.push({ speakerId: 'owner', part: 'promise', text: renderTemplate(p.text, { broken: word(f.promisesBroken), brokenCap: cap(word(f.promisesBroken)) }) })
   }
 
   const credit = f.draftee ? 'draft' : f.tradeWin ? 'trade' : f.playoffAppsHere > 0 ? 'playoffs' : null
@@ -137,6 +139,7 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
     if (c) {
       out.push({
         speakerId: 'owner',
+        part: 'credit',
         text: renderTemplate(c.text, {
           draftee: f.draftee?.name ?? '',
           pick: f.draftee ? ordinal(f.draftee.pick) : '',
@@ -152,12 +155,12 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
 
   if (f.severance) {
     const m = pickStable(PAYOUT_POOL, {}, `${key}|pay`)
-    if (m) out.push({ speakerId: 'owner', text: renderTemplate(m.text, { severance: f.severance, severanceCap: cap(f.severance) }) })
+    if (m) out.push({ speakerId: 'owner', part: 'pay', text: renderTemplate(m.text, { severance: f.severance, severanceCap: cap(f.severance) }) })
   }
 
   if (f.openings > 0) {
     const ph = pickStable(PHONE_POOL, { many: f.openings > 1 }, `${key}|phone`)
-    if (ph) out.push({ speakerId: 'agm', text: renderTemplate(ph.text, { openings: word(f.openings), openingsCap: cap(word(f.openings)) }) })
+    if (ph) out.push({ speakerId: 'agm', part: 'phone', text: renderTemplate(ph.text, { openings: word(f.openings), openingsCap: cap(word(f.openings)) }) })
   }
   return out
 }
