@@ -42,6 +42,10 @@ export interface SaveHeader {
   savedAt?: string
   record?: SaveRecord
   headlines?: string[]
+  /** Display-only: the game version and rules edition the career was started on, and the version the file was
+   *  saved with (docs/YEARLY-UPDATES.md §4, item 4). Absent on saves from before stamps. */
+  startedOn?: { gameVersion: string; rulesEdition: string }
+  savedWith?: { gameVersion: string; rulesEdition: string }
 }
 
 /** The user club's record this season, lifted for the title screen. */
@@ -87,6 +91,9 @@ export type CareerSaveInfo = SaveSlotInfo & {
   /** Display-only title-screen extras; absent on older saves. */
   record?: SaveRecord
   headlines?: string[]
+  /** The build and rules a career was started on / last saved with; absent on saves from before stamps. */
+  startedOn?: { gameVersion: string; rulesEdition: string }
+  savedWith?: { gameVersion: string; rulesEdition: string }
   /** The file is there but will not open (src/main/saves.ts listSaves). */
   damaged?: boolean
 }
@@ -145,6 +152,8 @@ export async function listCareerSaves(): Promise<CareerSaveInfo[]> {
     ...(header.teamColors ? { teamColors: header.teamColors } : {}),
     ...(header.record ? { record: header.record } : {}),
     ...(header.headlines ? { headlines: header.headlines } : {}),
+    ...(header.startedOn ? { startedOn: header.startedOn } : {}),
+    ...(header.savedWith ? { savedWith: header.savedWith } : {}),
     year: header.year ?? 0,
     phase: PHASES.includes(header.phase as (typeof PHASES)[number])
       ? (header.phase as SaveSlotInfo['phase'])

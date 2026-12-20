@@ -17,6 +17,10 @@ export interface SaveHeader {
   record?: SaveRecord
   /** Display-only: the newest headlines, newest first (title-screen ticker). */
   headlines?: string[]
+  /** Display-only: the game version and rules edition the career was started on, and the version the file was
+   *  saved with (docs/YEARLY-UPDATES.md §4, item 4). Absent on saves from before stamps. */
+  startedOn?: { gameVersion: string; rulesEdition: string }
+  savedWith?: { gameVersion: string; rulesEdition: string }
 }
 
 export interface SaveRecord {
@@ -39,6 +43,16 @@ export function extractHeader(parsed: unknown): SaveHeader {
   if (typeof s['savedAt'] === 'string') header.savedAt = s['savedAt']
   if (typeof s['phase'] === 'string') header.phase = s['phase']
   if (typeof s['year'] === 'number') header.year = s['year']
+  const stamp = (v: unknown): { gameVersion: string; rulesEdition: string } | null => {
+    const o = v as Record<string, unknown> | null | undefined
+    return o && typeof o === 'object' && typeof o['gameVersion'] === 'string' && typeof o['rulesEdition'] === 'string'
+      ? { gameVersion: o['gameVersion'], rulesEdition: o['rulesEdition'] }
+      : null
+  }
+  const started = stamp(s['startedOn'])
+  if (started) header.startedOn = started
+  const saved = stamp(s['savedWith'])
+  if (saved) header.savedWith = saved
   // Team name lives inside the serialized league data, keyed by userTeamId.
   try {
     const leagueData = s['leagueData'] as { teams?: Array<[string, unknown]> } | undefined

@@ -169,6 +169,7 @@ export const fi: PartialMessages = {
   'saves.reading': 'Luetaan tallennuksia…',
   'saves.empty': 'Ei vielä tallennettuja uria. Aloita ura, niin peli pitää automaattitallennusta puolestasi.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Aloitettu kauden {rules} säännöillä (v{version})',
   'saves.overwrite': 'Korvaa',
   'saves.overwriteTitle': 'Korvaa tämä paikka nykyisellä uralla',
   'saves.deleteConfirm': 'Poistetaanko lopullisesti?',

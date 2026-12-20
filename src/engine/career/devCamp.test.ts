@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
-import { validateModDatabase, loadModDatabase } from '@data'
+import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { Career } from './career'
 import { choicesFor, citeWeek, drillScore, gradeOf, readinessOf, runDrills, showingOf } from './devCamp'
 import type { CampGameLine } from './views'
@@ -169,7 +169,7 @@ const MOD_DB = process.env.DEVCAMP_MOD_DB ?? join(process.cwd(), 'mods', 'nhl-eh
 describe.skipIf(!existsSync(MOD_DB))('dev camp — amateurs whose rights you hold (imported world)', () => {
   it('camp gives advice and the offer screen makes the move; the CHL rule holds', () => {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
-    const data = loadModDatabase(db, { seed: 2029 })
+    const data = loadModDatabase(db, { seed: 2029, startYear: modCareerStartYear(db, 'offseason') })
     const c = new Career(data, 2029, data.league.teams[3]!)
     c.startAtOffseason()
     c.advanceOffseason(); c.advanceOffseason()

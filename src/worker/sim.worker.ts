@@ -6,7 +6,7 @@
  * renders as notices/toasts.
  */
 import { generateLeague, type LeagueData } from '@data/generate'
-import { validateModDatabase, loadModDatabase } from '@data/modSchema'
+import { validateModDatabase, loadModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
@@ -23,6 +23,8 @@ const ENGINE_VERSION = '0.2.0'
 // The worker owns the live session state across messages.
 let pendingData: LeagueData | null = null
 let pendingSeed = 0
+/** The validated mod behind `pendingData`, kept so a summer takeover can reload it a year earlier. */
+let pendingMod: ModDatabase | null = null
 let career: Career | null = null
 
 
@@ -105,18 +107,27 @@ function handle(req: WorkerRequest): WorkerResponse {
         req.teamCount ? { seed: req.seed, teamCount: req.teamCount } : { seed: req.seed }
       )
       pendingSeed = req.seed
+      pendingMod = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
     case 'newLeagueFromMod': {
       const db = validateModDatabase(req.mod)
-      pendingData = loadModDatabase(db, { seed: req.seed })
+      // The career opens in the mod's own season (docs/YEARLY-UPDATES.md §4, item 2), not the shipped default.
+      pendingData = loadModDatabase(db, { seed: req.seed, startYear: modCareerStartYear(db, 'season') })
       pendingSeed = req.seed
+      pendingMod = db
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
+      // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
+      // players (same seed), loaded a year earlier so the summer leads into the named season.
+      if (req.startAt === 'offseason' && pendingMod) {
+        const y = modCareerStartYear(pendingMod, 'offseason')
+        if (y !== modCareerStartYear(pendingMod, 'season')) pendingData = loadModDatabase(pendingMod, { seed: pendingSeed, startYear: y })
+      }
       career = new Career(pendingData, pendingSeed, asTeamId(req.teamId))
       if (req.boardCanFire === false) career.setBoardCanFire(false)
       // Summer takeover: the game begins the day after the draft the database
@@ -743,6 +754,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       career = Career.fromSnapshot(snap)
       pendingData = career.data
       pendingSeed = career.seed
+      pendingMod = null
       return dashboard(req.id)
     }
 

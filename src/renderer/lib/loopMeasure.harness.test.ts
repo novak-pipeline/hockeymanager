@@ -29,7 +29,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { generateLeague } from '@data/generate'
-import { loadModDatabase, validateModDatabase } from '@data'
+import { loadModDatabase, validateModDatabase, modCareerStartYear } from '@data'
 import { Career } from '@engine/career/career'
 import * as gates from '@engine/career/beatGates'
 import type { LastRoute } from '@engine/career/beatGates'
@@ -63,7 +63,10 @@ describe.skipIf(!process.env.LOOP_RUN)('loop measure — one delegated year', ()
     const seed = Number(process.env.M_SEED ?? 313)
     const db = process.env.M_DB ?? ''
     const data = db && existsSync(db)
-      ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(db, 'utf8'))), { seed })
+      ? (() => {
+          const mod = validateModDatabase(JSON.parse(readFileSync(db, 'utf8')))
+          return loadModDatabase(mod, { seed, startYear: modCareerStartYear(mod, 'offseason') })
+        })()
       : generateLeague({ seed })
     const want = process.env.M_TEAM
     const tid = want

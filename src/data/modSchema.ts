@@ -41,6 +41,7 @@ import { buildSchedule, buildWeightedSchedule, freshStanding, DEFAULT_SALARY_CAP
 import { buildCompetitions, type RawCompetition } from './leagueWorld'
 import type { Competition } from '@domain'
 import type { LeagueData } from './generate'
+import { LEAGUE_RULES } from './leagueRules'
 import { FIRST_NAMES, LAST_NAMES } from './names'
 import {
   demeanor,
@@ -380,7 +381,8 @@ export interface ModConference {
 export interface ModMeta {
   name: string
   author?: string
-  /** Season label for display, e.g. "2024-25". */
+  /** Season label, e.g. "2024-25". Unless `rules.startYear` says otherwise, the career opens in this season (its
+   *  first year); see {@link modStartYear}. */
   season?: string
 }
 
@@ -434,6 +436,14 @@ export interface ModRules {
    * passive but forbidden. Defaults to DEFAULT_SALARY_CAP.
    */
   salaryCap?: number
+  /**
+   * The calendar year the mod's opening season starts (2026 = the 2026-27 season). Absent: read from
+   * `meta.season` ("2026-27"), else the shipped rules edition's opening year. A real-roster database is a
+   * snapshot of one summer: its contracts count years from that season, its draft picks were made that June and
+   * its ages follow EHM's calendar-year rule for that season (age = season's first year − birth year), so the
+   * career has to open there, not in the shipped default (docs/YEARLY-UPDATES.md §4, item 2).
+   */
+  startYear?: number
   /**
    * Real trophy and award names for this league (The Office plaques read them). Keys:
    * 'championship', 'bestRecord', 'playoffMvp', and the engine's award ids ('Most Valuable
@@ -815,6 +825,12 @@ export function validateModDatabase(x: unknown): ModDatabase {
         fail(`ModDatabase.rules.salaryCap must be a positive number, got ${JSON.stringify(cap)}`)
       rules = { salaryCap: cap }
     }
+    if (raw['startYear'] !== undefined) {
+      const y = raw['startYear']
+      if (typeof y !== 'number' || !Number.isInteger(y) || y < 1900 || y > 2200)
+        fail(`ModDatabase.rules.startYear must be a calendar year, got ${JSON.stringify(y)}`)
+      rules = { ...(rules ?? {}), startYear: y }
+    }
     if (raw['trophyNames'] !== undefined) {
       const tn = raw['trophyNames']
       assertObject(tn, 'ModDatabase.rules.trophyNames')
@@ -948,10 +964,47 @@ function validateCompetition(raw: unknown, path: string): ModCompetition {
 
 /* ─────────────────────────── Loader ─────────────────────────── */
 
+/** "2026-27", "2026-2027" or "2026/27" → 2026 (the second year must follow the first); anything else → null. */
+export function parseSeasonLabel(label: string | undefined): number | null {
+  const m = /^\s*(\d{4})\s*[-/–]\s*(\d{2}|\d{4})\s*$/.exec(label ?? '')
+  if (!m) return null
+  const y = Number(m[1])
+  const second = Number(m[2])
+  const follows = m[2]!.length === 2 ? second === (y + 1) % 100 : second === y + 1
+  return follows ? y : null
+}
+
+/**
+ * The calendar year a mod's career opens in: `rules.startYear`, else the first year of `meta.season`, else the
+ * shipped edition's `startYear`. A summer takeover opens one year earlier, because the summer leads into the season
+ * after the career's year (the worker does that).
+ */
+export function modStartYear(mod: Pick<ModDatabase, 'meta' | 'rules'>): number {
+  return modDeclaredSeason(mod) ?? LEAGUE_RULES.startYear
+}
+
+/** The season a mod says it is (`rules.startYear`, else `meta.season`), or null when it says nothing. */
+export function modDeclaredSeason(mod: Pick<ModDatabase, 'meta' | 'rules'>): number | null {
+  return mod.rules?.startYear ?? parseSeasonLabel(mod.meta?.season)
+}
+
+/**
+ * The year to load a mod at for a career that starts in season or at a summer takeover. A mod that names its
+ * season is a snapshot of that summer: in season it opens in that season; a summer takeover opens the year before,
+ * because the summer leads into the season after the career's year (Career.startAtOffseason), so the GM arrives
+ * the day after the draft the database reflects and then plays the named season. A mod that names no season loads
+ * at the shipped edition's year both ways, as before.
+ */
+export function modCareerStartYear(mod: Pick<ModDatabase, 'meta' | 'rules'>, startAt: 'season' | 'offseason'): number {
+  const declared = modDeclaredSeason(mod)
+  if (declared === null) return LEAGUE_RULES.startYear
+  return startAt === 'offseason' ? declared - 1 : declared
+}
+
 export interface LoadModOptions {
   seed: number
   /**
-   * Calendar year the season starts. Defaults to 2025.
+   * Calendar year the season starts. Defaults to the mod's own season ({@link modStartYear}).
    * Carries forward into contract expiry years and schedule generation.
    */
   startYear?: number
@@ -1464,7 +1517,7 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
 }
 
 export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueData {
-  const { seed, startYear = 2025, roundRobins = 4 } = opts
+  const { seed, startYear = modStartYear(mod), roundRobins = 4 } = opts
   const rng = new Rng(seed)
 
   // The ceiling comes from the data, not from a constant. A real-roster mod

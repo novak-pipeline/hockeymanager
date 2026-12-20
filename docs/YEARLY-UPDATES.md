@@ -43,6 +43,27 @@ its career in 2025. Any Workshop roster for a new season would hit the same thin
 from the mod (a `rules.startYear`, or parse `meta.season`). It needs Max's check, because the dev mod's ages were
 written to EHM's calendar-year rule against 2025 (MOD-DB-2026-UPDATE.md, note 1). See §4, item 2.
 
+**Fixed 2026-12-20 (§4, item 2).** A mod now opens in its own season: `rules.startYear` if it sets one, else the
+first year of `meta.season` ("2026-27", "2026-2027" or "2026/27"), else the shipped edition's `startYear`
+(`modStartYear`, `modCareerStartYear` in `src/data/modSchema.ts`). The worker loads a mod at that year. A **summer
+takeover** loads it one year earlier, because the summer leads into the season after the career's year
+(`Career.startAtOffseason`): the GM arrives the day after the draft the database reflects (June 2026) and then plays
+2026-27. That is what the takeover already did, so it is unchanged; only the in-season start moved, from 2025-26 to
+2026-27. A mod that names no season loads at the edition year both ways, exactly as before.
+
+**What the ages say (checked on the local dev mod, read only, never committed).** The loader copies `age` verbatim
+and the engine stores no birth date; a player's age goes up by one at the awards stage each summer
+(`developPlayers`, `offseason.ts`). The dev mod's ages follow EHM's calendar-year rule for **2026**: all 9,990
+players' ages equal 2026 minus the birth year in their `faceId` (none match 2025). So the ages are "as of" the
+2026-27 season, the season the label names. Opening in 2026 puts them right; opening in 2025 had made every player a
+year too old for the season being played, and put 172 players drafted in June 2026 on rosters before their draft.
+Moving the year does not age anyone: the same seed gives the same men at the same ages in either year
+(`src/data/modSeason.test.ts`). A summer takeover never ran the awards stage, so it keeps the mod's ages into
+2026-27 too. Still open: the dev mod's career history stops at 2024-25 (the 2025-26 season is missing, see the
+memory note on the deferred re-pull), so a 2026-27 career sees a one-season gap in history. Modders should write ages
+for the season their database names (`ModPlayer.age` is "age at season start"); MODDING.md should say so with the
+`rules.startYear` field in the July 1 modder notes.
+
 ---
 
 ## 2. The yearly calendar
@@ -110,7 +131,7 @@ writing 2-3, release and notes 1-2, hotfix 1). The first one is about **12-15**,
 |---|---|
 | Engine tuning: games simmed after the update play by the new numbers | Rosters, players, ratings, contracts or caps already in the save |
 | Rules marked `onLoad` in `RULE_TIMING` (floor ratio, minimum, entry-level, two-way, roster limits), from the next day | Rules marked `newCareers` (opening season, opening cap): those are new careers only |
-| Rules marked `nextRollover` (cap growth), from next summer | Past stats, history, awards, the chronicle |
+| Rules marked `nextRollover` (cap growth, the real-cap track `realCaps`), from next summer | Past stats, history, awards, the chronicle |
 | New writing; UI; fixes | Ids (player, team, pick) or the meaning of a stored field |
 | New optional systems that start empty or off in an old save | Dropping or renaming a snapshot field; changing the envelope to `version: 2` without a migration chain in `validateSnapshot` |
 | A rule-flag migration with one inbox note saying what changed | A migration that runs silently and changes a GM decision |
@@ -143,7 +164,11 @@ Already there, run at each release:
 9. The M1 grep of the packaged build for real club and player names = 0.
 10. `MODCHECK=1` mod verify (dev only) and the example mods' `gameVersion` ranges still match the new version.
 
-Still missing: an **old save carried across a rollover** under the new rules (§4, item 5).
+Built 2026-12-20: `src/main/saveRollover.test.ts` carries the summer fixture across the rollover into the next
+season under this build (item 5); `SAVE_ROLLOVER_ALL=1` adds the mid-season fixtures (a whole season simmed first).
+Note: since item 3, a running fictional career's ceiling follows the real figures at its next rollover (the June
+2026 summer fixture opens 2026-27 at $104.0M, not $92.0M). That is Max's decision (§6, 3) and a `nextRollover`
+rule; the patch notes must say it.
 
 ---
 
@@ -211,6 +236,7 @@ to a paid yearly edition.
    calibration. Decide after year one, on the reviews.
 3. **Should the fictional cap follow the real one** ($104.0M in 2026-27, $113.5M in 2027-28), or stay its own $88M
    world? Recommended: follow it, so numbers in the game match the ones players read about. It needs tool 3 first.
+   **Decided 2026-12-20: follow it.** Built (§4, item 3, below).
 4. **Do big CBA changes reach running careers?** Recommended: new careers only by default, with an opt-in "adopt at
    next rollover" switch later.
 5. **The 84-game season.** Adopt it in 1.0 or in the first Season Update? Recommended: the first Season Update,
@@ -251,3 +277,54 @@ to a paid yearly edition.
 - `src/main/__fixtures__/old-saves/2026-12-20-5b650237-offseason.json.gz`: the first summer fixture.
   `saveRecovery.test.ts` now plays an offseason save on.
 - `src/main/saveUpdate.test.ts`: an old save keeps its league, season and every ceiling on this build.
+
+### Built 2026-12-20 (second pass)
+
+- **Rules edition part 2 (item 1).** `leagueRules.ts` now also holds the contract terms (`maxTermOwnClub` 8,
+  `maxTermFreeAgent` 7), the max-contract share (`maxContractShare` 0.2), the season length (`gamesPerSeason` 82,
+  for the full 32-club shape; the weighted schedule drops division meetings to reach it) and the key dates
+  (`seasonOpens` 10-01, `draftDay` 06-20, `freeAgencyOpens` 07-01, `campOpens` 09-15, `tradeDeadlineShare` 0.75).
+  The engine reads them; no value changed. `leagueRules.override.test.ts` swaps in an edited edition (7/6 terms,
+  10% max, 84 games, moved dates, a half-way deadline) and checks each change lands. The ELC bonus limit is still a
+  constant. Not yet following a moved July 1: the arbitration inbox lines still say "July 6".
+- **A mod's own season (item 2).** See §1b.
+- **Version stamp (item 4).** Each save carries `startedOn` (the game version and rules edition the career was
+  started on, never rewritten) and `savedWith` (the build that wrote the file), from `src/data/buildStamp.ts`
+  (package.json's version, `LEAGUE_RULES.edition`). The save card reads "Started on 2025-26 rules (v0.0.1)". A save
+  from before stamps loads; its start stays unknown (no card line) and it is stamped `savedWith` when saved again.
+  `src/main/saveStamp.test.ts`.
+- **Old save across a rollover (item 5).** `src/main/saveRollover.test.ts`, in the normal suite (about 10 s): the
+  June 2026 summer fixture is played by the autopilot through the summer and ten days into 2026-27. It checks 0
+  critical issues, the season label and schedule moved on a year, each club's ceiling took exactly this edition's
+  rollover, every club ices 18-26 players with two goalies under 110% of its ceiling and above half of it, no player
+  on two clubs, no retired man rostered, and it saves again. `SAVE_ROLLOVER_ALL=1` runs the four mid-season fixtures
+  too (all five pass, about 2 minutes). The June 2026 fixture predates the #176 payroll fix: its clubs open at 19-56%
+  of the cap (one at 118%), so for such a save the floor check is relative (no worse than 70% of the share it was
+  saved with). The summer rollover improves it (29-81% of $104.0M afterwards).
+- **The fictional cap follows the real one (item 3).** `realCaps` in the rules edition holds the real ceilings by
+  season: **2026-27 $104.0M and 2027-28 $113.5M, as reported for the 2025 CBA extension. These must be checked
+  against the published CBA text before release.** A new career opens at its season's figure (`editionCapFor`):
+  $88M if it opens in 2025-26, as today; $104.0M in 2026-27. At each rollover a career on the edition's track (its
+  ceiling equals the edition's for the season just ended: the fictional league, or a mod opened at the real cap)
+  takes the next real figure (`rolloverCap`); unlisted seasons and mods with their own cap grow 4.5% as before.
+  The generator prices salaries as shares of the ceiling (its curve and minimum are written against $88M,
+  `SALARY_SCALE_BASE_CAP`), and a league opened above $88M starts with the wage index that ceiling implies, so
+  the minimum, entry-level and two-way figures scale too. Year one ($88M, 2025-26) is byte-identical.
+
+  Measured (4 seeds, every club, opening night): payroll 81-99% of the cap, mean 88.5-89.9%, top three earners
+  ~40% of the payroll, at both $88M (2025-26) and $104.0M (2026-27); the shares match to 0.1 point
+  (`generate.test.ts` pins it). Autopilot, seed 2029, two seasons from each start, 0 critical:
+
+  | Opening night of | Before (4.5% a year) | After (real figures) |
+  |---|---|---|
+  | 2025-26 career, 2025-26 | $88.0M, 83-98%, mean 89.8% | same |
+  | 2025-26 career, 2026-27 | $92.0M, 74-97%, mean 87.5% | $104.0M, 74-86%, mean 78.9% |
+  | 2025-26 career, 2027-28 | $96.1M, 69-98%, mean 85.1% (one club under 70%) | $113.5M, 72-89%, mean 77.9% |
+  | 2026-27 career, 2027-28 | | $113.5M, 74-95%, mean 84.6% |
+  | 2026-27 career, 2028-29 | | $118.6M, 72-99%, mean 83.4% |
+
+  No club over the cap and none under 70% after the change. **But the big jump leaves payrolls low for a year:**
+  the engine raises every ceiling at the rollover, after the summer market, so clubs spend the 2026 summer against
+  $88M and then open 2026-27 at 79% of $104M. Real clubs know the new cap on July 1. Recommended next step (Max's
+  call, it changes the timing for every career): raise the ceiling to next season's figure when free agency opens,
+  not at the rollover.

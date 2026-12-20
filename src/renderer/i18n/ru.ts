@@ -169,6 +169,7 @@ export const ru: PartialMessages = {
   'saves.reading': 'Читаем сохранения…',
   'saves.empty': 'Сохранённых карьер пока нет. Начните новую, и игра будет сохраняться автоматически.',
   'saves.auto': 'АВТО',
+  'saves.startedOn': 'Начато по правилам {rules} (v{version})',
   'saves.overwrite': 'Перезаписать',
   'saves.overwriteTitle': 'Перезаписать этот слот текущей карьерой',
   'saves.deleteConfirm': 'Удалить навсегда?',

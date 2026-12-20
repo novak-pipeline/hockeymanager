@@ -22,7 +22,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
-import { validateModDatabase, loadModDatabase } from '@data'
+import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { ratedOverall } from '@engine/ratings/composites'
 import { rosterCapUsed } from '@engine/league/trades'
 import { Career } from '../career'
@@ -37,7 +37,8 @@ const TOP_FA = Number(process.env.MB_TOP_FA ?? 15)
 function loadLeague(): { data: LeagueData; source: string } {
   if (existsSync(MOD_DB)) {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
-    return { data: loadModDatabase(db, { seed: SEED }), source: 'imported 32-club league' }
+    const startYear = modCareerStartYear(db, process.env.MB_TAKEOVER ? 'offseason' : 'season')
+    return { data: loadModDatabase(db, { seed: SEED, startYear }), source: 'imported 32-club league' }
   }
   return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
 }

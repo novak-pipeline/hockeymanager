@@ -22,6 +22,7 @@
  * unaffected.
  */
 import type { Player } from '@domain'
+import { LEAGUE_RULES } from '@data/leagueRules'
 
 let currentIndex = 1
 let currentCeiling = 0
@@ -120,10 +121,10 @@ export function indexed(baseDollars: number): number {
 
 /**
  * THE MAX CONTRACT. No player may be paid more than 20% of the ceiling (the
- * NHL's individual maximum). The Career installs today's ceiling; with none
- * installed there is no clamp (pure-function tests).
+ * NHL's individual maximum; the rules edition's `maxContractShare`). The Career
+ * installs today's ceiling; with none installed there is no clamp (pure-function tests).
  */
-export const MAX_CONTRACT_SHARE = 0.2
+export const MAX_CONTRACT_SHARE = LEAGUE_RULES.maxContractShare
 
 export function setCeiling(ceiling: number): void {
   currentCeiling = Number.isFinite(ceiling) && ceiling > 0 ? ceiling : 0

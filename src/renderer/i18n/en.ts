@@ -167,6 +167,7 @@ export const en = {
   'saves.reading': 'Reading your saves…',
   'saves.empty': 'No saved careers yet. Start one and the game keeps an autosave for you.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Started on {rules} rules (v{version})',
   'saves.overwrite': 'Overwrite',
   'saves.overwriteTitle': 'Overwrite this slot with the current career',
   'saves.deleteConfirm': 'Delete for good?',

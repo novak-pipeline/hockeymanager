@@ -10,6 +10,7 @@
  * integer match days.
  */
 import type { ClubIdentity } from '@domain/clubIdentity'
+import { LEAGUE_RULES, ruleMonthDay } from '@data/leagueRules'
 import type { CallupNote, EmergencyCallup } from './callups'
 import type { DeadlineClockState, DeadlineWireKind } from './deadlineClock'
 import type { StoredTradeOffer } from '@engine/league/trades'
@@ -541,10 +542,12 @@ export interface GoalieSeasonLine {
   avgRating?: number
 }
 
-/** ISO date string for a given season year + match day (Oct 1 + (day-1) days),
- *  so a realistic ~184 match-day season spans Oct → early April. */
+/** ISO date string for a given season year + match day (opening night, the rules
+ *  edition's `seasonOpens` (Oct 1), + (day-1) days), so a realistic ~184 match-day
+ *  season spans Oct → early April. */
 export function dayToDateISO(year: number, day: number): string {
-  const d = new Date(Date.UTC(year, 9, 1))
+  const open = ruleMonthDay(LEAGUE_RULES.seasonOpens)
+  const d = new Date(Date.UTC(year, open.month - 1, open.day))
   d.setUTCDate(d.getUTCDate() + Math.max(0, day - 1))
   return d.toISOString().slice(0, 10)
 }
@@ -3709,6 +3712,11 @@ export interface CareerSnapshot {
   mods?: import('@domain/modManifest').SaveModRef[]
   /** Rivalry heat carried between meetings (league/heatLedger.ts). Optional/additive — absent = no history. */
   heatLedger?: import('@engine/league/heatLedger').HeatLedgerState
+  /** The game version and rules edition the career was STARTED on (docs/YEARLY-UPDATES.md §4, item 4).
+   *  Optional/additive: absent = started before stamps (unknown); never rewritten once set. */
+  startedOn?: import('@data/buildStamp').BuildStamp
+  /** The game version and rules edition this file was SAVED with. Optional/additive: absent = an older build. */
+  savedWith?: import('@data/buildStamp').BuildStamp
   /** An international tournament in progress (loop audit F18). Optional/additive. */
   intlPending?: {
     kind: import('@domain').IntlEventKind

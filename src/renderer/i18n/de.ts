@@ -168,6 +168,7 @@ export const de: Messages = {
   'saves.reading': 'Spielstände werden gelesen…',
   'saves.empty': 'Noch keine gespeicherten Karrieren. Starte eine, das Spiel legt automatisch einen Autosave an.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Begonnen mit Regeln {rules} (v{version})',
   'saves.overwrite': 'Überschreiben',
   'saves.overwriteTitle': 'Diesen Slot mit der aktuellen Karriere überschreiben',
   'saves.deleteConfirm': 'Endgültig löschen?',

@@ -16,7 +16,7 @@ import type {
   Team,
   TeamId,
 } from '@domain'
-import { allStarBreakDay } from '@engine/career/seasonSpans'
+import { allStarBreakDay, campDateISO, draftDateISO, faDateISO } from '@engine/career/seasonSpans'
 import { ratedOverall, agedPotential, overallToStars } from '@engine/ratings/composites'
 import { computeRadar } from '@engine/ratings/radar'
 import type { RadarView } from '@engine/ratings/radar'
@@ -1950,7 +1950,7 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
     // Pre-season: training camp (the summer beat list owns the exact date, so
     // only add the legacy marker when no extra key dates were provided).
     if (!ctx.extraKeyDates?.length) {
-      entries.push({ kind: 'keydate', dateISO: `${ctx.year}-09-15`, label: 'Training Camp Opens' })
+      entries.push({ kind: 'keydate', dateISO: campDateISO(ctx.year, 1), label: 'Training Camp Opens' })
     }
     entries.push({ kind: 'keydate', dateISO: dayToDateISO(ctx.year, firstDay), label: 'Season Begins' })
 
@@ -1979,8 +1979,8 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
     entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-05-05`, label: 'Draft Lottery' })
     entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-02`, label: 'Scouting Combine' })
     entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-18`, label: 'Awards Night' })
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-20`, label: 'Entry Draft' })
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-07-01`, label: 'Free Agency Opens' })
+    entries.push({ kind: 'keydate', dateISO: draftDateISO(ctx.year + 1), label: 'Entry Draft' })
+    entries.push({ kind: 'keydate', dateISO: faDateISO(ctx.year + 1, 0), label: 'Free Agency Opens' })
   } else if (ctx.deadlineDay > 0) {
     entries.push({ kind: 'keydate', dateISO: dayToDateISO(ctx.year, ctx.deadlineDay), label: 'Trade Deadline' })
   }

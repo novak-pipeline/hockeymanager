@@ -154,6 +154,7 @@ export function SaveManager(props: {
                 </span>
                 <span className="savemgr-meta dim">
                   {timeLabel(r.savedAt, r.mtimeMs)} · {sizeLabel(r.sizeBytes)}
+                  {r.startedOn && <> · {t('saves.startedOn', { rules: r.startedOn.rulesEdition, version: r.startedOn.gameVersion })}</>}
                 </span>
               </span>
               <span className="savemgr-actions">
