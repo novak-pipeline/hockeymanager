@@ -5,9 +5,9 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] 3D jank + clip-through pass (Astra, jank1): pass docs/3D-JANK-RUBRIC.md; started 09:50 2026-12-20
-- [ ] Hockey world beyond the NHL (agent): audit docs/WORLD-AUDIT.md, then fixes
-- [ ] GM career weight (agent): audit docs/GM-CAREER-AUDIT.md, then fixes
+- [ ] 3D jank + clip-through pass (Astra, jank1): stopped at the Codex usage limit 10:23 with WIP uncommitted; resumes 12:33 2026-12-20
+- [ ] Detective-style scouting (agent): audit docs/SCOUTING-AUDIT.md, then scout biases, tournaments, board from scouts' views, track records
+- [ ] QoL rest (agent): save safety, help/encyclopedia, accessibility, shortcuts, bug-report button, perf check
 
 ## Next, in order
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
@@ -31,6 +31,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- [x] 2026-12-20 World beyond the NHL: college free agency, Europeans going home, July 1 landing spots (docs/WORLD-AUDIT.md)
+- [x] 2026-12-20 GM career weight: firing scene, interviews vs named rivals, reputation effects panel, legacy page, Hall letters (docs/GM-CAREER-AUDIT.md). Open: rebuild cost needs Max's yes
 - [x] 2026-12-20 Skating from real footage merged (mocap7-10): stop leans 45 deg at the broadcast camera, pops 344 -> 22
 - [x] 2026-12-20 Mods as packages: mod.json, Mods screen, Prepare for upload, data-only safety (owner's Workshop steps in docs/WORKSHOP.md)
 - [x] 2026-12-20 Season chronicle, record chases, trade trees, history facts (597db785); past-tense pass (5c4c49b5)
