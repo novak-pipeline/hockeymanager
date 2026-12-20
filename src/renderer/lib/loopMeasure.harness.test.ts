@@ -164,7 +164,7 @@ describe.skipIf(!process.env.LOOP_RUN)('loop measure — one delegated year', ()
       }
       if (d2.phase === 'playoffs') sawPlayoffs = true
       if (sawPlayoffs && d2.phase === 'regularSeason' && (d2.day ?? 0) > 0) stop = true
-      if (sawPlayoffs && d2.phase === 'offseason' && (d2.offseasonStageLabel ?? '').startsWith('Training')) stop = true
+      if (sawPlayoffs && d2.phase === 'offseason' && /^(Training|Eve of camp)/.test(d2.offseasonStageLabel ?? '')) stop = true
     }
 
     // ── Summary ──────────────────────────────────────────────────────────────

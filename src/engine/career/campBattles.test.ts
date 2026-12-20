@@ -159,7 +159,12 @@ describe('camp battles — the career camp', () => {
     expect(goals).toBe(scored)
     expect(mid.battles!.some((b) => b.contenders.some((x) => x.lines.length > 0))).toBe(true)
 
-    c.advanceTrainingCampDay() // preseason → cut day
+    c.advanceTrainingCampDay() // the first preseason game: its own day (first-hour pass)
+    const pre1 = c.getTrainingCamp()!
+    expect(pre1.campDay).toBe(5)
+    expect(pre1.games!.filter((g) => g.kind === 'preseason').length).toBeLessThanOrEqual(1)
+
+    c.advanceTrainingCampDay() // the second preseason game → cut day
     const cut = c.getTrainingCamp()!
     expect(cut.campDay).toBe(8)
     expect(cut.games!.filter((g) => g.kind === 'preseason').length).toBeGreaterThanOrEqual(1)
@@ -180,6 +185,12 @@ describe('camp battles — the career camp', () => {
     expect(res.ok).toBe(true)
     expect((c as unknown as { userTeam: { roster: string[] } }).userTeam.roster.length).toBeLessThanOrEqual(23)
     expect(c.getTrainingCamp()).toBeNull()
+
+    // First-hour pass: answering the board does not move the calendar to game
+    // day; it is still the morning after camp until the GM presses on.
+    expect(c.getDashboard().date).toMatch(/-09-23$/)
+    ;(c as unknown as { autoResolveBoardMeeting(): void }).autoResolveBoardMeeting()
+    expect(c.getDashboard().date).toMatch(/-09-23$/)
   }, 120_000)
 
   it('a goalie swap the roster rules refuse one move at a time goes through as one swap', () => {

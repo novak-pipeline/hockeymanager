@@ -12,6 +12,7 @@
  * --dwell waits on every new screen long enough for its first-encounter hint
  * (lib/hints.ts) to show, the way a new player who reads would; without it the
  * walk acts at once, like a veteran, and the hints stay silent.
+ * --every-date also photographs the desk on every new date (the late-summer stops).
  * --board=sit sits in the preseason board meeting and takes the promise options
  * (so the opening-night hook has a promise to cite); default sends the AGM.
  *
@@ -42,6 +43,7 @@ const MOD_SRC = arg('modsrc', 'K:/Hockey Game/mods/nhl-ehm')
 const DWELL = process.argv.includes('--dwell')
 const BOARD = arg('board', 'agm')
 const TOUR = process.argv.includes('--tour')
+const EVERY_DATE = process.argv.includes('--every-date')
 if (!existsSync(join(root, 'out', 'main', 'index.js'))) { console.error('no build (npx electron-vite build)'); process.exit(2) }
 
 const APPDATA = process.env.APPDATA ?? join(process.env.USERPROFILE ?? '', 'AppData', 'Roaming')
@@ -204,8 +206,8 @@ try {
     const s = await look(win)
     const key = `${s.screen}|${s.heading}|${s.cont}|${s.mentor}|${s.hint}|${s.modal ? s.modal.slice(0, 40) : ''}`
     let shot = null
-    const shotKey = `${s.screen}|${s.heading}|${s.mentor}|${s.hint}|${s.modal ? s.modal.slice(0, 30) : ''}`
-    if (!snapped.has(shotKey)) { snapped.add(shotKey); shot = await snap(win, `${s.screen ?? 'x'}-${s.mentor ?? ''}-${s.hint ?? ''}`) }
+    const shotKey = `${s.screen}|${s.heading}|${s.mentor}|${s.hint}|${s.modal ? s.modal.slice(0, 30) : ''}${EVERY_DATE ? `|${s.date}` : ''}`
+    if (!snapped.has(shotKey)) { snapped.add(shotKey); shot = await snap(win, `${s.screen ?? 'x'}-${s.mentor ?? ''}-${s.hint ?? ''}${EVERY_DATE ? `-${s.date ?? ''}` : ''}`) }
     // The first regular-season game played: stop.
     const gp = s.record?.match(/(\d+)\s*[-–—]\s*(\d+)\s*[-–—]\s*(\d+)/)
     if (gp && Number(gp[1]) + Number(gp[2]) + Number(gp[3]) >= 1 && /Regular|Season/i.test(s.phase ?? '')) {

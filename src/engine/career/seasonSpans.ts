@@ -25,6 +25,9 @@ export const RESIGN_WINDOW = { month: 6, firstDay: 27, lastDay: 30 } as const
 export const FREE_AGENCY = { month: 7, firstDay: 1, days: 8 } as const
 /** Arbitration: filings on July 1, the hearing on market day 6. */
 export const ARBITRATION = { month: 7, filingDay: 1, hearingDay: 6 } as const
+/** The late summer between the market and camp: the college rights deadline
+ *  (a stop only when the GM holds kids on it) and the eve of camp. */
+export const LATE_SUMMER = { collegeDeadline: { month: 8, day: 15 }, campEve: { month: 9, day: 14 } } as const
 /** Training camp: Sep 15 (camp day 1) … Sep 22 (camp day 8 = cut day). */
 export const TRAINING_CAMP = { month: 9, firstDay: 15, days: 8 } as const
 /** The preseason board meeting: the morning after cut day. */
@@ -61,6 +64,13 @@ export function faDateISO(year: number, faDay: number): string {
 /** Training-camp day 1..8 → its date. */
 export function campDateISO(year: number, campDay: number): string {
   return iso(year, TRAINING_CAMP.month, TRAINING_CAMP.firstDay + Math.min(TRAINING_CAMP.days, Math.max(1, campDay)) - 1)
+}
+/** Late-summer beat (OffseasonState.lateSummerBeat) → its date: 0 the day the
+ *  market closed, 1 August 15, 2 the eve of camp. */
+export function lateSummerDateISO(year: number, beat: number): string {
+  if (beat <= 0) return faDateISO(year, FREE_AGENCY.days)
+  if (beat === 1) return iso(year, LATE_SUMMER.collegeDeadline.month, LATE_SUMMER.collegeDeadline.day)
+  return iso(year, LATE_SUMMER.campEve.month, LATE_SUMMER.campEve.day)
 }
 export function boardMeetingDateISO(year: number): string {
   return iso(year, BOARD_MEETING.month, BOARD_MEETING.day)
