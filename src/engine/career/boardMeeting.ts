@@ -22,6 +22,7 @@
 import { clubVerb, possessive, stableSeed } from '@engine/story/prose'
 import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
+import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
 
 /* ────────────────────────── scene model ────────────────────────── */
 
@@ -638,6 +639,9 @@ export interface SeasonReviewFacts {
   promises: Array<{ text: string; resolved: 'met' | 'missed' }>
   confidence: number
   patience: number
+  /** The record behind a dismissal (gmFiring.ts). Absent on old saves: the
+   *  scene falls back to the plain line. Additive. */
+  firing?: FiringFacts
 }
 
 export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): BoardMeetingScene {
@@ -649,8 +653,27 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
   const voice = ownerVoice(facts.owner.demeanor, rng, facts.year, `${facts.owner.id}|review`)
 
   const opening: MeetingLine[] = []
-  // The verdict, in the owner's voice, with the season's real shape.
-  if (facts.wonCup) {
+  // A dismissal told from the record (gmFiring.ts): the decision, the reason
+  // the record supports, September's promises read back, what he leaves
+  // behind, the money, and the market. It replaces the verdict opener.
+  if (facts.fired && facts.firing) {
+    const lines = firingLines(facts.firing, `fire|${facts.year}|${facts.teamName}`)
+    const say = (part: string): void => { for (const l of lines) if (l.part === part) opening.push({ speakerId: l.speakerId, text: l.text }) }
+    opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
+    say('reason')
+    for (const p of facts.promises) {
+      opening.push({
+        speakerId: 'owner',
+        text: p.resolved === 'met'
+          ? `September, this room, your words: "${p.text}." Delivered. Noted.`
+          : `September, this room, your words: "${p.text}." It didn't happen. I keep the minutes.`,
+      })
+    }
+    if (facts.promises.length === 0) say('promise')
+    say('credit')
+    say('pay')
+    say('phone')
+  } else if (facts.wonCup) {
     opening.push({ speakerId: 'owner', text: `Sit down — no, actually, stand. Everyone should be standing. We won the whole thing. Whatever was said in September, tonight it's champagne.` })
   } else {
     switch (facts.verdict) {
@@ -669,7 +692,7 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
     }
   }
   // The receipts: every promise, quoted, with its verdict.
-  for (const p of facts.promises) {
+  if (!(facts.fired && facts.firing)) for (const p of facts.promises) {
     opening.push({
       speakerId: 'owner',
       text: p.resolved === 'met'
@@ -677,16 +700,18 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
         : `September, this room, your words: "${p.text}." It didn't happen. I keep the minutes.`,
     })
   }
-  if (facts.promises.length === 0) {
+  if (facts.promises.length === 0 && !(facts.fired && facts.firing)) {
     opening.push({ speakerId: 'agm', text: `For the record — no outstanding commitments from September. The slate was the standings.` })
   }
-  if (facts.fired) {
+  if (facts.fired && !facts.firing) {
     opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
   }
 
   // One agenda item: your answer. Options vary by how the year went.
   const options: MeetingOption[] =
-    facts.verdict === 'exceeded' || facts.wonCup
+    facts.fired && facts.firing
+      ? FIRED_OPTIONS.map((o) => ({ ...o }))
+      : facts.verdict === 'exceeded' || facts.wonCup
       ? [
         { id: 'credit', label: 'Share the credit with the room', detail: `Point at the coach, the staff, the players. Costs nothing; the building hears it.` },
         { id: 'leverage', label: `Ask for more backing while you're up`, detail: `Cash in the goodwill: the board extends patience into next season — though the owner notes the ambition.` },
@@ -718,6 +743,8 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
 export interface SeasonReviewOutcome {
   confidenceDelta: number
   patienceDelta: number
+  /** A dismissed GM's last word reaches the league (gmFiring.ts). */
+  reputationDelta?: number
   closingLines: MeetingLine[]
   summary: string
 }
@@ -725,6 +752,10 @@ export interface SeasonReviewOutcome {
 export function resolveSeasonReview(facts: SeasonReviewFacts, choice: string): SeasonReviewOutcome {
   const out = (text: string, confidenceDelta: number, patienceDelta: number, summary: string): SeasonReviewOutcome =>
     ({ confidenceDelta, patienceDelta, closingLines: [{ speakerId: 'owner', text }], summary })
+  if (facts.fired && facts.firing && (choice === 'handshake' || choice === 'speak')) {
+    const o = firedOutcome(choice, facts.owner.name)
+    return { confidenceDelta: 0, patienceDelta: 0, reputationDelta: o.reputationDelta, closingLines: [{ speakerId: 'owner', text: o.text }], summary: o.summary }
+  }
   switch (choice) {
     case 'credit':
       return out(

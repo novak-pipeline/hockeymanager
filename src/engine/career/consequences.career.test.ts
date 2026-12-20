@@ -8,6 +8,8 @@ import { generateLeague } from '@data/generate'
 import { Career } from './career'
 import type { ConsequencesState } from './consequences'
 import { playerValue } from '@engine/league/trades'
+import { sortStandings } from '@engine/quick/season'
+import type { Standing } from '@domain/league'
 
 type Internals = {
   boardState: { firedAtYear: number | null; missStreak?: number; warnings: number; patience: number; mandate: string; rebuildSanctioned?: boolean }
@@ -55,6 +57,13 @@ describe('consequences in a career', () => {
     armFiring(on.career, on.internals)
     on.career.advanceOffseason()
     expect(on.internals.boardState.firedAtYear).not.toBeNull()
+    // The firing is told from the record, and his last word can only help him.
+    const scene = on.career.getSeasonReview()
+    expect(scene?.agenda[0]?.options.map((o) => o.id)).toEqual(['handshake', 'speak'])
+    expect(scene!.opening.length).toBeGreaterThan(2)
+    const repBefore = on.internals.gmStateInternal!.reputation
+    on.career.submitSeasonReview('handshake')
+    expect(on.internals.gmStateInternal!.reputation).toBe(Math.min(100, repBefore + 2))
     // Fired with years left on the deal: paid out.
     const lines = on.career.getGMProfile().earnings!.lines
     expect(lines.some((l) => l.kind === 'payout') || on.internals.cq.money.earnings.every((e) => e.kind !== 'payout')).toBe(true)
@@ -70,11 +79,20 @@ describe('consequences in a career', () => {
     expect(career.getDashboard().gmFired).toBe(true)
     expect(career.getGMProfile().betweenJobs).toBe('resigned')
     const market = career.getGMJobMarket()
-    const pick = market.openings.find((o) => o.interest !== 'longshot')
+    // The sure seat hires him whatever he says; open seats are decided in the room.
+    const pick = market.openings.find((o) => o.sure)
     expect(pick).toBeDefined()
     const iv = career.getGMInterview(pick!.teamId)
     expect(iv).not.toBeNull()
     expect(iv!.questions[0]!.id).toBe('plan')
+    expect(iv!.seat).toBe('sure')
+    // He resigned with time left: the owner asks about walking out.
+    if (before.resign!.yearsLeft > 0) expect(iv!.questions.some((q) => q.id === 'rec.walked')).toBe(true)
+    const sitAnswers: Record<string, string> = { plan: 'rebuild' }
+    for (const q of iv!.questions.slice(1)) sitAnswers[q.id] = q.options[0]!.id
+    expect(career.interviewGMJob(pick!.teamId, sitAnswers).ok).toBe(true)
+    expect(career.getGMInterview(pick!.teamId)!.verdict?.offered).toBe(true)
+    expect(career.interviewGMJob(pick!.teamId, sitAnswers).ok).toBe(false) // once a summer
     // An ask far beyond his name is refused, and nothing moves.
     const greedy = career.acceptGMJob(pick!.teamId, { answers: { plan: 'rebuild' }, ask: { salaryMult: 1.5, years: 5, coachFinalSay: true, budgetFloor: true, noMeddling: true } })
     expect(greedy.ok).toBe(false)
@@ -94,6 +112,64 @@ describe('consequences in a career', () => {
     expect(prof.stints[prof.stints.length - 2]?.endReason).toBe('resigned')
     expect(prof.legacy?.clubsManaged).toBe(2)
   }, 240_000)
+
+  it('an open seat is decided in the interview: lose it and the other man takes the chair', () => {
+    const { career, internals } = toSeasonEnd(73)
+    career.advanceOffseason()
+    career.resignGM()
+    const any = career as unknown as {
+      gmPersonas: Array<[string, { dismissedYear?: number; name: string }]>
+      gmJobMarket: unknown
+      buildGMOpenings(sorted: unknown): unknown
+      standings: Map<string, Standing>
+    }
+    // Open two more chairs so the market has seats that can be lost.
+    for (const [tid, p] of any.gmPersonas.slice(0, 6)) if (tid !== (career.userTeamId as string)) p.dismissedYear = career.year
+    any.gmJobMarket = any.buildGMOpenings(sortStandings([...any.standings.values()]))
+    const open = career.getGMJobMarket().openings.find((o) => o.interest === 'open' && !o.sure)
+    expect(open).toBeDefined()
+    // Not before the interview.
+    expect(career.acceptGMJob(open!.teamId).ok).toBe(false)
+    const iv = career.getGMInterview(open!.teamId)!
+    expect(iv.seat).toBe('open')
+    expect(iv.shortlist!.length).toBeGreaterThan(0)
+    // A name in the gutter and answers that fight the club: he loses it.
+    internals.gmStateInternal!.reputation = 0
+    const worst: Record<string, string> = {}
+    for (const q of iv.questions) worst[q.id] = q.options[q.options.length - 1]!.id
+    const r = career.interviewGMJob(open!.teamId, worst)
+    expect(r.ok).toBe(true)
+    const after = career.getGMInterview(open!.teamId)!
+    expect(after.verdict?.offered).toBe(false)
+    const row = career.getGMJobMarket().openings.find((o) => o.teamId === open!.teamId)!
+    expect(row.interviewed).toBe('lost')
+    expect(any.gmPersonas.find(([tid]) => tid === open!.teamId)![1].name).toBe(row.hired)
+    expect(career.acceptGMJob(open!.teamId).ok).toBe(false)
+    // The sure seat still hires him: never a dead end.
+    const sure = career.getGMJobMarket().openings.find((o) => o.sure)!
+    expect(career.acceptGMJob(sure.teamId).ok).toBe(true)
+  }, 240_000)
+
+  it('the Hall calls the user GM by his whole career, and the legacy page knows it', () => {
+    const { career, internals } = toSeasonEnd(91)
+    career.getGMProfile()
+    const gm = internals.gmStateInternal as unknown as { seasons: number; cupWins: number; name: string; stints: Array<{ teamName: string; seasons: number; toYear: number | null; endReason?: string }> }
+    // A long career across two clubs: well past the builders' bar.
+    gm.seasons = 16
+    gm.cupWins = 1
+    gm.stints.unshift({ ...gm.stints[0]!, teamName: 'Old Club', seasons: 7, toYear: 2010, endReason: 'moved' })
+    const before = career.getGMLegacy()
+    expect(before.hall.score).toBe(16 * 3 + 12)
+    expect(before.hall.classYear).toBeNull()
+    expect(before.clubs).toHaveLength(2)
+    const hallVote = (career as unknown as { hallVoteIfDue(): void }).hallVoteIfDue.bind(career)
+    hallVote()
+    const after = career.getGMLegacy()
+    expect(after.hall.classYear).not.toBeNull()
+    expect(after.hall.line).toContain('the Old Club and the ')
+    const mail = internals.news.find((n) => n.headline.startsWith("You're in"))
+    expect(mail?.body).toContain('16 seasons')
+  })
 
   it('a rival GM remembers a fleecing: one costs trust, a pattern costs a premium', () => {
     const gen = generateLeague({ seed: 72 })

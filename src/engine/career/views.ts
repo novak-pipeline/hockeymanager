@@ -3047,6 +3047,20 @@ export interface GMProfileView {
   earnings?: { total: number; lines: Array<{ year: number; teamAbbr: string; kind: 'salary' | 'bonus' | 'payout'; amount: number; note: string }> }
   legacy?: { score: number; label: string; turnarounds: number; clubsManaged: number }
   journeyman?: Array<{ id: string; label: string; done: boolean; progress: string }>
+  /** What his career reputation does (docs/GM-CAREER-AUDIT.md). Additive. */
+  nameEffects?: {
+    /** Board patience added each September. */
+    patience: number
+    /** Free-agent preference for his club, % of an offer. */
+    agentEdgePct: number
+    /** Trust points at the trade table. */
+    tradeTrust: number
+    /** Rating points on the coaches who want his jobs. */
+    coachPull: number
+    /** Contract ask points at a new club, and a nobody's. */
+    askPoints: number
+    askBase: number
+  }
   /** Career setting: the board may dismiss the GM. */
   boardCanFire?: boolean
   /** Why the GM is between jobs, when he is. */
@@ -3055,6 +3069,45 @@ export interface GMProfileView {
   approaches?: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; salary: number; years: number }>
   /** Whether resigning is possible right now, and what it costs. */
   resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
+}
+
+/** The user GM's legacy: every club, the players he drafted, the trades that
+ *  aged, and where he stands with the Hall (docs/GM-CAREER-AUDIT.md). Response
+ *  to 'getGMLegacy'. Additive. */
+export interface GMLegacyView {
+  name: string
+  seasons: number
+  record: string
+  playoffApps: number
+  cupWins: number
+  presidentsTrophies: number
+  legacy: { score: number; label: string; turnarounds: number }
+  clubs: Array<{
+    teamId: string
+    teamAbbr: string
+    teamName: string
+    fromYear: number
+    toYear: number | null
+    seasons: number
+    record: string
+    playoffApps: number
+    cupWins: number
+    /** Best league finish there (1 = first); null before a season is done. */
+    bestFinish: number | null
+    endReason: 'fired' | 'moved' | 'resigned' | null
+  }>
+  /** His draft picks who have played NHL games, most games first. */
+  draftees: Array<{ playerId: string; name: string; teamAbbr: string; year: number; pick: number; gp: number; pts: number }>
+  /** Trades re-graded with hindsight. */
+  trades: {
+    judged: number
+    won: number
+    lost: number
+    best: { name: string; year: number; partnerAbbr: string; verdict: string } | null
+    worst: { name: string; year: number; partnerAbbr: string; verdict: string } | null
+  }
+  /** The builders' bar: seasons and Cups against it, and his class once named. */
+  hall: { score: number; bar: number; perSeason: number; perCup: number; seasonsToBar: number; classYear: number | null; inducted: boolean; line: string }
 }
 
 /** The owner's job interview for a GM seat (consequences phase 2, F/G). */
@@ -3071,6 +3124,15 @@ export interface GMInterviewView {
   /** True when taking this job means leaving a current one. */
   employed: boolean
   leavingCost: { yearsLeft: number; forfeit: number } | null
+  /* ── The decided interview (docs/GM-CAREER-AUDIT.md). All additive. ── */
+  /** courting / approach / sure seats always offer; an open seat can be lost. */
+  seat?: 'courting' | 'open' | 'sure' | 'approach'
+  /** The other candidates in the room. */
+  shortlist?: Array<{ name: string; line: string }>
+  /** Plain words on where his name puts him before he answers. */
+  standing?: string
+  /** This summer's interview here, once he has sat it: replies and the call. */
+  verdict?: { offered: boolean; lines: Array<{ speakerId: string; text: string }>; summary: string; answers: Record<string, string> } | null
 }
 
 /** The GM's answers and asks when taking a job (acceptGMJob terms). */
@@ -3094,6 +3156,12 @@ export interface GMJobMarketView {
     projectedRank: number
     interest: 'courting' | 'open' | 'longshot'
     blurb: string
+    /** Will hire him whatever he says (never a dead end). Additive. */
+    sure?: boolean
+    /** This summer's interview here, once sat. Additive. */
+    interviewed?: 'offered' | 'lost'
+    /** Who got the job instead. Additive. */
+    hired?: string
   }>
 }
 

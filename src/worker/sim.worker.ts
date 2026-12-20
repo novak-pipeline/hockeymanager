@@ -647,6 +647,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'gmJobMarket', gmJobMarket: must().getGMJobMarket() }
     case 'getGMRelationships':
       return { id: req.id, type: 'gmRelationships', gmRelationships: must().getGMRelationships() }
+    case 'getGMLegacy':
+      return { id: req.id, type: 'gmLegacy', gmLegacy: must().getGMLegacy() }
     case 'setMentorEnabled':
       must().setMentorEnabled(req.on)
       return dashboard(req.id)
@@ -685,6 +687,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getGMInterview':
       return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    case 'interviewGMJob': {
+      const r = must().interviewGMJob(req.teamId, req.answers)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message }
+      return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    }
     case 'resignGM': {
       const r = must().resignGM()
       if (!r.ok) throw new Error(r.message)

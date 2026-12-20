@@ -62,6 +62,7 @@ export type {
   GMJobTerms,
   GMJobMarketView,
   GMRelationshipsView,
+  GMLegacyView,
   MentorshipView,
   ClubDirectionView,
   FanbaseView,
@@ -173,6 +174,7 @@ import type {
   GMJobMarketView,
   GMProfileView,
   GMRelationshipsView,
+  GMLegacyView,
   GMInterviewView,
   GMJobTerms,
   LeagueWireView,
@@ -526,6 +528,7 @@ export type WorkerRequestBody =
   | { type: 'getGMJobMarket' }
   /** Read the user GM's standing with rival clubs. */
   | { type: 'getGMRelationships' }
+  | { type: 'getGMLegacy' }
   /** Read veteran/rookie mentorships + eligible players. */
   | { type: 'getMentorships' }
   /** Pair a veteran mentor with a young mentee. */
@@ -550,6 +553,8 @@ export type WorkerRequestBody =
   | { type: 'acceptGMJob'; teamId: string; /** Consequences phase 2: the interview answers and the contract ask. Additive. */ terms?: GMJobTerms }
   /** The owner's interview for a GM seat (an approach, or a vacancy while between jobs). */
   | { type: 'getGMInterview'; teamId: string }
+  /** Sit the interview: the answers go in, the owner decides (one per club per summer). Responds 'gmInterview'. */
+  | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
   /** Career setting: may the board dismiss the GM? */
@@ -769,6 +774,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'gmJobMarket'; gmJobMarket: GMJobMarketView }
   | { type: 'gmInterview'; gmInterview: GMInterviewView | null }
   | { type: 'gmRelationships'; gmRelationships: GMRelationshipsView }
+  | { type: 'gmLegacy'; gmLegacy: GMLegacyView }
   | { type: 'mentorships'; mentorships: MentorshipView }
   | { type: 'clubDirection'; clubDirection: ClubDirectionView }
   | { type: 'fanbase'; fanbase: FanbaseView }

@@ -7,6 +7,8 @@ import {
   startStint,
   currentStint,
   buildGMJobMarket,
+  reputationTierFor,
+  reputationEffects,
 } from './gmCareer'
 
 describe('gmCareer — reputation', () => {
@@ -78,5 +80,20 @@ describe('gmCareer — job market', () => {
     expect(weakRep.find((o) => o.teamId === 'elite')!.interest).toBe('longshot')
     // A rebuilder is reachable even for a modest reputation.
     expect(weakRep.find((o) => o.teamId === 'weak')!.interest).not.toBe('courting')
+  })
+})
+
+describe('gmCareer — what a name does', () => {
+  it('a low name after years in the chair reads out of favour, not unproven', () => {
+    expect(reputationTierFor(20, 1)).toBe('Unproven')
+    expect(reputationTierFor(8, 6)).toBe('Out of favour')
+    expect(reputationTierFor(40, 6)).toBe('Journeyman')
+  })
+
+  it('buys board patience, agents and trade trust above 50, and costs nothing below', () => {
+    expect(reputationEffects(10)).toEqual({ patience: 0, agentEdge: 0, tradeTrust: 0 })
+    expect(reputationEffects(50)).toEqual({ patience: 0, agentEdge: 0, tradeTrust: 0 })
+    expect(reputationEffects(75)).toEqual({ patience: 5, agentEdge: 0.005, tradeTrust: 2 })
+    expect(reputationEffects(100)).toEqual({ patience: 10, agentEdge: 0.01, tradeTrust: 4 })
   })
 })

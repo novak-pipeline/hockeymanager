@@ -774,6 +774,10 @@ export class SimClient {
     return this.send({ type: 'getGMRelationships' })
   }
 
+  getGMLegacy(): Promise<WorkerResponse> {
+    return this.send({ type: 'getGMLegacy' })
+  }
+
   setMentorEnabled(on: boolean): Promise<WorkerResponse> {
     return this.send({ type: 'setMentorEnabled', on })
   }
@@ -820,6 +824,10 @@ export class SimClient {
 
   getGMInterview(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getGMInterview', teamId })
+  }
+
+  interviewGMJob(teamId: string, answers: Record<string, string>): Promise<WorkerResponse> {
+    return this.send({ type: 'interviewGMJob', teamId, answers })
   }
 
   resignGM(): Promise<WorkerResponse> {

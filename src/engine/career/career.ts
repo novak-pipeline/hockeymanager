@@ -229,7 +229,8 @@ import { buildSponsors, sponsorTotal, sponsorKindLabel } from '@engine/league/sp
 import {
   createGMState,
   recordSeasonResult,
-  reputationTier,
+  reputationTierFor,
+  reputationEffects,
   endStint,
   startStint,
   currentStint,
@@ -260,7 +261,7 @@ import {
   GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
 } from '@engine/career/consequenceWords'
 import {
-  baseOffer, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
+  baseOffer, askAllowance, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
   legacyScore, legacyLabel, journeymanTrack, noteSeasonForTrack, approachesFor, departureReputation,
   type ContractAsk, type GMClauses,
 } from '@engine/league/gmContract'
@@ -385,6 +386,12 @@ import {
   type MeetingSpeaker,
   type SeasonReviewFacts,
 } from './boardMeeting'
+import type { FiringFacts } from './gmFiring'
+import { gmHallStanding, gmHallVoteMail, gmHallNightMail, gmPlaqueLine, type GMHallFacts } from './gmLegacy'
+import {
+  recordQuestions, recordFit, replyLine, internalCandidate, formerGmCandidate, decideInterview, preparedAnswers,
+  type GMRecord, type ClubSituation, type Rival, type SeatKind,
+} from './gmInterview'
 import {
   buildStaffMeetingScene,
   delegatedChoices,
@@ -480,6 +487,7 @@ import {
 } from '@engine/story/records'
 import {
   ensureHall,
+  hallDateWords,
   hallBallot,
   hallCandidateOf,
   hallEligibleYear,
@@ -1320,6 +1328,7 @@ import {
   type GMJobTerms,
   type GMJobMarketView,
   type GMRelationshipsView,
+  type GMLegacyView,
   type HallBallotRow,
   type HallMemberView,
   type HallView,
@@ -15826,6 +15835,7 @@ export class Career {
               promises,
               confidence: this.boardState.confidence,
               patience: this.boardState.patience,
+              ...(reviewResult.fired ? { firing: this.firingFacts(promises.filter((p) => p.resolved === 'missed').length) } : {}),
             }
           }
 
@@ -19217,6 +19227,7 @@ export class Career {
           ? { pitched: this.cq.pitch.mandate as Mandate } : {}),
       })
       this.boardState = boardResult.state
+      this.nameOnTheBoard()
       if (this.cq.pitch && this.cq.pitch.forYear === newYear) {
         if (this.cq.pitch.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
         this.cq.pitch = null
@@ -24862,7 +24873,9 @@ export class Career {
     const wasOurs = (this.chronicle.provenance.find(([id]) => id === pid)?.[1].acquisitions ?? []).some((a) => a.teamId === (this.userTeamId as string))
     // Consequences: a players' GM draws free agents.
     const name = this.cq.identity.labels.includes('playersGm') ? 0.01 : 0
-    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0) + name))
+    // His career name: agents steer clients toward a GM who wins (upside only).
+    const career = this.gmStateInternal ? reputationEffects(this.gmStateInternal.reputation).agentEdge : 0
+    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0) + name + career))
   }
 
   /**
@@ -32467,6 +32480,11 @@ export class Career {
     if (!this.reviewFacts) return { ok: false, lines: [], summary: 'No review is staged.' }
     const outcome = resolveSeasonReview(this.reviewFacts, choice)
     const clamp = (v: number): number => Math.max(0, Math.min(100, v))
+    // A dismissed GM's last word: how he left reaches the other owners.
+    if (outcome.reputationDelta) {
+      const gm = this.ensureGM()
+      gm.reputation = clamp(gm.reputation + outcome.reputationDelta)
+    }
     this.boardState.confidence = clamp(this.boardState.confidence + outcome.confidenceDelta)
     this.boardState.patience = clamp(this.boardState.patience + outcome.patienceDelta)
     if (outcome.summary) {
@@ -38323,7 +38341,11 @@ export class Career {
     const me = this.gmStateInternal
     const stint = me?.stints[me.stints.length - 1]
     if (me && stint && me.seasons >= Career.BUILDER_MIN_SEASONS) {
-      pool.push({ id: 'builder-gm-user', name: me.name, kind: 'gm', club: stint.teamName, seasons: me.seasons, cups: me.cupWins })
+      // His whole career, every club named (the club on file is where he did
+      // the most seasons).
+      const clubs = this.gmClubNames()
+      const main = [...me.stints].sort((a, b) => b.seasons - a.seasons)[0]?.teamName ?? stint.teamName
+      pool.push({ id: 'builder-gm-user', name: me.name, kind: 'gm', club: main, seasons: me.seasons, cups: me.cupWins, ...(clubs.length > 1 ? { clubs } : {}) })
     }
     return pool
   }
@@ -38344,6 +38366,10 @@ export class Career {
         ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
         salience: cls.entries.length > 0 ? 62 : 40,
       }).dateISO = voteISO
+    }
+    if (cls.entries.some((e) => e.id === 'builder-gm-user')) {
+      const m = gmHallVoteMail(this.gmHallFacts(cls.year, cls.inductionISO))
+      this.pushNews('award', m.headline, m.body, { teamId: this.userTeamId as string, reach: 'ownClub', salience: 88 }).dateISO = voteISO
     }
     for (const t of this.hallTies(cls)) {
       const m = hallTieMail(t, 'vote', cls.year, voteISO)
@@ -38398,6 +38424,15 @@ export class Career {
         ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
         salience: 66,
       }).dateISO = cls.inductionISO
+    }
+    if (cls.entries.some((e) => e.id === 'builder-gm-user')) {
+      const m = gmHallNightMail(this.gmHallFacts(cls.year, cls.inductionISO))
+      this.pushNews('award', m.headline, m.body, { teamId: this.userTeamId as string, reach: 'ownClub', salience: 90 }).dateISO = cls.inductionISO
+      chronicleEvent(this.chronicle, {
+        year: this.year, day: this.currentDay, kind: 'award', teamIds: [this.userTeamId as string],
+        headline: `${this.ensureGM().name} inducted into the Hall as a builder, class of ${cls.year}`,
+        userInvolved: true,
+      })
     }
     for (const t of ties) {
       const m = hallTieMail(t, 'induction', cls.year, cls.inductionISO)
@@ -38725,6 +38760,13 @@ export class Career {
       flier.interest = 'open'
       flier.blurb = 'They are in no position to be choosy. The job is yours if you want it.'
     }
+    // Never a dead end: the weakest club that will talk to him hires him
+    // whatever he says. Every other open seat is decided in the interview.
+    const sure = market.filter((o) => o.interest !== 'longshot').sort((a, b) => b.projectedRank - a.projectedRank)[0]
+    if (sure) {
+      sure.sure = true
+      if (sure.interest === 'open') sure.blurb = 'They are in no position to be choosy. The job is yours if you want it.'
+    }
     return market
   }
 
@@ -38833,7 +38875,7 @@ export class Career {
   /** Name a new GM for a club. He is a different operator — a fresh persona
    *  roll — so the club trades, drafts and negotiates the way HE does, and he
    *  carries none of his predecessor's history with the user. */
-  private hireGmSuccessor(teamId: string, replacing: string): void {
+  private hireGmSuccessor(teamId: string, replacing: string, name?: string): void {
     const team = this.data.teams.get(asTeamId(teamId))
     if (!team) return
     const idx = this.gmPersonas.findIndex(([tid]) => tid === teamId)
@@ -38847,6 +38889,8 @@ export class Career {
       takenNames: taken,
       generation: prevGen + 1,
     })
+    // The man who won the interview over the user takes the chair by name.
+    if (name) successor.name = name
     if (idx >= 0) this.gmPersonas[idx] = [teamId, successor]
     else this.gmPersonas.push([teamId, successor])
     this.gmRelationships.delete(teamId)
@@ -38924,7 +38968,7 @@ export class Career {
     return {
       name: gm.name,
       reputation: gm.reputation,
-      tier: reputationTier(gm.reputation),
+      tier: reputationTierFor(gm.reputation, gm.seasons),
       seasons: gm.seasons,
       wins: gm.wins,
       losses: gm.losses,
@@ -38951,6 +38995,7 @@ export class Career {
         lines: [...this.cq.money.earnings].reverse().slice(0, 12).map((e) => ({ year: e.year, teamAbbr: e.teamAbbr, kind: e.kind, amount: e.amount, note: e.note })),
       },
       legacy: { score: legacy, label: legacyLabel(legacy), turnarounds: this.cq.money.turnarounds.length, clubsManaged: clubs },
+      nameEffects: this.nameEffects(),
       journeyman: journeymanTrack({ clubsManaged: clubs, turnarounds: this.cq.money.turnarounds.length, winningClubs: this.cq.money.winningClubs.length, cupClubs: this.cq.money.cupClubs.length }),
       boardCanFire: this.cq.boardCanFire,
       betweenJobs: this.boardState.firedAtYear !== null ? (this.cq.betweenJobs ?? 'fired') : null,
@@ -38964,13 +39009,36 @@ export class Career {
     }
   }
 
+  /** What the GM's career reputation does, in the numbers the game uses
+   *  (reputationEffects, staffPull, askAllowance): the GM Career screen's
+   *  "What your name does" panel. */
+  private nameEffects(): NonNullable<GMProfileView['nameEffects']> {
+    const gm = this.ensureGM()
+    const fx = reputationEffects(gm.reputation)
+    return {
+      patience: fx.patience,
+      agentEdgePct: Math.round(fx.agentEdge * 1000) / 10,
+      tradeTrust: fx.tradeTrust,
+      coachPull: Math.min(5, Math.round(Math.max(0, gm.reputation - 50) / 6)),
+      askPoints: askAllowance(gm.reputation, this.legacyNow()),
+      askBase: askAllowance(0, 0),
+    }
+  }
+
+  /** Board patience his name buys when a season's mandate is set. */
+  private nameOnTheBoard(): void {
+    const rep = this.gmStateInternal?.reputation
+    if (rep === undefined) return
+    this.boardState.patience = Math.min(100, this.boardState.patience + reputationEffects(rep).patience)
+  }
+
   /** Open GM vacancies the user can take (populated when he's fired). */
   getGMJobMarket(): GMJobMarketView {
     this.ensureGMJobMarket()
     const gm = this.ensureGM()
     return {
       reputation: gm.reputation,
-      tier: reputationTier(gm.reputation),
+      tier: reputationTierFor(gm.reputation, gm.seasons),
       available: this.boardState.firedAtYear !== null,
       openings: (this.gmJobMarket ?? []).map((o) => ({
         teamId: o.teamId,
@@ -38979,6 +39047,9 @@ export class Career {
         projectedRank: o.projectedRank,
         interest: o.interest,
         blurb: o.blurb,
+        ...(o.sure ? { sure: true } : {}),
+        ...(o.interviewed ? { interviewed: o.interviewed } : {}),
+        ...(o.hired ? { hired: o.hired } : {}),
       })),
     }
   }
@@ -39003,7 +39074,15 @@ export class Career {
       if (opening.interest === 'longshot') {
         return { ok: false, message: `${opening.teamName} need more convincing — build your reputation first.` }
       }
+      // An open seat is decided in the interview: no offer, no job.
+      if (opening.interviewed === 'lost') return { ok: false, message: `${opening.teamName} hired ${opening.hired ?? 'someone else'}.` }
+      if (opening.interest === 'open' && !opening.sure && opening.interviewed !== 'offered') {
+        return { ok: false, message: `${opening.teamName} want to interview you first.` }
+      }
     }
+    // The answers he gave in the room are the ones the board holds him to.
+    const sat = this.interviewOf(teamId)
+    if (sat?.offered) terms = { ...(terms ?? {}), answers: sat.answers }
     const newTeam = this.data.teams.get(asTeamId(teamId))
     if (!newTeam) return { ok: false, message: 'Club not found.' }
 
@@ -39074,6 +39153,7 @@ export class Career {
       ...(pitched ? { pitched } : {}),
     })
     this.boardState = boardResult.state
+    this.nameOnTheBoard()
     this.cqAfterHire(newTeam, deal, terms, pitched, oldTeamId, oldTeamName)
     // (Every NHL club already has a locker room from initLockerRooms — no rebuild needed.)
 
@@ -39366,7 +39446,8 @@ export class Career {
   /** How a rival reads you at the table: your history with his club, tilted
    *  a little by your name around the league (the upside of a good one). */
   private tableRelationship(teamId: string): number {
-    return Math.max(0, Math.min(100, this.relationshipWith(teamId) + standingTilt(this.gmRep.standing)))
+    const career = this.gmStateInternal ? reputationEffects(this.gmStateInternal.reputation).tradeTrust : 0
+    return Math.max(0, Math.min(100, this.relationshipWith(teamId) + standingTilt(this.gmRep.standing) + career))
   }
 
   /**
@@ -40530,6 +40611,13 @@ export class Career {
     }
     const gm = this.ensureGM()
     const offer = approach ? { salary: approach.salary, years: approach.years } : this.gmOfferFor(teamId)
+    // The decided interview: questions about the man, the other candidates,
+    // and the call once he has sat it.
+    const club = this.clubSituation(teamId)
+    questions.push(...recordQuestions(this.gmRecord(), club))
+    const seat = this.seatKind(teamId)
+    const rivals = seat === 'open' ? this.interviewRivals(teamId) : []
+    const sat = this.interviewOf(teamId)
     return {
       teamId, teamName: team.name, teamAbbr: team.abbreviation, owner, situation, questions,
       offer: { ...offer, bonuses: bonusSchedule(offer.salary) },
@@ -40538,7 +40626,150 @@ export class Career {
       leavingCost: this.boardState.firedAtYear === null && this.cq.money.contract
         ? { yearsLeft: this.cq.money.contract.yearsLeft, forfeit: this.cq.money.contract.salary * this.cq.money.contract.yearsLeft }
         : null,
+      seat,
+      shortlist: rivals.map((r) => ({ name: r.name, line: r.line })),
+      standing: this.interviewStanding(seat, gm.reputation, rivals),
+      verdict: sat ? { offered: sat.offered, lines: sat.lines.map((l) => ({ ...l })), summary: sat.summary, answers: { ...sat.answers } } : null,
     }
+  }
+
+  /* ── the decided interview (gmInterview.ts) ── */
+
+  private clubSituation(teamId: string): ClubSituation {
+    const team = this.data.teams.get(asTeamId(teamId))
+    const n = this.data.league.teams.length
+    return {
+      teamName: team?.name ?? 'The club',
+      owner: this.getTeamStaff(teamId).owner?.name ?? 'The owner',
+      rank: this.strengthRanks().get(teamId) ?? Math.ceil(n / 2),
+      n,
+    }
+  }
+
+  /** The man as an owner reads him: the job he last left, his labels, the
+   *  contracts he walked out on, a club he turned around. */
+  private gmRecord(): GMRecord {
+    const gm = this.ensureGM()
+    const n = this.data.league.teams.length
+    const ended = [...gm.stints].reverse().find((s) => s.toYear !== null && s.endReason && (s.toYear ?? 0) >= this.year - 4)
+    const nameOf = (tid: string): string => this.data.teams.get(asTeamId(tid))?.name ?? tid
+    const turnaround = this.cq.money.turnarounds[this.cq.money.turnarounds.length - 1]
+    return {
+      reputation: gm.reputation,
+      seasons: gm.seasons,
+      cupWins: gm.cupWins,
+      last: ended ? {
+        teamName: ended.teamName,
+        seasons: ended.seasons,
+        endReason: ended.endReason!,
+        ranks: this.cq.habits.filter((h) => h.teamId === ended.teamId && h.finalRank > 0 && h.year >= ended.fromYear && h.year <= (ended.toYear ?? this.year)).sort((a, b) => a.year - b.year).slice(-3).map((h) => h.finalRank),
+        inheritedRank: this.cq.money.inheritedRank[ended.teamId] ?? null,
+      } : null,
+      labels: [...this.cq.identity.labels],
+      labelWhy: { ...this.cq.identity.why } as Record<string, string>,
+      walkedOutOf: this.cq.money.walkedOut.filter((w) => w.year >= this.year - 4).map((w) => nameOf(w.teamId)),
+      turnaroundClub: turnaround ? nameOf(turnaround) : null,
+      teams: n,
+    }
+  }
+
+  private seatKind(teamId: string): SeatKind {
+    if (this.cq.approaches.some((a) => a.teamId === teamId)) return 'approach'
+    const o = (this.gmJobMarket ?? []).find((x) => x.teamId === teamId)
+    if (o?.sure) return 'sure'
+    return o?.interest === 'courting' ? 'courting' : 'open'
+  }
+
+  /** The other candidates for an open seat: the club's own assistant GM, and
+   *  one of the GMs let go elsewhere this summer. */
+  private interviewRivals(teamId: string): Rival[] {
+    const club = this.clubSituation(teamId)
+    const out: Rival[] = []
+    const agm = this.getTeamStaff(teamId).assistantGM
+    if (agm) out.push(internalCandidate(agm.name, agm.rating, club))
+    const fired = this.gmPersonas
+      .filter(([tid, p]) => p.dismissedYear === this.year && tid !== teamId && tid !== (this.userTeamId as string))
+      .sort((a, b) => a[0].localeCompare(b[0]))
+    if (fired.length > 0) {
+      const [tid, p] = fired[stableSeed(`${teamId}|${this.year}|rival`) % fired.length]!
+      const seasons = this.year - p.sinceYear + 1 + ((p.generation ?? 0) > 0 ? 0 : Career.ORIGINAL_GM_PRIOR_SEASONS)
+      const clubName = this.data.teams.get(asTeamId(tid))?.name ?? tid
+      out.push(formerGmCandidate(p.name, clubName, Math.max(1, seasons), this.cupsBetween(tid, p.sinceYear, this.year), club))
+    }
+    return out
+  }
+
+  /** Before he answers: where his name puts him, in words. */
+  private interviewStanding(seat: SeatKind, rep: number, rivals: Rival[]): string {
+    if (seat === 'approach') return 'They came to you. The interview sets the plan and the terms; the job is yours if you want it.'
+    if (seat === 'courting') return 'They want you. The interview sets the plan and the terms; the job is yours if you want it.'
+    if (seat === 'sure') return 'They are in no position to be choosy. The job is yours whatever you say; your answers set the plan.'
+    const best = Math.max(0, ...rivals.map((r) => r.strength))
+    const gap = rep - best
+    return gap >= 8 ? 'Your name puts you ahead of the field. Answers that fight your record could still cost you.'
+      : gap >= -6 ? 'Your name puts you level with the field. Your answers decide it.'
+      : 'Your name puts you behind the field. You need answers that fit this club and your record.'
+  }
+
+  private interviewOf(teamId: string): import('./consequences').InterviewRecord | undefined {
+    return (this.cq.interviews ?? []).find((r) => r.teamId === teamId && r.year === this.year)
+  }
+
+  /** How one answer lands: the club's questions and the record's. */
+  private answerFit(q: string, a: string, team: Team): number {
+    return q.startsWith('rec.') ? recordFit(q, a, this.gmRecord(), this.clubSituation(team.id as string)) : this.interviewFit(q, a, team)
+  }
+
+  /** Sit the interview. One per club per summer; the owner decides on the
+   *  spot. A lost seat goes to the man who beat him. */
+  interviewGMJob(teamId: string, answers: Record<string, string>): { ok: boolean; message: string } {
+    const view = this.getGMInterview(teamId)
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!view || !team) return { ok: false, message: 'That job is no longer on the market.' }
+    if (this.interviewOf(teamId)) return { ok: false, message: `You have already sat the ${team.name} interview.` }
+    for (const q of view.questions) {
+      if (!q.options.some((o) => o.id === answers[q.id])) return { ok: false, message: 'Answer every question first.' }
+    }
+    const seat = view.seat ?? 'open'
+    const rec = this.gmRecord()
+    const club = this.clubSituation(teamId)
+    let fitSum = 0
+    const lines: Array<{ speakerId: 'owner'; text: string }> = []
+    const clean: Record<string, string> = {}
+    for (const q of view.questions) {
+      const a = answers[q.id]!
+      clean[q.id] = a
+      const fit = this.answerFit(q.id, a, team)
+      fitSum += fit
+      const reply = replyLine(q.id, a, fit, rec, club)
+      if (reply) lines.push({ speakerId: 'owner', text: reply })
+    }
+    const rivals = seat === 'open' ? this.interviewRivals(teamId) : []
+    const v = decideInterview({ kind: seat, reputation: rec.reputation, fitSum, rivals, owner: club.owner, key: `iv|${teamId}|${this.year}` })
+    lines.push(...v.lines)
+    const record: import('./consequences').InterviewRecord = {
+      teamId, year: this.year, offered: v.offered, answers: clean, lines, summary: v.summary,
+      ...(v.beatenBy ? { rival: v.beatenBy.name } : {}),
+    }
+    this.cq.interviews = [...(this.cq.interviews ?? []).filter((r) => r.year >= this.year - 1), record]
+    countFire(this.cq, v.offered ? 'interviewOffer' : 'interviewLost', this.year)
+    const opening = (this.gmJobMarket ?? []).find((o) => o.teamId === teamId)
+    if (opening) opening.interviewed = v.offered ? 'offered' : 'lost'
+    if (!v.offered && v.beatenBy) {
+      if (opening) opening.hired = v.beatenBy.name
+      // The chair is filled tonight, by the man who beat him.
+      const outgoing = this.gmPersonas.find(([id]) => id === teamId)?.[1].name ?? 'the previous regime'
+      this.hireGmSuccessor(teamId, outgoing, v.beatenBy.name)
+    }
+    return { ok: true, message: v.summary }
+  }
+
+  /** The AI-GM brain's interview: the best-fitting answer to each question. */
+  preparedInterviewAnswers(teamId: string): Record<string, string> {
+    const view = this.getGMInterview(teamId)
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!view || !team) return {}
+    return preparedAnswers(view.questions, (q, a) => this.answerFit(q, a, team))
   }
 
   /** How well an interview answer fits the club's real situation (−1 … +1). */
@@ -40684,6 +40915,159 @@ export class Career {
     const recent = this.cq.habits.filter((h) => h.teamId === (this.userTeamId as string) && h.finalRank > 0).slice(-1)[0]
     const winning = recent && recent.finalRank <= Math.ceil(recent.teams / 2) ? 1.5 : 0
     return Math.round(Math.min(5, rep + winning))
+  }
+
+  /* ── the legacy page and the Hall (gmLegacy.ts) ── */
+
+  /** Clubs the user GM has run, in order, each once. */
+  private gmClubNames(): string[] {
+    const out: string[] = []
+    for (const s of this.ensureGM().stints) if (!out.includes(s.teamName)) out.push(s.teamName)
+    return out
+  }
+
+  /** The facts his Hall letters are written from. */
+  private gmHallFacts(classYear: number, inductionISO: string): GMHallFacts {
+    const gm = this.ensureGM()
+    const best = this.gmDraftees().sort((a, b) => b.gp - a.gp)[0]
+    return {
+      name: gm.name, seasons: gm.seasons, clubs: this.gmClubNames(), cups: gm.cupWins,
+      wins: gm.wins, losses: gm.losses, playoffApps: gm.playoffApps,
+      draftee: best && best.gp > 0 ? { name: best.player.name, gp: best.gp } : null,
+      classYear, dateWords: hallDateWords(inductionISO),
+    }
+  }
+
+  /** The GM's legacy page: clubs, draft picks who played, trades that aged,
+   *  and the Hall. */
+  getGMLegacy(): GMLegacyView {
+    const gm = this.ensureGM()
+    const abbr = (tid: string): string => this.data.teams.get(asTeamId(tid))?.abbreviation ?? tid
+    const clubs = gm.stints.map((s) => {
+      const fromHabits = this.cq.habits
+        .filter((h) => h.teamId === s.teamId && h.finalRank > 0 && h.year >= s.fromYear && (s.toYear === null || h.year <= s.toYear))
+        .reduce((m, h) => Math.min(m, h.finalRank), Infinity)
+      const best = s.bestFinish ?? (Number.isFinite(fromHabits) ? fromHabits : null)
+      return {
+        teamId: s.teamId, teamAbbr: s.teamAbbr, teamName: s.teamName, fromYear: s.fromYear, toYear: s.toYear,
+        seasons: s.seasons, record: `${s.wins}-${s.losses}`, playoffApps: s.playoffApps, cupWins: s.cupWins,
+        bestFinish: best, endReason: s.endReason ?? null,
+      }
+    })
+    const draftees = this.gmDraftees()
+      .filter((d) => d.gp > 0)
+      .sort((a, b) => b.gp - a.gp || b.pts - a.pts)
+      .slice(0, 8)
+      .map((d) => ({ playerId: d.player.id as string, name: d.player.name, teamAbbr: abbr(d.teamId), year: d.year, pick: d.pick, gp: d.gp, pts: d.pts }))
+    const graded = this.cq.trades.filter((t) => t.regrades.length > 0)
+    const last = (t: (typeof graded)[number]): (typeof t.regrades)[number] => t.regrades[t.regrades.length - 1]!
+    const margin = (t: (typeof graded)[number]): number => last(t).userScore - last(t).partnerScore
+    const won = graded.filter((t) => last(t).verdict === 'won' || last(t).verdict === 'wonBig')
+    const lost = graded.filter((t) => last(t).verdict === 'lost' || last(t).verdict === 'lostBig')
+    const line = (t: (typeof graded)[number] | undefined): GMLegacyView['trades']['best'] =>
+      t ? { name: t.name ?? `the ${t.partnerAbbr} trade`, year: t.year, partnerAbbr: t.partnerAbbr, verdict: last(t).verdict } : null
+    const hall = ensureHall(this.recordsState)
+    const cls = hall.classes.find((c) => c.entries.some((e) => e.id === 'builder-gm-user'))
+    const legacy = this.legacyNow()
+    return {
+      name: gm.name,
+      seasons: gm.seasons,
+      record: `${gm.wins}-${gm.losses}`,
+      playoffApps: gm.playoffApps,
+      cupWins: gm.cupWins,
+      presidentsTrophies: gm.presidentsTrophies,
+      legacy: { score: legacy, label: legacyLabel(legacy), turnarounds: this.cq.money.turnarounds.length },
+      clubs,
+      draftees,
+      trades: {
+        judged: graded.length,
+        won: won.length,
+        lost: lost.length,
+        best: line([...won].sort((a, b) => margin(b) - margin(a))[0]),
+        worst: line([...lost].sort((a, b) => margin(a) - margin(b))[0]),
+      },
+      hall: {
+        ...gmHallStanding(gm.seasons, gm.cupWins),
+        classYear: cls?.year ?? null,
+        inducted: !!cls?.inducted,
+        line: gmPlaqueLine({ seasons: gm.seasons, clubs: this.gmClubNames(), cups: gm.cupWins }),
+      },
+    }
+  }
+
+  /* ── the firing, told from the record (gmFiring.ts) ── */
+
+  /** NHL games in a man's archived seasons. */
+  private nhlGamesOf(p: Player): { gp: number; pts: number } {
+    const league = new Set(this.data.league.teams.map((t) => t as string))
+    let gp = 0, pts = 0
+    for (const s of p.stats) {
+      if ((s.league ?? 'nhl') !== 'nhl' || !league.has(s.teamId)) continue
+      gp += s.gamesPlayed
+      pts += s.ev.goals + s.ev.assists + s.pp.goals + s.pp.assists + s.pk.goals + s.pk.assists
+    }
+    return { gp, pts }
+  }
+
+  /** Every player the user GM drafted, with the club he drafted him for: a
+   *  draft counts for a stint from the first summer he ran (fromYear + 1) to
+   *  the last one before he left (toYear). */
+  gmDraftees(): Array<{ player: Player; teamId: string; pick: number; round: number; year: number; gp: number; pts: number }> {
+    const stints = this.gmStateInternal?.stints ?? []
+    const out: Array<{ player: Player; teamId: string; pick: number; round: number; year: number; gp: number; pts: number }> = []
+    for (const [pid, pv] of this.chronicle.provenance) {
+      if (!pv.draftedBy || pv.draftYear === undefined || pv.overallPick === undefined) continue
+      const y = pv.draftYear
+      const mine = stints.some((st) => st.teamId === pv.draftedBy && y >= st.fromYear + 1 && (st.toYear === null || y <= st.toYear))
+      if (!mine) continue
+      const p = this.data.players.get(asPlayerId(pid))
+      if (!p) continue
+      out.push({ player: p, teamId: pv.draftedBy, pick: pv.overallPick, round: pv.round ?? 0, year: y, ...this.nhlGamesOf(p) })
+    }
+    return out
+  }
+
+  /** The record behind a dismissal, for the owner's lines at the review. */
+  private firingFacts(promisesBroken: number): FiringFacts {
+    const uid = this.userTeamId as string
+    const gm = this.ensureGM()
+    const stint = [...gm.stints].reverse().find((s) => s.teamId === uid)
+    const seasons = Math.max(1, stint?.seasons ?? 1)
+    const ranks = this.cq.habits
+      .filter((h) => h.teamId === uid && h.finalRank > 0 && h.year >= (stint?.fromYear ?? this.year))
+      .sort((a, b) => a.year - b.year)
+      .slice(-3)
+      .map((h) => ({ year: h.year, rank: h.finalRank }))
+    const pay = this.cq.money.earnings.find((e) => e.kind === 'payout' && e.year === this.year && e.teamId === uid)
+    const yearsLeft = pay ? Number(/(\d+) year/.exec(pay.note)?.[1] ?? 0) : 0
+    // The pick he can point at: the best of his draftees here who has played
+    // real NHL games (60+), or is on an NHL roster now among the better half.
+    const rostered = this.data.league.teams.flatMap((t) => this.data.teams.get(t)?.roster ?? []).map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const sortedOv = rostered.map((p) => ratedOverall(p)).sort((a, b) => a - b)
+    const median = sortedOv[Math.floor(sortedOv.length / 2)] ?? 0
+    const onRoster = new Set(rostered.map((p) => p.id as string))
+    const draftee = this.gmDraftees()
+      .filter((d) => d.teamId === uid && (d.gp >= 60 || (onRoster.has(d.player.id as string) && ratedOverall(d.player) >= median)))
+      .sort((a, b) => b.gp - a.gp || ratedOverall(b.player) - ratedOverall(a.player))[0]
+    const fromYear = stint?.fromYear ?? this.year
+    const win = this.cq.trades
+      .filter((t) => t.year >= fromYear && (t.regrades[t.regrades.length - 1]?.verdict === 'wonBig' || t.regrades[t.regrades.length - 1]?.verdict === 'won'))
+      .sort((a, b) => (b.valueGot - b.valueGave) - (a.valueGot - a.valueGave))[0]
+    return {
+      teamName: this.userTeam.name,
+      seasons,
+      ranks,
+      targetRank: this.boardState.targetRank,
+      mandateText: this.boardState.mandateText,
+      missStreak: this.boardState.missStreak ?? 1,
+      warnings: this.boardState.warnings,
+      promisesBroken,
+      playoffAppsHere: stint?.playoffApps ?? 0,
+      severance: pay && yearsLeft > 0 ? `${numberWord(yearsLeft)} year${yearsLeft === 1 ? '' : 's'}, ${moneyWords(pay.amount)}` : null,
+      draftee: draftee ? { name: draftee.player.name, pick: draftee.pick, year: draftee.year } : null,
+      tradeWin: win ? (win.name ?? null) : null,
+      openings: (this.gmJobMarket ?? []).filter((o) => o.interest !== 'longshot').length,
+    }
   }
 
   /** Rival-GM standings for the GM Career screen (most → least friendly). */

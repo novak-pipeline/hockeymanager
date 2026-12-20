@@ -293,6 +293,21 @@ export interface ConsequencesState {
   fires: Record<string, number>
   /** Re-graded trades waiting for the next staff meeting. */
   followUps: Array<{ id: string; years: number; verdict: RegradeVerdict; deal: string; facts: string }>
+  /** GM job interviews, one per club per summer (gmInterview.ts). Additive. */
+  interviews?: InterviewRecord[]
+}
+
+/** One job interview as it went: his answers, the owner's replies, the call. */
+export interface InterviewRecord {
+  teamId: string
+  year: number
+  offered: boolean
+  answers: Record<string, string>
+  /** The owner's reply to each answer, then his decision. */
+  lines: Array<{ speakerId: 'owner'; text: string }>
+  summary: string
+  /** The man who got the job instead. */
+  rival?: string
 }
 
 export function emptyConsequences(): ConsequencesState {
