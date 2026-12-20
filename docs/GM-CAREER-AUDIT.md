@@ -148,7 +148,9 @@ on one: a rebuild or develop-the-youth mandate in September (drawn by the
 owner, or pitched by the GM at his interview), the board meeting's
 "ask for patience" or "put the rebuild on the table", or Rebuild on the Club
 direction panel. The owner writes a letter naming the length, the four marks
-and the climb.
+and the climb. A club that finished last season at or above where the climb
+would take it gets no plan: a youth mandate there is patience with a young
+roster, not a teardown.
 
 - **Length.** Three seasons for a roster the GM inherited (his first season
   with the club) or a club in the bottom five; two otherwise, and two for a

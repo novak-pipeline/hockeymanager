@@ -41485,6 +41485,10 @@ ${owner}`, {
       firstSeasonHere,
       priorPlansHere: (this.boardState.planLog ?? []).filter((l) => l.teamId === uid).length,
     })
+    // A club that already finished where the climb would take it is not at the bottom: a
+    // youth mandate there is the owner's patience with a young roster, not a teardown with a
+    // clock (autopilot: a 15th-place club was handed a plan and "climbed" out of it a year on).
+    if (lastHere && lastHere.finalRank <= plan.climbTarget) return
     this.boardState.plan = plan
     this.postPlanLetter('agreed', plan, { rank: plan.baseRank }, startYear)
   }

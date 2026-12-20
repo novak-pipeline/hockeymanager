@@ -53,10 +53,16 @@ try {
   await win.click(`.savemgr-row:has-text("${saveName}") button:has-text("Load")`)
   await win.waitForSelector('text=Continue', { timeout: 240000 })
   await win.waitForTimeout(2500)
-  for (let k = 0; k < 3; k++) { await win.keyboard.press('Escape'); await win.waitForTimeout(200) }
+  // The season's Wrapped cards and any welcome overlay come first.
+  for (let k = 0; k < 3; k++) {
+    const skip = win.locator('button:has-text("Skip")')
+    if (await skip.count()) await skip.first().click().catch(() => {})
+    await win.keyboard.press('Escape'); await win.waitForTimeout(400)
+  }
 
-  await palette('Club Vision')
-  await win.waitForTimeout(1500)
+  await win.locator('a, button, [role=link], li').filter({ hasText: /^\s*Club Vision\s*$/ }).first().click()
+  await win.waitForSelector('text=Job security', { timeout: 20000 })
+  await win.waitForTimeout(9000) // let the achievement toasts clear
   facts.plan = await scrollToPanel('The rebuild plan')
   await snap('club-vision-plan')
   facts.security = await scrollToPanel('Job security')

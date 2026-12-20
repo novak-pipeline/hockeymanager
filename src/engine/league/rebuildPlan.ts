@@ -183,7 +183,8 @@ export interface MarkView {
 export function judgeMarks(p: RebuildPlan, f: Pick<PlanFacts, 'points' | 'youngCore' | 'picks' | 'capShare'>, seasonDone = true): MarkView[] {
   const pointsPending = p.lastPoints === undefined
   return [
-    { mark: 'youngCore', met: f.youngCore >= PLAN_YOUNG_CORE, pending: false },
+    // Games pile up through the season: short of the bar is not judged until it ends.
+    { mark: 'youngCore', met: f.youngCore >= PLAN_YOUNG_CORE, pending: !seasonDone && f.youngCore < PLAN_YOUNG_CORE },
     { mark: 'picks', met: f.picks >= PLAN_PICKS, pending: false },
     { mark: 'capRoom', met: f.capShare <= PLAN_CAP_SHARE, pending: false },
     {
