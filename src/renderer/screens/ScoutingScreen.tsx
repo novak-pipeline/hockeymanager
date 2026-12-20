@@ -1820,18 +1820,22 @@ function CoverageGlobePanel({ data }: { data: ScoutingView }): JSX.Element {
       <div className="muted" style={{ fontSize: 10 }}>
         {blind
           ? `${n.youthCount.toLocaleString()} draft-age players, nobody watching`
-          : n.scoutNames.length ? n.scoutNames.join(', ') : 'passive knowledge only'}
+          : n.scoutNames.length
+            ? n.scoutNames.length > 3
+              ? `${n.scoutNames.slice(0, 3).join(', ')} and ${n.scoutNames.length - 3} more`
+              : n.scoutNames.join(', ')
+            : 'passive knowledge only'}
       </div>
     </button>
   )
 
   return (
-    <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'stretch', flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'flex-start', flexWrap: 'wrap' }}>
       <div style={{ flex: '1 1 520px', minWidth: 380 }}>
         <ScoutGlobe nations={nations} homeNation="North America" focusNation={focus} onPick={setFocus} height={430} />
       </div>
-      <div style={{ flex: '0 1 300px', minWidth: 250 }}>
-        <Panel title="Where your eyes are">
+      <div style={{ flex: '0 1 300px', minWidth: 250, maxHeight: 430, display: 'flex', flexDirection: 'column' }}>
+        <Panel title="Where your eyes are" className="globe-eyes">
           {covered.length === 0
             ? <p className="muted small" style={{ margin: 0 }}>Nobody is deployed anywhere. Every country on that globe is dark.</p>
             : covered.map((n) => <Row key={n.nation} n={n} />)}
@@ -1971,6 +1975,19 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
       )}
 
       {data && tab === 'focus' && (
+        <div className="stack">
+          <CoverageGlobePanel data={data} />
+          <details>
+            <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Coverage tables by nation and league</summary>
+            <div className="grid grid-2" style={{ gap: 'var(--sp-4)', marginTop: 'var(--sp-2)' }}>
+              <CoverageTable title="Coverage by Nation" rows={data.nationCoverage} />
+              <CoverageTable title="Coverage by League" rows={data.leagueCoverage} />
+            </div>
+          </details>
+        </div>
+      )}
+
+      {data && tab === 'focus' && (
         <RecruitmentFocusTab
           data={data}
           onAssign={(scoutId, focus) => { void handleAssign(scoutId, focus.target, focus.band, 'any', 0) }}
@@ -1999,18 +2016,6 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
         />
       )}
 
-      {data && tab === 'focus' && (
-        <div className="stack">
-          <CoverageGlobePanel data={data} />
-          <details>
-            <summary className="muted small" style={{ cursor: 'pointer', padding: '4px 2px' }}>Coverage tables by nation and league</summary>
-            <div className="grid grid-2" style={{ gap: 'var(--sp-4)', marginTop: 'var(--sp-2)' }}>
-              <CoverageTable title="Coverage by Nation" rows={data.nationCoverage} />
-              <CoverageTable title="Coverage by League" rows={data.leagueCoverage} />
-            </div>
-          </details>
-        </div>
-      )}
     </section>
   )
 }

@@ -414,15 +414,15 @@ export function DashboardScreen(): JSX.Element {
 
           {/* Off-ice storylines (docs/STORYLINES.md) — only when one is live: no empty cards */}
           {shown('storylines') && (d.storylines?.length ?? 0) > 0 && (
-            <Panel title="Storylines" className="dash-opt-storylines">
-              <StorylineList items={d.storylines ?? []} compact max={3} />
+            <Panel title="Storylines" className="dash-opt-storylines dash-shrink">
+              <div className="dash-scroll"><StorylineList items={d.storylines ?? []} compact max={3} /></div>
             </Panel>
           )}
 
           {/* Top scorers — points once the season runs; your projected core in summer */}
           {shown('topScorers') && (
-            <Panel title={d.topScorers.length > 0 ? 'Top scorers' : 'The core — season ahead'}>
-              <div className="list">
+            <Panel title={d.topScorers.length > 0 ? 'Top scorers' : 'The core — season ahead'} className="dash-shrink">
+              <div className="list dash-scroll">
                 {d.topScorers.length > 0
                   ? d.topScorers.map((p) => (
                       <div key={p.playerId} className="row-between small">
@@ -464,7 +464,7 @@ export function DashboardScreen(): JSX.Element {
               once there are results to rank; it grows to fill the column.
               Summer gets the market instead. */}
           {d.phase !== 'offseason' && (
-            <Panel title={`${d.divisionName} Division`} className="dash-fill">
+            <Panel title={`${d.divisionName} Division`} className="dash-fill dash-fill-standings">
               <div className="dash-scroll">
                 <MiniTable rows={d.divisionStandings} userTeamId={d.userTeam.teamId} />
               </div>

@@ -199,7 +199,7 @@ function CardFace(props: { card: WrappedCard; year: WrappedYear; index: number; 
           </ol>
         )}
       </div>
-      <div className="wr-brand" aria-hidden>THE SHOW · SEASON WRAPPED</div>
+      <div className="wr-brand" aria-hidden>DYNASTY HOCKEY MANAGER · SEASON WRAPPED</div>
     </div>
   )
 }

@@ -73,7 +73,7 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
-  shortcutName: The Show
+  shortcutName: Dynasty Hockey Manager
 
 # Self-update feed: electron-updater reads latest.yml + the installer from the
 # repo's GitHub Releases.

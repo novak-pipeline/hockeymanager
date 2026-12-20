@@ -1708,8 +1708,13 @@ button.dash-banner:hover { filter: brightness(1.12); }
 @container (max-height: 640px) {
   .dash-news-arcs { flex-wrap: nowrap !important; }
 }
-@container (max-height: 560px) {
-  .dash-opt-storylines { display: none; }
+/* The right column keeps room for the division table (it was cut off under the last result,
+   storylines and top scorers): the player of the match gives way first, then the storylines. */
+@container (max-height: 620px) {
+  .news-hero .potm-block { display: none; }
+}
+@container (max-height: 520px) {
+  .dash-col > .dash-opt-storylines { display: none !important; }
 }
 @container (max-height: 520px) {
   .dash-news-arcs, .dash-next-extra { display: none !important; }
@@ -1737,6 +1742,10 @@ button.dash-banner:hover { filter: brightness(1.12); }
 /* A grower that may be squeezed hard by fixed siblings (the in-season Week
    Ahead): allow it smaller than the standard floor so the column never
    overflows the viewport (#8). */
+/* The division table: the right column's extras (storylines, top scorers) shrink before it does. */
+.dash-col > .dash-fill.dash-fill-standings {
+  min-height: 208px;
+}
 .dash-col > .dash-fill.dash-fill-tight {
   min-height: 96px;
 }
@@ -3665,3 +3674,6 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* The Feed: the next page of posts (FeedScreen.tsx). */
 .feed-more { display: block; margin: var(--sp-3) auto; }
+
+/* Scouting globe: the beats list stays the globe's height and scrolls inside. */
+.panel.globe-eyes { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
