@@ -242,6 +242,7 @@ export const en = {
   'report.doneCareer': 'Saved {folder}: your career, the log, version details and your note.',
   'report.doneNoCareer': 'Saved {folder}: the log, version details and your note. No career was open, so none is in it.',
   'report.desktopOnly': 'Reports need the desktop app.',
+  'feed.showOlder': 'Show {count} older posts',
   /* ── rating help (lib/ratingHelp.ts) ── */
   'help.attrPanelNote': 'Rated 1–20 (20 is elite). A * marks a scout estimate. Hover or focus a name for what it does and what moves it.',
   'help.attr.wristShot': 'How hard and true his wrist shot is. The biggest part of his scoring, and it sets his shot accuracy when you watch him play.',

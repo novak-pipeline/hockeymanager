@@ -243,6 +243,7 @@ export const de: Messages = {
   'report.doneCareer': '{folder} gespeichert: deine Karriere, das Protokoll, die Versionsdaten und deine Notiz.',
   'report.doneNoCareer': '{folder} gespeichert: das Protokoll, die Versionsdaten und deine Notiz. Es war keine Karriere offen, also ist keine dabei.',
   'report.desktopOnly': 'Berichte gehen nur in der Desktop-App.',
+  'feed.showOlder': '{count} ältere Beiträge zeigen',
   /* ── rating help (lib/ratingHelp.ts) ── */
   'help.attrPanelNote': 'Bewertet von 1 bis 20 (20 ist Weltklasse). Ein * markiert eine Scout-Schätzung. Zeig auf einen Namen, um zu sehen, was er bewirkt und was ihn verändert.',
   'help.attr.wristShot': 'Wie hart und genau sein Handgelenkschuss ist. Der größte Teil seines Torabschlusses, und er bestimmt die Schussgenauigkeit, wenn du ihn spielen siehst.',
