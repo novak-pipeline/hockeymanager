@@ -1728,7 +1728,7 @@ export interface DraftRankingsView {
   /** Per-scout boards — each individual scout's ranking (their own bias/variance). */
   /** Each scout's OWN ranking: only prospects he personally watched, on his
    *  own read. `seenCount` and `trackRecord` are additive. */
-  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView }[]
+  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView; eye?: ScoutEyeView }[]
   /** Analyst FULL-ordering rank (1-based) for every eligible prospect — past the
    *  published top board too, so off-board prospects get a concrete "Nth-round"
    *  projection. playerId → rank. */
@@ -4401,6 +4401,19 @@ export interface ScoutProfileView {
   }>
   /** Prospects he has surfaced to the Scouting Centre. */
   finds: Array<{ playerId: string; name: string; grade: string; reason: string; foundDate: string }>
+  /** How he watches hockey (scoutEye.ts): the trait he pays for, the one he
+   *  doesn't buy, the patch he knows best. Additive. */
+  eye?: ScoutEyeView
+  /** How his past calls aged (the reveal). Additive. */
+  trackRecord?: ScoutTrackRecordView
+}
+
+/** A scout's eye, in words. */
+export interface ScoutEyeView {
+  loves: string
+  doubts: string
+  home: string
+  line: string
 }
 
 /** Per-team knowledge summary for the scouting overview panel. */

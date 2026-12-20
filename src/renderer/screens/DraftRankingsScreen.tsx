@@ -162,6 +162,7 @@ export function DraftRankingsScreen(): JSX.Element {
                     >
                       <div style={{ fontWeight: 700 }}>{b.scoutName}</div>
                       <div className="muted small">{b.seenCount ?? b.rows.length} prospect{(b.seenCount ?? b.rows.length) === 1 ? '' : 's'} seen in person</div>
+                      {b.eye && <div className="small" style={{ marginTop: 3, lineHeight: 1.35 }}>{b.eye.line}</div>}
                       {b.trackRecord && (
                         <div className="small" style={{ marginTop: 3, lineHeight: 1.35, color: b.trackRecord.classesJudged === 0 ? 'var(--muted)' : b.trackRecord.hits > b.trackRecord.publicHits ? 'var(--success)' : b.trackRecord.hits < b.trackRecord.publicHits ? 'var(--amber)' : 'var(--text)' }}>
                           {b.trackRecord.line}
@@ -381,7 +382,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
                 {personal && p.staffRank !== undefined && <span className="muted small" title="Where the staff consensus board has him"> · staff #{p.staffRank}</span>}
                 {/* E2: an arrow on its own reads as a contradiction next to a high
                     potential grade — the staff's position is stated in words. */}
-                {p.verdict !== 'inline' && (
+                {(personal || p.verdict !== 'inline') && (
                   <div className="muted" style={{ fontSize: 10, lineHeight: 1.3 }}>{p.note}</div>
                 )}
               </td>

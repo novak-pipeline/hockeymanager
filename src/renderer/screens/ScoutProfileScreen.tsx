@@ -67,6 +67,8 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                   {data.demeanor && <> · {data.demeanor}</>}
                 </div>
                 <div className="muted small" style={{ marginTop: 4 }}>{data.assignmentLabel} · <span className="chip" style={{ fontSize: 10 }}>{data.focusLabel}</span> · covering {data.coverage}</div>
+                {data.eye && <div className="small" data-testid="scout-eye-line" style={{ marginTop: 6, maxWidth: 520 }}>{data.eye.line}</div>}
+                {data.trackRecord && <div className="small" data-testid="scout-track-line" style={{ marginTop: 3, maxWidth: 560, color: data.trackRecord.classesJudged === 0 ? 'var(--muted)' : data.trackRecord.hits >= data.trackRecord.publicHits ? 'var(--success)' : 'var(--amber)' }}>{data.trackRecord.line}</div>}
               </div>
               <div className="row" style={{ gap: 'var(--sp-4)' }}>
                 <div style={{ textAlign: 'center' }}><div style={{ fontSize: 20, fontWeight: 800, color: ratingColor(data.rating) }}>{data.rating}</div><div className="muted small">Ability</div></div>
@@ -104,6 +106,14 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                 <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Focus</span><span>{data.focusLabel}</span></div>
                 <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Players in scope</span><span>{data.coverage}</span></div>
                 {data.specialtyNation && <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">Regional expertise</span><span>{data.specialtyNation}</span></div>}
+                {data.eye && (
+                  <div style={{ marginTop: 'var(--sp-2)' }}>
+                    <div className="field-label">{t('scoutEye.title')}</div>
+                    <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{t('scoutEye.paysFor')}</span><span>{data.eye.loves}</span></div>
+                    <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{t('scoutEye.doesntBuy')}</span><span>{data.eye.doubts}</span></div>
+                    <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted">{t('scoutEye.knowsBest')}</span><span>{data.eye.home}</span></div>
+                  </div>
+                )}
                 {data.finds.length > 0 && (
                   <div style={{ marginTop: 'var(--sp-2)' }}>
                     <div className="field-label">Prospects surfaced ({data.finds.length})</div>

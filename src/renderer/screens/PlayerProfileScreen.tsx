@@ -1929,6 +1929,9 @@ function ScoutReadRow({ read }: { read: ScoutRead }): JSX.Element {
       <div className="stack" style={{ gap: 2 }}>
         <span style={{ fontSize: 12, fontWeight: 600 }}>{read.scoutName}</span>
         <span style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>{read.take}</span>
+        {read.reason && (
+          <span data-testid="scout-eye-reason" title={t('scoutEye.why')} style={{ fontSize: 11.5, color: 'var(--text)', lineHeight: 1.5 }}>“{read.reason}”</span>
+        )}
         {read.watched && (
           <span style={{ fontSize: 11, color: 'var(--accent2, #e0b341)', fontStyle: 'italic', lineHeight: 1.5 }}>“{read.watched}”</span>
         )}

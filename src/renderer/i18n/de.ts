@@ -578,6 +578,13 @@ export const de: Messages = {
   'highlights.prev': 'Zurück',
   'highlights.next': 'Weiter',
   'highlights.tape': 'Video',
+  /* ── Detektiv-Scouting: das Auge des Scouts, Reisen, das geteilte Board, die Auflösung ── */
+  'scoutEye.title': 'Wie er hinschaut',
+  'scoutEye.paysFor': 'Zahlt für',
+  'scoutEye.doesntBuy': 'Kauft nicht',
+  'scoutEye.knowsBest': 'Kennt am besten',
+  'scoutEye.why': 'Warum er ihn dort sieht',
+  'scoutTrack.title': 'Bilanz',
   'highlights.pick': 'Nummer {n} abspielen',
 
   /* ── achievements (docs/STEAM-DECK.md) ── */

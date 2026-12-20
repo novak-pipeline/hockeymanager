@@ -910,7 +910,8 @@ export function buildPlayerProfile(
   }
   const observed = obsPpg !== undefined ? { ppg: obsPpg } : undefined
   const scoutPanel = (isOwnPlayer || !fog || opinionScouts.length > 0)
-    ? buildScoutPanel(opinionScouts, p, fog?.scouting, truePotStars, observed)
+    ? buildScoutPanel(opinionScouts, p, fog?.scouting, truePotStars, observed, playerLeague?.name,
+      new Map((fog?.scouting.assignments ?? []).filter((a) => a.specialtyNation).map((a) => [a.scoutId, a.specialtyNation!] as const)))
     : undefined
   // FM-style Overall Report verdict (own players / reliably scouted opponents).
   const scoutVerdict = archetypeKnown

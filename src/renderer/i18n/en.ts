@@ -577,6 +577,13 @@ export const en = {
   'highlights.prev': 'Previous',
   'highlights.next': 'Next',
   'highlights.tape': 'Tape',
+  /* ── detective scouting: the scout's eye, trips, the split board, the reveal ── */
+  'scoutEye.title': 'How he watches',
+  'scoutEye.paysFor': 'Pays for',
+  'scoutEye.doesntBuy': "Doesn't buy",
+  'scoutEye.knowsBest': 'Knows best',
+  'scoutEye.why': 'Why he has him there',
+  'scoutTrack.title': 'Track record',
   'highlights.pick': 'Play number {n}',
 
   /* ── achievements (docs/STEAM-DECK.md) ── */

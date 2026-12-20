@@ -277,6 +277,7 @@ import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, write
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
 import { scoutDraftBias, buildNhlComp } from '@engine/career/multiScout'
+import { eyeReason, eyeSummary, regionOf, scoutEyeOf, scoutEyeRead } from '@engine/career/scoutEye'
 import { playoffNight } from '@engine/league/playoffNight'
 import { COMBINE_INTERVIEW_SLOTS, READ_BAND_LABEL, knowledgeGains, moveReason, testRanks } from '@engine/league/combineEvent'
 import { readBandOf } from '@engine/career/playerSearch'
@@ -2974,6 +2975,7 @@ export class Career {
     })
 
     const advice: DraftAdviceView[] = []
+    const adviceClubs = this.worldClubInfoByPid()
     for (const adv of advisors) {
       const m = adv.m
       if (!m) continue
@@ -2987,7 +2989,7 @@ export class Career {
         if (adv.lens === 'need') s += needTilt(p)
         else if (adv.lens === 'fit') s += fitBonus(p)
         else if (adv.lens === 'ceiling') s += ceilingBonus(p)
-        if (adv.isScout) s += scoutDraftBias(m, p, p.composites as unknown as Record<string, number>) * (knowOf(pid) / 100)
+        if (adv.isScout) s += this.scoutLean(m, p, adviceClubs.get(pid)?.leagueAbbr) * (knowOf(pid) / 100)
         if (s > bestScore) { bestScore = s; bestDp = dp }
       }
       const p = P(bestDp)
@@ -37364,6 +37366,7 @@ export class Career {
     const rankIn = (key: 'sprint' | 'strength' | 'agility', v: number): number =>
       (combine?.rows ?? []).filter((r) => r[key] >= v).length
     const interviewedHere = new Set([...(combine?.interviewed ?? []), ...[...this.interviews.keys()]])
+    const warClubs = this.worldClubInfoByPid()
     const board: PreDraftProspect[] = rows.map((r) => {
       const p = this.resolve(asPlayerId(r.playerId))
       const line = this.prospectSeasonLine(p)
@@ -37371,7 +37374,7 @@ export class Career {
       const know = knowledgeOf(this.scouting, r.playerId)
       const tilt: Record<string, number> = {}
       scouts.slice(1, 4).forEach((m, i) => {
-        tilt[`as${i}`] = scoutDraftBias(m, p, p.composites as unknown as Record<string, number>) * (know / 100)
+        tilt[`as${i}`] = this.scoutLean(m, p, warClubs.get(r.playerId)?.leagueAbbr) * (know / 100)
       })
       const g = p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F'
       const statLine = line && line.gp > 0
@@ -39306,6 +39309,19 @@ export class Career {
   }
 
   /* ────────────────────── rival-GM relationships ────────────────────── */
+
+  /* ── the scout's eye (scoutEye.ts) ── */
+
+  /** The nation each scout knows best, from his assignment. */
+  private scoutNationOf(scoutId: string): string | undefined {
+    return this.scouting.assignments.find((a) => a.scoutId === scoutId)?.specialtyNation
+  }
+
+  /** A scout's lean on a player (value points vs the room): the kid's real
+   *  tools through the man's eye, plus his home patch. */
+  private scoutLean(m: StaffMember, p: Player, leagueAbbr?: string): number {
+    return scoutDraftBias(m, p, undefined, regionOf(leagueAbbr, p.nationality), this.scoutNationOf(m.id as string))
+  }
 
   /* ── the scout track record ── */
 
@@ -42603,6 +42619,8 @@ export class Career {
       coverage: card?.coverage ?? 0,
       scouted,
       finds,
+      eye: eyeSummary(scoutEyeOf(staff, asg.specialtyNation)),
+      trackRecord: this.scoutTrackRecord(scoutId),
     }
   }
 
@@ -43442,10 +43460,16 @@ export class Career {
     const scoutBoards = scouts.map((s) => {
       const seen = history.get(s.id as string) ?? new Set<string>()
       const mine = cands.filter((c) => seen.has(c.row.playerId))
-      const leanOf = (c: Cand): number => {
-        const m = meta.get(c.row.playerId)!
-        return scoutDraftBias(s, c.player, m.composites)
+      // His eye, once; each kid read through it once (the lean ranks, the
+      // reason explains — the same read, so the words match the move).
+      const eye = scoutEyeOf(s, this.scoutNationOf(s.id as string))
+      const reads = new Map<string, { lean: number; reason: string }>()
+      for (const c of mine) {
+        const region = regionOf(c.row.leagueAbbr, c.player.nationality)
+        const r = scoutEyeRead(eye, c.player, region)
+        reads.set(c.row.playerId, { lean: r.lean, reason: eyeReason(eye, r, c.player, region) })
       }
+      const leanOf = (c: Cand): number => reads.get(c.row.playerId)?.lean ?? 0
       const rows: ScoutBoardRowView[] = [...mine]
         .sort((a, b) => valueOf(b) + leanOf(b) - (valueOf(a) + leanOf(a)) || (a.row.playerId < b.row.playerId ? -1 : 1))
         .slice(0, 64)
@@ -43458,11 +43482,7 @@ export class Career {
           const movement = consensusRank - yourRank
           const verdict: ScoutBoardRowView['verdict'] = lean >= 3 ? 'higher' : lean <= -3 ? 'lower' : 'inline'
           const ourCeiling = ceilingById.get(id) ?? agedPotential(c.player)
-          const note = lean >= 3
-            ? `${s.name} is higher on him than the room${staffRank ? ` (staff board #${staffRank})` : ''}.`
-            : lean <= -3
-              ? `${s.name} is cooler on him than the room${staffRank ? ` (staff board #${staffRank})` : ''}.`
-              : `${s.name} sees him about where the room does.`
+          const note = reads.get(id)?.reason || `${s.name} sees him about where the room does.`
           return {
             rank: yourRank, ...c.row, potentialStars: overallToStars(ourCeiling), consensusRank, movement, verdict, seen: true, note,
             ...(staffRank !== undefined ? { staffRank } : {}),
@@ -43474,6 +43494,7 @@ export class Career {
         seenCount: mine.length,
         rows,
         trackRecord: this.scoutTrackRecord(s.id as string),
+        eye: eyeSummary(eye),
       }
     })
 
