@@ -79,6 +79,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `import_ehm.py` (1435) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, map_role +27
 - `import_logos.py` (103) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
 - `intl-teams-snap.mjs` (94) Photograph the World → International tab: the international calendar, a named squad for an upcoming tournament, and the Teams view of a played one.
+- `kit-closeups.mjs` (48) 3D kit close-ups for the owner: four contrasting clubs at the default broadcast camera plus a front and a back close-up of one skater per side, in…
+- `kit-sheet.mjs` (43) Photograph the club kit sheet (scripts/dev/kit-sheet/): every default-league club's crest and kits.
 - `mentor-snap.mjs` (147) Mentor + storylines snapshot (docs/MENTOR.md, docs/STORYLINES.md): starts a fresh career in the BUILT app and photographs the first-season mentor —…
 - `mod-db-2026-nonplayer.mjs` (356) Bring the NON-PLAYER surface of mods/nhl-ehm/database.json up to reality as of 26 August 2026 (i.e.
 - `music-check.mjs` (139) Music player check — launch the REAL built app with the soundtrack folder, start a career, and prove the player works end to end: it shows, a track…
@@ -112,6 +114,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/dev/hall-members
 
 - `build.mjs` (195) —
+
+## scripts/dev/kit-sheet
+
+- `sheet.tsx` (78) Dev only: every default-league club's crest and kits on one page (scripts/dev/kit-sheet.mjs).
 
 ## scripts/dev/mod-refresh
 
