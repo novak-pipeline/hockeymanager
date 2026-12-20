@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { managedSeasonLabel } from '../../engine/shared/seasonLabel'
 import { isBreakingNews, type NewsCategory } from '@domain'
 import type {
   BoardSummaryView,
@@ -1141,7 +1142,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
         <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {/* the day first: it is what an ellipsis must never eat */}
           {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : `Day ${d.day}/${d.totalDays}`}
-          {' '}· {d.year} · {d.leagueName}
+          {' '}· {managedSeasonLabel(d.year, d.phase)} · {d.leagueName}
         </div>
       </div>
 

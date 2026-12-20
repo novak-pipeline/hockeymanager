@@ -13934,6 +13934,10 @@ export class Career {
     // before the phase flip — it ALL belongs to the first day of the start
     // summer, whatever clock (or none) stamped it during construction.
     const firstDay = this.offseasonDateISO()
+    // (... except the season-begins note and the owner's mandate: written for the season that just ended, they read
+    //  "2025–26" under a top bar that says 2026–27. The rollover posts both for the season he will actually run.)
+    const staleLabel = seasonLabel(this.year)
+    this.news = this.news.filter((n) => !(n.headline.includes(`${staleLabel} season begins`) || n.headline.startsWith(`Owner sets the ${staleLabel} mandate`)))
     for (const n of this.news) n.dateISO = firstDay
     // The day-one cap note was written for opening night; re-read the books
     // for the summer.
