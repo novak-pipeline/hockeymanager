@@ -22,6 +22,7 @@ import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeView
 import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { periodBases } from '@render2d/timeline'
+import { teamKitArt } from '@render2d/clubArt/kit'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
 import { planGameSfx } from './lib/sfxPlan'
@@ -735,6 +736,9 @@ export function MatchViewer(props: {
     const colors3d: RinkColors = {
       home: colors.home,
       away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
+      // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
+      ...(game.homeIdentity ? { homeKit: teamKitArt(game.homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
+      ...(game.awayIdentity ? { awayKit: teamKitArt(game.awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
     }
 
     kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }

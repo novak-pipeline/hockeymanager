@@ -9,6 +9,7 @@
  * whole app agrees. This is presentation only — the engine still runs on
  * integer match days.
  */
+import type { ClubIdentity } from '@domain/clubIdentity'
 import type { CallupNote, EmergencyCallup } from './callups'
 import type { DeadlineClockState, DeadlineWireKind } from './deadlineClock'
 import type { StoredTradeOffer } from '@engine/league/trades'
@@ -424,7 +425,9 @@ export interface LeagueTeamRow {
   /** NHL parent for AHL rows; AHL affiliate for NHL rows. */
   affiliateId?: string
   /** Jersey colors as 0xRRGGBB ints — used by the UI to tint team screens. */
-  colors?: { primary: number; secondary: number }
+  colors?: { primary: number; secondary: number; tertiary?: number }
+  /** The club's identity spec (crest + kits) when it has one — the generated crest and sweaters. Additive. */
+  identity?: ClubIdentity
 }
 
 export interface LeagueTeamsView {

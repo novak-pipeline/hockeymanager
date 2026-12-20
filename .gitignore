@@ -59,6 +59,8 @@ src/render3d/assets/owner/
 build/owner-assets/
 # QA bots nightly reports, screenshots and scratch profiles (docs/QA-BOTS.md)
 build/qa/
+# Kit sheet and 3D kit close-ups for the owner (scripts/dev/kit-sheet.mjs, kit-closeups.mjs)
+build/kits/
 
 # Soundtrack audio (docs/SOUNDTRACK.md): built locally by scripts/music into K:/music-lab/export;
 # this is the in-repo drop folder the app also searches. The track list IS tracked

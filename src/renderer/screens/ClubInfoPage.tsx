@@ -15,7 +15,8 @@ import type {
 } from '../../engine/career/views'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
-import { CrestView } from '../components/Crest'
+import { CrestView, useClubIdentity } from '../components/Crest'
+import { KitTrio } from '../components/JerseySwatch'
 import { crestStyle, teamColorHex } from '../components/ThemeScope'
 import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { Panel, ScreenStateNotices } from '../components/ui'
@@ -106,6 +107,7 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
         </div>
 
         <div className="ci-side stack">
+          <KitsPanel teamId={club.teamId} abbr={club.abbreviation} />
           {club.retiredNumbers && club.retiredNumbers.length > 0 && (
             <Panel title="In the rafters">
               <div className="ci-rafters">
@@ -183,6 +185,21 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
 function surname(name: string): string {
   const p = name.split(' ')
   return p[p.length - 1] ?? name
+}
+
+/* ── sweaters ── */
+
+function KitsPanel({ teamId, abbr }: { teamId: string; abbr: string }): JSX.Element | null {
+  const id = useClubIdentity(teamId)
+  if (!id) return null
+  return (
+    <Panel title="Sweaters">
+      <KitTrio identity={id.identity} palette={id.colors} abbr={abbr} size={76} />
+      <p className="ci-kit-note" style={{ margin: '10px 0 0', fontSize: 12.5, lineHeight: 1.45, opacity: 0.8 }}>
+        Founded {id.identity.founded}. {id.identity.note}
+      </p>
+    </Panel>
+  )
 }
 
 /* ── hero ── */
