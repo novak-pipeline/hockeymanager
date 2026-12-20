@@ -28,8 +28,10 @@ export const OFFSIDE = {
   blueX: 25,
   /** A skater's body centre this far past the line centre = both skates over the outer edge (+ sampling margin). */
   manOverFt: 2,
-  /** The puck is "in" once its centre is this far past the line centre (completely over the 1-ft line). */
-  puckInFt: 0.75,
+  /** The puck is "in" once its centre is this far past the line centre (completely over the 1-ft line): half the line (6 in) plus the
+   *  puck's radius (1.5 in), the engine's own ZONE_EDGE_FT. (It was 0.75: a puck its defenders left 0.68 ft past the line was in by
+   *  the rule and the engine but not here, so the attackers' carry back over it read as a fresh entry and a missed offside.) */
+  puckInFt: 0.625,
   /** An attacker clear of the zone (tag-up: a skate on the line): body centre no further in than this past the line centre (+ sampling margin). */
   tagUpFt: 1.5,
   /** A whistle this soon after the infraction answers it (s). */

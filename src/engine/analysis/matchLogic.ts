@@ -246,7 +246,13 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
     }
     rush = null
   }
+  // (a man hurt and helped off is going to the bench, but he is not part of a change on the fly)
+  const hurtOff = new Set<PlayerRef>()
   for (const e of stream) {
+    if (e.type === 'injury') {
+      hurtOff.add(e.player)
+      continue
+    }
     if (e.type === 'goal') {
       const lv = lastVs as { t: number; side: 'home' | 'away' } | null
       if (lv && playAbsT(e) - lv.t < 8) r.goalsVsChange++
@@ -274,7 +280,7 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
     const homeA = Math.sign(e.awayGoalie.pos.x || 1)
     for (const side of ['home', 'away'] as const) {
       const mine = e[side]
-      const going = mine.filter((s) => s.job === 'change')
+      const going = mine.filter((s) => s.job === 'change' && !hurtOff.has(s.player))
       if (going.length > 0 && live) {
         let sp = spell[side]
         if (!sp) {
@@ -288,7 +294,7 @@ export function judgeChangeRush(stream: GameStream, r: ChangeRushReport = emptyC
         }
         sp.max = Math.max(sp.max, going.length)
         if (isD) {
-          const ds = mine.filter((s) => isD(s.player))
+          const ds = mine.filter((s) => isD(s.player) && !hurtOff.has(s.player))
           if (ds.length >= 2 && ds.every((s) => s.job === 'change')) sp.bothD = true
         }
       } else if (spell[side]) {
