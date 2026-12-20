@@ -45,8 +45,8 @@ export function streakMilestone(
  *  Now the run escalates: ordinary heat first, history at ten. */
 const WIN_STREAK_POOL: ContentVariant[] = [
   { id: 'streak.win.ten', conditions: { minN: 10 },
-    text: `{n} straight: {team} are chasing history`,
-    text2: `Double digits. {team} haven't lost in {n} games, the kind of run that gets remembered in April — and opponents are starting to play them like a team they'd rather not see.` },
+    text: `{n} straight for {team}, and counting`,
+    text2: `Double digits. {team} have won {n} in a row, and opponents have started playing them like a team they would rather not see.` },
   { id: 'streak.win.hottest',
     text: `{team} ride a {n}-game winning streak`,
     text2: `{team} have reeled off {n} straight.` },

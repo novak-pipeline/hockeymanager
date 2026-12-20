@@ -39,8 +39,8 @@ describe('ambientNews — streakMilestone', () => {
     const ten = at(10, 18)
     // Three milestones on the same heater: three different stories…
     expect(new Set([six.headline, eight.headline, ten.headline]).size).toBe(3)
-    // …and double digits always escalates to the history-chasing variant.
-    expect(ten.headline).toContain('history')
+    // …and double digits always escalates to the ten-game variant (no false "history": the record is far off).
+    expect(ten.headline).toContain('and counting')
     for (const m of [six, eight, ten]) expect(m.headline).not.toMatch(/\{[a-z]+\}/)
   })
 })

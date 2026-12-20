@@ -14852,7 +14852,7 @@ export class Career {
     const hand = writeHandshake({ won, ourCaptain: this.captainOf(this.userTeamId), theirCaptain: this.captainOf(oppId), oppName: opp.name, games: `${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`, key: series.id }, nr)
     const isFinal = series.round === po.rounds.length
     const lede = won
-      ? isFinal ? `The ${this.userTeam.name} win the ${this.year} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.`
+      ? isFinal ? `The ${this.userTeam.name} win the ${this.year} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
       : `The season ends, ${theirs}–${ours} to the ${opp.name}.`
     const headline = won
       ? (isFinal ? `Champions: ${this.clubShort(this.userTeamId)} beat ${this.clubShort(oppId)} in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][ours + theirs] ?? ours + theirs}` : decided?.headline ?? `Series won vs ${opp.abbreviation}`)
@@ -40314,6 +40314,37 @@ export class Career {
     return 'alive'
   }
 
+  /** HISTORY FACTS (docs/CHRONICLE.md): what the club's own season log says
+   *  about tonight. Only seasons this save has logged (the imported database
+   *  carries no playoff history), so the words say "since 2027–28" or "in the
+   *  last three seasons", never "in franchise history". */
+  private clubLogFact(kind: 'clinch' | 'eliminated' | 'seriesWin'): string {
+    const rows = (this.clubSeasonMap().get(this.userTeamId as string) ?? []).filter((r) => r.year < this.year).sort((a, b) => a.year - b.year)
+    if (rows.length === 0) return ''
+    const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+    const n = (x: number): string => NUM[x] ?? String(x)
+    const made = (r: ClubSeasonRow): boolean => r.playoff !== 'missed'
+    const wonSeries = (r: ClubSeasonRow): boolean => r.playoff === 'round2' || r.playoff === 'semi' || r.playoff === 'final' || r.playoff === 'champion'
+    if (kind === 'eliminated') {
+      let run = 0
+      for (let i = rows.length - 1; i >= 0 && made(rows[i]!); i--) run++
+      return run >= 3 ? ` It ends a run of ${n(run)} straight playoff seasons.` : ''
+    }
+    const pred = kind === 'clinch' ? made : wonSeries
+    const hits = rows.filter(pred)
+    const last = hits.length > 0 ? hits[hits.length - 1]!.year : null
+    if (last !== null) {
+      if (this.year - last < 3) return ''
+      return kind === 'clinch'
+        ? ` It is the club's first playoff spot since ${seasonLabel(last)}.`
+        : ` It is the club's first series win since ${seasonLabel(last)}.`
+    }
+    if (rows.length < 2) return ''
+    return kind === 'clinch'
+      ? ` The club missed the playoffs in each of the last ${n(rows.length)} seasons.`
+      : ` The club had not won a series in the ${n(rows.length)} seasons before this one.`
+  }
+
   /** Fire a one-time headline the day the user mathematically clinches a
    *  playoff berth or is eliminated from contention. */
   private checkPlayoffBerth(): void {
@@ -40326,7 +40357,7 @@ export class Career {
       this.pushNews(
         'playoffs',
         `${team.name} clinch a playoff spot`,
-        `It's official — the ${team.name} have mathematically secured a place in the playoffs. The regular-season job is done; now the real tournament begins.`,
+        `It's official: the ${team.name} have mathematically secured a place in the playoffs.${this.clubLogFact('clinch')} The regular-season job is done; now the real tournament begins.`,
         { teamId: this.userTeamId as string, salience: 90 }
       )
       // The room celebrates on the feed (FEED-V2-1): the best player and, if
@@ -40344,7 +40375,7 @@ export class Career {
       this.pushNews(
         'playoffs',
         `${team.name} eliminated from playoff contention`,
-        `The ${team.name} can no longer reach the playoffs — mathematically out with the season still running. Attention turns to pride, development, and the draft lottery.`,
+        `The ${team.name} can no longer reach the playoffs, mathematically out with the season still running.${this.clubLogFact('eliminated')} Attention turns to pride, development, and the draft lottery.`,
         { teamId: this.userTeamId as string, salience: 85 }
       )
       this.raiseRaceScene('ev.race.eliminated', `${team.name} eliminated: the captain wants a word`)
