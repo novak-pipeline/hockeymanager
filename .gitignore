@@ -66,3 +66,6 @@ build/kits/
 # this is the in-repo drop folder the app also searches. The track list IS tracked
 # (src/renderer/lib/soundtrackManifest.json); the audio is not, until the owner decides.
 assets/music/
+
+# Faces and crests study sheets (docs/FACES-AND-CRESTS.md)
+build/faces-study/
