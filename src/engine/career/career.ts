@@ -131,6 +131,7 @@ import {
   buildDraftOrder,
   developPlayers,
   expectedPointsFor,
+  proParPoints,
   JUNIOR_LEAGUE_STRENGTH,
   juniorParPoints,
   generateDraftClass,
@@ -13243,8 +13244,9 @@ export class Career {
   private devExpectation(id: PlayerId, worldStrength: Map<string, number>): number {
     const p = this.data.players.get(id)!
     const ovr = overall(p.composites, p.position)
-    const expected = expectedPointsFor(ovr, p.position, p.role)
-    if (p.position === 'G') return expected
+    if (p.position === 'G') return expectedPointsFor(ovr, p.position, p.role)
+    // Pro par is what men of his rating actually produce here (2026-12-20).
+    const expected = proParPoints(ovr, p.position)
     const strength = worldStrength.get(id as string)
     if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
     const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
