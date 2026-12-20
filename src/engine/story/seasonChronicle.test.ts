@@ -49,7 +49,7 @@ describe('buildSeasonStory', () => {
     expect(texts).toContain('Oct 10: Went four games without a win, Oct 7 to Oct 10.')
     expect(texts).toContain('Oct 11: Beat the Boston Bruins 7-1, the biggest win of the season.')
     expect(texts).toContain("Oct 5: Sent FLA's 2027 second-round pick to the Boston Bruins for Dan Jones.")
-    expect(texts).toContain('Oct 8: Sam Reinhart scores his 300th career goal.')
+    expect(texts).toContain('Oct 8: Sam Reinhart scored his 300th career goal.')
     expect(texts).toContain('Playoffs: Beat the Toronto Maple Leafs in six.')
     expect(texts).toContain('Playoffs: Lost to the Boston Bruins in seven.')
     expect(texts).toContain('Season: First NHL seasons: Kid Rookie (11 points in 40 games).')
@@ -65,5 +65,15 @@ describe('buildSeasonStory', () => {
     expect(live.headline).toBe('7-3-1 so far')
     expect(live.summary.startsWith('The Florida Panthers are 7-3-1 through 11 games.')).toBe(true)
     expect(live.beats.some((b) => b.kind === 'finish')).toBe(false)
+  })
+})
+
+describe('the season page reads in the past', () => {
+  it('puts the first news verb of a line in the past, and leaves the rest alone', async () => {
+    const { pastTense } = await import('./seasonChronicle')
+    expect(pastTense('Simas Ignatavicius scores his first career goal vs OTT')).toBe('Simas Ignatavicius scored his first career goal vs OTT')
+    expect(pastTense('Tyler Toffoli retires (FLA)')).toBe('Tyler Toffoli retired (FLA)')
+    expect(pastTense('Panthers fire head coach Paul Maurice; Andrew Brunette takes over')).toBe('Panthers fired head coach Paul Maurice; Andrew Brunette takes over')
+    expect(pastTense('Went eight games without a win')).toBe('Went eight games without a win')
   })
 })

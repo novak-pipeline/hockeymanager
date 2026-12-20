@@ -166,13 +166,13 @@ function eventBeat(e: ChronicleEvent, teamId: string, names: StoryNames, when: (
       if (!e.userInvolved && !e.teamIds.includes(teamId)) return null
       const kind: StoryBeat['kind'] = e.kind === 'recordBroken' ? 'record' : e.kind === 'milestone' ? 'milestone'
         : e.kind === 'majorInjury' ? 'injury' : e.kind === 'coachFired' || e.kind === 'coachHired' || e.kind === 'gmChange' ? 'staff' : 'room'
-      const text = e.headline.replace(/[.!]+$/, '') + '.'
+      const text = pastTense(e.headline.replace(/[.!]+$/, '')) + '.'
       return { ...w, kind, text: text.charAt(0).toUpperCase() + text.slice(1), ...(pid ? { playerId: pid } : {}) }
     }
     case 'award': {
       // A camp standout is a note, not a season's honour.
       if (!e.teamIds.includes(teamId) || /camp/i.test(e.headline)) return null
-      return { ...w, kind: 'award', text: e.headline.replace(/[.!]+$/, '') + '.', ...(pid ? { playerId: pid } : {}) }
+      return { ...w, kind: 'award', text: pastTense(e.headline.replace(/[.!]+$/, '')) + '.', ...(pid ? { playerId: pid } : {}) }
     }
     case 'playoffSeries': {
       if (!e.teamIds.includes(teamId)) return null
@@ -212,6 +212,23 @@ function eventBeat(e: ChronicleEvent, teamId: string, names: StoryNames, when: (
  * Tell one season. `events` are the chronicle's events of that season year
  * (oldest first); `dateOf(day)` turns a match day into an ISO date.
  */
+/** The season page tells what happened: the chronicle's headlines were written as news ("X scores his first career goal",
+ *  "X retires"), so the first verb of the line is put in the past. Only the verbs those headlines use. */
+const PAST: Array<[RegExp, string]> = [
+  [/\bscores\b/, 'scored'], [/\bretires\b/, 'retired'], [/\bretire No\./, 'retired No.'], [/\bsets the\b/, 'set the'],
+  [/\bfire head coach\b/, 'fired head coach'], [/\bhire\b/, 'hired'], [/\bdismiss\b/, 'dismissed'], [/\bresigns\b/, 'resigned'],
+  [/\bleaves\b/, 'left'], [/\basks the\b/, 'asked the'], [/\bconfronts\b/, 'confronted'], [/\bfeud\b/, 'feuded'],
+  [/\btakes over\b/, 'took over'], [/\bsuffers\b/, 'suffered'], [/\bwins\b/, 'won'], [/\breaches\b/, 'reached'],
+]
+export function pastTense(line: string): string {
+  let best: { at: number; re: RegExp; to: string } | null = null
+  for (const [re, to] of PAST) {
+    const m = re.exec(line)
+    if (m && (!best || m.index < best.at)) best = { at: m.index, re, to }
+  }
+  return best ? line.replace(best.re, best.to) : line
+}
+
 export function buildSeasonStory(args: {
   facts: SeasonFacts
   events: ChronicleEvent[]
