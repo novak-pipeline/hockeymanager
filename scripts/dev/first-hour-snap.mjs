@@ -239,7 +239,7 @@ try {
       }
     }
     // The opening-night hook on the desk: photograph it once.
-    if (s.hook && s.screen === 'Home' && !snapped.has('hook')) { snapped.add('hook'); await snap(win, 'hook-dashboard') }
+    if (s.hook && s.screen === 'Home' && !snapped.has(`hook:${s.hook}`)) { snapped.add(`hook:${s.hook}`); await snap(win, 'hook-dashboard') }
     // --tour: once the first notes are read, look round the club like a new GM would.
     if (TOUR && !snapped.has('tour') && !s.mentor && s.screen === 'Home') {
       snapped.add('tour')
