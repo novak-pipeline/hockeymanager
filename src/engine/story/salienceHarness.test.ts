@@ -6,6 +6,7 @@
  * dominating the feed or the volume drifting into spam.
  */
 import { describe, expect, it } from 'vitest'
+import { HIGHLIGHT_DAILY_CAP } from '../highlights/desk'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
 import { DAILY_POST_BUDGET } from '@engine/story/salience'
@@ -45,7 +46,13 @@ describe('salience harness — one full season', () => {
     const clubPerDay = new Map<number, number>()
     const perDay = new Map<number, number>()
     const beatPerDay = new Map<number, number>()
+    // HIGHLIGHTS: League Highlights (@LeagueReels) clips are their own stream, capped at HIGHLIGHT_DAILY_CAP in the desk.
+    const reelPerDay = new Map<number, number>()
     for (const p of posts) {
+      if (p.authorId === 'reel') {
+        reelPerDay.set(p.day, (reelPerDay.get(p.day) ?? 0) + 1)
+        continue
+      }
       if (isBeat(p)) {
         beatPerDay.set(p.day, (beatPerDay.get(p.day) ?? 0) + 1)
         continue
@@ -59,6 +66,7 @@ describe('salience harness — one full season', () => {
     // F5 added a THIRD stream — the official club accounts — with its own cap.
     for (const n of clubPerDay.values()) expect(n).toBeLessThanOrEqual(CLUB_DAILY_CAP)
     for (const n of beatPerDay.values()) expect(n).toBeLessThanOrEqual(BEAT_LINK_DAILY_CAP)
+    for (const n of reelPerDay.values()) expect(n).toBeLessThanOrEqual(HIGHLIGHT_DAILY_CAP)
     for (const n of perDay.values()) {
       expect(n).toBeLessThanOrEqual(DAILY_POST_BUDGET + VOICE_DAILY_CAP + CLUB_DAILY_CAP)
     }
