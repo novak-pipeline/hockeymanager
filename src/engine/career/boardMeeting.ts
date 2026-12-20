@@ -22,6 +22,7 @@
 import { clubVerb, possessive, stableSeed } from '@engine/story/prose'
 import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
+import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
 
 /* ────────────────────────── scene model ────────────────────────── */
 
@@ -638,6 +639,9 @@ export interface SeasonReviewFacts {
   promises: Array<{ text: string; resolved: 'met' | 'missed' }>
   confidence: number
   patience: number
+  /** The record behind a dismissal (gmFiring.ts). Absent on old saves: the
+   *  scene falls back to the plain line. Additive. */
+  firing?: FiringFacts
 }
 
 export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): BoardMeetingScene {
@@ -682,11 +686,14 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
   }
   if (facts.fired) {
     opening.push({ speakerId: 'owner', text: `You know how this ends. The league office has the paperwork. I wanted to tell you across the table, not through a press release.` })
+    if (facts.firing) opening.push(...firingLines(facts.firing, `fire|${facts.year}|${facts.teamName}`))
   }
 
   // One agenda item: your answer. Options vary by how the year went.
   const options: MeetingOption[] =
-    facts.verdict === 'exceeded' || facts.wonCup
+    facts.fired && facts.firing
+      ? FIRED_OPTIONS.map((o) => ({ ...o }))
+      : facts.verdict === 'exceeded' || facts.wonCup
       ? [
         { id: 'credit', label: 'Share the credit with the room', detail: `Point at the coach, the staff, the players. Costs nothing; the building hears it.` },
         { id: 'leverage', label: `Ask for more backing while you're up`, detail: `Cash in the goodwill: the board extends patience into next season — though the owner notes the ambition.` },
@@ -718,6 +725,8 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
 export interface SeasonReviewOutcome {
   confidenceDelta: number
   patienceDelta: number
+  /** A dismissed GM's last word reaches the league (gmFiring.ts). */
+  reputationDelta?: number
   closingLines: MeetingLine[]
   summary: string
 }
@@ -725,6 +734,10 @@ export interface SeasonReviewOutcome {
 export function resolveSeasonReview(facts: SeasonReviewFacts, choice: string): SeasonReviewOutcome {
   const out = (text: string, confidenceDelta: number, patienceDelta: number, summary: string): SeasonReviewOutcome =>
     ({ confidenceDelta, patienceDelta, closingLines: [{ speakerId: 'owner', text }], summary })
+  if (facts.fired && facts.firing && (choice === 'handshake' || choice === 'speak')) {
+    const o = firedOutcome(choice, facts.owner.name)
+    return { confidenceDelta: 0, patienceDelta: 0, reputationDelta: o.reputationDelta, closingLines: [{ speakerId: 'owner', text: o.text }], summary: o.summary }
+  }
   switch (choice) {
     case 'credit':
       return out(

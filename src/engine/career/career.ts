@@ -382,6 +382,7 @@ import {
   type MeetingSpeaker,
   type SeasonReviewFacts,
 } from './boardMeeting'
+import type { FiringFacts } from './gmFiring'
 import {
   buildStaffMeetingScene,
   delegatedChoices,
@@ -15818,6 +15819,7 @@ export class Career {
               promises,
               confidence: this.boardState.confidence,
               patience: this.boardState.patience,
+              ...(reviewResult.fired ? { firing: this.firingFacts(promises.filter((p) => p.resolved === 'missed').length) } : {}),
             }
           }
 
@@ -32272,6 +32274,11 @@ export class Career {
     if (!this.reviewFacts) return { ok: false, lines: [], summary: 'No review is staged.' }
     const outcome = resolveSeasonReview(this.reviewFacts, choice)
     const clamp = (v: number): number => Math.max(0, Math.min(100, v))
+    // A dismissed GM's last word: how he left reaches the other owners.
+    if (outcome.reputationDelta) {
+      const gm = this.ensureGM()
+      gm.reputation = clamp(gm.reputation + outcome.reputationDelta)
+    }
     this.boardState.confidence = clamp(this.boardState.confidence + outcome.confidenceDelta)
     this.boardState.patience = clamp(this.boardState.patience + outcome.patienceDelta)
     if (outcome.summary) {
@@ -40489,6 +40496,81 @@ export class Career {
     const recent = this.cq.habits.filter((h) => h.teamId === (this.userTeamId as string) && h.finalRank > 0).slice(-1)[0]
     const winning = recent && recent.finalRank <= Math.ceil(recent.teams / 2) ? 1.5 : 0
     return Math.round(Math.min(5, rep + winning))
+  }
+
+  /* ── the firing, told from the record (gmFiring.ts) ── */
+
+  /** NHL games in a man's archived seasons. */
+  private nhlGamesOf(p: Player): { gp: number; pts: number } {
+    const league = new Set(this.data.league.teams.map((t) => t as string))
+    let gp = 0, pts = 0
+    for (const s of p.stats) {
+      if ((s.league ?? 'nhl') !== 'nhl' || !league.has(s.teamId)) continue
+      gp += s.gamesPlayed
+      pts += s.ev.goals + s.ev.assists + s.pp.goals + s.pp.assists + s.pk.goals + s.pk.assists
+    }
+    return { gp, pts }
+  }
+
+  /** Every player the user GM drafted, with the club he drafted him for: a
+   *  draft counts for a stint from the first summer he ran (fromYear + 1) to
+   *  the last one before he left (toYear). */
+  gmDraftees(): Array<{ player: Player; teamId: string; pick: number; round: number; year: number; gp: number; pts: number }> {
+    const stints = this.gmStateInternal?.stints ?? []
+    const out: Array<{ player: Player; teamId: string; pick: number; round: number; year: number; gp: number; pts: number }> = []
+    for (const [pid, pv] of this.chronicle.provenance) {
+      if (!pv.draftedBy || pv.draftYear === undefined || pv.overallPick === undefined) continue
+      const y = pv.draftYear
+      const mine = stints.some((st) => st.teamId === pv.draftedBy && y >= st.fromYear + 1 && (st.toYear === null || y <= st.toYear))
+      if (!mine) continue
+      const p = this.data.players.get(asPlayerId(pid))
+      if (!p) continue
+      out.push({ player: p, teamId: pv.draftedBy, pick: pv.overallPick, round: pv.round ?? 0, year: y, ...this.nhlGamesOf(p) })
+    }
+    return out
+  }
+
+  /** The record behind a dismissal, for the owner's lines at the review. */
+  private firingFacts(promisesBroken: number): FiringFacts {
+    const uid = this.userTeamId as string
+    const gm = this.ensureGM()
+    const stint = [...gm.stints].reverse().find((s) => s.teamId === uid)
+    const seasons = Math.max(1, stint?.seasons ?? 1)
+    const ranks = this.cq.habits
+      .filter((h) => h.teamId === uid && h.finalRank > 0 && h.year >= (stint?.fromYear ?? this.year))
+      .sort((a, b) => a.year - b.year)
+      .slice(-3)
+      .map((h) => ({ year: h.year, rank: h.finalRank }))
+    const pay = this.cq.money.earnings.find((e) => e.kind === 'payout' && e.year === this.year && e.teamId === uid)
+    const yearsLeft = pay ? Number(/(\d+) year/.exec(pay.note)?.[1] ?? 0) : 0
+    // The pick he can point at: the best of his draftees here who has played
+    // real NHL games (60+), or is on an NHL roster now among the better half.
+    const rostered = this.data.league.teams.flatMap((t) => this.data.teams.get(t)?.roster ?? []).map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const sortedOv = rostered.map((p) => ratedOverall(p)).sort((a, b) => a - b)
+    const median = sortedOv[Math.floor(sortedOv.length / 2)] ?? 0
+    const onRoster = new Set(rostered.map((p) => p.id as string))
+    const draftee = this.gmDraftees()
+      .filter((d) => d.teamId === uid && (d.gp >= 60 || (onRoster.has(d.player.id as string) && ratedOverall(d.player) >= median)))
+      .sort((a, b) => b.gp - a.gp || ratedOverall(b.player) - ratedOverall(a.player))[0]
+    const fromYear = stint?.fromYear ?? this.year
+    const win = this.cq.trades
+      .filter((t) => t.year >= fromYear && (t.regrades[t.regrades.length - 1]?.verdict === 'wonBig' || t.regrades[t.regrades.length - 1]?.verdict === 'won'))
+      .sort((a, b) => (b.valueGot - b.valueGave) - (a.valueGot - a.valueGave))[0]
+    return {
+      teamName: this.userTeam.name,
+      seasons,
+      ranks,
+      targetRank: this.boardState.targetRank,
+      mandateText: this.boardState.mandateText,
+      missStreak: this.boardState.missStreak ?? 1,
+      warnings: this.boardState.warnings,
+      promisesBroken,
+      playoffAppsHere: stint?.playoffApps ?? 0,
+      severance: pay && yearsLeft > 0 ? `${numberWord(yearsLeft)} year${yearsLeft === 1 ? '' : 's'}, ${moneyWords(pay.amount)}` : null,
+      draftee: draftee ? { name: draftee.player.name, pick: draftee.pick, year: draftee.year } : null,
+      tradeWin: win ? (win.name ?? null) : null,
+      openings: (this.gmJobMarket ?? []).filter((o) => o.interest !== 'longshot').length,
+    }
   }
 
   /** Rival-GM standings for the GM Career screen (most → least friendly). */

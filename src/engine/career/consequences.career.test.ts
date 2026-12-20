@@ -55,6 +55,13 @@ describe('consequences in a career', () => {
     armFiring(on.career, on.internals)
     on.career.advanceOffseason()
     expect(on.internals.boardState.firedAtYear).not.toBeNull()
+    // The firing is told from the record, and his last word can only help him.
+    const scene = on.career.getSeasonReview()
+    expect(scene?.agenda[0]?.options.map((o) => o.id)).toEqual(['handshake', 'speak'])
+    expect(scene!.opening.length).toBeGreaterThan(2)
+    const repBefore = on.internals.gmStateInternal!.reputation
+    on.career.submitSeasonReview('handshake')
+    expect(on.internals.gmStateInternal!.reputation).toBe(Math.min(100, repBefore + 2))
     // Fired with years left on the deal: paid out.
     const lines = on.career.getGMProfile().earnings!.lines
     expect(lines.some((l) => l.kind === 'payout') || on.internals.cq.money.earnings.every((e) => e.kind !== 'payout')).toBe(true)
