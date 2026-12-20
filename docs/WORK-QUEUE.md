@@ -6,9 +6,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Running
 - [ ] 32-club fictional default league, 82 games, NHL parity + per-club identity data (agent)
-- [ ] Localization slice 1: i18n foundation, UI chrome in German, overflow checker (agent)
 - [ ] Skating posture from real footage (Astra): mocap7 + mocap8 committed on codex/mocap1 (push/recovery/glide/carry now match; pops 344->22); mocap9 (stop + crossover) BLOCKED on Codex usage limit until 06:18 local 2026-12-20: re-run `run-low.ps1 -Task K:\codex-lab\task-mocap9.md` after then; merge to improve-loop after it passes
-- [ ] Development audit: real NHL curves done (K:\nhl-data\curves.md); our 6-season aging audit running (src/engine/audit/agingAudit.harness.test.ts)
+- [ ] Contracts audit + fixes (agent)
 
 ## Next, in order
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
@@ -32,6 +31,10 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- 2026-12-20 Development vs 20 real NHL seasons: season read fixed (par line was 1.4-2.6x too high), prime years move, late decline softened, young in-season budget up (a923fc34, 2a46bdec). Points/82 from 20 to 25: +11.7 -> ~+14-16 (NHL +18.9); curve tracks NHL from 28 on.
+- 2026-12-20 Trading audit, two passes (merged 6188c831, 4f8066a4): honest + near-miss counters, market temperature, deadline sellers, no flipping, no contender core sales, Ask his agent (NTC), why-the-price reads. Open: rental price gap, cap-dump giveaways.
+- 2026-12-20 Localization slice 1 merged (bc26f001): 528 keys EN/DE.
+- 2026-12-20 Scout-report openers (d59f5c76), milestone approach pool (66decf5a)
 - 2026-12-20 Rumour mill: league clubs only + situation lines (f3befdfd); point streaks post at 7 games (a5d889f0); repetition 6.70 -> 5.87
 - 2026-12-20 Milestone approach: stat/distance pool, singulars, no false "next few games"
 - 2026-12-20 Story design doc (054bb606), approved

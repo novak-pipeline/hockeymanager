@@ -137,8 +137,11 @@ function shortRosterAtClose(career: Career): { goalies: () => Player[] } {
   const farm = inner.userFarm
   nhl.roster = nhl.roster.filter((id: unknown) => !isG(id))
   if (farm) farm.roster = farm.roster.filter((id: unknown) => !isG(id))
+  // Put unattached goalies on the open market so the GM has men to sign: a few,
+  // whatever size the market already is.
+  const poolGoalies = (): number => inner.faPool.filter((id: unknown) => isG(id)).length
   for (const p of inner.data.players.values() as Iterable<Player>) {
-    if (p.position !== 'G' || inner.faPool.length > 40) continue
+    if (p.position !== 'G' || poolGoalies() >= 6) continue
     if ([...inner.data.teams.values()].some((t: any) => t.roster.includes(p.id))) continue
     delete p.retiredYear
     if (!inner.faPool.includes(p.id)) inner.faPool.push(p.id)
@@ -181,8 +184,13 @@ describe('2. the roster stop', () => {
   it('signing a body himself lifts the stop with no button', () => {
     const { career } = world()
     const { goalies } = shortRosterAtClose(career)
-    career.advanceOffseason()
+    // The two goalies he will sign himself, held off the market so the AI's
+    // closing-day signings (how many depends on the generated world) can't take
+    // them: the test is about the stop lifting, not about who is left.
     const [a, b] = c(career).faPool.map((id: unknown) => c(career).data.players.get(id)).filter((p: Player) => p.position === 'G') as Player[]
+    c(career).faPool = c(career).faPool.filter((id: unknown) => id !== a!.id && id !== b!.id)
+    career.advanceOffseason()
+    expect(career.rosterStop()).not.toBeNull()
     c(career).userTeam.roster.push(a!.id, b!.id)
     a!.contract = { ...a!.contract, yearsRemaining: 2 }
     b!.contract = { ...b!.contract, yearsRemaining: 2 }

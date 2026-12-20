@@ -116,7 +116,12 @@ describe('the AI clubs sign by the same rule', () => {
   function marketWithAStar(seed: number): {
     teams: Map<TeamId, Team>; players: Map<PlayerId, Player>; star: Player; user: TeamId; market: FaMarketContext; year: number
   } {
-    const data = generateLeague({ seed })
+    // A fifteen-club field: the rule is about one race, and the share of coin
+    // flips depends on how far apart in the table the bidders stand (thirty-one
+    // clubs sit 1/31 apart, so only the daily jitter separates the top two). A
+    // real 32-club summer still settles most races on the day (measured
+    // 2026-12-20: two to five extra nights a summer).
+    const data = generateLeague({ seed, teamCount: 16 })
     const nhl = data.league.teams.map((id) => data.teams.get(id)!)
     const user = nhl[0]!.id
     const star = nhl
@@ -126,6 +131,12 @@ describe('the AI clubs sign by the same rule', () => {
       .sort((a, b) => ratedOverall(b) - ratedOverall(a))[3]!
     for (const t of nhl) t.roster = t.roster.filter((id) => id !== star.id)
     star.contract.yearsRemaining = 0
+    // The man this test means: a 30-year-old top name who weighs a winner (the
+    // old 16-club generator happened to hand over exactly him). A young man who
+    // shrugs at the standings sees thirty clubs as one offer and the daily jitter
+    // decides every race, which is a different test.
+    star.age = 30
+    star.personality.ambition = 18
     const rank = new Map(nhl.map((t, i) => [t.id as string, i + 1]))
     const market: FaMarketContext = {
       personaOf: () => ({ aggression: 0.5, capDiscipline: 0.5, name: 'GM' }),

@@ -154,7 +154,8 @@ describe('meeting the ask is no longer a signing on the spot', () => {
 
   it('a lone suitor still gets his man promptly: a player nobody else has bid on signs the same day', () => {
     // Mid-season, the weakest skater in the GM's organisation has come loose: no other club has a use for him.
-    const data = generateLeague({ seed: SEEDS[0]! })
+    // 16 clubs: this scenario fixture was built on the 16-club league (pool sizes, seeds that stage it).
+    const data = generateLeague({ seed: SEEDS[0]!, teamCount: 16 })
     const c = new Career(data, SEEDS[0]!, data.league.teams[0])
     inner(c).currentDay = 30
     const other = inner(c).userFarm as Team

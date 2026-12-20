@@ -138,7 +138,9 @@ describe('a stated need is true: the club pays for it', () => {
     let won = 0
     let lift = 0
     const byStance: Record<string, { pairs: number; won: number }> = { contend: { pairs: 0, won: 0 }, retool: { pairs: 0, won: 0 }, rebuild: { pairs: 0, won: 0 } }
-    for (const seed of [3, 11]) {
+    // More leagues since the default became 32 NHL-balanced clubs: closer clubs
+    // mean fewer outsiders who beat a club's soft spot, so more seeds for the sample.
+    for (const seed of [3, 11, 21, 29, 37, 45, 53, 61]) {
       const d = generateLeague({ seed })
       const clubs = clubsOf(d)
       for (const team of clubs) {
@@ -206,7 +208,7 @@ describe('a stated need is true: the club pays for it', () => {
     let flips = 0
     let tried = 0
     let worse = 0
-    for (const seed of [3, 11, 21]) {
+    for (const seed of [3, 11, 21, 29, 37, 45, 53, 61]) {
       const d = generateLeague({ seed })
       const clubs = clubsOf(d)
       for (const team of clubs) {
@@ -276,12 +278,19 @@ describe('a stated need is true: the club pays for it', () => {
 
   it('the evaluation judges a deal on the needs left AFTER its own men have gone', () => {
     const d = generateLeague({ seed: 5 })
-    const team = clubsOf(d)[4]!
-    const centres = rosterOf(team, d).filter((p) => p.position === 'C').sort((a, b) => ratedOverall(b) - ratedOverall(a))
-    const lens = lensFor(team, d.players, 'contend', 'WinNow')
-    const after: ClubLens = { ...lens, depth: clubDepthOf(team, d.players, centres.slice(0, 2)) }
-    after.needs = lensNeeds(team, d.players, after, centres.slice(0, 2))
-    expect(after.needs[0]!.key).toBe('C:top')
+    // A club for whom losing its top two centres opens a top-of-the-lineup hole
+    // (the generated league changed shape with the 32-club default, so find one).
+    const setup = (team: Team) => {
+      const centres = rosterOf(team, d).filter((p) => p.position === 'C').sort((a, b) => ratedOverall(b) - ratedOverall(a))
+      const lens = lensFor(team, d.players, 'contend', 'WinNow')
+      const after: ClubLens = { ...lens, depth: clubDepthOf(team, d.players, centres.slice(0, 2)) }
+      after.needs = lensNeeds(team, d.players, after, centres.slice(0, 2))
+      return { team, centres, after }
+    }
+    const found = clubsOf(d).map(setup).find((x) => x.after.needs![0]!.key === 'C:top')
+    expect(found).toBeDefined()
+    const { team, centres, after } = found!
+    expect(after.needs![0]!.key).toBe('C:top')
     // A centre coming back for them answers the hole the deal opens.
     const back = clubsOf(d).filter((c) => c !== team).flatMap((c) => rosterOf(c, d))
       .find((p) => p.position === 'C' && needMetBy(p, after.needs ?? []) !== null)!

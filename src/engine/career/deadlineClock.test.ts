@@ -34,7 +34,8 @@ type Talk = { id: string; closeMinute?: number; willClose: boolean; deal: { sell
 type Inside = { deadlineClock: DeadlineClockState | null; pendingLeagueDeals: Talk[]; deadlineHold: boolean; currentDay: number }
 
 function atDeadline(seed: number, teamIndex = 0): Career {
-  const data = generateLeague({ seed })
+  // 16 clubs: this scenario fixture was built on the 16-club league (pool sizes, seeds that stage it).
+  const data = generateLeague({ seed, teamCount: 16 })
   const c = new Career(data, seed, data.league.teams[teamIndex]!)
   for (let g = 0; g < 400 && c.getDeadlineDay() === null; g++) if (!c.advanceDay()) break
   expect(c.getDeadlineDay()).not.toBeNull()

@@ -97,6 +97,21 @@ export interface CalibrationTargets {
 
 export const CALIBRATION_TARGETS = rawTargets as CalibrationTargets
 
+/**
+ * Competitive balance of a real 32-club, 82-game NHL season, as points% =
+ * points / (2 × games). Best/worst are the final standings of the last four
+ * seasons (2021-22 FLA 122 / MTL 55; 2022-23 BOS 135 / ANA 58; 2023-24 NYR 114 /
+ * SJ 47; 2024-25 WPG 116 / SJ 52). The typical band leaves out the 135-point
+ * outlier; the sd band is the usual spread of a season's points% (~12–16
+ * points). The generated default league is tuned to land inside these
+ * (TEAM_CALIBER_SD in src/data/generate.ts).
+ */
+export const NHL_STANDINGS_TARGETS = {
+  bestPointsPct: { typical: [0.68, 0.76] as const, seasons: [0.744, 0.823, 0.695, 0.707] },
+  worstPointsPct: { typical: [0.28, 0.40] as const, seasons: [0.335, 0.354, 0.287, 0.317] },
+  pointsPctSd: [0.07, 0.1] as const
+} as const
+
 /** Look up empirical xG for a shot at (distanceFt, angleDeg) on the surface. */
 export function lookupXg(
   surface: XgSurface,

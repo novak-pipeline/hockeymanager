@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
-import { MAX_ROSTER_SIZE } from '@engine/league/contracts'
+import { MAX_ROSTER_SIZE, leagueMinSalary } from '@engine/league/contracts'
 import { repairLines } from '@engine/league/lineup'
 import { renderTemplate, type ContentVariant } from '@engine/story/contentEngine'
 import {
@@ -219,14 +219,18 @@ describe('when the regular returns', () => {
 
   it('an AI club with a surplus veteran exposes him on waivers rather than sending him straight down', () => {
     const r = rig()
+    // One-way veteran deals at NHL money: a farm salary under the league minimum
+    // is bumped onto a two-way deal the moment he is up, and two-way men need no
+    // waivers, so the fixture states the contract it means.
+    const vetDeal = (p: Player): Player['contract'] => ({ ...p.contract, twoWay: false, salary: Math.max(p.contract.salary, leagueMinSalary()) })
     const vets = inGroup(men(r, r.aiFarm), 'F').slice(0, 6)
     for (const p of vets) {
       p.age = 31
-      p.contract = { ...p.contract, twoWay: false }
+      p.contract = vetDeal(p)
       r.aiFarm.roster = r.aiFarm.roster.filter((id) => id !== p.id)
       r.ai.roster.push(p.id)
     }
-    for (const p of men(r, r.ai)) if (p.position !== 'G') { p.age = 31; p.contract = { ...p.contract, twoWay: false } }
+    for (const p of men(r, r.ai)) if (p.position !== 'G') { p.age = 31; p.contract = vetDeal(p) }
     expect(healthy(r, r.ai).length).toBeGreaterThan(23)
     r.c.prepareTeamsForDay()
     expect(r.c.waiverWire.filter((w: { fromTeamId: string }) => w.fromTeamId === (r.ai.id as string)).length).toBe(1)
@@ -304,7 +308,17 @@ describe('a bare farm', () => {
 describe('the user\'s club', () => {
   it('one short note says who came up, who for, and who went down', () => {
     const r = rig()
-    const out = hurtDownTo(r, r.user, 'D', 5)
+    // Hurt the healthy scratches first, then a man who dresses: the note names
+    // the lineup spot the call-up fills, so the last man hurt must be a regular.
+    const inLineup = new Set(r.user.lines.defensePairs.flat() as string[])
+    const order = inGroup(healthy(r, r.user), 'D').sort((a, b) => Number(inLineup.has(a.id as string)) - Number(inLineup.has(b.id as string)))
+    const out: Player[] = []
+    for (const p of order) {
+      if (inGroup(healthy(r, r.user), 'D').length <= 5) break
+      hurt(p)
+      out.push(p)
+    }
+    expect(inLineup.has(out[out.length - 1]!.id as string)).toBe(true)
     r.c.prepareTeamsForDay()
     const up = r.user.roster.find((id) => r.c.emergencyCallups.has(id as string))!
     const name = r.data.players.get(up)!.name
