@@ -91,7 +91,9 @@ export function bareHands(r: AthleteRig) {
   r.mesh.geometry.addEventListener('dispose',()=>material.dispose())
   for (const pose of ['open','point','puck','fist'] as const) handShape(pose)
   function wrist(h: 'L'|'R') {
-    const sign = h==='R' ? 1 : -1
+    // The baked shape is a LEFT hand (thumb +x, palm +z). The rig faces +z, so
+    // the right wrist takes the mirror: thumbs out from the body, not in (Max 2026-12-20).
+    const sign = h==='R' ? -1 : 1
 
     const mesh = new Mesh(handShape('open'),material)
     mesh.scale.x = sign

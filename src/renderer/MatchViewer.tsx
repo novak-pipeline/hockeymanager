@@ -1186,7 +1186,15 @@ export function MatchViewer(props: {
       // ease-out so the clock decelerates into the highlight
       const eased = 1 - (1 - t) * (1 - t)
       const cur = fromAbsT + (toAbsT - fromAbsT) * eased
-      setFfClock(_absToClock(cur))
+      // The timeline's own clock: the agent engine's playback time counts the
+      // stoppages, so periods run longer than 1200 s and a fixed 20-minute
+      // split read "OT" in the first period (Max 2026-12-20).
+      const tl = timelineRef.current
+      if (tl) {
+        const c = tl.displayClockAt(cur)
+        const label = c.period <= 3 ? `P${c.period}` : c.period === 4 ? 'OT' : `${c.period - 3}OT`
+        setFfClock(`${label} ${c.text}`)
+      } else setFfClock(_absToClock(cur))
       setFfAbs(Math.floor(cur / 2) * 2)
       furthestRef.current.t = Math.max(furthestRef.current.t, cur)
       // The ticker keeps up with the spinning clock instead of freezing.
