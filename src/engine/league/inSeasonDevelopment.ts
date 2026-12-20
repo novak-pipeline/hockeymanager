@@ -63,7 +63,7 @@ export function seasonBudget(seasonAge: number, gapOverall: number): number {
   if (seasonAge >= 26) return 0 // plateau — in-season movement comes from the offseason only
   const ageW =
     seasonAge <= 18 ? 1.0 : seasonAge <= 20 ? 0.85 : seasonAge <= 22 ? 0.65 : seasonAge <= 24 ? 0.45 : 0.25
-  return ageW * Math.min(gapOverall, 10) * 0.22
+  return ageW * Math.min(gapOverall, 10) * 0.3
 }
 
 /** Close a small fraction of each attribute's gap to potential (jittered).

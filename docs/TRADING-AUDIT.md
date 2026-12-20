@@ -116,15 +116,24 @@ change (`marketFloor`, the contender rental multiplier) left for its own pass.
 - Where we are behind both: no way to ask a partner to get his NTC player to
   waive (7); no visible "why" for the 1.85x gap beyond the counter itself (6).
 
+## Second pass (2026-12-20, same day)
+
+| Item | Commit | What changed |
+|------|--------|--------------|
+| Contender sold its starting goalie for picks on deadline day (BUF, 85) | 98e254c6 | Contenders never sell a key or core man in-season (veteran market, goalie market, cap dumps; re-checked when talks close). Harness rerun: "contender sells a top player at the deadline" 1 > 0, "star for futures" 2 > 0; 11 flags remain, 9 cap-dump giveaways of middle players and 2 rebuilders buying a veteran with term. |
+| Fair-value gap unexplained (6) | 4769f348 | The desk's `whyLine`: they rate their man above market (keep premium by role), two pieces don't add up to one (consolidation), a man with no job on their roster. Words only. |
+| NTC targets flat non-starters (7) | aa89f6e2 | "Ask his agent" on the other club's no-trade men; he decides from both clubs' direction, age, role, loyalty to his drafting club, mood; a yes clears the clause for a deal with us only. |
+| "Rental" label/rationale on men with term (10) | c7d83994 | Rental, "for the run" and "expiring veteran" only for a man whose deal ends this season and who can walk; hot-rumour "expiring" lines likewise. |
+| Stale proposals; acceptTrade skipped consequences (12) | ebf5b254 | proposeTrade answers at once when a piece has moved; accepting an offer or counter runs cqTradeDone (their own price never counts as a fleecing). |
+| Career starts over the cap (11) | 5f4e3a64 | The imported data, not the generator: FLA $3.5M and TOR $1.8M over on real contracts. Day-one AGM note with the overage and options from the real books; an over-cap club can make money-out trades. |
+
 ## What's left, ranked
 
-1. Fair-value gap (6): say in the AGM read *why* the club wants more (keep
-   premium on their own man, two pieces for one), not just how much.
-2. NTC targets (7): a "ask them to approach his agent" step, a few days, an
-   answer.
-3. Deadline price zone for headline rentals (see above), then the rental
-   label/rationale (10). Firsts volume (9) fell to 22 a season with the flip
-   cooldown; re-check before touching it.
-4. Over-cap at career start (11).
-5. `proposeTrade` ownership validation and `acceptTrade` consequences (12).
-6. Arbitrage (8) and May-dated draft swaps (13).
+1. Deadline price zone for headline rentals: seller wants a pick more,
+   buyer a pick less (valuation: `marketFloor`, the contender rental
+   multiplier). Deliberately left for its own pass.
+2. Cap-dump giveaways: contenders handing a $3-6M middle player to a club
+   with room for nothing is most of the remaining flags. Plausible, but the
+   volume (13-15 in three seasons) may be high.
+3. Arbitrage (8): small; re-measure once the price zone moves.
+4. May-dated draft swaps (13): cosmetic.
