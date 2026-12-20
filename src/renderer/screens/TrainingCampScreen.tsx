@@ -255,7 +255,7 @@ export function TrainingCampScreen(): JSX.Element {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center', alignItems: 'flex-end', minWidth: 210 }}>
               {atCutDay ? (
                 <>
-                  <button className="btn btn-primary" disabled={busy} onClick={() => void breakCamp()}>Break camp with these calls</button>
+                  <button className="btn btn-primary" data-hint="breakCamp" disabled={busy} onClick={() => void breakCamp()}>Break camp with these calls</button>
                   <button className="btn btn-ghost btn-sm" disabled={busy} title="Break camp with the coach's calls as they stand" onClick={() => void delegate()}>Take the coach's calls</button>
                 </>
               ) : (

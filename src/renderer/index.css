@@ -3405,6 +3405,45 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
 .gm-career .table-wrap { max-height: 372px; }
 .list-window { max-height: max(360px, calc(100vh - 300px)); overflow: auto; }
 
+/* ── Contextual hints (EXCELLENCE B1.3, components/HintLine.tsx): one line,
+ *    pinned under the real control, the first time a screen is met. ── */
+.hint-line {
+  position: fixed;
+  z-index: 95;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px 8px 10px;
+  background: var(--bg1);
+  border: 1px solid rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+  animation: toast-in 0.2s ease;
+}
+.hint-line-arrow {
+  position: absolute;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  background: var(--bg1);
+  border-left: 1px solid rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+  border-top: 1px solid rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+  transform: rotate(45deg);
+}
+.hint-line.is-above .hint-line-arrow { top: auto; bottom: -6px; transform: rotate(225deg); }
+.hint-line-icon { color: var(--accent, var(--violet)); margin-top: 1px; flex-shrink: 0; }
+.hint-line-text { flex: 1; min-width: 0; }
+.hint-line-x, .hint-line-off {
+  background: none; border: none; color: var(--muted); cursor: pointer; font: inherit; padding: 0 2px; flex-shrink: 0;
+}
+.hint-line-x:hover, .hint-line-off:hover { color: var(--text); }
+.hint-line-off { font-size: 11px; text-decoration: underline; margin-top: 1px; }
+.hint-target { outline: 2px solid rgba(var(--accent-rgb, 139, 92, 246), 0.7); outline-offset: 2px; border-radius: 4px; }
+
 /* ── Opening night (EXCELLENCE B1.2, components/OpeningNightCard.tsx) ── */
 .opening-night {
   flex: 1 1 100%;

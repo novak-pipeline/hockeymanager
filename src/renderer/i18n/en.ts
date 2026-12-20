@@ -532,6 +532,22 @@ export const en = {
   'opening.aria': 'Opening night',
   'opening.kicker': 'Opening night',
   'opening.lines': 'Set the lines',
+  'hints.settingTitle': 'Contextual hints',
+  'hints.settingNote': 'One line, the first time you meet a screen or a decision. Stays quiet if you just act.',
+  'hints.reset': 'Show hints again',
+  'hints.resetDone': 'Hints will show again.',
+  'hints.dismiss': 'Dismiss hint',
+  'hints.off': 'Hints off',
+  'hint.continue': 'Continue moves the calendar. When something needs you first, the button says what.',
+  'hint.needsMe': 'Needs me filters the inbox to the mail that asks you to decide something.',
+  'hint.lines': 'Drag one player onto another to swap them. The power-play and penalty-kill units are on this screen too.',
+  'hint.trades': 'Pick a club, add assets from both sides, and read their answer before you send it.',
+  'hint.resign': 'Each expiring deal is your call. Open a player to offer terms or let him walk.',
+  'hint.faMarket': 'An offer is not a signature: players compare for a few days before they sign.',
+  'hint.cuts': 'Two-way deals and young players go down freely. Older one-way contracts pass waivers first.',
+  'hint.devCamp': 'Camp runs a day at a time. Play it, or let the staff run it and read the reports.',
+  'hint.boardMeeting': 'Answer each item yourself, or send the AGM and he plays every question safe.',
+  'hint.squad': 'Right-click any player for every action: contract, role, send down, trade block.',
 } as const
 
 export type MessageKey = keyof typeof en
