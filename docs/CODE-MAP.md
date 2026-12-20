@@ -1032,7 +1032,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScheduleScreen.tsx` (220) — · ScheduleScreen
 - `ScoutMeetingScreen.tsx` (222) The convened recurring Scout Meeting — the recruitment desk's briefing. · ScoutMeetingScreen
 - `ScoutProfileScreen.tsx` (218) Scout profile — a staff scout's page: attributes, info & current assignment, and the players he's watching / has surfaced. · ScoutProfileScreen
-- `ScoutingScreen.tsx` (2017) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
+- `ScoutingScreen.tsx` (2022) Scouting hub — FM-style scout deployment. · FmTab, ScoutingScreen
 - `SettingsScreen.tsx` (473) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (301) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (811) — · SquadScreen
