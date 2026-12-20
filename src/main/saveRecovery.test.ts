@@ -176,10 +176,15 @@ describe('saves from older builds', () => {
       expect(entry?.header.teamName).toBeTruthy()
       const snap = await openSlot('old-build')
       const career = Career.fromSnapshot(snap)
-      const dayBefore = snap.currentDay
+      // Where the career stands: the day in season, the stage and its day in summer (an offseason save's currentDay
+      // stands still while the re-sign and free-agency days run; saveFixture.capture.test.ts can write one).
+      const progress = (x: CareerSnapshot): string =>
+        `${x.year}|${x.phase}|${x.currentDay}|${x.offseason ? JSON.stringify([x.offseason.stage, x.offseason.resignDay, x.offseason.faDay]) : ''}`
+      const before = progress(snap)
       career.advance(7)
       const again = career.exportSnapshot('Old build, played on', '2026-12-20T00:00:00.000Z')
-      expect(again.currentDay).toBeGreaterThan(dayBefore)
+      if (snap.phase === 'offseason') expect(progress(again)).not.toBe(before)
+      else expect(again.currentDay).toBeGreaterThan(snap.currentDay)
       await writeSave('old-build', JSON.stringify(again))
       const reread = await openSlot('old-build')
       expect(reread.saveName).toBe('Old build, played on')

@@ -33,6 +33,7 @@ import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
+import { LEAGUE_RULES } from './leagueRules'
 
 /** In-memory league database: the League plus its resolved entities. */
 export interface LeagueData {
@@ -660,7 +661,7 @@ export function buildWeightedSchedule(
  * against the real cap of its season); this is only the value used when a mod
  * does not say.
  */
-export const DEFAULT_SALARY_CAP = 88e6
+export const DEFAULT_SALARY_CAP = LEAGUE_RULES.salaryCap
 
 /** An owner's operating budget sits a little above the ceiling. Derived so the
  *  Finances screen shows a sane balance whatever the ceiling turns out to be. */
@@ -689,7 +690,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     defensePerTeam = 7,
     goaliesPerTeam = 2,
     roundRobins,
-    startYear = 2025,
+    startYear = LEAGUE_RULES.startYear,
     leagueName = 'Continental Hockey League'
   } = opts
 

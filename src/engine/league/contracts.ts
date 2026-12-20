@@ -33,16 +33,17 @@ import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askModifierFor, ceilingNow, goalieMarketFor, indexed, maxContract, talentShift, wageIndex } from './economy'
 import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
+import { LEAGUE_RULES } from '@data/leagueRules'
 
 /** Cheapest legal contract in BASE-YEAR dollars; asks never fall below the
  *  indexed value ({@link leagueMinSalary}). */
-const LEAGUE_MIN_SALARY = 750_000
+const LEAGUE_MIN_SALARY = LEAGUE_RULES.leagueMinSalary
 /** Today's league minimum — the base minimum moved with the cap. */
 export const leagueMinSalary = (): number => indexed(LEAGUE_MIN_SALARY)
 /** Today's entry-level AAV (base $900k) — moved with the cap. */
-export const entryLevelSalary = (): number => indexed(900_000)
+export const entryLevelSalary = (): number => indexed(LEAGUE_RULES.entryLevelSalary)
 /** Contracts below this are two-way deals (minor-league assignable). */
-const TWO_WAY_THRESHOLD = 1_100_000
+const TWO_WAY_THRESHOLD = LEAGUE_RULES.twoWayThreshold
 /** Above this AAV a deal is one-way: no club sends real money to the minors on
  *  a two-way, and a two-way dodges waivers. */
 export const twoWayCeiling = (): number => indexed(TWO_WAY_THRESHOLD)
@@ -50,7 +51,7 @@ export const twoWayCeiling = (): number => indexed(TWO_WAY_THRESHOLD)
 const NTC_MIN_SALARY = 4_500_000
 const NTC_MIN_YEARS = 3
 /** Hard roster ceiling enforced by signPlayer. */
-export const MAX_ROSTER_SIZE = 26
+export const MAX_ROSTER_SIZE = LEAGUE_RULES.maxRosterSize
 /**
  * Year-over-year growth of the ceiling. The NHL's long-run rate is ~4–5%; the
  * current 9%/yr jump ($95.5M → $104.0M → $113.5M) is a one-off escrow catch-up,
@@ -60,7 +61,7 @@ export const MAX_ROSTER_SIZE = 26
  * 124.0 / 129.6 five years out. Compounding off the old hardcoded $88.0M base
  * instead, the league would not have reached today's real ceiling until 2030.
  */
-export const CAP_GROWTH = 1.045
+export const CAP_GROWTH = LEAGUE_RULES.capGrowth
 
 /** Next season's ceiling, rounded to the nearest $100k. */
 export const grownCap = (salaryCap: number): number =>
@@ -72,7 +73,7 @@ export const grownCap = (salaryCap: number): number =>
  * own ceiling, never a constant: a mod that declares a $104M cap must get a
  * $77M floor, not the $65M one the fictional league happens to use.
  */
-export const CAP_FLOOR_RATIO = 0.739
+export const CAP_FLOOR_RATIO = LEAGUE_RULES.capFloorRatio
 
 /** The floor for a given ceiling, rounded to the nearest $100k.
  *  `capFloorFor(88e6) === 65_000_000` — the vanilla league does not move. */
@@ -81,7 +82,7 @@ export const capFloorFor = (salaryCap: number): number =>
 
 /** Salary floor for the fictional league's $88M ceiling. Prefer
  *  {@link capFloorFor} anywhere a club's own ceiling is in hand. */
-export const CAP_FLOOR = capFloorFor(88e6)
+export const CAP_FLOOR = capFloorFor(LEAGUE_RULES.salaryCap)
 
 type PositionGroup = 'F' | 'D' | 'G'
 
