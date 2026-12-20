@@ -56,6 +56,7 @@ import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t } from '../i18n'
+import { RoleDutyPicker, FitPips, roleName, dutyName, fitWord } from '../components/RolePicker'
 import { HelpTip } from '../components/HelpTip'
 import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
 import { col } from '../i18n/columns'
@@ -897,8 +898,29 @@ function TabProfile({
     </Panel>
   ) })
 
-  cards.push({ key: 'role', cols: [L], est: d.archetype ? 150 : 90, node: (
-    <Panel title="Role & Duty">
+  cards.push({ key: 'role', cols: [L], est: d.lineRole ? 150 + d.lineRole.options.length * 26 + 70 : d.archetype ? 150 : 90, node: d.lineRole ? (
+    <Panel title={t('roles.cardTitle')}>
+      {/* docs/ROLES.md: his job on the line and how he plays it, set by the GM. */}
+      <div className="pp-role-row" style={{ gap: 8 }}>
+        <span className="pp-role-name">{d.position} · {roleName(d.lineRole.role)} · {dutyName(d.lineRole.duty)}</span>
+        <FitPips stars={d.lineRole.fitStars} />
+      </div>
+      <div className="muted small" style={{ marginTop: 2 }}>
+        {d.lineRole.set ? `${fitWord(d.lineRole.fitWord)} · ${t('roles.natural', { role: roleName(d.lineRole.natural) })}` : fitWord('natural')}
+      </div>
+      {d.archetype && d.archetype.descriptors.length > 0 && (
+        <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+          {d.archetype.descriptors.map((desc) => (
+            <span key={desc} className="chip" style={{ fontSize: 10 }}>{desc}</span>
+          ))}
+        </div>
+      )}
+      <div style={{ marginTop: 10 }}>
+        <RoleDutyPicker playerId={d.playerId} view={d.lineRole} />
+      </div>
+    </Panel>
+  ) : (
+    <Panel title={t('roles.cardTitle')}>
       <div className="pp-role-row">
         <StarRating stars={5} size={11} />
         <span className="pp-role-name">{d.position}{d.role ? ` · ${playerRoleLabel(d.role)}` : ''}</span>
