@@ -78,6 +78,9 @@ export interface SeasonRecord {
     missStreakAfter?: number
     fired: boolean
     jeopardy?: string
+    /** The rebuild plan before the review ("onPlan 2/3, marks 2/4, climb #23") and after it. */
+    plan?: string
+    planAfter?: string
   }
   /** E3: league-wide front-office churn this season (chronicle-backed). */
   league?: {
@@ -1009,6 +1012,13 @@ function captureReview(ctx: Ctx): void {
   s.board.missStreakAfter = b.missStreak
   s.board.fired = b.fired
   s.board.jeopardy = b.jeopardyLabel
+  s.board.planAfter = planLabel(b.plan)
+}
+
+/** The rebuild plan in one line for the trace. */
+function planLabel(p: ReturnType<Career['getBoard']>['plan']): string {
+  if (!p) return 'none'
+  return `${p.stage} ${p.seasonIn}/${p.length + p.extensions}, marks ${p.marks.filter((m) => m.met).length}/4, climb #${p.climbTarget}`
 }
 
 /**
@@ -1117,6 +1127,7 @@ function recordSeasonEnd(ctx: Ctx, s: SeasonRecord): void {
       patience: board.patience,
       fanMoodLabel: board.fanMoodLabel,
       fired: false,
+      plan: planLabel(board.plan),
     }
   }
   const po = guarded(ctx, 'getPlayoffs', () => ctx.career.getPlayoffs())

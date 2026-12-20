@@ -118,7 +118,7 @@ describe.skipIf(!process.env.AP_RUN)('autopilot — Cup campaign', () => {
     console.log(`ISSUES → critical: ${trace.summary.critical} · major: ${trace.summary.major} · minor: ${trace.summary.minor}${trace.summary.endedEarly ? ` · ENDED EARLY: ${trace.summary.endReason}` : ''}`)
     for (const s of trace.seasons) {
       console.log(`  ${s.year}: ${s.team ?? ''} ${s.record ?? '—'} · ${s.playoffResult} · ${s.trades} trades · issues C${s.critical}/M${s.major}`)
-      if (s.board) console.log(`     board: ${s.board.mandate} target #${s.board.targetRank} · warnings ${s.board.warnings} · conf ${s.board.confidence}/pat ${s.board.patience} · missStreak→${s.board.missStreakAfter ?? '?'}${s.board.fired ? ' · FIRED' : ''}`)
+      if (s.board) console.log(`     board: ${s.board.mandate} target #${s.board.targetRank} · warnings ${s.board.warnings} · conf ${s.board.confidence}/pat ${s.board.patience} · missStreak→${s.board.missStreakAfter ?? '?'}${s.board.fired ? ' · FIRED' : ''}${s.board.plan ? ` · plan ${s.board.plan} → ${s.board.planAfter ?? '?'}` : ''}`)
       if (s.league) console.log(`     league: coaches ${s.league.coachMidseason} mid + ${s.league.coachOffseason} summer · GMs ${s.league.gmDismissals}`)
     }
     console.log(`PRESSURE → firings ${trace.summary.firings} · board warnings ${trace.summary.boardWarnings} (ultimatums ${trace.summary.ultimatums}) · coach changes/season ${trace.summary.coachChangesPerSeason} (mid ${trace.summary.coachMidseasonPerSeason}) · GM changes/season ${trace.summary.gmChangesPerSeason}`)

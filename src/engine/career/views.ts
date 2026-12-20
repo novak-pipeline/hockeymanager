@@ -5716,6 +5716,37 @@ export interface BoardView {
   /** Club Vision depth: identity, objectives with progress, the long plan,
    *  the confidence trend. Optional/additive. */
   vision?: ClubVisionView
+  /** The rebuild plan the owner agreed: its clock, stage and marks
+   *  (src/engine/league/rebuildPlan.ts). Absent = no plan. Additive. */
+  plan?: RebuildPlanView
+}
+
+/** The rebuild plan on the Club Vision screen. Numbers only; the renderer words them. */
+export interface RebuildPlanView {
+  /** The first season the plan covers. */
+  startYear: number
+  /** Seasons agreed. */
+  length: number
+  /** Seasons added because the marks were met (0 or 1). */
+  extensions: number
+  /** Which season of the plan this is (past the length when overdue). */
+  seasonIn: number
+  /** Agreed seasons still to come after this one. */
+  seasonsLeft: number
+  stage: 'onPlan' | 'extended' | 'overdue' | 'hotSeat'
+  /** Where the club stood when the plan was agreed. */
+  baseRank: number
+  /** The finish that counts as the climb. */
+  climbTarget: number
+  /** League rank today, or null before a game is played. */
+  currentRank: number | null
+  /** The four marks with today's numbers: young regulars, picks held, % of next
+   *  year's cap committed, points (with last season's when there was one). */
+  marks: Array<{ mark: 'youngCore' | 'picks' | 'capRoom' | 'points'; met: boolean; pending: boolean; value: number; last?: number }>
+  /** Seasons judged under the plan, oldest first. */
+  seasons: Array<{ year: number; rank: number; points: number; met: number; outcome: string }>
+  /** Earlier plans at this club. */
+  past: Array<{ startYear: number; endYear: number; outcome: 'climbed' | 'fired' | 'left' }>
 }
 
 /** One objective the board has set, with where the club stands on it today. */

@@ -716,3 +716,25 @@ describe('the board judges on the axis its mandate names (playtest 2026-12-14 #5
     expect(body).not.toMatch(/target of 14th/)
   })
 })
+
+describe('seasonReview — the rebuild plan decides while it is open', () => {
+  const failing = (): BoardState => makeBoardState({ mandate: 'competeRespectably', targetRank: 22, patience: 0, warnings: 3, missStreak: 2, rebuildSanctioned: true })
+
+  it('the plan held the clock: no firing on the ordinary rule the same night', () => {
+    const r = seasonReview({ state: failing(), finalRank: 30, madePlayoffs: false, wonCup: false, year: 2030, seasonsWithClub: 6, teamsInLeague: 32, plan: { overdue: true, fire: false } })
+    expect(r.fired).toBe(false)
+  })
+
+  it('the hot seat with no climb fires, and the sanction shield is gone past the plan', () => {
+    const r = seasonReview({ state: failing(), finalRank: 31, madePlayoffs: false, wonCup: false, year: 2030, seasonsWithClub: 5, teamsInLeague: 32, plan: { overdue: true, fire: true } })
+    expect(r.fired).toBe(true)
+    expect(r.verdict).not.toBe('met')
+  })
+
+  it('never in a first season, and job security off spares him', () => {
+    expect(seasonReview({ state: failing(), finalRank: 31, madePlayoffs: false, wonCup: false, year: 2030, seasonsWithClub: 1, teamsInLeague: 32, plan: { overdue: true, fire: true } }).fired).toBe(false)
+    const r = seasonReview({ state: failing(), finalRank: 31, madePlayoffs: false, wonCup: false, year: 2030, seasonsWithClub: 5, teamsInLeague: 32, canFire: false, plan: { overdue: true, fire: true } })
+    expect(r.fired).toBe(false)
+    expect(r.spared).toBe(true)
+  })
+})
