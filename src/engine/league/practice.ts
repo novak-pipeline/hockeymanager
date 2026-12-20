@@ -98,7 +98,7 @@ export function createInitialPracticeState(): TeamPracticeState {
  */
 export const UNTARGETED_FOCUS_DRAG = 0.06
 
-const FOCUS_BIAS: Record<PracticeFocus, Record<string, number>> = {
+export const FOCUS_BIAS: Record<PracticeFocus, Record<string, number>> = {
   balanced: {
     // Tiny nudge everywhere — keeps the radar even
     wristShot: 0.05,

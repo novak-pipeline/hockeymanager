@@ -1009,7 +1009,7 @@ export function OffseasonScreen(): JSX.Element {
 
   return (
     <section>
-      <ScreenHeader title={t('screen.offseason')}>
+      <ScreenHeader title={t('screen.offseason')} help="arbitration">
         {data && <span className="chip chip-accent">{data.stageLabel}</span>}
       </ScreenHeader>
 

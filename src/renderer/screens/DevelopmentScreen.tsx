@@ -153,7 +153,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.development')}>
+      <ScreenHeader title={t('screen.development')} help="development">
         <span className="muted small">
           {d.count} prospects tracked · {d.highCeiling} high-ceiling · set the big-club roster on the Roster screen
         </span>

@@ -56,6 +56,8 @@ import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t } from '../i18n'
+import { HelpTip } from '../components/HelpTip'
+import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
 import { col } from '../i18n/columns'
 
 type ProfileCard = LayoutCard<ReactNode>
@@ -340,7 +342,9 @@ function AttrBar({
   lo,
   hi,
   masked,
+  helpKey,
 }: {
+  helpKey?: string
   label: string
   value: number
   lo?: number
@@ -351,7 +355,7 @@ function AttrBar({
      No bars — clean and scannable. Fogged attributes show a lo–hi range. */
   const row = (right: JSX.Element): JSX.Element => (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, padding: '1.5px 0' }}>
-      <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+      <HelpTip help={helpKey ? radarHelp(helpKey, label) : null}><span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span></HelpTip>
       {right}
     </div>
   )
@@ -765,12 +769,13 @@ function CompareControl({
           />
         )}
 
-        {/* Coarse 1–10 axis bars */}
+        {/* The six radar axes on the 1–20 scale, each with its help */}
         <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 5 }}>
           {RADAR_AXES.map((key) => (
             <AttrBar
               key={key}
               label={AXIS_LABELS[key] ?? key}
+              helpKey={key}
               value={currentRadar[key]}
             />
           ))}
@@ -983,7 +988,7 @@ function TabProfile({
   cards.push({ key: 'attributes', cols: [M], est: 110 + maxAttrRows * 23 * attrRows + 80, node: (
     <Panel title="Attributes">
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-        Rated 1–20 (20 = elite). Values marked <strong>*</strong> are scout estimates. Hover for the range.
+        {t('help.attrPanelNote')}
       </div>
       <div className="pp-attr-grid">
         {d.attributeGroups.map((group) => (
@@ -996,7 +1001,7 @@ function TabProfile({
                 : undefined
               return (
                 <div key={a.label} className="pp-attr-row">
-                  <span className="pp-attr-name">{a.label}</span>
+                  <HelpTip className="pp-attr-name" help={attributeHelp(attributeKeyOf(group.name, a.label) ?? '', a.label, isGoalie)} {...(band ? { extra: band } : {})}>{a.label}</HelpTip>
                   <span className="pp-attr-val" title={band} style={{ color: a.masked ? 'var(--muted)' : attrColor20(v20) }}>
                     {v20}{a.masked ? '*' : ''}
                   </span>
@@ -2267,6 +2272,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
             <AttrBar
               key={key}
               label={AXIS_LABELS[key] ?? key}
+              helpKey={key}
               value={d.radar[key]}
             />
           ))}

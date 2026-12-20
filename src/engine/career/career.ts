@@ -22812,7 +22812,7 @@ export class Career {
         twoWay: p.contract.twoWay !== false,
         claimDeadlineInDays: Math.max(0, w.placedDay + Career.WAIVER_WINDOW_DAYS - this.currentDay),
         canClaim,
-        ...(canClaim ? {} : { blockReason: rosterFull ? 'Roster full (26)' : 'No cap space' }),
+        ...(canClaim ? {} : { blockReason: rosterFull ? `Roster full (${ROSTER_HARD_CAP})` : 'No cap space' }),
       }
     })
   }
@@ -23108,8 +23108,8 @@ export class Career {
     this.pushNews(
       'contract',
       `Offer sheet tendered to ${player.name}`,
-      `${player.name} has signed your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${owner.name} now have the ` +
-      `7-day match window to match it or let him walk for ${this.compLabel(this.offerSheetComp(salary)) || 'no'} compensation. ` +
+      `${player.name} has signed your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${owner.name} now have ` +
+      `five market days to match it or let him walk for ${this.compLabel(this.offerSheetComp(salary)) || 'no'} compensation. ` +
       `The clock is ticking.`,
       { playerId, teamId: owner.id as string }
     )
@@ -23167,7 +23167,7 @@ export class Career {
           'contract',
           `${owner.abbreviation} match your offer sheet for ${player.name}`,
           `${owner.name} used the full window and matched your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ` +
-          `${player.name} stays put — and can't be traded for a year — but you made them pay up.` +
+          `${player.name} stays put, but you made them pay up.` +
           (cleared ? ` They had to send ${cleared.name} down to the farm to find the room.` : ''),
           { playerId, teamId: owner.id as string }
         )

@@ -85,6 +85,7 @@ import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
+import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -1417,6 +1418,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <Notice kind="info">Locker room — navigate via Team &gt; Roster.</Notice>
     case 'settings':
       return <SettingsScreen />
+    case 'encyclopedia':
+      return <EncyclopediaScreen />
 
     // ── Legacy aliases (redirect to renamed equivalents) ──
     case 'schedule':

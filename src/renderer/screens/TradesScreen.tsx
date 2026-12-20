@@ -2126,7 +2126,7 @@ export function TradesScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.tradeCentre')}>
+      <ScreenHeader title={t('screen.tradeCentre')} help="trades">
         {data?.deadlineLive && (
           <button className="btn btn-primary" onClick={() => nav.navigate('deadlineDay')}>
             ← Back to Deadline Day · {data.deadlineLive.label}

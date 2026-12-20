@@ -3546,3 +3546,48 @@ html.pad-nav :focus {
 }
 .ach-card:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 .mk-hint kbd.pad { border-radius: 999px; min-width: 1.6em; text-align: center; }
+
+/* ── Rating help tooltips (components/HelpTip.tsx) ── */
+.helptip-trigger { cursor: help; border-bottom: 1px dotted var(--line-strong, rgba(255,255,255,0.25)); outline: none; }
+.helptip-trigger:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 2px; }
+.helptip-card {
+  position: fixed; z-index: 500; pointer-events: none;
+  background: var(--bg1, #111827); color: var(--text); border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px); box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  padding: 10px 12px; font-size: var(--fs-sm, 13px); line-height: 1.45;
+}
+.helptip-title { font-weight: 800; margin-bottom: 4px; }
+.helptip-what { color: var(--text); }
+.helptip-moves { margin: 6px 0 0; padding-left: 16px; color: var(--muted); }
+.helptip-moves li { margin: 2px 0; }
+.helptip-extra { margin-top: 6px; color: var(--accent2, var(--muted)); font-weight: 600; }
+
+/* ── "?" links to the GM encyclopedia (components/HelpLink.tsx) ── */
+.help-link {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 3px 10px 3px 4px; border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--line); background: var(--bg2); color: var(--muted);
+  font: inherit; font-size: var(--fs-xs, 12px); font-weight: 600; cursor: pointer;
+}
+.help-link:hover, .help-link:focus-visible { color: var(--text); border-color: var(--accent); }
+.help-link-q {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-weight: 800; font-size: 11px;
+}
+.screen-header .help-link { margin-right: auto; }
+
+/* ── GM encyclopedia (screens/EncyclopediaScreen.tsx) ── */
+.ency-layout { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.ency-toc { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+.ency-toc-item {
+  text-align: left; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid transparent;
+  background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-base, 14px); font-weight: 600; cursor: pointer;
+}
+.ency-toc-item:hover { color: var(--text); background: var(--bg2); }
+.ency-toc-item.on { color: var(--text); background: var(--violet-dim, var(--bg2)); border-color: var(--accent); }
+.ency-article { max-width: 78ch; padding: var(--sp-4) var(--sp-5, 24px); line-height: 1.6; }
+.ency-h { margin: 0 0 4px; font-family: var(--display); font-size: 1.6em; }
+.ency-lede { margin: 0 0 var(--sp-3); color: var(--muted); font-size: 1.05em; }
+.ency-article p { margin: 0 0 var(--sp-3); }
+.ency-list { margin: 0 0 var(--sp-3); padding-left: 20px; }
+.ency-list li { margin: 3px 0; }

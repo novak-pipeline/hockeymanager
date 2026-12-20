@@ -234,7 +234,7 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={t('screen.medical')}>
+      <ScreenHeader title={t('screen.medical')} help="ltir">
         <span className="muted small">
           {d.injuredCount} injured · {d.rows.filter((r) => r.riskLabel === 'High').length} high-risk
         </span>

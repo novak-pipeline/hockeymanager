@@ -683,7 +683,7 @@ export function DraftLotteryScreen(): JSX.Element {
   if (!data || data.order.length === 0 || data.pool.length === 0) {
     return (
       <section className="stack">
-        <ScreenHeader title={t('screen.lottery')} />
+        <ScreenHeader title={t('screen.lottery')} help="draft" />
         <Notice kind={error ? 'warn' : 'info'}>
           {error ?? (loading ? 'Loading…' : 'The lottery has not been drawn. It is held in early May, once the playoffs are over.')}
         </Notice>

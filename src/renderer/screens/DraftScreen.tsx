@@ -818,7 +818,7 @@ export function DraftScreen(): JSX.Element {
 
   return (
     <section>
-      <ScreenHeader title={data ? t('screen.draftYear', { year: data.year }) : t('screen.draft')}>
+      <ScreenHeader title={data ? t('screen.draftYear', { year: data.year }) : t('screen.draft')} help="draft">
         {data && data.userIsOnClock && (
           <span className="chip chip-warn">You are on the clock</span>
         )}
