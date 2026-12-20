@@ -14,6 +14,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 /** Stable empty array so the sort hooks do not see a new identity each render. */
 const EMPTY_ROWS: DevelopmentRow[] = []
@@ -124,7 +125,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
 
   return (
     <section className="stack">
-      <ScreenHeader title="Development Center">
+      <ScreenHeader title={t('screen.development')}>
         <span className="muted small">
           {d.count} prospects tracked · {d.highCeiling} high-ceiling · set the NHL roster on the Roster screen
         </span>

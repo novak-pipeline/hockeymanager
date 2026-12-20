@@ -5,6 +5,8 @@ import { fmtDate } from './format'
 import { useNav } from './NavContext'
 import { Icon } from './primitives'
 import { Icons } from './icons'
+import { useT, type MessageKey } from '../i18n'
+import { localizeContinueLabel } from '../i18n/continueLabel'
 
 const PHASE_CHIP: Record<DashboardView['phase'], string> = {
   regularSeason: 'chip chip-violet',
@@ -12,10 +14,10 @@ const PHASE_CHIP: Record<DashboardView['phase'], string> = {
   offseason:     'chip',
 }
 
-const PHASE_LABEL: Record<DashboardView['phase'], string> = {
-  regularSeason: 'Regular season',
-  playoffs:      'Playoffs',
-  offseason:     'Offseason',
+const PHASE_LABEL: Record<DashboardView['phase'], MessageKey> = {
+  regularSeason: 'phase.regularSeason',
+  playoffs:      'phase.playoffs',
+  offseason:     'phase.offseason',
 }
 
 /**
@@ -35,6 +37,7 @@ export function TopNav(props: {
 }): JSX.Element {
   const nav = useNav()
   const actions = useShellActions()
+  const t = useT()
   const d = props.dashboard
   const standing = d?.userTeam.standing ?? null
   const next = d?.nextGame ?? null
@@ -49,7 +52,7 @@ export function TopNav(props: {
             <div className="topnav-club-name">{d?.userTeam.name ?? props.clubName}</div>
             <div className="topnav-club-record">
               {standing
-                ? `${standing.wins}–${standing.losses}–${standing.overtimeLosses} · ${standing.points} pts`
+                ? t('top.record', { w: standing.wins, l: standing.losses, otl: standing.overtimeLosses, pts: standing.points })
                 : '—'}
             </div>
           </div>
@@ -59,13 +62,13 @@ export function TopNav(props: {
         <div className="topnav-date">
           <span className="topnav-date-main">{d ? fmtDate(d.date) : '—'}</span>
           <div className="topnav-date-sub">
-            {d && <span>{d.year} season</span>}
-            {d && <span className={PHASE_CHIP[d.phase]}>{PHASE_LABEL[d.phase]}</span>}
+            {d && <span>{t('top.season', { year: d.year })}</span>}
+            {d && <span className={PHASE_CHIP[d.phase]}>{t(PHASE_LABEL[d.phase])}</span>}
           </div>
           {next && (
             <div className="topnav-next">
-              <span>Next:</span>
-              <strong>{next.home ? 'vs' : '@'} {next.opponentName}</strong>
+              <span>{t('top.next')}</span>
+              <strong>{next.home ? t('top.vs') : t('top.at')} {next.opponentName}</strong>
               <span className="chip" style={{ fontSize: 10 }}>#{next.opponentRank}</span>
               <span>{fmtDate(next.date)}</span>
             </div>
@@ -80,20 +83,18 @@ export function TopNav(props: {
                 <button
                   className="chip chip-danger topnav-beat"
                   onClick={() => nav.navigate('deadlineDay')}
-                  title="The trade deadline is today — the sim is held until you continue"
+                  title={t('top.deadlineTitle')}
                 >
-                  Deadline day
+                  {t('top.deadlineDay')}
                 </button>
               )}
               {(d?.tradeOffersPending ?? 0) > 0 && (
                 <button
                   className="chip chip-warn topnav-beat"
                   onClick={() => nav.navigate('trades')}
-                  title="A rival GM is waiting on an answer"
+                  title={t('top.tradeOffersTitle')}
                 >
-                  {d?.tradeOffersPending === 1
-                    ? '1 trade offer'
-                    : `${d?.tradeOffersPending} trade offers`}
+                  {t('top.tradeOffers', { count: d?.tradeOffersPending ?? 0 })}
                 </button>
               )}
             </div>
@@ -106,32 +107,32 @@ export function TopNav(props: {
             className="topnav-util-btn"
             onClick={() => nav.goBack()}
             disabled={!nav.canGoBack}
-            title={nav.canGoBack ? 'Go back to the previous screen' : 'No previous screen'}
-            aria-label="Go back"
+            title={nav.canGoBack ? t('top.backTitle') : t('top.backNone')}
+            aria-label={t('common.back')}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            <Icon size={14}><Icons.Back /></Icon> Back
+            <Icon size={14}><Icons.Back /></Icon> {t('common.back')}
           </button>
-          <button className="topnav-util-btn" onClick={props.onSave} disabled={props.busy} title="Quick save this career">
-            Save
+          <button className="topnav-util-btn" onClick={props.onSave} disabled={props.busy} title={t('top.saveTitle')}>
+            {t('common.save')}
           </button>
-          <button className="topnav-util-btn" onClick={props.onLoad} disabled={props.busy} title="Saved careers — load, overwrite or delete">
-            Saves
+          <button className="topnav-util-btn" onClick={props.onLoad} disabled={props.busy} title={t('top.savesTitle')}>
+            {t('top.saves')}
           </button>
 
           <div className="sim-secondary">
-            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy} title="Simulate 1 day">
-              Sim day
+            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy} title={t('top.simDayTitle')}>
+              {t('top.simDay')}
             </button>
-            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy} title="Simulate 7 days">
-              +7d
+            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy} title={t('top.sim7Title')}>
+              {t('top.sim7')}
             </button>
-            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy} title="Advance to next fixture">
-              To game
+            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy} title={t('top.toGameTitle')}>
+              {t('top.toGame')}
             </button>
             {next && (
-              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy} title="Watch next game in full viewer">
-                Watch
+              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy} title={t('top.watchTitle')}>
+                {t('top.watch')}
               </button>
             )}
           </div>
@@ -139,8 +140,8 @@ export function TopNav(props: {
           <button
             className="topnav-util-btn"
             onClick={() => nav.navigate('settings')}
-            title="Settings"
-            aria-label="Settings"
+            title={t('top.settings')}
+            aria-label={t('top.settings')}
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           >
             <Icon size={16}><Icons.Settings /></Icon>
@@ -152,9 +153,9 @@ export function TopNav(props: {
             className="btn btn-hero btn-lg"
             onClick={actions.continueGame}
             disabled={actions.busy}
-            title="Advance the calendar to the next game or key date"
+            title={t('top.continueTitle')}
           >
-            {actions.busy ? '…' : (d?.continueLabel ?? 'Continue')}
+            {actions.busy ? '…' : localizeContinueLabel(d?.continueLabel)}
           </button>
         </div>
       </div>

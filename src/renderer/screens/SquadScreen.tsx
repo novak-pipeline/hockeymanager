@@ -12,6 +12,8 @@ import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
 import { useUiStore, toast } from '../components/store'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 type ScreenTab = 'nhl' | 'ahl'
 type PosFilter = 'ALL' | 'F' | 'D' | 'G'
@@ -161,7 +163,7 @@ function SortTh({
       onClick={() => onSort(sortKey)}
       title={title}
     >
-      {label}
+      {col(label)}
       {active && <span style={{ marginLeft: 3, color: 'var(--accent)' }}>{asc ? '↑' : '↓'}</span>}
     </th>
   )
@@ -175,7 +177,7 @@ function AhlSortTh<K extends string>(
   const active = cur === k
   return (
     <th className={`sortable${align === 'right' ? ' num' : ''}`} style={{ whiteSpace: 'nowrap' }} onClick={() => onSort(k)}>
-      {label}
+      {col(label)}
       {active && <span style={{ marginLeft: 3, color: 'var(--accent)' }}>{asc ? '↑' : '↓'}</span>}
     </th>
   )
@@ -339,7 +341,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : 'Roster') : (ahlData?.teamName ?? 'AHL Affiliate')}>
+      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : t('screen.roster')) : (ahlData?.teamName ?? t('screen.ahlAffiliate'))}>
         <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
           {screenTab === 'nhl' && data && (
             <span className="muted small" style={{ whiteSpace: 'nowrap' }} title="Roster size · cap used vs ceiling">
@@ -497,8 +499,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             <SortTh label="OVR" sortKey="overall" {...sharedSortProps} align="right" title="Ability, as your staff grade him (5 stars = elite)" />
                             <SortTh label="Cond" sortKey="condition" {...sharedSortProps} title="Condition — how fresh he is right now" />
                             <SortTh label="Mor" sortKey="morale" {...sharedSortProps} title="Morale — how happy he is at the club" />
-                            <th title="Recent form trend">Form</th>
-                            <th title="Injury status">Inj</th>
+                            <th title="Recent form trend">{col('Form')}</th>
+                            <th title="Injury status">{col('Inj')}</th>
                           </>
                         )}
                         {colView === 'contract' && (
@@ -509,8 +511,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               * sort shipped unreachable and the column read as an inert
                               * click target next to five sortable neighbours. */}
                             <SortTh label="Years" sortKey="years" {...sharedSortProps} align="right" title="Years remaining on the contract" />
-                            <th className="num" title="Season the contract expires">Expires</th>
-                            <th title="No-trade / no-movement clauses">Clauses</th>
+                            <th className="num" title="Season the contract expires">{col('Expires')}</th>
+                            <th title="No-trade / no-movement clauses">{col('Clauses')}</th>
                           </>
                         )}
                         {colView === 'stats' && (
@@ -518,12 +520,12 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             <SortTh label="GP" sortKey="gp" {...sharedSortProps} align="right" title="Games played" />
                             {isGoalieView || hasGoalies ? (
                               <>
-                                <th className="num" title="Wins (goalie) or Goals (skater)">W/G</th>
-                                <th className="num" title="Save % (goalie) or Assists (skater)">SV%/A</th>
-                                <th className="num" title="Goals-against average (goalie) or Points (skater)">GAA/P</th>
-                                <th className="num" title="Shutouts (goalie) or plus/minus (skater)">SO/±</th>
-                                <th className="num" title="Penalty minutes">PIM</th>
-                                <th className="num" title="Time on ice">TOI</th>
+                                <th className="num" title="Wins (goalie) or Goals (skater)">{col('W/G')}</th>
+                                <th className="num" title="Save % (goalie) or Assists (skater)">{col('SV%/A')}</th>
+                                <th className="num" title="Goals-against average (goalie) or Points (skater)">{col('GAA/P')}</th>
+                                <th className="num" title="Shutouts (goalie) or plus/minus (skater)">{col('SO/±')}</th>
+                                <th className="num" title="Penalty minutes">{col('PIM')}</th>
+                                <th className="num" title="Time on ice">{col('TOI')}</th>
                               </>
                             ) : (
                               <>
@@ -537,7 +539,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             )}
                           </>
                         )}
-                        <th style={{ width: 80 }}>Action</th>
+                        <th style={{ width: 80 }}>{col('Action')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -724,13 +726,13 @@ function AhlSquadPanel({
               <tr>
                 <AhlSortTh label="Name" k="name" cur={sortKey} asc={sortAsc} onSort={onSort} />
                 <AhlSortTh label="Age" k="age" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <th>Pos</th>
+                <th>{col('Pos')}</th>
                 <AhlSortTh label="Ability" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <th>Inj</th>
+                <th>{col('Inj')}</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="AHL GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <th style={{ width: 80 }}>Action</th>
+                <th style={{ width: 80 }}>{col('Action')}</th>
               </tr>
             </thead>
             <tbody>

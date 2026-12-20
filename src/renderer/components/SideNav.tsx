@@ -2,6 +2,7 @@ import type { DashboardView } from '../../worker/protocol'
 import { useNav } from './NavContext'
 import { buildNav } from './navConfig'
 import { NavIcon } from './NavIcon'
+import { useT } from '../i18n'
 
 /**
  * FM-style left sidebar: a flat, labelled list of every top-level destination.
@@ -11,6 +12,7 @@ import { NavIcon } from './NavIcon'
  */
 export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element {
   const nav = useNav()
+  useT()
   const phase = props.dashboard?.phase ?? 'regularSeason'
   const unread = props.dashboard?.unreadNews ?? 0
   const items = buildNav(phase)

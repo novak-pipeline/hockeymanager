@@ -9,6 +9,8 @@ import { PlayerLink } from '../components/NavContext'
 import { fmtToi } from '../components/format'
 import { Notice, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 type Mode = 'skaters' | 'goalies'
 
@@ -118,7 +120,7 @@ export function LeagueStatsTableScreen(props: { teamId?: string } = {}): JSX.Ele
 
   return (
     <section className="stack">
-      <ScreenHeader title="Statistics">
+      <ScreenHeader title={t('screen.statistics')}>
         <span className="muted small">{sorted.length} players</span>
       </ScreenHeader>
 
@@ -155,15 +157,15 @@ export function LeagueStatsTableScreen(props: { teamId?: string } = {}): JSX.Ele
         <table className="table" style={{ minWidth: 900 }}>
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th style={{ minWidth: 150 }}>Player</th>
-              {!scoped && <th style={{ width: 40 }}>Tm</th>}
-              {mode === 'skaters' && <th style={{ width: 32 }}>Pos</th>}
-              <th style={{ width: 32, textAlign: 'right' }}>Age</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th style={{ minWidth: 150 }}>{col('Player')}</th>
+              {!scoped && <th style={{ width: 40 }}>{col('Tm')}</th>}
+              {mode === 'skaters' && <th style={{ width: 32 }}>{col('Pos')}</th>}
+              <th style={{ width: 32, textAlign: 'right' }}>{col('Age')}</th>
               {cols.map((c) => (
                 <th key={c.key as string} className="sortable num" title={c.title} onClick={() => handleSort(c.key as string, c.lowerBetter)}
                   style={{ minWidth: 44, whiteSpace: 'nowrap' }}>
-                  {c.label}{sortKey === c.key ? (sortAsc ? ' ▲' : ' ▼') : ''}
+                  {col(c.label)}{sortKey === c.key ? (sortAsc ? ' ▲' : ' ▼') : ''}
                 </th>
               ))}
             </tr>

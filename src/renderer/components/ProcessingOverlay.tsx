@@ -16,6 +16,7 @@ import { TeamCrest } from './Crest'
 import { Icon } from './primitives'
 import { CategoryIcon, Icons } from './icons'
 import { PostgameFrame, PregameFrame } from './MatchNightFrames'
+import { t } from '../i18n'
 
 export interface ProcessingData {
   /** 'pregame' = the B6.1 match-day frame, shown BEFORE the day sims. */
@@ -384,11 +385,11 @@ export function ProcessingOverlay({
             position: 'sticky', bottom: 0,
             background: 'linear-gradient(to top, var(--bg1) 65%, transparent)',
           }}>
-            <button className="btn btn-ghost" onClick={onClose} disabled={running}>Close</button>
+            <button className="btn btn-ghost" onClick={onClose} disabled={running}>{t('common.close')}</button>
             {/* aria-label distinguishes THIS Continue from the topbar's — the
                 overlay is modal, so it's the only one clickable while open. */}
             <button className="btn btn-primary" aria-label="Continue to the next day" onClick={onContinue} disabled={running}>
-              {running ? 'Processing…' : 'Continue'} <Icon size={14}><Icons.ChevronRight /></Icon>
+              {running ? t('common.processing') : t('continue.plain')} <Icon size={14}><Icons.ChevronRight /></Icon>
             </button>
           </div>
         </div>

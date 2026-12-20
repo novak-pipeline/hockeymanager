@@ -3,6 +3,8 @@ import type { LeaderRowView, StatsView } from '../../worker/protocol'
 import { PlayerLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 type StatTab = 'points' | 'goals' | 'assists' | 'savePct' | 'goalsAgainstAvg' | 'wins'
 
@@ -26,7 +28,7 @@ export function StatsScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="League Stats" />
+      <ScreenHeader title={t('screen.leagueStats')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
@@ -92,10 +94,10 @@ function LeaderHeader(props: { tab: StatTab }): JSX.Element {
   return (
     <thead>
       <tr>
-        <th style={{ width: 32 }}>#</th>
-        <th>Player</th>
-        <th>Team</th>
-        <th className="num">GP</th>
+        <th style={{ width: 32 }}>{col('#')}</th>
+        <th>{col('Player')}</th>
+        <th>{col('Team')}</th>
+        <th className="num">{col('GP')}</th>
         <th className="num">{TAB_LABELS[tab]}</th>
       </tr>
     </thead>

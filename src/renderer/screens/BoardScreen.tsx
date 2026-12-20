@@ -12,6 +12,7 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
+import { t } from '../i18n'
 
 /* ── helpers ── */
 
@@ -120,7 +121,7 @@ export function BoardScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Owner / Board" />
+      <ScreenHeader title={t('screen.board')} />
 
       <ScreenStateNotices
         loading={loading && !data}

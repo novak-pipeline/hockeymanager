@@ -1,0 +1,124 @@
+/**
+ * i18n contract: every English key exists in every language file with the same {slots}, plural sets cover the language's CLDR categories, and lookups never show a raw key.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { en } from './en'
+import {
+  LANGUAGES, interpolate, languageTable, localeOf, setLanguage, slotsOf, t, tIn, tMaybe,
+  type Lang, type Message, type MessageKey,
+} from './index'
+import { localizeContinueLabel } from './continueLabel'
+import { col } from './columns'
+
+const enKeys = Object.keys(en) as MessageKey[]
+const others = LANGUAGES.filter((l) => l.id !== 'en')
+
+afterEach(() => setLanguage('en'))
+
+describe('language files', () => {
+  for (const lang of others) {
+    const table = languageTable(lang.id) as Record<string, Message | undefined>
+
+    it(`${lang.id}: carries every English key, non-empty`, () => {
+      const missing = enKeys.filter((k) => table[k] === undefined || table[k] === '')
+      expect(missing).toEqual([])
+    })
+
+    it(`${lang.id}: has no keys English lacks`, () => {
+      const extra = Object.keys(table).filter((k) => !(k in en))
+      expect(extra).toEqual([])
+    })
+
+    it(`${lang.id}: every message uses exactly the English {slots}`, () => {
+      const bad = enKeys
+        .filter((k) => table[k] !== undefined)
+        .filter((k) => slotsOf(en[k] as Message).join(',') !== slotsOf(table[k]).join(','))
+        .map((k) => `${k}: en{${slotsOf(en[k] as Message)}} ${lang.id}{${slotsOf(table[k])}}`)
+      expect(bad).toEqual([])
+    })
+
+    it(`${lang.id}: plural sets cover every category the language uses`, () => {
+      const pr = new Intl.PluralRules(localeOf(lang.id))
+      const cats = pr.resolvedOptions().pluralCategories
+      const bad: string[] = []
+      for (const k of enKeys) {
+        const msg = table[k]
+        if (typeof en[k] === 'object' && typeof msg !== 'object') bad.push(`${k}: English is plural, ${lang.id} is not`)
+        if (msg && typeof msg === 'object') {
+          for (const c of cats) if (c !== 'other' && msg[c] === undefined && c !== 'zero') bad.push(`${k}: no '${c}'`)
+        }
+      }
+      expect(bad).toEqual([])
+    })
+  }
+})
+
+describe('t()', () => {
+  it('interpolates slots and leaves no braces for missing vars', () => {
+    expect(interpolate('Take the {club} job', { club: 'Oshawa' })).toBe('Take the Oshawa job')
+    expect(interpolate('Engine {version}', {})).toBe('Engine ')
+  })
+
+  it('picks plural forms per language', () => {
+    expect(tIn('en', 'title.loadCount', { count: 1 })).toBe('1 saved career')
+    expect(tIn('en', 'title.loadCount', { count: 3 })).toBe('3 saved careers')
+    expect(tIn('de', 'title.loadCount', { count: 1 })).toBe('1 gespeicherte Karriere')
+    expect(tIn('de', 'title.loadCount', { count: 4 })).toBe('4 gespeicherte Karrieren')
+  })
+
+  it('follows the active language and switches live', () => {
+    expect(t('nav.roster')).toBe('Roster')
+    setLanguage('de')
+    expect(t('nav.roster')).toBe('Kader')
+    expect(t('phase.regularSeason')).toBe('Hauptrunde')
+  })
+
+  it('never shows a raw key', () => {
+    expect(tIn('de', 'nav.doesNotExist')).toBe('Does not exist')
+    expect(tMaybe('nope.missing', 'Fallback {n}', { n: 2 })).toBe('Fallback 2')
+  })
+
+  it('falls back to English for a key a language lacks', () => {
+    // Simulate a half-done language: the de table is complete, so probe via tIn on an unknown lang table.
+    expect(tIn('xx' as Lang, 'nav.inbox')).toBe('Inbox')
+  })
+})
+
+describe('chrome helpers', () => {
+  it('maps every Continue label shape the engine emits', () => {
+    setLanguage('de')
+    const cases: Array<[string, string]> = [
+      ['Continue', 'Weiter'],
+      ['Continue to Oct 14', 'Weiter zum 14. Okt.'],
+      ['Continue — camp day 3', 'Weiter — Camp-Tag 3'],
+      ['Continue — free agency day 2', 'Weiter — Free Agency, Tag 2'],
+      ['Continue — re-signing window, day 1', 'Weiter — Verlängerungen, Tag 1'],
+      ['Go to the entry draft', 'Zum Entry Draft'],
+      ['Name your captain to start the season', 'Kapitän ernennen, dann startet die Saison'],
+    ]
+    for (const [src, want] of cases) expect(localizeContinueLabel(src)).toBe(want)
+    expect(localizeContinueLabel('Something new')).toBe('Something new')
+    setLanguage('en')
+    expect(localizeContinueLabel('Continue to Oct 14')).toBe('Continue to Oct 14')
+  })
+
+  it('translates shared column heads and passes unknown ones through', () => {
+    setLanguage('de')
+    expect(col('GP')).toBe('Sp')
+    expect(col('PIM')).toBe('SM')
+    expect(col('OTL')).toBe('NnV')
+    expect(col('Some one-off')).toBe('Some one-off')
+  })
+
+  it('every engine Continue string in career.ts has a rule', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync('src/engine/career/career.ts', 'utf8')
+    const start = src.indexOf('const continueLabel = (() => {')
+    const block = src.slice(start, src.indexOf('})()', start))
+    const literals = [...block.matchAll(/'((?:Continue|Go to|Take a|Name your)[^']*)'/g)].map((m) => m[1]!)
+    expect(literals.length).toBeGreaterThan(10)
+    setLanguage('de')
+    const unmapped = literals.filter((l) => localizeContinueLabel(l) === l)
+    expect(unmapped).toEqual([])
+  })
+})

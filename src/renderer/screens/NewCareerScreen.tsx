@@ -10,6 +10,7 @@ import type { ModListEntry } from '../lib/mods'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useSceneArt } from './TitleScreen'
+import { useT } from '../i18n'
 
 /** A fresh random world seed (1..1,000,000). */
 export function randomSeed(): number {
@@ -28,17 +29,18 @@ export function NewCareerScreen(props: {
 }): JSX.Element {
   const art = useSceneArt('arena-night')
   const [showSeed, setShowSeed] = useState(false)
+  const t = useT()
 
   const databases: Array<{ id: string; name: string; note: string }> = [
     {
       id: '',
-      name: 'Fictional league',
-      note: 'A generated world with its own clubs, players and history. Ships with the game and is always legal to share.',
+      name: t('setup.fictionalName'),
+      note: t('setup.fictionalNote'),
     },
     ...props.availableMods.map((m) => ({
       id: m.id,
       name: m.name + (m.season ? ` (${m.season})` : ''),
-      note: `${m.teamCount} clubs · community database`,
+      note: t('setup.modNote', { count: m.teamCount }),
     })),
   ]
 
@@ -47,16 +49,13 @@ export function NewCareerScreen(props: {
       <div className="title-scrim" />
       <div className="setup-inner">
         <button className="setup-back" onClick={props.onBack} disabled={props.busy}>
-          <Icon size={14}><Icons.Back /></Icon> Main menu
+          <Icon size={14}><Icons.Back /></Icon> {t('common.mainMenu')}
         </button>
 
         <header className="setup-head">
-          <div className="setup-step">Step 1 of 2</div>
-          <h1 className="setup-title">Choose your world</h1>
-          <p className="setup-sub">
-            You take over in the summer. The draft, free agency and training camp are yours
-            before the puck drops.
-          </p>
+          <div className="setup-step">{t('setup.step1')}</div>
+          <h1 className="setup-title">{t('setup.title')}</h1>
+          <p className="setup-sub">{t('setup.sub')}</p>
         </header>
 
         <div className="setup-cards">
@@ -82,9 +81,9 @@ export function NewCareerScreen(props: {
         <div className="setup-seed">
           <button className="setup-seed-toggle" onClick={() => setShowSeed((v) => !v)}>
             <Icon size={14}><Icons.ChevronRight /></Icon>
-            World seed
+            {t('setup.seed')}
             <span className="muted small">
-              — random by default; set one only to replay an exact world
+              {t('setup.seedHint')}
             </span>
           </button>
           {showSeed && (
@@ -94,10 +93,10 @@ export function NewCareerScreen(props: {
                 type="number"
                 value={props.seed}
                 onChange={(e) => props.setSeed(Number(e.target.value))}
-                aria-label="World seed"
+                aria-label={t('setup.seed')}
               />
               <button className="btn btn-ghost" onClick={() => props.setSeed(randomSeed())}>
-                Randomize
+                {t('setup.randomize')}
               </button>
             </div>
           )}
@@ -105,12 +104,10 @@ export function NewCareerScreen(props: {
 
         <div className="setup-cta">
           <button className="btn btn-hero btn-lg" onClick={props.onCreate} disabled={props.busy}>
-            {props.busy ? 'Building the world…' : 'Build the world'}
+            {props.busy ? t('setup.building') : t('setup.build')}
           </button>
           {props.busy && (
-            <p className="setup-progress">
-              Generating clubs, rosters, a draft class and a season of history. A moment.
-            </p>
+            <p className="setup-progress">{t('setup.progress')}</p>
           )}
         </div>
       </div>

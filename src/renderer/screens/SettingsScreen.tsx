@@ -28,6 +28,7 @@ import {
 import { castFor } from '../lib/voiceCast'
 import { getMatchEngine, setMatchEngine, type MatchEngine } from '../lib/matchEngine'
 import { useClient } from '../hooks/useSim'
+import { LANGUAGES, setLanguage, t, useLanguage, useT } from '../i18n'
 import {
   isAutoNeuralEnabled, setAutoNeuralEnabled,
   isVoiceEnabled, setVoiceEnabled,
@@ -44,16 +45,51 @@ function pressApi() {
   return hockey?.press ?? null
 }
 
-const MODEL_OPTIONS: Array<{ value: string; label: string; note: string }> = [
-  { value: 'claude-haiku-4-5',  label: 'Haiku (Standard)',  note: 'Fastest · ~1 cent / 10 articles' },
-  { value: 'claude-sonnet-4-5', label: 'Sonnet (Premium)',  note: 'Better prose · ~10× cost' },
+const MODEL_OPTIONS = (): Array<{ value: string; label: string; note: string }> => [
+  { value: 'claude-haiku-4-5',  label: t('settings.modelHaiku'),  note: t('settings.modelHaikuNote') },
+  { value: 'claude-sonnet-4-5', label: t('settings.modelSonnet'), note: t('settings.modelSonnetNote') },
 ]
+
+/** Settings → Language: an app setting (not in career saves), applied live. */
+function LanguagePanel(): JSX.Element {
+  const lang = useLanguage()
+  return (
+    <Panel title={t('settings.language')}>
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('settings.languageNote')}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }} role="radiogroup" aria-label={t('settings.language')}>
+        {LANGUAGES.map((l) => {
+          const active = lang === l.id
+          return (
+            <button
+              key={l.id}
+              role="radio"
+              aria-checked={active}
+              data-lang={l.id}
+              onClick={() => setLanguage(l.id)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 12px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+                background: active ? 'var(--violet-dim)' : 'var(--bg2)',
+                border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
+                color: 'var(--text)', font: 'inherit', fontSize: 13, fontWeight: 600,
+              }}
+            >
+              {l.name}
+              {active && <Icon size={14} color="var(--violet-h)"><Icons.Tick /></Icon>}
+            </button>
+          )
+        })}
+      </div>
+    </Panel>
+  )
+}
 
 export function SettingsScreen(): JSX.Element {
   const [keyDraft, setKeyDraft] = useState('')
   const [keyStatus, setKeyStatus] = useState<KeyStatus>('unknown')
   const [saveMsg, setSaveMsg] = useState('')
   const api = pressApi()
+  useT()
 
   const settings = getPressSettings()
   const [model, setModel] = useState(settings.model)
@@ -89,10 +125,10 @@ export function SettingsScreen(): JSX.Element {
       await api.setKey(keyDraft.trim())
       setKeyStatus('present')
       setKeyDraft('')
-      setSaveMsg('Key saved.')
+      setSaveMsg(t('settings.keySaved'))
     } catch {
       setKeyStatus('absent')
-      setSaveMsg('Failed to save key.')
+      setSaveMsg(t('settings.keySaveFailed'))
     }
   }
 
@@ -103,27 +139,29 @@ export function SettingsScreen(): JSX.Element {
     try {
       const res = await api.keyStatus()
       setKeyStatus(res.present ? 'present' : 'absent')
-      setSaveMsg(res.present ? 'Key is active.' : 'No key stored.')
+      setSaveMsg(res.present ? t('settings.keyActive') : t('settings.keyNoneStored'))
     } catch {
       setKeyStatus('absent')
-      setSaveMsg('Could not reach key store.')
+      setSaveMsg(t('settings.keyStoreDown'))
     }
   }
 
   const statusColor = keyStatus === 'present' ? 'var(--green)' : keyStatus === 'absent' ? 'var(--amber)' : 'var(--muted)'
-  const statusLabel = keyStatus === 'present' ? 'Key configured' : keyStatus === 'absent' ? 'No key' : keyStatus === 'saving' ? 'Saving…' : keyStatus === 'testing' ? 'Checking…' : '—'
+  const statusLabel = keyStatus === 'present' ? t('settings.keyConfigured') : keyStatus === 'absent' ? t('settings.keyNone') : keyStatus === 'saving' ? t('settings.keySaving') : keyStatus === 'testing' ? t('settings.keyChecking') : '—'
 
   const themeMode = useUiStore((s) => s.themeMode)
   const setThemeMode = useUiStore((s) => s.setThemeMode)
 
   return (
     <section className="stack">
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title={t('screen.settings')} />
+
+      <LanguagePanel />
 
       {/* ── APPEARANCE ── */}
-      <Panel title="Appearance">
+      <Panel title={t('settings.appearance')}>
         <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-          Theme — colours the whole UI. "Team Colours" follows the club you manage.
+          {t('settings.themeNote')}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
           {THEME_OPTIONS.map((opt) => {
@@ -158,8 +196,8 @@ export function SettingsScreen(): JSX.Element {
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
             <Icon size={18} color="var(--violet-h)"><Icons.News /></Icon>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Press Pass</div>
-              <div className="muted small">AI-written articles from the press corps — bring your own Anthropic API key.</div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{t('settings.press')}</div>
+              <div className="muted small">{t('settings.pressNote')}</div>
             </div>
             <span style={{ marginLeft: 'auto', fontSize: 12, color: statusColor, fontWeight: 600 }}>
               {statusLabel}
@@ -168,14 +206,14 @@ export function SettingsScreen(): JSX.Element {
 
           {!api && (
             <div className="muted small" style={{ padding: 'var(--sp-3)', background: 'var(--bg3)', borderRadius: 'var(--radius-sm)' }}>
-              Press bridge unavailable — requires the desktop app.
+              {t('settings.pressUnavailable')}
             </div>
           )}
 
           {api && (
             <>
               <div>
-                <label className="field-label" htmlFor="api-key-input">Anthropic API key</label>
+                <label className="field-label" htmlFor="api-key-input">{t('settings.apiKey')}</label>
                 <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
                   <input
                     id="api-key-input"
@@ -191,14 +229,14 @@ export function SettingsScreen(): JSX.Element {
                     onClick={handleSaveKey}
                     disabled={!keyDraft.trim() || keyStatus === 'saving'}
                   >
-                    Save
+                    {t('common.save')}
                   </button>
                   <button
                     className="btn btn-ghost"
                     onClick={handleTestKey}
                     disabled={keyStatus === 'testing'}
                   >
-                    Test
+                    {t('settings.test')}
                   </button>
                 </div>
                 {saveMsg && (
@@ -207,9 +245,9 @@ export function SettingsScreen(): JSX.Element {
               </div>
 
               <div>
-                <label className="field-label">Writer model</label>
+                <label className="field-label">{t('settings.writerModel')}</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-2)' }}>
-                  {MODEL_OPTIONS.map((opt) => (
+                  {MODEL_OPTIONS().map((opt) => (
                     <label
                       key={opt.value}
                       style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', cursor: 'pointer' }}
@@ -231,23 +269,23 @@ export function SettingsScreen(): JSX.Element {
               </div>
 
               <div>
-                <label className="field-label">Feature toggles</label>
+                <label className="field-label">{t('settings.toggles')}</label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-2)' }}>
                   <ToggleRow
-                    label="Weekly column"
-                    note="A beat-reporter piece after every 7th match day."
+                    label={t('settings.weekly')}
+                    note={t('settings.weeklyNote')}
                     value={weeklyEnabled}
                     onChange={(v) => saveToggle('weeklyEnabled', v)}
                   />
                   <ToggleRow
-                    label="Special editions"
-                    note="Deadline, draft, champion recap, and other tentpoles."
+                    label={t('settings.specials')}
+                    note={t('settings.specialsNote')}
                     value={specialsEnabled}
                     onChange={(v) => saveToggle('specialsEnabled', v)}
                   />
                   <ToggleRow
-                    label="Press conferences"
-                    note="Answer questions after notable results."
+                    label={t('settings.pressers')}
+                    note={t('settings.pressersNote')}
                     value={pressersEnabled}
                     onChange={(v) => saveToggle('pressersEnabled', v)}
                   />
@@ -255,7 +293,7 @@ export function SettingsScreen(): JSX.Element {
               </div>
 
               <div className="muted small" style={{ padding: 'var(--sp-3)', background: 'var(--bg3)', borderRadius: 'var(--radius-sm)' }}>
-                Cost estimate: a full 60-game season with weekly columns on Haiku costs approximately a few cents. Keys are stored locally using OS secure storage and never leave your machine except to Anthropic.
+                {t('settings.costNote')}
               </div>
             </>
           )}
@@ -310,17 +348,15 @@ function VoicePanel(): JSX.Element {
   }
 
   const QUAL: Array<{ v: VoiceQuality; label: string; note: string }> = [
-    { v: 'standard', label: 'Standard', note: '~86 MB · fastest' },
-    { v: 'high', label: 'High', note: '~160 MB · recommended' },
-    { v: 'ultra', label: 'Ultra', note: '~330 MB · best fidelity' },
+    { v: 'standard', label: t('settings.fidStandard'), note: t('settings.fidStandardNote') },
+    { v: 'high', label: t('settings.fidHigh'), note: t('settings.fidHighNote') },
+    { v: 'ultra', label: t('settings.fidUltra'), note: t('settings.fidUltraNote') },
   ]
 
   return (
-    <Panel title="AI Voices">
+    <Panel title={t('settings.voices')}>
       <div className="muted" style={{ fontSize: 12.5, marginBottom: 10 }}>
-        Neural voices for commentary, staff meetings, and calls — cast per character. They
-        download themselves in the background (no button to hunt for) and run fully local and
-        offline after that; the system voice covers the gap until then.
+        {t('settings.voicesNote')}
       </div>
       <label className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 8, cursor: 'pointer', fontSize: 12.5 }}>
         <input
@@ -328,7 +364,7 @@ function VoicePanel(): JSX.Element {
           checked={voiceOn}
           onChange={(e) => { const on = e.target.checked; setVoiceEnabled(on); setVoiceOn(on) }}
         />
-        <span>Voices on <span className="muted">(master switch — commentary, meetings, calls)</span></span>
+        <span>{t('settings.voicesOn')} <span className="muted">{t('settings.voicesOnNote')}</span></span>
       </label>
       <label className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 8, cursor: 'pointer', fontSize: 12.5, opacity: voiceOn ? 1 : 0.5 }}>
         <input
@@ -337,7 +373,7 @@ function VoicePanel(): JSX.Element {
           disabled={!voiceOn}
           onChange={(e) => { const on = e.target.checked; setAutoplayEnabled(on); setAutoplay(on) }}
         />
-        <span>Autoplay scene dialogue <span className="muted">(meetings and replies speak on their own; off = click the speaker button)</span></span>
+        <span>{t('settings.autoplay')} <span className="muted">{t('settings.autoplayNote')}</span></span>
       </label>
       <label className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 12, cursor: 'pointer', fontSize: 12.5 }}>
         <input
@@ -345,10 +381,10 @@ function VoicePanel(): JSX.Element {
           checked={autoNeural}
           onChange={(e) => { const on = e.target.checked; setAutoNeuralEnabled(on); setAutoNeural(on) }}
         />
-        <span>Download & use enhanced neural voices automatically <span className="muted">(experimental)</span></span>
+        <span>{t('settings.autoNeural')} <span className="muted">{t('settings.experimental')}</span></span>
       </label>
       <div className="stack" style={{ gap: 6, marginBottom: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 600 }}>Fidelity</div>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.fidelity')}</div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           {QUAL.map((q) => (
             <button
@@ -363,7 +399,7 @@ function VoicePanel(): JSX.Element {
         </div>
         <div className="muted" style={{ fontSize: 11 }}>
           {QUAL.find((q) => q.v === quality)?.note}
-          {state === 'ready' ? ' · change takes effect after re-downloading the model.' : ''}
+          {state === 'ready' ? t('settings.fidRedownload') : ''}
         </div>
       </div>
       <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -371,24 +407,24 @@ function VoicePanel(): JSX.Element {
           * (see speak.ts) — the button is only ever a way to jump the queue, so it
           * never reads as the thing that turns neural voices on. */}
         {state === 'ready' ? (
-          <span className="chip chip-accent" style={{ fontSize: 11 }}>Neural voices ready</span>
+          <span className="chip chip-accent" style={{ fontSize: 11 }}>{t('settings.neuralReady')}</span>
         ) : state === 'downloading' ? (
-          <span className="chip" style={{ fontSize: 11 }}>Downloading…{pct > 0 ? ` ${pct}%` : ''}</span>
+          <span className="chip" style={{ fontSize: 11 }}>{t('settings.downloading')}{pct > 0 ? ` ${pct}%` : ''}</span>
         ) : !autoNeural ? (
-          <button className="btn btn-sm btn-primary" onClick={() => void download()}>Download now</button>
+          <button className="btn btn-sm btn-primary" onClick={() => void download()}>{t('settings.downloadNow')}</button>
         ) : state === 'failed' ? (
           <span className="chip" style={{ fontSize: 11 }}>
-            Couldn’t reach the voice server — retrying
-            <button className="btn btn-sm btn-ghost" style={{ marginLeft: 8 }} onClick={() => void download()}>↻ now</button>
+            {t('settings.voiceRetry')}
+            <button className="btn btn-sm btn-ghost" style={{ marginLeft: 8 }} onClick={() => void download()}>{t('settings.retryNow')}</button>
           </span>
         ) : (
-          <span className="chip" style={{ fontSize: 11 }}>Downloading in the background…</span>
+          <span className="chip" style={{ fontSize: 11 }}>{t('settings.downloadingBg')}</span>
         )}
         {state === 'ready' && (
           <>
-            <button className="btn btn-sm btn-ghost" onClick={() => test('pbp')}>▶ Commentator</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => test('coach')}>▶ Coach</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => test('physio')}>▶ Physio</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => test('pbp')}>{t('settings.testPbp')}</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => test('coach')}>{t('settings.testCoach')}</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => test('physio')}>{t('settings.testPhysio')}</button>
           </>
         )}
       </div>
@@ -400,10 +436,8 @@ function VoicePanel(): JSX.Element {
       {state === 'ready' && tooSlow && (
         <div className="stack" style={{ gap: 6, marginTop: 10, fontSize: 11.5 }}>
           <div className="muted">
-            The neural voices run slower than real time on this machine
-            {ratio > 0 ? ` (${ratio.toFixed(2)}× — under 1.0 means the words arrive after they were due)` : ''},
-            so lines are being spoken by the faster system voice instead. Standard fidelity is
-            the quickest of the three if you'd rather keep the neural cast.
+            {t('settings.tooSlow')}
+            {ratio > 0 ? <> {t('settings.tooSlowRatio', { ratio: ratio.toFixed(2) })}</> : null}
           </div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <label className="row" style={{ gap: 6, alignItems: 'center', cursor: 'pointer' }}>
@@ -412,24 +446,23 @@ function VoicePanel(): JSX.Element {
                 checked={force}
                 onChange={(e) => { const on = e.target.checked; setForceNeural(on); setForce(on) }}
               />
-              <span>Use the neural voices anyway <span className="muted">(accepting the delay)</span></span>
+              <span>{t('settings.forceNeural')} <span className="muted">{t('settings.forceNeuralNote')}</span></span>
             </label>
             <button
               className="btn btn-sm btn-ghost"
               onClick={() => { resetVoiceSpeedVerdict(); setForce(isForceNeural()) }}
-            >↻ Measure again</button>
+            >{t('settings.measureAgain')}</button>
           </div>
         </div>
       )}
       {state === 'ready' && kokoroTransport() === 'main-thread' && (
         <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
-          Synthesis is running on the interface thread on this machine, so long lines may
-          stutter the UI. (Normally it runs on a background worker.)
+          {t('settings.mainThread')}
         </div>
       )}
       {state === 'failed' && (
         <div className="muted" style={{ fontSize: 11, marginTop: 8, color: 'var(--danger)' }}>
-          Couldn’t fetch the voice model{errMsg ? `: ${errMsg}` : ''}. Check your internet connection and try again — the weights come from Hugging Face on first use.
+          {t('settings.voiceFetchFailed', { detail: errMsg ? `: ${errMsg}` : '' })}
         </div>
       )}
     </Panel>
@@ -462,7 +495,7 @@ function FeedModelPanel(): JSX.Element | null {
       const r = await bridge.download()
       const s = await bridge.status()
       setStatus(s)
-      setMsg(r.ok ? 'Model ready.' : `Download failed: ${r.message ?? 'unknown'}`)
+      setMsg(r.ok ? t('settings.feedReady') : t('settings.feedDownloadFailed', { reason: r.message ?? '?' }))
     } finally { setBusy(false) }
   }
 
@@ -470,30 +503,28 @@ function FeedModelPanel(): JSX.Element | null {
   const bundled = status?.bundled ?? false
   const sizeMb = status?.approxSizeMb ?? 1000
 
-  const statusText = bundled ? 'Included with the app' : ready ? 'Model ready' : busy ? `Downloading… ${pct}%` : 'Not installed'
+  const statusText = bundled ? t('settings.feedBundled') : ready ? t('settings.feedReady') : busy ? t('settings.feedDownloading', { pct }) : t('settings.feedNotInstalled')
   const statusColor = ready ? 'var(--green)' : 'var(--amber)'
 
   return (
-    <Panel title="Local AI Feed writer">
+    <Panel title={t('settings.feedWriter')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-        Experimental, off by default — the Feed's posts can be rewritten by a small model
-        that runs entirely on your machine (no account, no internet). The template writer
-        is always the fallback, so the Feed works even when the model isn't installed.
+        {t('settings.feedWriterNote')}
       </div>
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
         <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
           <span className="chip" style={{ color: statusColor, borderColor: statusColor }}>{statusText}</span>
           {!ready && !bundled && (
             <button className="btn btn-sm" disabled={busy} onClick={() => void doDownload()}>
-              {busy ? `Downloading… ${pct}%` : `Download model (~${Math.round(sizeMb)} MB)`}
+              {busy ? t('settings.feedDownloading', { pct }) : t('settings.feedDownload', { mb: Math.round(sizeMb) })}
             </button>
           )}
         </div>
         <ToggleRow
-          label="Rewrite Feed posts with the local model"
+          label={t('settings.feedToggle')}
           note={enabled
-            ? (ready ? 'On — posts are being rewritten locally.' : 'On — activates automatically once the model is installed.')
-            : 'Off — the Feed uses the deterministic template writer.'}
+            ? (ready ? t('settings.feedOnReady') : t('settings.feedOnPending'))
+            : t('settings.feedOff')}
           value={enabled}
           onChange={(v) => { setEnabled(v); setFeedWriterEnabled(v) }}
         />
@@ -524,9 +555,9 @@ function ToggleRow(props: {
   )
 }
 
-const ENGINE_OPTIONS: Array<{ v: MatchEngine; label: string; note: string }> = [
-  { v: 'classic', label: 'Classic', note: 'The calibrated engine the game has shipped with.' },
-  { v: 'agent', label: 'New engine (beta)', note: 'Players read the play and decide: real body contact, hits along the boards, offside and icing judged from where players are, sticks and pucks under physics. Totals stay NHL-calibrated; still being tuned.' },
+const ENGINE_OPTIONS = (): Array<{ v: MatchEngine; label: string; note: string }> => [
+  { v: 'classic', label: t('settings.engineClassic'), note: t('settings.engineClassicNote') },
+  { v: 'agent', label: t('settings.engineAgent'), note: t('settings.engineAgentNote') },
 ]
 
 /** Settings → Match engine: which engine plays your games (takes effect from the next game). */
@@ -539,11 +570,11 @@ function MatchEnginePanel(): JSX.Element {
     void client.setMatchEngine(v)
   }
   return (
-    <Panel title="Match engine">
+    <Panel title={t('settings.engine')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-        Which engine plays your club's games — watched or not. Takes effect from the next game.
+        {t('settings.engineNote')}
       </div>
-      {ENGINE_OPTIONS.map((o) => (
+      {ENGINE_OPTIONS().map((o) => (
         <label key={o.v} className="row" style={{ gap: 8, alignItems: 'flex-start', marginBottom: 8, cursor: 'pointer', fontSize: 12.5 }}>
           <input type="radio" name="match-engine" checked={engine === o.v} onChange={() => choose(o.v)} style={{ marginTop: 3 }} />
           <span>

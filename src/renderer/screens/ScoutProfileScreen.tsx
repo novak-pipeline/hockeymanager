@@ -9,6 +9,7 @@ import { FlagIcon } from '../components/FlagIcon'
 import { fmtMoney } from '../components/format'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 function stars5(v: number): string {
   const full = Math.floor(v)
@@ -48,7 +49,7 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
     <section className="stack">
       <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-3)' }}>
         {nav.canGoBack && <button className="btn btn-ghost small" onClick={nav.goBack}>← Back</button>}
-        <ScreenHeader title={data?.name ?? 'Scout'} />
+        <ScreenHeader title={data?.name ?? t('screen.scout')} />
       </div>
       <ScreenStateNotices loading={loading} error={error} empty={!data} emptyText="Scout not found." />
 

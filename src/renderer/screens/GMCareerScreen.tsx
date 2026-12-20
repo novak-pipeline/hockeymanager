@@ -6,6 +6,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const INTEREST_RANK: Record<'courting' | 'open' | 'longshot', number> = { longshot: 0, open: 1, courting: 2 }
 
@@ -127,7 +128,7 @@ export function GMCareerScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="GM Career" />
+      <ScreenHeader title={t('screen.gmCareer')} />
       <ScreenStateNotices loading={profile.loading} error={profile.error} />
       {profile.data && (
         <Panel title={profile.data.name}>

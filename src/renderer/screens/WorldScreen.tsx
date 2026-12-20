@@ -15,6 +15,7 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const TIER_LABEL: Record<CompetitionView['tier'], string> = {
   active: 'Top flight',
@@ -91,7 +92,7 @@ function NotableTable({ rows, showAge, hideRatings }: { rows: CompetitionNotable
 export function WorldScreen(props: { tab?: 'leagues' | 'international' }): JSX.Element {
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title="World">
+      <ScreenHeader title={t('screen.world')}>
         <span className="muted small">The wider hockey world — leagues, juniors &amp; international</span>
       </ScreenHeader>
       {props.tab === 'international' ? <InternationalPanel /> : <LeaguesPanel />}

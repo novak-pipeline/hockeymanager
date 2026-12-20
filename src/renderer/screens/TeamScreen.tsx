@@ -44,6 +44,7 @@ import { useShellActions } from '../components/ActionsContext'
 import { bumpRefresh, toast } from '../components/store'
 import { ThemeScope, useTeamColors } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 type TeamTab =
   | 'squad'
@@ -291,7 +292,7 @@ function ReportTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="AGM Report">
+      <ScreenHeader title={t('screen.agmReport')}>
         <span className="muted small">
           {data.agmName} · Rating {data.agmRating}{data.agmSpecialty ? ` · ${data.agmSpecialty}` : ''}
         </span>
@@ -650,7 +651,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Personnel">
+      <ScreenHeader title={t('screen.personnel')}>
         <span className="muted small">{data.teamName} · {staff.length + 3} on the payroll</span>
       </ScreenHeader>
 
@@ -859,7 +860,7 @@ function PracticeTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Practice" />
+      <ScreenHeader title={t('screen.practice')} />
 
       {/* Suggestion */}
       <Panel title="Coaching suggestion">
@@ -995,7 +996,7 @@ function TeamInfoTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Club Info" />
+      <ScreenHeader title={t('screen.clubInfo')} />
       <ScreenStateNotices
         loading={loading && !club}
         error={error}
@@ -1116,7 +1117,7 @@ function TeamInfoTabReadOnly(props: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Team Info" />
+      <ScreenHeader title={t('screen.teamInfo')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

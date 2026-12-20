@@ -6,6 +6,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 /**
  * FM-style calendar month grid.
@@ -24,7 +25,7 @@ export function CalendarScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Calendar" />
+      <ScreenHeader title={t('screen.calendar')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

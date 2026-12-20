@@ -16,6 +16,7 @@ import { getScene } from '../lib/mods'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { fmtDate } from '../components/format'
+import { useT } from '../i18n'
 
 export interface ResumeInfo {
   slot: string
@@ -25,8 +26,8 @@ export interface ResumeInfo {
   savedAt?: string
 }
 
-function phaseLabel(p: string): string {
-  return p === 'offseason' ? 'the offseason' : p === 'playoffs' ? 'the playoffs' : 'the regular season'
+function phaseLabel(p: string, t: ReturnType<typeof useT>): string {
+  return p === 'offseason' ? t('phase.in.offseason') : p === 'playoffs' ? t('phase.in.playoffs') : t('phase.in.regularSeason')
 }
 
 /** The scene backdrop, or null when the bridge/art isn't there. */
@@ -52,6 +53,7 @@ export function TitleScreen(props: {
   onQuit: () => void
 }): JSX.Element {
   const art = useSceneArt('arena-night')
+  const t = useT()
 
   return (
     <div className="title" style={art ? { backgroundImage: `url(${art})` } : undefined}>
@@ -67,10 +69,10 @@ export function TitleScreen(props: {
             <MenuItem
               primary
               icon={<Icons.Play />}
-              label="Continue"
-              sub={`${props.resume.teamName} · ${props.resume.year}, ${phaseLabel(props.resume.phase)}${
-                props.resume.savedAt ? ` · saved ${fmtDate(props.resume.savedAt)}` : ''
-              }`}
+              label={t('title.continue')}
+              sub={t('title.continueSub', {
+                team: props.resume.teamName, year: props.resume.year, phase: phaseLabel(props.resume.phase, t),
+              }) + (props.resume.savedAt ? t('title.savedOn', { date: fmtDate(props.resume.savedAt) }) : '')}
               disabled={props.busy}
               onClick={props.onContinue}
               autoFocus
@@ -78,41 +80,39 @@ export function TitleScreen(props: {
           )}
           <MenuItem
             icon={<Icons.Briefcase />}
-            label="New career"
-            sub="Choose a database, a world and the club whose job you want"
+            label={t('title.newCareer')}
+            sub={t('title.newCareerSub')}
             disabled={props.busy}
             onClick={props.onNewCareer}
             autoFocus={!props.resume}
           />
           <MenuItem
             icon={<Icons.History />}
-            label="Load career"
-            sub={props.saveCount === 0
-              ? 'No saved careers yet'
-              : `${props.saveCount} saved ${props.saveCount === 1 ? 'career' : 'careers'}`}
+            label={t('title.loadCareer')}
+            sub={props.saveCount === 0 ? t('title.loadNone') : t('title.loadCount', { count: props.saveCount })}
             disabled={props.busy || props.saveCount === 0}
             onClick={props.onLoad}
           />
           <MenuItem
             icon={<Icons.Settings />}
-            label="Settings"
-            sub="Presentation, voices and the writer"
+            label={t('title.settings')}
+            sub={t('title.settingsSub')}
             disabled={props.busy}
             onClick={props.onSettings}
           />
           <MenuItem
             icon={<Icons.Back />}
-            label="Quit"
-            sub="Close the game"
+            label={t('title.quit')}
+            sub={t('title.quitSub')}
             disabled={props.busy}
             onClick={props.onQuit}
           />
         </nav>
 
         <footer className="title-foot">
-          <span>Engine {props.engineVersion}</span>
+          <span>{t('title.engine', { version: props.engineVersion })}</span>
           <span className="title-foot-dot">·</span>
-          <span>Fictional database. Community rosters load as mods.</span>
+          <span>{t('title.footNote')}</span>
         </footer>
       </div>
     </div>

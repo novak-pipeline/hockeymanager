@@ -7,6 +7,7 @@
 import type { MediaCircuitView, MediaCircuitRowView } from '../../worker/protocol'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 /** Colour + tone for each standing band. */
 function standingStyle(standing: MediaCircuitRowView['standing']): { color: string; bg: string } {
@@ -132,7 +133,7 @@ export function MediaCircuitScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Media Circuit">
+      <ScreenHeader title={t('screen.mediaCircuit')}>
         <span className="muted small">
           How you handle the {d.teamName} beat — every press-conference answer shifts a lasting relationship
         </span>

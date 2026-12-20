@@ -12,6 +12,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const MEDICAL_COLS = sortColumns<MedicalRow>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -233,7 +234,7 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Medical Center">
+      <ScreenHeader title={t('screen.medical')}>
         <span className="muted small">
           {d.injuredCount} injured · {d.rows.filter((r) => r.riskLabel === 'High').length} high-risk
         </span>

@@ -15,6 +15,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 // #188 roles tab: fixed display order for the squad-status dropdown.
 const ROLE_ORDER: SquadStatus[] = ['keyPlayer', 'coreStarter', 'rotation', 'topProspect', 'prospect', 'surplus']
@@ -196,7 +197,7 @@ export function SquadPlannerScreen(props: { teamId?: string } = {}): JSX.Element
 
   return (
     <section className="stack">
-      <ScreenHeader title="Roster Planner">
+      <ScreenHeader title={t('screen.rosterPlanner')}>
         <span className="muted small">Experience matrix · ⧗ = expiring deal</span>
       </ScreenHeader>
 

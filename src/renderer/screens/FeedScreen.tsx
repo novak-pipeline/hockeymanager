@@ -33,6 +33,7 @@ import { useNav } from '../components/NavContext'
 import { ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { BeatReader } from '../components/BeatReader'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 type Tab = 'foryou' | 'following' | 'media' | 'wire' | 'beat'
 
@@ -124,7 +125,7 @@ export function FeedScreen(props: { beatTeamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="The Feed">
+      <ScreenHeader title={t('screen.feed')}>
         <span className="muted small">
           {account ? 'Viewing one account' : TABS.find((t) => t.id === tab)?.hint}
         </span>

@@ -31,6 +31,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 /* ═══════════════════════════════════════════════════════════════════
    Helpers
@@ -1220,7 +1221,7 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Analytics Hub">
+      <ScreenHeader title={t('screen.analyticsHub')}>
         <span className="muted small">SciSports-style team analytics · All rates per 60 min</span>
       </ScreenHeader>
       <ScreenStateNotices
@@ -1285,7 +1286,7 @@ function HireAnalystPanel({
   const fmtSalary = (n: number): string => `$${(n / 1e6).toFixed(2)}M`
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title="Data Hub — Locked">
+      <ScreenHeader title={t('screen.dataHubLocked')}>
         <span className="muted small">Hire a Data Analyst to unlock analytics</span>
       </ScreenHeader>
       <Panel title="Analytics department">
@@ -1406,7 +1407,7 @@ export function DataHubScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Analytics Hub">
+      <ScreenHeader title={t('screen.analyticsHub')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
           {/* Scope toggle */}
           <div style={{ display: 'flex', borderRadius: 4, border: '1px solid var(--line)', overflow: 'hidden' }}>

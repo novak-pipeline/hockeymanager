@@ -30,6 +30,7 @@ import { DraftScreen } from './DraftScreen'
 import { OffseasonScreen } from './OffseasonScreen'
 import { PlayoffsScreen } from './PlayoffsScreen'
 import { ScheduleScreen } from './ScheduleScreen'
+import { t } from '../i18n'
 
 type LeagueTab =
   | 'leagueOverview'
@@ -116,7 +117,7 @@ function LeagueOverviewTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="League Overview" />
+      <ScreenHeader title={t('screen.leagueOverview')} />
 
       {errorLeaders && <Notice kind="warn">{errorLeaders}</Notice>}
       {loadingLeaders && !leaders && <Notice kind="info">Loading leaders…</Notice>}
@@ -341,7 +342,7 @@ function LeagueTeamStatsTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Team Stats" />
+      <ScreenHeader title={t('screen.teamStats')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
@@ -477,7 +478,7 @@ function LeagueTransactionsTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Transactions" />
+      <ScreenHeader title={t('screen.transactions')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
@@ -567,7 +568,7 @@ function LeagueScoreboardTab(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Scoreboard" />
+      <ScreenHeader title={t('screen.scoreboard')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

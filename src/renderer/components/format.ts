@@ -3,6 +3,8 @@
  * everything presentational lives here so screens agree on formats.
  */
 
+import { fmtDayMonth, getLanguage } from '../i18n'
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** Nation name (as imported from the EHM DB) → ISO-3166 alpha-2 for flag emoji. */
@@ -41,6 +43,8 @@ export function fmtDate(iso: string): string {
   if (!m) return iso
   const month = MONTHS[Number(m[2]) - 1]
   if (!month) return iso
+  // Other languages take the locale's own short date ("12. Okt. 2026").
+  if (getLanguage() !== 'en') return `${fmtDayMonth(Number(m[2]), Number(m[3]))} ${m[1]}`
   return `${Number(m[3])} ${month} ${m[1]}`
 }
 

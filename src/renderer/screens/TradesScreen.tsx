@@ -23,6 +23,7 @@ import { fmtMoney } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useUserTeamId } from '../components/UserTeamContext'
 import { toast } from '../components/store'
+import { t } from '../i18n'
 
 // ─── asset chips ──────────────────────────────────────────────────────────────
 
@@ -1876,7 +1877,7 @@ export function TradesScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Trade Centre">
+      <ScreenHeader title={t('screen.tradeCentre')}>
         {data && (
           <span className={data.tradingOpen ? 'chip chip-success' : 'chip chip-danger'}>
             {data.tradingOpen ? 'Trading open' : 'Deadline passed — frozen'}

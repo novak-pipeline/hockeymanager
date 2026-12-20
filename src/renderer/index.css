@@ -985,6 +985,24 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   margin-left: auto;
 }
 
+/* The Continue label names where time goes ("Continue — development camp,
+   day 1"); in German and other long languages it would run off the window.
+   Let it take two tight lines inside the 52px bar instead of clipping. */
+.topnav-actions { min-width: 0; flex-shrink: 1; }
+.topnav-actions .btn-hero {
+  white-space: normal;
+  hyphens: auto;
+  max-width: 190px;
+  min-width: 120px;
+  flex-shrink: 1;
+  line-height: 1.15;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  text-align: center;
+}
+.topnav-date-sub > span { white-space: nowrap; }
+.topnav-actions .sim-secondary, .topnav-actions .topnav-util-btn { flex-shrink: 0; }
+
 /* Save/Load small icon buttons */
 .topnav-util-btn {
   display: inline-flex;
@@ -2753,7 +2771,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   text-transform: uppercase;
 }
 .brief-text { margin: 10px 0 0; font-size: var(--fs-md); line-height: var(--lh-normal); color: var(--text); }
-.brief-cta { width: 100%; margin-top: var(--sp-4); }
+.brief-cta { width: 100%; margin-top: var(--sp-4); white-space: normal; text-align: center; line-height: 1.25; }
 
 /* Settings reached from the title screen. */
 .prelude {

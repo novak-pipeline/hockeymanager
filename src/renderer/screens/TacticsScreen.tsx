@@ -15,6 +15,7 @@ import { moraleColor, moraleWord, rosterFitWord } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
+import { t } from '../i18n'
 
 /* ── helpers ── */
 
@@ -1220,7 +1221,7 @@ export function TacticsScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Tactics &amp; Lines">
+      <ScreenHeader title={t('screen.tactics')}>
         <span className="muted small">
           Your coach owns the system — you set the lineup.{' '}
           <span style={{ color: saving ? 'var(--amber, #f59e0b)' : 'var(--success)' }}>

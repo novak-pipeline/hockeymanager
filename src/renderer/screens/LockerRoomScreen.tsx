@@ -6,6 +6,7 @@ import { OverallStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 /* ── helpers ── */
 
@@ -461,7 +462,7 @@ export function LockerRoomScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Locker Room" />
+      <ScreenHeader title={t('screen.lockerRoom')} />
 
       {error && <Notice kind="warn">{error}</Notice>}
       {loading && !data && <Notice kind="info">Loading…</Notice>}

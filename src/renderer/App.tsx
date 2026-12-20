@@ -70,6 +70,7 @@ import { SaveManager } from './components/SaveManager'
 import { WrappedHost } from './components/WrappedOverlay'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { getMatchEngine } from './lib/matchEngine'
+import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
 type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
@@ -93,6 +94,9 @@ function writeWatchMode(v: WatchMode): void {
  * and calendar actions to every screen.
  */
 export function App(): JSX.Element {
+  // Language is an app setting; reading it here re-renders the whole tree when
+  // Settings switches it, so the change applies without a restart.
+  useLanguage()
   const [client, setClient] = useState<SimClient | null>(null)
   const [engine, setEngine] = useState('…')
   const [phase, setPhase] = useState<AppPhase>('title')
@@ -236,7 +240,7 @@ export function App(): JSX.Element {
           {phase === 'settings' && (
             <div className="prelude">
               <button className="setup-back" onClick={() => setPhase('title')}>
-                <Icon size={14}><Icons.Back /></Icon> Main menu
+                <Icon size={14}><Icons.Back /></Icon> {t('common.mainMenu')}
               </button>
               <SettingsScreen />
             </div>

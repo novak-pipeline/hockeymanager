@@ -46,6 +46,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { RadarChart } from '../components/RadarChart'
 import { ThemeScope } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 /* ── Scout this player: send a scout straight from the profile ───────────────── */
 /** Playtest #23: add the player to the scouting shortlist straight from his
@@ -2404,7 +2405,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
   if (error) {
     return (
       <section className="stack">
-        <ScreenHeader title="Player">
+        <ScreenHeader title={t('screen.player')}>
           <button className="btn btn-ghost" onClick={() => nav.navigate('squad')}>← Squad</button>
         </ScreenHeader>
         <Notice kind="warn">{error}</Notice>
@@ -2415,7 +2416,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
   if (!data) {
     return (
       <section className="stack">
-        <ScreenHeader title="Player">
+        <ScreenHeader title={t('screen.player')}>
           <button className="btn btn-ghost" onClick={() => nav.navigate('squad')}>← Squad</button>
         </ScreenHeader>
         <Notice kind="info">{loading ? 'Loading…' : 'Player not found.'}</Notice>

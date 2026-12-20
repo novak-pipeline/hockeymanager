@@ -18,6 +18,7 @@ import type { TeamInfo } from '../../worker/protocol'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useSceneArt } from './TitleScreen'
+import { t, useT } from '../i18n'
 
 type Sort = 'rating' | 'name' | 'division'
 
@@ -31,29 +32,29 @@ function situation(rank: number, total: number): { label: string; tone: string; 
   const pct = rank / total
   if (pct <= 0.16) {
     return {
-      label: 'Win now',
+      label: t('picker.sit.winNow'),
       tone: 'var(--amber)',
-      brief: 'A contender. The room is built, the cap is committed and anything short of a deep run will be called a failure.',
+      brief: t('picker.sit.winNowBrief'),
     }
   }
   if (pct <= 0.4) {
     return {
-      label: 'Playoff push',
+      label: t('picker.sit.push'),
       tone: 'var(--green)',
-      brief: 'A playoff club with a hole or two. One good deadline turns this into a real season; one bad month turns it into a rebuild.',
+      brief: t('picker.sit.pushBrief'),
     }
   }
   if (pct <= 0.7) {
     return {
-      label: 'On the bubble',
+      label: t('picker.sit.bubble'),
       tone: 'var(--cyan)',
-      brief: 'The hardest job in hockey: good enough to chase a spot, not good enough to buy one. Every decision here is a real decision.',
+      brief: t('picker.sit.bubbleBrief'),
     }
   }
   return {
-    label: 'Rebuild',
+    label: t('picker.sit.rebuild'),
     tone: 'var(--violet-h)',
-    brief: 'Draft capital, patience and a board that will let you use both — for a while. Judge this one in year three.',
+    brief: t('picker.sit.rebuildBrief'),
   }
 }
 
@@ -64,6 +65,7 @@ export function ClubPickerScreen(props: {
   onBack: () => void
 }): JSX.Element {
   const art = useSceneArt('arena-night')
+  useT()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('rating')
   const [conf, setConf] = useState<string>('all')
@@ -115,10 +117,10 @@ export function ClubPickerScreen(props: {
       <div className="picker2-inner">
         <header className="picker2-head">
           <button className="setup-back" onClick={props.onBack} disabled={props.busy}>
-            <Icon size={14}><Icons.Back /></Icon> Back
+            <Icon size={14}><Icons.Back /></Icon> {t('common.back')}
           </button>
-          <div className="setup-step">Step 2 of 2</div>
-          <h1 className="setup-title">Choose your club</h1>
+          <div className="setup-step">{t('picker.step2')}</div>
+          <h1 className="setup-title">{t('picker.title')}</h1>
         </header>
 
         <div className="picker2-tools">
@@ -126,29 +128,29 @@ export function ClubPickerScreen(props: {
             className="input picker2-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search club, city or division"
-            aria-label="Search clubs"
+            placeholder={t('picker.search')}
+            aria-label={t('picker.searchAria')}
           />
           <select
             className="input picker2-select"
             value={conf}
             onChange={(e) => setConf(e.target.value)}
-            aria-label="Filter by conference"
+            aria-label={t('picker.confAria')}
           >
-            <option value="all">All conferences</option>
+            <option value="all">{t('picker.allConf')}</option>
             {conferences.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <select
             className="input picker2-select"
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
-            aria-label="Sort clubs"
+            aria-label={t('picker.sortAria')}
           >
-            <option value="rating">Sort: squad rating</option>
-            <option value="name">Sort: name</option>
-            <option value="division">Sort: conference &amp; division</option>
+            <option value="rating">{t('picker.sortRating')}</option>
+            <option value="name">{t('picker.sortName')}</option>
+            <option value="division">{t('picker.sortDivision')}</option>
           </select>
-          <span className="picker2-count">{shown.length} of {props.teams.length}</span>
+          <span className="picker2-count">{t('picker.count', { shown: shown.length, total: props.teams.length })}</span>
         </div>
 
         <div className="picker2-body">
@@ -184,7 +186,7 @@ export function ClubPickerScreen(props: {
               )
             })}
             {shown.length === 0 && (
-              <p className="savemgr-empty">No club matches “{query}”.</p>
+              <p className="savemgr-empty">{t('picker.noMatch', { query })}</p>
             )}
           </div>
 
@@ -203,11 +205,11 @@ export function ClubPickerScreen(props: {
                 <div className="brief-stats">
                   <span>
                     <strong>{club.strength}</strong>
-                    <span className="brief-stat-label">Squad rating</span>
+                    <span className="brief-stat-label">{t('picker.squadRating')}</span>
                   </span>
                   <span>
                     <strong>{rank}<span className="brief-of">/{props.teams.length}</span></strong>
-                    <span className="brief-stat-label">League rank</span>
+                    <span className="brief-stat-label">{t('picker.leagueRank')}</span>
                   </span>
                 </div>
 
@@ -221,17 +223,14 @@ export function ClubPickerScreen(props: {
                   onClick={() => props.onPick(club)}
                   disabled={props.busy}
                 >
-                  {props.busy ? 'Taking the job…' : `Take the ${club.name} job`}
+                  {props.busy ? t('picker.taking') : t('picker.take', { club: club.name })}
                 </button>
                 {props.busy && (
-                  <p className="setup-progress">
-                    Simulating the season before your arrival — standings, storylines and a draft
-                    class are being written.
-                  </p>
+                  <p className="setup-progress">{t('picker.progress')}</p>
                 )}
               </>
             ) : (
-              <p className="savemgr-empty">Pick a club to read the brief.</p>
+              <p className="savemgr-empty">{t('picker.pickHint')}</p>
             )}
           </aside>
         </div>

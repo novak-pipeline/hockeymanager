@@ -12,6 +12,7 @@ import { useTeamColorMap, colorFromMap } from '../components/Crest'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const BOX_SKATER_COLS = sortColumns<BoxScoreSkaterRow>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -61,7 +62,7 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
   if (error) {
     return (
       <section>
-        <ScreenHeader title="Match Center" />
+        <ScreenHeader title={t('screen.matchCenter')} />
         <Notice kind="warn">{error}</Notice>
       </section>
     )
@@ -69,7 +70,7 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
   if (!data) {
     return (
       <section>
-        <ScreenHeader title="Match Center" />
+        <ScreenHeader title={t('screen.matchCenter')} />
         <Notice kind="info">
           {loading ? 'Loading…' : 'No completed user game yet.'}
         </Notice>
@@ -87,7 +88,7 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
 
   return (
     <section className="stack">
-      <ScreenHeader title="Match Center" />
+      <ScreenHeader title={t('screen.matchCenter')} />
 
       {/* Scoreline hero */}
       <Panel>
