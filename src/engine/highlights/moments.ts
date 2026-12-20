@@ -29,6 +29,8 @@ export type MomentKind =
   | 'shutoutSave'
   | 'bigHit'
   | 'fight'
+  /** A goal by a ranked draft prospect in his own league (prospects.ts); never in the daily picks or the Top 5. */
+  | 'prospectGoal'
 
 /**
  * Base score per kind. A day posts the league's best moment at or above DAILY_FLOOR, and the best moment of the
@@ -47,6 +49,7 @@ export const MOMENT_BASE: Record<MomentKind, number> = {
   lateSave: 52,
   bigHit: 48,
   shutoutSave: 46,
+  prospectGoal: 0,
 }
 export const BONUS = { playoff: 10, userClub: 12, lateClose: 6 } as const
 export const DAILY_FLOOR = 64
@@ -82,6 +85,10 @@ export interface HighlightMoment {
   number?: number
   /** Goals tonight by the scorer, this one included (hat tricks). */
   tonight?: number
+  /** prospectGoal: his place on the public draft board when the post went up, his league, the draft year. */
+  rank?: number
+  league?: string
+  draftYear?: number
   /** 'real' = cut from a watched game's own stream; 'reenact' = re-created from the sheet when asked for. */
   tape: 'real' | 'reenact'
 }

@@ -121,6 +121,8 @@ export interface SimWorldDayArgs {
   year: number
   /** When provided, prospects/players in these leagues can get injured too. */
   rng?: Rng
+  /** Called after each game with its result (read only): the highlights desk logs draft prospects' goals from it. */
+  onGame?: (game: { competition: Competition; home: Team; away: Team; result: ReturnType<typeof quickSimGame> }) => void
 }
 
 /**
@@ -163,6 +165,7 @@ export function simWorldDay(args: SimWorldDayArgs): { gamesPlayed: number } {
           .map(([pid, s]) => ({ player: args.resolve(pid), toi: s.toi }))
         rollInjuries({ participants, rng: args.rng })
       }
+      args.onGame?.({ competition: comp, home, away, result: res })
       gamesPlayed++
     }
   }

@@ -13,6 +13,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { useHighlights } from '../components/playback/HighlightPlayer'
 
 /** The analyst board. "Move" only exists once there is a previous board. */
 function analystCols(showMove: boolean, showOdds: boolean) {
@@ -203,6 +204,17 @@ export function DraftRankingsScreen(): JSX.Element {
                     <PlayerLink playerId={p.playerId} name={p.name} />
                     {p.eligibility === 'reentry' && (
                       <span className="muted small" title="Re-entry eligible (passed over)"> · RE</span>
+                    )}
+                    {p.tape && p.tape.length > 0 && (
+                      <button
+                        type="button"
+                        className="prospect-tape"
+                        data-testid="prospect-tape"
+                        title={t('highlights.prospects')}
+                        onClick={() => useHighlights.getState().show({ title: `${p.name} · ${t('highlights.prospects')}`, momentIds: [p.tape![0]!] })}
+                      >
+                        ▶ {t('highlights.tape')}
+                      </button>
                     )}
                   </td>
                   <td style={{ textAlign: 'center' }}>{p.age}</td>

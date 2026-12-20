@@ -52,6 +52,9 @@ try {
   for (let k = 0; k < 3; k++) { await win.keyboard.press('Escape'); await win.waitForTimeout(200) }
   await bw.evaluate((b) => { b.setContentSize(1600, 960) })
   await win.waitForTimeout(800)
+  // an incoming phone call would sit over the corner of every shot
+  const decline = win.locator('button:has-text("Decline")')
+  if (await decline.count()) { await decline.first().click().catch(() => {}); await win.waitForTimeout(400) }
 
   if (!PROSPECTS) {
     // The Feed lives under the news area: try the sidebar, then a tab.
@@ -89,7 +92,8 @@ try {
     } else note('no Top 5 post in this save')
   } else {
     await side('Recruitment')
-    await win.getByRole('button', { name: /Rankings/ }).first().click({ timeout: 15000 })
+    // the draft board's tab (analyst board is the default view)
+    await win.locator('.subnav-item:has-text("Draft Board"), button:has-text("Draft Board"), a:has-text("Draft Board")').first().click({ timeout: 15000 })
     await win.waitForSelector('[data-testid="prospect-tape"]', { timeout: 30000 })
     await shot('11-rankings', 900)
     await win.locator('[data-testid="prospect-tape"]').first().click()

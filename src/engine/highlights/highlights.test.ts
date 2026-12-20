@@ -13,6 +13,7 @@ import { findMoments, pickDaily, pickTop5, MOMENT_BASE, type HighlightMoment, ty
 import { captionFor, clockPhrase, top5Body, type CaptionNames } from './captions'
 import { reenact } from './reenact'
 import { cutTape, tapeHasPicture } from './tape'
+import { nextProspectPost, prospectGoals } from './prospects'
 
 const P = (id: string): PlayerId => id as PlayerId
 const goal = (period: number, t: number, scorer: string, strength: 'ev' | 'pp' | 'sh' | 'en' = 'ev', assists: string[] = []): GameEvent =>
@@ -120,7 +121,7 @@ describe('captions', () => {
           id: `x${kind}${i}`, gameKey: 'g', year: 2026, day: 5, playoff: false, kind, score: 60,
           period: kind === 'otWinner' ? 4 + (i % 2) : 3, t: kind === 'otWinner' ? 75 : 1110, homeTeamId: 'H', awayTeamId: 'A', homeSide: i % 2 === 0,
           playerId: goalie ? 'hG' : 'h1', ...(i % 3 === 0 ? {} : { assists: i % 3 === 1 ? ['h2'] : ['h2', 'h3'] }), otherId: 'a1', strength: 'ev',
-          scoreAfter: { home: 3, away: 2 }, final: { home: 3, away: 2, overtime: kind === 'otWinner', shootout: false }, number: kind === 'careerHundred' ? 300 : 50, tape: 'reenact',
+          scoreAfter: { home: 3, away: 2 }, final: { home: 3, away: 2, overtime: kind === 'otWinner', shootout: false }, number: kind === 'careerHundred' ? 300 : 50, rank: 4, league: 'OHL', draftYear: 2027, tape: 'reenact',
         }
         const c = captionFor(mo, names)
         expect(c, c).not.toMatch(/\{|\}|undefined|NaN|  /)
@@ -143,6 +144,35 @@ describe('captions', () => {
     expect(body[0]).toBe('Top 5 plays of the week.')
     expect(body[1]).toMatch(/^5\. Ryan Kowal \(HAL\), hat trick vs ATL$/)
     expect(body[5]).toMatch(/^1\. /)
+  })
+})
+
+describe('the draft class on tape', () => {
+  const base = {
+    gameKey: 'w1', year: 2026, day: 120, homeTeamId: 'J1', awayTeamId: 'J2', homeGoals: 3, awayGoals: 2, decidedBy: 'regulation' as const,
+    league: 'OHL', draftYear: 2027, isHomePlayer: (id: string) => id.startsWith('h'),
+  }
+  it('logs a ranked prospect once a game, his first goal, never an empty-netter, ranked best first', () => {
+    const s: GameStream = [goal(1, 100, 'h1', 'en'), goal(1, 300, 'h1', 'pp', ['h2']), goal(2, 50, 'a1'), goal(3, 400, 'h1'), goal(3, 900, 'h3')]
+    const ms = prospectGoals(s, { ...base, rankOf: (id) => ({ h1: 3, a1: 12 } as Record<string, number>)[id] })
+    expect(ms.map((m) => [m.playerId, m.t, m.strength, m.rank])).toEqual([['h1', 300, 'pp', 3], ['a1', 50, 'ev', 12]])
+    expect(ms[0]!.scoreAfter).toEqual({ home: 2, away: 0 })
+    expect(ms[0]!.assists).toEqual(['h2'])
+    expect(ms[0]!.score).toBeGreaterThan(ms[1]!.score)
+    const c = captionFor({ ...ms[0]!, id: 'x' }, names)
+    expect(c).toMatch(/Ryan Kowal/)
+    expect(c).not.toMatch(/\{|undefined/)
+  })
+  it('posts the best-ranked kid not yet shown this spring, his latest goal', () => {
+    const s: GameStream = [goal(1, 300, 'h1'), goal(2, 50, 'a1')]
+    const rankOf = (id: string): number | undefined => ({ h1: 3, a1: 12 } as Record<string, number>)[id]
+    const day1 = prospectGoals(s, { ...base, rankOf })
+    const day2 = prospectGoals(s, { ...base, gameKey: 'w2', day: 125, rankOf })
+    const all = [...day1, ...day2]
+    expect(nextProspectPost(all, 2026, [], rankOf)!.id).toBe(day2[0]!.id)
+    expect(nextProspectPost(all, 2026, ['2026:h1'], rankOf)!.playerId).toBe('a1')
+    expect(nextProspectPost(all, 2026, ['2026:h1', '2026:a1'], rankOf)).toBeNull()
+    expect(nextProspectPost(all, 2027, [], rankOf)).toBeNull()
   })
 })
 

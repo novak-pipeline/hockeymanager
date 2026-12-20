@@ -111,6 +111,12 @@ const POOLS: Record<MomentKind, string[]> = {
     'Fight: {who} and {other}, {clock}.',
     '{who} vs {other} {clock}. {final}.',
   ],
+  prospectGoal: [
+    '{who} is No. {rank} on the {draft} draft board. Here he scores for {team} in the {league}, {clock} against {opp}. {final}.',
+    'Before the draft, a look at {who} ({league}, No. {rank} on the board). He scores {clock} against {opp}, {assist}. {final}.',
+    '{who}, ranked No. {rank} for the {draft} draft, scores {clock} for {team}. {final}.',
+    'The {draft} class on tape: {who} of {team} ({league}) scores {clock} against {opp}, {assist}. {final}.',
+  ],
 }
 
 /** What the Top 5 calls each kind, in a few words. */
@@ -127,6 +133,7 @@ const KIND_LABEL: Record<MomentKind, (m: HighlightMoment) => string> = {
   shutoutSave: () => 'shutout save',
   bigHit: () => 'big hit',
   fight: () => 'fight',
+  prospectGoal: (m) => `goal for his ${m.league ?? 'junior'} club`,
 }
 
 function ordinalOf(n: number): string {
@@ -152,6 +159,9 @@ function slots(m: HighlightMoment, n: CaptionNames): Record<string, string> {
     after,
     num: String(m.number ?? ''),
     numth: ordinalOf(m.number ?? 0),
+    rank: String(m.rank ?? ''),
+    league: m.league ?? '',
+    draft: String(m.draftYear ?? m.year),
   }
 }
 

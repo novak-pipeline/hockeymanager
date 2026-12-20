@@ -18,6 +18,7 @@ export const TAPE_WINDOW: Record<MomentKind | 'prospect', { before: number; afte
   careerHundred: { before: 9, after: 3.5 },
   shorthanded: { before: 9, after: 3.5 },
   prospect: { before: 9, after: 3.5 },
+  prospectGoal: { before: 9, after: 3.5 },
   lateSave: { before: 6, after: 2.5 },
   shutoutSave: { before: 6, after: 2.5 },
   bigHit: { before: 5, after: 3 },

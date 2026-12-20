@@ -3493,3 +3493,10 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
 .opening-night.is-full { padding: var(--sp-3) var(--sp-4); gap: 8px; max-width: 760px; margin-bottom: var(--sp-4); }
 .opening-night.is-full .opening-night-headline { font-size: 17px; }
 .opening-night.is-full .opening-night-threads { flex-direction: column; font-size: 13px; }
+
+/* Draft rankings: a prospect's goal on tape (src/engine/highlights/prospects.ts) */
+.prospect-tape {
+  margin-left: 8px; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 600;
+  background: rgba(124, 92, 255, 0.16); color: var(--text, #e6e8ee); border: 1px solid rgba(124, 92, 255, 0.45); cursor: pointer;
+}
+.prospect-tape:hover { background: rgba(124, 92, 255, 0.3); }

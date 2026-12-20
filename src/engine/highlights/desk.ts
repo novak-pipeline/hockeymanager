@@ -39,10 +39,20 @@ export interface HighlightDeskState {
   games: Array<[string, DeskGame]>
   tapes: Array<[string, DeskTape]>
   lastTop5: number
+  /** The draft class on tape (prospects.ts): ranked prospects' goals in their own leagues, and those games' lineups. */
+  prospects: HighlightMoment[]
+  prospectGames: Array<[string, DeskGame]>
+  /** The public board's top ranks as read at the start of the week (kept so a reload reads the same board). */
+  prospectBoard: { week: number; ranks: Array<[string, number]> } | null
+  /** `${year}:${playerId}` for every prospect posted, so each kid is shown once a spring. */
+  prospectPosted: string[]
+  lastProspectPost: number
 }
 
+export const PROSPECT_LIMITS = { moments: 80, games: 60, posted: 64 } as const
+
 export function emptyDesk(): HighlightDeskState {
-  return { moments: [], games: [], tapes: [], lastTop5: 0 }
+  return { moments: [], games: [], tapes: [], lastTop5: 0, prospects: [], prospectGames: [], prospectBoard: null, prospectPosted: [], lastProspectPost: 0 }
 }
 
 /** A day key that orders across seasons. */
@@ -70,6 +80,17 @@ export function deskAddTape(desk: HighlightDeskState, momentId: string, t: DeskT
   cap(desk.tapes, DESK_LIMITS.tapes)
 }
 
+export function deskAddProspect(desk: HighlightDeskState, m: HighlightMoment, key: string, g: DeskGame): void {
+  if (desk.prospects.some((x) => x.id === m.id)) return
+  desk.prospects.push(m)
+  cap(desk.prospects, PROSPECT_LIMITS.moments)
+  if (!desk.prospectGames.some(([k]) => k === key)) desk.prospectGames.push([key, g])
+  // drop games no kept moment points at, then cap
+  const live = new Set(desk.prospects.map((x) => x.gameKey))
+  desk.prospectGames = desk.prospectGames.filter(([k]) => live.has(k))
+  cap(desk.prospectGames, PROSPECT_LIMITS.games)
+}
+
 /** The week's moments since the last Top 5 (inclusive of today). */
 export function momentsSince(desk: HighlightDeskState, fromKey: number, toKey: number): HighlightMoment[] {
   return desk.moments.filter((m) => {
@@ -87,5 +108,10 @@ export function normalizeDesk(x: unknown): HighlightDeskState {
     games: Array.isArray(d.games) ? d.games : [],
     tapes: Array.isArray(d.tapes) ? d.tapes : [],
     lastTop5: typeof d.lastTop5 === 'number' ? d.lastTop5 : 0,
+    prospects: Array.isArray(d.prospects) ? d.prospects : [],
+    prospectGames: Array.isArray(d.prospectGames) ? d.prospectGames : [],
+    prospectBoard: d.prospectBoard && typeof d.prospectBoard === 'object' && Array.isArray(d.prospectBoard.ranks) ? d.prospectBoard : null,
+    prospectPosted: Array.isArray(d.prospectPosted) ? d.prospectPosted : [],
+    lastProspectPost: typeof d.lastProspectPost === 'number' ? d.lastProspectPost : 0,
   }
 }
