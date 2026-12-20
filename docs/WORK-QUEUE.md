@@ -7,12 +7,11 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 ## Running
 - [ ] 32-club fictional default league, 82 games, NHL parity + per-club identity data (agent)
 - [ ] Localization slice 1: i18n foundation, UI chrome in German, overflow checker (agent)
-- [ ] Skating posture from real footage, mocap as reference (Astra, mocap7)
-- [ ] NHL data fetch for the development audit (K:\nhl-data, outside the repo)
-- [ ] Prose audit, 4 seasons (feeds the story design doc)
+- [ ] Skating posture from real footage (Astra): mocap7 + mocap8 committed on codex/mocap1 (push/recovery/glide/carry now match; pops 344->22); mocap9 running on stop + crossover; merge to improve-loop after it passes
+- [ ] Development audit: real NHL curves done (K:\nhl-data\curves.md); our 6-season aging audit running (src/engine/audit/agingAudit.harness.test.ts)
 
 ## Next, in order
-1. Story design doc for Max: stale text (most-seen lines, 8+ variants), ~50 decision events, "the world remembers" (trade trees, history facts from the save, callbacks). Max approves before code.
+1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
 2. Development audit vs real NHL careers, then fixes (aging curves, minutes not games, injury wear, dev/skills/goalie coaches, rushed/buried prospects, sheltered minutes).
 3. Jersey and crest rendering from the per-club identity specs (after the 32 clubs land); kit sheet to Max.
 4. Trading audit vs NHL behaviour and FM/EHM, then fixes; market temperature + one-click counters (gap 8).
@@ -33,5 +32,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- 2026-12-20 Rumour mill: league clubs only + situation lines (f3befdfd); point streaks post at 7 games (a5d889f0); repetition 6.70 -> 5.87
+- 2026-12-20 Story design doc (054bb606), approved
 - 2026-12-20 Inbox: Remind me (80ddd401), Needs me filter (6a255772)
 - 2026-12-19 Team cohesion reads the current lines (247d8804)
