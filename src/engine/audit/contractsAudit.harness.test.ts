@@ -27,7 +27,7 @@ import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
-import { askTerms, capFloorFor, capUsedFor, contractStatus } from '@engine/league/contracts'
+import { askTerms, capFloorFor, capUsedFor, contractStatus, ownClubAsk } from '@engine/league/contracts'
 import { Career } from '../career/career'
 import { runAutopilot } from '../career/autopilot/autopilot'
 
@@ -386,6 +386,8 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
     const openings: any[] = []
     const batteries: any[] = []
     const classes: any[] = []
+    const arbReads: any[] = []
+    let arbYear = -1
     let openedYear = -1
     let windowYear = -1
     let julyYear = -1
@@ -451,6 +453,20 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
           })
           classes.push({ year: c.year, leakedRfas: leaked, faDay: c.offseason.faDay, size: (c.faPool as any[]).length, n60: men.length, n70: men.filter((p: any) => ratedOverall(p) >= 70).length, n75: men.filter((p: any) => ratedOverall(p) >= 75).length, statusOf70: tally(men.filter((p: any) => ratedOverall(p) >= 70), (p: any) => `${contractStatus(p)} a${ageBucket(p.age)}`), top: men.sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a)).slice(0, 12).map((p: any) => `${p.name} ${p.position} ${ratedOverall(p)} a${p.age} ${contractStatus(p)} ask $${r2(askTerms(p, c.year).salary / 1e6)}Mx${askTerms(p, c.year).years}`) })
         }
+        // Arbitration ceiling: every expiring arbitration-eligible RFA in the
+        // league at the top of the June window, his own-club price against
+        // what the room now opens at and the comparables award.
+        if (c.phase === 'offseason' && c.offseason?.stage === 'resign' && arbYear !== c.year) {
+          arbYear = c.year
+          const men: any[] = []
+          for (const tid of c.data.league.teams) for (const id of c.data.teams.get(tid)?.roster ?? []) {
+            const p = c.data.players.get(id)
+            if (p && p.contract.yearsRemaining <= 0 && contractStatus(p) === 'RFA' && p.age >= 23 && ratedOverall(p) >= 65) men.push(p)
+          }
+          const rows = men.map((p) => { const own = ownClubAsk(p, c.year); const capped = c.ownAsk(p); return { name: p.name, ovr: ratedOverall(p), age: p.age, own: own.salary, capped: capped.salary, years: own.years, award: c.arbitrationAward(p), bound: !!capped.capped } })
+          const bound = rows.filter((r) => r.bound)
+          arbReads.push({ year: c.year, n: rows.length, bound: bound.length, medianCut: r2(median(bound.map((r) => 1 - r.capped / r.own))), medianAwardPct: r2(median(rows.map((r) => r.award / r.own))), sample: bound.sort((a, b) => (1 - b.capped / b.own) - (1 - a.capped / a.own)).slice(0, 8).map((r) => `${r.name} ${r.ovr} a${r.age} own $${r2(r.own / 1e6)}M -> $${r2(r.capped / 1e6)}M x${r.years} (award $${r2(r.award / 1e6)}M)`) })
+        }
         if (process.env.CA_BATTERY !== '0') {
           if (c.phase === 'offseason' && c.offseason?.stage === 'resign' && windowYear !== c.year && [...c.resignStatus.values()].some((s: any) => s === 'pending')) {
             windowYear = c.year
@@ -499,7 +515,7 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
         longYoung: signings.filter((s) => s.age <= 22 && s.years >= 6 && s.kind !== 'elc').length,
         user: signings.filter((s) => s.user).map((s) => `${s.year} ${s.kind} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years} ask ${s.askPct}`),
       },
-      classes, openings, batteries,
+      classes, openings, batteries, arbReads,
       telemetry: c.telemetry?.seasons ? [...c.telemetry.seasons.values()].map((s: any) => ({ year: s.year, offerSheets: s.offerSheets, faSignings: s.faSignings, resigns: s.resigns, aiExtensions: s.aiExtensions, floorSignings: s.floorSignings })) : null,
       overEvents,
       contractNews: (c.news ?? []).filter((n: any) => / extend | match .*offer sheet|test the market/.test(n.headline)).slice(-40).map((n: any) => `${n.headline} | ${n.body}`),

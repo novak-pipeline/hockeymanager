@@ -594,6 +594,7 @@ export type WorkerRequestBody =
   /** Offseason 3.0 (additive): settle an arbitration case at the door, before
    *  the hearing, at the midpoint of the filings. */
   | { type: 'settleArbitration'; playerId: string; years: 1 | 2 }
+  | { type: 'electArbitration'; playerId: string; years: 1 | 2 }
   /** Box score of a specific played user game (calendar/schedule click-through). */
   | { type: 'getBoxScoreFor'; gameId: string }
   /* ── season rhythm: meetings (M1) ── */

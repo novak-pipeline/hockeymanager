@@ -1613,6 +1613,9 @@ const FOCUS_WORDS: Record<string, string> = {
  *  Real hearings run late July; the summer's compressed calendar keeps the
  *  hearing inside the July window so the award is a decision, not a surprise. */
 const ARB_HEARING_DAY = ARBITRATION.hearingDay
+/** How far over the comparables award a restricted man with arbitration rights
+ *  can ask his own club: his camp's room to argue, no more. */
+const ARB_ASK_MARGIN = 1.05
 /** Inclusive integer range [a..b] — used for jersey-number preference pools. */
 function range(a: number, b: number): number[] {
   const out: number[] = []
@@ -2077,7 +2080,7 @@ export class Career {
    *  hearing (`heard === false`) it is sealed — the GM sees only the two
    *  filings and can settle at the door. Older saves carry no hearing fields
    *  and read as already heard. */
-  private arbitrationCases: Array<{ playerId: string; salary: number; years: number; clubFiling?: number; playerFiling?: number; hearingDay?: number; heard?: boolean; farm?: boolean }> = []
+  private arbitrationCases: Array<{ playerId: string; salary: number; years: number; clubFiling?: number; playerFiling?: number; hearingDay?: number; heard?: boolean; farm?: boolean; elected?: boolean }> = []
   /** True while the sim is held on deadline day (one continue's grace). */
   private deadlineHold = false
   /** The deadline hold already happened this season. */
@@ -15814,8 +15817,15 @@ export class Career {
         // award near their ask, and the club faces the classic ultimatum:
         // accept the number, or walk away and lose him for nothing.
         const arbFiled = new Set<string>()
+        // A club-elected hearing for a man who signed in the meantime is moot.
+        this.arbitrationCases = this.arbitrationCases.filter((c) => (this.data.players.get(asPlayerId(c.playerId))?.contract.yearsRemaining ?? 0) <= 0)
         for (const e of expired) {
           if (e.teamId !== this.userTeamId && e.teamId !== farmId) continue
+          // The club elected arbitration in June: he goes to his hearing, not the market.
+          if (this.arbitrationCases.some((c) => c.playerId === (e.playerId as string))) {
+            arbFiled.add(e.playerId as string)
+            continue
+          }
           const p = this.data.players.get(e.playerId)
           if (!p || contractStatus(p) !== 'RFA' || ratedOverall(p) < 60) continue
           // Only a QUALIFIED restricted free agent has anything to arbitrate.
@@ -15835,14 +15845,10 @@ export class Career {
           if (p.age < 23) continue
           const fileChance = ratedOverall(p) >= 70 ? 0.65 : 0.3
           if (!this.rngFor(8010, Career.pidNum(e.playerId as string)).chance(fileChance)) continue
-          const ask = askTerms(p, this.year)
-          // Both sides file a number; the award lands between them (sealed
-          // until the hearing). Settling at the door splits the difference.
-          const r25 = (n: number): number => Math.round(n / 25000) * 25000
-          const clubFiling = r25(Math.max(qualifyingOffer(p), ask.salary * 0.85))
-          const playerFiling = r25(Math.max(clubFiling + 100_000, ask.salary * 1.15))
-          const lean = this.rngFor(8009, Career.pidNum(e.playerId as string)).float(0.3, 0.7)
-          const award = r25(clubFiling + (playerFiling - clubFiling) * lean)
+          // Both sides file a number around what comparable men earn; the award
+          // lands between them (sealed until the hearing). Settling at the door
+          // splits the difference.
+          const { clubFiling, playerFiling, award } = this.arbitrationFilings(p, this.rngFor(8009, Career.pidNum(e.playerId as string)).float(0.3, 0.7))
           this.arbitrationCases.push({ playerId: e.playerId as string, salary: award, years: 1, clubFiling, playerFiling, hearingDay: ARB_HEARING_DAY, heard: false, ...(e.teamId === farmId ? { farm: true } : {}) })
           arbFiled.add(e.playerId as string)
           this.pushNews(
@@ -15850,7 +15856,7 @@ export class Career {
             `${p.name} files for arbitration — hearing July ${ARB_HEARING_DAY}`,
             `Unsigned and restricted, ${p.name} has filed. His camp's number: $${(playerFiling / 1e6).toFixed(2)}M. ` +
             `The club's: $${(clubFiling / 1e6).toFixed(2)}M. The hearing is July ${ARB_HEARING_DAY}; the arbitrator's award will land somewhere between.\n\n` +
-            `Settle at the door — $${(r25((clubFiling + playerFiling) / 2) / 1e6).toFixed(2)}M, one or two years — and nobody has to hear the club argue his case down. ` +
+            `Settle at the door — $${(Math.round((clubFiling + playerFiling) / 2 / 25000) * 25000 / 1e6).toFixed(2)}M, one or two years — and nobody has to hear the club argue his case down. ` +
             `Go to the hearing and you get the arbitrator's number, and the room remembers what was said about him. After the award you may still walk away.`,
             { playerId: e.playerId as string, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } }
           )
@@ -18874,9 +18880,109 @@ export class Career {
     return { ok: true, message: `${p.name} bought out — $${(charge / 1e6).toFixed(2)}M dead cap next season.`, charge }
   }
 
+  /**
+   * WHAT AN ARBITRATOR WOULD AWARD HIM: the going rate for comparable men, the
+   * way a hearing reads it. Comparables are men at his position group on NHL
+   * deals past entry level, within two points of him and three years of his age
+   * (four points and anyone 30 or under when that finds too few). The median of
+   * their cap hits, never under his qualifying offer and never over what he asks
+   * his own club anyway. Cached per day.
+   */
+  arbitrationAward(p: Player): number {
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.offseason?.faDay ?? 0}|${p.id as string}`
+    const hit = this.arbAwardCache.get(key)
+    if (hit !== undefined) return hit
+    if (this.arbAwardCache.size > 400) this.arbAwardCache.clear()
+    const grp = this.posGroup(p.position)
+    const ovr = ratedOverall(p)
+    const close: number[] = []
+    const wide: number[] = []
+    for (const tid of this.data.league.teams) {
+      for (const id of this.data.teams.get(tid)?.roster ?? []) {
+        const q = this.data.players.get(id)
+        if (!q || q.id === p.id || q.contract.yearsRemaining <= 0 || q.contract.entryLevel) continue
+        if (q.contract.salary < leagueMinSalary() || this.posGroup(q.position) !== grp) continue
+        const d = Math.abs(ratedOverall(q) - ovr)
+        if (d <= 2 && Math.abs(q.age - p.age) <= 3) close.push(q.contract.salary)
+        if (d <= 4 && q.age <= 30) wide.push(q.contract.salary)
+      }
+    }
+    const median = (xs: number[]): number => {
+      const v = [...xs].sort((a, b) => a - b)
+      return v.length % 2 ? v[v.length >> 1]! : (v[v.length / 2 - 1]! + v[v.length / 2]!) / 2
+    }
+    const own = ownClubAsk(p, this.year).salary
+    const pool = close.length >= 4 ? close : wide.length >= 3 ? wide : null
+    const going = pool ? median(pool) : own * 0.95
+    const award = Math.round(Math.max(qualifyingOffer(p), Math.min(own, going)) / 25_000) * 25_000
+    this.arbAwardCache.set(key, award)
+    return award
+  }
+  private arbAwardCache = new Map<string, number>()
+
+  /**
+   * WHAT HE ASKS HIS OWN CLUB. ownClubAsk, and for a restricted man with
+   * arbitration rights no more than a hearing would give him (5% over the
+   * award, his camp's room to argue), because a hearing is all he can threaten
+   * the club with. The ceiling covers the years the club still controls; years
+   * of a long deal that buy his unrestricted seasons are paid at his price.
+   * `capped` says the ceiling bit, so the room holds it against heat and grudges.
+   */
+  private ownAsk(p: Player): { salary: number; years: number; capped?: true } {
+    const base = ownClubAsk(p, this.year)
+    if (contractStatus(p) !== 'RFA' || !arbitrationEligible(p)) return base
+    const ceiling = Math.round((this.arbitrationAward(p) * ARB_ASK_MARGIN) / 25_000) * 25_000
+    if (base.salary <= ceiling) return base
+    const restricted = Math.min(base.years, Math.max(0, yearsToUnrestricted(p)))
+    const salary = Math.round(((restricted * ceiling + (base.years - restricted) * base.salary) / Math.max(1, base.years)) / 25_000) * 25_000
+    return { salary: Math.max(leagueMinSalary(), salary), years: base.years, capped: true }
+  }
+
+  /** Both sides' filings around the comparables award, and the sealed award
+   *  `lean` of the way from the club's number to his. */
+  private arbitrationFilings(p: Player, lean: number): { clubFiling: number; playerFiling: number; award: number } {
+    const r25 = (n: number): number => Math.round(n / 25000) * 25000
+    const going = this.arbitrationAward(p)
+    const clubFiling = r25(Math.max(qualifyingOffer(p), going * 0.9))
+    const playerFiling = r25(Math.max(clubFiling + 100_000, going * 1.1))
+    return { clubFiling, playerFiling, award: r25(clubFiling + (playerFiling - clubFiling) * lean) }
+  }
+
+  /**
+   * CLUB-ELECTED ARBITRATION. In the June window the club may take one of its
+   * own restricted men with arbitration rights to a hearing instead of
+   * negotiating: a one- or two-year award near what comparable men earn. It
+   * qualifies him (the rights have to be held to be arbitrated). The hearing is
+   * held on the usual July day; he can still settle at the door, and the club
+   * can still walk away from the award.
+   */
+  electArbitration(playerId: string, years: 1 | 2): { ok: boolean; message: string } {
+    if (!this.resignWindowOpen()) return { ok: false, message: 'Club-elected arbitration is filed in the June window.' }
+    const id = asPlayerId(playerId)
+    const p = this.data.players.get(id)
+    if (!p) return { ok: false, message: 'Unknown player.' }
+    if (this.resignStatus.get(id) !== 'pending') return { ok: false, message: `${p.name} is not an expiring player of yours.` }
+    if (contractStatus(p) !== 'RFA') return { ok: false, message: `${p.name} is unrestricted. There is nothing to arbitrate.` }
+    if (!arbitrationEligible(p)) return { ok: false, message: `${p.name} has no arbitration rights yet. A club can take a man to a hearing once he is 23 and off his entry deal.` }
+    if (this.qualifyingOffers.get(playerId) === 'declined') return { ok: false, message: `You walked away from his qualifying offer. There are no rights left to arbitrate.` }
+    if (this.arbitrationCases.some((c) => c.playerId === playerId)) return { ok: false, message: `${p.name} already has a hearing booked.` }
+    const term = years === 2 ? 2 : 1
+    const { clubFiling, playerFiling, award } = this.arbitrationFilings(p, this.rngFor(8011, this.year, Career.pidNum(playerId)).float(0.35, 0.65))
+    this.qualifyingOffers.set(playerId, 'tendered')
+    this.resignOffers = this.resignOffers.filter((o) => o.playerId !== playerId)
+    this.arbitrationCases.push({ playerId, salary: award, years: term, clubFiling, playerFiling, hearingDay: ARB_HEARING_DAY, heard: false, elected: true, ...(this.onUserFarm(id) ? { farm: true } : {}) })
+    const m = (n: number): string => `$${(n / 1e6).toFixed(2)}M`
+    this.pushNews('contract', `You take ${p.name} to arbitration`,
+      `The club has filed for a ${term === 1 ? 'one-year' : 'two-year'} hearing with ${p.name}. Your number is ${m(clubFiling)}; his camp has answered with ${m(playerFiling)}. ` +
+      `Men like him are earning about ${m(this.arbitrationAward(p))}, and that is where the arbitrator will start.\n\n` +
+      `The hearing is July ${ARB_HEARING_DAY}. You can settle at the door for ${m(Math.round((clubFiling + playerFiling) / 2 / 25000) * 25000)} and spare him hearing the club's case against him.`,
+      { playerId, teamId: this.userTeamId as string, action: { label: 'Open the offseason desk', screen: 'offseason' } })
+    return { ok: true, message: `Hearing filed: ${m(clubFiling)} against his ${m(playerFiling)}, July ${ARB_HEARING_DAY}.` }
+  }
+
   /** Pending arbitration cases (for the offseason screen). */
-  getArbitrationCases(): Array<{ playerId: string; name: string; position: string; age: number; salary: number; years: number; heard?: boolean; clubFiling?: number; playerFiling?: number; settleAt?: number; hearingDay?: number }> {
-    return this.arbitrationCases.map((c) => {
+  getArbitrationCases(): Array<{ playerId: string; name: string; position: string; age: number; salary: number; years: number; heard?: boolean; clubFiling?: number; playerFiling?: number; settleAt?: number; hearingDay?: number; elected?: boolean }> {
+    return this.arbitrationCases.filter((c) => (this.data.players.get(asPlayerId(c.playerId))?.contract.yearsRemaining ?? 0) <= 0).map((c) => {
       const p = this.data.players.get(asPlayerId(c.playerId))
       const sealed = c.heard === false
       return {
@@ -18890,6 +18996,7 @@ export class Career {
         ...(c.playerFiling !== undefined ? { playerFiling: c.playerFiling } : {}),
         ...(sealed ? { settleAt: this.arbSettleFigure(c) } : {}),
         ...(c.hearingDay !== undefined ? { hearingDay: c.hearingDay } : {}),
+        ...(c.elected ? { elected: true } : {}),
       }
     })
   }
@@ -22726,7 +22833,7 @@ export class Career {
     if (open.length === 0) return
     const lines = open.map((id) => {
       const p = this.resolve(id)
-      const ask = ownClubAsk(p, this.year)
+      const ask = this.ownAsk(p)
       return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M, his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}. ${this.agmWouldTender(p) ? 'The AGM would tender.' : 'The AGM would let him go.'}`
     })
     this.pushNews('contract', `QO deadline tonight: ${open.length} RFA${open.length === 1 ? '' : 's'} still undecided`,
@@ -22854,7 +22961,7 @@ export class Career {
         this.resignOffers = this.resignOffers.filter((o) => o !== row)
         continue
       }
-      const ask = ownClubAsk(player, this.year)
+      const ask = this.ownAsk(player)
       const rng = this.rngFor(8027, day, Career.pidNum(row.playerId))
       const res = evaluateResignOffer({
         player,
@@ -23322,7 +23429,7 @@ export class Career {
     if (this.onUserFarm(id) && !this.ownDealFits(player, salary)) {
       return { signed: false, message: `A one-way deal at that number doesn't fit under your cap.` }
     }
-    const ask = ownClubAsk(player, this.year)
+    const ask = this.ownAsk(player)
     const rng = this.rngFor(8006, Number((playerId.match(/\d+/) ?? ['0'])[0]))
     if (offerAcceptable(player, { salary, years }, ask, rng)) {
       this.signOwn(player, salary, years)
@@ -24552,7 +24659,7 @@ export class Career {
       if (status !== 'pending' || this.isFarmDepth(pid)) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const ask = ownClubAsk(p, this.year)
+      const ask = this.ownAsk(p)
       const v = this.wholeValue(p)
       const kind = contractStatus(p)
       pool.push({
@@ -26442,10 +26549,13 @@ export class Career {
     const nameFactor = agentAskFactor(this.cq.identity.labels)
     const keptHim = kind !== 'freeAgent' && (player.moraleMemory ?? []).some((m) => m.kind === 'keptPromise')
     const loyalty = keptHim ? 0.95 : 1
+    const own = kind === 'resign' || kind === 'extension' ? this.ownAsk(player) : undefined
     const state = openNegotiation({
       player,
       year: this.year,
       kind,
+      ...(own ? { baseAsk: own } : {}),
+      ...(own?.capped ? { salaryCeiling: own.salary } : {}),
       marketHeat: (1 + heat * 0.08) * faDecay * grudge.askMult * earlyDiscount * nameFactor * loyalty,
       rapportTilt: rapportTilt(this.agentRapport, agentFor(player).name),
     })
@@ -43054,7 +43164,7 @@ export class Career {
         return order.map(([id, status]) => {
           const pid = id as string
           const p = this.resolve(id)
-          const ask = ownClubAsk(p, this.year)
+          const ask = this.ownAsk(p)
           const rights = contractStatus(p)
           const pending = this.resignOffers.find((o) => o.playerId === pid)
           // §B4: the ask AAV repriced for every legal term, so a GM can SEE
@@ -43081,6 +43191,11 @@ export class Career {
                   qualifyingOffer: qualifyingOffer(p),
                   qoStatus: this.qualifyingOffers.get(pid) ?? 'open',
                   qoAdvice: this.agmWouldTender(p) ? 'tender' as const : 'walk' as const,
+                  ...(arbitrationEligible(p) ? { arbitrationAward: this.arbitrationAward(p) } : {}),
+                  ...(arbitrationEligible(p) && status === 'pending' && os.stage === 'resign' && this.qualifyingOffers.get(pid) !== 'declined' && !this.arbitrationCases.some((c) => c.playerId === pid)
+                    ? { canElectArbitration: true }
+                    : {}),
+                  ...(this.arbitrationCases.some((c) => c.playerId === pid && c.elected) ? { arbitrationElected: true } : {}),
                 }
               : {}),
             priceByYears,
