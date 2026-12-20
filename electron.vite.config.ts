@@ -7,6 +7,15 @@ const PROFILE_BUILD = process.env.PROFILE_BUILD === '1'
 
 export default defineConfig({
   main: {
+    // "Prepare for upload" checks a mod's database.json with the game's own loader
+    // (src/main/mods.ts → src/data/modSchema.ts), which imports through these aliases.
+    resolve: {
+      alias: {
+        '@domain': resolve('src/domain'),
+        '@engine': resolve('src/engine'),
+        '@data': resolve('src/data')
+      }
+    },
     build: {
       rollupOptions: {
         input: { index: resolve('src/main/index.ts') }

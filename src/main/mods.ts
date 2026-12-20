@@ -1,5 +1,5 @@
 /**
- * Mod discovery and face-image IO for the main process: the mod catalog (ModSource: local folder now, Workshop later), enable/disable + load order, defensive database reads, faces/logos/skin tones from running mods, preview images.
+ * Mod discovery and face-image IO for the main process: the mod catalog (ModSource: local folder now, Workshop later), enable/disable + load order, defensive database reads, faces/logos/skin tones from running mods, preview images and "Prepare for upload".
  *
  * Mods live in <projectRoot>/mods/ (dev) or <userData>/mods/ (packaged), one
  * folder per mod with a mod.json manifest (docs/WORKSHOP.md); folders from
@@ -15,11 +15,13 @@ import { join } from 'node:path'
 import { app, shell } from 'electron'
 import type { IpcMain } from 'electron'
 import { isModId, parseJsonSafe, type ModManifest, type SaveModRef } from '../domain/modManifest'
+import { validateModDatabase } from '../data/modSchema'
 import {
   LocalFolderSource, WorkshopSource, activeMods, applyKits, buildCatalog, readKits, readModState, saveRefs, writeModState,
   type CatalogMod, type ModSource,
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
+import { prepareMod, type PrepareReport } from './modPackage'
 import { version as GAME_VERSION } from '../../package.json'
 
 /* ─── constants ─── */
@@ -190,6 +192,14 @@ export async function readPreview(id: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/** Run "Prepare for upload" on a local mod into <userData>/workshop-staging/<id>. */
+export async function prepareForUpload(id: string): Promise<PrepareReport> {
+  const mod = getCatalog().find((m) => m.id === id)
+  if (!mod || mod.folder.origin !== 'local') throw new Error(`mod "${id}" is not a local mod`)
+  const out = join(app.getPath('userData'), 'workshop-staging', mod.id)
+  return prepareMod(mod.folder.path, out, { gameVersion: gameVersion(), validateDatabase: (db) => { validateModDatabase(db) } })
 }
 
 /* ─── face images ─── */
@@ -396,6 +406,11 @@ export function registerModIpc(ipcMain: IpcMain): void {
   })
 
   ipcMain.handle('mods:preview', (_event, id: unknown) => (isModId(id) ? readPreview(id) : null))
+
+  ipcMain.handle('mods:prepare', (_event, id: unknown) => {
+    if (typeof id !== 'string') throw new Error('mods:prepare expects (id: string)')
+    return prepareForUpload(id)
+  })
 
   /** Open the local mods folder (made if missing) or a prepared upload folder in the file browser. */
   ipcMain.handle('mods:openFolder', async (_event, which: unknown, id: unknown) => {
