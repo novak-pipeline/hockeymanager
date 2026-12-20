@@ -152,6 +152,13 @@ export interface GMJobOpening {
   /** How keen they are on hiring THIS GM, given his reputation. */
   interest: 'courting' | 'open' | 'longshot'
   blurb: string
+  /** The one chair on the market that will hire him whatever he says in the
+   *  interview (never a dead end). Additive. */
+  sure?: boolean
+  /** This summer's interview here, once it has happened. Additive. */
+  interviewed?: 'offered' | 'lost'
+  /** Who got the job instead, when he lost it. */
+  hired?: string
 }
 
 /**

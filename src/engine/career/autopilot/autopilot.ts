@@ -1029,14 +1029,27 @@ function takeNewJob(ctx: Ctx): boolean {
     issue(ctx, 'critical', 'softlock', `fired with no takeable job — ${market.openings.length} opening(s), all long shots`, `reputation ${market.reputation}`)
     return false
   }
-  const pick = takeable[0]!
+  // An open seat is decided in the interview: sit them best club first, give
+  // the honest prepared answer, take the first offer. The sure seat (always
+  // last in strength) can't be lost, so this never dead-ends.
+  const interviews: string[] = []
+  let pick = takeable[takeable.length - 1]!
+  for (const o of takeable) {
+    if (o.interest === 'courting' || o.sure) { pick = o; break }
+    const answers = guarded(ctx, 'preparedInterviewAnswers', () => ctx.career.preparedInterviewAnswers(o.teamId)) ?? {}
+    const r = guarded(ctx, 'interviewGMJob', () => ctx.career.interviewGMJob(o.teamId, answers))
+    interviews.push(`${o.teamAbbr}: ${r?.message ?? 'error'}`)
+    const after = ctx.career.getGMJobMarket().openings.find((x) => x.teamId === o.teamId)
+    if (after?.interviewed === 'offered') { pick = o; break }
+  }
   const res = guarded(ctx, 'acceptGMJob', () => ctx.career.acceptGMJob(pick.teamId))
   log(ctx, {
     kind: 'job',
-    summary: `Fired by ${from}; took the ${pick.teamName} job (${pick.interest}, finished #${pick.projectedRank})`,
+    summary: `Fired by ${from}; took the ${pick.teamName} job (${pick.interest}${pick.sure ? ', sure seat' : ''}, finished #${pick.projectedRank})`,
     drivers: [
-      `${market.openings.length} opening(s): ${market.openings.map((o) => `${o.teamAbbr} #${o.projectedRank} ${o.interest}`).join(', ')}`,
+      `${market.openings.length} opening(s): ${market.openings.map((o) => `${o.teamAbbr} #${o.projectedRank} ${o.interest}${o.sure ? ' (sure)' : ''}`).join(', ')}`,
       `reputation ${market.reputation} (${market.tier})`,
+      ...(interviews.length ? [`interviews: ${interviews.join('; ')}`] : []),
       'best club among the chairs that would actually hire me',
     ],
     result: res?.message ?? 'error',

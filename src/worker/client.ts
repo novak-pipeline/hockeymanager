@@ -822,6 +822,10 @@ export class SimClient {
     return this.send({ type: 'getGMInterview', teamId })
   }
 
+  interviewGMJob(teamId: string, answers: Record<string, string>): Promise<WorkerResponse> {
+    return this.send({ type: 'interviewGMJob', teamId, answers })
+  }
+
   resignGM(): Promise<WorkerResponse> {
     return this.send({ type: 'resignGM' })
   }

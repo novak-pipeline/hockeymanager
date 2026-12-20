@@ -3071,6 +3071,15 @@ export interface GMInterviewView {
   /** True when taking this job means leaving a current one. */
   employed: boolean
   leavingCost: { yearsLeft: number; forfeit: number } | null
+  /* ── The decided interview (docs/GM-CAREER-AUDIT.md). All additive. ── */
+  /** courting / approach / sure seats always offer; an open seat can be lost. */
+  seat?: 'courting' | 'open' | 'sure' | 'approach'
+  /** The other candidates in the room. */
+  shortlist?: Array<{ name: string; line: string }>
+  /** Plain words on where his name puts him before he answers. */
+  standing?: string
+  /** This summer's interview here, once he has sat it: replies and the call. */
+  verdict?: { offered: boolean; lines: Array<{ speakerId: string; text: string }>; summary: string; answers: Record<string, string> } | null
 }
 
 /** The GM's answers and asks when taking a job (acceptGMJob terms). */
@@ -3094,6 +3103,12 @@ export interface GMJobMarketView {
     projectedRank: number
     interest: 'courting' | 'open' | 'longshot'
     blurb: string
+    /** Will hire him whatever he says (never a dead end). Additive. */
+    sure?: boolean
+    /** This summer's interview here, once sat. Additive. */
+    interviewed?: 'offered' | 'lost'
+    /** Who got the job instead. Additive. */
+    hired?: string
   }>
 }
 

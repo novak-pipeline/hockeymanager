@@ -8,6 +8,8 @@ import { generateLeague } from '@data/generate'
 import { Career } from './career'
 import type { ConsequencesState } from './consequences'
 import { playerValue } from '@engine/league/trades'
+import { sortStandings } from '@engine/quick/season'
+import type { Standing } from '@domain/league'
 
 type Internals = {
   boardState: { firedAtYear: number | null; missStreak?: number; warnings: number; patience: number; mandate: string; rebuildSanctioned?: boolean }
@@ -77,11 +79,20 @@ describe('consequences in a career', () => {
     expect(career.getDashboard().gmFired).toBe(true)
     expect(career.getGMProfile().betweenJobs).toBe('resigned')
     const market = career.getGMJobMarket()
-    const pick = market.openings.find((o) => o.interest !== 'longshot')
+    // The sure seat hires him whatever he says; open seats are decided in the room.
+    const pick = market.openings.find((o) => o.sure)
     expect(pick).toBeDefined()
     const iv = career.getGMInterview(pick!.teamId)
     expect(iv).not.toBeNull()
     expect(iv!.questions[0]!.id).toBe('plan')
+    expect(iv!.seat).toBe('sure')
+    // He resigned with time left: the owner asks about walking out.
+    if (before.resign!.yearsLeft > 0) expect(iv!.questions.some((q) => q.id === 'rec.walked')).toBe(true)
+    const sitAnswers: Record<string, string> = { plan: 'rebuild' }
+    for (const q of iv!.questions.slice(1)) sitAnswers[q.id] = q.options[0]!.id
+    expect(career.interviewGMJob(pick!.teamId, sitAnswers).ok).toBe(true)
+    expect(career.getGMInterview(pick!.teamId)!.verdict?.offered).toBe(true)
+    expect(career.interviewGMJob(pick!.teamId, sitAnswers).ok).toBe(false) // once a summer
     // An ask far beyond his name is refused, and nothing moves.
     const greedy = career.acceptGMJob(pick!.teamId, { answers: { plan: 'rebuild' }, ask: { salaryMult: 1.5, years: 5, coachFinalSay: true, budgetFloor: true, noMeddling: true } })
     expect(greedy.ok).toBe(false)
@@ -100,6 +111,43 @@ describe('consequences in a career', () => {
     expect(career.ownerMayMeddle('directive')).toBe(true)
     expect(prof.stints[prof.stints.length - 2]?.endReason).toBe('resigned')
     expect(prof.legacy?.clubsManaged).toBe(2)
+  }, 240_000)
+
+  it('an open seat is decided in the interview: lose it and the other man takes the chair', () => {
+    const { career, internals } = toSeasonEnd(73)
+    career.advanceOffseason()
+    career.resignGM()
+    const any = career as unknown as {
+      gmPersonas: Array<[string, { dismissedYear?: number; name: string }]>
+      gmJobMarket: unknown
+      buildGMOpenings(sorted: unknown): unknown
+      standings: Map<string, Standing>
+    }
+    // Open two more chairs so the market has seats that can be lost.
+    for (const [tid, p] of any.gmPersonas.slice(0, 6)) if (tid !== (career.userTeamId as string)) p.dismissedYear = career.year
+    any.gmJobMarket = any.buildGMOpenings(sortStandings([...any.standings.values()]))
+    const open = career.getGMJobMarket().openings.find((o) => o.interest === 'open' && !o.sure)
+    expect(open).toBeDefined()
+    // Not before the interview.
+    expect(career.acceptGMJob(open!.teamId).ok).toBe(false)
+    const iv = career.getGMInterview(open!.teamId)!
+    expect(iv.seat).toBe('open')
+    expect(iv.shortlist!.length).toBeGreaterThan(0)
+    // A name in the gutter and answers that fight the club: he loses it.
+    internals.gmStateInternal!.reputation = 0
+    const worst: Record<string, string> = {}
+    for (const q of iv.questions) worst[q.id] = q.options[q.options.length - 1]!.id
+    const r = career.interviewGMJob(open!.teamId, worst)
+    expect(r.ok).toBe(true)
+    const after = career.getGMInterview(open!.teamId)!
+    expect(after.verdict?.offered).toBe(false)
+    const row = career.getGMJobMarket().openings.find((o) => o.teamId === open!.teamId)!
+    expect(row.interviewed).toBe('lost')
+    expect(any.gmPersonas.find(([tid]) => tid === open!.teamId)![1].name).toBe(row.hired)
+    expect(career.acceptGMJob(open!.teamId).ok).toBe(false)
+    // The sure seat still hires him: never a dead end.
+    const sure = career.getGMJobMarket().openings.find((o) => o.sure)!
+    expect(career.acceptGMJob(sure.teamId).ok).toBe(true)
   }, 240_000)
 
   it('a rival GM remembers a fleecing: one costs trust, a pattern costs a premium', () => {

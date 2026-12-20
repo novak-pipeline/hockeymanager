@@ -550,6 +550,8 @@ export type WorkerRequestBody =
   | { type: 'acceptGMJob'; teamId: string; /** Consequences phase 2: the interview answers and the contract ask. Additive. */ terms?: GMJobTerms }
   /** The owner's interview for a GM seat (an approach, or a vacancy while between jobs). */
   | { type: 'getGMInterview'; teamId: string }
+  /** Sit the interview: the answers go in, the owner decides (one per club per summer). Responds 'gmInterview'. */
+  | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
   /** Career setting: may the board dismiss the GM? */

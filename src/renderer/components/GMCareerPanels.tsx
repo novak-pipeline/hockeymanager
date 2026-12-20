@@ -10,6 +10,7 @@ import { Notice, Panel } from './ui'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from './store'
 import { askChoice } from './ChoiceDialog'
+import { t } from '../i18n'
 
 /** "$2.4M", "$850K". */
 export function fmtM(v: number): string {
@@ -174,7 +175,9 @@ export function ApproachesPanel(props: { profile: GMProfileView; onTake: (teamId
   )
 }
 
-/** The owner's interview, then the contract talk, then the signature. */
+/** The owner's interview: his questions (the club's and the man's), the
+ *  other candidates, the call on the spot; then the contract talk and the
+ *  signature when he offers. */
 export function InterviewDialog(props: { teamId: string; onClose: () => void; onHired: () => void }): JSX.Element {
   const client = useClient()
   const [view, setView] = useState<GMInterviewView | null>(null)
@@ -196,10 +199,20 @@ export function InterviewDialog(props: { teamId: string; onClose: () => void; on
     })
   }, [client, props.teamId])
 
+  const makeCase = async (): Promise<void> => {
+    if (!view) return
+    setBusy(true)
+    const r = await client.interviewGMJob(view.teamId, answers)
+    setBusy(false)
+    if (r.type === 'error') { setReply(r.message); return }
+    if (r.type === 'gmInterview' && r.gmInterview) setView(r.gmInterview)
+    bumpRefresh()
+  }
+
   const sign = async (): Promise<void> => {
     if (!view) return
     setBusy(true)
-    const terms: GMJobTerms = { answers, ask: { salaryMult: mult, years, coachFinalSay: coach, budgetFloor: floor, noMeddling: meddle } }
+    const terms: GMJobTerms = { answers: view.verdict?.answers ?? answers, ask: { salaryMult: mult, years, coachFinalSay: coach, budgetFloor: floor, noMeddling: meddle } }
     const r = await client.acceptGMJob(view.teamId, terms)
     setBusy(false)
     if (r.type === 'error') { setReply(r.message); return }
@@ -208,50 +221,86 @@ export function InterviewDialog(props: { teamId: string; onClose: () => void; on
     bumpRefresh()
   }
 
+  const verdict = view?.verdict ?? null
   const allAnswered = view ? view.questions.every((q) => answers[q.id]) : false
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
-      <div className="modal" style={{ maxWidth: 720 }}>
-        {!view ? <div className="muted">The owner is on his way in…</div> : (
+      <div className="modal gm-interview" style={{ maxWidth: 760, maxHeight: '88vh', overflowY: 'auto', display: 'block', padding: '18px 22px' }}>
+        {!view ? <div className="muted">{t('gm.iv.loading')}</div> : (
           <>
-            <h2 style={{ marginTop: 0 }}>{view.teamName}: the interview</h2>
-            <div className="muted small" style={{ marginBottom: 8 }}>{view.situation.join(' ')}</div>
-            {view.questions.map((q) => (
-              <div key={q.id} style={{ marginBottom: 10 }}>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>{q.prompt}</div>
-                {q.options.map((o) => (
-                  <label key={o.id} className="small" style={{ display: 'block', cursor: 'pointer' }}>
-                    <input type="radio" name={q.id} checked={answers[q.id] === o.id} onChange={() => setAnswers({ ...answers, [q.id]: o.id })} /> {o.label}
-                  </label>
-                ))}
+            <h2 style={{ marginTop: 0 }}>{t('gm.iv.title', { club: view.teamName })}</h2>
+            <div className="muted small" style={{ marginBottom: 6 }}>{view.situation.join(' ')}</div>
+            {view.standing && <div className="small" style={{ marginBottom: 6 }}><strong>{t('gm.iv.yourName', { rep: view.reputation })}</strong> {view.standing}</div>}
+            {(view.shortlist ?? []).length > 0 && (
+              <div className="small" style={{ marginBottom: 10 }}>
+                <span className="muted">{t('gm.iv.alsoInRoom')}:</span>{' '}
+                {(view.shortlist ?? []).map((c, i) => <span key={c.name}>{i > 0 ? '; ' : ''}<strong>{c.name}</strong>, {c.line}</span>)}
               </div>
-            ))}
-            <div className="muted small" style={{ margin: '8px 0' }}>Your plan becomes the mandate the board holds you to next season. A rebuild you pitch is a rebuild they sign off on.</div>
-            <h3>The contract</h3>
-            <div className="small">Offer: {view.offer.years} years at {fmtM(view.offer.salary)}. Your reputation ({view.reputation}) decides how hard you can push.</div>
-            <div className="row" style={{ gap: 16, flexWrap: 'wrap', margin: '8px 0' }}>
-              <label className="small">Salary
-                <select value={mult} onChange={(e) => setMult(Number(e.target.value))}>
-                  {[0.9, 1, 1.1, 1.2, 1.3, 1.4].map((m) => <option key={m} value={m}>{fmtM(view.offer.salary * m)}</option>)}
-                </select>
-              </label>
-              <label className="small">Term
-                <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
-                  {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{y} year{y === 1 ? '' : 's'}</option>)}
-                </select>
-              </label>
-              <label className="small"><input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> Final say on the head coach</label>
-              <label className="small"><input type="checkbox" checked={floor} onChange={(e) => setFloor(e.target.checked)} /> Budget floor</label>
-              <label className="small"><input type="checkbox" checked={meddle} onChange={(e) => setMeddle(e.target.checked)} /> No owner meddling</label>
-            </div>
-            {view.leavingCost && view.leavingCost.yearsLeft > 0 && (
-              <Notice kind="warn">Taking this job forfeits {view.leavingCost.yearsLeft} year{view.leavingCost.yearsLeft === 1 ? '' : 's'} ({fmtM(view.leavingCost.forfeit)}) left on your current deal.</Notice>
             )}
-            {reply && <Notice kind="info">{reply}</Notice>}
-            <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-              <button className="btn" disabled={busy} onClick={props.onClose}>Walk away</button>
-              <button className="btn btn-primary" disabled={busy || !allAnswered} onClick={() => void sign()}>Sign</button>
-            </div>
+            {!verdict ? (
+              <>
+                {view.questions.map((q) => (
+                  <div key={q.id} style={{ marginBottom: 10 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>{q.prompt}</div>
+                    {q.options.map((o) => (
+                      <label key={o.id} className="small" style={{ display: 'block', cursor: 'pointer' }}>
+                        <input type="radio" name={q.id} checked={answers[q.id] === o.id} onChange={() => setAnswers({ ...answers, [q.id]: o.id })} /> {o.label}
+                      </label>
+                    ))}
+                  </div>
+                ))}
+                <div className="muted small" style={{ margin: '8px 0' }}>{t('gm.iv.planNote')}</div>
+                {reply && <Notice kind="info">{reply}</Notice>}
+                <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+                  <button className="btn" disabled={busy} onClick={props.onClose}>{t('gm.iv.walk')}</button>
+                  <button className="btn btn-primary" disabled={busy || !allAnswered} title={allAnswered ? '' : t('gm.iv.answerAll')} onClick={() => void makeCase()}>{t('gm.iv.makeCase')}</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="gm-iv-verdict" style={{ borderLeft: `3px solid ${verdict.offered ? 'var(--green)' : 'var(--red)'}`, paddingLeft: 10, margin: '6px 0 10px' }}>
+                  {verdict.lines.map((l, i) => (
+                    <div key={i} className="small" style={{ padding: '2px 0', fontWeight: i === verdict.lines.length - 1 ? 600 : 400 }}>
+                      <span className="muted">{view.owner}:</span> {l.text}
+                    </div>
+                  ))}
+                  <div className="small" style={{ marginTop: 6 }}><span className={`chip ${verdict.offered ? 'chip-success' : 'chip-danger'}`}>{verdict.offered ? t('gm.iv.offered') : t('gm.iv.lost')}</span> <span className="muted">{verdict.summary}</span></div>
+                </div>
+                {verdict.offered ? (
+                  <>
+                    <h3>{t('gm.iv.contract')}</h3>
+                    <div className="small">{t('gm.iv.offerLine', { term: t('gm.iv.termYears', { count: view.offer.years }), money: fmtM(view.offer.salary), rep: view.reputation })}</div>
+                    <div className="row" style={{ gap: 16, flexWrap: 'wrap', margin: '8px 0' }}>
+                      <label className="small">{t('gm.iv.salary')}{' '}
+                        <select value={mult} onChange={(e) => setMult(Number(e.target.value))}>
+                          {[0.9, 1, 1.1, 1.2, 1.3, 1.4].map((m) => <option key={m} value={m}>{fmtM(view.offer.salary * m)}</option>)}
+                        </select>
+                      </label>
+                      <label className="small">{t('gm.iv.term')}{' '}
+                        <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
+                          {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{t('gm.iv.termYears', { count: y })}</option>)}
+                        </select>
+                      </label>
+                      <label className="small"><input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> {t('gm.iv.coach')}</label>
+                      <label className="small"><input type="checkbox" checked={floor} onChange={(e) => setFloor(e.target.checked)} /> {t('gm.iv.floor')}</label>
+                      <label className="small"><input type="checkbox" checked={meddle} onChange={(e) => setMeddle(e.target.checked)} /> {t('gm.iv.meddle')}</label>
+                    </div>
+                    {view.leavingCost && view.leavingCost.yearsLeft > 0 && (
+                      <Notice kind="warn">{t('gm.iv.forfeit', { term: t('gm.iv.termYears', { count: view.leavingCost.yearsLeft }), money: fmtM(view.leavingCost.forfeit) })}</Notice>
+                    )}
+                    {reply && <Notice kind="info">{reply}</Notice>}
+                    <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+                      <button className="btn" disabled={busy} onClick={props.onClose}>{t('gm.iv.walk')}</button>
+                      <button className="btn btn-primary" disabled={busy} onClick={() => void sign()}>{t('gm.iv.sign')}</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+                    <button className="btn btn-primary" onClick={props.onClose}>{t('gm.iv.leave')}</button>
+                  </div>
+                )}
+              </>
+            )}
           </>
         )}
       </div>

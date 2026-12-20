@@ -685,6 +685,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getGMInterview':
       return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    case 'interviewGMJob': {
+      const r = must().interviewGMJob(req.teamId, req.answers)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message }
+      return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    }
     case 'resignGM': {
       const r = must().resignGM()
       if (!r.ok) throw new Error(r.message)

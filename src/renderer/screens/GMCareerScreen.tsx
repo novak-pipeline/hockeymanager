@@ -87,23 +87,27 @@ function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void;
             <tbody>
               {openingSort.sorted.map((o) => (
                 <tr key={o.teamId}>
-                  <td>
+                  <td style={{ minWidth: 220 }}>
                     <strong>{o.teamAbbr}</strong> <span className="muted small">{o.teamName}</span>
                     <div className="small muted">{o.blurb}</div>
                   </td>
                   <td className="num">#{o.projectedRank}</td>
-                  <td>{interestChip(o.interest)}</td>
+                  <td>{interestChip(o.interest)}{o.sure && <div style={{ marginTop: 4 }}><span className="chip chip-success">{t('gm.market.sure')}</span></div>}</td>
                   <td style={{ textAlign: 'right' }}>
                     {o.interest === 'longshot' ? (
-                      <span className="muted small">Not interested</span>
+                      <span className="muted small">{t('gm.market.notInterested')}</span>
+                    ) : o.interviewed === 'lost' ? (
+                      <span className="muted small">{t('gm.market.hired', { name: o.hired ?? '—' })}</span>
                     ) : (
-                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button className="btn btn-primary" disabled={busy} onClick={() => props.onInterview(o.teamId)}>
-                          Interview
+                          {o.interviewed === 'offered' ? t('gm.market.talk') : t('gm.market.interview')}
                         </button>
-                        <button className="btn" disabled={busy} onClick={() => accept(o.teamId)} title="Take the owner's offer and plan as written">
-                          Take as offered
-                        </button>
+                        {(o.interest === 'courting' || o.sure || o.interviewed === 'offered') && (
+                          <button className="btn" disabled={busy} onClick={() => accept(o.teamId)} title={t('gm.market.takeTitle')}>
+                            {t('gm.market.take')}
+                          </button>
+                        )}
                       </span>
                     )}
                   </td>
@@ -167,11 +171,12 @@ export function GMCareerScreen(): JSX.Element {
         </Panel>
       )}
 
+      {market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {profile.data && <ContractPanel profile={profile.data} />}
       {profile.data && <IdentityPanel profile={profile.data} />}
       {profile.data && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
       {profile.data && <ApproachesPanel profile={profile.data} onTake={setInterview} />}
-      {market.data && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {market.data && !market.data.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
       {interview && <InterviewDialog teamId={interview} onClose={() => setInterview(null)} onHired={() => { setInterview(null); refetchAll() }} />}
 
       {rel.data?.reputation && (
