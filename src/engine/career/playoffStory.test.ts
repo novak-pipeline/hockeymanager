@@ -28,11 +28,12 @@ describe('the playoffs, told as series', () => {
     while (career.advanceDay()) { /* regular season */ }
     expect(career.seasonPhase).toBe('playoffs')
 
-    // The bracket's seeds are conference seeds, each 1..4 once per conference (8-team field).
+    // The bracket's seeds are conference seeds, each 1..8 once per conference
+    // (the 16-team field of the 32-club default).
     const po = career.getPlayoffs()!
     const r1 = po.rounds[0]!.series
-    const seeds = r1.flatMap((s) => [s.highSeed.seed, s.lowSeed.seed]).sort()
-    expect(seeds).toEqual([1, 1, 2, 2, 3, 3, 4, 4])
+    const seeds = r1.flatMap((s) => [s.highSeed.seed, s.lowSeed.seed]).sort((a, b) => a - b)
+    expect(seeds).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8])
     expect(r1.every((s) => s.highSeed.seed < s.lowSeed.seed)).toBe(true)
 
     const mail = (): NewsItem[] => career.getInbox().items

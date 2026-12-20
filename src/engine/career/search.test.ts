@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import { feedStoryReachesInbox, isBreakingNews } from '@domain'
+import { feedStoryReachesInbox, isBreakingNews, type PlayerId } from '@domain'
 import { playerValue } from '@engine/league/trades'
 import { DAILY_POST_BUDGET } from '@engine/story/salience'
 import { CLUB_DAILY_CAP, VOICE_DAILY_CAP } from '@engine/story/voices'
@@ -610,6 +610,33 @@ describe('summer takeover (#145) + camps (M3)', () => {
     if (before) expect(staged!.getFaHub().rows.some((r) => r.playerId === ptoId)).toBe(false)
   })
 
+  it('every camp in the 32-club league has tryout veterans to offer, at the league\'s own depth line', () => {
+    // The tryout pool is the summer's leftover veterans; the market's floor is
+    // scaled to the league, and the tryout bar is the league's depth line, so a
+    // 32-club camp is never empty (the old fixed 62 sat in most clubs' top six:
+    // no such veteran is ever left unsigned, and camp offered nobody).
+    for (const seed of [515, 616, 7, 2029, 4108]) {
+      const data = generateLeague({ seed })
+      const c = new Career(data, seed, data.league.teams[0])
+      c.startAtOffseason()
+      for (let i = 0; i < 40 && c.getOffseason()?.stage !== 'preseason'; i++) {
+        if (c.getDashboard().draftPending) c.autoDraft()
+        else c.advanceOffseason()
+      }
+      expect(c.getOffseason()?.stage).toBe('preseason')
+      const v = c.getCampInvites()
+      const offered = [...v.invited, ...v.available]
+      expect(offered.length, `seed ${seed}`).toBeGreaterThanOrEqual(8)
+      // Every one is an unsigned veteran nobody holds the rights to.
+      for (const r of offered) {
+        const p = data.players.get(r.playerId as PlayerId)!
+        expect(p.age).toBeGreaterThanOrEqual(28)
+        expect(p.rightsTeamId ?? null).toBeNull()
+        expect([...data.teams.values()].some((t) => t.roster.includes(p.id))).toBe(false)
+      }
+    }
+  })
+
   it('simming past cut day lets the coach break camp himself', () => {
     const data = generateLeague({ seed: 616 })
     const c = new Career(data, 616, data.league.teams[0])
@@ -1098,8 +1125,14 @@ describe('RFA offer sheets (#168)', () => {
       expect(typeof t.compLabel).toBe('string')
     }
     const target = board.rows[0]!
+    // The board lists every rival RFA worth a sheet, affordable or not (it is a
+    // scouting list). This test is about the sheet's life, so the GM has the
+    // room for the dearest one: whatever the generated world left him.
+    const inner = c as unknown as { userCapUsed(): number; userDeadCap: number; userTeam: { finances: { salaryCap: number } } }
+    const need = inner.userCapUsed() + inner.userDeadCap + target.offerSalary
+    if (need > inner.userTeam.finances.salaryCap) inner.userTeam.finances.salaryCap = need
     const res = c!.submitOfferSheet(target.playerId, target.offerSalary, target.offerYears)
-    expect(res.ok).toBe(true)
+    expect(res.ok, res.message).toBe(true)
     // #183: not resolved on the spot — the owner gets the match window. The sheet
     // is now PENDING with a countdown, not instantly matched/walked.
     expect(res.pending).toBe(true)

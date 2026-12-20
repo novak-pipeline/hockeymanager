@@ -173,8 +173,8 @@ describe('simSeason', () => {
     expect(totalWins).toBe(games)
     expect(totalNonWins).toBe(games)
 
-    // Each team plays 60; total points between 2/game (all reg) and 3/game.
-    for (const r of standings) expect(r.gamesPlayed).toBe(60)
+    // Each team plays 82 (32-club NHL schedule); total points between 2/game (all reg) and 3/game.
+    for (const r of standings) expect(r.gamesPlayed).toBe(82)
     const totalPoints = standings.reduce((s, r) => s + r.points, 0)
     expect(totalPoints).toBeGreaterThanOrEqual(2 * games)
     expect(totalPoints).toBeLessThanOrEqual(3 * games)

@@ -178,8 +178,12 @@ describe('coachProfile — profileToTactics', () => {
 
   it('the same coach adapts pace to a faster vs slower roster', () => {
     const p = profileWith({ tempo: 0.55, offence: 0.6 })
-    const fast = leagueRoster(2).map((q) => ({ ...q, ratings: { ...q.ratings, physical: { ...q.ratings.physical, speed: 90 } } }) as Player)
-    const slow = leagueRoster(2).map((q) => ({ ...q, ratings: { ...q.ratings, physical: { ...q.ratings.physical, speed: 30 } } }) as Player)
+    // Speed AND the skating composite it feeds: a generated roster's composites
+    // are precomputed, so moving speed alone need not move the roster's style read.
+    const withSpeed = (q: Player, v: number): Player =>
+      ({ ...q, ratings: { ...q.ratings, physical: { ...q.ratings.physical, speed: v } }, composites: { ...q.composites, skating: v } }) as Player
+    const fast = leagueRoster(2).map((q) => withSpeed(q, 90))
+    const slow = leagueRoster(2).map((q) => withSpeed(q, 30))
     const paceFast = profileToTactics(p, fast, BASE_TACTICS).tempo.pace
     const paceSlow = profileToTactics(p, slow, BASE_TACTICS).tempo.pace
     expect(paceFast).toBeGreaterThan(paceSlow)

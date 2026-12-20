@@ -32,7 +32,7 @@ import { computeComposites, overall } from '@engine/ratings/composites'
 import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
-import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES } from './names'
+import { CONFERENCE_NAMES, DIVISION_NAMES, FIRST_NAMES, FRANCHISES, LAST_NAMES, type CityName } from './names'
 
 /** In-memory league database: the League plus its resolved entities. */
 export interface LeagueData {
@@ -57,13 +57,18 @@ export interface LeagueData {
 
 export interface GenerateOptions {
   seed: number
-  /** Number of teams; must be even and ≥ 4. Default 16. */
+  /** Number of teams; must be even and ≥ 4. Default 32 (the NHL shape: 2 conferences × 4 divisions of 8). */
   teamCount?: number
   /** Forwards / defensemen / goalies per roster. Default 14 / 7 / 2. */
   forwardsPerTeam?: number
   defensePerTeam?: number
   goaliesPerTeam?: number
-  /** Full round-robins to play; each is (teamCount-1) games per team. Default 4. */
+  /**
+   * Full round-robins to play; each is (teamCount-1) games per team. When
+   * omitted, a league of 24+ clubs gets the weighted NHL schedule (division /
+   * conference / inter-conference; 82 games for 32 clubs) and a smaller one
+   * gets 4 round-robins (60 games for 16 clubs).
+   */
   roundRobins?: number
   /** Calendar year the season starts. Default 2025. */
   startYear?: number
@@ -187,6 +192,29 @@ function makeContract(rng: Rng, ovr: number, startYear: number, age: number): Co
 }
 
 /**
+ * Talent spread across clubs, calibrated against real NHL standings.
+ *
+ * A player's caliber is drawn around his club's caliber: player = club + noise.
+ * The league-wide spread of player caliber is sqrt(clubSd² + playerSd²); the
+ * original 5 / 8 split gives 9.43. That total is the per-player rating scale and
+ * stays fixed. What changes is how it is dealt out: at clubSd 5 with free
+ * per-player draws the generated league's points% ran sd .13–.20, best
+ * .75–.88, worst .18–.35 — about twice the NHL's (best ~.70–.76, worst
+ * ~.33–.40, sd ~.07–.09; NHL_STANDINGS_TARGETS in src/calibrate). Measured
+ * (32 clubs, 82 games): even clubSd 0 with free draws left sd ~.10, because
+ * roster luck alone (a club dealt mostly stars or mostly busts) spreads clubs.
+ * So each club's skaters (one group) and goalies are now centred on the club
+ * (centredOffsets) and clubSd is narrowed, with playerSd widened by the same
+ * total so every player's rating distribution is unchanged. Result over 12
+ * seeds (32 clubs, 82 games, clubSd 1.5): best .69–.77 (mean .73), worst
+ * .34–.43 (mean .39), sd .063–.099 (mean .080), 3.08 goals per team-game,
+ * payrolls 79–99% of the cap.
+ */
+export const TEAM_CALIBER_MEAN = 55
+export const TEAM_CALIBER_SD = 1.5
+export const PLAYER_CALIBER_SD = Math.sqrt(5 * 5 + 8 * 8 - TEAM_CALIBER_SD * TEAM_CALIBER_SD)
+
+/**
  * #176 Cap credibility. Per-player salaries are drawn independently from an
  * OVR curve, which leaves generated NHL rosters sitting at only ~40% of the cap
  * — nothing like the real league, where clubs run 88–99% of a ~$88M ceiling.
@@ -204,7 +232,9 @@ function calibrateRosterCap(roster: Player[], rng: Rng, teamCaliber: number, cap
   if (roster.length === 0) return
   const maxHit = Math.round(cap * 0.18)
   // Contenders push toward the ceiling; cellar clubs carry more slack.
-  const caliberN = Math.max(0, Math.min(1, (teamCaliber - 45) / 20))
+  // Scaled to the club-caliber spread (±2 sd → 0..1), so payrolls keep the
+  // original 78–99% band whatever TEAM_CALIBER_SD is.
+  const caliberN = Math.max(0, Math.min(1, (teamCaliber - (TEAM_CALIBER_MEAN - 2 * TEAM_CALIBER_SD)) / (4 * TEAM_CALIBER_SD)))
   const frac = Math.max(0.78, Math.min(0.99, 0.83 + caliberN * 0.13 + (rng.range(-4, 4) / 100)))
   const target = cap * frac
   // Keep each player's market value as the shape; scale the portion above the
@@ -258,14 +288,32 @@ function makeName(rng: Rng): string {
   return `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`
 }
 
+/**
+ * Caliber offsets for a group of n players of one club, drawn freely and then
+ * centred on the club (their mean removed). Each player's offset is still
+ * exactly Normal(0, sd) league-wide (the draw is widened by sqrt(n/(n-1)) to
+ * pay for the centring), and the roster keeps its natural, lumpy shape — the
+ * gaps that give a club real needs. What goes is the roster-luck shift of the
+ * whole group (a club dealt mostly stars, or mostly busts), the noise that made
+ * the generated standings twice as spread as the NHL's.
+ */
+function centredOffsets(rng: Rng, n: number, sd: number): number[] {
+  if (n <= 1) return Array.from({ length: n }, () => rng.normal(0, sd))
+  const wide = sd * Math.sqrt(n / (n - 1))
+  const raw = Array.from({ length: n }, () => rng.normal(0, wide))
+  const mean = raw.reduce((a, b) => a + b, 0) / n
+  return raw.map((x) => x - mean)
+}
+
 function makePlayer(
   rng: Rng,
   id: PlayerId,
   position: Position,
   teamCaliber: number,
-  startYear: number
+  startYear: number,
+  caliberOffset?: number
 ): Player {
-  const caliber = clampRating(rng.normal(teamCaliber, 8))
+  const caliber = clampRating(caliberOffset === undefined ? rng.normal(teamCaliber, 8) : teamCaliber + caliberOffset)
   const age = Math.round(Math.min(40, Math.max(18, rng.normal(26, 4))))
   const raw = makeRawAttributes(rng, caliber, position)
   const role: PlayerRole =
@@ -636,11 +684,11 @@ const emptyStanding = freshStanding
 export function generateLeague(opts: GenerateOptions): LeagueData {
   const {
     seed,
-    teamCount = 16,
+    teamCount = 32,
     forwardsPerTeam = 14,
     defensePerTeam = 7,
     goaliesPerTeam = 2,
-    roundRobins = 4,
+    roundRobins,
     startYear = 2025,
     leagueName = 'Continental Hockey League'
   } = opts
@@ -677,36 +725,53 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     conferences.push({ id: `conf${c}`, name: CONFERENCE_NAMES[c] ?? `Conference ${c + 1}`, divisionIds: divIds })
   }
 
+  // Which franchise sits in slot t. A full 32-club league seats each franchise
+  // in its authored division (fictional geography); any other size takes them in
+  // list order, so a 16-club league draws the original 16 exactly as before.
+  const franchiseOrder: CityName[] =
+    teamCount === FRANCHISES.length && divisionCount === 4 && FRANCHISES.every((f) => f.division !== undefined)
+      ? [0, 1, 2, 3].flatMap((d) => FRANCHISES.filter((f) => f.division === d))
+      : FRANCHISES.slice(0, teamCount)
+
   const teamIds: TeamId[] = []
   for (let t = 0; t < teamCount; t++) {
     const teamId = asTeamId(`t${t}`)
     teamIds.push(teamId)
-    const franchise = FRANCHISES[t]
+    const franchise = franchiseOrder[t]!
     const divisionIndex = Math.floor(t / teamsPerDivision)
     const division = divisions[divisionIndex]
     division.teamIds.push(teamId)
     const conference = conferences.find((cf) => cf.divisionIds.includes(division.id))!
 
     // Each team gets a caliber baseline so the league has contenders & cellar
-    // dwellers rather than 16 identical rosters.
-    const teamCaliber = clampRating(rng.normal(55, 5))
+    // dwellers rather than identical rosters. The spread is calibrated so a
+    // season's standings match the NHL's (see TEAM_CALIBER_SD).
+    const teamCaliber = clampRating(rng.normal(TEAM_CALIBER_MEAN, TEAM_CALIBER_SD))
 
     const roster: Player[] = []
     // Forwards: ~⅓ centers, rest wingers.
     const centerCount = Math.max(4, Math.round(forwardsPerTeam / 3))
+    // Skaters are centred as one group, so a club's total talent is controlled
+    // while its shape stays free — one club deep down the middle and thin on the
+    // blue line, another the reverse. Goalies are centred as their own pair.
+    const sOff = centredOffsets(rng, forwardsPerTeam + defensePerTeam, PLAYER_CALIBER_SD)
+    const cOff = sOff.slice(0, centerCount)
+    const wOff = sOff.slice(centerCount, forwardsPerTeam)
+    const dOff = sOff.slice(forwardsPerTeam)
+    const gOff = centredOffsets(rng, goaliesPerTeam, PLAYER_CALIBER_SD)
     for (let i = 0; i < forwardsPerTeam; i++) {
       const pos: Position = i < centerCount ? 'C' : 'W'
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), pos, teamCaliber, startYear, i < centerCount ? cOff[i] : wOff[i - centerCount])
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < defensePerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'D', teamCaliber, startYear, dOff[i])
       roster.push(p)
       players.set(p.id, p)
     }
     for (let i = 0; i < goaliesPerTeam; i++) {
-      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber, startYear)
+      const p = makePlayer(rng, asPlayerId(`p${playerNum++}`), 'G', teamCaliber, startYear, gOff[i])
       // Demote the second goalie's role label.
       if (i > 0) p.role = 'backup'
       roster.push(p)
@@ -719,14 +784,19 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       name: `${franchise.city} ${franchise.nickname}`,
       abbreviation: franchise.abbreviation,
       city: franchise.city,
-      colors: { primary: franchise.primary, secondary: franchise.secondary },
+      colors: {
+        primary: franchise.primary,
+        secondary: franchise.secondary,
+        ...(franchise.tertiary !== undefined ? { tertiary: franchise.tertiary } : {})
+      },
       conferenceId: conference.id,
       divisionId: division.id,
       roster: roster.map((p) => p.id),
       lines,
       tactics: structuredClone(DEFAULT_TACTICS),
       finances: { budget: budgetForCap(DEFAULT_SALARY_CAP), salaryCap: DEFAULT_SALARY_CAP, capUsed: 0, revenue: 0 },
-      staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] }
+      staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },
+      ...(franchise.identity ? { identity: structuredClone(franchise.identity) } : {})
     }
     // #176: rescale the roster to a realistic payroll band, then tally cap used.
     calibrateRosterCap(roster, rng, teamCaliber, team.finances.salaryCap)
@@ -734,7 +804,18 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     teams.set(teamId, team)
   }
 
-  const schedule = buildSchedule(teamIds, roundRobins, startYear)
+  // NHL shape (24+ clubs with divisions): weighted 82-game-style schedule, the
+  // same rule season rollover uses. Smaller leagues: flat round-robins.
+  const schedule =
+    roundRobins === undefined && teamCount >= 24 && divisionCount >= 2
+      ? buildWeightedSchedule(
+          teamIds.map((id) => {
+            const tm = teams.get(id)!
+            return { id, conferenceId: tm.conferenceId, divisionId: tm.divisionId }
+          }),
+          startYear
+        )
+      : buildSchedule(teamIds, roundRobins ?? 4, startYear)
 
   // Capture NHL player ids BEFORE AHL generation so league.players stays NHL-only.
   const nhlPlayerIds = [...players.keys()]
@@ -747,27 +828,6 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
   // collisions: teamIds like `ahl-t0`, playerIds like `ahl-p0`.
 
   const ahlRng = new Rng((seed ^ 0xa410) >>> 0)
-
-  // Minor-league city/nickname pairs — one per NHL team slot, in generation order.
-  // Pattern: fictional minor-league city near the parent's region.
-  const AHL_FRANCHISES: readonly { city: string; nickname: string; abbreviation: string }[] = [
-    { city: 'Riverside Valley', nickname: 'Rapids', abbreviation: 'RVA' },
-    { city: 'Granite Hills', nickname: 'Miners', abbreviation: 'GRH' },
-    { city: 'Cedarwood', nickname: 'Loggers', abbreviation: 'CDW' },
-    { city: 'Port Haven', nickname: 'Clippers', abbreviation: 'PHC' },
-    { city: 'Summit Lake', nickname: 'Eagles', abbreviation: 'SML' },
-    { city: 'Ironside', nickname: 'Steel', abbreviation: 'IRS' },
-    { city: 'Aurora Falls', nickname: 'Lights', abbreviation: 'AUF' },
-    { city: 'Maple Valley', nickname: 'Wolves', abbreviation: 'MPV' },
-    { city: 'Bayshore', nickname: 'Gulls', abbreviation: 'BYS' },
-    { city: 'Frostburg', nickname: 'Bears', abbreviation: 'FBG' },
-    { city: 'Capitol Pines', nickname: 'Guards', abbreviation: 'CPG' },
-    { city: 'Thunder Ridge', nickname: 'Bolts', abbreviation: 'TRB' },
-    { city: 'Silver Creek', nickname: 'Foxes', abbreviation: 'SLC' },
-    { city: 'Harborview', nickname: 'Seals', abbreviation: 'HBV' },
-    { city: 'Birch Falls', nickname: 'Moose', abbreviation: 'BIF' },
-    { city: 'Crystal Cove', nickname: 'Rays', abbreviation: 'CYC' },
-  ]
 
   // AHL rosters: fewer players than NHL, lower CA, include young high-potential
   // prospects to make call-up decisions meaningful.
@@ -783,7 +843,10 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
   for (let t = 0; t < teamCount; t++) {
     const nhlTeamId = teamIds[t]
     const nhlTeam = teams.get(nhlTeamId)!
-    const ahlFranchise = AHL_FRANCHISES[t % AHL_FRANCHISES.length]
+    // Each franchise carries its own minor-league affiliate (fictional city near the parent).
+    const ahlFranchise = franchiseOrder[t]!.affiliate ?? {
+      city: `${nhlTeam.city} Farm`, nickname: franchiseOrder[t]!.nickname, abbreviation: `${nhlTeam.abbreviation.slice(0, 2)}F`
+    }
 
     // AHL team caliber is meaningfully lower than NHL to distinguish tiers.
     const ahlTeamCaliber = clampRating(ahlRng.normal(42, 6))

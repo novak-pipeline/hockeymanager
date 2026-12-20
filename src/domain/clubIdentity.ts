@@ -1,0 +1,101 @@
+/**
+ * Club identity spec: colours, character, crest and the three kits of a club, as
+ * plain DATA. The fictional default league authors one per franchise
+ * (src/data/clubs.ts); mods may supply their own. Optional on `Team` — absent
+ * means the renderers fall back to today's one-colour kit from `Team.colors`.
+ *
+ * Renderer contract (2D/3D kits and crests read this; the sim never does):
+ *  - Colours are referenced by ROLE (`KitColour`), resolved against the club's
+ *    `Team.colors` (primary / secondary / tertiary) plus fixed white and black.
+ *    `'base'` inside a stripe list means "the kit's own body colour" (a gap).
+ *  - Stripe lists run from the OUTER edge inward: hem bands from the bottom
+ *    edge upward, sleeve bands from the cuff toward the elbow, sock bands from
+ *    the top of the sock downward. Widths are centimetres on a real sweater
+ *    (a typical hem stripe is 3–8 cm); scale them to the mesh.
+ *  - Empty stripe list = plain.
+ */
+
+/** A colour slot on a kit. `base` = the kit's body colour (used for gaps). */
+export type KitColour = 'primary' | 'secondary' | 'tertiary' | 'white' | 'black' | 'base'
+
+export interface StripeBand {
+  colour: KitColour
+  /** Band width in centimetres. */
+  width: number
+}
+
+export type ShoulderStyle =
+  /** Plain body, no shoulder treatment. */
+  | 'none'
+  /** A solid yoke across the chest/shoulders down to a straight line. */
+  | 'yoke'
+  /** Contrast-coloured shoulders and top of the sleeves only. */
+  | 'contrastShoulders'
+  /** A pointed cape yoke that dips to a V at front and back. */
+  | 'capeYoke'
+
+export type CollarStyle = 'crew' | 'vNeck' | 'laceUp' | 'crossover' | 'vNeckInsert'
+
+export type NumberFont =
+  /** Square athletic block (the classic). */
+  | 'block'
+  /** Collegiate serif. */
+  | 'serif'
+  /** Soft rounded corners. */
+  | 'rounded'
+  /** Angular, chamfered modern athletic. */
+  | 'angular'
+  /** Condensed, tall and narrow. */
+  | 'condensed'
+
+export interface KitSpec {
+  /** Body colour of the sweater. */
+  base: KitColour
+  hem: StripeBand[]
+  sleeve: StripeBand[]
+  shoulders: { style: ShoulderStyle; colour?: KitColour }
+  collar: { style: CollarStyle; colour: KitColour }
+  socks: { base: KitColour; stripes: StripeBand[] }
+  numbers: { font: NumberFont; fill: KitColour; outline?: KitColour }
+  pants: KitColour
+  helmet: KitColour
+}
+
+/** How the third (alternate) sweater departs from the home look. */
+export type AlternateConcept =
+  /** Vintage/heritage throwback: cream or secondary body, lace-up, serif. */
+  | 'heritage'
+  /** A black alternate. */
+  | 'black'
+  /** Home kit with primary and secondary swapped. */
+  | 'colourSwap'
+  /** A tertiary-colour third jersey. */
+  | 'third'
+
+export type CrestShape =
+  | 'shield' | 'roundel' | 'diamond' | 'pennant' | 'hexagon' | 'oval' | 'wordmark' | 'triangle' | 'banner'
+
+export interface CrestSpec {
+  shape: CrestShape
+  /** Short motif key, e.g. "crossed pick and miner's lamp". */
+  motif: string
+  /** Fill order: field, charge, outline. */
+  colours: KitColour[]
+  /** One-sentence description for an artist or a procedural crest. */
+  description: string
+}
+
+export type ClubCharacter =
+  | 'heritage' | 'industrial' | 'coastal' | 'mountain' | 'prairie' | 'northern'
+  | 'capital' | 'desert' | 'expansion' | 'lakeside' | 'river' | 'forest' | 'railway'
+
+export interface ClubIdentity {
+  character: ClubCharacter
+  /** What the nickname refers to and the club's character, true to its city. */
+  note: string
+  /** Founding year (fictional history; display only). */
+  founded: number
+  crest: CrestSpec
+  kits: { home: KitSpec; away: KitSpec; alternate: KitSpec }
+  alternateConcept: AlternateConcept
+}

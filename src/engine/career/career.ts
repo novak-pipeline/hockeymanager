@@ -13773,6 +13773,10 @@ export class Career {
   /* ────────────────────────── playoffs ────────────────────────── */
 
   private enterPlayoffs(): void {
+    // A man back from injury on the last night is cleared after that day's
+    // roster moves; every club still closes the regular season at the active
+    // limit, not one healthy body over it into the spring.
+    this.conformActiveRosters()
     const order = sortStandings([...this.standings.values()]).map((s) => s.teamId)
     const conferences = this.data.league.conferences.map((c) => ({
       name: c.name,
@@ -19207,11 +19211,40 @@ export class Career {
 
   /* ─────────────── #182 training-camp PTO invites ─────────────── */
 
+  /** #182: the rating a tryout veteran needs to be worth a camp invite: the
+   *  league's own depth line, the median club's 12th forward and 6th defenceman
+   *  (rated). A tryout is a fringe veteran pushing for the last spot, so the bar
+   *  moves with the league's talent scale; the old fixed 62 sat in the top six
+   *  of most clubs (about the 70th percentile of NHL skaters) and no such man is
+   *  ever left unsigned, so camp had no tryouts to offer (found 2026-12-20). */
+  private campTryoutBar(): number {
+    const lines: number[] = []
+    for (const t of this.data.teams.values()) {
+      if (t.tier === 'ahl' || t.tier === 'world') continue
+      const fwd: number[] = []
+      const def: number[] = []
+      for (const id of t.roster) {
+        const p = this.data.players.get(id)
+        if (!p || p.position === 'G') continue
+        ;(p.position === 'D' ? def : fwd).push(ratedOverall(p))
+      }
+      fwd.sort((a, b) => b - a)
+      def.sort((a, b) => b - a)
+      if (fwd[11] !== undefined) lines.push(fwd[11])
+      if (def[5] !== undefined) lines.push(def[5])
+    }
+    if (lines.length === 0) return 62
+    lines.sort((a, b) => a - b)
+    return lines[Math.floor(lines.length / 2)]!
+  }
+
   /** #182: unsigned veterans the GM may bring to main camp on a pro tryout —
-   *  aging depth on the open market (nobody holds their rights). A broader pool
-   *  than the AGM auto-pick so there's a real choice. Deterministic order. */
+   *  aging depth on the open market (nobody holds their rights), rated at or
+   *  above the league's depth line ({@link campTryoutBar}). A broader pool than
+   *  the AGM auto-pick so there's a real choice. Deterministic order. */
   private campPtoEligible(): Player[] {
     this.stockFreeAgentMarket()
+    const bar = this.campTryoutBar()
     const faSet = new Set(this.faPool.map((id) => id as string))
     const out: Player[] = []
     for (const id of faSet) {
@@ -19220,16 +19253,19 @@ export class Career {
       const rights = p.rightsTeamId as string | undefined
       if (rights !== undefined && rights !== null) continue
       const ovr = ratedOverall(p)
-      if (p.age >= 28 && ovr >= 62 && ovr <= 82) out.push(p)
+      if (p.age >= 28 && ovr >= bar && ovr <= 82) out.push(p)
     }
     return out.sort((a, b) => ratedOverall(b) - ratedOverall(a) || Career.pidNum(a.id as string) - Career.pidNum(b.id as string))
   }
 
-  /** #182: the AGM's default PTO shortlist (used when the GM hasn't curated one). */
+  /** #182: the AGM's default PTO shortlist (used when the GM hasn't curated one):
+   *  veterans a little above the depth line, so the auto-pick brings men who can
+   *  push for a spot rather than camp bodies. */
   private defaultCampPtoInvites(): string[] {
     const ptoRng = this.rngFor(9604, this.year)
+    const bar = this.campTryoutBar()
     return this.campPtoEligible()
-      .filter((p) => ratedOverall(p) >= 66 && ratedOverall(p) <= 79)
+      .filter((p) => ratedOverall(p) >= bar + 2 && ratedOverall(p) <= 79)
       .sort((a, b) => ratedOverall(b) - ratedOverall(a) + ptoRng.float(-2, 2))
       .slice(0, 3)
       .map((p) => p.id as string)
@@ -23338,7 +23374,11 @@ export class Career {
   private stockFreeAgentMarket(summer = false): number {
     const KEEP = 23 // healthy NHL roster; bodies beyond this are surplus
     const FLOOR = 20 // never strip a club below this
-    const POOL_FLOOR = 45 // aim for a market of at least this many names
+    // Aim for a market of at least this many names: 45 for a 16-club league,
+    // scaled with the league (the floor-fill sheds the league's weakest depth,
+    // so a fixed 45 drawn from 32 clubs is a far thinner market of 50s).
+    const nhlClubs = [...this.data.teams.values()].filter((t) => t.tier !== 'ahl' && t.tier !== 'world').length
+    const POOL_FLOOR = Math.round(45 * Math.max(16, nhlClubs) / 16)
     const inPool = new Set(this.faPool.map((id) => id as string))
     // A man a club signed THIS summer is not surplus it would cut: the July
     // market signs more on day one now (the frenzy), and without this a view
@@ -26725,7 +26765,7 @@ export class Career {
       for (const pid of team.roster) {
         const p = this.data.players.get(pid)
         if (!p || p.position === 'G') continue
-        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue: BLOCK_FLOOR_VALUE })
+        const reason = blockReasonOf(p, team, this.data.players, lens, { minValue: this.blockFloorValue() })
         if (reason) wouldMove.push({ playerId: p.id as string, name: p.name, position: p.position, reason: this.blockReasonWords(reason, p, team).label, value: playerValue(p) })
       }
       wouldMove.sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1))
@@ -29925,6 +29965,12 @@ export class Career {
     if (!seller || !buyer) return false
     const onRoster = (t: Team, ids: PlayerId[]): boolean => ids.every((id) => t.roster.includes(id))
     if (!onRoster(seller, d.playerIds) || !onRoster(buyer, d.buyerPlayerIds ?? [])) return false
+    // A man who picked up a no-trade clause (a new deal) or got hurt since the
+    // talks opened can no longer be moved: the deal dies, it is not forced through.
+    if ([...d.playerIds, ...(d.buyerPlayerIds ?? [])].some((id) => {
+      const p = this.data.players.get(id)
+      return !p || p.contract.noTradeClause || p.injuryStatus !== null
+    })) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))
     if (!d.prospectIds.every((id) => org.has(id as string))) return false
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
@@ -30743,7 +30789,33 @@ export class Career {
     // The bar is a real trade chip (MIN_SHOP_VALUE). A thin league that fields
     // almost nobody above it still has a block: the best of what clubs would move.
     const full = this.blockRowsAt(MIN_SHOP_VALUE, ranks)
-    return full.length >= Career.BLOCK_MIN_ROWS ? full : this.blockRowsAt(BLOCK_FLOOR_VALUE, ranks)
+    return full.length >= Career.BLOCK_MIN_ROWS ? full : this.blockRowsAt(this.blockFloorValue(), ranks)
+  }
+
+  private blockFloorMemo: { key: string; value: number } | null = null
+  /** The lowest value a man can have and still be "on the block" rather than
+   *  on waivers, read off the live league: the median of what its NHL
+   *  skaters are worth as trade assets, never above {@link BLOCK_FLOOR_VALUE}.
+   *  A fixed number sat above every depth player once the league's talent was
+   *  NHL-even, and the block lost its "no job for him" names. */
+  private blockFloorValue(): number {
+    const key = `${this.year}:${this.currentDay}:${this.phase}`
+    if (this.blockFloorMemo?.key === key) return this.blockFloorMemo.value
+    const vals: number[] = []
+    for (const tid of this.data.league.teams) {
+      for (const pid of this.data.teams.get(tid)?.roster ?? []) {
+        const p = this.data.players.get(pid)
+        if (p && p.position !== 'G') vals.push(playerValue(p))
+      }
+    }
+    vals.sort((a, b) => a - b)
+    // A man worth less than the league's median skater as an asset is waiver
+    // fodder; above it a man the club has no job for is a name on the block.
+    // (Measured 2026-12-20: the median is about 1.0 in-season in 16- and
+    // 32-club worlds alike; the old fixed 2 sat near the 75th percentile.)
+    const value = vals.length ? Math.min(BLOCK_FLOOR_VALUE, Math.max(0.01, vals[Math.floor(vals.length * 0.5)]!)) : BLOCK_FLOOR_VALUE
+    this.blockFloorMemo = { key, value }
+    return value
   }
 
   private blockRowsAt(minValue: number, ranks?: Map<string, number>): Array<{ player: Player; teamId: TeamId; reason: BlockReason }> {

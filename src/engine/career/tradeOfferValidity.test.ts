@@ -187,18 +187,26 @@ describe('H3 — the GM\'s own trades obey the ceiling', () => {
     const myBest = [...tv.myPlayers]
       .filter((p) => p.position !== 'G' && !p.noTradeClause)
       .sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]!
+    // An NHL roster man: a farm prospect carries no cap hit, so a balloon in
+    // his salary could never break the ceiling this test is about.
     const theirSpare = [...partnerView.players]
-      .filter((p) => p.position !== 'G' && !p.noTradeClause)
+      .filter((p) => p.position !== 'G' && !p.noTradeClause && (p.assetClass ?? 'nhl') === 'nhl')
       .sort((a, b) => (a.tradeValue ?? 0) - (b.tradeValue ?? 0))[0]!
 
+    // The deal fit at the handshake: the partner has the room for him today,
+    // whatever payroll the generated club carries.
+    const partner = data.teams.get(partnerId)!
+    partner.finances.salaryCap = Math.max(partner.finances.salaryCap, rosterCapUsed(partner, data.players) + myBest.salary)
+    // A first-round pick on top makes it a gift whatever the generated values.
+    const myFirst = [...tv.myPicks].sort((a, b) => a.round - b.round || a.year - b.year)[0]!
     const res = career.proposeTrade({
       partnerTeamId: partnerId as string,
       givePlayerIds: [myBest.playerId],
-      givePickIds: [],
+      givePickIds: [myFirst.id],
       receivePlayerIds: [theirSpare.playerId],
       receivePickIds: [],
     })
-    expect(res.verdict).toBe('pending') // taken under advisement, executes later
+    expect(res.verdict, res.message).toBe('pending') // taken under advisement, executes later
 
     // Overnight his cap hit balloons — the money changed between the handshake
     // and the paperwork, which is exactly the window `executeUserTrade` covers.

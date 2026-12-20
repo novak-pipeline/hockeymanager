@@ -112,7 +112,7 @@ describe('buildDataHubView', () => {
   it('all NHL teams appear in allTeams', () => {
     const career = makeCareerAndPlayGames(21, 10)
     const hub = career.getDataHubView()
-    // generateLeague with default 16 NHL teams
+    // generateLeague with the default 32 NHL teams
     expect(hub.allTeams.length).toBeGreaterThanOrEqual(8)
     // Each row has a teamId and a name
     for (const row of hub.allTeams) {

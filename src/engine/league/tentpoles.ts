@@ -161,6 +161,9 @@ function teamStrengths(
 }
 
 const RUMOR_SPAWN_CHANCE = 0.12  // per seller player per tick
+/** The run-up to the deadline the rumour rates were tuned on (the 60-game
+ *  calendar's deadline day). A longer run-up slows them in proportion. */
+const RUMOR_RUNWAY_DAYS = 90
 
 export interface TickRumorsArgs {
   state: TentpolesState
@@ -406,7 +409,12 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
   const totalTeams = teams.size
   const sellerThreshold = Math.ceil(totalTeams / 3)   // bottom third are sellers
   const daysToDeadline = Math.max(0, deadlineDay - day)
-  const heatRise = daysToDeadline < 20 ? 8 : 3
+  // A rumour runs its course over the same SHARE of the run-up to the deadline
+  // whatever the calendar: the rates were set on a ~90-day run-up, and an
+  // 82-game calendar's ~138 days kept a name in hot rumour (and docking his
+  // morale) half as long again, which turned a club's stars unhappy by midwinter.
+  const pace = Math.min(1, RUMOR_RUNWAY_DAYS / Math.max(1, deadlineDay))
+  const heatRise = (daysToDeadline < 20 ? 8 : 3 * pace)
 
   // Existing rumor ids
   const rumorSet = new Set(state.rumors.map((r) => r.playerId))
@@ -487,7 +495,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
 
     const p = players.get(rumor.playerId as PlayerId)
     if (p && rumor.heat > 60) {
-      p.morale = clamp(p.morale - 2, 0, 100)
+      p.morale = clamp(p.morale - 2 * pace, 0, 100)
     }
 
     // Escalate to deadline rumor news once heat crosses 70
