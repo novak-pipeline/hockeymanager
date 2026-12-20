@@ -284,6 +284,115 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — draft war room', () => {
   }, 3_600_000)
 })
 
+/**
+ * The scouting desk (detective scouting): each scout's one-line reasons on the
+ * board, the splits, the war room's "Where we split" lines, the trip reports
+ * from the World Juniors and the U18s, and the "Two years on" mail. Read from a
+ * real class: every scout has watched the top 150, three scouts are sent to
+ * tournaments, and the reveal is rendered for every pick of a real old class.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts \
+ *     --no-file-parallelism -t "scouting desk"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — scouting desk', () => {
+  it('measures the scouts\' words', async () => {
+    const { buildPreDraftScene } = await import('../career/preDraftMeeting')
+    const { revealMail } = await import('../career/scoutReveal')
+    const { intlCalendar } = await import('../world/intlCalendar')
+    const { data, source } = loadLeague()
+    const c = new Career(data, SEED, data.league.teams[3]!) as any
+    type T = { kind: string; text: string }
+    const out: T[] = []
+    // 1. Board reasons and splits: every scout has seen the top 150.
+    const first = c.getDraftRankings()
+    const pool: string[] = first.rankings.slice(0, 64).map((r: any) => r.playerId)
+    const extra = Object.entries(first.fullRankById as Record<string, number>).filter(([, k]) => k <= 150).map(([id]) => id)
+    const seen = [...new Set([...pool, ...extra])]
+    c.scouting.scoutHistory = first.scoutBoards.map((b: any, i: number) => [b.scoutId, seen.filter((_, k) => (k + i) % 4 !== 0)])
+    c.draftRankCache = null
+    const ranks = c.getDraftRankings()
+    // What one man's board reads like: the most times one line appears in it.
+    let worstBoardRepeat = 0, boardRows = 0, worstBoardLine = ''
+    for (const b of ranks.scoutBoards) {
+      const n = new Map<string, number>()
+      for (const r of b.rows) { if (!r.note) continue; out.push({ kind: 'board reason', text: r.note }); n.set(r.note, (n.get(r.note) ?? 0) + 1); boardRows++ }
+      for (const [line, k] of n) if (k > worstBoardRepeat) { worstBoardRepeat = k; worstBoardLine = line }
+    }
+    const splitRows = ranks.scoutBoard.filter((r: any) => r.split)
+    for (const r of splitRows) out.push({ kind: 'split line', text: `${r.split}.` })
+    // 2. The war room argues every split (one scene per split, so each one is heard).
+    for (const [i, r] of splitRows.entries()) {
+      const hi = r.splits[0], lo = r.splits[r.splits.length - 1]
+      const prospect = (k: number, over: any = {}) => ({ playerId: `x${k}`, name: `Kid Number${k}`, position: 'C', group: 'F', age: 18, club: 'London (OHL)', ourRank: k, consensusRank: k, seen: true, watchedBy: [], ...over })
+      const board = Array.from({ length: 12 }, (_, k) => prospect(k + 1, k === 6 ? { playerId: r.playerId, name: r.name, ourRank: 7, consensusRank: r.consensusRank, split: { hi: { speakerId: 'as0', name: hi.scoutName, rank: hi.rank, reason: hi.reason || 'I like him.' }, lo: { speakerId: 'as1', name: lo.scoutName, rank: lo.rank, reason: lo.reason || 'Not for me.' }, readers: r.splits.length } } : {}))
+      const scene = buildPreDraftScene({
+        draftYear: 2026 + i, year: 2025 + i, day: 200,
+        headScout: { id: 'hs', name: 'Hank Head', title: 'Head Scout' },
+        areaScouts: [{ id: 'as0', name: hi.scoutName, title: 'Scout' }, { id: 'as1', name: lo.scoutName, title: 'Scout' }],
+        agm: { id: 'agm', name: 'Andy Agm', title: 'AGM' }, coach: { id: 'hc', name: 'Carl Coach', title: 'Coach' },
+        picks: [{ overall: 8, round: 1 }], lottery: null, board: board as any,
+        depth: { F: 9, D: 6, G: 2 }, deficit: { F: 0, D: 0, G: 0 }, coachLean: 'F', slotValues: Array.from({ length: 96 }, (_, k) => 100 - k),
+      })
+      const item = scene.items.find((x: any) => x.title.startsWith('Where we split'))
+      if (item) for (const l of [...item.intro, ...(item.replies ?? [])]) out.push({ kind: 'war room split', text: l.text })
+    }
+    // 3. Trips: two scouts to the World Juniors and one to the U18 Worlds.
+    c.syncScoutRoster?.()
+    const staff = c.userScoutStaff()
+    if (staff[0]) c.bookScoutTrip(staff[0].id, 'worldJuniors')
+    if (staff[1]) c.bookScoutTrip(staff[1].id, 'worldJuniors')
+    if (staff[2]) c.bookScoutTrip(staff[2].id, 'u18Worlds')
+    const before = c.news.length
+    for (const e of intlCalendar(c.year).filter((x: any) => x.kind === 'worldJuniors' || x.kind === 'u18Worlds')) {
+      c.tickInternational(e.selectionDay); c.tickInternational(e.startDay); c.tickInternational(e.finalDay)
+    }
+    for (const n of c.news.slice(0, c.news.length - before)) if (n.category === 'scouting') out.push({ kind: 'trip report', text: `${n.headline}. ${n.body}` })
+    // 4. The reveal, for a real old class: our picks are every tenth pick.
+    const year = c.year - 2
+    const drafted = [...c.data.players.values()].filter((p: any) => p.draftYear === year && p.draftOverall !== undefined)
+    const outcome: Map<string, number> = c.classOutcome(year)
+    for (let k = 0; k < 8 && drafted.length > 0; k++) {
+      const picks = drafted.filter((_: any, i: number) => i % 10 === k).slice(0, 3).map((p: any) => ({ name: p.name, overall: p.draftOverall, truthRank: outcome.get(p.id) ?? 1, classSize: outcome.size, takes: staff.slice(0, 2).map((m: any, j: number) => ({ scout: m.name, rank: Math.max(1, p.draftOverall + (j ? 9 : -6)) })) }))
+      const m = revealMail({ year, key: `pa:${k}`, picks: k % 4 === 0 ? [] : picks, scouts: staff.slice(0, 3).map((m: any, j: number) => ({ scout: m.name, edge: [2.1, -1.4, 0.3][j] ?? null, n: 20 })) })
+      out.push({ kind: 'reveal mail', text: `${m.headline}. ${m.body}` })
+    }
+    // Gates and repetition.
+    const texts = out.map((t) => t.text)
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const t of texts) for (const x of sentences(t)) { const k = skeleton(x); const prev = sent.get(k); if (prev) prev.n++; else sent.set(k, { n: 1, sample: x }) }
+    const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+    const countRe = (re: RegExp): number => texts.reduce((n, t) => n + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const words = texts.reduce((n, t) => n + (t.match(/\S+/g)?.length ?? 0), 0)
+    const gates: Array<[string, number]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(/\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', countRe(/\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: "the hands is"', countRe(/\b(?:hands|reads|blocker) (?:is|isn't|gets|gives)\b/)],
+      ['em-dash', countRe(/—/)],
+    ]
+    const byKind = new Map<string, number>()
+    for (const t of out) byKind.set(t.kind, (byKind.get(t.kind) ?? 0) + 1)
+    const L: string[] = []
+    L.push(`# Prose audit (scouting desk) — ${source} · seed ${SEED}`, '')
+    L.push(`- texts read: **${out.length}**, words **${words}**`)
+    L.push(`- sentences **${total}**, distinct skeletons **${sent.size}**, repetition index **${(total / Math.max(1, sent.size)).toFixed(2)}**`)
+    L.push(`- one scout's board: the same line at most **${worstBoardRepeat}** times (${boardRows} rows with a line, over ${ranks.scoutBoards.length} boards of up to 64): "${worstBoardLine}"`, '')
+    L.push('| kind | n |', '|---|---:|')
+    for (const [k, n] of byKind) L.push(`| ${k} | ${n} |`)
+    L.push('', '| gate | hits |', '|---|---:|')
+    for (const [g, n] of gates) L.push(`| ${g} | ${n} |`)
+    L.push('', '## Most repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const v of [...sent.values()].sort((a, b) => b.n - a.n).slice(0, 20)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    L.push('', '## Samples', '')
+    for (const k of byKind.keys()) for (const t of out.filter((x) => x.kind === k).slice(0, 6)) L.push(`- \`${k}\` ${t.text.replace(/\n+/g, ' ')}`)
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-scouting-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.slice(0, 30).join('\n'))
+    expect(out.length).toBeGreaterThan(0)
+    if (process.env.PA_STRICT) for (const [g, n] of gates) expect(n, g).toBe(0)
+  }, 1_800_000)
+})
+
 describe.skipIf(!process.env.PA_RUN)('prose audit', () => {
   it(`measures repetition across ${SEASONS} season(s)`, () => {
     const { data, source } = loadLeague()

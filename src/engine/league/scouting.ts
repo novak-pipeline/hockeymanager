@@ -81,7 +81,7 @@ export function judgmentOf(state: ScoutingState, playerId: string): number {
   return entry ? entry[1] : 0
 }
 
-function recordJudgment(state: ScoutingState, playerId: string, j: number): void {
+export function recordJudgment(state: ScoutingState, playerId: string, j: number): void {
   if (!state.judgment) state.judgment = []
   const idx = indexFor(state.judgment)
   const entry = idx.map.get(playerId)
@@ -504,6 +504,8 @@ export interface TickScoutingArgs {
   /** The user org's player ids (NHL + AHL + rights-held) — the 'ownProspects'
    *  scope. Supplied by the career layer, which knows whose org this is. */
   ownProspectIds?: readonly string[]
+  /** Scouts away at a tournament (scoutTrips.ts): their brief waits until they're back. */
+  awayScoutIds?: ReadonlySet<string>
   rng: Rng
 }
 
@@ -634,7 +636,9 @@ export function tickScouting(args: TickScoutingArgs): void {
   const briefKey = (a: ScoutAssignment): string =>
     `${a.target.kind}|${targetKeyOf(a.target)}|${a.focus ?? 'all'}|${a.positionFilter ?? 'any'}`
   const briefGroups = new Map<string, ScoutAssignment[]>()
-  for (const a of state.assignments) {
+  const away = args.awayScoutIds
+  const working = away && away.size > 0 ? state.assignments.filter((a) => !away.has(a.scoutId)) : state.assignments
+  for (const a of working) {
     const k = briefKey(a)
     const arr = briefGroups.get(k)
     if (arr) arr.push(a)
@@ -665,7 +669,7 @@ export function tickScouting(args: TickScoutingArgs): void {
   for (const set of history.values()) for (const pid of set) seenCount.set(pid, (seenCount.get(pid) ?? 0) + 1)
   const opinions = (pid: string): number => seenCount.get(pid) ?? 0
 
-  for (const scout of state.assignments) {
+  for (const scout of working) {
     const targetIds = resolveTarget(
       scout.target, teams, draftProspectIds, freeAgentIds, rosteredIds, competitions, nextOpponentId,
       args.ownProspectIds ?? []

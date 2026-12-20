@@ -152,9 +152,33 @@ describe('the scouting combine screen', () => {
       }
     }
     expect(view.gains.players).toBeGreaterThan(0)
-    expect(view.gains.avgGain).toBeGreaterThanOrEqual(10)
-    expect(view.gains.avgGain).toBeLessThanOrEqual(20)
+    // Nobody of ours was booked for the combine: the published numbers only
+    // (scoutTrips.COMBINE_TV_SHARE of a scout's week).
+    expect(view.attendedBy ?? []).toEqual([])
+    expect(view.gains.avgGain).toBeGreaterThanOrEqual(6)
+    expect(view.gains.avgGain).toBeLessThanOrEqual(14)
     expect(view.rows.some((r) => r.riser)).toBe(true)
+  }, 240_000)
+
+  it('a scout booked for the combine sits in all week: full reads, every kid on his board, a report', () => {
+    const data = generateLeague({ seed: 7303 })
+    const career = new Career(data, 7303, data.league.teams[5]!)
+    const c = career as any
+    c.trainingCamp = null
+    c.boardMeetingYear = null
+    c.syncScoutRoster()
+    const scout = c.userScoutStaff()[0]
+    expect(career.bookScoutTrip(scout.id, 'combine').ok).toBe(true)
+    for (let i = 0; i < 900 && career.getDashboard().phase !== 'offseason'; i++) career.step()
+    career.step()
+    career.step()
+    const view = career.getCombine()!
+    expect(view.attendedBy).toEqual([scout.name])
+    expect(view.gains.avgGain).toBeGreaterThanOrEqual(10)
+    const hist = new Set((c.scouting.scoutHistory ?? []).find(([sid]: [string]) => sid === scout.id)?.[1] ?? [])
+    for (const r of view.rows) expect(hist.has(r.playerId)).toBe(true)
+    const mail = c.news.find((n: any) => n.category === 'scouting' && n.headline.includes(scout.name) && n.headline.includes('Combine'))
+    expect(mail, 'combine trip report').toBeTruthy()
   }, 240_000)
 
   it('a sit-down spends a slot, asks real questions and thickens the file', () => {

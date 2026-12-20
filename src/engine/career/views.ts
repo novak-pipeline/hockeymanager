@@ -1689,6 +1689,44 @@ export interface ScoutBoardRowView extends DraftRankRowView {
   staffRank?: number
   /** The pre-draft war room's call on him (locked at the top, moved up, off the board). Additive. */
   warRoom?: 'locked' | 'boosted' | 'dnd'
+  /** Staff board: every scout who saw him, where he'd put him on the whole
+   *  board and why, highest first. Additive. */
+  splits?: ScoutSplitView[]
+  /** Staff board: the room's split in one line when two scouts are far apart,
+   *  e.g. "Lindqvist has him 9th, Bergstrom 31st". Additive. */
+  split?: string
+  /** Staff board: how far the scouts' eyes moved him off the department value
+   *  (value points, + = the room is higher). Additive. */
+  roomLean?: number
+}
+
+/** One scout's take on a prospect on the staff board. */
+export interface ScoutSplitView {
+  scoutId: string
+  scoutName: string
+  /** Where he would put him on the whole board. */
+  rank: number
+  /** His one-line reason (from his eye), or a plain line when he sees him with the room. */
+  reason: string
+  /** His lean on the kid (value points, + = higher than the department). Additive. */
+  lean?: number
+}
+
+/** One draft's calls on file (the scout track record and the reveal). */
+export interface DraftCallsEntryView {
+  year: number
+  /** The public top 20 on draft morning. */
+  publicTop: string[]
+  /** Each scout's own top 20 on draft morning. */
+  scouts: Array<[string, string[]]>
+  /** Each scout's whole-board rank on every kid he saw (scoutReveal.ts). Additive. */
+  boards?: Array<[string, Array<[string, number]>]>
+  /** The public book's rank on those kids and the top of the class. Additive. */
+  publicRanks?: Array<[string, number]>
+  /** Our picks from this class: [playerId, overall]. Additive. */
+  ourPicks?: Array<[string, number]>
+  /** The "Two years on" mail has gone out. Additive. */
+  revealed?: boolean
 }
 
 /** How a scout's past draft boards have aged (the scout track record). */
@@ -1703,6 +1741,15 @@ export interface ScoutTrackRecordView {
   publicHits: number
   /** Classes on file still too young to judge. */
   pending: number
+  /** The reveal: his whole-board order against the truth two seasons on,
+   *  next to the book's. Absent until a class is judged. Additive. */
+  trust?: 'trust' | 'book' | 'check'
+  /** "Trust his eye" / "About the book" / "Check his work". Additive. */
+  trustLabel?: string
+  /** Places a kid better (+) or worse (−) than the book. Additive. */
+  edge?: number
+  /** His best and worst named calls, one line each. Additive. */
+  calls?: string[]
 }
 
 export interface DraftRankingsView {
@@ -1728,7 +1775,7 @@ export interface DraftRankingsView {
   /** Per-scout boards — each individual scout's ranking (their own bias/variance). */
   /** Each scout's OWN ranking: only prospects he personally watched, on his
    *  own read. `seenCount` and `trackRecord` are additive. */
-  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView }[]
+  scoutBoards: { scoutId: string; scoutName: string; rows: ScoutBoardRowView[]; seenCount?: number; trackRecord?: ScoutTrackRecordView; eye?: ScoutEyeView; leanedOn?: boolean }[]
   /** Analyst FULL-ordering rank (1-based) for every eligible prospect — past the
    *  published top board too, so off-board prospects get a concrete "Nth-round"
    *  projection. playerId → rank. */
@@ -2864,6 +2911,8 @@ export interface PreDraftPlanView {
   locked: string[]
   boosted: string[]
   dnd: string[]
+  /** Moved down our list (sided with the low scout on a split). Additive. */
+  sunk?: string[]
   plan: 'bpa' | 'need'
   needGroup?: 'F' | 'D' | 'G'
   delegated: boolean
@@ -3816,7 +3865,11 @@ export interface CareerSnapshot {
    *  facts of the season just finished (captured before the summer's moves). Additive. */
   seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
-  draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
+  draftCallsLog?: DraftCallsEntryView[]
+  /** The scout the GM leans on for the staff board. Optional/additive. */
+  boardLeanScoutId?: string
+  /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */
+  juniorPlayoffStock?: { year: number; bumps: Array<[string, number]> }
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */
   boardMeetingYear?: number | null
   /** M3 dev camp soft gate. Optional/additive. */
@@ -4469,6 +4522,19 @@ export interface ScoutProfileView {
   }>
   /** Prospects he has surfaced to the Scouting Centre. */
   finds: Array<{ playerId: string; name: string; grade: string; reason: string; foundDate: string }>
+  /** How he watches hockey (scoutEye.ts): the trait he pays for, the one he
+   *  doesn't buy, the patch he knows best. Additive. */
+  eye?: ScoutEyeView
+  /** How his past calls aged (the reveal). Additive. */
+  trackRecord?: ScoutTrackRecordView
+}
+
+/** A scout's eye, in words. */
+export interface ScoutEyeView {
+  loves: string
+  doubts: string
+  home: string
+  line: string
 }
 
 /** Per-team knowledge summary for the scouting overview panel. */
@@ -4769,6 +4835,41 @@ export interface ScoutingView {
   scoutMarket: ScoutMarketRow[]
   /** Cap on active scouts. */
   maxScouts: number
+  /** Scouting trips: what can be booked, what is booked, and the season's
+   *  travel money. Additive (scoutTrips.ts). */
+  trips?: ScoutTripsView
+}
+
+/** A tournament a scout can be sent to. */
+export interface ScoutTripOptionView {
+  event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs'
+  competitionId?: string
+  label: string
+  /** "Dec 26 – Jan 5" or "When the NHL playoffs start". */
+  when: string
+  cost: number
+  /** Roughly how many players he would see there. */
+  field: number
+}
+
+/** A booked, running or finished trip. */
+export interface ScoutTripView {
+  scoutId: string
+  scoutName: string
+  event: ScoutTripOptionView['event']
+  competitionId?: string
+  label: string
+  cost: number
+  status: 'booked' | 'away' | 'done'
+  seen: number
+  backDate?: string
+}
+
+export interface ScoutTripsView {
+  budget: number
+  spent: number
+  options: ScoutTripOptionView[]
+  trips: ScoutTripView[]
 }
 
 /* ────────────────────────── story layer: history / locker room / tentpoles ────────────────────────── */
@@ -5325,6 +5426,9 @@ export interface CombineEventView {
   interviewSlots: number
   interviewsLeft: number
   gains: { players: number; avgGain: number; movedUpABand: number; firstRealRead: number }
+  /** Our scouts who were in the room (a booked combine trip). Empty = we had
+   *  the published numbers only. Additive. */
+  attendedBy?: string[]
 }
 
 /** Season tentpole events: rumor mill, deadline recap, lottery, combine, worlds. */

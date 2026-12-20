@@ -23,6 +23,7 @@ import { knowledgeOf } from '@engine/league/scouting'
 import { ratedOverall } from '@engine/ratings/composites'
 import { classifyArchetype } from '@engine/league/archetypes'
 import { projectionTier, type ProjectionTier, TIER_LABELS } from './scoutReport'
+import { eyeReason, regionOf, scoutEyeOf, scoutEyeRead, type ScoutRegion } from './scoutEye'
 
 /* ─────────────────────── deterministic hash ─────────────────────── */
 
@@ -51,61 +52,23 @@ function tierIndex(t: ProjectionTier): number {
   return i < 0 ? 2 : i
 }
 
-/* ─────────────────────── specialty bias ─────────────────────── */
-
 /**
- * Specialty biases: a scout with a given specialty over-rates certain
- * composite areas. Returns a score delta in [-8, +8] applied to the raw
- * tier index computation.
- */
-function specialtyBias(
-  scout: StaffMember,
-  player: Player,
-  composites: Record<string, number>
-): number {
-  const spec = (scout.specialty ?? '').toLowerCase()
-  if (spec.includes('defense') || spec.includes('defenseman')) {
-    // Over-rates defensive traits; under-rates offensive players
-    const defScore = ((composites['defensiveZone'] ?? 50) + (composites['takeaway'] ?? 50)) / 2
-    return Math.round((defScore - 55) / 10)
-  }
-  if (spec.includes('goalt')) {
-    // Focuses on goalie quality; limited opinion on skaters
-    return player.position === 'G' ? 3 : -2
-  }
-  if (spec.includes('prospect') || spec.includes('college')) {
-    // Youth optimist — boosts young players
-    return player.age <= 22 ? 4 : -2
-  }
-  if (spec.includes('analytic')) {
-    // Flat bias — analytics scouts are more accurate, not biased
-    return 0
-  }
-  if (spec.includes('europe')) {
-    // Slight underrating of physical play (European-style read)
-    const phys = (composites['hitting'] ?? 50) / 50 - 1
-    return Math.round(-phys * 3)
-  }
-  return 0
-}
-
-/**
- * A single scout's personal bias on a draft prospect's VALUE (0–100 units),
+ * A single scout's personal lean on a draft prospect's VALUE (0–100 units),
  * relative to the staff consensus — so each scout builds a different board.
- * Combines their specialty lean, demeanor, and a deterministic judgment-scaled
- * noise (worse scouts are noisier and diverge more). Caller still gates this by
- * scouting knowledge (no opinion on a player nobody has seen).
+ * It is the kid's TRUE tools seen through the scout's eye (scoutEye.ts): the
+ * trait he pays for, the one he doesn't trust, his home patch, and a small
+ * judgment-scaled misread. Caller still gates this by scouting knowledge (no
+ * opinion on a player nobody has seen). `composites` is kept for the old call
+ * shape; the eye reads the raw ratings.
  */
 export function scoutDraftBias(
   scout: StaffMember,
   player: Player,
-  composites: Record<string, number>
+  _composites?: Record<string, number>,
+  region?: ScoutRegion | null,
+  specialtyNation?: string,
 ): number {
-  const specVal = specialtyBias(scout, player, composites) * 1.5 // tier units → value units
-  const noiseMag = (1 - scout.judgment / 100) * 12
-  const noise = (hash01(scout.id + ':' + (player.id as string) + ':board') * 2 - 1) * noiseMag
-  const demeanorVal = scout.demeanor === 'motivator' ? 2 : scout.demeanor === 'fiery' ? -1.5 : 0
-  return specVal + noise + demeanorVal
+  return scoutEyeRead(scoutEyeOf(scout, specialtyNation), player, region ?? regionOf(undefined, player.nationality)).lean
 }
 
 /* ─────────────────────── per-scout tier estimate ─────────────────────── */
@@ -129,35 +92,28 @@ function qIndex(t: ProjectionTier): number {
 
 function scoutTierEstimate(
   scout: StaffMember,
-  player: Player,
   trueTier: ProjectionTier,
   potStars: number,
-  composites: Record<string, number>
+  lean: number,
 ): ProjectionTier {
-  // Error magnitude: [0, 2] tiers, shrinking with judgment.
-  const maxError = 2 * Math.max(0, 1 - scout.judgment / 100)
-  const bias = hash01(scout.id + ':' + (player.id as string) + ':tier') * 2 - 1
-  const rawError = bias * maxError
-  const specDelta = specialtyBias(scout, player, composites) * (maxError > 0.5 ? 0.3 : 0.1)
+  // His eye's lean, in value points, moves his chip: about six points is a
+  // full tier. Bounded so even a scout in love with a kid stays on the ladder.
+  const shift = Math.max(-1.5, Math.min(1.5, lean / 6))
   let demeanorDelta = 0
-  if (scout.demeanor === 'motivator') demeanorDelta = 0.3
-  else if (scout.demeanor === 'fiery') demeanorDelta = -0.2
+  if (scout.demeanor === 'motivator') demeanorDelta = 0.2
+  else if (scout.demeanor === 'fiery') demeanorDelta = -0.15
 
-  // A genuine young prospect: anchor each read on the tier he actually projects to
-  // (from his ceiling), NOT a hard-coded "Key". Most of the staff file him at that
-  // tier; the rest debate a tier either way — with a tighter spread than established
-  // players so the CONSENSUS tracks the headline projection instead of drifting a
-  // full tier high on a couple of bullish reads (which made the consensus chip read
-  // "Franchise Player" while the projection said "Top-six F").
+  // A genuine young prospect: anchor each read on the tier he actually projects
+  // to (from his ceiling), NOT a hard-coded "Key"; the eye moves it from there,
+  // a touch less than for an established player (projection is a guess).
   if (trueTier === 'Prospect') {
     const projected = prospectQuality(potStars)
-    if (hash01(scout.id + ':' + (player.id as string) + ':prosp') > 0.5) return projected
-    const idx = Math.round(qIndex(projected) + rawError * 0.7 + specDelta + demeanorDelta)
+    const idx = Math.round(qIndex(projected) + shift * 0.8 + demeanorDelta)
     return QUALITY_ORDER[Math.max(1, Math.min(4, idx))]!
   }
 
   // Established players drift only within the quality ladder — never to Prospect.
-  const finalIdx = Math.round(qIndex(trueTier) + rawError + specDelta + demeanorDelta)
+  const finalIdx = Math.round(qIndex(trueTier) + shift + demeanorDelta)
   return QUALITY_ORDER[Math.max(0, Math.min(4, finalIdx))]!
 }
 
@@ -509,6 +465,11 @@ export interface ScoutRead {
   /** What this scout saw the player do in a recent game he attended; omitted when
    *  there's no game sample yet. */
   watched?: string
+  /** Why he has him there, in his own words: the kid's real tools through his
+   *  eye (scoutEye.ts). Additive. */
+  reason?: string
+  /** His lean vs the room, value points (+ higher). Additive. */
+  lean?: number
 }
 
 export interface NhlComp {
@@ -603,12 +564,15 @@ export function buildScoutPanel(
   potStars: number,
   /** The player's current-season scoring pace (points/game), for the "what I saw
    *  in a recent viewing" line. Omit when there's no game sample yet. */
-  observed?: { ppg: number }
+  observed?: { ppg: number },
+  /** The player's league abbreviation, for each scout's home-patch read. */
+  leagueAbbr?: string,
+  /** scoutId → the nation he knows best (from his assignment). */
+  specialtyNations?: ReadonlyMap<string, string>,
 ): ScoutPanel {
   const pid = player.id as string
   const knowledge = scouting !== undefined ? knowledgeOf(scouting, pid) : 100
   const ovr = ratedOverall(player)
-  const composites = player.composites as unknown as Record<string, number>
 
   // True tier (hidden from the player; scouts' estimates vary around this)
   const trueTier = projectionTier(ovr, potStars, player.age)
@@ -628,8 +592,11 @@ export function buildScoutPanel(
   // scout's read as the value tier they project to, so every chip is a real
   // projection (Core/Key/Star…), never "Prospect".
   const trueDisplay: ProjectionTier = trueTier === 'Prospect' ? prospectQuality(potStars) : trueTier
+  const region = regionOf(leagueAbbr, player.nationality)
   const reads: ScoutRead[] = effectiveScouts.map((scout) => {
-    const tier = scoutTierEstimate(scout, player, trueTier, potStars, composites)
+    const eye = scoutEyeOf(scout, specialtyNations?.get(scout.id))
+    const eyeRead = scoutEyeRead(eye, player, region)
+    const tier = scoutTierEstimate(scout, trueTier, potStars, eyeRead.lean)
     const displayTier: ProjectionTier = tier === 'Prospect' ? prospectQuality(potStars) : tier
     const take = scoutOneLiner(scout, player, displayTier, trueDisplay)
     const read: ScoutRead = {
@@ -638,7 +605,10 @@ export function buildScoutPanel(
       tier: displayTier,
       tierLabel: TIER_LABELS[displayTier],
       take,
+      lean: eyeRead.lean,
     }
+    const reason = eyeReason(eye, eyeRead, player, region)
+    if (reason) read.reason = reason
     // What this scout saw the player do in a recent game he attended.
     if (observed) read.watched = watchedGameLine(scout, player, observed.ppg, tierIndex(displayTier), tierIndex(trueDisplay))
     if (scout.faceId !== undefined) {

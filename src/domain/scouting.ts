@@ -126,6 +126,34 @@ export interface ScoutingState {
    *  Scouting Centre can say what actually CHANGED since last month rather than
    *  only what is true today. Capped to the last 14 months. Absent on old saves. */
   coverageLog?: CoverageSnapshot[]
+  /** Scouting trips booked or under way (World Juniors, U18s, the combine, a
+   *  junior league's playoffs). Absent on old saves. */
+  trips?: ScoutTrip[]
+  /** Travel money spent this season. Absent on old saves (= nothing spent). */
+  travel?: { year: number; spent: number }
+}
+
+/** The big weeks a scout can be sent to. */
+export type ScoutTripEvent = 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs'
+
+/** One scout's trip to a tournament: he leaves his brief, sees the whole field. */
+export interface ScoutTrip {
+  scoutId: string
+  event: ScoutTripEvent
+  /** The league whose playoffs he is at ('playoffs' only). */
+  competitionId?: string
+  /** Season the trip belongs to (the year the season opens). */
+  year: number
+  /** "2027 World Juniors", "OHL playoffs". */
+  label: string
+  /** Travel cost charged to the season's budget. */
+  cost: number
+  /** booked → away (his brief pauses) → done. */
+  status: 'booked' | 'away' | 'done'
+  /** Players he saw there (filled when he goes). */
+  seen?: string[]
+  /** ISO date he got back (done trips; the Scouting screen lists the last few). */
+  backDate?: string
 }
 
 /** One pinned player on the GM's watch list. */

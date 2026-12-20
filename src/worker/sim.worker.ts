@@ -818,6 +818,21 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not hire scout' }
       return { id: req.id, type: 'scouting', scouting: must().getScouting() }
     }
+    case 'bookScoutTrip': {
+      const res = must().bookScoutTrip(req.scoutId, req.event, req.competitionId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not book the trip' }
+      return { id: req.id, type: 'scouting', scouting: must().getScouting() }
+    }
+    case 'setBoardLean': {
+      const res = must().setBoardLean(req.scoutId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not change the board' }
+      return { id: req.id, type: 'draftRankings', draftRankings: must().getDraftRankings() }
+    }
+    case 'cancelScoutTrip': {
+      const res = must().cancelScoutTrip(req.scoutId)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not cancel the trip' }
+      return { id: req.id, type: 'scouting', scouting: must().getScouting() }
+    }
     case 'fireScout': {
       const res = must().fireScoutFromStaff(req.scoutId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message ?? 'Could not release scout' }

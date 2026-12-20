@@ -251,6 +251,11 @@ export function CombineScreen(): JSX.Element {
               {g.firstRealRead > 0 ? `; ${g.firstRealRead} of them had been a name on a list before this week.` : '.'}
               {' '}Your draft board is rebuilt from these files.
             </div>
+            <div className="small" data-testid="combine-attended" style={{ marginTop: 6, color: (data.attendedBy?.length ?? 0) > 0 ? 'var(--success)' : 'var(--amber)' }}>
+              {(data.attendedBy?.length ?? 0) > 0
+                ? t('combine.attended', { names: (data.attendedBy ?? []).join(', ') })
+                : t('combine.noScout')}
+            </div>
           </div>
 
           {selected ? (
