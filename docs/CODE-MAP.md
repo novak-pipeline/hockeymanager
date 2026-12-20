@@ -251,7 +251,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/modding
 
-- `prepare-upload.mjs` (75) Prepare a mod folder for the Steam Workshop from the command line: the same checks as the Mods screen's "Prepare for upload"…
+- `prepare-upload.mjs` (75) —
 
 ## scripts/music
 
