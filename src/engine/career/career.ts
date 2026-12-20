@@ -27783,6 +27783,32 @@ export class Career {
     return r
   }
 
+  /** The first piece of a proposal that is not where it claims to be, in
+   *  words, or null when every player and pick is still held by its side. */
+  private stalePieceIn(proposal: TradeProposal, partnerId: TeamId): string | null {
+    const partner = this.data.teams.get(partnerId)
+    for (const id of proposal.givePlayerIds) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) return 'One of the players in that deal no longer exists.'
+      if (!this.orgHolds(p.id, this.userTeamId)) return `${p.name} is not yours to trade any more.`
+    }
+    for (const id of proposal.receivePlayerIds) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) return 'One of the players in that deal no longer exists.'
+      if (!this.orgHolds(p.id, partnerId)) return `${p.name} is no longer with the ${partner?.name ?? 'other club'}.`
+    }
+    const owned = (ids: string[], owner: TeamId): boolean => {
+      try {
+        return this.pickByIds(ids).every((pk) => pk.ownerTeamId === owner)
+      } catch {
+        return false // a pick id that no longer exists
+      }
+    }
+    if (!owned(proposal.givePickIds, this.userTeamId)) return 'One of the picks you offered is no longer yours.'
+    if (!owned(proposal.receivePickIds, partnerId)) return `One of the picks you asked for is no longer the ${partner?.name ?? 'other club'}'s.`
+    return null
+  }
+
   /** The partner club's answer to a GM package, on the same inputs every
    *  user-proposal path uses (also read by the market-balance harness). Pure
    *  of side effects: no thread, no contact, no telemetry. */
@@ -27825,6 +27851,11 @@ export class Career {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
     if (!partner) throw new Error('unknown partner team')
+    // Every piece must still be where the proposal says it is: ours on our
+    // side, theirs on theirs. A stale desk (a man moved since it was drawn up)
+    // is answered now, not days later when the deal lands.
+    const stale = this.stalePieceIn(proposal, partnerId)
+    if (stale) return { verdict: 'reject', message: stale, counter: null }
     // A new offer to a club is the GM's answer to that club's standing counter.
     this.tradeOffers = this.tradeOffers.filter((o) => !(o.counter === true && o.partnerTeamId === partnerId))
     const give = {
@@ -28836,6 +28867,11 @@ export class Career {
         .filter((id) => { const p = this.data.players.get(id); return p !== undefined && this.isFarmAsset(p, offer.partnerTeamId) })
         .map((id) => id as string),
     ])
+    // The same follow-up as a deal the GM proposes (cqTradeDone): the letters
+    // are read before the trade clears them, the packages before they move.
+    this.cqLettersBefore = [this.userTeam.captainId, ...(this.userTeam.alternateCaptainIds ?? [])].filter((x): x is PlayerId => !!x).map((x) => x as string)
+    const cqGive = { players: offer.userGivesPlayerIds.map((id) => this.resolve(id)), picks: [...offer.userGivesPicks] }
+    const cqReceive = { players: offer.userReceivesPlayerIds.map((id) => this.resolve(id)), picks: [...offer.userReceivesPicks] }
     executeTrade({
       teams: this.data.teams,
       players: this.data.players,
@@ -28901,6 +28937,9 @@ export class Career {
       incoming: offer.userReceivesPlayerIds,
       incomingPicks: offer.userReceivesPicks,
     })
+    // Consequences, as for any deal: the partner's memory and trust, the
+    // standing, the books for re-grades, the fans and the room.
+    this.cqTradeDone(offer.partnerTeamId as string, partner, cqGive, cqReceive, { theirOffer: true })
     return { ok: true }
   }
 
@@ -37931,10 +37970,14 @@ export class Career {
     partner: Team,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
+    opts: { theirOffer?: boolean } = {},
   ): void {
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
     const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
-    const margin = dealMargin(gave, got)
+    // A deal the other club priced itself (its offer, or its counter) is no
+    // fleecing however it reads on our numbers: nobody holds a grudge over
+    // their own price.
+    const margin = opts.theirOffer ? Math.min(0, dealMargin(gave, got)) : dealMargin(gave, got)
     const mem = (this.cq.deals[partnerId] ??= [])
     const before = fleecesRemembered(mem, this.year).length
     const lead = [...receive.players, ...give.players].sort((a, b) => playerValue(b) - playerValue(a))[0]
