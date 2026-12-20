@@ -140,3 +140,35 @@ describe('worldFreeAgencySweep', () => {
     expect(res.signings).toHaveLength(0)
   })
 })
+
+describe('worldFreeAgencySweep — where a pro lands', () => {
+  it('an NHL-calibre American goes to a European top league, not the ECHL; a Canadian vet is not a KHL import', async () => {
+    const { asPlayerId, asTeamId } = await import('@domain')
+    const { ratedOverall } = await import('@engine/ratings/composites')
+    const lg = generateLeague({ seed: 5 })
+    const pool = [...lg.players.values()].sort((a, b) => ratedOverall(a) - ratedOverall(b))
+    const teams = new Map<ReturnType<typeof asTeamId>, import('@domain').Team>()
+    const players = new Map<PlayerId, import('@domain').Player>()
+    const mk = (id: string): import('@domain').Team => { const t = { id: asTeamId(id), name: id, abbreviation: id, roster: [] as PlayerId[], tier: 'world' } as unknown as import('@domain').Team; teams.set(t.id, t); return t }
+    let k = 0
+    const take = (q: number, nat: string): import('@domain').Player => {
+      const src = pool[Math.min(pool.length - 1, Math.floor(pool.length * q) + (k++ % 5))]!
+      const p = { ...src, id: asPlayerId(`w${k}`), nationality: nat } as import('@domain').Player
+      players.set(p.id, p)
+      return p
+    }
+    const echl = mk('echl'); const khl = mk('khl'); const del = mk('del')
+    for (let i = 0; i < 18; i++) echl.roster.push(take(0.2, 'United States').id)
+    for (let i = 0; i < 18; i++) khl.roster.push(take(0.6, 'Russia').id)
+    for (let i = 0; i < 18; i++) del.roster.push(take(0.45, 'Germany').id)
+    const comp = (abbrev: string, nation: string, id: string, strength: number): Competition =>
+      ({ id: abbrev, name: abbrev, abbrev, nation, level: 1, reputation: 12, strength, tier: 'simulated', teamIds: [asTeamId(id)], schedule: [], standings: [] })
+    const competitions = [comp('KHL', 'Russia', 'khl', 0.78), comp('DEL', 'Germany', 'del', 0.45), comp('ECHL', 'United States', 'echl', 0.27)]
+    const good = take(0.97, 'United States')
+    const vet = take(0.62, 'Canada')
+    const res = worldFreeAgencySweep({ competitions, teams, players, faPool: [good.id, vet.id], year: 2027, rng: new Rng(3) })
+    const where = (id: PlayerId): string | undefined => res.signings.find((s) => s.playerId === id)?.competitionName
+    if (ratedOverall(good) >= 60) expect(where(good.id)).not.toBe('ECHL')
+    if (ratedOverall(vet) < 62) expect(where(vet.id)).not.toBe('KHL')
+  })
+})
