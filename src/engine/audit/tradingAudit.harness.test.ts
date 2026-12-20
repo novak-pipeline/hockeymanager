@@ -121,7 +121,7 @@ function userAssets(c: any): { players: any[]; picks: any[] } {
   return { players, picks }
 }
 
-function runBattery(c: any, label: string): { label: string; rows: BatteryRow[]; repeat: any; counters: any; arbitrage: any; shortfall: any } {
+function runBattery(c: any, label: string): { label: string; rows: BatteryRow[]; repeat: any; counters: any; arbitrage: any; shortfall: any; liveByScenario: any } {
   const rows: BatteryRow[] = []
   // The battery measures the PARTNER's side; the autopilot club is often
   // capped out, which would turn every counter into "shed salary first".
@@ -130,7 +130,7 @@ function runBattery(c: any, label: string): { label: string; rows: BatteryRow[];
   try { return runBatteryInner(c, label, rows) } finally { c.userTradeOverage = ownOverage }
 }
 
-function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: string; rows: BatteryRow[]; repeat: any; counters: any; arbitrage: any; shortfall: any } {
+function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: string; rows: BatteryRow[]; repeat: any; counters: any; arbitrage: any; shortfall: any; liveByScenario: any } {
   const ranks = c.strengthRanks()
   const user = c.userTeamId
   const teams = c.data.league.teams.filter((t: any) => t !== user)
@@ -162,7 +162,8 @@ function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: st
     rows.push({ scenario, partner: t.abbreviation, posture, verdict: r.verdict, code: r.code ?? '-', message: String(r.message ?? '').slice(0, 220), give: r1(give), get: r1(get) })
   }
   const repeat = { underpayTried: 0, underpayEverAccepted: 0, fairTried: 0, fairFlips: 0 }
-  const shortfall = { tried: 0, closable: 0, additionAccepted: 0, ratios: [] as number[], legacyTried: 0, legacyAccepted: 0 }
+  const liveByScenario: Record<string, Record<string, number>> = {}
+  const shortfall = { tried: 0, closable: 0, additionAccepted: 0, ratios: [] as number[], costShare: [] as Array<{ scenario: string; share: number; code: string }>, legacyTried: 0, legacyAccepted: 0 }
   const counters = { tried: 0, buildable: 0, partnerTakesOwnCounter: 0, counterTouchesStarterG: 0, counterAddsCoreSkater: 0, samples: [] as string[] }
   const firsts = myPicks.filter((p: any) => p.round === 1).sort((a: any, b: any) => a.year - b.year)
   const second = myPicks.find((p: any) => p.round === 2)
@@ -195,6 +196,11 @@ function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: st
         if (g.v <= 0) continue
         const r = ask(t, g, { players: [mid] })
         book(name, t, posture, r, g.v, v)
+        // What the GM actually hears when he makes the call (proposeTrade runs
+        // the near-miss rule on top of the evaluation, where the build has it).
+        const live = typeof c.nearMissCounter === 'function' ? c.nearMissCounter(t.id, { players: g.players, picks: g.picks }, { players: [mid], picks: [] }, v, r) : r
+        const lv = (liveByScenario[name] ??= {})
+        lv[live.verdict] = (lv[live.verdict] ?? 0) + 1
         // Every near-miss on value: what the stated gap is, what it actually
         // takes (the counter the desk would table), and whether that is a yes.
         if (r.verdict !== 'accept' && r.counterAskValue > 0 && (r.code === 'value' || r.code === 'class')) {
@@ -212,6 +218,7 @@ function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: st
             shortfall.closable++
             const total = add.reduce((s2: number, a: any) => s2 + a.value, 0)
             shortfall.ratios.push(total / r.counterAskValue)
+            shortfall.costShare.push({ scenario: name, share: total / v, code: r.code })
             const give2 = { players: [...g.players, ...add.filter((a: any) => a.player).map((a: any) => a.player)], picks: [...g.picks, ...add.filter((a: any) => a.pick).map((a: any) => a.pick)] }
             if (ask(t, give2, { players: [mid] }, 7100).verdict === 'accept') shortfall.additionAccepted++
           }
@@ -297,7 +304,7 @@ function runBatteryInner(c: any, label: string, rows: BatteryRow[]): { label: st
       }
     }
   }
-  return { label, rows, repeat, counters, arbitrage, shortfall: { tried: shortfall.tried, legacyTried: shortfall.legacyTried, legacyAccepted: shortfall.legacyAccepted, closable: shortfall.closable, additionAccepted: shortfall.additionAccepted, medianActualOverStated: r1(median(shortfall.ratios) * 100) / 100 } }
+  return { label, rows, repeat, counters, arbitrage, liveByScenario, shortfall: { tried: shortfall.tried, legacyTried: shortfall.legacyTried, legacyAccepted: shortfall.legacyAccepted, closable: shortfall.closable, additionAccepted: shortfall.additionAccepted, medianActualOverStated: r1(median(shortfall.ratios) * 100) / 100, costShareOfTarget: Object.fromEntries(['fair 1.0x', 'overpay 1.5x', 'underpay 0.6x'].map((k) => { const xs = shortfall.costShare.filter((x) => x.scenario === k).map((x) => x.share).sort((a, b) => a - b); return [k, xs.length ? { n: xs.length, p25: r1(xs[Math.floor(xs.length / 4)]! * 100) / 100, p50: r1(xs[Math.floor(xs.length / 2)]! * 100) / 100, p75: r1(xs[Math.floor(xs.length * 3 / 4)]! * 100) / 100 } : null] })) } }
 }
 
 function summariseBattery(b: ReturnType<typeof runBattery>): any {
@@ -318,7 +325,7 @@ function summariseBattery(b: ReturnType<typeof runBattery>): any {
   const spreads = b.arbitrage.spreads
   return {
     label: b.label, byScenario, codes, silentRefusals: silent, fairRejectsByPosture,
-    repeat: b.repeat, counters: b.counters, shortfall: b.shortfall,
+    repeat: b.repeat, counters: b.counters, shortfall: b.shortfall, liveByScenario: b.liveByScenario,
     arbitrage: { probed: b.arbitrage.probed, bought: spreads.length, profitable: spreads.filter((s: any) => s.sell > s.buy * 1.15).length, spreads: spreads.slice(0, 10) },
     sampleMsgs,
   }

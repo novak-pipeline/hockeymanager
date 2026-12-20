@@ -1745,6 +1745,11 @@ const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|ou
 
 /** Days after a trade before the league market will move the same man again. */
 const TRADE_COOLDOWN_DAYS = 30
+/** A refusal on value becomes a counter when the cheapest addition the club
+ *  would accept is at most this share of what the GM is chasing... */
+const NEAR_MISS_SHARE = 0.6
+/** ...or at most about a mid-round pick on the trade currency. */
+const NEAR_MISS_FLOOR = 6
 
 
 /** The most a club will walk away from when it cuts depth to stock the market:
@@ -27775,7 +27780,8 @@ export class Career {
     // still answers, but each one costs a little goodwill with his club.
     this.noteContact(partnerId, 'offer')
     const rng = this.rngFor(7006, this.currentDay, this.offerCounter)
-    const evaln = this.evaluateUserProposal(partner, give, receive, rng, waivedNtcIds, nonRosterIds)
+    const evaln = this.nearMissCounter(partnerId, give, receive, targetValue,
+      this.evaluateUserProposal(partner, give, receive, rng, waivedNtcIds, nonRosterIds))
     // The package has landed on his desk: fold this round into the conversation
     // now, while the numbers are live. What he SAYS — today or days later —
     // reads off this. A hard blocker (NTC / cap / nothing of substance) carries
@@ -28196,6 +28202,32 @@ export class Career {
     })
     if (!add || add.length === 0) return null
     return add.map((c) => (c.kind === 'pick' ? { value: c.value, pick: c.pick } : { value: c.value, player: c.player }))
+  }
+
+  /**
+   * A near miss is a counter, not a fast no. `evaluateProposal` calls a deal
+   * "not close" by RATIO, so a 15% gap on a mid-sized deal came back as a flat
+   * refusal that still named the missing piece ("not close... a mid-round pick
+   * more"), and the GM was left to guess what would do it. A real GM with a
+   * small, coverable gap says what he wants added. When the cheapest addition
+   * he would accept (the same search the counter uses) costs no more than
+   * {@link NEAR_MISS_SHARE} of what the GM is chasing (or a mid-round pick),
+   * the answer is a counter; he still has to be paid that full price. Rule
+   * refusals (cap, clause, cornerstone, not for sale) are never softened.
+   */
+  private nearMissCounter(
+    partnerId: TeamId,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+    chasing: number,
+    ev: ReturnType<typeof evaluateProposal>,
+  ): ReturnType<typeof evaluateProposal> {
+    if (ev.verdict !== 'reject' || ev.counterAskValue <= 0 || (ev.code !== 'value' && ev.code !== 'class')) return ev
+    const add = this.selectCounterAssets(partnerId, give, receive, ev.counterAskValue)
+    if (!add) return ev
+    const cost = add.reduce((s, a) => s + a.value, 0)
+    if (cost > Math.max(NEAR_MISS_FLOOR, chasing * NEAR_MISS_SHARE)) return ev
+    return { ...ev, verdict: 'counter' }
   }
 
   /** How far short a package is, in pick words, measured by what it would

@@ -61,4 +61,44 @@ describe('trade counters are honest', () => {
     // And it is not a formality: the stated gap alone was short in most cases.
     expect(statedFellShort).toBeGreaterThan(0)
   }, 120_000)
+
+  it('a near miss on value is answered with a counter; a rule refusal never is', () => {
+    const data = generateLeague({ seed: 2031 })
+    const room = (tid: TeamId): number => { const t = data.teams.get(tid)!; return t.finances.salaryCap - rosterCapUsed(t, data.players) }
+    const mine = [...data.league.teams].sort((a, b) => room(b) - room(a))[0]!
+    const career = new Career(data, 2031, mine)
+    const c = career as any
+    const pv = (pk: DraftPick): number => pickValue(pk, { year: c.year })
+    const myPicks: DraftPick[] = c.picks.filter((p: DraftPick) => p.ownerTeamId === c.userTeamId)
+    let softened = 0
+    let ruleKept = 0
+    for (const tid of data.league.teams) {
+      if (tid === c.userTeamId) continue
+      const partner = c.data.teams.get(tid)
+      for (const target of partner.roster.map((id: any) => c.resolve(id)).filter((p: Player) => p.position !== 'G' && playerValue(p) >= 4).slice(0, 6) as Player[]) {
+        for (const share of [0.7, 0.9]) {
+          const pick = [...myPicks].sort((a, b) => Math.abs(pv(a) - playerValue(target) * share) - Math.abs(pv(b) - playerValue(target) * share))[0]
+          if (!pick) continue
+          const give = { players: [] as Player[], picks: [pick] }
+          const receive = { players: [target], picks: [] as DraftPick[] }
+          const ev = c.evaluateUserProposal(partner, give, receive, c.rngFor(3, 1), new Set(), new Set())
+          const live = c.nearMissCounter(tid, give, receive, playerValue(target), ev)
+          if (ev.verdict === 'reject' && live.verdict === 'counter') {
+            softened++
+            expect(['value', 'class']).toContain(ev.code)
+            const add = c.selectCounterAssets(tid, give, receive, ev.counterAskValue)
+            expect(add).not.toBeNull()
+            const cost = add.reduce((s: number, a: any) => s + a.value, 0)
+            expect(cost).toBeLessThanOrEqual(Math.max(6, playerValue(target) * 0.6) + 1e-9)
+          }
+          if (ev.verdict === 'reject' && ev.code !== 'value' && ev.code !== 'class') {
+            ruleKept++
+            expect(live.verdict).toBe('reject')
+          }
+        }
+      }
+    }
+    console.log(`near misses softened: ${softened}; rule refusals kept: ${ruleKept}`)
+    expect(softened).toBeGreaterThan(0)
+  }, 120_000)
 })
