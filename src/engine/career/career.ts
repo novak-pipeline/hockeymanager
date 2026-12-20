@@ -2417,7 +2417,57 @@ export class Career {
         this.clubStatus.importedRecords = this.data.importedHistory.clubRecords.filter((r) => ours.has(r.club)).map((r) => ({ ...r }))
       }
       this.evaluateClubStatusNow(true)
+      this.openingCapNoteId = this.postOpeningCapNote()
     }
+  }
+
+  /** The id of the day-one cap note, so a summer start can replace it. */
+  private openingCapNoteId: string | null = null
+
+  /**
+   * Day one, over the cap: the AGM says so, by how much, why, and what can be
+   * done, from the real books. An imported league ships its clubs' real
+   * contracts, and a couple of them start over the ceiling (2026-12-20: FLA
+   * $3.5M and TOR $1.9M over in the mod database; the generator never does).
+   * Nothing blocks the season; a deal that adds salary is blocked until he is
+   * under, and a deal that takes money off goes through.
+   */
+  private postOpeningCapNote(): string | null {
+    const team = this.userTeam
+    const cap = team.finances.salaryCap
+    const over = this.userCapUsed() + this.userDeadCap - cap
+    if (over <= 0) return null
+    const agm = (() => { try { return this.getTeamStaff(this.userTeamId as string).assistantGM?.name } catch { return undefined } })() ?? 'Your assistant GM'
+    const roster = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const options: string[] = []
+    const role = (p: Player): string => clubRoleOf(p, team, this.data.players)
+    // Contracts that clear it alone, smallest first (the cheapest fix), never
+    // the man the club is built around.
+    const movable = roster
+      .filter((p) => !p.contract.noTradeClause && role(p) !== 'key' && this.userCapHit(p) >= over)
+      .sort((a, b) => this.userCapHit(a) - this.userCapHit(b))
+      .slice(0, 2)
+    if (movable.length > 0) {
+      options.push(`Trade money out. A deal that takes salary off our books goes through even while we are over, and ${movable.map((p) => `${p.name} (${moneyShort(this.userCapHit(p))})`).join(' or ')} would clear it on his own.`)
+    } else {
+      options.push(`Trade money out. A deal that takes salary off our books goes through even while we are over.`)
+    }
+    // A depth man who can go down without waivers.
+    const down = roster
+      .filter((p) => !this.requiresWaivers(p) && !holdsNoMove(p) && p.position !== 'G' && this.userCapHit(p) > 0 &&
+        ['depth', 'fringe', 'regular'].includes(role(p)))
+      .sort((a, b) => this.userCapHit(b) - this.userCapHit(a))[0]
+    if (down) options.push(`Send someone down. ${down.name} can go to the farm without waivers and takes ${moneyShort(this.userCapHit(down))} off the cap.`)
+    const hurt = roster.filter((p) => this.ltirEligible(p))
+    if (hurt.length > 0) options.push(`Long-term injured reserve. ${hurt[0]!.name} is out long enough to qualify, and his cap hit comes off while he is out.`)
+    const summer = this.phase === 'offseason'
+    const body =
+      `We are ${moneyShort(over)} over the cap${summer ? ' going into the summer' : ' on day one'}. ` +
+      `You inherited those contracts. ` +
+      (summer ? `We have to be under by opening night, and until then no deal can add salary.` : `Until we are under, no deal can add salary.`) +
+      (options.length > 0 ? ` What we can do: ${options.join(' ')}` : '')
+    const item = this.pushNews('contract', `${moneyShort(over)} over the cap`, body, { teamId: this.userTeamId as string, speaker: agm, salience: 70 })
+    return item.id
   }
 
   /** Give every rostered player who lacks a jersey number a club-unique one. Only
@@ -13499,6 +13549,10 @@ export class Career {
     // summer, whatever clock (or none) stamped it during construction.
     const firstDay = this.offseasonDateISO()
     for (const n of this.news) n.dateISO = firstDay
+    // The day-one cap note was written for opening night; re-read the books
+    // for the summer.
+    if (this.openingCapNoteId) this.news = this.news.filter((n) => n.id !== this.openingCapNoteId)
+    this.openingCapNoteId = this.postOpeningCapNote()
     this.pushNews(
       'league',
       `Welcome to the ${this.userTeam.name} front office`,
@@ -28765,7 +28819,13 @@ export class Career {
     // and LTIR relief applied — so the guard agrees with the finance screen the
     // GM is looking at, and with every signing path.
     const capAfter = this.userCapUsed() + this.userDeadCap + incoming - outgoing
-    return capAfter - this.userTeam.finances.salaryCap
+    const over = capAfter - this.userTeam.finances.salaryCap
+    // A club already over the ceiling (an imported book, LTIR, a summer
+    // carry) can still make a deal that takes money OFF its cap: only a deal
+    // that adds salary is blocked. Without this an over-cap GM could not
+    // trade his way back under unless one deal cleared the whole overage.
+    if (over > 0 && incoming <= outgoing) return 0
+    return over
   }
 
   /** Plain-English "you cannot complete this right now" for a package the user
