@@ -104,6 +104,18 @@ function watch(seed: number, teamIdx: number, steps: number): Seen[] {
       if (HARD.has(forBuyer)) problems.push(`the buyer's own rule says no: ${forBuyer}`)
       if (HARD.has(forSeller)) problems.push(`the seller's own rule says no: ${forSeller}`)
     }
+    // A CONTENDER KEEPS ITS CORE IN-SEASON: no key or core man leaves a club
+    // chasing a Cup for futures between opening night and the deadline (the
+    // 2026-12-20 audit's contending BUF selling its starting goalie for picks).
+    if (deal.shape !== 'hockey' && deal.shape !== 'pickSwap' && c.phase === 'regularSeason') {
+      const posture = c.livePostureFor(seller.id, c.strengthRanks()).posture
+      if (posture === 'contend') {
+        for (const p of out) {
+          const role = clubRoleOf(p, seller, players as any)
+          if (role === 'key' || role === 'core') problems.push(`contending ${seller.abbreviation} sold ${p.name} (${role}) in-season`)
+        }
+      }
+    }
     // NOBODY IS FLIPPED: a man a club just acquired is not moved again within
     // a month (bug hunt 2026-12-13: one winger changed clubs three times in
     // three days, twice on one of them).

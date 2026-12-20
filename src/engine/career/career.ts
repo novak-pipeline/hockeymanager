@@ -349,7 +349,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { indexed, maxContract, setAskModifier, setCeiling, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
@@ -29736,6 +29736,15 @@ export class Career {
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
       x.year === pk.year && x.round === pk.round && x.originalTeamId === pk.originalTeamId && x.ownerTeamId === owner)
     if (!d.picks.every((pk) => owns(buyer.id, pk)) || !(d.sellerPicks ?? []).every((pk) => owns(seller.id, pk))) return false
+    // Talks open days before they close: a club that has climbed into the race
+    // since does not go through with selling a core man (contenderKeepsCore).
+    if (d.shape !== 'hockey' && d.shape !== 'pickSwap' && this.phase === 'regularSeason') {
+      const posture = this.livePostureFor(seller.id, this.strengthRanks()).posture
+      if (d.playerIds.some((id) => {
+        const p = this.data.players.get(id)
+        return p ? contenderKeepsCore(posture, seller, p, 'inSeason', this.data.players) : false
+      })) return false
+    }
     const sal = (ids: PlayerId[]): number => ids.reduce((s, id) => s + (this.data.players.get(id)?.contract.salary ?? 0), 0)
     const toBuyer = sal(d.playerIds) - (d.retainedAmount ?? 0)
     const toSeller = sal(d.buyerPlayerIds ?? [])

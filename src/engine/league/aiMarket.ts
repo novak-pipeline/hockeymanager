@@ -31,6 +31,7 @@ import { personaPhilosophy as personaPhilosophyLens, type GmPersona, type Postur
 import {
   blockReasonOf,
   clubDepthOf,
+  clubRoleOf,
   evaluateProposal,
   fairSalaryFor,
   groupOf,
@@ -257,6 +258,21 @@ export const SURPLUS_REASONS: ReadonlySet<BlockReason> = new Set<BlockReason>(['
 export const RENTAL_HOLD_PROXIMITY = 0.5
 /** ...a pending free agent worth at least this (about a 2nd-round pick). */
 export const RENTAL_HOLD_MIN_VALUE = 12
+/**
+ * A club chasing a Cup does not sell a core man during the season, whatever
+ * its depth chart says. The 2026-12-20 audit caught a contending BUF sending
+ * its 85-rated starting goalie to CGY on deadline day for picks because it
+ * carried a second goalie within a point of him: a deal no real GM makes. Key
+ * and core roles (the top of the depth chart at his position) are off the
+ * sell-side market from opening night until the deadline passes; a contender
+ * can still swap like for like (a hockey trade), and the summer is open.
+ */
+export function contenderKeepsCore(posture: PostureKind, team: Team, p: Player, window: MarketWindow, players: Map<PlayerId, Player>): boolean {
+  if (posture !== 'contend' || window === 'offseason') return false
+  const role = clubRoleOf(p, team, players)
+  return role === 'key' || role === 'core'
+}
+
 /** Extra packages a deadline-week buyer puts to both books before hanging up. */
 export const DEADLINE_EXTRA_CALLS = 6
 
@@ -375,6 +391,7 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     })
     // A goalie sells only if the club keeps two.
     .filter((p) => p.position !== 'G' || groupCount(seller.team, players, 'G') >= 3)
+    .filter((p) => !contenderKeepsCore(seller.posture, seller.team, p, args.window, players))
     .filter((p) => !(seller.persona.loyalty >= 0.65 && isOwnDraftee(p, seller.team)))
     // The men with a reason to go are shopped first; then by what they fetch.
     .sort((a, b) => Number(reasonOf(seller, b) !== null) - Number(reasonOf(seller, a) !== null) || playerValue(b) - playerValue(a) || (a.id < b.id ? -1 : 1))
@@ -722,6 +739,7 @@ function goalieTrade(args: LeagueDealArgs, ranks: Map<string, number>, year: num
       // A club keeps its starter unless it is selling or has a better one.
       const better = gs.some((o) => o !== g && ratedOverall(o) >= ratedOverall(g) - 1)
       if (c.posture !== 'rebuild' && !better) continue
+      if (contenderKeepsCore(c.posture, c.team, g, args.window, players)) continue
       cands.push({ club: c, g })
     }
   }
@@ -802,6 +820,7 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     .filter((p) => p.contract.salary >= cap * 0.025 && p.contract.yearsRemaining >= 1)
     .filter((p) => p.position !== 'G' || groupCount(dumper.team, players, 'G') >= 3)
     .filter(isDumpable)
+    .filter((p) => !contenderKeepsCore(dumper.posture, dumper.team, p, args.window, players))
     .map((p) => ({ p, over: p.contract.salary - fairSalaryFor(ratedOverall(p)) }))
     .filter((x) => x.over > 0)
     .sort((x, y) => y.over - x.over)
