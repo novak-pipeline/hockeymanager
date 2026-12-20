@@ -5,11 +5,12 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] 3D jank + clip-through pass (Astra, jank1): stopped at the Codex usage limit 10:23 with WIP uncommitted; resumes 12:33 2026-12-20
-- [ ] Localization slices 2+ (agent): translatable prose with slots intact; fr, sv, fi, cs, ru; language picker
-- [ ] QoL rest (agent): save safety, help/encyclopedia, accessibility, shortcuts, bug-report button, perf check
+- [ ] 3D jank pass 2 (Astra): grip pops, hit overlap, stick through thigh, foot roughness; resumes 17:41 2026-12-20 after the Codex limit
+- [ ] Yearly-update tooling (agent): contract terms, season length and dates in the rules file; mod season bug; game version in saves; old save through a rollover; cap follows the real NHL cap (Max yes 2026-12-20)
+- [ ] No endless rebuilds (agent, Max yes 2026-12-20): a rebuild is a plan with a clock and milestones; warning, hot seat, firing past it; forgiving
 
 ## Next, in order
+0. Decided 2026-12-20: price $19.99 one-time, no paid expansion in year one; 84-game season from 2026-27 (check the agreement; re-calibrate the engine and season tests); skating reference downloads yes (list each file, source, size first). Yearly-update details later (Max).
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
 2. Development audit vs real NHL careers, then fixes (aging curves, minutes not games, injury wear, dev/skills/goalie coaches, rushed/buried prospects, sheltered minutes).
 3. Jersey and crest rendering from the per-club identity specs (after the 32 clubs land); kit sheet to Max.
@@ -31,6 +32,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- [x] 2026-12-20 QoL rest (save recovery, encyclopedia, accessibility, shortcuts, bug report, perf); localization slice 2 (fr, sv, fi, cs, ru); yearly update plan (docs/YEARLY-UPDATES.md); 3D jank pass 1; first-hour pacing
 - [x] 2026-12-20 Detective scouting: scout eyes and splits, scouting trips, board from the scouts, two-years-on verdicts (docs/SCOUTING-AUDIT.md)
 - [x] 2026-12-20 World beyond the NHL: college free agency, Europeans going home, July 1 landing spots (docs/WORLD-AUDIT.md)
 - [x] 2026-12-20 GM career weight: firing scene, interviews vs named rivals, reputation effects panel, legacy page, Hall letters (docs/GM-CAREER-AUDIT.md). Open: rebuild cost needs Max's yes
