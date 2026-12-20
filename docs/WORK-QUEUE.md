@@ -6,7 +6,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Running
 - [ ] 3D jank + clip-through pass (Astra, jank1): stopped at the Codex usage limit 10:23 with WIP uncommitted; resumes 12:33 2026-12-20
-- [ ] Detective-style scouting (agent): audit docs/SCOUTING-AUDIT.md, then scout biases, tournaments, board from scouts' views, track records
+- [ ] Localization slices 2+ (agent): translatable prose with slots intact; fr, sv, fi, cs, ru; language picker
 - [ ] QoL rest (agent): save safety, help/encyclopedia, accessibility, shortcuts, bug-report button, perf check
 
 ## Next, in order
@@ -31,6 +31,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- [x] 2026-12-20 Detective scouting: scout eyes and splits, scouting trips, board from the scouts, two-years-on verdicts (docs/SCOUTING-AUDIT.md)
 - [x] 2026-12-20 World beyond the NHL: college free agency, Europeans going home, July 1 landing spots (docs/WORLD-AUDIT.md)
 - [x] 2026-12-20 GM career weight: firing scene, interviews vs named rivals, reputation effects panel, legacy page, Hall letters (docs/GM-CAREER-AUDIT.md). Open: rebuild cost needs Max's yes
 - [x] 2026-12-20 Skating from real footage merged (mocap7-10): stop leans 45 deg at the broadcast camera, pops 344 -> 22
