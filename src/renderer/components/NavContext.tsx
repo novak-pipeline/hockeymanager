@@ -26,6 +26,8 @@ export type ScreenId =
   | 'combine'
   | 'gmCareer'
   | 'mediaCircuit'
+  /** Achievements (docs/STEAM-DECK.md), a tab of GM Career. */
+  | 'achievements'
   /** The card binder: sealed packs, cards, missions, the Office archive (docs/CARD-PACKS.md). */
   | 'cards'
   | 'staffMeeting'

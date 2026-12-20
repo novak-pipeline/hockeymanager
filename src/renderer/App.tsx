@@ -58,6 +58,8 @@ import { DraftLotteryScreen } from './screens/DraftLotteryScreen'
 import { CombineScreen } from './screens/CombineScreen'
 import { GMCareerScreen } from './screens/GMCareerScreen'
 import { MediaCircuitScreen } from './screens/MediaCircuitScreen'
+import { AchievementsScreen } from './screens/AchievementsScreen'
+import { useAchievementAnnouncer } from './lib/achievements'
 import { useGamepadNav, useKeyboardReach } from './hooks/useGamepadNav'
 import { MentorshipScreen } from './screens/MentorshipScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
@@ -361,6 +363,8 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
 
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const client = useClient()
+  // Achievements: toast new unlocks after anything moves the career, and keep the install's record current.
+  useAchievementAnnouncer(client)
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
   const baseTheme = themeMode === 'team' ? teamTheme : THEME_PRESETS[themeMode]
@@ -1371,6 +1375,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CardsScreen />
     case 'mediaCircuit':
       return <MediaCircuitScreen />
+    case 'achievements':
+      return <AchievementsScreen />
     case 'mentorship':
       return <MentorshipScreen />
     case 'lockerRoom':

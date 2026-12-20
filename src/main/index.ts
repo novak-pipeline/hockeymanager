@@ -6,6 +6,7 @@ import { registerSaveIpc, setHeaderReader } from './saves'
 import { registerReplayIpc } from './replays'
 import { readHeaderInWorker } from './readHeaderInWorker'
 import { registerCollectionIpc } from './cardCollection'
+import { registerAchievementIpc } from './achievements'
 import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
 import { registerOfficeIpc } from './officeArt'
@@ -153,6 +154,7 @@ app.whenReady().then(() => {
   setHeaderReader(readHeaderInWorker)
   registerSaveIpc(ipcMain)
   registerCollectionIpc(ipcMain)
+  registerAchievementIpc(ipcMain)
   registerReplayIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)

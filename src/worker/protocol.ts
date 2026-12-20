@@ -128,6 +128,9 @@ import type { WrappedYear, WrappedYearbookView } from '@engine/story/wrapped'
 // The Office (docs/THE-OFFICE.md) — NEW view types, added alongside (additive).
 export type { OfficeView, OfficeItemView, OfficeChallengeView } from '@engine/career/views'
 import type { OfficeView } from '@engine/career/views'
+// Achievements (docs/STEAM-DECK.md) — NEW view types, additive.
+export type { AchievementsView, AchievementViewRow, AchievementCategory } from '@engine/career/views'
+import type { AchievementsView } from '@engine/career/views'
 // Card packs (docs/CARD-PACKS.md) — additive.
 export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
 import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
@@ -339,6 +342,11 @@ export type WorkerRequestBody =
   | { type: 'getOffice' }
   /** The GM looked at new arrivals (omit ids = all of them). Returns the office. */
   | { type: 'markOfficeSeen'; itemIds?: string[] }
+  /* ── Achievements (additive; docs/STEAM-DECK.md) ── */
+  /** Every achievement, locked or not, and the ones not yet announced. */
+  | { type: 'getAchievements' }
+  /** The renderer announced these (omit ids = all). Returns the list. */
+  | { type: 'markAchievementsSeen'; ids?: string[] }
   /* ── Card packs (additive; docs/CARD-PACKS.md) ── */
   /** The binder: sealed packs, every card, missions. */
   | { type: 'getCards' }
@@ -770,6 +778,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'wrapped'; wrapped: WrappedYear | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
+  | { type: 'achievements'; achievements: AchievementsView }
   | { type: 'cards'; cards: CardBinderView }
   | { type: 'cardReport'; report: CardReportView }
   | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
