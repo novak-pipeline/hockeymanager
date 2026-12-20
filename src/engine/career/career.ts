@@ -22449,10 +22449,20 @@ export class Career {
     const rng = this.rngFor(8024, this.offseason?.faDay ?? 0, Career.pidNum(playerId))
     // Real-life bias: cap-healthy clubs almost always match a good young player;
     // a steep overpay or a can't-fit cap sheet is what pries him loose.
+    // A good young man on a sheet that isn't a poison pill is worth the
+    // squeeze: an owner short of room sends a depth contract down to match, the
+    // same rule as between AI clubs (clearRoomToMatch). The odds are read as if
+    // he could fit, and the room is made only once he has decided to match.
+    const young = player.age <= 24 && ovr >= 76 && overpay <= 1.35
     let matchProb = 0.6 + (ovr - 70) * 0.03 - (overpay - 1) * 0.7
-    if (!ownerCanFit) matchProb -= 0.5
+    if (!ownerCanFit && !young) matchProb -= 0.5
     matchProb = Math.max(0.05, Math.min(0.94, matchProb))
-    let matched = ownerCanFit && rng.chance(matchProb)
+    let matched = (ownerCanFit || young) && rng.chance(matchProb)
+    let cleared: Player | null = null
+    if (matched && !ownerCanFit) {
+      cleared = this.clearRoomToMatch(owner, player, salary)
+      matched = cleared !== null && this.fitsNextSeasonBooks(owner, player, salary)
+    }
 
     if (matched) {
       try {
@@ -22463,7 +22473,8 @@ export class Career {
           'contract',
           `${owner.abbreviation} match your offer sheet for ${player.name}`,
           `${owner.name} used the full window and matched your $${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ` +
-          `${player.name} stays put — and can't be traded for a year — but you made them pay up.`,
+          `${player.name} stays put — and can't be traded for a year — but you made them pay up.` +
+          (cleared ? ` They had to send ${cleared.name} down to the farm to find the room.` : ''),
           { playerId, teamId: owner.id as string }
         )
         return
