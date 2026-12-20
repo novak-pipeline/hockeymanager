@@ -178,6 +178,16 @@ describe('§B1 — the camp answers with accept / counter / refuse', () => {
     if (qualified.verdict === 'accept') expect(walkedAway.verdict).not.toBe('accept')
   })
 
+  it('tabling his counter gets the deal, and the counter meets you partway (CONTRACTS-AUDIT F3)', () => {
+    const offer = { salary: Math.round(ask.salary * 0.85), years: ask.years }
+    const first = evaluateResignOffer({ player: p, offer, ask, patience: 80, rng: new Rng(3) })
+    expect(first.verdict).toBe('counter')
+    // A real price under his ask, not the ask less a sliver.
+    expect(first.counter!.salary).toBeLessThan(ask.salary * 0.98)
+    const back = evaluateResignOffer({ player: p, offer: first.counter!, ask, patience: first.patienceAfter, rng: new Rng(4) })
+    expect(back.verdict).toBe('accept')
+  })
+
   it('the window is a handful of days, not one press', () => {
     expect(RESIGN_WINDOW_DAYS).toBeGreaterThan(1)
   })

@@ -23,7 +23,7 @@
  */
 import type { ContractPayYear, Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
-import type { Rng } from '@engine/shared/rng'
+import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askTerms, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
@@ -214,6 +214,9 @@ export interface NegotiationRound {
   /** Where the ask stands after this round (concessions applied). */
   askAfter: ContractOffer
   patienceAfter: number
+  /** Not an offer: something said across the table (the role pitch). Rounds
+   *  like this don't count when the camp asks whether the GM has moved. */
+  aside?: true
 }
 
 export interface NegotiationState {
@@ -496,6 +499,43 @@ export function rolePitchLine(pitch: RolePitch, overall: number, playerLast: str
 const fmtM = (n: number): string => `$${(n / 1e6).toFixed(2)}M`
 
 /**
+ * THE CAMP'S FLOOR. How far below his opening ask an agent will come before
+ * he stops giving ground, as a share of that ask: 0.92 for a dealmaker, 0.97
+ * for a hard-line anchor, a point or so lower for a loyal client. Concessions
+ * stop here however long the GM keeps talking. Until 2026-12-20 nothing
+ * stopped them: the same 75% offer tabled eight to twelve times walked the
+ * ask down to it and he signed (docs/CONTRACTS-AUDIT.md).
+ */
+export function walkAwayRatio(player: Player): number {
+  const agent = agentFor(player)
+  const loyal = ((player.personality.loyalty - 10.5) / 19) * 0.02
+  return Math.max(0.9, Math.min(0.97, 0.92 + agent.combative * 0.05 - loyal))
+}
+
+/** The bar for this session: the same all the way through, so tabling the
+ *  same offer again can't re-roll a no into a yes. */
+function sessionThreshold(state: NegotiationState, player: Player): number {
+  return acceptThreshold(player, state.kind, new Rng(deriveSeed(hashId(player.id, 131), state.year)))
+}
+
+/** His camp's read of an offer against the ask it opened with: a fixed scale,
+ *  so "did the GM move?" means the same thing in round six as in round one. */
+function scaleValue(player: Player, state: NegotiationState, offer: ContractOffer): number {
+  return offerValue(player, offer, state.openingAsk)
+}
+
+/** The best offer the GM has put on the table so far, on that fixed scale.
+ *  -Infinity before his first one. */
+function bestSoFar(player: Player, state: NegotiationState): number {
+  let best = -Infinity
+  for (const r of state.rounds) if (!r.aside) best = Math.max(best, scaleValue(player, state, r.offer))
+  return best
+}
+
+/** Moving less than this is standing still. */
+const MOVED = 0.005
+
+/**
  * Run one round: the offer goes in, the agent's verdict + prose + a possibly
  * softened ask come out. Mutates nothing — returns the round and the next
  * state fields; the caller commits them.
@@ -513,9 +553,16 @@ export function evaluateRound(
   // is written on the paper.
   const roleWorth = ctx.rolePitch ? rolePitchValue(ctx.rolePitch, ratedOverall(player)) : 0
   const value = offerValue(player, offer, state.ask) + roleWorth + (ctx.clubFit ?? 0)
-  const threshold = acceptThreshold(player, state.kind, ctx.rng)
+  const threshold = sessionThreshold(state, player)
   const lines: string[] = []
   const revealed = [...state.revealedHints]
+  // Did he move? Measured against the best he has offered before, on the
+  // scale of the opening ask. A camp gives ground for ground, not for asking.
+  const before = bestSoFar(player, state)
+  const nowScaled = scaleValue(player, state, offer)
+  const firstOffer = before === -Infinity
+  const stoodPat = !firstOffer && nowScaled < before + MOVED
+  const movedUp = !firstOffer && nowScaled >= before + 0.01
 
   /* accept ── */
   if (value >= threshold) {
@@ -535,7 +582,10 @@ export function evaluateRound(
   const lowballBar = 0.82
   if (value < lowballBar) {
     // A trusted agent burns a touch less patience on a lowball; a burned one more.
-    const burn = Math.max(4, Math.round(22 + agent.combative * 14 - agent.patient * 8 + ctx.rng.float(0, 6) - tilt * 8))
+    const raw = Math.max(4, Math.round(22 + agent.combative * 14 - agent.patient * 8 + ctx.rng.float(0, 6) - tilt * 8))
+    // Coming up in real steps is bargaining in good faith, even from far
+    // below: it costs half. The same low number again costs more.
+    const burn = movedUp ? Math.max(3, Math.round(raw * 0.5)) : stoodPat ? Math.round(raw * 1.25) : raw
     const patience = Math.max(0, state.patience - burn)
     const insulted = value < 0.7
 
@@ -578,16 +628,28 @@ export function evaluateRound(
   // Concession: collaborative agents move ~40% toward the offer, hard-liners
   // ~15%; a hot market stiffens the ask.
   const heat = ctx.marketHeat ?? 0
-  const concede = Math.max(0.08, (0.4 - agent.combative * 0.25) * (1 - heat * 0.5) * (1 + tilt * 0.35))
+  // No ground for the same offer twice, and never past his floor.
+  const concede = stoodPat ? 0 : Math.max(0.08, (0.4 - agent.combative * 0.25) * (1 - heat * 0.5) * (1 + tilt * 0.35))
+  const floor = Math.round((state.openingAsk.salary * walkAwayRatio(player)) / 25_000) * 25_000
+  const conceded = Math.round((state.ask.salary - (state.ask.salary - offer.salary) * concede) / 25_000) * 25_000
   const ask: ContractOffer = {
     ...state.ask,
-    salary: Math.round((state.ask.salary - (state.ask.salary - offer.salary) * concede) / 25_000) * 25_000,
+    salary: Math.min(state.ask.salary, Math.max(floor, conceded)),
     years:
       offer.years >= state.ask.years
         ? state.ask.years
-        : Math.max(offer.years, state.ask.years - (ctx.rng.chance(concede + 0.2) ? 1 : 0)),
+        : Math.max(offer.years, state.ask.years - (!stoodPat && ctx.rng.chance(concede + 0.2) ? 1 : 0)),
   }
-  const patience = Math.max(1, state.patience - Math.round(4 + agent.combative * 5))
+  const patience = Math.max(stoodPat ? 0 : 1, state.patience - Math.round(stoodPat ? 8 + agent.combative * 6 : 4 + agent.combative * 5))
+  if (patience <= 0) {
+    // The same number, round after round: his camp stops coming to the table.
+    const round: NegotiationRound = {
+      offer, verdict: 'walk',
+      agentLines: [`"You've made that offer enough times. We're done for now. If you want him, put a real number in writing."`],
+      askAfter: { ...state.ask }, patienceAfter: 0,
+    }
+    return { round, status: state.kind === 'freeAgent' ? 'walked' : 'paused', ask: state.ask, patience: 0, revealedHints: revealed }
+  }
 
   // A "counter" that asks for nothing the offer doesn't already give is a yes.
   // (Playtest 2026-12-14: two agents "countered" with exactly the GM's offer.)
@@ -602,9 +664,15 @@ export function evaluateRound(
 
   const gapNow = ask.salary - offer.salary
   lines.push(
-    gapNow <= 300_000
-      ? `"We're close. Split the difference and we can shake hands today."`
-      : `"The structure works — the number doesn't yet. We've come to ${fmtM(ask.salary)}; meet us there."`
+    stoodPat
+      ? `"That's the number you gave us last time. We're still at ${fmtM(ask.salary)}, and we'll stay there until you move."`
+      : gapNow <= 0 && offer.years === ask.years && clauseRank[offer.clause] < clauseRank[ask.clause]
+        ? `"The money's right and so is the term. What's missing is the ${ask.clause === 'full' ? 'no-move clause' : 'no-trade list'}. Put it in and we're done."`
+        : ask.salary <= floor && state.ask.salary <= floor
+        ? `"${fmtM(ask.salary)} is where we stop. He won't go under it, and I won't ask him to."`
+        : gapNow <= 300_000
+          ? `"We're close. Split the difference and we can shake hands today."`
+          : `"The structure works — the number doesn't yet. We've come to ${fmtM(ask.salary)}; meet us there."`
   )
 
   // Term is a concession the CLUB is asking for. Say so, with the number.

@@ -27,6 +27,7 @@ import {
   type ContractOffer,
   type NegotiationState,
   type RolePitch,
+  walkAwayRatio,
 } from './negotiation'
 
 function flat(value: number): RawAttributes {
@@ -389,5 +390,44 @@ describe('rolePitch — telling him what he is here to do', () => {
     const a = evaluateRound(base, p, offer, { rng: new Rng(11), comparables: [] })
     const b = evaluateRound(base, p, offer, { rng: new Rng(11), comparables: [], rolePitch: undefined })
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+})
+
+describe('the camp gives ground for ground (CONTRACTS-AUDIT F2)', () => {
+  const men = [
+    mkSkater('f2-a', 66, 24),
+    mkSkater('f2-b', 74, 27, { ambition: 16 }),
+    mkSkater('f2-c', 82, 29, { loyalty: 18 }),
+    mkSkater('f2-d', 88, 26, { temperament: 4 }),
+  ]
+
+  it('tabling the same offer again never walks the ask down to it', () => {
+    for (const p of men) {
+      for (const kind of ['resign', 'freeAgent'] as const) {
+        let s = openNegotiation({ player: p, year: 2026, kind })
+        const offer = { ...s.ask, salary: Math.round((s.ask.salary * 0.8) / 25_000) * 25_000 }
+        for (let i = 0; i < 30 && s.status === 'open'; i++) s = commit(s, runRound(s, p, offer, 500 + i))
+        expect(s.status).not.toBe('signed')
+      }
+    }
+  })
+
+  it('the ask never drops below his floor, however long the GM talks', () => {
+    for (const p of men) {
+      let s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+      const floor = s.openingAsk.salary * walkAwayRatio(p) - 25_000
+      for (let i = 0; i < 30 && s.status === 'open'; i++) {
+        const offer = { ...s.ask, salary: Math.round((s.openingAsk.salary * (0.84 + 0.002 * i)) / 25_000) * 25_000 }
+        s = commit(s, runRound(s, p, offer, 600 + i))
+        expect(s.ask.salary).toBeGreaterThanOrEqual(floor)
+      }
+    }
+  })
+
+  it('the floor sits between 90% and 97% of the opening ask', () => {
+    for (const p of men) {
+      expect(walkAwayRatio(p)).toBeGreaterThanOrEqual(0.9)
+      expect(walkAwayRatio(p)).toBeLessThanOrEqual(0.97)
+    }
   })
 })

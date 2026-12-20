@@ -15619,7 +15619,7 @@ export class Career {
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length
         this.shapeAiDeals(ai.signings)
-        this.aiResignFarms()
+            this.aiResignFarms()
         if (ai.signings.length > 0) {
           this.pushNews(
             'contract',
@@ -26137,6 +26137,7 @@ export class Career {
       agentLines: [`You told them: ${ROLE_PITCH_LABEL[pitch]}`, line],
       askAfter: { ...state.ask },
       patienceAfter: state.patience,
+      aside: true,
     })
     return { view: this.buildNegotiationView(state), message: line }
   }
