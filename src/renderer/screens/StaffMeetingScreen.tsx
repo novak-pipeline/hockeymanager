@@ -43,7 +43,7 @@ interface AgendaRow { id: string; label: string }
 export function StaffMeetingScreen(): JSX.Element {
   const client = useClient()
   const [busy, setBusy] = useState(false)
-  const [coachReply, setCoachReply] = useState<{ accepted: boolean; response: string } | null>(null)
+  const [coachReply, setCoachReply] = useState<{ id: string; accepted: boolean; response: string; n: number } | null>(null)
   const [agenda, setAgenda] = useState<AgendaRow[]>([])
   const [discussion, setDiscussion] = useState<{ speaker: string; speakerRole: string; opinion: string } | null>(null)
   const [summary, setSummary] = useState<StaffMeetingSummaryView | null>(null)
@@ -66,7 +66,9 @@ export function StaffMeetingScreen(): JSX.Element {
     try {
       const res = await client.suggestToCoach(id)
       if (res.type === 'coachResponse') {
-        setCoachReply({ accepted: res.accepted, response: res.response })
+        // Keyed to the suggestion (QA: a second suggestion that drew the same
+        // reply changed nothing on screen, so the press looked dead).
+        setCoachReply((prev) => ({ id, accepted: res.accepted, response: res.response, n: (prev?.n ?? 0) + 1 }))
         if (res.accepted) await loadSummary() // system + fit may have shifted
       } else if (res.type === 'error') toast(res.message, 'error')
     } finally {
@@ -214,10 +216,11 @@ export function StaffMeetingScreen(): JSX.Element {
               <button
                 key={s.id}
                 type="button"
-                className="btn btn-sm"
+                className={`btn btn-sm${coachReply?.id === s.id ? ' btn-primary' : ''}`}
                 disabled={busy}
                 onClick={() => void suggest(s.id)}
                 title={s.detail}
+                aria-pressed={coachReply?.id === s.id}
                 style={{ justifyContent: 'flex-start', textAlign: 'left' }}
               >
                 {s.label}
@@ -226,12 +229,18 @@ export function StaffMeetingScreen(): JSX.Element {
           </div>
           {coachReply && (
             <div
+              key={coachReply.n}
+              className="anim-in"
+              data-testid="coach-reply"
               style={{
                 marginTop: 'var(--sp-3)', padding: 'var(--sp-2) var(--sp-3)',
                 borderLeft: `3px solid ${coachReply.accepted ? 'var(--success)' : 'var(--muted)'}`,
                 background: 'var(--bg2)', borderRadius: 'var(--radius-sm)', fontSize: 13, lineHeight: 1.5,
               }}
             >
+              <div className="muted" style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 }}>
+                {summary?.coachName ?? 'The coach'} on “{TACTIC_SUGGESTIONS.find((t) => t.id === coachReply.id)?.label ?? 'your suggestion'}” · {coachReply.accepted ? 'adopted' : 'not adopted'}
+              </div>
               {coachReply.response}
             </div>
           )}

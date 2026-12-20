@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import type { ScoutingView, CoachMarketView } from '../../worker/protocol'
-import type { CoachMarketCandidateView, ScoutMarketRow } from '../../engine/career/views'
+import type { CoachMarketCandidateView, RetireeMarketRow, RetireeMarketView, ScoutMarketRow } from '../../engine/career/views'
 import { fmtMoney, rosterFitWord } from '../components/format'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 
@@ -29,6 +29,8 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast, bumpRefresh } from '../components/store'
+import { askChoice } from '../components/ChoiceDialog'
+import { PlayerLink } from '../components/NavContext'
 
 function fitColor(fit: number): string {
   if (fit >= 78) return 'var(--success)'
@@ -157,6 +159,67 @@ function ScoutMarketTable({ rows, full, onHire }: {
   )
 }
 
+const RETIREE_COLS = sortColumns<RetireeMarketRow>()([
+  { key: 'name', label: 'Former player', value: (r) => r.name },
+  { key: 'wants', label: 'Wants', value: (r) => r.wants },
+  { key: 'last', label: 'Last season', value: (r) => r.lastSeason, align: 'right' },
+  { key: 'gp', label: 'Games', value: (r) => r.careerGames, align: 'right' },
+  { key: 'hire', label: '' },
+])
+
+function RetireeMarketPanel({ market, busy, onHire }: {
+  market: RetireeMarketView
+  busy: boolean
+  onHire: (row: RetireeMarketRow, role: RetireeMarketRow['roles'][number]) => void
+}): JSX.Element {
+  const { sorted, sortKey, dir, sortBy } = useTableSort(market.rows, RETIREE_COLS, { key: null })
+  return (
+    <Panel title="Former Players Looking for Work">
+      {market.rows.length === 0
+        ? <p className="muted small">No former players are looking for a job right now.</p>
+        : (
+          <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+            <table className="table">
+              <thead><tr><SortHeaders columns={RETIREE_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
+              <tbody>
+                {sorted.map((r) => (
+                  <tr key={r.playerId}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <PlayerFace faceId={r.faceId} name={r.name} size={24} />
+                        <div style={{ minWidth: 0 }}>
+                          <PlayerLink playerId={r.playerId} name={r.name} />
+                          <div className="muted small">{r.position} · {r.age}{r.lastClub ? ` · ${r.lastClub}` : ''}{r.playedForYou ? ' · played for you' : ''}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="small">
+                      <div style={{ fontWeight: 600 }}>{r.wants}</div>
+                      <div className="muted" style={{ fontSize: 11 }}>{r.reason}</div>
+                    </td>
+                    <td className="num small">{r.lastSeason}</td>
+                    <td className="num">{r.careerGames}</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                      {r.roles.map((role) => (
+                        <button
+                          key={role.role}
+                          className="btn btn-ghost small"
+                          disabled={busy || role.shutReason !== undefined}
+                          title={role.shutReason ?? (role.replaces !== undefined ? `Replaces ${role.replaces}` : `Ability ${role.rating}`)}
+                          onClick={() => onHire(r, role)}
+                        >{role.label}</button>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+    </Panel>
+  )
+}
+
 export function JobMarketScreen(): JSX.Element {
   const client = useClient()
   const { data, loading, error, refetch } = useScreenData<ScoutingView>(
@@ -167,6 +230,27 @@ export function JobMarketScreen(): JSX.Element {
     () => client.getCoachMarket(),
     (r) => (r.type === 'coachMarket' ? r.market : null)
   )
+
+  const { data: retirees, loading: retireesLoading, refetch: refetchRetirees } = useScreenData<RetireeMarketView>(
+    () => client.getRetireeMarket(),
+    (r) => (r.type === 'retireeMarket' ? r.market : null)
+  )
+
+  const handleHireRetiree = async (row: RetireeMarketRow, role: RetireeMarketRow['roles'][number]): Promise<void> => {
+    if (role.replaces !== undefined) {
+      const ok = await askChoice({
+        title: `Hire ${row.name} as ${role.label.toLowerCase()}?`,
+        body: `${role.replaces} loses the job.`,
+        confirmLabel: 'Hire him', cancelLabel: 'Keep the staff as it is',
+      })
+      if (!ok) return
+    }
+    const res = await client.hireRetiree(row.playerId, role.role)
+    if (res.type === 'coachHireResult') {
+      toast(res.message, res.ok ? 'success' : 'error')
+      if (res.ok) { bumpRefresh(); refetchRetirees(); refetchCoaches(); refetch() }
+    } else if (res.type === 'error') toast(res.message, 'error')
+  }
 
   const handleHire = async (candidateId: string): Promise<void> => {
     const res = await client.hireScout(candidateId)
@@ -213,6 +297,14 @@ export function JobMarketScreen(): JSX.Element {
           busy={coachLoading}
           onFire={() => { void handleFireCoach() }}
           onHire={(id) => { void handleHireCoach(id) }}
+        />
+      )}
+
+      {retirees && (
+        <RetireeMarketPanel
+          market={q === '' ? retirees : { rows: retirees.rows.filter((r) => r.name.toLowerCase().includes(q) || r.wants.toLowerCase().includes(q)) }}
+          busy={retireesLoading}
+          onHire={(row, role) => { void handleHireRetiree(row, role) }}
         />
       )}
 

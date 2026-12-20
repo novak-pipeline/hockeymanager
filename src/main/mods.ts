@@ -8,6 +8,7 @@
  * All IPC from the renderer is untrusted; faceIds are validated against a
  * strict allowlist pattern before any file access is attempted.
  */
+import { isSkinTone } from '../domain/skinTone'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -190,6 +191,28 @@ export async function readFace(faceId: string): Promise<string | null> {
   return null
 }
 
+/* ─── skin tones (mods/<mod>/skin-tones.json) ─── */
+
+/** Every mod's optional skin-tones.json (faceId -> palette index 0..7), merged; the first mod found wins. Bad entries are skipped. */
+export function readSkinTones(dirs: string[] = modsDirs()): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue
+    try {
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        const file = join(dir, d.name, 'skin-tones.json')
+        if (!d.isDirectory() || !existsSync(file)) continue
+        try {
+          const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+          if (!raw || typeof raw !== 'object') continue
+          for (const [id, tone] of Object.entries(raw)) if (isSkinTone(tone) && !Object.hasOwn(out, id)) out[id] = tone
+        } catch { /* a broken file never blocks a match */ }
+      }
+    } catch { continue }
+  }
+  return out
+}
+
 /* ─── team logos (mods/<mod>/logos/<logoId>.png) ─── */
 
 /** logoId lookup cache: logoId -> absolute PNG path. Misses are NOT cached so
@@ -319,6 +342,8 @@ export function registerModIpc(ipcMain: IpcMain): void {
     if (typeof name !== 'string') throw new Error('mods:scene expects (name: string)')
     return readScene(name)
   })
+
+  ipcMain.handle('mods:skinTones', () => readSkinTones())
 
   ipcMain.handle('mods:logo', (_event, logoId: unknown) => {
     if (typeof logoId !== 'string') throw new Error('mods:logo expects (logoId: string)')

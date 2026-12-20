@@ -1003,6 +1003,84 @@ describe('repairLines', () => {
     }
   })
 
+  it('a short bench never hands the extra shift to the top of the lineup', () => {
+    // Eleven forwards for twelve slots. A man in two slots gets two slots' shifts
+    // and shots: the best one took it and went 96 goals on 42 minutes a night.
+    const rated = (v: number): Player => {
+      const ratings = rawAttrs(v)
+      return makePlayer('W', { ratings, composites: computeComposites(ratings, 'twoWay', 'W') })
+    }
+    const fwds = Array.from({ length: 11 }, (_, i) => rated(85 - i * 3))
+    const defs = Array.from({ length: 6 }, () => makePlayer('D'))
+    const all = [...fwds, ...defs, makeGoalie(), makeGoalie()]
+    const players = new Map(all.map((p) => [p.id, p]))
+    const team = makeTeam(all.map((p) => p.id), makeLines({}))
+
+    repairLines(team, players)
+
+    const slots = team.lines.forwards.flat()
+    const twice = [...new Set(slots.filter((id, i) => slots.indexOf(id) !== i))]
+    expect(slots.filter(Boolean)).toHaveLength(12)
+    expect(twice).toHaveLength(1)
+    expect(fwds.findIndex((p) => p.id === twice[0])).toBeGreaterThanOrEqual(8) // fwds run best to worst
+  })
+
+  it('sends a stranded defenceman home instead of double-shifting his old partner', () => {
+    // Left over from a shortage: a D still on the wing, a D pair one man short
+    // (his partner listed twice), and a healthy forward sitting.
+    const f = Array.from({ length: 12 }, () => makePlayer('W'))
+    const d = Array.from({ length: 6 }, () => makePlayer('D'))
+    const all = [...f, ...d, makeGoalie(), makeGoalie()]
+    const players = new Map(all.map((p) => [p.id, p]))
+    const fwd = f.map((p) => p.id)
+    const lines = makeLines({
+      forwards: [fwd.slice(0, 3), fwd.slice(3, 6), fwd.slice(6, 9), [fwd[9]!, fwd[10]!, d[5]!.id]],
+      defensePairs: [[d[0]!.id, d[1]!.id], [d[2]!.id, d[1]!.id], [d[3]!.id, d[4]!.id]],
+    })
+    const team = makeTeam(all.map((p) => p.id), lines)
+
+    repairLines(team, players)
+
+    const fwdSlots = team.lines.forwards.flat()
+    const defSlots = team.lines.defensePairs.flat()
+    expect(fwdSlots.every((id) => players.get(id)!.position === 'W')).toBe(true)
+    expect(new Set(fwdSlots).size).toBe(12)
+    expect(defSlots.every((id) => players.get(id)!.position === 'D')).toBe(true)
+    expect(new Set(defSlots).size).toBe(6)
+  })
+
+  it('leaves a deliberate miscast alone when the lineup has no hole', () => {
+    const f = Array.from({ length: 12 }, () => makePlayer('W'))
+    const d = Array.from({ length: 7 }, () => makePlayer('D'))
+    const all = [...f, ...d, makeGoalie(), makeGoalie()]
+    const players = new Map(all.map((p) => [p.id, p]))
+    const fwd = f.map((p) => p.id)
+    const lines = makeLines({
+      forwards: [fwd.slice(0, 3), fwd.slice(3, 6), fwd.slice(6, 9), [fwd[9]!, fwd[10]!, d[6]!.id]],
+      defensePairs: [[d[0]!.id, d[1]!.id], [d[2]!.id, d[3]!.id], [d[4]!.id, d[5]!.id]],
+    })
+    const team = makeTeam(all.map((p) => p.id), lines)
+
+    repairLines(team, players)
+
+    expect(team.lines.forwards[3]![2]).toBe(d[6]!.id)
+  })
+
+  it('spreads double shifts: nobody takes a third slot while someone has only one', () => {
+    const fwds = Array.from({ length: 7 }, () => makePlayer('W'))
+    const defs = Array.from({ length: 6 }, () => makePlayer('D'))
+    const all = [...fwds, ...defs, makeGoalie(), makeGoalie()]
+    const players = new Map(all.map((p) => [p.id, p]))
+    const team = makeTeam(all.map((p) => p.id), makeLines({}))
+
+    repairLines(team, players)
+
+    const count = new Map<PlayerId, number>()
+    for (const id of team.lines.forwards.flat()) count.set(id, (count.get(id) ?? 0) + 1)
+    expect(Math.max(...count.values())).toBe(2)
+    expect(count.size).toBe(7)
+  })
+
   it('repairLines returns false when lineup was already valid and nothing changed', () => {
     const { players, team } = buildRoster(18)
     // First repair builds a valid lineup

@@ -21,20 +21,77 @@ import { BLUE_X, distToBoards } from './rink'
 import type { HitKind } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import { speedOf, type Body, type Contact } from './physics'
-import { other, type Side, type World } from './world'
+import { other, rDef, rLevel, type Side, type World } from './world'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
-const r01 = (v: number | undefined): number => clamp((v ?? 50) / 100, 0, 1)
+const r01 = rLevel
 
 export const HIT_TUNING = {
-  /** Per-think chance scale that a willing defender commits to a check. */
-  intentK: 0.013,
+  /** Per-think chance scale that a willing defender commits to a check. (0.01 -> 0.0075 and incidentalClosing 19 -> 21,
+   * Match logic 3: with the real NHL skating caps, physics.ts PHYS, men close faster and hits went 22.5 -> 29.3 a team-game,
+   * over the band's 29.6 top; now 23.3 on 64 games, NHL 22.8.) */
+  intentK: 0.0075,
   /** Contact closing speed (ft/s) needed for a collision to count as a hit when unplanned. */
-  incidentalClosing: 19,
+  incidentalClosing: 21,
   /** Minimum closing speed for a planned hit to land as a hit. */
   plannedClosing: 4.5,
   /** Penalty scale on dangerous hits. */
-  penaltyK: 1.0
+  penaltyK: 1.7,
+  /** Hit-intent multipliers by where the target is: the hitter's offensive zone / own zone. */
+  forecheckK: 5.6,
+  ownZoneK: 0.9,
+  /** The hitter's own speed into the man along the line of impact (ft/s) for the contact to be his check (W3 S4). */
+  driveMin: 1
+}
+
+/**
+ * Hit physics: how much of the ideal momentum transfer a check delivers
+ * (bodies are not rigid), the bounce, and the velocity change (ft/s) that
+ * takes an average-balance man off his feet.
+ */
+/*
+ * `rubOut` (2026-12): a man checked on the boards is rubbed out - the wall and the body on him take
+ * his speed ALONG the boards too (he keeps this share of it), not only the speed into the hit. A
+ * carrier skating the wall who was checked from the side slid on 4-5 ft beside the hitter, which
+ * VT12 reads as the man hit travelling on into the check (1.7% of hits when carriers stood on the
+ * wall, ~3% once they skated it; with rubOut 0.45, on 48 games: 2.42% -> 1.86% of 2,200 hits, hit count unchanged).
+ *
+ * `downDv` 11 -> 8 (2026-12-06, owner: "knockdowns / hits more common than 1 to 3 a game... it's a game,
+ * the hits are entertaining"): a man goes off his feet about 10.7 times a game instead of 2.1 (24 games,
+ * knockdown.measure.test.ts: boards 5.5, battles 3.2, finished checks 1.1, open ice 0.8), hits 48 a game
+ * unchanged; goals 5.2 -> 5.1, shots 54 -> 55, penalties 8.1 -> 8.9 a game (all inside their bands).
+ * At 7.5 it is 13 a game and penalties reach the top of their band; at 9, 5.6.
+ */
+export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 8, pinHard: 0.25, rubOut: 0.45 }
+
+/**
+ * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
+ * - `hitPairK`: a man finishes his check on somebody he has heat with more
+ *   often - appetite × (1 + hitPairK × the pair's heat above `pairFloor`), so one
+ *   ordinary hit between two men (pair heat 0.06) changes nothing;
+ * - `scrumK` / `scrumPair` / `scrumFt` / `rough` / `offset`: at a whistle, the
+ *   hottest pair on the ice (at least `scrumPair`, within `scrumFt` of each
+ *   other) gets into it with chance scrumK × scrumOdds(); a scrum is a dead-time
+ *   tie-up, and a share of them draw a roughing minor (`rough`) or coincidental
+ *   roughing minors (`offset`);
+ * - `codePairK` / `codeOdds`: the code - the man who answers a hit prefers the
+ *   hitter he already has heat with, and a hot night makes an answer likelier
+ *   (× min(codeOdds, scrumOdds())).
+ */
+export const HEAT_PLAY = {
+  hitPairK: 1.5,
+  pairFloor: 0.1,
+  scrumK: 0.05,
+  scrumPair: 0.3,
+  scrumFt: 30,
+  rough: 0.1,
+  offset: 0.05,
+  /** The scrum's tie-up, s. */
+  scrumS: 1.2,
+  codePairK: 60,
+  /** ... only a man near enough to get to him (ft): one from the far end skates the length of the ice into the bout. */
+  codeNearFt: 40,
+  codeOdds: 1.3
 }
 
 export interface HitIntent {
@@ -54,6 +111,10 @@ export interface HitResult {
   kind: HitKind
   /** The victim had the puck, or had just moved it. */
   hadPuck: boolean
+  /** The victim went off his feet (the impulse beat his balance). */
+  knockdown: boolean
+  /** The victim is pinned against the boards for a beat (a board battle). */
+  pinned: boolean
 }
 
 function roleBoost(b: Body): number {
@@ -78,9 +139,9 @@ function roleBoost(b: Body): number {
 export function hitAppetite(b: Body, side: Side, intensity: number): number {
   // The hitting composite is the player's physical identity (checking,
   // strength, aggression); appetite rises steeply with it, so hitters HIT.
-  const h = r01(b.player.composites.hitting)
+  const h = rDef(b.player.composites.hitting)
   const m = b.player.ratings.mental
-  const base = 0.1 + h * h * 2.4 + r01(m.aggression) * 0.25
+  const base = 0.06 + Math.pow(h, 2.6) * 3.2 + r01(m.aggression) * 0.2
   const slider = 0.5 + (side.tactics.hitting ?? 0.5)
   return base * roleBoost(b) * slider * (1 + intensity * 0.35) * (0.6 + 0.4 * b.energy)
 }
@@ -89,7 +150,7 @@ export function hitAppetite(b: Body, side: Side, intensity: number): number {
  * Should `b` (on side `s`) line somebody up this think? Returns the target and
  * records the intent, or null. Keeps an existing intent alive.
  */
-export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitIntent>, intensity = 0): Body | null {
+export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitIntent>, intensity = 0, pairHeat?: (a: Body, b: Body) => number): Body | null {
   const cur = intents.get(b)
   if (cur) {
     if (w.t < cur.until && Math.hypot(cur.target.x - b.x, cur.target.y - b.y) < 22) return cur.target
@@ -125,7 +186,12 @@ export function decideHit(w: World, s: Side, b: Body, intents: Map<Body, HitInte
   const withPuck = w.carrier === target ? 1 : 0.55
   // Defencemen finish their man in the corners and along their own wall.
   const dCorner = b.player.position === 'D' && target.x * s.a < -BLUE_X ? 1.7 : 1
-  const p = HIT_TUNING.intentK * hitAppetite(b, s, intensity) * boards * withPuck * dCorner
+  // The forecheck is where hits live (NHL: ~44% of hits are thrown in the
+  // hitter's offensive zone): finish the D retrieving the puck.
+  const zoneF = target.x * s.a > BLUE_X ? HIT_TUNING.forecheckK : target.x * s.a < -BLUE_X ? HIT_TUNING.ownZoneK : 1
+  // Bad blood: he finishes his check on a man he has heat with (HEAT_PLAY).
+  const bad = pairHeat ? 1 + HEAT_PLAY.hitPairK * Math.max(0, pairHeat(b, target) - HEAT_PLAY.pairFloor) : 1
+  const p = HIT_TUNING.intentK * hitAppetite(b, s, intensity) * boards * withPuck * dCorner * zoneF * bad
   if (!w.rng.chance(clamp(p, 0, 0.8))) return null
   intents.set(b, { target, until: w.t + 1.3 })
   return target
@@ -169,9 +235,19 @@ export function resolveHit(w: World, ct: Contact, intents: Map<Body, HitIntent>,
     victim = hitter === ct.a ? ct.b : ct.a
     // A battle collision is only a hit when the man finishes it — physical
     // players do, finesse players mostly just bump.
-    if (!rng.chance(0.15 + r01(hitter.player.composites.hitting) * 0.85)) return null
+    if (!rng.chance(0.15 + rDef(hitter.player.composites.hitting) * 0.85)) return null
   }
   if (planned && ct.closing < HIT_TUNING.plannedClosing) return null
+  // A check is the hitter driving INTO the man (W3 S4, VT11). A man who
+  // skates into the back of a "hitter" skating away from him is a bump, not a
+  // hit: scored as one, the man hit was drawn sliding on into the check (the
+  // recoil below is relative, and both bodies were still going his way).
+  {
+    const ddx = victim.x - hitter.x
+    const ddy = victim.y - hitter.y
+    const dd = Math.max(Math.hypot(ddx, ddy), 0.1)
+    if ((hitter.vx * ddx + hitter.vy * ddy) / dd < HIT_TUNING.driveMin) return null
+  }
   intents.delete(hitter)
   const hs = sideOfBody(w, hitter)!
   const massShare = hitter.mass / (hitter.mass + victim.mass)
@@ -197,7 +273,64 @@ export function resolveHit(w: World, ct: Contact, intents: Map<Body, HitIntent>,
   }
   const bal = (r01(victim.player.ratings.physical.balance) + r01(victim.player.ratings.physical.strength)) / 2
   const hard = clamp((force - 6) / 20, 0, 1)
-  victim.stun = Math.max(victim.stun, clamp(0.25 + hard * 1.1 - bal * 0.35 + (boards ? 0.25 : 0), 0.15, 1.6))
+
+  // MOMENTUM EXCHANGE. The contact solver absorbs bumps softly over a few
+  // substeps; a real check is a hit: along the line of impact the victim takes
+  // the hitter's momentum (masses, closing speed, a little bounce), plus the
+  // drive of the hitter's legs through the man, and the hitter gives up what
+  // he hands over. It moves the bodies — visible in the frames.
+  const dx = victim.x - hitter.x
+  const dy = victim.y - hitter.y
+  const dl = Math.max(Math.hypot(dx, dy), 0.1)
+  const nx = dx / dl
+  const ny = dy / dl
+  const mh = hitter.mass
+  const mv = victim.mass
+  const drive = planned ? 1 + r01(hitter.player.ratings.physical.strength) * 0.35 : 1
+  const jImp = ((1 + HIT_PHYS.restitution) * ct.closing * (mh * mv) / (mh + mv)) * drive * HIT_PHYS.transfer
+  const dvV = jImp / mv
+  victim.vx += nx * dvV
+  victim.vy += ny * dvV
+  hitter.vx -= nx * (jImp / mh) * 0.8
+  hitter.vy -= ny * (jImp / mh) * 0.8
+  // After the check the two separate along the line of impact: a man who was
+  // skating INTO the hitter does not carry on through him (W2, owner: "he gets
+  // hit and still slides forward"). Decisions above (force, knockdown) are made
+  // first, so hit counts and outcomes are unchanged.
+  {
+    const vnV = victim.vx * nx + victim.vy * ny
+    const vnH = hitter.vx * nx + hitter.vy * ny
+    const sep = vnH + 1.5
+    if (vnV < sep) {
+      victim.vx += nx * (sep - vnV)
+      victim.vy += ny * (sep - vnV)
+    }
+  }
+  if (boards && HIT_PHYS.rubOut < 1) {
+    const vn = victim.vx * nx + victim.vy * ny
+    const tx = victim.vx - vn * nx
+    const ty = victim.vy - vn * ny
+    victim.vx = vn * nx + tx * HIT_PHYS.rubOut
+    victim.vy = vn * ny + ty * HIT_PHYS.rubOut
+  }
+  // Off his feet when the shove beats what his balance and strength can take.
+  const knockdown = dvV > HIT_PHYS.downDv * (0.6 + bal * 0.8)
+  // Into the boards: pinned there for a beat — a board battle, not a bounce.
+  const pinned = boards && !knockdown && planned && hard > HIT_PHYS.pinHard
+  if (pinned) {
+    const vn = victim.vx * nx + victim.vy * ny
+    if (vn > 0) {
+      victim.vx -= nx * vn
+      victim.vy -= ny * vn
+    }
+    victim.vx *= 0.3
+    victim.vy *= 0.3
+  }
+  victim.stun = Math.max(
+    victim.stun,
+    knockdown ? 1 + hard * 0.5 : pinned ? 1 + hard * 0.8 : clamp(0.25 + hard * 1.1 - bal * 0.35, 0.15, 1.2)
+  )
+  if (pinned) hitter.stun = Math.max(hitter.stun, 0.6)
   victim.energy = Math.max(0, victim.energy - 0.02 - hard * 0.03)
   hitter.energy = Math.max(0, hitter.energy - 0.015)
   const loosePuck = w.carrier === victim && rng.chance(clamp(0.2 + hard * 0.55 - bal * 0.25 + (boards ? 0.1 : 0), 0.08, 0.85))
@@ -216,7 +349,7 @@ export function resolveHit(w: World, ct: Contact, intents: Map<Body, HitIntent>,
   else if (hard > 0.5 && rng.chance(0.015 * k)) penalty = 'elbowing'
   void hs
   const kind: HitKind = !planned ? 'battle' : boards ? 'boards' : w.carrier === victim ? 'openIce' : 'finish'
-  return { hitter, victim, force, boards, loosePuck, penalty, planned, kind, hadPuck }
+  return { hitter, victim, force, boards, loosePuck: loosePuck || (knockdown && w.carrier === victim), penalty, planned, kind, hadPuck, knockdown, pinned }
 }
 
 function sideOfBody(w: World, b: Body): Side | null {

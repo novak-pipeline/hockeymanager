@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TentpoleView, TradeEvaluation, TradesView } from '../../worker/protocol'
 import type {
+  ClubNeedView,
+  ClubNeedsView,
   PickAssetView,
   PlayerBadge,
   TradeAssessmentView,
@@ -11,11 +13,13 @@ import type {
   TradePartnerView,
   TradeRumorView,
 } from '../../engine/career/views'
-import { assetValueTier } from '../../engine/league/trades'
+import { assetValueTier, marketPackageValue } from '../../engine/league/trades'
+import { openPhoneTexts } from '../lib/phoneTexts'
 import { PlayerLink, useNav } from '../components/NavContext'
+import { NeedsBoard } from '../components/NeedsBoard'
 import { PlayerFace } from '../components/PlayerFace'
 import { TeamCrest } from '../components/Crest'
-import { OverallStars } from '../components/Stars'
+import { OverallStars, PotentialStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -23,6 +27,10 @@ import { fmtMoney } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useUserTeamId } from '../components/UserTeamContext'
 import { toast } from '../components/store'
+import {
+  DEFAULT_ASSET_FILTERS, activeAssetFilterCount, browseAssets,
+  type AssetFilters, type AssetGroup, type AssetRow, type AssetSort,
+} from '../lib/tradeAssets'
 
 // ─── asset chips ──────────────────────────────────────────────────────────────
 
@@ -131,6 +139,8 @@ function PlayerChip(props: {
   /** Trade value on the shared asset-value scale (same currency as pick value). */
   value?: number | undefined
   badge?: PlayerBadge | undefined
+  /** Ceiling stars (outlined), shown beside the ability stars. */
+  potentialStars?: number | undefined
 }): JSX.Element {
   return (
     <div
@@ -148,6 +158,7 @@ function PlayerChip(props: {
     >
       <PlayerLink playerId={props.playerId} name={props.name} />
       {props.badge && <OvrLabel badge={props.badge} />}
+      {props.potentialStars !== undefined && <PotentialStars stars={props.potentialStars} />}
       <span style={{ color: 'var(--muted)' }}>
         {fmtMoney(props.salary)} / {props.yearsRemaining}yr
       </span>
@@ -187,39 +198,318 @@ function PickChip(props: { pick: PickAssetView }): JSX.Element {
 /** One selectable asset row in the builder. */
 type TradeAssetRow = TradePartnerView['players'][number]
 
-/**
- * A4: the big club first, then the farm. AHL skaters and rights-held juniors are
- * real trade assets — without them the GM can neither sell futures nor buy them.
- */
-function groupTradeAssets(players: TradeAssetRow[]): Array<{ label: string | null; rows: TradeAssetRow[] }> {
-  const nhl = players.filter((p) => (p.assetClass ?? 'nhl') === 'nhl')
-  const farm = players.filter((p) => (p.assetClass ?? 'nhl') !== 'nhl')
-  const groups: Array<{ label: string | null; rows: TradeAssetRow[] }> = []
-  if (nhl.length > 0) groups.push({ label: null, rows: nhl })
-  if (farm.length > 0) groups.push({ label: 'Farm & prospects', rows: farm })
-  return groups
-}
-
 /** "AHL · WBS" / "JR · LDN" — where a non-roster asset actually plays. */
 function FarmTag({ row }: { row: TradeAssetRow }): JSX.Element | null {
   const cls = row.assetClass ?? 'nhl'
   if (cls === 'nhl') return null
-  const label = cls === 'ahl' ? 'AHL' : 'JR'
+  const label = cls === 'ahl' ? 'FARM' : 'JR'
   return (
     <span
       className="chip"
       style={{ marginLeft: 6, fontSize: 9, opacity: 0.85 }}
-      title={cls === 'ahl' ? 'On the AHL affiliate' : 'Rights held — still playing junior/abroad'}
+      title={cls === 'ahl' ? 'On the farm club' : 'Rights held — still playing junior/abroad'}
     >
       {label}{row.clubAbbr ? ` · ${row.clubAbbr}` : ''}
     </span>
   )
 }
 
+// ─── club asset browser (grouped, filterable, collapsible) ─────────────────────
+
+/** Row density, shared by both sides and kept across visits to the builder. */
+let assetDensity: 'comfortable' | 'compact' = 'comfortable'
+
+const ASSET_SORTS: Array<{ key: AssetSort; label: string }> = [
+  { key: 'value', label: 'Value' },
+  { key: 'rating', label: 'Rating' },
+  { key: 'age', label: 'Age' },
+  { key: 'cap', label: 'Cap hit' },
+  { key: 'years', label: 'Years left' },
+]
+
+function AssetToggle(props: { on: boolean; label: string; title?: string; onClick: () => void }): JSX.Element {
+  return (
+    <button type="button" title={props.title} className={`chip${props.on ? ' chip-accent' : ''}`}
+      style={{ cursor: 'pointer', border: 'none', fontSize: 11 }} onClick={props.onClick}>{props.label}</button>
+  )
+}
+
+/**
+ * One club's tradeable organisation as a few short groups: the big club by
+ * position, then the AHL and the unsigned rights (collapsed, with counts), then
+ * the picks as chips. Search, filter and sort sit on top. Clicking a row adds
+ * it to the deal exactly as before.
+ */
+function TradeAssetBrowser(props: {
+  rows: AssetRow[]
+  picks: PickAssetView[]
+  selectedPlayers: Set<string>
+  selectedPicks: Set<string>
+  onTogglePlayer: (id: string) => void
+  onTogglePick: (id: string) => void
+  /** Show our scouts' star read on each row (the other club's men). */
+  showRead?: boolean
+  /** Assets (player id / pick id) that answer a need of the club receiving
+   *  them, with the need ("top-six centre"). */
+  needTags?: Record<string, string>
+  /** What the tag means on this list ("Buffalo need this" / "You need this"). */
+  needTagTitle?: string
+  /** The needs these tags are read against, shown above the list. */
+  needs?: { title: string; view: ClubNeedsView }
+}): JSX.Element {
+  const [f, setF] = useState<AssetFilters>(DEFAULT_ASSET_FILTERS)
+  const [showFilters, setShowFilters] = useState(false)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [density, setDensity] = useState(assetDensity)
+  const compact = density === 'compact'
+  const groups = useMemo(() => browseAssets(props.rows, f, props.selectedPlayers), [props.rows, f, props.selectedPlayers])
+  const shown = groups.reduce((n, g) => n + g.rows.length, 0)
+  const active = activeAssetFilterCount(f)
+  const set = (patch: Partial<AssetFilters>): void => setF((x) => ({ ...x, ...patch }))
+  const isOpen = (g: AssetGroup): boolean =>
+    // A search or filter opens every group it matched in: the point is to see the hits.
+    open[g.id] ?? (active > 0 || g.rows.some((r) => props.selectedPlayers.has(r.playerId)) ? true : !g.collapsedByDefault)
+  const inputStyle: React.CSSProperties = { padding: '3px 6px', fontSize: 12, background: 'var(--bg0)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 4 }
+
+  return (
+    <div className="stack trade-assets" style={{ gap: 8 }}>
+      {props.needs && <NeedsStrip title={props.needs.title} view={props.needs.view} />}
+      {/* controls */}
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input value={f.search} onChange={(e) => set({ search: e.target.value })} placeholder="Find a player…"
+          style={{ ...inputStyle, flex: '1 1 120px', minWidth: 100 }} />
+        <span className="row" style={{ gap: 2 }}>
+          {(['all', 'F', 'D', 'G'] as const).map((p) => (
+            <AssetToggle key={p} on={f.pos === p} label={p === 'all' ? 'All' : p} onClick={() => set({ pos: p })} />
+          ))}
+        </span>
+        <select className="select" value={f.sort} onChange={(e) => set({ sort: e.target.value as AssetSort })} style={{ fontSize: 12, width: 'auto', padding: '3px 6px' }} aria-label="Sort by" title="Sort by">
+          {ASSET_SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        </select>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ desc: !f.desc })} title="Flip the order">{f.desc ? '▼' : '▲'}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters}>
+          Filters{active - (f.search.trim() ? 1 : 0) - (f.pos !== 'all' ? 1 : 0) > 0 ? ` (${active - (f.search.trim() ? 1 : 0) - (f.pos !== 'all' ? 1 : 0)})` : ''}
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" title={compact ? 'Roomier rows, with faces' : 'One tight line per player'}
+          onClick={() => { const d = compact ? 'comfortable' : 'compact'; assetDensity = d; setDensity(d) }}>
+          {compact ? 'Comfortable' : 'Compact'}
+        </button>
+      </div>
+      {showFilters && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <AssetToggle on={f.tradeableOnly} label="Tradeable only" title="Hide players with a no-trade clause" onClick={() => set({ tradeableOnly: !f.tradeableOnly })} />
+          <AssetToggle on={f.prospectsOnly} label="Prospects" title="Unsigned rights, young farm players, anyone 21 or under" onClick={() => set({ prospectsOnly: !f.prospectsOnly })} />
+          <AssetToggle on={f.expiring} label="Expiring" title="Signed through this season or next" onClick={() => set({ expiring: !f.expiring })} />
+          <label className="small muted" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+            Min ★ <input value={f.minRating} onChange={(e) => set({ minRating: e.target.value })} placeholder="any" inputMode="decimal" style={{ ...inputStyle, width: 40 }} />
+          </label>
+          <label className="small muted" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+            Cap hit ≤ $<input value={f.maxCap} onChange={(e) => set({ maxCap: e.target.value })} placeholder="any" inputMode="decimal" style={{ ...inputStyle, width: 40 }} />M
+          </label>
+          {active > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setF({ ...DEFAULT_ASSET_FILTERS, sort: f.sort, desc: f.desc })}>Clear</button>}
+        </div>
+      )}
+
+      {/* groups */}
+      {shown === 0 && <div className="muted small">No player matches. Loosen a filter.</div>}
+      {groups.map((g) => {
+        const expanded = isOpen(g)
+        const picked = g.rows.filter((r) => props.selectedPlayers.has(r.playerId)).length
+        return (
+          <div key={g.id}>
+            <button type="button" onClick={() => setOpen((o) => ({ ...o, [g.id]: !expanded }))} aria-expanded={expanded}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', color: 'var(--text)' }}>
+              <span style={{ width: 10, color: 'var(--muted)', fontSize: 10 }}>{expanded ? '▾' : '▸'}</span>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase' }}>{g.label}</span>
+              <span className="muted small">{g.rows.length}</span>
+              {picked > 0 && <span className="chip chip-accent" style={{ fontSize: 9 }}>{picked} in deal</span>}
+            </button>
+            {expanded && (
+              <div className="stack" style={{ gap: compact ? 2 : 4, marginTop: 4 }}>
+                {g.rows.map((p) => (
+                  <AssetRowButton key={p.playerId} p={p} selected={props.selectedPlayers.has(p.playerId)} compact={compact}
+                    showRead={props.showRead === true} onToggle={() => props.onTogglePlayer(p.playerId)}
+                    {...(props.needTags?.[p.playerId] ? { need: props.needTags[p.playerId]!, needTitle: props.needTagTitle ?? '' } : {})} />
+                ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {props.picks.length > 0 && (
+        <div>
+          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', margin: '4px 0 6px 16px' }}>
+            Draft picks <span className="muted small" style={{ fontWeight: 400, letterSpacing: 0 }}>{props.picks.length}</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {props.picks.map((pk) => {
+              const sel = props.selectedPicks.has(pk.id)
+              return (
+                <button
+                  key={pk.id}
+                  type="button"
+                  onClick={() => props.onTogglePick(pk.id)}
+                  style={{
+                    padding: '3px 10px',
+                    background: sel ? 'rgba(var(--accent-rgb),0.20)' : 'rgba(var(--accent-rgb),0.08)',
+                    border: sel ? '1px solid rgba(var(--accent-rgb),0.6)' : '1px solid rgba(var(--accent-rgb),0.28)',
+                    borderRadius: 6,
+                    fontSize: 12,
+                    color: 'var(--accent)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span title={pk.viaAbbr ? `Originally ${pk.viaAbbr}'s pick` : undefined}>
+                    {pk.label}
+                    {pk.viaAbbr && <span style={{ opacity: 0.7, fontSize: 10 }}> (via {pk.viaAbbr})</span>}
+                    <span style={{ marginLeft: 5, display: 'inline-flex', verticalAlign: 'middle' }}>
+                      <ValueMeter value={pk.value} compact />
+                    </span>
+                    {props.needTags?.[pk.id] && <NeedTag label={props.needTags[pk.id]!} title={`${props.needTagTitle ?? ''}: ${props.needTags[pk.id]}`} />}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Current + potential stars for a trade-list player. Own players carry no
+ *  `scouted` block (nothing is fogged), so they read as exact stars. */
+function TradeStars(props: { p: PlayerBadge & { potentialStars?: number }; size?: number }): JSX.Element {
+  const { p } = props
+  const size = props.size ?? 11
+  const unknown = p.scouted !== undefined && p.scouted.knowledge <= 0
+  return (
+    <span className="row" style={{ display: 'inline-flex', gap: 4, marginLeft: 6, alignItems: 'center', verticalAlign: 'middle' }}
+      title="Ability (solid) and potential (outlined)">
+      {p.scouted && !p.scouted.exact
+        ? <OverallStars value={p.overall} lo={p.scouted.overallLo} hi={p.scouted.overallHi} size={size} {...(unknown ? { unknown } : {})} />
+        : <OverallStars value={p.overall} size={size} />}
+      {p.potentialStars !== undefined && <PotentialStars stars={p.potentialStars} size={size} {...(unknown ? { unknown } : {})} />}
+    </span>
+  )
+}
+
+/** One player in the browser: click to put him in (or take him out of) the deal. */
+/** The small tag on an asset that answers a need of the club receiving it. */
+function NeedTag(props: { label: string; title: string }): JSX.Element {
+  return (
+    <span
+      data-testid="need-tag"
+      title={props.title}
+      style={{
+        marginLeft: 6, padding: '0 5px', borderRadius: 3, fontSize: 9.5, fontWeight: 700, letterSpacing: 0.3,
+        color: 'var(--success)', border: '1px solid var(--success)', whiteSpace: 'nowrap', verticalAlign: 'middle', textTransform: 'uppercase',
+      }}
+    >
+      need · {props.label}
+    </span>
+  )
+}
+
+const NEED_URGENCY_COLOR: Record<ClubNeedView['urgency'], string> = {
+  pressing: 'var(--danger)', real: 'var(--amber, #f59e0b)', mild: 'var(--muted)',
+}
+
+/** A club's needs in one tight block: what it is short of, most pressing
+ *  first, each with the fact behind it; and the men it would move. */
+function NeedsStrip(props: { title: string; view: ClubNeedsView; roomy?: boolean }): JSX.Element {
+  const { view } = props
+  return (
+    <div data-testid="needs-strip" style={{ padding: props.roomy ? 0 : '6px 8px', border: props.roomy ? 'none' : '1px solid var(--line)', borderRadius: 6, background: props.roomy ? 'none' : 'var(--bg0)' }}>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.7, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 4 }}>
+        {props.title} <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: 'none' }}>· {view.stance}</span>
+      </div>
+      <div className="stack" style={{ gap: 2 }}>
+        {view.needs.map((n) => (
+          <div key={n.key} data-need={n.key} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: props.roomy ? 13 : 12 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: NEED_URGENCY_COLOR[n.urgency], flex: 'none', alignSelf: 'center' }} title={`${n.urgency} need`} />
+            <span style={{ fontWeight: 650, whiteSpace: 'nowrap' }}>{n.label.replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase())}</span>
+            <span className="muted" style={{ fontSize: props.roomy ? 12 : 11, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={n.why}>{n.why}</span>
+          </div>
+        ))}
+      </div>
+      {view.wouldMove.length > 0 && (
+        <div style={{ marginTop: 5, fontSize: props.roomy ? 12 : 11 }}>
+          <span className="muted">Would move: </span>
+          {view.wouldMove.map((m, i) => (
+            <span key={m.playerId}>
+              {i > 0 && ', '}
+              <PlayerLink playerId={m.playerId} name={m.name} /> <span className="muted">({m.reason})</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolean; showRead: boolean; onToggle: () => void; need?: string; needTitle?: string }): JSX.Element {
+  const { p, selected, compact } = props
+  const ntc = p.noTradeClause
+  return (
+    <button
+      type="button"
+      disabled={ntc}
+      onClick={() => !ntc && props.onToggle()}
+      title={ntc ? 'No-trade clause' : undefined}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+        padding: compact ? '2px 8px' : '5px 8px',
+        background: selected ? 'rgba(var(--accent-rgb),0.14)' : 'var(--bg0)',
+        border: selected ? '1px solid rgba(var(--accent-rgb),0.5)' : '1px solid var(--line)',
+        borderRadius: 6,
+        cursor: ntc ? 'not-allowed' : 'pointer',
+        opacity: ntc ? 0.5 : 1,
+        fontSize: compact ? 12 : 13,
+        color: 'var(--text)',
+        textAlign: 'left',
+        gap: 8,
+      }}
+    >
+      <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
+        {!compact && <PlayerFace faceId={p.faceId} name={p.name} size={24} />}
+        {/* wraps on a narrow list: the stars drop to a second line instead of vanishing */}
+        <span style={{ minWidth: 0, overflow: 'hidden' }}>
+          <PlayerLink playerId={p.playerId} name={p.name} />
+          <span style={{ color: 'var(--muted)', marginLeft: 8, fontSize: 12 }}>
+            {p.position} · {p.age}
+          </span>
+          <FarmTag row={p} />
+          {/* Ability (solid) + ceiling (outlined) on BOTH lists: your own men
+              read exactly, the other club's through your scouts. */}
+          <TradeStars p={p} size={compact ? 10 : 11} />
+          {props.need && <NeedTag label={props.need} title={`${props.needTitle ?? ''}: ${props.need}`} />}
+        </span>
+      </span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+          {p.salary > 0 ? `${fmtMoney(p.salary)} / ${p.yearsRemaining}yr` : 'unsigned'}
+        </span>
+        <ValueMeter
+          value={p.tradeValue}
+          estimated={p.valueEstimated}
+          compact={compact}
+          title={p.valueEstimated ? 'Your scouts’ estimate' : undefined}
+        />
+        {ntc && <span className="chip chip-danger" style={{ fontSize: 10 }}>NTC</span>}
+      </span>
+    </button>
+  )
+}
+
 // ─── trade side summary (receive / give) ──────────────────────────────────────
 
 function TradeSideChips(props: {
-  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number }>
+  players: Array<PlayerBadge & { salary: number; yearsRemaining: number; noTradeClause?: boolean; value?: number; potentialStars?: number }>
   picks: PickAssetView[]
   label: string
   labelColor?: string
@@ -249,6 +539,7 @@ function TradeSideChips(props: {
             noTradeClause={p.noTradeClause}
             value={p.value}
             badge={p}
+            potentialStars={p.potentialStars}
           />
         ))}
         {props.picks.map((pk) => (
@@ -303,7 +594,9 @@ function OfferCard(props: {
   }
 
   const daysLeft = offer.expiresOnDay - props.currentDay
-  const expLabel = daysLeft <= 0 ? 'Expires today' : `Expires in ${daysLeft}d`
+  // Loop audit F4: the engine says when the offer really lapses (in season, on
+  // your next Continue). The day count read 56–137d off a hardcoded day 0.
+  const expLabel = offer.expiryLabel ?? (daysLeft <= 0 ? 'Expires today' : `Expires in ${daysLeft}d`)
 
   return (
     <Panel>
@@ -540,7 +833,7 @@ function EvalPanel(props: {
           Counter-offer from {counter.receive.teamName}
         </span>
         <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 'auto' }}>
-          {daysLeft <= 0 ? 'Expires today' : `Expires in ${daysLeft}d`}
+          {counter.expiryLabel ?? (daysLeft <= 0 ? 'Expires today' : `Expires in ${daysLeft}d`)}
         </span>
       </div>
 
@@ -597,7 +890,7 @@ function PartnerDropdown(props: {
     return () => window.removeEventListener('mousedown', onDown)
   }, [open])
   const cur = partners.find((p) => p.teamId === value)
-  const crestStyle = { width: 20, height: 20, flexShrink: 0 }
+  const crestStyle = { width: 24, height: 24, fontSize: 8.5, flexShrink: 0 }
   return (
     <div ref={ref} style={{ position: 'relative', maxWidth: 360 }}>
       <button
@@ -607,7 +900,7 @@ function PartnerDropdown(props: {
         style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, cursor: 'pointer', textAlign: 'left' }}
       >
         <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-          {cur && <TeamCrest teamId={cur.teamId} abbr={cur.teamAbbr} style={crestStyle} />}
+          {cur && <TeamCrest className="crest" teamId={cur.teamId} abbr={cur.teamAbbr} style={crestStyle} />}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {cur ? `${cur.teamName} (${cur.teamAbbr})` : 'Select a team…'}
           </span>
@@ -796,11 +1089,13 @@ function ProposeTab(props: {
   async function handleShop(playerId: string) {
     setBusy(true)
     setErr(null)
-    const r = await client.shopPlayer(playerId)
+    // The same round of calls as the player menu's "Shop him around": the
+    // assistant GM texts back what the league said.
+    const r = await client.shopAround(playerId)
     setBusy(false)
     if (r.type === 'error') { setErr(r.message); return }
-    if (r.type === 'shopResult') {
-      toast(r.message, r.count > 0 ? 'success' : 'info')
+    if (r.type === 'tradeTexts') {
+      openPhoneTexts(r.thread)
       props.onRefetch()
     }
   }
@@ -880,15 +1175,12 @@ function ProposeTab(props: {
                 {partner.capSpace >= 0 ? '+' : ''}{fmtMoney(partner.capSpace)}
               </span>
             </div>
-            <div>
-              <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Needs</span>
-              {partner.needs.length === 0
-                ? <span className="muted small">None identified</span>
-                : partner.needs.map((n) => (
-                  <span key={n} className="chip chip-warn" style={{ fontSize: 10, marginRight: 4 }}>{n}</span>
-                ))}
-            </div>
           </div>
+          {partner.needsDetail && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }} data-testid="partner-needs">
+              <NeedsStrip title={`What ${partner.teamName} need`} view={partner.needsDetail} roomy />
+            </div>
+          )}
         </Panel>
       )}
 
@@ -897,64 +1189,16 @@ function ProposeTab(props: {
           {/* my assets */}
           <Panel title="My assets">
             <div style={{ marginBottom: 10 }}>
-              <div className="panel-title" style={{ marginBottom: 6 }}>Players</div>
-              <div className="stack" style={{ gap: 4 }}>
-                {groupTradeAssets(data.myPlayers).flatMap((grp) => [
-                  ...(grp.label !== null
-                    ? [<div key={`h-${grp.label}`} className="panel-title" style={{ marginTop: 6, marginBottom: 2, opacity: 0.7 }}>{grp.label}</div>]
-                    : []),
-                  ...grp.rows.map((p) => {
-                    const selected = myPlayerIds.has(p.playerId)
-                    const ntc = p.noTradeClause
-                    return (
-                      <button
-                        key={p.playerId}
-                        type="button"
-                        disabled={ntc}
-                        onClick={() => !ntc && setMyPlayerIds(toggleSet(myPlayerIds, p.playerId))}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          width: '100%',
-                          padding: '5px 8px',
-                          background: selected ? 'rgba(var(--accent-rgb),0.14)' : 'var(--bg0)',
-                          border: selected ? '1px solid rgba(var(--accent-rgb),0.5)' : '1px solid var(--line)',
-                          borderRadius: 6,
-                          cursor: ntc ? 'not-allowed' : 'pointer',
-                          opacity: ntc ? 0.5 : 1,
-                          fontSize: 13,
-                          color: 'var(--text)',
-                          textAlign: 'left',
-                          gap: 8,
-                        }}
-                      >
-                        <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-                          <PlayerFace faceId={p.faceId} name={p.name} size={24} />
-                          <span>
-                            <PlayerLink playerId={p.playerId} name={p.name} />
-                            <span style={{ color: 'var(--muted)', marginLeft: 8, fontSize: 12 }}>
-                              {p.position} · {p.age}
-                            </span>
-                            <FarmTag row={p} />
-                          </span>
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-                            {p.salary > 0 ? `${fmtMoney(p.salary)} / ${p.yearsRemaining}yr` : 'unsigned'}
-                          </span>
-                          <ValueMeter
-                            value={p.tradeValue}
-                            estimated={p.valueEstimated}
-                            title={p.valueEstimated ? 'Your scouts’ estimate' : undefined}
-                          />
-                          {ntc && <span className="chip chip-danger" style={{ fontSize: 10 }}>NTC</span>}
-                        </span>
-                      </button>
-                    )
-                  }),
-                ])}
-              </div>
+              <TradeAssetBrowser
+                rows={data.myPlayers}
+                picks={data.myPicks}
+                selectedPlayers={myPlayerIds}
+                selectedPicks={myPickIds}
+                onTogglePlayer={(id) => setMyPlayerIds(toggleSet(myPlayerIds, id))}
+                onTogglePick={(id) => setMyPickIds(toggleSet(myPickIds, id))}
+                {...(partner.myAssetsMeeting ? { needTags: partner.myAssetsMeeting, needTagTitle: `${partner.teamAbbr} need this` } : {})}
+                {...(data.myNeeds ? { needs: { title: 'What you need', view: data.myNeeds } } : {})}
+              />
               {/* DEPTH 3: shop the one selected player around the whole league */}
               {myPlayerIds.size === 1 && (() => {
                 const shopId = [...myPlayerIds][0]!
@@ -976,147 +1220,21 @@ function ProposeTab(props: {
                 )
               })()}
             </div>
-            {data.myPicks.length > 0 && (
-              <div>
-                <div className="panel-title" style={{ marginBottom: 6 }}>Picks</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {data.myPicks.map((pk) => {
-                    const sel = myPickIds.has(pk.id)
-                    return (
-                      <button
-                        key={pk.id}
-                        type="button"
-                        onClick={() => setMyPickIds(toggleSet(myPickIds, pk.id))}
-                        style={{
-                          padding: '3px 10px',
-                          background: sel ? 'rgba(var(--accent-rgb),0.20)' : 'rgba(var(--accent-rgb),0.08)',
-                          border: sel ? '1px solid rgba(var(--accent-rgb),0.6)' : '1px solid rgba(var(--accent-rgb),0.28)',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          color: 'var(--accent)',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <span title={pk.viaAbbr ? `Originally ${pk.viaAbbr}'s pick` : undefined}>
-                          {pk.label}
-                          {pk.viaAbbr && <span style={{ opacity: 0.7, fontSize: 10 }}> (via {pk.viaAbbr})</span>}
-                          <span style={{ marginLeft: 5, display: 'inline-flex', verticalAlign: 'middle' }}>
-                            <ValueMeter value={pk.value} compact />
-                          </span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
           </Panel>
 
           {/* partner assets */}
           <Panel title={`${partner.teamName} assets`}>
-            <div style={{ marginBottom: 10 }}>
-              <div className="panel-title" style={{ marginBottom: 6 }}>Players</div>
-              <div className="stack" style={{ gap: 4 }}>
-                {groupTradeAssets(partner.players).flatMap((grp) => [
-                  ...(grp.label !== null
-                    ? [<div key={`h-${grp.label}`} className="panel-title" style={{ marginTop: 6, marginBottom: 2, opacity: 0.7 }}>{grp.label}</div>]
-                    : []),
-                    ...grp.rows.map((p) => {
-                    const selected = theirPlayerIds.has(p.playerId)
-                    const ntc = p.noTradeClause
-                    return (
-                      <button
-                        key={p.playerId}
-                        type="button"
-                        disabled={ntc}
-                        onClick={() => !ntc && setTheirPlayerIds(toggleSet(theirPlayerIds, p.playerId))}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          width: '100%',
-                          padding: '5px 8px',
-                          background: selected ? 'rgba(var(--accent-rgb),0.14)' : 'var(--bg0)',
-                          border: selected ? '1px solid rgba(var(--accent-rgb),0.5)' : '1px solid var(--line)',
-                          borderRadius: 6,
-                          cursor: ntc ? 'not-allowed' : 'pointer',
-                          opacity: ntc ? 0.5 : 1,
-                          fontSize: 13,
-                          color: 'var(--text)',
-                          textAlign: 'left',
-                          gap: 8,
-                        }}
-                      >
-                        <span className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
-                          <PlayerFace faceId={p.faceId} name={p.name} size={24} />
-                          <span>
-                          <PlayerLink playerId={p.playerId} name={p.name} />
-                          <span style={{ color: 'var(--muted)', marginLeft: 8, fontSize: 12 }}>
-                            {p.position} · {p.age}
-                          </span>
-                          <FarmTag row={p} />
-                          {p.scouted && (
-                            <span className="chip" style={{ marginLeft: 6, fontSize: 10 }}>
-                              {p.scouted.exact
-                                ? <OverallStars value={p.overall} />
-                                : (
-                                  <OverallStars value={p.overall} lo={p.scouted.overallLo} hi={p.scouted.overallHi} />
-                                )}
-                            </span>
-                          )}
-                          </span>
-                        </span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-                            {p.salary > 0 ? `${fmtMoney(p.salary)} / ${p.yearsRemaining}yr` : 'unsigned'}
-                          </span>
-                          <ValueMeter
-                            value={p.tradeValue}
-                            estimated={p.valueEstimated}
-                            title={p.valueEstimated ? 'Your scouts’ estimate' : undefined}
-                          />
-                          {ntc && <span className="chip chip-danger" style={{ fontSize: 10 }}>NTC</span>}
-                        </span>
-                      </button>
-                    )
-                  }),
-                ])}
-              </div>
-            </div>
-            {partner.picks.length > 0 && (
-              <div>
-                <div className="panel-title" style={{ marginBottom: 6 }}>Picks</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {partner.picks.map((pk) => {
-                    const sel = theirPickIds.has(pk.id)
-                    return (
-                      <button
-                        key={pk.id}
-                        type="button"
-                        onClick={() => setTheirPickIds(toggleSet(theirPickIds, pk.id))}
-                        style={{
-                          padding: '3px 10px',
-                          background: sel ? 'rgba(var(--accent-rgb),0.20)' : 'rgba(var(--accent-rgb),0.08)',
-                          border: sel ? '1px solid rgba(var(--accent-rgb),0.6)' : '1px solid rgba(var(--accent-rgb),0.28)',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          color: 'var(--accent)',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <span title={pk.viaAbbr ? `Originally ${pk.viaAbbr}'s pick` : undefined}>
-                          {pk.label}
-                          {pk.viaAbbr && <span style={{ opacity: 0.7, fontSize: 10 }}> (via {pk.viaAbbr})</span>}
-                          <span style={{ marginLeft: 5, display: 'inline-flex', verticalAlign: 'middle' }}>
-                            <ValueMeter value={pk.value} compact />
-                          </span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+            <TradeAssetBrowser
+              key={partner.teamId}
+              rows={partner.players}
+              picks={partner.picks}
+              selectedPlayers={theirPlayerIds}
+              selectedPicks={theirPickIds}
+              onTogglePlayer={(id) => setTheirPlayerIds(toggleSet(theirPlayerIds, id))}
+              onTogglePick={(id) => setTheirPickIds(toggleSet(theirPickIds, id))}
+              showRead
+              {...(partner.theirAssetsMeeting ? { needTags: partner.theirAssetsMeeting, needTagTitle: 'You need this' } : {})}
+            />
           </Panel>
         </div>
       )}
@@ -1191,23 +1309,33 @@ const INTEREST_TONE: Record<TradeInterestView['lean'], { color: string; label: s
 /** A two-sided value gauge: how the package's value splits between what you give
  *  up (left) and what you get back (right). A rough read of who's winning the
  *  deal on paper — the AGM's line above says what to make of it. */
-function ValueBalance({ give }: { give: number; receive: number }): JSX.Element {
+function ValueBalance({ give, color }: { give: number; receive: number; color?: string }): JSX.Element {
   const givePct = Math.round(give * 100)
   const receivePct = 100 - givePct
   // Green when we're getting the better of it, amber/red when we're overpaying.
-  const rColor = receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)'
+  const rColor = color ?? (receivePct >= 56 ? 'var(--success)' : receivePct >= 44 ? 'var(--muted)' : 'var(--danger)')
   return (
     <div style={{ marginTop: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', fontSize: 10, color: 'var(--muted)', marginBottom: 2 }}>
-        <span>You give · {givePct}%</span>
-        <span>You get · {receivePct}%</span>
+        <span>You give</span>
+        <span>You get</span>
       </div>
-      <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--bg0)' }} title={`Value split — you give ${givePct}%, you receive ${receivePct}%`}>
+      <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--bg0)' }} title="How the value splits, added up the way a GM adds up a package">
         <div style={{ width: `${givePct}%`, background: 'rgba(255,255,255,0.18)' }} />
         <div style={{ width: `${receivePct}%`, background: rColor }} />
       </div>
     </div>
   )
+}
+
+/** Headline tone per desk verdict — from the user's chair: short is red, a
+ *  counter amber, a fair deal green, an overpay amber (it works, it costs). */
+const DESK_TONE: Record<Exclude<NonNullable<TradeDraftView['deskVerdict']>, 'empty'>, { color: string; chip: string; title: string }> = {
+  wellShort: { color: 'var(--danger)', chip: 'WELL SHORT', title: 'Well short of what they would take' },
+  short: { color: 'var(--danger)', chip: 'SHORT', title: 'Not enough for them yet' },
+  close: { color: 'var(--amber, #f59e0b)', chip: 'CLOSE', title: 'Near their price: expect a counter' },
+  fair: { color: 'var(--success)', chip: 'FAIR', title: 'About their price' },
+  overpay: { color: 'var(--amber, #f59e0b)', chip: 'OVERPAYING', title: 'More than they would ask' },
 }
 
 const MARKET_TONE: Record<TradeDraftView['marketVerdict'], string> = {
@@ -1228,6 +1356,8 @@ function DealColumn(props: {
   color: string
   assets: TradeDraftAsset[]
   total: number
+  /** What a need tag on this side means. */
+  needTitle: string
 }): JSX.Element {
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -1248,6 +1378,7 @@ function DealColumn(props: {
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {a.name}
                 {a.viaAbbr && <span className="muted" style={{ fontSize: 10 }}> (via {a.viaAbbr})</span>}
+                {a.meetsNeed && <NeedTag label={a.meetsNeed} title={`${props.needTitle}: ${a.meetsNeed}`} />}
               </span>
             </span>
             <span className="row" style={{ gap: 6, alignItems: 'center', flexShrink: 0 }}>
@@ -1295,29 +1426,56 @@ function DealDeskPanel(props: {
   onGauge: () => void
 }): JSX.Element {
   const { draft, interest } = props
-  const total = draft ? draft.giveTotal + draft.receiveTotal : 0
+  // The bar splits the packages the way a GM adds them up (quality adds up,
+  // spare parts barely do), the same sum the AGM read uses.
+  const giveW = draft ? Math.max(0, marketPackageValue(draft.give)) : 0
+  const receiveW = draft ? Math.max(0, marketPackageValue(draft.receive)) : 0
+  const total = giveW + receiveW
   return (
     <Panel title="Deal balance">
       {draft && (
         <>
           <div style={{ display: 'flex', gap: 14 }}>
-            <DealColumn label="You give" color="var(--danger)" assets={draft.give} total={draft.giveTotal} />
+            <DealColumn label="You give" color="var(--danger)" assets={draft.give} total={draft.giveTotal} needTitle="They need this" />
             <div style={{ width: 1, background: 'var(--line)', alignSelf: 'stretch' }} />
-            <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} />
+            <DealColumn label="You get" color="var(--success)" assets={draft.receive} total={draft.receiveTotal} needTitle="You need this" />
           </div>
 
-          <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: MARKET_TONE[draft.marketVerdict] }}>{draft.marketLine}</span>
-            <span
-              style={{ fontSize: 11, fontWeight: 700, color: draft.net >= 0 ? 'var(--success)' : 'var(--danger)' }}
-              title={draft.net >= 0
-                ? 'On paper you come out of this ahead'
-                : 'On paper you are giving up the better of it'}
-            >
-              {draft.net >= 0 ? 'IN YOUR FAVOUR' : 'AGAINST YOU'}
-            </span>
-          </div>
-          {total > 0 && <ValueBalance give={draft.giveTotal / total} receive={draft.receiveTotal / total} />}
+          {/* What they need, against this package: answered or still open. */}
+          {draft.partnerNeeds && draft.partnerNeeds.length > 0 && (
+            <div data-testid="deal-needs" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--muted)', marginBottom: 4 }}>THEIR NEEDS</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {draft.partnerNeeds.map((n) => (
+                  <span key={n.key} className="chip" title={n.metBy ? `Answered by ${n.metBy}` : `Nothing in your side answers it (${n.urgency} need)`}
+                    style={{ fontSize: 11, color: n.metBy ? 'var(--success)' : NEED_URGENCY_COLOR[n.urgency], borderColor: n.metBy ? 'var(--success)' : 'var(--line)' }}>
+                    {n.metBy ? '✓ ' : ''}{n.label.replace(/^an? /, '')}{n.metBy ? <span className="muted" style={{ marginLeft: 5 }}>{n.metBy}</span> : null}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* THE HEADLINE is the partner's book (judgePackages), capped by the
+              projected answer: a deal they'd reject is never headlined green. */}
+          {(() => {
+            const dv = draft.deskVerdict && draft.deskVerdict !== 'empty' ? draft.deskVerdict : null
+            const tone = dv ? DESK_TONE[dv] : { color: MARKET_TONE[draft.marketVerdict], chip: draft.marketVerdict === 'fair' ? 'EVEN' : draft.marketVerdict === 'fleece' ? 'IN YOUR FAVOUR' : 'AGAINST YOU', title: 'The market read: no partner book available' }
+            return (
+              <div className="row-between" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: tone.color }}>{draft.headline ?? draft.marketLine}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: tone.color }} title={tone.title}>{tone.chip}</span>
+              </div>
+            )
+          })()}
+          {draft.marketNote && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{draft.marketNote}</div>}
+          {draft.partnerGiveTotal !== undefined && draft.partnerReceiveTotal !== undefined && draft.deskVerdict && draft.deskVerdict !== 'empty'
+            ? (() => {
+                const g = Math.max(0, draft.partnerGiveTotal)
+                const r = Math.max(0, draft.partnerReceiveTotal)
+                return g + r > 0 ? <ValueBalance give={g / (g + r)} receive={r / (g + r)} color={DESK_TONE[draft.deskVerdict].color} /> : null
+              })()
+            : total > 0 && <ValueBalance give={giveW / total} receive={receiveW / total} />}
 
           {/* A2: the same deal on the partner's book. A market-even package can
               still be a loser to a club whose posture prices your side down —
@@ -1342,6 +1500,7 @@ function DealDeskPanel(props: {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 11, color: 'var(--muted)' }}>{draft.agmName} · your read</div>
                 <div style={{ fontSize: 13, color: ASSESS_TONE[draft.agmTone], fontWeight: 500 }}>{draft.agmLine}</div>
+                {draft.needsLine && <div data-testid="agm-needs-line" style={{ fontSize: 13, marginTop: 2 }}>{draft.needsLine}</div>}
               </div>
             </div>
           )}
@@ -1355,6 +1514,13 @@ function DealDeskPanel(props: {
                 {PARTNER_TONE[draft.partnerVerdict].label}
               </span>
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>{draft.partnerLine}</span>
+            </div>
+          )}
+
+          {draft.callsLine && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', marginTop: 6, fontSize: 12, color: draft.callsNear ? 'var(--amber)' : 'var(--muted)' }}>
+              <Icon size={14} style={{ flexShrink: 0, marginTop: 1 }}><Icons.Phone /></Icon>
+              <span>{draft.callsLine}</span>
             </div>
           )}
         </>
@@ -1501,6 +1667,7 @@ function BlockCard(props: {
               ? <OverallStars value={r.overall} lo={r.scouted.overallLo} hi={r.scouted.overallHi} />
               : <OverallStars value={r.overall} />
           )}
+          {r.potentialStars !== undefined && <PotentialStars stars={r.potentialStars} />}
           {isYours && (
             <span className="chip chip-warn" style={{ fontSize: 9 }} title="The league thinks you are shopping him">
               YOUR PLAYER
@@ -1809,7 +1976,7 @@ function DeadlineRecapCard(props: {
 
 // ─── main screen ──────────────────────────────────────────────────────────────
 
-type Tab = 'offers' | 'build' | 'block'
+type Tab = 'needs' | 'offers' | 'build' | 'block'
 
 export function TradesScreen(): JSX.Element {
   const client = useClient()
@@ -1825,6 +1992,36 @@ export function TradesScreen(): JSX.Element {
 
   const [tab, setTab] = useState<Tab>('offers')
   const [seed, setSeed] = useState<TradeSeed | null>(null)
+  const nav = useNav()
+
+  // Offseason 3.0: open on the NEEDS unless offers are waiting on the desk.
+  const [tabChosen, setTabChosen] = useState(false)
+  useEffect(() => {
+    if (!data || tabChosen) return
+    setTabChosen(true)
+    if (nav.params.playerId) return // a deep link below picks the tab
+    setTab(data.incoming.length > 0 ? 'offers' : 'needs')
+  }, [data, tabChosen, nav.params.playerId])
+
+  // Deep link from the needs board: "Enquire" opens the builder on his club
+  // with him asked for; "Shop him" opens it with your man on the table.
+  useEffect(() => {
+    const pid = nav.params.playerId
+    const tid = nav.params.teamId
+    // A package a rival GM named in a text comes pre-loaded on my side.
+    const ids = (s: string | undefined): string[] => (s ? s.split(',').filter(Boolean) : [])
+    // The pre-draft war room's "make the call": a pick swap with one club.
+    if (!pid && tid && nav.params.receivePicks && data?.tradingOpen) {
+      setSeed({ reason: 'enquiry', partnerId: tid, myPlayerIds: [], myPickIds: ids(nav.params.givePicks), theirPlayerIds: [], theirPickIds: ids(nav.params.receivePicks), nonce: Date.now() })
+      setTab('build')
+      return
+    }
+    if (!pid || !data?.tradingOpen) return
+    setSeed(tid
+      ? { reason: 'enquiry', partnerId: tid, myPlayerIds: ids(nav.params.give), myPickIds: ids(nav.params.givePicks), theirPlayerIds: [pid], theirPickIds: [], nonce: Date.now() }
+      : { reason: 'enquiry', partnerId: data.partners[0]?.teamId ?? '', myPlayerIds: [pid], myPickIds: [], theirPlayerIds: [], theirPickIds: [], nonce: Date.now() })
+    setTab('build')
+  }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, nav.params.receivePicks, data?.tradingOpen])
 
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */
@@ -1877,6 +2074,11 @@ export function TradesScreen(): JSX.Element {
   return (
     <section className="stack">
       <ScreenHeader title="Trade Centre">
+        {data?.deadlineLive && (
+          <button className="btn btn-primary" onClick={() => nav.navigate('deadlineDay')}>
+            ← Back to Deadline Day · {data.deadlineLive.label}
+          </button>
+        )}
         {data && (
           <span className={data.tradingOpen ? 'chip chip-success' : 'chip chip-danger'}>
             {data.tradingOpen ? 'Trading open' : 'Deadline passed — frozen'}
@@ -1895,6 +2097,9 @@ export function TradesScreen(): JSX.Element {
         <>
           {/* segmented tab bar */}
           <div className="tabs">
+            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What next season's roster is missing, and who could fill it">
+              <Icon size={14}><Icons.Squad /></Icon> Your needs
+            </button>
             <button className={`tab${tab === 'offers' ? ' active' : ''}`} onClick={() => setTab('offers')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Icon size={14}><Icons.Mail /></Icon> Offers{incomingCount > 0 && <span className="badge" style={{ marginLeft: 6 }}>{incomingCount}</span>}
             </button>
@@ -1911,6 +2116,10 @@ export function TradesScreen(): JSX.Element {
               <Icon size={14}><Icons.Hot /></Icon> Trade Block{rumorCount > 0 && <span className="badge" style={{ marginLeft: 6 }}>{rumorCount}</span>}
             </button>
           </div>
+
+          {tab === 'needs' && (
+            <NeedsBoard context="trade" onBrowse={() => setTab('block')} browseLabel="Browse the whole trade block" />
+          )}
 
           {tab === 'offers' && (
             <div className="stack">

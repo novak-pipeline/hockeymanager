@@ -1,4 +1,5 @@
 import type { DashboardView } from '../../worker/protocol'
+import { managedSeasonLabel } from '../../engine/shared/seasonLabel'
 import { useShellActions } from './ActionsContext'
 import { Crest } from './Crest'
 import { fmtDate } from './format'
@@ -32,10 +33,17 @@ export function TopNav(props: {
   engineVersion: string
   onSave: () => void
   onLoad: () => void
+  /** The Office (docs/THE-OFFICE.md): one click from any screen. Absent art = disabled, with why. */
+  onOffice?: () => void
+  officeNote?: string | null
 }): JSX.Element {
   const nav = useNav()
   const actions = useShellActions()
   const d = props.dashboard
+  // The deadline clock is walked from its desk or with Continue. A calendar jump
+  // from up here would run out the day and past any warning.
+  const clockLive = !!d?.deadlineClock && !d.deadlineClock.closed
+  const clockTitle = clockLive ? 'The deadline clock is running. Move it from the desk, or press Continue.' : null
   const standing = d?.userTeam.standing ?? null
   const next = d?.nextGame ?? null
 
@@ -59,7 +67,7 @@ export function TopNav(props: {
         <div className="topnav-date">
           <span className="topnav-date-main">{d ? fmtDate(d.date) : '—'}</span>
           <div className="topnav-date-sub">
-            {d && <span>{d.year} season</span>}
+            {d && <span>{managedSeasonLabel(d.year, d.phase)} season</span>}
             {d && <span className={PHASE_CHIP[d.phase]}>{PHASE_LABEL[d.phase]}</span>}
           </div>
           {next && (
@@ -74,18 +82,27 @@ export function TopNav(props: {
               visible up here too, and clicking it goes straight to the desk that
               can clear it. The button already names the beat — this says it is
               still standing after you've navigated away. */}
-          {(d?.deadlinePending || (d?.tradeOffersPending ?? 0) > 0) && (
+          {(d?.deadlinePending || (d?.tradeOffersPending ?? 0) > 0 || d?.counterOfferGate) && (
             <div className="topnav-beats">
+              {d?.counterOfferGate && (
+                <button
+                  className="chip chip-danger topnav-beat"
+                  onClick={() => nav.navigate('trades')}
+                  title={d.counterOfferGate}
+                >
+                  Answer the counter-offer
+                </button>
+              )}
               {d?.deadlinePending && (
                 <button
                   className="chip chip-danger topnav-beat"
                   onClick={() => nav.navigate('deadlineDay')}
-                  title="The trade deadline is today — the sim is held until you continue"
+                  title={d.deadlineClock ? `Back to the deadline desk. ${d.deadlineClock.leftLabel}.` : 'Back to the deadline desk'}
                 >
                   Deadline day
                 </button>
               )}
-              {(d?.tradeOffersPending ?? 0) > 0 && (
+              {(d?.tradeOffersPending ?? 0) > 0 && !d?.counterOfferGate && (
                 <button
                   className="chip chip-warn topnav-beat"
                   onClick={() => nav.navigate('trades')}
@@ -102,6 +119,18 @@ export function TopNav(props: {
 
         {/* Actions right cluster */}
         <div className="topnav-actions">
+          {props.onOffice && (
+            <button
+              className="topnav-util-btn"
+              onClick={props.onOffice}
+              disabled={props.busy || !!props.officeNote}
+              title={props.officeNote ?? 'Step into the office (O)'}
+              aria-label="Open the office"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <Icon size={14}><Icons.Home /></Icon> <span className="topnav-util-label">Office</span>
+            </button>
+          )}
           <button
             className="topnav-util-btn"
             onClick={() => nav.goBack()}
@@ -110,7 +139,7 @@ export function TopNav(props: {
             aria-label="Go back"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            <Icon size={14}><Icons.Back /></Icon> Back
+            <Icon size={14}><Icons.Back /></Icon> <span className="topnav-util-label">Back</span>
           </button>
           <button className="topnav-util-btn" onClick={props.onSave} disabled={props.busy} title="Quick save this career">
             Save
@@ -120,17 +149,22 @@ export function TopNav(props: {
           </button>
 
           <div className="sim-secondary">
-            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy} title="Simulate 1 day">
+            {d?.playoffSkip && (
+              <button className="btn" onClick={() => nav.navigate('playoffs')} title="Your club is out. Continue plays one night; the bracket screen has the ways to skip ahead.">
+                Skip ahead…
+              </button>
+            )}
+            <button className="btn" onClick={() => actions.advanceDays(1)} disabled={actions.busy || clockLive} title={clockTitle ?? 'Simulate 1 day'}>
               Sim day
             </button>
-            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy} title="Simulate 7 days">
+            <button className="btn" onClick={() => actions.advanceDays(7)} disabled={actions.busy || clockLive} title={clockTitle ?? 'Simulate 7 days'}>
               +7d
             </button>
-            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy} title="Advance to next fixture">
+            <button className="btn" onClick={actions.toNextGame} disabled={actions.busy || clockLive} title={clockTitle ?? 'Advance to next fixture'}>
               To game
             </button>
             {next && (
-              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy} title="Watch next game in full viewer">
+              <button className="btn" onClick={() => actions.watchNext()} disabled={actions.busy || clockLive} title={clockTitle ?? 'Watch next game in full viewer'}>
                 Watch
               </button>
             )}
@@ -152,9 +186,9 @@ export function TopNav(props: {
             className="btn btn-hero btn-lg"
             onClick={actions.continueGame}
             disabled={actions.busy}
-            title="Advance the calendar to the next game or key date"
+            title={d?.continueLabel ? `${d.continueLabel} — advance the calendar to the next game or key date` : 'Advance the calendar to the next game or key date'}
           >
-            {actions.busy ? '…' : (d?.continueLabel ?? 'Continue')}
+            <span className="btn-hero-label">{actions.busy ? '…' : (d?.continueLabel ?? 'Continue')}</span>
           </button>
         </div>
       </div>

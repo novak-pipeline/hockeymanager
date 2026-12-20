@@ -29,6 +29,17 @@ const BRANDS: Array<{ text: string; bg: string; fg: string }> = [
   { text: 'SUMMIT & CO', bg: '#0b6e4f', fg: '#ffffff' },
 ]
 
+/** A club logo (mod logo-pack image) — never shipped: the renderer draws whatever it's handed. */
+export type LogoImage = CanvasImageSource & { width: number; height: number }
+
+/** Draw a logo fitted (contain) and centred in a box. */
+export function drawLogo(ctx: CanvasRenderingContext2D, img: LogoImage, x: number, y: number, w: number, h: number): void {
+  const k = Math.min(w / img.width, h / img.height)
+  const dw = img.width * k
+  const dh = img.height * k
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+}
+
 /** Feet of boards one dasher texture period covers. */
 export const DASHER_PERIOD_FT = 96
 
@@ -36,7 +47,7 @@ export const DASHER_PERIOD_FT = 96
  * Dasher boards: white boards, yellow kick plate, ad panels. Texture v = 0 is
  * ice level, v = 1 the top of the 42" boards.
  */
-export function buildDasherCanvas(): HTMLCanvasElement {
+export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
   const pxPerFt = 32
   const [c, ctx] = canvas(DASHER_PERIOD_FT * pxPerFt, Math.round(3.5 * pxPerFt))
   const H = c.height
@@ -65,6 +76,13 @@ export function buildDasherCanvas(): HTMLCanvasElement {
   for (let i = 0; i * panelW < c.width; i++) {
     const b = BRANDS[i % BRANDS.length]!
     const x = i * panelW + 8
+    // the home club's own panels, mixed in with the sponsors (every third one)
+    if (logo && i % 3 === 1) {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(x, top, panelW - 16, ph)
+      drawLogo(ctx, logo, x + 10, top + 4, panelW - 36, ph - 8)
+      continue
+    }
     ctx.fillStyle = b.bg
     ctx.fillRect(x, top, panelW - 16, ph)
     ctx.fillStyle = b.fg
@@ -77,7 +95,7 @@ export function buildDasherCanvas(): HTMLCanvasElement {
 }
 
 /** LED ribbon board (fascia between bowls) — emissive, scrolls in the shader via offset. */
-export function buildRibbonCanvas(homeColor: number): HTMLCanvasElement {
+export function buildRibbonCanvas(homeColor: number, logo?: LogoImage | null): HTMLCanvasElement {
   const [c, ctx] = canvas(2048, 64)
   ctx.fillStyle = '#05070b'
   ctx.fillRect(0, 0, c.width, c.height)
@@ -94,7 +112,15 @@ export function buildRibbonCanvas(homeColor: number): HTMLCanvasElement {
       ctx.font = 'italic 900 34px "Arial Black", Impact, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText('THE SHOW', x + seg / 2, 33)
+      if (logo) {
+        drawLogo(ctx, logo, x + 8, 8, 48, 48)
+        ctx.fillText('DYNASTY', x + seg / 2 + 24, 33, seg - 76)
+      } else ctx.fillText('DYNASTY', x + seg / 2, 33)
+    } else if (logo && i % 4 === 2) {
+      // the club: its logo three-up on its colour
+      ctx.fillStyle = css(homeColor)
+      ctx.fillRect(x + 2, 6, seg - 4, 52)
+      for (let k = 0; k < 3; k++) drawLogo(ctx, logo, x + 12 + k * 80, 8, 72, 48)
     } else {
       const b = BRANDS[(i * 3) % BRANDS.length]!
       ctx.fillStyle = b.bg === '#ffffff' ? '#0d1522' : b.bg
@@ -163,7 +189,7 @@ function stripes(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
 }
 
 /** Paint one player's sweater/sleeves/socks into his atlas slot. */
-export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit, num: number, goalie: boolean): void {
+export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit, num: number, goalie: boolean, numberScale = 1): void {
   const ctx = atlas.getContext('2d')!
   const S = ATLAS_SLOT_PX
   const ox = (slot % ATLAS_GRID) * S
@@ -190,14 +216,14 @@ export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
-  const fontPx = Math.round(tH * (goalie ? 0.36 : 0.42))
+  const fontPx = Math.round(tH * (goalie ? 0.36 : 0.42) * numberScale)
   ctx.font = `900 ${fontPx}px "Arial Black", Impact, sans-serif`
   const backY = y(t0 + 0.62 * (t1 - t0))
   ctx.lineWidth = Math.max(3, fontPx * 0.12)
   ctx.strokeStyle = css(kit.numberOutline)
-  ctx.strokeText(numStr, ox + S * 0.5, backY, S * 0.3)
+  ctx.strokeText(numStr, ox + S * 0.5, backY, S * 0.3 * numberScale)
   ctx.fillStyle = css(kit.number)
-  ctx.fillText(numStr, ox + S * 0.5, backY, S * 0.3)
+  ctx.fillText(numStr, ox + S * 0.5, backY, S * 0.3 * numberScale)
   // front crest at u = 0 / 1 (wraps the lathe seam)
   const crestY = y(t0 + 0.6 * (t1 - t0))
   const cr = tH * 0.14
@@ -260,8 +286,8 @@ export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit
 export function buildBlobCanvas(): HTMLCanvasElement {
   const [c, ctx] = canvas(128, 128)
   const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
-  g.addColorStop(0, 'rgba(0,0,0,0.55)')
-  g.addColorStop(0.45, 'rgba(0,0,0,0.3)')
+  g.addColorStop(0, 'rgba(7,19,38,0.72)')
+  g.addColorStop(0.45, 'rgba(7,19,38,0.42)')
   g.addColorStop(1, 'rgba(0,0,0,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 128, 128)
@@ -286,7 +312,7 @@ export function buildNetCanvas(): HTMLCanvasElement {
 /** Center-hung video board face. Redrawn only when the displayed state changes. */
 export function paintJumbotron(
   c: HTMLCanvasElement,
-  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number }
+  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
 ): void {
   const ctx = c.getContext('2d')!
   const W = c.width
@@ -302,6 +328,10 @@ export function paintJumbotron(
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText('GOAL!', W / 2, H / 2)
+    if (on && s.homeLogo) {
+      drawLogo(ctx, s.homeLogo, 12, H * 0.2, H * 0.6, H * 0.6)
+      drawLogo(ctx, s.homeLogo, W - 12 - H * 0.6, H * 0.2, H * 0.6, H * 0.6)
+    }
     return
   }
   const half = W / 2
@@ -316,7 +346,12 @@ export function paintJumbotron(
     ctx.font = `900 ${Math.round(H * 0.5)}px "Arial Black", Impact, sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(String(score), x + half / 2, H * 0.34)
+    // the matchup: each club's logo beside its score
+    const logo = i === 0 ? s.homeLogo : s.awayLogo
+    if (logo) {
+      drawLogo(ctx, logo, x + 14, 14, half * 0.42, H * 0.5)
+      ctx.fillText(String(score), x + half * 0.72, H * 0.34)
+    } else ctx.fillText(String(score), x + half / 2, H * 0.34)
     ctx.font = `700 ${Math.round(H * 0.11)}px Arial, sans-serif`
     ctx.fillText(i === 0 ? 'HOME' : 'AWAY', x + half / 2, H * 0.72)
   }
@@ -325,4 +360,154 @@ export function paintJumbotron(
   ctx.textAlign = 'center'
   const per = s.period <= 3 ? `P${s.period}` : s.period === 4 ? 'OT' : `${s.period - 3}OT`
   ctx.fillText(`${per}  ${s.clock}`, W / 2, H * 0.9)
+}
+
+/** An official's sweater in a procedural / Blender atlas slot: white with vertical black stripes, black socks. */
+export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: Kit): void {
+  paintJerseySlot(atlas, slot, kit, 0, false)
+  const ctx = atlas.getContext('2d')!
+  const S = atlas.width / ATLAS_GRID
+  const [cu, cv] = atlasOffset(slot)
+  const x0 = cu * atlas.width
+  // atlas V runs bottom-up (UV space); canvas y top-down
+  const band = (v0: number, v1: number) => [atlas.height - (cv + v1 / ATLAS_GRID) * atlas.height, (v1 - v0) * S] as const
+  ctx.fillStyle = '#121212'
+  for (const r of [ATLAS_REGIONS.torso, ATLAS_REGIONS.sleeve] as const) {
+    const [y, h] = band(r[0], r[1])
+    for (let k = 1; k < 16; k += 2) ctx.fillRect(x0 + (k / 16) * S, y, S / 16, h)
+  }
+  const [ys, hs] = band(ATLAS_REGIONS.sock[0], ATLAS_REGIONS.sock[1])
+  ctx.fillRect(x0, ys, S, hs)
+}
+
+/** A banner behind a bench: the club's colour with its logo repeated (null logo → a plain colour band). */
+export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): HTMLCanvasElement {
+  const [c, ctx] = canvas(1024, 160)
+  const g = ctx.createLinearGradient(0, 0, 0, c.height)
+  g.addColorStop(0, css(color))
+  g.addColorStop(1, '#0b0e14')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, c.width, c.height)
+  if (logo) for (let k = 0; k < 4; k++) drawLogo(ctx, logo, 40 + k * 250, 16, 190, 128)
+  return c
+}
+
+/** One rafter banner (arena art): a championship or a retired number, from the club's own history. */
+export type RafterBanner = { kind: 'title'; year: number } | { kind: 'number'; number: number; name: string }
+
+/**
+ * A rafter banner, portrait: the club colour field, a white border, the home crest when there is
+ * one. Title banners read CHAMPIONS over the year; retired numbers carry the number
+ * and the man's surname. Only the sim's own records go up — never an invented honour.
+ */
+export function buildRafterBannerCanvas(b: RafterBanner, color: number, trim: number, logo?: LogoImage | null): HTMLCanvasElement {
+  const [c, ctx] = canvas(256, 416)
+  ctx.fillStyle = css(color)
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.strokeStyle = '#f4f4f2'
+  ctx.lineWidth = 10
+  ctx.strokeRect(12, 12, c.width - 24, c.height - 24)
+  ctx.fillStyle = css(trim)
+  ctx.fillRect(12, c.height - 64, c.width - 24, 10)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = '#f4f4f2'
+  if (b.kind === 'title') {
+    if (logo) drawLogo(ctx, logo, 58, 40, 140, 120)
+    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText('CHAMPIONS', 128, logo ? 200 : 140)
+    // the year as the History screen gives it
+    ctx.font = 'bold 64px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText(String(b.year), 128, logo ? 268 : 220)
+  } else {
+    ctx.font = 'bold 150px "Arial Narrow", Arial, sans-serif'
+    ctx.fillText(String(b.number), 128, 170)
+    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
+    const name = b.name.toUpperCase()
+    const w = ctx.measureText(name).width
+    if (w > 200) ctx.setTransform(200 / w, 0, 0, 1, 128 * (1 - 200 / w), 0)
+    ctx.fillText(name, 128, 300)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+  }
+  return c
+}
+
+/**
+ * A coach's suit on the sweater's atlas cell (owner, 2026-11: "should have a
+ * suit"): a dark jacket over the torso and sleeves, the shirt's white V and a
+ * tie down the front (u = 0 / 1, where the crest goes), lapel edges, white
+ * cuffs at the wrists, dark trousers over the sock band.
+ */
+export function paintSuitSlot(atlas: HTMLCanvasElement, slot: number, jacket: number, tie: number): void {
+  const ctx = atlas.getContext('2d')!
+  const S = atlas.width / ATLAS_GRID
+  const ox = (slot % ATLAS_GRID) * S
+  const oy = Math.floor(slot / ATLAS_GRID) * S
+  const y = (v: number) => oy + (1 - v) * S
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(ox, oy, S, S)
+  ctx.clip()
+  ctx.fillStyle = css(jacket)
+  ctx.fillRect(ox, oy, S, S)
+  // (the white band stays white: the skin, hair and shoes sample it under their vertex colours)
+  const [w0, w1] = ATLAS_REGIONS.white
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(ox, y(w1), S, (w1 - w0) * S)
+  const [t0, t1] = ATLAS_REGIONS.torso
+  const tH = (t1 - t0) * S
+  const top = y(t1 - 0.04 * (t1 - t0))
+  const vBot = y(t0 + 0.5 * (t1 - t0))
+  // the front wraps the seam: draw it at both edges of the cell
+  for (const cx of [ox, ox + S]) {
+    const half = S * 0.06
+    // shirt V
+    ctx.fillStyle = '#eef0f2'
+    ctx.beginPath()
+    ctx.moveTo(cx - half, top)
+    ctx.lineTo(cx + half, top)
+    ctx.lineTo(cx, vBot)
+    ctx.closePath()
+    ctx.fill()
+    // lapels: a lighter edge along the V
+    ctx.strokeStyle = css(mixHex(jacket, 0xffffff, 0.18))
+    ctx.lineWidth = Math.max(2, S * 0.012)
+    ctx.beginPath()
+    ctx.moveTo(cx - half * 1.25, top)
+    ctx.lineTo(cx, vBot + tH * 0.02)
+    ctx.lineTo(cx + half * 1.25, top)
+    ctx.stroke()
+    // tie
+    ctx.fillStyle = css(tie)
+    ctx.beginPath()
+    ctx.moveTo(cx - S * 0.012, top)
+    ctx.lineTo(cx + S * 0.012, top)
+    ctx.lineTo(cx + S * 0.02, vBot - tH * 0.02)
+    ctx.lineTo(cx, vBot + tH * 0.015)
+    ctx.lineTo(cx - S * 0.02, vBot - tH * 0.02)
+    ctx.closePath()
+    ctx.fill()
+    // buttons below the V
+    ctx.fillStyle = css(mixHex(jacket, 0x000000, 0.4))
+    for (const k of [0.08, 0.16]) {
+      ctx.beginPath()
+      ctx.arc(cx, vBot + tH * k, Math.max(1.5, S * 0.008), 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  // white cuffs at the wrists (sleeve band, 0 = wrist)
+  const [s0, s1] = ATLAS_REGIONS.sleeve
+  ctx.fillStyle = '#e9ebee'
+  ctx.fillRect(ox, y(s0 + 0.06 * (s1 - s0)), S, (0.06 * (s1 - s0)) * S)
+  // trousers over the socks
+  const [k0, k1] = ATLAS_REGIONS.sock
+  ctx.fillStyle = css(mixHex(jacket, 0x000000, 0.15))
+  ctx.fillRect(ox, y(k1), S, (k1 - k0) * S)
+  ctx.restore()
+}
+
+/** Mix two 0xRRGGBB colours (k = 0: a, 1: b). */
+function mixHex(a: number, b: number, k: number): number {
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k)
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0)
 }

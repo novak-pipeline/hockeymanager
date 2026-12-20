@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { inkOn } from '../components/ThemeScope'
 import { isBreakingNews, type NewsCategory } from '@domain'
-import type { InboxView, NewsItem } from '../../worker/protocol'
+import type { DevelopmentCenterView, InboxView, NewsItem } from '../../worker/protocol'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
 import { PlayerFace } from '../components/PlayerFace'
@@ -11,10 +12,7 @@ import { Icon } from '../components/primitives'
 import { CategoryIcon, Icons } from '../components/icons'
 import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { feedModelBridge, getFeedWriterEnabled } from '../lib/feedModel'
-import { buildIntentPrompt, parseIntentChoice, type IntentOption } from '../../engine/story/interactionIntent'
-import { buildReactionPrompt, fallbackReactionLine, sanitizeReactionLine } from '../../engine/story/reactionVoice'
-import { speakAs, speakScene } from '../lib/speak'
+import { fallbackReactionLine } from '../../engine/story/reactionVoice'
 
 /** Category metadata: accent color, label, and FM-style "from" sender.
  *  (The category glyph is rendered from the shared <CategoryIcon> vocabulary.) */
@@ -69,7 +67,7 @@ function TeamCrest(props: { abbr: string; primaryColor: number; size?: number })
         justifyContent: 'center',
         fontSize,
         fontWeight: 800,
-        color: '#fff',
+        color: inkOn(primaryColor),
         flexShrink: 0,
         userSelect: 'none',
         letterSpacing: -0.5,
@@ -209,6 +207,8 @@ export function InboxScreen(): JSX.Element {
 
   const [selected, setSelected] = useState<NewsItem | null>(null)
   const [categoryFilter, setCategoryFilter] = useState<NewsCategory | null>(null)
+  // QoL: show only mail that asks the GM to act.
+  const [needsMeOnly, setNeedsMeOnly] = useState(false)
 
   // Spacebar advances to the next message. These hooks must run on every render
   // (before any early return) to keep React's hook order stable; the ref is
@@ -261,19 +261,31 @@ export function InboxScreen(): JSX.Element {
   const unread = data.unread
 
   // Apply category filter
-  const visible = categoryFilter
-    ? items.filter((it) => it.category === categoryFilter)
-    : items
+  const needsMeIds = new Set(data.needsMe ?? [])
+  const visible = needsMeOnly
+    ? items.filter((it) => needsMeIds.has(it.id))
+    : categoryFilter
+      ? items.filter((it) => it.category === categoryFilter)
+      : items
 
   // Unread first, then newest first. Read messages fall to the bottom (greyed
   // out) — the same order drives Space-to-advance through the feed.
+  // Within the unread pile, the mail that needs the GM (a decision on his
+  // club, a big story) comes first; the rest is newest first.
+  const important = new Set(data.important ?? [])
   const ordered = [...visible].sort((a, b) => {
     if (a.read !== b.read) return a.read ? 1 : -1
+    if (!a.read && important.has(a.id) !== important.has(b.id)) return important.has(a.id) ? -1 : 1
     if (b.day !== a.day) return b.day - a.day
     return b.id.localeCompare(a.id)
   })
   const unreadItems = ordered.filter((i) => !i.read)
   const readItems = ordered.filter((i) => i.read)
+
+  // Nothing opened yet: the pane shows the top message as a PREVIEW. It is never
+  // `selected`, and only leaving a selected message marks it read (handleSelect),
+  // so looking at the inbox can't clear anything by itself.
+  const shown = selected ?? ordered[0] ?? null
 
   // Open a message WITHOUT marking it read — instead mark the one you're
   // LEAVING as read. The message you're currently reading stays in the Unread
@@ -286,6 +298,16 @@ export function InboxScreen(): JSX.Element {
       await client.markNewsRead([leaving.id])
       refetch()
     }
+  }
+
+  // QoL "Remind me": file the open mail away; it returns unread on top.
+  async function handleRemind(item: NewsItem, days: number) {
+    const res = await client.remindNews(item.id, days)
+    if (res.type === 'error') { toast(res.message ?? 'Could not set the reminder.', 'error'); return }
+    toast(days === 7 ? 'Back in your inbox in a week.' : `Back in your inbox in ${days} days.`, 'info')
+    setSelected(null)
+    refetch()
+    bumpRefresh()
   }
 
   async function handleMarkAllRead() {
@@ -345,7 +367,7 @@ export function InboxScreen(): JSX.Element {
           width: '100%',
           borderTop: 'none',
           borderRight: 'none',
-          opacity: item.read && !isSelected ? 0.55 : 1,
+          opacity: item.read && !isSelected ? 0.76 : 1,
           transition: 'background 0.1s ease',
         }}
       >
@@ -410,8 +432,8 @@ export function InboxScreen(): JSX.Element {
           <button
             className="btn btn-sm"
             onClick={selectNext}
-            disabled={ordered.length === 0}
-            title="Open the next unread message (Space)"
+            disabled={unread === 0}
+            title={unread === 0 ? 'Nothing unread' : 'Open the next unread message (Space)'}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
             Next unread <Icon size={14}><Icons.ChevronRight /></Icon>
@@ -432,11 +454,20 @@ export function InboxScreen(): JSX.Element {
         style={{ flexWrap: 'wrap', gap: 'var(--sp-1)', paddingBottom: 2 }}
       >
         <button
-          className={`chip${categoryFilter === null ? ' chip-accent' : ''}`}
+          className={`chip${categoryFilter === null && !needsMeOnly ? ' chip-accent' : ''}`}
           style={{ cursor: 'pointer', border: 'none', fontSize: 11 }}
-          onClick={() => setCategoryFilter(null)}
+          onClick={() => { setCategoryFilter(null); setNeedsMeOnly(false) }}
         >
           All
+        </button>
+        <button
+          className={`chip${needsMeOnly ? ' chip-accent' : ''}`}
+          style={{ cursor: 'pointer', border: 'none', fontSize: 11 }}
+          title="Only mail that asks you to do something"
+          disabled={(data.needsMe?.length ?? 0) === 0 && !needsMeOnly}
+          onClick={() => { setNeedsMeOnly(!needsMeOnly); setCategoryFilter(null) }}
+        >
+          Needs me ({data.needsMe?.length ?? 0})
         </button>
         {ALL_CATEGORIES.filter((cat) => items.some((it) => it.category === cat)).map((cat) => {
           const meta = CATEGORY_META[cat]
@@ -490,7 +521,7 @@ export function InboxScreen(): JSX.Element {
         </div>
 
         {/* Right: reading pane (fills the full column height) */}
-        {selected ? (
+        {shown ? (
           // A3: the reading pane is a FLEX COLUMN of fixed height, and the panes
           // below set minHeight:100%. Without flexShrink:0 on them, flex shrank
           // each pane back to exactly the container height while its content ran
@@ -498,15 +529,31 @@ export function InboxScreen(): JSX.Element {
           // message (the draft-class breakdown truncating mid-list) had no
           // scrollbar because nothing overflowed THIS box either. flexShrink:0
           // lets a pane keep its content height so this container scrolls.
-          <div style={{ overflowY: 'auto', minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column' }}>
+            {!selected && (
+              <div className="inbox-preview-note">
+                {shown.read
+                  ? 'Nothing unread. This is the latest message.'
+                  : 'First in the pile. It stays unread until you open it from the list.'}
+              </div>
+            )}
+            {!shown.id.startsWith('dg-') && (
+              <div className="row" style={{ gap: 'var(--sp-2)', justifyContent: 'flex-end', paddingBottom: 'var(--sp-2)', flexShrink: 0 }}>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>Remind me</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleRemind(shown, 3)}>in 3 days</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleRemind(shown, 7)}>in a week</button>
+              </div>
+            )}
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
             <ReadingPane
-              item={selected}
+              item={shown}
               playerInfo={data.playerInfo}
               teamInfo={data.teamInfo}
               navigate={nav.navigate}
               prospectTriage={data.prospectTriage}
               onTriageChanged={refetch}
             />
+            </div>
           </div>
         ) : (
           <div
@@ -520,7 +567,7 @@ export function InboxScreen(): JSX.Element {
               fontStyle: 'italic',
             }}
           >
-            Select a message to read it · press Space for the next unread.
+            No messages{categoryFilter ? ' in this category' : ''}.
           </div>
         )}
       </div>
@@ -542,41 +589,8 @@ function ConcernCard({
   const [busy, setBusy] = useState(false)
   const serious = concern.severity === 'serious'
 
-  // ── Freeform reply (local AI). The model only CLASSIFIES your words into one
-  // of the same options the buttons offer; the deterministic engine resolves it.
-  // Gated on the local writer being enabled + the model actually being ready.
-  const [canType, setCanType] = useState(false)
-  const [typing, setTyping] = useState(false)
-  const [gmText, setGmText] = useState('')
-  const [reading, setReading] = useState(false)
-  const [readAs, setReadAs] = useState<IntentOption | null>(null)
-  // The player's in-character spoken reply, authored after the engine resolves.
-  const [voiced, setVoiced] = useState<string | null>(null)
-  // Whether that reply came from the local AI writer (color it) vs the template.
-  const [voicedByModel, setVoicedByModel] = useState(false)
-
-  // The player speaks his reply as soon as it lands (autoplay setting; the
-  // replay button stays).
-  useEffect(() => {
-    if (voiced) speakScene([{ role: 'player', text: voiced, seed: concern.playerName }])
-  }, [voiced, concern.playerName])
-
-  useEffect(() => {
-    let live = true
-    if (!getFeedWriterEnabled()) return
-    const bridge = feedModelBridge()
-    if (!bridge) return
-    void bridge.status().then((s) => {
-      if (live) setCanType(Boolean(s.ready))
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-
-  // Options carry only {id,label} in the view; in this engine the option id IS
-  // the tone (promise/supportive/firm/dismissive), so we reuse it as the tone.
-  const intentOptions: IntentOption[] = concern.options.map((o) => ({ id: o.id, label: o.label, tone: o.id }))
+  // The player's in-character reply, chosen after the engine resolves.
+  const [reply, setReply] = useState<string | null>(null)
 
   async function respond(optionId: string): Promise<void> {
     if (busy) return
@@ -592,22 +606,12 @@ function ConcernCard({
     // presentation over the deterministic result and never alters it.
     //
     // It must be DIALOGUE, always. `reaction.outcome` is the engine's narration
-    // ("Lizotte appreciated being heard…") and was previously used as the
-    // fallback — so the card quoted, and the voice spoke, a sentence *about* him
-    // in the third person. The authored pool in reactionVoice.ts is the floor;
-    // the local writer, when it's running, is the ceiling.
+    // ("Lizotte appreciated being heard…"), so the authored first-person pool in
+    // reactionVoice.ts supplies the line.
     const reaction = res.type === 'ok' ? res.reaction : undefined
     if (reaction) {
-      let line = ''
-      const bridge = canType ? feedModelBridge() : null
-      if (bridge) {
-        const p = buildReactionPrompt(reaction)
-        const r = await bridge.infer({ system: p.system, user: p.user, maxTokens: p.maxTokens })
-        line = r.ok ? sanitizeReactionLine(r.text, reaction.playerName) : ''
-      }
       setBusy(false)
-      setVoiced(line || fallbackReactionLine(reaction))
-      setVoicedByModel(!!line)
+      setReply(fallbackReactionLine(reaction))
       // The engine's own note (a promise entered in the book, an escalation) is
       // a consequence, not a line of dialogue — it still belongs on screen.
       if (res.type === 'ok' && res.note) toast(res.note, 'info')
@@ -618,42 +622,8 @@ function ConcernCard({
     onDone()
   }
 
-  /** Send the freeform reply to the model, classify it, and show how it read. */
-  async function readReply(): Promise<void> {
-    const text = gmText.trim()
-    if (!text || reading) return
-    const bridge = feedModelBridge()
-    if (!bridge) {
-      // The opt-in local writer isn't loaded — say so rather than silently
-      // doing nothing, so it's clear whether the AI is running.
-      toast('The local AI writer isn\'t running — turn it on in Settings, or pick a response below.', 'info')
-      return
-    }
-    setReading(true)
-    setReadAs(null)
-    try {
-      const prompt = buildIntentPrompt({
-        playerMessage: concern.message,
-        gmReply: text,
-        options: intentOptions,
-      })
-      const r = await bridge.infer({ system: prompt.system, user: prompt.user, maxTokens: prompt.maxTokens })
-      const choice = r.ok ? parseIntentChoice(r.text, intentOptions) : null
-      if (!choice) {
-        toast('Could not read that clearly — pick a response below, or rephrase.', 'info')
-        return
-      }
-      setReadAs(choice)
-    } catch {
-      // A hung or failed model must never leave the button stuck on "Reading…".
-      toast('The writer hit a snag — pick a response below, or try again.', 'info')
-    } finally {
-      setReading(false)
-    }
-  }
-
-  // Resolved: show the player's in-character spoken reply and let the GM close it.
-  if (voiced !== null) {
+  // Resolved: show the player's in-character reply and let the GM close it.
+  if (reply !== null) {
     return (
       <div
         className="panel"
@@ -663,22 +633,11 @@ function ConcernCard({
           <PlayerFace faceId={concern.faceId} name={concern.playerName} size={44} />
           <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
             <PlayerLink playerId={concern.playerId} name={concern.playerName} />
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic', ...(voicedByModel ? { color: 'var(--llm-ink)' } : {}) }}>
-              “{voiced}”
-              {voicedByModel && (
-                <span title="Written by your local AI writer" style={{ marginLeft: 4 }}>
-                  <Icon size={14} color="var(--llm-ink)" style={{ opacity: 0.8, verticalAlign: 'middle' }}><Icons.Sparkle /></Icon>
-                </span>
-              )}
+            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic' }}>
+              “{reply}”
             </div>
             <div className="row" style={{ marginTop: 2, gap: 'var(--sp-2)' }}>
               <button className="btn btn-sm" onClick={onDone}>Close</button>
-              <button
-                className="btn btn-sm btn-ghost"
-                title="Hear it again"
-                aria-label="Hear it again"
-                onClick={() => voiced && speakAs('player', voiced, { seed: concern.playerName })}
-              ><Icon size={14}><Icons.Volume /></Icon></button>
             </div>
           </div>
         </div>
@@ -716,70 +675,7 @@ function ConcernCard({
                 {o.label}
               </button>
             ))}
-            {canType && !typing && (
-              <button
-                className="btn btn-sm btn-ghost"
-                disabled={busy}
-                onClick={() => setTyping(true)}
-                title="Reply in your own words — the local AI reads which response you mean."
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-              >
-                <Icon size={14}><Icons.Signing /></Icon> Reply in your own words
-              </button>
-            )}
           </div>
-
-          {canType && typing && (
-            <div className="stack" style={{ gap: 6, marginTop: 4 }}>
-              <textarea
-                className="input"
-                rows={2}
-                value={gmText}
-                placeholder="Say it your way — “You’ll be on the top line by December, you have my word.”"
-                disabled={busy || reading}
-                onChange={(e) => {
-                  setGmText(e.target.value)
-                  setReadAs(null)
-                }}
-                style={{ resize: 'vertical', fontSize: 13, lineHeight: 1.5 }}
-              />
-              {readAs ? (
-                <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    Read as: <strong style={{ color: 'var(--text)' }}>{readAs.label}</strong>
-                    {readAs.id === 'promise' ? ' — this goes in the book.' : ''}
-                  </span>
-                  <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void respond(readAs.id)}>
-                    Say it
-                  </button>
-                  <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => setReadAs(null)}>
-                    Rethink
-                  </button>
-                </div>
-              ) : (
-                <div className="row" style={{ gap: 'var(--sp-2)' }}>
-                  <button
-                    className="btn btn-sm"
-                    disabled={busy || reading || !gmText.trim()}
-                    onClick={() => void readReply()}
-                  >
-                    {reading ? 'Reading…' : 'Read my reply'}
-                  </button>
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    disabled={busy || reading}
-                    onClick={() => {
-                      setTyping(false)
-                      setGmText('')
-                      setReadAs(null)
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>
@@ -795,14 +691,14 @@ function SectionHeader({ label, muted }: { label: string; muted?: boolean }): JS
         top: 0,
         zIndex: 1,
         padding: '5px var(--sp-3)',
-        fontSize: 10,
+        fontFamily: 'var(--display)',
+        fontSize: 11,
         fontWeight: 700,
-        letterSpacing: 0.4,
+        letterSpacing: 0,
         textTransform: 'uppercase',
-        color: muted ? 'var(--muted)' : 'var(--accent)',
-        background: 'var(--panel, #1a1a24)',
+        color: muted ? 'var(--muted)' : 'var(--violet-h)',
+        background: 'var(--bg2)',
         borderBottom: '1px solid var(--line)',
-        opacity: muted ? 0.8 : 1,
       }}
     >
       {label}
@@ -940,12 +836,23 @@ function ReadingPane(props: {
             ))}
           </div>
 
+          {item.offers && item.offers.length > 0 && <ProspectOfferList offers={item.offers} />}
+
           {/* Footer actions */}
           {(item.playerId || item.teamId) && (
             <div
               className="row"
               style={{ borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-3)' }}
             >
+              {item.action && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => navigate(item.action!.screen)}
+                >
+                  {item.action.label}
+                </button>
+              )}
               {item.playerId && (
                 <PlayerLink
                   playerId={item.playerId}
@@ -975,6 +882,52 @@ function ReadingPane(props: {
  * Shows the coach photo (or placeholder), the quote in large quotation marks,
  * and the attribution line "— {speaker}, Head Coach".
  */
+/**
+ * The way to act on staff advice: each man the mail names, his state today (a
+ * mail is read long after it's written, and he may have signed or lapsed since)
+ * and his offer, with the whole list one click away.
+ */
+function ProspectOfferList({ offers }: { offers: NonNullable<NewsItem['offers']> }): JSX.Element {
+  const client = useClient()
+  const nav = useNav()
+  const { data } = useScreenData<DevelopmentCenterView>(
+    () => client.getDevelopment(),
+    (r) => (r.type === 'development' ? r.development : null),
+  )
+  const live = new Map((data?.systemElsewhere ?? []).map((r) => [r.playerId, r]))
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-3)' }}>
+      <div className="stack" style={{ gap: 6 }}>
+        {offers.map((o) => {
+          const row = live.get(o.playerId)
+          const signed = !!row && !row.rightsLine
+          const shut = !!row && row.signable === false
+          return (
+            <div key={o.playerId} className="row" style={{ gap: 8, alignItems: 'center', fontSize: 12 }}>
+              <PlayerLink playerId={o.playerId} name={o.name} />
+              <span className="muted" style={{ flex: 1, minWidth: 0 }}>{signed ? 'Under contract' : row?.signReason ?? o.note}</span>
+              {!signed && (
+                <button
+                  type="button" className="btn btn-sm" disabled={shut} title={row?.signReason}
+                  onClick={() => nav.navigate('negotiation', { playerId: o.playerId })}
+                >
+                  Open offer
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 'var(--sp-2)' }}
+        onClick={() => nav.navigate('teamDevelopment', { tab: 'system' })}
+      >
+        Every unsigned prospect
+      </button>
+    </div>
+  )
+}
+
 function CoachQuotePane(props: {
   item: NewsItem
   navigate: ReturnType<typeof useNav>['navigate']
@@ -1176,6 +1129,15 @@ function PressArticlePane(props: {
               paddingTop: 'var(--sp-3)',
             }}
           >
+            {item.action && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate(item.action!.screen)}
+              >
+                {item.action.label}
+              </button>
+            )}
             {item.playerId && (
               <PlayerLink
                 playerId={item.playerId}

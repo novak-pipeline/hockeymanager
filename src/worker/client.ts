@@ -1,10 +1,12 @@
 import type {
   CareerSnapshot,
   ContractOffer,
+  GMJobTerms,
   LinesUpdate,
   PressTone,
   TeamPracticeState,
   PracticeFocus,
+  RetireeRoleId,
   TradeProposal,
   WorkerRequest,
   WorkerRequestBody,
@@ -93,10 +95,15 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason'): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
-    return this.send({ type: 'startCareer', teamId, ...(startAt ? { startAt } : {}) }, 300_000)
+    return this.send({
+      type: 'startCareer', teamId,
+      ...(startAt ? { startAt } : {}),
+      ...(opts?.mentor !== undefined ? { mentor: opts.mentor } : {}),
+      ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
+    }, 300_000)
   }
 
   /* ── calendar ── */
@@ -109,6 +116,11 @@ export class SimClient {
     return this.send({ type: 'advanceToNextGame' })
   }
 
+  /** Out of the playoffs: skip ahead by the GM's own choice. */
+  skipPlayoffs(to: 'round' | 'cup' | 'draft'): Promise<WorkerResponse> {
+    return this.send({ type: 'skipPlayoffs', to })
+  }
+
   /** Smart continue: next meaningful stop ('continue' message). */
   continueGame(): Promise<WorkerResponse> {
     return this.send({ type: 'continue' })
@@ -116,6 +128,16 @@ export class SimClient {
 
   watch(): Promise<WorkerResponse> {
     return this.send({ type: 'watch' })
+  }
+
+  /** DEV ONLY (viewer-truth runner): a pinned exhibition, not applied to the career. */
+  devWatchFixture(homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number): Promise<WorkerResponse> {
+    return this.send({ type: 'devWatchFixture', homeId, awayId, seed, engine, ...(priorSeed !== undefined ? { priorSeed } : {}) }, 5 * 60_000)
+  }
+
+  /** DEV ONLY: search pinned seeds for the ten golden scenarios. */
+  devFindScenarios(engine: 'classic' | 'agent', seeds: number[], opponents?: string[]): Promise<WorkerResponse> {
+    return this.send(opponents ? { type: 'devFindScenarios', engine, seeds, opponents } : { type: 'devFindScenarios', engine, seeds }, 30 * 60_000)
   }
 
   /* ── screens ── */
@@ -204,6 +226,18 @@ export class SimClient {
     return this.send({ type: 'getOffseason' })
   }
 
+  getDraftLottery(): Promise<WorkerResponse> {
+    return this.send({ type: 'getDraftLottery' })
+  }
+
+  getCombine(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCombine' })
+  }
+
+  combineInterview(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'combineInterview', playerId })
+  }
+
   getLastBoxScore(): Promise<WorkerResponse> {
     return this.send({ type: 'getLastBoxScore' })
   }
@@ -255,6 +289,11 @@ export class SimClient {
     return this.send({ type: 'markNewsRead', ids })
   }
 
+  /** QoL: file a mail away for `days`; it comes back unread at the top. */
+  remindNews(id: string, days: number): Promise<WorkerResponse> {
+    return this.send({ type: 'remindNews', id, days })
+  }
+
   respondToInteraction(interactionId: string, optionId: string): Promise<WorkerResponse> {
     return this.send({ type: 'respondToInteraction', interactionId, optionId })
   }
@@ -284,6 +323,32 @@ export class SimClient {
     return this.send({ type: 'markWrappedSeen', year })
   }
 
+  /** The Office (docs/THE-OFFICE.md): collectibles, challenges, the room's state. */
+  getOffice(): Promise<WorkerResponse> {
+    return this.send({ type: 'getOffice' })
+  }
+
+  markOfficeSeen(itemIds?: string[]): Promise<WorkerResponse> {
+    return this.send(itemIds ? { type: 'markOfficeSeen', itemIds } : { type: 'markOfficeSeen' })
+  }
+
+  /** Card packs (docs/CARD-PACKS.md). */
+  getCards(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCards' })
+  }
+
+  getCardReport(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCardReport' })
+  }
+
+  openCardPack(packId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'openCardPack', packId })
+  }
+
+  markCardsSeen(cardIds?: string[]): Promise<WorkerResponse> {
+    return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
+  }
+
   getDevCamp(): Promise<WorkerResponse> {
     return this.send({ type: 'getDevCamp' })
   }
@@ -308,6 +373,14 @@ export class SimClient {
     return this.send({ type: 'submitDevCamp', ...(standoutId !== undefined ? { standoutId } : {}) })
   }
 
+  setDevCampChoice(playerId: string, choice: string | null): Promise<WorkerResponse> {
+    return this.send({ type: 'setDevCampChoice', playerId, choice: choice as never })
+  }
+
+  setDevCampFocus(playerId: string, focus: string | null): Promise<WorkerResponse> {
+    return this.send({ type: 'setDevCampFocus', playerId, focus })
+  }
+
   skipDevCamp(): Promise<WorkerResponse> {
     return this.send({ type: 'skipDevCamp' })
   }
@@ -318,6 +391,18 @@ export class SimClient {
 
   submitTrainingCamp(placements: Array<{ playerId: string; place: 'nhl' | 'ahl' }>): Promise<WorkerResponse> {
     return this.send({ type: 'submitTrainingCamp', placements })
+  }
+
+  setCampLook(playerIds: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'setCampLook', playerIds })
+  }
+
+  delegateTrainingCamp(): Promise<WorkerResponse> {
+    return this.send({ type: 'delegateTrainingCamp' })
+  }
+
+  getOffseasonNeeds(): Promise<WorkerResponse> {
+    return this.send({ type: 'getOffseasonNeeds' })
   }
 
   getFeed(): Promise<WorkerResponse> {
@@ -336,13 +421,25 @@ export class SimClient {
     return this.send({ type: 'startNegotiation', playerId })
   }
 
+  readNegotiationOffer(playerId: string, offer: ContractOffer): Promise<WorkerResponse> {
+    return this.send({ type: 'readNegotiationOffer', playerId, offer })
+  }
+
+  delegateNegotiation(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'delegateNegotiation', playerId })
+  }
+
+  setProspectLeftUnsigned(playerId: string, left: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setProspectLeftUnsigned', playerId, left })
+  }
+
   submitNegotiationOffer(playerId: string, offer: ContractOffer): Promise<WorkerResponse> {
     return this.send({ type: 'submitNegotiationOffer', playerId, offer })
   }
 
   setNegotiationRole(
     playerId: string,
-    pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none',
+    pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path',
   ): Promise<WorkerResponse> {
     return this.send({ type: 'setNegotiationRole', playerId, pitch })
   }
@@ -361,6 +458,11 @@ export class SimClient {
 
   submitFaOffer(playerId: string, salary: number, years: number): Promise<WorkerResponse> {
     return this.send({ type: 'submitFaOffer', playerId, salary, years })
+  }
+
+  /** Pull an offer that is out with a free agent's camp. */
+  withdrawFaOffer(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'withdrawFaOffer', playerId })
   }
 
   getRfaBoard(): Promise<WorkerResponse> {
@@ -477,6 +579,10 @@ export class SimClient {
   setStaffMeetingMode(mode: 'weekly' | 'onDemand' | 'delegate'): Promise<WorkerResponse> {
     return this.send({ type: 'setStaffMeetingMode', mode })
   }
+  /** THE WEEK: this week's practice load; null hands it back to the staff. */
+  setWeekLoad(load: 'push' | 'standard' | 'light' | null): Promise<WorkerResponse> {
+    return this.send({ type: 'setWeekLoad', load })
+  }
 
   getScoutMeeting(): Promise<WorkerResponse> {
     return this.send({ type: 'getScoutMeeting' })
@@ -488,6 +594,26 @@ export class SimClient {
 
   delegateScoutMeeting(): Promise<WorkerResponse> {
     return this.send({ type: 'delegateScoutMeeting' })
+  }
+
+  getPreDraftMeeting(): Promise<WorkerResponse> {
+    return this.send({ type: 'getPreDraftMeeting' })
+  }
+
+  submitPreDraftMeeting(choices: Record<string, string>): Promise<WorkerResponse> {
+    return this.send({ type: 'submitPreDraftMeeting', choices })
+  }
+
+  delegatePreDraftMeeting(): Promise<WorkerResponse> {
+    return this.send({ type: 'delegatePreDraftMeeting' })
+  }
+
+  getRetireeMarket(): Promise<WorkerResponse> {
+    return this.send({ type: 'getRetireeMarket' })
+  }
+
+  hireRetiree(playerId: string, role: RetireeRoleId): Promise<WorkerResponse> {
+    return this.send({ type: 'hireRetiree', playerId, role })
   }
 
   getCoachMarket(): Promise<WorkerResponse> {
@@ -502,8 +628,8 @@ export class SimClient {
     return this.send({ type: 'hireCoach', coachId })
   }
 
-  getClubInfo(): Promise<WorkerResponse> {
-    return this.send({ type: 'getClubInfo' })
+  getClubInfo(teamId?: string): Promise<WorkerResponse> {
+    return this.send(teamId !== undefined ? { type: 'getClubInfo', teamId } : { type: 'getClubInfo' })
   }
 
   getLeagueStatTable(teamId?: string): Promise<WorkerResponse> {
@@ -540,6 +666,18 @@ export class SimClient {
 
   gaugeTradeInterest(proposal: TradeProposal): Promise<WorkerResponse> {
     return this.send({ type: 'gaugeTradeInterest', proposal })
+  }
+
+  askAboutPlayer(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'askAboutPlayer', playerId })
+  }
+
+  shopAround(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'shopAround', playerId })
+  }
+
+  getTradeTexts(teamId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getTradeTexts', teamId })
   }
 
   shopPlayer(playerId: string): Promise<WorkerResponse> {
@@ -595,6 +733,10 @@ export class SimClient {
     return this.send({ type: 'tenderQualifyingOffer', playerId })
   }
 
+  dismissFarmDepth(): Promise<WorkerResponse> {
+    return this.send({ type: 'dismissFarmDepth' })
+  }
+
   declineQualifyingOffer(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'declineQualifyingOffer', playerId })
   }
@@ -617,6 +759,18 @@ export class SimClient {
 
   getGMRelationships(): Promise<WorkerResponse> {
     return this.send({ type: 'getGMRelationships' })
+  }
+
+  setMentorEnabled(on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setMentorEnabled', on })
+  }
+
+  dismissMentorTip(tipId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'dismissMentorTip', tipId })
+  }
+
+  getStorylines(): Promise<WorkerResponse> {
+    return this.send({ type: 'getStorylines' })
   }
 
   getMentorships(): Promise<WorkerResponse> {
@@ -647,8 +801,20 @@ export class SimClient {
     return this.send({ type: 'getSponsors' })
   }
 
-  acceptGMJob(teamId: string): Promise<WorkerResponse> {
-    return this.send({ type: 'acceptGMJob', teamId })
+  acceptGMJob(teamId: string, terms?: GMJobTerms): Promise<WorkerResponse> {
+    return this.send({ type: 'acceptGMJob', teamId, ...(terms ? { terms } : {}) })
+  }
+
+  getGMInterview(teamId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'getGMInterview', teamId })
+  }
+
+  resignGM(): Promise<WorkerResponse> {
+    return this.send({ type: 'resignGM' })
+  }
+
+  setBoardCanFire(on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setBoardCanFire', on })
   }
 
   getOwnerRequest(): Promise<WorkerResponse> {
@@ -719,6 +885,10 @@ export class SimClient {
     return this.send({ type: 'acceptArbitration', playerId })
   }
 
+  settleArbitration(playerId: string, years: 1 | 2): Promise<WorkerResponse> {
+    return this.send({ type: 'settleArbitration', playerId, years })
+  }
+
   walkArbitration(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'walkArbitration', playerId })
   }
@@ -741,6 +911,14 @@ export class SimClient {
 
   getDeadlineDay(): Promise<WorkerResponse> {
     return this.send({ type: 'getDeadlineDay' })
+  }
+
+  deadlineAdvance(to: 'block' | 'buzzer' | number): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineAdvance', to })
+  }
+
+  deadlineWatch(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'deadlineWatch', playerId, on })
   }
 
   getSeasonReview(): Promise<WorkerResponse> {
@@ -958,6 +1136,14 @@ export class SimClient {
    *  legally be dressed — the one-click way out of the lineup gate. */
   signEmergencyCover(): Promise<WorkerResponse> {
     return this.send({ type: 'signEmergencyCover' })
+  }
+  /** The GM's own button at the free-agency roster stop. */
+  signEmergencyRoster(): Promise<WorkerResponse> {
+    return this.send({ type: 'signEmergencyRoster' })
+  }
+  /** The GM has read the undecided-RFA list. */
+  answerJulyFirstPrompt(): Promise<WorkerResponse> {
+    return this.send({ type: 'answerJulyFirstPrompt' })
   }
 
   setCoachRoster(): Promise<WorkerResponse> {

@@ -225,12 +225,12 @@ export function buildSquadPlanner(args: BuildSquadPlannerArgs): SquadPlannerView
       else { verdict = 'Critical'; note = `One of the weakest in the league (${ordinal(rank)} of ${outOf}).` }
       const detail =
         nhlCalibre === 0
-          ? `No NHL-calibre ${groupWord} on the roster — the league median is ${leagueMedian}.`
+          ? `No big-league ${groupWord} on the roster — the league median is ${leagueMedian}.`
           : nhlCalibre === 1 && topName !== undefined
-            ? `Only ${topName} rates as NHL-calibre here — the league median is ${leagueMedian}.`
+            ? `Only ${topName} rates as big-league calibre here — the league median is ${leagueMedian}.`
             : topName !== undefined
-              ? `${nhlCalibre} NHL-calibre ${groupWord} led by ${topName} — the league median is ${leagueMedian}.`
-              : `${nhlCalibre} NHL-calibre ${groupWord} — the league median is ${leagueMedian}.`
+              ? `${nhlCalibre} big-league ${groupWord} led by ${topName} — the league median is ${leagueMedian}.`
+              : `${nhlCalibre} big-league ${groupWord} — the league median is ${leagueMedian}.`
       return {
         group, label: GROUP_LABEL[group], count, verdict, note, rank, outOf,
         nhlCalibre, leagueMedian, detail, ...(topName !== undefined ? { topName } : {}),
@@ -246,8 +246,8 @@ export function buildSquadPlanner(args: BuildSquadPlannerArgs): SquadPlannerView
     else { verdict = 'Critical'; note = 'Badly under-stocked; address in the market.' }
     const detail =
       nhlCalibre === 0
-        ? `No NHL-calibre ${groupWord} on the roster (${count} of a target ${target} bodies).`
-        : `${nhlCalibre} NHL-calibre ${groupWord}${topName !== undefined ? ` led by ${topName}` : ''} (${count} of a target ${target} bodies).`
+        ? `No big-league ${groupWord} on the roster (${count} of a target ${target} bodies).`
+        : `${nhlCalibre} big-league ${groupWord}${topName !== undefined ? ` led by ${topName}` : ''} (${count} of a target ${target} bodies).`
     return {
       group, label: GROUP_LABEL[group], count, verdict, note,
       nhlCalibre, detail, ...(topName !== undefined ? { topName } : {}),

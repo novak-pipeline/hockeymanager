@@ -4,8 +4,20 @@
     {
       "name": "renderer",
       "runtimeExecutable": "cmd.exe",
-      "runtimeArgs": ["/c", "set PATH=C:\\Program Files\\nodejs;%PATH% && npm run dev"],
+      "runtimeArgs": [
+        "/c",
+        "set PATH=C:\\Program Files\\nodejs;%PATH% && npm run dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "render3d-harness",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": [
+        "/c",
+        "set PATH=C:\\Program Files\\nodejs;%PATH% && npx --no-install vite --config scripts/dev/render3d-harness/vite.config.mjs --port 5183 --strictPort"
+      ],
+      "port": 5183
     }
   ]
 }

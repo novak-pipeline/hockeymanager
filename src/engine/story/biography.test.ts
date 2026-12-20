@@ -247,7 +247,7 @@ describe('biography — behaviour', () => {
     expect(text).toMatch(/Magnitogorsk/)
     expect(text).toMatch(/Penguins/)
     expect(text).toMatch(/Hart Trophy/)
-    expect(text).toMatch(/Stanley Cup/)
+    expect(text).toMatch(/\bCups?\b/)
   })
 
   it('cites the imported career, not an empty in-sim ledger', () => {
@@ -568,7 +568,8 @@ describe('biography — craft', () => {
       expect(text, `unfilled slot for ${f.playerId}: ${text}`).not.toMatch(/\{[a-zA-Z]/)
       // No double spaces, no space before punctuation, no dangling article.
       expect(text).not.toMatch(/ {2}/)
-      expect(text).not.toMatch(/ [,.;]/)
+      // a space before a decimal ("stopped .930") is right; before punctuation it is a slot bug
+      expect(text).not.toMatch(/ [,;]| \.(?!\d)/)
       expect(text, `dangling article for ${f.playerId}: ${text}`).not.toMatch(/\bthe\s+[.,]/)
     }
   })

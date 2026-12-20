@@ -85,7 +85,7 @@ export function WaiverWireScreen(): JSX.Element {
           <div className="muted small" style={{ marginBottom: 8 }}>
             Rival clubs have exposed these players on waivers. Claim one to add him and his
             contract to your roster — you must have the cap space and a roster spot. If no
-            one claims him before the window closes, he clears to his club's AHL affiliate.
+            one claims him before the window closes, he clears to his club's farm affiliate.
           </div>
           {data.length === 0 ? (
             <Notice kind="info">No players are on the waiver wire right now. Check back as the season rolls on.</Notice>

@@ -7,38 +7,117 @@ import {
 } from '@render2d'
 import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
-import { Rink3dRenderer, type CameraPreset } from '@render3d'
+import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
+import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
+import { GOAL_SEQ } from '@render3d/rink3dRenderer'
+import { PlaybackAxis, playbackMarks, revealed } from '../render2d/playback/marks'
+import { BarButton, BarChoice, BarMenu, PlaybackBar } from './components/playback/PlaybackBar'
+import { VolumeControl } from './components/playback/VolumeControl'
+import { ClipPanel, clipDraftOf, type ClipDraft } from './components/playback/ClipPanel'
+import { EventList } from './components/playback/EventList'
+import { HelmetOptions } from './components/playback/MyReplays'
+import { buildReplay, replayBridge, saveReplay, useMyReplays } from './lib/replays'
+import { toast } from './components/store'
+import { viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbeViewerState } from '@render3d/viewerProbe'
+import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, type VTTimer } from '@render3d/viewerTruth'
+import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
+import { periodBases } from '@render2d/timeline'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
+import { planGameSfx } from './lib/sfxPlan'
+import { MatchSoundscape } from './lib/matchSoundscape'
+import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
+import { render3dPrefs } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, SKIP_SPEED } from '../render2d/playbackDirector'
-import type { SpeedSegment } from '../render2d/playbackDirector'
-import { cancelSpeech } from './lib/speak'
+import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
+import {
+  buildMatchIndex, computeMatchStats, buildIntermission, buildPostgame, rateMatch, assistantLiveLine,
+  type IntermissionDecisionPort, type IntermissionReport, type MatchIndex, type MatchStats, type PostgameReport,
+} from '../render2d/matchday'
+import {
+  DeadAir, IntermissionScreen, LiveMatchPanel, PostgameScreen, type SideTab,
+} from './components/matchday/MatchDayScreens'
+import { sideInks } from './components/matchday/MatchDayPanels'
 import { EventCursor } from '../render2d/eventCursor'
 import type { GoalEvent, StoppageReason } from '@domain'
+import { playAbsT } from '@domain'
 import { Icons } from './components/icons'
 import { Icon } from './components/primitives'
 import { SimContext } from './hooks/useSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
-import { directBroadcast, openForWatchMode, powerPlayWindows } from '../render2d/broadcast/director'
+import { directBroadcast, openForWatchMode, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
 } from '../render2d/broadcast/types'
-import { CommentaryScheduler } from '../render2d/broadcast/audioScheduler'
-import {
-  BoothAudio, isCommentaryEnabled, setCommentaryEnabled, readPresentation, writePresentation,
-  type PresentationSetting,
-} from './lib/commentaryAudio'
+import { readPresentation, writePresentation, type PresentationSetting } from './lib/broadcastPresentation'
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, Scorebug } from './components/broadcast/BroadcastOverlays'
+import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
+import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
+import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
+import { pairKey } from '@engine/shared/heat'
+import {
+  goalReplayPackage, periodReel, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
+} from '../render2d/broadcast/replayPackage'
+import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
+import { teamLogoUrl } from './components/Crest'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 const MUTED = 'var(--muted)'
 const PANEL = 'var(--bg1)'
 
-const CAMERA_PRESETS: CameraPreset[] = ['broadcast', 'overhead', 'endzone', 'follow']
+const CAMERA_PRESETS: CameraPreset[] = ['director', 'broadcast', 'action', 'helmet', 'overhead', 'endzone', 'follow']
+const CAMERA_LABELS: Record<CameraPreset, string> = {
+  director: 'Director', broadcast: 'Broadcast', action: 'Action', helmet: 'Helmet', overhead: 'Overhead', endzone: 'Endzone', follow: 'Follow',
+}
+const CAMERA_HINTS: Partial<Record<CameraPreset, string>> = {
+  director: 'The broadcast view, cutting to other cameras when the play calls for it',
+  action: 'The broadcast view, closer in',
+  helmet: 'Through one player’s eyes',
+}
+const DIRECTOR_PACES: ReadonlyArray<{ id: DirectorPace; label: string; hint: string }> = [
+  { id: 'calm', label: 'Calm', hint: 'Few cuts: breakaways, sieges and goals' },
+  { id: 'normal', label: 'Normal', hint: 'A cut or two a minute, more at the whistles' },
+  { id: 'lively', label: 'Lively', hint: 'The most cuts and helmet cameras' },
+]
 const LS_RENDERER = 'hockeyMatchRenderer'
 const LS_REPLAYS = 'hockeyMatchReplays'
+const LS_PANEL = 'hockeyMatchPanel'
+const LS_STORY = 'hockeyMatchStory'
+const LS_CHANCES = 'hockeyMatchBigChances'
+/** Replay package: the extra goal angles, and the intermission highlight reel (both on by default). */
+const LS_REPLAY_ANGLES = 'hockeyMatchReplayAngles'
+const LS_PERIOD_REEL = 'hockeyMatchPeriodReel'
+
+/** The story layer (story lower-thirds, bench cam, flow strip): on by default. */
+function readFlag(key: string): boolean {
+  try { return localStorage.getItem(key) !== 'off' } catch { return true }
+}
+function writeFlag(key: string, on: boolean): void {
+  try { localStorage.setItem(key, on ? 'on' : 'off') } catch { /* ignore */ }
+}
+/** Condensed modes pull at most this many skipped big chances into the cut. */
+const CHANCE_PULLS_MAX = 4
+/** A pulled chance plays from this many seconds before the shot … */
+const CHANCE_LEAD_S = 6
+/** … to this many after it. */
+const CHANCE_TAIL_S = 3
+/** Lower-thirds are caught up after a cut only if this fresh (bench beats: 40 s). */
+const STORY_CATCHUP_LT_S = 15
+const STORY_CATCHUP_BENCH_S = 40
+const EMPTY_STORY: LiveStoryPlan = { beats: [], room: {} }
+
+/** Director overlay windows (absolute s) a story graphic must stay out of. */
+function overlayBusy(plan: BroadcastPlan): Array<[number, number]> {
+  const out: Array<[number, number]> = []
+  for (const c of plan.game) {
+    if (c.channel !== 'overlay' || c.data.kind === 'powerPlay' || c.data.kind === 'playerTag') continue
+    const from = c.at + (c.delayMs ?? 0) / 1000
+    out.push([from, from + c.holdMs / 1000])
+  }
+  return out
+}
 
 /**
  * Goal replays are a SETTING, never a "Watch replay" button (the owner's rule:
@@ -56,21 +135,103 @@ function readReplayPref(): ReplayPref {
 function writeReplayPref(v: ReplayPref): void {
   try { localStorage.setItem(LS_REPLAYS, v) } catch { /* ignore */ }
 }
+/** The replay cuts in once the on-ice goal sequence is over (GOAL_SEQ.end = 8 s, game time). */
+const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
+/** The replay re-plays this much build-up … */
+const REPLAY_LEAD_S = 5
+/** … through the puck crossing the line, and this much after it. */
+const REPLAY_TAIL_S = 1.2
+/** Slow-motion replay speed (a replay is presentation, not live play). */
+const REPLAY_SPEED = 0.6
+
 function replaysOn(pref: ReplayPref, mode: PlaybackMode): boolean {
   return pref === 'on' || (pref === 'auto' && mode !== 'key')
 }
 
-// Plan-relative nudge multipliers (relative to current plan speed)
-const NUDGE_MULTIPLIERS = [0.5, 1, 2] as const
+/**
+ * A replay on screen: the goal package (main replay + extra angles), one
+ * stoppage replay (big save / big hit), or the intermission reel. The live
+ * moment is held while it runs and every clip ends where it should; Space,
+ * Enter or Esc skips the rest (the reel also has a SKIP button).
+ */
+interface ReplaySession {
+  kind: 'goal' | 'stoppage' | 'reel'
+  clips: ReplayClip[]
+  i: number
+  /** reel: the intermission it leads into, and a fast-forward to resume after it. */
+  period?: number
+  resumeJumpTo?: number | null
+}
+interface ReplayCaption {
+  session: ReplaySession['kind']
+  clip: ReplayClip
+  i: number
+  n: number
+  period?: number
+}
 
-type PlaybackMode = 'full' | 'extended' | 'key'
-type Phase = 'hero' | 'pregame' | 'playing'
+const surnameOf = (full: string): string => {
+  const parts = full.trim().split(/\s+/)
+  return parts[parts.length - 1] ?? full
+}
+const PERIOD_WORDS = ['', '1ST', '2ND', '3RD']
+/** "GOAL · Kowalski (Brandt, Okafor) · 12:41" — the scorebug's voice: labels, no sentences. */
+function clipCaption(clip: ReplayClip, names: Record<string, string>): string {
+  const last = (id: string | undefined): string => (id ? surnameOf(names[id] ?? id) : '')
+  const m = Math.floor(Math.max(0, clip.t) / 60)
+  const clock = `${m}:${String(Math.floor(Math.max(0, clip.t) % 60)).padStart(2, '0')}`
+  const [a, b, ...more] = clip.who
+  switch (clip.kind) {
+    case 'goal': {
+      const helpers = [b, ...more].filter((x): x is string => !!x).map(last)
+      return `${clip.tag} · ${last(a)}${helpers.length ? ` (${helpers.join(', ')})` : ''} · ${clock}`
+    }
+    case 'bigSave': return `SAVE · ${last(a)} on ${last(b)} · ${clock}`
+    case 'bigHit': return `HIT · ${last(a)} on ${last(b)} · ${clock}`
+    case 'fight': return `FIGHT · ${last(a)} and ${last(b)} · ${clock}`
+    default: return `${clip.tag} · ${last(a)} · ${clock}`
+  }
+}
+
+// Plan-relative nudge multipliers (relative to current plan speed)
+const NUDGE_MULTIPLIERS = [0.25, 0.5, 1, 1.5, 2] as const
+const ON_OFF = [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }] as const
+
+type PlaybackMode = WatchMode
+/**
+ * hero → pregame → playing ⇄ intermission → … → postgame. The intermission
+ * and the postgame are screens IN the flow (UX audit F-3/F-5): the game pauses
+ * on them and one Continue moves on.
+ */
+type Phase = 'hero' | 'pregame' | 'playing' | 'intermission' | 'postgame'
+
+/** Side-panel preference: which tab, or closed. */
+function readPanelPref(): SideTab | 'closed' {
+  try {
+    const v = localStorage.getItem(LS_PANEL)
+    if (v === 'stats' || v === 'ratings' || v === 'feed' || v === 'closed') return v
+  } catch { /* ignore */ }
+  return 'stats'
+}
+function writePanelPref(v: SideTab | 'closed'): void {
+  try { localStorage.setItem(LS_PANEL, v) } catch { /* ignore */ }
+}
+
+/**
+ * How long each way of watching takes. Typical for any night, never this one: the real length of tonight's cut says
+ * how many goals there are, or that it goes to overtime (measured over full games: 68-70, 15-16, 5-7, 1-2.4 min).
+ */
+const MODE_TIMES: Record<WatchMode, string> = { full: '~70 min', extended: '~15 min', comprehensive: '~6 min', key: '1 to 3 min' }
+
+/** Wall time spent on each gap between highlights (clock spin + the read). */
+const FF_SPIN_MS = 900
+const FF_READ_MS = 2600
+/** Only gaps longer than this (game seconds) earn the longer read. */
+const FF_READ_MIN_GAP_S = 75
 
 // ── Module-level singletons (survive re-renders, disposed on unmount) ──────────
 
 const sfx = new MatchSfx()
-const SFX_VOLUME = 0.7
-const SFX_DUCKED = 0.3
 
 /** A game-clock jump bigger than this (seek, fast-forward, replay) passes cues
  *  without firing them — the broadcast only calls what it actually showed. */
@@ -161,12 +322,24 @@ export function MatchViewer(props: {
   /** Pick the game up at this absolute game second (the Sim view's hand-over);
    *  0 / absent = the normal "drop the puck" start. */
   startAtAbsT?: number
+  /**
+   * Intermission decisions (lines / tactics / goalie / a word to the room).
+   * Absent until the watched game is simulated period by period — the
+   * intermission then offers nothing, because nothing it offered could change
+   * a game that has already been played (render2d/matchday/decisions.ts).
+   */
+  intermissionDecisions?: IntermissionDecisionPort
 }): JSX.Element {
   const { game } = props
 
   // DOM refs
   const hostRef     = useRef<HTMLDivElement>(null)
   const tickerRef   = useRef<HTMLDivElement>(null)
+
+  // DEV viewer-truth probe (W1): what the screen DREW, for the Playwright runner.
+  // Null unless the main process enabled it — never in a packaged build.
+  const probeRef = useRef<ProbeStore | null>(null)
+  if (probeRef.current === null && viewerProbeEnabled()) probeRef.current = newProbeStore()
 
   // Renderer refs
   const rendererRef   = useRef<MatchRenderer | null>(null)
@@ -180,6 +353,9 @@ export function MatchViewer(props: {
   // Absolute game clock from last onUpdate
   const gameDurationRef    = useRef<number>(0)
   const lastAbsTRef        = useRef<number>(-1)
+  /** W3 S9: a cut (seekFraction) is in progress - its synchronous render must not start another. */
+  const seekingRef         = useRef<boolean>(false)
+  const cuttingRef         = useRef<boolean>(false)
   const viewRef            = useRef<MatchView | null>(null)
   const commentaryLinesRef = useRef<CommentaryLine[]>([])
   const lastCommentaryAbsT = useRef<number>(-1)
@@ -204,6 +380,11 @@ export function MatchViewer(props: {
   const heldViewRef        = useRef<MatchView | null>(null)
   // Bumped per replay so a stale timer never ends (or starts) a later one.
   const replaySeqRef       = useRef<number>(0)
+  // The replay is scheduled on the GAME clock (W2): starts when the live clock
+  // reaches startAt, ends when the replay clock reaches replayEndAt.
+  const pendingReplayRef   = useRef<{ goalAbsT: number; startAt: number } | null>(null)
+  const replayEndAtRef     = useRef<number>(Infinity)
+  const bannerUntilRef     = useRef<number>(Infinity)
 
   // Where the NEXT renderer build picks the game up. A 2D↔3D switch or the Sim
   // view's "Watch on the ice" keeps the same moment of the same game — the view
@@ -229,7 +410,13 @@ export function MatchViewer(props: {
   const [phase, setPhase]               = useState<Phase>(() => (resumeRef.current ? 'playing' : 'hero'))
   const [view, setView]                 = useState<MatchView | null>(null)
   const [rendererMode, setRendererMode] = useState<'2d' | '3d'>(readRendererPref)
-  const [camPreset, setCamPreset]       = useState<CameraPreset>('broadcast')
+  const [camPreset, setCamPreset]       = useState<CameraPreset>(readMatchCamera)
+  const [directorPace, setDirectorPace] = useState<DirectorPace>(readDirectorPace)
+  // whose eyes the Director is looking through (the name under the picture)
+  const [eyesOf, setEyesOf] = useState<string | null>(null)
+  const eyesOfRef = useRef<string | null>(null)
+  // whose eyes the helmet camera uses ('' = whoever is near the play)
+  const [helmetPlayer, setHelmetPlayer] = useState('')
   const [err, setErr]                   = useState<string | null>(null)
 
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('full')
@@ -253,16 +440,29 @@ export function MatchViewer(props: {
   // Commentary
   const [visibleLines, setVisibleLines] = useState<CommentaryLine[]>([])
 
+  // ── Match-day layer (Track P) ────────────────────────────────────────────────
+  const [intermission, setIntermission] = useState<IntermissionReport | null>(null)
+  const [postgame, setPostgame] = useState<PostgameReport | null>(null)
+  const postgameDismissedRef = useRef<boolean>(false)
+  // Intermissions already shown (by period), so a replay or a rebuild never
+  // shows one twice; a scrub back before a break re-arms it.
+  const shownBreaksRef = useRef<Set<number>>(new Set())
+  // A fast-forward that an intermission interrupted: resume it on Continue.
+  const pendingJumpRef = useRef<number | null>(null)
+  const [panel, setPanel] = useState<SideTab | 'closed'>(readPanelPref)
+  // Dead air (F-8): the standings of the game + the bench's line, while the
+  // clock spins to the next highlight.
+  const [ffInfo, setFfInfo] = useState<{ stats: MatchStats; line: string } | null>(null)
+  // The spinning clock's game time (2 s buckets): the side panel follows it.
+  const [ffAbs, setFfAbs] = useState<number | null>(null)
+
   // Controls
   const [sfxEnabled, setSfxEnabled]             = useState<boolean>(true)
 
-  // ── Broadcast package ────────────────────────────────────────────────────────
   const client = useContext(SimContext)
   const [presentation, setPresentation] = useState<PresentationSetting>(readPresentation)
-  const [commentaryOn, setCommentaryOn] = useState<boolean>(isCommentaryEnabled)
   const [bctx, setBctx] = useState<BroadcastContext>(() => props.broadcast ?? fallbackBroadcastContext(game))
   const [liveOverlays, setLiveOverlays] = useState<OverlayCue[]>([])
-  const [namesPending, setNamesPending] = useState<number>(0)
   const [hostSize, setHostSize] = useState<{ w: number; h: number }>({ w: 900, h: 383 })
   const plan: BroadcastPlan = useMemo(
     () => directBroadcast(game.stream, bctx, { presentation }),
@@ -278,17 +478,158 @@ export function MatchViewer(props: {
   )
   const compactPlanRef = useRef<BroadcastPlan>(compactPlan)
   compactPlanRef.current = compactPlan
+
+  // ── Live story layer: lower-thirds, bench cam, the room, the flow strip ──────
+  const [storyOn, setStoryOn] = useState<boolean>(() => readFlag(LS_STORY))
+  const [chancePulls, setChancePulls] = useState<boolean>(() => readFlag(LS_CHANCES))
+  const [replayAngles, setReplayAngles] = useState<boolean>(() => readFlag(LS_REPLAY_ANGLES))
+  const [periodReelOn, setPeriodReelOn] = useState<boolean>(() => readFlag(LS_PERIOD_REEL))
+  const replayAnglesRef = useRef(replayAngles)
+  replayAnglesRef.current = replayAngles
+  const periodReelRef = useRef(periodReelOn)
+  periodReelRef.current = periodReelOn
+  const sessionRef = useRef<ReplaySession | null>(null)
+  const [replayCaption, setReplayCaption] = useState<ReplayCaption | null>(null)
+  /** Stoppage replays already shown (by their whistle). */
+  const stopDoneRef = useRef<Set<number>>(new Set())
+  const stopReplays: StoppageReplay[] = useMemo(() => stoppageReplays(game.stream), [game])
+  const stopReplaysRef = useRef(stopReplays)
+  stopReplaysRef.current = stopReplays
+  /** The crowd follows the night's heat (bucketed so the loop isn't re-tuned every frame). */
+  const crowdHeatRef = useRef<number>(-1)
+  const [storyLT, setStoryLT] = useState<LiveBeat | null>(null)
+  const [benchBeat, setBenchBeat] = useState<LiveBeat | null>(null)
+  const storyOnRef = useRef(storyOn)
+  storyOnRef.current = storyOn
+  const chancePullsRef = useRef(chancePulls)
+  chancePullsRef.current = chancePulls
+  const storyFiredRef = useRef<Set<string>>(new Set())
+  const storyAbsRef = useRef<number>(-1)
+  const storyTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  /** While the clock is under this, a pulled big chance plays at 1×. */
+  const pullUntilRef = useRef<number>(-Infinity)
+  const pulledRef = useRef<Set<number>>(new Set())
+  const flow: GameFlow = useMemo(() => {
+    const homeIds = new Set(game.homePlayerIds)
+    return buildGameFlow(game.stream, (id) => homeIds.has(id))
+  }, [game])
+  const flowRef = useRef<GameFlow>(flow)
+  flowRef.current = flow
+  // Story graphics stay clear of the director's own overlays (goal lower
+  // thirds, penalty calls, period summaries) — planned once per night.
+  const livePlan: LiveStoryPlan = useMemo(
+    () => (bctx.liveStory ? planLiveStory(game.stream, bctx.liveStory, { busy: overlayBusy(plan) }) : EMPTY_STORY),
+    [game, bctx, plan],
+  )
+  const livePlanRef = useRef<LiveStoryPlan>(livePlan)
+  livePlanRef.current = livePlan
+  // Rivalry heat tonight: the crowd's mood and the reel's ranking.
+  const gameHeat: GameHeat = useMemo(() => {
+    if (bctx.liveStory) return liveHeatOf(game.stream, bctx.liveStory)
+    const homeIds = new Set(game.homePlayerIds)
+    return computeGameHeat(game.stream, { sideOf: (id) => (homeIds.has(id) ? 'home' : 'away') })
+  }, [game, bctx])
+  const gameHeatRef = useRef<GameHeat>(gameHeat)
+  gameHeatRef.current = gameHeat
+
+  const playoff = bctx.playoff
+  // ── The playback bar ─────────────────────────────────────────────────────────
+  const marks = useMemo(() => {
+    const home = new Set<string>(game.homePlayerIds)
+    return playbackMarks(game.stream, (id) => home.has(id))
+  }, [game])
+  const axis = useMemo(() => new PlaybackAxis(game.stream, playoff ? 1200 : 300), [game, playoff])
+  /** The furthest point watched tonight: nothing on the bar is from past it. Kept through a 2D / 3D switch. */
+  const furthestRef = useRef<{ game: WatchedGame; t: number }>({ game, t: 0 })
+  if (furthestRef.current.game !== game) furthestRef.current = { game, t: 0 }
+  const timelineRef = useRef<MatchTimeline | null>(null)
+  const kitsRef = useRef({ home: 0, away: 0 })
+  type BarPanel = 'camera' | 'settings' | 'events' | 'clip' | 'sound' | 'speed'
+  const [barPanel, setBarPanel] = useState<BarPanel | null>(null)
+  const openPanel = (k: BarPanel) => (o: boolean): void => setBarPanel((cur) => (o ? k : cur === k ? null : cur))
+  const [clip, setClip] = useState<ClipDraft | null>(null)
+  const [full, setFull] = useState(false)
+  /** The man clicked on the ice (or his name plate), and where. */
+  const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null)
+
+  // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
+  const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
+  const soundscapeRef = useRef<MatchSoundscape | null>(null)
+  useEffect(() => {
+    soundscapeRef.current = new MatchSoundscape(sfxPlan, (t) => gameHeatAt(gameHeatRef.current, t), sfx)
+    sfx.setPrefs(readMatchAudio())
+    void sfx.loadRecorded() // the recorded set when built (npm run build:sfx); else procedural
+    const onPrefs = (): void => sfx.setPrefs(readMatchAudio())
+    window.addEventListener(MATCH_AUDIO_EVENT, onPrefs)
+    return () => {
+      window.removeEventListener(MATCH_AUDIO_EVENT, onPrefs)
+      soundscapeRef.current = null
+      sfx.stopCrowd()
+    }
+  }, [sfxPlan])
+  const showBroadcastRef = useRef(true)
+
+  /** Put one story beat up for its hold (one per channel; a new one replaces it). */
+  const showStoryBeat = useCallback((b: LiveBeat): void => {
+    if (!storyOnRef.current) return
+    if (b.channel === 'lowerThird') {
+      if (!showBroadcastRef.current) return
+      setStoryLT(b)
+    } else {
+      setBenchBeat(b)
+      // the 3D bench camera on the man the beat is about (the benched man, the
+      // captain rallying): taken at a stoppage only, declined when he is not
+      // on the bench to be framed (the card still runs)
+      if (b.playerId && b.side && !replayActiveRef.current) {
+        shotConsumerOf(rendererRef.current)?.requestShot({
+          channel: 'shot', id: `story:${b.kind}:${b.id}`, clock: 'game', at: b.at,
+          holdMs: Math.min(3500, b.holdS * 1000), shot: 'benchReaction', side: b.side, playerId: b.playerId,
+        })
+      }
+    }
+    const set = b.channel === 'lowerThird' ? setStoryLT : setBenchBeat
+    storyTimersRef.current.push(setTimeout(() => set((cur) => (cur && cur.id === b.id ? null : cur)), b.holdS * 1000))
+  }, [])
+  const clearStory = useCallback((): void => {
+    for (const t of storyTimersRef.current) clearTimeout(t)
+    storyTimersRef.current = []
+    setStoryLT(null)
+    setBenchBeat(null)
+  }, [])
+  useEffect(() => clearStory, [clearStory])
   const firedCuesRef = useRef<Set<string>>(new Set())
   const cueTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
   const pregameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const boothRef = useRef<BoothAudio | null>(null)
-  const schedulerRef = useRef<CommentaryScheduler | null>(null)
-  const commentaryOnRef = useRef(commentaryOn)
-  commentaryOnRef.current = commentaryOn
   const ppWindows = useMemo(() => {
     const homeIds = new Set(game.homePlayerIds)
     return powerPlayWindows(game.stream, (id) => homeIds.has(id))
   }, [game])
+  // playback second → game clock: the PP badge runs on the game clock (it held still through a stoppage)
+  const ppClockMap = useMemo(() => streamClockMap(game.stream), [game])
+
+  // The match-day fold: one pass over the stream (positions from tonight's
+  // broadcast context when it has arrived), folded on demand to any clock.
+  const matchIndex: MatchIndex = useMemo(() => {
+    const positions: Record<string, string> = {}
+    for (const p of Object.values(bctx.players)) positions[p.id] = p.position
+    return buildMatchIndex(game, positions)
+  }, [game, bctx])
+  const matchIndexRef = useRef<MatchIndex>(matchIndex)
+  matchIndexRef.current = matchIndex
+  const inks = useMemo(() => sideInks(game.homeColors), [game])
+  const abbrs = useMemo(() => ({ home: game.homeAbbr, away: game.awayAbbr }), [game])
+  // the helmet camera's picker: every man dressed, by club, in sweater order
+  const helmetOptions = useMemo(() => {
+    const home = new Set<string>(game.homePlayerIds)
+    const men = Object.entries(game.playerNames)
+      .map(([id, name]) => ({ id, home: home.has(id), n: game.playerNumbers?.[id], name }))
+      .sort((a, b) => (a.n ?? 100) - (b.n ?? 100) || a.name.localeCompare(b.name))
+      .map((m) => ({ id: m.id, home: m.home, label: m.n !== undefined ? `${m.n}  ${m.name}` : m.name }))
+    return [{ team: game.homeAbbr, men: men.filter((m) => m.home) }, { team: game.awayAbbr, men: men.filter((m) => !m.home) }]
+  }, [game])
+  const seed = bctx.gameKey || `${game.awayAbbr}@${game.homeAbbr}`
+  const seedRef = useRef(seed)
+  seedRef.current = seed
 
   // Sync refs
   nudgeRef.current       = nudge
@@ -310,58 +651,15 @@ export function MatchViewer(props: {
     return () => { live = false }
   }, [game, client, props.broadcast])
 
-  // ── Broadcast: the booth (stems + name clips + scheduler) ───────────────────
-  useEffect(() => {
-    if (!commentaryOn) return
-    const booth = new BoothAudio()
-    booth.setDuckHandler((on) => sfx.setVolume(on ? SFX_DUCKED : SFX_VOLUME))
-    const sched = new CommentaryScheduler(booth, booth, () => performance.now())
-    boothRef.current = booth
-    schedulerRef.current = sched
-    void booth.loadStems()
-    const id = window.setInterval(() => {
-      sched.tick()
-      setNamesPending(booth.tonightPending)
-    }, 60)
-    return () => {
-      clearInterval(id)
-      sched.cancel()
-      booth.dispose()
-      boothRef.current = null
-      schedulerRef.current = null
-      sfx.setVolume(SFX_VOLUME)
-    }
-  }, [commentaryOn, game])
-
-  // Tonight's two rosters get their name clips first (background, before puck
-  // drop); the rest of the league trickles in afterwards in idle time.
-  useEffect(() => {
-    const booth = boothRef.current
-    if (!booth || !commentaryOn) return
-    const starters = new Set([...bctx.home.starters, ...bctx.away.starters])
-    booth.queueNames(Object.values(bctx.players).map((p) => ({
-      id: p.id, name: p.name, starter: starters.has(p.id),
-      ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
-      ...(p.pronunciation !== undefined ? { pronunciation: p.pronunciation } : {}),
-    })))
-    if (!client) return
-    const t = setTimeout(() => {
-      client.searchPlayers({ leagueIds: ['nhl'], sort: 'points', limit: 500 }).then((res) => {
-        if (res.type !== 'playerSearch' || boothRef.current !== booth) return
-        booth.queueNames(res.playerSearch.rows.map((r) => ({
-          id: r.playerId, name: r.name, starter: false,
-          ...(r.nationality !== undefined ? { nationality: r.nationality } : {}),
-        })), { league: true })
-      }).catch(() => undefined)
-    }, 20_000)
-    return () => clearTimeout(t)
-  }, [bctx, commentaryOn, client])
-
   // Host size, for clamping world-anchored tags inside the frame.
   useEffect(() => {
     const el = hostRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setHostSize({ w: el.clientWidth, h: el.clientHeight }))
+    // (the side panel is wider once the game is on: the picture is refitted, not cropped)
+    const ro = new ResizeObserver(() => {
+      setHostSize({ w: el.clientWidth, h: el.clientHeight })
+      rendererRef.current?.resize()
+    })
     ro.observe(el)
     setHostSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
@@ -383,7 +681,14 @@ export function MatchViewer(props: {
     const run = (): void => {
       switch (cue.channel) {
         case 'overlay': showOverlay(cue); break
-        case 'commentary': if (commentaryOnRef.current) schedulerRef.current?.trigger(cue as CommentaryCue); break
+        case 'commentary':
+          // Booth lines are text only now (voices removed 2026-12-13): nothing
+          // plays them; the viewer-truth probe still records what was called.
+          if (probeRef.current && cue.clock === 'game') {
+            const c = cue as CommentaryCue
+            probeRef.current.cues.push({ wall: performance.now() / 1000, at: c.at, moment: c.moment, text: c.text, ...(c.name ? { playerId: c.name.playerId } : {}) })
+          }
+          break
         case 'shot': shotConsumerOf(rendererRef.current)?.requestShot(cue); break
         case 'moment': shotConsumerOf(rendererRef.current)?.playMoment?.(cue); break
       }
@@ -399,8 +704,8 @@ export function MatchViewer(props: {
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
     setLiveOverlays([])
-    schedulerRef.current?.cancel()
-  }, [])
+    clearStory()
+  }, [clearStory])
   useEffect(() => clearBroadcast, [clearBroadcast])
 
   // ── Build/rebuild renderer when game or rendererMode changes ─────────────────
@@ -413,6 +718,7 @@ export function MatchViewer(props: {
     const homeIds = new Set<string>(game.homePlayerIds)
     const timeline = new MatchTimeline(game.stream, (id) => homeIds.has(id))
     gameDurationRef.current = timeline.duration
+    timelineRef.current = timeline
 
     // Hockey convention: home wears its dark/colour jersey, the away team
     // always wears white. This avoids two similar-coloured teams being hard to
@@ -423,12 +729,24 @@ export function MatchViewer(props: {
       home: darkJersey(game.homeColors.primary, game.homeColors.secondary),
       away: AWAY_WHITE,
     }
+    // 3D dresses the away side itself (white sweater, team-colour stripes and
+    // numbers — palette.kitFor): it needs the away CLUB's colour, not white,
+    // or away kits came out all-white with no team colour at all.
+    const colors3d: RinkColors = {
+      home: colors.home,
+      away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
+    }
+
+    kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }
 
     prevScoreRef.current      = { home: 0, away: 0 }
     lastAbsTRef.current       = -1
     cursorRef.current         = new EventCursor(game.stream)
     lastCommentaryAbsT.current = -1
     lastGoalEventRef.current  = null
+    storyAbsRef.current       = -1
+    storyFiredRef.current     = new Set()
+    pullUntilRef.current      = -Infinity
     setGoalBanner(null)
     setReplayActive(false)
     replayActiveRef.current = false
@@ -449,7 +767,7 @@ export function MatchViewer(props: {
 
     const promise =
       rendererMode === '3d'
-        ? Rink3dRenderer.create(host, colors)
+        ? Rink3dRenderer.create(host, colors3d, render3dPrefs())
         : RinkRenderer.create(host, colors)
 
     promise
@@ -461,7 +779,30 @@ export function MatchViewer(props: {
         if (r instanceof Rink3dRenderer) {
           renderer3dRef.current = r
           r.setEventStream(game.stream)
+          const probe = probeRef.current
+          if (probe) {
+            probe.geometry = r.probeGeometry()
+            r.setProbeSink((f) => probe.push(f, probeViewerRef.current()))
+          }
+          // club branding (mod logo pack; none = league roundel / plain boards): the home logo
+          // around the building, both on the video board's matchup
+          void Promise.all([teamLogoUrl(game.homeName), teamLogoUrl(game.awayName)]).then(([home, away]) => {
+            if (!disposed && (home || away)) void r.setTeamLogos({ home: home ?? null, away: away ?? null })
+          })
+          // the home club's own history in the rafters (shown only with the arena art)
+          const rafters = game.homeRafters
+          if (rafters) {
+            r.setRafterBanners([
+              ...rafters.titles.map((year) => ({ kind: 'title' as const, year })),
+              ...rafters.retired
+                .slice()
+                .sort((a, b) => a.number - b.number)
+                .map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
+            ])
+          }
+          r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
+          r.setHelmetPlayer(helmetPlayer || null)
         } else {
           renderer3dRef.current = null
         }
@@ -469,17 +810,31 @@ export function MatchViewer(props: {
         r.onUpdate((v) => {
           setView(v)
           viewRef.current = v
+          if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, v.progress * gameDurationRef.current)
+          const d = renderer3dRef.current?.directorNow()
+          const eyes = d?.cam === 'helmet' ? (d.who ?? null) : null
+          if (eyes !== eyesOfRef.current) {
+            eyesOfRef.current = eyes
+            setEyesOf(eyes)
+          }
           _onUpdate(v)
         })
-        // Build player labels: last name + jersey number (number not in WatchedGame yet, omit)
+        // Build player labels: last name, sweater number and handedness (both additive on
+        // the watched game: absent on older callers; a man with no number gets the
+        // renderer's stand-in)
         const playerLabels: PlayerLabels = {}
+        const hands = game.playerHands
+        const numbers = game.playerNumbers
         for (const [id, fullName] of Object.entries(game.playerNames)) {
           const parts = fullName.trim().split(/\s+/)
-          playerLabels[id] = { lastName: parts[parts.length - 1] ?? fullName }
+          const hand = hands?.[id]
+          const num = numbers?.[id]
+          const skinTone = game.playerSkinTones?.[id]
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}) }
         }
-        // Start paused at speed=2; will play when user picks a mode
-        r.load(timeline, colors, playerLabels)
-        r.setSpeed(2)
+        // Start paused at live speed (1×); will play when user picks a mode
+        r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
+        r.setSpeed(1)
 
         // Resume where the previous view left off (renderer switch / Sim view).
         const resume = resumeRef.current
@@ -495,8 +850,11 @@ export function MatchViewer(props: {
           // goals already on the board, no cues re-fired, the ticker backfilled.
           prevScoreRef.current = timeline.scoreAt(at)
           for (const c of planRefB.current.game) if (c.at <= at) firedCuesRef.current.add(c.id)
+          for (const b of matchIndexRef.current.intermissions) if (b.absT <= at) shownBreaksRef.current.add(b.period)
           lastCommentaryAbsT.current = at
           lastAbsTRef.current = at
+          storyAbsRef.current = at
+          for (const b of livePlanRef.current.beats) if (b.at <= at) storyFiredRef.current.add(b.id)
           cursorRef.current?.seek(at)
           setVisibleLines(lines.filter((l) => l.absT <= at).slice(-50))
           r.setSpeed(currentSpeed(planRef.current, at) * nudgeRef.current)
@@ -524,7 +882,6 @@ export function MatchViewer(props: {
       renderer?.destroy()
       rendererRef.current    = null
       renderer3dRef.current  = null
-      cancelSpeech()
       clearBroadcast()
       firedCuesRef.current = new Set()
       sfx.dispose()
@@ -543,7 +900,34 @@ export function MatchViewer(props: {
     const dur = gameDurationRef.current
     if (dur <= 0 || !v.playing) return
 
+    // (a seek draws one frame where it lands: nothing in it has just happened)
+    if (seekingRef.current) return
+
     const currentAbsT = v.progress * dur
+
+    // ── Goal → replay schedule, on the game clock ───────────────────────────────
+    if (replayActiveRef.current && currentAbsT >= replayEndAtRef.current) {
+      _nextClip()
+      return
+    }
+    const pending = pendingReplayRef.current
+    if (pending && replaySkipRef.current && !replayActiveRef.current && currentAbsT >= pending.startAt) {
+      _startReplay(pending.goalAbsT)
+      return
+    }
+    // A big save or a big hit, once, at the whistle after it (never in live play).
+    if (!replayActiveRef.current && !replaySkipRef.current && !ffActiveRef.current && replaysOn(replayPrefRef.current, pendingModeRef.current)) {
+      const sr = stopReplaysRef.current.find((x) => !stopDoneRef.current.has(x.whistleAt) && currentAbsT >= x.startAt && currentAbsT - x.startAt < 1.5)
+      if (sr) {
+        stopDoneRef.current.add(sr.whistleAt)
+        _startSession({ kind: 'stoppage', clips: [sr.clip], i: 0 })
+        return
+      }
+    }
+    if (currentAbsT >= bannerUntilRef.current) {
+      bannerUntilRef.current = Infinity
+      setGoalBanner(null)
+    }
 
     // ── Commentary ticker ─────────────────────────────────────────────────────
     // Silent during an instant replay — we don't re-narrate the goal's lead-up
@@ -558,8 +942,7 @@ export function MatchViewer(props: {
       } else {
         const newLines = lines.filter((l) => l.absT > lastCmt && l.absT <= currentAbsT)
         if (newLines.length > 0) {
-          // The ticker is TEXT only. The spoken voice is the broadcast booth
-          // (pre-rendered clips on the director's cues, below) — never live TTS.
+          // The ticker is TEXT only.
           setVisibleLines((prev) => [...prev, ...newLines].slice(-50))
         }
         lastCommentaryAbsT.current = currentAbsT
@@ -584,24 +967,53 @@ export function MatchViewer(props: {
       }
     }
 
-    // ── SFX cue map + stoppage chip ───────────────────────────────────────────
-    // One walk of the events that actually crossed this frame — the cursor keeps
-    // its place, so this is a couple of iterations rather than a 20k-event scan.
-    let crossedWhistle: StoppageReason | undefined
-    for (const { ev } of cursorRef.current?.advance(currentAbsT) ?? []) {
-      switch (ev.type) {
-        case 'pass':         sfx.pass();                          break
-        case 'shot':         sfx.shot(ev.danger);                 break
-        case 'save':         sfx.save();                          break
-        case 'faceoff':      sfx.puckDrop();                      break
-        case 'whistle':      sfx.whistle(); crossedWhistle = ev.reason ?? 'other'; break
-        case 'periodEnd':    sfx.whistle();                       break
-        case 'goal':         /* handled in score-change path */   break
+    // ── Live story beats crossed this frame ───────────────────────────────────
+    // Own read head, so a cut / fast-forward shows up as a jump: the beats it
+    // passed are spent, and the freshest one is caught up on landing (a bench
+    // vignette about the goal we cut to is still worth seeing).
+    if (!replayActiveRef.current && !ffActiveRef.current) {
+      const prev = storyAbsRef.current
+      storyAbsRef.current = currentAbsT
+      const beats = livePlanRef.current.beats
+      const fired = storyFiredRef.current
+      if (prev >= 0 && currentAbsT < prev - 1) {
+        for (const b of beats) if (b.at > currentAbsT) fired.delete(b.id)
+      } else {
+        const jumped = prev >= 0 && currentAbsT - prev > CUE_JUMP_S
+        let catchUp: LiveBeat | null = null
+        for (const b of beats) {
+          if (b.at > currentAbsT) break
+          if (b.at <= prev || fired.has(b.id)) continue
+          fired.add(b.id)
+          if (!jumped) showStoryBeat(b)
+          else if (currentAbsT - b.at <= (b.channel === 'bench' ? STORY_CATCHUP_BENCH_S : STORY_CATCHUP_LT_S)) catchUp = b
+        }
+        if (catchUp) showStoryBeat(catchUp)
       }
+    }
 
-      // Crowd reaction
-      if (ev.type === 'shot' && ev.danger >= 0.6) sfx.crowd(0.55)
-      if (ev.type === 'goal') sfx.crowd(1.0)
+    // ── SFX cue map (the sound plan) + stoppage chip ─────────────────────────
+    // The soundscape fires the planned cues crossed in continuous live play only
+    // (a seek / fast-forward / replay passes them silently) and sets the crowd's
+    // level from heat, score and clock. Stoppage chips still read the cursor.
+    soundscapeRef.current?.update(
+      currentAbsT, performance.now() / 1000, v,
+      !replayActiveRef.current && !ffActiveRef.current, renderer3dRef.current !== null,
+    )
+    let crossedWhistle: StoppageReason | undefined
+    let crossedInjury = false
+    for (const { ev } of cursorRef.current?.advance(currentAbsT) ?? []) {
+      if (ev.type === 'whistle') { crossedWhistle = ev.reason ?? 'other'; crossedInjury = ev.detail === 'injury' }
+    }
+
+    // ── The crowd's mood follows the night's heat (the 3D stands) ─────────────
+    if (!replayActiveRef.current) {
+      const h = gameHeatAt(gameHeatRef.current, currentAbsT)
+      const bucket = Math.round(h * 20) / 20
+      if (bucket !== crowdHeatRef.current) {
+        crowdHeatRef.current = bucket
+        renderer3dRef.current?.setCrowdHeat(bucket)
+      }
     }
 
     // ── Goal detection (score change) ─────────────────────────────────────────
@@ -616,50 +1028,27 @@ export function MatchViewer(props: {
         const scorerName = game.playerNames[goalEv.scorer] ?? goalEv.scorer
         const bannerText = `GOAL — ${scorerName}!`
 
-        // SFX + crowd
-        sfx.goalHorn()
-        sfx.crowd(1.0)
-
-        // The spoken goal call is the booth's (a priority-3 director cue at the
-        // goal's absT, fired above) — it barges in so "GOAL" lands on the goal.
+        // The horn + roar (home goals) or the groan (away) are in the sound plan.
 
         // Banner stays up through the celebration (+ the replay, when replays
         // are on). With the broadcast package on, the on-ice tag + lower third
         // ARE the goal graphics and this banner isn't drawn.
         setGoalBanner({ text: bannerText, goalAbsT: currentAbsT })
+        probeRef.current?.goals.push({ wall: performance.now() / 1000, goalAbsT: currentAbsT })
         if (goalBannerTimerRef.current) clearTimeout(goalBannerTimerRef.current)
         const wantReplay = !replaySkipRef.current && replaysOn(replayPrefRef.current, pendingModeRef.current)
-        if (!wantReplay && !replaySkipRef.current) {
-          goalBannerTimerRef.current = setTimeout(() => setGoalBanner(null), 4500)
-        }
-
-        // Watch the on-ice celebration FIRST, then cut to the instant replay.
-        // We don't flag replayActive until the replay actually starts, so the
-        // celebration plays at normal speed and the REPLAY watermark / skip
-        // button only appear once we've cut to the replay.
+        // ONE CLOCK (W2, VT5/VT6): everything after a goal is scheduled on the
+        // GAME clock — the on-ice goal sequence (rink3dRenderer GOAL_SEQ:
+        // celebration → bench → crowd) plays out at 1×, then the replay cuts
+        // in, re-plays the build-up THROUGH the puck crossing the line, and
+        // hands back. No wall-clock timers (they cut the bench shot and ended
+        // the replay ~3 s before the goal).
         if (wantReplay) {
           replaySkipRef.current = true
-          const seq = ++replaySeqRef.current
-          const replayStart = Math.max(0, (currentAbsT - 8) / dur)
-          const CELEBRATION_WALL_MS = 4500
-          setTimeout(() => {
-            if (!replaySkipRef.current || seq !== replaySeqRef.current) return // superseded / left
-            heldViewRef.current = viewRef.current
-            renderer3dRef.current?.setBoardHold(true)
-            setReplayActive(true)
-            replayActiveRef.current = true
-            // The booth keeps talking over the replay (the analyst's line is
-            // cued for it); only NEW cues are held while the replay re-crosses.
-            const r = rendererRef.current
-            if (!r) return
-            r.seekFraction(replayStart)
-            r.setSpeed(0.6)
-            r.play()
-            // End the replay after ~8s wall time.
-            setTimeout(() => {
-              if (replaySkipRef.current && seq === replaySeqRef.current) _endReplay()
-            }, 8000)
-          }, CELEBRATION_WALL_MS)
+          ++replaySeqRef.current
+          pendingReplayRef.current = { goalAbsT: currentAbsT, startAt: currentAbsT + REPLAY_AFTER_S }
+        } else if (!replaySkipRef.current) {
+          bannerUntilRef.current = currentAbsT + REPLAY_AFTER_S
         }
       }
       prevScoreRef.current = { home: v.homeScore, away: v.awayScore }
@@ -673,19 +1062,45 @@ export function MatchViewer(props: {
         case 'icing':        label = 'ICING';        break
         case 'goalieFreeze': label = 'PUCK FROZEN';  break
         case 'penalty':      label = 'PENALTY';      break
-        default:             label = 'STOPPED';
+        default:             label = crossedInjury ? 'INJURY' : 'STOPPED';
       }
       setStoppageChip(label)
       if (stoppageTimerRef.current) clearTimeout(stoppageTimerRef.current)
       stoppageTimerRef.current = setTimeout(() => setStoppageChip(null), 1800)
     }
 
+    // ── Intermission: the game stops at the end of a period (F-3) ─────────────
+    // Held while a goal replay is pending or running — it shows once the
+    // replay hands back to the live moment (which is past the horn).
+    if (!replayActiveRef.current && !replaySkipRef.current && !ffActiveRef.current) {
+      const brk = matchIndexRef.current.intermissions.find(
+        (b) => b.absT <= currentAbsT && !shownBreaksRef.current.has(b.period),
+      )
+      if (brk) {
+        _enterIntermission(brk.period, null)
+        lastAbsTRef.current = currentAbsT
+        return
+      }
+    }
+
     // ── Playback speed from plan / fast-forward between highlights ─────────────
-    if (!replayActiveRef.current && !ffActiveRef.current) {
+    if (!replayActiveRef.current && !ffActiveRef.current && currentAbsT < pullUntilRef.current) {
+      // A big chance pulled into the cut plays at 1× until its tail.
+      rendererRef.current?.setSpeed(nudgeRef.current)
+    } else if (!replayActiveRef.current && !ffActiveRef.current) {
+      if (pullUntilRef.current > -Infinity) {
+        pullUntilRef.current = -Infinity
+      }
       // In extended/key modes, when we reach dead air between highlights we
       // DON'T play it — we fast-forward the clock and cut into the next one.
-      const jump = nextActiveJump(planRef.current, currentAbsT)
-      if (jump) {
+      const jump0 = nextActiveJump(planRef.current, currentAbsT)
+      // (W3 S9: a jump to where we already are - the seek landed a hair short - is no jump: play on)
+      const jump = jump0 && jump0.jumpToAbsT - currentAbsT > 0.1 ? jump0 : null
+      if (jump && pendingModeRef.current === 'full') {
+        // Full mode: a stoppage is a CUT (the broadcast cuts to the dot), not
+        // a fast-forward — live hockey is never shown above 1× (W2).
+        _cutTo(jump.jumpToAbsT)
+      } else if (jump) {
         _startFastForward(jump.jumpToAbsT)
       } else {
         const planSpd = currentSpeed(planRef.current, currentAbsT)
@@ -709,11 +1124,57 @@ export function MatchViewer(props: {
     const fromAbsT = v.progress * dur
     if (toAbsT <= fromAbsT + 0.5) return // nothing meaningful to skip
 
+    // An intermission inside the gap comes first; the jump resumes after it.
+    const brk = matchIndexRef.current.intermissions.find(
+      (b) => b.absT > fromAbsT && b.absT <= toAbsT && !shownBreaksRef.current.has(b.period),
+    )
+    if (brk) {
+      _enterIntermission(brk.period, toAbsT)
+      return
+    }
+
+    // A big chance the cut would skip: with the setting on, the fast-forward
+    // stops short of it and plays it at 1× with no caption (naming it would spoil it), then
+    // carries on to the next highlight (no button — play just advances).
+    if (chancePullsRef.current && pulledRef.current.size < CHANCE_PULLS_MAX) {
+      const segs = planRef.current
+      const shown = (t: number): boolean => segs.some((s) => s.fromAbsT <= t && t < s.toAbsT && s.speed < SKIP_SPEED)
+      const best = chancesBetween(flowRef.current, fromAbsT + 0.5, toAbsT - 0.5)
+        .filter((c) => !shown(c.absT) && !pulledRef.current.has(c.absT))
+        .sort((a, b) => b.danger - a.danger)[0]
+      if (best) {
+        pulledRef.current.add(best.absT)
+        pullUntilRef.current = best.absT + CHANCE_TAIL_S
+        const startAt = best.absT - CHANCE_LEAD_S
+        if (startAt <= fromAbsT + 0.5) {
+          rendererRef.current?.setSpeed(nudgeRef.current)
+          return
+        }
+        toAbsT = startAt
+      }
+    }
+
     ffActiveRef.current = true
     rendererRef.current?.pause()
-    schedulerRef.current?.cancel()
 
-    const SPIN_MS = 900
+    // Dead air carries information (F-8): where the game stands at the next
+    // highlight and one line from the bench. Long gaps hold long enough to read.
+    const longGap = toAbsT - fromAbsT >= FF_READ_MIN_GAP_S
+    {
+      const idx = matchIndexRef.current
+      const stats = computeMatchStats(idx, toAbsT)
+      const ours = idx.userSide === 'home' ? stats.home : stats.away
+      const theirs = idx.userSide === 'home' ? stats.away : stats.home
+      const line = assistantLiveLine({
+        game: stats, us: ours, them: theirs, userSide: idx.userSide, ratings: rateMatch(stats),
+        scope: 'game', period: stats.period, seed: seedRef.current,
+      })
+      setFfInfo({ stats, line })
+    }
+    const SPIN_MS = FF_SPIN_MS
+    const TOTAL_MS = longGap ? FF_READ_MS : FF_SPIN_MS
+    const lines = commentaryLinesRef.current
+    let shownCount = -1
     let startTs: number | null = null
     const step = (ts: number): void => {
       if (startTs === null) startTs = ts
@@ -722,7 +1183,16 @@ export function MatchViewer(props: {
       const eased = 1 - (1 - t) * (1 - t)
       const cur = fromAbsT + (toAbsT - fromAbsT) * eased
       setFfClock(_absToClock(cur))
-      if (t < 1) {
+      setFfAbs(Math.floor(cur / 2) * 2)
+      furthestRef.current.t = Math.max(furthestRef.current.t, cur)
+      // The ticker keeps up with the spinning clock instead of freezing.
+      let n = 0
+      while (n < lines.length && lines[n]!.absT <= cur) n++
+      if (n !== shownCount) {
+        shownCount = n
+        setVisibleLines(lines.slice(Math.max(0, n - 50), n))
+      }
+      if (ts - startTs < TOTAL_MS) {
         ffRafRef.current = requestAnimationFrame(step)
         return
       }
@@ -731,7 +1201,7 @@ export function MatchViewer(props: {
       const r = rendererRef.current
       if (r) {
         r.seekFraction(toAbsT / dur)
-        const planSpd = currentSpeed(planRef.current, toAbsT)
+        const planSpd = toAbsT < pullUntilRef.current ? 1 : currentSpeed(planRef.current, toAbsT)
         r.setSpeed(planSpd * nudgeRef.current)
         r.play()
       }
@@ -741,23 +1211,178 @@ export function MatchViewer(props: {
       setVisibleLines(commentaryLinesRef.current.filter((l) => l.absT <= toAbsT).slice(-50))
       ffActiveRef.current = false
       setFfClock(null)
+      setFfInfo(null)
+      setFfAbs(null)
     }
     ffRafRef.current = requestAnimationFrame(step)
   }
 
+  /** An instant cut forward (full mode's dead time): no spin, no overlay. */
+  function _cutTo(toAbsT: number): void {
+    const r = rendererRef.current
+    const dur = gameDurationRef.current
+    if (!r || dur <= 0) return
+    // W3 S9 (the exit-period reel): seekFraction renders synchronously and its
+    // listener can ask for the same cut again (the seek lands a hair short of
+    // the target, still inside the skipped stoppage) - a re-entrant cut is a
+    // stack overflow that froze playback. One cut at a time.
+    if (cuttingRef.current) return
+    cuttingRef.current = true
+    try {
+      r.seekFraction(toAbsT / dur)
+    } finally {
+      cuttingRef.current = false
+    }
+    r.setSpeed(currentSpeed(planRef.current, toAbsT) * nudgeRef.current)
+    lastCommentaryAbsT.current = toAbsT
+    lastAbsTRef.current = toAbsT
+    cursorRef.current?.seek(toAbsT)
+  }
+
+  /**
+   * Stop at the end of a period: the period's highlight reel first (when it
+   * is on and the period had moments worth it), then the intermission.
+   */
+  function _enterIntermission(period: number, resumeJumpTo: number | null): void {
+    shownBreaksRef.current.add(period)
+    if (periodReelRef.current && rendererRef.current && gameDurationRef.current > 0) {
+      const heat = gameHeatRef.current
+      const heated = new Set(heat.incidents.filter((x) => x.kind !== 'chirp').map((x) => pairKey(x.by, x.on)))
+      const story = new Set(livePlanRef.current.beats.filter((b) => b.playerId).map((b) => b.playerId!))
+      const clips = periodReel(game.stream, period, {
+        chances: flowRef.current.chances.map((c) => ({ absT: c.absT, period: c.period, t: c.t, playerId: c.playerId, label: c.label, danger: c.danger })),
+        // the story layer and the night's bad blood lift a moment
+        boost: (ids: readonly string[], _kind: ReplayKind): number => {
+          let b = ids.some((id) => story.has(id)) ? 0.4 : 0
+          if (ids.length >= 2 && heated.has(pairKey(ids[0]!, ids[1]!))) b += 0.5
+          return b
+        },
+      })
+      if (clips.length > 0) {
+        clearBroadcast()
+        setStoppageChip(null)
+        _startSession({ kind: 'reel', clips, i: 0, period, resumeJumpTo })
+        return
+      }
+    }
+    _showIntermission(period, resumeJumpTo)
+  }
+
+  /** Pause, and put the intermission up. */
+  function _showIntermission(period: number, resumeJumpTo: number | null): void {
+    pendingJumpRef.current = resumeJumpTo
+    rendererRef.current?.pause()
+    clearBroadcast()
+    setStoppageChip(null)
+    setIntermission(buildIntermission(matchIndexRef.current, period, seedRef.current))
+    setPhase('intermission')
+  }
+
+  /** Continue: back to the ice for the next period (or the interrupted jump). */
+  function continueFromIntermission(): void {
+    setIntermission(null)
+    setPhase('playing')
+    const jump = pendingJumpRef.current
+    pendingJumpRef.current = null
+    if (jump !== null) {
+      _startFastForward(jump)
+      return
+    }
+    const v = viewRef.current
+    const dur = gameDurationRef.current
+    if (v && dur > 0) {
+      const at = v.progress * dur
+      lastAbsTRef.current = at
+      cursorRef.current?.seek(at)
+      rendererRef.current?.setSpeed(currentSpeed(planRef.current, at) * nudgeRef.current)
+    }
+    rendererRef.current?.play()
+  }
+
+  /** Cut to the instant replay: hold the live score, rewind to the build-up (then the extra angles). */
+  function _startReplay(goalAbsT: number): void {
+    pendingReplayRef.current = null
+    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current })
+    // W2/W3 S7 timing for the main replay, whatever the stream says
+    const main = clips[0]
+    if (main) {
+      main.from = Math.max(0, main.at - REPLAY_LEAD_S)
+      main.to = main.at + REPLAY_TAIL_S
+      main.speed = REPLAY_SPEED
+    }
+    _startSession({ kind: 'goal', clips, i: 0 })
+  }
+
+  /** Hold the live moment and play the session's first clip. */
+  function _startSession(session: ReplaySession): void {
+    const r = rendererRef.current
+    const dur = gameDurationRef.current
+    if (!r || dur <= 0 || session.clips.length === 0) {
+      sessionRef.current = session
+      _endReplay()
+      return
+    }
+    sessionRef.current = session
+    // keep the held moment across a session that follows straight on from another
+    if (!replayActiveRef.current) heldViewRef.current = viewRef.current
+    replaySkipRef.current = true
+    renderer3dRef.current?.setBoardHold(true)
+    setReplayActive(true)
+    replayActiveRef.current = true
+    _playClip()
+  }
+
+  function _playClip(): void {
+    const s = sessionRef.current
+    const r = rendererRef.current
+    const dur = gameDurationRef.current
+    const clip = s?.clips[s.i]
+    if (!s || !clip || !r || dur <= 0) { _endReplay(); return }
+    // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
+    // extra angles, a save from behind the net, a hit tight on the man hit
+    renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
+      ? {}
+      : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
+    replayEndAtRef.current = clip.to
+    r.seekFraction(Math.max(0, clip.from) / dur)
+    r.setSpeed(clip.speed)
+    r.play()
+    setReplayCaption({ session: s.kind, clip, i: s.i, n: s.clips.length, ...(s.period !== undefined ? { period: s.period } : {}) })
+  }
+
+  /** The clip ran its window: the next angle / moment, or back to the game. */
+  function _nextClip(): void {
+    const s = sessionRef.current
+    if (s && s.i + 1 < s.clips.length) {
+      s.i++
+      _playClip()
+      return
+    }
+    _endReplay()
+  }
+
   function _endReplay(): void {
+    const session = sessionRef.current
+    sessionRef.current = null
+    setReplayCaption(null)
     replaySeqRef.current++
     replaySkipRef.current = false
+    pendingReplayRef.current = null
+    replayEndAtRef.current = Infinity
     // Back to the LIVE moment the replay cut away from. (It used to resume
     // wherever the replay had got to — a few seconds before the goal — so the
     // goal played a third time, under a score that had dropped back a goal.)
     const live = replayActiveRef.current ? heldViewRef.current : null
     heldViewRef.current = null
     renderer3dRef.current?.setBoardHold(false)
+    renderer3dRef.current?.setReplay(null)
     setReplayActive(false)
     replayActiveRef.current = false
     setGoalBanner(null)
     if (goalBannerTimerRef.current) clearTimeout(goalBannerTimerRef.current)
+    // the reel hands back to the horn with the picture held (the intermission
+    // follows): a paused cut, never a frame of bodies snapping in "live" play
+    if (session?.kind === 'reel') rendererRef.current?.pause()
     if (live) rendererRef.current?.seekFraction(live.progress)
     // Resume normal plan speed and re-sync the commentary/SFX cursors to the
     // resume point so normal play doesn't replay a burst of crossed events.
@@ -771,6 +1396,7 @@ export function MatchViewer(props: {
       const planSpd = currentSpeed(planRef.current, at)
       rendererRef.current?.setSpeed(planSpd * nudgeRef.current)
     }
+    if (session?.kind === 'reel' && session.period !== undefined) _showIntermission(session.period, session.resumeJumpTo ?? null)
   }
 
   // ── Auto-scroll ticker ────────────────────────────────────────────────────────
@@ -785,8 +1411,7 @@ export function MatchViewer(props: {
   function handleDropPuck(mode: PlaybackMode): void {
     // User gesture — unlock the AudioContexts
     sfx.resume()
-    sfx.crowd(0.15)
-    boothRef.current?.resume()
+    sfx.startCrowd(0.3)
     pendingModeRef.current = mode
 
     const open = openForWatchMode(planRefB.current, compactPlanRef.current, mode)
@@ -815,6 +1440,8 @@ export function MatchViewer(props: {
     setLiveOverlays([])
     // Build speed plan for chosen mode
     planRef.current = planFor(game.stream, mode)
+    pulledRef.current = new Set()
+    pullUntilRef.current = -Infinity
     setPlaybackMode(mode)
     setPhase('playing')
 
@@ -831,7 +1458,7 @@ export function MatchViewer(props: {
         for (const c of planRefB.current.game) if (c.at < startAbsT) firedCuesRef.current.add(c.id)
       }
     }
-    const initSpd = dur > 0 ? currentSpeed(planRef.current, startAbsT) : 2
+    const initSpd = dur > 0 ? currentSpeed(planRef.current, startAbsT) : 1
     rendererRef.current?.setSpeed(initSpd)
     rendererRef.current?.play()
   }
@@ -846,6 +1473,105 @@ export function MatchViewer(props: {
     return () => window.removeEventListener('keydown', onKey)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase])
+
+  // ── DEV viewer-truth probe API (window.__viewerProbe) ────────────────────────
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
+  const probeViewerRef = useRef<() => ProbeViewerState>(() => ({ phase: 'hero', mode: 'full', replay: false, replayPending: false, ff: false, nudge: 1, shownScore: '' }))
+  probeViewerRef.current = () => {
+    const sv = (replayActiveRef.current ? heldViewRef.current : null) ?? viewRef.current
+    return {
+      phase: phaseRef.current,
+      mode: pendingModeRef.current,
+      replay: replayActiveRef.current,
+      ...(replayActiveRef.current && sessionRef.current ? { replayKind: sessionRef.current.clips[sessionRef.current.i]?.kind ?? 'goal' } : {}),
+      replayPending: replaySkipRef.current && !replayActiveRef.current,
+      ff: ffActiveRef.current,
+      nudge: nudgeRef.current,
+      shownScore: sv ? `${sv.homeScore}-${sv.awayScore}` : '',
+    }
+  }
+  const probeCtlRef = useRef({ handleDropPuck, skipPregame, handleSeek, endReplay: _endReplay, continueFromIntermission })
+  probeCtlRef.current = { handleDropPuck, skipPregame, handleSeek, endReplay: _endReplay, continueFromIntermission }
+  useEffect(() => {
+    const probe = probeRef.current
+    if (!probe) return
+    const homeIds = new Set(game.homePlayerIds)
+    const events = probeEventsOf(game.stream)
+    const clockMap = probeClockMapOf(game.stream)
+    const api = {
+      reset: (): void => probe.reset(),
+      drain: (): ProbeFrame[] => probe.drain(),
+      /** The frames so far, not drained (contact sheet debugging). */
+      peek: (): readonly ProbeFrame[] => probe.frames,
+      events: (): VTEvent[] => events,
+      state: () => ({
+        ...probeViewerRef.current(), clock: lastAbsTRef.current, duration: gameDurationRef.current,
+        home: game.homeAbbr, away: game.awayAbbr, frames: probe.frames.length, goalsSeen: probe.goals.length,
+        playing: viewRef.current?.playing ?? false,
+        ready: rendererRef.current !== null && gameDurationRef.current > 0,
+      }),
+      continueIntermission: (): void => probeCtlRef.current.continueFromIntermission(),
+      /** Contact sheet (scripts/dev/contact-sheet.mjs): hold the picture on a frame, then play on. */
+      pause: (): void => rendererRef.current?.pause(),
+      resume: (): void => rendererRef.current?.play(),
+      /** Contact sheet: hold the 3D camera on one bench (null = back to the director). */
+      benchCam: (side: 'home' | 'away' | null, playerId?: string): boolean => renderer3dRef.current?.debugBench(side, playerId) ?? false,
+      /** Contact sheet: a held close-up that follows its subject (a face, a sweater number, a stick at the puck, a coach, a bench). */
+      /** Which athletes the 3D view drew: 'owner/...' (the owner's own rig), 'blender/...' or 'procedural'. */
+      athletes: (): string => renderer3dRef.current?.debugInfo().athletes ?? 'none',
+      closeUp: (kind: 'face' | 'back' | 'side' | 'coach' | 'benchWide' | null, who?: string): boolean => renderer3dRef.current?.debugCloseUp(kind, who) ?? false,
+      dropPuck: (mode: PlaybackMode = 'full'): void => probeCtlRef.current.handleDropPuck(mode),
+      skipPregame: (): void => probeCtlRef.current.skipPregame(),
+      /** Cut to an absolute game second (as a scrub), keeping the score graphics honest. */
+      jumpTo: (absT: number): void => {
+        const dur = gameDurationRef.current
+        if (dur <= 0) return
+        if (replaySkipRef.current) probeCtlRef.current.endReplay()
+        let h = 0
+        let a = 0
+        for (const e of events) if (e.type === 'goal' && e.absT <= absT && e.scorer) { if (homeIds.has(e.scorer)) h++; else a++ }
+        prevScoreRef.current = { home: h, away: a }
+        probeCtlRef.current.handleSeek(Math.max(0, Math.min(1, absT / dur)))
+        rendererRef.current?.play()
+      },
+      report: () => runViewerTruth({ frames: probe.frames, ...meta() }),
+      /** Everything the detectors need except the frames (W3 S9b: a long clip spools its
+       *  frames to disk with drain() and is judged whole in node, viewer-truth.mjs). */
+      meta: () => meta(),
+    }
+    function meta(): Omit<VTInput, 'frames'> {
+      return {
+        geometry: probe!.geometry ?? FALLBACK_GEOMETRY, events, cues: probe!.cues, timers: probe!.timers, clockMap,
+        // a detected score change → the stream goal it belongs to
+        goals: probe!.goals.map((g) => {
+          const ev = [...events].reverse().find((e) => e.type === 'goal' && e.absT <= g.goalAbsT + 0.5)
+          return ev ? { ...g, goalAbsT: ev.absT } : g
+        }),
+      }
+    }
+    ;(window as unknown as { __viewerProbe?: unknown }).__viewerProbe = api
+    return () => {
+      const w = window as unknown as { __viewerProbe?: unknown }
+      if (w.__viewerProbe === api) delete w.__viewerProbe
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game])
+
+  // DEV (probe builds only): the live story plan, for the overlay stills runner.
+  useEffect(() => {
+    if (!probeRef.current) return
+    const api = {
+      plan: (): LiveStoryPlan => livePlanRef.current,
+      chances: (): BigChance[] => flowRef.current.chances,
+      facts: (): unknown => bctx.liveStory ?? null,
+    }
+    ;(window as unknown as { __story?: unknown }).__story = api
+    return () => {
+      const w = window as unknown as { __story?: unknown }
+      if (w.__story === api) delete w.__story
+    }
+  }, [bctx])
 
   // ── Controls ──────────────────────────────────────────────────────────────────
   function handleToggleRenderer(): void {
@@ -865,6 +1591,8 @@ export function MatchViewer(props: {
       resumeRef.current = { absT: 0, playing: true, mode: pendingModeRef.current }
     }
     if (replayActiveRef.current || replaySkipRef.current) {
+      sessionRef.current = null
+      setReplayCaption(null)
       replaySkipRef.current = false
       heldViewRef.current = null
       replayActiveRef.current = false
@@ -883,13 +1611,37 @@ export function MatchViewer(props: {
 
   function handleCamPreset(preset: CameraPreset): void {
     setCamPreset(preset)
+    writeMatchCamera(preset)
     renderer3dRef.current?.setCamera(preset)
   }
 
-  function handleCommentaryToggle(): void {
-    const next = !commentaryOn
-    setCommentaryEnabled(next)
-    setCommentaryOn(next)
+  const menName = (id: string): string =>
+    id === REF_HELMET ? 'Referee' : id === LINESMAN_HELMET ? 'Linesman' : `${game.playerNumbers?.[id] ?? ''} ${surnameOf(game.playerNames[id] ?? '')}`.trim()
+  /** Click a man on the ice: his helmet camera is one more click away. Anywhere else puts it away. */
+  function handlePick(e: React.MouseEvent): void {
+    const r = renderer3dRef.current
+    const b = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - b.left
+    const y = e.clientY - b.top
+    const id = r && phase === 'playing' && !replayActive ? r.pickPlayer(x, y) : null
+    setPicked(id ? { id, x: Math.max(100, Math.min(b.width - 100, x)), y } : null)
+  }
+  useEffect(() => {
+    if (!picked) return
+    const t = setTimeout(() => setPicked(null), 4000)
+    return () => clearTimeout(t)
+  }, [picked])
+
+  function handleDirectorPace(p: DirectorPace): void {
+    setDirectorPace(p)
+    writeDirectorPace(p)
+    renderer3dRef.current?.setDirectorPace(p)
+  }
+
+  function handleHelmetPlayer(id: string): void {
+    setHelmetPlayer(id)
+    const r = renderer3dRef.current
+    if (r instanceof Rink3dRenderer) r.setHelmetPlayer(id || null)
   }
 
   function handlePresentation(p: PresentationSetting): void {
@@ -901,6 +1653,35 @@ export function MatchViewer(props: {
     const next = !sfxEnabled
     setSfxEnabled(next)
     sfx.setEnabled(next)
+  }
+
+  function handleStoryToggle(): void {
+    const next = !storyOn
+    setStoryOn(next)
+    writeFlag(LS_STORY, next)
+    if (!next) clearStory()
+  }
+
+  function handleReplayAnglesToggle(): void {
+    const next = !replayAngles
+    setReplayAngles(next)
+    writeFlag(LS_REPLAY_ANGLES, next)
+    // off mid-package: this angle is the last one
+    const s = sessionRef.current
+    if (!next && s?.kind === 'goal') s.clips = s.clips.slice(0, s.i + 1)
+  }
+
+  function handlePeriodReelToggle(): void {
+    const next = !periodReelOn
+    setPeriodReelOn(next)
+    writeFlag(LS_PERIOD_REEL, next)
+    if (!next && sessionRef.current?.kind === 'reel') _endReplay()
+  }
+
+  function handleChanceToggle(): void {
+    const next = !chancePulls
+    setChancePulls(next)
+    writeFlag(LS_CHANCES, next)
   }
 
   function handleNudge(mult: number): void {
@@ -918,28 +1699,145 @@ export function MatchViewer(props: {
 
   function handlePause(): void {
     rendererRef.current?.toggle()
-    schedulerRef.current?.cancel()
   }
 
   function handleSeek(fraction: number): void {
-    rendererRef.current?.seekFraction(fraction)
+    seekingRef.current = true
+    try {
+      rendererRef.current?.seekFraction(fraction)
+    } finally {
+      seekingRef.current = false
+    }
     clearBroadcast()
+    pullUntilRef.current = -Infinity
     const dur = gameDurationRef.current
     if (dur > 0) {
       const at = fraction * dur
       // Seeking back re-arms the cues after the seek point.
       const fired = firedCuesRef.current
       for (const c of planRefB.current.game) if (c.at > at) fired.delete(c.id)
+      for (const w of [...stopDoneRef.current]) if (w > at) stopDoneRef.current.delete(w)
+      // A scrub past a break skips it; a scrub back before one re-arms it.
+      for (const b of matchIndexRef.current.intermissions) {
+        if (b.absT <= at) shownBreaksRef.current.add(b.period)
+        else shownBreaksRef.current.delete(b.period)
+      }
       const backfill = commentaryLinesRef.current.filter((l) => l.absT <= at)
       setVisibleLines(backfill.slice(-50))
       lastCommentaryAbsT.current = at
       lastAbsTRef.current        = at
+      storyAbsRef.current        = at
       cursorRef.current?.seek(at)
+      // back before a goal, it can be scored (and celebrated) again; ahead of one, it is on the board
+      if (timelineRef.current) prevScoreRef.current = timelineRef.current.scoreAt(at)
+      lastGoalEventRef.current = null
+      postgameDismissedRef.current = postgameDismissedRef.current && at >= dur - 0.5
       // Also apply correct plan speed at seek destination
       const planSpd = currentSpeed(planRef.current, at)
       rendererRef.current?.setSpeed(planSpd * nudgeRef.current)
     }
   }
+
+  /** The live place in the game: a replay holds it. */
+  function nowAt(): number {
+    const v = replayActiveRef.current ? heldViewRef.current : viewRef.current
+    return (v?.progress ?? 0) * gameDurationRef.current
+  }
+  const barLocked = (): boolean => replayActiveRef.current || ffActiveRef.current
+  function seekTo(t: number): void {
+    const dur = gameDurationRef.current
+    if (dur <= 0 || barLocked()) return
+    // a goal replay waiting its turn belongs to the moment being left
+    pendingReplayRef.current = null
+    replaySkipRef.current = false
+    bannerUntilRef.current = Infinity
+    setGoalBanner(null)
+    handleSeek(Math.max(0, Math.min(1, t / dur)))
+  }
+  /** Back, or ahead. Ahead of the furthest point is a decision to skip: what it passes is shown. */
+  const handleSkip = (s: number): void => {
+    const at = nowAt()
+    // (the end of a period stops a skip: the intermission is not jumped by accident)
+    const brk = s > 0 ? matchIndexRef.current.intermissions.find((b) => b.absT > at + 0.5 && b.absT <= at + s && !shownBreaksRef.current.has(b.period)) : undefined
+    seekTo(brk ? brk.absT - 0.2 : at + s)
+  }
+  function handleFrame(dir: 1 | -1): void {
+    if (barLocked() || viewRef.current?.playing) return
+    const r = rendererRef.current
+    if (dir > 0 && r instanceof Rink3dRenderer) r.stepFrame(1 / 30)
+    else seekTo(nowAt() + dir / 30)
+  }
+  function handleLive(): void {
+    seekTo(furthestRef.current.t)
+    rendererRef.current?.play()
+  }
+  function toggleFull(): void {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    else if (full) setFull(false)
+    else {
+      setFull(true)
+      // (off-screen and test windows refuse it: the layout still fills the window)
+      void document.documentElement.requestFullscreen().catch(() => undefined)
+    }
+  }
+  useEffect(() => {
+    const onChange = (): void => { if (!document.fullscreenElement) setFull(false) }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    }
+  }, [])
+  useEffect(() => {
+    const id = requestAnimationFrame(() => rendererRef.current?.resize())
+    return () => cancelAnimationFrame(id)
+  }, [full])
+
+  /** Clip: what the last thing that happened was, else the last ten seconds. */
+  function openClip(open: boolean): void {
+    openPanel('clip')(open)
+    if (!open) { setClip(null); return }
+    rendererRef.current?.pause()
+    const at = nowAt()
+    const far = furthestRef.current.t
+    const last = revealed(marks, at).filter((m) => m.kind !== 'period' && at - m.t < 45).pop()
+    setClip(clipDraftOf(last ?? null, at, far, camPreset, helmetPlayer, game))
+  }
+  async function keepClip(d: ClipDraft): Promise<void> {
+    try {
+      await saveReplay(buildReplay(game, gameDurationRef.current, { name: d.name, from: d.from, to: Math.min(d.to, furthestRef.current.t), at: d.at, camera: d.camera, kits: kitsRef.current }))
+      toast('Saved to My Replays', 'success')
+      openClip(false)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'The replay could not be saved', 'error')
+    }
+  }
+
+  // The match's keys. (A replay on screen has its own: Space, Enter or Esc ends it.)
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  keysRef.current = (e) => {
+    if (phase !== 'playing' || e.ctrlKey || e.metaKey || e.altKey) return
+    const el = e.target as HTMLElement | null
+    if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) {
+      // a slider keeps its arrows; typing keeps everything
+      if (!(el instanceof HTMLInputElement && el.type === 'range' && !e.key.startsWith('Arrow'))) return
+    }
+    if (replayActiveRef.current && e.key.toLowerCase() !== 'm' && e.key.toLowerCase() !== 'f') return
+    const act: Record<string, () => void> = {
+      ' ': handlePause, k: handlePause, j: () => handleSkip(-10), l: () => handleSkip(10),
+      arrowleft: () => handleSkip(e.shiftKey ? -30 : -5), arrowright: () => handleSkip(e.shiftKey ? 30 : 5),
+      ',': () => handleFrame(-1), '.': () => handleFrame(1), f: toggleFull, m: handleSfxToggle, c: () => openClip(!clip),
+    }
+    const go = act[e.key.toLowerCase()]
+    if (!go) return
+    e.preventDefault()
+    go()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => keysRef.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   function handleReplayPref(p: ReplayPref): void {
     writeReplayPref(p)
@@ -963,7 +1861,12 @@ export function MatchViewer(props: {
   // Scorebug power-play strip, from the stream's own penalties.
   const absNow = view ? view.progress * gameDurationRef.current : 0
   const ppNow = ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
+  const ppLabel = (w: NonNullable<typeof ppNow>, at: number): string => {
+    const left = ppSecondsLeft(w, ppClockMap, at)
+    return left === null ? ppRemaining(w.toAbsT, at) : ppRemaining(left, 0)
+  }
   const showBroadcast = presentation !== 'off'
+  showBroadcastRef.current = showBroadcast
 
   const userSide = game.userIsHome ? 'home' : 'away'
 
@@ -974,40 +1877,150 @@ export function MatchViewer(props: {
     ? { ...view, homeScore: held.homeScore, awayScore: held.awayScore, clock: held.clock, period: held.period }
     : view
 
+  // Live stats (SOG on the bug, the side panel): folded to the LIVE clock
+  // (held through a replay), bucketed to 2 game-seconds so the fold runs a few
+  // times a second of play rather than every frame.
+  const liveAbsT = ffAbs ?? ((held ?? view) ? (held ?? view)!.progress * gameDurationRef.current : 0)
+  const liveBucket = phase === 'hero' || phase === 'pregame' ? -1 : Math.floor(liveAbsT / 2) * 2
+  const liveStats: MatchStats | null = useMemo(
+    () => (liveBucket < 0 ? null : computeMatchStats(matchIndex, liveBucket)),
+    [matchIndex, liveBucket],
+  )
+  // Flow strip: momentum + the shots so far, on the same 2-second bucket.
+  const flowShots = useMemo(() => (liveBucket < 0 ? [] : shotsUpTo(flow, liveBucket)), [flow, liveBucket])
+  const flowMomentum = liveBucket < 0 ? 0 : momentumAt(flow, liveAbsT)
+  const flowFlash = useMemo(
+    () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket)[0] ?? null),
+    [flow, liveBucket],
+  )
+  const milestoneUp = liveOverlays.some((c) => c.data.kind === 'milestone')
+
+  // The final horn → the postgame screen (F-5), once any goal replay is done.
+  const ended = !!view?.ended
+  useEffect(() => {
+    if (phase !== 'playing' || !ended || replayActive || postgameDismissedRef.current) return
+    const t = setTimeout(() => {
+      if (replaySkipRef.current || postgameDismissedRef.current) return
+      setPostgame(buildPostgame(matchIndexRef.current))
+      setPhase('postgame')
+    }, 1400)
+    return () => clearTimeout(t)
+  }, [phase, ended, replayActive])
+
+  function stayOnIce(): void {
+    postgameDismissedRef.current = true
+    setPostgame(null)
+    setPhase('playing')
+  }
+
+  function handlePanel(next: SideTab | 'closed'): void {
+    writePanelPref(next)
+    setPanel(next)
+    requestAnimationFrame(() => rendererRef.current?.resize())
+  }
+
+  const feed = (
+    <div ref={tickerRef} style={{ ...tickerScrollStyle, padding: 0 }}>
+      {visibleLines.length === 0 ? (
+        <div style={{ color: MUTED, fontSize: 12, padding: '8px 4px' }}>
+          {phase === 'hero' ? 'Pick a mode to begin…' : 'Awaiting first event…'}
+        </div>
+      ) : (
+        visibleLines.map((line, i) => (
+          <div key={`${line.absT}-${i}`} style={{
+            padding: '5px 4px',
+            borderBottom: `1px solid rgba(42,34,64,0.4)`,
+            fontSize: 12, lineHeight: 1.4,
+            color: line.importance === 3 ? '#ffd700' : line.importance === 2 ? 'var(--text)' : MUTED,
+            fontWeight: line.importance === 3 ? 700 : 400,
+            background: line.importance === 3 ? 'rgba(255,215,0,0.06)' : 'transparent',
+          }}>
+            <span style={{ color: MUTED, fontSize: 10, marginRight: 4 }}>{line.clock}</span>
+            {line.text}
+          </div>
+        ))
+      )}
+    </div>
+  )
+
+  // The bar, redrawn ten times a second and when something on it changes, not with every frame of the picture (the
+  // handlers it is given read the game off refs; the settings they close over are in the list).
+  const barAt = Math.floor((held ? held.progress * gameDurationRef.current : ffAbs ?? absNow) * 10) / 10
+  const bar = useMemo(() => (phase !== 'playing' ? null : (
+    <PlaybackBar
+      axis={axis} marks={marks} names={game.playerNames} abbrs={abbrs} inks={inks}
+      at={barAt} furthest={furthestRef.current.t}
+      playing={!!view?.playing} ended={ended} locked={replayActive || ffClock !== null}
+      onToggle={handlePause} onSeek={seekTo} onSkip={handleSkip} onFrame={handleFrame} onLive={handleLive}
+      range={clip ? { from: clip.from, to: clip.to } : null} zoom={clip?.zoom ?? null}
+      onRange={(r) => setClip((c) => (c ? { ...c, ...r } : c))}
+      volume={<VolumeControl on={sfxEnabled} onMute={handleSfxToggle} open={barPanel === 'sound'} onOpen={openPanel('sound')} />}
+      speed={
+        <BarMenu icon={Icons.FastForward} title="Speed" label={`${nudge}×`} open={barPanel === 'speed'} onOpen={openPanel('speed')}>
+          <BarChoice label="Speed" value={nudge} options={NUDGE_MULTIPLIERS.map((m) => ({ id: m as number, label: `${m}×` }))} onPick={handleNudge} />
+        </BarMenu>
+      }
+      right={<>
+        {rendererMode === '3d' && (
+          <BarMenu icon={Icons.Broadcast} title="Camera" label={CAMERA_LABELS[camPreset]} open={barPanel === 'camera'} onOpen={openPanel('camera')}>
+            <h4>Camera</h4>
+            <BarChoice label="View" value={camPreset} options={CAMERA_PRESETS.map((c) => ({ id: c, label: CAMERA_LABELS[c], ...(CAMERA_HINTS[c] ? { hint: CAMERA_HINTS[c] } : {}) }))} onPick={handleCamPreset} />
+            {camPreset === 'director' && <BarChoice label="Cuts" value={directorPace} options={DIRECTOR_PACES} onPick={handleDirectorPace} />}
+            {camPreset === 'helmet' && (
+              <label className="pb-field"><span>Whose helmet</span>
+                <select value={helmetPlayer} onChange={(e) => handleHelmetPlayer(e.target.value)}>
+                  <option value="">Nearest the play</option>
+                  <HelmetOptions men={helmetOptions} />
+                </select>
+              </label>
+            )}
+          </BarMenu>
+        )}
+        <BarMenu icon={Icons.Cut} title="Clip (C)" label="Clip" sticky open={barPanel === 'clip'} onOpen={openClip}>
+          {clip && <ClipPanel draft={clip} onChange={setClip} men={helmetOptions} span={(t) => axis.clockAt(t)} onSave={(d) => void keepClip(d)} canSave={replayBridge() !== null} />}
+        </BarMenu>
+        <BarMenu icon={Icons.Star} title="Highlights so far" label="Highlights" open={barPanel === 'events'} onOpen={openPanel('events')} wide>
+          <EventList marks={revealed(marks, furthestRef.current.t)} names={game.playerNames} abbrs={abbrs} inks={inks}
+            onPick={(t) => { setBarPanel(null); seekTo(t); rendererRef.current?.play() }}
+            onReplays={() => { setBarPanel(null); rendererRef.current?.pause(); useMyReplays.getState().show() }} />
+        </BarMenu>
+        <BarMenu icon={Icons.Settings} title="Match settings" open={barPanel === 'settings'} onOpen={openPanel('settings')}>
+          <h4>Match settings</h4>
+          <BarChoice label="Picture" value={rendererMode} options={[{ id: '3d', label: '3D' }, { id: '2d', label: '2D' }]} onPick={(m) => { if (m !== rendererMode) handleToggleRenderer() }} />
+          <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
+          <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
+          <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
+          <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
+          <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
+          {playbackMode !== 'full' && <BarChoice label="Pull big chances into the highlights" value={chancePulls ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== chancePulls) handleChanceToggle() }} />}
+        </BarMenu>
+        <BarButton icon={full ? Icons.Minimize : Icons.Maximize} title={full ? 'Leave full screen (F)' : 'Full screen (F)'} active={full} onClick={toggleFull} />
+      </>}
+    />
+  )),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full])
+
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
-    <section style={{ position: 'relative' }}>
-      {/* ── Top bar ────────────────────────────────────────────────────── */}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        marginBottom: 12, gap: 10, flexWrap: 'wrap',
-      }}>
-        <Scoreboard game={game} view={shownView} userSide={userSide} replay={replayActive} />
+    <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
+      {/* ── Top bar ──────────────────────────────────────────────────────
+          One scoreboard only: the broadcast bug on the ice (F-23). */}
+      <div className="match-head">
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+          <span className="match-head-teams">
+            {game.awayAbbr} <span style={{ color: MUTED, fontWeight: 600 }}>@</span> {game.homeAbbr}
+          </span>
+          <span style={{ color: MUTED, fontSize: 12 }}>{game.awayName} at {game.homeName}</span>
+        </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* 2D / 3D toggle */}
-          <div style={{ display: 'flex', gap: 4 }}>
-            {(['3d', '2d'] as const).map((m) => (
-              <button key={m} className="btn btn-ghost"
-                onClick={() => { if (rendererMode !== m) handleToggleRenderer() }}
-                style={rendererMode === m ? modeActiveStyle : {}}
-                title={`Switch to ${m.toUpperCase()} view`}
-              >{m.toUpperCase()}</button>
-            ))}
-          </div>
-
-          {/* Broadcast booth commentary (pre-rendered; off by default) */}
-          <button className="btn btn-ghost" onClick={handleCommentaryToggle}
-            title={commentaryOn ? 'Mute the broadcast booth' : 'Turn on booth commentary (experimental)'}
-            style={commentaryOn ? modeActiveStyle : { opacity: 0.5 }}>
-            <Icon size={14}>{commentaryOn ? <Icons.Volume /> : <Icons.VolumeOff />}</Icon> Commentary
-          </button>
-
-          {/* SFX toggle */}
-          <button className="btn btn-ghost" onClick={handleSfxToggle}
-            title={sfxEnabled ? 'Mute SFX' : 'Enable SFX'}
-            style={sfxEnabled ? modeActiveStyle : { opacity: 0.5 }}>
-            <Icon size={14}>{sfxEnabled ? <Icons.Volume /> : <Icons.VolumeOff />}</Icon> SFX
+          {/* Match panel: live stats / ratings / feed beside the ice (F-6) */}
+          <button className="btn btn-ghost" onClick={() => handlePanel(panel === 'closed' ? 'stats' : 'closed')}
+            title={panel === 'closed' ? 'Show the match panel (stats, ratings, feed)' : 'Hide the match panel'}
+            style={panel !== 'closed' ? modeActiveStyle : undefined}>
+            <Icon size={14}><Icons.Chart /></Icon> Match panel
           </button>
 
           <button onClick={props.onClose} className="btn">
@@ -1016,26 +2029,43 @@ export function MatchViewer(props: {
         </div>
       </div>
 
-      {/* ── Main layout: viewport + commentary ─────────────────────────── */}
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+      {/* ── The stage: viewport + match panel, the playback bar under them ── */}
+      <div className={`match-stage${full ? ' full' : ''}`}>
+      <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
-        <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-          <div ref={hostRef} style={{
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size' }}>
+          <div ref={hostRef} className="match-canvas" onClick={handlePick} style={{
             width: '100%', aspectRatio: '2.35 / 1',
+            // (the 3D picture takes the height the window has, up to 16:9; the 2D rink is drawn 2.35 wide)
+            ...(rendererMode === '3d' ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 
           {/* Broadcast package: scorebug + TV graphics over either renderer */}
-          {showBroadcast && phase !== 'hero' && (
+          {phase !== 'hero' && (
             <div className="bc-layer">
-              {phase === 'playing' && (
+              {phase === 'playing' && !ffClock && (
                 <Scorebug ctx={bctx} view={shownView} pp={replayActive ? null : ppNow}
-                  ppRemaining={ppNow ? ppRemaining(ppNow.toAbsT, absNow) : null} replay={replayActive} />
+                  ppRemaining={ppNow ? ppLabel(ppNow, absNow) : null} replay={replayActive}
+                  sog={liveStats ? { home: liveStats.home.shots, away: liveStats.away.shots } : null} />
               )}
-              {phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
-              <BroadcastOverlayLayer ctx={bctx} live={liveOverlays}
-                projector={projectorOf(rendererRef.current)} bounds={hostSize} />
+              {showBroadcast && phase === 'pregame' && <div className="bc-live"><i /> LIVE</div>}
+              {showBroadcast && (
+                <BroadcastOverlayLayer ctx={bctx} live={liveOverlays}
+                  projector={projectorOf(rendererRef.current)} bounds={hostSize} />
+              )}
+              {/* Live story layer: the career on screen, the bench, the flow */}
+              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (
+                <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
+                  flash={playbackMode === 'full' ? flowFlash : null} />
+              )}
+              {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && (
+                <div className="st-in" key={storyLT.id}><StoryLowerThird ctx={bctx} beat={storyLT} /></div>
+              )}
+              {storyOn && phase === 'playing' && benchBeat && !ffClock && (
+                <div className="st-in" key={benchBeat.id}><BenchCam ctx={bctx} beat={benchBeat} /></div>
+              )}
             </div>
           )}
           {phase === 'pregame' && (
@@ -1051,7 +2081,7 @@ export function MatchViewer(props: {
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
                   <Icon color="var(--violet-h)" style={{ fontSize: 36 }}><Icons.Replay /></Icon>
                 </div>
-                <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--text)', letterSpacing: 1 }}>
+                <div style={{ fontFamily: 'var(--display)', fontSize: 31, lineHeight: 1, fontWeight: 800, color: 'var(--text)', letterSpacing: 0 }}>
                   DROP THE PUCK
                 </div>
                 <div style={{ color: MUTED, fontSize: 13, marginTop: 6 }}>
@@ -1061,20 +2091,26 @@ export function MatchViewer(props: {
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <ModeCard
                   title="Full Game"
-                  subtitle="~10 min"
-                  desc="2× with drama at 1×"
+                  subtitle={MODE_TIMES.full}
+                  desc="Every shift, drama at 1×"
                   onClick={() => handleDropPuck('full')}
                 />
                 <ModeCard
                   title="Extended"
-                  subtitle="~4 min"
-                  desc="All highlights at 1.5×"
+                  subtitle={MODE_TIMES.extended}
+                  desc="Every chance, save, penalty and hit"
                   onClick={() => handleDropPuck('extended')}
                 />
                 <ModeCard
+                  title="Comprehensive"
+                  subtitle={MODE_TIMES.comprehensive}
+                  desc="Goals, big saves, fights, posts, big hits"
+                  onClick={() => handleDropPuck('comprehensive')}
+                />
+                <ModeCard
                   title="Key Moments"
-                  subtitle="~60 sec"
-                  desc="Fast-forward to every goal"
+                  subtitle={MODE_TIMES.key}
+                  desc="Goals only"
                   onClick={() => handleDropPuck('key')}
                 />
               </div>
@@ -1095,6 +2131,43 @@ export function MatchViewer(props: {
             <div style={{ ...replayBadgeStyle, ...(showBroadcast ? { top: 48 } : {}) }}>REPLAY</div>
           )}
 
+          {/* Replay package: the angle / the moment, and the reel's place in the period */}
+          {replayActive && replayCaption && (
+            <div style={replayCaptionStyle} role="status" aria-live="polite">
+              {replayCaption.session === 'reel' && replayCaption.period !== undefined && (
+                <div style={{ fontSize: 10, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>
+                  {(PERIOD_WORDS[replayCaption.period] ?? 'OT')} PERIOD HIGHLIGHTS · {replayCaption.i + 1}/{replayCaption.n}
+                </div>
+              )}
+              {replayCaption.session === 'goal' && replayCaption.n > 1 && (
+                <div style={{ fontSize: 10, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>
+                  {replayCaption.clip.angleLabel} · {replayCaption.i + 1}/{replayCaption.n}
+                </div>
+              )}
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{clipCaption(replayCaption.clip, game.playerNames)}</div>
+            </div>
+          )}
+          {replayActive && replayCaption?.session === 'reel' && (
+            <button className="bc-skip" onClick={() => _endReplay()} title="Skip the period highlights (Space)">
+              SKIP HIGHLIGHTS ›
+            </button>
+          )}
+
+          {/* Whose eyes these are, while the Director is in a helmet */}
+          {eyesOf && !replayActive && phase === 'playing' && (
+            <div style={eyesTagStyle}>
+              <span style={{ fontSize: 9, letterSpacing: 2, color: '#ffd700', fontWeight: 800 }}>HELMET CAM</span>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{menName(eyesOf)}</span>
+            </div>
+          )}
+
+          {picked && phase === 'playing' && !replayActive && (
+            <button className="btn btn-primary btn-sm pb-pick" style={{ left: picked.x, top: Math.max(44, picked.y) }}
+              onClick={() => { handleHelmetPlayer(picked.id); handleCamPreset('helmet'); setPicked(null) }}>
+              Helmet cam: {menName(picked.id)}
+            </button>
+          )}
+
           {/* Stoppage chip */}
           {stoppageChip && (
             <div style={stoppageChipStyle}>{stoppageChip}</div>
@@ -1102,49 +2175,29 @@ export function MatchViewer(props: {
 
           {/* Fast-forward interstitial: the spinning clock between highlights */}
           {ffClock && (
-            <div style={ffOverlayStyle}>
-              <div style={{ fontSize: 12, letterSpacing: 2, color: MUTED, marginBottom: 6 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon size={14}><Icons.FastForward /></Icon> FAST-FORWARDING</span>
-              </div>
-              <div style={{ fontSize: 44, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>
-                {ffClock}
-              </div>
-              <div style={{ fontSize: 12, color: MUTED, marginTop: 6 }}>{playbackMode === 'key' ? 'to the next goal…' : 'to the next highlight…'}</div>
-            </div>
+            <DeadAir clock={ffClock} mode={playbackMode} stats={ffInfo?.stats ?? null} abbrs={abbrs} line={ffInfo?.line ?? null} />
           )}
         </div>
 
-        {/* ── Commentary ticker ──────────────────────────────────────────── */}
-        <div style={tickerContainerStyle}>
-          <div style={tickerHeaderStyle}>
-            <span style={{ color: MUTED, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
-              Commentary
-            </span>
+        {/* ── Match panel: stats / ratings / feed, beside the ice so it never
+            covers the play (F-6). Works the same over 2D and 3D. ────────── */}
+        {panel !== 'closed' && liveStats && (
+          <LiveMatchPanel stats={liveStats} index={matchIndex} inks={inks}
+            tab={panel} onTab={handlePanel} height={hostSize.h} feed={feed} />
+        )}
+        {panel !== 'closed' && !liveStats && (
+          <div style={tickerContainerStyle}>
+            <div style={tickerHeaderStyle}>
+              <span style={{ color: MUTED, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
+                Play-by-play
+              </span>
+            </div>
+            {feed}
           </div>
-          <div ref={tickerRef} style={tickerScrollStyle}>
-            {visibleLines.length === 0 ? (
-              <div style={{ color: MUTED, fontSize: 12, padding: '8px 4px' }}>
-                {phase === 'hero' ? 'Pick a mode to begin…' : 'Awaiting first event…'}
-              </div>
-            ) : (
-              visibleLines
-                .filter((l) => l.importance >= 2 || true) // show all; can filter here
-                .map((line, i) => (
-                  <div key={`${line.absT}-${i}`} style={{
-                    padding: '5px 4px',
-                    borderBottom: `1px solid rgba(42,34,64,0.4)`,
-                    fontSize: 12, lineHeight: 1.4,
-                    color: line.importance === 3 ? '#ffd700' : line.importance === 2 ? 'var(--text)' : MUTED,
-                    fontWeight: line.importance === 3 ? 700 : 400,
-                    background: line.importance === 3 ? 'rgba(255,215,0,0.06)' : 'transparent',
-                  }}>
-                    <span style={{ color: MUTED, fontSize: 10, marginRight: 4 }}>{line.clock}</span>
-                    {line.text}
-                  </div>
-                ))
-            )}
-          </div>
-        </div>
+        )}
+      </div>
+
+      {bar}
       </div>
 
       {err && (
@@ -1156,78 +2209,16 @@ export function MatchViewer(props: {
         </pre>
       )}
 
-      {/* ── Playback controls (only visible after mode is picked) ───────── */}
-      {phase === 'playing' && (
-        <div style={{ marginTop: 12 }}>
-          {/* Row 1: pause + scrubber + nudge */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" style={{ minWidth: 88 }} onClick={handlePause}>
-              {view?.playing
-                ? <><Icon size={14}><Icons.Pause /></Icon> Pause</>
-                : view?.ended
-                  ? <><Icon size={14}><Icons.Restart /></Icon> Replay</>
-                  : <><Icon size={14}><Icons.Play /></Icon> Play</>}
-            </button>
-
-            <input type="range" min={0} max={1000}
-              value={Math.round((view?.progress ?? 0) * 1000)}
-              onChange={(e) => handleSeek(Number(e.target.value) / 1000)}
-              style={{ flex: 1, minWidth: 120 }}
-            />
-
-            {/* Nudge buttons — relative to plan speed */}
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <span style={{ color: MUTED, fontSize: 11 }}>Speed:</span>
-              {NUDGE_MULTIPLIERS.map((m) => (
-                <button key={m} className="btn"
-                  style={nudge === m ? { ...speedActiveStyle, fontSize: 12, padding: '4px 8px' } : { fontSize: 12, padding: '4px 8px' }}
-                  onClick={() => handleNudge(m)}
-                  title={m === 1 ? 'Plan speed' : m < 1 ? 'Half speed' : 'Double speed'}
-                >
-                  {m}×
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Row 2: camera presets (3D only) */}
-          {rendererMode === '3d' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
-              <span style={{ color: MUTED, fontSize: 12 }}>Camera:</span>
-              {CAMERA_PRESETS.map((preset) => (
-                <button key={preset} className="btn"
-                  style={{ fontSize: 12, padding: '5px 10px', ...(camPreset === preset ? speedActiveStyle : {}) }}
-                  onClick={() => handleCamPreset(preset)}>
-                  {preset.charAt(0).toUpperCase() + preset.slice(1)}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Row 3: broadcast presentation + booth status */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <span style={{ color: MUTED, fontSize: 12 }}>Presentation:</span>
-            {(['full', 'compact', 'off'] as const).map((p) => (
-              <button key={p} className="btn"
-                style={{ fontSize: 12, padding: '4px 10px', ...(presentation === p ? speedActiveStyle : {}) }}
-                onClick={() => handlePresentation(p)}>
-                {p.charAt(0).toUpperCase() + p.slice(1)}
-              </button>
-            ))}
-            <span style={{ color: MUTED, fontSize: 12, marginLeft: 8 }}>Replays:</span>
-            {(['auto', 'on', 'off'] as const).map((p) => (
-              <button key={p} className="btn"
-                title={p === 'auto' ? 'Goal replays in Full and Extended, none in Key Moments' : p === 'on' ? 'Replay every goal' : 'No replays'}
-                style={{ fontSize: 12, padding: '4px 10px', ...(replayPref === p ? speedActiveStyle : {}) }}
-                onClick={() => handleReplayPref(p)}>
-                {p === 'auto' ? 'Auto' : p === 'on' ? 'On' : 'Off'}
-              </button>
-            ))}
-            {commentaryOn && namesPending > 0 && (
-              <span style={{ color: MUTED, fontSize: 11 }}>Booth: preparing {namesPending} name clips…</span>
-            )}
-          </div>
-        </div>
+      {/* ── Intermission (F-3) and postgame (F-5): screens in the flow ──── */}
+      {phase === 'intermission' && intermission && (
+        <IntermissionScreen report={intermission} abbrs={abbrs} inks={inks} userSide={userSide}
+          onContinue={continueFromIntermission}
+          {...(storyOn && livePlan.room[intermission.period] ? { room: livePlan.room[intermission.period] } : {})}
+          {...(props.intermissionDecisions ? { decisions: props.intermissionDecisions } : {})} />
+      )}
+      {phase === 'postgame' && postgame && (
+        <PostgameScreen report={postgame} abbrs={abbrs} inks={inks} names={game.playerNames}
+          playoff={bctx.playoff} onBack={props.onClose} onStay={stayOnIce} />
       )}
     </section>
   )
@@ -1249,57 +2240,17 @@ function ModeCard(props: {
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
-        width: 150, padding: '16px 12px', textAlign: 'center',
+        width: 160, padding: '16px 12px', textAlign: 'center', whiteSpace: 'normal',
         background: hover ? 'var(--bg3)' : 'var(--bg2)',
-        border: `1px solid ${hover ? 'var(--violet)' : 'var(--line)'}`,
+        border: `1px solid ${hover ? 'var(--accent)' : 'rgba(var(--rs-ice-rgb), 0.22)'}`,
         borderRadius: 10, cursor: 'pointer', transition: 'all 0.15s ease',
         display: 'flex', flexDirection: 'column', gap: 4,
       }}
     >
-      <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text)' }}>{props.title}</span>
+      <span style={{ fontWeight: 700, fontSize: 19, color: 'var(--text)' }}>{props.title}</span>
       <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--violet-h)' }}>{props.subtitle}</span>
-      <span style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{props.desc}</span>
+      <span style={{ fontFamily: 'var(--rs-font-body)', fontWeight: 400, fontSize: 11, letterSpacing: 0, color: 'var(--muted)', marginTop: 4 }}>{props.desc}</span>
     </button>
-  )
-}
-
-function Scoreboard(props: {
-  game: WatchedGame
-  view: MatchView | null
-  userSide: 'home' | 'away'
-  replay?: boolean
-}): JSX.Element {
-  const { game, view } = props
-  const periodLabel = view ? (view.period > 3 ? 'OT' : `P${view.period}`) : 'P1'
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 16,
-      background: PANEL, borderRadius: 8, padding: '10px 18px',
-    }}>
-      <TeamScore abbr={game.awayAbbr} score={view?.awayScore ?? 0}
-        color={game.awayColors.primary} mine={props.userSide === 'away'} />
-      <div style={{ textAlign: 'center', minWidth: 72 }}>
-        <div style={{ fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-          {view?.clock ?? '20:00'}
-        </div>
-        <div style={{ color: props.replay ? '#ffd700' : 'var(--muted)', fontSize: 11, fontWeight: props.replay ? 800 : 400, letterSpacing: props.replay ? 1 : 0 }}>
-          {props.replay ? 'REPLAY' : periodLabel}
-        </div>
-      </div>
-      <TeamScore abbr={game.homeAbbr} score={view?.homeScore ?? 0}
-        color={game.homeColors.primary} mine={props.userSide === 'home'} />
-    </div>
-  )
-}
-
-function TeamScore(props: { abbr: string; score: number; color: number; mine: boolean }): JSX.Element {
-  const hex = `#${props.color.toString(16).padStart(6, '0')}`
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ width: 10, height: 10, borderRadius: '50%', background: hex, flexShrink: 0 }} />
-      <span style={{ fontWeight: props.mine ? 800 : 600 }}>{props.abbr}</span>
-      <span style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{props.score}</span>
-    </div>
   )
 }
 
@@ -1307,13 +2258,7 @@ function TeamScore(props: { abbr: string; score: number; color: number; mine: bo
 
 const modeActiveStyle: CSSProperties = {
   background: 'var(--violet)',
-  color: '#04122b',
-  borderColor: 'var(--violet)',
-}
-
-const speedActiveStyle: CSSProperties = {
-  background: 'var(--violet)',
-  color: '#04122b',
+  color: 'var(--accent-ink)',
   borderColor: 'var(--violet)',
 }
 
@@ -1340,6 +2285,100 @@ const goalBannerStyle: CSSProperties = {
   minWidth: 240,
 }
 
+/* ── DEV viewer-truth probe store (see render3d/viewerProbe.ts) ─────────────── */
+interface ProbeStore {
+  frames: ProbeFrame[]
+  timers: VTTimer[]
+  goals: VTGoal[]
+  cues: VTCue[]
+  geometry: ProbeGeometry | null
+  push(f: ProbeFrame, viewer: ProbeViewerState): void
+  drain(): ProbeFrame[]
+  reset(): void
+}
+/** ~4 minutes at the owner's 120 fps - a reel run resets between clips, and drains every clip to disk as it plays (W3 S9b). */
+const PROBE_FRAME_CAP = 30000
+const FALLBACK_GEOMETRY: ProbeGeometry = { rinkHalfL: 100, rinkHalfW: 42.5, benchGates: { home: { x: -26, z: 41 }, away: { x: 26, z: 41 } } }
+function newProbeStore(): ProbeStore {
+  const st: ProbeStore = {
+    frames: [], timers: [], goals: [], cues: [], geometry: null,
+    push(f, viewer) {
+      st.frames.push({ ...f, viewer })
+      if (st.frames.length > PROBE_FRAME_CAP) st.frames.splice(0, st.frames.length - PROBE_FRAME_CAP)
+    },
+    drain() {
+      const out = st.frames
+      st.frames = []
+      return out
+    },
+    reset() {
+      st.frames = []
+      st.timers = []
+      st.goals = []
+      st.cues = []
+    },
+  }
+  return st
+}
+/** The game clock along the playback timeline, one sample a playback second (VT evidence labels, W3 S9b). */
+function probeClockMapOf(stream: WatchedGame['stream']): Array<[number, number, number]> {
+  const bases = periodBases(stream)
+  const out: Array<[number, number, number]> = []
+  let last = -Infinity
+  for (const ev of stream) {
+    if (ev.type !== 'frame') continue
+    const at = playAbsT(ev, bases)
+    if (at - last < 1) continue
+    last = at
+    out.push([at, ev.period, ev.t])
+  }
+  return out
+}
+/** The stream's non-frame events on the viewer's absolute clock, positions in world feet. */
+function probeEventsOf(stream: WatchedGame['stream']): VTEvent[] {
+  const bases = periodBases(stream)
+  const out: VTEvent[] = []
+  // the dot each faceoff belongs on, by the stoppage before it (NHL rule 76; VT7)
+  const foExp = judgeFaceoffDots(stream).expectations
+  let foK = 0
+  // W3 S4 (VT15): each side's declared system play, as an event whenever it changes ('-' = none)
+  const sysNow = { home: '-', away: '-' }
+  for (const ev of stream) {
+    if (ev.type === 'frame') {
+      for (const side of ['home', 'away'] as const) {
+        const lab = (side === 'home' ? ev.homeSystem : ev.awaySystem) ?? '-'
+        if (lab !== sysNow[side]) {
+          sysNow[side] = lab
+          out.push({ type: 'system', absT: playAbsT(ev, bases), actor: side, detail: lab })
+        }
+      }
+      // W3 S6: the free puck bounced off a body since the last frame (a touch for VT18; VT20/21 context)
+      if (ev.puckTouch !== undefined) out.push({ type: 'puckTouch', absT: playAbsT(ev, bases) - 1e-3, actor: ev.puckTouch })
+      continue
+    }
+    const absT = playAbsT(ev, bases)
+    const e: VTEvent = { type: ev.type, absT }
+    switch (ev.type) {
+      case 'shot': e.actor = ev.shooter; e.x = ev.from.x * 100; e.z = ev.from.y * 42.5; e.netX = Math.sign(ev.target.x || 1) * 89; if (ev.shotType) e.shotType = ev.shotType; if (ev.windupS !== undefined) e.windupS = ev.windupS; if (ev.speedMph !== undefined) e.speed = ev.speedMph / 0.6818; break
+      case 'missedShot': e.actor = ev.shooter; e.x = ev.from.x * 100; e.z = ev.from.y * 42.5; e.netX = Math.sign(ev.target.x || 1) * 89; if (ev.shotType) e.shotType = ev.shotType; if (ev.windupS !== undefined) e.windupS = ev.windupS; if (ev.speedMph !== undefined) e.speed = ev.speedMph / 0.6818; break
+      case 'goal': e.actor = ev.scorer; e.scorer = ev.scorer; break
+      case 'save': e.actor = ev.goalie; e.rebound = ev.rebound; break
+      case 'faceoff': { e.actor = ev.winner; e.x = ev.pos.x * 100; e.z = ev.pos.y * 42.5; if (ev.loser) e.target = ev.loser; const exp = foExp[foK++]; if (exp) e.dot = exp; break }
+      case 'hit': e.actor = ev.by; e.target = ev.on; if (ev.knockdown !== undefined) e.knockdown = ev.knockdown; break
+      case 'deke': e.actor = ev.by; break
+      case 'penalty': e.actor = ev.player; break
+      case 'injury': e.actor = ev.player; break
+      case 'whistle': if (ev.reason) e.reason = ev.reason; if (ev.detail) e.detail = ev.detail; break
+      case 'pokeCheck': e.actor = ev.by; e.success = ev.success; break
+      case 'blockedShot': e.actor = ev.blocker; break
+      case 'battle': if (ev.winner) e.actor = ev.winner; break
+      case 'fight': { e.actor = ev.home; e.target = ev.away; e.x = ev.pos.x * 100; e.z = ev.pos.y * 42.5; const g = ev.beats.find((b) => b.kind === 'grab'); if (g) e.fightGrab = absT + g.at; e.fightSep = absT + ev.separateAt; e.fightBox = absT + ev.boxAt; break }
+    }
+    out.push(e)
+  }
+  return out.sort((a, b) => a.absT - b.absT)
+}
+
 const replayBadgeStyle: CSSProperties = {
   position: 'absolute', top: 12, left: 14,
   background: 'rgba(255,215,0,0.18)',
@@ -1348,6 +2387,23 @@ const replayBadgeStyle: CSSProperties = {
   fontSize: 11, letterSpacing: 2,
   padding: '3px 10px', borderRadius: 6,
   pointerEvents: 'none', zIndex: 14,
+}
+
+const replayCaptionStyle: CSSProperties = {
+  position: 'absolute', bottom: 14, left: 14,
+  background: 'rgba(8,10,18,0.82)',
+  borderLeft: '3px solid #ffd700',
+  color: '#fff', padding: '6px 12px', borderRadius: 4,
+  pointerEvents: 'none', zIndex: 14,
+  display: 'flex', flexDirection: 'column', gap: 2,
+}
+
+const eyesTagStyle: CSSProperties = {
+  position: 'absolute', top: 50, left: 14,
+  background: 'rgba(8,10,18,0.72)', color: '#fff',
+  padding: '5px 12px', borderRadius: 4, borderLeft: '3px solid #ffd700',
+  pointerEvents: 'none', zIndex: 13,
+  display: 'flex', flexDirection: 'column', gap: 1,
 }
 
 const stoppageChipStyle: CSSProperties = {
@@ -1360,16 +2416,6 @@ const stoppageChipStyle: CSSProperties = {
   pointerEvents: 'none', zIndex: 13,
   border: '1px solid rgba(251,191,36,0.4)',
   animation: 'fadeIn 0.12s ease',
-}
-
-const ffOverlayStyle: CSSProperties = {
-  position: 'absolute', inset: 0,
-  display: 'flex', flexDirection: 'column',
-  alignItems: 'center', justifyContent: 'center',
-  background: 'rgba(8,6,16,0.82)',
-  pointerEvents: 'none', zIndex: 12,
-  textAlign: 'center',
-  animation: 'fadeIn 0.1s ease',
 }
 
 const tickerContainerStyle: CSSProperties = {

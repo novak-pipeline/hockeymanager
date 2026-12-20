@@ -3,10 +3,12 @@
  * and who controls it. Kept separate so the brain (decisions) and the sim
  * (rules, events, physics loop) can both read it without a module cycle.
  */
-import type { TeamTactics, XY } from '@domain'
+import type { DekeKind, TeamTactics, XY } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import type { TeamSim } from '@engine/full/fullSim'
 import type { Body, MoveCmd, Puck } from './physics'
+import type { Plan, TeamPlan } from './plans'
+import type { Playbook } from '@engine/league/coachProfile'
 
 export interface Side {
   sim: TeamSim
@@ -18,10 +20,18 @@ export interface Side {
   slots: number[]
   goalie: Body
   tactics: TeamTactics
+  /** W3 S4: the coach's system with the tactics on top (coachProfile.ts playbookFor). */
+  playbook: Playbook
   /** Current role per skater (template role name or 'ONPUCK'/'CHASE'). */
   roles: Map<Body, string>
   /** The skater assigned to pressure the carrier (defending), if any. */
   presser: Body | null
+  /** Each skater's plan: role, job, mark (plans.ts). */
+  plans: Map<Body, Plan>
+  /** The side's shape state and sticky decisions (plans.ts). */
+  team: TeamPlan
+  /** Men skating to the bench in an on-the-fly change (the sim drives them). */
+  leaving: Set<Body>
   /** Clock time of this side's last zone entry. */
   entryAt: number
   shorthanded: boolean
@@ -29,6 +39,8 @@ export interface Side {
   pulled: boolean
   /** 3-on-3 overtime. */
   ot: boolean
+  /** Momentum: this side is surging (agentSim MOMENTUM_PUSH) - it presses harder and pinches deeper. */
+  surge?: boolean
 }
 
 export interface World {
@@ -56,13 +68,32 @@ export interface World {
   possSince: number
   /** Where (x in the controlling side's attack frame, ft) that possession began. */
   possStartAdv: number
+  /** Clock time the present carrier got the puck (how long he has had it: brain.ts TEMPO). */
+  carrierSince: number
+  /** Since when the current carrier has had the puck within 30 ft of the net he attacks (-1: not in close). */
+  nearSince: number
+  nearBy: Body | null
+  /** Game flow: since when the current carrier has been closed down (slow, a checker on him; brain.ts FLOW_PLAY); -1: he is not. */
+  closedSince: number
+  closedBy: Body | null
+  /** Game flow: the direction of the carry the carrier last chose (unit vector) and when. */
+  carryDir?: { by: Body; dx: number; dy: number; t: number } | null
+  /** W3 S5: share of regulation played on the period clock (0 at the opening draw, 1 at the end of the third), for the carrier's score and time tilt. */
+  progress: number
+  /** W3 S5: the team-mate who passed the carrier the puck, when (sim time) and from where the pass left (the no-gain return check). */
+  fedBy: { b: Body; t: number; x: number; y: number } | null
 }
+
+export type BoardPlay = 'dumpIn' | 'nzChip' | 'clear' | 'pkClear' | 'rim' | 'wallChip' | 'bank'
 
 export type CarrierAction =
   | { kind: 'carry'; cmd: MoveCmd; protect: boolean }
   | { kind: 'pass'; to: Body; at: XY; speed: number; oneTimer: boolean }
   | { kind: 'shoot' }
-  | { kind: 'dump'; at: XY; speed: number; lift: number }
+  /** `play` names the board play for telemetry: the dump-in, the neutral-zone chip, the clear off the glass, the kill's clear down the ice, the rim. */
+  | { kind: 'dump'; at: XY; speed: number; lift: number; play?: BoardPlay }
+  /** A 1-on-1 move on a defender (`goalie` false) or the goalie; `dir` is the side (±1) he goes to. */
+  | { kind: 'deke'; on: Body; goalie: boolean; move: DekeKind; p: number; dir: number }
 
 export function sideOf(w: World, b: Body): Side | null {
   for (const s of w.sides) if (s.skaters.includes(b) || s.goalie === b) return s
@@ -71,4 +102,49 @@ export function sideOf(w: World, b: Body): Side | null {
 
 export function other(w: World, s: Side): Side {
   return w.sides[0] === s ? w.sides[1] : w.sides[0]
+}
+
+/**
+ * The game's rating LEVEL. Outcomes that read a rating (pass aim, fumbles,
+ * stick checks, blocks, misses…) read it relative to the level of the two
+ * rosters on the ice, so a league whose ratings all sit lower (a fictional
+ * or minor league) plays the same hockey as the NHL instead of a game full
+ * of fumbles and missed passes. Set once per period by the sim; `REF` is the
+ * NHL (imported real-roster) level.
+ */
+export const LEVEL = { offset: 0, def: 0 }
+const LEVEL_REF = 66.5
+/** NHL level of the checking family (stick checking, blocking, body checking, positioning). */
+const LEVEL_DEF_REF = 59
+
+export function levelOffset(players: readonly { composites: { scoring: number; puckControl: number; skating: number } }[]): number {
+  if (players.length === 0) return 0
+  let s = 0
+  for (const p of players) s += (p.composites.scoring + p.composites.puckControl + p.composites.skating) / 3
+  return s / players.length - LEVEL_REF
+}
+
+/**
+ * Checking-family level: in the imported NHL data the defensive ratings sit
+ * ~10 points under the offensive ones, in the generated league they do not,
+ * so the two families get their own level (one offset would make the
+ * generated league's checkers ten points too good).
+ */
+export function levelDefOffset(players: readonly { ratings: { defensive: { stickChecking: number; shotBlocking: number; checking: number }; mental: { positioning: number } } }[]): number {
+  if (players.length === 0) return 0
+  let s = 0
+  for (const p of players) s += (p.ratings.defensive.stickChecking + p.ratings.defensive.shotBlocking + p.ratings.defensive.checking + p.ratings.mental.positioning) / 4
+  return s / players.length - LEVEL_DEF_REF
+}
+
+/** A checking-family rating as 0..1, relative to the game's checking level. */
+export function rDef(v: number | undefined): number {
+  const x = ((v ?? 50) - LEVEL.def) / 100
+  return x < 0 ? 0 : x > 1 ? 1 : x
+}
+
+/** A 0–100 rating as 0..1, relative to the game's level. */
+export function rLevel(v: number | undefined): number {
+  const x = ((v ?? 50) - LEVEL.offset) / 100
+  return x < 0 ? 0 : x > 1 ? 1 : x
 }

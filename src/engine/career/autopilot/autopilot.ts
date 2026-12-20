@@ -11,7 +11,9 @@
  */
 import { isBreakingNews } from '@domain'
 import { appendFileSync } from 'node:fs'
+import { ADVICE_TO_SIGN } from '@engine/league/entryLevel'
 import { Career } from '../career'
+import { DEADLINE_LAST_MIN } from '../deadlineClock'
 import { auditSeason, type DayText, type FlavourReport } from './flavorAudit'
 import { diagnose, type Diagnosis, type NeedGroup } from './teamDiagnosis'
 import type { CareerPhase } from '../views'
@@ -163,6 +165,8 @@ interface Ctx {
   /** Players we've already tabled a trade offer on — so we don't re-spam the same
    *  target while an offer is pending (proposeTrade returns 'pending' by design). */
   offered: Set<string>
+  /** Prospects the GM has already gone to the table with, by `year|id`. */
+  prospectTried: Set<string>
   /** The GM's multi-year plan this season (contend / retool / rebuild), computed
    *  once per season and driving every decision the way a real GM's does. */
   plan: Plan
@@ -172,6 +176,42 @@ interface Ctx {
   lastWarnings: number
   /** Mid-season payroll sample for the world-health record, keyed by year. */
   payroll: Map<number, ReturnType<typeof samplePayroll>>
+}
+
+/**
+ * Training camp (Camp Battles): the GM walks his camp like a player would —
+ * gives the first chaser in the headline battle the look, lets the games
+ * play, and on cut day takes the coach's calls. Logs every battle's verdict
+ * with the evidence it cites, and checks the camp left a legal opening-night
+ * roster. Returns true when it acted (the main loop then re-reads state).
+ */
+function doCamp(ctx: Ctx): boolean {
+  const camp = guarded(ctx, 'getTrainingCamp', () => ctx.career.getTrainingCamp())
+  if (!camp) return false
+  const day = camp.campDay ?? 8
+  if (day < 8) {
+    if (day === 1 && (camp.look ?? []).length === 0) {
+      const chaser = camp.battles?.[0]?.contenders.find((c) => !c.winning)
+      if (chaser) guarded(ctx, 'setCampLook', () => ctx.career.setCampLook([chaser.playerId]))
+    }
+    return false // the ordinary Continue plays the next camp beat
+  }
+  const verdicts = (camp.battles ?? []).map((b) => `${b.label}: ${b.contenders.filter((c) => c.winning).map((c) => `${c.name} (${c.cite ?? 'no games'})`).join(', ')}`)
+  // The coach's word doesn't sign a tryout. A GM who agrees says so.
+  const ptos = camp.decisions.filter((d) => d.tryout && d.coachPlan === 'nhl').map((d) => ({ playerId: d.playerId, place: 'nhl' as const }))
+  const res = guarded(ctx, 'submitTrainingCamp', () => ctx.career.submitTrainingCamp(ptos))
+  const claimed = (res?.notes ?? []).filter((n) => /claimed off waivers/.test(n)).length
+  log(ctx, {
+    kind: 'camp',
+    summary: `Broke camp: ${(camp.battles ?? []).length} battle${(camp.battles ?? []).length === 1 ? '' : 's'}, ${(camp.games ?? []).length} camp games played${claimed > 0 ? `, ${claimed} lost on waivers` : ''}`,
+    drivers: verdicts.length > 0 ? verdicts : ['no contested spots this year'],
+    result: res?.ok ? 'camp broken' : 'failed',
+    ok: !!res?.ok,
+  })
+  const d = guarded(ctx, 'getDashboard', () => ctx.career.getDashboard())
+  if (d?.campPending) issue(ctx, 'critical', 'softlock', 'training camp still pending after cut day was submitted')
+  if ((camp.games ?? []).length === 0) issue(ctx, 'major', 'camp', 'a camp broke without playing a single game')
+  return true
 }
 
 function log(ctx: Ctx, d: Omit<DecisionRecord, 'seq' | 'season' | 'day' | 'phase'>): void {
@@ -246,7 +286,10 @@ function checkRostersAndCap(ctx: Ctx): void {
   const squad = guarded(ctx, 'getSquad', () => ctx.career.getSquad())
   if (squad) {
     const goalies = squad.rows.filter((p) => p.position === 'G').length
-    if (squad.rosterCount < 18 || squad.rosterCount > 26) issue(ctx, 'major', 'roster', `NHL roster size ${squad.rosterCount} outside 18–26`)
+    // The 26-man limit counts healthy men: the injured sit outside it, as on
+    // NHL injured reserve (the conform in career.ts counts the same way).
+    const healthy = squad.rows.filter((p) => !p.injury).length
+    if (squad.rosterCount < 18 || healthy > 26) issue(ctx, 'major', 'roster', `NHL roster size ${squad.rosterCount} (${healthy} healthy) outside 18–26`)
     if (goalies < 2) issue(ctx, 'major', 'roster', `only ${goalies} goalies on the NHL roster`)
   }
 }
@@ -274,7 +317,17 @@ function checkInboxText(ctx: Ctx): void {
 }
 
 function runSanity(ctx: Ctx): void {
-  checkStandings(ctx); checkRostersAndCap(ctx); checkPlayerStats(ctx); checkInboxText(ctx)
+  checkStandings(ctx); checkRostersAndCap(ctx); checkPlayerStats(ctx); checkInboxText(ctx); checkReputation(ctx)
+}
+
+/** GM reputation is an ANTI-CHEESE system: it must never touch normal play
+ *  (owner: fun over realism). The autopilot plays normally, so any call past
+ *  the line is a tuning bug, not a policy choice. */
+function checkReputation(ctx: Ctx): void {
+  const rep = guarded(ctx, 'getGMRelationships', () => ctx.career.getGMRelationships())?.reputation
+  if (!rep) return
+  if (rep.strikes30 > 0) issue(ctx, 'major', 'reputation', `normal play hit the anti-cheese line ${rep.strikes30}× in 30 days (standing ${rep.standing})`)
+  if (rep.standing < 45) issue(ctx, 'major', 'reputation', `normal play left the GM's standing at ${rep.standing} (${rep.label})`, rep.notes.slice(0, 5).map((n) => `${n.delta} ${n.text}`).join(' | '))
 }
 
 /* ─────────────────────── flavour audit (immersion) ─────────────────────── */
@@ -827,9 +880,37 @@ function trySign(ctx: Ctx, remaining: number, salary: number, fn: () => { signed
   return guarded(ctx, label, fn) ?? null
 }
 
+/**
+ * The GM's own prospects. Nobody signs them for him, so this does what a player
+ * does: read the In Your System list, take the staff's advice, open the offer
+ * screen and hand that one deal to the AGM. Each man gets one try a year.
+ */
+function doProspects(ctx: Ctx): void {
+  const dev = guarded(ctx, 'getDevelopment', () => ctx.career.getDevelopment())
+  if (!dev) return
+  for (const r of dev.systemElsewhere) {
+    if (!r.rightsLine || !r.advice || !ADVICE_TO_SIGN.has(r.advice) || !r.signable) continue
+    const key = `${ctx.career.year}|${r.playerId}`
+    if (ctx.prospectTried.has(key)) continue
+    ctx.prospectTried.add(key)
+    // The list was read before the last signing, which may have filled the contract list.
+    const live = guarded(ctx, 'getDevelopment', () => ctx.career.getDevelopment())?.systemElsewhere.find((x) => x.playerId === r.playerId)
+    if (!live?.signable) continue
+    const view = guarded(ctx, 'startNegotiation', () => ctx.career.startNegotiation(r.playerId))
+    if (!view) continue
+    const res = guarded(ctx, 'delegateNegotiation', () => ctx.career.delegateNegotiation(r.playerId))
+    const s = ctx.trace.seasons.at(-1); if (res?.signed && s) s.signings++
+    log(ctx, { kind: 'resign', summary: `${res?.signed ? 'Signed' : 'Could not sign'} prospect ${r.name} (No. ${r.orgRank ?? '?'} in the system)`, drivers: [`staff: ${r.adviceLabel ?? r.advice}`, `rights to ${r.rightsLine}`], result: res?.message ?? 'no', ok: !!res?.signed })
+  }
+}
+
 function doResign(ctx: Ctx): void {
   const os = guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())
   if (!os || os.stage !== 'resign') return
+  // Tenders are the GM's too. Take the AGM's word on who to qualify.
+  for (const r of os.expiring) {
+    if (r.qoStatus === 'open' && r.qoAdvice === 'tender') guarded(ctx, 'tenderQualifyingOffer', () => ctx.career.tenderQualifyingOffer(r.playerId))
+  }
   const plan = getPlan(ctx)
   // Contenders protect the core; retoolers keep good-and-not-old; rebuilders keep
   // only young keepers and let veterans walk for cap and futures.
@@ -839,6 +920,15 @@ function doResign(ctx: Ctx): void {
         : r.overall >= 74 && r.age <= 33
   let remaining = os.salaryCap - os.capUsed
   const keep = os.expiring.filter((r) => r.status === 'pending' && wants(r)).sort((a, b) => b.overall - a.overall)
+  // The farm's key men sign through the same action, and stay on the farm. A
+  // two-way deal doesn't touch the cap room this loop is counting.
+  for (const r of os.expiring.filter((x) => x.status === 'pending' && x.farm?.priority === 'key' && x.age <= 25 && !keep.includes(x))) {
+    const res = guarded(ctx, 'resignPlayer', () => ctx.career.resignPlayer(r.playerId, r.askSalary, Math.min(2, r.askYears)))
+    const s = ctx.trace.seasons.at(-1); if (res?.signed && s) s.signings++
+    log(ctx, { kind: 'resign', summary: `${res?.signed ? 'Re-signed' : 'Passed on'} farm man ${r.name} (${r.overall} OVR) @ ${money(r.askSalary)}`, drivers: ['young, on the farm, worth keeping'], result: res?.message ?? 'no', ok: !!res?.signed })
+  }
+  // Clear the farm's depth: camp refills it.
+  if (os.expiring.some((r) => r.status === 'pending' && r.farm?.priority === 'depth')) guarded(ctx, 'dismissFarmDepth', () => ctx.career.dismissFarmDepth())
   for (const r of keep.slice(0, 10)) {
     if (remaining < 1e6) break
     const res = trySign(ctx, remaining, r.askSalary, () => ctx.career.resignPlayer(r.playerId, r.askSalary, r.askYears), 'resignPlayer')
@@ -852,7 +942,7 @@ function doFreeAgency(ctx: Ctx): void {
   if (!hub) return
   const squad = guarded(ctx, 'getSquad', () => ctx.career.getSquad())
   if (squad && squad.rosterCount >= 23) return
-  noteFeature(ctx, 'free-agency', `The FA hub shows each UFA's ask, his camp's read on us (keen/warm/cold), rival clubs circling, a "decides in N days" market clock, and whether his ask has softened as summer drags — legible two-way market. ${hub.rows.length} names, ${money(hub.capSpace)} to spend.`)
+  noteFeature(ctx, 'free-agency', `The FA hub shows each UFA's ask, his camp's read on us (keen/warm/cold), the REAL offers on the table from AI clubs (and who he leans to, and why), a "decides in N days" market clock, and whether his ask has softened as summer drags — legible two-way market. ${hub.rows.length} names, ${money(hub.capSpace)} to spend.`)
   const plan = getPlan(ctx)
   // Money already on the table is spoken for (the camps answer days later),
   // and a sane GM keeps a cushion for the recalls an injury run forces.
@@ -1050,7 +1140,7 @@ function deriveRound(po: NonNullable<ReturnType<Career['getPlayoffs']>>): string
   return last
 }
 
-export function runAutopilot(career: Career, opts: { seasons: number; source: string; onEvent?: EventSink }): AutopilotTrace {
+export function runAutopilot(career: Career, opts: { seasons: number; source: string; onEvent?: EventSink; onStep?: (career: Career) => void }): AutopilotTrace {
   const dash0 = career.getDashboard()
   const trace: AutopilotTrace = {
     meta: { seed: career.seed, userTeamId: career.userTeamId as unknown as string, userTeamName: dash0.userTeam.name, leagueName: dash0.leagueName, teams: career.data.league.teams.length, seasonsRequested: opts.seasons, seasonsPlayed: 0, source: opts.source },
@@ -1060,7 +1150,7 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       firings: 0, boardWarnings: 0, ultimatums: 0, coachChangesPerSeason: 0, coachMidseasonPerSeason: 0, gmChangesPerSeason: 0,
     },
   }
-  const ctx: Ctx = { career, trace, seq: 0, offered: new Set(), plan: 'retool', planYear: -1, diagYear: -1, lastWarnings: 0, payroll: new Map() }
+  const ctx: Ctx = { career, trace, seq: 0, offered: new Set(), prospectTried: new Set(), plan: 'retool', planYear: -1, diagYear: -1, lastWarnings: 0, payroll: new Map() }
   if (opts.onEvent) ctx.onEvent = opts.onEvent
 
   const targetYear = career.year + opts.seasons
@@ -1116,6 +1206,49 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       continue
     }
     if (dash.captainsPending) { doCaptain(ctx); continue }
+    // An offer sheet on our RFA at the end of its window holds the summer:
+    // follow the staff's call (match, or take the picks), the way a GM who
+    // trusts his room would.
+    if (dash.offerSheetGate) {
+      const g = ctx.career.offerSheetGate()
+      const row = g ? (ctx.career.getOffseason()?.offerSheets ?? []).find((s) => s.playerId === g.playerId) : undefined
+      if (g) {
+        const call = row?.advice?.call ?? 'decline'
+        let r = call === 'match' ? guarded(ctx, 'matchOfferSheet', () => ctx.career.matchOfferSheet(g.playerId)) : undefined
+        if (!r?.ok) r = guarded(ctx, 'declineOfferSheet', () => ctx.career.declineOfferSheet(g.playerId))
+        log(ctx, { kind: 'resign', summary: `Offer sheet on ${row?.name ?? g.playerId}: ${call === 'match' && r?.ok ? 'matched' : 'let him go'}`, drivers: [row?.advice?.line ?? 'the staff call'], result: r?.message ?? 'failed', ok: !!r?.ok })
+      }
+      if (ctx.career.offerSheetGate()?.playerId === g?.playerId) {
+        issue(ctx, 'critical', 'softlock', 'an offer sheet would not clear by matching or declining it')
+        trace.summary.endedEarly = true; trace.summary.endReason = 'offer-sheet gate dead-lock'
+        break
+      }
+      continue
+    }
+    // A rival's counter to our own offer holds the calendar: answer it the way
+    // a GM would (take a clear win, pass on the rest), then move on.
+    if (dash.counterOfferGate) {
+      reviewIncoming(ctx)
+      const still = ctx.career.counterOfferGate()
+      if (still) {
+        guarded(ctx, 'rejectTrade', () => { ctx.career.rejectTrade(still.offerId); return true })
+        log(ctx, { kind: 'trade-in', summary: 'Declined a counter-offer', drivers: ['not a clear win on paper'], result: 'declined', ok: true })
+      }
+      if (ctx.career.counterOfferGate()) {
+        issue(ctx, 'critical', 'softlock', 'a counter-offer would not clear by accepting or declining it')
+        trace.summary.endedEarly = true; trace.summary.endReason = 'counter-offer gate dead-lock'
+        break
+      }
+      continue
+    }
+    // Free agency closed with the roster short: press the GM's emergency fill,
+    // the same button he has. It always resolves the stop.
+    if (dash.rosterStop) {
+      const r = guarded(ctx, 'signEmergencyRoster', () => ctx.career.signEmergencyRoster())
+      log(ctx, { kind: 'sign-fa', summary: `Pressed the emergency roster fill: ${r?.signed.join(', ') || 'nobody left to sign'}`, drivers: ['free agency closed with the roster short'], result: r?.message ?? 'failed', ok: !!r?.ok })
+      if (ctx.career.rosterStop() !== null) issue(ctx, 'critical', 'softlock', 'the emergency roster fill did not clear the stop')
+    }
+    if (dash.campPending && doCamp(ctx)) continue
 
     const phase: CareerPhase = career.seasonPhase
     if (phase === 'offseason' && guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())?.stage !== 'awards') captureReview(ctx)
@@ -1131,12 +1264,19 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       clearMeetings(ctx, dash)
       clearInteractions(ctx)
       maintainRoster(ctx)
-      if (dash.deadlinePending) doDeadline(ctx)
+      if (dash.deadlinePending) {
+        doDeadline(ctx)
+        // Work the day: run the clock to the last half-hour, answer what came
+        // in, and the step below carries it over the buzzer.
+        guarded(ctx, 'advanceDeadlineClock', () => ctx.career.advanceDeadlineClock(DEADLINE_LAST_MIN, { force: true }))
+        reviewIncoming(ctx)
+      }
       else if (dash.day % 14 === 0) { reviewIncoming(ctx); tryTradeUpgrade(ctx, false) }
     } else if (phase === 'offseason') {
       const stage = guarded(ctx, 'getOffseason', () => ctx.career.getOffseason())?.stage
       if (stage === 'resign') doResign(ctx)
       else if (stage === 'freeAgency') doFreeAgency(ctx)
+      if (stage === 'resign' || stage === 'awards') doProspects(ctx)
       // No roster recalls in the offseason — the roster is legitimately in flux.
     }
 
@@ -1152,6 +1292,7 @@ export function runAutopilot(career: Career, opts: { seasons: number; source: st
       catch (e2) { issue(ctx, 'critical', 'softlock', `step() threw again after recovery: ${(e2 as Error).message}${firstFrames(e2)} — season abandoned`, `at ${beforeKey}`); trace.summary.endedEarly = true; trace.summary.endReason = `step threw: ${(e2 as Error).message}${firstFrames(e2)}`; break }
     }
 
+    opts.onStep?.(career)
     if (hardGuard % 25 === 0) runSanity(ctx)
     collectFlavour(ctx)
 

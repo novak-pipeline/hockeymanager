@@ -366,6 +366,12 @@ silhouette (for faces) or a color crest derived from the team's primary color
 
 ---
 
+### Skin tones (optional)
+
+In the 3D match every player keeps one skin tone, from 0 (lightest) to 7 (darkest). Set `skinTone` on a player,
+or put a `skin-tones.json` beside `database.json` that maps a `faceId` to a tone: `{ "nhl-8478402": 1 }`. The file
+also works for careers that are already under way. A real player with neither gets a neutral light tone.
+
 ## Building a real-roster database yourself
 
 The game can never ship real NHL player or team data, but nothing prevents you

@@ -105,7 +105,7 @@ function StandingsBody(props: {
       <div className="tabs">
         {(['overall', 'conference', 'division', 'ahl'] as TabId[]).map((t) => (
           <button key={t} className={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-            {t === 'overall' ? 'Overall' : t === 'conference' ? 'Conference' : t === 'division' ? 'Division' : 'AHL'}
+            {t === 'overall' ? 'Overall' : t === 'conference' ? 'Conference' : t === 'division' ? 'Division' : 'Farm'}
           </button>
         ))}
       </div>
@@ -165,12 +165,12 @@ function StandingsBody(props: {
       {tab === 'ahl' && (
         <div className="stack">
           {ahlError && <Notice kind="warn">{ahlError}</Notice>}
-          {ahlLoading && !ahlData && <Notice kind="info">Loading AHL standings…</Notice>}
+          {ahlLoading && !ahlData && <Notice kind="info">Loading farm standings…</Notice>}
           {ahlData && ahlData.rows.length === 0 && (
-            <Notice kind="info">No AHL affiliates have been generated for this league.</Notice>
+            <Notice kind="info">No farm affiliates have been generated for this league.</Notice>
           )}
           {ahlData && ahlData.rows.length > 0 && (
-            <Panel title="AHL Affiliate League">
+            <Panel title="Farm League">
               <StandingsTable rows={ahlData.rows} playoffLine={null} />
             </Panel>
           )}

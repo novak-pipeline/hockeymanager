@@ -1,0 +1,210 @@
+/*
+ * RINKSIDE theme — tokens and shared pieces (Rinkside.tsx). Reference:
+ * docs/ui-mockups/rinkside-title.html. Amber is for the LED ticker only;
+ * goal-light red marks the one main call to action on a screen.
+ *
+ * Fonts: --rs-font-display names the condensed display face first. Only SIL
+ * OFL faces vendored under assets/fonts (with their licence text) belong in
+ * these stacks; until the condensed face is vendored, headings fall back to
+ * Inter (OFL, already vendored), tracked tight.
+ */
+
+:root {
+  --rs-navy: #0A0F18;
+  --rs-navy-rgb: 10, 15, 24;
+  --rs-ice: #E9F2F8;
+  --rs-ice-rgb: 233, 242, 248;
+  --rs-frost: #9FC4DD;
+  --rs-frost-rgb: 159, 196, 221;
+  --rs-red: #E5322D;
+  --rs-red-rgb: 229, 50, 45;
+  --rs-blue: #2F6FB2;
+  --rs-blue-rgb: 47, 111, 178;
+  --rs-amber: #FFB648;
+  --rs-amber-rgb: 255, 182, 72;
+
+  --rs-ink: var(--rs-ice);
+  --rs-ink-dim: rgba(var(--rs-ice-rgb), 0.72);
+  --rs-ink-faint: rgba(var(--rs-ice-rgb), 0.48);
+  --rs-hair: rgba(var(--rs-ice-rgb), 0.13);
+  --rs-hair-2: rgba(var(--rs-ice-rgb), 0.22);
+
+  --rs-font-display: 'Barlow Condensed', 'Inter', 'Segoe UI', sans-serif;
+  --rs-font-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --rs-font-led: 'Inter', 'Segoe UI', sans-serif;
+
+  --rs-radius: 10px;
+  --rs-radius-sm: 6px;
+  --rs-ticker-h: 42px;
+  /* Keyboard focus: a frost ring that reads on ice and on navy. */
+  --rs-focus-ring: 0 0 0 2px var(--rs-navy), 0 0 0 4px var(--rs-frost);
+
+  /* Frosted ice: a cold sheen plus two crossing sets of faint skate scratches. */
+  --rs-ice-sheen: linear-gradient(135deg, rgba(var(--rs-ice-rgb), 0.15), rgba(var(--rs-frost-rgb), 0.05));
+  --rs-scratches:
+    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(80deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 37px);
+}
+
+/* ── panel ── */
+.rs-panel {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--rs-ink);
+  background: var(--rs-ice-sheen), rgba(var(--rs-navy-rgb), 0.55);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.2);
+  border-radius: var(--rs-radius);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+}
+.rs-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--rs-scratches);
+  pointer-events: none;
+}
+.rs-goal::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--rs-red);
+  box-shadow: 0 0 14px var(--rs-red);
+  pointer-events: none;
+}
+
+/* ── type ── */
+.rs-heading {
+  margin: 0;
+  font-family: var(--rs-font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 0.95;
+  color: var(--rs-ink);
+}
+.rs-h1 { font-size: clamp(30px, 4.6vh, 48px); }
+.rs-h2 { font-size: clamp(22px, 3vh, 30px); }
+.rs-h3 { font-size: 18px; letter-spacing: 0.04em; }
+.rs-kicker {
+  font-family: var(--rs-font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--rs-frost);
+}
+.rs-kicker.red { color: var(--rs-red); }
+
+/* ── buttons ── */
+.rs-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: var(--rs-radius-sm);
+  font-family: var(--rs-font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: filter var(--dur-1, 120ms) ease, transform var(--dur-1, 120ms) ease, box-shadow var(--dur-2, 180ms) ease, background var(--dur-2, 180ms) ease, color var(--dur-2, 180ms) ease;
+}
+.rs-btn:focus-visible { outline: none; box-shadow: var(--rs-focus-ring); }
+.rs-btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+.rs-btn:disabled { opacity: 0.5; cursor: default; }
+.rs-btn-primary {
+  border: none;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%), var(--rs-red);
+  box-shadow: 0 0 22px rgba(var(--rs-red-rgb), 0.5);
+}
+.rs-btn-primary:hover:not(:disabled) { filter: brightness(1.1); box-shadow: 0 0 30px rgba(var(--rs-red-rgb), 0.7); }
+.rs-btn-primary:focus-visible { box-shadow: var(--rs-focus-ring), 0 0 26px rgba(var(--rs-red-rgb), 0.6); }
+.rs-btn-frost {
+  color: var(--rs-ink);
+  border: 1px solid rgba(var(--rs-ice-rgb), 0.28);
+  background: rgba(var(--rs-ice-rgb), 0.08);
+}
+.rs-btn-frost:hover:not(:disabled) { background: rgba(var(--rs-ice-rgb), 0.15); border-color: rgba(var(--rs-ice-rgb), 0.45); }
+.rs-btn-ghost {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  color: var(--rs-ink-dim);
+  border: 1px solid var(--rs-hair-2);
+  background: transparent;
+}
+.rs-btn-ghost:hover:not(:disabled) { color: var(--rs-ink); background: rgba(var(--rs-ice-rgb), 0.07); }
+
+/* ── LED ticker ── */
+.rs-ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 3;
+  height: var(--rs-ticker-h);
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  background: #06090f;
+  border-bottom: 1px solid rgba(var(--rs-amber-rgb), 0.35);
+}
+.rs-ticker-tag {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  background: var(--rs-red);
+  font-family: var(--rs-font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.rs-ticker-window { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; }
+.rs-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: rs-crawl 40s linear infinite;
+}
+.rs-ticker-run {
+  display: flex;
+  flex-shrink: 0;
+  padding-left: 26px;
+  white-space: nowrap;
+  font-family: var(--rs-font-led);
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rs-amber);
+  text-shadow: 0 0 6px rgba(var(--rs-amber-rgb), 0.7);
+  /* the LED dot matrix */
+  -webkit-mask-image: radial-gradient(circle, #000 58%, transparent 62%);
+  -webkit-mask-size: 3px 3px;
+  mask-image: radial-gradient(circle, #000 58%, transparent 62%);
+  mask-size: 3px 3px;
+}
+.rs-ticker-sep { color: #fff; opacity: 0.85; margin: 0 18px; }
+@keyframes rs-crawl { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+
+/* ── rink lines ── */
+.rs-rinklines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-ticker-track { animation: none; }
+}

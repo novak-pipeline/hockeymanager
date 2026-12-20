@@ -25,7 +25,7 @@ const opt = (k, d) => { const f = flags.find((x) => x.startsWith(`--${k}=`)); re
 const secs = Number(opt('secs', 15)), port = Number(opt('port', process.env.R3D_PORT ?? 5175))
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
-  args: ['--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+  args: ['--mute-audio', '--window-size=1300,780', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.goto(`http://localhost:${port}/?hud=0&play=1&${query}`)
@@ -45,6 +45,11 @@ const r = await page.evaluate(async (secs) => {
   const last = new Map(), lastW = new Map(), lastQ = new Map()
   let maxSpeed = 0, flips = 0, rigSec = 0, over40 = 0, samples = 0
   let boneSamples = 0, boneRigSec = 0, pops = 0, handChecks = 0, handOff = 0
+  const slipBack = [], slipAll = [], cadence = [], ratio = []
+  const skidCtx = {}
+  const lastFoot = new Map()
+  let gripChecks = 0, gripOff = 0, elbowChecks = 0, elbowInv = 0, elbowSide = 0
+  const gripD = [], gctx = {}, ectx = {}
   const speeds = []
   const spikes = [], worst = []
   const frameMs = []
@@ -142,11 +147,86 @@ const r = await page.evaluate(async (secs) => {
             if (v > POP) {
               if (BODY.has(n)) pops++
               else limbPops++
-              const key = `${goalie ? 'G' : 'S'} ${n} [${[...(p.layer?.playing ?? [])].join('+') || '-'}] ${p.mode ?? ''}`
+              const key = `${goalie ? 'G' : 'S'} ${n} [${[...(p.layer?.playing ?? [])].join('+') || '-'}] ${p.mode ?? ''}` + ' ' + (p.rig.gripState ?? '') + (p.gripW && Math.max(...Object.values(p.gripW)) < 0.95 ? '~' : '')
               ctx[key] = (ctx[key] ?? 0) + 1
               if (worst.length < 400) worst.push({ bone: n, v: +v.toFixed(1), goalie, mode: p.mode, clips: [...(p.layer?.playing ?? [])], speed: +(p.speedSm ?? 0).toFixed(2), butterfly: +(p.butterfly ?? 0).toFixed(2), t: +absT.toFixed(2) })
             }
           }
+        }
+        // skating feet: a skate on the ice (ankle within 0.12 ft of its rest height)
+        // must not slide BACKWARD over the ice (the legs cycling faster than the
+        // body travels); report its backward speed (ft/s) along the direction of travel
+        if (!goalie && p.mode === 'play') {
+          const sp = Math.hypot(cur.x - prev.x, cur.z - prev.z) / dt
+          const ux = (cur.x - prev.x) / (sp * dt || 1), uz = (cur.z - prev.z) / (sp * dt || 1)
+          const rest = p.rig.dims?.skate ?? 0.38
+          for (const f of ['foot_L', 'foot_R']) {
+            const fp = wpos(B[f])
+            const key = i + f
+            const lf = lastFoot.get(key)
+            lastFoot.set(key, fp)
+            if (!lf || sp < 4 || fp.y > rest + 0.12) continue
+            const vx = (fp.x - lf.x) / dt, vz = (fp.z - lf.z) / dt
+            const along = vx * ux + vz * uz
+            slipBack.push(Math.max(0, -along))
+            ratio.push(along / sp)
+            // SKID: a blade on the ice can only run along its own heading; the
+            // foot's speed across the blade is the visible slip (ft/s)
+            const e = B[f].matrixWorld.elements
+            const hx = e[8], hz = e[10], hl = Math.hypot(hx, hz) || 1
+            const skid = Math.abs((vx * -hz + vz * hx) / hl)
+            slipAll.push(skid)
+            // where the skid comes from: is the body itself travelling across its facing
+            // (a drift no stride can hide), is the skate's turn at its limit, what is playing
+            {
+              let off = Math.atan2(ux, uz) - cur.a; off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))
+              if (off > Math.PI / 2) off = Math.PI - off
+              const drift = off < 0.26 ? 'straight' : off < 0.79 ? 'drift15-45' : 'drift45+'
+              const turned = Math.abs(R.skates?.get(p)?.[f.slice(-1)]?.off ?? 0)
+              const key = `${drift} | skate ${turned > 0.8 ? 'at limit' : turned > 0.3 ? 'turned' : 'straight'} | ${sp > 18 ? 'fast' : sp > 9 ? 'mid' : 'slow'} | ${[...(p.layer?.playing ?? [])].join('+') || '-'}`
+              const c = (skidCtx[key] ??= { n: 0, sum: 0, over3: 0 })
+              c.n++; c.sum += skid; if (skid > 3) c.over3++
+            }
+          }
+          if (sp > 4 && p.stridePhase !== undefined) cadence.push([sp, p.speedSm])
+        }
+        // clip grips: every hand a stick-hands clip holds at full weight, its PALM
+        // (rig.gripPalm; the wrist for Blender rigs) on the drawn shaft line
+        if (!goalie && p.layer) {
+          // (older builds without gripWeights: any stick clip playing counts as both hands gripping)
+          const stickClip = [...(p.layer.playing ?? [])].some((n) => /^(shot_|pass|deke_|stickhandle|faceoff_|check$|poke)/.test(n))
+          const gw0 = p.layer.gripWeights ? p.layer.gripWeights() : { L: stickClip ? 1 : 0, R: stickClip ? 1 : 0 }
+          // clips are authored left-handed; a right-handed rig is the mirror (its top hand is hand_L)
+          const gw = (p.rig.mirrorW ?? (p.rig.rightHanded ? 1 : 0)) > 0.5 ? { L: gw0.R, R: gw0.L } : gw0
+          B.stick.updateWorldMatrix(true, false)
+          const e = B.stick.matrixWorld.elements
+          const heel = { x: e[12], y: e[13], z: e[14] }
+          const len = Math.hypot(e[4], e[5], e[6]) || 1
+          const dir = { x: e[4] / len, y: e[5] / len, z: e[6] / len }
+          for (const h of ['R', 'L']) {
+            if (gw[h] < 0.9) continue
+            const hb = B['hand_' + h]
+            hb.updateWorldMatrix(true, false)
+            const hp = (p.rig.gripPalm?.[h] ?? { x: 0, y: 0, z: 0 }).clone ? p.rig.gripPalm[h].clone().applyMatrix4(hb.matrixWorld) : wpos(hb)
+            const d = { x: hp.x - heel.x, y: hp.y - heel.y, z: hp.z - heel.z }
+            const t = d.x * dir.x + d.y * dir.y + d.z * dir.z
+            const off = Math.hypot(d.x - dir.x * t, d.y - dir.y * t, d.z - dir.z * t)
+            gripChecks++
+            gripD.push(off)
+            if (off > 0.3) { gripOff++; const k = `${h} [${[...(p.layer?.playing ?? [])].join('+')}]`; gctx[k] = (gctx[k] ?? 0) + 1 }
+          }
+        }
+        // elbows: the forearm swings toward the upper arm's local +Z (crease) about its X;
+        // inverted = bent backwards, sideways = off the hinge plane
+        if (!goalie) for (const h of ['L', 'R']) {
+          const q = B['forearm_' + h].quaternion
+          // forearm −Y in the upper arm's frame
+          const x = q.x, y = q.y, z = q.z, w = q.w
+          const dx = -(2 * (x * y - w * z)), dy = -(1 - 2 * (x * x + z * z)), dz = -(2 * (y * z + w * x))
+          const flex = Math.atan2(dz, -dy)
+          elbowChecks++
+          if (flex < -0.15) { elbowInv++; const k = `inv ${h} [${[...(p.layer?.playing ?? [])].join('+') || '-'}]`; ectx[k] = (ectx[k] ?? 0) + 1 }
+          else if (Math.abs(dx) > 0.35) { elbowSide++; const k = `side ${h} [${[...(p.layer?.playing ?? [])].join('+') || '-'}]`; ectx[k] = (ectx[k] ?? 0) + 1 }
         }
         // top / bottom hand on the shaft?
         if (!goalie && p.layer && (p.layer.armsWeight?.() ?? 0) < 0.05) {
@@ -156,7 +236,7 @@ const r = await page.evaluate(async (secs) => {
           const len = Math.hypot(e[4], e[5], e[6]) || 1
           const dir = { x: e[4] / len, y: e[5] / len, z: e[6] / len }
           // owner rigs skate one-handed in their authored cycles: only the top hand must hold on
-          for (const h of p.rig.dims && p.rig.dims.upperArm !== 1.05 ? ['hand_R'] : ['hand_R', 'hand_L']) {
+          for (const h of p.rig.dims && p.rig.dims.upperArm !== 1.05 ? [(p.rig.mirrorW ?? 0) > 0.5 ? 'hand_L' : 'hand_R'] : ['hand_R', 'hand_L']) {
             const hp = wpos(B[h])
             const d = { x: hp.x - heel.x, y: hp.y - heel.y, z: hp.z - heel.z }
             const t = d.x * dir.x + d.y * dir.y + d.z * dir.z
@@ -182,6 +262,11 @@ const r = await page.evaluate(async (secs) => {
     boneSamples, bonePopSamples: pops, popsPerRigSec: +(pops / Math.max(1e-9, boneRigSec)).toFixed(3), handStickPopsPerRigSec: +(limbPops / Math.max(1e-9, boneRigSec)).toFixed(3), boneP99: +pct(speeds, 0.99).toFixed(2),
     puckBlade: { frames: blade.length, p50: +pct(blade, 0.5).toFixed(2), p90: +pct(blade, 0.9).toFixed(2), over1ft: +(blade.filter((x) => x > 1).length / Math.max(1, blade.length)).toFixed(3), bladeYp50: +pct(bladeY, 0.5).toFixed(2), bladeYp90: +pct(bladeY, 0.9).toFixed(2), contexts: Object.entries(bctx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
     overlap: { framesPct: +(100 * overlapFrames / Math.max(1, overlapN)).toFixed(1), pairsPerFrame: +(overlapPairs / Math.max(1, overlapN)).toFixed(3) },
+    footSlip: { samples: slipBack.length, backP50: +pct(slipBack, 0.5).toFixed(2), backP90: +pct(slipBack, 0.9).toFixed(2), ratioP10: +pct(ratio, 0.1).toFixed(2), ratioP50: +pct(ratio, 0.5).toFixed(2), backMean: +(slipBack.reduce((a, b) => a + b, 0) / Math.max(1, slipBack.length)).toFixed(2), skidP50: +pct(slipAll, 0.5).toFixed(2), skidP90: +pct(slipAll, 0.9).toFixed(2), skidMean: +(slipAll.reduce((a, b) => a + b, 0) / Math.max(1, slipAll.length)).toFixed(2), skidOver3Pct: +((slipAll.filter((v) => v > 3).length / Math.max(1, slipAll.length)) * 100).toFixed(1) },
+    // the skid by cause, worst total first: [context, samples, mean ft/s, samples over 3 ft/s]
+    skidContexts: Object.entries(skidCtx).sort((a, b) => b[1].sum - a[1].sum).slice(0, 14).map(([k, c]) => [k, c.n, +(c.sum / c.n).toFixed(2), c.over3]),
+    grip: { checks: gripChecks, offPct: +(100 * gripOff / Math.max(1, gripChecks)).toFixed(2), p50: +pct(gripD, 0.5).toFixed(3), p95: +pct(gripD, 0.95).toFixed(3), contexts: Object.entries(gctx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
+    elbow: { checks: elbowChecks, invertedPct: +(100 * elbowInv / Math.max(1, elbowChecks)).toFixed(2), sidewaysPct: +(100 * elbowSide / Math.max(1, elbowChecks)).toFixed(2), contexts: Object.entries(ectx).sort((a, b) => b[1] - a[1]).slice(0, 6) },
     handOffStick: handOff, handChecks, handOffContexts: Object.entries(hctx).sort((a, b) => b[1] - a[1]).slice(0, 8),
     frameP95ms: +pct(frameMs, 0.95).toFixed(1), frameMaxMs: +Math.max(0, ...frameMs).toFixed(1), framesOver50ms: frameMs.filter((x) => x > 50).length, longFrames, frames: frameMs.length,
     popContexts: top, worstPops: [...worst].sort((a, b) => b.v - a.v).slice(0, 5),

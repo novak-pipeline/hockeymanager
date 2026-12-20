@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core'
 const [query = '', ...flags] = process.argv.slice(2)
 const f = flags.find((x) => x.startsWith('--secs='))
 const secs = f ? Number(f.slice(7)) : 30
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 const errs = []
 page.on('pageerror', (e) => errs.push(String(e)))

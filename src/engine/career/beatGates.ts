@@ -8,7 +8,8 @@
  * ({@link sceneToOpen}); standing in that room, the next Continue spends it and
  * moves on. Walk away from it and Continue still advances — the engine
  * delegates the beat, exactly as it always did for a beat simmed past. Only the
- * HARD gates (draft, captain, an illegal lineup, a dismissed GM) stop the
+ * HARD gates (draft, captain, an illegal lineup, a rival's unanswered counter,
+ * a dismissed GM) stop the
  * clock, because the engine genuinely cannot move without an action.
  *
  * The text below is the original law; its softlock guarantees still hold (an
@@ -54,11 +55,14 @@ export type BeatScreen =
   | 'staffBriefing'
   | 'scoutMeeting'
   | 'inbox'
+  | 'draftLottery'
+  | 'combine'
+  | 'preDraftMeeting'
 
 /** The HARD gates: the engine cannot advance past them at all, so their escape
  *  lives on the screen itself (auto-draft; "let the coach name him"; "let the
  *  AGM sign emergency cover"). */
-export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer'
+export type HardScreen = 'draft' | 'leadership' | 'squad' | 'gmCareer' | 'faMarket' | 'offseason' | 'trades'
 
 export interface BeatGate {
   /** Stable id, for tests and telemetry. */
@@ -77,6 +81,11 @@ export interface GateFlags {
   boardMeetingPending?: boolean
   reviewPending?: boolean
   deadlinePending?: boolean
+  /** The summer press standing on the draft lottery / the scouting combine. */
+  lotteryPending?: boolean
+  combinePending?: boolean
+  /** The pre-draft war room is sitting (awards night, the week of the draft). */
+  preDraftMeetingPending?: boolean
   tradeOffersPending?: number
   staffMeetingDue?: boolean
   scoutMeetingDue?: boolean
@@ -85,6 +94,18 @@ export interface GateFlags {
   /** Bar B2.2: the club plays next and cannot dress a legal lineup. The engine
    *  refuses the advance outright, so this outranks every beat. */
   lineupShortfall?: string
+  /** Free agency closed with the roster short: the engine holds until the GM
+   *  fills it or presses the emergency fill himself. */
+  rosterStop?: string
+  /** A rival's counter to the GM's own offer is unanswered. The engine refuses
+   *  the advance until he answers it on the trade desk (accept, decline, or a
+   *  new offer to that club). */
+  counterOfferGate?: string
+  /** A rival offer sheet on the GM's RFA is at the end of its window: the
+   *  engine holds until he matches or lets him go, on the offseason desk. */
+  offerSheetGate?: string
+  /** RFAs with no decision on the last press before July 1. Continue asks. */
+  julyFirstPrompt?: Array<{ name: string }>
   /** E3: the GM was dismissed. Nothing moves until he takes a new chair; the
    *  escape is the GM Career screen's job market (always one takeable job). */
   gmFired?: boolean
@@ -120,6 +141,13 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
   if (d.devCampPending) gates.push({ key: 'devCamp', screen: 'devCamp' })
   if (d.boardMeetingPending) gates.push({ key: 'boardMeeting', screen: 'boardMeeting' })
   if (d.reviewPending) gates.push({ key: 'seasonReview', screen: 'seasonReview' })
+  // The summer's two shows. Each stands for one press and opens itself;
+  // Continue from the room (or from anywhere else) moves the summer on.
+  if (d.lotteryPending) gates.push({ key: 'draftLottery', screen: 'draftLottery' })
+  if (d.combinePending) gates.push({ key: 'combine', screen: 'combine' })
+  // The war room: opens itself on awards night; Continue from it (or past it)
+  // lets the head scout run whatever the GM left.
+  if (d.preDraftMeetingPending) gates.push({ key: 'preDraftMeeting', screen: 'preDraftMeeting' })
   if (d.deadlinePending) gates.push({ key: 'deadline', screen: 'deadlineDay' })
   if ((d.tradeOffersPending ?? 0) > 0) gates.push({ key: 'tradeOffers', screen: 'trades' })
   if (d.staffMeetingDue) gates.push({ key: 'staffMeeting', screen: 'staffBriefing' })
@@ -133,6 +161,12 @@ export function liveBeatGates(d: GateFlags | null | undefined): BeatGate[] {
   }
   return gates
 }
+
+/** Gates that are a show: on for one press, opened once, never a decision. */
+const SHOW_GATES: ReadonlySet<string> = new Set(['draftLottery', 'combine'])
+
+/** What Continue says on the draft floor while picks are still owed. */
+export const DRAFT_WAITING = 'The draft is still on. Make your pick, or sim the rest of the draft.'
 
 /**
  * What one press of Continue should do, given the dashboard, where the GM is
@@ -166,12 +200,31 @@ export function routeContinue(args: {
   // Draft day parks the offseason on an unfinished draft; the preseason won't
   // open without a captain. Neither can be simmed past — route and let the
   // screen's own action (auto-pick / "let the coach name him") clear it.
-  if (d?.draftPending) return { kind: 'hardGate', screen: 'draft', alreadyThere: screen === 'draft' }
+  // A hard gate never no-ops in silence (loop audit F2): standing on the draft
+  // with picks still to make, the press says what the floor is waiting on.
+  if (d?.draftPending) {
+    return screen === 'draft'
+      ? { kind: 'hardGate', screen: 'draft', alreadyThere: true, message: DRAFT_WAITING }
+      : { kind: 'hardGate', screen: 'draft', alreadyThere: false }
+  }
   if (d?.captainsPending) return { kind: 'hardGate', screen: 'leadership', alreadyThere: screen === 'leadership' }
   // An illegal lineup outranks every beat: the engine will not play the game at
   // all, so no soft gate below can be reached, let alone spent.
   if (d?.lineupShortfall) {
     return { kind: 'hardGate', screen: 'squad', alreadyThere: screen === 'squad', message: d.lineupShortfall }
+  }
+  if (d?.rosterStop) {
+    return { kind: 'hardGate', screen: 'faMarket', alreadyThere: screen === 'faMarket', message: d.rosterStop }
+  }
+  // He asked a rival GM a question and got one back: answer it first.
+  if (d?.counterOfferGate) {
+    return { kind: 'hardGate', screen: 'trades', alreadyThere: screen === 'trades', message: d.counterOfferGate }
+  }
+  if (d?.offerSheetGate) {
+    return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason', message: d.offerSheetGate }
+  }
+  if (d?.julyFirstPrompt && d.julyFirstPrompt.length > 0) {
+    return { kind: 'hardGate', screen: 'offseason', alreadyThere: screen === 'offseason' }
   }
 
   const gates = liveBeatGates(d)
@@ -180,6 +233,14 @@ export function routeContinue(args: {
   // Attending. Standing in ANY live beat's room, Continue spends it (advances
   // in place — no overlay; the room IS the stop).
   const attending = gates.find((g) => g.screen === screen)
+  // The summer's shows (the lottery, the combine) last one press. Leaving
+  // another room that shares the press, the GM is walked into the show once
+  // before the calendar moves past it; from the show itself, Continue spends.
+  const show = gates.find((g) => SHOW_GATES.has(g.key))
+  if (attending && show && attending.key !== show.key
+    && !(lastRoute && lastRoute.screen === show.screen && lastRoute.label === (d?.continueLabel ?? ''))) {
+    return { kind: 'route', gate: show }
+  }
   if (attending) return { kind: 'spend', gate: attending, reason: 'attending' }
 
   // PHASE 0: not in the room → Continue simply advances. The engine delegates
@@ -211,4 +272,60 @@ export function sceneToOpen(
     if (!was.has(g.key)) return g
   }
   return null
+}
+
+/**
+ * Loop audit F3: scenes that were ALREADY live never opened. `sceneToOpen`
+ * only opens a gate that became live on the press, so a gate armed alongside
+ * another (the preseason board meeting is armed at the Sep 15 rollover, the
+ * same moment camp opens) or armed before the first press (the takeover's
+ * development camp) was delegated without the GM ever seeing it.
+ *
+ * The ledger remembers which rooms the GM has actually been shown. A gate is
+ * "walked away from" only if he was shown it. So after each press, the first
+ * live gate opens unless he has already seen it, and on a career's first press
+ * (start or load) a live gate he has never seen opens instead of the advance.
+ * A gate that stands down is forgotten, so the same beat re-armed later (next
+ * season's board meeting) opens again.
+ */
+export class SceneLedger {
+  private shown = new Set<string>()
+
+  /** Forget every remembered gate (a different career was loaded). */
+  reset(): void {
+    this.shown.clear()
+  }
+
+  /** The GM is in (or was sent into) this gate's room. */
+  markShown(key: string): void {
+    this.shown.add(key)
+  }
+
+  hasShown(key: string): boolean {
+    return this.shown.has(key)
+  }
+
+  /** Drop gates that are no longer live, so a re-armed beat opens again. */
+  sync(d: GateFlags | null | undefined): void {
+    const live = new Set(liveBeatGates(d).map((g) => g.key))
+    for (const k of [...this.shown]) if (!live.has(k)) this.shown.delete(k)
+  }
+
+  /** The top live scene the GM has never been shown, or null. Only the FIRST
+   *  live gate qualifies: one queued behind another waits its turn (the
+   *  boardroom waits for camp to break). */
+  unseen(d: GateFlags | null | undefined): BeatGate | null {
+    this.sync(d)
+    const first = liveBeatGates(d).find((g) => g.key !== 'scoutDigest')
+    return first && !this.shown.has(first.key) ? first : null
+  }
+
+  /** After a press: the scene to open (a moment that arrived, else the top
+   *  live gate the GM has not seen yet). Marks it shown. */
+  afterPress(after: GateFlags | null | undefined, before: GateFlags | null | undefined): BeatGate | null {
+    this.sync(after)
+    const g = sceneToOpen(after, before) ?? this.unseen(after)
+    if (g) this.shown.add(g.key)
+    return g
+  }
 }

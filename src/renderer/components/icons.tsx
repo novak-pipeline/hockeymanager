@@ -83,6 +83,9 @@ import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
 import { FastForwardIcon } from '@phosphor-icons/react/dist/csr/FastForward'
+import { SkipBackIcon } from '@phosphor-icons/react/dist/csr/SkipBack'
+import { SkipForwardIcon } from '@phosphor-icons/react/dist/csr/SkipForward'
+import { MusicNotesIcon } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { BarbellIcon } from '@phosphor-icons/react/dist/csr/Barbell'
 import { LockIcon } from '@phosphor-icons/react/dist/csr/Lock'
@@ -108,6 +111,8 @@ import { FilmReelIcon } from '@phosphor-icons/react/dist/csr/FilmReel'
 import { DiceFiveIcon } from '@phosphor-icons/react/dist/csr/DiceFive'
 import { HourglassMediumIcon } from '@phosphor-icons/react/dist/csr/HourglassMedium'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
+import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
 
 /** Any icon in the vocabulary. Accepts Phosphor's props (size, weight, color…). */
 export type AppIcon = ComponentType<IconProps>
@@ -169,6 +174,8 @@ export const Icons = {
   Briefcase: duo(BriefcaseIcon),
   Deadline: duo(AlarmIcon),
   Cut: duo(ScissorsIcon),
+  Maximize: bold(CornersOutIcon),
+  Minimize: bold(CornersInIcon),
   DevCamp: duo(GraduationCapIcon),
   Board: duo(BankIcon),
   Phone: duo(PhoneIcon),
@@ -204,6 +211,9 @@ export const Icons = {
   Play: fill(PlayIcon),
   Pause: fill(PauseIcon),
   FastForward: fill(FastForwardIcon),
+  SkipBack: fill(SkipBackIcon),
+  SkipForward: fill(SkipForwardIcon),
+  Music: duo(MusicNotesIcon),
   Restart: bold(ArrowCounterClockwiseIcon),
   // ── Chrome: punctuation, drawn bold ──
   ChevronUp: bold(CaretUpIcon),

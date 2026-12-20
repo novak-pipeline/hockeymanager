@@ -28,7 +28,7 @@
  */
 import type { ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
-import { pickStable, possessive } from './prose'
+import { pickStable, playoffSafePool, possessive } from './prose'
 
 export interface MatchReportGoal {
   /** 1..3 regulation, 4+ overtime. */
@@ -166,7 +166,7 @@ const SHAPE_POOL: ContentVariant[] = [
     text: `Nothing worked, in front of the net or behind it. {theirGoals} past {goalie}, and the tape from this one will be short and unpleasant.` },
   /* ── shutouts ── */
   { id: 'mr.shutout.for', conditions: { won: true, cleanSheet: true },
-    text: `A clean sheet and a comfortable evening. {goalie} turned aside all {shotsAgainst} and the {us} never let the game get interesting.` },
+    text: `A shutout and a comfortable evening. {goalie} turned aside all {shotsAgainst} and the {us} never let the game get interesting.` },
   { id: 'mr.shutout.against', conditions: { won: false, blanked: true },
     text: `{shots} shots and nothing to show for any of them. The {us} were shut out, and the frustration was visible by the midpoint of the third.` },
   /* ── blowouts ── */
@@ -183,7 +183,7 @@ const SHAPE_POOL: ContentVariant[] = [
   { id: 'mr.ot.win', conditions: { won: true, decidedBy: 'overtime' },
     text: `Three-on-three, and it did not last long. The {us} win it in overtime, {ourGoals}-{theirGoals}.` },
   { id: 'mr.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
-    text: `A point salvaged, a point lost. The {us} fall in overtime, and open ice at three-on-three is a cruel way to end a night this even.` },
+    text: `The {us} fall in overtime and take one point from the {them}, {theirGoals}-{ourGoals}.` },
   { id: 'mr.playoff.tight', conditions: { playoff: true, maxMargin: 1 },
     text: `Playoff hockey, which is to say two hours of very little space and one mistake. {ourGoals}-{theirGoals}.` },
   { id: 'mr.wire', conditions: { won: true, neverTrailed: true, wireToWire: true },
@@ -194,7 +194,7 @@ const SHAPE_POOL: ContentVariant[] = [
     text: `Not once behind. The {us} took the lead early, made the {them} play the game they wanted, and won it {ourGoals}-{theirGoals}.` },
   /* ── generic fallbacks ── */
   { id: 'mr.win.a', conditions: { won: true },
-    text: `Two points, honestly earned. The {us} beat the {them} {ourGoals}-{theirGoals} in a game that stayed in doubt longer than the shot clock suggested.` },
+    text: `Two points. The {us} beat the {them} {ourGoals}-{theirGoals} in a game that stayed in doubt longer than the shot count suggested.` },
   { id: 'mr.win.b', conditions: { won: true },
     text: `The {us} take it {ourGoals}-{theirGoals}. Not a night anyone will frame, but the standings do not ask how.` },
   { id: 'mr.loss.a', conditions: { won: false },
@@ -205,13 +205,45 @@ const SHAPE_POOL: ContentVariant[] = [
     text: `{ourGoals}-{theirGoals} against the {them}, on a night that came down to a handful of shifts either way.` },
 ]
 
+/* Playoff siblings for the shapes whose words only hold in the regular
+ * season (points, three-on-three). In a playoff game the regular-season
+ * lines are dropped by playoffSafePool and these take their places, at the
+ * same conditions, so the pool's specificity is unchanged. */
+const SHAPE_PLAYOFF_POOL: ContentVariant[] = [
+  { id: 'mr.po.comeback.ot', conditions: { won: true, minDeficit: 2, decidedBy: 'overtime' },
+    text: `Down {deficit}, level by the end of regulation, and won in overtime. The {us} were out of this one for long stretches and have the win anyway, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.steal', conditions: { won: true, minGoalieSteal: 1 },
+    text: `{goalie} decided this one on his own. {saves} saves on {shotsAgainst}, most of them under a siege the score does not show, and the {us} have a playoff win they were outplayed for.` },
+  { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' },
+    text: `Sudden death at full strength, and the {us} got there first. {ourGoals}-{theirGoals} in overtime.` },
+  { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' },
+    text: `Five-on-five overtime, played until somebody scored. The {us} won it, {ourGoals}-{theirGoals}.` },
+  { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' },
+    text: `One shot in overtime, and the {us} lose {theirGoals}-{ourGoals}.` },
+  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' },
+    text: `Sudden death, and the {them} got there first. {theirGoals}-{ourGoals}, and a playoff loss counts the same whenever it comes.` },
+  { id: 'mr.po.wire', conditions: { won: true, neverTrailed: true, wireToWire: true },
+    text: `The {us} scored first and never once had to chase it. A wire-to-wire {ourGoals}-{theirGoals} is the least dramatic way to win a playoff game and the most comfortable.` },
+  { id: 'mr.po.win.a', conditions: { won: true },
+    text: `The {us} beat the {them} {ourGoals}-{theirGoals}. Nobody in a playoff series asks how.` },
+  { id: 'mr.po.win.b', conditions: { won: true },
+    text: `The {us} take it {ourGoals}-{theirGoals}. Not a night anyone will frame, and in the playoffs nobody needs it to be.` },
+  { id: 'mr.po.loss.a', conditions: { won: false },
+    text: `The {them} win it {theirGoals}-{ourGoals}. The {us} had their stretches; they did not have enough of them.` },
+]
+
+const RARE_PLAYOFF_POOL: ContentVariant[] = [
+  { id: 'mr.po.rare.dGoal', conditions: { kind: 'defencemanOtWinner' },
+    text: `A defenceman winning it in overtime: {name}, jumping up into the play at full strength. Bold, and it worked.` },
+]
+
 /* ────────────────────────── the decider sentence ────────────────────── */
 
 const DECIDER_POOL: ContentVariant[] = [
   { id: 'mr.dec.ot', conditions: { period: 4 },
     text: `{scorer} ended it in overtime.` },
   { id: 'mr.dec.d', conditions: { pos: 'D' },
-    text: `{scorer} — a defenceman — scored the one that decided it, at {clock} of the {ordinal}.` },
+    text: `The winner came from the blue line: {scorer}, at {clock} of the {ordinal}.` },
   { id: 'mr.dec.pp', conditions: { strength: 'pp' },
     text: `The winner came on the power play, {scorer} at {clock} of the {ordinal}.` },
   { id: 'mr.dec.third', conditions: { period: 3 },
@@ -404,7 +436,8 @@ export function buildMatchReport(inp: MatchReportInput): string {
   }
 
   const parts: string[] = []
-  const shapeV = pickStable(SHAPE_POOL, ctx, `shape|${inp.gameId}`)
+  const shapePool = inp.playoff ? [...playoffSafePool(SHAPE_POOL, true), ...SHAPE_PLAYOFF_POOL] : SHAPE_POOL
+  const shapeV = pickStable(shapePool, ctx, `shape|${inp.gameId}`)
   if (shapeV) parts.push(renderTemplate(shapeV.text, slots))
 
   // The decider, or — when no goal decided it (a shootout, a scoreless
@@ -433,7 +466,8 @@ export function buildMatchReport(inp: MatchReportInput): string {
 
   const rare = detectRareBeat(inp)
   if (rare) {
-    const rareV = pickStable(RARE_POOL, { kind: rare.kind }, `rare|${inp.gameId}`)
+    const rarePool = inp.playoff ? [...playoffSafePool(RARE_POOL, true), ...RARE_PLAYOFF_POOL] : RARE_POOL
+    const rareV = pickStable(rarePool, { kind: rare.kind }, `rare|${inp.gameId}`)
     if (rareV) {
       parts.push(
         renderTemplate(rareV.text, { name: rare.name, namePoss: possessive(rare.name), clock: rare.clock, ordinal: rare.ordinal, n: rare.n })

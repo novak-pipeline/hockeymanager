@@ -188,7 +188,7 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
       'Elite — a game-breaker every time he\'s on the ice.',
       'A franchise forward; you build the top six around him.',
       'The best forward on most sheets he skates on.',
-      'Drives play and finishes — a true number-one forward.',
+      'Drives play and finishes. A number-one forward.',
       'A dynamic, dangerous scorer at the top of any lineup.',
       'Elite skill — he tilts the ice every shift.',
     ],
@@ -214,13 +214,13 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
       'A role forward who forechecks hard and eats minutes.',
     ],
     Fringe: [
-      'A tweener forward fighting to hold an NHL job.',
-      'An AHL/NHL bubble forward; depth insurance at best.',
+      'A tweener forward fighting to hold a big-league job.',
+      'An up-and-down bubble forward; depth insurance at best.',
     ],
   },
   D: {
     Star: [
-      'Elite — a true number-one defenceman.',
+      'Elite. A number-one defenceman.',
       'A franchise blueliner who logs every situation.',
       'A game-changing defenceman you build around.',
       'Drives play from the back end — a special talent.',
@@ -246,7 +246,7 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
     ],
     Fringe: [
       'A tweener blueliner fighting to hold a job.',
-      'An AHL/NHL bubble defenceman at best.',
+      'An up-and-down bubble defenceman at best.',
     ],
   },
   G: {
@@ -270,7 +270,7 @@ const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
       'A depth netminder — spot-start insurance.',
     ],
     Fringe: [
-      'An AHL/NHL bubble goaltender at best.',
+      'An up-and-down bubble goaltender at best.',
     ],
   },
 }
@@ -328,7 +328,7 @@ const ARCHETYPE_COMPS: Record<string, Array<{ name: string; blurb: string }>> = 
   ],
   playmaker: [
     { name: 'Sven Holmberg', blurb: 'elite vision, threads passes into impossible lanes' },
-    { name: 'Tyler Cassidy', blurb: 'creative playmaker, elevates his linemates' },
+    { name: 'Tyler Cassidy', blurb: 'creative playmaker, makes his linemates better' },
     { name: 'Dmitri Volkov', blurb: 'calm under pressure, outstanding hockey sense' },
   ],
   powerForward: [

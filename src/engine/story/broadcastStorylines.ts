@@ -33,9 +33,12 @@ export type StorylineKind =
   | 'bannerNight'
   /** First game back from a long injury layoff. */
   | 'injuryReturn'
-  /** A number going to the rafters tonight. Wired end-to-end; NOTHING produces it
-   *  yet (the sim never retires numbers in-save) — documented, not faked. */
+  /** A number going to the rafters tonight: the home opener after the club
+   *  retired a legend's number in-save (clubStatus.ts). */
   | 'jerseyRetirement'
+  /** A playoff game: the series score and what tonight means ("GAME 7"),
+   *  a story card at the top of the pregame (docs/PLAYOFFS.md §4). */
+  | 'seriesStakes'
 
 export type BroadcastSide = 'home' | 'away'
 
@@ -71,7 +74,8 @@ export interface BroadcastPlayer {
   jerseyNumber?: number
   faceId?: string
   nationality?: string
-  /** Mod-supplied respelling for the booth ("NEH-chahs"). Optional. */
+  /** Mod-supplied respelling for the booth ("NEH-chahs"). Optional.
+   *  @deprecated Unused since the voiced booth was removed (2026-12-13). */
   pronunciation?: string
   /** Lower-third season line, e.g. "12 G · 18 A · 30 P" or ".915 · 10-5-2". */
   seasonLine: string
@@ -117,6 +121,13 @@ export interface BroadcastContext {
   /** Every dressed player on both benches, by id. */
   players: Record<string, BroadcastPlayer>
   storylines: BroadcastStoryline[]
+  /**
+   * Additive (live story layer, liveStory.ts): the facts behind tonight's
+   * in-game lower-thirds, bench vignettes and intermission room — gathered
+   * before the sim ran. Absent on older workers and fallback contexts, which
+   * then simply show none.
+   */
+  liveStory?: import('./liveStory').LiveStoryFacts
 }
 
 /* ─────────────────────────── facts → storylines ─────────────────────────── */
@@ -154,6 +165,9 @@ export interface PlayerStoryFacts {
     leftYear: number
     firstVisitSinceLeaving: boolean
     via: 'trade' | 'signing'
+    /** From the imported past only: we know the club, not when or how he left
+     *  (leftYear / via are guesses — never print them). */
+    inexact?: true
   }
 }
 
@@ -167,6 +181,9 @@ export interface StorylineFacts {
   homeOpener: boolean
   /** Name of the championship season, e.g. 2026, for the banner card. */
   championshipYear?: number
+  /** Numbers the home club retired since last season, raised tonight (home
+   *  opener only). The honoured men are retired, so they are not on the ice. */
+  jerseyRetirements?: Array<{ playerId: string; name: string; number: number }>
   players: PlayerStoryFacts[]
 }
 
@@ -210,6 +227,20 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
     })
   }
 
+  // Jersey retirement: the home opener after the club retired a number.
+  if (!f.playoff && f.homeOpener) {
+    for (const j of f.jerseyRetirements ?? []) {
+      out.push({
+        id: `jersey:${j.playerId}`,
+        kind: 'jerseyRetirement',
+        side: 'home',
+        title: 'NUMBER RETIREMENT',
+        detail: `No. ${j.number} goes to the rafters for ${j.name}`,
+        priority: 95,
+      })
+    }
+  }
+
   for (const p of f.players) {
     const skaterOrStarter = p.position !== 'G' || p.isStartingGoalie === true
 
@@ -220,8 +251,8 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
         kind: 'debut',
         side: p.side,
         playerId: p.id,
-        title: 'NHL DEBUT',
-        detail: `${p.name}, ${p.age}, plays his first NHL game`,
+        title: 'DEBUT',
+        detail: `${p.name}, ${p.age}, plays his first big-league game`,
         priority: 90,
       })
     }
@@ -233,8 +264,8 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
         kind: 'debut',
         side: p.side,
         playerId: p.id,
-        title: 'NHL DEBUT',
-        detail: `${p.name} makes his NHL debut in the playoffs`,
+        title: 'PLAYOFF DEBUT',
+        detail: `${p.name} makes his big-league debut in the playoffs`,
         priority: 85,
       })
     }
@@ -260,7 +291,9 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
           side: p.side,
           playerId: p.id,
           title: 'FIRST MEETING',
-          detail: `${p.name} faces the ${fc.teamName}, who traded him ${fc.leftYear === f.year ? 'this season' : `in ${fc.leftYear}`}`,
+          detail: fc.inexact
+            ? `${p.name} faces the ${fc.teamName}, his former club`
+            : `${p.name} faces the ${fc.teamName}, who traded him ${fc.leftYear === f.year ? 'this season' : `in ${fc.leftYear}`}`,
           priority: 50,
           formerTeamName: fc.teamName,
         })
@@ -292,7 +325,7 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
           side: p.side,
           playerId: p.id,
           title: `${fmt(gm)} GAMES`,
-          detail: `${p.name} plays his ${fmt(gm)}th NHL game tonight`,
+          detail: `${p.name} plays his ${fmt(gm)}th career game tonight`,
           priority: 70,
           milestone: { stat: 'games', before: p.career.gamesPlayed, target: gm },
         })

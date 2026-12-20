@@ -8,7 +8,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Player } from '@domain'
 import {
-  EXTENSION_WINDOW_FRACTION,
   MAX_EXTENSION_YEARS,
   committedNextSeason,
   describeExtension,
@@ -31,8 +30,8 @@ function mkPlayer(id: string, yearsRemaining: number, salary = 4_000_000): Playe
 
 const base = {
   onOwnRoster: true,
-  seasonFraction: 0.6,
-  inRegularSeason: true,
+  beforeJuly: false,
+  pastJanuary: false,
   alreadyExtended: false,
 }
 
@@ -50,21 +49,28 @@ describe('extensionEligibility', () => {
     expect(r.reason).toMatch(/final year/i)
   })
 
-  it('refuses before the window opens, and opens exactly at the threshold', () => {
-    const early = extensionEligibility({
-      ...base, player: mkPlayer('p1', 1), seasonFraction: EXTENSION_WINDOW_FRACTION - 0.01,
-    })
+  it('a man entering his last year waits for July 1', () => {
+    const early = extensionEligibility({ ...base, player: mkPlayer('p1', 1), beforeJuly: true })
     expect(early.eligible).toBe(false)
     expect(early.block).toBe('windowClosed')
-    expect(
-      extensionEligibility({ ...base, player: mkPlayer('p1', 1), seasonFraction: EXTENSION_WINDOW_FRACTION }).eligible
-    ).toBe(true)
+    expect(early.reason).toMatch(/July 1/)
   })
 
-  it('refuses outside the regular season', () => {
-    const r = extensionEligibility({ ...base, player: mkPlayer('p1', 1), inRegularSeason: false })
+  it('a one-year deal waits for January 1; a longer one does not', () => {
+    const oneYear = mkPlayer('p1', 1)
+    oneYear.contract.termYears = 1
+    const r = extensionEligibility({ ...base, player: oneYear })
     expect(r.eligible).toBe(false)
-    expect(r.block).toBe('wrongPhase')
+    expect(r.block).toBe('oneYearDeal')
+    expect(r.reason).toMatch(/January 1/)
+    expect(extensionEligibility({ ...base, player: oneYear, pastJanuary: true }).eligible).toBe(true)
+    const twoYear = mkPlayer('p2', 1)
+    twoYear.contract.termYears = 2
+    expect(extensionEligibility({ ...base, player: twoYear }).eligible).toBe(true)
+  })
+
+  it('an import with no recorded term reads as a longer deal', () => {
+    expect(extensionEligibility({ ...base, player: mkPlayer('p1', 1) }).eligible).toBe(true)
   })
 
   it('refuses another club’s player', () => {
@@ -77,15 +83,14 @@ describe('extensionEligibility', () => {
     const r = extensionEligibility({ ...base, player: mkPlayer('p1', 1), alreadyExtended: true })
     expect(r.eligible).toBe(false)
     expect(r.block).toBe('alreadyExtended')
-    expect(r.reason).toMatch(/next season/i)
+    expect(r.reason).toMatch(/when this deal ends/i)
   })
 
   it('every refusal carries a sentence — a blocked action is never silent', () => {
     const blocks = [
       extensionEligibility({ ...base, player: mkPlayer('p1', 3) }),
       extensionEligibility({ ...base, player: mkPlayer('p1', 1), onOwnRoster: false }),
-      extensionEligibility({ ...base, player: mkPlayer('p1', 1), seasonFraction: 0.1 }),
-      extensionEligibility({ ...base, player: mkPlayer('p1', 1), inRegularSeason: false }),
+      extensionEligibility({ ...base, player: mkPlayer('p1', 1), beforeJuly: true }),
       extensionEligibility({ ...base, player: mkPlayer('p1', 1), alreadyExtended: true }),
     ]
     for (const b of blocks) {

@@ -205,6 +205,28 @@ describe('World Chronicle round-trip (LW1)', () => {
   })
 })
 
+describe('saves from before voices and the LLM writer were removed (2026-12-13)', () => {
+  it('load: unknown voice/writer keys are ignored and player pronunciations ride along', () => {
+    const data = generateLeague({ seed: 91 })
+    const leagueData = serializeLeagueData(data)
+    // A mod-era player carrying the (now unused) booth respelling.
+    const firstPlayer = (leagueData as unknown as { players: Array<[string, Record<string, unknown>]> }).players[0]!
+    firstPlayer[1].pronunciation = 'NEH-chahs'
+    const old = {
+      ...makeSnapshot(),
+      leagueData,
+      // Keys an old build might have written next to the career.
+      voiceSettings: { enabled: true, quality: 'ultra', autoNeural: true },
+      feedWriter: { localEnabled: true, model: 'qwen2.5-1.5b-instruct-q4_k_m.gguf' },
+      commentary: { on: true, pair: 'dia2', volume: 0.8 },
+    }
+    const validated = validateSnapshot(JSON.parse(JSON.stringify(old)))
+    expect(() => Career.fromSnapshot(validated)).not.toThrow()
+    const restored = deserializeLeagueData(validated.leagueData)
+    expect([...restored.players.values()].find((p) => (p.id as string) === firstPlayer[0])?.pronunciation).toBe('NEH-chahs')
+  })
+})
+
 describe('validateSnapshot', () => {
   it('accepts a valid snapshot and returns it typed', () => {
     const snap = makeSnapshot()

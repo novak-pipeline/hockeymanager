@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: ['--window-size=1320,820', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+  args: ['--mute-audio', '--window-size=1320,820', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
 })
 
 function analyse(trace) {

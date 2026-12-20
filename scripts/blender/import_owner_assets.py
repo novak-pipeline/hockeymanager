@@ -173,6 +173,11 @@ CONVENTIONS = {
     }),
 }
 BODY = [b for b in BONE_NAMES if b not in ('root', 'stick', 'stick_blade')]
+# Arm twist bones kept from the source rig (the runtime turns them: athlete.ts settleTwist).
+# They sit on their parent's head with its axis, are never keyed, and exist only when the
+# source has a twist bone under that arm bone.
+TWIST_OF = {'upperarm_L': 'uptwist_L', 'upperarm_R': 'uptwist_R', 'forearm_L': 'foretwist_L', 'forearm_R': 'foretwist_R'}
+TWIST_USED = set()
 
 
 def detect_bone_map(arm):
@@ -207,7 +212,11 @@ def merge_table(arm, bmap):
         p = b
         while p is not None and p.name not in direct:
             p = p.parent
-        out[b.name] = direct[p.name] if p is not None else None
+        t = direct[p.name] if p is not None else None
+        if t in TWIST_OF and p is not b and 'twist' in b.name.lower():
+            t = TWIST_OF[t]
+            TWIST_USED.add(t)
+        out[b.name] = t
     return out
 
 
@@ -257,6 +266,19 @@ def conform(arm, prim_pos):
         pb.matrix = Matrix.Translation(h) @ r.to_matrix().to_4x4() @ Matrix.Translation(-h) @ pb.matrix
         bpy.context.view_layer.update()
         applied[tgt] = round(math.degrees(r.angle), 1)
+    # The rig has no finger bones (they merge into the hand), so the gloves keep whatever shape
+    # the rest pose has: open hands on a stick. Close them here, to the pack's own fingers on its
+    # own stick (a side file read from the pack's shot), before the pose is made the rest pose.
+    fist = os.path.join(REPORT_DIR, 'fist_pose.json')
+    if os.path.exists(fist) and not GOALIE:
+        n = 0
+        for name, q in json.load(open(fist, encoding='utf-8'))['bones'].items():
+            pb = arm.pose.bones.get(name)
+            if pb is not None:
+                pb.rotation_quaternion = Quaternion(q)
+                n += 1
+        bpy.context.view_layer.update()
+        REPORT['fistPose'] = n
     bpy.ops.object.mode_set(mode='OBJECT')
     REPORT['conformDegrees'] = applied
     return applied
@@ -320,6 +342,16 @@ def make_target_armature(name, joints_b):
         if PARENT[n]:
             eb[n].parent = eb[PARENT[n]]
             eb[n].use_connect = False
+    for par, n in TWIST_OF.items():
+        if n not in TWIST_USED:
+            continue
+        b = arm.edit_bones.new(n)
+        b.head = eb[par].head
+        b.tail = eb[par].tail
+        b.roll = 0.0
+        b.use_deform = True
+        b.parent = eb[par]
+        b.use_connect = False
     bpy.ops.object.mode_set(mode='OBJECT')
     for pb in ob.pose.bones:
         pb.rotation_mode = 'QUATERNION'
@@ -379,7 +411,7 @@ def rebuild_mesh(src_meshes, G, merge, stick_obj):
             weights.append(w)
         for g in list(ob.vertex_groups):
             ob.vertex_groups.remove(g)
-        groups = {b: ob.vertex_groups.new(name=b) for b in BONE_NAMES}
+        groups = {b: ob.vertex_groups.new(name=b) for b in BONE_NAMES + sorted(TWIST_USED)}
         empty = 0
         for i, w in enumerate(weights):
             top = sorted(w.items(), key=lambda t: -t[1])[:4]
@@ -637,7 +669,7 @@ def slots_for(stem):
     return None
 
 
-def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
+def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf, own_rest=False):
     """Import one animation file and sample it into renderer-space tracks."""
     acts_before = set(bpy.data.actions)
     new = import_any(path)
@@ -649,9 +681,29 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
         delete(new)
         return None
     f0, f1 = int(round(act.frame_range[0])), int(round(act.frame_range[1]))
+    # The pack's stick hangs off a hand helper whose own axes Blender does not read as Unreal does
+    # (retargeted blind, the shot's stick stood straight up). A side file holds the stick as the
+    # owner set it in Blender, frame by frame, in this same import space.
+    side = os.path.join(REPORT_DIR, os.path.splitext(os.path.basename(path))[0] + '.stick.json')
+    side = json.load(open(side, encoding='utf-8'))['frames'] if os.path.exists(side) else None
     frames = list(range(f0, f1 + 1))
     sc = bpy.context.scene
     R0 = {t: wrot_rest(char, char.data.bones[prim_rot[t]]) for t in BODY}
+    if own_rest:
+        # A clip from another skeleton (a capture) rests in its own pose, not the pack's T-pose:
+        # conform ITS rest the way the mesh was conformed (arms and legs straight down, parent
+        # first) and measure every bone from there.
+        def rest_dir(t, c):
+            return ((char.matrix_world @ char.data.bones[prim_pos[c]].head_local) - (char.matrix_world @ char.data.bones[prim_pos[t]].head_local)).normalized()
+        down = Vector((0, 0, -1))
+        K = dict(K)
+        for t in BODY:
+            K[t] = Quaternion()
+        for side_ in ('L', 'R'):
+            for up, lo, end in (('upperarm_', 'forearm_', 'hand_'), ('thigh_', 'shin_', 'foot_')):
+                k1 = rest_dir(up + side_, lo + side_).rotation_difference(down)
+                k2 = (k1 @ rest_dir(lo + side_, end + side_)).rotation_difference(down) @ k1
+                K[up + side_], K[lo + side_], K[end + side_] = k1, k2, k2
     pel0 = None
     samples = []
     for f in frames:
@@ -666,6 +718,12 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             spb = stick_arm.pose.bones[0]
             M = stick_arm.matrix_world @ spb.matrix @ spb.bone.matrix_local.inverted() @ stick_arm.matrix_world.inverted()
             st = (M @ sf['heel'], (M.to_3x3() @ sf['shaft']).normalized(), (M.to_3x3() @ sf['blade']).normalized())
+        if side and str(f) in side:
+            k = side[str(f)]
+            # the side file is in the pack's own metres; this scene was conformed to the rig's feet
+            hr = whead(char, char.pose.bones[prim_pos['hand_R']])
+            u = hr.length / max(1e-6, Vector(k['handR']).length)
+            st = (Vector(k['heel']) * u, Vector(k['shaft']).normalized(), Vector(k['blade']).normalized())
         hands = [whead(char, char.pose.bones[prim_pos[b]]) for b in ('hand_L', 'hand_R', 'foot_L', 'foot_R')]
         # toes (first child of each foot bone: UE ball_l / Mixamo ToeBase): the
         # skate blade's front end — for the ground lock
@@ -708,7 +766,7 @@ def evaluate_clip(path, prim_rot, prim_pos, K, G_rot, s, ground, sf):
             heel = place(st[0])
             stick = (heel, (GR @ st[1]).normalized(), (GR @ st[2]).normalized())
         out.append({'D': Dg, 'hips': hp, 'stick': stick, 'probe': [place(p) for p in hands]})
-    return {'frames': out, 'travelFt': round(travel * s, 2), 'yawDeg': round(math.degrees(dy), 1), 'fps': sc.render.fps}
+    return {'anchorStick': bool(side), 'frames': out, 'travelFt': round(travel * s, 2), 'yawDeg': round(math.degrees(dy), 1), 'fps': sc.render.fps}
 
 
 def blade_low(heel, shaft, blade, local):
@@ -819,6 +877,13 @@ def key_clip(arm, name, tr, rest_b):
         pb.keyframe_insert('location', frame=f)
         if fr['stick']:
             heel, shaft, blade = fr['stick']
+            if tr.get('anchorStick'):
+                # the stick rides OUR top hand: the pack's body has other proportions and its hips
+                # are held in place here, so a stick left at the pack's own coordinates hung a yard
+                # off the gloves. Same offset from the hand as in the pack.
+                bpy.context.view_layer.update()
+                ours = arm.matrix_world @ arm.pose.bones['hand_R'].head
+                heel = heel + (Vector(ours) - fr['probe'][1])
             for bn in ('stick', 'stick_blade'):
                 pb = arm.pose.bones[bn]
                 R = pb.bone.matrix_local.to_3x3()
@@ -865,6 +930,162 @@ def key_clip(arm, name, tr, rest_b):
         pb.rotation_quaternion = Quaternion()
         pb.location = Vector()
     return act
+
+
+# ── 8: bake the Blender-authored action catalogue onto the owner skeleton ──
+#
+# The owner files bring skating, an idle and one shot. Every other action
+# (wrist / snap / backhand / tip shots, passes, dekes, stickhandling, pokes,
+# checks, hit reactions, faceoffs, celebrations) is authored as key poses in
+# scripts/blender/clips.py. Playing those Blender clips on the owner rig and
+# re-gripping the hands by runtime IK put the top hand at the helmet (the
+# owner's arms are shorter, his stick longer). So they are RE-SOLVED here on
+# the owner's own proportions: posekit runs with this skeleton's rest offsets
+# and segment lengths (auto hip height, arm IK with hinge elbows, grip reach),
+# with the gloves turned onto the shaft the way the owner's own idle holds it,
+# and keyed as finished owner-space clips. The renderer plays them with the
+# clip's own arms (ownArms) and only touches the grips up at runtime.
+
+def measure_grip(tr):
+    """Per hand, from the owner idle's first frame: the shaft direction and the
+    palm point (where the shaft passes the hand) in the hand's own frame,
+    renderer space. A hand that isn't on the stick borrows the other's, mirrored."""
+    if tr is None or not tr['frames'][0]['stick']:
+        return {'L': None, 'R': None}, {}
+    fr = tr['frames'][0]
+    heel, shaft, _ = fr['stick']
+    out, dist = {}, {}
+    for L, i in (('L', 0), ('R', 1)):
+        p = fr['probe'][i]
+        t = (p - heel).dot(shaft)
+        g = heel + shaft * t
+        Dinv = fr['D']['hand_' + L].inverted()
+        palm = rig.b2r(Dinv @ (g - p))
+        axis = rig.b2r(Dinv @ shaft).normalized()
+        dist[L] = round((g - p).length, 3)
+        out[L] = {'palm': palm, 'axis': axis}
+    for L, O in (('L', 'R'), ('R', 'L')):
+        if dist[L] > 0.6 and dist[O] <= 0.6:
+            m = out[O]
+            out[L] = {'palm': Vector((-m['palm'].x, m['palm'].y, m['palm'].z)), 'axis': Vector((-m['axis'].x, m['axis'].y, m['axis'].z))}
+    return out, dist
+
+
+# What stickMesh.ts draws (STICK_LEN_FT): the KEYED clips are solved for the stick the
+# game shows, not the source stick (a top hand 0.6 ft past the drawn knob held air).
+# The pack's own clips keep their own stick's track (5.63 ft on the Fab player): the
+# runtime puts the shorter drawn stick in those hands (athlete.ts rideGrips).
+DRAWN_STICK_FT = 5.0
+
+
+# Where a glove's fingers are, from the left wrist (feet, Blender axes: x his left,
+# z up): a hand's width inside the wrist line, from below the cuff to the fingertips.
+GLOVE_FINGERS = {'x': (-0.16, 0.0), 'z': (-0.74, -0.36)}
+
+
+def measure_glove(body, wrist_b):
+    """Where a stick lies in the left glove, from the glove's own shape: the hollow
+    the curled fingers close round. At rest the arm hangs with the palm to the thigh,
+    so the hollow is a channel running front to back with the palm outside it, the
+    hand above and the fingertips below. Slice by slice along it, take the point with
+    the most room on every side, then fit a line through those points.
+
+    Returns the grip per hand in the hand's frame, renderer axes: `palm` a point on
+    the line, `axis` its direction FROM THE BLADE END TO THE KNOB END for a left
+    shot. Both hands are overhand with the thumbs toward each other, as on a barbell:
+    the top hand (R) has the knob on its little-finger side, the low hand (L) on its
+    thumb side (posekit.PALM_FACE settles how far round the shaft each palm sits).
+    The little finger is the back end of the channel (thumbs forward at rest).
+    None when the glove has no such hollow (an open hand, a mitt)."""
+    from mathutils.bvhtree import BVHTree
+    me = body.data
+    gi = body.vertex_groups['hand_L'].index
+    idx = sorted(v.index for v in me.vertices if any(g.group == gi and g.weight > 0.3 for g in v.groups))
+    if len(idx) < 40:
+        return None, {'note': 'no glove vertices'}
+    inside = set(idx)
+    remap = {vi: n for n, vi in enumerate(idx)}
+    verts = [me.vertices[vi].co - wrist_b for vi in idx]
+    polys = [[remap[vi] for vi in p.vertices] for p in me.polygons if all(vi in inside for vi in p.vertices)]
+    bvh = BVHTree.FromPolygons(verts, polys)
+    lo = Vector((min(v.x for v in verts), min(v.y for v in verts), min(v.z for v in verts)))
+    hi = Vector((max(v.x for v in verts), max(v.y for v in verts), max(v.z for v in verts)))
+    step = 0.02
+
+    def span(a, b):
+        return [a + step * i for i in range(int((b - a) / step) + 1)]
+
+    def hit(p, d, far):
+        r = bvh.ray_cast(p, d, far)
+        return r[3] if r[0] is not None else None
+
+    # Only the curled fingers: the open cuff above them is a roomier hollow and pulled
+    # the line up and inward (0.06 ft off the hand-placed grip on the owner glove).
+    x0, x1 = max(lo.x, GLOVE_FINGERS['x'][0]), min(hi.x, GLOVE_FINGERS['x'][1])
+    z0, z1 = max(lo.z, GLOVE_FINGERS['z'][0]), min(hi.z, GLOVE_FINGERS['z'][1])
+    rows = []
+    for y in span(lo.y + step, hi.y - step):
+        best = None
+        for x in span(x0, x1):
+            for z in span(z0, z1):
+                p = Vector((x, y, z))
+                room = (hit(p, Vector((1, 0, 0)), 0.14), hit(p, Vector((0, 0, 1)), 0.2), hit(p, Vector((0, 0, -1)), 0.2))
+                if None in room:
+                    continue
+                c = min(bvh.find_nearest(p)[3], *room)
+                if best is None or c > best[0]:
+                    best = (c, p)
+        if best:
+            rows.append(best)
+    if len(rows) < 6:
+        return None, {'note': 'no finger hollow found', 'slices': len(rows)}
+    med = sorted(c for c, _ in rows)[len(rows) // 2]
+    pts = [p for c, p in rows if c >= med * 0.6]   # a slice through a gap between fingers finds no room
+    n = len(pts)
+    my = sum(p.y for p in pts) / n
+    syy = sum((p.y - my) ** 2 for p in pts)
+    if n < 6 or syy < 1e-6:
+        return None, {'note': 'finger hollow too short', 'slices': n}
+    mx, mz = sum(p.x for p in pts) / n, sum(p.z for p in pts) / n
+    ax = sum((p.y - my) * (p.x - mx) for p in pts) / syy
+    az = sum((p.y - my) * (p.z - mz) for p in pts) / syy
+    palm = Vector(rig.b2r(Vector((mx, my, mz))))
+    little = Vector(rig.b2r(Vector((ax, 1.0, az)))).normalized()   # +Y in Blender is his back
+    flip = lambda v: Vector((-v.x, v.y, v.z))  # noqa: E731
+    grip = {'L': {'palm': palm, 'axis': little}, 'R': {'palm': flip(palm), 'axis': flip(little)}}
+    return grip, {'slices': n, 'roomFt': round(med, 3), 'lengthFt': round(max(p.y for p in pts) - min(p.y for p in pts), 2)}
+
+
+def bake_actions(arm, body, joints_b, covered, idle_tr):
+    import posekit
+    import clips as authored
+    jr = {t: rig.b2r(joints_b[t]) for t in BONE_NAMES}
+    off = {}
+    for t in BONE_NAMES:
+        p = PARENT[t]
+        off[t] = tuple(jr[t] - (jr[p] if p else Vector((0, 0, 0))))
+    ln = lambda b: Vector(off[b]).length  # noqa: E731
+    dims = {'upperArm': ln('forearm_L'), 'forearm': ln('hand_L'), 'thigh': ln('shin_L'), 'shin': ln('foot_L'), 'skate': jr['foot_L'].y}
+    dims['stickLen'] = DRAWN_STICK_FT
+    grip, dist = measure_glove(body, joints_b['hand_L'])
+    if grip is None:
+        warn(f'glove grip not measured from the mesh ({dist}); taken from the idle clip instead')
+        grip, dist = measure_grip(idle_tr)
+    rig.set_profile(off, dims)
+    posekit.GRIP.update(grip)
+    authored.SKIP = set(covered) | {'skate_glide'}
+    before = {t.name for t in arm.animation_data.nla_tracks} if arm.animation_data else set()
+    try:
+        authored.author_all(arm, False)
+    finally:
+        rig.reset_profile()
+        posekit.GRIP.update({'L': None, 'R': None})
+        authored.SKIP = set()
+    baked = sorted(t.name for t in arm.animation_data.nla_tracks if t.name not in before)
+    REPORT['baked'] = {'clips': baked, 'dims': {k: round(v, 3) for k, v in dims.items()}, 'grip': dist}
+    with open(os.path.join(OUT, f'{ROLE}_grip.json'), 'w', encoding='utf-8') as fh:
+        json.dump({L: ({'palm': [round(c, 4) for c in g['palm']], 'axis': [round(c, 4) for c in g['axis']]} if g else None) for L, g in grip.items()}, fh)
+    print('BAKED', len(baked), 'clips; grip', dist)
 
 
 # ── main ───────────────────────────────────────────────────────────────────
@@ -934,6 +1155,7 @@ def main():
 
     # rebuild mesh in renderer space
     body_ob = rebuild_mesh(meshes, G, merge, None)
+    REPORT['twistVerts'] = {g.name: sum(1 for v in body_ob.data.vertices if any(x.group == g.index and x.weight > 0.01 for x in v.groups)) for g in body_ob.vertex_groups if g.name in TWIST_USED}
     if stick_part is not None:
         # stick weights → renderer stick bones, material → gear
         vg = {g.index: g.name for g in stick_part.vertex_groups}
@@ -983,6 +1205,12 @@ def main():
     files = sorted(f for f in os.listdir(anim_dir) if f.lower().endswith(('.fbx', '.glb', '.gltf'))) if os.path.isdir(anim_dir) else []
     clips_rep = {}
     covered = {}
+    idle_tr = None
+    paths = {f: os.path.join(anim_dir, f) for f in files}
+    for xp in (CFG.get('extraClips') or []):
+        if os.path.exists(xp):
+            paths[os.path.basename(xp)] = xp
+            files.append(os.path.basename(xp))
     for f in files:
         stem = os.path.splitext(f)[0]
         if stem.lower().startswith('sk_'):
@@ -991,12 +1219,40 @@ def main():
         if not slots:
             clips_rep[stem] = {'slots': [], 'note': 'unmapped (not used)'}
             continue
-        tr = evaluate_clip(os.path.join(anim_dir, f), prim_rot, prim_pos, K, G_rot, s, ground, sf)
+        tr = evaluate_clip(paths[f], prim_rot, prim_pos, K, G_rot, s, ground, sf, own_rest=paths[f] in (CFG.get('extraClips') or []))
         if tr is None:
             clips_rep[stem] = {'slots': [], 'note': 'no animation found'}
             continue
         if slots == ['shot*']:
-            slots = shot_kind(tr)
+            # The pack's one Shooting clip, cut as the owner called it (2026-12-05, pack frames):
+            # 26-34 a snap shot, 26-42 a wrist shot, 16-42 a slap shot. Its start (one hand to two)
+            # is not used. Without the owner's stick track the shot is not used at all: retargeted
+            # blind, its stick stood straight up in front of his face.
+            cuts = (CFG.get('shotCuts') or {}).get(stem)
+            if not cuts or not tr['frames'][0]['stick'] or not os.path.exists(os.path.join(REPORT_DIR, stem + '.stick.json')):
+                clips_rep[stem] = {'slots': [], 'note': "the pack's shot (%s): not used, ours is keyed from footage" % shot_kind(tr)[0]}
+                continue
+            f0 = int(CFG.get('shotFirstFrame', 1))
+            rep = {'slots': [], 'cuts': {}}
+            for slot, (a, b) in cuts.items():
+                if slot in covered:
+                    continue
+                cut = dict(tr, anchorStick=True, frames=[dict(fr, D=dict(fr['D'])) for fr in tr['frames'][a - f0:b - f0 + 1]])
+                if len(cut['frames']) == 1:
+                    # one frame = a held pose (the neutral two-hand hold): two equal keys, so it loops without a seam
+                    cut['frames'] = [cut['frames'][0], dict(cut['frames'][0], D=dict(cut['frames'][0]['D']))]
+                ground_lock(cut, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None)
+                c = (CFG.get('contact') or {}).get(slot)
+                if c is None:
+                    c = detect_contact(cut, slot)
+                key_clip(arm, f'{slot}@c{int(c)}', cut, joints_b)
+                covered[slot] = stem
+                rep['slots'].append(slot)
+                rep['cuts'][slot] = {'frames': [a, b], 'contact': int(c)}
+            clips_rep[stem] = rep
+            continue
+        if 'skate_idle' in slots:
+            idle_tr = tr
         lift = ground_lock(tr, joints_b['foot_L'].z, sf['grip'] * s if sf else None, sf['bladeLocal'] if sf else None) if not GOALIE else 0.0
         rep = {'slots': slots, 'frames': len(tr['frames']), 'rootTravelStrippedFt': tr['travelFt'], 'netYawStrippedDeg': tr['yawDeg'], 'groundLockFt': lift,
                'stick': tr['frames'][0]['stick'] is not None}
@@ -1016,6 +1272,8 @@ def main():
         clips_rep[stem] = rep
     REPORT['clips'] = clips_rep
     REPORT['covered'] = covered
+    if not GOALIE:
+        bake_actions(arm, body_ob, joints_b, covered, idle_tr)
 
     keep = {tr.strips[0].action for tr in arm.animation_data.nla_tracks} if arm.animation_data else set()
     for a in list(bpy.data.actions):

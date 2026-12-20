@@ -4,6 +4,8 @@ import { writeBeat } from './beatWriter'
 import {
   ANNIVERSARY_POOL,
   CEILING_POOL,
+  CODE_SETTLED_POOL,
+  REST_RETURN_POOL,
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
@@ -19,6 +21,12 @@ import {
   INCOMING_OFFER_POOL,
   AGM_PASS_POOL,
   UFA_SIGNING_POOL,
+  CALLUP_CAP_POOL,
+  CALLUP_DOWN_POOL,
+  CALLUP_HEAD_POOL,
+  CALLUP_STAYS_POOL,
+  CALLUP_UP_POOL,
+  OUT_OF_BODIES_POOL,
   injuryBand,
   injuryNoun,
   moneyWords,
@@ -37,15 +45,23 @@ const POOLS: Array<[string, ContentVariant[], string[]]> = [
   ['SCOUT_DIGEST', SCOUT_DIGEST_POOL, ['a', 'b', 'rest', 'total']],
   ['SCOUT_REPORT', SCOUT_REPORT_POOL, ['name', 'pos', 'age', 'role', 'club']],
   ['CEILING', CEILING_POOL, ['name', 'namePoss', 'role', 'age']],
+  ['CODE_SETTLED', CODE_SETTLED_POOL, ['hitter', 'opp', 'pim']],
+  ['REST_RETURN', REST_RETURN_POOL, ['name', 'gamesWord']],
   ['ANNIVERSARY', ANNIVERSARY_POOL, ['what', 'years']],
   ['GAMES_MILESTONE', GAMES_MILESTONE_POOL, ['name', 'n', 'nth', 'pos', 'team']],
-  ['SCOUT_NOTE', SCOUT_NOTE_POOL, ['role']],
+  ['SCOUT_NOTE', SCOUT_NOTE_POOL, ['role', 'age', 'club']],
   ['FIGHT_LINE', FIGHT_LINE_POOL, ['ours', 'theirs', 'opp']],
   ['UFA_SIGNING', UFA_SIGNING_POOL, ['team', 'name', 'pos', 'age', 'years', 'term', 'aav', 'total']],
   ['TRADE_SLOT', TRADE_SLOT_POOL, ['name', 'caliber']],
   ['OFFER_TABLED', OFFER_TABLED_POOL, ['name', 'namePoss', 'years', 'term', 'aav', 'total', 'agent']],
   ['INCOMING_OFFER', INCOMING_OFFER_POOL, ['club', 'target', 'theirs']],
   ['AGM_PASS', AGM_PASS_POOL, ['agm', 'club', 'clubPoss', 'n', 'clubs']],
+  ['CALLUP_UP', CALLUP_UP_POOL, ['up', 'for', 'forPoss', 'farm', 'pos', 'agm']],
+  ['CALLUP_DOWN', CALLUP_DOWN_POOL, ['down', 'back', 'farm']],
+  ['CALLUP_STAYS', CALLUP_STAYS_POOL, ['name', 'back']],
+  ['CALLUP_CAP', CALLUP_CAP_POOL, ['over']],
+  ['CALLUP_HEAD', CALLUP_HEAD_POOL, ['up', 'for', 'down', 'farm', 'summary', 'agm']],
+  ['OUT_OF_BODIES', OUT_OF_BODIES_POOL, ['names', 'pos', 'farm', 'agm', 'verb']],
 ]
 
 describe('inbox beat pools — integrity', () => {
@@ -89,6 +105,19 @@ describe('inbox beat pools — integrity', () => {
     expect(base(PLAYER_NIGHT_POOL, { kind: 'shutout' })).toBeGreaterThanOrEqual(8)
     expect(base(SCOUT_REPORT_POOL, {})).toBeGreaterThanOrEqual(8)
     expect(base(UFA_SIGNING_POOL, {})).toBeGreaterThanOrEqual(8)
+  })
+
+  it('a hat-trick line claims only what a hat trick and the result guarantee', () => {
+    // The only facts behind these lines are his three goals, the final score
+    // and who won. A 5-4 win is not "a night when not much else went in", a
+    // 5-4 loss is not a lineup that "could not find a fourth", and an
+    // overtime loss is a point in the standings.
+    const hat = PLAYER_NIGHT_POOL.filter((v) => (v.conditions as { kind?: string } | undefined)?.kind === 'hatTrick')
+    expect(hat.length).toBeGreaterThanOrEqual(8)
+    for (const v of hat) {
+      const text = `${v.text} ${v.text2 ?? ''}`
+      expect(text, v.id).not.toMatch(/not much else went in|could not find a fourth|no points|only goals|all the scoring/i)
+    }
   })
 
   it('a one-shot headline never appears as a bare sentence with no subject', () => {
@@ -199,6 +228,7 @@ describe('flavour audit — what counts as a story', () => {
       headline: 'Day 12: Win 3-2 vs BOS',
       body: 'Boston Bruins 2 @ Florida Panthers 3. Two points, honestly earned.',
     })).toBe(false)
+    expect(isBareScoreline({ headline: 'Nov 23: Win 4-2 vs PHI', body: 'Philadelphia Flyers 2 @ Columbus Blue Jackets 4.' })).toBe(true)
     expect(isBareScoreline({ headline: 'Down 2, back to win it: 3-2 over Boston Bruins', body: 'Boston Bruins 2 @ Florida Panthers 3.' })).toBe(false)
   })
 })

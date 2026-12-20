@@ -1,13 +1,17 @@
 # HOCKEY GAME
 ## Claude Code Project Context
 
-A single-player hockey management simulation in the spirit of **Football Manager** and **Eastside Hockey Manager (EHM)** — built to eventually surpass EHM and ship on Steam. There is currently no active hockey GM game on the market (Franchise Hockey Manager discontinued ~2021, EHM abandoned), so this targets a genuinely underserved niche.
+A single-player hockey management simulation in the spirit of **Football Manager** and **Eastside Hockey Manager (EHM)** — built to eventually surpass EHM and ship on Steam. Shipping title: **Dynasty Hockey Manager** (decided 2026-12-19; "The Show" is the old working name). Competition is thin but real: Franchise Hockey Manager (OOTP) is still yearly (FHM 13, Nov 2026), plus Hockey Legacy Manager; EHM is abandoned. Never use "Franchise Hockey Manager" or "The Show" as the title.
 
 **Start here:** read `docs/ARCHITECTURE.md` (full system design) and `docs/DATA-SOURCES.md` (hockey data plan) before doing anything. They contain the agreed design and decisions.
 
 **Current phase (2026-07-22): FEATURE FREEZE — the 1.0 excellence campaign.** `docs/EXCELLENCE.md` is the bar and the ranked Gap List; all improvement work (including the `/improve` loop) closes gaps against it top-down. No new systems until the bars are met.
 
 ---
+
+**Finding code:** grep `docs/CODE-MAP.md` (one line per source file, from each file's header comment) before exploring the tree; run `npm run code-map` after adding, moving or re-headering files. Multi-session work carries a short handoff note in `docs/` (example: `docs/3D-ANIM-HANDOFF.md`) so the next session starts from it instead of re-reading code.
+
+**Writing game text:** any player-facing prose (inbox, news, scenes, reports, commentary, UI copy, variant pools) follows the `game-writing` skill (`.claude/skills/game-writing/SKILL.md`). In short: true to the sim facts, specific, in a hockey voice, no AI tells. Measure with the prose-audit harness, never assert.
 
 ## CORE ARCHITECTURE PRINCIPLES (do not violate)
 

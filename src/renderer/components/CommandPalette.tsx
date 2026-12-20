@@ -4,6 +4,7 @@
  * One box that jumps to any player, team, or screen: type a few letters,
  * arrow keys + Enter, and you're there. Kills the 3–5-click sidebar hunt.
  */
+import { useMyReplays } from '../lib/replays'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PlayerFace } from './PlayerFace'
 import { Icon } from './primitives'
@@ -27,14 +28,15 @@ const SCREEN_TARGETS: Array<{ label: string; screen: ScreenId; keywords: string 
   { label: 'Roster', screen: 'squad', keywords: 'squad players lineup' },
   { label: 'Tactics', screen: 'tactics', keywords: 'lines systems strategy' },
   { label: 'Trades', screen: 'trades', keywords: 'trade block offers' },
-  { label: 'Scouting', screen: 'scoutingCentre' as ScreenId, keywords: 'scouts prospects draft' },
+  { label: 'Recruitment', screen: 'scouting' as ScreenId, keywords: 'scouting scouts prospects draft reports shortlist' },
   { label: 'Standings', screen: 'standings' as ScreenId, keywords: 'table league rank' },
+  { label: 'Playoffs', screen: 'playoffs' as ScreenId, keywords: 'bracket series cup postseason' },
   { label: 'Schedule', screen: 'schedule' as ScreenId, keywords: 'calendar fixtures games' },
   { label: 'Finances', screen: 'finances', keywords: 'cap salary money budget' },
   { label: 'Club Vision', screen: 'board', keywords: 'owner board expectations mandate' },
   { label: 'Free Agents', screen: 'offseason' as ScreenId, keywords: 'ufa signing market' },
   { label: 'Draft', screen: 'draft' as ScreenId, keywords: 'prospects picks entry' },
-  { label: 'History', screen: 'history' as ScreenId, keywords: 'records legends awards' },
+  { label: 'History', screen: 'history' as ScreenId, keywords: 'records legends awards hall' },
   { label: 'Job Market', screen: 'jobMarket', keywords: 'coach scout hire staff' },
   { label: 'Settings', screen: 'settings', keywords: 'options theme' },
 ]
@@ -110,14 +112,17 @@ export function CommandPalette(): JSX.Element | null {
   const screenRows: PaletteRow[] = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (q.length < 2) return []
-    return SCREEN_TARGETS
+    const replays: PaletteRow[] = 'my replays clips highlights saved video'.includes(q)
+      ? [{ key: 's-replays', kind: 'screen' as const, label: 'My Replays', sub: 'Moments you kept', go: () => useMyReplays.getState().show() }]
+      : []
+    return [...replays, ...SCREEN_TARGETS
       .filter((s) => s.label.toLowerCase().includes(q) || s.keywords.includes(q))
       .slice(0, 4)
       .map((s) => ({
         key: `s-${s.screen}`, kind: 'screen' as const,
         label: s.label, sub: 'Go to screen',
         go: () => nav.navigate(s.screen),
-      }))
+      }))]
   }, [query, nav])
 
   const rows: PaletteRow[] = useMemo(

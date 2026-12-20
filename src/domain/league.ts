@@ -104,6 +104,13 @@ export interface Competition {
 export interface League {
   id: LeagueId
   name: string
+  /**
+   * Display names for the league's trophies and awards, keyed 'championship', 'bestRecord',
+   * 'playoffMvp' and the engine's award ids ('Most Valuable Player', 'Rookie of the Year', …).
+   * A real-roster mod supplies the real names (ModDatabase.rules.trophyNames); the fictional
+   * DB leaves it absent and gets its own names. Optional/additive. Used by The Office plaques.
+   */
+  trophyNames?: Record<string, string>
   conferences: Conference[]
   divisions: Division[]
   teams: TeamId[]
@@ -154,5 +161,13 @@ export interface League {
      *  fictional league whose top end sits lower on the same scale is priced by
      *  standing). Optional — calibrated the first time the economy installs. */
     priceShift?: number
+    /** This season's anchors, measured once when the year opens and held for
+     *  the year: the league's top-end talent and its pay tolerance. Saved so a
+     *  career prices men the same before and after a reload (measured again
+     *  mid-season they come out different, and every trade value moves). */
+    talentYear?: number
+    talentNow?: number
+    payYear?: number
+    payToleranceNow?: number
   }
 }

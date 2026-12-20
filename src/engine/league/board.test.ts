@@ -697,3 +697,22 @@ describe('seasonReview — the rebuild clock and the overachiever (E3)', () => {
     expect(late.verdict).toBe('missed')
   })
 })
+
+describe('the board judges on the axis its mandate names (playtest 2026-12-14 #5)', () => {
+  const st = (mandate: 'contend' | 'makePlayoffs', targetRank: number): import('./board').BoardState => ({
+    mandate, mandateText: mandate === 'contend' ? 'Contend seriously — a deep playoff run.' : 'Make the playoffs.',
+    targetRank, confidence: 60, patience: 60, firedAtYear: null, warnings: 0,
+  })
+  it('"a deep playoff run": a Game 7 in round two is met, whatever the regular-season rank', () => {
+    const r = seasonReview({ state: st('contend', 5), finalRank: 8, madePlayoffs: true, wonCup: false, year: 2027, teamName: 'Detroit', playoffRoundsWon: 1 })
+    expect(r.verdict).toBe('met')
+    const r2 = seasonReview({ state: st('contend', 5), finalRank: 9, madePlayoffs: true, wonCup: false, year: 2027, teamName: 'Detroit', playoffRoundsWon: 2 })
+    expect(r2.verdict).toBe('exceeded')
+  })
+  it('a playoff mandate missed is written as the playoffs missed, not as a rank against a rank target', () => {
+    const r = seasonReview({ state: st('makePlayoffs', 14), finalRank: 12, madePlayoffs: false, wonCup: false, year: 2028, teamName: 'Detroit', playoffRoundsWon: 0 })
+    const body = r.newsSeeds.map((n) => n.body).join(' ')
+    expect(body).toMatch(/missed the playoffs/)
+    expect(body).not.toMatch(/target of 14th/)
+  })
+})

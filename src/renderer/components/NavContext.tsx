@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
 import { openPlayerMenu } from './playerMenuStore'
+import { isSyntheticPlayerId } from '@engine/story/records'
+import type { SearchPreset } from '../lib/playerSearchFilters'
 
 /**
  * Screen routing — a plain state machine, no router lib. App owns the nav
@@ -20,11 +22,16 @@ export type ScreenId =
   | 'seasonReview'
   | 'warRoom'
   | 'deadlineDay'
+  | 'draftLottery'
+  | 'combine'
   | 'gmCareer'
   | 'mediaCircuit'
+  /** The card binder: sealed packs, cards, missions, the Office archive (docs/CARD-PACKS.md). */
+  | 'cards'
   | 'staffMeeting'
   | 'staffBriefing'
   | 'scoutMeeting'
+  | 'preDraftMeeting'
   // News section
   | 'inbox'
   // Team section
@@ -60,6 +67,7 @@ export type ScreenId =
   | 'worldInternational'
   | 'scouting'
   | 'scoutingCentre'
+  | 'scoutingShortlist'
   | 'scoutingPlayers'
   | 'scoutingFocus'
   | 'scoutingCoverage'
@@ -129,6 +137,7 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'worldInternational':
     case 'scouting':
     case 'scoutingCentre':
+    case 'scoutingShortlist':
     case 'scoutingPlayers':
     case 'scoutingFocus':
     case 'scoutingCoverage':
@@ -136,6 +145,8 @@ export function sectionOf(screen: ScreenId): SectionId {
     case 'scoutProfile':
     case 'dataHub':
     case 'draft':
+    case 'draftLottery':
+    case 'combine':
     case 'offseason':
     case 'negotiation':
     case 'faMarket':
@@ -159,6 +170,17 @@ export interface NavParams {
   newsId?: string
   /** Match Center deep-link: open this game's box score (Calendar/Schedule). */
   gameId?: string
+  /** Development Center deep-link: open on this tab. */
+  tab?: 'system'
+  /** Recruitment → Search deep-link: open with these filters applied (the
+   *  needs board's "See more"). */
+  searchPreset?: SearchPreset
+  /** Trades deep-link: open the builder with these of MY players and picks
+   *  already on the table (comma-separated ids): the package a rival GM named. */
+  give?: string
+  givePicks?: string
+  /** Picks to ask for on THEIR side (comma-separated ids): the war room's pick swap. */
+  receivePicks?: string
 }
 
 export interface NavApi {
@@ -186,6 +208,9 @@ export function PlayerLink(props: {
   className?: string
 }): JSX.Element {
   const nav = useNav()
+  // A name off the record book (fabricated past, retired legend, imported
+  // name not in the DB) has no profile: plain text, never a broken link.
+  if (isSyntheticPlayerId(props.playerId)) return <span className={props.className}>{props.name}</span>
   return (
     <button
       type="button"

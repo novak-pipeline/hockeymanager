@@ -19,11 +19,10 @@
  * Posts still come from the salience engine — only what genuinely deviates
  * from the recorded expectations gets published. Nothing here invents facts.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { FeedView, FeedAuthor } from '../../worker/protocol'
 import { authorFollowers } from '@engine/story/salience'
 import { dayToDateISO } from '../../engine/career/views'
-import { feedModelBridge, getFeedWriterEnabled } from '../lib/feedModel'
 import { TeamCrest } from '../components/Crest'
 import { Linkify } from '../components/Linkify'
 import { Icon } from '../components/primitives'
@@ -187,8 +186,6 @@ function FeedBody(props: {
     }
   }, [feed.posts, tab, account, following])
 
-  const rewrites = useLocalWriter(posts, feed.authors)
-
   const [likes, setLikes] = useState<Set<string>>(readLikes)
   const like = useCallback((id: string): void => {
     setLikes((prev) => {
@@ -202,6 +199,9 @@ function FeedBody(props: {
 
   const authorOf = (id: string | undefined): FeedAuthor | undefined => (id ? feed.authors[id] : undefined)
   const focused = account ? authorOf(account) : undefined
+  // The rail toggles: the account you are viewing is marked, and pressing it
+  // again returns to the timeline (it used to do nothing).
+  const openFromRail = (id: string): void => props.setAccount(account === id ? null : id)
 
   return (
     <div className="feed-layout">
@@ -250,13 +250,12 @@ function FeedBody(props: {
               author={authorOf(p.authorId)}
               clubAbbr={clubAbbr(feed, p.teamId)}
               stamp={stamp(p, today, thisYear)}
-              body={rewrites[p.id]?.text ?? p.body}
-              byModel={rewrites[p.id]?.source === 'model'}
+              body={p.body}
               liked={likes.has(p.id)}
               following={!!p.authorId && following.has(p.authorId)}
               onLike={() => like(p.id)}
               onFollow={() => p.authorId && props.onFollow(p.authorId)}
-              onAccount={() => p.authorId && props.setAccount(p.authorId)}
+              onAccount={p.authorId && p.authorId !== account ? () => props.setAccount(p.authorId!) : undefined}
               onTeam={props.onTeam}
               onPlayer={props.onPlayer}
               onArticle={props.onArticle}
@@ -270,7 +269,8 @@ function FeedBody(props: {
           feed={feed}
           following={following}
           onFollow={props.onFollow}
-          onAccount={props.setAccount}
+          onAccount={openFromRail}
+          current={account}
         />
         <Trending feed={feed} onTeam={props.onTeam} />
         {following.size > 0 && (
@@ -278,7 +278,8 @@ function FeedBody(props: {
             feed={feed}
             following={following}
             onFollow={props.onFollow}
-            onAccount={props.setAccount}
+            onAccount={openFromRail}
+            current={account}
           />
         )}
       </aside>
@@ -295,12 +296,13 @@ function PostCard(props: {
   clubAbbr: string
   stamp: string
   body: string
-  byModel: boolean
   liked: boolean
   following: boolean
   onLike: () => void
   onFollow: () => void
-  onAccount: () => void
+  /** Absent on the account's own timeline: the author is already the view, so
+   *  his avatar and name are not links (QA: "Open @handle" did nothing there). */
+  onAccount?: (() => void) | undefined
   onTeam: (teamId: string) => void
   onPlayer: (playerId: string) => void
   onArticle: (articleId: string) => void
@@ -310,14 +312,24 @@ function PostCard(props: {
   const likes = (post.engagement?.likes ?? 0) + (props.liked ? 1 : 0)
   return (
     <article className="feed-post">
-      <button className="feed-avatar-btn" onClick={props.onAccount} title={`Open @${author?.handle ?? ''}`}>
-        <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
-      </button>
+      {props.onAccount ? (
+        <button className="feed-avatar-btn" onClick={props.onAccount} title={`Open @${author?.handle ?? ''}`}>
+          <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
+        </button>
+      ) : (
+        <div className="feed-avatar-btn" style={{ cursor: 'default' }}>
+          <AccountAvatar author={author} abbr={props.clubAbbr} size={44} />
+        </div>
+      )}
       <div className="feed-post-main">
         <div className="feed-post-head">
-          <button className="feed-name" onClick={props.onAccount}>
-            {author?.name ?? 'Unknown'}
-          </button>
+          {props.onAccount ? (
+            <button className="feed-name" onClick={props.onAccount}>
+              {author?.name ?? 'Unknown'}
+            </button>
+          ) : (
+            <span className="feed-name" style={{ cursor: 'default' }}>{author?.name ?? 'Unknown'}</span>
+          )}
           <VerifiedBadge kind={author?.kind ?? 'wire'} />
           <span className="feed-handle">@{author?.handle ?? post.authorId}</span>
           <span className="feed-dot">·</span>
@@ -339,13 +351,8 @@ function PostCard(props: {
           )}
         </div>
 
-        <div className={`feed-body${props.byModel ? ' by-model' : ''}`}>
+        <div className="feed-body">
           <Linkify text={props.body} />
-          {props.byModel && (
-            <span className="feed-model-mark" title="Written by your local AI writer">
-              <Icon size={14}><Icons.Sparkle /></Icon>
-            </span>
-          )}
         </div>
 
         <div className="feed-actions">
@@ -483,13 +490,19 @@ function AccountHeader(props: {
 function AccountRow(props: {
   author: FeedAuthor
   following: boolean
+  current?: boolean
   onFollow: () => void
   onAccount: () => void
 }): JSX.Element {
   const meta = kindMeta(props.author.kind)
   return (
-    <div className="feed-suggest">
-      <button className="feed-suggest-id" onClick={props.onAccount}>
+    <div className={`feed-suggest${props.current ? ' current' : ''}`}>
+      <button
+        className="feed-suggest-id"
+        onClick={props.onAccount}
+        aria-pressed={!!props.current}
+        title={props.current ? 'Viewing this account — press again for the timeline' : `Open @${props.author.handle}`}
+      >
         <AccountAvatar author={props.author} size={32} />
         <span style={{ minWidth: 0 }}>
           <span className="feed-suggest-name">
@@ -517,6 +530,8 @@ function WhoToFollow(props: {
   following: Set<string>
   onFollow: (id: string) => void
   onAccount: (id: string) => void
+  /** The account being viewed, marked in the rail. */
+  current?: string | null
 }): JSX.Element {
   // Suggest the loudest accounts you don't already follow: recent activity on
   // your own timeline first, then reach. A directory sorted by nothing is a
@@ -544,6 +559,7 @@ function WhoToFollow(props: {
           key={a.id}
           author={a}
           following={false}
+          current={props.current === a.id}
           onFollow={() => props.onFollow(a.id)}
           onAccount={() => props.onAccount(a.id)}
         />
@@ -560,6 +576,8 @@ function FollowingList(props: {
   following: Set<string>
   onFollow: (id: string) => void
   onAccount: (id: string) => void
+  /** The account being viewed, marked in the rail. */
+  current?: string | null
 }): JSX.Element {
   const rows = useMemo(
     () => [...props.following].map((id) => props.feed.authors[id]).filter((a): a is FeedAuthor => !!a),
@@ -574,6 +592,7 @@ function FollowingList(props: {
           key={a.id}
           author={a}
           following
+          current={props.current === a.id}
           onFollow={() => props.onFollow(a.id)}
           onAccount={() => props.onAccount(a.id)}
         />
@@ -646,54 +665,3 @@ function EmptyTimeline(props: { tab: Tab; account: boolean; followed: number }):
   )
 }
 
-/* ────────────────────────── local-model rewrite pump ────────────────────────── */
-
-/**
- * #149: opt-in local-model rewrite. When the GM enabled the local writer and
- * the model is downloaded, rewrite each visible post's body into prose in the
- * background; falls back to the template body until (or unless) that lands.
- */
-function useLocalWriter(
-  posts: FeedView['posts'],
-  authors: Record<string, FeedAuthor>
-): Record<string, { text: string; source: string }> {
-  const [rewrites, setRewrites] = useState<Record<string, { text: string; source: string }>>({})
-  const doneRef = useRef<Set<string>>(new Set())
-  const key = posts.map((p) => p.id).join(',')
-  useEffect(() => {
-    const bridge = feedModelBridge()
-    if (!bridge || !getFeedWriterEnabled()) return
-    let cancelled = false
-    void (async () => {
-      const s = await bridge.status().catch(() => null)
-      if (!s?.ready || cancelled) return
-      // Build the prompt + writer on the renderer side (it has @engine); the
-      // main process is a pure inference runtime. The writer sanitises + falls
-      // back to the template body on any failure.
-      const { localModelFeedWriter } = await import('@engine/story/feedWriter')
-      const writer = localModelFeedWriter(async (prompt) => {
-        const r = await bridge.infer({ system: prompt.system, user: prompt.user, maxTokens: prompt.maxWords * 2 })
-        return r.ok ? r.text : ''
-      })
-      for (const p of posts) {
-        if (doneRef.current.has(p.id)) continue
-        doneRef.current.add(p.id)
-        const post = {
-          authorId: p.authorId ?? 'wire',
-          channel: (p.channel ?? 'feed') as 'feed' | 'wire',
-          text: p.body,
-          facts: { kind: p.category, numbers: {} },
-        }
-        const author = (p.authorId ? authors[p.authorId] : undefined) ?? {
-          id: 'wire', name: 'League Wire', handle: 'TheWire', kind: 'wire' as const, outlet: 'league sources',
-        }
-        const r = await writer.write(post, author).catch(() => null)
-        if (r && !cancelled && r.source === 'model') setRewrites((prev) => ({ ...prev, [p.id]: r }))
-      }
-    })()
-    return () => { cancelled = true }
-    // Stable key: only re-run when the set of visible posts actually changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return rewrites
-}

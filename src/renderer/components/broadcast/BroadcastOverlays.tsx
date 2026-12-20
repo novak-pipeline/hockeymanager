@@ -100,6 +100,8 @@ export function Scorebug(props: {
   ppRemaining: string | null
   /** An instant replay is on screen: tag it (the caller holds the live score/clock). */
   replay?: boolean
+  /** Shots on goal so far (F-24): the TV bug's shot count. */
+  sog?: { home: number; away: number } | null
 }): JSX.Element {
   const { ctx, view } = props
   const per = view ? (view.period > 3 ? 'OT' : `${view.period}${['ST', 'ND', 'RD'][view.period - 1] ?? 'TH'}`) : '1ST'
@@ -121,6 +123,14 @@ export function Scorebug(props: {
         <span className="per">{per}</span>
         <span>{view?.clock ?? '20:00'}</span>
       </div>
+      {props.sog && (
+        <div className="sog" title={`Shots on goal: ${ctx.awayAbbr} ${props.sog.away}, ${ctx.homeAbbr} ${props.sog.home}`}>
+          <span className="lab">SOG</span>
+          <span>{props.sog.away}</span>
+          <span className="sep">·</span>
+          <span>{props.sog.home}</span>
+        </div>
+      )}
       {props.pp && (
         <div className="pp">PP {props.pp.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr} {props.ppRemaining ?? ''}</div>
       )}
@@ -288,6 +298,60 @@ export function MilestoneCard(props: { ctx: BroadcastContext; playerId: string; 
   )
 }
 
+/** The penalty call: the offender, his team, the infraction and the minutes —
+ *  up while he goes to the box. */
+export function PenaltyCall(props: { ctx: BroadcastContext; playerId: string; infraction: string; minutes: number }): JSX.Element {
+  const p = props.ctx.players[props.playerId]
+  const side = p?.side ?? 'home'
+  const c = colorsFor(props.ctx, side)
+  const abbr = side === 'home' ? props.ctx.homeAbbr : props.ctx.awayAbbr
+  const what = props.infraction.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (m) => m.toUpperCase())
+  const len = props.minutes >= 10 ? `${props.minutes}-minute misconduct` : props.minutes >= 5 ? `${props.minutes}-minute major` : `${props.minutes} minutes`
+  return (
+    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+      {p && <FaceCutout player={p} color={c.main} className="face" />}
+      <div className="txt">
+        <div className="k">PENALTY · {abbr}</div>
+        <div className="d">{p?.name ?? 'Unknown'} — {what}, {len}</div>
+      </div>
+    </div>
+  )
+}
+
+/** A man hurt: who, what happened, how he got off (the line is the engine's facts, injuryWords.ts). */
+export function InjuryCard(props: { ctx: BroadcastContext; playerId: string; line: string }): JSX.Element {
+  const p = props.ctx.players[props.playerId]
+  const side = p?.side ?? 'home'
+  const c = colorsFor(props.ctx, side)
+  return (
+    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+      {p && <FaceCutout player={p} color={c.main} className="face" />}
+      <div className="txt">
+        <div className="k">INJURY · {side === 'home' ? props.ctx.homeAbbr : props.ctx.awayAbbr} · {p?.jerseyNumber !== undefined ? `#${p.jerseyNumber} ` : ''}{p?.name ?? 'Unknown'}</div>
+        <div className="d">{props.line}</div>
+      </div>
+    </div>
+  )
+}
+
+/** The FIGHT card: both men (home first), and the result as the scorebug prints it. */
+export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId: string; winnerId: string | null; result: string; reason?: string | undefined }): JSX.Element {
+  const hp = props.ctx.players[props.homeId]
+  const ap = props.ctx.players[props.awayId]
+  const lead = props.winnerId === props.awayId ? ap : hp
+  const c = colorsFor(props.ctx, lead?.side ?? 'home')
+  const tag = (p: typeof hp, abbr: string) => `${p?.jerseyNumber !== undefined ? `#${p.jerseyNumber} ` : ''}${p?.name ?? 'Unknown'} (${abbr})`
+  return (
+    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+      {lead && <FaceCutout player={lead} color={c.main} className="face" />}
+      <div className="txt">
+        <div className="k">FIGHT · {tag(ap, props.ctx.awayAbbr)} vs {tag(hp, props.ctx.homeAbbr)}</div>
+        <div className="d">{props.reason ?? `${props.result}. Five-minute majors`}</div>
+      </div>
+    </div>
+  )
+}
+
 export function MomentCaption(props: { caption: string }): JSX.Element {
   return (
     <div className="bc-caption">
@@ -320,6 +384,9 @@ export function PeriodSummary({ ctx, s }: { ctx: BroadcastContext; s: PeriodDeta
 
 /* ─────────────────────────── on-ice tag ─────────────────────────── */
 
+/** A tag's man moving this share of the frame in one frame is a camera cut: the tag snaps to him. */
+export const TAG_CUT_FRAC = 0.12
+
 /**
  * World-anchored player tag. Position is read from the projector every frame
  * and eased (critically damped) toward the target, then clamped inside the
@@ -335,6 +402,7 @@ export function PlayerTag(props: {
 }): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
   const pos = useRef<{ x: number; y: number } | null>(null)
+  const lastTarget = useRef<{ x: number; y: number } | null>(null)
   const { ctx, cue, projector, bounds } = props
   const p = ctx.players[cue.playerId]
   const side = p?.side ?? 'home'
@@ -346,8 +414,15 @@ export function PlayerTag(props: {
       const target = projector?.projectPlayer(cue.playerId) ?? props.fallback ?? null
       const el = ref.current
       if (target && el) {
-        const cur = pos.current ?? target
-        const k = pos.current ? 0.18 : 1
+        // a camera cut moves every head across the frame in one frame: the tag
+        // goes with its man at once (owner reel 2026-11b, 0:45.9: after the cut to
+        // the scorer close-up the "2ND ASSIST" chip slid across the frame over
+        // the scorer on its way to Maccelli, and read as his tag)
+        const last = lastTarget.current
+        const cut = !!last && Math.hypot(target.x - last.x, target.y - last.y) > TAG_CUT_FRAC * Math.max(bounds.w, bounds.h)
+        lastTarget.current = target
+        const cur = pos.current && !cut ? pos.current : target
+        const k = pos.current && !cut ? 0.18 : 1
         const next = { x: cur.x + (target.x - cur.x) * k, y: cur.y + (target.y - cur.y) * k }
         pos.current = next
         const w = el.offsetWidth
@@ -360,6 +435,8 @@ export function PlayerTag(props: {
         el.style.opacity = '1'
       } else if (el && !target) {
         el.style.opacity = '0'
+        lastTarget.current = null
+        pos.current = null
       }
       raf = requestAnimationFrame(step)
     }
@@ -426,6 +503,9 @@ export function BroadcastOverlayLayer(props: {
             break
           }
           case 'powerPlay': node = null; break
+          case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} />; break
+          case 'injuryCard': node = <InjuryCard ctx={ctx} playerId={d.playerId} line={d.line} />; break
+          case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} reason={d.reason} />; break
         }
         if (!node) return null
         return (

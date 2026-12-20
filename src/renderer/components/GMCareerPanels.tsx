@@ -1,0 +1,260 @@
+/**
+ * GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract
+ * and earnings, the labels his habits have earned, his legacy and the
+ * journeyman track, job security (the firing toggle and Resign), offers from
+ * other clubs, and the owner's interview + contract talk when taking a job.
+ */
+import { useEffect, useState } from 'react'
+import type { GMInterviewView, GMProfileView, GMJobTerms } from '../../worker/protocol'
+import { Notice, Panel } from './ui'
+import { useClient } from '../hooks/useSim'
+import { bumpRefresh, toast } from './store'
+import { askChoice } from './ChoiceDialog'
+
+/** "$2.4M", "$850K". */
+export function fmtM(v: number): string {
+  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(2).replace(/0$/, '')}M`
+  return `$${Math.round(v / 1000)}K`
+}
+
+export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | null {
+  const p = props.profile
+  if (!p.earnings) return null
+  const c = p.contract
+  return (
+    <Panel title="Contract and earnings">
+      <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ minWidth: 200 }}>
+          {c ? (
+            <>
+              <div className="muted small">Current deal · {c.teamAbbr}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{fmtM(c.salary)} a season</div>
+              <div className="small">{c.yearsLeft} of {c.years} year{c.years === 1 ? '' : 's'} left</div>
+              <div className="muted small" style={{ marginTop: 6 }}>
+                Bonuses: playoffs {fmtM(c.bonuses.playoffs)} · {fmtM(c.bonuses.perRound)} a round won · Cup {fmtM(c.bonuses.cup)} · mandate beaten {fmtM(c.bonuses.exceeded)}
+              </div>
+              <div className="small" style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {c.clauses.coachFinalSay && <span className="chip chip-accent">Final say on the coach</span>}
+                {c.clauses.budgetFloor !== null && <span className="chip chip-accent">Budget floor {Math.round(c.clauses.budgetFloor * 100)}%</span>}
+                {c.clauses.noMeddling && <span className="chip chip-accent">No owner meddling</span>}
+                {!c.clauses.coachFinalSay && c.clauses.budgetFloor === null && !c.clauses.noMeddling && <span className="muted">No control clauses</span>}
+              </div>
+            </>
+          ) : (
+            <div className="muted small">No contract: you are between jobs.</div>
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 260 }}>
+          <div className="muted small">Career earnings</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{fmtM(p.earnings.total)}</div>
+          {p.earnings.lines.length === 0 ? (
+            <div className="muted small">Paid at each season review.</div>
+          ) : p.earnings.lines.map((e, i) => (
+            <div key={i} className="small" style={{ display: 'flex', gap: 8 }}>
+              <span className="muted" style={{ width: 40 }}>{e.year}</span>
+              <span style={{ width: 40 }}>{e.teamAbbr}</span>
+              <span style={{ width: 70, textAlign: 'right' }}>{fmtM(e.amount)}</span>
+              <span className="muted">{e.note}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
+export function IdentityPanel(props: { profile: GMProfileView }): JSX.Element | null {
+  const p = props.profile
+  if (!p.legacy) return null
+  return (
+    <Panel title="Your reputation in the game">
+      <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <div className="muted small" style={{ marginBottom: 4 }}>What the league calls you</div>
+          {(p.identity ?? []).length === 0 ? (
+            <div className="muted small">No label yet. Labels come from what you do: trade volume, drafting, the cap, promises, patience.</div>
+          ) : (p.identity ?? []).map((l) => (
+            <div key={l.id} className="small" style={{ padding: '2px 0' }}>
+              <span className={`chip ${l.id === 'promiseBreaker' || l.id === 'hardBargainer' ? 'chip-warn' : 'chip-accent'}`}>{l.label}</span>{' '}
+              <span className="muted">{l.why}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ minWidth: 180 }}>
+          <div className="muted small">Legacy</div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 19, fontWeight: 700 }}>{p.legacy.score}</div>
+          <div className="small">{p.legacy.label}</div>
+          <div className="muted small">{p.legacy.clubsManaged} club{p.legacy.clubsManaged === 1 ? '' : 's'} managed · {p.legacy.turnarounds} turnaround{p.legacy.turnarounds === 1 ? '' : 's'}</div>
+        </div>
+        <div style={{ minWidth: 240 }}>
+          <div className="muted small" style={{ marginBottom: 4 }}>Journeyman track</div>
+          {(p.journeyman ?? []).map((t) => (
+            <div key={t.id} className="small" style={{ display: 'flex', gap: 8, opacity: t.done ? 1 : 0.85 }}>
+              <span style={{ width: 14 }}>{t.done ? '✓' : ''}</span>
+              <span style={{ flex: 1 }}>{t.label}</span>
+              <span className="muted">{t.progress}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
+export function JobSecurityPanel(props: { profile: GMProfileView; onChanged: () => void }): JSX.Element {
+  const client = useClient()
+  const p = props.profile
+  const [busy, setBusy] = useState(false)
+  const toggle = async (): Promise<void> => {
+    setBusy(true)
+    const r = await client.setBoardCanFire(!(p.boardCanFire ?? true))
+    setBusy(false)
+    if (r.type === 'ok' && r.note) toast(r.note, 'success')
+    props.onChanged()
+  }
+  const resign = async (): Promise<void> => {
+    const rs = p.resign
+    if (!rs?.allowed) return
+    const cost = rs.yearsLeft > 0
+      ? `You have ${rs.yearsLeft} year${rs.yearsLeft === 1 ? '' : 's'} left on your deal. Resigning forfeits ${fmtM(rs.forfeit)}. `
+      : 'Your contract has run out, so you forfeit nothing. '
+    const ok = await askChoice({
+      title: 'Resign as general manager?',
+      body: `${cost}You go to the job market and the calendar waits until you take a new seat. There will always be at least one club that will hire you.`,
+      confirmLabel: 'Resign',
+      cancelLabel: 'Stay',
+    })
+    if (!ok) return
+    setBusy(true)
+    const r = await client.resignGM()
+    setBusy(false)
+    if (r.type === 'error') toast(r.message, 'error')
+    else if (r.type === 'ok' && r.note) toast(r.note, 'success')
+    props.onChanged()
+    bumpRefresh()
+  }
+  const on = p.boardCanFire ?? true
+  return (
+    <Panel title="Job security">
+      <div className="row" style={{ gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ flex: 1, minWidth: 260 }}>
+          <div style={{ fontWeight: 600 }}>Board can fire you: {on ? 'On' : 'Off'}</div>
+          <div className="muted small">
+            {on
+              ? 'A board that runs out of patience can dismiss you after a sustained run of failed seasons (never in your first year).'
+              : 'Job security: off. The board still sets mandates, warns you, loses patience and trims the budget, but it will never dismiss you.'}
+          </div>
+        </div>
+        <button className="btn" disabled={busy} onClick={() => void toggle()}>{on ? 'Turn firing off' : 'Turn firing on'}</button>
+        <button className="btn btn-danger" disabled={busy || !p.resign?.allowed} title={p.resign?.reason ?? ''} onClick={() => void resign()}>Resign</button>
+      </div>
+      {p.betweenJobs === 'resigned' && <Notice kind="info">You resigned. Pick your next club from the job market below.</Notice>}
+    </Panel>
+  )
+}
+
+export function ApproachesPanel(props: { profile: GMProfileView; onTake: (teamId: string) => void }): JSX.Element | null {
+  const a = props.profile.approaches ?? []
+  if (a.length === 0) return null
+  return (
+    <Panel title="Clubs that want you">
+      <div className="muted small" style={{ marginBottom: 8 }}>
+        These seats stay open for you until the draft opens. Leaving mid-contract forfeits what is left of your deal.
+      </div>
+      {a.map((x) => (
+        <div key={x.teamId} className="row" style={{ gap: 12, alignItems: 'center', padding: '4px 0' }}>
+          <strong>{x.teamAbbr}</strong>
+          <span>{x.teamName}</span>
+          <span className="muted small">roster projects #{x.projectedRank} · {x.years} years at {fmtM(x.salary)}</span>
+          <span style={{ flex: 1 }} />
+          <button className="btn btn-primary" onClick={() => props.onTake(x.teamId)}>Interview</button>
+        </div>
+      ))}
+    </Panel>
+  )
+}
+
+/** The owner's interview, then the contract talk, then the signature. */
+export function InterviewDialog(props: { teamId: string; onClose: () => void; onHired: () => void }): JSX.Element {
+  const client = useClient()
+  const [view, setView] = useState<GMInterviewView | null>(null)
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [mult, setMult] = useState(1)
+  const [years, setYears] = useState(3)
+  const [coach, setCoach] = useState(false)
+  const [floor, setFloor] = useState(false)
+  const [meddle, setMeddle] = useState(false)
+  const [reply, setReply] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    void client.getGMInterview(props.teamId).then((r) => {
+      if (r.type === 'gmInterview' && r.gmInterview) {
+        setView(r.gmInterview)
+        setYears(r.gmInterview.offer.years)
+      }
+    })
+  }, [client, props.teamId])
+
+  const sign = async (): Promise<void> => {
+    if (!view) return
+    setBusy(true)
+    const terms: GMJobTerms = { answers, ask: { salaryMult: mult, years, coachFinalSay: coach, budgetFloor: floor, noMeddling: meddle } }
+    const r = await client.acceptGMJob(view.teamId, terms)
+    setBusy(false)
+    if (r.type === 'error') { setReply(r.message); return }
+    if (r.type === 'ok' && r.note) toast(r.note, 'success')
+    props.onHired()
+    bumpRefresh()
+  }
+
+  const allAnswered = view ? view.questions.every((q) => answers[q.id]) : false
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal" style={{ maxWidth: 720 }}>
+        {!view ? <div className="muted">The owner is on his way in…</div> : (
+          <>
+            <h2 style={{ marginTop: 0 }}>{view.teamName}: the interview</h2>
+            <div className="muted small" style={{ marginBottom: 8 }}>{view.situation.join(' ')}</div>
+            {view.questions.map((q) => (
+              <div key={q.id} style={{ marginBottom: 10 }}>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>{q.prompt}</div>
+                {q.options.map((o) => (
+                  <label key={o.id} className="small" style={{ display: 'block', cursor: 'pointer' }}>
+                    <input type="radio" name={q.id} checked={answers[q.id] === o.id} onChange={() => setAnswers({ ...answers, [q.id]: o.id })} /> {o.label}
+                  </label>
+                ))}
+              </div>
+            ))}
+            <div className="muted small" style={{ margin: '8px 0' }}>Your plan becomes the mandate the board holds you to next season. A rebuild you pitch is a rebuild they sign off on.</div>
+            <h3>The contract</h3>
+            <div className="small">Offer: {view.offer.years} years at {fmtM(view.offer.salary)}. Your reputation ({view.reputation}) decides how hard you can push.</div>
+            <div className="row" style={{ gap: 16, flexWrap: 'wrap', margin: '8px 0' }}>
+              <label className="small">Salary
+                <select value={mult} onChange={(e) => setMult(Number(e.target.value))}>
+                  {[0.9, 1, 1.1, 1.2, 1.3, 1.4].map((m) => <option key={m} value={m}>{fmtM(view.offer.salary * m)}</option>)}
+                </select>
+              </label>
+              <label className="small">Term
+                <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
+                  {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{y} year{y === 1 ? '' : 's'}</option>)}
+                </select>
+              </label>
+              <label className="small"><input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> Final say on the head coach</label>
+              <label className="small"><input type="checkbox" checked={floor} onChange={(e) => setFloor(e.target.checked)} /> Budget floor</label>
+              <label className="small"><input type="checkbox" checked={meddle} onChange={(e) => setMeddle(e.target.checked)} /> No owner meddling</label>
+            </div>
+            {view.leavingCost && view.leavingCost.yearsLeft > 0 && (
+              <Notice kind="warn">Taking this job forfeits {view.leavingCost.yearsLeft} year{view.leavingCost.yearsLeft === 1 ? '' : 's'} ({fmtM(view.leavingCost.forfeit)}) left on your current deal.</Notice>
+            )}
+            {reply && <Notice kind="info">{reply}</Notice>}
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button className="btn" disabled={busy} onClick={props.onClose}>Walk away</button>
+              <button className="btn btn-primary" disabled={busy || !allAnswered} onClick={() => void sign()}>Sign</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -88,6 +88,35 @@ const GOALIE_WEIGHTS: Record<string, number> = {
 }
 
 /**
+ * An imported goalie's game rating has to start where the source DB rates him.
+ * EHM's goalie attributes are noisy against its own ability number (rebound control
+ * and composure barely track it; a whole column can be a 35), and the goaltending
+ * composite is a plain average of those few numbers, so a 94 can read 81 and a 66
+ * can read 78. Every composite is a normalised weighted average, so adding one
+ * delta to every attribute that feeds it moves it by that delta: shift the set
+ * until the composite meets the rating. Style survives (a glove goalie stays one).
+ * Mutates `raw`. A generated goalie is built flat at his caliber and never needs it.
+ */
+export function alignGoalieToRating(raw: RawAttributes, rating: Rating): void {
+  if (!raw.goalie) return
+  for (let i = 0; i < 6; i++) {
+    const delta = Math.round(rating - weighted(flatten(raw), GOALIE_WEIGHTS))
+    if (delta === 0) return
+    for (const key in GOALIE_WEIGHTS) {
+      if (key in raw.goalie) {
+        const k = key as keyof typeof raw.goalie
+        raw.goalie[k] = clampAttr(raw.goalie[k] + delta)
+      } else if (key in raw.mental) {
+        const k = key as keyof typeof raw.mental
+        raw.mental[k] = clampAttr(raw.mental[k] + delta)
+      }
+    }
+  }
+}
+
+const clampAttr = (v: number): Rating => (v < 1 ? 1 : v > 99 ? 99 : v)
+
+/**
  * Role modifiers: additive nudges (in rating points) applied after the weighted
  * base. They express how a role emphasizes certain composites — a sniper shoots
  * better than their raw attributes alone suggest, a shutdown D defends better.
@@ -229,6 +258,71 @@ export function ratedOverall(p: {
   const computed = overall(p.composites, p.position)
   if (p.baseOverall === undefined) return computed
   return Math.round(0.7 * p.baseOverall + 0.3 * computed)
+}
+
+/**
+ * The source-DB rating is where a man started, not where he stays. `ratedOverall`
+ * leans 70% on `baseOverall`, so an anchor nothing ever moved held every imported
+ * man near his import-day number for life: a kid could not climb out of it and a
+ * veteran could not fall out of it. Call this whenever the composites change, with
+ * the computed overall from before the change. The anchor takes the same step,
+ * up to his ceiling. A man's lift over the composite formula (the intangibles it
+ * under-reads) survives the move.
+ */
+export function moveRatingAnchor(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+  basePotential?: number
+}, before: number): void {
+  if (p.baseOverall === undefined) return
+  const delta = overall(p.composites, p.position) - before
+  if (delta < 0) p.baseOverall = Math.max(1, p.baseOverall + delta)
+  else if (delta > 0) p.baseOverall = liftAnchor(p.baseOverall, delta, p.basePotential)
+}
+
+/** Share of the distance a young man's anchor closes on his composites each summer. */
+const YOUTH_ANCHOR_CATCHUP = 0.35
+
+/**
+ * A young import's DB rating reads below what he can already do: the composites
+ * come from his attributes, and the sim plays those. Each summer of his development
+ * years the anchor closes part of that gap. Never moves it down.
+ */
+export function closeYouthAnchor(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+  basePotential?: number
+}): void {
+  if (p.baseOverall === undefined) return
+  const gap = overall(p.composites, p.position) - p.baseOverall
+  if (gap > 0) p.baseOverall = liftAnchor(p.baseOverall, gap * YOUTH_ANCHOR_CATCHUP, p.basePotential)
+}
+
+/** Share of an anchor's lead over the composites that goes each summer. */
+const RATING_LIFT_FADE = 0.35
+
+/**
+ * The source-DB rating is a starting point, not a permanent edge. Where the anchor
+ * sits above what a man's attributes say, part of the lead goes each summer, so an
+ * imported veteran and a homegrown kid with the same game end up reading the same.
+ * Geometric and stateless: no new field, and a save mid-career carries on from
+ * whatever anchor it has. Only ever moves the anchor down, so it can never act on
+ * the same man in the same summer as {@link closeYouthAnchor}, which only moves up.
+ */
+export function fadeRatingLift(p: {
+  composites: CompositeRatings
+  position: Position
+  baseOverall?: number
+}): void {
+  if (p.baseOverall === undefined) return
+  const lead = p.baseOverall - overall(p.composites, p.position)
+  if (lead > 0) p.baseOverall -= lead * RATING_LIFT_FADE
+}
+
+function liftAnchor(base: number, step: number, ceiling: number | undefined): number {
+  return Math.min(base + step, Math.max(base, ceiling ?? base + step))
 }
 
 /**

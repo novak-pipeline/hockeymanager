@@ -6,20 +6,23 @@ import type {
   BoxScoreView,
   DashboardView,
   InboxView,
+  OffseasonView,
   StandingRowView,
 } from '../../worker/protocol'
 import { useShellActions } from '../components/ActionsContext'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate, fmtMoney } from '../components/format'
-import { dayToDateISO } from '../../engine/career/views'
+import { dayToDateISO, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
 import { TeamCrest } from '../components/Crest'
 import { OverallStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { CategoryIcon, Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { bumpRefresh } from '../components/store'
+import { SPAN_RGB, spanDayOf, spanRange } from '../lib/calendarSpans'
+import { bumpRefresh, toast } from '../components/store'
+import { StorylineList } from '../components/Storylines'
 
 /* ── category metadata ── */
 const CAT_COLOR: Record<NewsCategory, string> = {
@@ -62,8 +65,8 @@ function saveHiddenPanels(s: Set<string>): void {
 function CustomizeMenu(props: { hidden: Set<string>; onToggle: (key: string) => void }): JSX.Element {
   return (
     <details className="dash-customize" style={{ position: 'relative' }}>
-      <summary className="btn btn-ghost btn-sm" style={{ listStyle: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-        <Icon size={14}><Icons.Settings /></Icon> Customize
+      <summary className="btn btn-ghost btn-sm" title="Customize the dashboard panels" style={{ listStyle: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <Icon size={14}><Icons.Settings /></Icon> <span className="dash-customize-label">Customize</span>
       </summary>
       <div
         style={{
@@ -150,6 +153,9 @@ export function DashboardScreen(): JSX.Element {
       {/* hero identity band */}
       <DashHero d={d} customize={<CustomizeMenu hidden={hiddenPanels} onToggle={togglePanel} />} />
 
+      {/* Banners share one wrapping row (QA 1366x768: stacked full-width
+          banners pushed the Week Ahead and its "Full calendar" off the screen). */}
+      <div className="dash-banners">
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>
@@ -159,8 +165,7 @@ export function DashboardScreen(): JSX.Element {
 
       {d.gmFired && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('gmCareer')}
         >
           <Icon size={18}><Icons.Briefcase /></Icon>
@@ -170,8 +175,7 @@ export function DashboardScreen(): JSX.Element {
 
       {d.deadlinePending && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('trades')}
         >
           <Icon size={18}><Icons.Deadline /></Icon>
@@ -181,19 +185,23 @@ export function DashboardScreen(): JSX.Element {
 
       {d.campPending && (
         <button
-          className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%', background: 'var(--danger, #5a1d1d)' }}
+          className="dash-banner is-urgent"
           onClick={() => nav.navigate('trainingCamp')}
         >
           <Icon size={18}><Icons.Cut /></Icon>
-          <span>CUT DAY — camp verdicts are in. Pick your 23 before the opener, or the coach picks for you.</span>
+          <span>
+            {(d.campDay ?? 8) >= 8
+              ? 'CUT DAY — the battles have verdicts. Make the calls before the opener, or the coach makes them for you.'
+              : (d.campDay ?? 1) >= 3
+                ? 'TRAINING CAMP — the Blue-Red games are in. The preseason games settle the battles.'
+                : 'TRAINING CAMP — the battles are named. Give a contender the look, then play the Blue-Red games.'}
+          </span>
         </button>
       )}
 
       {d.devCampPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('devCamp')}
         >
           <Icon size={18}><Icons.DevCamp /></Icon>
@@ -204,7 +212,6 @@ export function DashboardScreen(): JSX.Element {
       {d.boardMeetingPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('boardMeeting')}
         >
           <Icon size={18}><Icons.Board /></Icon>
@@ -215,7 +222,6 @@ export function DashboardScreen(): JSX.Element {
       {d.ownerRequestPending && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('board')}
         >
           <Icon size={18}><Icons.Phone /></Icon>
@@ -226,13 +232,13 @@ export function DashboardScreen(): JSX.Element {
       {(d.waiverClaimsAvailable ?? 0) > 0 && (
         <button
           className="dash-banner"
-          style={{ cursor: 'pointer', border: 'none', textAlign: 'left', width: '100%' }}
           onClick={() => nav.navigate('waivers')}
         >
           <Icon size={18}><Icons.Waivers /></Icon>
           <span>{d.waiverClaimsAvailable} player{d.waiverClaimsAvailable === 1 ? '' : 's'} on the waiver wire — click to review claims</span>
         </button>
       )}
+      </div>
 
 
       {/* ── 3-col card grid ── */}
@@ -290,56 +296,70 @@ export function DashboardScreen(): JSX.Element {
               column overgrew the fold it was the panel that got cut off — now
               it always renders whole and the agenda below absorbs the slack.) */}
           {d.phase !== 'offseason' && (
-          <Panel title="Next game">
+          <Panel title={d.nextGame?.series ? `${d.nextGame.series.roundName} · Game ${d.nextGame.series.gameNumber}` : 'Next game'}>
             {d.nextGame ? (
-              <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-                <div className="scoreline" style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-                  <span className="muted" style={{ fontSize: 14 }}>{d.nextGame.home ? 'vs' : '@'}</span>
-                  <TeamCrest
-                    className="crest"
-                    teamId={d.nextGame.opponentTeamId}
-                    abbr={d.nextGame.opponentAbbr.slice(0, 2)}
-                    style={{ width: 24, height: 24, fontSize: 10, flexShrink: 0 }}
-                  />
-                  <TeamLink teamId={d.nextGame.opponentTeamId} name={d.nextGame.opponentName} />
-                  {d.nextGame.rivalryLabel && (
-                    <span
-                      className="chip chip-danger"
-                      style={{ marginLeft: 6, fontSize: 12, verticalAlign: 'middle' }}
-                    >
-                      {d.nextGame.rivalryLabel}
+              <div className="stack" style={{ gap: 6 }}>
+                {d.nextGame.series && (
+                  <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="dash-series">
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{d.nextGame.series.line}</span>
+                    {d.nextGame.series.stakes && (
+                      <span className={`chip ${/Game 7|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
+                        {d.nextGame.series.stakes}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {/* Compact (QA 1366x768): the Watch button rides the opponent line and
+                    the fixture facts share one line, so the Week Ahead below keeps
+                    its room and its "Full calendar" link stays on screen. */}
+                <div className="row" style={{ gap: 8, alignItems: 'center', minWidth: 0 }}>
+                  <div className="scoreline dash-opponent" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    <span className="muted" style={{ fontSize: 14 }}>{d.nextGame.home ? 'vs' : '@'}</span>
+                    <TeamCrest
+                      className="crest"
+                      teamId={d.nextGame.opponentTeamId}
+                      abbr={d.nextGame.opponentAbbr.slice(0, 2)}
+                      style={{ width: 24, height: 24, fontSize: 10, flexShrink: 0 }}
+                    />
+                    <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <TeamLink teamId={d.nextGame.opponentTeamId} name={d.nextGame.opponentName} />
                     </span>
-                  )}
+                    {d.nextGame.rivalryLabel && (
+                      <span className="chip chip-danger" style={{ fontSize: 12, flexShrink: 0 }}>
+                        {d.nextGame.rivalryLabel}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => actions.watchNext()}
+                    disabled={actions.busy}
+                    style={{ flexShrink: 0 }}
+                  >
+                    Watch
+                  </button>
                 </div>
-                <div className="muted small">
-                  {fmtDate(d.nextGame.date)} · #{d.nextGame.opponentRank} in league ·{' '}
-                  {d.nextGame.home ? 'Home' : 'Away'}
-                </div>
-                <div className="muted small">
-                  Opponent: {d.nextGame.opponentRecord}
+                <div className="muted small" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {fmtDate(d.nextGame.date)} · {d.nextGame.home ? 'Home' : 'Away'} · #{d.nextGame.opponentRank} in league · {d.nextGame.opponentRecord}
                   {d.nextGame.opponentSystem && d.nextGame.opponentSystem !== '—' && (
                     <> · plays <span style={{ color: 'var(--accent)' }}>{d.nextGame.opponentSystem}</span></>
                   )}
                 </div>
                 {d.nextGame.allTime && (
-                  <div className="muted small row" style={{ gap: 5, alignItems: 'center' }} title="All-time series record from your club's history">
+                  <div className="muted small row dash-next-extra" style={{ gap: 5, alignItems: 'center' }} title="All-time series record from your club's history">
                     <Icon size={14}><Icons.History /></Icon> {d.nextGame.allTime}
                   </div>
                 )}
                 {d.nextGame.storyline && (
-                  <div className="small" style={{ color: 'var(--accent, #d6a056)' }} title="Tonight's storyline, from your club's history">
+                  <div className="small dash-next-extra" style={{ color: 'var(--accent, #d6a056)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={d.nextGame.storyline}>
                     {d.nextGame.storyline}
                   </div>
                 )}
-                <div className="row">
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => actions.watchNext()}
-                    disabled={actions.busy}
-                  >
-                    Watch
-                  </button>
-                </div>
+                {d.nextGame.series?.story && (
+                  <div className="small dash-next-extra" style={{ lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={d.nextGame.series.story}>
+                    {d.nextGame.series.story}
+                  </div>
+                )}
               </div>
             ) : (
               <span className="muted small">No fixture scheduled.</span>
@@ -356,6 +376,12 @@ export function DashboardScreen(): JSX.Element {
             onOpenCalendar={() => nav.navigate('calendar')}
             onOpenOffseason={() => nav.navigate('offseason')}
             onWatch={actions.watchNext}
+            onSetLoad={(load) => {
+              void client.setWeekLoad(load).then((r) => {
+                if (r.type === 'error') toast(r.message, 'error')
+                else bumpRefresh()
+              })
+            }}
             busy={actions.busy}
             fill={d.phase !== 'offseason'}
           />
@@ -377,6 +403,13 @@ export function DashboardScreen(): JSX.Element {
               boxScore={boxScore ?? null}
               onBoxScore={() => nav.navigate('matchcenter')}
             />
+          )}
+
+          {/* Off-ice storylines (docs/STORYLINES.md) — only when one is live: no empty cards */}
+          {shown('storylines') && (d.storylines?.length ?? 0) > 0 && (
+            <Panel title="Storylines" className="dash-opt-storylines">
+              <StorylineList items={d.storylines ?? []} compact max={3} />
+            </Panel>
           )}
 
           {/* Top scorers — points once the season runs; your projected core in summer */}
@@ -467,7 +500,6 @@ function LastResultHero(props: {
   const { result, boxScore } = props
   if (!result) return <></>
 
-  const scoreLine = `${result.awayAbbr} ${result.awayGoals} – ${result.homeGoals} ${result.homeAbbr}`
   const ot = result.decidedBy !== 'regulation'
 
   // Derive Player of the Match from box score if available
@@ -500,8 +532,8 @@ function LastResultHero(props: {
   return (
     <div className="news-hero">
       <div className="news-hero-sub">Last result · {fmtDate(result.date)}</div>
-      <div className="news-hero-headline">
-        {scoreLine}
+      <div className="news-hero-headline dash-board">
+        {result.awayAbbr} <span className="dash-board-score">{result.awayGoals} – {result.homeGoals}</span> {result.homeAbbr}
         {ot && (
           <span
             className="chip chip-warn"
@@ -690,7 +722,7 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
       {/* stage content */}
       {os?.stage === 'resign' && (
         <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-          {os.expiring.filter((r) => r.status === 'pending').length === 0 ? (
+          {os.expiring.filter((r) => r.status === 'pending' && r.farm?.priority !== 'depth').length === 0 ? (
             <span className="muted small">No expiring contracts need your signature. The desk is clear for July 1.</span>
           ) : (
             <>
@@ -698,13 +730,14 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
                 Expiring contracts — your call first
               </div>
               <div className="list">
-                {os.expiring.filter((r) => r.status === 'pending').slice(0, 6).map((r) => (
+                {os.expiring.filter((r) => r.status === 'pending' && r.farm?.priority !== 'depth').slice(0, 6).map((r) => (
                   <div key={r.playerId} className="row-between small">
                     <span className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
                       <PlayerFace faceId={r.faceId} name={r.name} size={24} />
                       <span className="muted" style={{ width: 20 }}>{r.position}</span>
                       <PlayerLink playerId={r.playerId} name={r.name} />
                       <span className="muted">{r.age}</span>
+                      {r.farm ? <span className="chip chip-accent" style={{ fontSize: 10 }}>{r.farm.abbr}</span> : null}
                     </span>
                     <span className="mono muted">asks {fmtMoney(r.askSalary)} × {r.askYears}y</span>
                   </div>
@@ -748,6 +781,10 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
       {os?.stage === 'preseason' && (
         <span className="muted small">Camp is underway — the roster battles resolve before the opener.</span>
       )}
+      {/* Loop audit F16: awards and draft weeks used to render an empty desk
+          (a dashboard law breach). They show the summer's settled facts and
+          the contracts waiting on July 1 instead. */}
+      {(os?.stage === 'awards' || os?.stage === 'draft') && <SummerRunUp os={os} />}
       </div>
 
       <div className="row" style={{ marginTop: 'var(--sp-2)', flexShrink: 0 }}>
@@ -760,6 +797,41 @@ function SummerDesk({ onOpen }: { onOpen: () => void }): JSX.Element {
         </button>
       </div>
     </Panel>
+  )
+}
+
+/** The weeks between the Cup and July 1: what is settled, and what is next. */
+function SummerRunUp({ os }: { os: OffseasonView }): JSX.Element {
+  const expiring = os.expiring.filter((r) => r.farm?.priority !== 'depth').length
+  return (
+    <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+      <div className="muted small" style={{ textTransform: 'uppercase', letterSpacing: 1, fontSize: 10 }}>
+        {os.stageLabel}
+      </div>
+      {os.championTeamName && (
+        <span className="small">The {os.championTeamName} won the Cup.</span>
+      )}
+      {os.awards && os.awards.length > 0 ? (
+        <div className="list">
+          {os.awards.slice(0, 4).map((a) => (
+            <div key={a.award} className="row-between small">
+              <span className="muted">{a.award}</span>
+              <span className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
+                <PlayerLink playerId={a.winner.playerId} name={a.winner.name} />
+                <span className="muted">{a.winner.teamAbbr}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <span className="muted small">The trophies are handed out on awards night, before the draft.</span>
+      )}
+      <span className="muted small">
+        {expiring === 0
+          ? 'None of your contracts expire this summer.'
+          : `${expiring} of your contracts expire this summer. Their talks are open now, from each man's Actions menu. The re-sign desk opens after the draft; free agency opens July 1.`}
+      </span>
+    </div>
   )
 }
 
@@ -824,10 +896,7 @@ function MessagesPane({ inbox, unread, onOpen, onOpenItem, onMarkAllRead }: {
       {groups.map((g) => (
         <div key={g.label}>
           <div
-            style={{
-              fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', color: 'var(--muted)',
-              background: 'var(--bg0)', borderRadius: 4, padding: '3px 8px', margin: '6px 0 2px',
-            }}
+            className="dash-daymark"
           >
             {g.label}
           </div>
@@ -965,13 +1034,11 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
 
   return (
     <div
-      className="panel"
+      className="panel dash-news"
       onClick={() => onOpenItem(story.id)}
       title="Open this story in your inbox"
       style={{
-        padding: '12px 18px', cursor: 'pointer', position: 'relative', overflow: 'hidden',
-        background: 'linear-gradient(115deg, var(--bg1) 55%, rgba(var(--accent-rgb, 108,92,231), 0.14) 100%)',
-        flexShrink: 0,
+        padding: '12px 18px', cursor: 'pointer', position: 'relative', overflow: 'hidden', flexShrink: 0,
       }}
     >
       <div className="row" style={{ gap: 8, alignItems: 'center', marginBottom: 4 }}>
@@ -982,11 +1049,11 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
           {story.press?.byline ?? story.speaker ?? 'Club News'}
         </span>
       </div>
-      <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2, letterSpacing: -0.3, marginBottom: 4 }}>
+      <div className="dash-headline">
         {story.headline}
       </div>
       <div
-        className="muted"
+        className="muted dash-news-body"
         style={{
           fontSize: 12.5, lineHeight: 1.45, maxWidth: '94%',
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
@@ -996,9 +1063,9 @@ function NewsHero({ inbox, arcs, onOpenItem }: {
       </div>
       {/* storylines — the league's running threads, folded into the card */}
       {arcs.length > 0 && (
-        <div className="row" style={{ gap: 5, marginTop: 8, flexWrap: 'wrap' }}>
+        <div className="row dash-news-arcs" style={{ gap: 5, marginTop: 8, flexWrap: 'wrap', overflow: 'hidden' }}>
           {arcs.slice(0, 3).map((arc, i) => (
-            <span key={i} className="chip chip-violet" style={{ fontSize: 10 }}>
+            <span key={i} className="chip chip-violet" title={arc.headline} style={{ fontSize: 10, minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {arc.headline}
             </span>
           ))}
@@ -1053,35 +1120,34 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
   const capColor = capPct > 100 ? 'var(--red, #e05555)' : capPct > 92 ? 'var(--amber, #d6a056)' : 'var(--green, #2ea043)'
   return (
     <div
-      className="panel"
+      className="panel dash-hero"
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--sp-4)',
-        flexWrap: 'wrap',
-        padding: '9px 16px',
+        // One row at every size (QA 1366x768: the wrapped two-row hero cost the
+        // grid ~40px); the identity block ellipsizes instead.
+        flexWrap: 'nowrap',
+        padding: '8px 16px 8px 20px',
         flexShrink: 0,
-        background:
-          'linear-gradient(100deg, rgba(var(--accent-rgb, 108,92,231), 0.22) 0%, rgba(var(--accent-rgb, 108,92,231), 0.07) 38%, var(--bg1) 72%)',
-        borderLeft: '3px solid rgb(var(--accent-rgb, 108,92,231))',
       }}
     >
       <TeamCrest className="crest" teamId={d.userTeam.teamId} abbr={d.userTeam.name.slice(0, 2)} style={{ width: 44, height: 44, fontSize: 15 }} />
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.1, letterSpacing: -0.3 }}>{d.userTeam.name}</div>
-        <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
-          {d.leagueName} · {d.year} ·{' '}
+      <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${d.year}`}>
+        <div className="dash-hero-name">{d.userTeam.name}</div>
+        <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {/* the day first: it is what an ellipsis must never eat */}
           {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : `Day ${d.day}/${d.totalDays}`}
+          {' '}· {d.year} · {d.leagueName}
         </div>
       </div>
 
       <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--line)' }} />
 
       {/* record block */}
-      <div>
-        <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.1 }}>
+      <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+        <div className="dash-hero-record">
           {s.wins}–{s.losses}–{s.overtimeLosses}
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)', marginLeft: 7 }}>{s.points} pts</span>
+          <span className="dash-hero-pts">{s.points} pts</span>
         </div>
         <div className="muted" style={{ fontSize: 11 }}>
           {played ? `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
@@ -1089,19 +1155,20 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       </div>
 
       {played && (
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-          <span className="chip chip-violet" style={{ fontSize: 11 }}>Streak {s.streak}</span>
+        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
+          <span className="chip chip-violet dash-hero-streak" style={{ fontSize: 11 }}>Streak {s.streak}</span>
           <LastFive value={s.lastFive} />
         </div>
       )}
 
-      <span style={{ flex: 1 }} />
+      {/* open ice between the record and the verdicts: blue line + faceoff circle */}
+      <span className="dash-hero-ice" aria-hidden />
 
       {/* the verdict chips */}
-      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap', rowGap: 4, justifyContent: 'flex-end', flex: '0 0 auto', maxWidth: '62%', whiteSpace: 'nowrap' }}>
         <div title={`${fmtMoney(d.capUsed)} used of ${fmtMoney(d.salaryCap)}`} style={{ textAlign: 'right' }}>
-          <div className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 1 }}>Cap space</div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: capColor, lineHeight: 1.1 }}>{fmtMoney(capFree)}</div>
+          <div className="dash-hero-k">Cap space</div>
+          <div className="dash-hero-cap" style={{ color: capColor }}>{fmtMoney(capFree)}</div>
         </div>
         {d.predictedRank !== undefined && played && (
           <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.rank} />
@@ -1121,15 +1188,87 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
   )
 }
 
+const ordinal = (n: number): string => {
+  const v = n % 100
+  const suf = v >= 11 && v <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
+  return `${n}${suf}`
+}
+
+/** THE WEEK: what this week is about, how hard we skate, the coach's read and
+ *  the race. Pure agenda — nothing here holds Continue. */
+function WeekPlan({ week, onSetLoad, busy }: {
+  week: WeekPlanView
+  onSetLoad: (load: WeekLoadView | null) => void
+  busy: boolean
+}): JSX.Element {
+  const race = week.race
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, padding: '6px 8px' }}>
+      {week.storyline && (
+        <div style={{ display: 'flex', gap: 'var(--sp-2)', alignItems: 'flex-start' }} title={week.storyline.text}>
+          <Icon size={14} color="var(--violet-h)" style={{ flexShrink: 0, marginTop: 2 }}><Icons.News /></Icon>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>{week.storyline.title}</div>
+            <div className="muted" style={{ fontSize: 11, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{week.storyline.text}</div>
+          </div>
+        </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <Icon size={14} color="var(--muted)" style={{ flexShrink: 0 }}><Icons.Training /></Icon>
+        <span className="muted" style={{ fontSize: 11 }}>Practice</span>
+        <div style={{ display: 'flex', gap: 3 }}>
+          {week.loadOptions.map((o) => (
+            <button
+              key={o.load}
+              className={`btn btn-sm ${week.load === o.load ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ padding: '1px 8px', fontSize: 11 }}
+              disabled={busy}
+              title={o.effect}
+              onClick={() => onSetLoad(o.load === week.staffLoad && week.loadSource === 'gm' ? null : o.load)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <span className={`chip ${week.loadSource === 'gm' ? 'chip-warn' : ''}`} style={{ fontSize: 9.5 }} title={week.loadWhy}>
+          {week.loadSource === 'gm' ? 'Your call' : 'Staff call'}
+        </span>
+        <span className="muted" style={{ fontSize: 10.5 }} title={week.loadWhy}>{week.focusLabel} focus · {week.trainingDays} practice day{week.trainingDays === 1 ? '' : 's'}</span>
+      </div>
+      {race && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+          <Icon size={14} color="var(--muted)" style={{ flexShrink: 0 }}><Icons.Playoffs /></Icon>
+          {race.status === 'clinched' ? (
+            <span className="chip chip-success" style={{ fontSize: 10 }}>Playoff spot clinched</span>
+          ) : race.status === 'eliminated' ? (
+            <span className="chip chip-danger" style={{ fontSize: 10 }}>Eliminated</span>
+          ) : race.magic !== undefined ? (
+            <span><b>Magic number {race.magic}</b> <span className="muted">vs {race.vsTeam} · {race.gap >= 0 ? `+${race.gap}` : race.gap} on the line</span></span>
+          ) : race.tragic !== undefined ? (
+            <span><b>Tragic number {race.tragic}</b> <span className="muted">vs {race.vsTeam} · {race.gap} on the line</span></span>
+          ) : null}
+        </div>
+      )}
+      {week.staffRead && (
+        <div style={{ fontSize: 11, lineHeight: 1.4 }} title={week.staffRead.lines.join(' ')}>
+          <span style={{ fontWeight: 700 }}>{week.staffRead.coach}:</span>{' '}
+          <span className="muted">{week.staffRead.lines[0]}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The Week Ahead — the dashboard centerpiece. A vertical agenda derived from
  *  the calendar: today highlighted, then everything coming — games, summer
  *  beats, decisions. Continue visibly walks down this list. */
-function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy, fill = false }: {
+function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSetLoad, busy, fill = false }: {
   d: DashboardView
   calendar: CalendarView | null
   onOpenCalendar: () => void
   onOpenOffseason: () => void
   onWatch: () => void
+  onSetLoad: (load: WeekLoadView | null) => void
   busy: boolean
   /** True = act as the column's grower (#8): absorb slack, scroll the agenda. */
   fill?: boolean
@@ -1151,13 +1290,20 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 5)
 
+  // The multi-day windows running today or starting inside the horizon
+  // (training camp, the July market, a freeze…) — one row each, with its span.
+  const windows = (calendar?.spans ?? [])
+    .filter((sp) => sp.endISO >= todayISO && sp.startISO < horizonEnd)
+    .sort((a, b) => a.startISO.localeCompare(b.startISO))
+    .slice(0, 3)
+
   const dateCell = (iso: string): JSX.Element => {
     const dt = new Date(iso + 'T00:00:00Z')
     const mon = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][dt.getUTCMonth()]
     return (
       <div style={{ width: 38, textAlign: 'center', flexShrink: 0 }}>
-        <div style={{ fontSize: 8.5, letterSpacing: 1.1, color: 'var(--muted)' }}>{mon}</div>
-        <div style={{ fontSize: 15, fontWeight: 800, lineHeight: 1 }}>{dt.getUTCDate()}</div>
+        <div className="dash-date-mon">{mon}</div>
+        <div className="dash-date-day">{dt.getUTCDate()}</div>
       </div>
     )
   }
@@ -1180,7 +1326,7 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy
       >
         {todayISO && dateCell(todayISO)}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10, letterSpacing: 1.4, textTransform: 'uppercase', color: 'var(--violet-h)' }}>Today</div>
+          <div className="dash-today-k">Today</div>
           <div style={{ fontSize: 14, fontWeight: 700 }}>
             {offseason
               ? (d.offseasonStageLabel ?? 'The offseason')
@@ -1201,6 +1347,24 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy
           the summer desk grows), a squeezed column shortens the AGENDA instead
           of cutting off the panels below it (#8) */}
       <div className="dash-scroll">
+      {/* THE WEEK: inside the scroll region, so a squeezed column scrolls the
+          plan with the agenda instead of spilling it past the panel (#8). */}
+      {d.week && <WeekPlan week={d.week} onSetLoad={onSetLoad} busy={busy} />}
+      {windows.map((sp) => {
+        const running = sp.startISO <= todayISO
+        const d = spanDayOf(sp, running ? todayISO : sp.startISO)
+        return (
+          <div key={sp.id} style={{ ...rowStyle, borderLeft: `3px solid rgb(${SPAN_RGB[sp.kind]})`, background: `rgba(${SPAN_RGB[sp.kind]},0.07)` }}>
+            {dateCell(running ? todayISO : sp.startISO)}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{sp.label}</div>
+              <div className="muted" style={{ fontSize: 11 }}>
+                {spanRange(sp)}{running ? ` · day ${d.n} of ${d.of}` : ` · ${d.of} days`}
+              </div>
+            </div>
+          </div>
+        )
+      })}
       {upcoming.map((e, i) => (
         <div key={i} style={rowStyle}>
           {dateCell(e.dateISO)}
@@ -1210,6 +1374,17 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy
               <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
                 <span className="muted">{e.home ? 'vs' : '@'}</span>{' '}
                 <span style={{ fontWeight: 600 }}>{e.opponentName}</span>
+                {(() => {
+                  const wg = d.week?.games.find((g) => g.dateISO === e.dateISO)
+                  if (!wg) return null
+                  return (
+                    <div className="muted" style={{ fontSize: 10.5 }}>
+                      {ordinal(wg.opponentRank)} in the league · last 10 {wg.opponentLastTen}
+                      {wg.backToBack && <span className="chip chip-warn" style={{ fontSize: 9, marginLeft: 5 }}>B2B</span>}
+                      {wg.tag && <span className="chip" style={{ fontSize: 9, marginLeft: 5 }}>{wg.tag}</span>}
+                    </div>
+                  )
+                })()}
               </div>
               {e.result ? (
                 <span className={`chip ${e.result.won ? 'chip-success' : 'chip-danger'}`} style={{ fontSize: 10 }}>
@@ -1227,7 +1402,7 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, busy
           )}
         </div>
       ))}
-      {upcoming.length === 0 && (
+      {upcoming.length === 0 && windows.length === 0 && (
         <div className="muted small" style={{ padding: '8px 10px' }}>A quiet stretch — the calendar has the full picture.</div>
       )}
       {/* PHASE 0: the staff's info-only briefings live here now — reading them

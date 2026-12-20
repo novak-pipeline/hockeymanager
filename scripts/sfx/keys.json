@@ -1,0 +1,16 @@
+{
+  "_note": "The sound keys the build must produce and the game plays (src/renderer/lib/sfxPlan.ts SFX_KEYS). process.py refuses to finish if its set differs; a vitest test holds the TS list to this file.",
+  "keys": [
+    "skate_stride", "skate_stop", "skate_cross",
+    "stick_handle", "stick_pass", "stick_receive",
+    "shot_wrist", "shot_slap",
+    "save_pad", "save_glove", "save_blocker",
+    "post",
+    "boards_puck", "glass_puck", "boards_body", "glass_body",
+    "check", "fight_punch", "fight_scuffle",
+    "whistle", "puck_drop", "horn_period", "horn_goal",
+    "organ",
+    "crowd_roar", "crowd_swell", "crowd_groan", "crowd_boo",
+    "bed_calm", "bed_murmur", "bed_hot", "bed_room", "bed_chant"
+  ]
+}

@@ -4,6 +4,28 @@ import type { GameStream, Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { MatchTimeline, absTime } from './timeline'
 
+describe('a stoppage change (owner reel 2026-11, VT8)', () => {
+  it('hands the ice to the new men at the whistle, not at the half-way mark between frames', () => {
+    const frame = (t: number, home: string) => ({
+      type: 'frame' as const, period: 1, t,
+      home: [{ player: home, pos: { x: home === 'p1' ? 0.86 : -0.2, y: 0.4 } }],
+      away: [{ player: 'p2', pos: { x: 0.5, y: 0 } }],
+      homeGoalie: { player: 'g1', pos: { x: -0.9, y: 0 } },
+      awayGoalie: { player: 'g2', pos: { x: 0.9, y: 0 } },
+      puck: { x: 0, y: 0 }, puckCarrier: null,
+    })
+    const mine = (id: unknown): boolean => id === 'p1' || id === 'p3' || id === 'g1'
+    // the whistle at 28.15, the change in the next frame (28.25): a sample past the midpoint but
+    // before the whistle (28.13) still has the old man on - he goes only once the play is dead
+    const tl = new MatchTimeline([frame(28, 'p1'), { type: 'whistle' as const, period: 1, t: 28.15, pos: { x: 0, y: 0 } }, frame(28.25, 'p3')] as unknown as GameStream, mine as never)
+    expect(tl.sampleAt(28.13)!.homeIds).toEqual(['p1'])
+    expect(tl.sampleAt(28.16)!.homeIds).toEqual(['p3'])
+    // no stoppage between the frames: the half-way mark, as before
+    const tl2 = new MatchTimeline([frame(28, 'p1'), frame(28.25, 'p3')] as unknown as GameStream, mine as never)
+    expect(tl2.sampleAt(28.13)!.homeIds).toEqual(['p3'])
+  })
+})
+
 function buildTimeline(seed: number) {
   const data = generateLeague({ seed })
   const resolve = (id: PlayerId): Player => data.players.get(id)!
@@ -53,6 +75,33 @@ describe('MatchTimeline', () => {
     // ~0.002 s either side of a knot at ≤ 35 ft/s is well under 0.2 ft
     expect(worstJumpFt).toBeLessThan(0.5)
     expect(backtracks / checked).toBeLessThan(0.01)
+  })
+
+  it('draws the puck on the straight line between frames, never faster than the stream moved it (W3 S8, reel S7 VT20)', () => {
+    // red before: the Catmull-Rom spline through a release (slow on the blade,
+    // then fast) eased in and caught up, so the drawn puck sped up past the
+    // sim's over the frames after a pass, and bulged round a corner outside
+    // the boards. The chord between two frames is the sim's own travel.
+    const { tl } = buildTimeline(3)
+    const frames = (tl as unknown as { frames: Array<{ absT: number; frame: { puck: { x: number; y: number } } }> }).frames
+    let checked = 0
+    let worst = 0
+    for (let i = 5; i < frames.length - 5 && checked < 1500; i += 3) {
+      const a = frames[i]!
+      const b = frames[i + 1]!
+      const span = b.absT - a.absT
+      if (span <= 0 || (tl as unknown as { firstStoppageBetween(x: number, y: number): number | null }).firstStoppageBetween(a.absT, b.absT) !== null) continue
+      const s0 = tl.sampleAt(a.absT + span * 0.25)
+      const s1 = tl.sampleAt(a.absT + span * 0.75)
+      if (!s0 || !s1) continue
+      const chord = Math.hypot((b.frame.puck.x - a.frame.puck.x) * 100, (b.frame.puck.y - a.frame.puck.y) * 42.5)
+      if (chord > 30) continue
+      const drawn = Math.hypot((s1.puck.x - s0.puck.x) * 100, (s1.puck.y - s0.puck.y) * 42.5)
+      worst = Math.max(worst, drawn - chord * 0.5)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(300)
+    expect(worst).toBeLessThan(1e-6)
   })
 
   it('final score matches the engine outcome', () => {
@@ -242,5 +291,79 @@ describe('displayClockAt (F-22: the shown clock stops at the whistle)', () => {
     const fo = out.stream.find((e) => e.type === 'faceoff' && e.period === 2)!
     const live = at(fo) + 0.5
     expect(tl.displayClockAt(live)).toEqual(tl.clockAt(live))
+  })
+
+  it("holds a period's last frame to the horn: no blend into the next period's opening draw (W3 S9b, exit-period VT8 / VT20)", () => {
+    // red before: the last P2 frame blended into P3's opening frame, sliding the
+    // line toward the centre dot and handing the rigs to P3's men mid-ice
+    const fr = (period: number, t: number, playT: number, px: number, id: string): GameStream[number] => ({
+      type: 'frame', period, t, playT,
+      home: [{ player: id as PlayerId, pos: { x: px, y: 0.5 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -px, y: -0.5 } }],
+      homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+      puck: { x: px, y: 0.5 }, puckCarrier: id as PlayerId,
+    } as GameStream[number])
+    const stream = [fr(2, 1199.75, 1449.75, 0.8, 'h1'), fr(2, 1200, 1450, 0.8, 'h1'), fr(3, 0, 1450.25, 0, 'h9'), fr(3, 0.25, 1450.5, 0, 'h9')] as GameStream
+    const tl = new MatchTimeline(stream, (id) => (id as string).startsWith('h'))
+    const s = tl.sampleAt(1450.2)!
+    expect(s.homeIds?.[0]).toBe('h1')
+    expect(s.puck.x).toBeCloseTo(0.8, 6)
+    expect(s.home[0]!.x).toBeCloseTo(0.8, 6)
+    expect(tl.sampleAt(1450.3)!.homeIds?.[0]).toBe('h9')
+  })
+
+  it("a puck that leaves its carrier over a span is free from the span's start (W3 S9b, exit-period VT20: a 150 ft/s carried puck)", () => {
+    // a blocked shot (its event at the block) and a tipped shot (the event names
+    // the tipper) left the shooter the carrier to the span's midpoint
+    const fr = (t: number, px: number, carrier: string | null): GameStream[number] => ({
+      type: 'frame', period: 1, t, playT: t,
+      home: [{ player: 'h1' as PlayerId, pos: { x: 0.3, y: 0 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -0.3, y: 0 } }],
+      homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+      puck: { x: px, y: 0 }, puckCarrier: carrier as PlayerId | null,
+    } as GameStream[number])
+    const tl = new MatchTimeline([fr(10, 0.31, 'h1'), fr(10.25, 0.6, null)] as GameStream, (id) => (id as string).startsWith('h'))
+    expect(tl.sampleAt(10.05)!.carrier).toBeNull()
+    // a fumble at his feet (still in reach in the next frame) is still his to the midpoint
+    const tl2 = new MatchTimeline([fr(10, 0.31, 'h1'), fr(10.25, 0.33, null)] as GameStream, (id) => (id as string).startsWith('h'))
+    expect(tl2.sampleAt(10.05)!.carrier).toBe('h1')
+  })
+})
+
+describe('a shot released between two frames (owner 2026-11: the puck was nowhere near the stick)', () => {
+  const fr = (t: number, x: number, y: number): GameStream[number] => ({
+    type: 'frame', period: 1, t, playT: t,
+    home: [{ player: 'h1' as PlayerId, pos: { x: 0.3, y: 0.05 } }], away: [{ player: 'a1' as PlayerId, pos: { x: -0.3, y: 0 } }],
+    homeGoalie: { player: 'hg' as PlayerId, pos: { x: -0.89, y: 0 } }, awayGoalie: { player: 'ag' as PlayerId, pos: { x: 0.89, y: 0 } },
+    puck: { x, y }, puckCarrier: null,
+  } as GameStream[number])
+  const shot = (from: { x: number; y: number }, shotType: string): GameStream[number] => ({
+    type: 'shot', period: 1, t: 10.15, shooter: 'h1' as PlayerId, from, target: { x: 0.89, y: 0 }, danger: 0.3, shotType,
+  } as GameStream[number])
+  // a one-timer: the feed comes across (13.7 ft in 0.15 s) and the shot goes out (15 ft in 0.1 s) inside one span
+  const build = (from: { x: number; y: number }, shotType: string): MatchTimeline =>
+    new MatchTimeline([fr(10, 0.25, 0.3), shot(from, shotType), fr(10.25, 0.45, 0)] as GameStream, (id) => (id as string).startsWith('h'))
+
+  it('runs the puck through the release spot at the release, not along the chord past it', () => {
+    const tl = build({ x: 0.3, y: 0 }, 'oneTimer')
+    const at = tl.sampleAt(10.15)!.puck
+    expect(at.x).toBeCloseTo(0.3, 6)
+    expect(at.y).toBeCloseTo(0, 6)
+    // the two legs the sim played: in on the feed's line, out on the shot's
+    const mid = tl.sampleAt(10.075)!.puck
+    expect(mid.x).toBeCloseTo(0.275, 6)
+    expect(mid.y).toBeCloseTo(0.15, 6)
+    const out = tl.sampleAt(10.2)!.puck
+    expect(out.x).toBeCloseTo(0.375, 6)
+    expect(out.y).toBeCloseTo(0, 6)
+    // the frames themselves are untouched
+    expect(tl.sampleAt(10)!.puck.y).toBeCloseTo(0.3, 6)
+    expect(tl.sampleAt(10.25)!.puck.x).toBeCloseTo(0.45, 6)
+  })
+
+  it('leaves the straight line alone for a tip (stamped at the point shot) and for a spot the puck could not have been at', () => {
+    for (const tl of [build({ x: 0.3, y: 0 }, 'tip'), build({ x: -0.5, y: 0 }, 'wrist')]) {
+      const at = tl.sampleAt(10.15)!.puck
+      expect(at.x).toBeCloseTo(0.25 + 0.2 * 0.6, 6)
+      expect(at.y).toBeCloseTo(0.3 - 0.3 * 0.6, 6)
+    }
   })
 })

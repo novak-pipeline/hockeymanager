@@ -15,6 +15,7 @@
  *     hardcoded.
  */
 
+import { seasonLabel } from '@engine/shared/seasonLabel'
 import type { Rng } from '@engine/shared/rng'
 import type { NewsCategory } from '@domain/news'
 
@@ -197,6 +198,11 @@ export interface SetSeasonMandateArgs {
    *  Absent on a fresh hire — a new GM starts with a clean sheet, which is
    *  exactly what makes changing clubs worth something. */
   carryMissStreak?: number
+  /** How the season is named in the copy ("2026–27"); defaults to `year`'s. */
+  seasonLabel?: string
+  /** The GM's pitch at his job interview: the board holds him to the plan he
+   *  sold (consequences phase 2). Absent → the owner's own read of the roster. */
+  pitched?: Mandate
 }
 
 export interface SetSeasonMandateResult {
@@ -220,7 +226,8 @@ export function setSeasonMandate(args: SetSeasonMandateArgs): SetSeasonMandateRe
     teamName = 'the team',
   } = args
 
-  const mandate = mandateFromRank(teamStrengthRank, n, marketSize, wonCupLastYear, rng)
+  const drawnMandate = mandateFromRank(teamStrengthRank, n, marketSize, wonCupLastYear, rng)
+  const mandate = args.pitched ?? drawnMandate
   const targetRank = targetRankFromStrength(teamStrengthRank, n, mandate, rng)
   const text = mandateText(mandate, targetRank, n)
 
@@ -278,8 +285,9 @@ export function setSeasonMandate(args: SetSeasonMandateArgs): SetSeasonMandateRe
   }
 
   // Preseason board announcement.
-  const headline = `Owner sets the ${year} mandate for ${teamName}: ${MANDATE_LABEL[mandate]}`
-  const body = buildMandateBody(text, mandate, targetRank, n, teamName, year)
+  const label = args.seasonLabel ?? seasonLabel(year)
+  const headline = `Owner sets the ${label} mandate for ${teamName}: ${MANDATE_LABEL[mandate]}`
+  const body = buildMandateBody(text, mandate, targetRank, n, teamName, label)
 
   const newsSeed: NewsSeed = {
     category: 'league',
@@ -297,7 +305,7 @@ function buildMandateBody(
   targetRank: number,
   n: number,
   teamName: string,
-  year: number,
+  year: string,
 ): string {
   const expectation = mandate === 'cupOrBust'
     ? 'only a championship will do'
@@ -441,11 +449,20 @@ export interface SeasonReviewArgs {
   seasonsWithClub?: number
   /** League size, for "the basement" (E3). Absent → the old thresholds only. */
   teamsInLeague?: number
+  /** Career setting (consequences phase 2): false = the board never dismisses
+   *  the GM. It still judges, warns and loses patience. Absent → true. */
+  canFire?: boolean
+  /** Playoff series the club won this spring. A mandate that names the
+   *  playoffs ("a deep playoff run") is judged on them, not on the
+   *  regular-season rank. Absent → the rank rule alone (older callers). */
+  playoffRoundsWon?: number
 }
 
 export interface SeasonReviewResult {
   verdict: Verdict
   fired: boolean
+  /** Job security off and the board would otherwise have fired the GM. */
+  spared?: boolean
   newsSeeds: NewsSeed[]
 }
 
@@ -483,7 +500,16 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
       break
     }
     case 'contend': {
-      if (wonCup || finalRank <= Math.max(1, state.targetRank - 2)) {
+      // The mandate reads "a deep playoff run": two series won is exactly
+      // that, one is a real run, whatever the regular-season rank said
+      // (playtest 2026-12-14: Game 7 of round 2 was judged "GM on notice"
+      // off an 8th-place finish).
+      const rounds = args.playoffRoundsWon
+      if (rounds !== undefined && madePlayoffs && rounds >= 2) {
+        verdict = 'exceeded'
+      } else if (rounds !== undefined && madePlayoffs && rounds >= 1 && !(finalRank <= Math.max(1, state.targetRank - 2))) {
+        verdict = 'met'
+      } else if (wonCup || finalRank <= Math.max(1, state.targetRank - 2)) {
         verdict = 'exceeded'
       } else if (madePlayoffs && finalRank <= state.targetRank + 2) {
         verdict = 'met'
@@ -615,10 +641,16 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   const priorMisses = state.missStreak ?? 0
   const tenureOk = (args.seasonsWithClub ?? 99) >= 2
   const sustained = priorMisses >= 1 || state.warnings >= 2
-  const fired =
+  const wouldFire =
     tenureOk &&
     ((verdict === 'failed' && sustained && (state.patience <= 20 || state.warnings >= 1)) ||
       (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2))
+
+  // Job security off: the board would have made a change and cannot. It says
+  // so, and the patience it spent is spent.
+  const spared = wouldFire && args.canFire === false
+  const fired = wouldFire && !spared
+  if (spared) state.patience = Math.max(0, state.patience - 10)
 
   // The run of disappointment carries into next September (see setSeasonMandate).
   state.missStreak =
@@ -635,10 +667,17 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   else state.confidence = Math.max(0, state.confidence - 25)
 
   // Generate season-end news.
-  const seed = buildSeasonReviewNews(state, verdict, fired, finalRank, madePlayoffs, wonCup, teamName, year, teamId)
+  const seed = buildSeasonReviewNews(state, verdict, fired, finalRank, madePlayoffs, wonCup, teamName, year, teamId, args.playoffRoundsWon)
+  if (spared) {
+    seed.headline = `Board would have made a change: ${teamName} failed the ${year} mandate`
+    seed.body =
+      `A ${ordinalShort(finalRank)}-place finish against a target of ${ordinalShort(state.targetRank)}. ` +
+      `In another career the board would have dismissed the GM tonight. Job security is off in this one, so you keep the desk, ` +
+      `but the owner's patience is spent and the budget conversation will be short.`
+  }
   newsSeeds.push(seed)
 
-  return { verdict, fired, newsSeeds }
+  return { verdict, fired, newsSeeds, ...(spared ? { spared: true } : {}) }
 }
 
 function buildSeasonReviewNews(
@@ -651,11 +690,24 @@ function buildSeasonReviewNews(
   teamName: string,
   year: number,
   teamId: string | undefined,
+  roundsWon?: number,
 ): NewsSeed {
   const targetLabel = ordinalShort(state.targetRank)
   const actualLabel = ordinalShort(finalRank)
-  const playoffs = madePlayoffs ? 'made the playoffs' : 'missed the playoffs'
+  const playoffs = madePlayoffs
+    ? roundsWon === undefined || wonCup ? 'made the playoffs'
+      : roundsWon === 0 ? 'went out in the first round'
+        : `won ${roundsWon === 1 ? 'a playoff round' : `${roundsWon} playoff rounds`}`
+    : 'missed the playoffs'
   const cup = wonCup ? ' — and won the Cup' : ''
+  // The yardstick the mandate itself names. A playoff mandate is judged on
+  // the playoffs, and the mail says so, rather than quoting a rank target
+  // the owner never mentioned (playtest 2026-12-14: "12th against a target
+  // of 14th… falls short" for a club that missed the playoffs).
+  const playoffAxis = state.mandate === 'cupOrBust' || state.mandate === 'contend' || state.mandate === 'makePlayoffs'
+  const result = playoffAxis
+    ? `${teamName} ${playoffs}${cup}, against a mandate of "${state.mandateText.replace(/[.!]+$/, '')}"`
+    : `A ${actualLabel}-place finish against a target of ${targetLabel}`
 
   let headline: string
   let body: string
@@ -673,7 +725,7 @@ function buildSeasonReviewNews(
       case 'exceeded':
         headline = `Board delighted: ${teamName} exceeded ${year} expectations`
         body =
-          `A ${actualLabel}-place finish against a target of ${targetLabel}${cup ? cup : (madePlayoffs ? ', with a playoff run' : '')}. ` +
+          (playoffAxis ? `${result}. ` : `${result}${cup ? cup : (madePlayoffs ? ', with a playoff run' : '')}. `) +
           `"We couldn't be happier," the owner said. The GM's position has never been stronger.`
         break
       case 'met':
@@ -683,16 +735,16 @@ function buildSeasonReviewNews(
           `asked of them. The board is satisfied. Target was ${targetLabel}.`
         break
       case 'missed':
-        headline = `${teamName} falls short of ${year} target — GM on notice`
+        headline = `${teamName} falls short of ${year} ${playoffAxis ? 'mandate' : 'target'} — GM on notice`
         body =
-          `A ${actualLabel}-place finish against a target of ${targetLabel}. ${teamName} ${playoffs}${cup}. ` +
+          (playoffAxis ? `${result}. ` : `${result}. ${teamName} ${playoffs}${cup}. `) +
           `The board is disappointed but has chosen to retain the GM — for now. ` +
           `${state.patience <= 30 ? 'Patience is wearing thin.' : 'Improvement is expected next season.'}`
         break
       case 'failed':
         headline = `Board disappointed — ${teamName} failed ${year} mandate but GM retained`
         body =
-          `Despite a failed mandate (${actualLabel} vs target ${targetLabel}, ${playoffs}${cup}), ` +
+          (playoffAxis ? `${result}. Despite the failed mandate, ` : `Despite a failed mandate (${actualLabel} vs target ${targetLabel}, ${playoffs}${cup}), `) +
           `ownership has decided against a change this offseason. ` +
           ((state.missStreak ?? 0) >= 1
             ? `The GM keeps his desk for one more year, and everyone in the building knows the terms: another season like this one ends it.`

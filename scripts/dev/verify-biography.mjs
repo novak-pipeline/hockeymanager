@@ -27,7 +27,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const outDir = process.argv[2] ?? join(root, 'scripts', 'dev', 'ui-snaps')
 mkdirSync(outDir, { recursive: true })
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root })
 const win = await app.firstWindow()
 const errors = []
 win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })

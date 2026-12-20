@@ -20,7 +20,7 @@ mkdirSync(outDir, { recursive: true })
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
 const src = `/@fs/${resolve(jsonPath).replace(/\\/g, '/')}`
 
-const browser = await chromium.launch({ executablePath: exe, headless: true })
+const browser = await chromium.launch({ args: ['--mute-audio'],  executablePath: exe, headless: true })
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })
 
 // Yearbook grid.

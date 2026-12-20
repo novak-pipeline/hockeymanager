@@ -18,6 +18,13 @@ import { mulberry32 } from './rng'
 export const ICE_PX_PER_FT = 14
 export const RINK_HALF_L = 100
 export const RINK_HALF_W = 42.5
+/**
+ * The faceoff dots as painted (NHL sheet, feet: end dots 20 ft off the goal
+ * line and 44 ft apart, neutral dots 5 ft outside the blue line). The agent
+ * engine drops the puck on these (src/engine/agent/rink.ts DOT_*), and VT7
+ * judges the drawn puck and centres against them (W3 S3).
+ */
+export const ICE_DOTS = { endX: 69, neutralX: 20, y: 22 } as const
 export const RINK_CORNER_R = 28
 
 const PX = ICE_PX_PER_FT
@@ -117,6 +124,26 @@ function crease(ctx: CanvasRenderingContext2D, sign: 1 | -1): void {
   ctx.restore()
 }
 
+/**
+ * The home club's logo at centre ice (a mod logo pack), painted under the ice:
+ * fits a ~26 ft circle, slightly faded, oriented to read from the main
+ * (-Z) broadcast side.
+ */
+function clubCenterLogo(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }): void {
+  const cx0 = X(0)
+  const cz0 = Z(0)
+  const box = 26 * PX
+  const k = Math.min(box / img.width, box / img.height)
+  const w = img.width * k
+  const h = img.height * k
+  ctx.save()
+  ctx.globalAlpha = 0.88
+  ctx.translate(cx0, cz0)
+  ctx.rotate(Math.PI)
+  ctx.drawImage(img, -w / 2, -h / 2, w, h)
+  ctx.restore()
+}
+
 /** Fictional center-ice league roundel — shipped DB is fictional by default. */
 function centerLogo(ctx: CanvasRenderingContext2D): void {
   const cx0 = X(0)
@@ -148,12 +175,11 @@ function centerLogo(ctx: CanvasRenderingContext2D): void {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = '#e9eef5'
-  ctx.font = `italic 900 ${5.4 * PX}px "Arial Black", Impact, sans-serif`
-  ctx.fillText('SHOW', 0, 0.5 * PX)
-  ctx.font = `700 ${1.7 * PX}px Arial, sans-serif`
-  ctx.fillText('T H E', 0, -4.1 * PX)
+  ctx.font = `italic 900 ${3.6 * PX}px "Arial Black", Impact, sans-serif`
+  ctx.fillText('DYNASTY', 0, 0, 2 * R - 5 * PX)
   ctx.fillStyle = '#b8323c'
-  ctx.fillText('HOCKEY', 0, 4.9 * PX)
+  ctx.font = `700 ${1.5 * PX}px Arial, sans-serif`
+  ctx.fillText('H O C K E Y', 0, 3.9 * PX)
   ctx.restore()
 }
 
@@ -210,7 +236,7 @@ function scuffs(ctx: CanvasRenderingContext2D, rng: () => number, forRoughness: 
       ctx.strokeStyle = `rgba(255,255,255,${0.12 + rng() * 0.2})`
       ctx.lineWidth = 0.18 * PX + rng() * 0.25 * PX
     } else {
-      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(150,165,180,${0.05 + rng() * 0.08})`
+      ctx.strokeStyle = rng() < 0.7 ? `rgba(255,255,255,${0.08 + rng() * 0.16})` : `rgba(85,117,151,${0.09 + rng() * 0.13})`
       ctx.lineWidth = 0.06 * PX + rng() * 0.12 * PX
     }
     ctx.beginPath()
@@ -235,7 +261,7 @@ function boardSnow(ctx: CanvasRenderingContext2D, alpha: number): void {
 }
 
 /** Paint the full rink color texture. */
-export function buildIceCanvas(): HTMLCanvasElement {
+export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width: number; height: number }) | null; clean?: boolean } = {}): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
@@ -244,7 +270,7 @@ export function buildIceCanvas(): HTMLCanvasElement {
   const rng = mulberry32(0x1ce)
 
   // ── base: cool white with faint cloudiness (ice depth variation) ─────────
-  ctx.fillStyle = '#e9eef3'
+  ctx.fillStyle = '#e0eaf4'
   ctx.fillRect(0, 0, W, H)
   for (let i = 0; i < 90; i++) {
     const x = rng() * W
@@ -252,7 +278,7 @@ export function buildIceCanvas(): HTMLCanvasElement {
     const r = (10 + rng() * 40) * PX
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)
     const tint = rng() < 0.5 ? '255,255,255' : '205,220,235'
-    g.addColorStop(0, `rgba(${tint},${0.05 + rng() * 0.08})`)
+    g.addColorStop(0, `rgba(${tint},${0.09 + rng() * 0.13})`)
     g.addColorStop(1, `rgba(${tint},0)`)
     ctx.fillStyle = g
     ctx.fillRect(x - r, y - r, r * 2, r * 2)
@@ -272,12 +298,13 @@ export function buildIceCanvas(): HTMLCanvasElement {
   for (const bx of [-25, 25]) line(ctx, bx, -RINK_HALF_W, bx, RINK_HALF_W, 1, BLUE)
   for (const gx of [-89, 89]) line(ctx, gx, -RINK_HALF_W, gx, RINK_HALF_W, 2 * INCH, RED)
 
-  centerLogo(ctx)
+  if (opts.centerLogo && opts.centerLogo.width > 0) clubCenterLogo(ctx, opts.centerLogo)
+  else centerLogo(ctx)
   circle(ctx, 0, 0, 15, 2 * INCH, BLUE)
   disc(ctx, 0, 0, 0.5, BLUE)
 
-  for (const ex of [-69, 69]) for (const ez of [-22, 22]) endZoneCircle(ctx, ex, ez)
-  for (const nx of [-20, 20]) for (const nz of [-22, 22]) disc(ctx, nx, nz, 1, RED)
+  for (const ex of [-ICE_DOTS.endX, ICE_DOTS.endX]) for (const ez of [-ICE_DOTS.y, ICE_DOTS.y]) endZoneCircle(ctx, ex, ez)
+  for (const nx of [-ICE_DOTS.neutralX, ICE_DOTS.neutralX]) for (const nz of [-ICE_DOTS.y, ICE_DOTS.y]) disc(ctx, nx, nz, 1, RED)
 
   crease(ctx, -1)
   crease(ctx, 1)
@@ -297,11 +324,21 @@ export function buildIceCanvas(): HTMLCanvasElement {
   iceAds(ctx)
 
   // ── "painted under the ice": a thin frost veil softens all paint ─────────
-  ctx.fillStyle = 'rgba(236,242,247,0.14)'
+  ctx.fillStyle = 'rgba(236,242,247,0.11)'
   ctx.fillRect(0, 0, W, H)
 
-  scuffs(ctx, rng, false)
-  boardSnow(ctx, 0.22)
+  // clean: a fresh flood (art-style look test) — no skate scuffs, a touch of board snow
+  if (!opts.clean) scuffs(ctx, rng, false)
+  boardSnow(ctx, opts.clean ? 0.1 : 0.45)
+
+  // The dasher blocks more of the overhead rig near the kick plate.
+  // Bake the falloff into the sheet once, following the corner radius.
+  for (let i = 1; i <= 32; i++) {
+    rinkPath(ctx)
+    ctx.lineWidth = 12 * PX * (i / 32) ** 2
+    ctx.strokeStyle = 'rgba(19,49,83,0.024)'
+    ctx.stroke()
+  }
   ctx.restore()
 
   return canvas

@@ -221,3 +221,22 @@ describe('buildTeamDynamics', () => {
     expect(v2.socialGroups.secondary.length).toBe(3)
   })
 })
+
+describe('team cohesion reads the current lines', () => {
+  it('a settled line is not dragged down by old, faded pairs', () => {
+    const r = ['l1', 'l2', 'l3', 'o1', 'o2', 'o3', 'o4'].map((id) => player({ id }))
+    // The current line has 40 games together; eight old pairs from earlier shuffles have faded to ~2.
+    const old: Array<[string, number]> = [['l1|o1', 4], ['l1|o2', 4], ['l2|o3', 4], ['l2|o4', 4], ['l3|o1', 4], ['l3|o2', 4], ['o1|o3', 4], ['o2|o4', 4]]
+    const state = lr(null, r.map((p) => [p.id as unknown as string, 50] as [string, number]), {
+      familiarity: [['l1|l2', 80], ['l1|l3', 80], ['l2|l3', 80], ...old],
+    })
+    const lines = {
+      forwards: [['l1', 'l2', 'l3']], defensePairs: [], goalies: [],
+      powerPlayUnits: [], penaltyKillUnits: [],
+    } as unknown as Lines
+    const v = buildTeamDynamics({ teamId: 't', teamName: 'T', roster: r, lockerRoom: state, headCoachName: 'C', facts: { lines } })
+    const text = JSON.stringify(v.cohesion)
+    expect(text).not.toMatch(/barely played together/)
+    expect(text).toMatch(/40 games together/)
+  })
+})

@@ -206,7 +206,8 @@ describe('signPlayer', () => {
       yearsRemaining: 3,
       expiryYear: 2029,
       noTradeClause: false,
-      twoWay: false
+      twoWay: false,
+      termYears: 3
     })
     expect(team.finances.capUsed).toBe(before + 2_000_000)
     expect(team.finances.capUsed).toBe(capUsedFor(team, data.players))

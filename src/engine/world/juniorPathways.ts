@@ -133,6 +133,8 @@ export function runJuniorPathways(args: {
     const programs = [...ncaaTeams].sort((a, b) => teamAvg(b, players) - teamAvg(a, players))
     let i = 0
     for (const e of scored) {
+      // A kid already on a pro deal isn't going to school.
+      if (e.p.contract.entryLevel) continue
       let placed = false
       for (let k = 0; k < programs.length && !placed; k++) {
         const t = programs[(i + k) % programs.length]!

@@ -15,7 +15,8 @@
  *                   pumps, arms up, falls)
  */
 
-export type ClipMask = 'upper' | 'lower' | 'full'
+/** 'arms' = the shoulders, arms, hands and the stick only (a base hold: the torso stays the skating clip's own). */
+export type ClipMask = 'upper' | 'lower' | 'full' | 'arms'
 export type ClipHands = 'stick' | 'clip'
 
 export interface ClipMeta {
@@ -32,6 +33,24 @@ export interface ClipMeta {
   hold?: number
   /** Chain into this clip when finished (hit_fall → getup). */
   next?: string
+  /**
+   * Which hands hold the stick while this clip plays (hands 'stick' clips):
+   * the renderer locks them onto the shaft (athlete.ts lockGrips). Default both.
+   */
+  grip?: 'both' | 'R'
+  /**
+   * Locomotion moments (a hockey stop, a push-off): the clip moves the body
+   * only; the stick and hands stay in the grip the sim's situation calls for
+   * (gripState.ts). The owner's one-handed versions held the stick out in
+   * front like a lance on every start and stop.
+   */
+  bodyOnly?: boolean
+  /**
+   * A base hold (the two-handed skating hold, the carrier's hold): it sits UNDER
+   * every other clip and stays on, so an action fades in from it and back out to
+   * it (animLayer.ts play). Only another base replaces it.
+   */
+  base?: boolean
   goalie?: boolean
   /**
    * Slot only an OWNER import fills (scripts/blender/import_owner_assets.py);
@@ -39,6 +58,11 @@ export interface ClipMeta {
    */
   ownerOnly?: boolean
   fallback?: string
+  /**
+   * Video-mocap clip (scripts/blender/mocap.py, docs/MOCAP-PIPELINE.md): the
+   * slot it can stand in for. Off by default; withMocapClips() swaps it in.
+   */
+  mocapFor?: string
 }
 
 const f = (frame: number) => frame / 30
@@ -50,15 +74,45 @@ export const CLIPS: Record<string, ClipMeta> = {
   skate_crossover_L: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.25 },
   skate_crossover_R: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.25 },
   skate_back: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.25, fadeOut: 0.25 },
-  hockey_stop: { mask: 'full', hands: 'stick', fadeIn: 0.2, fadeOut: 0.25 },
+  // (owner imports fill these with one-handed skating clips: the body only — the grip holds the stick)
+  hockey_stop: { mask: 'full', hands: 'stick', grip: 'R', bodyOnly: true, fadeIn: 0.2, fadeOut: 0.25 },
   stickhandle: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2 },
   // ── puck skills ──
-  shot_wrist: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.12, fadeOut: 0.2 },
-  shot_slap: { mask: 'full', hands: 'stick', contact: f(19), fadeIn: 0.1, fadeOut: 0.22 },
+  // shots: two variants per release type (shotClipFor); film study item 12
+  shot_wrist: { mask: 'upper', hands: 'stick', contact: f(11), fadeIn: 0.12, fadeOut: 0.2 },
+  shot_wrist_b: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.12, fadeOut: 0.2 },
+  shot_snap: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
+  shot_snap_b: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.08, fadeOut: 0.18 },
+  shot_slap: { mask: 'full', hands: 'stick', contact: f(19), fadeIn: 0.22, fadeOut: 0.22 },
+  shot_slap_b: { mask: 'full', hands: 'stick', contact: f(20), fadeIn: 0.22, fadeOut: 0.22 },
   shot_onetimer: { mask: 'upper', hands: 'stick', contact: f(7), fadeIn: 0.12, fadeOut: 0.2 },
-  pass: { mask: 'upper', hands: 'stick', contact: f(6), fadeIn: 0.15, fadeOut: 0.18 },
+  shot_onetimer_knee: { mask: 'full', hands: 'stick', contact: f(8), fadeIn: 0.2, fadeOut: 0.3 },
+  shot_backhand: { mask: 'upper', hands: 'stick', contact: f(8), fadeIn: 0.1, fadeOut: 0.2 },
+  shot_tip: { mask: 'upper', hands: 'stick', contact: f(4), fadeIn: 0.08, fadeOut: 0.18 },
+  pass: { mask: 'upper', hands: 'stick', contact: f(7), fadeIn: 0.15, fadeOut: 0.18 },
+  // one-handed lunge with the stick at full reach (film P2)
+  poke: { mask: 'full', hands: 'stick', grip: 'R', contact: f(6), fadeIn: 0.08, fadeOut: 0.25 },
+  // dekes — `contact` = the moment the blade crosses the man (the move "beats" him there)
+  deke_fb: { mask: 'upper', hands: 'stick', contact: f(9), fadeIn: 0.1, fadeOut: 0.2 },
+  deke_toedrag: { mask: 'upper', hands: 'stick', contact: f(10), fadeIn: 0.1, fadeOut: 0.2 },
+  deke_fake: { mask: 'upper', hands: 'stick', contact: f(10), fadeIn: 0.1, fadeOut: 0.2 },
+  deke_wide: { mask: 'upper', hands: 'stick', contact: f(5), fadeIn: 0.12, fadeOut: 0.2 },
   faceoff_crouch: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.15 },
   faceoff_draw: { mask: 'full', hands: 'stick', contact: f(4), fadeIn: 0.1, fadeOut: 0.2 },
+  faceoff_tieup: { mask: 'full', hands: 'stick', contact: f(4), fadeIn: 0.1, fadeOut: 0.2 },
+  faceoff_wing: { mask: 'full', hands: 'stick', loop: true, fadeIn: 0.35, fadeOut: 0.2 },
+  // the linesman (a stick-less skater rig): arms at rest over the skating legs, and the drop
+  official_arms: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
+  official_drop: { mask: 'full', hands: 'clip', contact: f(8), fadeIn: 0.15, fadeOut: 0.3 },
+  official_separate: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.25, fadeOut: 0.35 },
+  // ── fights (fightChoreo.ts): upper body over the skating legs, fists, no stick ──
+  fight_drop: { mask: 'upper', hands: 'clip', fadeIn: 0.1, fadeOut: 0.25 },
+  fight_stance: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.25, fadeOut: 0.25 },
+  fight_grab: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.2, fadeOut: 0.25 },
+  fight_punch_R: { mask: 'upper', hands: 'clip', contact: f(8), fadeIn: 0.08, fadeOut: 0.2 },
+  fight_punch_L: { mask: 'upper', hands: 'clip', contact: f(7), fadeIn: 0.08, fadeOut: 0.2 },
+  fight_hit_react: { mask: 'upper', hands: 'clip', contact: 0, fadeIn: 0.04, fadeOut: 0.25 },
+  fight_clinch: { mask: 'upper', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   // ── hitting ──
   check: { mask: 'full', hands: 'stick', contact: f(8), fadeIn: 0.1, fadeOut: 0.2 },
   check_boards: { mask: 'full', hands: 'clip', contact: f(8), fadeIn: 0.1, fadeOut: 0.3 },
@@ -66,10 +120,20 @@ export const CLIPS: Record<string, ClipMeta> = {
   hit_stumble: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
   hit_fall: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.8, next: 'getup' },
   getup: { mask: 'full', hands: 'clip', fadeIn: 0.1, fadeOut: 0.4 },
+  // directional reactions: pushed from behind (forward) / to his left / to his right
+  hit_stumble_fwd: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
+  hit_fall_fwd: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.6, next: 'getup_knees' },
+  getup_knees: { mask: 'full', hands: 'clip', fadeIn: 0.1, fadeOut: 0.4 },
+  hit_fall_side_L: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.5, next: 'getup' },
+  hit_fall_side_R: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.1, hold: 0.5, next: 'getup' },
   pinned_boards: { mask: 'full', hands: 'clip', contact: 0, fadeIn: 0.05, fadeOut: 0.3 },
   // ── celebrations & broadcast moments ──
   celly_fistpump: { mask: 'upper', hands: 'clip', fadeIn: 0.15, fadeOut: 0.3 },
   celly_armsup: { mask: 'full', hands: 'clip', fadeIn: 0.15, fadeOut: 0.35 },
+  // the scorer's (scripts/blender/celly.py, keyed from footage): down on one knee and sliding; an upright one-leg glide.
+  // (no fades: rink3dRenderer.ts cellySeam carries him in and out with the stick in his glove; a fade pulls the two apart)
+  celly_knee: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
+  celly_pump: { mask: 'full', hands: 'clip', fadeIn: 1 / 120, fadeOut: 1 / 120 },
   celly_hug: { mask: 'full', hands: 'clip', fadeIn: 0.25, fadeOut: 0.35 },
   rookie_lap: { mask: 'full', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3 },
   salute: { mask: 'upper', hands: 'clip', fadeIn: 0.3, fadeOut: 0.4 },
@@ -85,13 +149,45 @@ export const CLIPS: Record<string, ClipMeta> = {
 
   // owner-import slots (the Blender fallback covers them otherwise)
   skate_idle: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.3, fadeOut: 0.3, ownerOnly: true, fallback: 'skate_glide' },
-  skate_start: { mask: 'full', hands: 'stick', fadeIn: 0.2, fadeOut: 0.3, ownerOnly: true },
+  skate_start: { mask: 'full', hands: 'stick', grip: 'R', bodyOnly: true, fadeIn: 0.2, fadeOut: 0.3, ownerOnly: true },
+  // The neutral two-hand hold, as the pack's artist posed it (its Shooting clip, frame 27; the owner picked
+  // frames 25-29 as the reference, 2026-12-05): hands 2.4 ft apart and out in front of the hips. Played under
+  // everything while he skates with both hands on the stick; the live arm solve could not make this pose
+  // (it bunched the hands in his lap, the stick through his thighs).
+  // (arms only since 2026-12-06: as an upper-body clip it froze the torso and head in the pack's shooting
+  // stance over the skating legs; the stick rides in its hands and keeps its own tilt - rideGrip.ts)
+  hold_two: { mask: 'upper', hands: 'stick', loop: true, base: true, fadeIn: 0.3, fadeOut: 0.25, ownerOnly: true },
+  // the carrier's hold (clips.py hold_carry): the top hand back at his hip so the blade reaches the puck
+  hold_carry: { mask: 'upper', hands: 'stick', loop: true, base: true, fadeIn: 0.25, fadeOut: 0.2 },
   g_pad_save_L: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_pad_save_R: { mask: 'full', hands: 'clip', contact: f(4), fadeIn: 0.05, fadeOut: 0.3, goalie: true, ownerOnly: true, fallback: 'g_pad_save' },
   g_skate_fwd: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3, goalie: true, ownerOnly: true },
   g_skate_back: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.3, fadeOut: 0.3, goalie: true, ownerOnly: true },
   g_shuffle_L: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.25, fadeOut: 0.25, goalie: true, ownerOnly: true },
   g_shuffle_R: { mask: 'lower', hands: 'clip', loop: true, fadeIn: 0.25, fadeOut: 0.25, goalie: true, ownerOnly: true },
+
+  // ── video mocap pilot (Pexels footage → MediaPipe → scripts/blender/mocap.py) ──
+  // Same layering as the slot each stands in for; contact = the measured release.
+  mocap_skate_stride: { mask: 'lower', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2, mocapFor: 'skate_stride' },
+  mocap_stickhandle: { mask: 'upper', hands: 'stick', loop: true, fadeIn: 0.2, fadeOut: 0.2, mocapFor: 'stickhandle' },
+  mocap_shot_wrist: { mask: 'upper', hands: 'stick', contact: f(13), fadeIn: 0.12, fadeOut: 0.2, mocapFor: 'shot_wrist' },
+}
+
+/**
+ * The clip map with every video-mocap clip standing in for its slot (the
+ * renderer's `mocap` option). The slot keeps its name, so every rule keyed on
+ * it (stickhandle's puck hold, grounded clips, shot selection) still applies;
+ * the mocap clip's own contact frame travels with it. Slots whose mocap clip
+ * the map lacks are left alone.
+ */
+export function withMocapClips<T extends { contact?: number }>(clips: ReadonlyMap<string, T>): Map<string, T> {
+  const out = new Map(clips)
+  for (const [name, m] of Object.entries(CLIPS)) {
+    const clip = m.mocapFor ? clips.get(name) : undefined
+    if (!clip || !m.mocapFor) continue
+    out.set(m.mocapFor, m.contact !== undefined ? { ...clip, contact: m.contact } : clip)
+  }
+  return out
 }
 
 /** Clips the Blender build authors (owner-only slots excluded). */
@@ -114,6 +210,7 @@ export function maskWeight(mask: ClipMask, bone: string): number {
   if (bone === 'root') return 0
   if (mask === 'full') return 1
   if (mask === 'upper') return UPPER.has(bone) ? 1 : 0
+  if (mask === 'arms') return ARMS.has(bone) || bone === 'stick' || bone === 'stick_blade' ? 1 : 0
   return LOWER.has(bone) ? 1 : 0
 }
 
@@ -147,19 +244,39 @@ export function hash01(id: string): number {
   return ((h >>> 0) % 10007) / 10007
 }
 
+export type ShotClip =
+  | 'shot_wrist' | 'shot_wrist_b' | 'shot_snap' | 'shot_snap_b' | 'shot_slap' | 'shot_slap_b'
+  | 'shot_onetimer' | 'shot_onetimer_knee' | 'shot_backhand' | 'shot_tip'
+
+/** The clip variants for each release type the agent engine names (shot.shotType). */
+export const SHOT_VARIANTS: Readonly<Record<string, readonly ShotClip[]>> = {
+  wrist: ['shot_wrist', 'shot_wrist_b'],
+  snap: ['shot_snap', 'shot_snap_b'],
+  slap: ['shot_slap', 'shot_slap_b'],
+  oneTimer: ['shot_onetimer', 'shot_onetimer_knee'],
+  backhand: ['shot_backhand'],
+  tip: ['shot_tip'],
+}
+
 /**
- * Shot type from where it's taken: a pass that arrives within `oneTimerWindow`
- * seconds before the shot is a one-timer; from the point (>= 45 ft out) a
- * slapshot; everything else a wrist shot.
+ * The shot clip. The agent engine names the release type (`shotType`); the
+ * classic engine doesn't, so it is inferred: a pass that arrives within
+ * `oneTimerWindow` seconds before the shot is a one-timer, from the point
+ * (>= 45 ft out) a slapshot, a quick release in close a snap, else a wrist shot.
+ * `key` (player + shot) picks a variant deterministically — replays look the same.
  */
-export function shotClipFor(distToNetFt: number, sincePassS: number | null, oneTimerWindow = 0.8, shotType?: string): 'shot_onetimer' | 'shot_slap' | 'shot_wrist' {
-  // the engine's own release type when it has one (agent engine)
-  if (shotType === 'slap') return 'shot_slap'
-  if (shotType === 'oneTimer') return 'shot_onetimer'
-  if (shotType) return 'shot_wrist'
-  if (sincePassS !== null && sincePassS >= 0 && sincePassS <= oneTimerWindow) return 'shot_onetimer'
-  if (distToNetFt >= 45) return 'shot_slap'
-  return 'shot_wrist'
+export function shotClipFor(distToNetFt: number, sincePassS: number | null, oneTimerWindow = 0.8, shotType?: string, key = ''): ShotClip {
+  let type = shotType && SHOT_VARIANTS[shotType] ? shotType : undefined
+  if (!type) {
+    if (shotType === 'deflection') type = 'tip'
+    else if (sincePassS !== null && sincePassS >= 0 && sincePassS <= oneTimerWindow) type = 'oneTimer'
+    else if (distToNetFt >= 45) type = 'slap'
+    else if (key && distToNetFt < 25 && hash01(key + '#snap') < 0.4) type = 'snap'
+    else type = 'wrist'
+  }
+  const v = SHOT_VARIANTS[type]!
+  // the second variant is the rarer one (a one-knee one-timer, a point slapper's big wind-up)
+  return v.length > 1 && key && hash01(key + '#v') < 0.35 ? v[1]! : v[0]!
 }
 
 /**
@@ -197,24 +314,59 @@ export interface HitPlan {
   pinned: boolean
 }
 
+/** Which way the hit pushes the target, in HIS frame (the impulse's direction). */
+export type HitPush = 'back' | 'forward' | 'left' | 'right'
+
+/**
+ * The push direction in the target's frame from the impulse's world direction
+ * (dx, dz) and his facing (rad; his front = (sin a, cos a), his left = (cos a, −sin a)).
+ */
+export function hitPushDir(dx: number, dz: number, facing: number): HitPush {
+  const fwd = dx * Math.sin(facing) + dz * Math.cos(facing)
+  const left = dx * Math.cos(facing) - dz * Math.sin(facing)
+  if (Math.abs(fwd) >= Math.abs(left)) return fwd >= 0 ? 'forward' : 'back'
+  return left >= 0 ? 'left' : 'right'
+}
+
 /**
  * A hit from the relative speed at contact (ft/s) and where it happens.
  * Near the boards the hitter PINS (check_boards / pinned_boards); in open ice
- * the target staggers (light), stumbles (medium) or goes down and gets up (hard).
+ * the target staggers (light), stumbles (medium) or goes down and gets up
+ * (hard) — in the direction the impulse pushes him (film C3: hit from the
+ * front he falls backward, feet out; from behind he pitches forward onto his
+ * knees; from the side he goes down on his hip). The agent engine's
+ * `knockdown` decides the fall outright when present (true: he goes down, even
+ * against the boards — folding into them; false: he stays up), and its
+ * `pinned` whether a boards hit pins him (false: he bounces off it).
  */
-export function hitPlan(relSpeedFtS: number, boardsDistFt: number, force?: number, kind?: 'boards' | 'openIce' | 'finish' | 'battle'): HitPlan {
+export function hitPlan(relSpeedFtS: number, boardsDistFt: number, force?: number, kind?: 'boards' | 'openIce' | 'finish' | 'battle', push: HitPush = 'back', knockdown?: boolean, pinned?: boolean): HitPlan {
   const hardness = force !== undefined ? Math.min(1, Math.max(0, force)) : Math.min(1, Math.max(0, (relSpeedFtS - 4) / 22))
+  const fall = { back: 'hit_fall', forward: 'hit_fall_fwd', left: 'hit_fall_side_L', right: 'hit_fall_side_R' }[push]
+  const stumble = push === 'forward' ? 'hit_stumble_fwd' : 'hit_stumble'
   // a battle is two bodies leaning on each other: a shove, never a knockdown
-  if (kind === 'battle') return { hitter: 'check', target: 'hit_stagger', hardness: Math.min(hardness, 0.4), pinned: false }
+  if (kind === 'battle' && knockdown !== true) return { hitter: 'check', target: 'hit_stagger', hardness: Math.min(hardness, 0.4), pinned: false }
   const onBoards = kind ? kind === 'boards' : boardsDistFt <= BOARDS_PIN_FT
-  if (onBoards) return { hitter: 'check_boards', target: 'pinned_boards', hardness, pinned: true }
-  const target = hardness < 0.35 ? 'hit_stagger' : hardness < 0.7 ? 'hit_stumble' : 'hit_fall'
+  // the agent engine says whether the boards hit pinned him; one that didn't
+  // (he bounced off, or it was a glancing rub) reacts like an open-ice hit
+  if (onBoards && pinned === false && knockdown !== true) {
+    const t = hardness < 0.35 ? 'hit_stagger' : stumble
+    return { hitter: 'check_boards', target: t, hardness, pinned: false }
+  }
+  if (onBoards) {
+    // knocked down on the wall: chest to the glass, he folds and slides down it (film C1)
+    if (knockdown === true) return { hitter: 'check_boards', target: 'hit_fall_fwd', hardness, pinned: true }
+    return { hitter: 'check_boards', target: 'pinned_boards', hardness, pinned: true }
+  }
+  let target = hardness < 0.35 ? 'hit_stagger' : hardness < 0.7 ? stumble : fall
+  if (knockdown === true) target = fall
+  else if (knockdown === false && target === fall) target = stumble
   return { hitter: 'check', target, hardness, pinned: false }
 }
 
 /** The scorer's celebration (stable per player: a guy has "his" celebration). */
-export function celebrationFor(playerId: string): 'celly_fistpump' | 'celly_armsup' {
-  return hash01(playerId + '#celly') < 0.55 ? 'celly_fistpump' : 'celly_armsup'
+export type ScorerClip = 'celly_knee' | 'celly_pump'
+export function celebrationFor(playerId: string): ScorerClip {
+  return hash01(playerId + '#celly') < 0.6 ? 'celly_knee' : 'celly_pump'
 }
 
 export interface LocoState {
@@ -226,7 +378,7 @@ export interface LocoState {
   turnRate: number
   /** 0..1 how much the skater is backing up (facing away from his velocity). */
   backward: number
-  /** Deceleration (ft/s², >= 0). */
+  /** Deceleration (ft/s², >= 0) — above ~2 the skater coasts into a glide. */
   decel: number
 }
 
@@ -242,8 +394,10 @@ export function locomotionWeights(s: LocoState): Record<'skate_stride' | 'skate_
   const turnLeft = Math.abs(lat) > smooth(0.9, 1.8, Math.abs(s.turnRate)) ? lat > 0 : s.turnRate > 0
   const turn = turnMag * smooth(0.2, 0.45, s.speed) * (1 - back)
   const fwd = 1 - back - turn
-  const stride = fwd * moving
-  const glide = fwd * (1 - moving)
+  // coasting (slowing down, not pushing): the skates glide instead of striding (film S6)
+  const coast = smooth(2, 6, s.decel)
+  const stride = fwd * moving * (1 - coast)
+  const glide = fwd * (1 - moving * (1 - coast))
   return {
     skate_stride: stride,
     skate_glide: glide,
@@ -256,6 +410,19 @@ export function locomotionWeights(s: LocoState): Record<'skate_stride' | 'skate_
 /** A hard stop: decelerating fast from speed. */
 export function wantsHockeyStop(speedFtS: number, decelFtS2: number): boolean {
   return speedFtS > 16 && decelFtS2 > 30
+}
+
+/**
+ * The goalie's clip on a GOAL (2026-12-07): the attempt that matches how the
+ * sim says he was beaten (GoalBeat.how). `lateralFt`: where the puck went in,
+ * to his LEFT (catching glove) in feet. `has` says which clips the rig carries.
+ */
+export function beatenClipFor(how: string, lateralFt: number, has: (clip: string) => boolean = () => false): string {
+  const pad = has('g_pad_save_L') ? (lateralFt > 0 ? 'g_pad_save_L' : 'g_pad_save_R') : 'g_pad_save'
+  if (how === 'downAndOut') return 'g_scramble'
+  if (how === 'moving' || how === 'deked') return pad
+  if (how === 'screened' || how === 'tipped') return 'g_butterfly'
+  return lateralFt > 0 ? 'g_glove_save' : 'g_blocker_save'
 }
 
 /**

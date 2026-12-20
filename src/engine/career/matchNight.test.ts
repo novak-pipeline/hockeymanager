@@ -167,6 +167,9 @@ describe('threeStars', () => {
     expect(stars[1]!.statLine).toContain('31 sv on 33')
     expect(stars[1]!.statLine).toContain('.939')
     expect(stars[2]!.statLine).toBe('2 A')
+    // A pointless star with one shot reads "1 shot" (bug hunt 2026-12-13: "1 shots").
+    const lone = threeStars([{ playerId: 'p9', name: 'One Shot', teamAbbr: 'AAA', isGoalie: false, goals: 0, assists: 0, shots: 1, saves: 0, shotsAgainst: 0, rating: 9 }])
+    expect(lone[0]!.statLine).toBe('1 shot')
   })
 
   it('breaks a saturated-rating tie on points, then GOALS (the scale caps at 9.5)', () => {
@@ -197,7 +200,31 @@ describe('detectPersistentMoment', () => {
     })
     expect(m!.kind).toBe('firstGoal')
     expect(m!.playerIds).toEqual(['rk1'])
-    expect(m!.headline).toContain('first NHL goal')
+    expect(m!.headline).toContain('first career goal')
+    // Beat-writer voice: the fact and a detail, no em-dash reveal, no moral.
+    expect(m!.storyline).toContain('Rookie Kid')
+    expect(m!.storyline).not.toMatch(/—|retold|in the case/)
+  })
+
+  it('a first goal storyline carries the score and opponent when it has them', () => {
+    const lines = new Set<string>()
+    for (let i = 0; i < 12; i++) {
+      const m = detectPersistentMoment({
+        ...base, won: true, oppName: 'Buffalo Sabres', goalsFor: 4, goalsAgainst: 2,
+        firstGoalScorers: [{ playerId: `rk${i}`, name: 'Rookie Kid', age: 19 }],
+      })!
+      expect(m.storyline).toMatch(/Buffalo Sabres/)
+      expect(m.storyline).toMatch(/4–2/)
+      expect(m.storyline).not.toMatch(/\{|—|loss/)
+      lines.add(m.storyline)
+    }
+    expect(lines.size).toBeGreaterThan(1) // a pool, not one sentence
+    const lost = detectPersistentMoment({
+      ...base, won: false, oppName: 'Buffalo Sabres', goalsFor: 2, goalsAgainst: 5,
+      firstGoalScorers: [{ playerId: 'rk1', name: 'Rookie Kid', age: 19 }],
+    })!
+    expect(lost.storyline).toMatch(/5–2/)
+    expect(lost.storyline).not.toMatch(/ win/)
   })
 
   it('records a goalie steal at >= .950 on 30+ shots in a WIN', () => {

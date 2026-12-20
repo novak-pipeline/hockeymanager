@@ -19,7 +19,8 @@
  * All numeric coefficients are first-pass estimates for the calibration
  * harness (build step #5) to refine.
  */
-import type { CompositeRatings, Injury, InjuryKind, Player, PlayerId, Team } from '@domain'
+import { moraleBaseline, fadeMoraleMemory, rememberMorale, easeMoraleMemory, MEMORY_NOTES } from './moraleMemory'
+import type { CompositeRatings, Injury, InjuryCause, InjuryKind, Player, PlayerId, Team } from '@domain'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
@@ -189,20 +190,34 @@ export function rollInjuries(args: {
   return out
 }
 
+/** A description that says how it happened fits only that cause; the plain ones fit any. */
+function fitsCause(d: string, cause: InjuryCause): boolean {
+  if (/stretch save|slash|blindside|to the head/.test(d)) return false // (never something the picture showed)
+  if (/block/.test(d)) return cause === 'block'
+  if (/fight/.test(d)) return cause === 'fight'
+  if (/\bhit\b/.test(d)) return cause === 'hit' || cause === 'boards'
+  if (/knee-on-knee/.test(d)) return cause === 'hit' || cause === 'tangle'
+  if (/rut|awkward fall/.test(d)) return cause === 'nonContact' || cause === 'tangle'
+  return true
+}
+
 /**
  * Force an injury NOW — for a player who went down during the game (the sim
  * marked him `leftGame`). Same kind/duration distributions as the post-game
  * roll, so aggregate injury shape is unchanged; the difference is you saw it
- * happen. No-op (returns the existing injury) if he's already hurt.
+ * happen. No-op (returns the existing injury) if he's already hurt. `cause`:
+ * what the watched game showed, so the diagnosis does not contradict it.
  */
-export function injureNow(player: Player, rng: Rng, medical?: number): Injury {
+export function injureNow(player: Player, rng: Rng, medical?: number, cause?: InjuryCause): Injury {
   if (player.injuryStatus !== null) return player.injuryStatus
-  const kind = rollKind(rng)
+  const rolled = rollKind(rng)
+  // (seen on the ice, it is not the flu: the games out come off the same scale as a body injury's)
+  const kind: InjuryKind = cause && rolled === 'illness' ? (cause === 'hit' || cause === 'boards' || cause === 'fight' ? 'upperBody' : 'lowerBody') : rolled
   const gamesOut = rollGamesOut(rng, kind, medical)
   const injury: Injury = {
     kind,
     gamesRemaining: gamesOut,
-    description: rng.pick(INJURY_DESCRIPTIONS[kind]),
+    description: rng.pick(cause ? INJURY_DESCRIPTIONS[kind].filter((d) => fitsCause(d, cause)) : INJURY_DESCRIPTIONS[kind]),
     totalGames: gamesOut
   }
   player.injuryStatus = injury
@@ -214,7 +229,6 @@ export function injureNow(player: Player, rng: Rng, medical?: number): Injury {
 const FATIGUE_PER_GAME = 8
 const FATIGUE_NOISE = 2
 const REST_RECOVERY = 12
-const MORALE_BASELINE = 60
 const MORALE_DRIFT = 0.05
 const FORM_DECAY = 0.9
 
@@ -292,7 +306,10 @@ export function tickRecovery(args: {
       p.fatigue = clamp(p.fatigue - REST_RECOVERY * fitFactor, 0, 100)
     }
 
-    p.morale = clamp(p.morale + (MORALE_BASELINE - p.morale) * MORALE_DRIFT, 0, 100)
+    // Morale drifts toward the level he SETTLES at: 60, moved by what he
+    // remembers (a benching, a broken promise, a new deal — moraleMemory.ts).
+    p.morale = clamp(p.morale + (moraleBaseline(p) - p.morale) * MORALE_DRIFT, 0, 100)
+    fadeMoraleMemory(p)
     p.form = clamp((p.form + rng.float(-1, 1)) * FORM_DECAY, -5, 5)
   }
 
@@ -351,8 +368,25 @@ export function applyDeploymentMorale(args: {
   resolve: (id: PlayerId) => Player
   /** Whether the player took the ice tonight (toi > 0). */
   played: (id: PlayerId) => boolean
+  /**
+   * When given (the user's club only), a benching he will REMEMBER — but only
+   * one the GM made: a healthy scratch the GM ordered (or a lineup the GM is
+   * running himself) of top-six / top-four talent, or a run buried two tiers
+   * down on GM-run lines, writes a dated morale memory; playing him where he
+   * belongs eases it. The coach's own lineup calls (and every AI club) still
+   * sting on the night but write nothing: normal play is never penalised.
+   */
+  memory?: {
+    year: number
+    day: number
+    date: string
+    /** The GM ordered this man scratched (the Team screen toggle). */
+    scratchedByGm: (id: PlayerId) => boolean
+    /** The GM runs the lines himself ('fillGaps' line management). */
+    linesByGm: boolean
+  }
 }): void {
-  const { team, resolve, played } = args
+  const { team, resolve, played, memory } = args
   const lines = team.lines
   if (!lines || !Array.isArray(lines.forwards) || !Array.isArray(lines.defensePairs)) return
 
@@ -386,14 +420,32 @@ export function applyDeploymentMorale(args: {
         // top six / top four — depth guys rotate in and out all season.
         if (expected <= 2 && !sheltered) {
           p.morale = clamp(p.morale - SCRATCH_STING * ambitionScale(p), 0, 100)
+          if (memory && (memory.linesByGm || memory.scratchedByGm(p.id))) {
+            rememberMorale(p, {
+              kind: 'scratched', year: memory.year, day: memory.day, date: memory.date,
+              note: MEMORY_NOTES.scratched, scale: ambitionScale(p),
+            })
+          }
         }
         return
       }
       const gap = deployed - expected
+      // Dressed again: the scratch starts to fade whatever line he is on.
+      if (memory) easeMoraleMemory(p, ['scratched'], 0.85)
       if (gap > DEPLOY_TIER_TOLERANCE && !sheltered) {
         p.morale = clamp(p.morale - UNDERUSE_STING_PER_TIER * (gap - DEPLOY_TIER_TOLERANCE) * ambitionScale(p), 0, 100)
-      } else if (gap < -DEPLOY_TIER_TOLERANCE) {
-        p.morale = clamp(p.morale + PROMOTION_LIFT, 0, 100)
+        if (memory?.linesByGm) {
+          rememberMorale(p, {
+            kind: 'buried', year: memory.year, day: memory.day, date: memory.date,
+            note: MEMORY_NOTES.buried(deployed, p.position === 'D'),
+            scale: (gap - DEPLOY_TIER_TOLERANCE) * ambitionScale(p),
+          })
+        }
+      } else {
+        if (gap < -DEPLOY_TIER_TOLERANCE) p.morale = clamp(p.morale + PROMOTION_LIFT, 0, 100)
+        // Playing where he belongs is how a demotion is forgiven: each game in
+        // his slot takes a real bite out of the memory.
+        if (memory) easeMoraleMemory(p, ['buried'], 0.85)
       }
     })
   }

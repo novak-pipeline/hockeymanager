@@ -101,6 +101,7 @@ import { defenderOrders, faceoffOrders, faceoffSpot } from './formations'
 import { attackPlayOrders, phaseForPlay, type PlayId } from './playbook'
 import { Director } from './director'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
+import { gameLevelAvg as sharedGameLevelAvg } from '@engine/shared/ratingLevel'
 
 const PERIOD_SECONDS = 1200
 const REGULATION_PERIODS = 3
@@ -111,7 +112,9 @@ const PENALTY_SECONDS = 120
 // PP/PK shot-rate multipliers. With a REAL man advantage on the ice (5v4 units)
 // part of the historical 1.6×/0.7× imbalance now emerges from the extra/missing
 // skater itself, so the explicit multipliers are retuned smaller.
-const PP_SHOT_MULT = 1.45
+const PP_SHOT_MULT = 2.0
+/** Power-play finishing edge over even strength (see tryShoot). */
+const PP_FINISH_MULT = 2.05
 const PK_SHOT_MULT = 0.75
 // A 6th attacker (goalie pulled) tilts the ice without a penalty.
 const EXTRA_ATTACKER_SHOT_MULT = 1.25
@@ -156,7 +159,10 @@ const ON_GOAL_SHARE = RATES.shotsOnGoal / (RATES.shotsOnGoal + RATES.blockedShot
 // match-engine plan: carriers with a clear lane now attack the slot instead of
 // passing back to the point, so the average attempt is more dangerous; goals
 // landed 3.54 → 3.81/team/game at 0.6, re-reconciled here.)
-const FINISH_K = 0.53
+const FINISH_K = 0.52
+
+/** Share of director-offered (non-rebound, non-one-timer) shot chances actually taken. */
+const SHOT_VOLUME = 0.8
 
 // Non-shot events: per-game target → per-decision-tick probability. Hits and
 // takeaways are gated on the pressuring defender actually being near the puck
@@ -178,6 +184,16 @@ const PENALTY_P = RATES.penalties / DECISION_TICKS_PER_GAME
  * Map a 0–1 slider centred at 0.5 to a multiplier in [lowEnd, highEnd].
  * At 0.5 the result is exactly 1.0 (neutral).
  */
+/**
+ * A team's shot appetite from its tactics: the mean of tempo.shotEagerness and
+ * the shooting slider, mapped to 0.7–1.3 (neutral 0.5 → 1.0). Bounded so no
+ * slider combination can blow up shot volume.
+ */
+export function shotAppetite(team: { tactics: { tempo: { shotEagerness: number }; shooting?: number } }): number {
+  const v = (team.tactics.tempo.shotEagerness + (team.tactics.shooting ?? 0.5)) / 2
+  return Math.max(0.7, Math.min(1.3, 1 + (v - 0.5) * 0.6))
+}
+
 export function sliderMult(val: number | undefined, lowEnd: number, highEnd: number): number {
   const v = val ?? 0.5
   if (v <= 0.5) return 1 + (v - 0.5) * 2 * (1 - lowEnd)
@@ -1061,6 +1077,11 @@ function simPeriod(
   // its danger comes from the real xG surface at the true origin.
   // ---------------------------------------------------------------------------
   const tryShoot = (shooterSk: RSkater, kind: ShotKind, oneTimer: boolean, oddMan: boolean): void => {
+    // Volume reconciliation: the beat sources together over-produce attempts
+    // (~36 SOG a team-game on both leagues); a share of the chances the
+    // director offers is passed up (the carrier keeps working it).
+    // (Never on a breakaway or an odd-man rush: those shots are always taken.)
+    if (kind !== 'rebound' && kind !== 'onetimer' && !oddMan && !(bkEp && bkEp.team === possession) && goalStrengthNow(possession, otherOf(possession)) !== 'pp' && !ctx.rng.chance(Math.min(1, SHOT_VOLUME * scoreEffectMult(possession.goals - otherOf(possession).goals, (period - 1 + clk.t / lengthSeconds) / 3)))) return
     const atk = possession
     const def = otherOf(atk)
     const a = atk.attackSign()
@@ -1141,18 +1162,25 @@ function simPeriod(
       gStat.xgAgainst = (gStat.xgAgainst ?? 0) + xg
     }
 
-    const finish = shooterSk.player.composites.scoring / LEAGUE_AVG
-    const goalieEdge = (goalie.player.composites.goaltending - LEAGUE_AVG) / 220
+    const lvl = ctx.levelAvg ?? LEAGUE_AVG
+    // (Square-rooted: a star finishes better, but a league with a wider talent
+    // spread — the imported NHL rosters — must not out-score the calibration
+    // league just because its best shooters take the most shots.)
+    const finish = Math.sqrt(shooterSk.player.composites.scoring / lvl)
+    const goalieEdge = (goalie.player.composites.goaltending - lvl) / 220
     // Small coach roster-fit edge on finishing (neutral 1.0 when unset).
     const cf = atk.team.coachFit === undefined ? 1 : coachFitMultiplier(atk.team.coachFit)
     // def.goalieNight (mean 1.0) is the goalie's night: a hot one eats goals, an
     // off night coughs them up. Empty net is nobody's fault, so it's exempt.
+    const gs = goalStrengthNow(atk, def)
+    // A power play finishes better than even strength (NHL: ~13% vs ~8.5% of
+    // shots) — the passing lanes are open and the goalie is moving side to side.
+    const ppFinish = gs === 'pp' ? PP_FINISH_MULT : 1
     const pGoal = netEmpty
       ? EN_GOAL_P
-      : clamp(eff * FINISH_K * finish * (1 - goalieEdge) * cf * def.goalieNight * (ctx.scoringMult ?? 1), 0.004, 0.9)
+      : clamp(eff * FINISH_K * finish * (1 - goalieEdge) * cf * def.goalieNight * (ctx.scoringMult ?? 1) * ppFinish, 0.004, 0.9)
     const isGoal = rng.chance(pGoal)
     const assists = isGoal ? pickAssists(rng, atk.unit.skaters, shooterSk.player.id) : []
-    const gs = goalStrengthNow(atk, def)
 
     const net: XY = { x: a * 0.89, y: rng.float(-0.045, 0.045) }
     const speed = SHOT_SPEED_MIN + (clamp(shooterSk.player.composites.scoring, 0, 100) / 100) * SHOT_SPEED_RANGE
@@ -1469,7 +1497,7 @@ function simPeriod(
     // protect the puck along the wall and keep working it instead (strong
     // puck handlers more so) — the low-to-high bail is the minority play.
     if (info[pick].back && !ownHalf) {
-      const keep = clamp(0.8 + (cs.player.composites.puckControl - LEAGUE_AVG) / 250, 0.65, 0.92)
+      const keep = clamp(0.8 + (cs.player.composites.puckControl - (ctx.levelAvg ?? LEAGUE_AVG)) / 250, 0.65, 0.92)
       if (rng.chance(keep)) return false
     }
     const toSk = mates[pick].r
@@ -1791,7 +1819,7 @@ function simPeriod(
     // of the safe dump — success still rides on puckControl/skating. Absent on
     // fictional/generated players (=> 0), so calibration is unaffected.
     const flairBoost = cs.player.flair !== undefined ? (cs.player.flair - 50) / 200 : 0
-    const skill = (cs.player.composites.puckControl + cs.player.composites.skating) / (2 * LEAGUE_AVG) + flairBoost
+    const skill = (cs.player.composites.puckControl + cs.player.composites.skating) / (2 * (ctx.levelAvg ?? LEAGUE_AVG)) + flairBoost
     // dumping > 0.5 compresses the effective gap (makes dump more attractive);
     // gapControl on the defending team also reduces effective gap.
     // Both are neutral at 0.5 (multiplier 1.0 → gap unchanged).
@@ -2319,9 +2347,11 @@ function simPeriod(
           break
         }
         const central = clamp(1 - Math.abs(puck.y) / 0.5, 0, 1)
-        // shooting slider (default 0.5→1.0) multiplies cycle shot eagerness.
-        const shootingMult = sliderMult(atk.team.tactics.shooting, 0.6, 1.5)
-        const eager = (0.7 + atk.team.tactics.tempo.shotEagerness * 0.6) * shootingMult
+        // Shot appetite from the tactics — ONE bounded number. The shooting
+        // slider and tempo.shotEagerness used to MULTIPLY (up to ×1.95), and a
+        // coach profile moves both together, so two attack-minded clubs met at
+        // 100+ shots and 20+ goals. Averaged and capped: neutral 1.0, range 0.7–1.3.
+        const eager = shotAppetite(atk.team)
         // Organic shot off the cycle when a lane opens — but the cycle WORKS
         // the puck first (no instant fling right after the entry; rush beats
         // own the quick-strike shots, which keeps rushShotShare on the data).
@@ -2554,8 +2584,14 @@ export interface FullSimOptions {
   /** Rivalry heat 0..1 — scales hits and penalties for a chippier grudge match.
    *  Absent → 0 (an ordinary game, unchanged). */
   intensity?: number
+  /** Heat carried in from earlier meetings, 0..1 (shared/heat.ts fightHeatInput).
+   *  Additive: feeds the fight-frequency hook and `Ctx.heat`. Absent → 0, unchanged. */
+  heat?: number
   /** Optional diagnostic sink (shot kinds/danger, beats, stoppages) for tests. */
   telemetry?: FullSimTelemetry
+  /** Playoffs only: a goalie's spring-long run factor (shared/goalieNight.ts
+   *  goalieRunFactor), multiplied into his night. Absent → 1, unchanged. */
+  goalieRun?: (goalieId: string) => number
 }
 
 /** One period of play, whatever engine animates it. */
@@ -2574,6 +2610,38 @@ export function fullSimGame(
 }
 
 /**
+ * The TACTIC BUDGET. Every slider a watched engine reads (tempo, pinch, pass
+ * risk, gap, pressure, hitting, passing, shooting, dumping, aggressiveness)
+ * is a deviation from neutral 0.5. One or two pushed to the limit keep their
+ * full effect — that is a coach's identity and what the lever audit prices —
+ * but a staff that pushes EVERYTHING the same way (an AI coach profile moves
+ * the offence/risk sliders together) doesn't stack ten effects into 100-shot,
+ * 20-goal games: past TACTIC_BUDGET of total deviation, every deviation is
+ * scaled down together, so the combined tilt is bounded whatever the mix.
+ */
+export const TACTIC_BUDGET = { total: 1.2 }
+const BUDGET_SLIDERS = ['aggressiveness', 'gapControl', 'puckPressure', 'hitting', 'passing', 'shooting', 'dumping'] as const
+
+export function budgetTactics(team: Team): Team {
+  const t = team.tactics
+  const tempo = t.tempo
+  const devs: number[] = [tempo.pace, tempo.passRisk, tempo.shotEagerness, tempo.defensivePinch].map((v) => (v ?? 0.5) - 0.5)
+  for (const k of BUDGET_SLIDERS) devs.push(((t[k] as number | undefined) ?? 0.5) - 0.5)
+  const sum = devs.reduce((a, d) => a + Math.abs(d), 0)
+  if (sum <= TACTIC_BUDGET.total) return team
+  const g = TACTIC_BUDGET.total / sum
+  const sq = (v: number | undefined): number | undefined => (v === undefined ? undefined : 0.5 + (v - 0.5) * g)
+  const next = { ...t, tempo: { pace: sq(tempo.pace)!, passRisk: sq(tempo.passRisk)!, shotEagerness: sq(tempo.shotEagerness)!, defensivePinch: sq(tempo.defensivePinch)! } }
+  for (const k of BUDGET_SLIDERS) if (t[k] !== undefined) (next as Record<string, unknown>)[k] = sq(t[k] as number)
+  return { ...team, tactics: next }
+}
+
+/** LEAGUE_AVG shifted by how far tonight's dressed skaters sit from the calibration league (shared with the quick sim). */
+export function gameLevelAvg(home: Team, away: Team, resolve: (id: PlayerId) => Player): number {
+  return sharedGameLevelAvg(home, away, resolve, LEAGUE_AVG)
+}
+
+/**
  * The game shell shared by every watched-game engine: rosters, nightly goalie
  * form, fights/injury plans, regulation → OT (3v3 or playoff sudden death) →
  * shootout, and the outcome. `makePeriodSim` supplies the engine that plays
@@ -2588,21 +2656,29 @@ export function runGame(
 ): GameOutcome {
   const rules = opts.rules ?? 'regularSeason'
   const rng = new Rng(opts.seed)
-  const fightTimes = rollFightPlan(opts.seed, opts.intensity ?? 0)
+  const fightTimes = rollFightPlan(opts.seed, opts.intensity ?? 0, opts.heat ?? 0)
   const injuryPlan = rollInGameInjury(opts.seed)
   const ctx: Ctx = {
     rng, stream: [], stats: new Map(), telemetry: opts.telemetry ?? null,
+    levelAvg: gameLevelAvg(home, away, resolve),
     scoringMult: playoffScoringMult(rules), intensity: opts.intensity,
+    ...(opts.heat ? { heat: opts.heat } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
   }
   const periodSim = makePeriodSim(ctx)
-  const homeSim = new TeamSim(home, resolve)
-  const awaySim = new TeamSim(away, resolve)
+  const homeSim = new TeamSim(budgetTactics(home), resolve)
+  const awaySim = new TeamSim(budgetTactics(away), resolve)
   homeSim.isHome = true // last change — enables line matching if the bench uses it
   // Roll each starter's nightly sharpness once (stable hash → no RNG-stream cost).
   homeSim.goalieNight = goalieNightFactor(opts.seed, home.lines.goalies[0] as string)
   awaySim.goalieNight = goalieNightFactor(opts.seed, away.lines.goalies[0] as string)
+  // The spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
+  // sim reads, so a goalie who has found it in the series has it when watched too.
+  if (rules === 'playoff' && opts.goalieRun) {
+    homeSim.goalieNight *= opts.goalieRun(home.lines.goalies[0] as string)
+    awaySim.goalieNight *= opts.goalieRun(away.lines.goalies[0] as string)
+  }
 
   let absBase = 0
   for (let period = 1; period <= REGULATION_PERIODS; period++) {

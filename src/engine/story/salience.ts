@@ -91,8 +91,8 @@ export const FEED_AUTHORS: Record<string, FeedAuthor> = {
 
 /* ────────────────────────── facts & priors ────────────────────────── */
 
-/** Structured payload behind every post — what a template (or later, the
- *  local writer) renders. All facts, no prose. */
+/** Structured payload behind every post — what a template renders. All facts,
+ *  no prose. */
 export interface PostFacts {
   kind: string
   teamIds?: string[]
@@ -141,6 +141,8 @@ export interface SalienceCtx {
   teams: Map<string, { name: string; abbreviation: string; city?: string }>
   userTeamId: string
   teamsInLeague: number
+  /** The league's own name for an award id (generic unless a mod supplies real names). */
+  awardName?: (id: string) => string
   /** NHL skater season lines (the prior is his rating — deviation = story). */
   skaters?: Array<{
     playerId: string
@@ -298,24 +300,30 @@ export function detectBreakoutSkater(ctx: SalienceCtx): SalienceCandidate[] {
       channel: 'feed',
       authorId: 'stats',
       text: pickLine(`breakout-${s.playerId}-${ctx.year}-${ctx.day}`, [
-        `${s.name} check-in: ${s.points} points in ${s.gp} games — a ${Math.round(pace)}-point pace, ${ordinal(i + 1)} in the league. Nobody's model had him here. This is what a breakout looks like in the data.`,
-        `Nobody drafted ${s.name} in your pool. ${s.points} in ${s.gp} — ${ordinal(i + 1)} in the league on a ${Math.round(pace)}-point pace. Rated ${s.ratedOverall}. The gap between those two numbers is the story of his season.`,
-        `${s.name}, ${s.gp} games in: ${s.points} points. That's ${ordinal(i + 1)} in the entire league from a player the book had at ${s.ratedOverall}. Either the book is wrong or he is playing over his head — and it has stopped looking like the second one.`,
-        `Quietly: ${s.name} is on a ${Math.round(pace)}-point pace. ${s.points} in ${s.gp}. ${s.age <= 23 ? 'He is ' + s.age + '. Nobody peaks at ' + s.age + ' — this is the floor.' : 'Late bloomers are real and this is what one looks like.'}`,
-        `Every model in the league is quietly refitting around ${s.name}. ${s.points} points in ${s.gp} games, ${ordinal(i + 1)} overall, on a ${Math.round(pace)}-point pace. Priors are supposed to move. His moved.`,
+        `${s.name}: ${s.points} points in ${s.gp} games, a ${Math.round(pace)}-point pace and ${ordinal(i + 1)} in the league in points per game. He came into the year as ${priorTier(s.ratedOverall)}.`,
+        `${s.points} points in ${s.gp} games for ${s.name}. That's ${ordinal(i + 1)} in the league per game, from a player most had pegged as ${priorTier(s.ratedOverall)}.`,
+        `${s.name} is on a ${Math.round(pace)}-point pace through ${s.gp} games. ${s.age <= 23 ? `He's ${s.age}, so this may be where he starts.` : `He's ${s.age}, which makes it a late breakout.`}`,
+        `${ordinal(i + 1)} in the league in points per game: ${s.name}, ${s.points} in ${s.gp}. Not bad for ${priorTier(s.ratedOverall)}.`,
+        `The projections had ${s.name} as ${priorTier(s.ratedOverall)}. He has ${s.points} points in ${s.gp} games for ${t.name}.`,
       ]),
       facts: {
         kind: 'breakoutSkater',
         playerIds: [s.playerId],
         teamIds: [s.teamId],
         numbers: { points: s.points, gp: s.gp, pace: Math.round(pace), paceRank: i + 1, ratedOverall: s.ratedOverall, day: ctx.day },
-        priorNote: `rated ${s.ratedOverall} overall`,
+        priorNote: `seen as ${priorTier(s.ratedOverall)} before the season`,
       },
       teamId: s.teamId,
       playerId: s.playerId,
     })
   }
   return out
+}
+
+/** What the league thought of a man before the season, in words. Hidden
+ *  ratings never reach the page (owner rule, 2026-10). */
+function priorTier(ovr: number): string {
+  return ovr >= 74 ? 'a solid middle-of-the-lineup player' : ovr >= 68 ? 'a role player' : ovr >= 62 ? 'a depth player' : 'a fringe player'
 }
 
 /** The quiet wall: a goalie stopping everything without the reputation.
@@ -336,14 +344,14 @@ export function detectGoalieHeater(ctx: SalienceCtx): SalienceCandidate[] {
       channel: 'feed',
       authorId: unheralded ? 'analyst' : 'stats',
       text: unheralded
-        ? `Quiet story of the season so far: ${g.name} is at .${Math.round(svPct * 1000)} on ${g.shotsAgainst} shots for ${t.name}. That's elite work from a name nobody circled in September.`
+        ? `${g.name} is at .${Math.round(svPct * 1000)} on ${g.shotsAgainst} shots for ${t.name}. Elite numbers from a goalie nobody circled in September.`
         : `${g.name}: .${Math.round(svPct * 1000)} save percentage on ${g.shotsAgainst} shots. The workload is real and so is the number.`,
       facts: {
         kind: 'goalieHeater',
         playerIds: [g.playerId],
         teamIds: [g.teamId],
         numbers: { svPct: Math.round(svPct * 1000), shotsAgainst: g.shotsAgainst, ratedOverall: g.ratedOverall, day: ctx.day },
-        priorNote: `rated ${g.ratedOverall} overall`,
+        priorNote: `seen as ${g.ratedOverall >= 80 ? 'a No. 1 goalie' : g.ratedOverall >= 72 ? 'a 1B' : 'a backup'} before the season`,
       },
       teamId: g.teamId,
       playerId: g.playerId,
@@ -355,6 +363,8 @@ export function detectGoalieHeater(ctx: SalienceCtx): SalienceCandidate[] {
 /** The Art Ross race: who leads the league in scoring, and is it a runaway or
  *  a dogfight? Fires at each player checkpoint so the story evolves — a comfy
  *  October lead becoming a March knife-fight is the whole point. */
+const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
 export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   if (!ctx.skaters || !PLAYER_CHECKPOINT_DAYS.includes(ctx.day)) return []
   const qualified = ctx.skaters.filter((s) => s.gp >= 8)
@@ -367,12 +377,13 @@ export function detectScoringRace(ctx: SalienceCtx): SalienceCandidate[] {
   const margin = leader.points - second.points
   const runaway = margin >= 8
   const tight = margin <= 3
+  const trophy = ctx.awardName?.('Art Ross Trophy') ?? 'scoring title'
   const stretch = ctx.day >= 100
   const text = runaway
-    ? `The Art Ross race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
+    ? `The ${trophy} race isn't much of one: ${leader.name} sits on ${leader.points} points, ${margin} clear of the field. ${stretch ? "Start engraving." : "His to lose from here."}`
     : tight
-      ? `Art Ross watch — ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are swapping the scoring lead night to night. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
-      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? "The stretch run decides the Art Ross." : "First real separation at the top."}`
+      ? `${capFirst(trophy)} watch — ${leader.name} (${leader.points}) and ${second.name} (${second.points}) are swapping the scoring lead night to night. ${stretch ? "This one runs to the last weekend." : "Long way to go, but what a duel."}`
+      : `${leader.name} leads the league in scoring: ${leader.points} points, ${margin} up on ${second.name}. ${stretch ? "The stretch run decides the ${trophy}." : "First real separation at the top."}`
   return [{
     key: `scorerace-artross-${ctx.year}-${ctx.day}`,
     score: Math.min(84, 58 + (tight ? 14 : 0) + (stretch ? 10 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),
@@ -402,11 +413,12 @@ export function detectGoalRace(ctx: SalienceCtx): SalienceCandidate[] {
   const t = ctx.teams.get(leader.teamId)
   if (!second || !t || leader.goals < 10) return []
   const margin = leader.goals - second.goals
+  const trophy = ctx.awardName?.('Top Goal Scorer') ?? 'goal-scoring title'
   const stretch = ctx.day >= 100
   const pace = leader.gp > 0 ? Math.round((leader.goals / leader.gp) * 82) : 0
   const tight = margin <= 2
   const text = tight
-    ? `Rocket Richard race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
+    ? `${capFirst(trophy)} race is on: ${leader.name} (${leader.goals}) and ${second.name} (${second.goals}) trading goals down the stretch. ${stretch ? "Whoever's hot in April takes it." : `${leader.name} on a ${pace}-goal pace.`}`
     : `${leader.name} owns the goal-scoring lead with ${leader.goals} — ${margin} up on the field, a ${pace}-goal pace. ${stretch ? "The Rocket looks spoken for." : "The league's most dangerous shooter right now."}`
   return [{
     key: `goalrace-rocket-${ctx.year}-${ctx.day}`,
@@ -441,10 +453,11 @@ export function detectVezinaRace(ctx: SalienceCtx): SalienceCandidate[] {
   const nextPct = second.saves / second.shotsAgainst
   if (lead < 0.915) return [] // nobody's separated yet — not a race worth calling
   const margin = Math.round((lead - nextPct) * 1000)
+  const trophy = ctx.awardName?.('Best Goaltender') ?? 'top-goalie award'
   const stretch = ctx.day >= 100
   const text = margin <= 4
-    ? `Vezina race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
-    : `${leader.name} has the inside track on the Vezina — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
+    ? `${capFirst(trophy)} race is a coin flip: ${leader.name} (.${Math.round(lead * 1000)}) a hair ahead of ${second.name} (.${Math.round(nextPct * 1000)}). ${stretch ? "Voters will agonize." : "Two walls, one trophy."}`
+    : `${leader.name} has the inside track on the ${trophy} — .${Math.round(lead * 1000)} on ${leader.shotsAgainst} shots, clear of the pack. ${stretch ? "Barring a collapse, it's his." : "The season's steadiest goaltending."}`
   return [{
     key: `vezinarace-${ctx.year}-${ctx.day}`,
     score: Math.min(82, 54 + (margin <= 4 ? 12 : 0) + (stretch ? 8 : 0) + (leader.teamId === ctx.userTeamId ? 8 : 0)),

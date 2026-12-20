@@ -5,6 +5,7 @@
  * Face images are fetched as data URLs through the mod bridge (main process).
  * data: URLs are already in the app's CSP so no header changes are required.
  */
+import { inkOn } from './ThemeScope'
 import { useState, useEffect, useRef } from 'react'
 import { getFace } from '../lib/mods'
 
@@ -47,7 +48,7 @@ function Avatar({
         justifyContent: 'center',
         fontSize,
         fontWeight: 700,
-        color: '#fff',
+        color: teamColor === undefined ? '#fff' : inkOn(teamColor),
         flexShrink: 0,
         userSelect: 'none',
         overflow: 'hidden',

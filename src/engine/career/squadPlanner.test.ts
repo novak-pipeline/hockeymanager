@@ -106,7 +106,7 @@ describe('Depth Report shows its work (#16)', () => {
     const view = buildSquadPlanner({ teamName: 'Mine', roster: mine, leagueRosters: [mine, ...rivals] })
     const c = view.depth.find((d) => d.group === 'C')!
     expect(c.nhlCalibre).toBe(0)
-    expect(c.detail).toMatch(/^No NHL-calibre/)
+    expect(c.detail).toMatch(/^No big-league/)
   })
 
   it('without league context the detail still derives from the headcount target', () => {
@@ -115,7 +115,7 @@ describe('Depth Report shows its work (#16)', () => {
     const c = view.depth.find((d) => d.group === 'C')!
     expect(c.nhlCalibre).toBe(2)
     expect(c.leagueMedian).toBeUndefined()
-    expect(c.detail).toContain('2 NHL-calibre')
+    expect(c.detail).toContain('2 big-league')
     expect(c.detail).toContain('target')
   })
 
@@ -127,6 +127,6 @@ describe('Depth Report shows its work (#16)', () => {
     const c = view.depth.find((d) => d.group === 'C')!
     expect(c.verdict).toBe('Strong')
     expect(c.nhlCalibre).toBe(4)
-    expect(c.detail).toContain('4 NHL-calibre')
+    expect(c.detail).toContain('4 big-league')
   })
 })

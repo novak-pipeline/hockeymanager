@@ -3,20 +3,23 @@ import type { AhlSquadView, DashboardView, SquadView } from '../../worker/protoc
 import type { SquadRowView, ArchetypeInfo } from '../../engine/career/views'
 import type { SquadStatus } from '../../domain/player'
 import { PlayerLink } from '../components/NavContext'
-import { OverallStars, StarsLegend } from '../components/Stars'
+import { OverallStars, PotentialStars, StarsLegend } from '../components/Stars'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
+import { ClubStatusBadge } from '../components/ClubStatusBadge'
+import { askChoice } from '../components/ChoiceDialog'
 import { useUiStore, toast } from '../components/store'
 
 type ScreenTab = 'nhl' | 'ahl'
 type PosFilter = 'ALL' | 'F' | 'D' | 'G'
 type SortKey =
-  | 'name' | 'age' | 'pos' | 'overall' | 'line'
+  | 'name' | 'age' | 'pos' | 'overall' | 'potential' | 'line'
   | 'condition' | 'morale' | 'form'
   | 'salary' | 'years'
   | 'gp' | 'g' | 'a' | 'pts' | 'plusMinus' | 'pim' | 'toi'
@@ -41,7 +44,7 @@ const SQUAD_STATUS_UI: Record<SquadStatus, { short: string; hint: string; bg: st
   keyPlayer:   { short: 'KEY',  hint: 'Key Player — franchise cornerstone', bg: 'var(--violet-dim)', fg: 'var(--violet-h)' },
   coreStarter: { short: 'CORE', hint: 'Core Starter — nightly regular',      bg: 'var(--violet-dim)', fg: 'var(--violet-h)' },
   rotation:    { short: 'DEPTH',hint: 'Rotation — depth role',               bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
-  topProspect: { short: 'HOT',  hint: 'Hot Prospect — protected future',      bg: 'var(--bg3)',        fg: 'var(--accent)' },
+  topProspect: { short: 'HOT',  hint: 'Hot Prospect — protected future',      bg: 'var(--bg3)',        fg: 'var(--violet-h)' },
   prospect:    { short: 'PROSP',hint: 'Young Prospect — still developing',    bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
   surplus:     { short: 'SURPL',hint: 'Surplus — expendable',                bg: 'var(--bg3)',        fg: 'var(--text-dim)' },
 }
@@ -62,6 +65,7 @@ function sortRows(rows: SquadRowView[], key: SortKey, asc: boolean): SquadRowVie
       case 'age':        av = a.age; bv = b.age; break
       case 'pos':        return asc ? a.position.localeCompare(b.position) : b.position.localeCompare(a.position)
       case 'overall':    av = a.overall; bv = b.overall; break
+      case 'potential':  av = a.potentialStars ?? -1; bv = b.potentialStars ?? -1; break
       case 'line':       return asc ? a.lineLabel.localeCompare(b.lineLabel) : b.lineLabel.localeCompare(a.lineLabel)
       case 'condition':  av = a.condition; bv = b.condition; break
       case 'morale':     av = a.morale; bv = b.morale; break
@@ -92,16 +96,7 @@ function ArchetypeLabel({ archetype }: { archetype: ArchetypeInfo | undefined })
   }
   return (
     <span
-      style={{
-        display: 'inline-block',
-        fontSize: 10,
-        fontWeight: 600,
-        color: 'var(--violet-h)',
-        background: 'var(--violet-dim)',
-        borderRadius: 3,
-        padding: '1px 5px',
-        whiteSpace: 'nowrap',
-      }}
+      className="squad-arch"
       title={archetype.descriptors.length > 0 ? archetype.descriptors.join(' · ') : archetype.label}
     >
       {archetype.label}
@@ -113,11 +108,11 @@ function CondBar({ value }: { value: number }): JSX.Element {
   const pct = Math.max(0, Math.min(100, value))
   const cls = pct < 50 ? 'meter-fill over' : pct < 75 ? 'meter-fill warn' : 'meter-fill'
   return (
-    <div style={{ width: 60 }}>
+    <div className="squad-cond">
       <div className="meter">
         <div className={cls} style={{ width: `${pct}%` }} />
       </div>
-      <div className="muted small" style={{ textAlign: 'right', marginTop: 2 }}>{pct}</div>
+      <span className="squad-cond-n">{pct}</span>
     </div>
   )
 }
@@ -261,7 +256,13 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   const sharedSortProps = { current: sortKey, asc: sortAsc, onSort }
 
-  async function handleSendDown(playerId: string): Promise<void> {
+  async function handleSendDown(playerId: string, junior?: { name: string; club: string }): Promise<void> {
+    // A junior-age signee can't go to the farm: say where he is going first.
+    if (junior && !(await askChoice({
+      title: `Return ${junior.name} to ${junior.club}?`,
+      body: `Under twenty, a player signed out of major junior can't be assigned to the minors. He goes back to ${junior.club} and plays there for the rest of the season. His entry-level deal stays in place.`,
+      confirmLabel: `Return him to ${junior.club}`, cancelLabel: 'Keep him up', danger: true,
+    }))) return
     const res = await client.sendDown(playerId)
     if (res.type === 'error') {
       alert(res.message)
@@ -339,7 +340,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={screenTab === 'nhl' ? (data ? data.teamName : 'Roster') : (ahlData?.teamName ?? 'AHL Affiliate')}>
+      <ScreenHeader title="Roster">
         <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
           {screenTab === 'nhl' && data && (
             <span className="muted small" style={{ whiteSpace: 'nowrap' }} title="Roster size · cap used vs ceiling">
@@ -364,7 +365,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
               className="btn btn-sm"
               disabled={settingRoster}
               onClick={() => void handleSetCoachRoster()}
-              title="Let the coach auto-set the NHL roster by ability — calls up the best AHL options and sends down those they've bettered"
+              title="Let the coach auto-set the big-club roster by ability — calls up the best options from the farm and sends down those they've bettered"
             >
               {settingRoster ? 'Setting…' : 'Ask coach to set roster'}
             </button>
@@ -372,10 +373,10 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
         </div>
       </ScreenHeader>
 
-      {!isReadOnly && dash?.lineupShortfall && (
+      {!isReadOnly && (dash?.lineupShortfall ?? dash?.lineupWarning) && (
         <Notice kind="warn">
           <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1, minWidth: 260 }}>{dash.lineupShortfall}</span>
+            <span style={{ flex: 1, minWidth: 260 }}>{dash?.lineupShortfall ?? dash?.lineupWarning}</span>
             <button
               className="btn btn-sm btn-primary"
               disabled={signingCover}
@@ -431,13 +432,13 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
             className={`tab${screenTab === 'nhl' ? ' active' : ''}`}
             onClick={() => setScreenTab('nhl')}
           >
-            NHL Roster
+            Big Club
           </button>
           <button
             className={`tab${screenTab === 'ahl' ? ' active' : ''}`}
             onClick={() => setScreenTab('ahl')}
           >
-            AHL / Farm
+            Farm
             {ahlData && ahlData.hasAffiliate && (
               <span className="muted small" style={{ marginLeft: 4 }}>({ahlData.rosterCount})</span>
             )}
@@ -494,7 +495,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                         <SortTh label="Role" sortKey="line" {...sharedSortProps} title="Depth role / assigned line" />
                         {colView === 'general' && (
                           <>
-                            <SortTh label="OVR" sortKey="overall" {...sharedSortProps} align="right" title="Ability, as your staff grade him (5 stars = elite)" />
+                            <SortTh label="OVR" sortKey="overall" {...sharedSortProps} align="right" title="Current ability, as your staff grade him (5 stars = elite)" />
+                            <SortTh label="POT" sortKey="potential" {...sharedSortProps} align="right" title="Potential: how good your staff think he can become (5 stars = elite)" />
                             <SortTh label="Cond" sortKey="condition" {...sharedSortProps} title="Condition — how fresh he is right now" />
                             <SortTh label="Mor" sortKey="morale" {...sharedSortProps} title="Morale — how happy he is at the club" />
                             <th title="Recent form trend">Form</th>
@@ -509,7 +511,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               * sort shipped unreachable and the column read as an inert
                               * click target next to five sortable neighbours. */}
                             <SortTh label="Years" sortKey="years" {...sharedSortProps} align="right" title="Years remaining on the contract" />
-                            <th className="num" title="Season the contract expires">Expires</th>
+                            <th className="num" title="The last season the contract pays">Through</th>
                             <th title="No-trade / no-movement clauses">Clauses</th>
                           </>
                         )}
@@ -544,13 +546,14 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                       {filtered.map((row) => {
                         const isGoalie = posGroup(row.position) === 'G'
                         return (
-                          <tr key={row.playerId} style={row.injury ? { opacity: 0.72 } : undefined}>
+                          <tr key={row.playerId} className={row.injury ? 'is-out' : undefined}>
                             <td>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <PlayerFace faceId={row.faceId} name={row.name} size={24} />
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                   <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
                                     <PlayerLink playerId={row.playerId} name={row.name} />
+                                    {row.clubStatus && <ClubStatusBadge tier={row.clubStatus} />}
                                     {row.squadStatus && (
                                       <span className="chip" title={SQUAD_STATUS_UI[row.squadStatus].hint}
                                         style={{ marginLeft: 2, fontSize: 9, background: SQUAD_STATUS_UI[row.squadStatus].bg, color: SQUAD_STATUS_UI[row.squadStatus].fg, borderColor: 'transparent' }}>
@@ -584,7 +587,8 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                             </td>
                             {colView === 'general' && (
                               <>
-                                <td className="num"><OverallStars value={row.overall} /></td>
+                                <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} /></td>
+                                <td className="num" style={{ whiteSpace: 'nowrap' }}>{row.potentialStars !== undefined ? <PotentialStars stars={row.potentialStars} /> : <span className="muted">—</span>}</td>
                                 <td><CondBar value={row.condition} /></td>
                                 <td style={{ color: moraleColor(row.morale), fontWeight: 600, fontSize: 12 }}>{moraleWord(row.morale)}</td>
                                 <td style={{ textAlign: 'center' }}><FormArrow value={row.form} /></td>
@@ -595,7 +599,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                               <>
                                 <td className="num" style={{ whiteSpace: 'nowrap' }}>{fmtMoney(row.contract.salary)}</td>
                                 <td className="num muted">{row.contract.yearsRemaining}</td>
-                                <td className="num muted">{row.contract.expiryYear}</td>
+                                <td className="num muted">{row.contract.yearsRemaining > 0 ? lastSeasonLabel(row.contract.expiryYear) : '–'}</td>
                                 <td>
                                   {row.contract.noTradeClause && <span className="chip chip-warn" style={{ fontSize: 9 }}>NTC</span>}
                                   {row.contract.twoWay && <span className="chip" style={{ fontSize: 9, marginLeft: 2 }}>2-way</span>}
@@ -603,7 +607,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                     <span
                                       className="chip chip-danger"
                                       style={{ fontSize: 9, marginLeft: 2 }}
-                                      title="Sending him to the AHL requires clearing waivers — any club can claim him for nothing"
+                                      title="Sending him to the farm requires clearing waivers — any club can claim him for nothing"
                                     >
                                       WV
                                     </span>
@@ -618,10 +622,12 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                                 <button
                                   className="btn btn-ghost btn-sm"
                                   style={{ fontSize: 11, padding: '2px 6px' }}
-                                  title={row.contract.twoWay ? 'Send down to AHL affiliate' : 'Send down to the AHL (one-way deal — counts against the cap in the minors)'}
-                                  onClick={() => void handleSendDown(row.playerId)}
+                                  title={row.juniorTicket
+                                    ? `Too young for the minors: he goes back to ${row.juniorTicket} for the rest of the season`
+                                    : row.contract.twoWay ? 'Send down to the farm' : 'Send down to the farm (one-way deal — counts against the cap in the minors)'}
+                                  onClick={() => void handleSendDown(row.playerId, row.juniorTicket ? { name: row.name, club: row.juniorTicket } : undefined)}
                                 >
-                                  Send ↓
+                                  {row.juniorTicket ? 'Junior ↓' : 'Send ↓'}
                                 </button>
                               )}
                             </td>
@@ -630,7 +636,7 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
                       })}
                       {filtered.length === 0 && (
                         <tr>
-                          <td colSpan={18} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
+                          <td colSpan={19} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
                             No players match.
                           </td>
                         </tr>
@@ -672,7 +678,7 @@ function AhlSquadPanel({
 }): JSX.Element {
   // Playtest #21: the AHL table couldn't sort at all. Sort WITHIN each position
   // group (F/D/G) so the grouping stays but each section is orderable.
-  type AhlSort = 'name' | 'age' | 'overall' | 'condition' | 'salary' | 'gp'
+  type AhlSort = 'name' | 'age' | 'overall' | 'potential' | 'condition' | 'salary' | 'gp'
   const [sortKey, setSortKey] = useState<AhlSort | null>(null)
   const [sortAsc, setSortAsc] = useState(false)
   const onSort = (k: AhlSort): void => {
@@ -686,6 +692,7 @@ function AhlSquadPanel({
         case 'name': return r.name.toLowerCase()
         case 'age': return r.age
         case 'overall': return r.overall
+        case 'potential': return r.potentialStars ?? -1
         case 'condition': return r.condition
         case 'salary': return r.contract.salary
         case 'gp': return r.skater?.gamesPlayed ?? r.goalie?.gamesPlayed ?? 0
@@ -703,7 +710,7 @@ function AhlSquadPanel({
   if (!data || !data.hasAffiliate) {
     return (
       <Notice kind="info">
-        This team has no AHL affiliate configured.
+        This team has no farm affiliate configured.
       </Notice>
     )
   }
@@ -716,7 +723,7 @@ function AhlSquadPanel({
     <div className="stack">
       <Panel title={`${data.teamName} — ${data.rosterCount} players`}>
         <p className="muted small" style={{ margin: '0 0 var(--sp-2)' }}>
-          Use Recall to move a player up to the NHL roster. Two-way contracts can be sent down from the NHL tab.
+          Use Recall to move a player up to the big club. Two-way contracts can be sent down from the Big Club tab.
         </p>
         <div className="table-wrap">
           <table className="table">
@@ -725,19 +732,20 @@ function AhlSquadPanel({
                 <AhlSortTh label="Name" k="name" cur={sortKey} asc={sortAsc} onSort={onSort} />
                 <AhlSortTh label="Age" k="age" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Pos</th>
-                <AhlSortTh label="Ability" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="OVR" k="overall" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="POT" k="potential" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Cond" k="condition" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th>Inj</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <AhlSortTh label="AHL GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
+                <AhlSortTh label="Farm GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <th style={{ width: 80 }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {data.rows.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
-                    No players on AHL roster.
+                  <td colSpan={10} className="muted" style={{ textAlign: 'center', padding: '24px 0' }}>
+                    No players on the farm roster.
                   </td>
                 </tr>
               )}
@@ -750,14 +758,14 @@ function AhlSquadPanel({
                   <Fragment key={`grp-${label}`}>
                     <tr style={{ background: 'var(--bg2)' }}>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', padding: '6px 8px' }}
                       >
                         {label}
                       </td>
                     </tr>
                     {rows.map((row) => (
-                      <tr key={row.playerId} style={row.injury ? { opacity: 0.72 } : undefined}>
+                      <tr key={row.playerId} className={row.injury ? 'is-out' : undefined}>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <PlayerFace faceId={row.faceId} name={row.name} size={24} />
@@ -766,7 +774,8 @@ function AhlSquadPanel({
                         </td>
                         <td className="num muted">{row.age}</td>
                         <td className="muted">{row.position}</td>
-                        <td className="num"><OverallStars value={row.overall} /></td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}><OverallStars value={row.overall} /></td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}>{row.potentialStars !== undefined ? <PotentialStars stars={row.potentialStars} /> : <span className="muted">—</span>}</td>
                         <td><CondBar value={row.condition} /></td>
                         <td><InjuryBadge row={row} /></td>
                         <td className="num" style={{ whiteSpace: 'nowrap' }}>
@@ -778,7 +787,7 @@ function AhlSquadPanel({
                           <button
                             className="btn btn-ghost btn-sm"
                             style={{ fontSize: 11, padding: '2px 6px', color: 'var(--success)' }}
-                            title="Recall to NHL roster"
+                            title="Recall to the big club"
                             onClick={() => void onCallUp(row.playerId)}
                           >
                             Recall ↑

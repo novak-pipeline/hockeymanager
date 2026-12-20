@@ -6,6 +6,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, fmtM } from '../components/GMCareerPanels'
 
 const INTEREST_RANK: Record<'courting' | 'open' | 'longshot', number> = { longshot: 0, open: 1, courting: 2 }
 
@@ -34,7 +35,7 @@ function interestChip(interest: 'courting' | 'open' | 'longshot'): JSX.Element {
   return <span className={cls}>{label}</span>
 }
 
-function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void }): JSX.Element {
+function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void; onInterview: (teamId: string) => void }): JSX.Element {
   const openingSort = useTableSort(props.market.openings, OPENING_COLS, { key: null })
   const client = useClient()
   const { market } = props
@@ -94,9 +95,14 @@ function JobMarketPanel(props: { market: GMJobMarketView; onRefetch: () => void 
                     {o.interest === 'longshot' ? (
                       <span className="muted small">Not interested</span>
                     ) : (
-                      <button className="btn btn-primary" disabled={busy} onClick={() => accept(o.teamId)}>
-                        Take the job
-                      </button>
+                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                        <button className="btn btn-primary" disabled={busy} onClick={() => props.onInterview(o.teamId)}>
+                          Interview
+                        </button>
+                        <button className="btn" disabled={busy} onClick={() => accept(o.teamId)} title="Take the owner's offer and plan as written">
+                          Take as offered
+                        </button>
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -124,9 +130,11 @@ export function GMCareerScreen(): JSX.Element {
     (r) => (r.type === 'gmRelationships' ? r.gmRelationships : null)
   )
   const relSort = useTableSort(rel.data?.rows ?? NO_RELATIONSHIPS, RELATIONSHIP_COLS, { key: null })
+  const [interview, setInterview] = useState<string | null>(null)
+  const refetchAll = (): void => { profile.refetch(); market.refetch(); rel.refetch() }
 
   return (
-    <section className="stack">
+    <section className="stack gm-career">
       <ScreenHeader title="GM Career" />
       <ScreenStateNotices loading={profile.loading} error={profile.error} />
       {profile.data && (
@@ -134,7 +142,7 @@ export function GMCareerScreen(): JSX.Element {
           <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
             <div>
               <div className="muted small">Reputation</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{profile.data.reputation}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{profile.data.reputation}</div>
               <div className="chip chip-accent">{profile.data.tier}</div>
             </div>
             <div>
@@ -157,7 +165,49 @@ export function GMCareerScreen(): JSX.Element {
         </Panel>
       )}
 
-      {market.data && <JobMarketPanel market={market.data} onRefetch={() => { market.refetch(); profile.refetch() }} />}
+      {profile.data && <ContractPanel profile={profile.data} />}
+      {profile.data && <IdentityPanel profile={profile.data} />}
+      {profile.data && <JobSecurityPanel profile={profile.data} onChanged={refetchAll} />}
+      {profile.data && <ApproachesPanel profile={profile.data} onTake={setInterview} />}
+      {market.data && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {interview && <InterviewDialog teamId={interview} onClose={() => setInterview(null)} onHired={() => { setInterview(null); refetchAll() }} />}
+
+      {rel.data?.reputation && (
+        <Panel title="Your name around the league">
+          <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div style={{ minWidth: 150 }}>
+              <div className="muted small">Standing</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{rel.data.reputation.standing}</div>
+              <div className={`chip ${rel.data.reputation.standing >= 58 ? 'chip-success' : rel.data.reputation.standing < 43 ? 'chip-danger' : ''}`}>{rel.data.reputation.label}</div>
+              <div className="muted small" style={{ marginTop: 6 }}>
+                {rel.data.reputation.tilt === 0
+                  ? 'No edge either way at the table.'
+                  : rel.data.reputation.tilt > 0
+                    ? `+${rel.data.reputation.tilt} goodwill at every table.`
+                    : `${rel.data.reputation.tilt} goodwill at every table.`}
+              </div>
+              {rel.data.reputation.strikes30 > 0 && (
+                <div className="small" style={{ marginTop: 4, color: 'var(--amber)', display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <Icon size={14}><Icons.Warning /></Icon> {rel.data.reputation.strikes30} call{rel.data.reputation.strikes30 === 1 ? '' : 's'} past the line this month
+                </div>
+              )}
+            </div>
+            <div style={{ flex: 1, minWidth: 260 }}>
+              <div className="muted small" style={{ marginBottom: 4 }}>What people are saying</div>
+              {rel.data.reputation.notes.length === 0 ? (
+                <div className="muted small">Nothing yet. A name is built one deal and one kept promise at a time.</div>
+              ) : rel.data.reputation.notes.map((n, i) => (
+                <div key={i} className="small" style={{ display: 'flex', gap: 8, padding: '2px 0' }}>
+                  <span className="muted" style={{ width: 78, flexShrink: 0 }}>{n.dateISO}</span>
+                  <span style={{ width: 34, flexShrink: 0, color: n.delta >= 0 ? 'var(--green)' : 'var(--red)' }}>{n.delta > 0 ? `+${n.delta}` : n.delta}</span>
+                  <span>{n.text}</span>
+                </div>
+              ))}
+              <div className="muted small" style={{ marginTop: 8 }}>{rel.data.reputation.rules}</div>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       {rel.data && rel.data.rows.length > 0 && (
         <Panel title="Around the league — GM relationships">
@@ -175,7 +225,7 @@ export function GMCareerScreen(): JSX.Element {
                   <tr key={r.teamAbbr}>
                     <td><strong>{r.teamAbbr}</strong> <span className="muted small">{r.teamName}</span></td>
                     <td className="num">{r.standing}</td>
-                    <td>{r.label}</td>
+                    <td>{r.label}{r.memory && <div className="muted small">{r.memory}</div>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -195,6 +245,7 @@ export function GMCareerScreen(): JSX.Element {
                   <th className="num">Seasons</th>
                   <th className="num">Record</th>
                   <th className="num">Cups</th>
+                  <th className="num">Earned</th>
                   <th>End</th>
                 </tr>
               </thead>
@@ -206,7 +257,8 @@ export function GMCareerScreen(): JSX.Element {
                     <td className="num">{s.seasons}</td>
                     <td className="num">{s.record}</td>
                     <td className="num">{s.cupWins}</td>
-                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : '—'}</td>
+                    <td className="num">{s.earnings ? fmtM(s.earnings.salary + s.earnings.bonus + s.earnings.payout) : '—'}</td>
+                    <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : s.endReason === 'resigned' ? 'Resigned' : '—'}</td>
                   </tr>
                 ))}
               </tbody>

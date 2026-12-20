@@ -75,6 +75,8 @@ export interface ScoutRecommendation {
   /** Why the scout likes him. */
   reason: string
   grade: 'A+' | 'A' | 'B' | 'C'
+  /** Refiled after the GM sent a scout back for a closer look. */
+  secondLook?: boolean
 }
 
 /**
@@ -89,6 +91,13 @@ export interface ScoutingState {
   /** Players scouts have surfaced as targets (the Scouting Centre). Fills over
    *  the career; absent on older saves. */
   recommendations?: ScoutRecommendation[]
+  /** The scouts' notebook: names that cleared the bar and have not been filed
+   *  yet. A scout files his best one or two a week (scoutSupply.ts), so the desk
+   *  is never handed every name the day it turns up. Absent on older saves. */
+  notebook?: Array<{ playerId: string; scoutId?: string }>
+  /** Reports out for a second look: off the desk until the scout is back.
+   *  `sent` is the ISO date the GM asked. Absent on older saves. */
+  relook?: Array<{ playerId: string; sent: string }>
   /** Player ids already evaluated for recommendation (so each is surfaced once,
    *  and start-of-career known players never auto-populate). Absent on old saves. */
   seen?: string[]

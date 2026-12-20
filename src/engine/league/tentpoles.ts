@@ -49,10 +49,16 @@ export interface CombineRow {
   riser: boolean
   /** True when combine pushed this player down scouts' boards. */
   faller: boolean
+  /** The GM's club's knowledge of him going into the week and coming out of
+   *  it (0-100): the gain the sim really applied. Optional/additive. */
+  knowBefore?: number
+  knowAfter?: number
 }
 
 export interface CombineResults {
   rows: CombineRow[]
+  /** Prospects the GM's club sat down with at the combine. Optional/additive. */
+  interviewed?: string[]
 }
 
 export type TournamentEffect = 'inspired' | 'fatigued' | 'injured'
@@ -133,14 +139,19 @@ export function createInitialTentpolesState(): TentpolesState {
  */
 function teamStrengths(
   teams: Map<TeamId, Team>,
-  players: Map<PlayerId, Player>
+  players: Map<PlayerId, Player>,
+  ovrMemo?: Map<Player, number>,
 ): Map<string, number> {
   const means: Array<[string, number]> = []
   for (const t of teams.values()) {
     let total = 0, n = 0
     for (const id of t.roster) {
       const p = players.get(id)
-      if (p) { total += overall(p.composites, p.position); n++ }
+      if (p) {
+        const o = overall(p.composites, p.position)
+        ovrMemo?.set(p, o)
+        total += o; n++
+      }
     }
     means.push([t.id as string, n === 0 ? 0 : total / n])
   }
@@ -194,55 +205,92 @@ export interface TickRumorsResult {
  * Slots: {name} {team} {abbr}
  */
 const RUMOR_SPAWN_POOL: ContentVariant[] = [
+  // Slots: {name} {last} {team} {abbr} {age} {pos} {cap}. Conditions: why,
+  // plus rich (cap hit ≥ $5M) so "an expensive contract" is only ever said of
+  // one (audit F11: it was said of near-minimum depth players).
   { id: 'rum.unhappy.a', conditions: { why: 'unhappy' },
     text: `{name} unhappy at {team}, asking for a trade`,
-    text2: `It has been coming for weeks. {name} has asked {team} to find him a new address, and clubs with cap room are already returning calls.` },
-  { id: 'rum.unhappy.b', conditions: { why: 'unhappy' },
+    text2: `{name} has asked {team} to move him. Clubs with cap room are already returning calls.` },
+  { id: 'rum.unhappy.b', conditions: { why: 'unhappy', rich: true },
     text: `{name} wants out of {team}`,
-    text2: `A player who has stopped pretending. {name} has made his position clear to {team}, and a discontented man on an expensive contract is a difficult thing to move quietly.` },
+    text2: `{name} has made it clear to {team} that he wants a trade. At {cap} a season, he won't be easy to move.` },
+  { id: 'rum.unhappy.b2', conditions: { why: 'unhappy', rich: false },
+    text: `{name} wants out of {team}`,
+    text2: `{name} has told {team} he wants a trade. At {cap}, there's a market for a {age}-year-old {pos} if they want to use it.` },
   { id: 'rum.unhappy.c', conditions: { why: 'unhappy' },
     text: `Word from {team}: {name} has asked for a move`,
-    text2: `Nothing about this is subtle any more. {name} wants a trade, {team} would rather he did not say so out loud, and every rival GM now knows the answer to a question they had not asked.` },
+    text2: `{name} wants a trade. {team} would rather he hadn't said so out loud, and every rival GM now knows anyway.` },
   { id: 'rum.expiring.a', conditions: { why: 'expiring' },
-    text: `{namePoss} deal runs out — and {team} have a decision`,
-    text2: `A year left, twenty-nine candles on the cake, and no extension talk anybody will confirm. Clubs shopping for a rental have {name} circled.` },
+    text: `{namePoss} deal runs out, and {team} have a decision`,
+    text2: `{name} is {age} with one year left and no extension talk anyone will confirm. Clubs shopping for a rental have him on the list.` },
   { id: 'rum.expiring.b', conditions: { why: 'expiring' },
     text: `Is this the last season {name} spends at {team}?`,
-    text2: `The contract says one more year. The silence around it says something else. {team} have not moved to extend {name}, and the rest of the league has noticed.` },
+    text2: `One year left on the deal, and {team} haven't moved to extend {name}. The rest of the league has noticed.` },
   { id: 'rum.expiring.c', conditions: { why: 'expiring' },
     text: `{team} may be running out of time on {name}`,
-    text2: `An expiring deal turns a player into a question every March: extend, trade, or lose him for nothing. {team} have not answered it about {name}.` },
+    text2: `Extend him, trade him, or lose him for nothing in July. {team} haven't picked one for {name} yet.` },
   { id: 'rum.seller.a', conditions: { why: 'seller' },
     text: `{team} open to offers for {name}`,
-    text2: `A club going nowhere with a player worth something. {team} would listen on {name}, and interest is described as early-stage.` },
+    text2: `{team} are near the bottom and {name} is worth something. They'd listen. Interest is early.` },
   { id: 'rum.seller.b', conditions: { why: 'seller' },
     text: `{name} is the prize on a {team} roster going nowhere`,
-    text2: `Sellers sell. {team} are out of the race and {name} is the asset that would move the needle for somebody else — the calls have started.` },
+    text2: `{team} are out of it and {name} is the piece that would help somebody else. The calls have started.` },
   { id: 'rum.seller.c', conditions: { why: 'seller' },
     text: `Rivals circle {name} as {team} slip out of it`,
-    text2: `The standings have made the decision for them. {team} are listening on {name}, quietly, and quietly is how these things start.` },
+    text2: `The standings have made the call for {team}. They're listening on {name}, a {age}-year-old {pos} at {cap}.` },
   { id: 'rum.any',
     text: `{name} linked with a move away from {team}`,
-    text2: `Sources indicate {team} would take a call on {name}. Nothing is close, and nothing has been denied either.` },
+    text2: `{team} would take a call on {name}. Nothing is close, and nothing has been denied either.` },
 ]
 
 const RUMOR_HOT_POOL: ContentVariant[] = [
+  // The mill at a boil. Every man whose heat crosses the line reads one of
+  // these, so the pool is deep and every line carries a fact about HIM
+  // ({age} {pos} {cap}) instead of "are believed to be in contact" (178× a
+  // season before the 2026-10 pass). Siblings at equal specificity.
   { id: 'rum.hot.a',
     text: `Trade talk heats up: {name} close to leaving {team}?`,
-    text2: `With the deadline approaching, chatter around {name} is intensifying. Multiple clubs are believed to be in contact with {team}.` },
+    text2: `The calls about {name} have picked up. {team} have had more than one serious conversation about the {age}-year-old.` },
   { id: 'rum.hot.b',
     text: `Three clubs said to be in on {name}`,
-    text2: `What was a whisper in January is a queue in February. {team} are fielding real offers for {name}, and a man who has been asked about this twice a week is starting to sound like a man who expects to move.` },
+    text2: `{team} are fielding real offers for {name}. He's been asked about it twice a week and has stopped pretending not to know.` },
   { id: 'rum.hot.c',
     text: `{name} to a rival of {team}? The calls are getting serious`,
-    text2: `The temperature has changed. {team} have gone from listening on {name} to negotiating, and the difference is visible in how carefully everyone involved is now speaking.` },
+    text2: `{team} have gone from listening on {name} to negotiating. Nobody involved is saying much in public.` },
   { id: 'rum.hot.d',
     text: `{team} said to be closing in on a deal for {name}`,
-    text2: `Nobody will put a name to it, which is usually the last stage. {name}'s situation at {team} has moved from speculation to logistics.` },
+    text2: `Nobody will put a name to the other club yet. For {name}, it's moved from speculation to logistics.` },
   { id: 'rum.hot.e',
     text: `The {name} market is wide open`,
-    text2: `Half the contenders have called {team} about {name}, and the asking price has gone up twice this week. Something gives before the deadline.` },
+    text2: `Half the contenders have called {team} about {name}, and the asking price has gone up twice this week.` },
+  { id: 'rum.hot.f',
+    text: `{team} set a price on {name}`,
+    text2: `A {age}-year-old {pos} at {cap}. {team} have told callers what it takes, and at least one club didn't hang up.` },
+  { id: 'rum.hot.g',
+    text: `{name} skips the media scrum as trade talk grows`,
+    text2: `{name} wasn't available after practice. {team} are talking to more than one club about him.` },
+  { id: 'rum.hot.h',
+    text: `Scouts in the building for {name}`,
+    text2: `Pro scouts from several clubs were in to watch {team} this week. Most of them were there for {name}.` },
+  { id: 'rum.hot.i',
+    text: `{abbr} listening on {name}, and the line is busy`,
+    text2: `{team} have had enough calls about {name} that the conversation has turned to what comes back. A {pos} at {cap} fits a lot of rosters.` },
+  { id: 'rum.hot.j',
+    text: `{name} has played his way onto the market`,
+    text2: `{team} didn't plan to move {name}. The offers changed that, and now they're comparing them.` },
 ]
+
+/** Slot fills for a rumour about one man: his age, position and cap hit
+ *  give every line something true and specific to say. */
+function rumorSlotsFor(p: Player, team: Team): Record<string, string> {
+  const pos = p.position === 'D' ? 'defenceman' : p.position === 'G' ? 'goalie' : p.position === 'C' ? 'centre' : 'winger'
+  const m = p.contract.salary / 1_000_000
+  const cap = m >= 1 ? `$${m.toFixed(m >= 10 ? 0 : 1).replace(/\.0$/, '')} million` : `$${Math.round(p.contract.salary / 1000)}K`
+  return {
+    name: p.name, last: p.name.split(' ').slice(-1)[0] ?? p.name, team: team.name, abbr: team.abbreviation,
+    namePoss: possessive(p.name), teamPoss: possessive(team.name), age: String(p.age), pos, cap,
+  }
+}
 
 export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
   const { state, teams, players, userTeamId, deadlineDay, day, year, rng } = args
@@ -255,7 +303,10 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
     return { newsSeeds, arcSeeds }
   }
 
-  const strengths = teamStrengths(teams, players)
+  // PERF: every player's overall is computed once per tick (the strength
+  // table needs them all) and reused by the spawn pass below.
+  const ovrMemo = new Map<Player, number>()
+  const strengths = teamStrengths(teams, players, ovrMemo)
   const totalTeams = teams.size
   const sellerThreshold = Math.ceil(totalTeams / 3)   // bottom third are sellers
   const daysToDeadline = Math.max(0, deadlineDay - day)
@@ -281,7 +332,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
       const p = players.get(pid)
       if (!p || rumorSet.has(pid as string)) continue
 
-      const ovr = overall(p.composites, p.position)
+      const ovr = ovrMemo.get(p) ?? overall(p.composites, p.position)
       const isStar = ovr >= 75
       const isExpiring = p.contract.yearsRemaining === 1 && p.age >= 28
       const isUnhappy = p.morale < 35
@@ -300,8 +351,8 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
       rumorSet.add(pid as string)
 
       const why = isUnhappy ? 'unhappy' : isExpiring ? 'expiring' : 'seller'
-      const rumorSlots = { name: p.name, team: team.name, abbr: team.abbreviation, namePoss: possessive(p.name), teamPoss: possessive(team.name) }
-      const spawnV = pickStable(RUMOR_SPAWN_POOL, { why }, `rum|${pid as string}|${year}`) ?? RUMOR_SPAWN_POOL[RUMOR_SPAWN_POOL.length - 1]!
+      const rumorSlots = rumorSlotsFor(p, team)
+      const spawnV = pickStable(RUMOR_SPAWN_POOL, { why, rich: p.contract.salary >= 5_000_000 }, `rum|${pid as string}|${year}`) ?? RUMOR_SPAWN_POOL[RUMOR_SPAWN_POOL.length - 1]!
       const headline = renderTemplate(spawnV.text, rumorSlots)
       const body = renderTemplate(spawnV.text2 ?? '', rumorSlots)
 
@@ -331,7 +382,10 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
   }
 
   // ── advance heat + morale effects ──────────────────────────────────────
-  const stale: string[] = []
+  // PERF: emittedKeys grows all career long; a Set gives the same membership
+  // answer in O(1). Pushes still go to the array (the saved shape).
+  const emitted = new Set(state.emittedKeys)
+  const stale = new Set<string>()
   for (const rumor of state.rumors) {
     rumor.heat = clamp(rumor.heat + heatRise, 0, 100)
 
@@ -342,11 +396,12 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
 
     // Escalate to deadline rumor news once heat crosses 70
     const hotKey = `rumor-hot-${rumor.playerId}-${year}`
-    if (rumor.heat >= 70 && !state.emittedKeys.includes(hotKey)) {
+    if (rumor.heat >= 70 && !emitted.has(hotKey)) {
       state.emittedKeys.push(hotKey)
+      emitted.add(hotKey)
       const team = teams.get(rumor.teamId as TeamId)
       if (p && team) {
-        const hotSlots = { name: p.name, team: team.name, abbr: team.abbreviation, namePoss: possessive(p.name), teamPoss: possessive(team.name) }
+        const hotSlots = rumorSlotsFor(p, team)
         const hotV = pickStable(RUMOR_HOT_POOL, {}, `hot|${rumor.playerId}|${year}`) ?? RUMOR_HOT_POOL[0]!
         newsSeeds.push({
           category: 'trade',
@@ -362,10 +417,10 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
     // Remove stale rumors for players who are no longer on the team
     const team = teams.get(rumor.teamId as TeamId)
     if (!team || !team.roster.includes(rumor.playerId as PlayerId)) {
-      stale.push(rumor.playerId)
+      stale.add(rumor.playerId)
     }
   }
-  state.rumors = state.rumors.filter((r) => !stale.includes(r.playerId))
+  if (stale.size) state.rumors = state.rumors.filter((r) => !stale.has(r.playerId))
 
   return { newsSeeds, arcSeeds }
 }
@@ -631,6 +686,8 @@ export interface RunLotteryArgs {
   nonPlayoffTeamIds: TeamId[]
   rng: Rng
   year: number
+  /** A team's display name for the news. News text must never show a raw team id. */
+  nameOf?: (id: TeamId) => string
 }
 
 export interface RunLotteryResult {
@@ -639,89 +696,181 @@ export interface RunLotteryResult {
   /** Drama: a team jumped up from their expected slot. */
   movedUp: { teamId: TeamId; from: number; to: number } | null
   newsSeeds: NewsSeed[]
+  /** The club whose ball came out, and the clubs that were in the draw with
+   *  their share of it (percent), worst record first. Additive. */
+  winner?: TeamId
+  /** Every club in the lottery, worst record first: its share of the first
+   *  draw, and its true chance of picking first and of picking second. */
+  pool?: Array<{ teamId: TeamId; odds: number; first?: number; second?: number }>
+  /** The draws as made, first draw first: who won it, where its record had
+   *  it (1 = worst) and where it picks. */
+  draws?: Array<{ teamId: TeamId; seed: number; pick: number }>
 }
 
 /**
- * Weighted draft lottery.
- *
- * Odds (worst = most balls):
- *   1st  → 25%
- *   2nd  → 19.5%
- *   3rd  → 15.6%
- *   4th  → 11.5%
- *   5th  → 8.5%
- *   6th  → 6.2%
- *   7th  → 4.5%
- *   8th  → 3.2%
- *   9th+ → remaining probability distributed equally
- *
- * Only the bottom-8 teams are eligible to win the first overall pick. The rest
- * follow in inverse-standings order. Drama news fires when a team jumps more
- * than 3 spots.
+ * The first draw's odds for sixteen clubs that missed the playoffs, worst
+ * record first (percent, sums to 100). A league with a different number of
+ * lottery clubs gets the same curve resampled (`lotteryDrawOdds`).
+ */
+export const LOTTERY_ODDS: readonly number[] = [18.5, 13.5, 11.5, 9.5, 8.5, 7.5, 6.5, 6.0, 5.0, 3.5, 3.0, 2.5, 2.0, 1.5, 0.5, 0.5]
+
+/** A draw winner moves up this many places at most. */
+export const LOTTERY_MAX_JUMP = 10
+
+/** The first draw's odds for `n` lottery clubs, worst record first, in
+ *  percent to one decimal, summing to exactly 100. */
+export function lotteryDrawOdds(n: number): number[] {
+  if (n <= 0) return []
+  if (n === LOTTERY_ODDS.length) return [...LOTTERY_ODDS]
+  const base = LOTTERY_ODDS
+  // Cumulative share of the draw held by the worst fraction x of the clubs.
+  const cum = (x: number): number => {
+    const t = Math.min(base.length, Math.max(0, x * base.length))
+    const k = Math.floor(t)
+    let s = 0
+    for (let i = 0; i < k; i++) s += base[i]!
+    return s + (k < base.length ? base[k]! * (t - k) : 0)
+  }
+  const tenths = Array.from({ length: n }, (_, i) => Math.round((cum((i + 1) / n) - cum(i / n)) * 10))
+  tenths[0] = tenths[0]! + (1000 - tenths.reduce((a, b) => a + b, 0))
+  return tenths.map((t) => t / 10)
+}
+
+/**
+ * The order the lottery leaves, as seed indices (0 = worst record), given who
+ * won the first draw and who won the second. A winner moves up at most
+ * LOTTERY_MAX_JUMP places; the first draw is for first overall, the second for
+ * second overall, and the second winner never jumps the first.
+ */
+export function lotteryOrder(n: number, first: number, second: number | null): number[] {
+  const order = Array.from({ length: n }, (_, i) => i)
+  const place = (seed: number, target: number): number => {
+    const cur = order.indexOf(seed)
+    const to = Math.min(cur, target)
+    order.splice(cur, 1)
+    order.splice(to, 0, seed)
+    return to
+  }
+  const t1 = place(first, Math.max(0, first - LOTTERY_MAX_JUMP))
+  if (second !== null && second !== first) {
+    let target = Math.max(1, second - LOTTERY_MAX_JUMP)
+    if (t1 > 0 && target <= t1 && order.indexOf(second) > t1) target = t1 + 1
+    place(second, target)
+  }
+  return order
+}
+
+/** Who can win the second draw: everyone but the first winner and the club
+ *  already holding first overall. */
+function secondDrawField(n: number, first: number): number[] {
+  const holder = lotteryOrder(n, first, null)[0]!
+  return Array.from({ length: n }, (_, i) => i).filter((i) => i !== first && i !== holder)
+}
+
+/**
+ * The lottery's true odds for `n` clubs, worst record first, in percent:
+ * `draw` = share of the first draw; `first` / `second` = chance of leaving the
+ * night with the first / second overall pick. Exact, by enumerating both draws.
+ */
+export function lotteryOdds(n: number): { draw: number[]; first: number[]; second: number[] } {
+  const draw = lotteryDrawOdds(n)
+  const first = new Array<number>(n).fill(0)
+  const second = new Array<number>(n).fill(0)
+  for (let a = 0; a < n; a++) {
+    const pa = draw[a]! / 100
+    if (pa === 0) continue
+    const field = secondDrawField(n, a)
+    const fieldW = field.reduce((s, i) => s + draw[i]!, 0)
+    const outcomes: Array<{ b: number | null; p: number }> = field.length === 0 || fieldW === 0
+      ? [{ b: null, p: pa }]
+      : field.map((b) => ({ b, p: pa * (draw[b]! / fieldW) }))
+    for (const o of outcomes) {
+      const order = lotteryOrder(n, a, o.b)
+      first[order[0]!]! += o.p * 100
+      if (n > 1) second[order[1]!]! += o.p * 100
+    }
+  }
+  const r1 = (x: number): number => Math.round(x * 10) / 10
+  return { draw, first: first.map(r1), second: second.map(r1) }
+}
+
+function weightedIndex(rng: Rng, indices: number[], weights: number[]): number {
+  const total = indices.reduce((s, i) => s + weights[i]!, 0)
+  let roll = rng.float(0, total)
+  for (const i of indices) {
+    roll -= weights[i]!
+    if (roll <= 0) return i
+  }
+  return indices[indices.length - 1]!
+}
+
+/**
+ * The draft lottery. Every club that missed the playoffs is in it and no one
+ * else. Odds fall steeply from the worst record (LOTTERY_ODDS). Two draws are
+ * made: the first for first overall, the second for second overall. A winner
+ * moves up at most ten places, so only the eleven worst records can pick
+ * first; when a club further up wins the first draw it moves up ten and the
+ * worst record keeps the first pick. Nobody can drop more than two places.
  */
 export function runLottery(args: RunLotteryArgs): RunLotteryResult {
   const { nonPlayoffTeamIds, rng, year } = args
   const newsSeeds: NewsSeed[] = []
+  const n = nonPlayoffTeamIds.length
 
-  if (nonPlayoffTeamIds.length === 0) {
+  if (n === 0) {
     return { order: [], movedUp: null, newsSeeds }
   }
 
-  // Lottery odds for the top-8 eligible teams (worst first).
-  const TOP_ODDS = [25.0, 19.5, 15.6, 11.5, 8.5, 6.2, 4.5, 3.2]
-  const lotteryPool = nonPlayoffTeamIds.slice(0, 8)
-  const restTeams = nonPlayoffTeamIds.slice(8) // already in order
+  const odds = lotteryOdds(n)
+  const all = Array.from({ length: n }, (_, i) => i)
+  const w1 = weightedIndex(rng, all, odds.draw)
+  const field = secondDrawField(n, w1)
+  const w2 = field.length > 0 ? weightedIndex(rng, field, odds.draw) : null
+  const seedOrder = lotteryOrder(n, w1, w2)
+  const order: TeamId[] = seedOrder.map((i) => nonPlayoffTeamIds[i]!)
 
-  // Build weighted table
-  const weights: number[] = []
-  let totalWeight = 0
-  for (let i = 0; i < lotteryPool.length; i++) {
-    const w = TOP_ODDS[i] ?? (100 - TOP_ODDS.slice(0, i).reduce((a, b) => a + b, 0)) / Math.max(1, lotteryPool.length - 8)
-    weights.push(w)
-    totalWeight += w
-  }
+  const name = (i: number): string => args.nameOf?.(nonPlayoffTeamIds[i]!) ?? (nonPlayoffTeamIds[i] as string)
+  const slotOf = (i: number): number => seedOrder.indexOf(i) + 1
+  const winner = nonPlayoffTeamIds[w1]!
+  const draws: NonNullable<RunLotteryResult['draws']> = [{ teamId: winner, seed: w1 + 1, pick: slotOf(w1) }]
+  if (w2 !== null) draws.push({ teamId: nonPlayoffTeamIds[w2]!, seed: w2 + 1, pick: slotOf(w2) })
 
-  // Draw the first-pick winner
-  let roll = rng.float(0, totalWeight)
-  let winner = lotteryPool[0]!
-  let winnerIndex = 0
-  for (let i = 0; i < lotteryPool.length; i++) {
-    roll -= weights[i]!
-    if (roll <= 0) {
-      winner = lotteryPool[i]!
-      winnerIndex = i
-      break
-    }
-  }
-
-  // Build final order: winner first, then remaining lottery teams in original
-  // order, then the rest (already sorted worst-to-best regular season)
-  const remaining = [
-    ...lotteryPool.filter((id) => id !== winner),
-    ...restTeams
-  ]
-  const order: TeamId[] = [winner, ...remaining]
-
-  // Drama: did the winner jump significantly?
+  const worstRecord = (seed: number): string => (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
+  const secondLine = w2 === null
+    ? ''
+    : slotOf(w2) < w2 + 1
+      ? ` ${name(w2)} won the second draw and move up from ${ordinal(w2 + 1)} to ${ordinal(slotOf(w2))}.`
+      : ` ${name(w2)} won the second draw and pick ${ordinal(slotOf(w2))}.`
+  const pct = `${odds.draw[w1]}%`
   let movedUp: RunLotteryResult['movedUp'] = null
-  if (winnerIndex >= 3) {
-    movedUp = { teamId: winner, from: winnerIndex + 1, to: 1 }
+  if (slotOf(w1) === 1 && w1 === 0) {
     newsSeeds.push({
       category: 'draft',
-      headline: `Lottery drama! ${winner} jump to first overall after ${winnerIndex + 1}th-worst record`,
-      body: `Against the odds, ${winner} landed the top pick in the ${year} draft lottery, leaping from ${ordinal(winnerIndex + 1)} position in the draw. The highest-rated prospect will head there instead of the expected destination.`,
-      teamId: winner as string
+      headline: `${year} draft lottery: ${name(w1)} keep the first pick`,
+      body: `${name(w1)} finished with the worst record, held ${pct} of the draw, and the first ball out was theirs.${secondLine}`,
+      teamId: winner as string,
+    })
+  } else if (slotOf(w1) === 1) {
+    newsSeeds.push({
+      category: 'draft',
+      headline: `${name(w1)} win the ${year} draft lottery from ${worstRecord(w1 + 1)}`,
+      body: w2 === 0
+        ? `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record, won the second draw and will pick ${ordinal(slotOf(0))}.`
+        : `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record and will pick ${ordinal(slotOf(0))}.${secondLine}`,
+      teamId: winner as string,
     })
   } else {
     newsSeeds.push({
       category: 'draft',
-      headline: `${year} draft lottery: ${winner} earn the first overall pick`,
-      body: `${winner} won the lottery and will pick first in the ${year} draft. The full order is now set.`,
-      teamId: winner as string
+      headline: `${name(w1)} win the first lottery draw and move up to ${ordinal(slotOf(w1))}`,
+      body: `A lottery winner moves up ten places at most, so ${name(w1)} go from ${ordinal(w1 + 1)} to ${ordinal(slotOf(w1))} in the ${year} draft and ${name(seedOrder[0]!)} keep the first pick.${secondLine}`,
+      teamId: winner as string,
     })
   }
+  if (w1 + 1 - slotOf(w1) >= 3) movedUp = { teamId: winner, from: w1 + 1, to: slotOf(w1) }
 
-  return { order, movedUp, newsSeeds }
+  const pool = nonPlayoffTeamIds.map((teamId, i) => ({ teamId, odds: odds.draw[i]!, first: odds.first[i]!, second: odds.second[i]! }))
+  return { order, movedUp, newsSeeds, winner, pool, draws }
 }
 
 /* ═══════════════════════════════════════════════════ scouting combine */
@@ -746,6 +895,14 @@ export interface RunCombineResult {
   /** [playerId, +10..+20] boosts passed back to the scouting system. */
   knowledgeBoosts: Array<[string, number]>
 }
+
+/** A riser tested in the top eighth of the field... */
+export const RISER_TEST_PCT = 0.125
+/** ...from at least this much further down the public lists (share of the field). */
+export const MOVER_GAP_PCT = 0.15
+/** A faller was in the top quarter of the lists and tested in the bottom 40%. */
+export const FALLER_LIST_PCT = 0.25
+export const FALLER_TEST_PCT = 0.6
 
 /**
  * Sim the pre-draft scouting combine.
@@ -820,22 +977,33 @@ export function runCombine(args: RunCombineArgs): RunCombineResult {
   const riserPlayerIds: string[] = []
   const fallerPlayerIds: string[] = []
 
-  for (const { row, prospect, combineScore } of byScore) {
-    if (!prospect) continue
-    // Combine rank vs. pre-combine scouting rank
-    const combineRank = byScore.findIndex((s) => s.row.playerId === row.playerId) + 1
-    const delta = prospect.rank - combineRank  // positive = riser (better than expected)
-
-    if (delta >= 3 && risersLeft > 0 && !row.riser) {
-      row.riser = true
-      risersLeft--
-      riserPlayerIds.push(prospect.playerId)
-    } else if (delta <= -3 && fallersLeft > 0 && !row.faller) {
-      row.faller = true
-      fallersLeft--
-      fallerPlayerIds.push(prospect.playerId)
-    }
-    void combineScore // unused beyond sort
+  // A riser tested with the best of the field from well down the lists; a
+  // faller is a highly ranked man who tested in the bottom of it. (The rule
+  // used to compare raw places, which called a man who tested 10th of 250 a
+  // faller because the lists had him 4th.) The widest gaps are named first.
+  const field = byScore.length
+  const placed = byScore.map((s, i) => ({
+    ...s,
+    testPct: (i + 1) / field,
+    listPct: s.prospect ? Math.min(1, s.prospect.rank / field) : 1,
+  })).filter((s) => !!s.prospect)
+  const risers = placed
+    .filter((s) => s.testPct <= RISER_TEST_PCT && s.listPct - s.testPct >= MOVER_GAP_PCT)
+    .sort((a, b) => (b.listPct - b.testPct) - (a.listPct - a.testPct))
+  const fallers = placed
+    .filter((s) => s.testPct >= FALLER_TEST_PCT && s.listPct <= FALLER_LIST_PCT)
+    .sort((a, b) => (b.testPct - b.listPct) - (a.testPct - a.listPct))
+  for (const s of risers) {
+    if (risersLeft <= 0) break
+    s.row.riser = true
+    risersLeft--
+    riserPlayerIds.push(s.prospect.playerId)
+  }
+  for (const s of fallers) {
+    if (fallersLeft <= 0) break
+    s.row.faller = true
+    fallersLeft--
+    fallerPlayerIds.push(s.prospect.playerId)
   }
 
   // Knowledge boosts for all combine attendees

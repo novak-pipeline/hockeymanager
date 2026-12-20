@@ -8,6 +8,7 @@ import { computeComposites } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import { recordMeeting as chronRecordMeeting, type ChronicleState } from '@engine/story/chronicle'
 import { Career, buildTeamList } from './career'
+import { SceneLedger } from './beatGates'
 
 describe('buildTeamList', () => {
   it('lists every team with a strength rating and colors', () => {
@@ -19,6 +20,21 @@ describe('buildTeamList', () => {
       expect(t.name).toBeTruthy()
       expect(t.division).toBeTruthy()
       expect(t.colors.primary).toBeGreaterThan(0)
+    }
+  })
+
+  it('carries the new-career card extras: cap picture, names, age (no ratings)', () => {
+    const data = generateLeague({ seed: 1 })
+    for (const t of buildTeamList(data)) {
+      const team = [...data.teams.values()].find((x) => x.id === t.teamId)!
+      expect(t.payroll).toBe(team.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 0))
+      expect(t.salaryCap).toBe(team.finances.salaryCap)
+      expect(t.topSkater?.name).toBeTruthy()
+      expect(t.topSkater?.position).not.toBe('G')
+      expect(t.starterGoalie?.name).toBeTruthy()
+      expect(t.avgAge).toBeGreaterThan(18)
+      expect(t.avgAge).toBeLessThan(40)
+      expect(Object.keys(t.topSkater ?? {})).toEqual(['name', 'position'])
     }
   })
 })
@@ -319,9 +335,23 @@ describe('Career — full year cycle', () => {
     // cut day and the preseason board meeting are sequential beats (playtest #5).
     expect(career.getTrainingCamp()).not.toBeNull()
     expect(career.view().userTeam.standing.gamesPlayed).toBe(0)
+    // Loop audit F3: the boardroom is armed on the same press as camp, and
+    // waits behind it; once camp breaks, it opens itself (it is not "old").
+    const ledger = new SceneLedger()
+    let before = career.getDashboard()
+    expect(before.campPending && before.boardMeetingPending).toBe(true)
+    expect(ledger.unseen(before)?.key).toBe('trainingCamp')
+    ledger.markShown('trainingCamp')
     let campGuard = 0
     while (career.getTrainingCamp() && campGuard++ < 12) {
+      // Loop audit F6: a camp day is not opening night — no match-day frame.
+      expect(career.getMatchDayPreview()).toBeNull()
       expect(career.advanceDay()).toBe(true)
+      const after = career.getDashboard()
+      const scene = ledger.afterPress(after, before)
+      if (after.campPending) expect(scene).toBeNull()
+      else expect(scene?.key).toBe('boardMeeting')
+      before = after
     }
     expect(career.getTrainingCamp()).toBeNull() // camp resolved
     expect(career.view().userTeam.standing.gamesPlayed).toBe(0) // …but no game yet
@@ -547,6 +577,8 @@ describe('Career — story layer', () => {
 
     // Advance through the deadline (deadline = 75% of the ~120-day staggered season).
     career.advance(100)
+    // The batch stops at the deadline hold; the day's recap is written at the buzzer.
+    career.advanceDeadlineClock('buzzer', { force: true })
     const after = career.getTentpoles()
     expect(after.deadlinePassed).toBe(true)
     expect(after.lastDeadlineRecap).not.toBeNull()
@@ -644,7 +676,9 @@ describe('Career — story layer', () => {
     // The winners are ANNOUNCED as news (the payoff), not just archived silently:
     // the Calder in particular had no announcement channel before.
     const headlines = career.getInbox().items.map((n) => n.headline)
-    expect(headlines.some((h) => h.includes('Calder'))).toBe(true)
+    expect(headlines.some((h) => h.includes('Rookie of the Year'))).toBe(true)
+    // Shipped text never carries the real trophy names; only a mod's rules supply them.
+    expect(headlines.some((h) => /Calder|Norris|Hart Trophy|Vezina|Art Ross|Conn Smythe/.test(h))).toBe(false)
   })
 
   it('snapshot round-trip preserves all five story states mid-season', () => {
@@ -1942,8 +1976,9 @@ describe('Career — wider-world quick-sim', () => {
       expect(a.playerName).toBeTruthy()
       expect(a.confidence).toBeGreaterThanOrEqual(0)
       // Reasons are specific to the player, not a fixed template — his name appears
-      // and the rationale carries real evidence (role projection / production).
-      expect(a.reason).toContain(a.playerName)
+      // (a room says "MacQuarrie" as often as "Colby MacQuarrie") and the
+      // rationale carries real evidence (role projection / production).
+      expect(a.reason).toContain(a.playerName.split(' ').slice(-1)[0]!)
       expect(typeof a.isConsensus).toBe('boolean')
     }
     // Different advisors give materially different write-ups (not one template).
@@ -1976,6 +2011,9 @@ describe('Career — wider-world quick-sim', () => {
     p.composites = computeComposites(p.ratings, p.role, p.position)
 
     const career = new Career(data, 208, userId)
+    // The GM signs him: nobody else will.
+    career.startNegotiation(pid as string)
+    expect(career.delegateNegotiation(pid as string).signed).toBe(true)
     while (career.getDashboard().phase === 'regularSeason') career.step()
     while (career.getDashboard().phase === 'playoffs') career.step()
     let g = 0
@@ -1983,6 +2021,12 @@ describe('Career — wider-world quick-sim', () => {
       if (career.draftPending()) { career.autoDraft(); continue }
       career.advanceOffseason()
     }
+    // A signed junior reports to the GM's camp (he no longer skips it), and the
+    // coach has a kid this good making the club. Break camp on the coach's calls.
+    const camp = career.getTrainingCamp()!
+    expect(camp.decisions.find((d) => d.playerId === (pid as string))?.coachPlan).toBe('nhl')
+    for (let i = 0; i < 16 && (career.getTrainingCamp()?.campDay ?? 8) < 8; i++) career.advanceTrainingCampDay()
+    career.submitTrainingCamp([])
     // He made the NHL roster directly — not the AHL, not still in junior.
     expect(data.teams.get(userId)!.roster.includes(pid)).toBe(true)
     expect([...data.teams.values()].some((t) => t.tier === 'world' && t.roster.includes(pid))).toBe(false)
@@ -2450,8 +2494,11 @@ describe('Career — GM career', () => {
     // Offered at the term he asks for (capped at the 7-year UFA ceiling): the
     // read under test is the money, not a veteran balking at a long term.
     data.teams.get(userId)!.finances.salaryCap = 400_000_000
-    const term = Math.min(7, askTerms(p, (career as unknown as { year: number }).year).years)
-    const r = career.signFreeAgent(faId, 20_000_000, term)
+    const asked = askTerms(p, (career as unknown as { year: number }).year)
+    const term = Math.min(7, asked.years)
+    // "A big overpay" relative to HIS ask (the pool head differs as the league
+    // world drifts), not a fixed dollar figure that may sit under it.
+    const r = career.signFreeAgent(faId, Math.max(20_000_000, Math.round(asked.salary * 1.6)), term)
     expect(r.signed).toBe(true)
     expect(data.teams.get(userId)!.roster.includes(asPlayerId(faId))).toBe(true)
   })
@@ -2565,6 +2612,10 @@ describe('Career — offer sheets', () => {
     for (let i = 0; i < 6 && career.getOffseason()?.stage === 'awards'; i++) career.advanceOffseason() // awards → draft (PHASE 0: staged dated beats)
     career.autoDraft()
     career.advanceOffseason() // draft → resign
+    // Only a man the GM has qualified can draw a sheet. The first wave lands the
+    // morning after he has had the chance to tender.
+    for (const r of career.getOffseason()!.expiring) if (r.rights === 'RFA') career.tenderQualifyingOffer(r.playerId)
+    for (let i = 0; i < 6 && (career.getOffseason()!.resignDay ?? 0) < 1; i++) career.advanceOffseason()
 
     const off = career.getOffseason()!
     expect(off.offerSheets && off.offerSheets.length).toBeGreaterThan(0)
@@ -2927,7 +2978,8 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
     career.advance(6)
 
     const partner = career.getTrades().partners[0]
-    const myBest = [...career.getTrades().myPlayers].sort((a, b) => b.overall - a.overall)[0]
+    // Best by value: his top-rated man can be a bad contract, and shedding one is no overpay.
+    const myBest = [...career.getTrades().myPlayers].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
     const myWorst = [...career.getTrades().myPlayers].sort((a, b) => a.overall - b.overall)[0]
     const theirBest = [...partner.players].sort((a, b) => b.overall - a.overall)[0]
     const theirWorst = [...partner.players].sort((a, b) => a.overall - b.overall)[0]
@@ -2993,10 +3045,10 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
 
     const trades = career.getTrades()
     const partner = trades.partners[0]
-    const myBest = [...trades.myPlayers].sort((a, b) => b.overall - a.overall)[0]
+    const myBest = [...trades.myPlayers].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
     const myWorst = [...trades.myPlayers].sort((a, b) => a.overall - b.overall)[0]
     const theirWorst = [...partner.players].sort((a, b) => a.overall - b.overall)[0]
-    const theirBest = [...partner.players].sort((a, b) => b.overall - a.overall)[0]
+    const theirBest = [...partner.players].sort((a, b) => (b.tradeValue ?? 0) - (a.tradeValue ?? 0))[0]
 
     // getTrades already attaches a per-player value; the draft must agree with it.
     const overpay = career.evaluateTradeDraft({
@@ -3010,7 +3062,9 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
     expect(overpay.net).toBeCloseTo(overpay.receiveTotal - overpay.giveTotal, 1)
     // My best for their worst is a clear overpay on paper.
     expect(overpay.marketVerdict).toBe('overpay')
-    expect(overpay.marketPct).toBeGreaterThan(0)
+    // Said in words, never as a percentage (owner rule 2026-10-31).
+    expect(overpay.marketPct).toBeUndefined()
+    expect(overpay.marketLine).not.toMatch(/%/)
 
     // A lowball (my worst for their best) reads as user-favourable on paper and
     // the partner would NOT accept it.
@@ -3192,7 +3246,11 @@ describe('#175 shorthanded stat splits', () => {
     // Injury recalls used to ratchet rosters past 23 and never trim back.
     while (career.getDashboard().phase === 'regularSeason') career.step()
     for (const tid of data.league.teams) {
-      expect(data.teams.get(tid)!.roster.length).toBeLessThanOrEqual(23)
+      // The limit is the ACTIVE roster: a club with four men hurt needs 24 under
+      // contract to dress 20. Injured men never count; nobody healthy rides past it.
+      const roster = data.teams.get(tid)!.roster
+      const active = roster.filter((id) => data.players.get(id)?.injuryStatus === null).length
+      expect(active).toBeLessThanOrEqual(23)
       // Mid-season call-ups get numbered too (recalls run every match day).
       for (const id of data.teams.get(tid)!.roster) {
         expect(typeof data.players.get(id)?.jerseyNumber).toBe('number')

@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { templateFromGltf, type AthleteTemplate } from './gltfAthlete'
-import { BONE_NAMES, restBonePositions } from './athlete'
-import { SKATER_CLIPS, GOALIE_CLIPS } from './animCatalog'
+import { BONE_NAMES, TWIST_BONES, restBonePositions } from './athlete'
+import { SKATER_CLIPS, GOALIE_CLIPS, CLIPS } from './animCatalog'
 import { sampleRot, samplePos } from './animLayer'
 
 async function load(name: string, goalie: boolean): Promise<AthleteTemplate> {
@@ -37,6 +37,7 @@ describe('Blender athletes: skeleton contract', () => {
     for (const [t, isGoalie] of [[skater, false], [goalie, true]] as const) {
       const rest = restBonePositions(isGoalie)
       for (const n of BONE_NAMES) {
+        if (TWIST_BONES.includes(n)) continue // optional: only models that carry arm twist bones
         const j = t.joints[n]
         expect(j, n).toBeDefined()
         expect(j!.distanceTo(rest[n]), n).toBeLessThan(1e-3)
@@ -108,14 +109,22 @@ describe('Blender athletes: clips', () => {
     }
   })
 
-  it('puts the stick where the shot was authored at the release frame', () => {
-    // clips.py shot_wrist frame 9: blade middle (0.9, 0.03, 2.5), blade yaw -0.35 → heel = mid - dir·0.45
+  it('puts the blade on the ice, heading where the shot was authored, at the release frame', () => {
+    // clips.py shot_wrist, the release key (frame 11): top hand at the right hip, the blade
+    // lying a stick's reach out from it toward (2.9, 2.9), flat on the ice (no authored
+    // heading: the toe points along that line, yaw = -atan2(2.55, 3.7)).
     const clip = skater.clips.get('shot_wrist')!
+    const at = CLIPS.shot_wrist!.contact!
+    expect(at).toBeCloseTo(11 / 30)
     const v = new THREE.Vector3()
-    samplePos(clip, 'stick_blade', 9 / 30, false, v)
-    const dir = new THREE.Vector3(Math.cos(-0.35), 0, -Math.sin(-0.35))
-    const heel = new THREE.Vector3(0.9, 0.03, 2.5).addScaledVector(dir, -0.45)
-    expect(v.distanceTo(heel)).toBeLessThan(0.02)
+    samplePos(clip, 'stick_blade', at, false, v)
+    expect(Math.abs(v.y - 0.02)).toBeLessThan(0.02)
+    expect(v.z).toBeGreaterThan(2.0)
+    const q = new THREE.Quaternion()
+    sampleRot(clip, 'stick_blade', at, false, q)
+    const toe = new THREE.Vector3(1, 0, 0).applyQuaternion(q)
+    const yaw = -Math.atan2(2.55, 3.7)
+    expect(toe.angleTo(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)))).toBeLessThan(0.08)
   })
 
   it('loops seamlessly (first sample == last sample)', () => {

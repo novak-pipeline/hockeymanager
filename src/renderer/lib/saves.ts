@@ -13,9 +13,22 @@ import type { CareerSnapshot, SaveSlotInfo } from '@engine/career/views'
 export interface SaveHeader {
   saveName?: string
   teamName?: string
+  teamAbbr?: string
+  teamColors?: { primary: number; secondary: number }
   year?: number
   phase?: string
   savedAt?: string
+  record?: SaveRecord
+  headlines?: string[]
+}
+
+/** The user club's record this season, lifted for the title screen. */
+export interface SaveRecord {
+  gp: number
+  w: number
+  l: number
+  otl: number
+  pts: number
 }
 
 export interface SaveListEntry {
@@ -42,7 +55,16 @@ export interface HockeyBridge {
 }
 
 /** Save-slot list rows for the load screen, enriched with file metadata. */
-export type CareerSaveInfo = SaveSlotInfo & { mtimeMs: number; sizeBytes: number }
+export type CareerSaveInfo = SaveSlotInfo & {
+  mtimeMs: number
+  sizeBytes: number
+  /** Display-only crest data for the title screen; absent on older saves. */
+  teamAbbr?: string
+  teamColors?: { primary: number; secondary: number }
+  /** Display-only title-screen extras; absent on older saves. */
+  record?: SaveRecord
+  headlines?: string[]
+}
 
 function bridge(): HockeyBridge['saves'] {
   const hockey = (window as unknown as { hockey?: Partial<HockeyBridge> }).hockey
@@ -80,6 +102,10 @@ export async function listCareerSaves(): Promise<CareerSaveInfo[]> {
     saveName: header.saveName ?? slot,
     savedAt: header.savedAt ?? new Date(mtimeMs).toISOString(),
     teamName: header.teamName ?? 'Unknown club',
+    ...(header.teamAbbr ? { teamAbbr: header.teamAbbr } : {}),
+    ...(header.teamColors ? { teamColors: header.teamColors } : {}),
+    ...(header.record ? { record: header.record } : {}),
+    ...(header.headlines ? { headlines: header.headlines } : {}),
     year: header.year ?? 0,
     phase: PHASES.includes(header.phase as (typeof PHASES)[number])
       ? (header.phase as SaveSlotInfo['phase'])

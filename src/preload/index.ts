@@ -8,6 +8,8 @@ import { contextBridge, ipcRenderer } from 'electron'
  */
 const api = {
   version: '0.0.1',
+  /** DEV ONLY: true when the main process enabled the viewer-truth probe (never packaged). */
+  devViewerProbe: ipcRenderer.sendSync('dev:viewerProbe') === true,
   saves: {
     write: (slot: string, json: string): Promise<void> =>
       ipcRenderer.invoke('saves:write', slot, json),
@@ -20,13 +22,22 @@ const api = {
         header: {
           saveName?: string
           teamName?: string
+          teamAbbr?: string
+          teamColors?: { primary: number; secondary: number }
           year?: number
           phase?: string
           savedAt?: string
+          record?: { gp: number; w: number; l: number; otl: number; pts: number }
+          headlines?: string[]
         }
       }>
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)
+  },
+  /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */
+  cards: {
+    read: (): Promise<unknown> => ipcRenderer.invoke('cards:read'),
+    sync: (report: unknown): Promise<unknown> => ipcRenderer.invoke('cards:sync', report),
   },
   mods: {
     list: (): Promise<
@@ -39,8 +50,36 @@ const api = {
     > => ipcRenderer.invoke('mods:list'),
     read: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:read', id),
     face: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:face', faceId),
+    skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),
+  },
+  /** The Office's baked art (read-only; see src/main/officeArt.ts). Absent art = normal UI. */
+  office: {
+    status: (): Promise<{ available: boolean; bytes?: number }> => ipcRenderer.invoke('office:status'),
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('office:file', name),
+  },
+  /** Saved replays (see src/main/replays.ts): their own files, not part of any career. */
+  replays: {
+    list: (): Promise<Array<Record<string, unknown>>> => ipcRenderer.invoke('replays:list'),
+    read: (id: string): Promise<string> => ipcRenderer.invoke('replays:read', id),
+    write: (id: string, json: string): Promise<void> => ipcRenderer.invoke('replays:write', id, json),
+    rename: (id: string, name: string): Promise<void> => ipcRenderer.invoke('replays:rename', id, name),
+    delete: (id: string): Promise<void> => ipcRenderer.invoke('replays:delete', id),
+    export: (name: string, video: Uint8Array): Promise<string | null> => ipcRenderer.invoke('replays:export', name, video),
+  },
+  /** The arena art for watched games (read-only; see src/main/arenaArt.ts). Absent art = procedural arena. */
+  arena: {
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),
+  },
+  /** The recorded match sounds (read-only; see src/main/sfxArt.ts). Absent = procedural sounds. */
+  sfx: {
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('sfx:file', name),
+  },
+  /** The soundtrack's audio files (read-only; see src/main/musicArt.ts). None = no music player. */
+  music: {
+    list: (): Promise<string[]> => ipcRenderer.invoke('music:list'),
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('music:file', name),
   },
   press: {
     setKey: (key: string): Promise<{ ok: boolean }> =>
@@ -63,20 +102,6 @@ const api = {
       | { ok: true; tone: string; reaction: string }
       | { ok: false; code: string; message: string }
     > => ipcRenderer.invoke('press:gradeAnswer', args),
-  },
-  /** #149: the opt-in local Feed writer (model download + prose rewrite). */
-  feedModel: {
-    status: (): Promise<{ ready: boolean; state: string; pct: number; error: string; file: string; approxSizeMb: number }> =>
-      ipcRenderer.invoke('feedModel:status'),
-    download: (): Promise<{ ok: boolean; message?: string }> =>
-      ipcRenderer.invoke('feedModel:download'),
-    infer: (prompt: { system: string; user: string; maxTokens?: number }): Promise<{ ok: boolean; text: string; error?: string }> =>
-      ipcRenderer.invoke('feedModel:infer', prompt),
-    onProgress: (cb: (pct: number) => void): (() => void) => {
-      const handler = (_e: unknown, pct: number): void => cb(pct)
-      ipcRenderer.on('feedModel:progress', handler)
-      return () => ipcRenderer.removeListener('feedModel:progress', handler)
-    },
   },
 }
 

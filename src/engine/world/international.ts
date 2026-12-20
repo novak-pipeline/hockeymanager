@@ -19,7 +19,7 @@
  * lines (for the all-star team, top scorer, best goalie, MVP and the honours
  * archive), and injuries suffered. Pure given inputs + seeds.
  */
-import type { IntlEventKind, IntlEventRecord, IntlPlayerLine, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
+import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
 import { asTeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { repairLines } from '@engine/league/lineup'
@@ -32,6 +32,9 @@ export const INTL_NAMES: Record<IntlEventKind, string> = {
   worldJuniors: 'World Juniors',
   olympics: 'Winter Olympics',
   nationsCup: 'Nations Cup',
+  u18Worlds: 'U18 Worlds',
+  worldChampionship: 'World Championship',
+  u18Summer: 'Summer U18 Cup',
 }
 
 /** Three-letter code for a nation's jersey/abbreviation. */
@@ -48,7 +51,7 @@ export function nationCode(n: string): string {
 
 /** Season years with each senior best-on-best event (Feb of year+1). Olympics
  *  in 2026, 2030, …; the Nations Cup at the mid-point (2028, 2032, …). */
-export function seniorEventFor(seasonYear: number): IntlEventKind | null {
+export function seniorEventFor(seasonYear: number): 'olympics' | 'nationsCup' | null {
   const m = ((seasonYear % 4) + 4) % 4
   if (m === 1) return 'olympics'
   if (m === 3) return 'nationsCup'
@@ -88,10 +91,38 @@ function nationalTeam(nation: string, roster: Player[], players: Map<PlayerId, P
   return team
 }
 
+/** The nationality string, normalised the way squads are keyed. */
+export function nationKey(p: Pick<Player, 'nationality'>): string | null {
+  let nat = (p.nationality ?? '').trim()
+  if (!nat || nat === '[None]') return null
+  if (nat === 'USA') nat = 'United States'
+  if (nat === 'Czech Republic') nat = 'Czechia'
+  return nat
+}
+
+/** Squad size per position group (forwards / defence / goalies). */
+export interface SquadQuotas { forwards: number; defensemen: number; goalies: number }
+const DEFAULT_QUOTAS: SquadQuotas = { forwards: 14, defensemen: 8, goalies: 3 }
+
+function squadStrength(roster: Player[]): number {
+  const skaters = roster.filter((p) => p.position !== 'G').map((p) => ratedOverall(p)).sort((a, b) => b - a)
+  const gs = roster.filter((p) => p.position === 'G').map((p) => ratedOverall(p))
+  const goalie = gs.length > 0 ? Math.max(...gs) : 0
+  if (skaters.length === 0) return goalie * 0.2
+  return skaters.slice(0, 18).reduce((s, v) => s + v, 0) / Math.min(18, skaters.length) * 0.8 + goalie * 0.2
+}
+
+export type DeclineReason = IntlDecline['reason']
+
 /**
  * Select every contending nation's squad. `pool` = eligible players (already
- * age-filtered for the U20s, healthy). Nations need a full squad (≥20 with 2
- * goalies) to enter. Returns the field, strongest first.
+ * age-filtered for the youth events). Nations need a full squad (at least
+ * `minPlayers`, 20 by default, with 2 goalies) to enter. Returns the field,
+ * strongest first.
+ *
+ * `decide` (World Championship): each player picked is ASKED; a non-null answer
+ * is a decline with that reason, recorded in `declined`, and the next man down
+ * the depth chart is asked instead, until every place is filled by a yes.
  */
 export function selectSquads(args: {
   pool: Iterable<Player>
@@ -99,29 +130,139 @@ export function selectSquads(args: {
   fieldSize: number
   tactics: TeamTactics
   tag: string
+  quotas?: SquadQuotas
+  minPlayers?: number
+  decide?: (p: Player) => DeclineReason | null
+  declined?: Array<{ player: Player; nation: string; reason: DeclineReason }>
 }): Squad[] {
+  const quotas = args.quotas ?? DEFAULT_QUOTAS
+  const minPlayers = args.minPlayers ?? 20
   const byNation = new Map<string, Player[]>()
   for (const p of args.pool) {
-    let nat = (p.nationality ?? '').trim()
-    if (!nat || nat === '[None]') continue
-    if (nat === 'USA') nat = 'United States'
-    if (nat === 'Czech Republic') nat = 'Czechia'
+    const nat = nationKey(p)
+    if (!nat) continue
     const list = byNation.get(nat) ?? []
     list.push(p)
     byNation.set(nat, list)
   }
   const squads: Squad[] = []
+  const declined: Array<{ player: Player; nation: string; reason: DeclineReason; strength: number }> = []
   for (const [nation, list] of byNation) {
-    const picks = selectNationalTeam(list, { forwards: 14, defensemen: 8, goalies: 3 })
+    let picks = selectNationalTeam(list, quotas)
+    const no: Array<{ player: Player; reason: DeclineReason }> = []
+    if (args.decide) {
+      const asked = new Set<string>()
+      for (let round = 0; round < 12; round++) {
+        let changed = false
+        for (const pk of picks) {
+          const id = pk.player.id as string
+          if (asked.has(id)) continue
+          asked.add(id)
+          const reason = args.decide(pk.player)
+          if (reason) { no.push({ player: pk.player, reason }); changed = true }
+        }
+        if (!changed) break
+        const out = new Set(no.map((d) => d.player.id as string))
+        picks = selectNationalTeam(list.filter((p) => !out.has(p.id as string)), quotas)
+      }
+    }
     const gs = picks.filter((pk) => pk.slot === 'G').length
-    if (picks.length < 20 || gs < 2) continue
-    const skaters = picks.filter((pk) => pk.slot !== 'G').map((pk) => ratedOverall(pk.player)).sort((a, b) => b - a)
-    const goalie = Math.max(...picks.filter((pk) => pk.slot === 'G').map((pk) => ratedOverall(pk.player)))
-    const strength = skaters.slice(0, 18).reduce((s, v) => s + v, 0) / Math.min(18, skaters.length) * 0.8 + goalie * 0.2
-    squads.push({ nation, strength, team: nationalTeam(nation, picks.map((pk) => pk.player), args.players, args.tactics, args.tag) })
+    if (picks.length < minPlayers || gs < 2) continue
+    const roster = picks.map((pk) => pk.player)
+    const strength = squadStrength(roster)
+    squads.push({ nation, strength, team: nationalTeam(nation, roster, args.players, args.tactics, args.tag) })
+    for (const d of no) declined.push({ ...d, nation, strength })
   }
   squads.sort((a, b) => b.strength - a.strength || (a.nation < b.nation ? -1 : 1))
-  return squads.slice(0, args.fieldSize)
+  const field = squads.slice(0, args.fieldSize)
+  // Only a nation that travels has turned anyone down.
+  if (args.declined) {
+    const going = new Set(field.map((s) => s.nation))
+    for (const d of declined) if (going.has(d.nation)) args.declined.push({ player: d.player, nation: d.nation, reason: d.reason })
+  }
+  return field
+}
+
+/**
+ * Rebuild the field from squads named days earlier. A named player hurt (or
+ * gone) in the meantime is replaced from `pool` — the best healthy man at his
+ * position who was not named; squads are re-ranked by strength.
+ */
+export function squadsFromRosters(args: {
+  rosters: Array<[string, string[]]>
+  pool: Iterable<Player>
+  players: Map<PlayerId, Player>
+  tactics: TeamTactics
+  tag: string
+}): { squads: Squad[]; replaced: Array<{ out: Player; in: Player; nation: string }> } {
+  const grp = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+  const named = new Set(args.rosters.flatMap(([, ids]) => ids))
+  const spare = new Map<string, Player[]>()
+  for (const p of args.pool) {
+    const nat = nationKey(p)
+    if (!nat || named.has(p.id as string) || p.injuryStatus !== null) continue
+    const l = spare.get(nat) ?? []
+    l.push(p)
+    spare.set(nat, l)
+  }
+  for (const l of spare.values()) l.sort((a, b) => ratedOverall(b) - ratedOverall(a))
+  const replaced: Array<{ out: Player; in: Player; nation: string }> = []
+  const squads: Squad[] = []
+  for (const [nation, ids] of args.rosters) {
+    const roster: Player[] = []
+    for (const id of ids) {
+      const p = args.players.get(id as PlayerId)
+      if (p && p.injuryStatus === null && p.retiredYear === undefined) { roster.push(p); continue }
+      if (!p) continue
+      const bench = spare.get(nation) ?? []
+      const i = bench.findIndex((x) => grp(x) === grp(p))
+      if (i >= 0) {
+        const sub = bench.splice(i, 1)[0]!
+        roster.push(sub)
+        replaced.push({ out: p, in: sub, nation })
+      }
+    }
+    if (roster.length < 18 || roster.filter((p) => p.position === 'G').length < 1) continue
+    squads.push({ nation, strength: squadStrength(roster), team: nationalTeam(nation, roster, args.players, args.tactics, args.tag) })
+  }
+  squads.sort((a, b) => b.strength - a.strength || (a.nation < b.nation ? -1 : 1))
+  return { squads, replaced }
+}
+
+/** FNV-1a: a stable per-player seed for the invitation answer. */
+function hashId(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return h >>> 0
+}
+
+/**
+ * Does he accept a World Championship invitation? Real reasons, read off the
+ * player as he is: still hurt, run down after a long season, a veteran picking
+ * his summers, a contract year he will not risk, or a plain no. Deterministic
+ * from the seed and his id; null = he is coming.
+ */
+export function worldChampionshipAnswer(p: Player, ctx: { seed: number; contractYear: boolean; nhl: boolean }): DeclineReason | null {
+  if (p.injuryStatus !== null) return 'injury'
+  // A European pro in his domestic league almost always goes; an NHL player
+  // after an 82-game season is a harder sell.
+  let chance = ctx.nhl ? 0.07 : 0.02
+  let reason: DeclineReason = 'personal'
+  let top = 0
+  const weigh = (w: number, r: DeclineReason): void => {
+    chance += w
+    if (w > top) { top = w; reason = r }
+  }
+  if (p.fatigue >= 55) weigh(0.1 + (p.fatigue - 55) / 200, 'fatigue')
+  if (p.age >= 34) weigh(0.35, 'veteran')
+  else if (p.age >= 31) weigh(ctx.nhl ? 0.12 : 0.05, 'veteran')
+  if (ctx.contractYear && ctx.nhl) weigh(0.15, 'contract')
+  // Pride in the shirt: a professional, driven player says yes more often.
+  const pers = p.personality
+  if (pers) chance -= ((pers.professionalism - 10) + (pers.ambition - 10)) * 0.006
+  chance = Math.max(0.02, Math.min(0.8, chance))
+  const roll = new Rng(deriveSeed(ctx.seed, hashId(p.id as string))).next()
+  return roll < chance ? reason : null
 }
 
 /* ───────────────────────── games ───────────────────────── */
@@ -217,7 +358,7 @@ function finish(ctx: Ctx, kind: IntlEventKind, year: number, squads: Squad[], pl
   const bestF = skaters.filter((l) => l.position !== 'D').sort(byPts)
   const allStars = [goalies[0], bestD[0], bestD[1], bestF[0], bestF[1], bestF[2]].filter((x): x is IntlPlayerLine => !!x)
   // MVP: the best scorer from a medal nation (a hot goalie on the champion can steal it).
-  const champGoalie = goalies.find((g) => g.nation === placing[0]?.nation && svp(g) >= 0.935)
+  const champGoalie = goalies.find((g) => g.nation === placing[0]?.nation && g.gp >= 3 && svp(g) >= 0.935)
   const mvp = champGoalie ?? [...skaters].filter((l) => medalNations.has(l.nation)).sort(byPts)[0] ?? leaders[0] ?? null
   const rosters: Array<[string, string[]]> = squads.map((s) => [s.nation, s.team.roster.map((id) => id as string)])
   const record: IntlEventRecord = {
@@ -245,9 +386,61 @@ function makeCtx(players: Map<PlayerId, Player>, seed: number, squads: Squad[]):
   return { players, seed, gi: 0, lines: new Map(), injuryRng: new Rng(deriveSeed(seed, 0x1a)), injured: [], nationOf }
 }
 
+type RunArgs = { squads: Squad[]; players: Map<PlayerId, Player>; year: number; seed: number }
+
 /** IIHF World Junior Championship. Needs ≥ 8 nations. */
-export function runWorldJuniors(args: { squads: Squad[]; players: Map<PlayerId, Player>; year: number; seed: number }): TournamentResult | null {
-  const squads = args.squads.slice(0, 10)
+export function runWorldJuniors(args: RunArgs): TournamentResult | null {
+  return runGroupsToQuarters('worldJuniors', args, 10)
+}
+
+/** The senior World Championship: up to 16 nations in two groups of eight,
+ *  then quarter-finals, semis, bronze and gold. */
+export function runWorldChampionship(args: RunArgs): TournamentResult | null {
+  return runGroupsToQuarters('worldChampionship', args, 16)
+}
+
+/** U18 Worlds: the World Juniors format for ten nations; a thinner world plays
+ *  a round robin and medal games. */
+export function runU18Worlds(args: RunArgs): TournamentResult | null {
+  return args.squads.length >= 8 ? runGroupsToQuarters('u18Worlds', args, 10) : runRoundRobinFinal('u18Worlds', args)
+}
+
+/** The Summer U18 Cup: eight nations in two groups of four; the top two of each
+ *  cross over in the semi-finals, then bronze and gold. A thinner world plays a
+ *  round robin and medal games. */
+export function runSummerU18(args: RunArgs): TournamentResult | null {
+  if (args.squads.length < 8) return runRoundRobinFinal('u18Summer', args)
+  const squads = args.squads.slice(0, 8)
+  const ctx = makeCtx(args.players, args.seed, squads)
+  const A: Squad[] = []; const B: Squad[] = []
+  squads.forEach((s, i) => ((i % 4 === 0 || i % 4 === 3) ? A : B).push(s))
+  const ga = roundRobin(ctx, A)
+  const gb = roundRobin(ctx, B)
+  const sf1 = play(ctx, ga[0]!.squad, gb[1]!.squad, true)
+  const sf2 = play(ctx, gb[0]!.squad, ga[1]!.squad, true)
+  const bronze = play(ctx, sf1.loser, sf2.loser, true)
+  const gold = play(ctx, sf1.winner, sf2.winner, true)
+  const out = [...ga.slice(2), ...gb.slice(2)].sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.squad.strength - a.squad.strength).map((r) => r.squad)
+  return finish(ctx, 'u18Summer', args.year, squads, [gold.winner, gold.loser, bronze.winner, bronze.loser, ...out], gold)
+}
+
+/** A short field (4–7 nations): one round robin, the top two play for gold and
+ *  the next two for bronze. */
+function runRoundRobinFinal(kind: IntlEventKind, args: RunArgs): TournamentResult | null {
+  const squads = args.squads.slice(0, 7)
+  if (squads.length < 4) return null
+  const ctx = makeCtx(args.players, args.seed, squads)
+  const table = roundRobin(ctx, squads)
+  const bronze = play(ctx, table[2]!.squad, table[3]!.squad, true)
+  const final = play(ctx, table[0]!.squad, table[1]!.squad, true)
+  const placing = [final.winner, final.loser, bronze.winner, bronze.loser, ...table.slice(4).map((r) => r.squad)]
+  return finish(ctx, kind, args.year, squads, placing, final)
+}
+
+/** Two serpentine-seeded groups, the top four of each to the quarter-finals,
+ *  then semis, bronze and gold. Needs ≥ 8 nations. */
+function runGroupsToQuarters(kind: IntlEventKind, args: RunArgs, maxField: number): TournamentResult | null {
+  const squads = args.squads.slice(0, maxField)
   if (squads.length < 8) return null
   const ctx = makeCtx(args.players, args.seed, squads)
   // Serpentine seeding into two groups.
@@ -266,7 +459,7 @@ export function runWorldJuniors(args: { squads: Squad[]; players: Map<PlayerId, 
   const qfLosers = qfWinners.map((g) => g.loser)
   const out = [...ga.slice(4), ...gb.slice(4)].map((r) => r.squad)
   const placing = [gold.winner, gold.loser, bronze.winner, bronze.loser, ...qfLosers.sort((a, b) => b.strength - a.strength), ...out]
-  return finish(ctx, 'worldJuniors', args.year, squads, placing, gold)
+  return finish(ctx, kind, args.year, squads, placing, gold)
 }
 
 /** Olympic men's tournament (12 nations; smaller fields degrade gracefully to 8). */

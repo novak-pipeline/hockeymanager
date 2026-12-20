@@ -1,8 +1,8 @@
 {
   "name": "the-show-fhm",
-  "productName": "The Show: Franchise Hockey Manager",
+  "productName": "Dynasty Hockey Manager",
   "version": "0.0.1",
-  "description": "The Show: Franchise Hockey Manager — single-player hockey management simulation (Football Manager / EHM spirit).",
+  "description": "Dynasty Hockey Manager — single-player hockey management simulation (Football Manager / EHM spirit).",
   "author": "max",
   "license": "UNLICENSED",
   "private": true,
@@ -22,9 +22,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "ui:snap": "electron-vite build && node scripts/dev/ui-snapshot.mjs",
+    "viewer-truth": "electron-vite build && node scripts/dev/viewer-truth.mjs",
+    "reel": "electron-vite build && node scripts/dev/viewer-truth.mjs --record",
     "ui:audit": "electron-vite build && node scripts/dev/ui-snapshot.mjs --audit-only",
+    "qa:bots": "electron-vite build && node scripts/dev/qa-bots/run.mjs",
     "ui:verify-roster-view": "electron-vite build && node scripts/dev/verify-roster-view.mjs",
+    "code-map": "node scripts/dev/code-map.mjs",
     "build:athletes": "node scripts/blender/build.mjs",
+    "build:office": "node scripts/blender/office/build.mjs",
+    "build:arena": "node scripts/blender/arena/build.mjs",
+    "build:sfx": "node scripts/sfx/build.mjs",
     "import:owner-assets": "node scripts/blender/import_owner.mjs",
     "autopilot": "AP_RUN=1 npx vitest run src/engine/career/autopilot/run.harness.test.ts --no-file-parallelism",
     "autopilot:watch": "node scripts/dev/autopilot-watch.mjs",
@@ -34,10 +41,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.104.1",
+    "@dimforge/rapier3d-compat": "0.12.0",
     "@phosphor-icons/react": "2.1.10",
     "electron-updater": "6.3.9",
     "framer-motion": "12.42.2",
-    "kokoro-js": "1.2.1",
     "pixi.js": "8.18.1",
     "react": "18.3.1",
     "react-dom": "18.3.1",
@@ -57,8 +64,5 @@
     "typescript": "5.9.3",
     "vite": "7.3.5",
     "vitest": "4.1.8"
-  },
-  "optionalDependencies": {
-    "node-llama-cpp": "3.19.0"
   }
 }

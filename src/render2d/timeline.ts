@@ -9,7 +9,7 @@
  * reads this.
  */
 import type { FrameEvent, GameStream, PlayerId, SkaterSnapshot, XY } from '@domain'
-import { isEvent } from '@domain'
+import { isEvent, playAbsT, streamPeriodBases, streamPeriodLengths } from '@domain'
 
 const REGULATION_PERIOD_SECONDS = 1200
 
@@ -42,6 +42,7 @@ export function absTime(period: number, t: number): number {
  * drifts by minutes once a playoff game reaches a second overtime.
  */
 export function periodBases(stream: GameStream): Map<number, number> {
+  if (stream.some((e) => e.playT !== undefined)) return streamPeriodBases(stream) // the agent engine: playback bases (W3 S3)
   // Frames first — they define the period the way MatchTimeline sees it. Streams
   // with no positional frames (the quick sim, synthetic test streams) fall back
   // to their other events so the helper still places them.
@@ -86,6 +87,14 @@ export interface PosSnapshot {
   /** Body facing per skater index, radians in rink feet (agent engine; absent = infer from travel). */
   homeFacing?: (number | undefined)[]
   awayFacing?: (number | undefined)[]
+  /** The goalies' chest facing, radians in rink feet (agent engine since 2026-12-07; absent = face the puck). */
+  homeGoalieFacing?: number
+  awayGoalieFacing?: number
+  /** The agent engine's job per skater index (W3: "puck", "chase", "mark:<id>"…; absent = not emitted). */
+  homeJobs?: (string | undefined)[]
+  awayJobs?: (string | undefined)[]
+  /** W3 S7: the sim's camera focus (where the play is about to be), normalized; live play only. */
+  focus?: XY
 }
 
 export interface ClockLabel {
@@ -159,6 +168,18 @@ export class MatchTimeline {
    * faceoff dot.
    */
   private readonly stoppages: StoppageMark[] = []
+  /** Shot / pass releases (absT, who) — the carrier lets go AT the event, not at the next 4 Hz frame. */
+  private readonly releases: Array<{ absT: number; by: PlayerId }> = []
+  /**
+   * Shots released BETWEEN two frames (a one-timer: the pass comes in and the
+   * shot goes out inside one 0.25 s span), with the puck's own spot at the
+   * release. The frames on either side never state that spot, so the straight
+   * line between them cut the corner: the drawn puck turned for the net up to
+   * 11.5 ft short of the shooter's stick and the shot left from empty ice
+   * (owner, 2026-11: "the puck wasn't even near them when they go into the
+   * shooting animation"). sampleAt() runs the puck through it.
+   */
+  private readonly shotKnots: Array<{ absT: number; x: number; y: number }> = []
   /**
    * Absolute clock offset at the start of each period (1-indexed).
    * Regulation periods are each 1200 s; OT periods (4+) derive their length
@@ -171,6 +192,8 @@ export class MatchTimeline {
    * Falls back to REGULATION_PERIOD_SECONDS for periods with no frames.
    */
   private readonly periodLength: Map<number, number> = new Map()
+  /** The official (clock) length of each period: 1200 in regulation, the latest clock in OT. */
+  private readonly clockLength: Map<number, number> = new Map()
   /**
    * Dead-puck windows [from, to): a whistle or a goal until the next faceoff
    * (clipped to the period's end). The engine keeps its clock running through
@@ -184,39 +207,47 @@ export class MatchTimeline {
   readonly awayFinal: number
 
   constructor(stream: GameStream, isHomePlayer: (id: PlayerId) => boolean) {
-    // First pass: find the max frame.t per period to know each period's length.
-    const maxT = new Map<number, number>()
-    for (const ev of stream) {
-      if (isEvent(ev, 'frame')) {
-        const prev = maxT.get(ev.period) ?? 0
-        if (ev.t > prev) maxT.set(ev.period, ev.t)
-      }
+    // Period bases and lengths on the PLAYBACK timeline (@domain/streamTime):
+    // regulation 1200 s and OT from the stream, or the agent engine's playT
+    // (its clock stops at whistles, so a period runs longer on screen).
+    const bases = streamPeriodBases(stream)
+    const lens = streamPeriodLengths(stream, bases)
+    for (const p of [...bases.keys()].sort((a, b) => a - b)) {
+      if (!stream.some((e) => e.period === p && e.type === 'frame')) continue
+      this.periodBase.set(p, bases.get(p)!)
+      this.periodLength.set(p, lens.get(p) ?? REGULATION_PERIOD_SECONDS)
+      // the period's OFFICIAL length (the clock): 1200 in regulation, the latest clock seen in OT
+      let maxClock = 0
+      for (const e of stream) if (e.period === p && e.type === 'frame' && e.t > maxClock) maxClock = e.t
+      this.clockLength.set(p, p <= 3 ? REGULATION_PERIOD_SECONDS : maxClock || (lens.get(p) ?? REGULATION_PERIOD_SECONDS))
     }
-
-    // Build the absolute base offset for each period in ascending order.
-    // Periods are guaranteed to be in 1, 2, 3[, 4[, 5...]] order.
-    const allPeriods = [...maxT.keys()].sort((a, b) => a - b)
-    let base = 0
-    for (const p of allPeriods) {
-      this.periodBase.set(p, base)
-      const len = p <= 3 ? REGULATION_PERIOD_SECONDS : (maxT.get(p) ?? REGULATION_PERIOD_SECONDS)
-      this.periodLength.set(p, len)
-      base += len
-    }
+    const at = (ev: GameStream[number]): number => playAbsT(ev, this.periodBase)
 
     // Second pass: index frames + goals + stoppages with their true absolute times.
+    let lastShotEnd = -Infinity
     for (const ev of stream) {
       if (isEvent(ev, 'frame')) {
-        const pBase = this.periodBase.get(ev.period) ?? (ev.period - 1) * REGULATION_PERIOD_SECONDS
-        this.frames.push({ absT: pBase + ev.t, frame: ev })
+        this.frames.push({ absT: at(ev), frame: ev })
       } else if (isEvent(ev, 'goal')) {
-        const pBase = this.periodBase.get(ev.period) ?? (ev.period - 1) * REGULATION_PERIOD_SECONDS
-        this.goals.push({ absT: pBase + ev.t, home: isHomePlayer(ev.scorer) })
+        this.goals.push({ absT: at(ev), home: isHomePlayer(ev.scorer) })
       } else if (isEvent(ev, 'whistle') || isEvent(ev, 'faceoff')) {
         // Index stoppages so sampleAt() can snap the puck at stoppage boundaries
         // instead of lerping it across the ice to the new faceoff position.
-        const pBase = this.periodBase.get(ev.period) ?? (ev.period - 1) * REGULATION_PERIOD_SECONDS
-        this.stoppages.push({ absT: pBase + ev.t })
+        const st = at(ev)
+        // …except the whistle that ENDS a shot (a frozen save, a goal): the puck
+        // is still flying into the goalie / the net there, and snapping made
+        // every such shot vanish off the blade and appear at the net (W2, VT3).
+        if (isEvent(ev, 'faceoff') || st - lastShotEnd > 0.3) this.stoppages.push({ absT: st })
+      }
+      if (isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) {
+        this.releases.push({ absT: at(ev), by: ev.shooter })
+        // (a tip is stamped at the point shot, with the tipper's spot: the puck is not there yet)
+        if (ev.shotType !== 'tip') this.shotKnots.push({ absT: at(ev), x: ev.from.x, y: ev.from.y })
+      } else if (isEvent(ev, 'pass')) {
+        this.releases.push({ absT: at(ev), by: ev.from })
+      }
+      if (isEvent(ev, 'save') || isEvent(ev, 'goal')) {
+        lastShotEnd = at(ev)
       }
     }
     // stoppages are already in stream order (ascending absT)
@@ -226,8 +257,7 @@ export class MatchTimeline {
     for (const ev of stream) {
       const open = isEvent(ev, 'whistle') || isEvent(ev, 'goal')
       if (!open && !isEvent(ev, 'faceoff')) continue
-      const pBase = this.periodBase.get(ev.period) ?? (ev.period - 1) * REGULATION_PERIOD_SECONDS
-      marks.push({ absT: pBase + ev.t, open, period: ev.period })
+      marks.push({ absT: at(ev), open, period: ev.period })
     }
     marks.sort((x, y) => x.absT - y.absT || (x.open === y.open ? 0 : x.open ? -1 : 1))
     let openAt: { absT: number; period: number } | null = null
@@ -244,6 +274,9 @@ export class MatchTimeline {
       }
     }
     this.duration = this.frames.length ? this.frames[this.frames.length - 1].absT : 0
+    // A goal in the last instant of the game (after the final 4 Hz frame) still
+    // happens before the end: the timeline runs until it.
+    for (const g of this.goals) if (g.absT > this.duration) this.duration = g.absT
     let h = 0
     let a = 0
     for (const g of this.goals) g.home ? h++ : a++
@@ -268,6 +301,23 @@ export class MatchTimeline {
   }
 
   /** Interpolated positions at an absolute time. */
+  /** Did `carrier` release the puck (shot / pass) in [fromT, absT]? (W2: the puck
+   *  leaves the blade at the release, so a 4 Hz frame can't keep it stuck there
+   *  for up to 0.25 s and then teleport it — "shots happen instantly".) */
+  private releasedBy(carrier: PlayerId | null, fromT: number, absT: number): boolean {
+    if (carrier === null) return false
+    const r = this.releases
+    let lo = 0
+    let hi = r.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (r[mid]!.absT < fromT - 1e-6) lo = mid + 1
+      else hi = mid
+    }
+    for (let k = lo; k < r.length && r[k]!.absT <= absT + 1e-6; k++) if (r[k]!.by === carrier) return true
+    return false
+  }
+
   sampleAt(absT: number): PosSnapshot | null {
     const i = this.frameIndexAt(absT)
     if (i < 0) return null
@@ -275,6 +325,12 @@ export class MatchTimeline {
     const next = this.frames[i + 1]
     if (!next) return snapshotOf(a)
     const b = next.frame
+    // A period's last frame holds until the horn (W3 S9b, the exit period's
+    // VT8 / VT20 reds): blending it into the next period's opening frame slid
+    // the line on the ice toward the opening draw, handed the rigs to the next
+    // period's men mid-ice and drew the puck 94 ft in one frame - the two
+    // frames are different pieces of hockey with an intermission between.
+    if (b.period !== a.period) return snapshotOf(a)
     const frameAT = this.frames[i].absT
     const frameBT = next.absT
     const span = frameBT - frameAT
@@ -300,21 +356,39 @@ export class MatchTimeline {
       this.firstStoppageBetween(this.frames[i - 1].absT, frameAT) === null &&
       this.firstStoppageBetween(frameBT, this.frames[i + 2].absT) === null
 
+    // The puck is drawn on the straight line between frames, not the spline
+    // (W3 S8, reel S7 VT20): it travels in straight lines between contacts,
+    // and a spline through a release (slow on the blade, then fast) eased in
+    // and caught up - the drawn puck sped up ~12 ft/s over the frames after a
+    // pass or a rim, faster than the sim's ever went - and bulged round a
+    // corner 1 ft outside the boards. A chord between two points on the sheet
+    // stays on it (the rink is convex) and never outruns the sim's puck.
+    // ...and through a shot released inside the span: into the release spot at
+    // the pace it arrived, out of it at the shot's (the two legs the sim played).
+    const knot = stoppageT === null ? this.shotKnotBetween(frameAT, frameBT, a.puck, b.puck) : null
     const puck = stoppageT !== null
       ? (absT < stoppageT ? { ...a.puck } : { ...b.puck })
-      : smooth
-        ? splineXY(prev!.puck, a.puck, b.puck, after!.puck, f)
+      : knot !== null
+        ? (absT < knot.absT
+          ? lerpXY(a.puck, knot, (absT - frameAT) / (knot.absT - frameAT))
+          : lerpXY(knot, b.puck, (absT - knot.absT) / (frameBT - knot.absT)))
         : lerpXY(a.puck, b.puck, f)
 
-    // For player IDs use the dominant frame (same side-selection as carrier/blendOne)
-    const dom = f < 0.5 ? a : b
+    // For player IDs use the dominant frame (same side-selection as carrier/blendOne).
+    // Across a stoppage the side is chosen by the stoppage, not the half-way mark
+    // (owner reel 2026-11, VT8: a stoppage change at the penalty whistle took four
+    // men off the ice in the last live frames before the whistle, so the renderer
+    // read them as gone in live play and dropped them mid-ice instead of walking
+    // them to the bench in the dead time).
+    const useB = stoppageT !== null ? absT >= stoppageT : f >= 0.5
+    const dom = useB ? b : a
     return {
-      home: blend(a.home, b.home, f, smooth ? prev!.home : undefined, smooth ? after!.home : undefined),
-      away: blend(a.away, b.away, f, smooth ? prev!.away : undefined, smooth ? after!.away : undefined),
+      home: blend(a.home, b.home, f, smooth ? prev!.home : undefined, smooth ? after!.home : undefined, useB),
+      away: blend(a.away, b.away, f, smooth ? prev!.away : undefined, smooth ? after!.away : undefined, useB),
       homeGoalie: blendOne(a.homeGoalie, b.homeGoalie, f, smooth ? prev!.homeGoalie : undefined, smooth ? after!.homeGoalie : undefined),
       awayGoalie: blendOne(a.awayGoalie, b.awayGoalie, f, smooth ? prev!.awayGoalie : undefined, smooth ? after!.awayGoalie : undefined),
       puck,
-      carrier: dom.puckCarrier,
+      carrier: this.releasedBy(dom.puckCarrier, frameAT, absT) || leftHim(a, b) ? null : dom.puckCarrier,
       homeIds: dom.home.map((s) => s.player),
       awayIds: dom.away.map((s) => s.player),
       homeGoalieId: dom.homeGoalie.player,
@@ -323,7 +397,36 @@ export class MatchTimeline {
         ? { puckZ: stoppageT !== null ? (absT < stoppageT ? a.puckZ ?? 0 : b.puckZ ?? 0) : (a.puckZ ?? 0) + ((b.puckZ ?? 0) - (a.puckZ ?? 0)) * f }
         : {}),
       ...(dom.home.some((s) => s.facing !== undefined) ? { homeFacing: blendFacing(a.home, b.home, f), awayFacing: blendFacing(a.away, b.away, f) } : {}),
+      ...(dom.homeGoalie.facing !== undefined && dom.awayGoalie.facing !== undefined
+        ? { homeGoalieFacing: blendFacing([a.homeGoalie], [b.homeGoalie], f)[0] ?? dom.homeGoalie.facing, awayGoalieFacing: blendFacing([a.awayGoalie], [b.awayGoalie], f)[0] ?? dom.awayGoalie.facing }
+        : {}),
+      ...jobsOf(dom),
+      ...focusOf(a, b, f, stoppageT),
     }
+  }
+
+  /**
+   * The shot released strictly inside (frameAT, frameBT), if the frames agree
+   * the puck was at its release spot: both legs (frame A → the spot, the spot →
+   * frame B) within what a puck can cover. A spot the puck could not have been
+   * at (another engine's stream, an event stamped away from the puck) is left
+   * out and the span stays a straight line.
+   */
+  private shotKnotBetween(frameAT: number, frameBT: number, pa: XY, pb: XY): { absT: number; x: number; y: number } | null {
+    const s = this.shotKnots
+    let lo = 0
+    let hi = s.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (s[mid]!.absT < frameAT + KNOT_EDGE_S) lo = mid + 1
+      else hi = mid
+    }
+    const k = s[lo]
+    if (k === undefined || k.absT > frameBT - KNOT_EDGE_S) return null
+    const ft = (p: XY, q: XY): number => Math.hypot((p.x - q.x) * 100, (p.y - q.y) * 42.5)
+    if (ft(pa, k) > KNOT_MAX_FTS * (k.absT - frameAT) + KNOT_SLACK_FT) return null
+    if (ft(k, pb) > KNOT_MAX_FTS * (frameBT - k.absT) + KNOT_SLACK_FT) return null
+    return k
   }
 
   /**
@@ -401,14 +504,50 @@ export class MatchTimeline {
       periodStart = (period - 1) * REGULATION_PERIOD_SECONDS
       periodLen = REGULATION_PERIOD_SECONDS
     }
-    const elapsed = absT - periodStart
-    const remaining = Math.max(0, periodLen - elapsed)
+    // The official clock: the frames' t (the agent engine stops it at every
+    // whistle, so playback time and clock time part ways), interpolated
+    // between two frames of this period; no frames → the playback offset.
+    let elapsed = absT - periodStart
+    const clockLen = this.clockLength.get(period) ?? periodLen
+    const i = this.frameIndexAt(absT)
+    if (i >= 0 && this.frames[i].frame.period === period) {
+      const a = this.frames[i]
+      const b = this.frames[i + 1]
+      elapsed = a.frame.t
+      if (b && b.frame.period === period && b.absT > a.absT && b.frame.t > a.frame.t && absT > a.absT) {
+        elapsed = a.frame.t + (b.frame.t - a.frame.t) * Math.min(1, (absT - a.absT) / (b.absT - a.absT))
+      } else if (!b || b.frame.period !== period) elapsed = a.frame.t + Math.max(0, absT - a.absT) // past the period's last frame: the clock runs out
+    }
+    const remaining = Math.max(0, clockLen - elapsed)
     const r = Math.ceil(remaining)
     const mm = Math.floor(r / 60)
     const ss = r % 60
     return { period, text: `${mm}:${ss.toString().padStart(2, '0')}` }
   }
 }
+
+/**
+ * The puck leaves its carrier over this span (W3 S9b, exit-period VT20): frame A
+ * has a carrier, frame B none, and in B the puck is out of his reach. The puck is
+ * drawn on the straight line from A's spot, so it is off his blade from A on, and
+ * he stops carrying it then. Before, the dominant-frame rule kept him the carrier
+ * to the span's midpoint when no release event named him - a blocked shot (its
+ * event sits at the block) or the shot a team-mate tipped (the event names the
+ * tipper) - and the detectors read a 150 ft/s "carried" puck.
+ */
+function leftHim(a: FrameEvent, b: FrameEvent): boolean {
+  if (a.puckCarrier === null || b.puckCarrier !== null) return false
+  const c = b.home.find((s) => s.player === a.puckCarrier) ?? b.away.find((s) => s.player === a.puckCarrier)
+  if (!c) return false
+  return Math.hypot((c.pos.x - b.puck.x) * 100, (c.pos.y - b.puck.y) * 42.5) > RELEASED_FT
+}
+/** Beyond stick reach of the man who had it (ft). */
+const RELEASED_FT = 6
+/** A shot this close to a frame (s) is on it: the frame states the puck's spot itself. */
+const KNOT_EDGE_S = 0.01
+/** No puck is faster than this (ft/s; the hardest shots are ~160), plus the position slack (ft). */
+const KNOT_MAX_FTS = 175
+const KNOT_SLACK_FT = 1
 
 function snapshotOf(frame: FrameEvent): PosSnapshot {
   return {
@@ -424,15 +563,34 @@ function snapshotOf(frame: FrameEvent): PosSnapshot {
     awayGoalieId: frame.awayGoalie.player,
     ...(frame.puckZ !== undefined ? { puckZ: frame.puckZ } : {}),
     ...(frame.home.some((s) => s.facing !== undefined) ? { homeFacing: frame.home.map((s) => s.facing), awayFacing: frame.away.map((s) => s.facing) } : {}),
+    ...(frame.homeGoalie.facing !== undefined && frame.awayGoalie.facing !== undefined ? { homeGoalieFacing: frame.homeGoalie.facing, awayGoalieFacing: frame.awayGoalie.facing } : {}),
+    ...jobsOf(frame),
+    ...(frame.focus ? { focus: { ...frame.focus } } : {}),
   }
+}
+
+/** The sim's focus between two frames (W3 S7): lerped while both carry one, else the one that does. */
+function focusOf(a: FrameEvent, b: FrameEvent, f: number, stoppageT: number | null): Pick<PosSnapshot, 'focus'> {
+  if (a.focus && b.focus && stoppageT === null) return { focus: lerpXY(a.focus, b.focus, f) }
+  const one = f < 0.5 ? a.focus ?? null : b.focus ?? null
+  return one ? { focus: { ...one } } : {}
+}
+
+/** Jobs per skater index, when the engine emits them (additive W3 field). */
+function jobsOf(frame: FrameEvent): Pick<PosSnapshot, 'homeJobs' | 'awayJobs'> {
+  if (!frame.home.some((s) => s.job !== undefined) && !frame.away.some((s) => s.job !== undefined)) return {}
+  return { homeJobs: frame.home.map((s) => s.job), awayJobs: frame.away.map((s) => s.job) }
 }
 
 /** Facing per slot: shortest-arc blend when the same player holds it, else the later frame's. */
 function blendFacing(a: SkaterSnapshot[], b: SkaterSnapshot[], f: number): (number | undefined)[] {
-  return b.map((bs, i) => {
-    const as = a[i]
-    if (bs.facing === undefined) return undefined
-    if (!as || as.player !== bs.player || as.facing === undefined) return bs.facing
+  // dominant-frame order, matched by player id (as blend())
+  const dom = f < 0.5 ? a : b
+  return dom.map((ds) => {
+    const as = a.find((x) => x.player === ds.player)
+    const bs = b.find((x) => x.player === ds.player) ?? ds
+    if (bs.facing === undefined) return as?.facing
+    if (!as || as.facing === undefined) return bs.facing
     const d = Math.atan2(Math.sin(bs.facing - as.facing), Math.cos(bs.facing - as.facing))
     return as.facing + d * f
   })
@@ -447,15 +605,23 @@ type Slot = { player: PlayerId; pos: XY }
  * the slot across all four, the path is splined instead of straight-lined (see
  * splineXY), which is what keeps fast playback readable.
  */
-function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[]): XY[] {
-  return b.map((bs, i) => {
-    const as = a[i]
-    if (!as || as.player !== bs.player) return { ...bs.pos }
-    const ps = p?.[i]
-    const ns = n?.[i]
-    if (ps && ns && ps.player === as.player && ns.player === bs.player) {
-      return splineXY(ps.pos, as.pos, bs.pos, ns.pos, f)
-    }
+/**
+ * Skater positions in the DOMINANT frame's slot order (the ids the snapshot
+ * reports), each blended by PLAYER ID across the bracketing frames. Matching by
+ * slot index paired one player's id with another's position whenever a change
+ * reshuffled the slots between two frames (W2, VT2: a man drawn mid-ice while
+ * the sim had him at the bench door).
+ */
+function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[], useB = f >= 0.5): XY[] {
+  const dom = useB ? b : a
+  const find = (xs: Slot[] | undefined, id: Slot['player']): Slot | undefined => xs?.find((x) => x.player === id)
+  return dom.map((ds) => {
+    const as = find(a, ds.player)
+    const bs = find(b, ds.player)
+    if (!as || !bs) return { ...ds.pos }
+    const ps = find(p, ds.player)
+    const ns = find(n, ds.player)
+    if (ps && ns) return splineXY(ps.pos, as.pos, bs.pos, ns.pos, f)
     return lerpXY(as.pos, bs.pos, f)
   })
 }

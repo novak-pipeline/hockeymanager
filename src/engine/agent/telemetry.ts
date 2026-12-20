@@ -5,7 +5,44 @@
 import type { Body } from './physics'
 import type { HitResult } from './physical'
 
+/**
+ * Flow trace (measurement only): one record per think while a man carries the
+ * puck - where he is, what he chose (`why`: carry / protect / pass / dump /
+ * shoot, or the action he is committed to), what he was told to do, and what
+ * the nearest opponent is doing. Read by flow.measure.test.ts to find out why a
+ * carrier stands still with a checker on him.
+ */
+export interface CarrierTrace {
+  game: number
+  t: number
+  id: string
+  x: number
+  y: number
+  a: number
+  v: number
+  why: string
+  cmdV: number
+  cmdD: number
+  cmdArrive: boolean
+  held: number
+  oppD: number
+  oppV: number
+  oppJob: string
+  oppAct: string
+  oppHit: boolean
+  oppCmdV: number
+  oppCmdD: number
+  oppStun: number
+  /** Where the nearest opponent is (ft; wall-press measure: is he goal-side). */
+  oppX?: number
+  oppY?: number
+  stun: number
+}
+
 export interface AgentTelemetry {
+  /** Optional flow trace sink and the game index it stamps (measurement only). */
+  trace?: (r: CarrierTrace) => void
+  traceGame?: number
   frames: number
   liveSeconds: number
   /** Histogram of skater acceleration magnitude (ft/s², 1-wide bins 0..40). */
@@ -23,6 +60,8 @@ export interface AgentTelemetry {
   ozPasses: number
   ozBackPasses: number
   dumps: number
+  /** Board plays the carrier chose, by name (world.ts BoardPlay). */
+  boards: Record<string, number>
   shotAttempts: number
   unblocked: number
   missed: number
@@ -64,10 +103,30 @@ export interface AgentTelemetry {
   /** Carry entries by numbers: '<attackers>v<goal-side defenders>[T=transition] c<defenders caught up ice>'. */
   entryNumbers: Record<string, number>
   entryLog: string[]
+  /** 1-on-1 moves: attempted, won, and how many were on the goalie. */
+  dekes: number
+  dekesWon: number
+  dekesOnGoalie: number
+  dekesOnGoalieWon: number
+  /** Free-form debug counters (probes only). */
+  dbg: Record<string, number>
+  dbgLog: string[]
   /** Dirty/star hits answered at the next whistle (fight or roughing). */
   codeAnswers: number
+  /** Post-whistle scrums from rivalry heat (HEAT_PLAY). */
+  scrums: number
   /** Per-attempt diagnostics: distance, nearest defender, defenders in the house, seconds since the side won the puck. */
+  /** Every shot set-up (slot.measure): seconds, how it ended, the spot it was decided from and left from (ft off the goal line, off the middle). */
+  sets: Array<{ t: number; end: 'shot' | 'off' | 'pulled' | 'lost'; dx: number; dy: number; rx: number; ry: number; wait: number }>
   shotLog: { dist: number; nearest: number; house: number; poss: number; sinceEntry: number; held: number; carried: number; src: string }[]
+  /**
+   * W3 S6, the puck: contacts by surface; contacts that left the puck faster
+   * than it came in (no energy source: must be 0); the fastest free puck by
+   * what sent it (ft/s); loose-puck races and how many the man with the best
+   * predicted intercept won; free pucks that passed through a skater's stick
+   * reach between two substeps (the swept pickup check caught them).
+   */
+  puck: { contacts: Record<string, number>; gained: number; maxSpeed: Record<string, number>; overCap: number; races: number; raceWonPredicted: number; raceSideWon: number; swept: number }
   noteAccel(acc: number, speed: number): void
   noteOverlap(bodies: readonly Body[]): void
   noteHit(r: HitResult): void
@@ -89,6 +148,7 @@ export function emptyAgentTelemetry(): AgentTelemetry {
     ozPasses: 0,
     ozBackPasses: 0,
     dumps: 0,
+    boards: {},
     shotAttempts: 0,
     unblocked: 0,
     missed: 0,
@@ -129,8 +189,17 @@ export function emptyAgentTelemetry(): AgentTelemetry {
     battles: 0,
     entryNumbers: {},
     entryLog: [],
+    dekes: 0,
+    dekesWon: 0,
+    dekesOnGoalie: 0,
+    dekesOnGoalieWon: 0,
+    dbg: {},
+    dbgLog: [],
     codeAnswers: 0,
+    scrums: 0,
     shotLog: [],
+    sets: [],
+    puck: { contacts: {}, gained: 0, maxSpeed: {}, overCap: 0, races: 0, raceWonPredicted: 0, raceSideWon: 0, swept: 0 },
     noteAccel(acc, speed) {
       this.accelHist[Math.min(40, Math.floor(acc))]++
       this.speedHist[Math.min(40, Math.floor(speed))]++

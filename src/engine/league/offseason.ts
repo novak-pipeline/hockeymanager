@@ -42,9 +42,11 @@ import {
   type TeamId
 } from '@domain'
 import { FIRST_NAMES, LAST_NAMES } from '@data'
-import { computeComposites, invalidatePotentialRating, overall } from '@engine/ratings/composites'
-import { analystEdge } from '@engine/league/draftRankings'
+import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
+import { positionFactor } from './draftRankings'
+import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
+import { seasonBudget } from '@engine/league/inSeasonDevelopment'
 import { Rng as SeededRng, deriveSeed } from '@engine/shared/rng'
 import type { Rng } from '@engine/shared/rng'
 import { generateNationName } from '@data/nationNames'
@@ -274,6 +276,47 @@ export function expectedPointsFor(ovr: number, position: Position, _role: Player
   return Math.max(0.05, (forwardBase + posBonus) * defensemenScale)
 }
 
+/** Below this NHLe a league is junior hockey, not a men's league. */
+export const JUNIOR_LEAGUE_STRENGTH = 0.45
+
+/**
+ * `expectedPointsFor` is the NHL line of a man in his prime. Translated to NHLe, a
+ * teenager in junior doesn't reach it and isn't meant to. This is par for a man
+ * playing junior: the median NHLe points per game the world sim gives a junior
+ * skater of that composite, fitted to 79,000 junior skater-seasons (ages 16-21, 20+
+ * games) over two eight-season autopilot careers on the imported world (seeds 2029
+ * and 2031). Development reads a season against it, so the median junior reads 1.0.
+ *
+ * Measured against the NHL line it replaced (kept for men rated under 45), 84-100%
+ * of junior forwards rated under 35, which is every 16-year-old including the
+ * future stars, read as failing: each summer their ceiling fell by up to four
+ * points and their growth was halved. Defencemen, judged at 0.55 of the forward
+ * line when they produce about 0.72 of it, read 0.6-1.4 where forwards read
+ * 0.3-1.0, so defence ceilings rose relative to forwards' every year in junior.
+ */
+const JUNIOR_PAR_FORWARD: ReadonlyArray<readonly [number, number]> = [
+  [20, 0.026], [25, 0.034], [30, 0.046], [35, 0.065], [40, 0.098], [45, 0.136],
+  [50, 0.169], [55, 0.22], [60, 0.28], [65, 0.318], [70, 0.34], [99, 0.57],
+]
+/** Junior defencemen produce this share of a forward of the same composite (same fit: 0.65-0.80 by band). */
+const JUNIOR_PAR_DEFENCE_SHARE = 0.72
+
+/** Par NHLe points per game for a skater of `ovr` (composite) playing junior. */
+export function juniorParPoints(ovr: number, position: Position): number {
+  const t = JUNIOR_PAR_FORWARD
+  const x = Math.max(t[0]![0], Math.min(t[t.length - 1]![0], ovr))
+  let v = t[t.length - 1]![1]
+  for (let i = 1; i < t.length; i++) {
+    const [x1, y1] = t[i]!
+    if (x <= x1) {
+      const [x0, y0] = t[i - 1]!
+      v = y0 + (y1 - y0) * ((x - x0) / (x1 - x0))
+      break
+    }
+  }
+  return position === 'D' ? v * JUNIOR_PAR_DEFENCE_SHARE : v
+}
+
 /**
  * Annual development pass over every player: age +1, contract year burned,
  * attributes grown/declined per the model above, composites recomputed
@@ -413,7 +456,13 @@ export function developPlayers(args: {
       const personaFactor = 0.5 + (persona / 20) * 0.8
       const gamesFactor = 0.6 + 0.4 * Math.min(1, gamesPlayed(p.id) / 60)
       const baseRate = 0.12 + 0.03 * (peakAge - seasonAge)
-      const growthScale = args.growthScale ?? 1
+      // The summer takes only the share the season did not deliver. In-season passes
+      // round each attribute to a whole point, so anyone with a gap under about 16
+      // gains nothing in-season; the flat scale took his share of growth away anyway.
+      const scale = args.growthScale ?? 1
+      const seasonCap = seasonBudget(seasonAge, Math.max(0, overall(computeComposites(p.potential, p.role, p.position), p.position) - before))
+      const delivered = seasonCap > 0 ? Math.min(1, Math.max(0, p.seasonDevAccrued ?? 0) / seasonCap) : 1
+      const growthScale = scale + (1 - scale) * (1 - delivered)
       // Persistent per-player arc: busts under-develop, late bloomers over-develop.
       const arc = devArc(p.id as unknown as string)
       const bias = args.attributeBias ? args.attributeBias(p.id) : undefined
@@ -428,6 +477,9 @@ export function developPlayers(args: {
     }
 
     p.composites = computeComposites(p.ratings, p.role, p.position)
+    moveRatingAnchor(p, before)
+    if (seasonAge < peakAge) closeYouthAnchor(p)
+    fadeRatingLift(p)
     p.fatigue = 0
     p.form *= 0.3
     if (Math.abs(p.form) < 0.25) p.form = 0
@@ -651,6 +703,9 @@ export function processRetirements(args: {
   /** Optional: the season just finished, which `p.stats` does not yet hold at
    *  rollover time. Absent → fall back to his most recent recorded season. */
   form?: (p: Player) => RetirementForm | undefined
+  /** Men who have just committed to play on: an extension starting this summer. They still
+   *  roll, so the draw order is unchanged, but they do not retire on a deal they never played. */
+  stayingOn?: ReadonlySet<string>
 }): { retired: PlayerId[] } {
   const { players, teams, rng } = args
 
@@ -687,7 +742,7 @@ export function processRetirements(args: {
             injuryProneness: p.injuryProneness,
           })
         : 0
-    if (rng.chance(Math.max(byAge, washout))) retire(p)
+    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) retire(p)
   }
   return { retired }
 }
@@ -896,13 +951,27 @@ export function buildDraftClassFromPlayers(args: {
   productionOf?: (p: Player) => number
 }): DraftClass {
   const { year, eligible, count, rng, productionOf } = args
-  const consensus = eligible.map((p, i) => ({
-    playerId: p.id,
-    index: i,
-    score: overall(computeComposites(p.potential, p.role, p.position), p.position)
-      + (productionOf ? productionOf(p) : 0)
-      + rng.normal(0, 4),
-  }))
+  // Production counts against a man's own position. Read raw, a normal junior year
+  // is a negative bonus, so goalies (no scoring line, bonus 0) took a third to a
+  // half of every class, and defencemen, whose par sits lower, most of round one.
+  const groupOf = (p: Player): 'F' | 'D' => (p.position === 'D' ? 'D' : 'F')
+  const middleOf = (group: 'F' | 'D'): number => {
+    if (!productionOf) return 0
+    const bonuses = eligible.filter((p) => p.position !== 'G' && groupOf(p) === group).map(productionOf).sort((a, b) => a - b)
+    return bonuses[Math.floor(bonuses.length / 2)] ?? 0
+  }
+  const middle = { F: middleOf('F'), D: middleOf('D') }
+  const standing = (p: Player): number => (productionOf && p.position !== 'G' ? productionOf(p) - middle[groupOf(p)] : 0)
+  const consensus = eligible.map((p, i) => {
+    // The same goalie fade the public board applies.
+    const score = overall(computeComposites(p.potential, p.role, p.position), p.position) * positionFactor(p.position)
+      + standing(p)
+      + rng.normal(0, 4)
+    // A kid the whole market misreads goes where a depth pick reads. The class
+    // order and the public board share this read (overlookedRead).
+    const read = productionOf ? overlookedRead(p.id as string, productionOf(p)) : null
+    return { playerId: p.id, index: i, score: read === null ? score : Math.min(score, read) }
+  })
   consensus.sort((a, b) => b.score - a.score || a.index - b.index)
   const prospects: DraftProspect[] = consensus
     .slice(0, Math.max(0, count))
@@ -923,15 +992,19 @@ export function buildDraftOrder(args: {
   rounds: number
   picks: DraftPick[]
   standingsWorstFirst: TeamId[]
+  /** The order for rounds two and later, when it differs from the first
+   *  round's (the lottery moves first-round picks only). */
+  laterRoundsWorstFirst?: TeamId[]
 }): DraftState {
   const { year, rounds, picks, standingsWorstFirst } = args
   const slot = new Map<TeamId, number>(standingsWorstFirst.map((t, i) => [t, i]))
-  const slotOf = (teamId: TeamId): number => slot.get(teamId) ?? Number.MAX_SAFE_INTEGER
+  const later = new Map<TeamId, number>((args.laterRoundsWorstFirst ?? standingsWorstFirst).map((t, i) => [t, i]))
+  const slotOf = (teamId: TeamId, round = 1): number => (round === 1 ? slot : later).get(teamId) ?? Number.MAX_SAFE_INTEGER
 
   const order = picks
     .filter((p) => p.year === year && p.round >= 1 && p.round <= rounds)
     .slice()
-    .sort((a, b) => a.round - b.round || slotOf(a.originalTeamId) - slotOf(b.originalTeamId))
+    .sort((a, b) => a.round - b.round || slotOf(a.originalTeamId, a.round) - slotOf(b.originalTeamId, b.round))
 
   return { year, order, selections: [] }
 }

@@ -54,7 +54,7 @@ async function press(win) {
   return false
 }
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root })
 const win = await app.firstWindow()
 try {
   const bw = await app.browserWindow(win)

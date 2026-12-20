@@ -1,0 +1,109 @@
+/** The Director camera's plan: what it may cut to, when, and that it never gives a goal away or hides one. */
+import { describe, expect, it } from 'vitest'
+import { generateLeague } from '@data/generate'
+import type { GameStream, Player, PlayerId } from '@domain'
+import { agentSimGame } from '@engine/agent/agentSim'
+import { CUT_POST_S, CUT_PRE_S, Director, PACE, type DirectorPace, type DirectorShot } from './director'
+import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
+
+const gameOf = (seed: number): GameStream => {
+  const data = generateLeague({ seed })
+  const resolve = (id: PlayerId): Player => data.players.get(id)!
+  return agentSimGame(data.teams.get(data.league.teams[0]!)!, data.teams.get(data.league.teams[1]!)!, resolve, { seed: seed * 7 }).stream
+}
+const games = [3, 11].map(gameOf)
+const isCut = (s: DirectorShot): boolean => s.view.cam !== 'push'
+
+describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the Director, %s', (pace) => {
+  const plans = games.map((g) => new Director(g, pace))
+
+  it('shots never overlap and none is a flash', () => {
+    for (const d of plans) {
+      for (let i = 0; i < d.shots.length; i++) {
+        const s = d.shots[i]!
+        expect(s.to - s.from).toBeGreaterThanOrEqual(1.4)
+        if (i) expect(s.from).toBeGreaterThanOrEqual(d.shots[i - 1]!.to - 1e-6)
+        expect(s.why.length).toBeGreaterThan(5)
+      }
+    }
+  })
+
+  it('no live cut lands between 1.6 s before a shot and the puck getting there, whether it goes in or not', () => {
+    for (const d of plans) {
+      const live = (t: number): boolean => !d.game.stops.some((q) => t >= q.from && t < q.to)
+      for (const s of d.shots.filter(isCut)) {
+        for (const t of [s.from, s.to]) {
+          if (!live(t)) continue
+          for (const sh of d.game.shots) expect(t > sh.t - CUT_PRE_S + 1e-6 && t < sh.res + CUT_POST_S - 1e-6, `${s.why} cuts at ${t}, shot ${sh.t}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('a live cutaway holds the puck and, at a shot, the net; home is on between two of them', () => {
+    for (const d of plans) {
+      const cuts = d.shots.filter((s) => isCut(s) && s.live && !s.why.startsWith('faceoff'))
+      for (const s of cuts) {
+        const stop = d.game.stops.find((q) => q.from > s.from && q.from <= s.to)
+        // (a window stopped a tenth before a goal ends inside the no-cut time round its shot, and `fit` gives all of
+        // that back: a breakaway cut to under 2.6 s before the shot had nothing left to judge. It is judged to its own end.)
+        const end = stop && d.clear(stop.from - 0.1) ? stop.from : s.to
+        const f = d.fit(s.view, s.from, Math.min(s.to, end) - (end === s.to && stop ? 0 : 0.1), 1)
+        expect(f, s.why).not.toBeNull()
+      }
+      for (let i = 1; i < cuts.length; i++) expect(cuts[i]!.from - cuts[i - 1]!.to).toBeGreaterThanOrEqual(PACE[pace].rest * 0.35 - 1e-6)
+    }
+  })
+
+  it('most live play stays on the broadcast camera', () => {
+    for (const d of plans) {
+      const live = d.game.duration - d.game.stops.reduce((n, s) => n + s.to - s.from, 0)
+      const away = d.shots.filter((s) => isCut(s) && s.live).reduce((n, s) => n + s.to - s.from, 0)
+      expect(away / live).toBeLessThan(pace === 'lively' ? 0.18 : 0.12)
+    }
+  })
+
+  it('every goal sequence starts with the scorer: nothing covers the first 3.7 s but the shot that saw it go in', () => {
+    for (const d of plans) {
+      for (const g of d.game.goals) {
+        for (const s of d.shots.filter(isCut)) {
+          if (s.from < g.t + 3.6 && s.to > g.t) {
+            expect(s.from).toBeLessThan(g.t - 1.5)
+            expect(s.to).toBeLessThan(g.t + 1.2)
+          }
+        }
+      }
+    }
+  })
+})
+
+describe('the Director', () => {
+  it('is the same every time, and not the same night twice', () => {
+    expect(new Director(games[0]!).shots).toEqual(new Director(games[0]!).shots)
+    expect(new Director(games[0]!).shots).not.toEqual(new Director(games[1]!).shots)
+  })
+
+  it('does not tell you a goal is coming: it reads the same play whether the shot goes in or is saved', () => {
+    const g = games[1]!
+    const d = new Director(g)
+    const goal = d.game.goals[0]!
+    const saved = g.map((e) => (e.type === 'goal' && e.playT === goal.t ? { t: e.t, playT: e.playT, period: e.period, type: 'save' as const, goalie: goal.goalie as PlayerId, rebound: false, pos: e.pos } : e)) as GameStream
+    const s = new Director(saved)
+    expect(s.game.rushes.map((r) => [r.from, r.def, r.att])).toEqual(d.game.rushes.map((r) => [r.from, r.def, r.att]))
+    expect(s.game.shots.length).toBe(d.game.shots.length)
+    // (what the plan knows about the play up to then is all it can cut on)
+    expect(s.game.spells.map((q) => [q.from, q.to, q.shots.length])).toEqual(d.game.spells.map((q) => [q.from, q.to, q.shots.length]))
+  })
+
+  it('never crosses the line: every stand is on the long axis or on the broadcast side', () => {
+    for (const x of [-69, -20, 0, 20, 69]) for (const z of [-22, 0, 22]) {
+      expect(keepsTheLine(lowDotPose(x, z)), `low ${x},${z}`).toBe(true)
+      expect(keepsTheLine(manPose(x, z)), `man ${x},${z}`).toBe(true)
+      expect(keepsTheLine(sideDotPose(x, z))).toBe(true)
+      for (const kind of ['chase', 'endzone'] as const) for (const end of [1, -1] as const) {
+        const p = new StandCamera(kind, { end, x: 0, z: 0 }).step({ dt: 1 / 60, t: 0, aspect: 16 / 9, puck: { x, y: 0, z }, ahead: [] })!
+        expect(keepsTheLine(p), `${kind} ${x},${z}`).toBe(true)
+      }
+    }
+  })
+})

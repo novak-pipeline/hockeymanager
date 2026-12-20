@@ -124,17 +124,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'var(--sp-2)',
-        padding: '6px var(--sp-3)',
-        background: 'var(--bg2)',
-        borderBottom: '2px solid var(--team-primary, var(--line))',
-        flexWrap: 'wrap',
-      }}
-    >
+    <div className="team-header">
       {/* Team-navigation cluster: prev / affiliate / next as one segmented
           control. Only shown while BROWSING another club — on your own screens
           it's clutter (you reach the farm via the roster's AHL tab or the
@@ -161,12 +151,12 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
           </button>
           <button
             className="teamnav-btn"
-            title={isAhl ? 'Back to NHL parent' : 'View AHL affiliate'}
+            title={isAhl ? 'Back to the parent club' : 'View the farm affiliate'}
             onClick={goAffiliate}
             disabled={!hasAffiliate}
             style={{ ...navBtnStyle, borderLeft: '1px solid var(--line)', borderRight: '1px solid var(--line)', fontSize: 12 }}
           >
-            {isAhl ? '↑ NHL' : '↓ Farm'}
+            {isAhl ? '↑ Big club' : '↓ Farm'}
           </button>
           <button
             className="teamnav-btn"
@@ -198,12 +188,12 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
         }}
       />
 
-      <span style={{ fontWeight: 600, fontSize: 14 }}>
+      <span className="team-header-name">
         {viewedTeam?.name ?? viewedTeamId}
       </span>
 
       {isAhl && (
-        <span className="chip chip-warn" style={{ fontSize: 10 }}>AHL</span>
+        <span className="chip chip-warn" style={{ fontSize: 10 }}>Farm</span>
       )}
 
       {/* Spacer */}
@@ -246,7 +236,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
                     padding: '6px 10px 2px',
                   }}
                 >
-                  NHL
+                  Big clubs
                 </div>
                 {leagueTeams.nhl.map((t) => (
                   <button
@@ -284,7 +274,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
                         marginTop: 4,
                       }}
                     >
-                      AHL
+                      Farm clubs
                     </div>
                     {leagueTeams.ahl.map((t) => (
                       <button

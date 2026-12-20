@@ -17,6 +17,7 @@
 
 import type { StaffMember } from '@engine/league/staff'
 import { markUsed, type ContentUse } from '@engine/story/contentEngine'
+import { REGULAR_SEASON_TALK } from '@engine/story/prose'
 
 /* ─────────────────────────── public API ─────────────────────────── */
 
@@ -43,7 +44,18 @@ export interface CoachQuoteFacts {
   streakCount?: number
   /** Goal differential for a big win or bad loss. */
   goalDiff?: number
+  /** Our best skater tonight (2+ points), for a fact-anchored second sentence. */
+  starName?: string
+  starGoals?: number
+  starPoints?: number
+  /** Our goalie tonight. */
+  goalieName?: string
+  saves?: number
+  shotsAgainst?: number
+  /** A playoff game: lines about points and the standings are skipped. */
+  playoff?: boolean
 }
+
 
 /**
  * Return a deterministic coach press quote for the given situation.
@@ -65,12 +77,85 @@ export function coachQuote(
 ): string {
   const demeanor = coach.demeanor ?? 'calm'
   const pool = QUOTE_POOL[situation][demeanor]
-  const idx = stableIndex(seed, situation, pool.length)
+  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const idx = firstAllowed(stableIndex(seed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
-  const chosen = rotate(idx, pool.length, (i) => quoteVariantId(situation, demeanor, i), noRepeat)
+  const chosen = rotate(idx, pool.length, (i) => quoteVariantId(situation, demeanor, i), noRepeat, skip)
   markUsed(noRepeat.ledger, quoteVariantId(situation, demeanor, chosen), noRepeat.year, noRepeat.day)
-  return fillTemplate(pool[chosen]!, facts)
+  const lead = fillTemplate(pool[chosen]!, facts)
+  // Round 2: every game gets a quote, so a pool of lines alone repeats 3-4
+  // times a season. A second sentence anchored in THIS game (who carried it,
+  // what the goalie faced) makes the night its own. Only when the facts hold.
+  const tail = quoteTail(situation, facts, seed, noRepeat)
+  return tail ? `${lead} ${tail}` : lead
 }
+
+/** Which fact-anchored tail this game supports, if any. */
+function tailKind(situation: CoachSituation, f: CoachQuoteFacts): string | null {
+  const win = situation === 'postWin' || situation === 'postBigWin'
+  const loss = situation === 'postLoss' || situation === 'postBadLoss'
+  if (!win && !loss) return null
+  const sa = f.shotsAgainst ?? 0
+  const sv = sa > 0 ? (f.saves ?? 0) / sa : 0
+  const goalieBig = !!f.goalieName && sa >= 30 && sv >= 0.93
+  const star = !!f.starName && (f.starPoints ?? 0) >= 2
+  if (win && goalieBig) return 'winGoalie'
+  if (win && star) return (f.starGoals ?? 0) >= 2 ? 'winStarGoals' : 'winStar'
+  if (loss && goalieBig) return 'lossGoalie'
+  if (loss && star) return 'lossStar'
+  return null
+}
+
+const TAILS: Record<string, string[]> = {
+  winGoalie: [
+    '{goalie} made {saves} saves. Start there.',
+    'Our goalie was the best player on the ice. {saves} saves, and some of them were big ones.',
+    '{goalie} bailed us out more than once. {saves} saves on {sa} shots.',
+    'Give the puck to {goalie}. {saves} saves tonight.',
+  ],
+  winStarGoals: [
+    '{star} scored {goals}. When he plays like that we are a different team.',
+    '{goals} goals for {star}. He was on it from the first shift.',
+    '{star} had {goals} and we needed every one.',
+    'That was {star}\'s night. {goals} goals.',
+  ],
+  winStar: [
+    '{star} had {pts} points and drove the play all night.',
+    '{star} made things happen: {pts} points.',
+    '{pts} points for {star}. He was the difference.',
+    'Our best player was our best player tonight. {star}, {pts} points.',
+  ],
+  lossGoalie: [
+    '{goalie} gave us a chance with {saves} saves. We didn\'t return the favour.',
+    'We hung {goalie} out to dry. {saves} saves and he still took the loss.',
+    '{saves} saves from {goalie}. He deserved better from the guys in front of him.',
+    'Our goalie faced {sa} shots. That tells you how the night went.',
+  ],
+  lossStar: [
+    '{star} did his part with {pts} points. He needed more help.',
+    '{star} had {pts}. Nobody else showed up on the scoresheet like that.',
+    'You can\'t ask {star} to do it alone. {pts} points and we still lost.',
+    '{pts} points for {star}. The rest of us owe him one.',
+  ],
+}
+
+function quoteTail(situation: CoachSituation, f: CoachQuoteFacts, seed: number, noRepeat: { ledger: ContentUse[]; year: number; day: number }): string | null {
+  const kind = tailKind(situation, f)
+  if (!kind) return null
+  const pool = TAILS[kind]!
+  const idx = stableIndex(seed ^ 0x7a11, kind as CoachSituation, pool.length)
+  const chosen = rotate(idx, pool.length, (i) => `coach.tail.${kind}.${i}`, noRepeat)
+  markUsed(noRepeat.ledger, `coach.tail.${kind}.${chosen}`, noRepeat.year, noRepeat.day)
+  return pool[chosen]!
+    .replace(/{goalie}/g, f.goalieName ?? '')
+    .replace(/{saves}/g, String(f.saves ?? 0))
+    .replace(/{sa}/g, String(f.shotsAgainst ?? 0))
+    .replace(/{star}/g, f.starName ?? '')
+    .replace(/{goals}/g, String(f.starGoals ?? 0))
+    .replace(/{pts}/g, String(f.starPoints ?? 0))
+}
+
+export const COACH_TAIL_POOLS = TAILS
 
 /** Stable ledger key for one authored line. */
 function quoteVariantId(situation: CoachSituation, demeanor: string, idx: number): string {
@@ -83,11 +168,22 @@ function quoteVariantId(situation: CoachSituation, demeanor: string, idx: number
  * fallback repeated the hash pick, which in a heavy season meant the same
  * line twice in a week while others sat untouched since October.
  */
+/** The first index from `idx` (wrapping) that `skip` allows; `idx` when none does. */
+function firstAllowed(idx: number, len: number, skip?: (i: number) => boolean): number {
+  if (!skip) return idx
+  for (let step = 0; step < len; step++) {
+    const cand = (idx + step) % len
+    if (!skip(cand)) return cand
+  }
+  return idx
+}
+
 function rotate(
   idx: number,
   len: number,
   idOf: (i: number) => string,
-  noRepeat: { ledger: ContentUse[]; year: number }
+  noRepeat: { ledger: ContentUse[]; year: number },
+  skip?: (i: number) => boolean,
 ): number {
   // Recency by ledger POSITION (append-only), not by day stamp — two uses on
   // one day would otherwise tie.
@@ -101,6 +197,7 @@ function rotate(
   let oldestPos = Infinity
   for (let step = 0; step < len; step++) {
     const cand = (idx + step) % len
+    if (skip?.(cand)) continue
     if (!usedThisSeason.has(idOf(cand))) return cand
     const pos = lastUse.get(idOf(cand)) ?? -1
     if (pos < oldestPos) { oldest = cand; oldestPos = pos }
@@ -124,9 +221,10 @@ export function coachHeadline(
   const bySituation = HEADLINE_POOL[situation]
   const pool = Array.isArray(bySituation) ? bySituation : bySituation[demeanor]
   const key = Array.isArray(bySituation) ? 'any' : demeanor
-  const idx = stableIndex(seed ^ 0x51ed, situation, pool.length)
+  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const idx = firstAllowed(stableIndex(seed ^ 0x51ed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
-  const chosen = rotate(idx, pool.length, (i) => `hl.${situation}.${key}.${i}`, noRepeat)
+  const chosen = rotate(idx, pool.length, (i) => `hl.${situation}.${key}.${i}`, noRepeat, skip)
   markUsed(noRepeat.ledger, `hl.${situation}.${key}.${chosen}`, noRepeat.year, noRepeat.day)
   return fillTemplate(pool[chosen]!, facts)
 }
@@ -148,6 +246,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach on the {score} win: "That's who we are"`,
       `"Every shift, every line" — Coach after {opp}`,
       `Coach after the {opp} rout: "Keep that edge"`,
+      `"That's how you finish" — Coach after {score} over {opp}`,
+      `Coach on the {diff}-goal win: "Nobody got comfortable"`,
+      `{score} over {opp}, and Coach still has notes`,
+      `"Tonight we set the tone" — Coach after {opp}`,
+      `Coach after routing {opp}: "Now do it again"`,
     ],
     calm: [
       `"A pleasing performance" — Coach on the {opp} win`,
@@ -158,6 +261,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach keeps it measured after {diff}-goal win`,
       `"Details done properly" — Coach after {score} win`,
       `Coach credits depth in win over {opp}`,
+      `Coach on the {score} result: "We stayed with it"`,
+      `"Sixty minutes of our game" — Coach after {opp}`,
+      `Coach credits the details in {diff}-goal win`,
+      `"Nothing fancy" — Coach after {score} over {opp}`,
+      `Coach calm after beating {opp} by {diff}`,
     ],
     analytical: [
       `"The underlying numbers were excellent" — Coach postgame`,
@@ -168,6 +276,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach on the {opp} win: "Look at the shot map"`,
       `Coach breaks down the {score} win`,
       `"The small battles decided it" — Coach after {opp}`,
+      `Coach: {score} over {opp} "matched the chances"`,
+      `"We won the middle of the ice" — Coach after {opp}`,
+      `Coach breaks down the {diff}-goal win`,
+      `"The numbers backed it up" — Coach on {score}`,
+      `Coach on {opp}: "Our exits were clean"`,
     ],
     motivator: [
       `"Proud of the group" — Coach postgame`,
@@ -178,6 +291,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach on {diff}-goal win: "That's a team"`,
       `"Bottle this feeling" — Coach after {opp}`,
       `Coach salutes the effort in {score} rout`,
+      `"That room believed" — Coach after {score} over {opp}`,
+      `Coach proud after {diff}-goal win`,
+      `"Everybody contributed" — Coach on the {opp} win`,
+      `Coach: "That's the team I see in practice"`,
+      `"Enjoy it tonight" — Coach after routing {opp}`,
     ],
     pragmatic: [
       `"Two points is all that matters" — Coach postgame`,
@@ -188,6 +306,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach unmoved by {score} win`,
       `"On to recovery" — Coach after beating {opp}`,
       `Coach on the rout: "{opp} will be different next time"`,
+      `"Two points, same as any other" — Coach after {opp}`,
+      `Coach shrugs off {score} rout of {opp}`,
+      `"Nice night, next game" — Coach postgame`,
+      `Coach after {diff}-goal win: "We'll take it"`,
+      `"Don't read too much into it" — Coach on {score}`,
     ],
   },
   postBadLoss: {
@@ -200,6 +323,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `"Some guys need a mirror" — Coach after {score} loss`,
       `Coach doesn't hide it: "We were outworked"`,
       `"You wear that until you fix it" — Coach on {opp}`,
+      `"Unacceptable" — Coach after {score} loss to {opp}`,
+      `Coach fumes after {diff}-goal defeat`,
+      `"Embarrassing" — Coach on the {opp} loss`,
+      `Coach after {score}: "Somebody has to answer for that"`,
+      `Coach unloads after {opp} rout`,
     ],
     calm: [
       `"We'll fix it" — Coach postgame`,
@@ -210,6 +338,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach on {opp}: "We'll respond next time"`,
       `Coach declines to point fingers after {score} loss`,
       `"The players know" — Coach after {opp}`,
+      `Coach on {score}: "We weren't ourselves"`,
+      `"Reset and go again" — Coach after {opp}`,
+      `Coach calm after {diff}-goal loss`,
+      `"A night to learn from" — Coach on {score}`,
+      `Coach after {opp}: "We'll be better"`,
     ],
     analytical: [
       `"Structural issues to address" — Coach postgame`,
@@ -220,6 +353,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach on {opp} loss: "One fixable number"`,
       `Coach blames transition defence for {score} defeat`,
       `"Shot quality against was too high" — Coach after {opp}`,
+      `Coach: "{opp} won the slot all night"`,
+      `"Too many chances against" — Coach after {score}`,
+      `Coach maps the {diff}-goal loss to the neutral zone`,
+      `"Our gap control wasn't there" — Coach on {opp}`,
+      `Coach: the {score} loss "started with puck management"`,
     ],
     motivator: [
       `"We'll respond" — Coach postgame`,
@@ -230,6 +368,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach takes the blame for {diff}-goal defeat`,
       `"I didn't see quit" — Coach after {score} loss`,
       `Coach: one bad night doesn't define this team`,
+      `"Heads up" — Coach after {score} loss to {opp}`,
+      `Coach stands by his group after {diff}-goal loss`,
+      `"This won't define us" — Coach on the {opp} loss`,
+      `Coach after {score}: "We'll come back from this"`,
+      `"I believe in that room" — Coach after {opp}`,
     ],
     pragmatic: [
       `"We assess and move on" — Coach postgame`,
@@ -240,6 +383,11 @@ const HEADLINE_POOL: Record<CoachSituation, DemeanorPool | string[]> = {
       `Coach keeps {score} loss in perspective`,
       `"Video at ten, practice at eleven" — Coach after {opp}`,
       `Coach: "Don't let one become three"`,
+      `"Flush it" — Coach after {score} loss to {opp}`,
+      `Coach: {diff}-goal loss "one of eighty-two"`,
+      `"Bad night, that's all" — Coach on {opp}`,
+      `Coach after {score}: "Next one"`,
+      `"It happens over a season" — Coach after {opp}`,
     ],
   },
   postWin: [
@@ -379,6 +527,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "You saw the first shift — we hit everything that moved and the game bent to us from there. That's not luck. That's intent.",
       "I've been asking for sixty minutes of teeth. Tonight I got sixty-two, because the boys didn't stop when it was decided. Love it.",
       "{opp} wanted a track meet and we made it an alley. You pick the fight you can win. We picked right.",
+      "We kept coming at {opp} for sixty minutes. That's the only way I want us to play.",
+      "{score}. Good. I still want the last five minutes cleaner.",
+      "Nobody took a shift off tonight. That's what a {diff}-goal win looks like.",
+      "We set the tone early and never gave it back.",
     ],
     calm: [
       "A pleasing performance. We executed the game plan with real discipline and the results followed.",
@@ -389,6 +541,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I liked our patience most of all. We didn't force anything, and when {opp} cracked we were positioned to take everything they gave us.",
       "Wins like this are quiet wins — no drama, no heroics, just details done properly for sixty minutes. Those travel well.",
       "We asked the fourth line to set a tone and they did. When your depth leads, nights like this follow.",
+      "A complete game. We'll enjoy it tonight and get back to work tomorrow.",
+      "{score} against {opp}. We stayed patient and the goals came.",
+      "We did the simple things well for a long time. That adds up.",
+      "Pleased, not surprised. That's how we practice.",
     ],
     analytical: [
       "Our shot attempts at 5v5 were significantly above our season average — that's the underlying number I care about most.",
@@ -399,6 +555,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Look at the shot map: everything from the slot, almost nothing conceded from the middle. When the game is played in the right places, the score takes care of itself.",
       "We denied {opp}'s controlled entries all night and forced them to dump. Take away the blue line and you take away their offense — that was the whole plan.",
       "Faceoffs, forecheck retrievals, second touches — we won the small-number battles, and the big number followed. That's how this works.",
+      "We controlled the shot share and finished our chances. That's a {diff}-goal win.",
+      "Our neutral-zone play forced turnovers all night against {opp}.",
+      "The chance quality was lopsided. The score reflects it.",
+      "We won the matchups we planned for. Credit to the staff and the players.",
     ],
     motivator: [
       "I couldn't be prouder of how this group showed up tonight. That's what belief in each other looks like.",
@@ -409,6 +569,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "The bench was the best part. Every goal, twenty guys on their feet for each other. You can't coach that in — but you can build a room where it grows.",
       "Somebody asked me if this was a statement. It's better than a statement — it's evidence. This group is becoming what it believes it is.",
       "Nights like tonight are why you play. I told them: remember this feeling, bottle it, and bring it to the next building.",
+      "That's a group that plays for each other. You could feel it from the first shift.",
+      "Everybody chipped in tonight. That's what makes me proud.",
+      "Nights like this are built in practice. The guys earned it.",
+      "{score}. Let them enjoy it. They worked for it.",
     ],
     pragmatic: [
       "We got the two points, which is all that matters. We'll move on and prepare for the next one.",
@@ -419,6 +583,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Big margin, sure. I promise you {opp} will be a different animal next time — file the win and forget the score.",
       "We executed, they didn't, and the league table gives the same two points either way. On to recovery.",
       "I'd rather win ugly than lose pretty, and tonight we happened to do both halves of the winning part. Moving on.",
+      "It's two points. Same as a one-goal win. We'll move on.",
+      "{opp} had an off night and we took advantage. That's the league.",
+      "Nice result. Doesn't change anything about tomorrow.",
+      "We'll take the {score} and get ready for the next one.",
     ],
   },
 
@@ -433,6 +601,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Don't ask me about systems. Systems didn't lose that game — battles did. We lost the wall, we lost the net-front, we lost the fifty-fifties. All of it.",
       "The first ten minutes told you everything. They were ready and we were still stretching. That's on the room, and I let the room hear it.",
       "I don't do moral victories and I don't do 'we'll flush it.' You don't flush {diff} goals. You wear it until you fix it.",
+      "{score}. I don't have a lot to say that I haven't said in the room.",
+      "We got pushed around tonight and nobody pushed back. That's the part that bothers me.",
+      "{opp} wanted it more from the drop of the puck. That can't happen.",
+      "Every one of us has to look at that game, me included.",
     ],
     calm: [
       "A difficult night. We didn't execute the way we prepared to, but I'm not going to panic. We'll fix it.",
@@ -443,6 +615,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I'm going to resist the urge to say much tonight. The players know. Sometimes the quietest room is the one that learned the most.",
       "There's a version of this press conference where I throw people under the bus. You won't get it. We win as a group and we lose as one.",
       "The margin flatters {opp} a little — but only a little. We earned most of what happened to us tonight.",
+      "It got away from us. We'll go through it tomorrow and move on.",
+      "{opp} were better tonight by a lot. We'll be better next time.",
+      "Not our night. One game, and we treat it like one game.",
+      "We didn't manage the puck well and it cost us. It's correctable.",
     ],
     analytical: [
       "Our defensive-zone breakdowns in the second period cost us the game. That's clear on the tape.",
@@ -452,7 +628,11 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Structurally we were a step slow. I've already identified the areas to address before the next game.",
       "Strip out the empty-netter and the story is still the same: they generated from the middle, we generated from the perimeter. That gap IS the score.",
       "Our forecheck retrieval rate fell off a cliff in the second period, and every goal against traces back to it. One fixable number.",
-      "I'm less worried than the scoreline suggests. The expected-goals gap was narrow — but 'close on paper' doesn't pay the bills, so we correct it anyway.",
+      "I'm less worried than the scoreline suggests. The expected-goals gap was narrow. Narrow still loses, so we fix it anyway.",
+      "We gave up too many chances from the slot. That's the first thing on the video.",
+      "Our turnovers in the neutral zone fed their rush all night.",
+      "The shot quality against was well above our normal. We know why.",
+      "Special teams lost us that game. We'll work on both units.",
     ],
     motivator: [
       "I believe in this group. Tonight wasn't us at our best, but I've seen what this team is capable of.",
@@ -463,6 +643,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I looked around that room after the horn and I didn't see quit — I saw anger. Good. Anger is fuel if you point it the right way.",
       "Every team I've ever loved got embarrassed once on the way to becoming itself. Tonight was our once. Watch what we do with it.",
       "I'll take the blame for this one publicly, and privately the room knows the standard. That's the deal between us — and it works.",
+      "I told them: one night doesn't change who we are.",
+      "Nobody in that room quit. The result was ugly, the effort wasn't.",
+      "We'll find out about this group in the next game. I'm not worried.",
+      "Tough one to swallow. We'll come back from it together.",
     ],
     pragmatic: [
       "We got beat tonight. {opp} was the better team. We regroup and move on.",
@@ -473,6 +657,10 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Eighty-two of these. You're going to take a few beatings. The teams that go anywhere are the ones that keep the beatings boring — correct, don't combust.",
       "{opp} played a good game and we played a bad one. It happens roughly ten times a season to everyone. The trick is not letting one become three.",
       "No speeches tonight. Video at ten tomorrow, practice at eleven, and the schedule gives us a chance to fix the taste in our mouths within the week.",
+      "{score}. You lose a few like that over a season. We'll move on.",
+      "Bad night. We'll look at it, fix what we can, and get ready.",
+      "It's one loss. The standings don't care how big it was.",
+      "{opp} played well and we didn't. Not much more to it.",
     ],
   },
 
@@ -489,6 +677,13 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Did we play a perfect game? No. Did we out-want them? Yes. I'll take that trade every night of the week.",
       "{opp} tried to slow it down and drag us into their game. We refused. You have to refuse, or you become them.",
       "Somebody's got to set the temperature in a building and tonight it was us. Keep doing that and this becomes a hard place to visit.",
+      "Two points against {opp}. I'll take them, and I'll still have a list for the morning skate.",
+      "We were harder to play against than they were. That's the standard, and it doesn't drop because we won.",
+      "Nobody in that room is satisfied with one win. Good. Neither am I.",
+      "That's the effort I want every night. Not most nights. Every night.",
+      "We made {opp} chase it all night. I want that to be what people say about playing us.",
+      "{score}. Fine. I'd have liked the last ten minutes to look like the first fifty.",
+      "Good win. Don't read the clippings, we've got another one coming.",
     ],
     calm: [
       "A professional night's work. We managed the game well and closed it out properly.",
@@ -501,6 +696,13 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "We defended a lead without retreating into our own end. That's a harder skill than it sounds, and we did it well.",
       "Nothing in that game surprised me — which is exactly what you want. Prepared teams get boring results like this one.",
       "The bench was calm the whole way. When the group doesn't panic, the game usually comes to you.",
+      "Two points against {opp}. We'll take them and keep our heads down.",
+      "We stuck to the plan and the plan held. Nothing more complicated than that.",
+      "Good night for the group. Short video tomorrow, then we turn the page.",
+      "We didn't need anything special tonight. We needed everyone doing their job, and we got it.",
+      "{score} against {opp}. We stuck to the plan when it would have been easy not to.",
+      "A steady sixty minutes. Not flashy, and it didn't need to be.",
+      "We did the simple things for long enough. That usually wins, and tonight it did.",
     ],
     analytical: [
       "We tilted the ice when it mattered — our zone time in the deciding stretch was excellent.",
@@ -513,6 +715,13 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Our entries were controlled instead of dumped, and you can see it in how long we held the puck in their end.",
       "Faceoff percentage was the quiet story. Starting with the puck changes every read that follows.",
       "Two of our goals came off recoveries below the dots — that's the pattern we've been drilling. It's showing up now.",
+      "A {score} night. The tape will tell us how much of it was process and how much was bounces.",
+      "We won the minutes we prepared for. The rest we'll grade in the morning.",
+      "Wins can hide problems, so we'll grade this one as hard as a loss.",
+      "We'll look at the shot maps tomorrow, but the result matched how the game felt from the bench.",
+      "We controlled the middle of the ice, and the {score} reflects that.",
+      "Our zone exits were clean tonight. Most of what went right started there.",
+      "We won the shot quality battle against {opp}. That's the part that repeats.",
     ],
     motivator: [
       "Proud of the group tonight. Someone different steps up every night — that's becoming our identity.",
@@ -525,6 +734,13 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I watched our young guys handle a tight third period without flinching. That's the part I'll remember.",
       "We've asked a lot of this group lately and they keep answering. At some point you stop being surprised and start expecting it.",
       "The best sound in hockey is twenty guys on the bench standing up at once. Heard it twice tonight.",
+      "I told them before the game to play for the guy beside them. They listened.",
+      "Enjoy it on the bus. Tomorrow we go back to work.",
+      "Two points against {opp} and a room full of guys who earned them. Good night to be a coach.",
+      "Wins build belief, and belief is the best thing a group can carry into the next one.",
+      "That room believed for sixty minutes. You could feel it on the bench.",
+      "Big two points against {opp}. The guys earned a good night's sleep.",
+      "That's a group playing for each other. I'm proud of that one.",
     ],
     pragmatic: [
       "We got the two points. That's the job. On to the next one.",
@@ -537,6 +753,13 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "You bank these in the fall so you're not begging for them in the spring. That's the whole philosophy.",
       "Nothing about tonight changes our plan. That's the point of having one.",
       "Two points and no injuries. By my standards that's an excellent evening.",
+      "Two points. That's what we came for, that's what we leave with.",
+      "It goes in the win column and the details go in the video room.",
+      "Not pretty everywhere, but the standings don't print style points.",
+      "Job done against {opp}. Get some sleep, there's another one coming.",
+      "Two points against {opp}. We'll take them and move on.",
+      "{score}. It counts the same as a pretty one.",
+      "Not our best, good enough. That's a win in this league.",
     ],
   },
 
@@ -553,6 +776,9 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I don't want to hear about effort. Effort is the price of admission. We needed execution and we didn't have it.",
       "They wanted the puck more than we did in the third. Say what you like about systems — that part is character.",
       "Nobody in that room should sleep well tonight. Including me.",
+      "{score}. I don't need to watch the tape to know we didn't compete hard enough.",
+      "We gave {opp} the game. I want it back next time we see them.",
+      "Losses like that should bother you. If it doesn't bother somebody in that room, I want to know who.",
     ],
     calm: [
       "A tight game that went their way. We'll look at the two or three moments that tipped it.",
@@ -565,6 +791,9 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "We had our chances and didn't take them. That's the game — you don't get to keep the ones you missed.",
       "Their goalie was good. Ours was fine. The difference was in the details around both nets.",
       "The group stayed with it, which matters. Now we need the result to follow the performance.",
+      "{opp} were the better team tonight. We'll be better next time.",
+      "It got away from us in stretches. We'll clean up those stretches.",
+      "A {score} loss. There's work to do and we'll do it tomorrow.",
     ],
     analytical: [
       "The game was decided in a five-minute stretch — our coverage broke twice and that's the story.",
@@ -577,6 +806,9 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "Our second-chance defending was poor — we won the first save and lost every rebound that mattered.",
       "Faceoffs in our own end were a problem all night, and it put us on our heels for entire shifts.",
       "I can defend the volume we generated. I can't defend where we generated it from.",
+      "We gave up too much off the rush against {opp}. That's fixable.",
+      "Our shot share was fine; finishing wasn't. One of those regresses, one we have to work on.",
+      "Three or four bad reads cost us. We'll show them on video and move on.",
     ],
     motivator: [
       "I told the group: nights like this are information, not identity. We answer in the next one.",
@@ -589,6 +821,9 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "The young guys got a lesson tonight that no video session can give them. They'll be better for it.",
       "We're not far away. I'd be lying if I said otherwise, and this room knows when I'm lying.",
       "Heads up in there. The season's long and this group has more to say.",
+      "Heads up. One loss to {opp} doesn't change who we are.",
+      "We'll learn from it. That group will be back, I promise you that.",
+      "The effort was there. The bounces weren't. Keep showing up like that and they come.",
     ],
     pragmatic: [
       "They got the points tonight. It happens. We correct and move on.",
@@ -601,6 +836,9 @@ const QUOTE_POOL: Record<CoachSituation, DemeanorPool> = {
       "I've got no complaints about the officiating, the bounces, or the schedule. We were second best. Next.",
       "Video in the morning, practice after. Same as it would have been if we'd won.",
       "One point, no points — either way the standings are decided in March, not tonight.",
+      "{score}. We'll flush it and get ready for the next one.",
+      "It happens over a long season. We're not going to overreact.",
+      "{opp} played well. We didn't play well enough. That's the whole story.",
     ],
   },
 

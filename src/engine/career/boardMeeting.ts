@@ -19,6 +19,7 @@
  * Pure module: builders take plain facts, return JSON-safe scenes/results.
  * The career layer supplies state and applies effects.
  */
+import { clubVerb, possessive, stableSeed } from '@engine/story/prose'
 import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
 
@@ -125,38 +126,59 @@ const ord = (n: number): string => {
 
 const money = (v: number): string => `$${(Math.abs(v) / 1e6).toFixed(1)}M`
 
-/** Owner tone banks keyed by demeanor — same fact, different voice. */
-function ownerVoice(demeanor: string | undefined, rng: Rng): {
+/**
+ * One line from a pool, ROTATED by season: the same owner never opens two
+ * Septembers in a row with the same words, and a pool of n lines runs n years
+ * before it comes round again (playtest 2026-12-14: the meeting was word for
+ * word the same six years running). `key` keeps two pools from moving in step.
+ */
+function rotate<T>(arr: readonly T[], key: string, year: number): T {
+  return arr[(stableSeed(key) + Math.max(0, year)) % arr.length]!
+}
+
+/** Owner tone banks keyed by demeanor: same fact, different voice. `year`
+ *  rotates every pool (see {@link rotate}); `rng` is kept for the callers. */
+function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey = ''): {
   greet: (team: string) => string
   demand: (mandateText: string) => string
   onExceeded: (actual: number, predicted: number) => string
   onMissed: (actual: number, predicted: number) => string
 } {
-  const pick = <T>(arr: T[]): T => arr[rng.int(arr.length)]!
+  const pick = (arr: string[], slot: string): string => rotate(arr, `${seedKey}|${demeanor ?? 'pragmatic'}|${slot}`, year)
   switch (demeanor) {
     case 'fiery':
       return {
         greet: (t) => pick([
-          `Sit down. I don't do long meetings, so let's get to it — this is about the ${t}.`,
+          `Sit down. I don't do long meetings, so let's get to it. This is about the ${t}.`,
           `Good, you're here. I've had a summer of season-ticket holders in my ear about the ${t}. Let's talk.`,
-        ]),
+          `Close the door. I've read every column about the ${t} since June and I'm tired of reading.`,
+          `You know why you're here. Camp opens in days and I want to hear what the ${t} are going to be.`,
+          `I'll keep this short because I'm angry about half of it. The ${t}. Talk to me.`,
+        ], 'greet'),
         demand: (m) => pick([
           `Here's where I stand: ${m} Anything less and we're having a very different meeting in April.`,
           `${m} That's not a hope, that's the bar. Clear?`,
-        ]),
+          `Write this down. ${m} I'm not moving off it.`,
+          `${m} I've told the board that's what they're getting. Don't make me a liar.`,
+        ], 'demand'),
         onExceeded: (a, p) => `The press had us ${ord(p)} and you delivered ${ord(a)}. Good. Do it again.`,
         onMissed: (a, p) => `They picked us ${ord(p)}. We finished ${ord(a)}. I don't pay for backsliding.`,
       }
     case 'analytical':
       return {
         greet: (t) => pick([
-          `Thanks for coming in. I've been through the ${t}'s numbers twice this summer — let's compare notes.`,
+          `Thanks for coming in. I've been through ${possessive(`the ${t}`)} numbers twice this summer. Let's compare notes.`,
           `Right on time. I have the season model in front of me; let's see if we read the ${t} the same way.`,
-        ]),
+          `Sit down. I've had the analysts rerun the ${t} with the summer's moves in. I want your read before I show you theirs.`,
+          `Morning. Two things I trust: shot share and cap tables. Let's go through the ${t} with both.`,
+          `I'll put the projections on the screen in a minute. First, tell me what you think the ${t} are this year.`,
+        ], 'greet'),
         demand: (m) => pick([
           `The projection supports it: ${m} I think that's the rational target.`,
           `${m} That's where the underlying numbers say we should land. I'd like your read.`,
-        ]),
+          `${m} I've stress-tested that number. It holds even if the goaltending is only average.`,
+          `My target is the model's median, not its best case: ${m}`,
+        ], 'demand'),
         onExceeded: (a, p) => `Projection said ${ord(p)}; you returned ${ord(a)}. That's real signal, not noise.`,
         onMissed: (a, p) => `We modelled ${ord(p)} and landed ${ord(a)}. I want to understand the variance.`,
       }
@@ -165,37 +187,52 @@ function ownerVoice(demeanor: string | undefined, rng: Rng): {
         greet: (t) => pick([
           `Come in, sit down. Coffee's fresh. Let's talk about the year ahead for the ${t}.`,
           `Good to see you. Before camp opens I like to make sure we're rowing in the same direction with the ${t}.`,
-        ]),
+          `Have a seat. No agenda surprises today, just the ${t} and the season in front of us.`,
+          `Thanks for making the time. I don't come down to the rink much, so let's make this one count for the ${t}.`,
+          `Pull up a chair. I want to hear how you see the ${t} before anyone else in this room talks.`,
+        ], 'greet'),
         demand: (m) => pick([
           `${m} I think that's fair to ask, and I'll back you while you chase it.`,
           `My ask this season: ${m} Nothing you can't handle.`,
-        ]),
+          `${m} I'm not asking for a miracle. I'm asking for that.`,
+          `Here's what I'll measure you on: ${m} The rest is your department.`,
+        ], 'demand'),
         onExceeded: (a, p) => `The pundits projected us ${ord(p)} in the league last season; we finished ${ord(a)}. That overachievement didn't go unnoticed.`,
-        onMissed: (a, p) => `We were projected ${ord(p)} last season and finished ${ord(a)}. I'm not panicking — but I am paying attention.`,
+        onMissed: (a, p) => `We were projected ${ord(p)} last season and finished ${ord(a)}. I'm not panicking, but I am paying attention.`,
       }
     case 'motivator':
       return {
         greet: (t) => pick([
-          `There he is! Big year coming for the ${t} — I can feel it. Sit, sit.`,
-          `Welcome back. I've told everyone in this building: this is the ${t}'s year to take a step.`,
-        ]),
+          `There he is! Big year coming for the ${t}. I can feel it. Sit, sit.`,
+          `Welcome back. I've told everyone in this building: this is the year the ${t} take a step.`,
+          `Get in here. I've been waiting all summer to talk ${t} hockey with somebody.`,
+          `Morning! The phones in the ticket office haven't stopped. People want to believe in the ${t}. Let's give them a reason.`,
+          `Sit down, sit down. Every year I walk into this meeting thinking it's our year. The ${t}. Let's go.`,
+        ], 'greet'),
         demand: (m) => pick([
-          `${m} And I genuinely believe this group can do it — sell me on how.`,
+          `${m} And I believe this group can do it. Sell me on how.`,
           `Here's the dream: ${m} Now tell me you believe it too.`,
-        ]),
-        onExceeded: (a, p) => `Picked ${ord(p)}, finished ${ord(a)} — that's the kind of story this city needed!`,
+          `${m} Say it with me. I want to hear it out loud.`,
+          `I'll tell you what I tell the sponsors: ${m}`,
+        ], 'demand'),
+        onExceeded: (a, p) => `Picked ${ord(p)}, finished ${ord(a)}. That's the kind of story this city needed!`,
         onMissed: (a, p) => `We wanted more than ${ord(a)} when they'd picked us ${ord(p)}. This year we answer.`,
       }
     default: // pragmatic
       return {
         greet: (t) => pick([
-          `Let's keep this efficient. One hour, three decisions, and the ${t} has its marching orders.`,
-          `Appreciate you coming in early. Camp's around the corner and I want the ${t}'s plan on one page.`,
-        ]),
+          `Let's keep this efficient. One hour, three decisions, and the ${t} ${clubVerb(t, 'has its', 'have their')} marching orders.`,
+          `Appreciate you coming in early. Camp's around the corner and I want ${possessive(`the ${t}`)} plan on one page.`,
+          `Sit down. Budget's signed off, the schedule's out, and the ${t} need a plan the board can read.`,
+          `I've got a board call at noon. Let's settle the ${t} before then.`,
+          `Same drill as every September: where the ${t} are, where they're going, what it costs.`,
+        ], 'greet'),
         demand: (m) => pick([
-          `${m} That's the business case. Hit it and everyone's job gets easier — including mine.`,
+          `${m} That's the business case. Hit it and everyone's job gets easier, mine included.`,
           `${m} It's what the market expects of this roster. I won't dress it up.`,
-        ]),
+          `The number I'm taking to the board: ${m}`,
+          `${m} That's what this payroll is supposed to buy.`,
+        ], 'demand'),
         onExceeded: (a, p) => `${ord(a)} against a ${ord(p)} projection. That's over-delivery. Noted.`,
         onMissed: (a, p) => `${ord(a)} when the market priced us ${ord(p)}. That gap costs money and goodwill.`,
       }
@@ -221,7 +258,8 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     { id: 'coach', name: facts.coach.name, title: 'Head Coach', ...(facts.coach.faceId ? { faceId: facts.coach.faceId } : {}) },
     { id: 'agm', name: facts.agm.name, title: 'Assistant GM', ...(facts.agm.faceId ? { faceId: facts.agm.faceId } : {}) },
   ]
-  const voice = ownerVoice(facts.owner.demeanor, rng)
+  const voice = ownerVoice(facts.owner.demeanor, rng, facts.year, facts.owner.id)
+  const rot = (arr: readonly string[], slot: string): string => rotate(arr, `${facts.owner.id}|${slot}`, facts.year)
 
   /* ── opening: the owner reads last season back to you ── */
   const opening: MeetingLine[] = [{ speakerId: 'owner', text: voice.greet(facts.teamName) }]
@@ -254,7 +292,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     objectiveOptions.push({
       id: 'askPatience',
       label: 'Ask for patience — at a price',
-      detail: `Argue the roster read (${facts.postureReason}). If the board accepts the softer bar — "${softer.text}" — they'll want a receipt: ${facts.topProspects[0] ?? 'your top prospects'} and the young core get real NHL minutes this season.`,
+      detail: `Argue the roster read (${facts.postureReason}). If the board accepts the softer bar ("${softer.text}"), they'll want a receipt: ${facts.topProspects[0] ?? 'your top prospects'} and the young core get real big-league minutes this season.`,
     })
   }
   const item1: MeetingAgendaItem = {
@@ -265,10 +303,25 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
       {
         speakerId: 'coach',
         text: facts.posture === 'contend'
-          ? `For what it's worth, the room is ready. We'll play ${facts.coach.systemLabel} and I like our matchups against anyone.`
+          ? rot([
+            `For what it's worth, the room is ready. We'll play ${facts.coach.systemLabel} and I like our matchups against anyone.`,
+            `I've got the lines I want. We play ${facts.coach.systemLabel}, and I'll take our top six against anybody's.`,
+            `The group's ready. ${facts.coach.systemLabel}, four lines, no excuses from my side of the bench.`,
+            `I'm not going to oversell it, but this is the deepest room I've had here. ${facts.coach.systemLabel} suits it.`,
+          ], 'coach-contend')
           : facts.posture === 'rebuild'
-            ? `I'll coach whatever you hand me, but I won't lie to the table — this roster is a work in progress, and ${facts.coach.systemLabel} only papers over so much.`
-            : `We can push for it. The core's ${facts.coreAge.toFixed(0)} on average — the window's real, but it isn't infinite.`,
+            ? rot([
+              `I'll coach whatever you hand me, but I won't lie to the table: this roster is a work in progress, and ${facts.coach.systemLabel} only papers over so much.`,
+              `We'll compete every night. Whether that turns into points with this roster is another question.`,
+              `I can teach ${facts.coach.systemLabel} to young players. I can't teach them to be 27. Give me patience on results.`,
+              `There'll be nights we get outshot by fifteen. I'd rather the board hears that from me now than from the papers in November.`,
+            ], 'coach-rebuild')
+            : rot([
+              `We can push for it. The core's ${facts.coreAge.toFixed(0)} on average. The window's real, but it isn't infinite.`,
+              `It's a bubble roster. With a core averaging ${facts.coreAge.toFixed(0)}, we need the goaltending and the power play to carry their share.`,
+              `I think we're a playoff team if we stay healthy. That's a big if with a core of ${facts.coreAge.toFixed(0)}-year-olds.`,
+              `Middle of the pack on paper. ${facts.coach.systemLabel} gives us a chance in close games, and that's where we'll live.`,
+            ], 'coach-retool'),
       },
     ],
     options: objectiveOptions,
@@ -282,7 +335,12 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     id: 'direction',
     title: 'The direction of the roster',
     intro: [
-      { speakerId: 'agm', text: `Second thing. ${prospectLine} We should decide out loud what this season is FOR — chasing now, or building the next window.` },
+      { speakerId: 'agm', text: rot([
+        `Second thing. ${prospectLine} We should decide out loud what this season is for: chasing now, or building the next window.`,
+        `${prospectLine} Before we leave, we should agree what this season is for. Win now, or grow the next group?`,
+        `On the roster: ${prospectLine} The coach needs to know who gets the minutes when it's close.`,
+        `${prospectLine} If we're chasing, they wait. If we're building, they play through their mistakes. Which is it?`,
+      ], 'agm-direction') },
     ],
     options: [
       {
@@ -298,7 +356,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
       {
         id: 'youth',
         label: 'This season is for the kids',
-        detail: `Commit to real development minutes: at least two U23 players play 40+ NHL games. The board tolerates growing pains — IF the receipts show the kids actually played.`,
+        detail: `Commit to real development minutes: at least two U23 players play 40+ games for the big club. The board tolerates growing pains — IF the receipts show the kids actually played.`,
       },
     ],
   }
@@ -328,7 +386,7 @@ function buildWildcard(facts: BoardMeetingFacts, rng: Rng): MeetingAgendaItem | 
       ],
       options: [
         { id: 'shed', label: 'Promise to fix it by the deadline', detail: `Commit to a cap-compliant payroll by season's end. Fail, and the board's trust takes a real hit.` },
-        { id: 'defend', label: 'Defend the spend', detail: `Argue the roster justifies it. The owner backs down — this time — but patience burns now.` },
+        { id: 'defend', label: 'Defend the spend', detail: `Argue the roster justifies it. The owner backs down this time, but his patience is shorter now.` },
       ],
     }
   }
@@ -365,7 +423,12 @@ function buildWildcard(facts: BoardMeetingFacts, rng: Rng): MeetingAgendaItem | 
     id: 'wc-invest',
     title: "The owner's cheque-book",
     intro: [
-      { speakerId: 'owner', text: `Last item, a pleasant one. The books are healthy and I'm willing to invest. One project this year — where does it go?` },
+      { speakerId: 'owner', text: rotate([
+        `Last item, a pleasant one. The books are healthy and I'm willing to invest. One project this year. Where does it go?`,
+        `Good news to finish. There's money in the budget for one hockey-operations project. You pick.`,
+        `One more. The accountants found room for an investment this year. Scouts or development staff?`,
+        `Before you go: I'll fund one project in hockey ops this season. Tell me where it does the most good.`,
+      ], `${facts.owner.id}|wc-invest`, facts.year) },
     ],
     options: scoutFirst
       ? [
@@ -418,7 +481,7 @@ export function resolveBoardMeeting(
           fx.confidenceDelta -= 3
           fx.promises.push({
             kind: 'youthGames',
-            text: 'Two U23 players play 40+ NHL games — the price of patience',
+            text: 'Two U23 players play 40+ games for the big club — the price of patience',
             value: 40,
             count: 2,
             dueYear: facts.year,
@@ -459,7 +522,7 @@ export function resolveBoardMeeting(
       fx.patienceDelta += 6
       fx.promises.push({
         kind: 'youthGames',
-        text: 'Two U23 players play 40+ NHL games — the development season, made real',
+        text: 'Two U23 players play 40+ games for the big club — the development season, made real',
         value: 40,
         count: 2,
         dueYear: facts.year,
@@ -583,7 +646,7 @@ export function buildSeasonReviewScene(facts: SeasonReviewFacts, rng: Rng): Boar
     { id: 'coach', name: facts.coach.name, title: 'Head Coach', ...(facts.coach.faceId ? { faceId: facts.coach.faceId } : {}) },
     { id: 'agm', name: facts.agm.name, title: 'Assistant GM', ...(facts.agm.faceId ? { faceId: facts.agm.faceId } : {}) },
   ]
-  const voice = ownerVoice(facts.owner.demeanor, rng)
+  const voice = ownerVoice(facts.owner.demeanor, rng, facts.year, `${facts.owner.id}|review`)
 
   const opening: MeetingLine[] = []
   // The verdict, in the owner's voice, with the season's real shape.

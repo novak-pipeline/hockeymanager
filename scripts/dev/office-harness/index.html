@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>The Office — prototype</title>
+<style>
+html,body{margin:0;background:#050506;overflow:hidden;font:13px/1.3 "Segoe UI",system-ui,sans-serif;color:#e8eaf0}
+#host{position:relative;width:100vw;height:100vh}
+#hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(11,13,17,.62);backdrop-filter:blur(6px);letter-spacing:.02em;pointer-events:none;transition:opacity .25s}
+#hint b{color:#f5b041;font-weight:600}
+#back{position:absolute;left:18px;top:16px;padding:6px 12px;border-radius:8px;background:rgba(11,13,17,.62);border:1px solid rgba(255,255,255,.08);color:#e8eaf0;cursor:pointer;display:none}
+body.clean #hint, body.clean #back{display:none !important}
+canvas{display:block}
+</style></head>
+<body><div id="host"><button id="back">Back to the room</button><div id="hint">loading the office…</div></div>
+<script type="module" src="./main.ts"></script></body>
+</html>

@@ -55,21 +55,25 @@ function signExtension(career: Career, pid: string): { signed: boolean; salary: 
 }
 
 describe('in-season extensions (E2)', () => {
-  it('refuses talks before the window and opens them after it', () => {
+  it('a multi-year deal is open from the start; a one-year deal waits for January 1', () => {
     const data = generateLeague({ seed: 4242 })
     const career = new Career(data, 4242, data.league.teams[0]!)
     simTo(career, 4)
     const pid = expiringCandidate(career)
     expect(pid).not.toBeNull()
+    const man = data.players.get(pid! as never)!
+    man.contract.termYears = 3
+    expect(career.extensionEligibilityFor(pid!).eligible).toBe(true)
 
+    man.contract.termYears = 1
     const early = career.extensionEligibilityFor(pid!)
     expect(early.eligible).toBe(false)
-    expect(early.block).toBe('windowClosed')
-    expect(early.reason).toMatch(/calendar year/i)
+    expect(early.block).toBe('oneYearDeal')
+    expect(early.reason).toMatch(/January 1/i)
     // ...and the negotiation door is genuinely shut, not merely labelled shut.
     expect(() => career.startNegotiation(pid!)).toThrow()
 
-    simTo(career, 34)
+    ;(career as unknown as { currentDay: number }).currentDay = 95
     const open = career.extensionEligibilityFor(pid!)
     expect(open.eligible).toBe(true)
     expect(career.startNegotiation(pid!).kind).toBe('extension')
