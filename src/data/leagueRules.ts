@@ -1,5 +1,5 @@
 /**
- * The league's rules edition as data (docs/YEARLY-UPDATES.md §2): the one file a yearly update edits when the cap,
+ * The league's rules edition as data (docs/YEARLY-UPDATES.md §1a): the one file a yearly update edits when the cap,
  * the minimum, the roster limit or the opening season moves. Engine code reads these values; nothing here imports.
  *
  * Every rule says WHEN a change to it reaches a player, because a career started on last year's build keeps running
