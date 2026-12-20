@@ -288,6 +288,7 @@ import {
   eventsForPlayer as chronicleEventsForPlayer,
   pickBecame as chroniclePickBecame,
   type ChronicleState,
+  type ChronicleEvent,
 } from '@engine/story/chronicle'
 import {
   assetProduction,
@@ -447,6 +448,7 @@ import type {
   ClubVisionView,
   PlayerClubStatusView,
   RivalryView,
+  TradeTreeView,
 } from './views'
 import {
   archiveSeason,
@@ -677,6 +679,8 @@ import {
   type StreakBook,
 } from '@engine/story/recordChase'
 import { RECORD_CHASE_POOL } from '@engine/story/recordChaseWords'
+import { buildTradeTree, treeVerdict, treeWeight, type TradeTree, type TreeInputs, type TreePlayer } from '@engine/story/tradeTree'
+import { TRADE_TREE_POOL, bestBranchLine, dealWhen, pickWords, tradeTreeView, treeTotalsPhrase, type TreeNames } from '@engine/story/tradeTreeWords'
 import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCallup, type PosGroup } from './callups'
 import {
   ANNIVERSARY_POOL,
@@ -15474,37 +15478,11 @@ export class Career {
             }
           }
 
-          // LW4 ripple: one year later, the press re-grades your trades. For
-          // each deal you made LAST season, compare what the players actually
-          // produced this season — decisions echo, in print.
-          {
-            const lastYearTrades = this.chronicle.events.filter(
-              (e) => e.kind === 'trade' && e.userInvolved && e.year === this.year - 1 &&
-                e.teamIds[0] === (this.userTeamId as string)
-            )
-            const pts = (pid: string): number => {
-              const s = this.totals.get(asPlayerId(pid))
-              return s ? s.goals + s.assists : 0
-            }
-            for (const trade of lastYearTrades.slice(0, 2)) {
-              const gavePlayers = (trade.details?.assetsOut ?? []).filter((a) => a.kind === 'player' && a.playerId)
-              const gotPlayers = (trade.details?.assetsIn ?? []).filter((a) => a.kind === 'player' && a.playerId)
-              if (gavePlayers.length === 0 && gotPlayers.length === 0) continue
-              const gavePts = gavePlayers.reduce((s, a) => s + pts(a.playerId!), 0)
-              const gotPts = gotPlayers.reduce((s, a) => s + pts(a.playerId!), 0)
-              const verdictLine =
-                gotPts > gavePts + 10 ? 'A year on, the ledger reads clearly in your favour.'
-                : gavePts > gotPts + 10 ? 'A year on, the other side of the deal is aging better — the papers noticed.'
-                : 'A year on, the deal reads about even. Time may still pick a winner.'
-              this.pushNews(
-                'trade',
-                `One year later: re-grading the ${trade.year} trade`,
-                `${trade.headline}. This season the players you acquired produced ${gotPts} points; ` +
-                `the ones you gave up produced ${gavePts}. ${verdictLine}`,
-                { teamId: this.userTeamId as string }
-              )
-            }
-          }
+          // Trades, five and ten years on, told from their trees. (The one-
+          // and three-year re-grades of the GM's deals are the cq ledger's,
+          // runTradeRegrades; LW4's own one-year re-grade said the same thing
+          // a second time, so it is gone.)
+          this.writeTradeAnniversaries()
 
           // ── Fanbase: the season's result moves the needle on fan engagement. ──
           // #173: ticket pricing nudges it too — value pricing grows the base a
@@ -33636,6 +33614,8 @@ export class Career {
     if (hindsight.length > 0) profile.tradeHindsight = hindsight
     const chases = this.recordChaseLines(playerId)
     if (chases.length > 0) profile.recordChases = chases
+    const origin = this.tradeOriginLine(playerId, hindsight.length > 0)
+    if (origin) profile.tradeOrigin = origin
     if (playerAwards.length > 0) profile.awards = playerAwards
 
     // A1: the career as prose, over recorded facts only. Sits at the top of the
@@ -38799,6 +38779,179 @@ export class Career {
         : `Traded to ${t.partnerName} in ${t.year}: ${t.label}.${aged}`)
     }
     return out.slice(-3)
+  }
+
+  /* ── Trade trees (docs/CHRONICLE.md): what every asset in a deal became ── */
+
+  /** Live accessors for tradeTree.ts. The season being played (or just
+   *  finished, before rollover) lives in this.totals, not in p.stats. */
+  private tradeTreeInputs(): TreeInputs {
+    const retiredFrom = new Map(this.clubStatus.retiredFrom)
+    const orgOf = this.currentClubIndex()
+    const pickOwners = new Map(this.picks.map((pk) => [`${pk.year}-R${pk.round}-${pk.originalTeamId as string}`, pk.ownerTeamId as string] as const))
+    return {
+      events: this.chronicle.events,
+      provenance: (id) => chronicleProvenanceOf(this.chronicle, id),
+      player: (id): TreePlayer | null => {
+        const p = this.data.players.get(asPlayerId(id))
+        if (!p) return null
+        // The NHL organisation: a farm or junior posting under held rights is still his club's.
+        const cur = p.retiredYear === undefined ? orgOf.get(id) ?? (p.rightsTeamId as string | undefined) ?? null : null
+        return {
+          id, name: p.name, position: p.position,
+          ...(p.retiredYear !== undefined ? { retiredYear: p.retiredYear } : {}),
+          currentTeamId: cur,
+          seasons: p.stats.filter((x) => x.league !== 'ahl' && x.gamesPlayed > 0).map((x) => ({
+            season: x.season,
+            teamId: x.teamId === 'FA' ? retiredFrom.get(id) ?? 'FA' : x.teamId,
+            gp: x.gamesPlayed,
+            goals: x.ev.goals + x.pp.goals + x.pk.goals,
+            assists: x.ev.assists + x.pp.assists + x.pk.assists,
+            wins: x.wins ?? 0,
+          })),
+        }
+      },
+      live: (id) => {
+        const pid = asPlayerId(id)
+        const gp = this.gp.get(pid) ?? 0
+        const t = this.totals.get(pid)
+        if (gp <= 0 || !t) return null
+        return { teamId: (this.teamOf(pid) as string | undefined) ?? null, gp, goals: t.goals, assists: t.assists, wins: this.goalieWins.get(pid) ?? 0 }
+      },
+      liveSeason: this.year,
+      pickOwner: (ref) => pickOwners.get(ref as `${number}-R${number}-${string}`) ?? null,
+    }
+  }
+
+  private treeNames(): TreeNames {
+    return {
+      abbr: (t) => this.data.teams.get(asTeamId(t))?.abbreviation ?? t,
+      name: (t) => this.data.teams.get(asTeamId(t))?.name ?? t,
+    }
+  }
+
+  /** Trade trees for the History screen: every deal of the GM's (newest first),
+   *  then the league's deals of two or more seasons ago that grew the most. */
+  private tradeTreeViews(): TradeTreeView[] {
+    const uid = this.userTeamId as string
+    const inp = this.tradeTreeInputs()
+    const names = this.treeNames()
+    const trades = this.chronicle.events.filter((e) => e.kind === 'trade' && e.teamIds.length === 2 && (e.details?.assetsOut?.length || e.details?.assetsIn?.length))
+    const out: TradeTreeView[] = []
+    for (const e of trades.filter((x) => x.teamIds.includes(uid)).slice(-40).reverse()) {
+      const tree = buildTradeTree(inp, e.id)
+      if (tree) out.push(tradeTreeView(tree, names))
+    }
+    const league: Array<{ tree: TradeTree; w: number }> = []
+    for (const e of trades) {
+      if (e.teamIds.includes(uid) || e.year > this.year - 2) continue
+      const tree = buildTradeTree(inp, e.id)
+      if (!tree) continue
+      const w = treeWeight(tree.sides[0].totals) + treeWeight(tree.sides[1].totals)
+      if (w >= 80) league.push({ tree, w })
+    }
+    league.sort((a, b) => b.w - a.w || a.tree.year - b.tree.year)
+    for (const l of league.slice(0, 10)) out.push(tradeTreeView(l.tree, names))
+    return out
+  }
+
+  /** "Came from Boston in the summer-2027 deal for Sam Smith." The latest deal
+   *  that brought him to the club he is on, or the traded pick he was drafted
+   *  with. Skipped when the GM's own trade ledger already tells it. */
+  private tradeOriginLine(playerId: string, hasHindsight: boolean): string | null {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || p.retiredYear !== undefined) return null
+    const club = this.teamOf(p.id) as string | undefined
+    if (!club) return null
+    const names = this.treeNames()
+    const prov = chronicleProvenanceOf(this.chronicle, playerId)
+    const gaveFor = (e: ChronicleEvent, holder: string): string => {
+      const a = e.teamIds[0] === holder
+      const gave = (a ? e.details?.assetsOut : e.details?.assetsIn) ?? []
+      const words = gave.map((x) => x.kind === 'pick' ? pickWords(x.label) : (x.playerId ? this.data.players.get(asPlayerId(x.playerId))?.name : undefined) ?? x.label)
+      return prosaicList(words)
+    }
+    const last = prov?.acquisitions[prov.acquisitions.length - 1]
+    if (last && last.teamId === club && last.via === 'trade' && last.eventId) {
+      const e = this.chronicle.events.find((x) => x.id === last.eventId)
+      if (!e || (hasHindsight && e.userInvolved)) return null
+      const what = gaveFor(e, club)
+      const from = last.fromTeamId ? names.name(last.fromTeamId) : null
+      if (!from || !what) return null
+      return `Came from the ${from} ${dealWhen(e.year, e.day)}, in the deal for ${what}.`
+    }
+    // Drafted by this club with a pick it had traded for.
+    if (prov?.draftedBy === club && (!prov.acquisitions.length || prov.acquisitions.every((a) => a.teamId === club))) {
+      const dp = this.chronicle.events.find((x) => x.kind === 'draftPick' && x.playerIds[0] === playerId)
+      const via = dp?.details?.viaTradeEventId ? this.chronicle.events.find((x) => x.id === dp.details!.viaTradeEventId) : undefined
+      if (!via) return null
+      const partner = via.teamIds.find((t) => t !== club)
+      const what = gaveFor(via, club)
+      if (!partner || !what) return null
+      return `Drafted with the pick the ${names.name(club)} got from the ${names.name(partner)} ${dealWhen(via.year, via.day)}, for ${what}.`
+    }
+    return null
+  }
+
+  /** Five and ten years on: the GM's own deals that came to something, and the
+   *  league's biggest, told from their trees. At most two a summer. */
+  private writeTradeAnniversaries(): void {
+    const uid = this.userTeamId as string
+    const inp = this.tradeTreeInputs()
+    const names = this.treeNames()
+    const picks: Array<{ tree: TradeTree; years: number; mine: boolean; w: number }> = []
+    for (const e of this.chronicle.events) {
+      if (e.kind !== 'trade' || e.teamIds.length !== 2) continue
+      const years = this.year - e.year
+      if (years !== 5 && years !== 10) continue
+      const tree = buildTradeTree(inp, e.id)
+      if (!tree) continue
+      const v = treeVerdict(tree)
+      if (v !== 'aWon' && v !== 'bWon') continue
+      const mine = tree.sides.some((s) => s.teamId === uid)
+      const w = Math.abs(treeWeight(tree.sides[0].totals) - treeWeight(tree.sides[1].totals))
+      if (!mine && w < 200) continue
+      picks.push({ tree, years, mine, w })
+    }
+    picks.sort((a, b) => Number(b.mine) - Number(a.mine) || b.w - a.w)
+    for (const pk of picks.slice(0, 2)) {
+      const t = pk.tree
+      const winIdx: 0 | 1 = treeVerdict(t) === 'aWon' ? 0 : 1
+      const win = t.sides[winIdx]
+      const lose = t.sides[winIdx === 0 ? 1 : 0]
+      const verdict = !pk.mine ? 'league' : win.teamId === uid ? 'paidOff' : 'burned'
+      const ev = this.chronicle.events.find((x) => x.id === t.eventId)
+      if (!ev) continue
+      const a = ev.teamIds[0]!
+      const b = ev.teamIds[1]!
+      const sent = (ev.details?.assetsOut ?? []).filter((x) => x.kind === 'player')
+      const sentWords = sent.length > 0
+        ? prosaicList(sent.slice(0, 2).map((x) => (x.playerId ? this.data.players.get(asPlayerId(x.playerId))?.name : undefined) ?? x.label))
+        : prosaicList((ev.details?.assetsOut ?? []).slice(0, 2).map((x) => pickWords(x.label)))
+      if (!sentWords) continue
+      const deal = `the deal ${dealWhen(t.year, t.day)} that sent ${sentWords} from ${names.name(a)} to ${names.name(b)}`
+      const branch = bestBranchLine(t, winIdx, names)
+      const yearsWord = pk.years === 5 ? 'Five years' : 'Ten years'
+      const written = writeBeat({
+        pool: TRADE_TREE_POOL,
+        ctx: { verdict, years: pk.years },
+        slots: {
+          deal, Deal: deal.charAt(0).toUpperCase() + deal.slice(1), years: yearsWord,
+          winner: `the ${names.name(win.teamId)}`, loser: `the ${names.name(lose.teamId)}`,
+          winnerLine: treeTotalsPhrase(win.totals), loserLine: treeTotalsPhrase(lose.totals),
+          branch, club: this.userTeam.name,
+        },
+        key: `tree|${t.eventId}|${pk.years}`,
+        ledger: this.contentLedger,
+        year: this.year,
+        day: 0,
+      })
+      if (!written) continue
+      this.pushNews('trade', capFirst(written.headline), capFirst(written.body).replace(/\s+$/, ''), {
+        teamId: pk.mine ? uid : win.teamId,
+        ...(pk.mine ? { salience: 55 } : { reach: 'ambient' as const }),
+      })
+    }
   }
 
   /* ── 4. coach hires ── */
@@ -44237,6 +44390,7 @@ export class Career {
       franchises: this.buildFranchiseHistory(),
       hall: this.buildHallView(),
       draftGrades: this.draftGradeHistory(),
+      tradeTrees: this.tradeTreeViews(),
     }
   }
 

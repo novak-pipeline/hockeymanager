@@ -548,6 +548,14 @@ export const en = {
   'hint.devCamp': 'Camp runs a day at a time. Play it, or let the staff run it and read the reports.',
   'hint.boardMeeting': 'Answer each item yourself, or send the AGM and he plays every question safe.',
   'hint.squad': 'Right-click any player for every action: contract, role, send down, trade block.',
+
+  /* ── history: trade trees ── */
+  'history.tab.trades': 'Trade Trees',
+  'history.trades.empty': 'No trades on the books yet.',
+  'history.trades.mine': 'Your deals',
+  'history.trades.league': 'Around the league',
+  'history.trades.noneMine': 'You have not made a trade yet.',
+  'history.trades.nothing': 'Nothing came back.',
 } as const
 
 export type MessageKey = keyof typeof en

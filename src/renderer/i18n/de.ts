@@ -549,4 +549,12 @@ export const de: Messages = {
   'hint.devCamp': 'Das Camp läuft Tag für Tag. Selbst spielen oder den Stab machen lassen und die Berichte lesen.',
   'hint.boardMeeting': 'Jeden Punkt selbst beantworten oder den AGM schicken, der jede Frage sicher spielt.',
   'hint.squad': 'Rechtsklick auf einen Spieler zeigt jede Aktion: Vertrag, Rolle, Farmteam, Trade-Block.',
+
+  /* ── history: trade trees ── */
+  'history.tab.trades': 'Trade-Bäume',
+  'history.trades.empty': 'Noch keine Trades in den Büchern.',
+  'history.trades.mine': 'Deine Deals',
+  'history.trades.league': 'Rund um die Liga',
+  'history.trades.noneMine': 'Du hast noch keinen Trade gemacht.',
+  'history.trades.nothing': 'Nichts kam zurück.',
 }

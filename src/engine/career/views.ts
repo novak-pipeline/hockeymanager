@@ -984,6 +984,8 @@ export interface PlayerProfileView extends PlayerBadge {
   /** Record chases under way this season ("On pace for 61 goals. The Florida
    *  Panthers record...: Pavel Bure's 59 in 2000–01."), biggest first, max 3. Additive. */
   recordChases?: string[]
+  /** How he got here, when a trade (or a traded pick) brought him: one line. Additive. */
+  tradeOrigin?: string
   teamId: string | null
   teamName: string | null
   /** Positions the player can play, with proficiency (natural first). */
@@ -4744,6 +4746,8 @@ export interface HistoryView {
   hall?: HallView
   /** Draft report cards and their re-grades, newest class first. Optional/additive. */
   draftGrades?: DraftClassHistoryView[]
+  /** Trade trees: the GM's deals newest first, then the league's that grew most. Additive. */
+  tradeTrees?: TradeTreeView[]
 }
 
 export interface HallMemberView {
