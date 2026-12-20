@@ -445,6 +445,14 @@ export function visionPlan(v: VisionInputs): Array<{ year: number; label: string
   const y = v.year
   const rebuilding = v.mandate === 'rebuild' || v.mandate === 'developYouth' || v.direction === 'rebuild'
   const winNow = v.mandate === 'cupOrBust' || v.mandate === 'contend'
+  if (v.planEnd !== undefined && v.climbTarget !== undefined && v.planEnd < y) {
+    // The plan ran out: this season is the climb, and nothing else.
+    return [
+      { year: y, label: 'The climb', detail: `${ordinal(v.climbTarget)} or better. The rebuild seasons agreed through ${v.planEnd} are spent.` },
+      { year: y + 2, label: 'Back in the race', detail: `A club fighting for a playoff spot, built on the ${v.prospects} prospect${v.prospects === 1 ? '' : 's'} the rebuild produced.` },
+      { year: y + 4, label: 'Contend with our own', detail: `A core the club drafted and developed, ready to win.` },
+    ]
+  }
   if (v.planEnd !== undefined && v.climbTarget !== undefined) {
     const end = Math.max(y, v.planEnd)
     return [

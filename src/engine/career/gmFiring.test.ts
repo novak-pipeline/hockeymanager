@@ -32,6 +32,18 @@ describe('firingLines', () => {
     expect(text).toMatch(/three/i)
   })
 
+  it('reads the rebuild plan back when the plan ran out', () => {
+    const f = facts({ plan: { startYear: 2026, length: 3, baseRank: 29 }, ranks: [{ year: 2027, rank: 32 }, { year: 2028, rank: 31 }, { year: 2029, rank: 31 }] })
+    expect(firingCase(f)).toBe('plan')
+    for (let k = 0; k < 12; k++) {
+      const reason = firingLines(f, `p${k}`).find((l) => l.part === 'reason')!.text
+      expect(reason).toMatch(/2026/)
+      expect(reason).toMatch(/three|Three/)
+      expect(reason).toContain('32nd, 31st and 31st')
+      expect(reason).not.toMatch(BANNED)
+    }
+  })
+
   it('quotes the written warnings when one bad season had them', () => {
     const f = facts({ missStreak: 1, warnings: 2, ranks: [{ year: 2028, rank: 27 }] })
     expect(firingCase(f)).toBe('warned')

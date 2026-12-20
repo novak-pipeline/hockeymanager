@@ -36061,7 +36061,7 @@ export class Career {
       currentGreats: greats.filter((r) => !r.departed).length,
       ...(() => {
         const plan = this.userPlan()
-        return plan && !planOverdue(plan) ? { planEnd: plan.startYear + planAllowed(plan) - 1, climbTarget: plan.climbTarget } : {}
+        return plan ? { planEnd: plan.startYear + planAllowed(plan) - 1, climbTarget: plan.climbTarget } : {}
       })(),
     }
     const ts = this.getTeamStaff(userId)
