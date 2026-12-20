@@ -205,13 +205,23 @@ describe('career', () => {
   }
   const posts = (c: Career) => c.getFeed().posts.filter((p) => p.highlight)
 
-  it('posts one or two clips a day, the same on every run, and the clips play', () => {
+  it('posts one or two clips a day, a Top 5 a week, the same on every run, and the clips play', () => {
     const a = run(22)
     const b = run(22)
     const pa = posts(a)
     expect(pa.length).toBeGreaterThan(5)
     expect(pa.length).toBeLessThanOrEqual(22 * 2 + 4)
+    expect(pa.some((p) => p.highlight!.kind === 'top5')).toBe(true)
     expect(posts(b).map((p) => p.body)).toEqual(pa.map((p) => p.body))
+    // the Top 5: a week apart, three to five plays, counted down, each one a moment on the desk
+    const tops = pa.filter((p) => p.highlight!.kind === 'top5')
+    for (let i = 1; i < tops.length; i++) expect(Math.abs(tops[i]!.day - tops[i - 1]!.day)).toBeGreaterThanOrEqual(7)
+    for (const t of tops) {
+      const ids = t.highlight!.momentIds
+      expect(ids.length).toBeGreaterThanOrEqual(3)
+      expect(ids.length).toBeLessThanOrEqual(5)
+      expect(t.body.split('\n')[1]).toMatch(new RegExp(`^${ids.length}\\. `))
+    }
     expect(pa.every((p) => p.authorId === 'reel' && (p.salience ?? 0) < 80)).toBe(true)
     const id = pa.find((p) => p.highlight!.kind === 'moment')!.highlight!.momentIds[0]!
     const c1 = a.getHighlightClip(id)

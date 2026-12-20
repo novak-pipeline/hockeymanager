@@ -89,12 +89,12 @@ import {
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
-import { findMoments, pickDaily, type HighlightMoment } from '@engine/highlights/moments'
-import { captionFor, type CaptionNames } from '@engine/highlights/captions'
+import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
+import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
 import { reenact, type ReenactWant } from '@engine/highlights/reenact'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
-  DESK_LIMITS, deskAddGame, deskAddMoments, deskAddTape, emptyDesk, normalizeDesk,
+  DESK_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddTape, deskDayKey, emptyDesk, momentsSince, normalizeDesk,
   type DeskTape, type HighlightDeskState,
 } from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
@@ -6901,6 +6901,14 @@ export class Career {
     }
     const names = this.highlightNames()
     for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: captionFor(m, names), day })
+    // The weekly Top 5: every seven days, from the moments since the last one.
+    const key = deskDayKey(this.year, day)
+    if (Math.floor(desk.lastTop5 / 1000) !== this.year) desk.lastTop5 = key - 1
+    if (key - desk.lastTop5 >= TOP5_EVERY_DAYS) {
+      const top = pickTop5(momentsSince(desk, desk.lastTop5, key))
+      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: top5Body(top, names), day })
+      desk.lastTop5 = key
+    }
   }
 
   /** Where a moment sits on its game's playback timeline (the event at its period and clock). */
