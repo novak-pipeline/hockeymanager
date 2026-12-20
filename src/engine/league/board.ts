@@ -652,12 +652,15 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   const priorMisses = state.missStreak ?? 0
   const tenureOk = (args.seasonsWithClub ?? 99) >= 2
   const sustained = priorMisses >= 1 || state.warnings >= 2
+  // While a rebuild plan is open, the plan's clock decides (rebuildPlan.ts): the owner who wrote
+  // "the clock is held" does not fire the GM the same night on the ordinary rule, and the hot
+  // seat with no climb fires him whatever the verdict says.
   const wouldFire =
     tenureOk &&
-    ((verdict === 'failed' && sustained && (state.patience <= 20 || state.warnings >= 1)) ||
-      (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2) ||
-      // The rebuild ran past its length, the hot seat came, and the club never climbed.
-      args.plan?.fire === true)
+    (args.plan
+      ? args.plan.fire
+      : (verdict === 'failed' && sustained && (state.patience <= 20 || state.warnings >= 1)) ||
+        (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2))
 
   // Job security off: the board would have made a change and cannot. It says
   // so, and the patience it spent is spent.

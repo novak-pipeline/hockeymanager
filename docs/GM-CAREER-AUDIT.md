@@ -173,7 +173,7 @@ and the climb.
 |---|---|
 | Any season review with a climb | The plan ends as a success. The owner's letter says so, confidence +10, and the budget raise is paid. |
 | Inside the agreed length | On plan. The season letter carries one line: season k of n, marks met. The sanctioned-rebuild shield applies as before. A budget raise needs two marks met. |
-| End of the last agreed season, no climb | Points rising plus two more marks buy one more season (once). Otherwise the warning: an owner's letter ("We agreed three seasons in 2026..."), a warning on the board's record, patience down to 25. |
+| End of the last agreed season, no climb | Points rising plus two more marks buy one more season (once), for a club within four places of the climb: last place never buys time (a first autopilot pass extended a 32nd-place club whose points went from 54 to 59). Otherwise the warning: an owner's letter ("We agreed three seasons in 2026..."), a warning on the board's record, patience down to 25. |
 | September after the warning | The mandate can no longer be a rebuild: Compete respectably, target = the climb, the text names the plan. No rebuild can be sanctioned (direction panel, board meeting). Budget raises stop. |
 | That season, past halfway and more than two places off the climb | The hot seat: an owner's letter, patience to 15, and the job-security line on the board screen says it. |
 | Its review, no climb | Real progress (four places or ten points up on last season) holds the clock once. Otherwise: from the hot seat, the firing (the boardroom scene, reason "We agreed three seasons for the rebuild in 2026..."); if the club was on pace at halfway and faded, it starts the next season on the hot seat, in writing, and that review decides. |

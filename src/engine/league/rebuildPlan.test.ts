@@ -73,6 +73,9 @@ describe('rebuild plan: the clock', () => {
     const good = { youngCore: 4, picks: 5, capShare: 0.7 }
     expect(run(plan(), [[2026, 31, 66, good], [2027, 30, 70, good], [2028, 27, 78, good], [2029, 27, 79, good]]))
       .toEqual(['onPlan', 'onPlan', 'extended', 'overdue'])
+    // Every mark met and the points up, but still last: no extension.
+    expect(run(plan(), [[2026, 31, 54, good], [2027, 32, 54, good], [2028, 32, 59, good]]))
+      .toEqual(['onPlan', 'onPlan', 'overdue'])
     // Picks and cap kept, kids playing, but the points never rose: no extension.
     expect(run(plan(), [[2026, 31, 66, good], [2027, 31, 66, good], [2028, 31, 66, good]]))
       .toEqual(['onPlan', 'onPlan', 'overdue'])
@@ -81,6 +84,11 @@ describe('rebuild plan: the clock', () => {
   it('real progress in an overdue year holds the clock once', () => {
     expect(run(plan(), [[2026, 31, 66], [2027, 32, 64], [2028, 32, 63], [2029, 27, 75], [2030, 27, 76], [2031, 28, 74]]))
       .toEqual(['onPlan', 'onPlan', 'overdue', 'held', 'hotSeat', 'fire'])
+  })
+
+  it('no hold from the bottom three, however many points came back', () => {
+    expect(run(plan(), [[2026, 31, 66], [2027, 32, 64], [2028, 31, 54], [2029, 30, 64]]))
+      .toEqual(['onPlan', 'onPlan', 'overdue', 'hotSeat'])
   })
 
   it('job security off: the board spares him and keeps the plan', () => {

@@ -33,6 +33,8 @@ export const PLAN_POINTS_RISE = 5
 /** Places up on last season, or points, that hold the clock in an overdue year. */
 export const PLAN_HOLD_PLACES = 4
 export const PLAN_HOLD_POINTS = 10
+/** Places off the climb within which marks met can still buy a season. */
+export const PLAN_EXTEND_REACH = 4
 
 export type PlanMark = 'youngCore' | 'picks' | 'capRoom' | 'points'
 export const PLAN_MARKS: PlanMark[] = ['youngCore', 'picks', 'capRoom', 'points']
@@ -248,8 +250,9 @@ export function judgePlanSeason(a: JudgePlanArgs): JudgePlanResult {
 
   if (p.stage === 'onPlan' || p.stage === 'extended') {
     if (yearIn < planAllowed(p)) return roll('onPlan')
-    // The last agreed season, no climb. Points rising plus two more marks buy one season.
-    if (p.extensions === 0 && met.includes('points') && met.length >= 3) {
+    // The last agreed season, no climb. Points rising plus two more marks buy one season, but
+    // only for a club within reach of the climb: last place never buys time.
+    if (p.extensions === 0 && met.includes('points') && met.length >= 3 && f.rank <= p.climbTarget + PLAN_EXTEND_REACH) {
       p.extensions = 1
       p.stage = 'extended'
       return roll('extended')
@@ -259,11 +262,11 @@ export function judgePlanSeason(a: JudgePlanArgs): JudgePlanResult {
     return roll('overdue')
   }
 
-  // Past the plan. Real progress (places or points up on last season) holds the clock once,
-  // even from the hot seat.
+  // Past the plan. Real progress (places or points up on last season, and out of the bottom
+  // three) holds the clock once, even from the hot seat.
   const placesUp = p.lastRank !== undefined ? p.lastRank - f.rank : 0
   const pointsUp = p.lastPoints !== undefined ? f.points - p.lastPoints : 0
-  if (p.holds === 0 && (placesUp >= PLAN_HOLD_PLACES || pointsUp >= PLAN_HOLD_POINTS)) {
+  if (p.holds === 0 && f.rank <= f.teamsInLeague - 3 && (placesUp >= PLAN_HOLD_PLACES || pointsUp >= PLAN_HOLD_POINTS)) {
     p.holds = 1
     p.stage = 'overdue'
     return roll('held')
