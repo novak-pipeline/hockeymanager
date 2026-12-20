@@ -21305,11 +21305,48 @@ export class Career {
         const p = this.data.players.get(id)
         if (p) onNhlSideOfDeal(p)
       }
+      this.fitOpeningChartUnderCap(team, ahl, split.promoted)
       team.finances.capUsed = capUsedFor(team, this.data.players)
       repairLines(team, this.data.players)
       repairLines(ahl, this.data.players)
     }
     this.returnJuniorBoundTeens()
+  }
+
+  /**
+   * The opening chart has to be legal on opening night. The farm sort picks the
+   * best men for the big club; when its call-ups carry the club past the
+   * ceiling, the dearest of them goes back down for the best cheaper farm man
+   * at his position, until the club fits or no swap saves money. Before
+   * 2026-12-20 the sort ignored the cap, and one or two AI clubs opened every
+   * season at 100.5-101.6% on call-ups alone (docs/CONTRACTS-AUDIT.md).
+   */
+  private fitOpeningChartUnderCap(team: Team, ahl: Team, promoted: readonly PlayerId[]): void {
+    const cap = team.finances.salaryCap
+    const grp = (p: Player): string => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    const up = new Set(promoted.map((id) => id as string))
+    for (let guard = 0; guard < 12 && capUsedFor(team, this.data.players) > cap; guard++) {
+      const dearest = team.roster
+        .filter((id) => up.has(id as string))
+        .map((id) => this.data.players.get(id))
+        .filter((p): p is Player => !!p && !holdsNoMove(p))
+        .sort((a, b) => nhlCapHit(b) - nhlCapHit(a))
+      let swapped = false
+      for (const out of dearest) {
+        const sub = ahl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && grp(p) === grp(out) && nhlCapHit(p) < nhlCapHit(out) && p.injuryStatus === null && !p.juniorReturnTeamId)
+          .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+        if (!sub) continue
+        team.roster = team.roster.map((id) => (id === out.id ? sub.id : id))
+        ahl.roster = ahl.roster.map((id) => (id === sub.id ? out.id : id))
+        up.delete(out.id as string)
+        onNhlSideOfDeal(sub)
+        swapped = true
+        break
+      }
+      if (!swapped) break
+    }
   }
 
   /**
