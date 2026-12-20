@@ -2228,7 +2228,7 @@ export class AthleteRig {
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
         const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
-        const clearanceFt = 1.16 - this.skatingLoad * (0.54 + 0.02 * pkW)
+        const clearanceFt = 1.16 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.22 * this.brake)
         if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
           const push = Math.min(1.85, (clearanceFt - depth) / Math.max(0.5, front.lengthSq()))
@@ -2244,7 +2244,7 @@ export class AthleteRig {
         heel.y -= drop
         wrist.y -= drop
         lp.y -= drop
-        const clearance = this.gripState === 'relaxed' ? 0.33 : 0.06
+        const clearance = this.gripState === 'relaxed' || this.gripState === 'receive' ? 0.33 : 0.06
         heel.z += clearance
         wrist.z += clearance
         lp.z += clearance
@@ -2424,22 +2424,6 @@ export class AthleteRig {
     // A blended clip can take the bend normal across the straight-arm
     // singularity. Turn around the new shoulder-wrist axis at a bounded rate.
     if (this.rideStat.kL >= 0.999 && this.rideStat.kR >= 0.999) {
-      // The elbow runs on a circle about shoulder–wrist. Keep it outside
-      // the tangent to the near corner of the chest without moving the grip.
-      const chest = this.bones.chest
-      const out = _rA.set(h === 'L' ? 0.48 : -0.48, 0, 0.88)
-        .applyQuaternion(chest.getWorldQuaternion(_fq)).applyQuaternion(rootQi)
-      const center = _rB.setFromMatrixPosition(chest.matrixWorld).applyMatrix4(_inv)
-      const base = _rC.copy(S).sub(center).addScaledVector(w1, along).dot(out)
-      const pole = _fm.crossVectors(out, w1)
-      const span = hh * pole.length()
-      if (span > 1e-4) {
-        pole.normalize()
-        const angle = Math.atan2(_rB.crossVectors(pole, n1).dot(w1), pole.dot(n1))
-        const margin = h === 'L' && this.gripState === 'relaxed' ? 0.98 : 0.78
-        const limit = Math.acos(Math.max(-1, Math.min(1, (margin - base) / span)))
-        if (Math.abs(angle) > limit) n1.copy(pole).applyAxisAngle(w1, Math.sign(angle) * limit)
-      }
       if (h === 'R') {
         // Prefer an elbow that leaves the forearm pointing into the glove.
         const hand = _rA.set(0, -1, 0).applyQuaternion(_rHq)
@@ -2461,6 +2445,22 @@ export class AthleteRig {
         const turn = Math.atan2(_fm.crossVectors(prev, n1).dot(w1), prev.dot(n1))
         const cap = 6 * this.frameDt
         n1.copy(prev).applyAxisAngle(w1, Math.max(-cap, Math.min(cap, turn * (1 - Math.exp(-this.frameDt / 0.065)))))
+      }
+      // The elbow runs on a circle about shoulder–wrist. Keep it outside
+      // the tangent to the near corner of the chest without moving the grip.
+      const chest = this.bones.chest
+      const out = _rA.set(h === 'L' ? 0.48 : -0.48, 0, 0.88)
+        .applyQuaternion(chest.getWorldQuaternion(_fq)).applyQuaternion(rootQi)
+      const center = _rB.setFromMatrixPosition(chest.matrixWorld).applyMatrix4(_inv)
+      const base = _rC.copy(S).sub(center).addScaledVector(w1, along).dot(out)
+      const pole = _fm.crossVectors(out, w1)
+      const span = hh * pole.length()
+      if (span > 1e-4) {
+        pole.normalize()
+        const angle = Math.atan2(_rB.crossVectors(pole, n1).dot(w1), pole.dot(n1))
+        const margin = h === 'L' ? 0.98 : 0.55
+        const limit = Math.acos(Math.max(-1, Math.min(1, (margin - base) / span)))
+        if (Math.abs(angle) > limit) n1.copy(pole).applyAxisAngle(w1, Math.sign(angle) * limit)
       }
       prev.copy(n1)
     }
