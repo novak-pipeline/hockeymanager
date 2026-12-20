@@ -1,3 +1,4 @@
+import type { ClubIdentity } from './clubIdentity'
 import type { PlayerId, TeamId } from './ids'
 import type { TeamTactics } from './tactics'
 
@@ -61,6 +62,8 @@ export interface Staff {
 export interface TeamColors {
   primary: number
   secondary: number
+  /** Third brand colour (optional/additive; absent on old saves and most mods). */
+  tertiary?: number
 }
 
 export interface Team {
@@ -137,4 +140,11 @@ export interface Team {
    * Absent/empty = none named.
    */
   alternateCaptainIds?: PlayerId[]
+  /**
+   * Club identity: character note, crest and home/away/alternate kit specs (see
+   * ClubIdentity in ./clubIdentity). Optional/additive — absent on old saves and
+   * mods, in which case renderers fall back to the one-colour kit from `colors`.
+   * Display only; never read by the sim.
+   */
+  identity?: ClubIdentity
 }

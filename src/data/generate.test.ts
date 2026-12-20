@@ -204,9 +204,53 @@ describe('generateLeague', () => {
   it('assigns every team to a division, divisions evenly split', () => {
     const { league } = generateLeague({ seed: 3 })
     const assigned = league.divisions.flatMap((d) => d.teamIds)
-    expect(assigned).toHaveLength(16)
-    expect(new Set(assigned).size).toBe(16)
+    expect(assigned).toHaveLength(32)
+    expect(new Set(assigned).size).toBe(32)
+    for (const d of league.divisions) expect(d.teamIds).toHaveLength(8)
+  })
+
+  it('defaults to the NHL shape: 32 clubs, 2 conferences of 2 divisions of 8, 82 games', () => {
+    const { league, teams } = generateLeague({ seed: 21 })
+    expect(league.teams).toHaveLength(32)
+    expect(league.conferences).toHaveLength(2)
+    for (const c of league.conferences) expect(c.divisionIds).toHaveLength(2)
+    const games = new Map<string, { total: number; home: number }>()
+    for (const g of league.schedule) {
+      const h = games.get(g.homeTeamId) ?? { total: 0, home: 0 }
+      h.total++; h.home++; games.set(g.homeTeamId, h)
+      const a = games.get(g.awayTeamId) ?? { total: 0, home: 0 }
+      a.total++; games.set(g.awayTeamId, a)
+    }
+    for (const id of league.teams) {
+      expect(games.get(id)!.total).toBe(82)
+      expect(Math.abs(games.get(id)!.home - 41)).toBeLessThanOrEqual(1)
+    }
+    // Division rivals meet most, the other conference least.
+    const t0 = teams.get(league.teams[0]!)!
+    const meet = (other: string): number => league.schedule.filter((g) =>
+      (g.homeTeamId === t0.id && g.awayTeamId === other) || (g.awayTeamId === t0.id && g.homeTeamId === other)).length
+    const divRival = league.teams.find((id) => id !== t0.id && teams.get(id)!.divisionId === t0.divisionId)!
+    const inter = league.teams.find((id) => teams.get(id)!.conferenceId !== t0.conferenceId)!
+    expect(meet(divRival)).toBeGreaterThanOrEqual(3)
+    expect(meet(inter)).toBe(2)
+    // Every club has its own named affiliate and identity.
+    expect(league.ahlTeams).toHaveLength(32)
+    expect(new Set(league.ahlTeams!.map((id) => teams.get(id)!.name)).size).toBe(32)
+    expect(new Set(league.teams.map((id) => teams.get(id)!.name)).size).toBe(32)
+    for (const id of league.teams) {
+      const t = teams.get(id)!
+      expect(t.identity?.kits.home.base).toBe('primary')
+      expect(t.colors.tertiary).toBeTypeOf('number')
+    }
+  })
+
+  it('a 16-club league still draws the original 16 franchises on a 60-game schedule', () => {
+    const { league, teams } = generateLeague({ seed: 3, teamCount: 16 })
+    expect(league.teams).toHaveLength(16)
+    expect(teams.get(league.teams[0]!)!.name).toBe('Riverside Rapids')
     for (const d of league.divisions) expect(d.teamIds).toHaveLength(4)
+    const n = league.schedule.filter((g) => g.homeTeamId === league.teams[0] || g.awayTeamId === league.teams[0]).length
+    expect(n).toBe(60)
   })
 
   it('gives each team complete, valid lines', () => {
