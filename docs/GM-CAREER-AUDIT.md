@@ -201,3 +201,49 @@ Code: `src/engine/league/rebuildPlan.ts` (pure), `board.ts` (BoardState.plan,
 the review's plan say), `career.ts` (agree, September, hot seat, review,
 budget, view), `boardMeeting.ts` (no softer bar once overdue), `gmFiring.ts`
 (the plan reason), `BoardScreen.tsx` (the panel).
+
+If September's drawn mandate after the warning is already more ambitious than
+the climb (say "finish 8th"), the owner keeps it and adds "The rebuild seasons
+are spent." instead of lowering the bar to the climb.
+
+### Measured (autopilot, imported league, six seasons each)
+
+Same seeds before (9e69c9b5) and after. Ranks are final standings out of 32;
+"bottom six" is 27th or worse.
+
+| Run | Before | After |
+|---|---|---|
+| Florida s2029 (run A) | 27, 26, 32, 31, 31, 30. No warning, no firing. | Plan 2026 (3 seasons, climb 22nd). On plan 2026-27; overdue letter after 2028 (31st); hot seat in 2029; fired after 2029 (31st, fourth bottom-six finish in five). Took the open Anaheim job: 12th, playoffs. |
+| Florida s2031 | 30, 28, 31, 32, 32, 26. One warning, no firing. | Plan 2026 (3, climb 24th). Overdue after 2028 (32nd), hot seat 2029, fired after 2029 (32nd, fifth bottom-six in a row). Took Tampa Bay, agreed a new plan there. |
+| Florida s2033 | 22, 26, 32, 17, 32, 21. No warnings. | Plan 2026 (2, climb 20th). Overdue after 2027 (32nd); 17th in 2028, "the rebuild is over". No firing. |
+| Florida s2035 (climber) | 21, 22, 27, 10, 15, 19. | Plan 2026 (2, climb 19th). Overdue after 2027; 10th and the playoffs in 2028 end it. No firing. |
+| Florida s2037 | 21, 13, 32, 19, 29, 32. One warning. | Plan 2025 climbed in 2026 (13th); plan 2028 climbed the same year (19th); third plan agreed for 2031. No firing. |
+| San Jose s777 (climber) | 27, 15, 10, 8, 5 (Cup), 5. | Plan 2025 climbed in 2026 (15th, conference final). No warning. |
+| Anaheim s2029 | 25, 28: fired 2026 by the ordinary rule; Calgary 28, 30, 32, 27. | Same firing; Calgary plan 2027 (3, climb 24th), overdue after 2029 (32nd), 2030 27th with 16 more points: the owner holds the clock. |
+| Minnesota s2029 (middling contender) | 1, 8, 7, 11, 9, 10. Two warnings. | Identical: no plan, no effect. |
+| Buffalo s2029 (contender) | 5, 3, 15, 2, 8, 11. Two warnings. | Identical. |
+
+Across the nine runs: **bottom-six GM-seasons 22 before / 21 after; firings 1
+before (4.5%) / 3 after (14%).** The two new firings both came after four or
+five bottom-six finishes and a plan that had run out, warned a season ahead
+and put on the hot seat mid-season. No firing after one bad year; no climber,
+contender or middling club touched. The longest unpunished run before was five
+bottom-six seasons in a row (s2031); after, nobody passes a plan's length plus
+two seasons at the bottom. Real NHL GMs at the bottom are let go at roughly
+that pace (a rebuild of three to five years, then a change). Both fired
+autopilot GMs found an open job in the same offseason; no softlock.
+
+One quirk in s2033's later seasons ran on code before the "no plan above the
+climb" rule (a second plan after a 17th-place finish); the current code would
+not have agreed it.
+
+### Left open
+
+- The prose-audit harness was not run on the eight letter pools; they pass the
+  unit check (no unfilled slots, no banned words, at least three siblings).
+- News is capped at 600 items, so the first plan letters drop out of a
+  six-season save's inbox; the plan panel keeps the history.
+- The cap-room mark can read over 100% for a capped-out roster; it is honest,
+  but a bar would read better.
+- No screenshot yet of the in-season hot-seat state (the overdue state is
+  checked).

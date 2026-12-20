@@ -41548,8 +41548,12 @@ ${owner}`, {
       if (['rebuild', 'developYouth', 'cutCosts'].includes(b.mandate) || b.targetRank > plan.climbTarget) {
         b.mandate = 'competeRespectably'
         b.targetRank = Math.min(n, plan.climbTarget)
+        b.mandateText = overdueMandateText(plan, ordinalShortOf)
+      } else {
+        // The roster earned a higher bar than the climb: the owner asks for that, and says
+        // the rebuild years are over.
+        b.mandateText = `${b.mandateText} The rebuild seasons are spent.`
       }
-      b.mandateText = overdueMandateText(plan, ordinalShortOf)
       b.rebuildSanctioned = false
       if (this.clubDirection === 'rebuild') this.clubDirection = 'retool'
       b.patience = Math.min(b.patience, plan.stage === 'hotSeat' ? 15 : 35)
