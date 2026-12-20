@@ -39,6 +39,15 @@ export function slugSlot(name: string): string {
   return (base || 'career').slice(0, 40)
 }
 
+/**
+ * The file for a NEW save: the slug plus a time stamp, so two machines sharing Steam Cloud (a desktop and a Deck)
+ * never write the same file for two different saves, and a second "Leafs 2031" never replaces the first. The GM sees
+ * only the name he typed (it lives in the save). Stays inside the slot pattern: letters, digits, hyphens, 40 chars.
+ */
+export function newSaveSlot(name: string, nowMs: number = Date.now()): string {
+  return `${slugSlot(name).slice(0, 33).replace(/-+$/, '')}-${nowMs.toString(36).slice(-6)}`
+}
+
 export function SaveManager(props: {
   /** 'load' hides the write controls (there is no career to write yet). */
   mode: 'load' | 'manage'
@@ -109,7 +118,7 @@ export function SaveManager(props: {
             <button
               className="btn btn-primary"
               disabled={busy || name.trim().length === 0}
-              onClick={() => void write(slugSlot(name), name.trim())}
+              onClick={() => void write(newSaveSlot(name), name.trim())}
             >
               {t('saves.saveNew')}
             </button>
