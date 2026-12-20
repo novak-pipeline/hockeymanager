@@ -45,7 +45,7 @@ describe('scouting center — report delivery', () => {
         if (seen.has(key)) continue
         seen.add(key)
         // Headlines are pooled; the card's body is the stable marker.
-        if (n.category === 'scouting' && n.body.startsWith('Our scouts have filed a full report')) cards.push(n)
+        if (n.category === 'scouting' && /^(Full report in on |Our people have seen enough of |.+ is now fully scouted: |Report filed on |The scouts have their read on |Enough viewings now to grade )/.test(n.body)) cards.push(n)
       }
     }
     // The old emitter never fired — this is the regression guard.
