@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { seasonLabel } from '../../engine/shared/seasonLabel'
 import type { GMProfileView, GMJobMarketView, GMLegacyView, GMRelationshipsView } from '../../worker/protocol'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
@@ -188,7 +189,7 @@ export function GMCareerScreen(): JSX.Element {
         <Panel title="Your name around the league">
           <div className="row" style={{ gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ minWidth: 150 }}>
-              <div className="muted small">Standing</div>
+              <div className="muted small">Standing with other GMs</div>
               <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{rel.data.reputation.standing}</div>
               <div className={`chip ${rel.data.reputation.standing >= 58 ? 'chip-success' : rel.data.reputation.standing < 43 ? 'chip-danger' : ''}`}>{rel.data.reputation.label}</div>
               <div className="muted small" style={{ marginTop: 6 }}>
@@ -267,7 +268,7 @@ export function GMCareerScreen(): JSX.Element {
                 {[...profile.data.stints].map((s, i) => ({ s, l: legacy.data?.clubs[i] })).reverse().map(({ s, l }, i) => (
                   <tr key={i}>
                     <td><strong>{s.teamAbbr}</strong> <span className="muted small">{s.teamName}</span></td>
-                    <td>{s.fromYear}{s.toYear ? `–${s.toYear}` : '–present'}</td>
+                    <td>{s.toYear === null ? `${seasonLabel(s.fromYear)} to now` : s.toYear <= s.fromYear ? seasonLabel(s.fromYear) : `${seasonLabel(s.fromYear)} to ${seasonLabel(s.toYear)}`}</td>
                     <td className="num">{s.seasons}</td>
                     <td className="num">{s.record}</td>
                     <td className="num">{l?.bestFinish ? `#${l.bestFinish}` : '—'}</td>
