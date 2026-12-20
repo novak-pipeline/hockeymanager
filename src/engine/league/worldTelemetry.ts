@@ -31,6 +31,8 @@ export interface SeasonTelemetry {
   }
   faSignings: { ai: number; aiStars: number; user: number }
   resigns: { ai: number }
+  /** AI early extensions (a final-year man locked up before June), by when. */
+  aiExtensions: { summer: number; fall: number; winter: number }
   offerSheets: { aiAi: number; aiAiWalked: number; atUser: number }
   /** AI clubs that had to top up to the cap floor (one count per signing). */
   floorSignings: number
@@ -75,6 +77,7 @@ export function emptySeasonTelemetry(year: number): SeasonTelemetry {
     trades: { aiAi: 0, withUser: 0, inSeason: 0, deadlineDay: 0, offseason: 0, byShape: {} },
     faSignings: { ai: 0, aiStars: 0, user: 0 },
     resigns: { ai: 0 },
+    aiExtensions: { summer: 0, fall: 0, winter: 0 },
     offerSheets: { aiAi: 0, aiAiWalked: 0, atUser: 0 },
     floorSignings: 0,
     aiMoveStories: 0,

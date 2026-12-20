@@ -21,7 +21,7 @@
 import type { Player } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import { qualifyingOffer, termPriceMultiplier } from './contracts'
-import { acceptThreshold, agentFor, offerValue, priorityWeights, type ContractOffer } from './negotiation'
+import { acceptThreshold, agentFor, offerValue, priorityWeights, walkAwayRatio, type ContractOffer } from './negotiation'
 
 /** How many Continue presses the June window lasts before July 1 arrives. */
 export const RESIGN_WINDOW_DAYS = 4
@@ -52,14 +52,14 @@ export function counterTerms(
   offer: { salary: number; years: number },
   ask: { salary: number; years: number },
 ): { salary: number; years: number } {
-  const agent = agentFor(player)
   const priced = ask.salary * termPriceMultiplier(player, ask.years, offer.years)
-  // A hard-liner counters at the full priced number; a dealmaker shaves toward
-  // the offer on the table (never below it — a counter is never a concession
-  // past what you already put up).
-  const give = 0.02 + (1 - agent.combative) * 0.09
-  const softened = priced - Math.max(0, priced - offer.salary) * give
-  return { salary: Math.max(offer.salary, to25k(softened)), years: offer.years }
+  // The camp names its real price for that term: its floor under the ask
+  // (walkAwayRatio, the same floor the negotiation room stops at), never below
+  // what you already put up. Until 2026-12-20 the counter was the ask less a
+  // sliver, the same number however often the GM came back, so the window
+  // never negotiated and the room under-cut it (docs/CONTRACTS-AUDIT.md).
+  const floor = priced * walkAwayRatio(player)
+  return { salary: Math.max(offer.salary, to25k(floor)), years: offer.years }
 }
 
 /**
@@ -85,7 +85,11 @@ export function evaluateResignOffer(args: {
   const value = offerValue(player, full, fullAsk) * (qualified ? 1 : 0.94)
   const threshold = acceptThreshold(player, 'resign', rng)
 
-  if (value >= threshold) {
+  // Meeting the number his camp would counter with is a yes: a counter is a
+  // price, and tabling it gets the deal (qualified men only; an unqualified
+  // RFA has the open market a few days off).
+  const meetsCounter = qualified && offer.salary >= counterTerms(player, offer, ask).salary && offer.years >= 1
+  if (value >= threshold || (meetsCounter && value >= 0.85)) {
     return {
       verdict: 'accept',
       lines: [

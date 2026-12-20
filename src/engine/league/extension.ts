@@ -54,6 +54,9 @@ export interface PendingExtension {
   payYears?: ContractPayYear[]
   /** Modified no-trade: the clubs he named. */
   noTradeList?: string[]
+  /** The AI club that signed it; absent for the GM's own deals. Whose deal it
+   *  is NOW is whoever holds the player (see Career.userPendingExtensions). */
+  aiTeamId?: string
 }
 
 /**

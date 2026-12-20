@@ -27,6 +27,7 @@ import {
   type ContractOffer,
   type NegotiationState,
   type RolePitch,
+  walkAwayRatio,
 } from './negotiation'
 
 function flat(value: number): RawAttributes {
@@ -389,5 +390,63 @@ describe('rolePitch — telling him what he is here to do', () => {
     const a = evaluateRound(base, p, offer, { rng: new Rng(11), comparables: [] })
     const b = evaluateRound(base, p, offer, { rng: new Rng(11), comparables: [], rolePitch: undefined })
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+})
+
+describe('the camp gives ground for ground (CONTRACTS-AUDIT F2)', () => {
+  const men = [
+    mkSkater('f2-a', 66, 24),
+    mkSkater('f2-b', 74, 27, { ambition: 16 }),
+    mkSkater('f2-c', 82, 29, { loyalty: 18 }),
+    mkSkater('f2-d', 88, 26, { temperament: 4 }),
+  ]
+
+  it('tabling the same offer again never walks the ask down to it', () => {
+    for (const p of men) {
+      for (const kind of ['resign', 'freeAgent'] as const) {
+        let s = openNegotiation({ player: p, year: 2026, kind })
+        const offer = { ...s.ask, salary: Math.round((s.ask.salary * 0.8) / 25_000) * 25_000 }
+        for (let i = 0; i < 30 && s.status === 'open'; i++) s = commit(s, runRound(s, p, offer, 500 + i))
+        expect(s.status).not.toBe('signed')
+      }
+    }
+  })
+
+  it('the ask never drops below his floor, however long the GM talks', () => {
+    for (const p of men) {
+      let s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+      const floor = s.openingAsk.salary * walkAwayRatio(p) - 25_000
+      for (let i = 0; i < 30 && s.status === 'open'; i++) {
+        const offer = { ...s.ask, salary: Math.round((s.openingAsk.salary * (0.84 + 0.002 * i)) / 25_000) * 25_000 }
+        s = commit(s, runRound(s, p, offer, 600 + i))
+        expect(s.ask.salary).toBeGreaterThanOrEqual(floor)
+      }
+    }
+  })
+
+  it('the floor sits between 90% and 97% of the opening ask', () => {
+    for (const p of men) {
+      expect(walkAwayRatio(p)).toBeGreaterThanOrEqual(0.9)
+      expect(walkAwayRatio(p)).toBeLessThanOrEqual(0.97)
+    }
+  })
+})
+
+describe('a clause he never asked for buys little (CONTRACTS-AUDIT F4)', () => {
+  it('a no-move clause is worth under 2% of salary to a young depth man', () => {
+    const p = mkSkater('f4-a', 66, 24)
+    const s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+    expect(s.ask.clause).toBe('none')
+    const bare = offerValue(p, { ...s.ask }, s.ask)
+    const nmc = offerValue(p, { ...s.ask, clause: 'full' }, s.ask)
+    expect(nmc - bare).toBeGreaterThanOrEqual(0)
+    expect(nmc - bare).toBeLessThan(0.02)
+  })
+
+  it('a veteran who asked for one still counts its absence', () => {
+    const p = mkSkater('f4-b', 88, 30, { loyalty: 16 })
+    const s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+    expect(s.ask.clause).toBe('full')
+    expect(offerValue(p, { ...s.ask, clause: 'none' }, s.ask)).toBeLessThan(offerValue(p, s.ask, s.ask) - 0.05)
   })
 })

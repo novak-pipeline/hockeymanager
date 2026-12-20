@@ -594,7 +594,7 @@ import {
   type WatchItem,
   type WireItem,
 } from '@engine/story/beatDesk'
-import { FARM_DEALS_HEADS_UP, INSIDER_INJURY, LEAGUE_RADAR } from '@engine/story/beatPools'
+import { AI_EXTENSION_NEWS, FARM_DEALS_HEADS_UP, INSIDER_INJURY, LEAGUE_RADAR } from '@engine/story/beatPools'
 import {
   discloseInjury,
   nextDisclosureBeat,
@@ -828,6 +828,10 @@ import {
   aiResignDay,
   aiResignFarmDay,
   arbitrationEligible,
+  ownClubAsk,
+  aiExtensionOffer,
+  aiExtensionSlot,
+  AI_EXTENSION_OVERALL,
   askTerms,
   capUsedFor,
   capHitFor,
@@ -2169,6 +2173,8 @@ export class Career {
   /** Deals signed in-season that start NEXT season (Playtest 2026-08-26 §E2).
    *  They do not touch the running contract; the rollover writes them on. */
   private pendingExtensions: PendingExtension[] = []
+  /** AI clubs' early extensions (aiExtensionTick), kept apart from the GM's own. */
+  private aiPendingExtensions: PendingExtension[] = []
   /** Deals agreed in the spring that start next season (see applySpringDeals). */
   private springDeals: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: ContractOffer; age: number; rolePitch?: NegotiationState['rolePitch'] }> = []
   /** The season whose undecided-RFA prompt the GM has answered. Not saved: a
@@ -11899,6 +11905,11 @@ export class Career {
       const attempts = dl <= 5 ? 2.2 : dl <= 20 ? 1.7 : 1.5
       // The holiday freeze stops the clock on league talks too.
       if (!this.inTradeFreeze(day)) this.leagueMarketTick(dl <= 5 ? 'deadline' : 'inSeason', attempts, day)
+      if (this.phase === 'regularSeason') {
+        const last = this.matchDays[this.matchDays.length - 1] ?? 0
+        this.currentDay = day
+        if (last > 0) this.aiExtensionTick('season', day / last)
+      }
     }
     this.currentDay = day
     if (this.phase === 'regularSeason') this.storyTickDay(day, outcomes)
@@ -13616,9 +13627,11 @@ export class Career {
       year: this.year,
       dealYear: this.dealYear,
       rng: this.rngFor(8003),
+      summerOf: this.year,
       ...this.resignPersonaCtx(),
     })
     this.shapeAiDeals(ai.signings)
+    this.noteMarketTesters(ai.testing)
     this.aiResignFarms()
     if (ai.signings.length > 0) {
       this.pushNews(
@@ -15720,11 +15733,13 @@ export class Career {
           year: this.year,
           dealYear: this.dealYear,
           rng,
+          summerOf: this.year,
           ...this.resignPersonaCtx(),
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length
         this.shapeAiDeals(ai.signings)
-        this.aiResignFarms()
+        this.noteMarketTesters(ai.testing)
+            this.aiResignFarms()
         if (ai.signings.length > 0) {
           this.pushNews(
             'contract',
@@ -15972,6 +15987,8 @@ export class Career {
           // call back to the runner-up, once each a man.
           memo: (os.faMemo ??= {}),
         })
+        // The quiet days after the frenzy: AI clubs extend their core.
+        this.aiExtensionTick('summer', os.faDay)
         // The men who chose a rival over the GM's offer signed this day too.
         res.signings.unshift(...answered)
         this.shapeAiDeals(res.signings)
@@ -21391,11 +21408,48 @@ export class Career {
         const p = this.data.players.get(id)
         if (p) onNhlSideOfDeal(p)
       }
+      this.fitOpeningChartUnderCap(team, ahl, split.promoted)
       team.finances.capUsed = capUsedFor(team, this.data.players)
       repairLines(team, this.data.players)
       repairLines(ahl, this.data.players)
     }
     this.returnJuniorBoundTeens()
+  }
+
+  /**
+   * The opening chart has to be legal on opening night. The farm sort picks the
+   * best men for the big club; when its call-ups carry the club past the
+   * ceiling, the dearest of them goes back down for the best cheaper farm man
+   * at his position, until the club fits or no swap saves money. Before
+   * 2026-12-20 the sort ignored the cap, and one or two AI clubs opened every
+   * season at 100.5-101.6% on call-ups alone (docs/CONTRACTS-AUDIT.md).
+   */
+  private fitOpeningChartUnderCap(team: Team, ahl: Team, promoted: readonly PlayerId[]): void {
+    const cap = team.finances.salaryCap
+    const grp = (p: Player): string => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    const up = new Set(promoted.map((id) => id as string))
+    for (let guard = 0; guard < 12 && capUsedFor(team, this.data.players) > cap; guard++) {
+      const dearest = team.roster
+        .filter((id) => up.has(id as string))
+        .map((id) => this.data.players.get(id))
+        .filter((p): p is Player => !!p && !holdsNoMove(p))
+        .sort((a, b) => nhlCapHit(b) - nhlCapHit(a))
+      let swapped = false
+      for (const out of dearest) {
+        const sub = ahl.roster
+          .map((id) => this.data.players.get(id))
+          .filter((p): p is Player => !!p && grp(p) === grp(out) && nhlCapHit(p) < nhlCapHit(out) && p.injuryStatus === null && !p.juniorReturnTeamId)
+          .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+        if (!sub) continue
+        team.roster = team.roster.map((id) => (id === out.id ? sub.id : id))
+        ahl.roster = ahl.roster.map((id) => (id === sub.id ? out.id : id))
+        up.delete(out.id as string)
+        onNhlSideOfDeal(sub)
+        swapped = true
+        break
+      }
+      if (!swapped) break
+    }
   }
 
   /**
@@ -22282,8 +22336,9 @@ export class Career {
     const ask = askTerms(player, this.year)
     const ovr = ratedOverall(player)
     const overpay = salary / Math.max(1, ask.salary)
-    const ownerCapUsed = owner.roster.reduce((s, rid) => s + (this.data.players.get(rid)?.contract.salary ?? 0), 0)
-    const ownerCanFit = ownerCapUsed - player.contract.salary + salary <= owner.finances.salaryCap
+    // The sheet is a deal for next season: it has to fit next season's books,
+    // where every other expiring contract is already off (CONTRACTS-AUDIT F11).
+    const ownerCanFit = this.fitsNextSeasonBooks(owner, player, salary)
     const rng = this.rngFor(8024, this.offseason?.faDay ?? 0, Career.pidNum(playerId))
     // Real-life bias: cap-healthy clubs almost always match a good young player;
     // a steep overpay or a can't-fit cap sheet is what pries him loose.
@@ -22294,7 +22349,7 @@ export class Career {
 
     if (matched) {
       try {
-        signPlayer({ team: owner, player, salary, years, year: this.dealYear, players: this.data.players })
+        signPlayer({ team: owner, player, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
         repairLines(owner, this.data.players)
         this.adjustRelationship(owner.id as string, -3)
         this.pushNews(
@@ -22671,7 +22726,7 @@ export class Career {
     if (open.length === 0) return
     const lines = open.map((id) => {
       const p = this.resolve(id)
-      const ask = askTerms(p, this.year)
+      const ask = ownClubAsk(p, this.year)
       return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M, his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}. ${this.agmWouldTender(p) ? 'The AGM would tender.' : 'The AGM would let him go.'}`
     })
     this.pushNews('contract', `QO deadline tonight: ${open.length} RFA${open.length === 1 ? '' : 's'} still undecided`,
@@ -22799,7 +22854,7 @@ export class Career {
         this.resignOffers = this.resignOffers.filter((o) => o !== row)
         continue
       }
-      const ask = askTerms(player, this.year)
+      const ask = ownClubAsk(player, this.year)
       const rng = this.rngFor(8027, day, Career.pidNum(row.playerId))
       const res = evaluateResignOffer({
         player,
@@ -22982,6 +23037,43 @@ export class Career {
    * otherwise he walks and the suitor's OWN picks go back as compensation
    * (no own picks, no sheet). At most one sheet a summer league-wide.
    */
+  /**
+   * An owner matching an offer sheet on a good young man makes the room the
+   * way a real GM does: the cheapest depth contract that covers the shortfall
+   * goes to the farm (through waivers if he needs them; a claim frees the room
+   * too). Depth means outside the club's top nine and rated below the man
+   * being kept. Returns the man moved, or null when no single move covers it.
+   */
+  private clearRoomToMatch(owner: Team, keep: Player, salary: number): Player | null {
+    const summer = this.capSummerOf
+    const hit = (p: Player): number => (summer === undefined ? p.contract.salary : capHitFor(p, summer))
+    const shortfall = capUsedFor(owner, this.data.players, summer) - hit(keep) + salary - owner.finances.salaryCap
+    if (shortfall <= 0) return null
+    const ahl = owner.affiliateId ? this.data.teams.get(owner.affiliateId) : undefined
+    if (!ahl) return null
+    const men = owner.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const top = new Set(men.slice().sort((a, b) => ratedOverall(b) - ratedOverall(a)).slice(0, 9).map((p) => p.id as string))
+    const out = men
+      .filter((p) => p.id !== keep.id && !top.has(p.id as string) && !holdsNoMove(p) && ratedOverall(p) < ratedOverall(keep) && hit(p) >= shortfall)
+      .sort((a, b) => hit(a) - hit(b) || ratedOverall(a) - ratedOverall(b))[0]
+    if (!out) return null
+    owner.roster = owner.roster.filter((id) => id !== out.id)
+    const claimed = this.requiresWaivers(out) ? this.processWaivers(out, owner.id) : null
+    if (!claimed) ahl.roster.push(out.id)
+    repairLines(owner, this.data.players)
+    repairLines(ahl, this.data.players)
+    return out
+  }
+
+  /** Would `salary` for `player` fit `team`'s books for the season the deal
+   *  starts? In the summer that is next season (expiring deals are off). */
+  private fitsNextSeasonBooks(team: Team, player: Player, salary: number): boolean {
+    const summer = this.capSummerOf
+    const used = capUsedFor(team, this.data.players, summer)
+    const his = summer === undefined ? player.contract.salary : capHitFor(player, summer)
+    return used - his + salary <= team.finances.salaryCap
+  }
+
   private aiOfferSheets(): void {
     const rng = this.rngFor(8031, this.year)
     const clubs = this.data.league.teams
@@ -23019,17 +23111,29 @@ export class Career {
         pk.year === slot.year && pk.round === slot.round && pk.originalTeamId === s0.t.id && pk.ownerTeamId === s0.t.id))
       if (ownPicks.some((x) => x === undefined)) continue
       const ownerGm = this.gmPersonaFor(tgt.owner.id)
-      const canFit = capUsedFor(tgt.owner, this.data.players) - tgt.p.contract.salary + salary <= tgt.owner.finances.salaryCap
-      const matchP = canFit ? 0.7 + 0.25 * ownerGm.loyalty : 0
+      // Next season's books, where the sheet's money lands. Until 2026-12-20 this
+      // read this season's, with every expiring deal still on them, so no owner
+      // could ever fit a sheet and none was matched in four autopilot summers.
+      // A good young man is worth the squeeze: an owner who can fit him keeps
+      // him, and one who can't sends a depth contract down to make the room.
+      const young = tgt.p.age <= 24 && ratedOverall(tgt.p) >= 76
+      let cleared: Player | null = null
+      let canFit = this.fitsNextSeasonBooks(tgt.owner, tgt.p, salary)
+      if (!canFit && young) {
+        cleared = this.clearRoomToMatch(tgt.owner, tgt.p, salary)
+        canFit = cleared !== null && this.fitsNextSeasonBooks(tgt.owner, tgt.p, salary)
+      }
+      const matchP = canFit ? (cleared ? 1 : Math.min(0.97, 0.7 + 0.25 * ownerGm.loyalty + (young ? 0.15 : 0))) : 0
       const tele = this.telemetry.season(this.year)
       tele.offerSheets.aiAi++
       const comp = this.compLabel(slots.map((x) => x.round))
       if (rng.chance(matchP)) {
-        signPlayer({ team: tgt.owner, player: tgt.p, salary, years, year: this.dealYear, players: this.data.players })
+        signPlayer({ team: tgt.owner, player: tgt.p, salary, years, year: this.dealYear, players: this.data.players, summerOf: this.capSummerOf })
         this.shapeAiDeals([{ playerId: tgt.p.id, teamId: tgt.owner.id }])
         this.pushNews('contract', `${tgt.owner.abbreviation} match ${s0.t.abbreviation}'s offer sheet for ${tgt.p.name}`,
           `${s0.gm.name} (${s0.gm.styleLabel}) tried to pry ${tgt.p.name} loose from a cap-tight ${tgt.owner.name} with a ` +
-          `$${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${ownerGm.name} matched — and the squeeze on his cap sheet just got tighter.`,
+          `$${(salary / 1e6).toFixed(2)}M × ${years} offer sheet. ${ownerGm.name} matched — and the squeeze on his cap sheet just got tighter.` +
+          (cleared ? ` To make the room, ${cleared.name} went down to the farm.` : ''),
           { playerId: tgt.p.id as string, teamId: tgt.owner.id as string })
       } else {
         tgt.owner.roster = tgt.owner.roster.filter((x) => x !== tgt.p.id)
@@ -23218,7 +23322,7 @@ export class Career {
     if (this.onUserFarm(id) && !this.ownDealFits(player, salary)) {
       return { signed: false, message: `A one-way deal at that number doesn't fit under your cap.` }
     }
-    const ask = askTerms(player, this.year)
+    const ask = ownClubAsk(player, this.year)
     const rng = this.rngFor(8006, Number((playerId.match(/\d+/) ?? ['0'])[0]))
     if (offerAcceptable(player, { salary, years }, ask, rng)) {
       this.signOwn(player, salary, years)
@@ -24448,7 +24552,7 @@ export class Career {
       if (status !== 'pending' || this.isFarmDepth(pid)) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const ask = askTerms(p, this.year)
+      const ask = ownClubAsk(p, this.year)
       const v = this.wholeValue(p)
       const kind = contractStatus(p)
       pool.push({
@@ -25328,6 +25432,27 @@ export class Career {
    * hit and term, with the shape, bonus and clause detail the price and the man
    * call for (aiDealTerms). Never touches the GM's club: his deals are his.
    */
+  /** The men who turned down June talks to hear July 1 offers (testsMarket):
+   *  one wire item naming the best of them, so the class is known before it opens. */
+  private noteMarketTesters(testing: ReadonlyArray<{ playerId: PlayerId; teamId: TeamId }>): void {
+    const men = testing
+      .map((t) => ({ p: this.data.players.get(t.playerId), team: this.data.teams.get(t.teamId) }))
+      .filter((x): x is { p: Player; team: Team } => !!x.p && !!x.team)
+      .sort((a, b) => b.p.contract.salary - a.p.contract.salary)
+    if (men.length === 0) return
+    const named = men.slice(0, 4).map((x) => `${x.p.name} (${x.team.abbreviation})`)
+    const list = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`
+    const rest = men.length - named.length
+    const more = rest > 0 ? ` ${rest} more ${rest === 1 ? 'is' : 'are'} doing the same.` : ''
+    this.pushNews(
+      'contract',
+      men.length === 1 ? `${men[0]!.p.name} will test the market` : `${men.length} free agents will test the market`,
+      `${list} ${men.length === 1 ? 'has' : 'have'} turned down June talks and will hear offers on July 1.${more} ` +
+        `Their old clubs can still bid once the market opens, same as everyone else.`,
+      { playerId: men[0]!.p.id as string, salience: 55 },
+    )
+  }
+
   private shapeAiDeals(signings: ReadonlyArray<{ playerId: PlayerId; teamId: TeamId }>): void {
     for (const s of signings) {
       if (s.teamId === this.userTeamId) continue
@@ -25577,7 +25702,7 @@ export class Career {
     for (let k = 0; k < 5; k++) {
       const season = first + k
       const dead = this.deadCapSchedule.filter((e) => e.year === season).reduce((s, e) => s + e.amount, 0)
-      const ext = this.pendingExtensions
+      const ext = this.userPendingExtensions()
         .filter((e) => season >= e.startYear && season < e.startYear + e.years)
         .reduce((s, e) => s + e.salary, 0)
       const onDeals = roster.filter((p) => p.contract.yearsRemaining > k && p.id !== player.id)
@@ -25952,7 +26077,7 @@ export class Career {
       onOwnRoster: onRoster,
       beforeJuly: this.ownSummerTalksOpen(),
       pastJanuary: this.pastJanuaryFirst(),
-      alreadyExtended: this.pendingExtensions.some((e) => e.playerId === playerId),
+      alreadyExtended: this.allPendingExtensions().some((e) => e.playerId === playerId),
     })
   }
 
@@ -25964,6 +26089,89 @@ export class Career {
   }
 
   /** The season a deal being extended today starts paying, one past its last year. */
+  /** Extensions on men the GM holds now: his own deals, and any AI deal that
+   *  came with a player he traded for. An extended man he traded away is no
+   *  longer on his books. */
+  private userPendingExtensions(): PendingExtension[] {
+    const org = this.ownOrgIds()
+    return this.allPendingExtensions().filter((e) => org.has(e.playerId))
+  }
+
+  /** Every signed extension not yet started, the GM's and the AI clubs'. */
+  private allPendingExtensions(): PendingExtension[] {
+    return [...this.pendingExtensions, ...this.aiPendingExtensions]
+  }
+
+  /**
+   * AI clubs lock up their core a year early (aiExtensionSlot): in the quiet
+   * days of July, through the fall, and in the run-up to the deadline. The
+   * deal waits in aiPendingExtensions and starts at rollover like the GM's own.
+   * `at` is the FA day in summer, or the share of the regular season played.
+   */
+  private aiExtensionTick(mode: 'summer' | 'season', at: number): void {
+    if (mode === 'season' && this.deadlineDay > 0 && this.currentDay > this.deadlineDay) return
+    const startYear = this.extensionStartYear()
+    const extended = new Set(this.allPendingExtensions().map((e) => e.playerId))
+    const due: Array<{ team: Team; p: Player; when: 'summer' | 'fall' | 'winter' }> = []
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      for (const id of team.roster) {
+        const p = this.data.players.get(id)
+        if (!p || p.contract.yearsRemaining !== 1 || extended.has(id as string)) continue
+        if (ratedOverall(p) < AI_EXTENSION_OVERALL) continue
+        const slot = aiExtensionSlot(p, this.year)
+        if (slot.when === 'june') continue
+        if (mode === 'summer' ? slot.when !== 'summer' || at < slot.at : slot.when === 'summer' || at < slot.at) continue
+        // A man on a one-year deal can't extend until January 1 (TALKS_CALENDAR).
+        if (p.contract.termYears === 1 && (mode === 'summer' || at < 0.4)) continue
+        due.push({ team, p, when: slot.when })
+      }
+    }
+    if (due.length === 0) return
+    const ctx = this.resignPersonaCtx()
+    for (const { team, p, when } of due) {
+      let committed = 0
+      for (const id of team.roster) {
+        const q = this.data.players.get(id)
+        if (!q) continue
+        const ext = this.allPendingExtensions().find((e) => e.playerId === (id as string))
+        committed += ext ? ext.salary : q.contract.yearsRemaining > 1 ? q.contract.salary : 0
+      }
+      const offer = aiExtensionOffer({
+        team, player: p, players: this.data.players, year: this.year, committedNext: committed,
+        persona: ctx.personaOf(team.id), posture: ctx.postureOf(team.id),
+      })
+      if (!offer) continue
+      this.aiPendingExtensions.push({
+        playerId: p.id as string, salary: offer.salary, years: offer.years,
+        signedYear: this.year, startYear, clause: 'none', signingBonusPct: 0,
+        noTradeClause: false, aiTeamId: team.id as string,
+      })
+      this.telemetry.season(this.year).aiExtensions[when]++
+      this.reportAiExtension(team, p, offer)
+    }
+  }
+
+  /** The wire line for an AI extension (game-writing: facts only, one voice). */
+  private reportAiExtension(team: Team, p: Player, offer: { salary: number; years: number }): void {
+    const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
+    const n = words[offer.years] ?? String(offer.years)
+    const pos = p.position === 'D' ? 'defenceman' : p.position === 'G' ? 'goaltender' : p.position === 'C' ? 'centre' : 'winger'
+    const body = renderStable(AI_EXTENSION_NEWS, { rfa: contractStatus(p) === 'RFA' }, `aiext|${p.id as string}|${this.year}`, {
+      team: team.name, name: p.name, pos,
+      term: `${n} year${offer.years === 1 ? '' : 's'}`,
+      termAdj: `${n}-year`,
+      more: `${n} more year${offer.years === 1 ? '' : 's'}`,
+      aav: moneyWords(offer.salary),
+    })
+    const star = ratedOverall(p) >= 80
+    this.pushNews('contract', `${team.abbreviation} extend ${p.name}`, body, {
+      playerId: p.id as string, teamId: team.id as string, salience: star ? 50 : 25,
+    })
+  }
+
   private extensionStartYear(): number {
     return this.year + (this.contractsRolledOver() ? 2 : 1)
   }
@@ -25989,7 +26197,7 @@ export class Career {
   private extensionCapCheck(salary: number): ReturnType<typeof fitsNextSeason> {
     return fitsNextSeason({
       roster: this.ownRosterPlayers(),
-      pending: this.pendingExtensions,
+      pending: this.userPendingExtensions(),
       salary,
       cap: this.userTeam.finances.salaryCap,
       deadCapNextSeason: this.deadCapSchedule
@@ -26007,12 +26215,13 @@ export class Career {
    */
   private applyPendingExtensions(newYear: number): Set<string> {
     const started = new Set<string>()
-    if (this.pendingExtensions.length === 0) {
+    if (this.pendingExtensions.length === 0 && this.aiPendingExtensions.length === 0) {
       this.extensionDiscounts = pruneDiscounts(this.extensionDiscounts, newYear)
       return started
     }
-    const due = this.pendingExtensions.filter((e) => e.startYear <= newYear)
+    const due = this.allPendingExtensions().filter((e) => e.startYear <= newYear)
     this.pendingExtensions = this.pendingExtensions.filter((e) => e.startYear > newYear)
+    this.aiPendingExtensions = this.aiPendingExtensions.filter((e) => e.startYear > newYear)
     for (const e of due) {
       const p = this.data.players.get(asPlayerId(e.playerId))
       // A man who retired before his extension started never collects on it.
@@ -26032,6 +26241,8 @@ export class Career {
       started.add(e.playerId)
       // A man on a signed extension is never an expiring contract.
       this.resignStatus.delete(asPlayerId(e.playerId))
+      // An AI club's extension was news the day it was signed.
+      if (!this.ownOrgIds().has(e.playerId)) continue
       this.pushNews(
         'contract',
         `${p.name}'s extension kicks in`,
@@ -26045,7 +26256,7 @@ export class Career {
 
   /** The extensions on the books, for the UI. */
   getPendingExtensions(): Array<PendingExtension & { name: string }> {
-    return this.pendingExtensions.map((e) => ({
+    return this.userPendingExtensions().map((e) => ({
       ...e,
       name: this.data.players.get(asPlayerId(e.playerId))?.name ?? e.playerId,
     }))
@@ -26278,6 +26489,7 @@ export class Career {
       agentLines: [`You told them: ${ROLE_PITCH_LABEL[pitch]}`, line],
       askAfter: { ...state.ask },
       patienceAfter: state.patience,
+      aside: true,
     })
     return { view: this.buildNegotiationView(state), message: line }
   }
@@ -33402,7 +33614,7 @@ export class Career {
      *  guess whether an offer he was made is actionable. ── */
     if (profile.profileContract) {
       const idStr = pid as string
-      const signed = this.pendingExtensions.find((e) => e.playerId === idStr)
+      const signed = this.allPendingExtensions().find((e) => e.playerId === idStr)
       if (signed) {
         profile.profileContract.extension = {
           salary: signed.salary, years: signed.years, startYear: signed.startYear,
@@ -38016,7 +38228,7 @@ export class Career {
     const subject = r.subjectId ? this.data.players.get(asPlayerId(r.subjectId)) : undefined
     const subjectSigned =
       !!subject &&
-      (subject.contract.yearsRemaining > 1 || this.pendingExtensions.some((x) => x.playerId === r.subjectId)) &&
+      (subject.contract.yearsRemaining > 1 || this.allPendingExtensions().some((x) => x.playerId === r.subjectId)) &&
       this.ownOrgIds().has(r.subjectId as string)
     const verdict = judgeOwnerCommitment(r, {
       arrivals,
@@ -42781,7 +42993,7 @@ export class Career {
         return order.map(([id, status]) => {
           const pid = id as string
           const p = this.resolve(id)
-          const ask = askTerms(p, this.year)
+          const ask = ownClubAsk(p, this.year)
           const rights = contractStatus(p)
           const pending = this.resignOffers.find((o) => o.playerId === pid)
           // §B4: the ask AAV repriced for every legal term, so a GM can SEE
@@ -44594,6 +44806,7 @@ export class Career {
       coachTenure: [...this.coachTenure.entries()],
       midSeasonCoachFirings: this.midSeasonCoachFirings,
       pendingExtensions: this.pendingExtensions.map((e) => ({ ...e })),
+      aiPendingExtensions: this.aiPendingExtensions.map((e) => ({ ...e })),
       ...(this.springDeals.length > 0 ? { springDeals: structuredClone(this.springDeals) } : {}),
       faPool: this.faPool.map((id) => id as string),
       extensionDiscounts: this.extensionDiscounts.map((d) => ({ ...d })),
@@ -44989,6 +45202,7 @@ export class Career {
     career.midSeasonCoachFirings = snapshot.midSeasonCoachFirings ?? 0
     // E2: an extension answered before the save survives it, with its teeth.
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
+    career.aiPendingExtensions = (snapshot.aiPendingExtensions ?? []).map((e) => ({ ...e }))
     career.springDeals = structuredClone(snapshot.springDeals ?? [])
     career.extensionDiscounts = (snapshot.extensionDiscounts ?? []).map((d) => ({ ...d }))
     // E1: which farm stories have already been told, so a reload never repeats one.

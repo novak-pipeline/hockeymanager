@@ -23,7 +23,11 @@ import {
   offerAcceptable,
   processExpiries,
   releasePlayer,
-  signPlayer
+  signPlayer,
+  testsMarket,
+  ownClubAsk,
+  aiExtensionSlot,
+  aiExtensionOffer
 } from './contracts'
 
 /** Raw attributes with every field set to the same value, for control. */
@@ -364,7 +368,7 @@ describe('aiResignDay', () => {
     const top = rosterPlayers(data, team).sort(byOverallDesc)[0]
     expect(overall(top.composites, top.position)).toBeGreaterThanOrEqual(55)
     top.contract.yearsRemaining = 0
-    const ask = askTerms(top, 2026)
+    const ask = ownClubAsk(top, 2026) // his ask to his own club (restricted men: CONTRACTS-AUDIT F7)
 
     const { signings } = aiResignDay({
       teams: data.teams,
@@ -410,7 +414,7 @@ describe('aiResignDay', () => {
     const team = teamAt(data, 1)
     const top = rosterPlayers(data, team).sort(byOverallDesc)[0]
     top.contract.yearsRemaining = 0
-    const ask = askTerms(top, 2026)
+    const ask = ownClubAsk(top, 2026)
     team.finances.salaryCap = capUsedFor(team, data.players) - top.contract.salary + ask.salary - 1
 
     const { signings } = aiResignDay({
@@ -724,5 +728,100 @@ describe('initialPicks', () => {
     expect(picks).toHaveLength(3)
     expect(picks.map((p) => p.round)).toEqual([1, 2, 3])
     expect(picks.every((p) => p.year === 2027)).toBe(true)
+  })
+})
+
+describe('some unrestricted men test the market (CONTRACTS-AUDIT F6)', () => {
+  const men = (n: number, pers: Record<string, number>) =>
+    Array.from({ length: n }, (_, i) => mkSkater(`tm-${JSON.stringify(pers)}-${i}`, 80, 29, pers))
+
+  it('is the same answer every time for the same man and summer', () => {
+    for (const p of men(40, {})) expect(testsMarket(p, 2027)).toBe(testsMarket(p, 2027))
+  })
+
+  it('the ambitious go to market more often than the loyal, and most still stay', () => {
+    const share = (ps: Player[]) => ps.filter((p) => testsMarket(p, 2027)).length / ps.length
+    const ambitious = share(men(300, { ambition: 18, loyalty: 4 }))
+    const loyal = share(men(300, { ambition: 4, loyalty: 18 }))
+    expect(ambitious).toBeGreaterThan(loyal)
+    expect(ambitious).toBeLessThan(0.5)
+    expect(loyal).toBeGreaterThan(0)
+  })
+
+  it('never a restricted man, a fringe player or an old veteran', () => {
+    for (let i = 0; i < 60; i++) {
+      expect(testsMarket(mkSkater(`rfa-${i}`, 85, 23, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+      expect(testsMarket(mkSkater(`old-${i}`, 85, 35, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+      expect(testsMarket(mkSkater(`low-${i}`, 50, 29, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+    }
+  })
+})
+
+describe('a restricted man asks his own club less (CONTRACTS-AUDIT F7)', () => {
+  const rfa = (id: string, age: number, seasons: number) => {
+    const p = mkSkater(id, 78, age)
+    p.stats = Array.from({ length: seasons }, () => ({}) as never)
+    p.contract.yearsRemaining = 0
+    return p
+  }
+
+  it('a UFA asks his own club the market price', () => {
+    const p = mkSkater('own-ufa', 78, 29)
+    expect(ownClubAsk(p, 2027)).toEqual(askTerms(p, 2027))
+  })
+
+  it('an RFA asks less than the market, and more once he has arbitration rights', () => {
+    const young = rfa('own-rfa-22', 22, 4)
+    const arb = rfa('own-rfa-24', 24, 4)
+    const share = (p: Player) => ownClubAsk(p, 2027).salary / askTerms(p, 2027).salary
+    expect(share(young)).toBeLessThan(1)
+    expect(share(young)).toBeGreaterThanOrEqual(0.79)
+    expect(share(arb)).toBeLessThan(1)
+    expect(share(arb)).toBeGreaterThan(share(young) - 0.001)
+  })
+})
+
+describe('AI clubs extend their core early (CONTRACTS-AUDIT F8)', () => {
+  it('spreads the early deals over summer, fall and the run-up to the deadline, and leaves some to June', () => {
+    const tally = { summer: 0, fall: 0, winter: 0, june: 0 }
+    for (let i = 0; i < 400; i++) {
+      const slot = aiExtensionSlot(mkSkater(`slot-${i}`, 78, 26), 2027)
+      tally[slot.when]++
+      if (slot.when === 'winter') expect(slot.at).toBeLessThan(0.75) // before the deadline
+      expect(aiExtensionSlot(mkSkater(`slot-${i}`, 78, 26), 2027)).toEqual(slot)
+    }
+    expect(tally.summer + tally.fall).toBeGreaterThan(tally.winter)
+    expect(tally.winter).toBeGreaterThan(0)
+    expect(tally.june).toBeGreaterThan(0)
+  })
+
+  it('offers a final-year core man his own-club price when it fits next season', () => {
+    const data = gen()
+    const team = teamAt(data, 1)
+    const p = mkSkater('ext-core', 80, 24)
+    p.contract.yearsRemaining = 1
+    data.players.set(p.id, p)
+    team.roster.push(p.id)
+    const persona = { loyalty: 0.5, capDiscipline: 0.5 }
+    const offer = aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })
+    expect(offer).toEqual({ salary: ownClubAsk(p, 2026).salary, years: Math.min(8, ownClubAsk(p, 2026).years) })
+    // Not with two years left, not for depth, not when next season is full.
+    p.contract.yearsRemaining = 2
+    expect(aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })).toBeNull()
+    p.contract.yearsRemaining = 1
+    expect(aiExtensionOffer({ team, player: p, players: data.players, year: 2026, committedNext: team.finances.salaryCap, persona, posture: 'retool' })).toBeNull()
+    const depth = mkSkater('ext-depth', 55, 24)
+    depth.contract.yearsRemaining = 1
+    expect(aiExtensionOffer({ team, player: depth, players: data.players, year: 2026, committedNext: 0, persona, posture: 'retool' })).toBeNull()
+  })
+})
+
+describe('old men sign short (CONTRACTS-AUDIT F9)', () => {
+  it('two years at most from 35, one from 38, a year more for the elite', () => {
+    for (let i = 0; i < 80; i++) {
+      expect(askTerms(mkSkater(`old35-${i}`, 70, 36), 2027).years).toBeLessThanOrEqual(2)
+      expect(askTerms(mkSkater(`old39-${i}`, 70, 39), 2027).years).toBe(1)
+      expect(askTerms(mkSkater(`elite39-${i}`, 95, 39), 2027).years).toBeLessThanOrEqual(2)
+    }
   })
 })
