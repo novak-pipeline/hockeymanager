@@ -74,6 +74,8 @@ import { carryPoint, carryShare } from './captureTouch'
 import { CaptureSkating } from './captureSkating'
 import { SkateAhead } from './captureAhead'
 import { captureHinge, followPalms, settleCapture } from './capturePose'
+import { LiveBlend } from './liveBlend'
+import { boardRoom } from './boardRoom'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { celebrationFor, CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
@@ -536,6 +538,7 @@ const LINESMAN_CLEAR_FT = 2.4
 
 
 interface PlayerPose {
+  liveBlend?: LiveBlend
   captureName?: string | null
   skating?: CaptureSkating
   captureReach?: number
@@ -922,6 +925,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.inertializer.step(r, r.bones as unknown as Record<string, THREE.Bone>, sig, dt, who, this.inertiaT)
     } else this.inertializer.reset(r)
     this.lockFeet(pose, who, dt)
+    // Carry the finished leg pose across line changes. The rigid grip is
+    // fitted after blending so the shaft still goes through both palms.
+    if (!this.inertia && !r.goalie && !pose.official && !this.hitPhys?.isActive(r)) {
+      const blend = pose.liveBlend ??= new LiveBlend()
+      const paired = r.rideStat.on && r.rideStat.kR >= 0.999 && r.rideStat.kL >= 0.999
+      const grip = paired ? r.gripState ?? 'held' : 'free'
+      const action = pose.layer?.playing.some(n => n === 'skate_start' || n === 'hockey_stop' || n === 'pass' || n === 'poke')
+      blend.step(r.bones as unknown as Record<string, THREE.Bone>, who, pose.mode + !!pose.netTie, grip, this.inertiaT, dt, action)
+    }
     r.fitHeldStick()
     r.settleTwist()
   }
@@ -4530,6 +4542,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     this.scrumOff = this.scrumOffsets(snap)
     this.faceoffStance(absT, snap)
+    // Correct only render targets. Leave choreographed scrums and draws alone.
+    const near = []
+    for (const side of ['home', 'away'] as const) {
+      const ids = side === 'home' ? snap.homeIds : snap.awayIds
+      for (const [k, p] of snap[side].entries()) {
+        const id = ids?.[k]
+        if (!id || !p || this.scrumOff.has(id) || this.foRoom.has(id)) continue
+        const x = normXtoWorld(p.x), z = normYtoWorld(p.y)
+        if (Math.abs(x) > 90 || Math.abs(z) > 32 || (Math.abs(x) > 72 && Math.abs(z) > 14))
+          near.push({ id, x, z })
+      }
+    }
+    if (near.length > 1) for (const [id, offset] of boardRoom(near)) this.scrumOff.set(id, offset)
     if (this.gather && this.goalSeq && this.goalSeq.t < (this.gather.glide ? GLIDE.end : 5.2)) {
       this.planGlide(this.gather, this.goalSeq.t)
       const home = this.goalSeq.side === 'home'
@@ -4783,7 +4808,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // Let the puck ride the blade in open ice. Restore the sim leash
         // approaching either blue line or the goal lines.
         const line = Math.min(Math.abs(Math.abs(puckWx) - 25), 89 - Math.abs(puckWx))
-        const ride = carrierPose.rig.skatingLoad * Math.max(0, Math.min(1, (line - 3) / 6))
+        const ride = Math.min(1, carrierPose.rig.skatingLoad * 2) * Math.max(0, Math.min(1, (line - 2) / 3))
         const lim = bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1
         pTargetX = puckWx + bx * lim
         pTargetZ = puckWz + bz * lim
