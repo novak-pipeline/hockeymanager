@@ -18,6 +18,7 @@ import { Notice, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { bumpRefresh, toast } from '../components/store'
+import { t } from '../i18n'
 
 const ordinal = (n: number): string => {
   const v = n % 100
@@ -179,7 +180,7 @@ export function CombineScreen(): JSX.Element {
   if (!data) {
     return (
       <section className="stack">
-        <ScreenHeader title="Scouting Combine" />
+        <ScreenHeader title={t('screen.combine')} />
         <Notice kind={error ? 'warn' : 'info'}>
           {error ?? (loading ? 'Loading…' : 'The combine has not been held. It runs on June 1, after the draft lottery.')}
         </Notice>

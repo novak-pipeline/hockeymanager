@@ -28,6 +28,7 @@
  */
 import { useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { col as colLabel } from '../i18n/columns'
 
 export type SortDir = 'asc' | 'desc'
 
@@ -176,7 +177,7 @@ export function SortTh<Row, K extends string>(props: {
       onClick={sortable ? () => props.onSort(col.key) : undefined}
       aria-sort={active ? (props.dir === 'asc' ? 'ascending' : 'descending') : undefined}
     >
-      {col.label}
+      {colLabel(col.label)}
       {active && sortable && <SortArrow dir={props.dir} />}
     </th>
   )

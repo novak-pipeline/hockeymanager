@@ -15,6 +15,8 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 const TIER_LABEL: Record<CompetitionView['tier'], string> = {
   active: 'Top flight',
@@ -91,7 +93,7 @@ function NotableTable({ rows, showAge, hideRatings }: { rows: CompetitionNotable
 export function WorldScreen(props: { tab?: 'leagues' | 'international' }): JSX.Element {
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title="World">
+      <ScreenHeader title={t('screen.world')}>
         <span className="muted small">The wider hockey world — leagues, juniors &amp; international</span>
       </ScreenHeader>
       {props.tab === 'international' ? <InternationalPanel /> : <LeaguesPanel />}
@@ -444,7 +446,7 @@ function LeagueHistoryPanel({ league, memorialCup }: { league: WorldLeagueHistor
       <table className="data-table" style={{ width: '100%' }}>
         <thead>
           <tr>
-            <th style={{ textAlign: 'left' }}>Season</th>
+            <th style={{ textAlign: 'left' }}>{col('Season')}</th>
             <th style={{ textAlign: 'left' }}>Champion</th>
             <th>Final</th>
             <th style={{ textAlign: 'left' }}>Playoff MVP</th>
@@ -591,7 +593,7 @@ function TournamentResultsPanel({ history }: { history: WorldHistoryView | null 
             <div className="muted small" style={{ marginBottom: 4 }}>Scoring leaders</div>
             <table className="data-table" style={{ width: '100%' }}>
               <thead>
-                <tr><th style={{ textAlign: 'left' }}>Player</th><th style={{ textAlign: 'left' }}>Nation</th><th>GP</th><th>G</th><th>A</th><th>P</th></tr>
+                <tr><th style={{ textAlign: 'left' }}>{col('Player')}</th><th style={{ textAlign: 'left' }}>{col('Nation')}</th><th>{col('GP')}</th><th>{col('G')}</th><th>{col('A')}</th><th>{col('P')}</th></tr>
               </thead>
               <tbody>
                 {e.leaders.map((l) => (
@@ -747,11 +749,11 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
           <table className="data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
-                <th style={{ width: 28 }}>#</th>
+                <th style={{ width: 28 }}>{col('#')}</th>
                 <SortHead label="Player" left active={sSort === 'name'} onClick={() => setSSort('name')} />
                 <SortHead label="Nation" left active={sSort === 'nation'} onClick={() => setSSort('nation')} />
-                <th>Pos</th>
-                {fromSquads && <th style={{ textAlign: 'left' }}>Club</th>}
+                <th>{col('Pos')}</th>
+                {fromSquads && <th style={{ textAlign: 'left' }}>{col('Club')}</th>}
                 <SortHead label="GP" active={sSort === 'gp'} onClick={() => setSSort('gp')} />
                 <SortHead label="G" active={sSort === 'g'} onClick={() => setSSort('g')} />
                 <SortHead label="A" active={sSort === 'a'} onClick={() => setSSort('a')} />
@@ -794,10 +796,10 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
                 <thead>
                   <tr>
                     <SortHead label="Goalie" left active={gSort === 'name'} onClick={() => setGSort('name')} />
-                    <th style={{ textAlign: 'left' }}>Nation</th>
+                    <th style={{ textAlign: 'left' }}>{col('Nation')}</th>
                     <SortHead label="GP" active={gSort === 'gp'} onClick={() => setGSort('gp')} />
                     <SortHead label="SA" active={gSort === 'sa'} onClick={() => setGSort('sa')} />
-                    <th>GA</th>
+                    <th>{col('GA')}</th>
                     <SortHead label="GAA" active={gSort === 'gaa'} onClick={() => setGSort('gaa')} />
                     <SortHead label="SV%" active={gSort === 'svp'} onClick={() => setGSort('svp')} />
                   </tr>
@@ -842,11 +844,11 @@ function TournamentStatsView({ event }: { event: IntlEventView }): JSX.Element {
                 <thead>
                   <tr>
                     <th style={{ width: 28 }}>Pl</th>
-                    <th style={{ textAlign: 'left' }}>Nation</th>
-                    <th>GF</th>
-                    <th>GA</th>
-                    <th>+/-</th>
-                    <th>SV%</th>
+                    <th style={{ textAlign: 'left' }}>{col('Nation')}</th>
+                    <th>{col('GF')}</th>
+                    <th>{col('GA')}</th>
+                    <th>{col('+/-')}</th>
+                    <th>{col('SV%')}</th>
                     <th style={{ textAlign: 'left' }}>Leading scorer</th>
                   </tr>
                 </thead>
@@ -905,7 +907,7 @@ function IntlCalendarPanel({ rows }: { rows: IntlCalendarRowView[] }): JSX.Eleme
             <th style={{ textAlign: 'left' }}>Event</th>
             <th style={{ textAlign: 'left' }}>Squads named</th>
             <th style={{ textAlign: 'left' }}>Dates</th>
-            <th style={{ textAlign: 'left' }}>Status</th>
+            <th style={{ textAlign: 'left' }}>{col('Status')}</th>
             <th style={{ textAlign: 'left' }}>Gold</th>
           </tr>
         </thead>
@@ -985,13 +987,13 @@ function TeamsView({ teams, declined }: { teams: IntlTeamView[]; declined?: Intl
         <table className="data-table" style={{ width: '100%' }}>
           <thead>
             <tr>
-              <th style={{ textAlign: 'left' }}>Player</th>
-              <th>Pos</th>
-              <th>Age</th>
-              <th style={{ textAlign: 'left' }}>Club</th>
-              {played && <th>GP</th>}
-              {played && <th>G</th>}
-              {played && <th>A</th>}
+              <th style={{ textAlign: 'left' }}>{col('Player')}</th>
+              <th>{col('Pos')}</th>
+              <th>{col('Age')}</th>
+              <th style={{ textAlign: 'left' }}>{col('Club')}</th>
+              {played && <th>{col('GP')}</th>}
+              {played && <th>{col('G')}</th>}
+              {played && <th>{col('A')}</th>}
               {played && <th>P / SV%</th>}
             </tr>
           </thead>
@@ -1100,7 +1102,7 @@ function WorldJuniorsPanel({ wj }: { wj: WorldJuniorsView }): JSX.Element {
           </div>
           <table className="data-table" style={{ width: '100%' }}>
             <thead>
-              <tr><th>#</th><th style={{ textAlign: 'left' }}>Nation</th><th>Pool</th></tr>
+              <tr><th>{col('#')}</th><th style={{ textAlign: 'left' }}>{col('Nation')}</th><th>Pool</th></tr>
             </thead>
             <tbody>
               {wj.standings.map((s) => (

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { getScene } from '../lib/mods'
 import { teamLogoUrl } from './Crest'
 import { RinkLines } from './Rinkside'
+import { t } from '../i18n'
 import './rinkside.css'
 import './menus.css'
 
@@ -230,9 +231,9 @@ export function Wordmark(props: { size: 'hero' | 'small' }): JSX.Element {
 
 /** Step markers for the new-career flow. */
 export function Steps(props: { current: 1 | 2 | 3 }): JSX.Element {
-  const steps = ['World', 'Club', 'Contract']
+  const steps = [t('steps.world'), t('steps.club'), t('steps.contract')]
   return (
-    <ol className="mk-steps" aria-label={`Step ${props.current} of 3`}>
+    <ol className="mk-steps" aria-label={t('steps.aria', { n: props.current })}>
       {steps.map((s, i) => {
         const n = i + 1
         const state = n < props.current ? 'done' : n === props.current ? 'now' : 'next'
@@ -288,14 +289,14 @@ export function MenuSettingsFrame(props: { onBack: () => void; children: ReactNo
       <MenuBackdrop scene="fe-rafters" tone="work" />
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack}>
-          <span aria-hidden>←</span> Main menu
+          <span aria-hidden>←</span> {t('common.mainMenu')}
         </button>
-        <h1 className="ms-title">Settings</h1>
+        <h1 className="ms-title">{t('screen.settings')}</h1>
         <span className="nc-top-spacer" />
       </header>
       <main className="ms-panel mk-enter d1" ref={tabsRef}>{props.children}</main>
       <footer className="nc-bar slim">
-        <KeyHints hints={[['←→', 'Section'], ['Esc', 'Main menu']]} />
+        <KeyHints hints={[['←→', t('keys.section')], ['Esc', t('common.mainMenu')]]} />
       </footer>
     </div>
   )

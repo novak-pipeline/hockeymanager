@@ -13,18 +13,17 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { KeyHints, MenuBackdrop, Steps, useMenuNav } from '../components/MenuKit'
 
+import { t, useT } from '../i18n'
+
 /** A fresh random world seed (1..1,000,000). */
 export function randomSeed(): number {
   return Math.floor(Math.random() * 1_000_000) + 1
 }
 
 /** The takeover summer, as the career calendar actually runs it. */
-const SUMMER: Array<[string, string, string]> = [
-  ['June', 'Development camp', 'First look at the prospects in your system'],
-  ['Late June', 'Re-signing window', 'Your expiring deals, your qualifying offers'],
-  ['July 1', 'Free agency opens', 'Every club has the same cap. Spend it better'],
-  ['Sept 15', 'Training camp', 'Cut to 23 before opening night'],
-]
+const SUMMER = (): Array<[string, string, string]> => ([1, 2, 3, 4] as const).map((n) => [
+  t(`setup.s${n}When`), t(`setup.s${n}What`), t(`setup.s${n}Why`),
+])
 
 export function NewCareerScreen(props: {
   seed: number
@@ -37,6 +36,7 @@ export function NewCareerScreen(props: {
   onBack: () => void
 }): JSX.Element {
   const [showSeed, setShowSeed] = useState(false)
+  useT()
   const rootRef = useRef<HTMLDivElement>(null)
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
 
@@ -44,16 +44,16 @@ export function NewCareerScreen(props: {
     {
       id: '',
       kind: 'fictional',
-      name: 'Fictional world',
-      facts: '16 clubs · 2 conferences · 4 divisions',
-      note: 'Every club, player and banner invented. A new world each time unless you fix the seed.',
+      name: t('setup.fictionalName'),
+      facts: t('setup.fictionalFacts'),
+      note: t('setup.fictionalNote'),
     },
     ...props.availableMods.map((m) => ({
       id: m.id,
       kind: 'mod' as const,
       name: m.name,
-      facts: `${m.teamCount} clubs${m.season ? ` · ${m.season} rosters` : ''}`,
-      note: 'Community roster mod, loaded from your mods folder.',
+      facts: `${t('setup.modClubs', { count: m.teamCount })}${m.season ? t('setup.modSeason', { season: m.season }) : ''}`,
+      note: t('setup.modNote'),
     })),
   ]
   const chosen = databases.find((d) => d.id === props.selectedModId) ?? databases[0]!
@@ -64,7 +64,7 @@ export function NewCareerScreen(props: {
 
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
-          <Icon size={16}><Icons.Back /></Icon> Main menu
+          <Icon size={16}><Icons.Back /></Icon> {t('common.mainMenu')}
         </button>
         <Steps current={1} />
         <span className="nc-top-spacer" />
@@ -72,13 +72,10 @@ export function NewCareerScreen(props: {
 
       <main className="nc-body">
         <section className="nc-main mk-enter d1">
-          <h1 className="nc-title">Choose your world</h1>
-          <p className="nc-sub">
-            You arrive in June with the draft done. Free agency, camp and the cuts are yours
-            before opening night.
-          </p>
+          <h1 className="nc-title">{t('setup.title')}</h1>
+          <p className="nc-sub">{t('setup.sub')}</p>
 
-          <div className={`nc-dbs${databases.length > 2 ? ' many' : ''}`} role="radiogroup" aria-label="World database">
+          <div className={`nc-dbs${databases.length > 2 ? ' many' : ''}`} role="radiogroup" aria-label={t('setup.dbAria')}>
             {databases.map((db) => {
               const on = props.selectedModId === db.id
               return (
@@ -105,22 +102,22 @@ export function NewCareerScreen(props: {
               )
             })}
             {props.availableMods.length === 0 && (
-              <div className="nc-db nc-db-empty" aria-label="Community rosters">
+              <div className="nc-db nc-db-empty" aria-label={t('setup.communityName')}>
                 <span className="nc-db-icon"><Icon size={24}><Icons.Squad /></Icon></span>
                 <span className="nc-db-text">
-                  <span className="nc-db-name">Community rosters</span>
-                  <span className="nc-db-facts">None installed</span>
-                  <span className="nc-db-note">Drop a roster mod into the mods folder and it shows up here as its own world.</span>
+                  <span className="nc-db-name">{t('setup.communityName')}</span>
+                  <span className="nc-db-facts">{t('setup.noneInstalled')}</span>
+                  <span className="nc-db-note">{t('setup.communityNote')}</span>
                 </span>
               </div>
             )}
           </div>
         </section>
 
-        <aside className="nc-side mk-enter d2" aria-label="Your first summer">
-          <div className="nc-side-kicker">Your first summer</div>
+        <aside className="nc-side mk-enter d2" aria-label={t('setup.summer')}>
+          <div className="nc-side-kicker">{t('setup.summer')}</div>
           <ol className="nc-summer">
-            {SUMMER.map(([when, what, why]) => (
+            {SUMMER().map(([when, what, why]) => (
               <li key={what}>
                 <span className="nc-summer-when">{when}</span>
                 <span className="nc-summer-what">{what}</span>
@@ -135,7 +132,7 @@ export function NewCareerScreen(props: {
         <div className="nc-seed setup-seed-row">
           {showSeed ? (
             <>
-              <label className="nc-seed-label" htmlFor="nc-seed-input">World seed</label>
+              <label className="nc-seed-label" htmlFor="nc-seed-input">{t('setup.seed')}</label>
               <input
                 id="nc-seed-input"
                 className="input nc-seed-input"
@@ -144,18 +141,18 @@ export function NewCareerScreen(props: {
                 onChange={(e) => props.setSeed(Number(e.target.value))}
               />
               <button className="mk-ghost" onClick={() => props.setSeed(randomSeed())} data-nav disabled={props.busy}>
-                <Icon size={16}><Icons.Dice /></Icon> Reroll
+                <Icon size={16}><Icons.Dice /></Icon> {t('setup.reroll')}
               </button>
             </>
           ) : (
             <button className="mk-ghost nc-seed-toggle setup-seed-toggle" onClick={() => setShowSeed(true)} data-nav disabled={props.busy}>
-              <Icon size={16}><Icons.Dice /></Icon> World seed: random
+              <Icon size={16}><Icons.Dice /></Icon> {t('setup.seedRandom')}
             </button>
           )}
         </div>
-        <KeyHints hints={[['↑↓', 'Select'], ['Esc', 'Back']]} />
+        <KeyHints hints={[['↑↓', t('keys.select')], ['Esc', t('keys.back')]]} />
         <button className="mk-cta nc-cta" onClick={props.onCreate} disabled={props.busy} data-nav>
-          {chosen.kind === 'fictional' ? 'Build the world' : `Load ${chosen.name}`}
+          {chosen.kind === 'fictional' ? t('setup.build') : t('setup.loadMod', { name: chosen.name })}
           <Icon size={18}><Icons.ChevronRight /></Icon>
         </button>
       </footer>

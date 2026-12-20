@@ -2,6 +2,7 @@ import type { DashboardView } from '../../worker/protocol'
 import { useNav } from './NavContext'
 import { buildNav } from './navConfig'
 import { NavIcon } from './NavIcon'
+import { t, useT } from '../i18n'
 import { MusicMini } from './MusicMini'
 
 /**
@@ -12,6 +13,7 @@ import { MusicMini } from './MusicMini'
  */
 export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element {
   const nav = useNav()
+  useT()
   const phase = props.dashboard?.phase ?? 'regularSeason'
   const unread = props.dashboard?.unreadNews ?? 0
   const deskCalls = props.dashboard?.offseasonDecisions ?? 0
@@ -38,10 +40,10 @@ export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element
                   <span className="sidebar-badge">{unread > 9 ? '9+' : unread}</span>
                 )}
                 {item.badge === 'cards' && packs > 0 && (
-                  <span className="sidebar-badge" title={`${packs} sealed ${packs === 1 ? 'pack' : 'packs'}`}>{packs > 9 ? '9+' : packs}</span>
+                  <span className="sidebar-badge" title={t('nav.packs', { count: packs })}>{packs > 9 ? '9+' : packs}</span>
                 )}
                 {item.badge === 'offseason' && deskCalls > 0 && (
-                  <span className="sidebar-badge" title={`${deskCalls} waiting on your decision`}>{deskCalls > 9 ? '9+' : deskCalls}</span>
+                  <span className="sidebar-badge" title={t('nav.deskWaiting', { count: deskCalls })}>{deskCalls > 9 ? '9+' : deskCalls}</span>
                 )}
               </button>
             </div>

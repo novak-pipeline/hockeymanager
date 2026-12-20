@@ -55,6 +55,8 @@ import { balanceColumns, type LayoutCard } from '../components/profileLayout'
 import { PlayerActionsDropdown } from '../components/PlayerActionList'
 import { tradeStatusLabel } from '../components/playerActions'
 import { rightsDeadlineDate } from '../../engine/league/entryLevel'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 type ProfileCard = LayoutCard<ReactNode>
 
@@ -1632,11 +1634,11 @@ function ContractBreakdown({ detail }: { detail: ContractDetailView }): JSX.Elem
       <table className="data-table" style={{ width: '100%', fontSize: 12.5 }}>
         <thead>
           <tr>
-            <th style={{ textAlign: 'left' }}>Season</th>
+            <th style={{ textAlign: 'left' }}>{col('Season')}</th>
             <th style={{ textAlign: 'right' }}>Base</th>
             {showBonus && <th style={{ textAlign: 'right' }}>Bonus</th>}
             <th style={{ textAlign: 'right' }}>Paid</th>
-            <th style={{ textAlign: 'right' }}>Cap hit</th>
+            <th style={{ textAlign: 'right' }}>{col('Cap hit')}</th>
             {showMinor && <th style={{ textAlign: 'right' }}>Minors</th>}
           </tr>
         </thead>
@@ -2423,7 +2425,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
   if (error) {
     return (
       <section className="stack">
-        <ScreenHeader title="Player">
+        <ScreenHeader title={t('screen.player')}>
           <button className="btn btn-ghost" onClick={() => nav.navigate('squad')}>← Squad</button>
         </ScreenHeader>
         <Notice kind="warn">{error}</Notice>
@@ -2434,7 +2436,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
   if (!data) {
     return (
       <section className="stack">
-        <ScreenHeader title="Player">
+        <ScreenHeader title={t('screen.player')}>
           <button className="btn btn-ghost" onClick={() => nav.navigate('squad')}>← Squad</button>
         </ScreenHeader>
         <Notice kind="info">{loading ? 'Loading…' : 'Player not found.'}</Notice>

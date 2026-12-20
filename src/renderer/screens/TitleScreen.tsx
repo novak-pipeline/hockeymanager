@@ -15,6 +15,7 @@ import { managedSeasonLabel } from '../../engine/shared/seasonLabel'
 import { ClubCrest, KeyHints, MenuBackdrop, Wordmark, clubVars, useMenuNav } from '../components/MenuKit'
 import { LedTicker, RinkLines } from '../components/Rinkside'
 import type { SaveRecord } from '../lib/saves'
+import { t, useT, type MessageKey } from '../i18n'
 
 export { useSceneArt } from '../components/MenuKit'
 
@@ -34,7 +35,8 @@ export interface ResumeInfo {
 }
 
 function phaseLabel(p: string): string {
-  return p === 'offseason' ? 'Offseason' : p === 'playoffs' ? 'Playoffs' : 'Regular season'
+  const k: MessageKey = p === 'offseason' ? 'phase.offseason' : p === 'playoffs' ? 'phase.playoffs' : 'phase.regularSeason'
+  return t(k)
 }
 
 /** "RR" from "Riverside Rapids" when an older save carries no abbreviation. */
@@ -56,11 +58,11 @@ function recordLine(r: SaveRecord): string {
 function tickerItems(r: ResumeInfo | null, loading: boolean): string[] {
   if (r?.headlines && r.headlines.length > 0) {
     const abbr = r.teamAbbr ?? monogram(r.teamName)
-    const lead = r.record && r.record.gp > 0 ? [`${abbr} ${recordLine(r.record)} · ${r.record.pts} pts`] : []
+    const lead = r.record && r.record.gp > 0 ? [t('title.tickRecord', { abbr, record: recordLine(r.record), pts: r.record.pts })] : []
     return [...lead, ...r.headlines]
   }
-  if (loading) return ['Reading your saves']
-  return ['No career on file', 'Pick a league, pick a club, sign the contract', 'Fictional clubs by default', 'Community rosters load as mods']
+  if (loading) return [t('title.readingSaves')]
+  return [t('title.tickNoCareer'), t('title.firstJobSub'), t('title.tickFictional'), t('title.tickMods')]
 }
 
 export function TitleScreen(props: {
@@ -78,6 +80,7 @@ export function TitleScreen(props: {
   onQuit: () => void
 }): JSX.Element {
   const menuRef = useRef<HTMLElement>(null)
+  useT()
   useMenuNav(menuRef, { enabled: !props.busy, autoFocusKey: props.resume?.slot ?? 'none' })
   const r = props.resume
   const live = !!r?.headlines && r.headlines.length > 0
@@ -87,14 +90,14 @@ export function TitleScreen(props: {
     <div className="menu-root menu-title">
       <MenuBackdrop scene="title-alt" tone="hero" />
       <RinkLines variant="title" />
-      <LedTicker tag={live ? 'Live' : 'Wire'} items={tickerItems(r, !!props.savesLoading)} label={live ? 'Latest from your career' : 'Dynasty Hockey Manager'} />
+      <LedTicker tag={live ? t('title.tagLive') : t('title.tagWire')} items={tickerItems(r, !!props.savesLoading)} label={live ? t('title.tickerLabel') : 'Dynasty Hockey Manager'} />
 
       <div className="mt-col">
         <header className="mt-brand mk-enter">
           <Wordmark size="hero" />
         </header>
 
-        <nav className="mt-menu title-menu mk-enter d1" ref={menuRef} aria-label="Main menu">
+        <nav className="mt-menu title-menu mk-enter d1" ref={menuRef} aria-label={t('common.mainMenu')}>
           {r ? (
             <button
               className="mt-hero rs-panel rs-goal title-item"
@@ -106,23 +109,23 @@ export function TitleScreen(props: {
             >
               <ClubCrest name={r.teamName} abbr={r.teamAbbr ?? monogram(r.teamName)} colors={r.teamColors} size={56} />
               <span className="mt-hero-text">
-                <span className="mt-hero-kicker">Continue · {managedSeasonLabel(r.year, r.phase)}</span>
+                <span className="mt-hero-kicker">{t('title.continue')} · {managedSeasonLabel(r.year, r.phase)}</span>
                 <span className="mt-hero-club">{r.teamName}</span>
                 <span className="mt-hero-meta">
                   {phaseLabel(r.phase)}
                   {rec ? ` · ${recordLine(rec)}` : ''}
-                  {r.savedAt ? ` · saved ${fmtDate(r.savedAt)}` : ''}
+                  {r.savedAt ? t('title.savedOn', { date: fmtDate(r.savedAt) }) : ''}
                 </span>
               </span>
-              <span className="mt-hero-go">Play</span>
+              <span className="mt-hero-go">{t('title.play')}</span>
             </button>
           ) : props.savesLoading ? (
             <div className="mt-hero mt-hero-new rs-panel title-item" role="status">
               <span className="mt-hero-icon"><Icon size={24}><Icons.Briefcase /></Icon></span>
               <span className="mt-hero-text">
-                <span className="mt-hero-kicker">Continue</span>
-                <span className="mt-hero-club">Reading your saves</span>
-                <span className="mt-hero-meta">Your last career shows up here</span>
+                <span className="mt-hero-kicker">{t('title.continue')}</span>
+                <span className="mt-hero-club">{t('title.readingSaves')}</span>
+                <span className="mt-hero-meta">{t('title.lastCareerHere')}</span>
               </span>
             </div>
           ) : (
@@ -135,49 +138,49 @@ export function TitleScreen(props: {
             >
               <span className="mt-hero-icon"><Icon size={24}><Icons.Briefcase /></Icon></span>
               <span className="mt-hero-text">
-                <span className="mt-hero-kicker">New career</span>
-                <span className="mt-hero-club">Take your first job</span>
-                <span className="mt-hero-meta">Pick a league, pick a club, sign the contract</span>
+                <span className="mt-hero-kicker">{t('title.newCareer')}</span>
+                <span className="mt-hero-club">{t('title.firstJob')}</span>
+                <span className="mt-hero-meta">{t('title.firstJobSub')}</span>
               </span>
-              <span className="mt-hero-go">Start</span>
+              <span className="mt-hero-go">{t('title.start')}</span>
             </button>
           )}
 
           <div className="mt-list">
             {(r || props.savesLoading) && (
-              <MenuItem label="New career" sub="Start over with a new club" onClick={props.onNewCareer} disabled={props.busy} />
+              <MenuItem label={t('title.newCareer')} sub={t('title.newCareerSub')} onClick={props.onNewCareer} disabled={props.busy} />
             )}
             <MenuItem
-              label="Load career"
-              count={props.saveCount > 0 ? `${props.saveCount} ${props.saveCount === 1 ? 'save' : 'saves'}` : undefined}
-              sub={props.savesLoading ? 'Reading your saves' : props.saveCount === 0 ? 'Nothing saved yet' : 'Saved careers on this machine'}
+              label={t('title.loadCareer')}
+              count={props.saveCount > 0 ? t('title.saveCount', { count: props.saveCount }) : undefined}
+              sub={props.savesLoading ? t('title.readingSaves') : props.saveCount === 0 ? t('title.loadNone') : t('title.loadSub')}
               onClick={props.onLoad}
               disabled={props.busy || props.saveCount === 0}
             />
-            <MenuItem label="My Replays" sub="Moments you kept, from every career" onClick={props.onReplays} disabled={props.busy} />
-            <MenuItem label="Settings" sub="Theme, match graphics, audio, the press" onClick={props.onSettings} disabled={props.busy} />
-            <MenuItem label="Quit" sub="Back to the desktop" onClick={props.onQuit} disabled={props.busy} />
+            <MenuItem label={t('title.replays')} sub={t('title.replaysSub')} onClick={props.onReplays} disabled={props.busy} />
+            <MenuItem label={t('title.settings')} sub={t('title.settingsSub')} onClick={props.onSettings} disabled={props.busy} />
+            <MenuItem label={t('title.quit')} sub={t('title.quitSub')} onClick={props.onQuit} disabled={props.busy} />
           </div>
         </nav>
 
         <footer className="mt-foot mk-enter d2">
-          <KeyHints hints={[['↑↓', 'Select'], ['Enter', 'Confirm']]} />
+          <KeyHints hints={[['↑↓', t('keys.select')], ['Enter', t('keys.confirm')]]} />
           <span className="mt-foot-meta">
-            Fictional clubs and players · Rosters load as mods · Engine {props.engineVersion}
+            {t('title.foot', { version: props.engineVersion })}
           </span>
         </footer>
       </div>
 
       {r && rec && (
-        <aside className="mt-card rs-panel mk-enter d2" aria-label="Your club this season">
+        <aside className="mt-card rs-panel mk-enter d2" aria-label={t('title.cardAria')}>
           <span className="rs-kicker">{r.teamAbbr ?? monogram(r.teamName)} · {phaseLabel(r.phase)}</span>
           <span className="mt-card-row">
-            <span className="mt-card-label">Record</span>
+            <span className="mt-card-label">{t('title.record')}</span>
             <span className="mt-card-score">{recordLine(rec)}</span>
           </span>
           <span className="mt-card-row sub">
-            <span>{rec.pts} pts in {rec.gp} games</span>
-            <span>{pointsPct(rec).toFixed(3).replace(/^0/, '')} pts%</span>
+            <span>{t('title.ptsInGames', { pts: rec.pts, gp: rec.gp })}</span>
+            <span>{t('title.ptsPct', { pct: pointsPct(rec).toFixed(3).replace(/^0/, '') })}</span>
           </span>
           <span className="mt-card-bar"><i style={{ width: `${Math.min(100, pointsPct(rec) * 100)}%` }} /></span>
         </aside>

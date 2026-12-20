@@ -8,6 +8,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SPAN_RGB, spanDayOf, spanMonths, spansCovering } from '../lib/calendarSpans'
 import type { CalendarSpan } from '../../engine/career/views'
+import { t } from '../i18n'
 
 /**
  * FM-style calendar month grid.
@@ -26,7 +27,7 @@ export function CalendarScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Calendar" />
+      <ScreenHeader title={t('screen.calendar')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

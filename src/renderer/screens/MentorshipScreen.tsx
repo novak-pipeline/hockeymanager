@@ -3,6 +3,7 @@ import type { MentorshipView } from '../../worker/protocol'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
+import { t } from '../i18n'
 
 export function MentorshipScreen(): JSX.Element {
   const client = useClient()
@@ -41,7 +42,7 @@ export function MentorshipScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Mentorship" />
+      <ScreenHeader title={t('screen.mentorship')} />
       <ScreenStateNotices loading={loading} error={error} />
       {data && (
         <>

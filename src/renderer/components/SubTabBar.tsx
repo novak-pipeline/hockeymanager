@@ -2,6 +2,7 @@ import type { DashboardView } from '../../worker/protocol'
 import { useNav, sectionOf, type ScreenId } from './NavContext'
 import { useUserTeamId } from './UserTeamContext'
 import { buildNav } from './navConfig'
+import { useT } from '../i18n'
 
 /** Management sub-tabs that only make sense for your own club. */
 const MANAGEMENT: ReadonlySet<string> = new Set([
@@ -15,6 +16,7 @@ const MANAGEMENT: ReadonlySet<string> = new Set([
  */
 export function SubTabBar(props: { dashboard: DashboardView | null }): JSX.Element | null {
   const nav = useNav()
+  const t = useT()
   const userTeamId = useUserTeamId()
   const phase = props.dashboard?.phase ?? 'regularSeason'
   const item = buildNav(phase).find((i) => i.match.includes(nav.screen))
@@ -39,7 +41,7 @@ export function SubTabBar(props: { dashboard: DashboardView | null }): JSX.Eleme
             className={nav.screen === tab.id ? 'subtab active' : 'subtab'}
             onClick={() => go(tab.id)}
             disabled={disabled}
-            title={disabled ? 'Only available for your own club' : undefined}
+            title={disabled ? t('nav.ownClubOnly') : undefined}
           >
             {tab.label}
           </button>

@@ -13,6 +13,7 @@ import { CategoryIcon, Icons } from '../components/icons'
 import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { fallbackReactionLine } from '../../engine/story/reactionVoice'
+import { t } from '../i18n'
 
 /** Category metadata: accent color, label, and FM-style "from" sender.
  *  (The category glyph is rendered from the shared <CategoryIcon> vocabulary.) */
@@ -243,7 +244,7 @@ export function InboxScreen(): JSX.Element {
   if (error) {
     return (
       <section>
-        <ScreenHeader title="Inbox" />
+        <ScreenHeader title={t('screen.inbox')} />
         <Notice kind="warn">{error}</Notice>
       </section>
     )
@@ -251,7 +252,7 @@ export function InboxScreen(): JSX.Element {
   if (!data) {
     return (
       <section>
-        <ScreenHeader title="Inbox" />
+        <ScreenHeader title={t('screen.inbox')} />
         <Notice kind="info">{loading ? 'Loading…' : 'No messages.'}</Notice>
       </section>
     )
@@ -422,7 +423,7 @@ export function InboxScreen(): JSX.Element {
   return (
     <section className="stack" style={{ gap: 'var(--sp-3)' }}>
       {/* ── Header ── */}
-      <ScreenHeader title="Inbox">
+      <ScreenHeader title={t('screen.inbox')}>
         <div className="row" style={{ gap: 'var(--sp-2)' }}>
           {unread > 0 && (
             <span className="chip chip-accent" style={{ fontSize: 11 }}>

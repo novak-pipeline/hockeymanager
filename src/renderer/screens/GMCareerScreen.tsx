@@ -7,6 +7,8 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, fmtM } from '../components/GMCareerPanels'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 const INTEREST_RANK: Record<'courting' | 'open' | 'longshot', number> = { longshot: 0, open: 1, courting: 2 }
 
@@ -135,7 +137,7 @@ export function GMCareerScreen(): JSX.Element {
 
   return (
     <section className="stack gm-career">
-      <ScreenHeader title="GM Career" />
+      <ScreenHeader title={t('screen.gmCareer')} />
       <ScreenStateNotices loading={profile.loading} error={profile.error} />
       {profile.data && (
         <Panel title={profile.data.name}>
@@ -240,8 +242,8 @@ export function GMCareerScreen(): JSX.Element {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Club</th>
-                  <th>Years</th>
+                  <th>{col('Club')}</th>
+                  <th>{col('Years')}</th>
                   <th className="num">Seasons</th>
                   <th className="num">Record</th>
                   <th className="num">Cups</th>

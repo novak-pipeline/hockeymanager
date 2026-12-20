@@ -5,6 +5,8 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Sparkline } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 /** Fixtures grouped by month; next game highlighted; results shown as chips. Rival fixtures get a badge. */
 export function ScheduleScreen(props: { teamId?: string } = {}): JSX.Element {
@@ -40,7 +42,7 @@ export function ScheduleScreen(props: { teamId?: string } = {}): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Schedule" />
+      <ScreenHeader title={t('screen.schedule')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
@@ -159,10 +161,10 @@ function ScheduleBody(props: { entries: ScheduleEntryView[]; rivalTeamIds: Set<s
             <table className="table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>H/A</th>
-                  <th>Opponent</th>
-                  <th className="num">Result</th>
+                  <th>{col('Date')}</th>
+                  <th>{col('H/A')}</th>
+                  <th>{col('Opponent')}</th>
+                  <th className="num">{col('Result')}</th>
                 </tr>
               </thead>
               <tbody>

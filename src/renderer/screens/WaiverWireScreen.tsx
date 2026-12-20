@@ -7,6 +7,7 @@ import { OverallStars } from '../components/Stars'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const WAIVER_COLS = sortColumns<WaiverWireRowView>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -78,7 +79,7 @@ export function WaiverWireScreen(): JSX.Element {
 
   return (
     <section>
-      <ScreenHeader title="Waiver Wire" />
+      <ScreenHeader title={t('screen.waiverWire')} />
       <ScreenStateNotices loading={loading} error={error} />
       {data && (
         <Panel title="Players on waivers">

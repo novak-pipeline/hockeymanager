@@ -9,6 +9,8 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { moraleWord, moraleColor } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 const TIER_RANK: Record<DynamicsPlayerView['tier'], number> = {
   leader: 3, highlyInfluential: 2, influential: 1, other: 0,
@@ -134,7 +136,7 @@ export function DynamicsScreen(props: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Dynamics">
+      <ScreenHeader title={t('screen.dynamics')}>
         <span className="muted small">Locker room: {d.atmosphere.label}</span>
         {d.isUserClub && (
           <button className="btn btn-sm btn-ghost" onClick={() => nav.navigate('leadership')}>
@@ -173,7 +175,7 @@ export function DynamicsScreen(props: { teamId: string }): JSX.Element {
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Player</th><th>What you said</th><th>When</th><th>Status</th></tr>
+                <tr><th>{col('Player')}</th><th>What you said</th><th>When</th><th>{col('Status')}</th></tr>
               </thead>
               <tbody>
                 {d.promises!.map((pr, i) => (

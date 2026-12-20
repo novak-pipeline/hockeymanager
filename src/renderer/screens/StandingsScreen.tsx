@@ -7,6 +7,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { useUserTeamId } from '../components/UserTeamContext'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 /** Wins in the last five, so "who's hot" is a column you can actually order by. */
 function lastFiveWins(value: string): number {
@@ -39,6 +40,9 @@ const STANDINGS_COLS = sortColumns<RankedStanding>()([
 ])
 
 type TabId = 'overall' | 'conference' | 'division' | 'ahl'
+function tabLabel(id: TabId): string {
+  return t(`standings.${id}`)
+}
 
 /** Full league standings: Overall / Conference / Division / AHL tabs. */
 export function StandingsScreen(): JSX.Element {
@@ -59,12 +63,12 @@ export function StandingsScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Standings" />
+      <ScreenHeader title={t('screen.standings')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
         empty={!loading && !error && !data}
-        emptyText="No standings yet."
+        emptyText={t('standings.empty')}
       />
       {data && (
         <StandingsBody
@@ -105,13 +109,13 @@ function StandingsBody(props: {
       <div className="tabs">
         {(['overall', 'conference', 'division', 'ahl'] as TabId[]).map((t) => (
           <button key={t} className={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-            {t === 'overall' ? 'Overall' : t === 'conference' ? 'Conference' : t === 'division' ? 'Division' : 'Farm'}
+            {tabLabel(t)}
           </button>
         ))}
       </div>
 
       {tab === 'overall' && (
-        <Panel title="League standings">
+        <Panel title={t('standings.league')}>
           <StandingsTable rows={data.overall} playoffLine={null} />
         </Panel>
       )}

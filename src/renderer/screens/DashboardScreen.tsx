@@ -23,6 +23,8 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SPAN_RGB, spanDayOf, spanRange } from '../lib/calendarSpans'
 import { bumpRefresh, toast } from '../components/store'
 import { StorylineList } from '../components/Storylines'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 /* ── category metadata ── */
 const CAT_COLOR: Record<NewsCategory, string> = {
@@ -131,7 +133,7 @@ export function DashboardScreen(): JSX.Element {
   if (error) {
     return (
       <section>
-        <ScreenHeader title="Dashboard" />
+        <ScreenHeader title={t('screen.dashboard')} />
         <Notice kind="warn">{error}</Notice>
       </section>
     )
@@ -139,7 +141,7 @@ export function DashboardScreen(): JSX.Element {
   if (!data) {
     return (
       <section>
-        <ScreenHeader title="Dashboard" />
+        <ScreenHeader title={t('screen.dashboard')} />
         <Notice kind="info">{loading ? 'Loading…' : 'No dashboard data yet.'}</Notice>
       </section>
     )
@@ -569,14 +571,14 @@ function MiniTable(props: { rows: StandingRowView[]; userTeamId: string }): JSX.
       <table className="table">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Team</th>
-            <th className="num">GP</th>
-            <th className="num">W</th>
-            <th className="num">L</th>
-            <th className="num">OTL</th>
-            <th className="num">PTS</th>
-            <th>L5</th>
+            <th>{col('#')}</th>
+            <th>{col('Team')}</th>
+            <th className="num">{col('GP')}</th>
+            <th className="num">{col('W')}</th>
+            <th className="num">{col('L')}</th>
+            <th className="num">{col('OTL')}</th>
+            <th className="num">{col('PTS')}</th>
+            <th>{col('L5')}</th>
           </tr>
         </thead>
         <tbody>

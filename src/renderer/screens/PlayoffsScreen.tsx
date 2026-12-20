@@ -14,6 +14,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useShellActions } from '../components/ActionsContext'
 import { useNav } from '../components/NavContext'
+import { t } from '../i18n'
 
 export function PlayoffsScreen(): JSX.Element {
   const client = useClient()
@@ -28,7 +29,7 @@ export function PlayoffsScreen(): JSX.Element {
   if (error) {
     return (
       <section>
-        <ScreenHeader title="Playoffs" />
+        <ScreenHeader title={t('screen.playoffs')} />
         <Notice kind="warn">{error}</Notice>
       </section>
     )
@@ -36,7 +37,7 @@ export function PlayoffsScreen(): JSX.Element {
   if (!data) {
     return (
       <section>
-        <ScreenHeader title="Playoffs" />
+        <ScreenHeader title={t('screen.playoffs')} />
         <Notice kind="info">{loading ? 'Loading…' : 'The playoffs have not started.'}</Notice>
       </section>
     )
@@ -50,7 +51,7 @@ export function PlayoffsScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title={`${data.year} Playoffs`}>
+      <ScreenHeader title={t('screen.playoffsYear', { year: data.year })}>
         {data.championTeamName && (
           <span className="chip chip-warn"><Icon size={14}><Icons.Trophy /></Icon> {data.championTeamName} — Champions</span>
         )}

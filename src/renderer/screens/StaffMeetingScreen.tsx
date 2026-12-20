@@ -17,6 +17,7 @@ import { PlayerLink } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
 import { toast } from '../components/store'
 import { useClient } from '../hooks/useSim'
+import { t } from '../i18n'
 
 function fitColor(fit: number): string {
   if (fit >= 78) return 'var(--success)'
@@ -94,7 +95,7 @@ export function StaffMeetingScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Staff Meeting">
+      <ScreenHeader title={t('screen.staffMeeting')}>
         <span className="muted small">Set the agenda elsewhere with “Mark for meeting”.</span>
       </ScreenHeader>
 

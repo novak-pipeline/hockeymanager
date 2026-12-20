@@ -19,6 +19,7 @@ import { Notice } from '../components/ui'
 import { useNav } from '../components/NavContext'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
+import { col } from '../i18n/columns'
 
 const AVAIL: Record<string, { label: string; color: string }> = {
   gone: { label: 'Likely gone', color: 'var(--muted)' },
@@ -95,7 +96,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
           <table className="table" style={{ width: '100%', fontSize: 12.5 }}>
             <thead>
               <tr>
-                <th>Ours</th><th>Public</th><th>Prospect</th><th>Club</th><th>What we have</th><th>At our pick</th><th />
+                <th>Ours</th><th>Public</th><th>Prospect</th><th>{col('Club')}</th><th>What we have</th><th>At our pick</th><th />
               </tr>
             </thead>
             <tbody>
