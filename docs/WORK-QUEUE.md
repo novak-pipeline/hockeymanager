@@ -5,9 +5,9 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] 32-club fictional default league, 82 games, NHL parity + per-club identity data (agent)
-- [ ] Skating posture from real footage (Astra): mocap7 + mocap8 committed on codex/mocap1 (push/recovery/glide/carry now match; pops 344->22); mocap9 (stop + crossover) BLOCKED on Codex usage limit until 06:18 local 2026-12-20: re-run `run-low.ps1 -Task K:\codex-lab\task-mocap9.md` after then; merge to improve-loop after it passes
-- [ ] Contracts audit + fixes (agent)
+- [ ] Skating posture from real footage (Astra): mocap7 + mocap8 committed on codex/mocap1; mocap9 (stop + crossover + top forearm) running since 07:27 2026-12-20; merge to improve-loop after it passes
+- [ ] Contracts pass 3 (agent): goalie price curve, arbitration ceiling, AI matches the GM's offer sheets, LTIR for injury recalls
+- [ ] Season chronicle + record chases + trade trees + history facts in copy (agent)
 
 ## Next, in order
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
@@ -31,6 +31,10 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- 2026-12-20 Contracts audit merged (91194287): AI keeps young RFAs (51 walked -> 13), give-ground talks, honest clauses, UFAs test July, offers seeded with the asked clause (18/28 -> 28/28), RFA discount, AI in-season extensions, 35+ term caps, offer-sheet matching, AI opens under the cap. docs/CONTRACTS-AUDIT.md
+- 2026-12-20 First hour merged (8fba8398): opening-night hook from real save state, 10 first-encounter hints EN/DE. Open: one Continue skips 10 weeks, day-one season label mismatch (2025 vs 2026-27), captain dialog, board meeting skips camp week. docs/FIRST-HOUR.md
+- 2026-12-20 Crests + sweaters merged (38e36d0c): original crest per club, home/away/alt in UI and 3D, kit sheet sent to Max for taste notes
+- 2026-12-20 32-club fictional default league merged (1e0d34e6) + 6 engine/judge fixes it exposed (a4555601..67f48d4c): crease camping behind the line, replays over faceoffs, offside line edge, bounds unchanged
 - 2026-12-20 Development vs 20 real NHL seasons: season read fixed (par line was 1.4-2.6x too high), prime years move, late decline softened, young in-season budget up (a923fc34, 2a46bdec). Points/82 from 20 to 25: +11.7 -> ~+14-16 (NHL +18.9); curve tracks NHL from 28 on.
 - 2026-12-20 Trading audit, two passes (merged 6188c831, 4f8066a4): honest + near-miss counters, market temperature, deadline sellers, no flipping, no contender core sales, Ask his agent (NTC), why-the-price reads. Open: rental price gap, cap-dump giveaways.
 - 2026-12-20 Localization slice 1 merged (bc26f001): 528 keys EN/DE.
