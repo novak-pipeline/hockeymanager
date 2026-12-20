@@ -43,6 +43,27 @@ its career in 2025. Any Workshop roster for a new season would hit the same thin
 from the mod (a `rules.startYear`, or parse `meta.season`). It needs Max's check, because the dev mod's ages were
 written to EHM's calendar-year rule against 2025 (MOD-DB-2026-UPDATE.md, note 1). See §4, item 2.
 
+**Fixed 2026-12-20 (§4, item 2).** A mod now opens in its own season: `rules.startYear` if it sets one, else the
+first year of `meta.season` ("2026-27", "2026-2027" or "2026/27"), else the shipped edition's `startYear`
+(`modStartYear`, `modCareerStartYear` in `src/data/modSchema.ts`). The worker loads a mod at that year. A **summer
+takeover** loads it one year earlier, because the summer leads into the season after the career's year
+(`Career.startAtOffseason`): the GM arrives the day after the draft the database reflects (June 2026) and then plays
+2026-27. That is what the takeover already did, so it is unchanged; only the in-season start moved, from 2025-26 to
+2026-27. A mod that names no season loads at the edition year both ways, exactly as before.
+
+**What the ages say (checked on the local dev mod, read only, never committed).** The loader copies `age` verbatim
+and the engine stores no birth date; a player's age goes up by one at the awards stage each summer
+(`developPlayers`, `offseason.ts`). The dev mod's ages follow EHM's calendar-year rule for **2026**: all 9,990
+players' ages equal 2026 minus the birth year in their `faceId` (none match 2025). So the ages are "as of" the
+2026-27 season, the season the label names. Opening in 2026 puts them right; opening in 2025 had made every player a
+year too old for the season being played, and put 172 players drafted in June 2026 on rosters before their draft.
+Moving the year does not age anyone: the same seed gives the same men at the same ages in either year
+(`src/data/modSeason.test.ts`). A summer takeover never ran the awards stage, so it keeps the mod's ages into
+2026-27 too. Still open: the dev mod's career history stops at 2024-25 (the 2025-26 season is missing, see the
+memory note on the deferred re-pull), so a 2026-27 career sees a one-season gap in history. Modders should write ages
+for the season their database names (`ModPlayer.age` is "age at season start"); MODDING.md should say so with the
+`rules.startYear` field in the July 1 modder notes.
+
 ---
 
 ## 2. The yearly calendar

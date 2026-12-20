@@ -14,7 +14,7 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
-import { validateModDatabase, loadModDatabase } from '@data'
+import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { Career } from '../career/career'
 import { runAutopilot } from '../career/autopilot/autopilot'
 
@@ -25,7 +25,7 @@ const MOD_DB = process.env.CA_MOD_DB ?? join(process.cwd(), 'mods', 'nhl-ehm', '
 function loadLeague(): { data: LeagueData; source: string } {
   if (!process.env.CA_VANILLA && existsSync(MOD_DB)) {
     const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
-    return { data: loadModDatabase(db, { seed: SEED }), source: `imported: ${db.meta?.name ?? 'nhl-ehm'}` }
+    return { data: loadModDatabase(db, { seed: SEED, startYear: modCareerStartYear(db, 'offseason') }), source: `imported: ${db.meta?.name ?? 'nhl-ehm'}` }
   }
   return { data: generateLeague({ seed: SEED }), source: 'vanilla generated league' }
 }

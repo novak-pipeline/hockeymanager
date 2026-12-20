@@ -184,6 +184,9 @@ None of this has been done. In order:
   generator).
 - An era database is treated like a database (own label and tag). Its season's cap goes in the database's own
   `rules.salaryCap` (ModRules); other era rules (no cap at all, old playoff formats) are not modelled.
+- A database opens in its own season: `rules.startYear` (a calendar year), else the first year of `meta.season`
+  ("1994-95"), else the game's default. Write each player's `age` as his age in that season (EHM's calendar-year
+  rule: the season's first year minus the birth year). A summer start arrives the summer before that season.
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.
 - Changing mods mid-career: the Mods screen is on the title and New Career screens only.

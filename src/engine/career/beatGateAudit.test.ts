@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { generateLeague } from '@data/generate'
-import { loadModDatabase, validateModDatabase } from '@data'
+import { loadModDatabase, modCareerStartYear, validateModDatabase } from '@data'
 import { Career } from './career'
 import { routeContinue, SceneLedger, type LastRoute } from './beatGates'
 
@@ -223,7 +223,10 @@ describe('beat gates — a full career year of pressing Continue', () => {
     const seed = Number(process.env.GATE_SEED ?? 2029)
     const db = process.env.GATE_DB ?? ''
     const data = db && existsSync(db)
-      ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(db, 'utf8'))), { seed })
+      ? (() => {
+          const mod = validateModDatabase(JSON.parse(readFileSync(db, 'utf8')))
+          return loadModDatabase(mod, { seed, startYear: modCareerStartYear(mod, 'offseason') })
+        })()
       : generateLeague({ seed })
     const want = process.env.GATE_TEAM
     const tid = want

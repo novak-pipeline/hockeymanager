@@ -23,7 +23,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync } fr
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync, gunzipSync } from 'node:zlib'
-import { validateModDatabase, loadModDatabase } from '@data'
+import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { generateLeague } from '@data/generate'
 import { Career } from '../career'
 
@@ -43,7 +43,10 @@ function loadCareer(): Career {
   if (process.env.CUP_NEW) {
     const seed = Number(process.env.CUP_SEED ?? 1214)
     const data = existsSync(MOD_DB)
-      ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed })
+      ? (() => {
+          const db = validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8')))
+          return loadModDatabase(db, { seed, startYear: modCareerStartYear(db, 'offseason') })
+        })()
       : generateLeague({ seed })
     const abbr = process.env.CUP_NEW
     const team = [...data.teams.values()].find((t: any) => t.abbreviation === abbr) as any
