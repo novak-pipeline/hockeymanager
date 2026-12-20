@@ -549,8 +549,13 @@ export const en = {
   'hint.boardMeeting': 'Answer each item yourself, or send the AGM and he plays every question safe.',
   'hint.squad': 'Right-click any player for every action: contract, role, send down, trade block.',
 
-  /* ── history: trade trees ── */
+  /* ── history: chronicle + trade trees ── */
+  'history.tab.chronicle': 'Chronicle',
   'history.tab.trades': 'Trade Trees',
+  'history.chronicle.empty': 'No season to tell yet. The chronicle starts with your first game.',
+  'history.chronicle.liveTitle': '{season} so far',
+  'history.chronicle.open': 'Season chronicle ›',
+  'history.chronicle.noBeats': 'Nothing worth writing down yet.',
   'history.trades.empty': 'No trades on the books yet.',
   'history.trades.mine': 'Your deals',
   'history.trades.league': 'Around the league',

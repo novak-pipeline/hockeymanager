@@ -99,9 +99,37 @@ describe.skipIf(!process.env.CA_RUN)('chronicle audit', () => {
     L.push('', `## "Since / years ago" lines (${since.length})`, '')
     for (const b of since.slice(0, 40)) L.push(`- ${b.year} [${b.cat}] ${b.head} :: ${b.body.slice(0, 200)}`)
 
-    // Optional hook for the build phase: anything the career exposes.
-    const extra = (career as unknown as { chronicleAuditExtra?: () => string[] }).chronicleAuditExtra?.()
-    if (extra) L.push('', '## Extra', '', ...extra)
+    // What the History screen now carries: the season chronicle and trade trees.
+    const history = career.getHistory()
+    L.push('', `## Season chronicle (${history.seasonStories?.length ?? 0} stories)`, '')
+    for (const st of history.seasonStories ?? []) {
+      L.push(`### ${st.label}${st.live ? ' (live)' : ''}: ${st.headline}`, '', st.summary, '')
+      for (const b of st.beats) L.push(`- ${b.when}: ${b.text}`)
+      L.push('')
+    }
+    const trees = history.tradeTrees ?? []
+    L.push(`## Trade trees (${trees.length}; ${trees.filter((t) => t.userInvolved).length} yours)`, '')
+    const walk = (n: { label: string; line: string; via?: string; children?: unknown[] }, d: number): void => {
+      L.push(`${'  '.repeat(d)}- ${n.label}: ${n.line}${n.via ? ` [${n.via}]` : ''}`)
+      for (const c of (n.children ?? []) as typeof n[]) walk(c, d + 1)
+    }
+    for (const t of trees.slice(0, 12)) {
+      L.push(`### ${t.headline} (${t.when})`, '', t.verdict, '')
+      for (const sd of t.sides) { L.push(`${sd.name}: ${sd.summary}`); for (const n of sd.nodes) walk(n, 1) }
+      L.push('')
+    }
+    // Profile origin lines, league-wide sample.
+    const origins: string[] = []
+    const allPlayers = (self.data as { players: Map<string, { id: string; name: string }> }).players
+    for (const p of allPlayers.values()) {
+      if (origins.length >= 15) break
+      let v: { tradeOrigin?: string } | null = null
+      try { v = career.getPlayer(p.id) } catch { v = null }
+      if (v?.tradeOrigin) origins.push(`- ${p.name}: ${v.tradeOrigin}`)
+    }
+    L.push(`## Profile origin lines (sample)`, '', ...origins, '')
+    // Five/ten-years-on and history-fact news.
+    L.push('## Trade anniversaries', '', ...beats.filter((n) => /years (on|later)|one that got away|Looking back/.test(n.head)).map((n) => `- ${n.year} [${n.cat}] ${n.head} :: ${n.body}`), '')
 
     mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
     writeFileSync(join(process.cwd(), 'docs', 'autopilot', `chronicle-audit-${process.env.CA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')

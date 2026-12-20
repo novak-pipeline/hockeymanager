@@ -680,6 +680,7 @@ import {
 } from '@engine/story/recordChase'
 import { RECORD_CHASE_POOL } from '@engine/story/recordChaseWords'
 import { buildTradeTree, treeVerdict, treeWeight, type TradeTree, type TreeInputs, type TreePlayer } from '@engine/story/tradeTree'
+import { buildSeasonStory, type FactGame, type FactLeader, type SeasonFacts, type SeasonStory } from '@engine/story/seasonChronicle'
 import { TRADE_TREE_POOL, bestBranchLine, dealWhen, pickWords, tradeTreeView, treeTotalsPhrase, type TreeNames } from '@engine/story/tradeTreeWords'
 import { groupOf, pickCallup, wantedForward, type CallupNote, type EmergencyCallup, type PosGroup } from './callups'
 import {
@@ -15112,6 +15113,7 @@ export class Career {
 
   private enterOffseason(): void {
     this.phase = 'offseason'
+    this.captureSeasonFacts()
     this.offseason = { year: this.year, stage: 'awards', draft: null, faDay: 0 }
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
@@ -18516,6 +18518,8 @@ export class Career {
       pointsLeader: leader,
     })
 
+    // The season chronicle closes before the stats are filed away.
+    this.closeSeasonStory(sorted)
     this.archiveSeasonStats()
     // The runs still going end with the season (filed under the season they ran in).
     this.fileOpenStreaks()
@@ -38781,6 +38785,139 @@ export class Career {
     return out.slice(-3)
   }
 
+  /* ── Season chronicle (docs/CHRONICLE.md): one story per season of the GM's club ── */
+
+  private seasonChronicle: { stories: SeasonStory[]; pending?: SeasonFacts } = { stories: [] }
+
+  /** The club's played regular-season games, its top scorers and busiest
+   *  goalie, its debutants: everything the summer would scatter. */
+  private seasonFactsNow(): SeasonFacts {
+    const uid = this.userTeamId as string
+    const games: FactGame[] = []
+    for (const g of this.data.league.schedule) {
+      if (!g.result) continue
+      const home = (g.homeTeamId as string) === uid
+      if (!home && (g.awayTeamId as string) !== uid) continue
+      const r = g.result
+      games.push({
+        day: g.day, date: dayToDateISO(this.year, g.day),
+        oppId: (home ? g.awayTeamId : g.homeTeamId) as string, home,
+        gf: home ? r.homeGoals : r.awayGoals, ga: home ? r.awayGoals : r.homeGoals,
+        ...(r.decidedBy === 'overtime' ? { extra: 'ot' as const } : r.decidedBy === 'shootout' ? { extra: 'so' as const } : {}),
+      })
+    }
+    games.sort((a, b) => a.day - b.day)
+    // A man who joined during the season carries another club's numbers in
+    // this.totals: he can debut here, but he does not lead the club.
+    const joinedMidSeason = (pid: string): boolean => {
+      const prov = chronicleProvenanceOf(this.chronicle, pid)
+      const last = prov?.acquisitions[prov.acquisitions.length - 1]
+      if (!last || last.teamId !== uid || last.year !== this.year || !last.eventId) return false
+      return (this.chronicle.events.find((e) => e.id === last.eventId)?.day ?? 0) > 0
+    }
+    const rows: Array<FactLeader & { mid: boolean; debut: boolean }> = []
+    for (const id of this.userTeam.roster) {
+      const p = this.data.players.get(id)
+      const gp = this.gp.get(id) ?? 0
+      const t = this.totals.get(id)
+      if (!p || !t || gp <= 0) continue
+      const priorNhl = p.stats.some((s) => s.league !== 'ahl' && s.gamesPlayed > 0 && s.season < this.year)
+      const imported = this.importedCareerOf(p)
+      rows.push({
+        playerId: id as string, name: p.name, position: p.position, gp,
+        goals: t.goals, assists: t.assists, wins: this.goalieWins.get(id) ?? 0,
+        mid: joinedMidSeason(id as string),
+        debut: !priorNhl && (!imported || imported.gamesPlayed === 0),
+      })
+    }
+    const strip = ({ mid: _m, debut: _d, ...l }: FactLeader & { mid: boolean; debut: boolean }): FactLeader => l
+    const skaters = rows.filter((r) => r.position !== 'G' && !r.mid).sort((a, b) => (b.goals + b.assists) - (a.goals + a.assists) || b.goals - a.goals || a.name.localeCompare(b.name))
+    const goalie = rows.filter((r) => r.position === 'G' && !r.mid).sort((a, b) => b.gp - a.gp || a.name.localeCompare(b.name))[0]
+    const debuts = rows.filter((r) => r.debut && r.gp >= 10).sort((a, b) => b.gp - a.gp || a.name.localeCompare(b.name))
+    return {
+      year: this.year, teamId: uid, games,
+      leaders: [...skaters.slice(0, 3), ...(goalie ? [goalie] : [])].map(strip),
+      debuts: debuts.map(strip),
+    }
+  }
+
+  /** At the end of the playoffs, before the summer moves anyone. */
+  private captureSeasonFacts(): void {
+    if (this.seasonChronicle.pending?.year === this.year) return
+    this.seasonChronicle.pending = this.seasonFactsNow()
+  }
+
+  private storyNames(): import('@engine/story/seasonChronicle').StoryNames {
+    return {
+      teamName: (id) => this.data.teams.get(asTeamId(id))?.name ?? id,
+      teamAbbr: (id) => this.data.teams.get(asTeamId(id))?.abbreviation ?? id,
+      playerName: (id) => this.data.players.get(asPlayerId(id))?.name ?? null,
+    }
+  }
+
+  private lastRegularDay(): number {
+    let d = 0
+    for (const g of this.data.league.schedule) if (g.day > d) d = g.day
+    return d
+  }
+
+  private buildStoryNow(facts: SeasonFacts, live: boolean): SeasonStory {
+    return buildSeasonStory({
+      facts,
+      events: this.chronicle.events.filter((e) => e.year === facts.year),
+      names: this.storyNames(),
+      dateOf: (day) => dayToDateISO(facts.year, day),
+      live,
+      lastRegularDay: this.lastRegularDay(),
+    })
+  }
+
+  /** With the final table in: close the season's story and keep it for good. */
+  private closeSeasonStory(sorted: Standing[]): void {
+    const uid = this.userTeamId as string
+    const facts = this.seasonChronicle.pending?.year === this.year ? this.seasonChronicle.pending : this.seasonFactsNow()
+    const st = this.standings.get(this.userTeamId)
+    const done: SeasonFacts = {
+      ...facts,
+      teamId: uid,
+      rank: sorted.findIndex((s) => (s.teamId as string) === uid) + 1,
+      teams: sorted.length,
+      points: st?.points ?? 0, wins: st?.wins ?? 0, losses: st?.losses ?? 0, otl: st?.overtimeLosses ?? 0,
+      playoff: playoffFinishOf(uid, this.playoffs),
+    }
+    // A GM who changed clubs mid-save: the facts were the old club's.
+    if (facts.teamId !== uid) { done.games = []; done.leaders = []; done.debuts = [] }
+    // The summer takeover's season was never played here: nothing to tell.
+    if (done.games.length === 0) { delete this.seasonChronicle.pending; return }
+    const story = this.buildStoryNow(done, false)
+    this.seasonChronicle.stories = [...this.seasonChronicle.stories.filter((s) => s.year !== this.year), story]
+    delete this.seasonChronicle.pending
+  }
+
+  /** The History screen's chronicle: this season live, then every closed one. */
+  private seasonStoryViews(): import('./views').SeasonStoryView[] {
+    const out: SeasonStory[] = []
+    if (!this.seasonChronicle.stories.some((s) => s.year === this.year)) {
+      const uid = this.userTeamId as string
+      const pending = this.seasonChronicle.pending?.year === this.year ? this.seasonChronicle.pending : null
+      const facts = pending ?? this.seasonFactsNow()
+      let live: SeasonFacts = facts
+      if (this.phase !== 'regularSeason') {
+        const sorted = sortStandings([...this.standings.values()])
+        const st = this.standings.get(this.userTeamId)
+        live = {
+          ...facts,
+          rank: sorted.findIndex((s) => (s.teamId as string) === uid) + 1, teams: sorted.length,
+          points: st?.points ?? 0, wins: st?.wins ?? 0, losses: st?.losses ?? 0, otl: st?.overtimeLosses ?? 0,
+          ...(this.phase === 'offseason' ? { playoff: playoffFinishOf(uid, this.playoffs) } : {}),
+        }
+      }
+      if (live.games.length > 0) out.push(this.buildStoryNow(live, true))
+    }
+    out.push(...[...this.seasonChronicle.stories].reverse())
+    return out.map((s) => ({ ...s, beats: s.beats.map(({ order: _o, ...b }) => b) }))
+  }
+
   /* ── Trade trees (docs/CHRONICLE.md): what every asset in a deal became ── */
 
   /** Live accessors for tradeTree.ts. The season being played (or just
@@ -44422,6 +44559,7 @@ export class Career {
       hall: this.buildHallView(),
       draftGrades: this.draftGradeHistory(),
       tradeTrees: this.tradeTreeViews(),
+      seasonStories: this.seasonStoryViews(),
     }
   }
 
@@ -44972,6 +45110,7 @@ export class Career {
       },
       ...(this.draftCallsLog.length ? { draftCallsLog: structuredClone(this.draftCallsLog) } : {}),
       ...(this.draftGrades.classes.length ? { draftGrades: structuredClone(this.draftGrades) } : {}),
+      ...(this.seasonChronicle.stories.length || this.seasonChronicle.pending ? { seasonChronicle: structuredClone(this.seasonChronicle) } : {}),
       mentorships: [...this.mentorships.entries()],
       clubDirection: this.clubDirection,
       fanInterest: this.fanInterest,
@@ -45238,6 +45377,7 @@ export class Career {
     }
     career.draftCallsLog = snapshot.draftCallsLog ? structuredClone(snapshot.draftCallsLog) : []
     career.draftGrades = snapshot.draftGrades ? structuredClone(snapshot.draftGrades) : { classes: [] }
+    career.seasonChronicle = snapshot.seasonChronicle ? structuredClone(snapshot.seasonChronicle) : { stories: [] }
     career.mentorships = new Map(snapshot.mentorships ?? [])
     career.clubDirection = snapshot.clubDirection ?? 'compete'
     career.fanInterest = snapshot.fanInterest ?? 60

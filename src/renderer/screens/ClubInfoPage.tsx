@@ -14,6 +14,7 @@ import type {
   ClubStatusCardView,
 } from '../../engine/career/views'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
+import { useT } from '../i18n'
 import { PlayerFace } from '../components/PlayerFace'
 import { CrestView, useClubIdentity } from '../components/Crest'
 import { KitTrio } from '../components/JerseySwatch'
@@ -409,6 +410,7 @@ function RecordBook({ book }: { book: NonNullable<ClubInfoView['clubRecords']> }
 
 function VisionCard({ club }: { club: ClubInfoView }): JSX.Element {
   const nav = useNav()
+  const t = useT()
   return (
     <Panel title="The board's vision">
       <div className="ci-vision-mandate">{MANDATE_LABEL[club.mandate] ?? club.mandate}</div>
@@ -417,6 +419,9 @@ function VisionCard({ club }: { club: ClubInfoView }): JSX.Element {
       <div className="ci-kv"><span className="muted">Board confidence</span><strong>{club.confidenceLabel}</strong></div>
       <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => nav.navigate('board')}>
         Open Club Vision ›
+      </button>
+      <button type="button" className="btn btn-sm" style={{ marginTop: 8, marginLeft: 6 }} data-testid="ci-open-chronicle" onClick={() => nav.navigate('teamHistory', { tab: 'chronicle' })}>
+        {t('history.chronicle.open')}
       </button>
     </Panel>
   )

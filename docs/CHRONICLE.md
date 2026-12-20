@@ -59,4 +59,51 @@ seed 2029, user club Florida, 4 autopilot seasons, 217 s. Report: `docs/autopilo
 
 ## Phase 2: what was built
 
-See the commits on the branch; each section below is filled in as it lands.
+Four commits on `chronicle-record-chases`, each measured with `chronicleAudit.harness.test.ts`
+(CA_RUN=1, 4 seasons, seed 2029, Florida); reports in `docs/autopilot/chronicle-audit-{before,chases,build}.md`.
+
+### 1. Record chases (`recordChase.ts`, `recordChaseWords.ts`; Career `emitRecordChases`)
+
+- Books: league single-season (goals, assists, points, wins, shutouts; an established board only), the GM's club
+  single-season and rookie marks (imported franchise book first, sim-era lines after three seasons), franchise
+  career marks (with a still-active holder's live season added), and the point-streak book (runs of five or more,
+  filed when they end and at the rollover).
+- Stages: on pace (40% of the schedule, projection 3% and 2 clear of the mark), closing in, tied, broken; each fired
+  once (`chase:` keys in the pace ledger, pruned at rollover). The GM's men get every stage; the league only pace
+  and broken, as ambient news. Two a day, one per man. Paces use the club's real 82-game schedule.
+- Dropped: a league rookie book (relocated clubs' imported marks name the wrong man) and save-percentage chases (no
+  imported history: the season-end line now says "the best since 2026–27", never "all-time").
+- Fixes: "closing in on 100 career goals" once per milestone (arcs `announced`), the season-end record line in plain
+  English. 99 record lines in the first chase run, 35 after the schedule fix.
+
+### 2. Trade trees (`tradeTree.ts`, `tradeTreeWords.ts`)
+
+- Built from the chronicle on demand: player stays / traded on (the return branches off him) / left / retired;
+  pick held / used (the man drafted is a branch) / traded on. Four flips deep at most.
+- Counting: only seasons after the deal's year, because p.stats files a season under the club a man belongs to at
+  the rollover (after the summer's moves). Lines say "No full season for X" rather than "no games".
+- History → Trade Trees tab (your deals, then the league's that grew most); profile origin line; five- and ten-year
+  looks back at the season review (two a summer). LW4's one-year re-grade removed (the cq ledger already does it).
+
+### 3. History facts
+
+- Clinch, elimination and first-round series win read the club's own season log: "first playoff spot since
+  2027–28", "missed the playoffs in each of the last three seasons", "ends a run of four straight playoff seasons".
+  Sim-era only, so never "in franchise history". The ten-game streak line no longer says "chasing history".
+
+### 4. Season chronicle (`seasonChronicle.ts`)
+
+- The season's facts (game log, top scorers and goalie, debutants) are captured as the offseason starts, before
+  the summer moves anyone; at the rollover the story is closed with the final table and the chronicle's events and
+  kept in the save for good (`seasonChronicle` in the snapshot, additive). The current season is told live.
+- Beats: opener, longest win run and winless run, biggest win, best and worst month, trades, captaincy and trade
+  requests, records and milestones (three first goals at most), injuries, staff changes, the playoff series, the
+  Cup, the debut line, the finish, the summer's top-two-round picks and real-money signings.
+- History → Chronicle tab, and a "Season chronicle" button on Club Info.
+
+### Not done
+
+- Record holder in the building / a player facing his old club as copy facts (revenge games already exist).
+- Club win-streak and goalie shutout-streak chases (the streak book holds team runs; nothing reads them yet).
+- Per-club split of a mid-season acquisition's numbers: the chronicle leaves such a man out of "led the club".
+

@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
-import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView, TradeTreeNodeView, TradeTreeView } from '@engine/career/views'
+import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView, SeasonStoryView, TradeTreeNodeView, TradeTreeView } from '@engine/career/views'
 import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
-import { PlayerLink, TeamLink } from '../components/NavContext'
+import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -37,9 +37,10 @@ import { col } from '../i18n/columns'
 import { useT } from '../i18n'
 
 /* ── tab ids ── */
-type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts' | 'trades'
+type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts' | 'chronicle' | 'trades'
 
-const TABS: Array<{ id: TabId; label: string; labelKey?: 'history.tab.trades' }> = [
+const TABS: Array<{ id: TabId; label: string; labelKey?: 'history.tab.chronicle' | 'history.tab.trades' }> = [
+  { id: 'chronicle', label: 'Chronicle', labelKey: 'history.tab.chronicle' },
   { id: 'records', label: 'Records' },
   { id: 'seasons', label: 'Seasons' },
   { id: 'awards',  label: 'Awards' },
@@ -80,7 +81,8 @@ export function HistoryScreen(): JSX.Element {
     () => client.getHistory(),
     (r) => (r.type === 'history' ? r.history : null),
   )
-  const [tab, setTab] = useState<TabId>('records')
+  const nav = useNav()
+  const [tab, setTab] = useState<TabId>(nav.params.tab === 'chronicle' ? 'chronicle' : 'records')
   const t = useT()
 
   return (
@@ -138,6 +140,7 @@ export function HistoryScreen(): JSX.Element {
           {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
           {tab === 'franchises' && <FranchisesTab franchises={data.franchises ?? []} />}
           {tab === 'drafts' && <DraftGradesTab classes={data.draftGrades ?? []} />}
+          {tab === 'chronicle' && <ChronicleTab stories={data.seasonStories ?? []} />}
           {tab === 'trades' && <TradeTreesTab trees={data.tradeTrees ?? []} />}
         </>
       )}
@@ -1062,6 +1065,53 @@ function FranchisesTab(props: { franchises: FranchiseHistoryView[] }): JSX.Eleme
           </div>
         </Panel>
       )}
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Chronicle: one story per season of your club
+   ═══════════════════════════════════════════════════════════════ */
+
+function ChronicleTab(props: { stories: SeasonStoryView[] }): JSX.Element {
+  const { stories } = props
+  const t = useT()
+  const [year, setYear] = useState<number | null>(null)
+  const story = stories.find((s) => s.year === year) ?? stories[0]
+  if (!story) return <Notice kind="info">{t('history.chronicle.empty')}</Notice>
+  return (
+    <div className="stack">
+      {stories.length > 1 && (
+        <div className="tabs" data-testid="chronicle-seasons">
+          {stories.map((s) => (
+            <button key={s.year} className={`tab${s.year === story.year ? ' active' : ''}`} onClick={() => setYear(s.year)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <Panel title={story.live ? t('history.chronicle.liveTitle', { season: story.label }) : story.label}>
+        <div data-testid="chronicle-story">
+          <div style={{ fontWeight: 600, color: GOLD, marginBottom: 4 }}>{story.headline}</div>
+          <div className="small" style={{ marginBottom: 10 }}>{story.summary}</div>
+          {story.beats.length === 0
+            ? <div className="muted small">{t('history.chronicle.noBeats')}</div>
+            : (
+              <table className="table">
+                <tbody>
+                  {story.beats.map((b, i) => (
+                    <tr key={i} data-testid="chronicle-beat">
+                      <td className="muted small" style={{ width: 80, whiteSpace: 'nowrap' }}>{b.when}</td>
+                      <td className="small">
+                        {b.playerId ? <PlayerLink playerId={b.playerId} name={b.text} /> : b.text}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </div>
+      </Panel>
     </div>
   )
 }
