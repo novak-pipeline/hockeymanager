@@ -39,6 +39,25 @@ export interface LeagueRules {
   maxRosterSize: number
   /** NHL bodies past which a club treats another man as a waiver or demotion it did not plan (trade AI). */
   rosterSoftMax: number
+  /** Longest contract a club may give its OWN player (re-signing, extensions). */
+  maxTermOwnClub: number
+  /** Longest contract any other club may give a free agent (the open-market maximum). */
+  maxTermFreeAgent: number
+  /** The individual maximum: no contract may carry more than this share of the ceiling. */
+  maxContractShare: number
+  /** Regular-season games per club in the full 32-club, 2-conference, 4-division shape. Other shapes keep their own
+   *  count, moved by the same number of games (`buildWeightedSchedule`). */
+  gamesPerSeason: number
+  /** Opening night, "MM-DD" of the season's first year: match day 1 of the schedule. */
+  seasonOpens: string
+  /** The entry draft, "MM-DD" of the summer. */
+  draftDay: string
+  /** Free agency opens, "MM-DD" of the summer (market day 0 and 1). */
+  freeAgencyOpens: string
+  /** Training camp opens, "MM-DD" of the season's first year (camp day 1). */
+  campOpens: string
+  /** The trade deadline as a share of the regular season's last match day (0.75 = three quarters through). */
+  tradeDeadlineShare: number
 }
 
 /** When each rule reaches a running career (see the file header). */
@@ -52,6 +71,19 @@ export const RULE_TIMING: Record<Exclude<keyof LeagueRules, 'edition'>, RuleTimi
   twoWayThreshold: 'onLoad',
   maxRosterSize: 'onLoad',
   rosterSoftMax: 'onLoad',
+  maxTermOwnClub: 'onLoad',
+  maxTermFreeAgent: 'onLoad',
+  maxContractShare: 'onLoad',
+  // The schedule is built when a career starts and at each rollover.
+  gamesPerSeason: 'nextRollover',
+  // Dates are read whenever a date is shown or a summer beat is stamped. Moving `seasonOpens` re-dates the running
+  // season's match days on load (the schedule counts days from it), so a yearly update should move it only with
+  // a new edition's careers in mind.
+  seasonOpens: 'onLoad',
+  draftDay: 'onLoad',
+  freeAgencyOpens: 'onLoad',
+  campOpens: 'onLoad',
+  tradeDeadlineShare: 'onLoad',
 }
 
 /** The rules this build ships. A yearly update edits these and says so in its patch notes. */
@@ -66,7 +98,27 @@ export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
   twoWayThreshold: 1_100_000,
   maxRosterSize: 26,
   rosterSoftMax: 23,
+  maxTermOwnClub: 8,
+  maxTermFreeAgent: 7,
+  maxContractShare: 0.2,
+  gamesPerSeason: 82,
+  seasonOpens: '10-01',
+  draftDay: '06-20',
+  freeAgencyOpens: '07-01',
+  campOpens: '09-15',
+  tradeDeadlineShare: 0.75,
 })
+
+/** A rules date ("MM-DD") as month (1-12) and day. */
+export function ruleMonthDay(md: string): { month: number; day: number } {
+  const [m, d] = md.split('-').map(Number) as [number, number]
+  return { month: m, day: d }
+}
+
+/** A rules date ("MM-DD") in a given year, as "YYYY-MM-DD". */
+export function ruleDateISO(year: number, md: string): string {
+  return `${year}-${md}`
+}
 
 /**
  * Every problem with a rules edition, each naming its field; empty when it is sound. Run on the shipped rules by the
@@ -74,7 +126,7 @@ export const LEAGUE_RULES: Readonly<LeagueRules> = Object.freeze({
  */
 export function validateLeagueRules(r: LeagueRules): string[] {
   const out: string[] = []
-  const num = (k: keyof LeagueRules): number => r[k] as number
+  const num = (k: keyof LeagueRules): number => r[k] as unknown as number
   const positive = (k: keyof LeagueRules): void => {
     const v = num(k)
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) out.push(`${k}: must be a positive number`)
@@ -95,5 +147,30 @@ export function validateLeagueRules(r: LeagueRules): string[] {
   if (!Number.isInteger(r.maxRosterSize) || r.maxRosterSize < 20 || r.maxRosterSize > 40) out.push('maxRosterSize: 20 to 40')
   if (!Number.isInteger(r.rosterSoftMax) || r.rosterSoftMax > r.maxRosterSize || r.rosterSoftMax < 18)
     out.push('rosterSoftMax: 18 up to maxRosterSize')
+  if (!Number.isInteger(r.maxTermFreeAgent) || r.maxTermFreeAgent < 1 || r.maxTermFreeAgent > 10) out.push('maxTermFreeAgent: 1 to 10 years')
+  if (!Number.isInteger(r.maxTermOwnClub) || r.maxTermOwnClub < r.maxTermFreeAgent || r.maxTermOwnClub > 10)
+    out.push('maxTermOwnClub: maxTermFreeAgent up to 10 years')
+  if (!(r.maxContractShare > 0.05 && r.maxContractShare <= 0.5)) out.push('maxContractShare: above 0.05, at most 0.5')
+  if (!Number.isInteger(r.gamesPerSeason) || r.gamesPerSeason < 40 || r.gamesPerSeason > 100) out.push('gamesPerSeason: 40 to 100')
+  if (!(r.tradeDeadlineShare > 0.3 && r.tradeDeadlineShare < 1)) out.push('tradeDeadlineShare: between 0.3 and 1')
+  const dates = ['seasonOpens', 'draftDay', 'freeAgencyOpens', 'campOpens'] as const
+  const ok = (md: unknown): boolean => {
+    if (typeof md !== 'string' || !/^\d{2}-\d{2}$/.test(md)) return false
+    const { month, day } = ruleMonthDay(md)
+    const d = new Date(Date.UTC(2001, month - 1, day))
+    return d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+  }
+  for (const k of dates) if (!ok(r[k])) out.push(`${k}: a real "MM-DD" date`)
+  // The summer runs draft, then free agency, then camp, then opening night (all in one calendar year here).
+  const after = (later: (typeof dates)[number], earlier: (typeof dates)[number]): void => {
+    if (ok(r[later]) && ok(r[earlier]) && !(r[earlier] < r[later])) out.push(`${later}: after ${earlier}`)
+  }
+  after('freeAgencyOpens', 'draftDay')
+  after('campOpens', 'freeAgencyOpens')
+  after('seasonOpens', 'campOpens')
+  if (ok(r.seasonOpens)) {
+    const open = ruleMonthDay(r.seasonOpens).month
+    if (open < 9 || open > 11) out.push('seasonOpens: September to November (the season crosses one New Year)')
+  }
   return out
 }

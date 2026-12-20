@@ -18,6 +18,7 @@
 import type { ChronicleEvent, ChronicleAsset } from '@engine/story/chronicle'
 import { OFFICE_COPY, writeCollectible, ordinalOf, gamesIntoCareer, type CopyKey, type Facts } from '@engine/story/officeCopy'
 import { plural, prosaicList } from '@engine/story/prose'
+import { dayToDateISO } from './views'
 
 /* ────────────────────────── naming (never hard-coded trademarks) ────────────────────────── */
 
@@ -1229,8 +1230,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  *  after it for day 0 (offseason events). Matches views.dayToDateISO. */
 export function officeDateLabel(year: number, day: number): string {
   if (day <= 0) return `summer ${year + 1}`
-  const d = new Date(Date.UTC(year, 9, 1))
-  d.setUTCDate(d.getUTCDate() + day - 1)
+  const d = new Date(dayToDateISO(year, day) + 'T00:00:00Z')
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
 }
 

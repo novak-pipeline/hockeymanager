@@ -463,6 +463,18 @@ export interface WeightedScheduleOptions {
   interMeetings?: number
   /** Calendar days to spread the season across (default 184 ≈ Oct–Apr). */
   seasonDays?: number
+  /** Games per club in the full 32-club shape (default: the rules edition's `gamesPerSeason`, 82). */
+  gamesPerSeason?: number
+}
+
+/**
+ * How many division meetings each club drops so the full 32-club shape (7 division rivals, 8 same-conference and
+ * 16 other-conference clubs) lands on `gamesPerSeason`: 84 untrimmed at 4/3/2, so 2 for an 82-game season and 0
+ * for 84. Every league shape drops the same number, so a smaller or larger league keeps its own count moved by the
+ * same games, exactly as before the season length became a rule.
+ */
+export function divisionMeetingsDropped(divM: number, confM: number, interM: number, gamesPerSeason: number): number {
+  return Math.max(0, 7 * divM + 8 * confM + 16 * interM - gamesPerSeason)
 }
 
 /**
@@ -485,6 +497,7 @@ export function buildWeightedSchedule(
   const confM = opts.confMeetings ?? 3
   const interM = opts.interMeetings ?? 2
   const seasonDays = opts.seasonDays ?? 184
+  const dropped = divisionMeetingsDropped(divM, confM, interM, opts.gamesPerSeason ?? LEAGUE_RULES.gamesPerSeason)
 
   // 1. Build pairings with meeting count + home/away split. For odd counts the
   //    "extra home" alternates per bucket so each team's home total stays even.
@@ -513,13 +526,18 @@ export function buildWeightedSchedule(
   }
   const divIndex = new Map<string, number>()
   for (const [, members] of divMembers) members.forEach((m, i) => divIndex.set(m.id as string, i))
+  // Each club drops `dropped` division meetings (2 at 82 games): its nearest cycle-neighbours, one meeting each
+  // (distance 1 on both sides for 2; an odd count adds the club straight across an even division).
   const isDivisionNeighbour = (a: ScheduleTeam, b: ScheduleTeam): boolean => {
     const members = divMembers.get(String(a.divisionId))
     if (!members || members.length <= 3) return false // too small to thin out
     const n = members.length
     const ia = divIndex.get(a.id as string)!, ib = divIndex.get(b.id as string)!
-    const d = Math.abs(ia - ib)
-    return d === 1 || d === n - 1
+    const raw = Math.abs(ia - ib)
+    const d = Math.min(raw, n - raw) // cyclic distance
+    const drop = Math.min(dropped, n - 1)
+    if (d <= Math.floor(drop / 2)) return true
+    return drop % 2 === 1 && n % 2 === 0 && d === n / 2
   }
 
   let pairingIdx = 0

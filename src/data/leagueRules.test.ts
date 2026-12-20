@@ -9,12 +9,19 @@ import {
   CAP_FLOOR, CAP_FLOOR_RATIO, CAP_GROWTH, capFloorFor, entryLevelSalary, grownCap, leagueMinSalary, MAX_ROSTER_SIZE, twoWayCeiling,
 } from '@engine/league/contracts'
 import { ROSTER_SOFT_MAX } from '@engine/league/trades'
+import { MAX_TERM_FREE_AGENT, MAX_TERM_OWN_CLUB } from '@engine/league/contracts'
+import { MAX_CONTRACT_SHARE, maxContract, setCeiling } from '@engine/league/economy'
+import { dayToDateISO } from '@engine/career/views'
+import { campDateISO, draftDateISO, faDateISO, tradeDeadlineDay, TRAINING_CAMP, FREE_AGENCY, LATE_SUMMER, BOARD_MEETING } from '@engine/career/seasonSpans'
+import { divisionMeetingsDropped } from './generate'
 
 describe('league rules edition', () => {
   it('ships the values the game has always used (moving one is a decision, written in the patch notes)', () => {
     expect(LEAGUE_RULES).toEqual({
       edition: '2025-26', startYear: 2025, salaryCap: 88_000_000, capGrowth: 1.045, capFloorRatio: 0.739,
       leagueMinSalary: 750_000, entryLevelSalary: 900_000, twoWayThreshold: 1_100_000, maxRosterSize: 26, rosterSoftMax: 23,
+      maxTermOwnClub: 8, maxTermFreeAgent: 7, maxContractShare: 0.2, gamesPerSeason: 82,
+      seasonOpens: '10-01', draftDay: '06-20', freeAgencyOpens: '07-01', campOpens: '09-15', tradeDeadlineShare: 0.75,
     })
     expect(Object.isFrozen(LEAGUE_RULES)).toBe(true)
   })
@@ -32,6 +39,40 @@ describe('league rules edition', () => {
     expect(leagueMinSalary()).toBe(LEAGUE_RULES.leagueMinSalary)
     expect(entryLevelSalary()).toBe(LEAGUE_RULES.entryLevelSalary)
     expect(twoWayCeiling()).toBe(LEAGUE_RULES.twoWayThreshold)
+    expect(MAX_TERM_OWN_CLUB).toBe(LEAGUE_RULES.maxTermOwnClub)
+    expect(MAX_TERM_FREE_AGENT).toBe(LEAGUE_RULES.maxTermFreeAgent)
+    expect(MAX_CONTRACT_SHARE).toBe(LEAGUE_RULES.maxContractShare)
+    setCeiling(88_000_000)
+    expect(maxContract()).toBe(17_600_000)
+    setCeiling(0)
+    expect(divisionMeetingsDropped(4, 3, 2, LEAGUE_RULES.gamesPerSeason)).toBe(2)
+  })
+
+  it('the calendar reads the edition: the same dates the game always used', () => {
+    expect(dayToDateISO(2025, 1)).toBe('2025-10-01')
+    expect(dayToDateISO(2025, 92)).toBe('2025-12-31')
+    expect(draftDateISO(2026)).toBe('2026-06-20')
+    expect(faDateISO(2026, 0)).toBe('2026-07-01')
+    expect(faDateISO(2026, 1)).toBe('2026-07-01')
+    expect(faDateISO(2026, 8)).toBe('2026-07-08')
+    expect(campDateISO(2026, 1)).toBe('2026-09-15')
+    expect(campDateISO(2026, 8)).toBe('2026-09-22')
+    expect(TRAINING_CAMP).toEqual({ month: 9, firstDay: 15, days: 8 })
+    expect(FREE_AGENCY).toEqual({ month: 7, firstDay: 1, days: 8 })
+    expect(LATE_SUMMER.campEve).toEqual({ month: 9, day: 14 })
+    expect(BOARD_MEETING).toEqual({ month: 9, day: 23 })
+    expect(tradeDeadlineDay(184)).toBe(138)
+  })
+
+  it('the full 32-club league plays the edition\'s season length', () => {
+    const data = generateLeague({ seed: 11 })
+    const games = new Map<string, number>()
+    for (const g of data.league.schedule) {
+      games.set(g.homeTeamId as string, (games.get(g.homeTeamId as string) ?? 0) + 1)
+      games.set(g.awayTeamId as string, (games.get(g.awayTeamId as string) ?? 0) + 1)
+    }
+    expect(games.size).toBe(32)
+    for (const n of games.values()) expect(n).toBe(LEAGUE_RULES.gamesPerSeason)
   })
 
   it('a new fictional league opens in the edition year at the edition ceiling', () => {
@@ -62,6 +103,16 @@ describe('league rules edition', () => {
     for (const field of ['edition', 'startYear', 'capGrowth', 'capFloorRatio', 'entryLevelSalary', 'twoWayThreshold', 'maxRosterSize', 'rosterSoftMax', 'salaryCap']) {
       expect(problems.some((p) => p.startsWith(`${field}:`)), field).toBe(true)
     }
+    const bad2: LeagueRules = {
+      ...LEAGUE_RULES, maxTermOwnClub: 6, maxTermFreeAgent: 7, maxContractShare: 0.9, gamesPerSeason: 200,
+      tradeDeadlineShare: 1.2, draftDay: '02-30', freeAgencyOpens: '07-01', campOpens: '06-01', seasonOpens: '12-01',
+    }
+    const p2 = validateLeagueRules(bad2)
+    for (const field of ['maxTermOwnClub', 'maxContractShare', 'gamesPerSeason', 'tradeDeadlineShare', 'draftDay', 'campOpens']) {
+      expect(p2.some((p) => p.startsWith(`${field}:`)), field).toBe(true)
+    }
+    expect(validateLeagueRules({ ...LEAGUE_RULES, draftDay: '06-27', freeAgencyOpens: '07-01', campOpens: '09-20', seasonOpens: '12-01' })
+      .some((p) => p.startsWith('seasonOpens:'))).toBe(true)
     expect(validateLeagueRules({ ...LEAGUE_RULES, edition: '2026-27', startYear: 2026, salaryCap: 92_000_000 })).toEqual([])
   })
 })

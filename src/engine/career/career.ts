@@ -248,7 +248,7 @@ import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from '@engine/c
 import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
-import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP } from '@engine/career/seasonSpans'
+import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -901,6 +901,8 @@ import {
   twoWayCeiling,
   yearsToUnrestricted,
   MAX_ROSTER_SIZE,
+  MAX_TERM_OWN_CLUB,
+  MAX_TERM_FREE_AGENT,
   offerAcceptable,
   processExpiries,
   qualifyingOffer,
@@ -1730,10 +1732,10 @@ const RIGHTS_FINAL_MONTH = 0.85
 /** League minimum, the price of an emergency one-year deal (see
  *  {@link Career.signEmergencyCover}). */
 const EMERGENCY_MIN_SALARY = 750_000
-/** CBA contract-length ceilings: a club can offer its OWN player one more year
- *  than an outside team can offer a UFA (8 vs 7). */
-const MAX_TERM_RESIGN = 8
-const MAX_TERM_UFA = 7
+/** CBA contract-length ceilings, from the rules edition (src/data/leagueRules.ts):
+ *  a club can offer its OWN player one more year than an outside team can offer a UFA (8 vs 7). */
+const MAX_TERM_RESIGN = MAX_TERM_OWN_CLUB
+const MAX_TERM_UFA = MAX_TERM_FREE_AGENT
 /** A man whose rights lapse past draft age reaches the open market at this
  *  level; below it he plays on where he is, free to sign. */
 const LAPSED_MARKET_BAR = 50
@@ -2644,7 +2646,7 @@ export class Career {
 
   private get deadlineDay(): number {
     const last = this.matchDays[this.matchDays.length - 1] ?? 0
-    return Math.floor(last * 0.75)
+    return tradeDeadlineDay(last)
   }
 
   private refreshMatchDays(): void {
@@ -33033,11 +33035,11 @@ export class Career {
     // summer: that news belongs to THIS September, not next year's (playtest
     // 2026-12-14: undrafted signings dated 15 Sep 2028 in October 2027).
     const summerYear = this.rolloverYearBumped ? this.year : this.year + 1
-    if (!os) return `${summerYear}-07-01`
+    if (!os) return faDateISO(summerYear, 0)
     switch (os.stage) {
       case 'awards': return `${summerYear}-${Career.SUMMER_BEAT_DATES[Math.min(3, os.summerBeat ?? 0)]}`
       // Draft night sits between awards night and development camp.
-      case 'draft': return `${summerYear}-06-20`
+      case 'draft': return draftDateISO(summerYear)
       // The re-signing window is the run-up to July 1: qualifying offers and
       // tabled offers play out across the last days of June.
       case 'resign': {
@@ -43593,7 +43595,7 @@ export class Career {
     const ctx: CalendarCtx = {
       ...this.ctx(),
       ...vs,
-      deadlineDay: upcoming ? Math.floor(upLast * 0.75) : this.deadlineDay,
+      deadlineDay: upcoming ? tradeDeadlineDay(upLast) : this.deadlineDay,
       playoffsStartDay,
       interviewDates: this.pendingInterviews.map((i) => ({
         dateISO: dayToDateISO(i.year, i.dueDay),

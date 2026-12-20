@@ -52,6 +52,10 @@ const NTC_MIN_SALARY = 4_500_000
 const NTC_MIN_YEARS = 3
 /** Hard roster ceiling enforced by signPlayer. */
 export const MAX_ROSTER_SIZE = LEAGUE_RULES.maxRosterSize
+/** CBA contract-length ceilings (rules edition): a club can offer its OWN player
+ *  one more year than an outside team can offer a UFA (8 vs 7). */
+export const MAX_TERM_OWN_CLUB = LEAGUE_RULES.maxTermOwnClub
+export const MAX_TERM_FREE_AGENT = LEAGUE_RULES.maxTermFreeAgent
 /**
  * Year-over-year growth of the ceiling. The NHL's long-run rate is ~4–5%; the
  * current 9%/yr jump ($95.5M → $104.0M → $113.5M) is a one-off escrow catch-up,
@@ -260,10 +264,10 @@ function askYears(age: number, ovr: number, rng: Rng): number {
   else base = ovr >= 85 ? 2 : 1
   const years = base + rng.range(-1, 1)
   // Old men sign short: two years at most from 35 and one from 38, a year more
-  // for an elite player. (The seven-year ceiling is the open-market maximum.)
+  // for an elite player. (The ceiling is the open-market maximum, MAX_TERM_FREE_AGENT.)
   const elite = ovr >= 85
-  const oldCap = age >= 38 ? (elite ? 2 : 1) : age >= 35 ? (elite ? 3 : 2) : 7
-  return Math.min(7, oldCap, Math.max(1, years))
+  const oldCap = age >= 38 ? (elite ? 2 : 1) : age >= 35 ? (elite ? 3 : 2) : MAX_TERM_FREE_AGENT
+  return Math.min(MAX_TERM_FREE_AGENT, oldCap, Math.max(1, years))
 }
 
 /** A goalie's price as a share of the cap: a starter's by league tier, and the
@@ -743,7 +747,7 @@ export function aiExtensionOffer(args: {
   const ask = ownClubAsk(player, year)
   const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
   if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return null
-  return { salary: ask.salary, years: Math.min(8, ask.years) }
+  return { salary: ask.salary, years: Math.min(MAX_TERM_OWN_CLUB, ask.years) }
 }
 
 /**
