@@ -17,7 +17,8 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { Dropdown } from '../components/Dropdown'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
-import { t } from '../i18n'
+import { t, tMaybe } from '../i18n'
+import { RoleMenu, applyRoleChange, roleName, roleShort, dutyName } from '../components/RolePicker'
 
 /* ── helpers ── */
 
@@ -145,9 +146,32 @@ function synergyColor(score: number): string {
   return 'var(--danger)'
 }
 function synergyWord(score: number): string {
-  if (score >= 70) return 'Strong chemistry'
-  if (score >= 50) return 'Workable chemistry'
-  return 'Poor chemistry'
+  if (score >= 70) return t('chem.strong')
+  if (score >= 50) return t('chem.workable')
+  return t('chem.poor')
+}
+
+/** docs/ROLES.md: the one plain line that says why a line reads the way it does. */
+function synergyWhy(s: LineSynergyView): string | null {
+  if (!s.why) return null
+  return tMaybe(`chem.${s.why.key}`, s.why.text, s.why.vars)
+}
+
+/** The best single role change for a line, with a one-click apply. */
+function FixLine({ fix }: { fix: NonNullable<LineSynergyView['fix']> }): JSX.Element {
+  const client = useClient()
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      className="btn btn-ghost btn-sm"
+      disabled={busy}
+      title={t('roles.fixTitle', { stars: fix.stars, score: fix.toScore })}
+      onClick={() => { setBusy(true); void applyRoleChange(client, fix.playerId, { role: fix.role }).finally(() => setBusy(false)) }}
+      style={{ padding: '1px 4px', fontSize: 10, lineHeight: 1.2, textAlign: 'left', borderColor: 'transparent', color: 'var(--accent)', whiteSpace: 'normal' }}
+    >
+      {t('roles.fix', { name: fix.name.split(' ').slice(-1)[0] ?? fix.name, role: roleName(fix.role) })}
+    </button>
+  )
 }
 
 /* ── Star rating (0–5, half-steps) on the canonical NHL-calibrated scale ── */
@@ -364,7 +388,7 @@ function RinkBackdrop(): JSX.Element {
 function Connector({ synergy }: { synergy: LineSynergyView | null }): JSX.Element {
   const color = synergy ? synergyColor(synergy.score) : 'rgba(139,149,166,0.35)'
   const title = synergy
-    ? `${synergyWord(synergy.score)} — ${synergy.score}/100\n${synergy.notes.join('\n')}`
+    ? `${synergyWord(synergy.score)} — ${synergy.score}/100\n${synergyWhy(synergy) ?? ''}\n\n${synergy.notes.join('\n')}`
     : undefined
   return (
     <div
@@ -398,11 +422,15 @@ function RinkToken({
   onOpenPicker, onDragStart, onDragOver, onDragLeave, onDrop, onDepthSelect,
 }: RinkTokenProps): JSX.Element {
   const p = slotDef.player
+  const [roleOpen, setRoleOpen] = useState(false)
+  const closeRole = useCallback(() => setRoleOpen(false), [])
+  const skater = p !== null && p.position !== 'G'
 
   return (
     <div
       className="rink-token"
       draggable={p !== null}
+      onContextMenu={(e) => { if (skater) { e.preventDefault(); setRoleOpen(true) } }}
       onDragStart={(e) => {
         if (!p) return
         const payload: DragPayload = { src: addr, playerId: p.playerId }
@@ -429,8 +457,10 @@ function RinkToken({
         // picker's rows could not be clicked through a neighbour's face avatar).
         transition: 'background 0.1s, border-color 0.1s',
         userSelect: 'none',
+        position: 'relative',
       }}
     >
+      {skater && <RoleMenu playerId={p.playerId} open={roleOpen} onClose={closeRole} />}
       {/* slot label + depth caret */}
       <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 4 }}>
         <span className="muted" style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, flex: 1 }}>
@@ -452,7 +482,24 @@ function RinkToken({
                 return off ? <span title={off} style={{ color: 'var(--amber, #f59e0b)', fontSize: 11, flexShrink: 0 }}>↔</span> : null
               })()}
             </div>
-            <StarRating value={p.overall} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <StarRating value={p.overall} />
+              {skater && p.archetype && (
+                <button
+                  className="chip"
+                  onClick={(e) => { e.stopPropagation(); setRoleOpen((o) => !o) }}
+                  title={`${roleName(p.archetype.role ?? p.archetype.key)}${p.archetype.duty ? ` · ${dutyName(p.archetype.duty)}` : ''} — ${t('roles.setRole')}`}
+                  style={{
+                    fontSize: 9, padding: '0 4px', lineHeight: '14px', cursor: 'pointer', border: '1px solid var(--line)',
+                    color: p.archetype.role ? 'var(--accent)' : 'var(--muted)', background: 'transparent',
+                  }}
+                >
+                  {roleShort(p.archetype.role ?? p.archetype.key)}
+                  {p.archetype.duty === 'attack' ? ' ▲' : p.archetype.duty === 'defend' ? ' ▼' : ''}
+                  {' ▾'}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -545,6 +592,10 @@ function TokenRow({
           title={synergy.notes.join('\n')}
         >
           {synergyWord(synergy.score)}
+          {synergyWhy(synergy) && (
+            <span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: 10, lineHeight: 1.25, marginTop: 2 }}>{synergyWhy(synergy)}</span>
+          )}
+          {synergy.fix && synergy.score < 70 && <FixLine fix={synergy.fix} />}
         </span>
       )}
     </div>

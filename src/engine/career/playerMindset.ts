@@ -126,6 +126,7 @@ const MEMORY_TAIL: Record<MoraleMemoryKind, string> = {
   tradeRequestIgnored: 'He still wants out.',
   backed: 'He knows you went to bat for him.',
   grievance: 'He thinks you picked a side.',
+  roleForced: 'He still thinks the new role is a demotion.',
 }
 
 function memoryThought(p: Player): Thought | null {

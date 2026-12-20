@@ -25,6 +25,7 @@
  */
 import type { FightBeat, FightBeatKind, FightEnding, GameStream, Player, PlayerId } from '@domain'
 import type { Rng } from '@engine/shared/rng'
+import { actsAsEnforcer } from '@engine/league/roles'
 
 export type FightSide = 'home' | 'away'
 export type { FightBeat, FightBeatKind, FightEnding }
@@ -64,7 +65,7 @@ const cl = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b :
 export function fighterOf(p: Player, energy = 1): Fighter {
   const ph = p.ratings.physical
   const mn = p.ratings.mental
-  const enforcer = p.role === 'enforcer' ? 12 : 0
+  const enforcer = actsAsEnforcer(p) ? 12 : 0
   const fighting = p.fighting ?? cl(ph.strength * 0.4 + mn.aggression * 0.35 + p.composites.penaltyProne * 0.25, 1, 99)
   return {
     punch: cl(fighting * 0.7 + ph.strength * 0.3 + enforcer, 1, 99),
@@ -232,7 +233,7 @@ export function fightMoraleDeltas(stream: GameStream, resolve?: (id: PlayerId) =
       const id = side === 'home' ? e.home : e.away
       if (e.winner === null) add(id, DRAW_MORALE)
       else if (e.winner === id) add(id, WIN_MORALE)
-      else add(id, resolve?.(id)?.role === 'enforcer' ? Math.round(LOSS_MORALE / 2) : LOSS_MORALE)
+      else add(id, (() => { const q = resolve?.(id); return q && actsAsEnforcer(q) })() ? Math.round(LOSS_MORALE / 2) : LOSS_MORALE)
     }
   }
   return out

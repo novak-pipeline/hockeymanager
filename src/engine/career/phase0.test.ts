@@ -333,7 +333,7 @@ describe('interruption diet — engine side (PHASE 0)', () => {
 
 describe('line synergy is one rule for the whole league (PHASE 0)', () => {
   it('an AI club\'s line gets the same synergy scaling the user\'s does', async () => {
-    const { lineSynergy } = await import('@engine/league/archetypes')
+    const { lineSynergy, UNIT_MULT_RANGE: U } = await import('@engine/league/archetypes')
     const { chemistryModifier } = await import('@engine/league/lockerRoom')
     const { c } = makeCareer(651)
     const resolveWith = c.storyResolve()
@@ -351,8 +351,8 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
         const players = ids.map((id: string) => c.data.players.get(id)).filter(Boolean)
         const syn = lineSynergy(players).multiplier
         if (syn === 1) continue
-        const combined = Math.min(1.03, Math.max(0.97, chemistryModifier(lr, ids) * syn))
-        const chemOnly = Math.min(1.03, Math.max(0.97, chemistryModifier(lr, ids)))
+        const combined = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids) * syn))
+        const chemOnly = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids)))
         if (Math.abs(combined - chemOnly) < 0.004) continue // clamp ate it
         const pid = ids[0]
         const raw = conditioned(pid).composites as unknown as Record<string, number>

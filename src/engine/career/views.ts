@@ -453,6 +453,33 @@ export interface ArchetypeInfo {
   label: string
   /** Short trait descriptors, e.g. ['high-end shot', 'wheels'] */
   descriptors: string[]
+  /** docs/ROLES.md, own players only: the role the GM set when it differs from
+   *  his natural one (`key`). Optional/additive. */
+  role?: string
+  /** His duty when the GM set one (attack / defend). Optional/additive. */
+  duty?: string
+  /** Fit for the role he is playing, 1–5 (5 = his natural role). Optional/additive. */
+  fitStars?: number
+}
+
+/** docs/ROLES.md: the role picker on the player profile (own skaters only). */
+export interface LineRoleView {
+  /** His natural role (archetype key). */
+  natural: string
+  /** The role he plays now (= natural when the GM never set one). */
+  role: string
+  duty: 'attack' | 'support' | 'defend'
+  /** True when the GM set a role other than his natural one. */
+  set: boolean
+  fit: number
+  fitStars: number
+  fitWord: string
+  /** Every role his position can take, best fit first. */
+  options: Array<{ role: string; label: string; score: number; stars: number; natural: boolean; word: string }>
+  /** A role he refused this season (asking again makes it an order). */
+  refused?: string
+  /** He has an open role talk waiting in the inbox. */
+  talkPending?: boolean
 }
 
 /** Minimal player chip used anywhere a player is listed/linked. */
@@ -985,6 +1012,8 @@ export interface PositionProficiencyView {
 }
 
 export interface PlayerProfileView extends PlayerBadge {
+  /** docs/ROLES.md: role + duty picker data. Own skaters only. Optional/additive. */
+  lineRole?: LineRoleView
   /** Consequences: "Acquired from X for Y — how it's aged" lines (newest last). Additive. */
   tradeHindsight?: string[]
   /** Record chases under way this season ("On pace for 61 goals. The Florida
@@ -1413,6 +1442,11 @@ export interface LineSynergyView {
   multiplier: number
   /** Human-readable explanations for the score. */
   notes: string[]
+  /** docs/ROLES.md: the one reason that explains the line (its worst hole, or
+   *  its best asset). `key` → i18n `chem.<key>`. Optional/additive. */
+  why?: { key: string; vars?: Record<string, string>; text: string }
+  /** The single role change that helps it most, when one gains 5+ points. Optional/additive. */
+  fix?: { playerId: string; name: string; role: string; stars: number; toScore: number }
 }
 
 /** Coach-style suggestion payload on the Tactics screen. */

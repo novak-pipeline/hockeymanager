@@ -32,6 +32,7 @@ import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight, type InGameInjuryPlan } from '@engine/shared/inGameInjury'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
+import { roleShape } from '@engine/league/roles'
 
 export type { GamePlayerStat } from '@engine/shared/outcome'
 
@@ -366,6 +367,14 @@ function stat(ctx: Ctx, id: PlayerId): GamePlayerStat {
 const D_GOAL_BIAS = 0.5
 const D_ASSIST_BIAS = 0.6
 
+/** The unit's penalty tilt from GM-set roles (1 when nobody's role was touched). */
+function unitPen(skaters: Player[]): number {
+  if (skaters.length === 0) return 1
+  let sum = 0
+  for (const p of skaters) sum += roleShape(p).pen
+  return sum / skaters.length
+}
+
 /** Weighted pick of a shooter from the on-ice forwards/D by scoring instinct. */
 /** Undefined when nobody is on the ice — callers MUST guard before reading
  *  `.id`. (Typing this as `Player` while it could return undefined is what
@@ -373,7 +382,7 @@ const D_ASSIST_BIAS = 0.6
 function pickShooter(rng: Rng, skaters: Player[]): Player | undefined {
   if (skaters.length === 0) return undefined
   const weights = skaters.map((p) => {
-    const base = 1 + p.composites.scoring + p.composites.playmaking * 0.4
+    const base = (1 + p.composites.scoring + p.composites.playmaking * 0.4) * roleShape(p).shoot
     return p.position === 'D' ? base * D_GOAL_BIAS : base
   })
   return skaters[weightedIndex(rng, weights)]
@@ -384,7 +393,7 @@ function pickAssists(rng: Rng, skaters: Player[], scorer: Player): Player[] {
   if (mates.length === 0) return []
   const assists: Player[] = []
   const weights = mates.map((p) => {
-    const base = 1 + p.composites.playmaking
+    const base = (1 + p.composites.playmaking) * roleShape(p).pass
     return p.position === 'D' ? base * D_ASSIST_BIAS : base
   })
   const primaryIdx = weightedIndex(rng, weights)
@@ -557,10 +566,12 @@ function simShift(
 
   // Penalties: drawn against the attacking unit by their collective recklessness,
   // with more trips to the box on a rivalry night.
-  const proneness = avg(atk.skaters, (c) => c.penaltyProne) / LEAGUE_AVG
+  // A GM-set role tilts the unit's trips to the box (an enforcer line takes
+  // more); default players read 1, so this is exactly the old rate for them.
+  const proneness = (avg(atk.skaters, (c) => c.penaltyProne) / LEAGUE_AVG) * unitPen(atk.skaters)
   if (rng.chance(PENALTY_CHANCE_PER_SHIFT * proneness * (1 + (ctx.intensity ?? 0) * 0.3) * (ctx.whistleMult ?? 1))) {
     const offender = atk.skaters.length > 0
-      ? atk.skaters[weightedIndex(rng, atk.skaters.map((p) => 1 + p.composites.penaltyProne))]
+      ? atk.skaters[weightedIndex(rng, atk.skaters.map((p) => (1 + p.composites.penaltyProne) * roleShape(p).pen))]
       : undefined
     // Nobody on the ice to take the penalty. Thin world/junior rosters hit this
     // routinely, and it was the last unguarded `.id` read in the shift loop.
@@ -589,7 +600,7 @@ function startFight(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, t: n
       .filter((id) => !out.has(id as string))
     if (ids.length === 0) return null
     const ps = ids.map(team.resolve)
-    return ps[weightedIndex(fRng, ps.map((p) => 1 + p.composites.penaltyProne))]
+    return ps[weightedIndex(fRng, ps.map((p) => (1 + p.composites.penaltyProne) * roleShape(p).fight))]
   }
   const h = pickFighter(home)
   const a = pickFighter(away)
@@ -917,12 +928,13 @@ function distributePhysicalStats(
     total: number,
     weight: (c: CompositeRatings) => number,
     add: (s: GamePlayerStat, n: number) => void,
+    tilt?: (p: Player) => number,
   ): void => {
-    const counts = distributeCount(skaters.map(({ p }) => Math.max(0.2, weight(p.composites))), total)
+    const counts = distributeCount(skaters.map(({ p }) => Math.max(0.2, weight(p.composites)) * (tilt ? tilt(p) : 1)), total)
     skaters.forEach(({ id }, i) => { const s = stats.get(id); if (s) add(s, counts[i]!) })
   }
-  apply(vary(PHYS_PER_GAME.hits * hitsMult), (c) => c.hitting, (s, n) => { s.hits += n })
-  apply(vary(PHYS_PER_GAME.blockedShots), (c) => c.blocking, (s, n) => { s.blockedShots += n })
+  apply(vary(PHYS_PER_GAME.hits * hitsMult), (c) => c.hitting, (s, n) => { s.hits += n }, (p) => roleShape(p).hit)
+  apply(vary(PHYS_PER_GAME.blockedShots), (c) => c.blocking, (s, n) => { s.blockedShots += n }, (p) => roleShape(p).block)
   apply(vary(PHYS_PER_GAME.takeaways), (c) => c.takeaway, (s, n) => { s.takeaways += n })
   apply(vary(PHYS_PER_GAME.giveaways), (c) => c.playmaking, (s, n) => { s.giveaways += n })
 }

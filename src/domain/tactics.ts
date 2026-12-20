@@ -50,6 +50,27 @@ export type PlayerRole =
   | 'starter'
   | 'backup'
 
+/**
+ * The GM-set on-ice role of a skater (docs/ROLES.md). Same keys as the skater
+ * archetypes in engine/league/archetypes.ts, so a player's natural role is his
+ * archetype. Distinct from `PlayerRole` above, which is the generation-time
+ * style tag the composites are built from and never changes.
+ */
+export type SkaterRole =
+  | 'sniper'
+  | 'playmaker'
+  | 'twoWayForward'
+  | 'powerForward'
+  | 'grinder'
+  | 'enforcer'
+  | 'shutdownDefenseman'
+  | 'puckMover'
+  | 'twoWayDefenseman'
+  | 'offensiveDefenseman'
+
+/** How he plays the role: lean forward, play it straight, or stay back. */
+export type Duty = 'attack' | 'support' | 'defend'
+
 /** 0–1 sliders. */
 export interface TempoSettings {
   pace: number

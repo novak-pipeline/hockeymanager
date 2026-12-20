@@ -30,6 +30,7 @@ export type InteractionKind =
   | 'unhappy'      // generally unsettled (low morale)
   | 'feud'         // friction with a teammate
   | 'tradeRequest' // formally wants out
+  | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
 export type ResponseTone = 'promise' | 'supportive' | 'firm' | 'dismissive'
 
@@ -69,6 +70,9 @@ export interface PlayerInteraction {
   /** Day the GM answered (for cooldown — a player you just spoke to stays quiet
    *  for the cooldown window measured from the CONVERSATION, not when he raised it). */
   resolvedDay?: number
+  /** roleChange only: the role (and duty) the GM asked for, and how hard he
+   *  leaned against it. Optional/additive. */
+  roleAsk?: { to: import('@domain').SkaterRole; duty?: import('@domain').Duty; pushback: number }
 }
 
 /** Result of applying a GM response — caller mutates state from these. */
@@ -169,6 +173,7 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   future: 0.22,
   iceTime: 0.20,
   feud: 0.18,
+  roleChange: 0, // never raised on the dice: only when the GM asks for a new role
 }
 
 /** Days a player stays quiet after any resolved/raised concern. */

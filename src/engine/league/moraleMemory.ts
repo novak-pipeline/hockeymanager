@@ -55,6 +55,7 @@ export const MEMORY_SPEC: Record<MoraleMemoryKind, KindSpec> = {
   tradeRequestIgnored: { weight: -7,  cap: -10, halfLife: 90 },
   backed:              { weight: 4,   cap: 6,   halfLife: 60 },
   grievance:           { weight: -6,  cap: -9,  halfLife: 80 },
+  roleForced:          { weight: -5,  cap: -8,  halfLife: 40 },
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -207,4 +208,6 @@ export const MEMORY_NOTES = {
     `You took his side over ${other} on ${since}`,
   grievance: (other: string) => (_c: number, since: string): string =>
     `You sided with ${other} on ${since}`,
+  roleForced: (role: string) => (_c: number, since: string): string =>
+    `Ordered to play ${role} on ${since} after he said no`,
 }

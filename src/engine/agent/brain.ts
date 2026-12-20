@@ -90,6 +90,11 @@ import {
   ppSystemOf
 } from './specialTeams'
 import { PK_PRESSURE_AGGRESSIVE } from '@engine/league/coachProfile'
+import { NEUTRAL_SHAPE, roleShape } from '@engine/league/roles'
+/** Offensive net-front spots and the high safety spots a GM-set role pulls a forward toward (feet of skating per unit of log-weight). */
+const NET_FRONT_SPOTS = new Set(['NET_FRONT', 'NET_DRIVE', 'PP_NET'])
+const HIGH_SPOTS = new Set(['F3_HIGH', 'NZ_F3', 'OT_HIGH'])
+const ROLE_SPOT_FT = 14
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const r01 = rLevel
@@ -940,6 +945,17 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     tilt.carry = Math.max(tilt.carry, ST_TILT.shOpen)
     tilt.shoot = Math.max(tilt.shoot, 1)
   }
+  // The GM's role and duty for him (docs/ROLES.md): a sniper looks to shoot, a
+  // playmaker to pass, a man told to attack carries it in. Neutral (all 1) for
+  // a player whose role was never touched.
+  const rs = roleShape(c.player)
+  if (rs !== NEUTRAL_SHAPE) {
+    tilt.shoot *= rs.shoot
+    tilt.pass *= rs.pass
+    tilt.seam *= rs.pass
+    tilt.carry *= rs.carry
+    tilt.deke *= rs.carry
+  }
 
   // Teammates still offside: don't take the puck over the line yet.
   // (A mate gliding at the line counts: he will be over it before the puck.)
@@ -1763,6 +1779,16 @@ function assignRoles(me: Side, pool: Body[], table: readonly RoleSpot[], targets
     if (spot.pos === 'F' && isD) cost += 30
     if (spot.pos === 'D' && !isD) cost += 30
     if (me.plans.get(b)?.role === spot.role) cost -= ROLE_ASSIGN.keep
+    // The GM's role and duty (docs/ROLES.md): a man sent to the net takes the
+    // net-front spot, a man told to stay back takes the high one. Zero for an
+    // untouched player.
+    if (!isD) {
+      const rs = roleShape(b.player)
+      if (rs !== NEUTRAL_SHAPE) {
+        if (NET_FRONT_SPOTS.has(spot.role)) cost -= ROLE_SPOT_FT * Math.log(rs.net)
+        else if (HIGH_SPOTS.has(spot.role)) cost -= ROLE_SPOT_FT * Math.log(rs.high)
+      }
+    }
     return cost
   }
   // The shape as a whole: the assignment with the least total skating (all
@@ -2232,7 +2258,7 @@ export function thinkSide(w: World, me: Side, out: ThinkOut): void {
         // A D may pinch down the wall to the top of the circles, never below
         // it (a D chasing into their corner leaves nobody back).
         if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7
-        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
+        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) + roleShape(b.player).pinchFt && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
         if (b === me.presser) tt -= 0.4
         // (GAP_PLAY: the D who has him through the neutral zone keeps him over the line, he does not peel off to a spot at the net)
         if (b === tightD && theyHaveIt && tx < 15 && threat.vx * a < -6 && (b.x - threat.x) * -a > -2) tt -= GAP_PLAY.keepS

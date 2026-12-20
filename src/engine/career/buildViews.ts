@@ -46,6 +46,7 @@ import {
   teamStyleFit,
 } from '@engine/league/archetypes'
 import { deploymentProfile } from '@engine/league/deployment'
+import { bestRoleFix, effectiveDuty, effectiveRole, isDefaultRole, naturalRole, roleFit, roleFits, ROLE_LABEL } from '@engine/league/roles'
 import { leverReceipts } from '@engine/league/leverReceipts'
 import type {
   ArchetypeInfo,
@@ -60,6 +61,7 @@ import type {
   GoalieSeasonLine,
   LineSlotView,
   LineSynergyView,
+  LineRoleView,
   LinesView,
   PlayerAnalyticsRow,
   PlayerBadge,
@@ -150,6 +152,43 @@ function isExact(fog: FogCtx | undefined, playerId: string): boolean {
 
 /* ────────────────────────── atoms ────────────────────────── */
 
+/** docs/ROLES.md: a unit's synergy for the Tactics board — score, its one-line
+ *  reason, and the best single role change. */
+function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D'): LineSynergyView {
+  const i = result.reasons.indexOf(result.why)
+  const text = result.notes[i >= 0 ? i : 0] ?? ''
+  const out: LineSynergyView = {
+    score: result.score, multiplier: result.multiplier, notes: result.notes,
+    why: { key: result.why.key, ...(result.why.vars ? { vars: result.why.vars } : {}), text },
+  }
+  if (players.length === (kind === 'F' ? 3 : 2)) {
+    const fix = bestRoleFix(players, kind, kind === 'F' ? lineSynergy : pairSynergy)
+    if (fix) out.fix = { playerId: fix.playerId, name: fix.name, role: fix.role, stars: fix.stars, toScore: fix.toScore }
+  }
+  return out
+}
+
+/** docs/ROLES.md: the role picker for one of the GM's own skaters. */
+export function lineRoleView(p: Player, opts: { talkPending: boolean; year: number }): LineRoleView | undefined {
+  if (p.position === 'G') return undefined
+  const nat = naturalRole(p)
+  const cur = effectiveRole(p)
+  if (!nat || !cur) return undefined
+  const f = roleFit(p, cur)
+  return {
+    natural: nat,
+    role: cur,
+    duty: effectiveDuty(p),
+    set: cur !== nat,
+    fit: f.score,
+    fitStars: f.stars,
+    fitWord: f.word,
+    options: roleFits(p).map((o) => ({ role: o.role, label: ROLE_LABEL[o.role], score: o.score, stars: o.stars, natural: o.natural, word: o.word })),
+    ...(p.roleRefusal && p.roleRefusal.year === opts.year ? { refused: p.roleRefusal.role } : {}),
+    ...(opts.talkPending ? { talkPending: true } : {}),
+  }
+}
+
 /** Derive an archetype badge info object for a player (fog-aware). */
 function archetypeInfo(p: Player, fog?: FogCtx): ArchetypeInfo | undefined {
   const pid = p.id as string
@@ -157,7 +196,15 @@ function archetypeInfo(p: Player, fog?: FogCtx): ArchetypeInfo | undefined {
   if (!fog || isExact(fog, pid)) {
     const result = classifyArchetype(p)
     const meta = ARCHETYPE_META[result.archetype]
-    return { key: result.archetype, label: meta.label, descriptors: result.descriptors }
+    const info: ArchetypeInfo = { key: result.archetype, label: meta.label, descriptors: result.descriptors }
+    // docs/ROLES.md: what the GM has him doing (only when it differs from default).
+    if (p.position !== 'G' && !isDefaultRole(p)) {
+      const cur = effectiveRole(p)
+      if (cur && cur !== result.archetype) { info.role = cur; info.fitStars = roleFit(p, cur).stars }
+      const d = effectiveDuty(p)
+      if (d !== 'support') info.duty = d
+    }
+    return info
   }
   // Fogged player: only show archetype when scout has meaningful knowledge (>=50)
   const k = knowledgeOf(fog.scouting, pid)
@@ -1075,14 +1122,12 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
 
   const lineSynergies: LineSynergyView[] = team.lines.forwards.map((line) => {
     const players = line.map(resolveSlotPlayer).filter((p): p is Player => p !== undefined)
-    const result = lineSynergy(players)
-    return { score: result.score, multiplier: result.multiplier, notes: result.notes }
+    return synergyView(lineSynergy(players), players, 'F')
   })
 
   const pairSynergies: LineSynergyView[] = team.lines.defensePairs.map((pair) => {
     const players = pair.map(resolveSlotPlayer).filter((p): p is Player => p !== undefined)
-    const result = pairSynergy(players)
-    return { score: result.score, multiplier: result.multiplier, notes: result.notes }
+    return synergyView(pairSynergy(players), players, 'D')
   })
 
   // ── coach suggestion ──
