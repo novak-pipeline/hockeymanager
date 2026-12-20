@@ -112,7 +112,18 @@ dismissals per season. The carousel is in band.
 
 ## 5. What changed
 
-Filled in as each fix lands (see the commits on this branch).
+Each fix is its own commit on this branch. Checked with targeted vitest, the
+fresh-cache tsc counts (175 web / 155 node, at the ceiling and not above it)
+and screenshots of the built app (scripts/dev/gm-career-snap.mjs, isolated
+user data, off-screen, muted).
+
+| Gap | What the player sees now | Code |
+|---|---|---|
+| 1. Firing is a stock line | The owner tells you in order: the decision, the reason your record supports (a run of finishes, the letters he wrote, a single bad year), September's promises read back, the pick or trade you leave behind, the payout, then the AGM on how many chairs are open. Last word: shake hands (+2 reputation) or say what you think (free). | gmFiring.ts, boardMeeting.ts |
+| 2. Interviews decide nothing | Owners ask about your own record (the firing and your real finishes, a contract you walked out of, broken promises, a Cup, rebuilds, trading, drafting) as well as their club. You see who else is in the room (their assistant GM, a GM let go elsewhere this summer) and where your name puts you. An open seat goes to the better case; lose it and the other man gets the chair, by name. Courting, approaching and the one "Will hire you" club always offer, so a firing never dead-ends. Autopilot interviews too (checked on a forced firing: took the Florida job, no softlock). | gmInterview.ts, career.ts interviewGMJob |
+| 3. Reputation invisible | "What your name does" panel: interview starting score, board patience each September, free-agent pull, trade-table trust, coach pull, contract ask points. Above 50 these buy room (max +10 patience, +1% offer weight, +4 trust); under 50 nothing is taken away beyond jobs and contract room. A low name after 3+ seasons reads "Out of favour", not "Unproven" (run A: rep 8 after six seasons). | gmCareer.ts reputationEffects |
+| 4. No legacy page | "Your legacy" panel: the Hall's builder bar (3 a season, 12 a Cup, bar 55) and how far off you are, your picks who have played NHL games (run A: Dupont #1, 407 GP; Schultz #4, 321 GP), trades graded with hindsight (run A: 5 judged, 0 won, 5 lost, the worst named). Career history gains each club's best finish and playoff runs. | career.ts getGMLegacy, gmLegacy.ts |
+| 5. Hall doesn't know you | When the vote includes you: a June letter and a November night letter written from your record (seasons, every club, Cups, your best pick in the third row), a chronicle line, and a plaque that names every club you ran (it named only the last one). | gmLegacy.ts, hall.ts builderLine |
 
 ## 6. Left open
 
