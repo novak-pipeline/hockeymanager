@@ -2147,6 +2147,24 @@ export interface TradeDraftView {
   partnerNeeds?: Array<{ key: string; label: string; urgency: 'pressing' | 'real' | 'mild'; metBy?: string }>
   /** The assistant GM on whether the package addresses what they need. */
   needsLine?: string
+  /** How hot each player's market is today: the clubs that would bid for him,
+   *  read off the real bid engine (the one a shopping call runs). Additive
+   *  (2026-12-20, EXCELLENCE gap 8). */
+  marketHeat?: MarketHeatView[]
+}
+
+/** One player's trade market, from the clubs that would put a package on the
+ *  table for him today (`solicitOffersForPlayer`, same state, same seed). */
+export interface MarketHeatView {
+  playerId: string
+  /** Yours (shop him and these bid) or theirs (clubs competing with you). */
+  side: 'yours' | 'theirs'
+  /** Clubs that would bid. */
+  clubs: number
+  heat: 'hot' | 'warm' | 'quiet' | 'cold'
+  /** Up to four bidders, the best package first (abbreviations). */
+  names: string[]
+  line: string
 }
 
 /* ────────────────────────── deadline day hub ────────────────────────── */

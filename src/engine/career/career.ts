@@ -1309,6 +1309,7 @@ import {
   type TradeAssetClass,
   type TradeAssessmentView,
   type TradeDraftView,
+  type MarketHeatView,
   type ClubNeedsView,
   type TradeDraftAsset,
   type TradeInterestView,
@@ -1745,6 +1746,27 @@ const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|ou
 
 /** Days after a trade before the league market will move the same man again. */
 const TRADE_COOLDOWN_DAYS = 30
+/** Market temperature bands: how many clubs would bid for a man today. */
+function heatOf(clubs: number): MarketHeatView['heat'] {
+  return clubs >= 6 ? 'hot' : clubs >= 3 ? 'warm' : clubs >= 1 ? 'quiet' : 'cold'
+}
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+function heatLine(side: 'yours' | 'theirs', clubs: number, names: string[]): string {
+  const n = COUNT_WORDS[clubs] ?? String(clubs)
+  const club = clubs === 1 ? 'club' : 'clubs'
+  const list = names.length <= 1 ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  if (side === 'yours') {
+    if (clubs === 0) return 'Shop him today and nobody bids.'
+    if (clubs <= 4) return `Shop him today and ${n} ${club} bid: ${list}.`
+    return `Shop him today and ${n} clubs bid. ${names[0]} and ${names[1]} have the best packages.`
+  }
+  if (clubs === 0) return 'No other club would bid for him today.'
+  const lead = n.charAt(0).toUpperCase() + n.slice(1)
+  if (clubs <= 4) return `${lead} other ${club} would bid for him today: ${list}.`
+  return `${lead} other clubs would bid for him today, ${names[0]} and ${names[1]} the keenest.`
+}
+
 /** A refusal on value becomes a counter when the cheapest addition the club
  *  would accept is at most this share of what the GM is chasing... */
 const NEAR_MISS_SHARE = 0.6
@@ -26870,7 +26892,57 @@ export class Career {
         const c = this.callsLine(asTeamId(proposal.partnerTeamId))
         return c ? { callsLine: c.line, callsNear: c.near } : {}
       })(),
+      ...((): { marketHeat?: MarketHeatView[] } => {
+        const heat = [
+          ...proposal.givePlayerIds.map((id) => this.tradeHeatFor(asPlayerId(id), 'yours')),
+          ...proposal.receivePlayerIds.map((id) => this.tradeHeatFor(asPlayerId(id), 'theirs')),
+        ].filter((h): h is MarketHeatView => h !== null)
+        return heat.length > 0 ? { marketHeat: heat } : {}
+      })(),
     }
+  }
+
+  /**
+   * MARKET TEMPERATURE (EXCELLENCE gap 8): how many clubs would put a package
+   * on the table for a man today. It is the real bid engine, not a mood meter:
+   * for one of yours it is exactly the call a shopping round makes (same
+   * clubs, same lenses, same seed), so "five clubs bid" means five offers are
+   * there if you shop him (the best four phone in). For one of theirs it is
+   * the same engine run for the club that holds him, without you: the clubs
+   * you are bidding against. Cached for the day.
+   */
+  private heatCache: { stamp: string; byPlayer: Map<string, MarketHeatView | null> } | null = null
+  private tradeHeatFor(pid: PlayerId, side: 'yours' | 'theirs'): MarketHeatView | null {
+    const stamp = `${this.year}|${this.phase}|${this.currentDay}|${this.transactionLedger.counter}`
+    if (!this.heatCache || this.heatCache.stamp !== stamp) this.heatCache = { stamp, byPlayer: new Map() }
+    const key = `${side}|${pid as string}`
+    if (this.heatCache.byPlayer.has(key)) return this.heatCache.byPlayer.get(key)!
+    const player = this.data.players.get(pid)
+    const owner = side === 'yours' ? this.userTeamId : this.holderOrgOf(pid)
+    let out: MarketHeatView | null = null
+    if (player && owner && this.tradingOpen()) {
+      const bids = solicitOffersForPlayer({
+        target: player,
+        userTeamId: owner,
+        teams: leagueTeamsOnly(this.data),
+        players: this.data.players,
+        picks: this.picks,
+        // The shopping round's own seed, so the read and the round agree.
+        rng: this.rngFor(7009, this.currentDay, Career.pidNum(pid as string)),
+        nextOfferId: () => 'heat',
+        expiresOnDay: this.currentDay,
+        aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
+        ...(side === 'yours' ? { userDeadCap: this.userDeadCap } : {}),
+        postureOf: (tid) => this.clubPostureFor(tid).posture,
+        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+        maxOffers: 64,
+        ...(side === 'theirs' ? { allow: (tid: TeamId) => tid !== this.userTeamId } : {}),
+      })
+      const names = bids.slice(0, 4).map((o) => this.data.teams.get(o.partnerTeamId)?.abbreviation ?? '?')
+      out = { playerId: pid as string, side, clubs: bids.length, heat: heatOf(bids.length), names, line: heatLine(side, bids.length, names) }
+    }
+    this.heatCache.byPlayer.set(key, out)
+    return out
   }
 
   /**

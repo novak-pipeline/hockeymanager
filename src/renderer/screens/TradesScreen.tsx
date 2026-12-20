@@ -1300,6 +1300,11 @@ const ASSESS_TONE: Record<TradeAssessmentView['tone'], string> = {
   love: 'var(--success)', good: 'var(--success)', fair: 'var(--muted)',
   caution: 'var(--amber, #f59e0b)', lopsided: 'var(--danger)', blocked: 'var(--danger)', empty: 'var(--muted)',
 }
+/** Market temperature colours: a hot market is a busy phone. */
+const HEAT_TONE: Record<'hot' | 'warm' | 'quiet' | 'cold', string> = {
+  hot: 'var(--danger)', warm: 'var(--amber, #f59e0b)', quiet: 'var(--muted)', cold: 'var(--muted)',
+}
+
 const INTEREST_TONE: Record<TradeInterestView['lean'], { color: string; label: string }> = {
   warm: { color: 'var(--success)', label: 'Interested' },
   tepid: { color: 'var(--amber, #f59e0b)', label: 'Wants more' },
@@ -1454,6 +1459,27 @@ function DealDeskPanel(props: {
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Market temperature: the clubs that would bid for each man today,
+              off the real bid engine (a shopping round for yours; the clubs
+              you are up against for theirs). */}
+          {draft.marketHeat && draft.marketHeat.length > 0 && (
+            <div data-testid="deal-heat" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--muted)', marginBottom: 4 }}>THE MARKET</div>
+              {draft.marketHeat.map((h) => {
+                const who = [...draft.give, ...draft.receive].find((a) => a.key === h.playerId)?.name ?? ''
+                return (
+                  <div key={`${h.side}-${h.playerId}`} style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 12, marginTop: 2 }}>
+                    <span className="chip" title={`${h.clubs} club${h.clubs === 1 ? '' : 's'} would bid today`}
+                      style={{ fontSize: 10, fontWeight: 700, color: HEAT_TONE[h.heat], borderColor: HEAT_TONE[h.heat], flexShrink: 0 }}>
+                      {h.heat.toUpperCase()}
+                    </span>
+                    <span><b>{who}</b> <span className="muted">{h.line}</span></span>
+                  </div>
+                )
+              })}
             </div>
           )}
 
