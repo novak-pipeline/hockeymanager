@@ -24,7 +24,8 @@ import {
   processExpiries,
   releasePlayer,
   signPlayer,
-  testsMarket
+  testsMarket,
+  ownClubAsk
 } from './contracts'
 
 /** Raw attributes with every field set to the same value, for control. */
@@ -365,7 +366,7 @@ describe('aiResignDay', () => {
     const top = rosterPlayers(data, team).sort(byOverallDesc)[0]
     expect(overall(top.composites, top.position)).toBeGreaterThanOrEqual(55)
     top.contract.yearsRemaining = 0
-    const ask = askTerms(top, 2026)
+    const ask = ownClubAsk(top, 2026) // his ask to his own club (restricted men: CONTRACTS-AUDIT F7)
 
     const { signings } = aiResignDay({
       teams: data.teams,
@@ -411,7 +412,7 @@ describe('aiResignDay', () => {
     const team = teamAt(data, 1)
     const top = rosterPlayers(data, team).sort(byOverallDesc)[0]
     top.contract.yearsRemaining = 0
-    const ask = askTerms(top, 2026)
+    const ask = ownClubAsk(top, 2026)
     team.finances.salaryCap = capUsedFor(team, data.players) - top.contract.salary + ask.salary - 1
 
     const { signings } = aiResignDay({
@@ -751,5 +752,29 @@ describe('some unrestricted men test the market (CONTRACTS-AUDIT F6)', () => {
       expect(testsMarket(mkSkater(`old-${i}`, 85, 35, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
       expect(testsMarket(mkSkater(`low-${i}`, 50, 29, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
     }
+  })
+})
+
+describe('a restricted man asks his own club less (CONTRACTS-AUDIT F7)', () => {
+  const rfa = (id: string, age: number, seasons: number) => {
+    const p = mkSkater(id, 78, age)
+    p.stats = Array.from({ length: seasons }, () => ({}) as never)
+    p.contract.yearsRemaining = 0
+    return p
+  }
+
+  it('a UFA asks his own club the market price', () => {
+    const p = mkSkater('own-ufa', 78, 29)
+    expect(ownClubAsk(p, 2027)).toEqual(askTerms(p, 2027))
+  })
+
+  it('an RFA asks less than the market, and more once he has arbitration rights', () => {
+    const young = rfa('own-rfa-22', 22, 4)
+    const arb = rfa('own-rfa-24', 24, 4)
+    const share = (p: Player) => ownClubAsk(p, 2027).salary / askTerms(p, 2027).salary
+    expect(share(young)).toBeLessThan(1)
+    expect(share(young)).toBeGreaterThanOrEqual(0.79)
+    expect(share(arb)).toBeLessThan(1)
+    expect(share(arb)).toBeGreaterThan(share(young) - 0.001)
   })
 })

@@ -826,6 +826,7 @@ import {
   aiResignDay,
   aiResignFarmDay,
   arbitrationEligible,
+  ownClubAsk,
   askTerms,
   capUsedFor,
   capHitFor,
@@ -22572,7 +22573,7 @@ export class Career {
     if (open.length === 0) return
     const lines = open.map((id) => {
       const p = this.resolve(id)
-      const ask = askTerms(p, this.year)
+      const ask = ownClubAsk(p, this.year)
       return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M, his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}. ${this.agmWouldTender(p) ? 'The AGM would tender.' : 'The AGM would let him go.'}`
     })
     this.pushNews('contract', `QO deadline tonight: ${open.length} RFA${open.length === 1 ? '' : 's'} still undecided`,
@@ -22700,7 +22701,7 @@ export class Career {
         this.resignOffers = this.resignOffers.filter((o) => o !== row)
         continue
       }
-      const ask = askTerms(player, this.year)
+      const ask = ownClubAsk(player, this.year)
       const rng = this.rngFor(8027, day, Career.pidNum(row.playerId))
       const res = evaluateResignOffer({
         player,
@@ -23119,7 +23120,7 @@ export class Career {
     if (this.onUserFarm(id) && !this.ownDealFits(player, salary)) {
       return { signed: false, message: `A one-way deal at that number doesn't fit under your cap.` }
     }
-    const ask = askTerms(player, this.year)
+    const ask = ownClubAsk(player, this.year)
     const rng = this.rngFor(8006, Number((playerId.match(/\d+/) ?? ['0'])[0]))
     if (offerAcceptable(player, { salary, years }, ask, rng)) {
       this.signOwn(player, salary, years)
@@ -24349,7 +24350,7 @@ export class Career {
       if (status !== 'pending' || this.isFarmDepth(pid)) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const ask = askTerms(p, this.year)
+      const ask = ownClubAsk(p, this.year)
       const v = this.wholeValue(p)
       const kind = contractStatus(p)
       pool.push({
@@ -42700,7 +42701,7 @@ export class Career {
         return order.map(([id, status]) => {
           const pid = id as string
           const p = this.resolve(id)
-          const ask = askTerms(p, this.year)
+          const ask = ownClubAsk(p, this.year)
           const rights = contractStatus(p)
           const pending = this.resignOffers.find((o) => o.playerId === pid)
           // §B4: the ask AAV repriced for every legal term, so a GM can SEE

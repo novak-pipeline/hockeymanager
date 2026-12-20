@@ -285,6 +285,31 @@ export function askTerms(player: Player, year: number): { salary: number; years:
   return { salary, years }
 }
 
+/** Share of the open-market ask a restricted man gives up for each year of the
+ *  deal his club still controls: no arbitration rights, then with them. */
+const RFA_DISCOUNT = 0.2
+const RFA_ARB_DISCOUNT = 0.1
+
+/**
+ * What a man asks HIS OWN club for. A UFA asks his market price. A restricted
+ * man has no open market to threaten with, so the years of the deal that his
+ * club controls anyway come cheaper: 20% under the market for each of them
+ * with no arbitration rights, 10% once he can take the club to a hearing. A
+ * two-year bridge is all restricted years and gets the whole discount; a
+ * seven-year deal that buys his unrestricted years pays close to market for
+ * those. Before 2026-12-20 restricted men re-signed at the full open-market
+ * price: 75-79 RFAs took 6.3% of the cap against 5.3% for UFAs of the same
+ * level (docs/CONTRACTS-AUDIT.md). An offer sheet from a rival is still
+ * priced at the market (askTerms): that is the leverage it buys him.
+ */
+export function ownClubAsk(player: Player, year: number): { salary: number; years: number } {
+  const ask = askTerms(player, year)
+  if (contractStatus(player) !== 'RFA') return ask
+  const restricted = Math.min(ask.years, yearsToUnrestricted(player)) / Math.max(1, ask.years)
+  const d = (arbitrationEligible(player) ? RFA_ARB_DISCOUNT : RFA_DISCOUNT) * restricted
+  return { salary: Math.max(leagueMinSalary(), roundTo25k(ask.salary * (1 - d))), years: ask.years }
+}
+
 /* ─────────────────────────── the price of term ─────────────────────────── */
 
 /** Age at which a player is free to sign anywhere (see contractStatus). */
@@ -685,10 +710,10 @@ export function aiResignDay(args: {
           testing.push({ playerId: player.id, teamId: team.id })
           continue
         }
-        const ask = askTerms(player, year)
+        const ask = ownClubAsk(player, year)
         if (!offerAcceptable(player, ask, ask, rng)) continue
       }
-      const ask = askTerms(player, year)
+      const ask = ownClubAsk(player, year)
       const prospective = summerOf === undefined
         ? capUsedFor(team, players) - player.contract.salary + ask.salary
         : capUsedFor(team, players, summerOf) - capHitFor(player, summerOf) + ask.salary
@@ -753,7 +778,7 @@ export function aiResignFarmDay(args: {
     const cushion = args.personaOf ? parent.finances.salaryCap * 0.03 * args.personaOf(parent.id).capDiscipline : 0
     for (const player of expiring) {
       if (args.hasContractRoom && !args.hasContractRoom(parent)) break
-      const ask = askTerms(player, year)
+      const ask = ownClubAsk(player, year)
       const tender = !farmDealFits(parent, ask.salary, players, cushion)
       const salary = tender ? qualifyingOffer(player) : ask.salary
       if (tender && !farmDealFits(parent, salary, players, cushion)) continue

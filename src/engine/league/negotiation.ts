@@ -24,7 +24,7 @@
 import type { ContractPayYear, Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
-import { askTerms, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
+import { askTerms, ownClubAsk, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
 import { elcOpeningLine, elcRoundLine, type OfferBand, type ValueKey } from './contractProse'
@@ -272,7 +272,8 @@ export function openNegotiation(args: {
   rapportTilt?: number
 }): NegotiationState {
   const { player, year, kind, marketHeat = 1, rapportTilt = 0 } = args
-  const base = askTerms(player, year)
+  // His own club gets the restricted price for the years it controls (ownClubAsk).
+  const base = kind === 'resign' || kind === 'extension' ? ownClubAsk(player, year) : askTerms(player, year)
   const w = priorityWeights(player)
   const agent = agentFor(player)
 
