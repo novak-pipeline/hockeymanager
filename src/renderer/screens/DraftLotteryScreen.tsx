@@ -17,6 +17,7 @@ import { useNav } from '../components/NavContext'
 import { useShellActions } from '../components/ActionsContext'
 import { Notice, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
 
 const hex = (n: number): string => `#${(n >>> 0).toString(16).padStart(6, '0').slice(-6)}`
 const ordinal = (n: number): string => {
@@ -682,7 +683,7 @@ export function DraftLotteryScreen(): JSX.Element {
   if (!data || data.order.length === 0 || data.pool.length === 0) {
     return (
       <section className="stack">
-        <ScreenHeader title="Draft Lottery" />
+        <ScreenHeader title={t('screen.lottery')} />
         <Notice kind={error ? 'warn' : 'info'}>
           {error ?? (loading ? 'Loading…' : 'The lottery has not been drawn. It is held in early May, once the playoffs are over.')}
         </Notice>

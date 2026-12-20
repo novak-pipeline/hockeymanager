@@ -14,6 +14,7 @@ import { NeedsBoard } from '../components/NeedsBoard'
 import { useShellActions } from '../components/ActionsContext'
 import { toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 // ─── #182: training-camp PTO invite editor ────────────────────────────────────
 
@@ -993,7 +994,7 @@ export function OffseasonScreen(): JSX.Element {
 
   return (
     <section>
-      <ScreenHeader title="Offseason">
+      <ScreenHeader title={t('screen.offseason')}>
         {data && <span className="chip chip-accent">{data.stageLabel}</span>}
       </ScreenHeader>
 

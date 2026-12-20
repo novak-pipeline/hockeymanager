@@ -11,6 +11,8 @@ import { Icon } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 // ─── draft board ──────────────────────────────────────────────────────────────
 
@@ -40,8 +42,8 @@ function DraftBoard(props: {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Team</th>
+                    <th>{col('#')}</th>
+                    <th>{col('Team')}</th>
                     <th>Selection</th>
                   </tr>
                 </thead>
@@ -816,7 +818,7 @@ export function DraftScreen(): JSX.Element {
 
   return (
     <section>
-      <ScreenHeader title={data ? `${data.year} Draft` : 'Draft'}>
+      <ScreenHeader title={data ? t('screen.draftYear', { year: data.year }) : t('screen.draft')}>
         {data && data.userIsOnClock && (
           <span className="chip chip-warn">You are on the clock</span>
         )}

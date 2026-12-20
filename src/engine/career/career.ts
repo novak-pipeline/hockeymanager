@@ -680,6 +680,7 @@ import {
   SCOUT_DIGEST_POOL,
   SCOUT_NOTE_POOL,
   SCOUT_REPORT_POOL,
+  SCOUT_FILED_OPENERS,
   OFFER_TABLED_POOL,
   INCOMING_OFFER_POOL,
   AGM_PASS_POOL,
@@ -3138,7 +3139,11 @@ export class Career {
       this.pushNews(
         'scouting',
         head?.headline ?? `Scout report: ${f.p.name}`,
-        `Our scouts have filed a full report on ${f.p.name} (${f.p.position}, age ${f.p.age}). ${f.reason}`,
+        `${renderStable(SCOUT_FILED_OPENERS, {}, `sfo|${f.id}|${this.year}`, {
+          name: f.p.name, age: String(f.p.age),
+          pos: ({ C: 'centre', LW: 'left wing', RW: 'right wing', W: 'winger', D: 'defenceman', G: 'goalie' } as Record<string, string>)[f.p.position] ?? f.p.position,
+          club: club ? `with ${club.abbreviation}` : 'unsigned',
+        })} ${f.reason}`,
         { playerId: f.id },
       )
     }
@@ -6730,9 +6735,15 @@ export class Career {
 
     /* ── trade rumor mill + the deadline-day flurry ── */
     if (day <= this.deadlineDay) {
+      // The NHL deadline mill is about THIS league's clubs. Fed the whole world
+      // (~460 clubs), it posted Czech and Russian depth players "close to
+      // leaving" every week and docked their morale over a deadline that isn't
+      // theirs (prose audit 2026-12-20: 2,817 rumour beats in four seasons).
+      const leagueIds = new Set(this.data.league.teams.map((id) => id as string))
+      const leagueTeams = new Map([...this.data.teams].filter(([id]) => leagueIds.has(id as string)))
       const r = tickRumors({
         state: this.tentpoles,
-        teams: this.data.teams,
+        teams: leagueTeams,
         players: this.data.players,
         userTeamId: this.userTeamId as string,
         deadlineDay: this.deadlineDay,

@@ -15,6 +15,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
+import { t } from '../i18n'
 
 /* ── helpers ── */
 
@@ -123,7 +124,7 @@ export function BoardScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Club Vision" />
+      <ScreenHeader title={t('screen.clubVision')} />
 
       <ScreenStateNotices
         loading={loading && !data}

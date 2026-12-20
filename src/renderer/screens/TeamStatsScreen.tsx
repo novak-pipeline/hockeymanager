@@ -12,6 +12,8 @@ import type { TeamPlayerStatsView, TeamPlayerStatRow } from '../../worker/protoc
 import { PlayerLink } from '../components/NavContext'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
+import { col as colLabel } from '../i18n/columns'
 
 /* ── sort helpers ── */
 
@@ -68,7 +70,7 @@ function SkaterTable({ rows }: SkaterTableProps): JSX.Element {
         style={{ color: active ? 'var(--accent)' : undefined }}
         onClick={() => toggle(col)}
       >
-        {label}{active ? (asc ? ' ▲' : ' ▼') : ''}
+        {colLabel(label)}{active ? (asc ? ' ▲' : ' ▼') : ''}
       </th>
     )
   }
@@ -79,7 +81,7 @@ function SkaterTable({ rows }: SkaterTableProps): JSX.Element {
         <thead>
           <tr>
             {th('Player', 'name', false)}
-            <th className="num muted" style={{ fontSize: 11 }}>Pos</th>
+            <th className="num muted" style={{ fontSize: 11 }}>{colLabel('Pos')}</th>
             {th('GP', 'gp')}
             {th('G', 'g')}
             {th('A', 'a')}
@@ -156,7 +158,7 @@ function GoalieTable({ rows }: GoalieTableProps): JSX.Element {
         style={{ color: active ? 'var(--accent)' : undefined }}
         onClick={() => toggle(col)}
       >
-        {label}{active ? (asc ? ' ▲' : ' ▼') : ''}
+        {colLabel(label)}{active ? (asc ? ' ▲' : ' ▼') : ''}
       </th>
     )
   }
@@ -211,7 +213,7 @@ export function TeamStatsScreen(props: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Team Statistics" />
+      <ScreenHeader title={t('screen.teamStatistics')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}

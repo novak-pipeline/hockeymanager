@@ -23,6 +23,7 @@ import { fmtMoney } from '../components/format'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
+import { col } from '../i18n/columns'
 
 const CARD: React.CSSProperties = {
   background: 'linear-gradient(135deg, rgba(233,242,248,0.06), rgba(159,196,221,0.015)), rgba(9,14,23,0.92)',
@@ -531,7 +532,7 @@ export function NegotiationScreen(): JSX.Element {
                       <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                         <thead>
                           <tr className="muted" style={{ fontSize: 10.5, textAlign: 'right' }}>
-                            <th style={{ textAlign: 'left', fontWeight: 500 }}>Season</th>
+                            <th style={{ textAlign: 'left', fontWeight: 500 }}>{col('Season')}</th>
                             <th style={{ fontWeight: 500 }}>Base $M</th>
                             <th style={{ fontWeight: 500 }}>Bonus $M</th>
                             <th style={{ fontWeight: 500 }}>Paid</th>
@@ -664,9 +665,9 @@ export function NegotiationScreen(): JSX.Element {
                 <table style={{ width: '100%', fontSize: 11.5, borderCollapse: 'collapse' }}>
                   <thead>
                     <tr className="muted" style={{ fontSize: 10.5, textAlign: 'right' }}>
-                      <th style={{ textAlign: 'left', fontWeight: 500 }}>Season</th>
+                      <th style={{ textAlign: 'left', fontWeight: 500 }}>{col('Season')}</th>
                       <th style={{ fontWeight: 500 }}>Ceiling</th>
-                      <th style={{ fontWeight: 500 }}>Committed</th>
+                      <th style={{ fontWeight: 500 }}>{col('Committed')}</th>
                       <th style={{ fontWeight: 500 }}>This deal</th>
                       <th style={{ fontWeight: 500 }}>Room</th>
                     </tr>

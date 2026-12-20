@@ -16,14 +16,10 @@ import { deleteCareerSave, listCareerSaves, type CareerSaveInfo } from '../lib/s
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { fmtDate } from './format'
+import { t, tMaybe, useT } from '../i18n'
 import { ClubCrest, useMenuNav } from './MenuKit'
 import { managedSeasonLabel } from '../../engine/shared/seasonLabel'
 
-const PHASE_LABEL: Record<string, string> = {
-  regularSeason: 'Regular season',
-  playoffs: 'Playoffs',
-  offseason: 'Offseason',
-}
 
 function sizeLabel(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -58,6 +54,7 @@ export function SaveManager(props: {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [name, setName] = useState(props.suggestedName ?? '')
   const [working, setWorking] = useState(false)
+  useT()
   const dialogRef = useRef<HTMLDivElement>(null)
   // Arrow keys walk the Load buttons (Esc is handled below).
   useMenuNav(dialogRef, { enabled: props.mode === 'load', autoFocusKey: rows?.length ?? -1 })
@@ -96,8 +93,8 @@ export function SaveManager(props: {
     <div className="modal-backdrop" onClick={props.onClose}>
       <div className={`modal savemgr${props.mode === 'load' ? ' savemgr-load' : ''}`} ref={dialogRef} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <header className="modal-head">
-          <h2 className="modal-title">{props.mode === 'load' ? 'Load career' : 'Saved careers'}</h2>
-          <button className="modal-close" onClick={props.onClose} aria-label="Close">×</button>
+          <h2 className="modal-title">{props.mode === 'load' ? t('saves.titleLoad') : t('saves.titleManage')}</h2>
+          <button className="modal-close" onClick={props.onClose} aria-label={t('common.close')}>×</button>
         </header>
 
         {props.mode === 'manage' && (
@@ -106,28 +103,26 @@ export function SaveManager(props: {
               className="input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Name this save"
-              aria-label="Save name"
+              placeholder={t('saves.namePlaceholder')}
+              aria-label={t('saves.nameAria')}
             />
             <button
               className="btn btn-primary"
               disabled={busy || name.trim().length === 0}
               onClick={() => void write(slugSlot(name), name.trim())}
             >
-              Save to a new slot
+              {t('saves.saveNew')}
             </button>
           </div>
         )}
 
         <div className="savemgr-list">
           {error && (
-            <p className="savemgr-empty">
-              Saves are unavailable here — the desktop app owns the disk. ({error})
-            </p>
+            <p className="savemgr-empty">{t('saves.unavailable', { error })}</p>
           )}
-          {rows === null && !error && <p className="savemgr-empty">Reading your saves…</p>}
+          {rows === null && !error && <p className="savemgr-empty">{t('saves.reading')}</p>}
           {rows !== null && rows.length === 0 && !error && (
-            <p className="savemgr-empty">No saved careers yet. Start one and the game keeps an autosave for you.</p>
+            <p className="savemgr-empty">{t('saves.empty')}</p>
           )}
           {(rows ?? []).map((r, i) => (
             <div className={`savemgr-row${r.slot === 'autosave' ? ' auto' : ''}`} key={r.slot}>
@@ -141,10 +136,10 @@ export function SaveManager(props: {
               <span className="savemgr-id">
                 <span className="savemgr-name">
                   {r.saveName}
-                  {r.slot === 'autosave' && <span className="savemgr-tag">AUTO</span>}
+                  {r.slot === 'autosave' && <span className="savemgr-tag">{t('saves.auto')}</span>}
                 </span>
                 <span className="savemgr-meta">
-                  {r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {PHASE_LABEL[r.phase] ?? r.phase}
+                  {r.teamName} · {managedSeasonLabel(r.year, r.phase)} · {tMaybe(`phase.${r.phase}`, r.phase)}
                 </span>
                 <span className="savemgr-meta dim">
                   {timeLabel(r.savedAt, r.mtimeMs)} · {sizeLabel(r.sizeBytes)}
@@ -158,16 +153,16 @@ export function SaveManager(props: {
                   data-nav
                   {...(i === 0 ? { 'data-nav-default': true } : {})}
                 >
-                  Load
+                  {t('common.load')}
                 </button>
                 {props.mode === 'manage' && r.slot !== 'autosave' && (
                   <button
                     className="btn btn-sm"
                     disabled={busy}
                     onClick={() => void write(r.slot, r.saveName)}
-                    title="Overwrite this slot with the current career"
+                    title={t('saves.overwriteTitle')}
                   >
-                    Overwrite
+                    {t('saves.overwrite')}
                   </button>
                 )}
                 {confirmDelete === r.slot ? (
@@ -178,16 +173,16 @@ export function SaveManager(props: {
                       void deleteCareerSave(r.slot).then(() => { setConfirmDelete(null); refresh() })
                     }}
                   >
-                    Delete for good?
+                    {t('saves.deleteConfirm')}
                   </button>
                 ) : (
                   <button
                     className="btn btn-sm btn-ghost"
                     disabled={busy}
                     onClick={() => setConfirmDelete(r.slot)}
-                    title="Delete this save"
+                    title={t('saves.deleteTitle')}
                   >
-                    Delete
+                    {t('common.delete')}
                   </button>
                 )}
               </span>
@@ -196,7 +191,7 @@ export function SaveManager(props: {
         </div>
 
         <footer className="savemgr-foot">
-          The game autosaves as you play. A manual save is a checkpoint you choose.
+          {t('saves.foot')}
         </footer>
       </div>
     </div>

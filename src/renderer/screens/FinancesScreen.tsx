@@ -6,6 +6,8 @@ import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 type SponsorDealRow = SponsorsView['deals'][number]
 
@@ -38,7 +40,7 @@ export function FinancesScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Finances" />
+      <ScreenHeader title={t('screen.finances')} />
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
@@ -191,7 +193,7 @@ function FinancesBody(props: { data: FinanceView; onRefetch: () => void }): JSX.
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>Season</th><th className="num">Committed</th><th className="num">Players</th><th className="num">Cap space</th></tr>
+                <tr><th>{col('Season')}</th><th className="num">{col('Committed')}</th><th className="num">{col('Players')}</th><th className="num">{col('Cap space')}</th></tr>
               </thead>
               <tbody>
                 {d.commitments.map((c) => (

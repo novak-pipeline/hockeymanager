@@ -177,6 +177,8 @@ const MAX_LIVE_ARCS = 24
 /** Tension thresholds that trigger escalation news. */
 const TENSION_THRESHOLD_MID = 40
 const TENSION_THRESHOLD_HIGH = 70
+/** A point streak is first worth a post at this length (shorter runs are tracked, not posted). */
+const STREAK_NEWS_AT = 7
 
 /* ─────────────────────────── helpers ─────────────────────────── */
 
@@ -670,9 +672,12 @@ function detectHotStreak(
 
       const name = inputs.playerName(pid)
 
+      // 2026-12-20 (prose audit): a run is news at 7 games, then once more if
+      // it becomes a long one. Posting at 5, 6 and 10 for every 0.55-point
+      // scorer put the same streak lines ~190 times each into four seasons.
       if (
-        (prevTension < TENSION_THRESHOLD_MID && arc.tension >= TENSION_THRESHOLD_MID) ||
-        (prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
+        streak === STREAK_NEWS_AT ||
+        (streak > STREAK_NEWS_AT && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH)
       ) {
         // The run lengthens: drawn from the same pool as the opening beat, keyed
         // by its length so each rung reads differently. (It used to be one
@@ -740,6 +745,8 @@ function detectHotStreak(
     state.arcs.push(arc)
     handled.add(pl.playerId)
 
+    // Tracked from 5 (stars) or 8 (others), but only posted once it is a real run.
+    if (streak < STREAK_NEWS_AT) continue
     const name = inputs.playerName(pl.playerId)
     const beat = streakBeat(
       HOT_STREAK_POOL,
@@ -1106,6 +1113,78 @@ const POINT_MILESTONES = [500, 1000, 1250, 1500, 1750, 2000]
 const GAMES_MILESTONES = [500, 1000, 1500]
 const MILESTONE_APPROACH_WINDOW = 10
 
+/**
+ * The approach to a career milestone, by stat and distance (2026-12-20). One
+ * fixed sentence used to carry every approach (85 a season in the prose audit),
+ * said "1 more goals", and promised "within the next few games" to a man nine
+ * goals short. Every line here states only the count and the gap.
+ * Slots: {name} {namePoss} {team} {milestone} {current} {gap} ("9 more goals" / "one more goal") {stat} {statOne}
+ */
+const MILESTONE_APPROACH_POOL: ContentVariant[] = [
+  { id: 'ms.goals.one.a', conditions: { stat: 'goals', band: 'one' },
+    text: `Next goal is number {milestone} for {name}`,
+    text2: `{name} sits on {current} career goals. One more and he has {milestone}.` },
+  { id: 'ms.goals.one.b', conditions: { stat: 'goals', band: 'one' },
+    text: `{name} is one goal from {milestone}`,
+    text2: `{current} career goals for {name}. The next one is a round number, and the {team} would like it at home.` },
+  { id: 'ms.goals.close.a', conditions: { stat: 'goals', band: 'close' },
+    text: `{name} is {gap} from {milestone}`,
+    text2: `{name} has {current} career goals, {gap} short of {milestone}.` },
+  { id: 'ms.goals.close.b', conditions: { stat: 'goals', band: 'close' },
+    text: `{milestone} goals within reach for {name}`,
+    text2: `At {current} career goals, {name} needs {gap} to reach {milestone}.` },
+  { id: 'ms.goals.far.a', conditions: { stat: 'goals', band: 'far' },
+    text: `{name} closing in on {milestone} career goals`,
+    text2: `{name} has {current}, and {gap} gets him to {milestone}.` },
+  { id: 'ms.goals.far.b', conditions: { stat: 'goals', band: 'far' },
+    text: `{milestone} goals in sight for {name}`,
+    text2: `{current} career goals and counting for {name}. {milestone} is {gap} away.` },
+  { id: 'ms.goals.far.c', conditions: { stat: 'goals', band: 'far' },
+    text: `The count toward {milestone} starts for {name}`,
+    text2: `{name} is at {current} career goals. {milestone} is {gap} off, close enough that people have started doing the arithmetic.` },
+  { id: 'ms.points.one.a', conditions: { stat: 'points', band: 'one' },
+    text: `{name} is one point from {milestone}`,
+    text2: `{current} career points for {name}. A goal or an assist in the next game gets him to {milestone}.` },
+  { id: 'ms.points.one.b', conditions: { stat: 'points', band: 'one' },
+    text: `Point number {milestone} is next for {name}`,
+    text2: `{name} has {current} career points. The next one makes {milestone}.` },
+  { id: 'ms.points.close.a', conditions: { stat: 'points', band: 'close' },
+    text: `{name} is {gap} from {milestone}`,
+    text2: `{name} has {current} career points and needs {gap} for {milestone}.` },
+  { id: 'ms.points.close.b', conditions: { stat: 'points', band: 'close' },
+    text: `{milestone} points within reach for {name}`,
+    text2: `{gap} for {name} and {milestone} career points is done. He sits on {current}.` },
+  { id: 'ms.points.far.a', conditions: { stat: 'points', band: 'far' },
+    text: `{name} closing in on {milestone} career points`,
+    text2: `{name} has {current} career points, {gap} short of {milestone}.` },
+  { id: 'ms.points.far.b', conditions: { stat: 'points', band: 'far' },
+    text: `{milestone} points in sight for {name}`,
+    text2: `{current} career points for {name}; {milestone} is {gap} away.` },
+  { id: 'ms.points.far.c', conditions: { stat: 'points', band: 'far' },
+    text: `{namePoss} road to {milestone} points`,
+    text2: `{name} is {gap} away from {milestone} career points. He has {current}.` },
+  { id: 'ms.games.one.a', conditions: { stat: 'games', band: 'one' },
+    text: `{name} plays game {milestone} next`,
+    text2: `{name} has {current} career games. The next time he dresses for the {team}, it is {milestone}.` },
+  { id: 'ms.games.one.b', conditions: { stat: 'games', band: 'one' },
+    text: `Game {milestone} is next for {name}`,
+    text2: `{current} games played. The {team} will mark the next one.` },
+  { id: 'ms.games.close.a', conditions: { stat: 'games', band: 'close' },
+    text: `{name} is {gap} from {milestone}`,
+    text2: `{name} has played {current} career games. {milestone} is {gap} away if he stays in the lineup.` },
+  { id: 'ms.games.close.b', conditions: { stat: 'games', band: 'close' },
+    text: `{milestone} career games coming up for {name}`,
+    text2: `{name} is at {current} games played, {gap} short of {milestone}.` },
+  { id: 'ms.games.far.a', conditions: { stat: 'games', band: 'far' },
+    text: `{name} closing in on {milestone} career games`,
+    text2: `{name} has played {current} games, and {gap} gets him to {milestone}.` },
+  { id: 'ms.games.far.b', conditions: { stat: 'games', band: 'far' },
+    text: `{milestone} games in sight for {name}`,
+    text2: `{current} career games for {name}. {milestone} is {gap} off, if he stays healthy and in the lineup.` },
+]
+const STAT_ONE: Record<string, string> = { goals: 'goal', points: 'point', games: 'game' }
+const NUM_WORD = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+
 function nearestMilestone(
   current: number,
   numbers: number[] = GOAL_MILESTONES,
@@ -1207,10 +1286,22 @@ function detectMilestone(
           status: 'building',
         }
         state.arcs.push(arc)
+        const fmt = (n: number): string => n.toLocaleString('en-US')
+        const gap = `${NUM_WORD[remaining] ?? fmt(remaining)} more ${remaining === 1 ? STAT_ONE[stat] ?? stat : stat}`
+        const msSlots: Record<string, string> = {
+          name, namePoss: possessive(name), team: inputs.teamName(pl.teamId),
+          milestone: fmt(milestone), current: fmt(currentVal), gap, stat, statOne: STAT_ONE[stat] ?? stat,
+        }
+        const msV = pickStable(
+          MILESTONE_APPROACH_POOL,
+          { stat, band: remaining === 1 ? 'one' : remaining <= 3 ? 'close' : 'far' },
+          `ms|${pl.playerId}|${stat}|${milestone}`,
+        )
+        const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
         seeds.push({
           category: 'milestone',
-          headline: `${name} closing in on ${milestone} career ${stat}`,
-          body: `${name} needs just ${remaining} more ${stat} to reach the ${milestone} career milestone. It could happen within the next few games.`,
+          headline: msV ? cap(renderTemplate(msV.text, msSlots)) : `${name} closing in on ${fmt(milestone)} career ${stat}`,
+          body: msV ? cap(renderTemplate(msV.text2 ?? '', msSlots)) : `${name} has ${fmt(currentVal)} career ${stat}.`,
           playerId: pl.playerId,
           teamId: pl.teamId,
           // A8: the approach is anticipation. The milestone itself is the news,

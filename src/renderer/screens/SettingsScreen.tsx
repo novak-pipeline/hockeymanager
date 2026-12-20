@@ -23,15 +23,53 @@ import type { ArtStyle } from '../../render3d/artStyle'
 import type { DashboardView } from '../../worker/protocol'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
+import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
 type SettingsTab = 'display' | 'sound'
-const SETTINGS_TABS: Array<[SettingsTab, string]> = [
-  ['display', 'Display'],
-  ['sound', 'Sound'],
+const SETTINGS_TABS: Array<[SettingsTab, MessageKey]> = [
+  ['display', 'settings.tabDisplay'],
+  ['sound', 'settings.tabSound'],
 ]
+
+/** Language is an app setting (localStorage), not a career one: it applies at
+ *  once, with no restart, and every career shares it. */
+function LanguagePanel(): JSX.Element {
+  const lang = useLanguage()
+  return (
+    <Panel title={t('settings.language')}>
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('settings.languageNote')}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }} role="radiogroup" aria-label={t('settings.language')}>
+        {LANGUAGES.map((l) => {
+          const active = lang === l.id
+          return (
+            <button
+              key={l.id}
+              role="radio"
+              aria-checked={active}
+              data-lang={l.id}
+              data-nav
+              onClick={() => setLanguage(l.id)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8,
+                padding: '8px 12px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+                background: active ? 'var(--violet-dim)' : 'var(--bg2)',
+                border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
+                color: 'var(--text)', font: 'inherit', fontSize: 13, fontWeight: 600,
+              }}
+            >
+              {l.name}
+              {active && <Icon size={14} color="var(--violet-h)"><Icons.Tick /></Icon>}
+            </button>
+          )
+        })}
+      </div>
+    </Panel>
+  )
+}
 
 export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.Element {
   const [tab, setTab] = useState<SettingsTab>('display')
+  useT()
 
   const themeMode = useUiStore((s) => s.themeMode)
   const setThemeMode = useUiStore((s) => s.setThemeMode)
@@ -39,9 +77,9 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
   const appearancePanel = (
     <>
       {/* ── APPEARANCE ── */}
-      <Panel title="Appearance">
+      <Panel title={t('settings.appearance')}>
         <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-          Theme — colours the whole UI. "Team Colours" follows the club you manage.
+          {t('settings.themeNote')}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
           {THEME_OPTIONS.map((opt) => {
@@ -59,7 +97,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
                 }}
               >
                 <span style={{ width: 14, height: 14, borderRadius: 4, background: opt.swatch, boxShadow: '0 0 0 1px rgba(0,0,0,0.3)' }} />
-                {opt.label}
+                {tMaybe(`settings.theme.${opt.id}`, opt.label)}
                 {active && <Icon size={14} color="var(--violet-h)"><Icons.Tick /></Icon>}
               </button>
             )
@@ -73,7 +111,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
   if (props.layout === 'tabs') {
     return (
       <section className="settings-tabs">
-        <div className="mk-chips settings-tabbar" role="tablist" aria-label="Settings sections">
+        <div className="mk-chips settings-tabbar" role="tablist" aria-label={t('settings.tabsAria')}>
           {SETTINGS_TABS.map(([id, label]) => (
             <button
               key={id}
@@ -84,12 +122,12 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
               onFocus={() => setTab(id)}
               data-nav
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<>{appearancePanel}<MatchGraphicsPanel /></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><MatchGraphicsPanel /></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
       </section>
@@ -98,8 +136,9 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
 
   return (
     <section className="stack">
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title={t('screen.settings')} />
 
+      <LanguagePanel />
       <CareerHelpPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
@@ -116,12 +155,12 @@ function MatchGraphicsPanel(): JSX.Element {
   const [mocap, setMocap] = useState<boolean>(readMocap())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
   return (
-    <Panel title="Match Graphics">
+    <Panel title={t('settings.graphics')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-        3D view only. Changes apply from the next game you watch.
+        {t('settings.graphicsNote')}
       </div>
       <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
-        <div style={{ fontSize: 12, fontWeight: 600 }}>Art style</div>
+        <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.artStyle')}</div>
         <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
           {ART_STYLE_OPTIONS.map((o) => (
             <button
@@ -129,20 +168,20 @@ function MatchGraphicsPanel(): JSX.Element {
               className={`btn btn-sm${style === o.value ? ' btn-primary' : ''}`}
               onClick={() => { writeArtStyle(o.value); setStyle(o.value) }}
             >
-              {o.label}
+              {tMaybe(`settings.art.${o.value}`, o.label)}
             </button>
           ))}
         </div>
       </div>
       <ToggleRow
-        label="Motion blur"
-        note="A light streak on fast players and sticks in replays, close-ups and the helmet camera."
+        label={t('settings.blur')}
+        note={t('settings.blurNote')}
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
       />
       <ToggleRow
-        label="Mocap animations (experimental)"
-        note="Skating and shooting clips captured from real footage."
+        label={t('settings.mocap')}
+        note={t('settings.mocapNote')}
         value={mocap}
         onChange={(v) => { writeMocap(v); setMocap(v) }}
       />
@@ -155,9 +194,9 @@ function MatchGraphicsPanel(): JSX.Element {
 function MatchAudioPanel(): JSX.Element {
   const [p, setP] = useState<MatchAudioPrefs>(readMatchAudio())
   const rows: Array<{ key: keyof MatchAudioPrefs; label: string; note: string }> = [
-    { key: 'master', label: 'Master', note: 'Everything you hear in a watched game.' },
-    { key: 'effects', label: 'Effects', note: 'Skates, sticks, shots, saves, boards, whistles, horns.' },
-    { key: 'crowd', label: 'Crowd', note: 'The building: its murmur, roars, groans, boos and the organ.' },
+    { key: 'master', label: t('settings.master'), note: t('settings.masterNote') },
+    { key: 'effects', label: t('settings.effects'), note: t('settings.effectsNote') },
+    { key: 'crowd', label: t('settings.crowd'), note: t('settings.crowdNote') },
   ]
   function set(key: keyof MatchAudioPrefs, v: number): void {
     const next = { ...p, [key]: v }
@@ -165,7 +204,7 @@ function MatchAudioPanel(): JSX.Element {
     writeMatchAudio(next)
   }
   return (
-    <Panel title="Match Audio">
+    <Panel title={t('settings.audio')}>
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
         {rows.map((r) => (
           <label key={r.key} className="stack" style={{ gap: 4 }}>
@@ -177,7 +216,7 @@ function MatchAudioPanel(): JSX.Element {
               type="range" min={0} max={100} step={1}
               value={Math.round(p[r.key] * 100)}
               onChange={(e) => set(r.key, Number(e.target.value) / 100)}
-              aria-label={`${r.label} volume`}
+              aria-label={t('settings.volumeOf', { name: r.label })}
             />
             <span className="muted small">{r.note}</span>
           </label>
@@ -193,51 +232,51 @@ function SoundtrackPanel(): JSX.Element {
   const installed = m.count > 0
   const live = m.on && !m.paused
   return (
-    <Panel title="Soundtrack">
+    <Panel title={t('settings.soundtrack')}>
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
         <ToggleRow
-          label="Music"
-          note="The title theme, and songs between games when they are installed. It stops when you sit down to watch a game."
+          label={t('settings.music')}
+          note={t('settings.musicNote')}
           value={m.on}
           onChange={(v) => music.setOn(v)}
         />
         <label className="stack" style={{ gap: 4 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 13, fontWeight: 600 }}>Volume</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>{t('settings.volume')}</span>
             <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(m.volume * 100)}%</span>
           </div>
           <input
             type="range" min={0} max={100} step={1}
             value={Math.round(m.volume * 100)}
             onChange={(e) => music.setVolume(Number(e.target.value) / 100)}
-            aria-label="Music volume"
+            aria-label={t('settings.musicVolume')}
           />
         </label>
         {installed ? (
           <>
             <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-              <button className="btn btn-ghost" onClick={() => music.prev()} disabled={!m.on} aria-label="Previous song" title="Previous song">
+              <button className="btn btn-ghost" onClick={() => music.prev()} disabled={!m.on} aria-label={t('settings.prevSong')} title={t('settings.prevSong')}>
                 <Icon size={14}><Icons.SkipBack /></Icon>
               </button>
-              <button className="btn btn-ghost" onClick={() => music.toggle()} aria-label={live ? 'Pause music' : 'Play music'} title={live ? 'Pause' : 'Play'}>
+              <button className="btn btn-ghost" onClick={() => music.toggle()} aria-label={live ? t('settings.pauseMusic') : t('settings.playMusic')} title={live ? t('settings.pause') : t('settings.play')}>
                 <Icon size={14}>{live ? <Icons.Pause /> : <Icons.Play />}</Icon>
               </button>
-              <button className="btn btn-ghost" onClick={() => music.next()} disabled={!m.on} aria-label="Next song" title="Next song">
+              <button className="btn btn-ghost" onClick={() => music.next()} disabled={!m.on} aria-label={t('settings.nextSong')} title={t('settings.nextSong')}>
                 <Icon size={14}><Icons.SkipForward /></Icon>
               </button>
               <span className="small" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {m.track
                   ? <><strong>{m.track.title}</strong> <span className="muted">· {m.track.mood} · {fmtTrackTime(m.track.seconds)}</span></>
-                  : <span className="muted">Nothing playing</span>}
+                  : <span className="muted">{t('settings.nothingPlaying')}</span>}
               </span>
             </div>
-            <span className="muted small">{m.count} songs, shuffled. Every song plays once before any repeats.</span>
+            <span className="muted small">{t('settings.shuffled', { count: m.count })}</span>
           </>
         ) : (
           <span className="muted small">
             {TRACKS.length > 0
-              ? `The ${TRACKS.length} songs are not on this machine, so there is nothing to play.`
-              : 'No songs are installed.'}
+              ? t('settings.songsMissing', { count: TRACKS.length })
+              : t('settings.noSongs')}
           </span>
         )}
       </div>
@@ -282,15 +321,15 @@ function CareerHelpPanel(): JSX.Element | null {
     try { await client.setMentorEnabled(next); bumpRefresh() } finally { setBusy(false) }
   }
   return (
-    <Panel title="Career">
+    <Panel title={t('settings.career')}>
       <label className="row" style={{ gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
         <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} style={{ marginTop: 3 }} />
         <span className="stack" style={{ gap: 2 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>First-season mentor: {on ? 'On' : 'Off'}</span>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{t('contract.mentor', { state: on ? t('contract.on') : t('contract.off') })}</span>
           <span className="muted small">
             {finished
-              ? 'Your assistant GM has walked you through a full year. There are no notes left for this career.'
-              : 'Your assistant GM leaves a short note the first time each part of the job comes up in your first season. Saved with this career.'}
+              ? t('settings.mentorDone')
+              : t('settings.mentorNote')}
           </span>
         </span>
       </label>

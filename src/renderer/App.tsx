@@ -85,6 +85,7 @@ import { OfficeHub } from './components/OfficeHub'
 import { PackOpeningHost } from './components/cards/PackOpening'
 import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
+import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
 type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
@@ -115,6 +116,9 @@ function writeWatchMode(v: WatchMode): void {
  * and calendar actions to every screen.
  */
 export function App(): JSX.Element {
+  // Language is an app setting; reading it here re-renders the whole tree when
+  // Settings switches it, so the change applies without a restart.
+  useLanguage()
   const [client, setClient] = useState<SimClient | null>(null)
   const [engine, setEngine] = useState('…')
   const [phase, setPhase] = useState<AppPhase>('title')
@@ -183,8 +187,8 @@ export function App(): JSX.Element {
     if (!client || busy) return
     setBusy(true)
     setLoading(selectedModId
-      ? { title: 'Loading the world', detail: 'Reading the roster mod: clubs, players and contracts.' }
-      : { title: 'Building the world', detail: 'Sixteen clubs, their rosters and contracts, a draft class and a season of history.' })
+      ? { title: t('loading.modTitle'), detail: t('loading.modDetail') }
+      : { title: t('loading.buildTitle'), detail: t('loading.buildDetail') })
     let res
     if (selectedModId) {
       // Load the real-roster mod database then send it to the worker.
@@ -216,8 +220,8 @@ export function App(): JSX.Element {
     setBusy(true)
     const info = saves.find((sv) => sv.slot === slot)
     setLoading({
-      title: `Back to ${info?.teamName ?? fallbackName}`,
-      detail: 'Opening the save: rosters, the standings, your inbox and every deal still on the table.',
+      title: t('loading.backTo', { team: info?.teamName ?? fallbackName }),
+      detail: t('loading.openDetail'),
       ...(info ? { team: { name: info.teamName, abbr: info.teamAbbr ?? '', ...(info.teamColors ? { colors: info.teamColors } : {}) } } : {}),
     })
     try {
@@ -243,8 +247,8 @@ export function App(): JSX.Element {
     if (!client || busy) return
     setBusy(true)
     setLoading({
-      title: `Welcome to the ${team.name}`,
-      detail: 'The owner is setting your mandate. The league office is sending over the paperwork.',
+      title: t('loading.welcome', { team: team.name }),
+      detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
     const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}) }), beat()])

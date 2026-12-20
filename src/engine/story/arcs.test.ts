@@ -216,12 +216,20 @@ describe('relationship arcs (feud / mentorship)', () => {
 /* ─────────────────────────── hot streak ─────────────────────────── */
 
 describe('hotStreak detector', () => {
-  it('creates arc and news seed at 5-game streak for a prominent scorer', () => {
+  it('tracks a prominent scorer from 5 games but posts nothing until the run is 7', () => {
+    const quiet = createInitialArcsState()
+    const at5 = tickArcs({
+      state: quiet, rng: makeRng(),
+      inputs: quietInputs({ playerLines: [playerLine('p1', 't1', { points: 1, consecutivePointGames: 5 })] }),
+    })
+    expect(quiet.arcs.filter(a => a.kind === 'hotStreak')).toHaveLength(1)
+    expect(at5.newsSeeds.some(s => s.playerId === 'p1')).toBe(false)
+
     const state = createInitialArcsState()
     const rng = makeRng()
     const inputs = quietInputs({
       playerLines: [
-        playerLine('p1', 't1', { points: 1, consecutivePointGames: 5 }),
+        playerLine('p1', 't1', { points: 1, consecutivePointGames: 7 }),
       ],
     })
     const { newsSeeds } = tickArcs({ state, inputs, rng })
@@ -229,7 +237,7 @@ describe('hotStreak detector', () => {
     // The wording is drawn from an authored pool now (one sentence used to
     // carry 700+ of the game's beats), so pin the FACTS: the man, the number.
     const hot = newsSeeds.find(s => s.playerId === 'p1')!
-    expect(`${hot.headline} ${hot.body}`).toContain(`5`)
+    expect(`${hot.headline} ${hot.body}`).toContain(`7`)
     expect(`${hot.headline} ${hot.body}`).toContain('Player-p1')
   })
 
@@ -316,29 +324,18 @@ describe('hotStreak detector', () => {
     expect(newsSeeds.filter(s => s.headline.toLowerCase().includes('streak'))).toHaveLength(0)
   })
 
-  it('fires escalation news when tension crosses 40 and 70', () => {
+  it('a run tracked from 5 games is first posted when it reaches 7', () => {
     const state = createInitialArcsState()
     const rng = makeRng()
-
-    // Create arc at day 10 (4-game streak).
     tickArcs({
       state,
       inputs: quietInputs({ day: 10, playerLines: [playerLine('p1', 't1', { points: 1, consecutivePointGames: 5 })] }),
       rng,
     })
-
-    const arc = state.arcs.find(a => a.kind === 'hotStreak')!
-    // Manually set tension just below 40 to test threshold crossing.
-    arc.tension = 38
-
-    const { newsSeeds } = tickArcs({
-      state,
-      inputs: quietInputs({ day: 11, playerLines: [playerLine('p1', 't1', { points: 1 })] }),
-      rng,
-    })
-
-    // Tension was 38 + 8 = 46 → crossed 40 → news should fire.
-    expect(newsSeeds.some(s => s.playerId === 'p1')).toBe(true)
+    const at6 = tickArcs({ state, rng, inputs: quietInputs({ day: 11, playerLines: [playerLine('p1', 't1', { points: 1 })] }) })
+    expect(at6.newsSeeds.some(s => s.playerId === 'p1')).toBe(false)
+    const at7 = tickArcs({ state, rng, inputs: quietInputs({ day: 12, playerLines: [playerLine('p1', 't1', { points: 1 })] }) })
+    expect(at7.newsSeeds.some(s => s.playerId === 'p1')).toBe(true)
   })
 })
 
@@ -531,6 +528,23 @@ describe('milestoneWatch detector', () => {
     const milestoneArcs = state.arcs.filter(a => a.kind === 'milestoneWatch')
     expect(milestoneArcs.length).toBeGreaterThan(0)
     expect(newsSeeds.some(s => s.category === 'milestone')).toBe(true)
+  })
+
+  it('an approach states the count and the gap truthfully, singular at one', () => {
+    for (const [goals, want] of [[199, /one more goal\b|one goal from|Next goal is number 200/], [191, /nine more goals/]] as const) {
+      const { newsSeeds } = tickArcs({
+        state: createInitialArcsState(),
+        inputs: quietInputs({
+          playerLines: [playerLine('p1', 't1', { points: 1 })],
+          careerTotals: (id) => (id === 'p1' ? { goals, points: 10, gamesPlayed: 10 } : { goals: 0, points: 0, gamesPlayed: 0 }),
+        }),
+        rng: makeRng(),
+      })
+      const ms = newsSeeds.find((s) => s.category === 'milestone')!
+      const text = `${ms.headline} ${ms.body}`
+      expect(text).toMatch(want)
+      expect(text).not.toMatch(/1 more goals|next few games|\{[a-zA-Z]/)
+    }
   })
 
   it('fires milestone news when career stat crosses round number', () => {
@@ -977,21 +991,21 @@ describe('escalation thresholds', () => {
     expect(escalationNews).toHaveLength(0)
   })
 
-  it('fires news on BOTH threshold crossings (40 and 70) but not in between', () => {
+  it('posts at 7 games and again when the run crosses the high mark, not in between', () => {
     const state = createInitialArcsState()
     const rng = makeRng()
 
-    // Create arc.
+    // Create arc at 6 games (tracked, not posted).
     tickArcs({
       state,
-      inputs: quietInputs({ day: 10, playerLines: [playerLine('p1', 't1', { points: 1, consecutivePointGames: 5 })] }),
+      inputs: quietInputs({ day: 10, playerLines: [playerLine('p1', 't1', { points: 1, consecutivePointGames: 6 })] }),
       rng,
     })
 
     const arc = state.arcs.find(a => a.kind === 'hotStreak')!
     arc.tension = 38
 
-    // Cross 40.
+    // Reaches 7: the first post.
     const { newsSeeds: ns1 } = tickArcs({
       state,
       inputs: quietInputs({ day: 11, playerLines: [playerLine('p1', 't1', { points: 1 })] }),
@@ -1124,7 +1138,7 @@ describe('streak & slump prose — range, and no leaked slots', () => {
       const state = createInitialArcsState()
       const line = opts.scoreless
         ? playerLine(`p${i}`, `t${i}`, { points: 0, isForward: true, scorelessStreak: 6 })
-        : playerLine(`p${i}`, `t${i}`, { points: 1, consecutivePointGames: 5 })
+        : playerLine(`p${i}`, `t${i}`, { points: 1, consecutivePointGames: 7 })
       const res = tickArcs({
         state,
         inputs: quietInputs({

@@ -32,6 +32,8 @@ import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 /* ═══════════════════════════════════════════════════════════════════
    Helpers
@@ -258,9 +260,9 @@ function TeamLeagueTable({ teams, userTeamId }: { teams: TeamAnalyticsRow[]; use
       <table className="table" style={{ minWidth: 720 }}>
         <thead>
           <tr>
-            <th style={{ width: 32, textAlign: 'center' }}>#</th>
-            <th style={{ minWidth: 140 }}>Team</th>
-            <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+            <th style={{ width: 32, textAlign: 'center' }}>{col('#')}</th>
+            <th style={{ minWidth: 140 }}>{col('Team')}</th>
+            <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
             {TEAM_COLS.map((c) => (
               <th
                 key={c.key}
@@ -600,10 +602,10 @@ function PlayerLeaderTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Player</th>
-              <th style={{ width: 40 }}>Tm</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Player')}</th>
+              <th style={{ width: 40 }}>{col('Tm')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               <th style={{ width: 60, textAlign: 'right' }}>{label}</th>
             </tr>
           </thead>
@@ -772,10 +774,10 @@ function TeamPlayerTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Player</th>
-              <th style={{ width: 28 }}>Pos</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Player')}</th>
+              <th style={{ width: 28 }}>{col('Pos')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               {cols.map((c) => (
                 <th
                   key={c.key as string}
@@ -857,9 +859,9 @@ function GoalieTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Goalie</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Goalie')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               {cols.map((c) => (
                 <th key={c.key as string} className="sortable num" style={{ minWidth: 50 }} onClick={() => handleSort(c.key)}>
                   {c.label}{sortKey === c.key ? (sortAsc ? ' ▲' : ' ▼') : ''}
@@ -1227,7 +1229,7 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Analytics Hub">
+      <ScreenHeader title={t('screen.analyticsHub')}>
         <span className="muted small">SciSports-style team analytics · All rates per 60 min</span>
       </ScreenHeader>
       <ScreenStateNotices
@@ -1292,7 +1294,7 @@ function HireAnalystPanel({
   const fmtSalary = (n: number): string => `$${(n / 1e6).toFixed(2)}M`
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title="Data Hub — Locked">
+      <ScreenHeader title={t('screen.dataHubLocked')}>
         <span className="muted small">Hire a Data Analyst to unlock analytics</span>
       </ScreenHeader>
       <Panel title="Analytics department">
@@ -1413,7 +1415,7 @@ export function DataHubScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Analytics Hub">
+      <ScreenHeader title={t('screen.analyticsHub')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
           {/* Scope toggle */}
           <div className="seg">

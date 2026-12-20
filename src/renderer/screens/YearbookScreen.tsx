@@ -9,6 +9,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { CrestView } from '../components/Crest'
 import { ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useWrappedUi } from '../components/WrappedOverlay'
+import { t } from '../i18n'
 import '../components/wrapped.css'
 
 function hex(c: number): string {
@@ -65,7 +66,7 @@ export function YearbookScreen(): JSX.Element {
   const years = data?.years ?? []
   return (
     <div className="screen">
-      <ScreenHeader title="Yearbook" />
+      <ScreenHeader title={t('screen.yearbook')} />
       <p className="muted" style={{ marginTop: -4, marginBottom: 16, maxWidth: 640 }}>
         Every season you have run, wrapped the week the draft closed it: your year, the league’s year, the history
         made and the calls that aged well or badly. Open one to replay it.

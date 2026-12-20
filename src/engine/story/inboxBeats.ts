@@ -435,6 +435,17 @@ export const SCOUT_DIGEST_POOL: ContentVariant[] = [
  * slots: {name} {pos} {age} {role} {club}
  * {role} is the scout's projection in words ("a top-six forward").
  */
+/** The body's first line on a filed scout report (2026-12-20: one fixed
+ *  sentence opened 118 of these in four seasons). Slots: {name} {age} {pos} {club} ("with TOR" / "unsigned"). */
+export const SCOUT_FILED_OPENERS: ContentVariant[] = [
+  { id: 'sfo.a', text: `Full report in on {name}, {age}, {pos}, {club}.` },
+  { id: 'sfo.b', text: `Our people have seen enough of {name} to file: {pos}, {age}, {club}.` },
+  { id: 'sfo.c', text: `{name} is now fully scouted: {pos}, {age}, {club}.` },
+  { id: 'sfo.d', text: `Report filed on {name} ({pos}, {age}, {club}).` },
+  { id: 'sfo.e', text: `The scouts have their read on {name}: {pos}, aged {age}, {club}.` },
+  { id: 'sfo.f', text: `Enough viewings now to grade {name} ({age}, {pos}, {club}).` },
+]
+
 export const SCOUT_REPORT_POOL: ContentVariant[] = [
   { id: 'sr.a', text: `Scout report: {name}` },
   { id: 'sr.b', text: `Full report in on {name}` },

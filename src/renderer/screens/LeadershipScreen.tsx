@@ -16,6 +16,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient } from '../hooks/useSim'
 import { toast, bumpRefresh } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 const LEADERSHIP_COLS = sortColumns<LeadershipRowView>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -111,7 +112,7 @@ export function LeadershipScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Leadership Group & Sweater Numbers" />
+      <ScreenHeader title={t('screen.leadership')} />
       {noCaptain && (
         <Notice kind="warn">
           <div>

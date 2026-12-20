@@ -19,6 +19,7 @@ import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { NeedsBoard } from '../components/NeedsBoard'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
+import { t } from '../i18n'
 
 /** Offers already tabled, awaiting each camp. */
 const STANDING_OFFER_COLS = sortColumns<FaHubRowView>()([
@@ -257,7 +258,7 @@ export function FreeAgentMarketScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Free Agents">
+      <ScreenHeader title={t('screen.freeAgents')}>
         <span className="muted small">The open market — every talk starts with his agent</span>
       </ScreenHeader>
       <ScreenStateNotices loading={loading && !hub} error={error} empty={false} emptyText="" />

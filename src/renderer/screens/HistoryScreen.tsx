@@ -33,6 +33,7 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
   { key: 'value', label: 'Value', value: (e) => e.value, align: 'right' },
 ])
 import { useClient, useScreenData } from '../hooks/useSim'
+import { col } from '../i18n/columns'
 
 /* ── tab ids ── */
 type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts'
@@ -609,7 +610,7 @@ function HallBallotTable(props: { rows: HallBallotRow[]; eligibleLabel: (r: Hall
   return (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Name</th><th>Pos</th><th>Last season</th><th>Career</th><th className="num">Status</th></tr></thead>
+        <thead><tr><th>{col('Name')}</th><th>{col('Pos')}</th><th>Last season</th><th>Career</th><th className="num">{col('Status')}</th></tr></thead>
         <tbody>
           {props.rows.map((r) => (
             <tr key={`${r.name}-${r.lastSeason}`}>
@@ -657,7 +658,7 @@ function HallTab(props: { hall: HallView }): JSX.Element {
         <Panel title={`Class of ${pending.year}`}>
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Name</th><th>Category</th><th>Career</th><th className="num">Wait</th></tr></thead>
+              <thead><tr><th>{col('Name')}</th><th>Category</th><th>Career</th><th className="num">Wait</th></tr></thead>
               <tbody>
                 {pending.entries.map((e) => (
                   <tr key={e.name}>
@@ -940,7 +941,7 @@ function DraftGradesTab(props: { classes: DraftClassHistoryView[] }): JSX.Elemen
           <table className="table">
             <thead>
               <tr>
-                <th>Club</th>
+                <th>{col('Club')}</th>
                 <th className="num">Grade</th>
                 {horizons.map((y) => <th key={y} className="num">{y} yrs</th>)}
                 <th className="num">Picks</th>

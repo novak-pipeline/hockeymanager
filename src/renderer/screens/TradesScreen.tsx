@@ -31,6 +31,7 @@ import {
   DEFAULT_ASSET_FILTERS, activeAssetFilterCount, browseAssets,
   type AssetFilters, type AssetGroup, type AssetRow, type AssetSort,
 } from '../lib/tradeAssets'
+import { t } from '../i18n'
 
 // ─── asset chips ──────────────────────────────────────────────────────────────
 
@@ -2073,7 +2074,7 @@ export function TradesScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Trade Centre">
+      <ScreenHeader title={t('screen.tradeCentre')}>
         {data?.deadlineLive && (
           <button className="btn btn-primary" onClick={() => nav.navigate('deadlineDay')}>
             ← Back to Deadline Day · {data.deadlineLive.label}

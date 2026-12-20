@@ -31,6 +31,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { toast, bumpRefresh } from '../components/store'
 import { askChoice } from '../components/ChoiceDialog'
 import { PlayerLink } from '../components/NavContext'
+import { t } from '../i18n'
 
 function fitColor(fit: number): string {
   if (fit >= 78) return 'var(--success)'
@@ -281,7 +282,7 @@ export function JobMarketScreen(): JSX.Element {
 
   return (
     <section className="stack">
-      <ScreenHeader title="Job Market">
+      <ScreenHeader title={t('screen.jobMarket')}>
         <input
           className="input"
           placeholder="Search by name, system or nation…"

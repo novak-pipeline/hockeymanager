@@ -9,6 +9,8 @@ import { FlagIcon } from '../components/FlagIcon'
 import { fmtMoney } from '../components/format'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 function stars5(v: number): string {
   const full = Math.floor(v)
@@ -48,7 +50,7 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
     <section className="stack">
       <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-3)' }}>
         {nav.canGoBack && <button className="btn btn-ghost small" onClick={nav.goBack}>← Back</button>}
-        <ScreenHeader title={data?.name ?? 'Scout'} />
+        <ScreenHeader title={data?.name ?? t('screen.scout')} />
       </div>
       <ScreenStateNotices loading={loading} error={error} empty={!data} emptyText="Scout not found." />
 
@@ -164,7 +166,7 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                     </div>
                     <div className="table-wrap" style={{ maxHeight: 540, overflowY: 'auto' }}>
                       <table className="table">
-                        <thead><tr><th>Player</th><th className="num">Pos</th><Th k="age" label="Age" /><th>Club</th><Th k="current" label="Current" /><Th k="potential" label="Potential" /><Th k="knowledge" label="Know." /></tr></thead>
+                        <thead><tr><th>{col('Player')}</th><th className="num">{col('Pos')}</th><Th k="age" label="Age" /><th>{col('Club')}</th><Th k="current" label="Current" /><Th k="potential" label="Potential" /><Th k="knowledge" label="Know." /></tr></thead>
                         <tbody>
                           {rows.map((p) => (
                             <tr key={p.playerId}>

@@ -12,6 +12,7 @@ import { PlayerLink, TeamLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { t } from '../i18n'
 
 /** The analyst board. "Move" only exists once there is a previous board. */
 function analystCols(showMove: boolean, showOdds: boolean) {
@@ -97,7 +98,7 @@ export function DraftRankingsScreen(): JSX.Element {
 
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title="Recruitment — Draft Board">
+      <ScreenHeader title={t('screen.recruitmentBoard')}>
         <span className="muted small">The public book on the draft-eligible class. Every club reads it — your edge is what your own scouts see that it doesn&apos;t.</span>
       </ScreenHeader>
       <ScreenStateNotices

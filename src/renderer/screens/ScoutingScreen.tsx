@@ -33,6 +33,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { bumpRefresh, useUiStore } from '../components/store'
+import { col } from '../i18n/columns'
 
 /** Clickable scout name → his profile page. */
 function ScoutLink({ scoutId, name }: { scoutId: string; name: string }): JSX.Element {
@@ -312,7 +313,7 @@ function CoverageTable({ title, rows }: { title: string; rows: ScoutCoverageRow[
             <thead>
               <tr>
                 <th>{title.includes('Nation') ? 'Nation' : 'League'}</th>
-                <th className="num">Players</th>
+                <th className="num">{col('Players')}</th>
                 <th style={{ width: 150 }}>All</th>
                 <th style={{ width: 150 }}>Youth</th>
               </tr>
@@ -396,7 +397,7 @@ function ScoutAssignmentList({ scouts }: { scouts: ScoutCardView[] }): JSX.Eleme
       </p>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Staff Member</th><th>Assignment</th><th className="num">Ability</th></tr></thead>
+          <thead><tr><th>Staff Member</th><th>Assignment</th><th className="num">{col('Ability')}</th></tr></thead>
           <tbody>
             {scouts.map((s) => (
               <tr key={s.scoutId}>
@@ -460,8 +461,8 @@ function WatchListPanel({ data, onUnwatch, onNote }: {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Player</th><th className="num">Pos</th><th className="num">Age</th><th>Club</th>
-                  <th>Current</th><th>Potential</th><th style={{ width: 140 }}>Read</th>
+                  <th>{col('Player')}</th><th className="num">{col('Pos')}</th><th className="num">{col('Age')}</th><th>{col('Club')}</th>
+                  <th>Current</th><th>{col('Potential')}</th><th style={{ width: 140 }}>Read</th>
                   <th>Watching since</th><th></th>
                 </tr>
               </thead>
@@ -1416,15 +1417,15 @@ function PlayerSearchTab({ onToggleWatch, shortlist }: {
                     <th></th>
                     {shortlist && <th title="The grade on our scout's report">Gr</th>}
                     <SortTh col="name">Player</SortTh>
-                    <th className="num">Pos</th>
+                    <th className="num">{col('Pos')}</th>
                     <SortTh col="age" num>Age</SortTh>
                     <th className="num">Sh</th>
-                    <th>Club</th><th>Lge</th><th>Contract</th>
+                    <th>{col('Club')}</th><th>Lge</th><th>{col('Contract')}</th>
                     <SortTh col="salary" num>Cap hit</SortTh>
-                    <th className="num" title="Games played this season — public information">GP</th>
-                    <th className="num">G</th><th className="num">A</th>
+                    <th className="num" title="Games played this season — public information">{col('GP')}</th>
+                    <th className="num">{col('G')}</th><th className="num">{col('A')}</th>
                     <SortTh col="points" num>P</SortTh>
-                    {f.archetypes.length > 0 && <th>Type</th>}
+                    {f.archetypes.length > 0 && <th>{col('Type')}</th>}
                     {attrCols.map((k) => <th key={k} className="num" title={`${attrLabel(k)}: your scouts' read`}>{attrAbbr(k)}</th>)}
                     <SortTh col="current">Current</SortTh>
                     <SortTh col="potential">Potential</SortTh>
