@@ -89,6 +89,15 @@ Keyboard: Tab reaches the sidebar, the topbar and the page; Enter presses; Escap
 Space continues; Ctrl+K opens the palette. `node scripts/dev/deck-pad.mjs` drives the built app with a scripted
 gamepad and the keyboard and prints PASS/FAIL per step.
 
+Shortcuts (`src/renderer/lib/shortcuts.ts` is the one table; `hooks/useShortcuts.ts` acts on it; **?** lists them,
+with the pad button beside each key it matches, plus the keys of the screen you are on): F1 the GM Encyclopedia,
+Ctrl+S save, Alt+Left back, **[ ]** previous/next page tab (the pad's LB/RB), **{ }** previous/next sidebar item
+(LT/RT), and go-to letters H Home, I Inbox, R Roster, T Tactics, C Calendar, S Standings, X Trades, F Finances,
+N The Feed (O the office, as before). They never take a key the pad sends into the page (Enter, Esc, Space, the
+arrows, Ctrl+K) or Tab; they do nothing while typing, under an open dialog, in the office or while a game is watched
+(there only **?** works, and lists the match keys); the scout report triage keeps its own S, L and P.
+`shortcuts.test.ts` fails on a clash.
+
 ## 3. Cloud saves (Steam Auto-Cloud, no SDK)
 
 The save folder is ready for Auto-Cloud:

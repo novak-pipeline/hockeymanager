@@ -31,7 +31,7 @@ function visible(el: HTMLElement): boolean {
 }
 
 /** The topmost open dialog, else the whole page: focus never leaves a modal. */
-function scope(): HTMLElement {
+export function scope(): HTMLElement {
   const modals = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], .modal-backdrop, [role="dialog"]')).filter(visible)
   return modals[modals.length - 1] ?? document.body
 }
@@ -85,12 +85,12 @@ function press(): void {
   cur.click()
 }
 
-function back(): void {
+export function back(): void {
   const btn = document.querySelector<HTMLElement>('.topnav button[aria-label="Back"], .topnav-back, .mk-back')
   if (btn && visible(btn) && !(btn as HTMLButtonElement).disabled) btn.click()
 }
 
-function clickRel(selector: string, activeSel: string, step: 1 | -1): void {
+export function clickRel(selector: string, activeSel: string, step: 1 | -1): void {
   const tabs = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(visible)
   const i = nextTab(tabs.length, tabs.findIndex((t) => t.matches(activeSel)), step)
   if (i < 0) return

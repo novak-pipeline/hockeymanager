@@ -87,6 +87,8 @@ import { WrappedHost } from './components/WrappedOverlay'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
 import { useA11y } from './lib/accessibility'
+import { useShortcuts } from './hooks/useShortcuts'
+import { ShortcutOverlay } from './components/ShortcutOverlay'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -1056,6 +1058,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     void writeSave(SAVE_SLOT, suggestedSaveName)
   }
 
+  // Keyboard shortcuts and the "?" list of them (lib/shortcuts.ts).
+  const [keysOpen, setKeysOpen] = useState(false)
+  const onSaveRef = useRef(onSave)
+  onSaveRef.current = onSave
+  const saveByKey = useCallback(() => onSaveRef.current(), [])
+  useShortcuts({ nav: navApi, watched: watched !== null, officeOpen, overlayOpen: keysOpen, setOverlay: setKeysOpen, onSave: saveByKey })
+
   /** Load a chosen slot into the running career (F6: the GM picks the save;
    *  it no longer silently opens whichever file was newest). */
   const openSlot = (slot: string, label: string): void => {
@@ -1105,6 +1114,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     <NavContext.Provider value={navApi}>
       <ActionsContext.Provider value={actions}>
         <TeamColorsProvider>
+        {keysOpen && <ShortcutOverlay screen={watched ? 'match' : nav.screen} onClose={() => setKeysOpen(false)} />}
         {watched ? (
           <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
