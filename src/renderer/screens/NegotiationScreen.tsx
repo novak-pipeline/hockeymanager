@@ -111,15 +111,22 @@ export function NegotiationScreen(): JSX.Element {
     // contract opens at his ask less a sliver; the range is too small to haggle.
     const entry = v.kind === 'entryLevel'
     const open = entry ? v.askSalary : Math.round((v.askSalary * 0.92) / 25_000) * 25_000
+    // Everything but the money starts where his camp asked: the clause he wants
+    // (when he can have one) and the signing bonus. Until 2026-12-20 the
+    // builder opened with no clause and no bonus, so tabling his full asking
+    // salary and term was refused for terms the GM never chose to drop
+    // (docs/CONTRACTS-AUDIT.md). Take them out yourself if you won't give them.
+    const clauseOk = !entry && (v.limits?.clauseAllowed ?? false)
+    const bonus = v.askBonusPct
     setYears(v.askYears)
-    setBonusPct(entry ? v.askBonusPct : 0)
-    setClause('none')
+    setBonusPct(bonus)
+    setClause(clauseOk ? v.askClause : 'none')
     setListSize(10)
     setTwoWay(v.askTwoWay ?? false)
     setMinorSalary(v.askMinorSalary ?? Math.round((open * 0.2) / 5_000) * 5_000)
     setPerfBonus(v.askPerfBonus ?? 0)
     setSalary(open)
-    setPay(shapedStructure(open, v.askYears, 'flat', 0))
+    setPay(shapedStructure(open, v.askYears, 'flat', entry ? 0 : bonus))
   }, [])
 
   useEffect(() => {
@@ -571,7 +578,7 @@ export function NegotiationScreen(): JSX.Element {
 
                       {limits?.clauseAllowed ? (
                         <div className="row-between" style={{ fontSize: 12.5, gap: 8 }}>
-                          <span>Trade clause</span>
+                          <span>Trade clause{view.askClause !== 'none' && <span className="muted"> (he wants {view.askClause === 'full' ? 'a no-move' : 'a list'})</span>}</span>
                           <div className="row" style={{ gap: 4, alignItems: 'center' }}>
                             {(['none', 'modified', 'full'] as const).map((c) => (
                               <button

@@ -210,6 +210,16 @@ function roomBattery(c0: any, label: string): any {
     }
     const yrs = ask.years
     one('ask', 1, yrs)
+    {
+      // What the offer builder seeds (NegotiationScreen seedBuilder), at his full
+      // asking salary: his clause when allowed, his signing bonus.
+      const v2 = fresh(pid)
+      const clauseOk = v2?.limits?.clauseAllowed ?? false
+      const o = { ...offerOf(ask.salary, yrs, clauseOk ? ask.clause : 'none'), signingBonusPct: ask.signingBonusPct ?? 0 }
+      const r = c.submitNegotiationOffer(pid, o)
+      const st = c.negotiations.get(pid)
+      row.scenarios['ask as seeded'] = { verdict: st.rounds.at(-1)?.verdict ?? '?', status: st.status, msg: r.message, agent: (st.rounds.at(-1)?.agentLines ?? []).join(' ').slice(0, 260), clause: o.clause, bonus: o.signingBonusPct }
+    }
     one('0.95', 0.95, yrs)
     one('0.90', 0.9, yrs)
     one('0.85', 0.85, yrs)
@@ -367,7 +377,7 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
           const user = s.team === c.userTeam.abbreviation
           signings.push({
             ...w, kind, user, team: s.team, prevTeam: p0?.team ?? '-', name: p.name, pos: p.position, age: p.age,
-            ovr: ratedOverall(p), pot: ratedPotential(p), status, salary: r2(s.salary / 1e6), capPct: r2((s.salary / cap) * 100), years: s.expiry - (c.phase === 'offseason' ? c.year : c.year - 1),
+            ovr: ratedOverall(p), pot: ratedPotential(p), status, salary: r2(s.salary / 1e6), capPct: r2((s.salary / cap) * 100), years: s.yrs, // the contract's own term (expiry minus the year misreads a summer deal, which starts next season)
             askPct: r2(s.salary / Math.max(1, askTerms(p, c.year).salary)), prevSalary: r2((p0?.salary ?? 0) / 1e6), clause: p.contract.clause ?? (p.contract.noTradeClause ? 'ntc' : 'none'),
             year: c.year,
           })
