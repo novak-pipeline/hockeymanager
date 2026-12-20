@@ -3047,6 +3047,20 @@ export interface GMProfileView {
   earnings?: { total: number; lines: Array<{ year: number; teamAbbr: string; kind: 'salary' | 'bonus' | 'payout'; amount: number; note: string }> }
   legacy?: { score: number; label: string; turnarounds: number; clubsManaged: number }
   journeyman?: Array<{ id: string; label: string; done: boolean; progress: string }>
+  /** What his career reputation does (docs/GM-CAREER-AUDIT.md). Additive. */
+  nameEffects?: {
+    /** Board patience added each September. */
+    patience: number
+    /** Free-agent preference for his club, % of an offer. */
+    agentEdgePct: number
+    /** Trust points at the trade table. */
+    tradeTrust: number
+    /** Rating points on the coaches who want his jobs. */
+    coachPull: number
+    /** Contract ask points at a new club, and a nobody's. */
+    askPoints: number
+    askBase: number
+  }
   /** Career setting: the board may dismiss the GM. */
   boardCanFire?: boolean
   /** Why the GM is between jobs, when he is. */

@@ -64,6 +64,37 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
   )
 }
 
+/** What the GM's career reputation buys, in the game's own numbers. */
+export function NamePanel(props: { profile: GMProfileView }): JSX.Element | null {
+  const p = props.profile
+  const fx = p.nameEffects
+  if (!fx) return null
+  const none = t('gm.name.none')
+  const rows: Array<[string, string]> = [
+    [t('gm.name.rowInterview'), t('gm.name.interview', { rep: p.reputation })],
+    [t('gm.name.rowBoard'), fx.patience > 0 ? t('gm.name.patience', { n: fx.patience }) : none],
+    [t('gm.name.rowAgents'), fx.agentEdgePct > 0 ? t('gm.name.agents', { pct: fx.agentEdgePct }) : none],
+    [t('gm.name.rowTrade'), fx.tradeTrust > 0 ? t('gm.name.trade', { n: fx.tradeTrust }) : none],
+    [t('gm.name.rowCoaches'), fx.coachPull > 0 ? t('gm.name.coaches', { n: fx.coachPull }) : none],
+    [t('gm.name.rowContract'), t('gm.name.contract', { ask: fx.askPoints, base: fx.askBase })],
+  ]
+  return (
+    <Panel title={t('gm.name.title')}>
+      <table className="table" style={{ width: '100%' }}>
+        <tbody>
+          {rows.map(([k, v]) => (
+            <tr key={k}>
+              <td className="muted small" style={{ width: 130, verticalAlign: 'top', whiteSpace: 'nowrap' }}>{k}</td>
+              <td className="small" style={{ opacity: v === none ? 0.6 : 1, whiteSpace: 'normal', lineHeight: 1.45 }}>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="muted small" style={{ marginTop: 8, lineHeight: 1.5 }}>{t('gm.name.how')}</div>
+    </Panel>
+  )
+}
+
 export function IdentityPanel(props: { profile: GMProfileView }): JSX.Element | null {
   const p = props.profile
   if (!p.legacy) return null

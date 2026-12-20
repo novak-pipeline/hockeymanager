@@ -129,7 +129,40 @@ export function startStint(gm: GMState, year: number, teamId: string, teamAbbr: 
   gm.stints.push({ teamId, teamAbbr, teamName, fromYear: year, toYear: null, seasons: 0, wins: 0, losses: 0, playoffApps: 0, cupWins: 0 })
 }
 
-export type GMTier = 'Unproven' | 'Journeyman' | 'Respected' | 'Established' | 'Elite' | 'Legendary'
+export type GMTier = 'Unproven' | 'Out of favour' | 'Journeyman' | 'Respected' | 'Established' | 'Elite' | 'Legendary'
+
+/** The tier read with the years behind it: a low name after three or more
+ *  seasons is not "unproven" (he has been proven, and the league did not like
+ *  it); it is out of favour, and a good season mends it. */
+export function reputationTierFor(rep: number, seasons: number): GMTier {
+  const t = reputationTier(rep)
+  return t === 'Unproven' && seasons >= 3 ? 'Out of favour' : t
+}
+
+/**
+ * What a GM's name does in the game, read off his career reputation (0-100).
+ * Upside only: a name above 50 buys room, a name at or below it costs nothing
+ * here (a bad name already costs jobs and contract room). Small next to the
+ * real levers (money, term, results), and the same numbers the GM Career
+ * screen shows.
+ */
+export interface ReputationEffects {
+  /** Board patience points added when the season's mandate is set (0-10). */
+  patience: number
+  /** Free-agent preference for his club, as a fraction of an offer (0-0.01). */
+  agentEdge: number
+  /** Points added to rival GMs' trust at the trade table (0-4). */
+  tradeTrust: number
+}
+
+export function reputationEffects(rep: number): ReputationEffects {
+  const up = Math.max(0, Math.min(50, rep - 50)) / 50
+  return {
+    patience: Math.round(up * 10),
+    agentEdge: Math.round(up * 0.01 * 10000) / 10000,
+    tradeTrust: Math.round(up * 4),
+  }
+}
 
 export function reputationTier(rep: number): GMTier {
   if (rep >= 92) return 'Legendary'

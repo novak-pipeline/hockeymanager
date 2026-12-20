@@ -226,7 +226,8 @@ import { buildSponsors, sponsorTotal, sponsorKindLabel } from '@engine/league/sp
 import {
   createGMState,
   recordSeasonResult,
-  reputationTier,
+  reputationTierFor,
+  reputationEffects,
   endStint,
   startStint,
   currentStint,
@@ -257,7 +258,7 @@ import {
   GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
 } from '@engine/career/consequenceWords'
 import {
-  baseOffer, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
+  baseOffer, askAllowance, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
   legacyScore, legacyLabel, journeymanTrack, noteSeasonForTrack, approachesFor, departureReputation,
   type ContractAsk, type GMClauses,
 } from '@engine/league/gmContract'
@@ -19210,6 +19211,7 @@ export class Career {
           ? { pitched: this.cq.pitch.mandate as Mandate } : {}),
       })
       this.boardState = boardResult.state
+      this.nameOnTheBoard()
       if (this.cq.pitch && this.cq.pitch.forYear === newYear) {
         if (this.cq.pitch.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
         this.cq.pitch = null
@@ -24673,7 +24675,9 @@ export class Career {
     const wasOurs = (this.chronicle.provenance.find(([id]) => id === pid)?.[1].acquisitions ?? []).some((a) => a.teamId === (this.userTeamId as string))
     // Consequences: a players' GM draws free agents.
     const name = this.cq.identity.labels.includes('playersGm') ? 0.01 : 0
-    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0) + name))
+    // His career name: agents steer clients toward a GM who wins (upside only).
+    const career = this.gmStateInternal ? reputationEffects(this.gmStateInternal.reputation).agentEdge : 0
+    return Math.max(-0.04, Math.min(0.04, 0.015 * tilt + 0.015 * rep + 0.15 * pitch + (wasOurs ? 0.01 : 0) + name + career))
   }
 
   /**
@@ -38749,7 +38753,7 @@ export class Career {
     return {
       name: gm.name,
       reputation: gm.reputation,
-      tier: reputationTier(gm.reputation),
+      tier: reputationTierFor(gm.reputation, gm.seasons),
       seasons: gm.seasons,
       wins: gm.wins,
       losses: gm.losses,
@@ -38776,6 +38780,7 @@ export class Career {
         lines: [...this.cq.money.earnings].reverse().slice(0, 12).map((e) => ({ year: e.year, teamAbbr: e.teamAbbr, kind: e.kind, amount: e.amount, note: e.note })),
       },
       legacy: { score: legacy, label: legacyLabel(legacy), turnarounds: this.cq.money.turnarounds.length, clubsManaged: clubs },
+      nameEffects: this.nameEffects(),
       journeyman: journeymanTrack({ clubsManaged: clubs, turnarounds: this.cq.money.turnarounds.length, winningClubs: this.cq.money.winningClubs.length, cupClubs: this.cq.money.cupClubs.length }),
       boardCanFire: this.cq.boardCanFire,
       betweenJobs: this.boardState.firedAtYear !== null ? (this.cq.betweenJobs ?? 'fired') : null,
@@ -38789,13 +38794,36 @@ export class Career {
     }
   }
 
+  /** What the GM's career reputation does, in the numbers the game uses
+   *  (reputationEffects, staffPull, askAllowance): the GM Career screen's
+   *  "What your name does" panel. */
+  private nameEffects(): NonNullable<GMProfileView['nameEffects']> {
+    const gm = this.ensureGM()
+    const fx = reputationEffects(gm.reputation)
+    return {
+      patience: fx.patience,
+      agentEdgePct: Math.round(fx.agentEdge * 1000) / 10,
+      tradeTrust: fx.tradeTrust,
+      coachPull: Math.min(5, Math.round(Math.max(0, gm.reputation - 50) / 6)),
+      askPoints: askAllowance(gm.reputation, this.legacyNow()),
+      askBase: askAllowance(0, 0),
+    }
+  }
+
+  /** Board patience his name buys when a season's mandate is set. */
+  private nameOnTheBoard(): void {
+    const rep = this.gmStateInternal?.reputation
+    if (rep === undefined) return
+    this.boardState.patience = Math.min(100, this.boardState.patience + reputationEffects(rep).patience)
+  }
+
   /** Open GM vacancies the user can take (populated when he's fired). */
   getGMJobMarket(): GMJobMarketView {
     this.ensureGMJobMarket()
     const gm = this.ensureGM()
     return {
       reputation: gm.reputation,
-      tier: reputationTier(gm.reputation),
+      tier: reputationTierFor(gm.reputation, gm.seasons),
       available: this.boardState.firedAtYear !== null,
       openings: (this.gmJobMarket ?? []).map((o) => ({
         teamId: o.teamId,
@@ -38910,6 +38938,7 @@ export class Career {
       ...(pitched ? { pitched } : {}),
     })
     this.boardState = boardResult.state
+    this.nameOnTheBoard()
     this.cqAfterHire(newTeam, deal, terms, pitched, oldTeamId, oldTeamName)
     // (Every NHL club already has a locker room from initLockerRooms — no rebuild needed.)
 
@@ -39202,7 +39231,8 @@ export class Career {
   /** How a rival reads you at the table: your history with his club, tilted
    *  a little by your name around the league (the upside of a good one). */
   private tableRelationship(teamId: string): number {
-    return Math.max(0, Math.min(100, this.relationshipWith(teamId) + standingTilt(this.gmRep.standing)))
+    const career = this.gmStateInternal ? reputationEffects(this.gmStateInternal.reputation).tradeTrust : 0
+    return Math.max(0, Math.min(100, this.relationshipWith(teamId) + standingTilt(this.gmRep.standing) + career))
   }
 
   /**
