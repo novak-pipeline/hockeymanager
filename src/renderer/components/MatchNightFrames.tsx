@@ -9,6 +9,7 @@
  */
 import type { CSSProperties } from 'react'
 import type { MatchDayPreviewView, PostgameReceiptView } from '@engine/career/views'
+import { col } from '../i18n/columns'
 
 const label: CSSProperties = {
   fontSize: 10.5,
@@ -243,7 +244,7 @@ export function PostgameFrame({
                 <th key={c} style={{ textAlign: 'right', paddingLeft: 12, fontWeight: 700 }}>{c}</th>
               ))}
               <th style={{ textAlign: 'right', paddingLeft: 12, fontWeight: 700 }}>T</th>
-              <th style={{ textAlign: 'right', paddingLeft: 14, fontWeight: 700 }}>SOG</th>
+              <th style={{ textAlign: 'right', paddingLeft: 14, fontWeight: 700 }}>{col('SOG')}</th>
             </tr>
           </thead>
           <tbody>

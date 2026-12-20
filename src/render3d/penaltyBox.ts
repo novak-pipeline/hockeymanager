@@ -1,0 +1,66 @@
+/** Schedule box occupancy once, on playback time, from the stopped game clock. */
+import { playAbsT, type GameStream } from '@domain'
+import { boxSpot, BOX_CX, type BenchLook } from './benchPeople'
+
+type Side = 'home' | 'away'
+export interface Stay {
+  id: string
+  side: Side
+  t: number
+  end: number
+  minutes: number
+  seat: number
+  early: boolean
+}
+
+export function boxSchedule(stream: GameStream, side: ReadonlyMap<string, Side>): Stay[] {
+  const clock = (e: { period: number; t: number }): number => (e.period - 1) * 1200 + e.t
+  const frames = stream.filter(e => e.type === 'frame')
+  const stays: Stay[] = []
+  for (const e of stream) {
+    if (e.type === 'goal' && e.strength === 'pp') {
+      const scoring = side.get(e.scorer)
+      const minor = stays.find(p => p.side !== scoring && p.minutes <= 2 && p.t < playAbsT(e) && p.end > playAbsT(e))
+      if (scoring && minor) {
+        minor.end = playAbsT(e)
+        minor.early = true
+      }
+    }
+    if (e.type !== 'penalty') continue
+    const team = side.get(e.player)
+    if (!team) continue
+    const t = playAbsT(e)
+    const expiry = clock(e) + e.minutes * 60
+    const frame = frames.find(f => clock(f) >= expiry)
+    const end = frame ? playAbsT(frame) - (clock(frame) - expiry) : e.playT === undefined ? t + e.minutes * 60 : Infinity
+    const seat = stays.some(p => p.side === team && p.end > t && p.seat === 0) ? 1 : 0
+    stays.push({ id: e.player, side: team, minutes: e.minutes, t, end, seat, early: false })
+  }
+  return stays
+}
+
+const ramp = (x: number): number => {
+  const u = Math.min(1, Math.max(0, x))
+  return u * u * (3 - 2 * u)
+}
+
+export function crossing(p: Stay, t: number): boolean {
+  return t >= p.end && t < p.end + (p.early ? 1.85 : 0.85)
+}
+
+export function boxPose(p: Stay, t: number, yaw: number) {
+  const left = p.end - t
+  const seat = boxSpot(p.side, p.seat)
+  const rise = ramp((p.early ? -left : 1.25 - left) / 0.55)
+  const step = ramp((p.early ? -left - 0.35 : 0.8 - left) / 0.8)
+  const exit = ramp((-left - (p.early ? 1 : 0)) / 0.85)
+  const x = seat.x + (BOX_CX[p.side] - seat.x) * step
+  const z = seat.z + 2.7 * step + 5.5 * exit
+  const look: BenchLook = {
+    clip: 'bench_standup', at: 1.33 * rise, dy: -0.6 * exit,
+    lean: 0.08 + (p.early ? 0 : 0.34 * ramp((8 - left) / 6)) * (1 - rise),
+    yaw: 0, headYaw: Math.max(-0.95, Math.min(0.95, yaw)) * (1 - step),
+    headPitch: -0.1, stick: 'held', standing: rise > 0.5,
+  }
+  return { x, z, look }
+}

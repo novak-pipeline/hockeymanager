@@ -2,8 +2,9 @@
  * PhoneCallOverlay — the "living phone".
  *
  * When somebody needs the GM's ear, the phone rings in the corner. You answer and
- * the caller SPEAKS — in his own voice, saying only what he'd actually say — and
- * you can take it into the room (deep-links to where you respond) or hang up.
+ * the card shows what the caller says — only what he'd actually say — and you can
+ * take it into the room (deep-links to where you respond) or hang up. Calls are
+ * text only (synthesised voices were removed 2026-12-13); the ring is a soft SFX.
  * Callers ring in priority order:
  *   • the club OWNER, when he has a directive (rare, top stakes);
  *   • a rival GM with a BLOCKBUSTER trade offer (a deal touching a ≥78-OVR
@@ -14,14 +15,9 @@
  *   1. It rings only when someone is genuinely on the line. An authored dilemma
  *      that is pure narration ("Two clubs have called about him…") is a scene in
  *      your office, not a call, and stays in the inbox where its news item points.
- *   2. It speaks only spoken words — never the card's narration or its UI hints.
- *
- * Latency: neural synthesis runs on the renderer's main thread, so the opening of
- * the line is synthesised WHILE THE PHONE IS RINGING and the card is painted
- * before speech is started. Answering is then immediate rather than a multi-second
- * freeze (see lib/kokoroVoice.ts for the measurements).
+ *   2. It shows only spoken words — never the card's narration or its UI hints.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { InboxView, OwnerRequestView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -29,7 +25,6 @@ import { useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
 import { Icon } from './primitives'
 import { Icons } from './icons'
-import { speakAs, cancelSpeech, prewarmSpeech } from '../lib/speak'
 import { pickCall, type PhoneCall } from '../lib/phoneCalls'
 
 const SEEN_KEY = 'hockey.phone.seen'
@@ -38,11 +33,6 @@ const SEEN_KEY = 'hockey.phone.seen'
  *  it, hanging up on one caller instantly rang the next in priority order — which
  *  is how three open items turned into the phone never leaving your ear. */
 const COOLDOWN_MS = 45_000
-
-/** How long after the phone appears before we synthesise the opening line. Long
- *  enough for the card's entrance animation to finish (synthesis blocks the main
- *  thread), short enough that a fast answer still lands on a warm cache. */
-const PREWARM_DELAY_MS = 700
 
 /**
  * Call ids are per-career counters (`i0`, `o1`, …) that restart from zero every
@@ -53,13 +43,25 @@ export function resetPhoneSeen(): void {
   try { localStorage.removeItem(SEEN_KEY) } catch { /* ignore */ }
 }
 
-function seenSet(): Set<string> {
+/** The calls already answered or declined (the office reads it to know whether the phone rings). */
+export function seenSet(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]') as string[])
   } catch {
     return new Set()
   }
 }
+const LOG_KEY = 'hockey.phone.log'
+
+/** The office's call log: the last ten calls taken or declined, newest first. */
+export interface CallLogEntry { id: string; callerName: string; callerRole: string; answered: boolean; at: number }
+export function readCallLog(): CallLogEntry[] {
+  try { return JSON.parse(localStorage.getItem(LOG_KEY) ?? '[]') as CallLogEntry[] } catch { return [] }
+}
+function logCall(e: CallLogEntry): void {
+  try { localStorage.setItem(LOG_KEY, JSON.stringify([e, ...readCallLog().filter((x) => x.id !== e.id)].slice(0, 10))) } catch { /* ignore */ }
+}
+
 function markSeen(id: string): void {
   const s = seenSet()
   s.add(id)
@@ -109,9 +111,16 @@ function playPhoneRing(): () => void {
   }
 }
 
-export function PhoneCallOverlay(): JSX.Element | null {
+/**
+ * Loop audit F4: never more than one modal layer. `hold` is set by the shell
+ * while something else already owns the GM's attention (an open scene room,
+ * the processing overlay, a press conference): the call waits, it is not lost.
+ * `onLive` tells the shell when a call is on screen, so a presser waits too.
+ */
+export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolean) => void; onDone?: (acted: boolean) => void } = {}): JSX.Element | null {
   const client = useClient()
   const nav = useNav()
+  const atTradeDesk = nav.screen === 'trades' || nav.screen === 'deadlineDay'
   const { data: inbox } = useScreenData<InboxView>(
     () => client.getInbox(),
     (r) => (r.type === 'inbox' ? r.inbox : null),
@@ -137,8 +146,15 @@ export function PhoneCallOverlay(): JSX.Element | null {
   const call = useMemo<PhoneCall | null>(() => {
     const seen = seenSet()
     for (const id of dismissed) seen.add(id)
-    return pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, seen })
-  }, [inbox, ownerReq, staff, trades, dismissed])
+    return pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, seen, atTradeDesk })
+  }, [inbox, ownerReq, staff, trades, dismissed, atTradeDesk])
+
+  // An offer the GM has read on the desk has been put to him: its call never
+  // rings afterwards either (that was the duplicate on top of the open scene).
+  useEffect(() => {
+    if (!atTradeDesk) return
+    for (const o of trades?.incoming ?? []) markSeen(`trade:${o.offerId}`)
+  }, [atTradeDesk, trades])
 
   // Hold the line for the cooldown after a hang-up, then re-check.
   const now = Date.now()
@@ -149,7 +165,10 @@ export function PhoneCallOverlay(): JSX.Element | null {
     return () => clearTimeout(t)
   }, [quiet])
 
-  const live = quiet ? null : call
+  const live = quiet || props.hold ? null : call
+  const onLive = props.onLive
+  const isLive = live !== null
+  useEffect(() => { onLive?.(isLive) }, [onLive, isLive])
 
   // A different caller means a different call: never leave the card sitting in
   // the "on the line" state showing a man who was never answered (and who would
@@ -160,57 +179,28 @@ export function PhoneCallOverlay(): JSX.Element | null {
     if (answered) setAnswered(false)
   }
 
-  // Ring while it's unanswered — and spend the ring synthesising the opening of
-  // what he's about to say, so Answer doesn't pay for it. Held back a beat so the
-  // synthesis (which blocks the main thread) lands after the card has animated in
-  // rather than stuttering its entrance.
+  // Ring while it's unanswered.
   const ringStopRef = useRef<(() => void) | null>(null)
   useEffect(() => {
     ringStopRef.current?.()
     if (!live || answered) { ringStopRef.current = null; return }
-    const stopRing = playPhoneRing()
-    const warm = window.setTimeout(
-      () => prewarmSpeech(live.voice, live.spoken, { seed: live.callerName }),
-      PREWARM_DELAY_MS,
-    )
-    ringStopRef.current = () => { stopRing(); clearTimeout(warm) }
+    ringStopRef.current = playPhoneRing()
     return () => { ringStopRef.current?.(); ringStopRef.current = null }
-  }, [live?.id, live?.voice, live?.spoken, live?.callerName, answered])
-
-  const speakIt = useCallback((c: PhoneCall) => {
-    speakAs(c.voice, c.spoken, { seed: c.callerName, importance: 3 })
-  }, [])
-
-  // A deferred "speak on answer" that a hang-up in the same beat must be able to
-  // call off, or the handset talks after you've put it down.
-  const deferredSpeak = useRef<number | null>(null)
-  const cancelDeferredSpeak = (): void => {
-    if (deferredSpeak.current !== null) { clearTimeout(deferredSpeak.current); deferredSpeak.current = null }
-  }
+  }, [live?.id, answered])
 
   if (!live) return null
 
   const answer = (): void => {
     setAnswered(true)
-    // Paint the answered card BEFORE synthesis starts. Neural synthesis blocks
-    // the main thread; starting it inside the click handler meant React's render
-    // was queued behind it and the card visibly hung until the whole message had
-    // been synthesised. Two frames' grace is inaudible and keeps the UI honest
-    // even on a cold (un-prewarmed) line.
-    cancelDeferredSpeak()
-    deferredSpeak.current = window.setTimeout(() => {
-      deferredSpeak.current = null
-      speakIt(live)
-    }, 32)
   }
   const hangUp = (act: boolean): void => {
-    cancelDeferredSpeak()
-    cancelSpeech()
     markSeen(live.id)
+    logCall({ id: live.id, callerName: live.callerName, callerRole: live.callerRole, answered, at: Date.now() })
     setAnswered(false)
     setDismissed((d) => [...d, live.id])
     quietUntil.current = Date.now() + COOLDOWN_MS
     if (act) nav.navigate(live.actionTarget)
+    props.onDone?.(act)
   }
 
   return (
@@ -221,7 +211,7 @@ export function PhoneCallOverlay(): JSX.Element | null {
           <div className={answered ? '' : 'phone-face'} style={{ display: 'inline-block' }}>
             <PlayerFace faceId={live.faceId} name={live.callerName} size={72} />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 800, marginTop: 8 }}>{live.callerName}</div>
+          <div className="card-headline" style={{ marginTop: 8 }}>{live.callerName}</div>
           <div className="muted" style={{ fontSize: 12 }}>
             {answered
               ? `${live.callerRole} · on the line`
@@ -235,11 +225,6 @@ export function PhoneCallOverlay(): JSX.Element | null {
             </div>
             <div className="row" style={{ gap: 8, marginTop: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
               <button className="btn btn-sm btn-primary" onClick={() => hangUp(true)}>{live.actionLabel}</button>
-              <button
-                className="btn btn-sm btn-ghost"
-                title="Hear it again"
-                onClick={() => speakIt(live)}
-              ><Icon size={16}><Icons.Volume /></Icon></button>
               <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Hang up</button>
             </div>
           </>
@@ -257,8 +242,8 @@ export function PhoneCallOverlay(): JSX.Element | null {
 const OVERLAY: React.CSSProperties = { position: 'fixed', right: 20, bottom: 20, zIndex: 900 }
 const CARD: React.CSSProperties = {
   width: 280,
-  background: 'linear-gradient(180deg, var(--panel, #161a24) 0%, var(--bg1, #0f121a) 100%)',
-  border: '1px solid rgba(255,255,255,0.12)',
+  background: 'var(--ice-fill)',
+  border: '1px solid rgba(233,242,248,0.22)',
   borderRadius: 18,
   padding: '18px 16px',
   boxShadow: '0 18px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06)',

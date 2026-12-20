@@ -10,7 +10,12 @@ import { validateModDatabase, loadModDatabase } from '@data/modSchema'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
+import { planLiveStory } from '@engine/story/liveStory'
 import type { WorkerRequest, WorkerResponse } from './protocol'
+import {
+  SCENARIO_KINDS, SCENARIO_META, bestPerKind, findScenarios, streamFingerprint,
+  type PinnedScenario, type ScenarioKind,
+} from '@engine/analysis/goldenScenarios'
 
 const ENGINE_VERSION = '0.2.0'
 
@@ -19,13 +24,67 @@ let pendingData: LeagueData | null = null
 let pendingSeed = 0
 let career: Career | null = null
 
-// App preference (Settings → Match engine): applied to whichever career is loaded.
-let matchEngine: 'classic' | 'agent' = 'classic'
 
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
-  if (career.getMatchEngine() !== matchEngine) career.setMatchEngine(matchEngine)
   return career
+}
+
+/**
+ * DEV ONLY (viewer-truth reel): sim the user club against opponents over
+ * pinned seeds until every golden scenario has a clean instance. The user club
+ * is always home (the owner watches his own team); its moments rank first.
+ */
+function devFindScenarios(
+  c: Career, engine: 'classic' | 'agent', seeds: number[], opponents?: string[],
+): { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] } {
+  const { user, others } = c.devClubIds()
+  const opps = opponents && opponents.length > 0 ? opponents : others
+  const best = new Map<ScenarioKind, PinnedScenario>()
+  let games = 0
+  for (const [i, seed] of seeds.entries()) {
+    const opp = opps[i % opps.length]!
+    const g = c.devExhibition(user, opp, seed, engine)
+    games++
+    const home = new Set(g.homePlayerIds)
+    const isHome = (id: string): boolean => home.has(id)
+    const fp = streamFingerprint(g.stream, isHome)
+    for (const [kind, hit] of bestPerKind(findScenarios(g.stream, isHome, 'home', user))) {
+      const cur = best.get(kind)
+      if (cur && cur.quality >= hit.quality) continue
+      const meta = SCENARIO_META[kind]
+      best.set(kind, {
+        ...hit, label: meta.label, engine, homeId: user, awayId: opp, homeAbbr: g.homeAbbr, awayAbbr: g.awayAbbr,
+        seed, fingerprint: fp, clipFrom: Math.max(0, hit.absT - meta.lead), clipTo: hit.absT + meta.tail,
+      })
+    }
+    // stop once every kind has a user-side instance
+    if (SCENARIO_KINDS.every((k) => best.get(k)?.side === 'home')) break
+  }
+  // Rivalry heat: a rematch of the user club against an opponent it met (an
+  // earlier exhibition, its own seed) — kept when the rematch puts a BAD BLOOD
+  // card up about the two men from that first meeting.
+  for (const [i, seed] of seeds.slice(0, 10).entries()) {
+    if (best.has('rivalryHeat')) break
+    const opp = opps[(i * 7 + 3) % opps.length]!
+    const priorSeed = seed + 50_000
+    const g = c.devExhibition(user, opp, seed, engine, priorSeed)
+    games += 2
+    const f = c.getBroadcastContext()?.liveStory
+    if (!f) continue
+    const beat = planLiveStory(g.stream, f).beats.find((b) => b.kind === 'badBlood')
+    if (!beat) continue
+    const home = new Set(g.homePlayerIds)
+    const meta = SCENARIO_META.rivalryHeat
+    best.set('rivalryHeat', {
+      kind: 'rivalryHeat', absT: beat.at, period: beat.at < 1200 ? 1 : beat.at < 2400 ? 2 : 3, side: 'home', note: beat.text, quality: 1,
+      label: meta.label, engine, homeId: user, awayId: opp, homeAbbr: g.homeAbbr, awayAbbr: g.awayAbbr,
+      seed, priorSeed, fingerprint: streamFingerprint(g.stream, (id) => home.has(id)),
+      clipFrom: Math.max(0, beat.at - meta.lead), clipTo: beat.at + meta.tail,
+    })
+  }
+  const scenarios = SCENARIO_KINDS.flatMap((k) => (best.has(k) ? [best.get(k)!] : []))
+  return { type: 'devScenarios', scenarios, games, missing: SCENARIO_KINDS.filter((k) => !best.has(k)) }
 }
 
 function dashboard(id: number): WorkerResponse {
@@ -56,9 +115,12 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
       career = new Career(pendingData, pendingSeed, asTeamId(req.teamId))
+      if (req.boardCanFire === false) career.setBoardCanFire(false)
       // Summer takeover: the game begins the day after the draft the database
       // already reflects — instant, rosters exactly as imported.
       if (req.startAt === 'offseason') career.startAtOffseason()
+      // The mentor's year starts with the career; off unless the GM chose it.
+      career.startMentor(req.mentor === true)
       return { id: req.id, type: 'view', view: career.view() }
     }
 
@@ -69,6 +131,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'advanceToNextGame':
       must().advanceToNextGame()
       return dashboard(req.id)
+    case 'skipPlayoffs': {
+      const res = must().skipPlayoffs(req.to)
+      if (!res.ok) throw new Error(res.message ?? 'Cannot skip the playoffs now.')
+      return dashboard(req.id)
+    }
     case 'continue':
       must().step()
       return dashboard(req.id)
@@ -77,6 +144,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       const game = c.watchNext()
       return { id: req.id, type: 'watch', view: c.view(), game }
     }
+    case 'devWatchFixture': {
+      const c = must()
+      return { id: req.id, type: 'watch', view: c.view(), game: c.devExhibition(req.homeId, req.awayId, req.seed, req.engine, req.priorSeed) }
+    }
+    case 'devFindScenarios':
+      return { id: req.id, ...devFindScenarios(must(), req.engine, req.seeds, req.opponents) }
 
     /* ── screens ── */
     case 'getDashboard':
@@ -129,6 +202,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'playoffs', playoffs: must().getPlayoffs() }
     case 'getOffseason':
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
+    case 'getDraftLottery':
+      return { id: req.id, type: 'draftLottery', lottery: must().getDraftLottery() }
+    case 'getCombine':
+      return { id: req.id, type: 'combine', combine: must().getCombine() }
+    case 'combineInterview': {
+      const c = must()
+      const res = c.combineInterview(req.playerId)
+      if (!res.ok) throw new Error(res.message ?? 'That interview could not be held.')
+      return { id: req.id, type: 'combine', combine: c.getCombine() }
+    }
     case 'getLastBoxScore':
       return { id: req.id, type: 'boxScore', boxScore: must().getLastBoxScore() }
     case 'getMatchDayPreview':
@@ -157,14 +240,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       must().deleteLineSetup(req.name)
       return { id: req.id, type: 'tactics', tactics: must().getTactics() }
     case 'setMatchEngine':
-      matchEngine = req.engine
-      career?.setMatchEngine(req.engine)
+      // retired (W2): the user's games always play on the agent engine
       return { id: req.id, type: 'ok' }
     case 'setLineManagementMode':
       must().setLineManagementMode(req.mode)
       return { id: req.id, type: 'tactics', tactics: must().getTactics() }
     case 'markNewsRead':
       must().markNewsRead(req.ids)
+      return { id: req.id, type: 'ok' }
+    case 'remindNews':
+      must().remindNews(req.id, req.days)
       return { id: req.id, type: 'ok' }
     case 'getTeamLegends':
       return { id: req.id, type: 'teamLegends', legends: must().getTeamLegends(req.teamId) }
@@ -177,6 +262,28 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markWrappedSeen':
       must().markWrappedSeen(req.year)
       return { id: req.id, type: 'ok' }
+    case 'getOffice':
+      return { id: req.id, type: 'office', office: must().getOfficeView() }
+    case 'markOfficeSeen': {
+      const c = must()
+      c.markOfficeSeen(req.itemIds)
+      return { id: req.id, type: 'office', office: c.getOfficeView() }
+    }
+    case 'getCards':
+      return { id: req.id, type: 'cards', cards: must().getCardsView() }
+    case 'getCardReport':
+      return { id: req.id, type: 'cardReport', report: must().getCardReport() }
+    case 'openCardPack': {
+      const c = must()
+      const r = c.openCardPack(req.packId)
+      if (!r) throw new Error('That pack has already been opened.')
+      return { id: req.id, type: 'cardPack', pack: r.pack, opened: r.opened, cards: c.getCardsView() }
+    }
+    case 'markCardsSeen': {
+      const c = must()
+      c.markCardsSeen(req.cardIds)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
     case 'getTeamDynamics':
       return { id: req.id, type: 'teamDynamics', dynamics: must().getTeamDynamics(req.teamId) }
     case 'getDevCamp':
@@ -198,6 +305,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) throw new Error(res.message ?? 'Could not resolve development camp.')
       return { id: req.id, type: 'devCamp', devCamp: null }
     }
+    case 'setDevCampChoice': {
+      const r = must().setDevCampChoice(req.playerId, req.choice)
+      if (!r.ok) throw new Error(r.message ?? 'That call is not available.')
+      return { id: req.id, type: 'devCamp', devCamp: must().getDevCamp() }
+    }
+    case 'setDevCampFocus': {
+      const r = must().setDevCampFocus(req.playerId, req.focus as Parameters<ReturnType<typeof must>['setDevCampFocus']>[1])
+      if (!r.ok) throw new Error(r.message ?? 'Could not set the programme.')
+      return { id: req.id, type: 'devCamp', devCamp: must().getDevCamp() }
+    }
     case 'skipDevCamp':
       must().autoResolveDevCamp()
       return { id: req.id, type: 'devCamp', devCamp: null }
@@ -205,6 +322,17 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'trainingCamp', camp: must().getTrainingCamp() }
     case 'submitTrainingCamp': {
       const res = must().submitTrainingCamp(req.placements)
+      return { id: req.id, type: 'trainingCamp', camp: null, notes: res.notes }
+    }
+    case 'setCampLook': {
+      const res = must().setCampLook(req.playerIds)
+      if (!res.ok) throw new Error(res.message ?? 'Could not set the look.')
+      return { id: req.id, type: 'trainingCamp', camp: must().getTrainingCamp() }
+    }
+    case 'getOffseasonNeeds':
+      return { id: req.id, type: 'offseasonNeeds', needs: must().getOffseasonNeeds() }
+    case 'delegateTrainingCamp': {
+      const res = must().delegateTrainingCamp()
       return { id: req.id, type: 'trainingCamp', camp: null, notes: res.notes }
     }
     case 'getFeed':
@@ -221,6 +349,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().submitNegotiationOffer(req.playerId, req.offer)
       return { id: req.id, type: 'negotiation', negotiation: res.view, signed: res.signed, message: res.message }
     }
+    case 'readNegotiationOffer':
+      return { id: req.id, type: 'negotiationOfferRead', read: must().readNegotiationOffer(req.playerId, req.offer) }
+    case 'delegateNegotiation': {
+      const res = must().delegateNegotiation(req.playerId)
+      return { id: req.id, type: 'negotiation', negotiation: res.view, signed: res.signed, message: res.message }
+    }
+    case 'setProspectLeftUnsigned': {
+      const res = must().setProspectLeftUnsigned(req.playerId, req.left)
+      return { id: req.id, type: 'ok', note: res.message }
+    }
     case 'setNegotiationRole': {
       const res = must().setNegotiationRole(req.playerId, req.pitch)
       return { id: req.id, type: 'negotiation', negotiation: res.view, signed: false, message: res.message }
@@ -231,6 +369,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'agentRead', text: must().askFaAgent(req.playerId).text }
     case 'submitFaOffer': {
       const r = must().submitFaOffer(req.playerId, req.salary, req.years)
+      return { id: req.id, type: 'faOfferResult', ok: r.ok, message: r.message, faHub: must().getFaHub() }
+    }
+    case 'withdrawFaOffer': {
+      const r = must().withdrawFaOffer(req.playerId)
       return { id: req.id, type: 'faOfferResult', ok: r.ok, message: r.message, faHub: must().getFaHub() }
     }
     case 'getRfaBoard':
@@ -327,11 +469,26 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'setStaffMeetingMode':
       must().setStaffMeetingMode(req.mode)
       return { id: req.id, type: 'dashboard', dashboard: must().getDashboard() }
+    case 'setWeekLoad': {
+      const r = must().setWeekLoad(req.load)
+      if (!r.ok) throw new Error(r.message ?? 'The week is already planned.')
+      return { id: req.id, type: 'dashboard', dashboard: must().getDashboard() }
+    }
     case 'getScoutMeeting':
       return { id: req.id, type: 'scoutMeeting', scoutMeeting: must().getScoutMeeting() }
     case 'submitScoutMeeting': {
       const res = must().submitScoutMeeting(req.choices)
       return { id: req.id, type: 'scoutMeetingResult', applied: res.applied, summary: res.summary }
+    }
+    case 'getPreDraftMeeting':
+      return { id: req.id, type: 'preDraftMeeting', preDraftMeeting: must().getPreDraftMeeting() }
+    case 'submitPreDraftMeeting': {
+      const res = must().submitPreDraftMeeting(req.choices)
+      return { id: req.id, type: 'preDraftMeetingResult', applied: res.applied, summary: res.summary }
+    }
+    case 'delegatePreDraftMeeting': {
+      const res = must().delegatePreDraftMeeting()
+      return { id: req.id, type: 'preDraftMeetingResult', applied: res.applied, summary: res.summary }
     }
     case 'delegateScoutMeeting': {
       const res = must().delegateScoutMeeting()
@@ -345,6 +502,12 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'hireCoach': {
       const r = must().hireCoach(req.coachId)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'getRetireeMarket':
+      return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
+    case 'hireRetiree': {
+      const r = must().hireRetiree(req.playerId, req.role)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
     case 'getLeagueStatTable':
@@ -393,6 +556,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'tradeDraft', draft: must().evaluateTradeDraft(req.proposal) }
     case 'gaugeTradeInterest':
       return { id: req.id, type: 'tradeInterestRead', read: must().gaugeTradeInterest(req.proposal) }
+    case 'askAboutPlayer':
+      return { id: req.id, type: 'tradeTexts', thread: must().askAboutPlayer(req.playerId) }
+    case 'shopAround':
+      return { id: req.id, type: 'tradeTexts', thread: must().shopAround(req.playerId) }
+    case 'getTradeTexts':
+      return { id: req.id, type: 'tradeTexts', thread: must().getTradeTexts(req.teamId) }
     case 'shopPlayer': {
       const r = must().shopPlayer(req.playerId)
       return { id: req.id, type: 'shopResult', count: r.count, message: r.message }
@@ -452,6 +621,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!r.ok) throw new Error(r.message)
       return { id: req.id, type: 'ok', note: r.message }
     }
+    case 'dismissFarmDepth': {
+      const r = must().dismissFarmDepth()
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
     case 'getWaiverWire':
       return { id: req.id, type: 'waiverWire', waiverWire: must().getWaiverWire() }
     case 'getLeagueWire':
@@ -462,6 +636,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'gmJobMarket', gmJobMarket: must().getGMJobMarket() }
     case 'getGMRelationships':
       return { id: req.id, type: 'gmRelationships', gmRelationships: must().getGMRelationships() }
+    case 'setMentorEnabled':
+      must().setMentorEnabled(req.on)
+      return dashboard(req.id)
+    case 'dismissMentorTip':
+      must().dismissMentorTip(req.tipId)
+      return dashboard(req.id)
+    case 'getStorylines':
+      return { id: req.id, type: 'storylines', storylines: must().getStorylines() }
     case 'getMentorships':
       return { id: req.id, type: 'mentorships', mentorships: must().getMentorships() }
     case 'assignMentor': {
@@ -486,8 +668,19 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'getSponsors':
       return { id: req.id, type: 'sponsors', sponsors: must().getSponsors() }
     case 'acceptGMJob': {
-      const r = must().acceptGMJob(req.teamId)
+      const r = must().acceptGMJob(req.teamId, req.terms)
       if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
+    case 'getGMInterview':
+      return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    case 'resignGM': {
+      const r = must().resignGM()
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
+    case 'setBoardCanFire': {
+      const r = must().setBoardCanFire(req.on)
       return { id: req.id, type: 'ok', note: r.message }
     }
     case 'getOwnerRequest':
@@ -547,6 +740,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) return { id: req.id, type: 'error', message: res.message }
       return { id: req.id, type: 'ok', note: res.message }
     }
+    case 'settleArbitration': {
+      const res = must().settleArbitration(req.playerId, req.years)
+      if (!res.ok) return { id: req.id, type: 'error', message: res.message }
+      return { id: req.id, type: 'ok', note: res.message }
+    }
     case 'walkArbitration': {
       const res = must().walkAwayArbitration(req.playerId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message }
@@ -565,6 +763,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'warRoom', warRoom: must().getWarRoom() }
     case 'getDeadlineDay':
       return { id: req.id, type: 'deadlineDay', deadlineDay: must().getDeadlineDay() }
+    case 'deadlineAdvance': {
+      const c = must()
+      c.advanceDeadlineClock(req.to)
+      return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
+    }
+    case 'deadlineWatch': {
+      const c = must()
+      c.setDeadlineWatch(req.playerId, req.on)
+      return { id: req.id, type: 'deadlineDay', deadlineDay: c.getDeadlineDay() }
+    }
     case 'getSeasonReview':
       return { id: req.id, type: 'boardMeeting', scene: must().getSeasonReview() }
     case 'submitSeasonReview': {
@@ -685,7 +893,7 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'getBoard':
       return { id: req.id, type: 'board', board: must().getBoard() }
     case 'getClubInfo':
-      return { id: req.id, type: 'clubInfo', clubInfo: must().getClubInfo() }
+      return { id: req.id, type: 'clubInfo', clubInfo: must().getClubInfo(req.teamId) }
     case 'getRivalries':
       return { id: req.id, type: 'rivalries', rivalries: must().getRivalries() }
     case 'getLeagueStats':
@@ -710,6 +918,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) throw new Error(res.reason)
       return res.note ? { id: req.id, type: 'ok', note: res.note } : { id: req.id, type: 'ok' }
     }
+    case 'signEmergencyRoster': {
+      const res = must().signEmergencyRoster()
+      if (!res.ok) throw new Error(res.message)
+      return { id: req.id, type: 'emergencyCoverSigned', signed: res.signed, message: res.message }
+    }
+    case 'answerJulyFirstPrompt':
+      must().answerJulyFirstPrompt()
+      return { id: req.id, type: 'ok' }
     case 'signEmergencyCover': {
       const res = must().signEmergencyCover()
       if (!res.ok) throw new Error(res.message)

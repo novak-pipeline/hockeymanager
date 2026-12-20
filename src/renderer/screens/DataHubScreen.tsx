@@ -28,10 +28,12 @@ import type {
 import { PlayoffOddsCard } from '../components/PlayoffOddsCard'
 import { StacksUpCard } from '../components/StacksUpCard'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
+import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 /* ═══════════════════════════════════════════════════════════════════
    Helpers
@@ -106,7 +108,8 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
         width={size}
         height={size}
         aria-label="Team percentile radar chart"
-        style={{ display: 'block', overflow: 'visible' }}
+        // the labels hang outside the box: leave them room or they sit on the next column
+        style={{ display: 'block', overflow: 'visible', margin: '10px 34px 14px' }}
       >
         {rings.map((frac, ri) => {
           const ringPts = Array.from({ length: n }, (_, i) => vertex(i, frac))
@@ -124,7 +127,7 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
         {rings.map((frac, ri) => {
           const [lx, ly] = vertex(0, frac)
           return (
-            <text key={ri} x={lx + 3} y={ly + 3} fontSize={8} fill="var(--muted)" fontFamily="inherit" opacity={0.7}>
+            <text key={ri} x={lx + 3} y={ly + 3} fontSize={11} fill="var(--muted)" fontFamily="inherit">
               {ringLabels[ri]}
             </text>
           )
@@ -135,9 +138,9 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
         })}
         <polygon
           points={polyStr(fillPts)}
-          fill="var(--violet)"
+          fill="var(--accent)"
           fillOpacity={0.18}
-          stroke="var(--violet)"
+          stroke="var(--accent)"
           strokeWidth={2}
           strokeLinejoin="round"
         />
@@ -146,7 +149,7 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
         ))}
         {axes.map((ax, i) => {
           const angle = axisAngle(i)
-          const labelR = r + 28
+          const labelR = r + 30
           const lx = cx + labelR * Math.cos(angle)
           const ly = cy + labelR * Math.sin(angle)
           const textAnchor =
@@ -155,13 +158,13 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
               : lx < cx - 4 ? 'end' : 'start'
           return (
             <g key={ax.key}>
-              <text x={lx} y={ly - 6} textAnchor={textAnchor} fontSize={9} fontWeight={700} fill="var(--muted)" fontFamily="inherit" style={{ textTransform: 'uppercase' }} letterSpacing="0.5">
+              <text x={lx} y={ly - 8} textAnchor={textAnchor} fontSize={11} fontWeight={700} fill="var(--muted)" fontFamily="inherit" style={{ textTransform: 'uppercase' }} letterSpacing="0.5">
                 {ax.label}
               </text>
-              <text x={lx} y={ly + 6} textAnchor={textAnchor} fontSize={9} fontWeight={600} fill="var(--text)" fontFamily="inherit">
+              <text x={lx} y={ly + 5} textAnchor={textAnchor} fontSize={11} fontWeight={600} fill="var(--text)" fontFamily="inherit">
                 {ax.rawLabel}
               </text>
-              <text x={lx} y={ly + 17} textAnchor={textAnchor} fontSize={8} fontWeight={700} fill={pctileColor(ax.percentile)} fontFamily="inherit">
+              <text x={lx} y={ly + 18} textAnchor={textAnchor} fontSize={11} fontWeight={700} fill={pctileColor(ax.percentile)} fontFamily="inherit">
                 {Math.round(ax.percentile)}th %ile
               </text>
             </g>
@@ -257,9 +260,9 @@ function TeamLeagueTable({ teams, userTeamId }: { teams: TeamAnalyticsRow[]; use
       <table className="table" style={{ minWidth: 720 }}>
         <thead>
           <tr>
-            <th style={{ width: 32, textAlign: 'center' }}>#</th>
-            <th style={{ minWidth: 140 }}>Team</th>
-            <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+            <th style={{ width: 32, textAlign: 'center' }}>{col('#')}</th>
+            <th style={{ minWidth: 140 }}>{col('Team')}</th>
+            <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
             {TEAM_COLS.map((c) => (
               <th
                 key={c.key}
@@ -352,10 +355,11 @@ function PlayerScatter({
   const qLineY = toSvgY(midY)
 
   const quadrants = [
-    { label: 'High xG + High Creation', x: toSvgX(xMax * 0.75), y: toSvgY(yMax * 0.87), anchor: 'middle' },
-    { label: 'High xG + Low Creation',  x: toSvgX(xMin + (midX - xMin) * 0.5), y: toSvgY(yMax * 0.87), anchor: 'middle' },
-    { label: 'Low xG + High Creation',  x: toSvgX(xMax * 0.75), y: toSvgY(yMin + (midY - yMin) * 0.5), anchor: 'middle' },
-    { label: 'Low xG + Low Creation',   x: toSvgX(xMin + (midX - xMin) * 0.5), y: toSvgY(yMin + (midY - yMin) * 0.5), anchor: 'middle' },
+    // in the plot's corners, where few dots go
+    { label: 'High xG + High Creation', x: PAD.left + plotW - 10, y: PAD.top + 17, anchor: 'end' },
+    { label: 'High xG + Low Creation',  x: PAD.left + 10, y: PAD.top + 17, anchor: 'start' },
+    { label: 'Low xG + High Creation',  x: PAD.left + plotW - 10, y: PAD.top + plotH - 9, anchor: 'end' },
+    { label: 'Low xG + Low Creation',   x: PAD.left + 10, y: PAD.top + plotH - 9, anchor: 'start' },
   ]
 
   function xTicks(): number[] {
@@ -378,14 +382,14 @@ function PlayerScatter({
         <line x1={qLineX} y1={PAD.top} x2={qLineX} y2={PAD.top + plotH} stroke="var(--line)" strokeWidth={1} strokeDasharray="4 3" />
         <line x1={PAD.left} y1={qLineY} x2={PAD.left + plotW} y2={qLineY} stroke="var(--line)" strokeWidth={1} strokeDasharray="4 3" />
         {quadrants.map((q, i) => (
-          <text key={i} x={q.x} y={q.y} textAnchor={q.anchor as 'middle'} fontSize={8} fill="var(--muted)" fontFamily="inherit" opacity={0.6}>{q.label}</text>
+          <text key={i} x={q.x} y={q.y} textAnchor={q.anchor as 'middle'} fontSize={11} fill="var(--muted)" fontFamily="inherit">{q.label}</text>
         ))}
         {xTicks().map((v) => {
           const sx = toSvgX(v)
           return (
             <g key={v}>
               <line x1={sx} y1={PAD.top + plotH} x2={sx} y2={PAD.top + plotH + 4} stroke="var(--line)" strokeWidth={1} />
-              <text x={sx} y={PAD.top + plotH + 14} textAnchor="middle" fontSize={8} fill="var(--muted)" fontFamily="inherit">{v.toFixed(1)}</text>
+              <text x={sx} y={PAD.top + plotH + 14} textAnchor="middle" fontSize={11} fill="var(--muted)" fontFamily="inherit">{v.toFixed(1)}</text>
             </g>
           )
         })}
@@ -394,12 +398,12 @@ function PlayerScatter({
           return (
             <g key={v}>
               <line x1={PAD.left - 4} y1={sy} x2={PAD.left} y2={sy} stroke="var(--line)" strokeWidth={1} />
-              <text x={PAD.left - 6} y={sy + 3} textAnchor="end" fontSize={8} fill="var(--muted)" fontFamily="inherit">{v.toFixed(1)}</text>
+              <text x={PAD.left - 6} y={sy + 3} textAnchor="end" fontSize={11} fill="var(--muted)" fontFamily="inherit">{v.toFixed(1)}</text>
             </g>
           )
         })}
-        <text x={PAD.left + plotW / 2} y={H - 4} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--muted)" fontFamily="inherit">xA/60 (Shot Creation)</text>
-        <text x={12} y={PAD.top + plotH / 2} textAnchor="middle" fontSize={9} fontWeight={600} fill="var(--muted)" fontFamily="inherit" transform={`rotate(-90, 12, ${PAD.top + plotH / 2})`}>xG/60 (Shot Quality)</text>
+        <text x={PAD.left + plotW / 2} y={H - 4} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--muted)" fontFamily="inherit">xA/60 (Shot Creation)</text>
+        <text x={12} y={PAD.top + plotH / 2} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--muted)" fontFamily="inherit" transform={`rotate(-90, 12, ${PAD.top + plotH / 2})`}>xG/60 (Shot Quality)</text>
         {(() => {
           // Decluster: a dot landing on top of an already-placed one is nudged
           // outward on a small spiral until it finds clear ice, so stacked
@@ -412,7 +416,7 @@ function PlayerScatter({
           const maxY = PAD.top + plotH - 3
           const collides = (px: number, py: number): boolean =>
             placed.some((q) => (q.x - px) * (q.x - px) + (q.y - py) * (q.y - py) < 30)
-          return players.map((p) => {
+          const dots = players.map((p) => {
             const isUser = userTeamAbbrs.has(p.teamAbbr)
             let sx = toSvgX(p.xAPer60)
             let sy = toSvgY(p.xgPer60)
@@ -427,6 +431,15 @@ function PlayerScatter({
               }
             }
             placed.push({ x: sx, y: sy })
+            return { p, isUser, sx, sy }
+          })
+          const names = placeScatterNames(
+            dots.map((d) => ({ id: d.p.playerId, x: d.sx, y: d.sy, r: d.isUser ? 5.5 : 4, text: d.isUser ? (d.p.name.split(' ').pop() ?? '') : '', weight: d.p.xgPer60 + d.p.xAPer60 })),
+            { left: PAD.left, right: PAD.left + plotW, top: PAD.top, bottom: PAD.top + plotH },
+            quadrants.map((q) => ({ x: q.anchor === 'end' ? q.x - q.label.length * 6.2 : q.x, y: q.y - 11, w: q.label.length * 6.2, h: 14 })),
+          )
+          return dots.map(({ p, isUser, sx, sy }) => {
+            const name = names.get(p.playerId)
             return (
               <g key={p.playerId}>
                 <circle
@@ -437,8 +450,8 @@ function PlayerScatter({
                   strokeWidth={isUser ? 1.5 : 1}
                   style={{ pointerEvents: 'none' }}
                 />
-                {isUser && (
-                  <text x={sx + 7} y={sy + 4} fontSize={8} fontWeight={700} fill="var(--violet-h)" fontFamily="inherit" style={{ pointerEvents: 'none' }}>
+                {name && (
+                  <text x={name.x} y={name.y} textAnchor={name.anchor} fontSize={11} fontWeight={700} fill="var(--violet-h)" fontFamily="inherit" style={{ pointerEvents: 'none' }}>
                     {p.name.split(' ').pop()}
                   </text>
                 )}
@@ -457,14 +470,14 @@ function PlayerScatter({
         })()}
         {tooltip && (
           <g>
-            <rect x={Math.min(tooltip.x + 8, W - 130)} y={Math.max(tooltip.y - 36, PAD.top)} width={122} height={44} fill="var(--bg1)" stroke="var(--line)" rx={4} />
-            <text x={Math.min(tooltip.x + 14, W - 124)} y={Math.max(tooltip.y - 20, PAD.top + 14)} fontSize={9} fontWeight={700} fill="var(--text)" fontFamily="inherit">
+            <rect x={Math.min(tooltip.x + 8, W - 190)} y={Math.max(tooltip.y - 40, PAD.top - 4)} width={182} height={52} fill="var(--bg1)" stroke="var(--line)" rx={4} />
+            <text x={Math.min(tooltip.x + 14, W - 184)} y={Math.max(tooltip.y - 20, PAD.top + 14)} fontSize={11} fontWeight={700} fill="var(--text)" fontFamily="inherit">
               {tooltip.row.name} ({tooltip.row.teamAbbr})
             </text>
-            <text x={Math.min(tooltip.x + 14, W - 124)} y={Math.max(tooltip.y - 8, PAD.top + 26)} fontSize={8} fill="var(--muted)" fontFamily="inherit">
+            <text x={Math.min(tooltip.x + 14, W - 184)} y={Math.max(tooltip.y - 6, PAD.top + 28)} fontSize={11} fill="var(--muted)" fontFamily="inherit">
               {`xG/60: ${tooltip.row.xgPer60.toFixed(2)}  xA/60: ${tooltip.row.xAPer60.toFixed(2)}`}
             </text>
-            <text x={Math.min(tooltip.x + 14, W - 124)} y={Math.max(tooltip.y + 4, PAD.top + 36)} fontSize={8} fill="var(--muted)" fontFamily="inherit">
+            <text x={Math.min(tooltip.x + 14, W - 184)} y={Math.max(tooltip.y + 8, PAD.top + 42)} fontSize={11} fill="var(--muted)" fontFamily="inherit">
               {`G/60: ${tooltip.row.goalsPer60.toFixed(2)}  Fin: ${tooltip.row.finishing >= 0 ? '+' : ''}${tooltip.row.finishing.toFixed(2)}`}
             </text>
           </g>
@@ -490,6 +503,16 @@ function ScatterPanel({
   note: string
 }): JSX.Element {
   const [expanded, setExpanded] = useState(false)
+  // The chart is drawn at the panel's own width, so its text stays 11px.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [boxW, setBoxW] = useState(0)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBoxW(Math.floor(el.clientWidth)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   // Esc closes the expanded chart.
   useEffect(() => {
@@ -511,8 +534,9 @@ function ScatterPanel({
           </button>
         )}
       </div>
-      <div style={{ overflowX: 'auto' }}>
-        <PlayerScatter players={players} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
+      {/* inline-size containment: the chart must not hold its panel open when the window shrinks */}
+      <div ref={boxRef} style={{ overflowX: 'auto', overflowY: 'hidden', contain: 'inline-size' }}>
+        {boxW > 0 && <PlayerScatter players={players} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} width={Math.max(480, boxW)} height={boxW > 1100 ? 430 : 360} />}
       </div>
       {expanded && (
         <div
@@ -578,10 +602,10 @@ function PlayerLeaderTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Player</th>
-              <th style={{ width: 40 }}>Tm</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Player')}</th>
+              <th style={{ width: 40 }}>{col('Tm')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               <th style={{ width: 60, textAlign: 'right' }}>{label}</th>
             </tr>
           </thead>
@@ -690,7 +714,7 @@ function StatBox({
       minWidth: 110,
     }}>
       <div style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{value}</div>
+      <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: 'var(--text)' }}>{value}</div>
       {rank !== undefined && total !== undefined && (
         <div style={{ fontSize: 10, fontWeight: 700, color: rankColor_ }}>
           #{rank} in league{lowerBetter ? ' (lower better)' : ''}
@@ -750,10 +774,10 @@ function TeamPlayerTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Player</th>
-              <th style={{ width: 28 }}>Pos</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Player')}</th>
+              <th style={{ width: 28 }}>{col('Pos')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               {cols.map((c) => (
                 <th
                   key={c.key as string}
@@ -835,9 +859,9 @@ function GoalieTable({
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 26 }}>#</th>
-              <th>Goalie</th>
-              <th style={{ width: 36, textAlign: 'right' }}>GP</th>
+              <th style={{ width: 26 }}>{col('#')}</th>
+              <th>{col('Goalie')}</th>
+              <th style={{ width: 36, textAlign: 'right' }}>{col('GP')}</th>
               {cols.map((c) => (
                 <th key={c.key as string} className="sortable num" style={{ minWidth: 50 }} onClick={() => handleSort(c.key)}>
                   {c.label}{sortKey === c.key ? (sortAsc ? ' ▲' : ' ▼') : ''}
@@ -884,10 +908,10 @@ function CategoryOverview({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
         players={forwards}
         userTeamAbbrs={userTeamAbbrs}
         onPlayerClick={onPlayerClick}
-        note="Click any dot to open the player profile. Hover for details. Quadrant lines at league median."
+        note="Click a dot for his profile, hover for his numbers. A name that won't fit is left to the hover. Dashed lines split the chart in half."
       />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
-        <PlayerLeaderTable rows={hub.players} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
+        <PlayerLeaderTable rows={[...hub.players].sort((a, b) => b.xgPer60 - a.xgPer60)} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={xaLeaders} label="xA/60" format={(r) => r.xAPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={[...hub.players].sort((a, b) => b.finishing - a.finishing)} label="Finishing" format={(r) => `${r.finishing >= 0 ? '+' : ''}${r.finishing.toFixed(2)}`} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
       </div>
@@ -1059,23 +1083,14 @@ function TeamCategoryTabs({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
   return (
     <div className="stack">
       {/* Tab strip */}
-      <div style={{ display: 'flex', gap: 2, borderBottom: '1px solid var(--line)', paddingBottom: 0 }}>
+      <div className="tabs">
         {CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             type="button"
+            aria-pressed={category === cat.id}
+            className={`tab${category === cat.id ? ' active' : ''}`}
             onClick={() => setCategory(cat.id)}
-            style={{
-              background: 'none',
-              border: 'none',
-              borderBottom: category === cat.id ? '2px solid var(--violet)' : '2px solid transparent',
-              padding: '6px 14px',
-              cursor: 'pointer',
-              fontSize: 12,
-              fontWeight: category === cat.id ? 700 : 400,
-              color: category === cat.id ? 'var(--violet-h)' : 'var(--muted)',
-              marginBottom: -1,
-            }}
           >
             {cat.label}
           </button>
@@ -1117,9 +1132,9 @@ function LeagueScopeBody({
         players={hub.xgLeaders}
         userTeamAbbrs={userTeamAbbrs}
         onPlayerClick={onPlayerClick}
-        note="Violet dots = your players. Click any dot to open the player profile. Hover for details. Quadrant lines at league median."
+        note="Dots in your colour are your players. Click a dot for his profile, hover for his numbers. Dashed lines split the chart in half."
       />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--sp-4)' }}>
         <PlayerLeaderTable rows={hub.xgLeaders} label="xG/60" format={(r) => r.xgPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={xaLeaders} label="xA/60" format={(r) => r.xAPer60.toFixed(2)} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
         <PlayerLeaderTable rows={hub.finishingLeaders} label="Finishing" format={(r) => `${r.finishing >= 0 ? '+' : ''}${r.finishing.toFixed(2)}`} userTeamAbbrs={userTeamAbbrs} onPlayerClick={onPlayerClick} />
@@ -1145,15 +1160,8 @@ function TeamPicker({
     <select
       value={selectedId}
       onChange={(e) => onChange(e.target.value)}
-      style={{
-        background: 'var(--bg2)',
-        border: '1px solid var(--line)',
-        borderRadius: 4,
-        color: 'var(--text)',
-        fontSize: 12,
-        padding: '4px 8px',
-        cursor: 'pointer',
-      }}
+      className="select"
+      style={{ width: 'auto' }}
     >
       {[...teams].sort((a, b) => a.teamName.localeCompare(b.teamName)).map((t) => (
         <option key={t.teamId} value={t.teamId}>{t.teamAbbr} — {t.teamName}</option>
@@ -1234,7 +1242,7 @@ export function TeamDataHubBody({ teamId }: { teamId: string }): JSX.Element {
         <div className="stack">
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{teamData.team.gamesPlayed} games played</div>
             </div>
           </div>
@@ -1292,7 +1300,7 @@ function HireAnalystPanel({
       <Panel title="Analytics department">
         <p style={{ margin: '0 0 4px', fontSize: 13, lineHeight: 1.6, color: 'var(--text)' }}>
           Your front office has no analytics staff. Hire a <strong>Data Analyst</strong> to open the Data Hub —
-          team & player radars, xG and percentile tables, plus the NHLe projection models that inform
+          team & player radars, xG and percentile tables, plus the league-equivalency projection models that inform
           draft, trade and lineup decisions.
         </p>
         <div className="muted small">The better the analyst, the sharper the models.</div>
@@ -1410,23 +1418,14 @@ export function DataHubScreen(): JSX.Element {
       <ScreenHeader title={t('screen.analyticsHub')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
           {/* Scope toggle */}
-          <div style={{ display: 'flex', borderRadius: 4, border: '1px solid var(--line)', overflow: 'hidden' }}>
+          <div className="seg">
             {(['league', 'team'] as Scope[]).map((s) => (
               <button
                 key={s}
                 type="button"
+                aria-pressed={scope === s}
+                className={`seg-btn${scope === s ? ' active' : ''}`}
                 onClick={() => setScope(s)}
-                style={{
-                  background: scope === s ? 'var(--violet)' : 'var(--bg2)',
-                  border: 'none',
-                  padding: '4px 14px',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: scope === s ? '#fff' : 'var(--muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.5,
-                }}
               >
                 {s === 'league' ? 'League' : 'Team'}
               </button>
@@ -1460,7 +1459,7 @@ export function DataHubScreen(): JSX.Element {
           {/* Team header */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 17, fontWeight: 800, color: 'var(--text)' }}>{teamData.team.teamName}</div>
               <div style={{ fontSize: 11, color: 'var(--muted)' }}>{teamData.team.gamesPlayed} games played</div>
             </div>
           </div>

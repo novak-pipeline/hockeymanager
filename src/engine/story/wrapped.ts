@@ -33,7 +33,7 @@ export type WrappedSection = 'cover' | 'you' | 'league' | 'history' | 'hindsight
 export type WrappedCardKind =
   | 'cover'
   | 'yourRun' | 'yourMvp' | 'yourBreakout' | 'yourStat' | 'yourTrade' | 'yourSigning' | 'yourWorstCall'
-  | 'yourOffIce'
+  | 'yourOffIce' | 'yourCoach'
   | 'champion' | 'upset' | 'awards' | 'recordBroken' | 'milestones' | 'firstOverall'
   | 'leagueBreakout' | 'leagueTrade' | 'coachingCarousel' | 'retirements'
   | 'dynasty' | 'droughtEnded' | 'franchiseFirst' | 'historySince'
@@ -378,6 +378,8 @@ export interface WCoachChange {
 
 export interface WrappedFacts {
   year: number
+  /** The league's own name for an award id; generic labels when absent. */
+  awardName?: (id: string) => string
   userTeamId: string
   teams: WrappedTeamChip[]
   /** Final regular-season order, rank 1 first. */
@@ -412,6 +414,9 @@ export interface WrappedFacts {
   /** Prior seasons' best single-season marks per stat. */
   markHistory: Array<{ year: number; stat: 'goals' | 'points' | 'assists'; value: number }>
   coachChanges: WCoachChange[]
+  /** Consequences: the head coach YOU hired, graded against the roster he
+   *  inherited (docs/CONSEQUENCES.md). Optional/additive. */
+  yourCoach?: { name: string; letter: string; inheritedRank: number; finalRank: number; hiredYear: number }
   /**
    * The season off the ice at YOUR club, from the chronicle's people and media
    * events (docs/MEDIA-BEAT.md): trade requests, leaks, the C, feuds, the hot
@@ -503,6 +508,19 @@ function chip(p: WPlayer): WrappedPlayerChip {
   }
 }
 
+/** The coach you hired, graded. Slots: {coach} {inherited} {final} {hired}. ctx: band. */
+const YOUR_COACH_POOL: ContentVariant[] = [
+  { id: 'wr.yc.g.1', conditions: { band: 'good' }, text: `{coach} beat the roster`, text2: `You hired him in {hired}. The roster projected {inherited}; he finished {final}.` },
+  { id: 'wr.yc.g.2', conditions: { band: 'good' }, text: `Your hire, your win`, text2: `{coach} took a {inherited}-place roster to {final}. That gap is coaching.` },
+  { id: 'wr.yc.g.3', conditions: { band: 'good' }, text: `{coach} got more out of them`, text2: `Projected {inherited}. Finished {final}. The bench earned its money.` },
+  { id: 'wr.yc.m.1', conditions: { band: 'mid' }, text: `{coach} did what the roster said`, text2: `Projected {inherited}, finished {final}. No more, no less.` },
+  { id: 'wr.yc.m.2', conditions: { band: 'mid' }, text: `Your coach, on par`, text2: `{coach} finished {final} with a roster built for {inherited}.` },
+  { id: 'wr.yc.m.3', conditions: { band: 'mid' }, text: `A coach who held serve`, text2: `You hired {coach} in {hired}. The roster said {inherited}; the standings said {final}.` },
+  { id: 'wr.yc.b.1', conditions: { band: 'bad' }, text: `{coach} lost ground`, text2: `A {inherited}-place roster finished {final}. You picked him in {hired}.` },
+  { id: 'wr.yc.b.2', conditions: { band: 'bad' }, text: `The hire that didn't work`, text2: `{coach} had a roster built for {inherited} and finished {final}.` },
+  { id: 'wr.yc.b.3', conditions: { band: 'bad' }, text: `Points left on the bench`, text2: `Projected {inherited}, finished {final}. {coach} was your call.` },
+]
+
 function pickCopy(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } {
   const v = pickStable(pool, ctx, key)
   if (!v) return { headline: '', body: '' }
@@ -512,18 +530,19 @@ function pickCopy(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: R
   }
 }
 
+/** Generic fallbacks; a career passes the league's own names through `WrappedFacts.awardName`. */
 const AWARD_LABEL: Record<string, string> = {
-  'Most Valuable Player': 'Hart Trophy',
-  'Art Ross Trophy': 'Art Ross',
-  'Top Goal Scorer': 'Rocket Richard',
-  'Best Defenseman': 'Norris Trophy',
-  'Rookie of the Year': 'Calder Trophy',
-  'Best Goaltender': 'Vezina Trophy',
-  'Best Playmaker': 'Playmaker award',
+  'Most Valuable Player': 'MVP award',
+  'Art Ross Trophy': 'scoring title',
+  'Top Goal Scorer': 'goal-scoring title',
+  'Best Defenseman': 'top-defenceman award',
+  'Rookie of the Year': 'rookie award',
+  'Best Goaltender': 'top-goalie award',
+  'Best Playmaker': 'playmaker award',
 }
 const AWARD_ORDER = ['Most Valuable Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Defenseman', 'Rookie of the Year', 'Best Goaltender']
 
-export function awardLabel(award: string): string {
+export function baseAwardLabel(award: string): string {
   return AWARD_LABEL[award] ?? award
 }
 
@@ -549,7 +568,7 @@ export function assetProduction(a: { pts?: number; goalieWins?: number; pos?: st
 const KIND_ORDER: WrappedCardKind[] = [
   'cover',
   'yourRun', 'yourMvp', 'yourBreakout', 'yourStat', 'yourTrade', 'yourSigning', 'yourWorstCall',
-  'yourOffIce',
+  'yourOffIce', 'yourCoach',
   'champion', 'upset', 'awards', 'recordBroken', 'milestones', 'firstOverall',
   'leagueBreakout', 'leagueTrade', 'coachingCarousel', 'retirements',
   'dynasty', 'droughtEnded', 'franchiseFirst', 'historySince',
@@ -585,6 +604,7 @@ export function seasonLabel(year: number): string {
 
 export function buildWrapped(f: WrappedFacts): WrappedYear {
   const Y = f.year
+  const awardLabel = (id: string): string => f.awardName?.(id) ?? baseAwardLabel(id)
   const teamById = new Map(f.teams.map((t) => [t.id, t]))
   const team = (id: string | null | undefined): WrappedTeamChip | undefined => (id ? teamById.get(id) : undefined)
   const short = (id: string | null | undefined): string => team(id)?.short ?? team(id)?.name ?? 'club'
@@ -941,6 +961,22 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
     }
   }
 
+  // yourCoach — the coach you hired, against the roster he was handed.
+  if (f.yourCoach) {
+    const c = f.yourCoach
+    const band = c.letter === 'A' || c.letter === 'B' ? 'good' : c.letter === 'C' ? 'mid' : 'bad'
+    push({
+      kind: 'yourCoach', section: 'you',
+      ...pickCopy(YOUR_COACH_POOL, { band }, key('coach', c.name), {
+        coach: c.name, inherited: ordinal(c.inheritedRank), final: ordinal(c.finalRank), hired: String(c.hiredYear),
+      }),
+      hero: { value: c.letter, label: 'coaching grade' },
+      stats: [{ value: ordinal(c.inheritedRank), label: 'roster projected' }, { value: ordinal(c.finalRank), label: 'finished' }],
+      team: user,
+      weight: band === 'mid' ? 30 : 44,
+    })
+  }
+
   /* ═════════════ THE LEAGUE'S YEAR ═════════════ */
 
   const champ = team(f.championId)
@@ -1001,6 +1037,7 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
       kind: 'awards', section: 'league',
       ...pickCopy(AWARDS_POOL, { userWinner: userWon.length > 0, userMvp }, key('awards', mvp?.player.id ?? ''), {
         mvp: mvp?.player.name ?? 'The MVP',
+        mvpAward: awardLabel('Most Valuable Player'),
         userWinners: prosaicList(userWon.map((a) => `${a.player.name} (${awardLabel(a.award)})`)),
         otherWinners: others.length === 0 ? ''
           : `${prosaicList(others.map((a) => `${a.player.name} took the ${awardLabel(a.award)}`))}, too.`,
@@ -1517,11 +1554,11 @@ export function roleWords(role: string): string {
   const r = role.trim()
   const m: Record<string, string> = {
     'Franchise F': 'a franchise forward', 'First-line F': 'a first-line forward', 'Top-six F': 'a top-six forward',
-    'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-leaguer',
+    'Middle-six F': 'a middle-six forward', 'Bottom-six F': 'a bottom-six forward', 'AHL F': 'a minor-leaguer', 'Farm F': 'a minor-leaguer',
     '#1 D': 'a number-one defenceman', 'Top-pair D': 'a top-pair defenceman', '2nd-pair D': 'a second-pair defenceman',
-    '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-leaguer',
+    '3rd-pair D': 'a third-pair defenceman', 'Depth D': 'a depth defenceman', 'AHL D': 'a minor-leaguer', 'Farm D': 'a minor-leaguer',
     'Franchise G': 'a franchise goalie', Starter: 'a starting goalie', '1B / Tandem': 'a 1B goalie',
-    Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie',
+    Backup: 'a backup goalie', 'AHL G': 'a minor-league goalie', 'Farm G': 'a minor-league goalie',
   }
   return m[r] ?? r
 }

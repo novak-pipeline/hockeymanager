@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { dekeBody, dekeFollow, dekeOffset, dekeTarget } from './dekeMove'
+
+describe('dekeMove', () => {
+  it('each move takes the puck well off its carry spot mid-move and settles back by the end', () => {
+    for (const k of ['forehandBackhand', 'toeDrag', 'shoulderFake', 'wide']) {
+      let far = 0
+      for (let i = 0; i <= 40; i++) { const o = dekeOffset(k, i / 40); far = Math.max(far, Math.hypot(o.dx, o.dz)) }
+      expect(far).toBeGreaterThan(0.6)
+      const a = dekeOffset(k, 0), z = dekeOffset(k, 1)
+      expect(Math.hypot(a.dx, a.dz)).toBeLessThan(0.01)
+      expect(Math.hypot(z.dx, z.dz)).toBeLessThan(0.01)
+    }
+  })
+  it('forehand-backhand ends up on the backhand side; wide goes out to the forehand', () => {
+    expect(dekeOffset('forehandBackhand', 0.65).dx).toBeLessThan(-1)
+    expect(dekeOffset('wide', 0.45).dx).toBeGreaterThan(1.5)
+  })
+})
+
+describe('deke timing', () => {
+  it('turns the eyes first, then the chest and then the edge', () => {
+    const early = dekeBody('shoulderFake', 0.32)
+    expect(early.look).toBeLessThan(0)
+    expect(early.turn).toBeGreaterThan(0)
+    const turn = dekeBody('shoulderFake', 0.38)
+    expect(turn.turn).toBeLessThan(0)
+    expect(turn.shift).toBeGreaterThan(0)
+  })
+  it('restores the moving carry and both hands, without changing blue-line entry', () => {
+    const carry = { x: 1.5, z: 2 }
+    for (const kind of ['wide', 'shoulderFake', 'through', 'toeDrag', 'forehandBackhand']) {
+      for (const u of [0, 1]) {
+        expect(dekeTarget(kind, u, carry).puck).toEqual(carry)
+        expect(dekeBody(kind, u).release).toBe(0)
+        expect(dekeBody(kind, u).w).toBe(0)
+      }
+      expect(dekeBody(kind, 0.5).release).toBe(kind === 'wide' ? 1 : 0)
+      expect(dekeTarget(kind, 0.5, carry).grip.tuck).toBe(kind === 'through' ? 1 : 0)
+    }
+    expect(dekeFollow(0.5, 0.7, 25)).toBe(0)
+    expect(dekeFollow(0.5, 0.7, -25)).toBe(0)
+    expect(dekeFollow(0.5, 0.7, 0)).toBe(1)
+  })
+})

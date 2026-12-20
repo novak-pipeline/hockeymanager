@@ -1,24 +1,20 @@
 /**
- * THE BOOTH'S LINE LIBRARY — name-agnostic stems, keyed by moment + intensity.
+ * THE BOOTH'S LINE LIBRARY — name-agnostic lines, keyed by moment + intensity.
  *
- * Two fixed voices (booth.config.json): Graham Whitlock on play-by-play, Dale
- * Brennan on colour. Every line here is PRE-RENDERED to audio at build time
- * (scripts/dev/render-commentary.mjs); nothing is synthesised live during play.
+ * Two fixed seats: Graham Whitlock on play-by-play, Dale Brennan on colour. The
+ * director picks these lines as TEXT commentary cues (the viewer-truth probe
+ * records them). They are no longer voiced: the pre-rendered booth audio and
+ * every synthesised voice were removed from the game 2026-12-13.
  *
  * NAME SLOT RULES (enforced by commentaryLibrary.test.ts):
  *  - at most one `{name}` per line, and only at the very START ("lead") or the
- *    very END ("tail") — so a line is stitched as [name][stem] or [stem][name]
- *    with no mid-sentence splice;
+ *    very END ("tail");
  *  - a line with a name slot MUST carry `bare`: the same call without the name,
- *    played (as its own clip) when tonight's name clip isn't rendered yet.
- *    A cue never waits for a name.
+ *    used when no player is attached to the cue.
  *  - `nameForm`: 'surname' by default (the way real booths talk); 'full' only
  *    for introductions and the biggest moments.
- *  - `nameStyle`: the inflection of the name clip, matched to the stem's energy
- *    so a stitched name doesn't sound pasted in.
- *
- * No runtime imports: the Node build script loads this file with plain type
- * stripping.
+ *  - `nameStyle`: kept for the cue shape (it described the name's inflection
+ *    when the booth was voiced).
  */
 
 export type BoothMoment =
@@ -53,6 +49,8 @@ export type BoothMoment =
   | 'penalty'
   | 'fight'
   | 'hit.big'
+  | 'injury.down'
+  | 'injury.off'
   | 'periodEnd'
   | 'gameEnd'
   | 'gameEnd.close'
@@ -128,20 +126,20 @@ export const BOOTH_LINES: readonly BoothLine[] = [
     text: 'And we are away.' },
 
   { id: 'goal.1', speaker: 'pbp', moment: 'goal', intensity: 2,
-    text: '{name} shoots, and scores!', bare: 'He shoots, and scores!', nameStyle: 'excited' },
+    text: '{name}! He shoots, and scores!', bare: 'He shoots, and scores!', nameStyle: 'excited' },
   { id: 'goal.2', speaker: 'pbp', moment: 'goal', intensity: 2,
     text: 'In the back of the net! Goal, {name}!', bare: 'In the back of the net! Goal!', nameStyle: 'excited' },
   { id: 'goal.3', speaker: 'pbp', moment: 'goal', intensity: 2,
     text: 'He buries it! {name}!', bare: 'He buries it!', nameStyle: 'excited' },
   { id: 'goal.4', speaker: 'pbp', moment: 'goal', intensity: 2,
-    text: '{name}, and it is in!', bare: 'And it is in!', nameStyle: 'excited' },
+    text: '{name}! And it is in!', bare: 'And it is in!', nameStyle: 'excited' },
 
   { id: 'goal.tie.1', speaker: 'pbp', moment: 'goal.tie', intensity: 2,
     text: 'And we are all square! {name}!', bare: 'And we are all square!', nameStyle: 'excited' },
   { id: 'goal.tie.2', speaker: 'pbp', moment: 'goal.tie', intensity: 2,
-    text: '{name} ties it up!', bare: 'Tie game!', nameStyle: 'excited' },
+    text: '{name}! He ties it up!', bare: 'All tied up!', nameStyle: 'excited' },
   { id: 'goal.goAhead.1', speaker: 'pbp', moment: 'goal.goAhead', intensity: 2,
-    text: '{name} puts them in front!', bare: 'And they are in front!', nameStyle: 'excited' },
+    text: '{name}! He puts them in front!', bare: 'And they are in front!', nameStyle: 'excited' },
   { id: 'goal.goAhead.2', speaker: 'pbp', moment: 'goal.goAhead', intensity: 2,
     text: 'He scores, and the lead belongs to them! {name}!', bare: 'He scores, and the lead belongs to them!', nameStyle: 'excited' },
 
@@ -161,7 +159,7 @@ export const BOOTH_LINES: readonly BoothLine[] = [
   { id: 'goal.powerPlay.1', speaker: 'pbp', moment: 'goal.powerPlay', intensity: 2,
     text: 'The power play cashes in! {name}!', bare: 'The power play cashes in!', nameStyle: 'excited' },
   { id: 'goal.powerPlay.2', speaker: 'pbp', moment: 'goal.powerPlay', intensity: 2,
-    text: '{name} on the power play, and it is in!', bare: 'On the power play, and it is in!', nameStyle: 'excited' },
+    text: '{name}! On the power play, and it is in!', bare: 'On the power play, and it is in!', nameStyle: 'excited' },
 
   { id: 'goal.shortHanded.1', speaker: 'pbp', moment: 'goal.shortHanded', intensity: 3,
     text: 'Shorthanded, and he scores! {name}!', bare: 'Shorthanded, and he scores!', nameStyle: 'excited' },
@@ -192,7 +190,7 @@ export const BOOTH_LINES: readonly BoothLine[] = [
   { id: 'save.big.1', speaker: 'pbp', moment: 'save.big', intensity: 2,
     text: 'Big save, {name}!', bare: 'Big save!', nameStyle: 'excited' },
   { id: 'save.big.2', speaker: 'pbp', moment: 'save.big', intensity: 2,
-    text: '{name} says no!', bare: 'And the goalie says no!', nameStyle: 'excited' },
+    text: '{name}! And he says no!', bare: 'And the goalie says no!', nameStyle: 'excited' },
   { id: 'save.robbery.1', speaker: 'pbp', moment: 'save.robbery', intensity: 3,
     text: 'Oh, what a save by {name}!', bare: 'Oh, what a save!', nameStyle: 'excited' },
   { id: 'save.robbery.2', speaker: 'pbp', moment: 'save.robbery', intensity: 3,
@@ -203,7 +201,7 @@ export const BOOTH_LINES: readonly BoothLine[] = [
     text: 'That is a goal ninety nine times out of a hundred.' },
 
   { id: 'penalty.1', speaker: 'pbp', moment: 'penalty', intensity: 1,
-    text: '{name} heads to the box.', bare: 'And he heads to the box.', nameStyle: 'neutral' },
+    text: '{name}. He heads to the box.', bare: 'And he heads to the box.', nameStyle: 'neutral' },
   { id: 'penalty.2', speaker: 'pbp', moment: 'penalty', intensity: 1,
     text: 'The arm goes up, and that is a penalty on {name}.', bare: 'The arm goes up, and that is a penalty.', nameStyle: 'neutral' },
 
@@ -211,6 +209,16 @@ export const BOOTH_LINES: readonly BoothLine[] = [
     text: 'And the gloves are off!' },
   { id: 'fight.2', speaker: 'pbp', moment: 'fight', intensity: 3,
     text: 'They drop them, and here we go!' },
+
+  // a man hurt: quiet, what can be seen and nothing about how bad it is
+  { id: 'injury.down.1', speaker: 'pbp', moment: 'injury.down', intensity: 1,
+    text: 'Play is stopped. Down on the ice is {name}.', bare: 'Play is stopped, and there is a man down.', nameStyle: 'neutral' },
+  { id: 'injury.down.2', speaker: 'pbp', moment: 'injury.down', intensity: 1,
+    text: '{name} is down, and the whistle goes.', bare: 'He is down, and the whistle goes.', nameStyle: 'neutral' },
+  { id: 'injury.off.1', speaker: 'pbp', moment: 'injury.off', intensity: 1,
+    text: 'He is up, and the players tap their sticks.' },
+  { id: 'injury.off.2', speaker: 'color', moment: 'injury.off', intensity: 1,
+    text: 'Good to see him on his skates.' },
 
   { id: 'hit.big.1', speaker: 'color', moment: 'hit.big', intensity: 1,
     text: 'Oh, he felt that one.' },
@@ -251,18 +259,7 @@ export function nameSlotPosition(text: string): 'lead' | 'tail' | null {
  */
 export function stemText(line: BoothLine): string {
   const pos = nameSlotPosition(line.text)
-  if (pos === 'lead') return line.text.replace(/^\{name\}[,]?\s*/, '').trim()
+  if (pos === 'lead') return line.text.replace(/^\{name\}[,.!?]?\s*/, '').trim()
   if (pos === 'tail') return line.text.replace(/\s*\{name\}[.!?]*$/, '').trim()
   return line.text
-}
-
-/* ─────────────────────────── clip ids ─────────────────────────── */
-
-/** Clip id of a line's stem (or the whole line when it has no name slot). */
-export function stemClipId(lineId: string): string {
-  return `stem.${lineId}`
-}
-/** Clip id of a line's name-less fallback. */
-export function bareClipId(lineId: string): string {
-  return `bare.${lineId}`
 }

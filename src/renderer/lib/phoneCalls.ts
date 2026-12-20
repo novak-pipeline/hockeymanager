@@ -1,21 +1,22 @@
 /**
  * phoneCalls.ts — who is on the line, and what they actually SAY.
  *
- * The living phone used to voice whatever string the inbox happened to hold. Those
+ * The living phone used to quote whatever string the inbox happened to hold. Those
  * strings are written for a *card*: third-person narration, stage directions, and
- * UI consequence hints. Spoken aloud in a character's voice they were nonsense —
+ * UI consequence hints. Put in a caller's mouth they were nonsense —
  * the owner ringing you to say "the owner is looking at the balance sheet", a
  * winger phoning to narrate himself closing your office door, a club's front
  * office reading out an asset list. That is the "calls make no sense" bug.
  *
  * The rule this module enforces: **the phone rings only when somebody is actually
- * speaking, and it speaks only their words.**
+ * speaking, and the call card shows only their words.** (Calls are text only;
+ * synthesised voices were removed 2026-12-13.)
  *
  *   • An authored office scene is prose with dialogue embedded in it. We lift the
- *     dialogue (`spokenFromScene`) and voice only that; the full scene still reads
+ *     dialogue (`spokenFromScene`) and show only that; the full scene still reads
  *     on its inbox card. A scene with no real dialogue in it has nobody on the
  *     line — it stays in the office, where its news item already points.
- *   • A player concern is already first-person speech, so it is spoken whole.
+ *   • A player concern is already first-person speech, so it is quoted whole.
  *   • The owner and rival GMs get an authored first-person line from the engine
  *     (`spoken`), separate from the written body.
  *
@@ -25,7 +26,6 @@
 import type { InboxView, OwnerRequestView, PlayerInteractionView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
 import type { ScreenId } from '../components/NavContext'
-import type { VoiceRole } from './voiceCast'
 
 /** Who is talking in an authored scene. Mirrors DecisionEvent['speaker']. */
 export type SceneSpeaker = 'player' | 'agent' | 'owner' | 'press'
@@ -36,7 +36,6 @@ export interface PhoneCall {
   callerName: string
   callerRole: string
   faceId?: string
-  voice: VoiceRole
   /** Only what the caller says out loud. Never narration — the written card
    *  prose stays in the inbox, which is where the call's action deep-links. */
   spoken: string
@@ -67,27 +66,25 @@ export function spokenFromScene(scene: string): string | null {
   return best
 }
 
-/** Role label + voice for the man speaking in a scene. */
+/** Name, role label and face for the man speaking in a scene. */
 function sceneCaller(
   speaker: SceneSpeaker,
   it: PlayerInteractionView,
   staff: StaffView | null,
-): { callerName: string; callerRole: string; faceId?: string; voice: VoiceRole } {
+): { callerName: string; callerRole: string; faceId?: string } {
   switch (speaker) {
     case 'owner':
       return {
         callerName: staff?.owner.name ?? 'The Owner',
         callerRole: 'Club Owner',
         ...(staff?.owner.faceId ? { faceId: staff.owner.faceId } : {}),
-        voice: 'owner',
       }
     case 'press':
-      return { callerName: 'The beat writer', callerRole: 'Press', voice: 'pundit' }
+      return { callerName: 'The beat writer', callerRole: 'Press' }
     case 'agent':
       return {
         callerName: `${it.playerName}'s agent`,
         callerRole: 'Player agent',
-        voice: 'agent',
       }
     case 'player':
     default:
@@ -95,7 +92,6 @@ function sceneCaller(
         callerName: it.playerName,
         callerRole: 'Player',
         ...(it.faceId ? { faceId: it.faceId } : {}),
-        voice: 'player',
       }
   }
 }
@@ -103,8 +99,8 @@ function sceneCaller(
 /**
  * Turn one open concern into a call — or null when it belongs in the office.
  *
- * `scene` interactions are authored dilemmas staged in your office (their news
- * item literally reads "…is waiting in your office"): they ring only if somebody
+ * `scene` interactions are authored dilemmas brought to you in person (their news
+ * item announces who is raising it): they ring only if somebody
  * in them speaks. A plain concern is the player's own first-person words, so it
  * always rings and is spoken whole.
  */
@@ -113,13 +109,14 @@ export function callFromInteraction(
   staff: StaffView | null,
 ): PhoneCall | null {
   const base = { id: it.id, actionLabel: 'Talk it out →', actionTarget: 'inbox' as const }
+  // Brought to your office in person (the coach about a feud): not a call.
+  if (it.inPerson) return null
   if (!it.scene) {
     return {
       ...base,
       callerName: it.playerName,
       callerRole: 'Player',
       ...(it.faceId ? { faceId: it.faceId } : {}),
-      voice: 'player',
       spoken: it.message,
     }
   }
@@ -143,6 +140,10 @@ export function pickCall(args: {
   staff: StaffView | null
   /** Call ids already rung (this career). */
   seen: ReadonlySet<string>
+  /** Loop audit F4: the GM is standing at the trade desk, with the offers in
+   *  front of him. A rival GM ringing about one of them is the same decision
+   *  twice — the card already carries his pitch. */
+  atTradeDesk?: boolean
 }): PhoneCall | null {
   const { ownerReq, trades, inbox, staff, seen } = args
 
@@ -154,7 +155,6 @@ export function pickCall(args: {
         callerName: staff?.owner.name ?? 'The Owner',
         callerRole: 'Club Owner',
         ...(staff?.owner.faceId ? { faceId: staff.owner.faceId } : {}),
-        voice: 'owner',
         spoken: ownerReq.spoken,
         actionLabel: 'Take it upstairs →',
         actionTarget: 'board',
@@ -162,7 +162,7 @@ export function pickCall(args: {
     }
   }
 
-  for (const o of trades?.incoming ?? []) {
+  for (const o of args.atTradeDesk ? [] : trades?.incoming ?? []) {
     const id = `trade:${o.offerId}`
     if (seen.has(id)) continue
     if (!o.spoken) continue // an offer with no pitch is paperwork, not a call
@@ -172,7 +172,6 @@ export function pickCall(args: {
       id,
       callerName: o.gmName ?? `${o.receive.teamName} — front office`,
       callerRole: `${o.receive.teamAbbr} General Manager`,
-      voice: 'gm',
       spoken: o.spoken,
       actionLabel: 'See the offer →',
       actionTarget: 'trades',

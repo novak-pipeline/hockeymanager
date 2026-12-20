@@ -7,7 +7,7 @@ export type IconKey =
   | 'home' | 'inbox' | 'feed' | 'squad' | 'squadPlanner' | 'dynamics' | 'tactics'
   | 'dataHub' | 'staff' | 'training' | 'medical' | 'devCenter'
   | 'schedule' | 'competitions' | 'world' | 'scouting' | 'transfers'
-  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'freeAgents' | 'gmCareer'
+  | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'cards' | 'freeAgents' | 'gmCareer' | 'offseason'
 
 export interface SubTab { id: ScreenId; label: string }
 
@@ -27,22 +27,34 @@ export interface NavItem {
   match: ScreenId[]
   /** Optional in-page tabs shown under the topbar. */
   subTabs?: SubTab[]
-  /** Render an unread badge from dashboard.unreadNews. */
-  badge?: 'unread'
+  /** Render a badge: unread mail (dashboard.unreadNews), or how many things on
+   *  the offseason desk wait on the GM (dashboard.offseasonDecisions), or sealed
+   *  card packs (dashboard.cardPacks). */
+  badge?: 'unread' | 'offseason' | 'cards'
 }
 
 /** Build the full FM-style sidebar (labels in the active language — call from a component that uses useT()) (phase adds Draft/Offseason/Playoffs to Competitions). */
 export function buildNav(phase: DashboardView['phase']): NavItem[] {
-  const compExtra: SubTab[] = []
-  if (phase === 'playoffs') compExtra.push({ id: 'playoffs', label: t('nav.playoffs') })
-  if (phase === 'offseason') {
-    compExtra.push({ id: 'draft', label: t('nav.draft') })
-    compExtra.push({ id: 'offseason', label: t('nav.offseason') })
-  }
+  // Spring (docs/PLAYOFFS.md §4): the playoffs get their own item in the rail,
+  // right under the inbox, for as long as they run. They used to be the last
+  // sub-tab of Competitions.
+  const spring: NavItem[] = phase === 'playoffs'
+    ? [{ id: 'playoffs', label: t('nav.playoffs'), icon: 'competitions', section: 'overview', screen: 'playoffs', match: ['playoffs'] }]
+    : []
+  // The summer has its own place in the rail, right under the inbox, for as
+  // long as it runs: the desk and the draft. (It used to be the last sub-tab
+  // of Competitions, which is where nobody looks for a contract decision.)
+  const summer: NavItem[] = phase === 'offseason'
+    ? [{ id: 'offseason', label: t('nav.offseason'), icon: 'offseason', section: 'overview', screen: 'offseason', match: ['offseason', 'draftLottery', 'combine', 'draft'], badge: 'offseason',
+        subTabs: [{ id: 'offseason', label: t('nav.desk') }, { id: 'draftLottery', label: t('nav.lottery') }, { id: 'combine', label: t('nav.combine') }, { id: 'draft', label: t('nav.draft') }] }]
+    : []
+  const compSummer: ScreenId[] = phase === 'offseason' ? [] : ['draft', 'offseason']
   return [
     { id: 'home', label: t('nav.home'), icon: 'home', section: 'overview', screen: 'dashboard', match: ['dashboard', 'staffMeeting'],
       subTabs: [{ id: 'dashboard', label: t('nav.overview') }, { id: 'staffMeeting', label: t('nav.staffMeeting') }] },
     { id: 'inbox', label: t('nav.inbox'), icon: 'inbox', section: 'overview', screen: 'inbox', match: ['inbox'], badge: 'unread' },
+    ...summer,
+    ...spring,
     // Playtest #9 — the Feed used to be a SUB-TAB of the Inbox, which framed it
     // as exactly the thing it must not be: a second inbox. It isn't your mail;
     // it's the league talking, and you browse it because you want to, not
@@ -64,7 +76,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'schedule', label: t('nav.schedule'), icon: 'schedule', section: 'competition', screen: 'calendar', match: ['calendar', 'matchcenter'],
       subTabs: [{ id: 'calendar', label: t('nav.calendar') }, { id: 'matchcenter', label: t('nav.match') }] },
     { id: 'competitions', label: t('nav.competitions'), icon: 'competitions', section: 'competition', screen: 'leagueOverview',
-      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', 'draft', 'offseason', 'playoffs'],
+      match: ['leagueOverview', 'standings', 'stats', 'leagueLeaders', 'leagueTeamStats', 'leagueTransactions', 'leagueScoreboard', 'leagueHistory', 'yearbook', 'dataHub', 'leagueSchedule', ...(phase === 'playoffs' ? [] : ['playoffs' as ScreenId]), ...compSummer],
       subTabs: [
         { id: 'leagueOverview', label: t('nav.overview') },
         { id: 'standings', label: t('nav.standings') },
@@ -75,22 +87,27 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
         { id: 'leagueScoreboard', label: t('nav.scoreboard') },
         { id: 'leagueHistory', label: t('nav.history') },
         { id: 'yearbook', label: t('nav.yearbook') },
-        ...compExtra,
+        // The summer: the finished bracket and the run's story stay a tab away.
+        ...(phase === 'offseason' ? [{ id: 'playoffs' as ScreenId, label: t('nav.playoffs') }] : []),
       ] },
     { id: 'world', label: t('nav.world'), icon: 'world', section: 'competition', screen: 'world', match: ['world', 'worldInternational'],
       subTabs: [
         { id: 'world', label: t('nav.leagues') },
         { id: 'worldInternational', label: t('nav.international') },
       ] },
-    { id: 'scouting', label: t('nav.scouting'), icon: 'scouting', section: 'competition', screen: 'scouting',
-      match: ['scouting', 'scoutingCentre', 'scoutingPlayers', 'scoutingFocus', 'scoutingCoverage', 'scoutingDraft'],
+    // Recruitment (depth audit §1): one home per question — the desk, the
+    // reports, the shortlist, search, the scouts and where they are looking,
+    // and the draft board your scouts built. Route ids are unchanged so every
+    // deep link still lands; 'scoutingCoverage' now opens Scouts & Coverage.
+    { id: 'scouting', label: t('nav.recruitment'), icon: 'scouting', section: 'competition', screen: 'scouting',
+      match: ['scouting', 'scoutingCentre', 'scoutingShortlist', 'scoutingPlayers', 'scoutingFocus', 'scoutingCoverage', 'scoutingDraft'],
       subTabs: [
-        { id: 'scouting', label: t('nav.overview') },
-        { id: 'scoutingCentre', label: t('nav.scoutingCentre') },
-        { id: 'scoutingPlayers', label: t('nav.players') },
-        { id: 'scoutingFocus', label: t('nav.recruitmentFocus') },
-        { id: 'scoutingCoverage', label: t('nav.scoutingCoverage') },
-        { id: 'scoutingDraft', label: t('nav.prospectRankings') },
+        { id: 'scouting', label: t('nav.deskShort') },
+        { id: 'scoutingCentre', label: t('nav.reports') },
+        { id: 'scoutingShortlist', label: t('nav.shortlist') },
+        { id: 'scoutingPlayers', label: t('nav.search') },
+        { id: 'scoutingFocus', label: t('nav.scoutsCoverage') },
+        { id: 'scoutingDraft', label: t('nav.draftBoard') },
       ] },
     { id: 'transfers', label: t('nav.transfers'), icon: 'transfers', section: 'competition', screen: 'trades', match: ['trades', 'waivers'],
       subTabs: [{ id: 'trades', label: t('nav.tradeBlock') }, { id: 'waivers', label: t('nav.waiverWire') }] },
@@ -100,6 +117,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'clubVision', label: t('nav.clubVision'), icon: 'clubVision', section: 'club', screen: 'board', match: ['board'] },
     { id: 'gmCareer', label: t('nav.gmCareer'), icon: 'gmCareer', section: 'club', screen: 'gmCareer', match: ['gmCareer', 'mediaCircuit'],
       subTabs: [{ id: 'gmCareer', label: t('nav.career') }, { id: 'mediaCircuit', label: t('nav.media') }] },
+    { id: 'cards', label: t('nav.cardBinder'), icon: 'cards', section: 'club', screen: 'cards', match: ['cards'], badge: 'cards' },
     { id: 'finances', label: t('nav.finances'), icon: 'finances', section: 'club', screen: 'finances', match: ['finances'] },
   ]
 }

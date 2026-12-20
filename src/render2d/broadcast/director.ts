@@ -20,7 +20,9 @@
  */
 import type { GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
-import { absTime } from '../timeline'
+import { playAbsT } from '@domain'
+import { injuryCardLine, injuryFacts } from '@engine/story/injuryWords'
+import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
 import type {
   BroadcastPlan,
@@ -104,7 +106,43 @@ export interface PowerPlayWindow {
   offenderId: string
   infraction: string
   fromAbsT: number
+  /** Playback second the window closes: when the GAME clock has run its length (or the PP goal). */
   toAbsT: number
+  /**
+   * The window on the game clock (s since the opening draw, (period − 1) × 1200
+   * + the period's elapsed t): it only runs while the clock does, so the badge
+   * holds through a stoppage (owner reel 2026-11b: it counted down 1:58 → 1:50
+   * through the fight while the clock stood at 1:13).
+   */
+  fromClock?: number
+  /** The penalty's own end on the game clock (a PP goal closes the window early through `toAbsT` only). */
+  toClock?: number
+}
+
+/** Game-clock seconds since the opening draw for an event (agent streams: `t` stops at every whistle). */
+export function gameClockOf(ev: { period: number; t: number }): number {
+  return (ev.period - 1) * 1200 + ev.t
+}
+
+/** The stream's playback second → game clock map (frames), for `gameClockAt`. */
+export type StreamClockMap = ReadonlyArray<readonly [absT: number, clock: number]>
+export function streamClockMap(stream: GameStream): StreamClockMap {
+  const out: Array<readonly [number, number]> = []
+  for (const ev of stream) if (ev.type === 'frame') out.push([playAbsT(ev), gameClockOf(ev)] as const)
+  out.sort((a, b) => a[0] - b[0])
+  return out
+}
+/** The game clock at playback second `absT` (the last frame at or before it; null with no frames). */
+export function gameClockAt(map: StreamClockMap, absT: number): number | null {
+  let lo = 0
+  let hi = map.length - 1
+  if (hi < 0 || map[0]![0] > absT) return null
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (map[mid]![0] <= absT) lo = mid
+    else hi = mid - 1
+  }
+  return map[lo]![1]
 }
 
 /**
@@ -114,28 +152,59 @@ export interface PowerPlayWindow {
  * strip — it is derived from events, never guessed.
  */
 export function powerPlayWindows(stream: GameStream, isHome: (id: string) => boolean): PowerPlayWindow[] {
-  const out: PowerPlayWindow[] = []
+  const out: Array<PowerPlayWindow & { fromClock: number; toClock: number }> = []
+  const goalClosed = new Set<PowerPlayWindow>()
   for (const ev of stream) {
     if (ev.type === 'penalty') {
       if (ev.infraction === 'fighting') continue
-      const at = absTime(ev.period, ev.t)
+      const at = playAbsT(ev)
+      const clock = gameClockOf(ev)
       out.push({
         side: isHome(ev.player) ? 'away' : 'home',
         offenderId: ev.player,
         infraction: ev.infraction,
         fromAbsT: at,
         toAbsT: at + ev.minutes * 60,
+        fromClock: clock,
+        toClock: clock + ev.minutes * 60,
       })
     } else if (ev.type === 'goal' && ev.strength === 'pp') {
-      const at = absTime(ev.period, ev.t)
+      const at = playAbsT(ev)
+      const clock = gameClockOf(ev)
       const side = isHome(ev.scorer) ? 'home' : 'away'
-      const open = out.find((w) => w.side === side && w.fromAbsT <= at && w.toAbsT > at && w.toAbsT - w.fromAbsT <= 120)
-      if (open) open.toAbsT = at
+      const open = out.find((w) => w.side === side && !goalClosed.has(w) && w.fromClock <= clock && w.toClock > clock && w.toClock - w.fromClock <= 120)
+      if (open) {
+        // (closed here; toClock stays the penalty's own end: the badge counts down
+        // the penalty, never the time to a goal still to come)
+        open.toAbsT = at
+        goalClosed.add(open)
+      }
     } else if (ev.type === 'periodEnd' || ev.type === 'gameEnd') {
       // Penalties carry over periods in hockey; nothing to do.
     }
   }
+  // The window runs on the game clock: it closes on the first frame the clock
+  // reaches its end (an agent stream's whistles stop the clock while playback
+  // runs on, so `at + 120 s` of playback closed it early, mid-power-play).
+  const clocks = streamClockMap(stream)
+  for (const w of out) {
+    if (goalClosed.has(w)) continue
+    const hit = clocks.find(([a, c]) => a >= w.fromAbsT && c >= w.toClock)
+    if (hit) w.toAbsT = hit[0]
+  }
   return out
+}
+
+/**
+ * The power play's time left at playback second `absT`, on the game clock
+ * (null: no clock there, fall back to playback time). Holds through a stoppage.
+ */
+export function ppSecondsLeft(w: PowerPlayWindow, map: StreamClockMap, absT: number): number | null {
+  if (w.toClock === undefined) return null
+  const c = gameClockAt(map, absT)
+  if (c === null) return null
+  // (never more than the penalty itself: the last frame before the call is a tick earlier)
+  return Math.max(0, Math.min(w.toClock - c, w.toClock - (w.fromClock ?? -Infinity)))
 }
 
 /* ─────────────────────────── the director ─────────────────────────── */
@@ -159,7 +228,7 @@ const COMPACT = {
 } as const
 
 /** Moment kinds a pregame story card should NOT repeat (they get a ceremony). */
-const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut'])
+const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut', 'jerseyRetirement'])
 
 export function directBroadcast(
   stream: GameStream,
@@ -262,12 +331,20 @@ export function directBroadcast(
       t += L.banner
     }
 
+    // Number retirement: the honoured man is retired, so the crowd and the
+    // video board carry it (MOMENT_STAGING.jerseyRetirement casts nobody).
+    for (const j of ctx.storylines.filter((s) => s.kind === 'jerseyRetirement').slice(0, 1)) {
+      shot(pregame, 'pregame', t, L.banner, 'jumbotron', { side: 'home' })
+      moment(pregame, 'pregame', t, L.banner, 'jerseyRetirement', j, j.detail)
+      t += L.banner
+    }
+
     // Rookie laps (at most two; the rest still get a card).
     const debuts = ctx.storylines.filter((s) => s.kind === 'debut' && s.playerId).slice(0, 2)
     for (const d of debuts) {
       const pid = d.playerId!
       shot(pregame, 'pregame', t, L.rookieLap, 'crowd', { side: d.side, playerId: pid })
-      moment(pregame, 'pregame', t, L.rookieLap, 'rookieLap', d, `Rookie lap — ${nameOf(pid)}, first NHL game`)
+      moment(pregame, 'pregame', t, L.rookieLap, 'rookieLap', d, `Rookie lap — ${nameOf(pid)}, first big-league game`)
       say(pregame, 'pregame', t + 300, 'moment.rookieLap', `lap:${pid}`, { playerId: pid, priority: 2, maxLatencyMs: 2500 })
       t += L.rookieLap
     }
@@ -337,6 +414,8 @@ export function directBroadcast(
   let lastSaveCallAbsT = -999
   let robberies = 0
   const bigHitsByPeriod = new Map<number, number>()
+  /** The fight cards' reason lines shown this game (no two fights read the same). */
+  const fightReasons = new Set<string>()
   const firstWhistleDone = new Set<string>()
   const pendingFirstStoppage: Array<{ s: BroadcastStoryline; afterAbsT: number }> = []
   for (const s of ctx.storylines) {
@@ -345,7 +424,7 @@ export function directBroadcast(
   }
 
   for (const ev of stream) {
-    const at = absTime(ev.period, ev.t)
+    const at = playAbsT(ev)
     switch (ev.type) {
       case 'shot': {
         lastShot = { danger: ev.danger, shooter: ev.shooter }
@@ -386,15 +465,44 @@ export function directBroadcast(
         const fight = ev.infraction === 'fighting'
         if (fight) {
           // Both fighters get a major at the same instant — call it once.
-          const dup = game.some((c) => c.channel === 'commentary' && c.moment === 'fight' && Math.abs(c.at - at) < 1)
+          // (the agent engine's fight event called it already, up to a minute before the majors)
+          const dup = game.some((c) => c.channel === 'commentary' && c.moment === 'fight' && at - c.at > -1 && at - c.at < 60)
           if (!dup) {
             say(game, 'game', at, 'fight', `fight:${at}`, { priority: 3 })
             if (presentationOn) shot(game, 'game', at, 3000, 'penaltyBox', { delayMs: 4000, playerId: ev.player })
           }
         } else {
           say(game, 'game', at, 'penalty', `pen:${at}`, { playerId: ev.player, priority: 2 })
+          if (presentationOn) overlay(game, 'game', at, 6500, 3, { kind: 'penaltyCall', playerId: ev.player, infraction: ev.infraction, minutes: ev.minutes }, 300)
           if (presentationOn && !compact) shot(game, 'game', at, 2500, 'penaltyBox', { delayMs: 1500, playerId: ev.player })
         }
+        break
+      }
+      case 'fight': {
+        // The FIGHT card when the linesmen have them apart (the result is known by then).
+        if (presentationOn) {
+          const facts = fightCardFacts(ev, (id) => surnameOf(nameOf(id)))
+          const result = fightResultLine(facts, stableSeed(`${gameKey}|fight|${at}`))
+          overlay(game, 'game', at + ev.separateAt, 7000, 3, { kind: 'fightCard', homeId: ev.home as string, awayId: ev.away as string, winnerId: (ev.winner as string | null) ?? null, result })
+          // ... and WHY, as the gloves come off: the hit being answered, the history tonight, the score (FightEvent.why)
+          const why = fightReasonFacts(ev, (id) => surnameOf(nameOf(id)))
+          if (why) {
+            const reason = fightReasonLine(why, stableSeed(`${gameKey}|fightWhy|${at}`), fightReasons)
+            fightReasons.add(reason)
+            overlay(game, 'game', at + 0.6, 6000, 3, { kind: 'fightCard', homeId: ev.home as string, awayId: ev.away as string, winnerId: null, result: '', reason })
+          }
+        }
+        // the call goes up as the gloves come off (the majors come later, at the box)
+        say(game, 'game', at, 'fight', `fight:${at}`, { priority: 3 })
+        break
+      }
+      case 'injury': {
+        // Restrained (owner): the call at the whistle, the card as he leaves, the game camera throughout, no replay.
+        if (ev.whistleS === undefined) break
+        if (ev.cause !== 'fight') say(game, 'game', at + ev.whistleS + 0.8, 'injury.down', `injury:${at}`, { playerId: ev.player, priority: 3 })
+        if (ev.goS === undefined || ev.offS === undefined) break
+        say(game, 'game', at + ev.goS + 0.5, 'injury.off', `injuryoff:${at}`, { priority: 2 })
+        if (presentationOn) overlay(game, 'game', at + ev.goS + 1, 6500, 3, { kind: 'injuryCard', playerId: ev.player as string, line: injuryCardLine(injuryFacts(ev, (id) => surnameOf(nameOf(id))), stableSeed(`${gameKey}|injury|${at}`)) })
         break
       }
       case 'hit': {
@@ -425,7 +533,7 @@ export function directBroadcast(
             const target = pend.s.milestone?.target ?? 0
             if (presentationOn) {
               shot(game, 'game', at, 5000, 'crowd', { playerId: pid })
-              moment(game, 'game', at, 5500, 'standingOvation', pend.s, `${target.toLocaleString('en-US')}th NHL game — ${nameOf(pid)}`)
+              moment(game, 'game', at, 5500, 'standingOvation', pend.s, `${target.toLocaleString('en-US')}th career game — ${nameOf(pid)}`)
             }
             say(game, 'game', at, 'moment.ovation', `ovg:${pid}`, { priority: 1, maxLatencyMs: 3000 })
           }
@@ -503,9 +611,10 @@ export function directBroadcast(
           label: i === 0 ? '1ST ASSIST' : '2ND ASSIST',
         }, 450)
       })
-      shot(out, 'game', at, 2500, 'benchReaction', { side, delayMs: 1800 })
+      // (no cut to the whole bench after a goal: the owner, 2026-12-06 - "they all do that weird bent arm thing".
+      // The 3D goal sequence shows the scorer, then the glove taps along the bench from inside it.)
       if (lateTie || ev.period >= 4) shot(out, 'game', at, 2000, 'coachCloseup', { side: side === 'home' ? 'away' : 'home', delayMs: 3000 })
-      shot(out, 'game', at, 8000, 'goalReplay', { delayMs: 4500, replay: { fromAbsT: Math.max(0, at - 8), toAbsT: at + 0.5 } })
+      shot(out, 'game', at, 8000, 'goalReplay', { delayMs: 11800, replay: { fromAbsT: Math.max(0, at - 8), toAbsT: at + 0.5 } })
       // The lower third lands once the tags have cleared.
       const detail: GoalDetail = {
         scorerId: ev.scorer, assistIds: ev.assists.slice(0, 2), strength: ev.strength,
@@ -563,7 +672,7 @@ export function directBroadcast(
 }
 
 /** Watch modes, as the match viewer offers them. */
-export type WatchMode = 'full' | 'extended' | 'key'
+export type WatchMode = 'full' | 'extended' | 'comprehensive' | 'key'
 
 /** The cold open for Key Moments: the arena title, then the puck. */
 export const KEY_OPEN_MS = 3500
@@ -573,7 +682,7 @@ export const KEY_OPEN_MS = 3500
  * to sit through the whole broadcast open (rookie laps, story cards, both
  * lineups, the goalie tape — up to ~45 s) before the first puck.
  *   full     → the open the presentation setting asks for
- *   extended → at most the compact open (no lineups / tape / anthem)
+ *   extended, comprehensive → at most the compact open (no lineups / tape / anthem)
  *   key      → a cold open: the first KEY_OPEN_MS of the compact open
  * `compact` is the same game directed at presentation 'compact' (only its
  * pregame is used — the in-game cues stay the setting's).
@@ -585,7 +694,7 @@ export function openForWatchMode(
 ): Pick<BroadcastPlan, 'pregame' | 'pregameMs'> {
   if (mode === 'full' || setting.pregameMs <= 0) return { pregame: setting.pregame, pregameMs: setting.pregameMs }
   const base = setting.pregameMs <= compact.pregameMs ? setting : compact
-  if (mode === 'extended') return { pregame: base.pregame, pregameMs: base.pregameMs }
+  if (mode === 'extended' || mode === 'comprehensive') return { pregame: base.pregame, pregameMs: base.pregameMs }
   const ms = Math.min(KEY_OPEN_MS, base.pregameMs)
   return { pregame: base.pregame.filter((c) => c.at < ms), pregameMs: ms }
 }

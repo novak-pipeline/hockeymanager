@@ -67,7 +67,8 @@ function scanOverflow() {
   }
 
   for (const el of document.querySelectorAll('body *')) {
-    if (el.closest('svg, canvas, [data-i18n-ignore]')) continue
+    // Marquees (the title-screen LED ticker) scroll text through a window by design.
+    if (el.closest('svg, canvas, [data-i18n-ignore], .rs-ticker-window')) continue
     if (!vis(el)) continue
     const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent).join(' ')
     const text = own || (el.children.length === 0 ? el.textContent ?? '' : '')
@@ -161,37 +162,38 @@ try {
   await check(win, 'title')
 
   await win.locator('.title-item').nth(-2).click() // Settings (second to last: Quit is last)
-  await win.waitForSelector('.prelude', { timeout: 5000 })
+  await win.waitForSelector('.menu-settings', { timeout: 5000 })
   await check(win, 'settings')
   // Live switch: the picker must re-render the page without a restart.
   if (LANG !== 'en') {
-    const before = await win.locator('.prelude .screen-title').textContent()
+    const before = await win.locator('.menu-settings .ms-title').textContent()
     await win.click('[data-lang="en"]')
-    const english = await win.locator('.prelude .screen-title').textContent()
+    const english = await win.locator('.menu-settings .ms-title').textContent()
     await win.click(`[data-lang="${LANG}"]`)
-    const back = await win.locator('.prelude .screen-title').textContent()
+    const back = await win.locator('.menu-settings .ms-title').textContent()
     const ok = english === 'Settings' && back === before && before !== 'Settings'
     console.log(`  ${ok ? '✓' : '✗'} live switch: "${before}" → "${english}" → "${back}"`)
     if (!ok) process.exitCode = 3
   }
-  await win.click('.prelude .setup-back')
+  await win.click('.menu-settings .mk-back')
 
   await win.waitForSelector('.title-menu')
-  // New career: the item after Continue (if present). Its icon is the briefcase; pick by order.
-  const items = win.locator('.title-item')
-  const n = await items.count()
-  await items.nth(n === 5 ? 1 : 0).click()
+  // New career: the hero card on a fresh profile, else the first menu item
+  // (with a save on file the hero card is Continue).
+  await win.locator('button.mt-hero-new, .menu-item.title-item:not([disabled])').first().click()
   await win.waitForSelector('.setup-inner', { timeout: 15000 })
   await win.click('.setup-seed-toggle')
   await win.fill('.setup-seed-row input', process.env.UI_SNAP_SEED ?? '424242')
   await check(win, 'new-career')
-  await win.click('.setup-cta .btn-hero')
+  await win.click('.nc-world .nc-cta')
   await win.waitForSelector('.club-card', { timeout: 120000 })
   await check(win, 'club-picker')
 
   if (!QUICK) {
-    await win.click('.club-card >> nth=0')
-    await win.click('.brief-cta')
+    await win.click('.club-card >> nth=0') // a club tile opens its offer
+    await win.waitForSelector('.nc-contract', { timeout: 10000 })
+    await check(win, 'contract')
+    await win.click('.nc-sign')
     await win.waitForSelector('.topnav', { timeout: 300000 })
     await win.waitForTimeout(1500)
     // A processing overlay may be up after the pre-arrival sim: close it.
@@ -219,7 +221,7 @@ try {
       }
     }
 
-    await win.locator('.topnav-actions .topnav-util-btn').nth(2).click() // Saves
+    await win.locator('.topnav-actions .topnav-saves').click()
     await win.waitForSelector('.savemgr', { timeout: 5000 })
     await check(win, 'save-manager')
   }
@@ -240,7 +242,10 @@ const values = [...table.matchAll(/'[\w.]+':\s*'((?:[^'\\]|\\.)*)'/g), ...table.
   .map((v) => ({ whole: v.trim(), parts: v.split(/\{\w+\}/).map((s) => s.trim()).filter((s) => s.length >= 2), slotted: /\{\w+\}/.test(v) }))
   .filter((v) => v.parts.length)
 // Unslotted strings must match whole; slotted ones by all their fixed parts.
-const isChrome = (text) => values.some((v) => (v.slotted ? v.parts.every((p) => text.includes(p)) : text.trim() === v.whole))
+// A fixed part must sit on word edges: 'Cap {amount}' is not in 'Capitol City'.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+for (const v of values) v.res = v.parts.map((p) => new RegExp(`(?<![\\p{L}\\d])${esc(p)}(?![\\p{L}\\d])`, 'u'))
+const isChrome = (text) => values.some((v) => (v.slotted ? v.res.every((re) => re.test(text)) : text.trim() === v.whole))
 const lines = []
 let total = 0
 let content = 0

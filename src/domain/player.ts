@@ -29,6 +29,44 @@ export interface Contract {
    *  retained-salary trade — the rostering team only counts salary minus this.
    *  Optional/additive; absent = nothing retained. (#157) */
   retainedByOthers?: number
+  /**
+   * Year-by-year pay, oldest season first. `salary` above stays the cap hit
+   * (the AAV) everywhere; this is what he is actually paid. Absent = a flat
+   * deal, derived on demand (every pre-structure contract and every AI deal).
+   * The season in force is read from the END of the list by `yearsRemaining`,
+   * so a slide (which adds a year back) needs no bookkeeping here.
+   */
+  payYears?: ContractPayYear[]
+  /** What a two-way deal pays while he is in the minors. Absent = not stated. */
+  minorSalary?: number
+  /** Present only on a real entry-level deal; never inferred for older saves. */
+  entryLevel?: EntryLevelTerms
+  /** Modified no-trade: the clubs he can refuse. Every other club is open.
+   *  Absent on a modified clause = the old blanket consent rule. */
+  noTradeList?: string[]
+  /** His age the day he signed. Drives the veteran retirement charge. */
+  signedAge?: number
+  /** The term the deal was signed for. A one-year deal cannot be extended until
+   *  January 1. Absent on imports and older saves: read as a longer deal. */
+  termYears?: number
+}
+
+/** One season of a structured deal. */
+export interface ContractPayYear {
+  /** Base salary paid that season. */
+  salary: number
+  /** Signing bonus paid that season. Owed in full whatever happens to him. */
+  bonus: number
+}
+
+/** The parts of a first pro contract that a normal deal does not have. */
+export interface EntryLevelTerms {
+  /** Age at signing: it set the term and decides whether the deal can slide. */
+  signedAge: number
+  /** Most he can earn in performance bonuses in a season. Off the cap until earned. */
+  perfBonusMax: number
+  /** Seasons the deal has already slid. */
+  slidesUsed: number
 }
 
 export type InjuryKind = 'upperBody' | 'lowerBody' | 'concussion' | 'illness'
@@ -82,6 +120,7 @@ export interface SeasonStats {
 }
 
 export interface Player {
+  skinTone?: number
   id: PlayerId
   name: string
   age: number
@@ -100,6 +139,15 @@ export interface Player {
   /** 0–100, both intra-game and season-long. */
   fatigue: number
   morale: number
+  /**
+   * What he remembers: the big things the club did to him (a benching, a
+   * broken promise, a contract snub, an ignored trade request — or a promise
+   * kept, a new deal). Each entry shifts the level his morale settles at and
+   * fades slowly, so a decision is still felt weeks later instead of being
+   * washed out by the daily drift. Engine: `engine/league/moraleMemory.ts`.
+   * Optional/additive; absent = nothing on his mind.
+   */
+  moraleMemory?: MoraleMemory[]
   injuryStatus: Injury | null
   /** #157 (CBA): placed on Long-Term Injured Reserve. While true AND injured, his
    *  cap hit is relieved from the club's cap so a replacement can be signed over
@@ -128,8 +176,9 @@ export interface Player {
   weightKg?: number
   /** Broadcast booth respelling of the name ("MAR-tin NEH-chahs", or just the
    *  surname "NEH-chahs"): hyphenated syllables, stressed syllable in caps.
-   *  Optional, mod-supplied, display/audio only. See
-   *  src/render2d/broadcast/pronunciation.ts. */
+   *  Optional, mod-supplied.
+   *  @deprecated Nothing reads it since the voiced booth was removed
+   *  (2026-12-13). Kept so saves and mod data that carry it still load. */
   pronunciation?: string
 
   /**
@@ -234,6 +283,10 @@ export interface Player {
   nhlDraftEligible?: boolean
   /** Player has already been drafted. */
   nhlDrafted?: boolean
+  /** Date (ISO) he last changed clubs in a trade. The league market leaves a
+   *  man it just moved alone for a month: no GM flips a player the morning
+   *  after he arrives (bug hunt 2026-12-13). Optional/additive. */
+  lastTradedISO?: string
 
   /** Preferred junior league / development pathway string from source DB. */
   juniorPreference?: string
@@ -251,6 +304,22 @@ export interface Player {
    * and offer sheets. Absent for undrafted players / free agents with no holder.
    */
   rightsTeamId?: TeamId
+  /**
+   * The draft year in which unsigned rights run out (June 1, or August 15 for a
+   * college kid: see TALKS_CALENDAR).
+   * Stamped lazily from where he plays; a save that predates the rule is given
+   * a full year's grace instead of a wave of overnight lapses. Absent = not
+   * stamped yet, or no rights to lapse.
+   */
+  rightsDeadlineYear?: number
+  /** The major-junior club he left to turn pro as a teenager: under twenty the
+   *  minors are closed to him, so if he doesn't stick with the big club he goes
+   *  back here. */
+  juniorReturnTeamId?: TeamId
+  /** He let his rights run out on a club once and is eligible to be redrafted. */
+  draftReentry?: boolean
+  /** Who he used to belong to, for the profile: rights that lapsed unsigned. */
+  lapsedRights?: { club: string; year: number; draftYear?: number; draftRound?: number; draftOverall?: number }
 
   /**
    * #188: the GM's declared role for this player — an EHM-style squad status. It
@@ -273,6 +342,8 @@ export interface Player {
    * player; it auto-clears once he's fresh again. Absent = available.
    */
   resting?: boolean
+  /** Match day the current rest began, for the return note ("sat 3 games"). Additive. */
+  restSince?: number
 
   /**
    * Match-rust counter: games still needed to shake off the ring rust after a
@@ -308,6 +379,39 @@ export interface Player {
    * players and on pre-existing saves (treated as "still active"). Additive.
    */
   retiredYear?: number
+}
+
+/** What kind of thing a player remembers (see `Player.moraleMemory`). */
+export type MoraleMemoryKind =
+  | 'scratched'          // healthy-scratched with top-six / top-four talent
+  | 'buried'             // dressed well below where his game belongs
+  | 'brokenPromise'
+  | 'keptPromise'
+  | 'contractSnub'       // contract talks broke off
+  | 'newDeal'            // signed a new deal with the club
+  | 'ignored'            // asked for a conversation and never got one
+  | 'dismissed'          // raised something and was waved off
+  | 'tradeRequestIgnored'
+  | 'backed'             // the GM took his side (feud)
+  | 'grievance'          // the GM took the other man's side (feud)
+
+/** One remembered event. JSON-safe; lives in the save with the player. */
+export interface MoraleMemory {
+  kind: MoraleMemoryKind
+  /** Current pull on the level his morale settles at, in morale points
+   *  (negative = sore). Fades every match day; dropped once it is small. */
+  weight: number
+  /** The pull when it was fresh — the profile reads weight/peak as
+   *  "still raw" … "almost forgotten". */
+  peak: number
+  /** When it (last) happened: season year + match day, and the ISO date. */
+  year: number
+  day: number
+  date: string
+  /** How many times it has happened (a third scratch compounds). */
+  count: number
+  /** Player-facing, dated, specific: "Healthy-scratched twice since Nov 12". */
+  note: string
 }
 
 /** #188: the GM's declared role for a player (EHM "squad status"). */

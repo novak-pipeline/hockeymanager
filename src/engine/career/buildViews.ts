@@ -3,6 +3,8 @@
  * the slice of Career state it needs — and assembles a frozen view-model from
  * views.ts. No mutation, no simulation, no randomness.
  */
+import { moodFactorsView } from '@engine/league/moraleMemory'
+import { PROFILE_ATTRIBUTE_GROUPS } from './profileAttributes'
 import type {
   Conference,
   Division,
@@ -14,6 +16,7 @@ import type {
   Team,
   TeamId,
 } from '@domain'
+import { allStarBreakDay } from '@engine/career/seasonSpans'
 import { ratedOverall, agedPotential, overallToStars } from '@engine/ratings/composites'
 import { computeRadar } from '@engine/ratings/radar'
 import type { RadarView } from '@engine/ratings/radar'
@@ -30,6 +33,7 @@ import { buildScoutPanel } from '@engine/career/multiScout'
 import { importedCareerIn } from '@engine/story/careerLedger'
 import type { StaffMember } from '@engine/league/staff'
 import { contractStatus, requiresWaivers, capFloorFor } from '@engine/league/contracts'
+import { contractExpiryYear } from '@engine/league/contractStructure'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { lineupIssues } from '@engine/league/lineup'
 import { formString, seasonAvgRating } from '@engine/league/playerRating'
@@ -47,6 +51,7 @@ import type {
   ArchetypeInfo,
   AttributeGroupView,
   CalendarEntry,
+  CalendarSpan,
   CalendarView,
   ContractView,
   CompareRadarView,
@@ -84,6 +89,7 @@ import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, accuracyOf, maskAttribute, maskedOverall, maskedCeiling, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
 import { draftRoundLabel } from '@engine/league/draftRankings'
+import { REPORT_SHELF_DAYS, SECOND_LOOK_DAYS, daysBetweenISO, deskRoom, rosterNeedGroups, supplyLine } from '@engine/league/scoutSupply'
 import { buildScoutingBriefing } from './scoutBriefing'
 import {
   finalizeSpecialTeams,
@@ -122,6 +128,9 @@ export interface ViewCtx {
    *  exactly the bug this replaced — the player profile hardcoded $83.5M and went
    *  on saying it years after the cap had grown past it. */
   salaryCap?: number
+  /** First season the years still owed count from (next season in a summer).
+   *  Contract views read expiry off it (contractExpiryYear). Optional. */
+  dealYear?: number
 }
 
 /* ────────────────────────── fog helpers ────────────────────────── */
@@ -192,11 +201,11 @@ export function badge(p: Player, fog?: FogCtx): PlayerBadge {
   }
 }
 
-function contractView(p: Player): ContractView {
+function contractView(p: Player, dealYear?: number): ContractView {
   return {
     salary: p.contract.salary,
     yearsRemaining: p.contract.yearsRemaining,
-    expiryYear: p.contract.expiryYear,
+    expiryYear: contractExpiryYear(p.contract, dealYear),
     noTradeClause: p.contract.noTradeClause,
     twoWay: p.contract.twoWay,
   }
@@ -380,8 +389,9 @@ export function buildSquadView(
         morale: Math.round(p.morale),
         form: Math.round(p.form),
         injury: p.injuryStatus,
-        contract: contractView(p),
+        contract: contractView(p, ctx.dealYear),
         lineLabel: lineLabel(team, id),
+        potentialStars: overallToStars(agedPotential(p)),
         skater: p.position === 'G' ? null : skaterLine(ctx, id),
         goalie: p.position === 'G' ? goalieLine(ctx, id) : null,
         scratched: scratchedSet.has(pid),
@@ -402,49 +412,16 @@ export function buildSquadView(
 }
 
 
-const TECH_LABELS: Array<[string, string]> = [
-  ['wristShot', 'Wrist shot'],
-  ['slapShot', 'Slap shot'],
-  ['stickhandling', 'Stickhandling'],
-  ['passing', 'Passing'],
-  ['deflections', 'Deflections'],
-  ['faceoffs', 'Faceoffs'],
-]
-const PHYS_LABELS: Array<[string, string]> = [
-  ['speed', 'Speed'],
-  ['acceleration', 'Acceleration'],
-  ['strength', 'Strength'],
-  ['balance', 'Balance'],
-  ['stamina', 'Stamina'],
-  ['agility', 'Agility'],
-  ['height', 'Height'],
-]
-const MENTAL_LABELS: Array<[string, string]> = [
-  ['offensiveIQ', 'Offensive IQ'],
-  ['defensiveIQ', 'Defensive IQ'],
-  ['positioning', 'Positioning'],
-  ['vision', 'Vision'],
-  ['aggression', 'Aggression'],
-  ['composure', 'Composure'],
-  ['workRate', 'Work rate'],
-  ['discipline', 'Discipline'],
-  ['anticipation', 'Anticipation'],
-]
-const DEF_LABELS: Array<[string, string]> = [
-  ['checking', 'Checking'],
-  ['shotBlocking', 'Shot blocking'],
-  ['stickChecking', 'Stick checking'],
-  ['takeaway', 'Takeaways'],
-]
-const GOALIE_LABELS: Array<[string, string]> = [
-  ['reflexes', 'Reflexes'],
-  ['positioningG', 'Positioning'],
-  ['reboundControl', 'Rebound control'],
-  ['glove', 'Glove'],
-  ['blocker', 'Blocker'],
-  ['recovery', 'Recovery'],
-  ['puckHandlingG', 'Puck handling'],
-]
+// The profile's attribute names and groups live in one shared list
+// (profileAttributes.ts) so the player search filters on exactly what the
+// profile shows.
+const profileLabels = (source: string): Array<[string, string]> =>
+  (PROFILE_ATTRIBUTE_GROUPS.find((g) => g.source === source)?.attributes ?? []).map(([k, l]) => [k, l])
+const TECH_LABELS = profileLabels('technical')
+const PHYS_LABELS = profileLabels('physical')
+const MENTAL_LABELS = profileLabels('mental')
+const DEF_LABELS = profileLabels('defensive')
+const GOALIE_LABELS = profileLabels('goalie')
 const COMPOSITE_LABELS: Array<[string, string]> = [
   ['scoring', 'Scoring'],
   ['playmaking', 'Playmaking'],
@@ -619,7 +596,7 @@ function buildHonours(p: Player): PlayerHonoursView {
  * UFA: yearsRemaining === 0 and age >= 27.
  * Under contract: yearsRemaining > 0 → null status.
  */
-function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, salaryCap?: number): ProfileContractView | null {
+function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, salaryCap?: number, dealYear?: number): ProfileContractView | null {
   if (!hasTeam) return null
   const c = p.contract
   // Amateurs (junior/college/Europe) hold no NHL deal — surface a zeroed,
@@ -639,7 +616,7 @@ function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, sa
   const base: ProfileContractView = {
     salary: c.salary,
     yearsRemaining: c.yearsRemaining,
-    expiryYear: c.expiryYear,
+    expiryYear: contractExpiryYear(c, dealYear),
     noTradeClause: c.noTradeClause,
     twoWay: c.twoWay,
     capHit: c.salary,
@@ -976,9 +953,10 @@ export function buildPlayerProfile(
     role: p.role,
     condition: conditionOf(p),
     morale: Math.round(p.morale),
+    ...(mindsetCtx?.isOwn && p.moraleMemory?.length ? { moodFactors: moodFactorsView(p) } : {}),
     form: Math.round(p.form),
     injury: p.injuryStatus,
-    contract: teamId ? contractView(p) : null,
+    contract: teamId ? contractView(p, ctx.dealYear) : null,
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
     potentialTrend: trendOf(p.ceilingTrend),
@@ -1002,7 +980,7 @@ export function buildPlayerProfile(
       const badges = careerMilestoneBadges(p, ctx.historyLeagueLabel)
       return badges.length ? { careerAchievements: badges } : {}
     })(),
-    profileContract: buildProfileContract(p, teamId !== null, isAmateur, ctx.salaryCap),
+    profileContract: buildProfileContract(p, teamId !== null, isAmateur, ctx.salaryCap, ctx.dealYear),
     scoutReport,
     ...(scoutPanel !== undefined ? { scoutPanel } : {}),
     ...(mindset !== undefined ? { mindset } : {}),
@@ -1207,7 +1185,7 @@ export function buildFinanceView(ctx: ViewCtx): FinanceView {
     ...badge(p),
     salary: p.contract.salary,
     yearsRemaining: p.contract.yearsRemaining,
-    expiryYear: p.contract.expiryYear,
+    expiryYear: contractExpiryYear(p.contract, ctx.dealYear),
     noTradeClause: p.contract.noTradeClause,
     twoWay: p.contract.twoWay,
   })
@@ -1324,8 +1302,8 @@ function assignmentLabel(
       return d ? `Watching ${d.name} division` : 'Watching division'
     }
     case 'competition': {
-      if (target.competitionId === 'nhl') return 'Covering the NHL'
-      if (target.competitionId === 'ahl') return 'Covering the AHL'
+      if (target.competitionId === 'nhl') return 'Covering the league'
+      if (target.competitionId === 'ahl') return 'Covering the farm'
       const c = ctx.competitionMeta.find((m) => m.id === target.competitionId)
       return c ? `Covering the ${c.abbrev}` : 'Covering a league'
     }
@@ -1514,7 +1492,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
   const nations: import('./views').ScoutScopeOption[] = [...nationSet].sort()
     .map((n) => ({ kind: 'nation', id: n, label: n }))
   const compLabel = (id: string): string =>
-    id === 'nhl' ? 'NHL' : id === 'ahl' ? 'AHL' : (competitionMeta.find((m) => m.id === id)?.abbrev ?? id.toUpperCase())
+    id === 'nhl' ? 'Pro' : id === 'ahl' ? 'Farm' : (competitionMeta.find((m) => m.id === id)?.abbrev ?? id.toUpperCase())
   const competitionsOpts: import('./views').ScoutScopeOption[] = competitions.map((c) => ({
     kind: 'competition', id: c.id, label: compLabel(c.id),
   }))
@@ -1533,7 +1511,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     }
   }
   const leagueCoverage = competitions
-    .map((c) => coverageRow(c.id, c.id === 'nhl' ? 'NHL' : c.id === 'ahl' ? 'AHL' : (competitionMeta.find((m) => m.id === c.id)?.name ?? compLabel(c.id)), c.nation, c.teamIds, scoutsOnLeague.get(c.id) ?? []))
+    .map((c) => coverageRow(c.id, c.id === 'nhl' ? 'Our league' : c.id === 'ahl' ? 'Farm league' : (competitionMeta.find((m) => m.id === c.id)?.name ?? compLabel(c.id)), c.nation, c.teamIds, scoutsOnLeague.get(c.id) ?? []))
     .filter((r) => r.playerCount > 0)
   const nationCoverage = [...nationSet].sort().map((n) => {
     const teamIds = new Set<string>()
@@ -1559,16 +1537,10 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
   const groupOf = (pos: string): 'C' | 'W' | 'D' | 'G' =>
     pos === 'G' ? 'G' : (pos === 'D' || pos === 'LD' || pos === 'RD') ? 'D' : pos === 'C' ? 'C' : 'W'
   const GROUP_LABEL: Record<'C' | 'W' | 'D' | 'G', string> = { C: 'Centre', W: 'Wing', D: 'Defense', G: 'Goaltending' }
-  const QUALITY_BAR = 68
-  const NEED_TARGET: Record<'C' | 'W' | 'D' | 'G', number> = { C: 3, W: 5, D: 5, G: 2 }
-  const qualityCount: Record<'C' | 'W' | 'D' | 'G', number> = { C: 0, W: 0, D: 0, G: 0 }
-  for (const id of ownRoster) {
+  const needGroups = rosterNeedGroups([...ownRoster].flatMap((id) => {
     const p = players.get(id as PlayerId)
-    if (p && ratedOverall(p) >= QUALITY_BAR) qualityCount[groupOf(p.position)]++
-  }
-  const needGroups = new Set<'C' | 'W' | 'D' | 'G'>(
-    (['C', 'W', 'D', 'G'] as const).filter((g) => qualityCount[g] < NEED_TARGET[g]),
-  )
+    return p ? [{ position: p.position, overall: ratedOverall(p) }] : []
+  }))
   const rosterNeeds = [...needGroups].map((g) => GROUP_LABEL[g])
 
   // Scouting Centre — the surfaced finds (fills over the career).
@@ -1581,9 +1553,13 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     .map((id) => players.get(id))
     .filter((p): p is Player => p !== undefined)
   const recommendations: import('./views').ScoutFindView[] = []
+  // Out for a second look: off the desk until the scout is back.
+  const relookOut = new Map((scouting.relook ?? []).map((x) => [x.playerId, x.sent]))
+  const todayISO = dayToDateISO(ctx.year, ctx.day)
   for (const r of scouting.recommendations ?? []) {
     const p = players.get(r.playerId as PlayerId)
     if (!p) continue
+    if (relookOut.has(r.playerId) && !shortlistSet.has(r.playerId)) continue
     const recK = knowledgeOf(scouting, r.playerId)
     const potStars = overallToStars(scoutedCeilingK(p, recK, accFor(r.playerId)))
     // WHY the grade: the flagging scout's own pros/cons (his id seeds the voice),
@@ -1614,9 +1590,22 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
       pros,
       cons,
       fitNotes,
-      ...(shortlistSet.has(r.playerId) ? { shortlisted: true } : {}),
+      ...(shortlistSet.has(r.playerId)
+        ? { shortlisted: true }
+        : { expiresInDays: Math.max(0, REPORT_SHELF_DAYS[r.grade] - daysBetweenISO(r.foundDate, todayISO)) }),
+      ...(r.secondLook ? { secondLook: true } : {}),
       ...(ctx.draftRankById?.[r.playerId] !== undefined ? { draftLabel: draftRoundLabel(ctx.draftRankById[r.playerId]) } : {}),
     })
+  }
+  const supply = supplyLine(scouting.assignments)
+  const waitingNow = recommendations.filter((r) => !r.shortlisted).length
+  const reportSupply = {
+    ...supply,
+    deskRoom: deskRoom(waitingNow),
+    secondLooks: [...relookOut].flatMap(([pid, sent]) => {
+      const p = players.get(pid as PlayerId)
+      return p && !shortlistSet.has(pid) ? [{ playerId: pid, name: p.name, dueInDays: Math.max(0, SECOND_LOOK_DAYS - daysBetweenISO(sent, todayISO)) }] : []
+    }),
   }
   const recRank = { 'A+': 0, A: 1, B: 2, C: 3 }
   // Need-fillers float up (within grade), then by potential.
@@ -1718,6 +1707,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
     activeScouts,
     recommendations,
     dismissedCount: (scouting.dismissed ?? []).length,
+    reportSupply,
     rosterNeeds,
     hasDraftClass: draftProspectIds.size > 0,
     leagueCoverage,
@@ -1741,6 +1731,8 @@ export interface AhlViewCtx {
   ahlStandingsSorted: Standing[]
   /** The user's AHL affiliate team id, if any. */
   userAhlTeamId: TeamId | null
+  /** See ViewCtx.dealYear. Optional. */
+  dealYear?: number
 }
 
 /**
@@ -1854,11 +1846,12 @@ export function buildAhlSquadView(
         contract: {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
-          expiryYear: p.contract.expiryYear,
+          expiryYear: contractExpiryYear(p.contract, ctx.dealYear),
           noTradeClause: p.contract.noTradeClause,
           twoWay: p.contract.twoWay,
         },
         lineLabel: '—',
+        potentialStars: overallToStars(agedPotential(p)),
         skater: skaterLine,
         goalie: goalieLine,
         scratched: false,
@@ -1895,6 +1888,8 @@ export interface CalendarCtx extends ViewCtx {
   extraKeyDates?: Array<{ dateISO: string; label: string }>
   /** The current in-world date (offseason-aware) — anchors the default month. */
   todayISO?: string
+  /** Multi-day windows (seasonSpans) to paint on the grid. */
+  spans?: CalendarSpan[]
 }
 
 /**
@@ -1958,11 +1953,11 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
     }
     entries.push({ kind: 'keydate', dateISO: dayToDateISO(ctx.year, firstDay), label: 'Season Begins' })
 
-    // Holiday roster freeze (late December).
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year}-12-19`, label: 'Holiday Roster Freeze' })
+    // Holiday roster freeze (late December) — a span when spans are supplied.
+    if (!ctx.spans?.length) entries.push({ kind: 'keydate', dateISO: `${ctx.year}-12-19`, label: 'Holiday Roster Freeze' })
 
     // All-Star break ~55% through the season (early February in a real schedule).
-    const asbDay = firstDay + Math.round((lastDay - firstDay) * 0.55)
+    const asbDay = allStarBreakDay(firstDay, lastDay)
     entries.push({ kind: 'keydate', dateISO: dayToDateISO(ctx.year, asbDay), label: 'All-Star Break' })
 
     // Trade deadline.
@@ -1996,7 +1991,12 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
 
   entries.sort((a, b) => a.dateISO.localeCompare(b.dateISO))
 
-  return { year: ctx.year, entries, ...(ctx.todayISO ? { todayISO: ctx.todayISO } : {}) }
+  return {
+    year: ctx.year,
+    entries,
+    ...(ctx.todayISO ? { todayISO: ctx.todayISO } : {}),
+    ...(ctx.spans && ctx.spans.length > 0 ? { spans: ctx.spans } : {}),
+  }
 }
 
 /* ────────────────────────── data hub (xG analytics) ────────────────────────── */

@@ -1,0 +1,103 @@
+/**
+ * A saved replay: the few seconds of the game stream it shows, with everything the picture needs (names, numbers,
+ * hands, kits, the camera). It is the stream itself, not a seed and a range, so it plays the same after the career it
+ * came from is gone and after the engine has moved on. Pure; the main process writes the file (src/main/replays.ts).
+ */
+import { playAbsT, streamPeriodBases, type GameEvent, type GameStream } from '@domain'
+
+export const CLIP_VERSION = 1
+/** Kept either side of the part shown: the strides and the swing before it, the puck settling after it. */
+export const CLIP_PAD_S = { before: 4, after: 2 } as const
+export const CLIP_MAX_S = 90
+export const CLIP_MIN_S = 1.5
+
+export interface ClipCamera {
+  /** A camera preset, or a replay angle ('replay' = end-zone high, then behind the net). */
+  preset: string
+  /** Whose helmet, on the helmet camera. */
+  helmet?: string
+}
+export interface ClipTeam { name: string; abbr: string; kit: number }
+
+/** What the list shows; the stream comes with `read`. */
+export interface ReplayMeta {
+  v: number
+  id: string
+  name: string
+  /** Epoch ms. */
+  savedAt: number
+  home: ClipTeam
+  away: ClipTeam
+  /** "P2 12:31", the clock where it starts, and the score there. */
+  clock: string
+  score: { home: number; away: number }
+  lengthS: number
+  camera: ClipCamera
+}
+export interface SavedReplay extends ReplayMeta {
+  /** The part shown, in seconds of `stream`. */
+  from: number
+  to: number
+  /** The moment it is about, when it is about one. */
+  at: number | null
+  homePlayerIds: string[]
+  names: Record<string, string>
+  numbers: Record<string, number>
+  skinTones?: Record<string, number>
+  hands: Record<string, 'L' | 'R'>
+  stream: GameStream
+}
+
+/** The events of [from, to] with their padding, on a clock that starts at 0. `shift` is what was taken off. */
+export function sliceStream(stream: GameStream, from: number, to: number): { stream: GameStream; shift: number } {
+  const bases = streamPeriodBases(stream)
+  const a = Math.max(0, from - CLIP_PAD_S.before)
+  const b = to + CLIP_PAD_S.after
+  const out: GameEvent[] = []
+  let first: number | null = null
+  for (const e of stream) {
+    const t = playAbsT(e, bases)
+    if (t < a || t > b) continue
+    if (e.type === 'frame' && first === null) first = t
+    out.push(e)
+  }
+  const shift = first ?? a
+  return {
+    shift,
+    stream: out
+      .map((e) => {
+        const c = { ...e, playT: Math.max(0, round(playAbsT(e, bases) - shift)) }
+        if (c.type === 'faceoff' && c.setPlayT !== undefined) c.setPlayT = Math.max(0, round(c.setPlayT - shift))
+        return c
+      })
+      .sort((p, q) => p.playT! - q.playT!),
+  }
+}
+const round = (x: number): number => Math.round(x * 1000) / 1000
+
+/** The men who appear in a stream. */
+export function menIn(stream: GameStream): Set<string> {
+  const ids = new Set<string>()
+  for (const e of stream) {
+    if (e.type !== 'frame') continue
+    for (const s of [...e.home, ...e.away, e.homeGoalie, e.awayGoalie]) ids.add(s.player as string)
+  }
+  return ids
+}
+
+/** A range a clip may have: ordered, not a flash, not a period. */
+export function clipRange(a: number, b: number, duration: number): { from: number; to: number } {
+  let from = Math.max(0, Math.min(a, b))
+  let to = Math.min(duration, Math.max(a, b))
+  if (to - from < CLIP_MIN_S) to = Math.min(duration, from + CLIP_MIN_S)
+  if (to - from < CLIP_MIN_S) from = Math.max(0, to - CLIP_MIN_S)
+  if (to - from > CLIP_MAX_S) from = to - CLIP_MAX_S
+  return { from, to }
+}
+
+/** Is this a replay this build can play? (The file came off the disk.) */
+export function isSavedReplay(x: unknown): x is SavedReplay {
+  const r = x as Partial<SavedReplay> | null
+  return !!r && r.v === CLIP_VERSION && typeof r.id === 'string' && typeof r.name === 'string' && typeof r.from === 'number' && typeof r.to === 'number' &&
+    Array.isArray(r.stream) && r.stream.some((e) => e?.type === 'frame') && Array.isArray(r.homePlayerIds) && !!r.names && !!r.home && !!r.away && !!r.camera
+}

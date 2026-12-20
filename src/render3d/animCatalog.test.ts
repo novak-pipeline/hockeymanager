@@ -10,12 +10,16 @@ import {
   maskWeight,
   envelope,
   shotClipFor,
+  SHOT_VARIANTS,
   saveClipFor,
+  beatenClipFor,
   distToBoards,
   hitPlan,
+  hitPushDir,
   celebrationFor,
   locomotionWeights,
   wantsHockeyStop,
+  withMocapClips,
   hash01,
   BOARDS_PIN_FT,
 } from './animCatalog'
@@ -28,7 +32,7 @@ describe('clip catalogue', () => {
       'skate_stride', 'skate_glide', 'skate_crossover_L', 'skate_crossover_R', 'skate_back', 'hockey_stop', 'stickhandle',
       'shot_wrist', 'shot_slap', 'shot_onetimer', 'pass', 'faceoff_crouch', 'faceoff_draw',
       'check', 'check_boards', 'hit_stagger', 'hit_stumble', 'hit_fall', 'getup', 'pinned_boards',
-      'celly_fistpump', 'celly_armsup', 'celly_hug', 'rookie_lap', 'salute', 'bench_standup',
+      'celly_fistpump', 'celly_armsup', 'celly_hug', 'celly_knee', 'celly_pump', 'rookie_lap', 'salute', 'bench_standup',
     ]) expect(SKATER_CLIPS).toContain(n)
     for (const n of ['g_stance', 'g_butterfly', 'g_glove_save', 'g_blocker_save', 'g_pad_save', 'g_scramble', 'g_dejected']) {
       expect(GOALIE_CLIPS).toContain(n)
@@ -85,6 +89,20 @@ describe('shot selection', () => {
     expect(shotClipFor(55, null)).toBe('shot_slap')
     expect(shotClipFor(18, null)).toBe('shot_wrist')
     expect(shotClipFor(18, 3)).toBe('shot_wrist') // the pass was long ago
+  })
+  it('every engine shot type has its own clips, variants picked stably per player + shot', () => {
+    for (const [type, clips] of Object.entries(SHOT_VARIANTS)) {
+      const seen = new Set<string>()
+      for (let i = 0; i < 40; i++) {
+        const c = shotClipFor(30, null, 0.8, type, `p${i}@${i * 3.1}`)
+        expect(clips).toContain(c)
+        expect(shotClipFor(30, null, 0.8, type, `p${i}@${i * 3.1}`)).toBe(c)
+        seen.add(c)
+      }
+      expect(seen.size).toBe(clips.length) // every variant actually shows up
+      for (const c of clips) expect(SKATER_CLIPS).toContain(c)
+    }
+    expect(shotClipFor(12, null, 0.8, 'deflection')).toBe('shot_tip')
   })
 })
 
@@ -143,6 +161,57 @@ describe('boards + hits', () => {
     const b = hitPlan(30, 30, 1, 'battle')
     expect(b.target).toBe('hit_stagger')
     expect(b.hardness).toBeLessThanOrEqual(0.4)
+  })
+
+  it('the target goes down the way the impulse pushes him (film C3)', () => {
+    // facing +Z (angle 0): hit from the front pushes him back, from behind forward, from his right to his left
+    expect(hitPushDir(0, -1, 0)).toBe('back')
+    expect(hitPushDir(0, 1, 0)).toBe('forward')
+    expect(hitPushDir(1, 0, 0)).toBe('left') // his left is +X at angle 0
+    expect(hitPushDir(-1, 0, 0)).toBe('right')
+    expect(hitPushDir(1, 0, Math.PI / 2)).toBe('forward') // facing +X
+    expect(hitPlan(28, 30, undefined, undefined, 'back').target).toBe('hit_fall')
+    expect(hitPlan(28, 30, undefined, undefined, 'forward').target).toBe('hit_fall_fwd')
+    expect(hitPlan(28, 30, undefined, undefined, 'left').target).toBe('hit_fall_side_L')
+    expect(hitPlan(28, 30, undefined, undefined, 'right').target).toBe('hit_fall_side_R')
+    expect(hitPlan(16, 30, undefined, undefined, 'forward').target).toBe('hit_stumble_fwd')
+  })
+
+  it("the engine's knockdown decides the fall (agent engine)", () => {
+    expect(hitPlan(2, 30, 0.2, 'openIce', 'back', true).target).toBe('hit_fall')
+    expect(hitPlan(30, 30, 1, 'openIce', 'back', false).target).toBe('hit_stumble')
+    // knocked down on the wall: he folds into the boards
+    const w = hitPlan(20, 30, 0.8, 'boards', 'back', true)
+    expect(w.target).toBe('hit_fall_fwd')
+    expect(w.pinned).toBe(true)
+    // a battle with a knockdown still goes down
+    expect(hitPlan(10, 30, 0.5, 'battle', 'left', true).target).toBe('hit_fall_side_L')
+    for (const t of ['hit_fall_fwd', 'hit_fall_side_L', 'hit_fall_side_R', 'hit_stumble_fwd', 'getup_knees']) expect(SKATER_CLIPS).toContain(t)
+  })
+
+  it('uses the agent engine’s pinned: a boards hit that did not pin him bounces him off', () => {
+    expect(hitPlan(20, 30, 0.6, 'boards', 'back', false, true).target).toBe('pinned_boards')
+    const off = hitPlan(20, 30, 0.6, 'boards', 'back', false, false)
+    expect(off.pinned).toBe(false)
+    expect(off.target).toBe('hit_stumble')
+    expect(hitPlan(20, 30, 0.2, 'boards', 'back', false, false).target).toBe('hit_stagger')
+    // knocked down on the wall still folds into it
+    expect(hitPlan(20, 30, 0.9, 'boards', 'back', true, false).target).toBe('hit_fall_fwd')
+    // agent hits without the flags: not knocked down, not pinned
+    const [c] = extractActionCues([{ type: 'hit', period: 1, t: 5, by: asPlayerId('a'), on: asPlayerId('b'), pos: { x: 0.9, y: 0.95 }, force: 0.95, kind: 'boards' }])
+    expect([c!.knockdown, c!.pinned]).toEqual([false, false])
+  })
+
+  it('reads the knockdown as a hit flag or a separate event (tolerant)', () => {
+    const P = asPlayerId
+    const cues = extractActionCues([
+      { type: 'hit', period: 1, t: 5, by: P('a'), on: P('b'), pos: { x: 0, y: 0 }, force: 0.4, knockdown: true } as unknown as GameStream[number],
+      { type: 'hit', period: 1, t: 9, by: P('c'), on: P('d'), pos: { x: 0, y: 0 }, force: 0.9 },
+      { type: 'knockdown', period: 1, t: 9.3, player: 'd' } as unknown as GameStream[number],
+      { type: 'knockdown', period: 1, t: 30, player: 'e', pos: { x: 0.1, y: 0 } } as unknown as GameStream[number],
+    ]).filter((c) => c.kind === 'hit')
+    expect(cues.map((c) => [c.targetId, c.knockdown])).toEqual([['b', true], ['d', true], ['e', true]])
+    expect(planCues(cues)[2]!.clip).toBeNull() // no hitter to animate
   })
 })
 
@@ -213,7 +282,7 @@ describe('cue planning (choreographer)', () => {
     const plans = planCues(cues)
     const shots = plans.filter((p) => p.cue.kind === 'shot')
     expect(shots[0]!.clip).toBe('shot_onetimer') // 0.4 s after the pass to him
-    expect(shots[1]!.clip).toBe('shot_slap') // from the point
+    expect(shots[1]!.clip).toMatch(/^shot_slap/) // from the point (either slap variant)
     expect(shots[0]!.lead).toBeCloseTo(CLIPS.shot_onetimer!.contact!)
     const hits = plans.filter((p) => p.cue.kind === 'hit')
     expect(hits[0]!.clip).toBe('check_boards') // y 0.98 → against the boards
@@ -221,5 +290,87 @@ describe('cue planning (choreographer)', () => {
     expect(hits[1]!.lead).toBeCloseTo(CLIPS.check!.contact!)
     const fo = plans.find((p) => p.cue.kind === 'faceoff')!
     expect(fo.lead).toBeGreaterThan(0.5)
+  })
+
+  it('paces the faceoff set from the engine (setAt / faceoffSet) and reads tie-ups (tolerant)', () => {
+    const f = extractActionCues([
+      { type: 'faceoff', period: 1, t: 100, zone: 'neutral', winner: P('c1'), pos: { x: 0, y: 0 }, setAt: 97.5, tieUp: true } as unknown as GameStream[number],
+      { type: 'faceoffSet', period: 1, t: 198, pos: { x: 0.5, y: 0.3 } } as unknown as GameStream[number],
+      { type: 'faceoff', period: 1, t: 200, zone: 'offensive', winner: P('c2'), pos: { x: 0.5, y: 0.3 } },
+      { type: 'faceoff', period: 1, t: 300, zone: 'neutral', winner: P('c3'), pos: { x: 0, y: 0 } },
+    ]).filter((c) => c.kind === 'faceoff')
+    expect(f.map((c) => c.setT)).toEqual([97.5, 198, undefined])
+    expect(f[0]!.tieUp).toBe(true)
+    // no setAt and no tieUp (classic engine): undecided — the renderer picks some tie-ups
+    expect(f[2]!.tieUp).toBeUndefined()
+    // the agent engine always sends setAt and flags only the tie-ups: absent = clean
+    const [clean] = extractActionCues([{ type: 'faceoff', period: 1, t: 50, zone: 'neutral', winner: P('c1'), loser: P('c9'), pos: { x: 0, y: 0 }, setAt: 49 } as unknown as GameStream[number]])
+    expect(clean!.tieUp).toBe(false)
+    expect(clean!.loserId).toBe('c9')
+    const plan = planCues(f)
+    expect(plan[0]!.lead).toBeCloseTo(2.5)
+    expect(plan[1]!.lead).toBeCloseTo(2)
+    expect(plan[2]!.lead).toBeCloseTo(1.5) // no set time: the crouch starts ~1.5 s before the drop
+  })
+
+  it('pokes on the agent pokeCheck and on takeaways (one poke when both describe it)', () => {
+    const pokes = extractActionCues([
+      // agent engine: the poke, then the takeaway it produced
+      { type: 'pokeCheck', period: 1, t: 20, by: 'd1', on: 'f5', success: true, pos: { x: 0.2, y: 0.1 } } as unknown as GameStream[number],
+      { type: 'takeaway', period: 1, t: 20.1, by: P('d1'), from: P('f5'), pos: { x: 0.2, y: 0.1 } },
+      // a missed poke (no takeaway)
+      { type: 'pokeCheck', period: 1, t: 25, by: 'd2', on: 'f6', success: false, pos: { x: 0.1, y: 0 } } as unknown as GameStream[number],
+      // classic engine: a takeaway alone
+      { type: 'takeaway', period: 1, t: 40, by: P('d3'), from: P('f7'), pos: { x: -0.3, y: 0.2 } },
+    ]).filter((c) => c.kind === 'poke')
+    expect(pokes.map((c) => c.actorId)).toEqual(['d1', 'd2', 'd3'])
+    expect(pokes[1]!.success).toBe(false)
+    const plan = planCues(pokes)
+    expect(plan.every((p) => p.clip === 'poke')).toBe(true)
+    expect(plan[0]!.lead).toBeCloseTo(CLIPS.poke!.contact!)
+  })
+})
+
+describe('video-mocap pilot clips', () => {
+  const mocap = Object.keys(CLIPS).filter((k) => CLIPS[k]!.mocapFor)
+  it('each stands in for a real slot with the same layering', () => {
+    expect(mocap.length).toBeGreaterThanOrEqual(2)
+    for (const k of mocap) {
+      const slot = CLIPS[CLIPS[k]!.mocapFor!]
+      expect(slot, k).toBeDefined()
+      expect(CLIPS[k]!.mask, k).toBe(slot!.mask)
+      expect(CLIPS[k]!.hands, k).toBe(slot!.hands)
+      expect(!!CLIPS[k]!.loop, k).toBe(!!slot!.loop)
+      expect(SKATER_CLIPS).toContain(k)
+    }
+  })
+  it('withMocapClips swaps them in under the slot name, with their own contact', () => {
+    const base = new Map<string, { id: string; contact?: number }>([
+      ['skate_stride', { id: 'authored stride' }],
+      ['shot_wrist', { id: 'authored wrist' }],
+      ['mocap_skate_stride', { id: 'mocap stride' }],
+      ['mocap_shot_wrist', { id: 'mocap wrist' }],
+    ])
+    const m = withMocapClips(base)
+    expect(m.get('skate_stride')!.id).toBe('mocap stride')
+    expect(m.get('shot_wrist')!.id).toBe('mocap wrist')
+    expect(m.get('shot_wrist')!.contact).toBeCloseTo(CLIPS.mocap_shot_wrist!.contact!)
+    // the source map is untouched (the loaded templates are shared)
+    expect(base.get('skate_stride')!.id).toBe('authored stride')
+    // a slot without its mocap clip keeps the authored one
+    expect(withMocapClips(new Map<string, { id: string; contact?: number }>([['stickhandle', { id: 'authored' }]])).get('stickhandle')!.id).toBe('authored')
+  })
+})
+
+describe('the goalie on a goal (GoalBeat, 2026-12-07)', () => {
+  it('the goalie on a goal plays the reach that matches how he was beaten', () => {
+    const has = (n: string): boolean => n === 'g_pad_save_L' || n === 'g_pad_save_R'
+    expect(beatenClipFor('moving', 2, has)).toBe('g_pad_save_L')
+    expect(beatenClipFor('deked', -2, has)).toBe('g_pad_save_R')
+    expect(beatenClipFor('moving', 2)).toBe('g_pad_save')
+    expect(beatenClipFor('downAndOut', 1)).toBe('g_scramble')
+    expect(beatenClipFor('screened', 1)).toBe('g_butterfly')
+    expect(beatenClipFor('cleanBeat', 1)).toBe('g_glove_save')
+    expect(beatenClipFor('cleanBeat', -1)).toBe('g_blocker_save')
   })
 })

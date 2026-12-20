@@ -79,7 +79,7 @@ function layerOf(functionName, file) {
   if (/^(program|\(program\)|\(idle\)|\(garbage collector\)|\(root\))$/.test(functionName)) {
     return functionName.includes('garbage') ? 'GC' : 'Idle / VM'
   }
-  if (/sfx|announcer|speak|Audio|whiteNoise|kokoro|crowd|goalHorn/i.test(functionName)) return 'Audio (SFX / announcer)'
+  if (/sfx|Audio|whiteNoise|crowd|goalHorn/i.test(functionName)) return 'Audio (SFX)'
   if (/sampleAt|scoreAt|clockAt|renderAt|blend|lerp|frameIndexAt|firstStoppageBetween|emit/i.test(functionName)) {
     return 'Timeline sampling (renderer per-tick)'
   }
@@ -175,7 +175,7 @@ async function profileWindow(win, cdp, label, seconds) {
   return frames
 }
 
-const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js')], cwd: root })
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root })
 const win = await app.firstWindow()
 try {
   const bw = await app.browserWindow(win)

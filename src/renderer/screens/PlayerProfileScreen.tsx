@@ -13,9 +13,9 @@
  * (dropdown) → overlays their radar via client.compareRadar() and shows
  * key-stat lines side by side.
  */
+import { to20 } from '../../engine/career/profileAttributes'
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import type { PlayerProfileView, CompareRadarView } from '../../worker/protocol'
-import type { SquadStatus, TradeStatus } from '../../domain/player'
+import type { PlayerProfileView, CompareRadarView, ContractDetailView } from '../../worker/protocol'
 import type {
   SkaterSeasonLine,
   GoalieSeasonLine,
@@ -34,8 +34,10 @@ import { RADAR_AXES } from '../../engine/career/views'
 import type { SquadView } from '../../engine/career/views'
 import { useNav, TeamLink, PlayerLink } from '../components/NavContext'
 import { fmtMoney, fmtToi, moraleWord, moraleColor, playerRoleLabel } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { FlagIcon } from '../components/FlagIcon'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
+import { StorylineList } from '../components/Storylines'
 import { Icon } from '../components/primitives'
 import { StarRating as SharedStarRating } from '../components/Stars'
 import { Icons } from '../components/icons'
@@ -43,10 +45,20 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { overallToStars } from '../../engine/ratings/composites'
 import { toast, bumpRefresh } from '../components/store'
 import { PlayerFace } from '../components/PlayerFace'
+import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { RadarChart } from '../components/RadarChart'
 import { ThemeScope } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
+import { RecentFormCard } from '../components/RecentFormCard'
+import { readRecentForm } from '../components/recentForm'
+import { balanceColumns, type LayoutCard } from '../components/profileLayout'
+import { PlayerActionsDropdown } from '../components/PlayerActionList'
+import { tradeStatusLabel } from '../components/playerActions'
+import { rightsDeadlineDate } from '../../engine/league/entryLevel'
 import { t } from '../i18n'
+import { col } from '../i18n/columns'
+
+type ProfileCard = LayoutCard<ReactNode>
 
 /* ── Scout this player: send a scout straight from the profile ───────────────── */
 /** Playtest #23: add the player to the scouting shortlist straight from his
@@ -116,69 +128,6 @@ function ScoutPlayerButton({ playerId, client }: { playerId: string; client: Ret
         </div>
       )}
     </span>
-  )
-}
-
-/* ── #188: GM role/trade-status control (own players only) ──────────────────────
- * EHM-style squad status: the GM declares how he sees this player (key man, core,
- * prospect, surplus …) — a promise the coach's lineup honours and morale tracks —
- * plus a trade posture (untouchable / available / listed). */
-const SQUAD_STATUS_OPTIONS: { value: SquadStatus; label: string; hint: string }[] = [
-  { value: 'keyPlayer',   label: 'Key Player',    hint: 'Franchise cornerstone — star minutes, iced every night' },
-  { value: 'coreStarter', label: 'Core Starter',  hint: 'Nightly top-six / top-four regular' },
-  { value: 'rotation',    label: 'Rotation',      hint: 'Depth — dresses regularly in a smaller role' },
-  { value: 'topProspect', label: 'Hot Prospect',  hint: 'Protected future piece on an accelerated track' },
-  { value: 'prospect',    label: 'Young Prospect',hint: 'Still developing — patience expected (AHL is fine)' },
-  { value: 'surplus',     label: 'Surplus',       hint: 'Expendable — no promise, free to move on' },
-]
-const TRADE_STATUS_OPTIONS: { value: TradeStatus; label: string }[] = [
-  { value: 'untouchable', label: 'Untouchable' },
-  { value: 'available',   label: 'Available' },
-  { value: 'listed',      label: 'On the block' },
-]
-
-function PlayerRoleControl(
-  { d, client, onChanged }: { d: PlayerProfileView; client: ReturnType<typeof useClient>; onChanged: () => void },
-): JSX.Element | null {
-  const [busy, setBusy] = useState(false)
-  if (!d.isOwn) return null
-
-  async function setSquad(v: string): Promise<void> {
-    if (busy) return
-    setBusy(true)
-    try {
-      const status = v === '' ? null : (v as SquadStatus)
-      const res = await client.setSquadStatus(d.playerId, status)
-      if (res.type === 'error') toast(res.message, 'error')
-      else { toast(status ? `Role set: ${SQUAD_STATUS_OPTIONS.find((o) => o.value === status)?.label}` : 'Role cleared', 'success'); onChanged() }
-    } finally { setBusy(false) }
-  }
-  async function setTrade(v: string): Promise<void> {
-    if (busy) return
-    setBusy(true)
-    try {
-      const status = v === '' ? null : (v as TradeStatus)
-      const res = await client.setTradeStatus(d.playerId, status)
-      if (res.type === 'error') toast(res.message, 'error')
-      else { toast(status ? `Trade status: ${TRADE_STATUS_OPTIONS.find((o) => o.value === status)?.label}` : 'Trade status cleared', 'success'); onChanged() }
-    } finally { setBusy(false) }
-  }
-  const selHint = d.squadStatus ? SQUAD_STATUS_OPTIONS.find((o) => o.value === d.squadStatus)?.hint : undefined
-  return (
-    <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-      <label className="muted small" style={{ fontWeight: 700 }}>Role</label>
-      <select className="select" style={{ fontSize: 12 }} value={d.squadStatus ?? ''} disabled={busy}
-        onChange={(e) => void setSquad(e.target.value)} title={selHint}>
-        <option value="">— Unassigned —</option>
-        {SQUAD_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value} title={o.hint}>{o.label}</option>)}
-      </select>
-      <label className="muted small" style={{ fontWeight: 700, marginLeft: 'var(--sp-2)' }}>Trade</label>
-      <select className="select" style={{ fontSize: 12 }} value={d.tradeStatus ?? ''} disabled={busy}
-        onChange={(e) => void setTrade(e.target.value)}>
-        <option value="">— Default —</option>
-        {TRADE_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </div>
   )
 }
 
@@ -377,9 +326,6 @@ function ConditionHeart({ value, size = 18 }: { value: number; size?: number }):
  *   8–13  → amber (--accent2)
  *   1–7   → red (--danger)
  */
-function to20(v: number): number {
-  return Math.max(1, Math.min(20, Math.round(v / 5)))
-}
 
 function attrColor20(v20: number): string {
   if (v20 >= 17) return 'var(--success)'
@@ -653,120 +599,51 @@ function clarityLabel(clarity: MindsetView['clarity']): string {
   return 'Staff sense'
 }
 
-function MindsetPanel({ mindset }: { mindset: MindsetView }): JSX.Element {
-  const toneColor = mindsetToneColor(mindset.tone)
+function MindsetPanel({ mindset, learned, interviewDate }: {
+  mindset: MindsetView | undefined
+  learned: InterviewView['answers']
+  interviewDate?: string
+}): JSX.Element {
+  const toneColor = mindset ? mindsetToneColor(mindset.tone) : 'var(--muted)'
   return (
     <Panel title="Mindset">
       <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-        {/* Tone badge + clarity label */}
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-          <span
-            style={{
-              display: 'inline-block',
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: toneColor,
-              flexShrink: 0,
-            }}
-          />
-          <span style={{ fontSize: 12, fontWeight: 700, color: toneColor }}>
-            {mindsetToneLabel(mindset.tone)}
-          </span>
-          <span className="muted small">·</span>
-          <span className="muted small">{clarityLabel(mindset.clarity)}</span>
-        </div>
-
-        {/* Thought lines */}
-        <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-          {mindset.lines.map((line, i) => (
-            <div
-              key={i}
-              style={{
-                fontSize: 13,
-                lineHeight: 1.55,
-                paddingLeft: 12,
-                borderLeft: `2px solid ${i === 0 ? toneColor : 'var(--line)'}`,
-                color: i === 0 ? 'var(--text)' : 'var(--muted)',
-              }}
-            >
-              {line}
+        {mindset && (
+          <>
+            <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
+              <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: toneColor, flexShrink: 0 }} />
+              <span style={{ fontSize: 12, fontWeight: 700, color: toneColor }}>{mindsetToneLabel(mindset.tone)}</span>
+              <span className="muted small">·</span>
+              <span className="muted small">{clarityLabel(mindset.clarity)}</span>
             </div>
-          ))}
-        </div>
-      </div>
-    </Panel>
-  )
-}
-
-/* ── Interview as a scheduled GM action (request → calendar → inbox report) ── */
-function InterviewPanel({
-  interview,
-  scheduledDate,
-  playerId,
-  playerName,
-  client,
-  onChanged,
-}: {
-  interview: InterviewView
-  scheduledDate?: string
-  playerId: string
-  playerName: string
-  client: ReturnType<typeof useClient>
-  onChanged: () => void
-}): JSX.Element {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const exhausted = interview.available.length === 0
-
-  async function request(): Promise<void> {
-    if (busy) return
-    setBusy(true); setError(null)
-    const res = await client.requestInterview(playerId)
-    setBusy(false)
-    if (res.type === 'error') setError(res.message ?? 'Could not schedule.')
-    else onChanged()
-  }
-
-  const fmtDate = (iso: string): string =>
-    new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-
-  return (
-    <Panel title="Player Interactions">
-      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-        {/* Action row */}
-        {scheduledDate ? (
-          <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-2)' }}>
-            <span className="chip" style={{ background: 'rgba(108,92,231,0.18)', color: 'var(--violet-h)', fontWeight: 700 }}>
-              <Icon size={14}><Icons.CalendarBooked /></Icon> Interview scheduled
-            </span>
-            <span className="muted small">{fmtDate(scheduledDate)} — your staff will file a report to your inbox.</span>
-          </div>
-        ) : (
-          <div className="row" style={{ alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy || exhausted} onClick={() => void request()}>
-              {busy ? 'Scheduling…' : 'Request Interview'}
-            </button>
-            <span className="muted small">
-              {exhausted
-                ? `Your staff have already interviewed ${playerName.split(' ')[0]} thoroughly.`
-                : 'Books a sit-down on your calendar; the report lands in your inbox a few days later.'}
-            </span>
-          </div>
-        )}
-        {error && <span className="small" style={{ color: 'var(--danger)' }}>{error}</span>}
-
-        {/* What we've learned so far — compact reveal chips */}
-        {interview.answers.length > 0 && (
-          <div>
-            <div className="stat-label" style={{ marginBottom: 5 }}>What we’ve learned</div>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
-              {interview.answers.map((a) => (
-                <span key={a.questionId} className="chip" style={{ fontSize: 10 }} title={`${a.prompt} — ${a.answer}`}>
-                  {a.reveal}
-                </span>
+            <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+              {mindset.lines.map((line, i) => (
+                <div
+                  key={i}
+                  style={{
+                    fontSize: 13, lineHeight: 1.55, paddingLeft: 12,
+                    borderLeft: `2px solid ${i === 0 ? toneColor : 'var(--line)'}`,
+                    color: i === 0 ? 'var(--text)' : 'var(--muted)',
+                  }}
+                >
+                  {line}
+                </div>
               ))}
             </div>
+          </>
+        )}
+        {(learned.length > 0 || interviewDate) && (
+          <div style={mindset ? { borderTop: '1px solid var(--line)', paddingTop: 'var(--sp-2)' } : undefined}>
+            <div className="stat-label" style={{ marginBottom: 5 }}>
+              From interviews{interviewDate ? ` · next sit-down ${new Date(interviewDate + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}
+            </div>
+            {learned.length > 0 && (
+              <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                {learned.map((a) => (
+                  <span key={a.questionId} className="chip" style={{ fontSize: 10 }} title={`${a.prompt}: ${a.answer}`}>{a.reveal}</span>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -774,68 +651,30 @@ function InterviewPanel({
   )
 }
 
-/* ── Mark-for-meeting: queue a player topic for the next staff meeting ── */
-const MEETING_TOPICS: { id: string; label: string }[] = [
-  { id: 'form',        label: 'His recent form' },
-  { id: 'iceTime',     label: 'His ice time / usage' },
-  { id: 'role',        label: 'His best role' },
-  { id: 'development', label: 'His development' },
-  { id: 'tradeValue',  label: 'His trade value' },
-]
-
-function MarkForMeeting({
-  playerId,
-  client,
-}: {
-  playerId: string
-  client: ReturnType<typeof useClient>
-}): JSX.Element {
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-
-  async function mark(topic: string): Promise<void> {
-    setBusy(true)
-    try {
-      const res = await client.markForMeeting(playerId, topic)
-      if (res.type === 'error') toast(res.message, 'error')
-      else toast('Added to the staff-meeting agenda.', 'success')
-    } finally {
-      setBusy(false)
-      setOpen(false)
-    }
-  }
-
+/* ── What he remembers (morale memory) ── */
+function MoodFactorsPanel({ factors }: { factors: NonNullable<PlayerProfileView['moodFactors']> }): JSX.Element {
   return (
-    <div style={{ position: 'relative', display: 'inline-block' }}>
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setOpen((o) => !o)}>
-        Mark for meeting ▾
-      </button>
-      {open && (
-        <div
-          style={{
-            position: 'absolute', zIndex: 20, top: '100%', left: 0, marginTop: 4,
-            background: 'var(--bg1)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)',
-            boxShadow: '0 6px 20px rgba(0,0,0,0.4)', minWidth: 200,
-          }}
-        >
-          {MEETING_TOPICS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => void mark(t.id)}
-              style={{
-                display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px',
-                background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer', fontSize: 13,
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg2)' }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'none' }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <Panel title="What's on his mind">
+      <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+        {factors.map((f, i) => (
+          <div
+            key={`${f.kind}-${i}`}
+            className="row"
+            style={{
+              gap: 'var(--sp-2)',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              paddingLeft: 10,
+              borderLeft: `2px solid ${f.tone === 'negative' ? 'var(--danger)' : 'var(--success)'}`,
+            }}
+          >
+            <span style={{ fontSize: 13, lineHeight: 1.5 }}>{f.note}</span>
+            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{f.strength}</span>
+          </div>
+        ))}
+        <span className="muted small">These hold his mood where it is. They fade with time, and faster once you fix the cause.</span>
+      </div>
+    </Panel>
   )
 }
 
@@ -894,6 +733,7 @@ function CompareControl({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
           <label className="muted small" style={{ whiteSpace: 'nowrap' }}>Compare vs:</label>
           <select
+            id="pp-compare-select"
             className="select"
             value={selected}
             onChange={handleChange}
@@ -987,15 +827,22 @@ function TabProfile({
   d,
   client,
   squadRows,
-  onChanged,
 }: {
   d: PlayerProfileView
   client: ReturnType<typeof useClient>
   squadRows: Array<{ playerId: string; name: string; position: string }>
-  onChanged: () => void
 }): JSX.Element {
   const [compareResult, setCompareResult] = useState<CompareRadarView | null>(null)
   const [comparing, setComparing] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [bodyW, setBodyW] = useState(1100)
+  useEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => { if (el.clientWidth > 0) setBodyW(el.clientWidth) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   const handleCompare = useCallback(
     async (playerId: string | null): Promise<void> => {
@@ -1012,6 +859,232 @@ function TabProfile({
   )
 
   const isGoalie = d.position === 'G'
+
+  /* ── body cards: node + rough height (px) + the columns it may live in ── */
+  const L = 0, M = 1, R = 2
+  const cards: ProfileCard[] = []
+  const maxAttrRows = Math.max(0, ...d.attributeGroups.map((g) => g.attributes.length))
+
+  if (d.retiree) {
+    const r = d.retiree
+    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170, node: (
+      <Panel title="After hockey">
+        <div style={{ fontWeight: 700 }}>{r.status === 'hired' ? r.job : r.wants}</div>
+        {r.status !== 'hired' && <p className="small" style={{ margin: '4px 0 0' }}>{r.reason}</p>}
+        <InfoRow label="Last season" value={r.lastSeason} />
+        <InfoRow label="Last club" value={r.lastClub} />
+        {r.hallStatus && <InfoRow label="The Hall" value={r.hallStatus} />}
+      </Panel>
+    ) })
+  }
+
+  cards.push({ key: 'position', cols: [L], est: 250, node: (
+    <Panel title="Position">
+      <PositionRink positions={d.positions} />
+      <div className="pp-pos-list">
+        {d.positions.map((pp) => (
+          <div key={pp.pos} className="pp-pos-row">
+            <span className="pp-pos-tag">{pp.pos}</span>
+            <span className="pp-pos-level" style={{ color: POS_LEVEL_COLOR[pp.level] }}>{pp.level}</span>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  ) })
+
+  cards.push({ key: 'role', cols: [L], est: d.archetype ? 150 : 90, node: (
+    <Panel title="Role & Duty">
+      <div className="pp-role-row">
+        <StarRating stars={5} size={11} />
+        <span className="pp-role-name">{d.position}{d.role ? ` · ${playerRoleLabel(d.role)}` : ''}</span>
+      </div>
+      {d.archetype && (
+        <>
+          <div className="pp-role-row" style={{ marginTop: 6 }}>
+            <span style={{ fontWeight: 700, color: 'var(--violet-h)', fontSize: 12 }}>{d.archetype.label}</span>
+          </div>
+          {d.archetype.descriptors.length > 0 && (
+            <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+              {d.archetype.descriptors.map((desc) => (
+                <span key={desc} className="chip" style={{ fontSize: 10 }}>{desc}</span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
+  ) })
+
+  if (d.deployment) {
+    cards.push({ key: 'deployment', cols: [L], est: 90 + d.deployment.suitability.length * 24 + 50, node: (
+      <Panel title="Deployment">
+        <div className="stack" style={{ gap: 5 }}>
+          {d.deployment.suitability.map((s) => (
+            <div key={s.key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="small muted">{s.label}</span>
+              <StarRating stars={s.stars} size={12} />
+            </div>
+          ))}
+        </div>
+        <div className="small" style={{ marginTop: 8, lineHeight: 1.4 }}>{d.deployment.usageNote}</div>
+      </Panel>
+    ) })
+  }
+
+  if (d.systemFit) {
+    const sc = d.systemFit.score
+    const color = sc >= 80 ? 'var(--success)' : sc >= 66 ? 'var(--green)' : sc >= 50 ? 'var(--accent2, var(--violet-h))' : 'var(--danger)'
+    cards.push({ key: 'fit', cols: [L, R], est: 130, node: (
+      <Panel title="System Fit">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 46 }}>
+            <span className="mono" style={{ fontSize: 18, fontWeight: 800, color }}>{sc}</span>
+            <span className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Fit</span>
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color }}>{d.systemFit.label} · {d.systemFit.styleLabel}</div>
+            <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
+          </div>
+        </div>
+      </Panel>
+    ) })
+  }
+
+  const statusCard: ProfileCard = { key: 'status', cols: [L, M], est: 120, node: (
+    <Panel title="Status">
+      <div className="pp-vitals">
+        <div className="pp-vital">
+          <ConditionHeart value={d.condition} size={20} />
+          <div className="stat-label">Condition</div>
+        </div>
+        <div className="pp-vital">
+          <div className="pp-vital-v" style={{ color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
+          <div className="stat-label">Morale</div>
+        </div>
+        <div className="pp-vital">
+          <div className="pp-vital-v" style={{ color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
+            {d.form > 0 ? `+${d.form}` : d.form}
+          </div>
+          <div className="stat-label">Form</div>
+        </div>
+      </div>
+    </Panel>
+  ) }
+
+  // Attribute groups wrap onto a second row when the column is too narrow to
+  // give each group a readable width (goalies carry five groups).
+  // How many attribute groups fit side by side in the middle column (mirrors the
+  // .pp-body / .pp-attr-grid CSS), so the height estimate knows when they wrap.
+  const wide = window.innerWidth > 1500
+  const midW = wide ? (bodyW - 24) * 1.45 / 3.17 : (bodyW - 24 - 220) * 1.45 / 2.45
+  const gapX = wide ? 16 : 10
+  const perRow = Math.max(1, Math.floor((midW - 34 + gapX) / (106 + gapX)))
+  const attrRows = Math.ceil(d.attributeGroups.length / perRow)
+  cards.push({ key: 'attributes', cols: [M], est: 110 + maxAttrRows * 23 * attrRows + 80, node: (
+    <Panel title="Attributes">
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
+        Rated 1–20 (20 = elite). Values marked <strong>*</strong> are scout estimates. Hover for the range.
+      </div>
+      <div className="pp-attr-grid">
+        {d.attributeGroups.map((group) => (
+          <div key={group.name}>
+            <div className="pp-attr-head">{group.name}</div>
+            {group.attributes.map((a) => {
+              const v20 = to20(a.value)
+              const band = a.masked && a.lo !== undefined && a.hi !== undefined
+                ? `Estimate. Scouts peg him ${to20(a.lo)}–${to20(a.hi)}`
+                : undefined
+              return (
+                <div key={a.label} className="pp-attr-row">
+                  <span className="pp-attr-name">{a.label}</span>
+                  <span className="pp-attr-val" title={band} style={{ color: a.masked ? 'var(--muted)' : attrColor20(v20) }}>
+                    {v20}{a.masked ? '*' : ''}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="pp-meta-grid">
+        <div><span className="pp-band-label">Preferred Hand</span><span>{d.handedness === 'L' ? 'Left' : 'Right'}</span></div>
+        {d.bio.heightCm !== undefined && <div><span className="pp-band-label">Height</span><span>{d.bio.heightCm} cm</span></div>}
+        {d.bio.weightKg !== undefined && <div><span className="pp-band-label">Weight</span><span>{d.bio.weightKg} kg</span></div>}
+        <div><span className="pp-band-label">Personality</span><span>{d.personalityType?.label ?? '—'}</span></div>
+      </div>
+    </Panel>
+  ) })
+
+  const cur = d.seasons[0]
+  const formRef = isGoalie ? cur?.goalie?.savePct : d.avgRating
+  if (readRecentForm(d.recentGames, isGoalie, formRef)) {
+    // Sits last in its column: its chart grows into any height the column has spare.
+    cards.push({ key: 'form', cols: [M, R], est: 290, sinkToBottom: true, node: (
+      <RecentFormCard games={d.recentGames} isGoalie={isGoalie} seasonRef={formRef} />
+    ) })
+  }
+
+  cards.push(statusCard)
+
+  cards.push({ key: 'season', cols: [M, L], est: 150, node: (
+    <Panel title={`This Season${cur ? ` · ${cur.year}` : ''}`}>
+      <ThisSeasonStrip season={cur} isGoalie={isGoalie} />
+    </Panel>
+  ) })
+
+  const pros = d.scoutVerdict?.pros ?? []
+  const cons = d.scoutVerdict?.cons ?? []
+  if (pros.length + cons.length > 0) {
+    cards.push({ key: 'proscons', cols: [R], est: 70 + Math.max(pros.length, cons.length) * 22, node: (
+      <Panel>
+        <div className="pp-proscons">
+          <div>
+            <div className="pp-pros-head">Pros</div>
+            {pros.length > 0
+              ? pros.map((p) => <div key={p} className="pp-pro"><Icon size={14} color="var(--green)"><Icons.Tick /></Icon> {p}</div>)
+              : <div className="muted small" style={{ padding: '4px 0' }}>Nothing stands out yet</div>}
+          </div>
+          <div>
+            <div className="pp-cons-head">Cons</div>
+            {cons.length > 0
+              ? cons.map((c) => <div key={c} className="pp-con"><Icon size={14} color="var(--red)"><Icons.Close /></Icon> {c}</div>)
+              : <div className="muted small" style={{ padding: '4px 0' }}>No red flags yet</div>}
+          </div>
+        </div>
+      </Panel>
+    ) })
+  }
+
+  cards.push({ key: 'ratings', cols: [R], est: compareResult ? 680 : 560, node: (
+    <CompareControl
+      currentId={d.playerId}
+      currentName={d.name}
+      currentRadar={d.radar}
+      onCompare={(id) => { void handleCompare(id) }}
+      compareResult={compareResult}
+      comparing={comparing}
+      squadRows={squadRows}
+    />
+  ) })
+
+  const learned = d.interview?.answers ?? []
+  if (d.mindset || learned.length > 0) {
+    cards.push({ key: 'mindset', cols: [R, M], est: 80 + (d.mindset?.lines.length ?? 0) * 46 + (learned.length > 0 ? 60 : 0), node: (
+      <MindsetPanel mindset={d.mindset} learned={learned} {...(d.interviewScheduled !== undefined ? { interviewDate: d.interviewScheduled } : {})} />
+    ) })
+  }
+  if (d.moodFactors && d.moodFactors.length > 0) {
+    cards.push({ key: 'mood', cols: [R, M], est: 90 + d.moodFactors.length * 34, node: <MoodFactorsPanel factors={d.moodFactors} /> })
+  }
+  // Off-ice storylines about him (docs/STORYLINES.md): every beat, his answer, how it ended.
+  if (d.storylines && d.storylines.length > 0) {
+    const beats = d.storylines.reduce((n, x) => n + x.beats.length, 0)
+    cards.push({ key: 'storylines', cols: [R, M], est: 70 + beats * 70, node: (
+      <Panel title="Storylines"><StorylineList items={d.storylines} /></Panel>
+    ) })
+  }
+
+  const columns = balanceColumns(cards)
 
   return (
     <div className="stack">
@@ -1038,6 +1111,16 @@ function TabProfile({
           )}
           {d.bio.birthplace && <div className="pp-band-row muted small">{d.bio.birthplace}</div>}
           <div className="pp-band-row muted small">{d.handedness}-handed shot</div>
+          {d.draftLine && <div className="pp-band-row small" data-testid="pp-draft-line">{d.draftLine}</div>}
+          {(d.tradeHindsight ?? []).map((t, i) => <div key={`th${i}`} className="pp-band-row small muted" data-testid="pp-trade-hindsight">{t}</div>)}
+          {d.clubStatus?.map((c) => (
+            <div key={c.teamId} className="pp-band-row small" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+              <ClubStatusBadge tier={c.tier} note={c.story} />
+              <span title={c.story}>{CLUB_TIER_UI[c.tier].label}</span>
+              <span className="muted">·</span>
+              <TeamLink teamId={c.teamId} name={c.teamName} />
+            </div>
+          ))}
           {d.honours.intlApps > 0 && (
             <div className="pp-band-row muted small">{d.honours.intlApps} caps / {d.honours.intlGoals} goals</div>
           )}
@@ -1046,23 +1129,54 @@ function TabProfile({
         {/* Contract */}
         <div className="pp-band-col">
           <div className="pp-band-label">Contract</div>
-          {d.profileContract?.amateur
+          {d.signedProspect
+            ? (
+              // Signed and playing for his amateur club: the deal first, then
+              // where that leaves him, so he never reads as an unsigned pick.
+              <>
+                <div className="pp-band-row">
+                  <span className="chip chip-accent" style={{ fontSize: 10 }}>Signed · entry-level deal</span>
+                </div>
+                <div className="pp-band-row small">
+                  With <TeamLink teamId={d.signedProspect.orgId} name={d.signedProspect.orgName} />
+                  {d.signedProspect.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}
+                </div>
+                {d.profileContract?.detail && (
+                  <div className="pp-band-row">
+                    <strong>{fmtMoney(d.profileContract.detail.years[0]?.capHit ?? d.profileContract.salary)}</strong>
+                    <span className="muted small"> /yr · through {d.profileContract.detail.years[d.profileContract.detail.years.length - 1]?.season}</span>
+                  </div>
+                )}
+                <div className="pp-band-row small">{d.signedProspect.line}</div>
+              </>
+            )
+            : d.profileContract?.amateur
             ? (
               <>
-                {d.teamName && <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>}
-                <div className="pp-band-row"><span className="chip" style={{ fontSize: 10 }}>Amateur</span></div>
-                <div className="pp-band-row muted small">No pro contract — NHL rights held</div>
+                {d.teamName
+                  ? <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>
+                  : d.unsignedPick && <div className="pp-band-row"><strong>Unattached</strong></div>}
+                <div className="pp-band-row">
+                  <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : d.unsignedPick ? 'Unsigned draft pick' : 'Amateur'}</span>
+                  {d.profileContract?.prospectRights?.finalYear && d.profileContract.prospectRights.deadlineYear !== undefined && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Final year</span>}
+                </div>
+                {d.rightsTeam
+                  ? <div className="pp-band-row small">Rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
+                  : <div className="pp-band-row muted small">No club holds his rights</div>}
+                {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
+                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
+                )}
               </>
             )
             : (
               <>
                 {d.teamName
                   ? <div className="pp-band-row">Contracted to <strong>{d.teamName}</strong></div>
-                  : <div className="pp-band-row"><span className="chip chip-warn">Free agent</span></div>}
+                  : <div className="pp-band-row"><span className="chip chip-warn">{d.retiree ? 'Retired' : 'Free agent'}</span></div>}
                 {d.profileContract && (
                   <>
                     <div className="pp-band-row"><strong>{fmtMoney(d.profileContract.salary)}</strong><span className="muted small"> /yr</span></div>
-                    <div className="pp-band-row muted small">until {d.profileContract.expiryYear}</div>
+                    <div className="pp-band-row muted small">{d.profileContract.detail ? `through ${d.profileContract.detail.years[d.profileContract.detail.years.length - 1]?.season}` : `through ${lastSeasonLabel(d.profileContract.expiryYear)}`}</div>
                     <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
                       {d.profileContract.noTradeClause && <span className="chip chip-warn" style={{ fontSize: 9 }}>NTC</span>}
                       {d.profileContract.twoWay && <span className="chip" style={{ fontSize: 9 }}>2-way</span>}
@@ -1072,12 +1186,22 @@ function TabProfile({
                 )}
               </>
             )}
+          {d.analystDraftLabel && (
+            <>
+              <div className="pp-band-row small" style={{ marginTop: 4 }}>
+                {d.draftClassYear} draft rank <span className="chip chip-accent" style={{ fontSize: 10, marginLeft: 4 }}>{d.analystDraftLabel}</span>
+              </div>
+              {d.ourDraftRank !== undefined && <div className="pp-band-row muted small">Our board: #{d.ourDraftRank}</div>}
+            </>
+          )}
         </div>
 
         {/* Coach summary */}
         <div className="pp-band-col">
-          <div className="pp-band-label">Coach Summary</div>
-          {d.scoutVerdict ? (
+          <div className="pp-band-label">{d.retiree ? 'After hockey' : 'Coach Summary'}</div>
+          {d.retiree ? (
+            <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.retiree.status === 'hired' ? d.retiree.job : d.retiree.wants}</div>
+          ) : d.scoutVerdict ? (
             <>
               <div className="pp-band-row small" style={{ lineHeight: 1.35 }}>{d.scoutVerdict.recommendation}</div>
               <div className="pp-band-row muted small">
@@ -1136,6 +1260,7 @@ function TabProfile({
             <TraitBadges traits={d.scoutReport.traits} size={46} />
           </div>
         )}
+
       </div>
 
       {/* Injury notice (full width, above body) */}
@@ -1145,190 +1270,18 @@ function TabProfile({
         </Notice>
       )}
 
-      {/* ════ MAIN BODY: positions | attributes | pros·cons ════ */}
-      <div className="pp-body">
-
-        {/* ── LEFT: positions + role & duty + vitals ── */}
-        <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-          <Panel title="Position">
-            <PositionRink positions={d.positions} />
-            <div className="pp-pos-list">
-              {d.positions.map((pp) => (
-                <div key={pp.pos} className="pp-pos-row">
-                  <span className="pp-pos-tag">{pp.pos}</span>
-                  <span className="pp-pos-level" style={{ color: POS_LEVEL_COLOR[pp.level] }}>{pp.level}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title="Role & Duty">
-            <div className="pp-role-row">
-              <StarRating stars={5} size={11} />
-              <span className="pp-role-name">{d.position}{d.role ? ` · ${playerRoleLabel(d.role)}` : ''}</span>
-            </div>
-            {d.archetype && (
-              <>
-                <div className="pp-role-row" style={{ marginTop: 6 }}>
-                  <span style={{ fontWeight: 700, color: 'var(--violet-h)', fontSize: 12 }}>{d.archetype.label}</span>
-                </div>
-                {d.archetype.descriptors.length > 0 && (
-                  <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                    {d.archetype.descriptors.map((desc) => (
-                      <span key={desc} className="chip" style={{ fontSize: 10 }}>{desc}</span>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </Panel>
-
-          {d.deployment && (
-            <Panel title="Deployment">
-              <div className="stack" style={{ gap: 5 }}>
-                {d.deployment.suitability.map((s) => (
-                  <div key={s.key} className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span className="small muted">{s.label}</span>
-                    <StarRating stars={s.stars} size={12} />
-                  </div>
-                ))}
-              </div>
-              <div className="small" style={{ marginTop: 8, lineHeight: 1.4 }}>{d.deployment.usageNote}</div>
-            </Panel>
-          )}
-
-          <Panel title="Status">
-            <div className="pp-vitals">
-              <div className="pp-vital">
-                <ConditionHeart value={d.condition} size={20} />
-                <div className="stat-label">Condition</div>
-              </div>
-              <div className="pp-vital">
-                <div style={{ fontSize: 13, fontWeight: 700, color: moraleColor(d.morale) }}>{moraleWord(d.morale)}</div>
-                <div className="stat-label">Morale</div>
-              </div>
-              <div className="pp-vital">
-                <div style={{ fontSize: 15, fontWeight: 700, color: d.form > 2 ? 'var(--success)' : d.form < -2 ? 'var(--danger)' : 'var(--text)' }}>
-                  {d.form > 0 ? `+${d.form}` : d.form}
-                </div>
-                <div className="stat-label">Form</div>
-              </div>
-            </div>
-          </Panel>
-
-          <Panel title={`This Season — ${d.seasons[0]?.year ?? ''}`}>
-            <ThisSeasonStrip season={d.seasons[0]} isGoalie={isGoalie} />
-          </Panel>
-        </div>
-
-        {/* ── CENTER: attributes (3 cols) + meta ── */}
-        <Panel title="Attributes">
-          <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
-            Rated 1–20 (20 = elite). Values marked <span style={{ opacity: 0.7 }}>*</span> are scout estimates — hover for the range.
+      {/* ════ MAIN BODY: three balanced columns ════
+          Left: where and how he plays (position, role, deployment, fit, status).
+          Middle: what he is (attributes) and what he's doing (form, season).
+          Right: the staff read (pros/cons, ratings, mindset).
+          Cards that can live in two columns go to whichever is shorter, and
+          the last card in each column stretches, so the columns end level. */}
+      <div className="pp-body" ref={bodyRef}>
+        {columns.map((col, ci) => (
+          <div key={ci} className="pp-col">
+            {col.map((c) => <div key={c.key} className="pp-card">{c.node}</div>)}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${d.attributeGroups.length}, 1fr)`, gap: 'var(--sp-4)' }}>
-            {d.attributeGroups.map((group) => (
-              <div key={group.name}>
-                <div className="pp-attr-head">{group.name}</div>
-                {group.attributes.map((a) => {
-                  const v20 = to20(a.value)
-                  // Always show the scout's best estimate once scouted at all;
-                  // an uncertain read is muted (and carries the lo–hi range on hover).
-                  const band = a.masked && a.lo !== undefined && a.hi !== undefined
-                    ? `Estimate — scouts peg him ${to20(a.lo)}–${to20(a.hi)}`
-                    : undefined
-                  return (
-                    <div key={a.label} className="pp-attr-row">
-                      <span className="pp-attr-name">{a.label}</span>
-                      <span
-                        className="pp-attr-val"
-                        title={band}
-                        style={{ color: a.masked ? 'var(--muted)' : attrColor20(v20) }}
-                      >
-                        {v20}{a.masked ? '*' : ''}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
-          </div>
-
-          {/* meta grid: hand / height / weight / personality / traits */}
-          <div className="pp-meta-grid">
-            <div><span className="pp-band-label">Preferred Hand</span><span>{d.handedness === 'L' ? 'Left' : 'Right'}</span></div>
-            {d.bio.heightCm !== undefined && <div><span className="pp-band-label">Height</span><span>{d.bio.heightCm} cm</span></div>}
-            {d.bio.weightKg !== undefined && <div><span className="pp-band-label">Weight</span><span>{d.bio.weightKg} kg</span></div>}
-            <div><span className="pp-band-label">Personality</span><span>{d.personalityType?.label ?? '—'}</span></div>
-          </div>
-        </Panel>
-
-        {/* ── RIGHT: evaluation — pros/cons, radar, fit, mindset ── */}
-        <div className="stack" style={{ gap: 'var(--sp-3)' }}>
-          <Panel>
-            <div className="pp-proscons">
-              <div>
-                <div className="pp-pros-head">Pros</div>
-                {d.scoutVerdict && d.scoutVerdict.pros.length > 0
-                  ? d.scoutVerdict.pros.map((p) => <div key={p} className="pp-pro"><Icon size={14} color="var(--green)"><Icons.Tick /></Icon> {p}</div>)
-                  : <div className="muted small" style={{ padding: '4px 0' }}>—</div>}
-              </div>
-              <div>
-                <div className="pp-cons-head">Cons</div>
-                {d.scoutVerdict && d.scoutVerdict.cons.length > 0
-                  ? d.scoutVerdict.cons.map((c) => <div key={c} className="pp-con"><Icon size={14} color="var(--red)"><Icons.Close /></Icon> {c}</div>)
-                  : <div className="muted small" style={{ padding: '4px 0' }}>—</div>}
-              </div>
-            </div>
-          </Panel>
-
-          <CompareControl
-            currentId={d.playerId}
-            currentName={d.name}
-            currentRadar={d.radar}
-            onCompare={(id) => { void handleCompare(id) }}
-            compareResult={compareResult}
-            comparing={comparing}
-            squadRows={squadRows}
-          />
-
-          {d.systemFit && (() => {
-            const s = d.systemFit.score
-            const color = s >= 80 ? 'var(--success)' : s >= 66 ? 'var(--green)' : s >= 50 ? 'var(--accent2, var(--violet-h))' : 'var(--danger)'
-            return (
-              <Panel title="System Fit">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 46 }}>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 800, color }}>{s}</span>
-                    <span className="muted" style={{ fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5 }}>Fit</span>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color }}>{d.systemFit.label} · {d.systemFit.styleLabel}</div>
-                    <div className="muted small" style={{ lineHeight: 1.4 }}>{d.systemFit.reason}</div>
-                  </div>
-                </div>
-              </Panel>
-            )
-          })()}
-
-          {d.mindset && <MindsetPanel mindset={d.mindset} />}
-
-          {/* Interview as a scheduled GM action */}
-          {d.interview && (
-            <InterviewPanel
-              interview={d.interview}
-              {...(d.interviewScheduled !== undefined ? { scheduledDate: d.interviewScheduled } : {})}
-              playerId={d.playerId}
-              playerName={d.name}
-              client={client}
-              onChanged={onChanged}
-            />
-          )}
-
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <MarkForMeeting playerId={d.playerId} client={client} />
-          </div>
-        </div>
+        ))}
       </div>
     </div>
   )
@@ -1394,7 +1347,7 @@ function PositionRink({ positions }: { positions: Array<{ pos: string; level: st
         return (
           <g key={pp.pos}>
             <circle cx={cx} cy={cy} r="7" fill={col} stroke="#fff" strokeWidth={natural ? 1.6 : 1} opacity={natural ? 1 : 0.85} />
-            <text x={cx} y={cy + 2.6} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff">{pp.pos}</text>
+            <text x={cx} y={cy + 2.6} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="var(--rs-navy)">{pp.pos}</text>
           </g>
         )
       })}
@@ -1568,7 +1521,7 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
       {(hasCups || hasIntl || hasRep) && (
         <Panel title="Honours">
           {hasCups && (
-            <InfoRow label="Stanley Cups" value={h.stanleyCups} />
+            <InfoRow label="Championships" value={h.stanleyCups} />
           )}
           {hasIntl && (
             <>
@@ -1649,8 +1602,8 @@ function ExtensionPanel(
           <InfoRow label="Signed extension" value={`${fmtMoney(pc.extension.salary)} × ${pc.extension.years}y`} />
           <InfoRow label="Begins" value={String(pc.extension.startYear)} />
           <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
-            His current deal runs to the end of this season untouched. The extension money lands on next
-            season&apos;s cap sheet.
+            His current deal runs out untouched. The extension money lands on the cap sheet the
+            season it begins.
           </p>
         </>
       ) : (
@@ -1672,19 +1625,76 @@ function ExtensionPanel(
   )
 }
 
+/** Every season left on the deal, what it pays, and what ending it would cost. */
+function ContractBreakdown({ detail }: { detail: ContractDetailView }): JSX.Element {
+  const showBonus = detail.years.some((y) => y.bonus > 0)
+  const showMinor = detail.years.some((y) => y.minorSalary !== undefined)
+  return (
+    <Panel title="Year by year">
+      <table className="data-table" style={{ width: '100%', fontSize: 12.5 }}>
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>{col('Season')}</th>
+            <th style={{ textAlign: 'right' }}>Base</th>
+            {showBonus && <th style={{ textAlign: 'right' }}>Bonus</th>}
+            <th style={{ textAlign: 'right' }}>Paid</th>
+            <th style={{ textAlign: 'right' }}>{col('Cap hit')}</th>
+            {showMinor && <th style={{ textAlign: 'right' }}>Minors</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {detail.years.map((y) => (
+            <tr key={y.season}>
+              <td>{y.season}</td>
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.salary)}</td>
+              {showBonus && <td style={{ textAlign: 'right' }}>{y.bonus > 0 ? fmtMoney(y.bonus) : '–'}</td>}
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.total)}</td>
+              <td style={{ textAlign: 'right' }}>{fmtMoney(y.capHit)}</td>
+              {showMinor && <td style={{ textAlign: 'right' }}>{y.minorSalary !== undefined ? fmtMoney(y.minorSalary) : '–'}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ marginTop: 'var(--sp-2)' }}>
+        <InfoRow label="Still to be paid" value={fmtMoney(detail.totalLeft)} />
+        {detail.shape !== 'flat' && <InfoRow label="Structure" value={detail.shape === 'front' ? 'Front-loaded' : 'Back-loaded'} />}
+        <InfoRow label="At expiry" value={detail.expiry} />
+        <InfoRow label="Pay in the minors" value={detail.twoWayLine} />
+        {detail.clause && <InfoRow label="Clause" value={detail.clause} />}
+        {detail.noTradeClubs && detail.noTradeClubs.length > 0 && <InfoRow label="Clubs he can refuse" value={detail.noTradeClubs.join(', ')} />}
+        {detail.entryLevel && detail.entryLevel.perfBonusMax > 0 && (
+          <InfoRow
+            label="Performance bonuses"
+            value={`Up to ${fmtMoney(detail.entryLevel.perfBonusMax)} a season, a quarter each for ${detail.entryLevel.perfTests.join(', ')}`}
+          />
+        )}
+        {detail.entryLevel && <InfoRow label="Slide" value={detail.entryLevel.slideLine} />}
+        <InfoRow
+          label="Buyout today"
+          value={`${fmtMoney(detail.buyout.perYear)} a season for ${detail.buyout.years} seasons (${fmtMoney(detail.buyout.total)} in all)`}
+        />
+      </div>
+      <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>{detail.buyout.note}</p>
+    </Panel>
+  )
+}
+
 function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
   const pc = d.profileContract
   const c = d.contract
 
-  if (pc?.amateur) {
+  if (pc?.amateur && !pc.detail) {
+    const r = pc.prospectRights
     return (
       <Panel title="Contract Details">
-        <InfoRow label="Status" value="Amateur — no pro contract" />
-        {d.teamName && <InfoRow label="Plays for" value={d.teamName} />}
-        <InfoRow label="NHL rights" value="Held by your club (draft rights)" />
+        <InfoRow label="Status" value={d.unsignedPick ? 'Unsigned draft pick' : 'Amateur, unsigned'} />
+        <InfoRow label="Plays for" value={d.teamName ?? 'Unattached'} />
+        <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
-          Junior/college/European players don&apos;t carry an NHL contract. He&apos;ll sign an
-          entry-level deal if and when he turns pro.
+          {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}
+          {r?.agmLine ? ` ${r.agmLine}` : ''}
         </p>
       </Panel>
     )
@@ -1708,13 +1718,21 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
   return (
     <div className="stack">
       <Panel title="Contract Details">
+        {d.signedProspect && (
+          <>
+            <InfoRow label="Status" value={`Signed, entry-level deal with ${d.signedProspect.orgName}`} />
+            <InfoRow label="Where he is" value={d.signedProspect.line} />
+          </>
+        )}
         <InfoRow label="Annual salary" value={fmtMoney(salary)} />
         <InfoRow label="Cap hit" value={fmtMoney(capHit)} />
         {pc?.buriedCapHit !== undefined && (
           <InfoRow label="Buried cap hit (minors)" value={fmtMoney(pc.buriedCapHit)} />
         )}
         <InfoRow label="Years remaining" value={yearsRem} />
-        <InfoRow label="Expiry year" value={expiryYear} />
+        {pc?.detail
+          ? <InfoRow label="Final season" value={pc.detail.years[pc.detail.years.length - 1]?.season} />
+          : <InfoRow label="Final season" value={yearsRem > 0 ? lastSeasonLabel(expiryYear) : '–'} />}
         <InfoRow label="FA status" value={pc?.freeAgentStatus ?? (c ? 'Under contract' : null)} />
         {pc?.rightsStatus && pc.freeAgentStatus === null && (
           <InfoRow label="Rights status" value={pc.rightsStatus === 'UFA' ? 'UFA at expiry' : `${pc.rightsStatus} (rights held)`} />
@@ -1722,6 +1740,8 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="No-trade clause" value={(pc?.noTradeClause ?? c?.noTradeClause) ? 'Yes' : null} />
         <InfoRow label="Two-way contract" value={(pc?.twoWay ?? c?.twoWay) ? 'Yes' : null} />
       </Panel>
+
+      {pc?.detail && <ContractBreakdown detail={pc.detail} />}
 
       {pc && (pc.extension || pc.extensionStatus) && <ExtensionPanel pc={pc} playerId={d.playerId} />}
 
@@ -1859,7 +1879,7 @@ function TabHistory({ d }: { d: PlayerProfileView }): JSX.Element {
             {careerSort.sorted.map((season) => (
               <tr key={season.year} style={season.year === d.seasons[0]?.year ? { fontWeight: 600 } : undefined}>
                 <td>{season.year}–{String(season.year + 1).slice(2)}</td>
-                <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>AHL</span> : null}</td>
+                <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>Farm</span> : null}</td>
                 {season.goalie
                   ? <GoalieHistoryRow g={season.goalie} />
                   : season.skater
@@ -2190,7 +2210,7 @@ function TabScout({ d, client }: { d: PlayerProfileView; client: ReturnType<type
             <div style={{ flex: 1 }}>
               <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.5, color: 'var(--accent2, #e0b341)' }}>
-                  NHL DRAFT ANALYSTS
+                  DRAFT ANALYSTS
                 </div>
                 {d.analystDraftLabel && (
                   <span className="chip chip-accent" style={{ fontSize: 11, fontWeight: 700 }}>{d.analystDraftLabel}</span>
@@ -2431,49 +2451,95 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
     <section className="stack">
       {/* ── Page header ── */}
       <ScreenHeader title={d.name}>
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-          {d.captaincy && (
-            <span className="chip" title={d.captaincy === 'C' ? 'Team Captain' : 'Alternate Captain'}
-              style={{ fontWeight: 800, background: 'var(--violet-dim)', color: 'var(--violet-h)', borderColor: 'transparent' }}>
-              {d.captaincy}
-            </span>
-          )}
+        <div className="pp-hbar">
+          {/* Badge slot: letters and club-status badges sit here, left of the controls. */}
+          <span className="pp-hbadges">
+            {d.captaincy && (
+              <span className="chip chip-violet" title={d.captaincy === 'C' ? 'Team captain' : 'Alternate captain'} style={{ fontWeight: 800 }}>
+                {d.captaincy}
+              </span>
+            )}
+          </span>
+
+          {d.retiree && <span className="chip" title={`Last season ${d.retiree.lastSeason}`}>Retired</span>}
+
           {/* C1: the only way onto the watch list is a GM putting him there. */}
-          <button
-            className="btn btn-ghost btn-sm"
-            style={{ color: d.watched ? 'var(--accent, #f5b301)' : 'var(--muted)', fontWeight: 700 }}
+          {!d.retiree && <button
+            type="button"
+            className={`btn btn-sm pp-hctl pp-watch${d.watched ? ' is-on' : ''}`}
+            aria-pressed={d.watched}
             title={d.watched
-              ? 'On your watch list — your scouts prioritise him. Click to stop watching.'
-              : 'Add to your watch list — your scouts will give him the front of their day whatever their brief says'}
+              ? 'On your watch list. Your scouts put him first. Click to stop watching'
+              : 'Add to your watch list. Your scouts will put him first, whatever their brief'}
             onClick={() => {
               void client.toggleWatchPlayer(d.playerId).then((r) => {
                 if (r.type === 'error') toast(r.message, 'error')
                 else { bumpRefresh(); refetch() }
               })
             }}
-          >{d.watched ? <><Icon size={14}><Icons.Watch /></Icon> Watching</> : <><Icon size={14}><Icons.Watch /></Icon> Watch</>}</button>
-          <PlayerRoleControl d={d} client={client} onChanged={refetch} />
-          {hasPrevNext && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => nav.navigate('player', { playerId: prevId! })}
-              title="Previous player on roster"
-              aria-label="Previous player"
+          ><Icon size={14}><Icons.Watch /></Icon>{d.watched ? 'Watching' : 'Watch'}</button>}
+
+          {d.isOwn && !d.unsignedPick && (
+            <PlayerActionsDropdown
+              className="btn btn-sm pp-hctl pp-pill"
+              subject={d} onProfile initialSub="squad" onChanged={refetch}
+              title="Set his squad role"
             >
-              <Icon size={14}><Icons.ChevronLeft /></Icon>
-            </button>
+              <span className="pp-pill-k">Role</span>
+              <span className="pp-pill-v">{d.squadStatusLabel ?? 'Unassigned'}</span>
+              <Icon size={14}><Icons.ChevronDown /></Icon>
+            </PlayerActionsDropdown>
           )}
-          {hasPrevNext && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => nav.navigate('player', { playerId: nextId! })}
-              title="Next player on roster"
-              aria-label="Next player"
+          {d.isOwn && !d.unsignedPick && (
+            <PlayerActionsDropdown
+              className="btn btn-sm pp-hctl pp-pill"
+              subject={d} onProfile initialSub="trade" onChanged={refetch}
+              title="Set his trade status"
             >
-              <Icon size={14}><Icons.ChevronRight /></Icon>
-            </button>
+              <span className="pp-pill-k">Trade</span>
+              <span className="pp-pill-v">{tradeStatusLabel(d.tradeStatus) ?? 'Default'}</span>
+              <Icon size={14}><Icons.ChevronDown /></Icon>
+            </PlayerActionsDropdown>
           )}
-          <button className="btn btn-ghost small" onClick={() => nav.navigate('squad')}>← Squad</button>
+
+          <PlayerActionsDropdown
+            className="btn btn-sm btn-primary pp-hctl pp-actions"
+            subject={d} onProfile onChanged={refetch}
+            onViewContract={() => setActiveTab('contract')}
+            onCompare={() => {
+              setActiveTab('profile')
+              window.setTimeout(() => {
+                const el = document.getElementById('pp-compare-select')
+                el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                el?.focus()
+              }, 60)
+            }}
+            title="Everything you can do with this player"
+          >
+            Actions <Icon size={14}><Icons.ChevronDown /></Icon>
+          </PlayerActionsDropdown>
+
+          <div className="pp-hnav" role="group" aria-label="Player navigation">
+            {hasPrevNext && (
+              <button type="button" className="btn btn-ghost btn-sm pp-hctl pp-hnav-icon"
+                onClick={() => nav.navigate('player', { playerId: prevId! })}
+                title="Previous player on the roster" aria-label="Previous player">
+                <Icon size={14}><Icons.ChevronLeft /></Icon>
+              </button>
+            )}
+            {hasPrevNext && (
+              <button type="button" className="btn btn-ghost btn-sm pp-hctl pp-hnav-icon"
+                onClick={() => nav.navigate('player', { playerId: nextId! })}
+                title="Next player on the roster" aria-label="Next player">
+                <Icon size={14}><Icons.ChevronRight /></Icon>
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm pp-hctl"
+              onClick={() => nav.navigate('squad', d.teamId ? { teamId: d.teamId } : undefined)}
+              title={d.teamName ? `Back to the ${d.teamName} roster` : 'Back to your roster'}>
+              <Icon size={14}><Icons.ChevronLeft /></Icon>Roster
+            </button>
+          </div>
         </div>
       </ScreenHeader>
 
@@ -2482,7 +2548,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
       {/* ── Tabs ── */}
       <div className="tabs">
-        {TABS.map((tab) => (
+        {TABS.filter((tab) => !d.retiree || (tab.id !== 'contract' && tab.id !== 'scout')).map((tab) => (
           <button
             key={tab.id}
             className={`tab${activeTab === tab.id ? ' active' : ''}`}
@@ -2495,7 +2561,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
       {/* ── Tab content ── */}
       {activeTab === 'profile' && (
-        <TabProfile d={d} client={client} squadRows={squadRows} onChanged={refetch} />
+        <TabProfile d={d} client={client} squadRows={squadRows} />
       )}
       {activeTab === 'positions' && <TabPositions d={d} />}
       {activeTab === 'information' && <TabInformation d={d} />}

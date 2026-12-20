@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { FinanceView, FanbaseView, SponsorsView, PayrollRowView } from '../../worker/protocol'
 import { PlayerLink } from '../components/NavContext'
 import { fmtMoney } from '../components/format'
+import { lastSeasonLabel } from '../../engine/league/contractStructure'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -51,7 +52,7 @@ export function FinancesScreen(): JSX.Element {
           <div className="row" style={{ gap: 24, alignItems: 'baseline', flexWrap: 'wrap' }}>
             <div>
               <div className="muted small">Fan interest</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{fans.data.interest}<span className="muted small"> / 100</span></div>
+              <div style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700 }}>{fans.data.interest}<span className="muted small"> / 100</span></div>
             </div>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 600 }}>{fans.data.label}</div>
@@ -246,7 +247,7 @@ function CapHeader(props: {
       {/* dollar labels */}
       <div className="row-between">
         <div>
-          <span style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ fontFamily: 'var(--display)', fontSize: 21.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
             {fmtMoney(capUsed)}
           </span>{' '}
           <span className="muted">used</span>
@@ -317,7 +318,7 @@ const PAYROLL_COLS = sortColumns<RankedPayrollRow>()([
   { key: 'position', label: 'Pos', value: (r) => r.position },
   { key: 'salary', label: 'Salary', value: (r) => r.salary, align: 'right' },
   { key: 'yearsRemaining', label: 'Yrs', value: (r) => r.yearsRemaining, align: 'right' },
-  { key: 'expiryYear', label: 'Expiry', value: (r) => r.expiryYear, align: 'right' },
+  { key: 'expiryYear', label: 'Through', value: (r) => r.expiryYear, align: 'right' },
   {
     key: 'clauses',
     label: 'Clauses',
@@ -352,7 +353,7 @@ function PayrollTable(props: { rows: PayrollRowView[] }): JSX.Element {
                 <strong>{fmtMoney(row.salary)}</strong>
               </td>
               <td className="num">{row.yearsRemaining}</td>
-              <td className="num muted">{row.expiryYear}</td>
+              <td className="num muted">{row.yearsRemaining > 0 ? lastSeasonLabel(row.expiryYear) : '–'}</td>
               <td>
                 <ContractClauses ntc={row.noTradeClause} twoWay={row.twoWay} />
               </td>
@@ -378,7 +379,7 @@ const EXPIRING_COLS = sortColumns<PayrollRowView>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
   { key: 'position', label: 'Pos', value: (r) => r.position },
   { key: 'salary', label: 'Salary', value: (r) => r.salary, align: 'right' },
-  { key: 'expiryYear', label: 'Expiry', value: (r) => r.expiryYear, align: 'right' },
+  { key: 'expiryYear', label: 'Through', value: (r) => r.expiryYear, align: 'right' },
   { key: 'clauses', label: 'Clauses', value: (r) => (r.noTradeClause ? 2 : 0) + (r.twoWay ? 1 : 0) },
 ])
 
@@ -402,7 +403,7 @@ function ExpiringTable(props: { rows: PayrollRowView[] }): JSX.Element {
               <td className="num">
                 <strong>{fmtMoney(row.salary)}</strong>
               </td>
-              <td className="num muted">{row.expiryYear}</td>
+              <td className="num muted">{row.yearsRemaining > 0 ? lastSeasonLabel(row.expiryYear) : '–'}</td>
               <td>
                 <ContractClauses ntc={row.noTradeClause} twoWay={row.twoWay} />
               </td>

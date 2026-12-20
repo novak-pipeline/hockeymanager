@@ -1,0 +1,93 @@
+{
+  "note": "Written by scripts/music/master.py. The audio is not in git: see docs/SOUNDTRACK.md.",
+  "tracks": [
+    {
+      "id": "last-change",
+      "title": "Last Change",
+      "file": "last-change.ogg",
+      "seconds": 161,
+      "bpm": 176,
+      "mood": "Pop punk"
+    },
+    {
+      "id": "short-side",
+      "title": "Short Side",
+      "file": "short-side.ogg",
+      "seconds": 146,
+      "bpm": 198,
+      "mood": "Skate punk"
+    },
+    {
+      "id": "bag-skate",
+      "title": "Bag Skate",
+      "file": "bag-skate.ogg",
+      "seconds": 182,
+      "bpm": 172,
+      "mood": "Melodic metal"
+    },
+    {
+      "id": "barn-burner",
+      "title": "Barn Burner",
+      "file": "barn-burner.ogg",
+      "seconds": 155,
+      "bpm": 138,
+      "mood": "Garage rock"
+    },
+    {
+      "id": "five-hole",
+      "title": "Five Hole",
+      "file": "five-hole.ogg",
+      "seconds": 172,
+      "bpm": 124,
+      "mood": "Dance punk"
+    },
+    {
+      "id": "bus-league",
+      "title": "Bus League",
+      "file": "bus-league.ogg",
+      "seconds": 189,
+      "bpm": 152,
+      "mood": "Emo rock"
+    },
+    {
+      "id": "too-many-men",
+      "title": "Too Many Men",
+      "file": "too-many-men.ogg",
+      "seconds": 169,
+      "bpm": 100,
+      "mood": "Heavy groove"
+    },
+    {
+      "id": "morning-skate",
+      "title": "Morning Skate",
+      "file": "morning-skate.ogg",
+      "seconds": 165,
+      "bpm": 132,
+      "mood": "Power pop"
+    },
+    {
+      "id": "line-brawl",
+      "title": "Line Brawl",
+      "file": "line-brawl.ogg",
+      "seconds": 173,
+      "bpm": 160,
+      "mood": "Post-hardcore"
+    },
+    {
+      "id": "glass-and-out",
+      "title": "Glass and Out",
+      "file": "glass-and-out.ogg",
+      "seconds": 160,
+      "bpm": 126,
+      "mood": "Arena rock"
+    },
+    {
+      "id": "empty-netter",
+      "title": "Empty Netter",
+      "file": "empty-netter.ogg",
+      "seconds": 178,
+      "bpm": 136,
+      "mood": "Big beat"
+    }
+  ]
+}

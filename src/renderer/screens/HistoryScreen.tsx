@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
-import type { FranchiseHistoryView } from '@engine/career/views'
+import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView } from '@engine/career/views'
 import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
-import { PlayerLink } from '../components/NavContext'
+import { PlayerLink, TeamLink } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
@@ -33,16 +33,19 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
   { key: 'value', label: 'Value', value: (e) => e.value, align: 'right' },
 ])
 import { useClient, useScreenData } from '../hooks/useSim'
+import { col } from '../i18n/columns'
 
 /* ── tab ids ── */
-type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'franchises'
+type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises' | 'drafts'
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'records', label: 'Records' },
   { id: 'seasons', label: 'Seasons' },
   { id: 'awards',  label: 'Awards' },
   { id: 'legends', label: 'Legends' },
+  { id: 'hall',    label: 'The Hall' },
   { id: 'franchises', label: 'Franchises' },
+  { id: 'drafts', label: 'Draft Grades' },
 ]
 
 /* ── gold accent helpers ── */
@@ -129,7 +132,9 @@ export function HistoryScreen(): JSX.Element {
           {tab === 'seasons' && <SeasonsTab seasons={data.seasons} />}
           {tab === 'awards'  && <AwardsTab awards={data.awards} />}
           {tab === 'legends' && <LegendsTab legends={data.legends} />}
+          {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
           {tab === 'franchises' && <FranchisesTab franchises={data.franchises ?? []} />}
+          {tab === 'drafts' && <DraftGradesTab classes={data.draftGrades ?? []} />}
         </>
       )}
     </section>
@@ -578,6 +583,153 @@ function AwardBoard(props: { awardName: string; entries: AwardRecord[] }): JSX.E
    LEGENDS TAB
    ═══════════════════════════════════════════════════════════════ */
 
+const HALL_CATEGORY_LABEL: Record<HallMemberView['category'], string> = {
+  player: 'Player', builder: 'Builder', official: 'On-ice official',
+}
+
+function hallDate(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+const HALL_MEMBER_COLS = sortColumns<HallMemberView>()([
+  { key: 'year', label: 'Class', value: (m) => m.classYear, style: { width: 64 } },
+  { key: 'name', label: 'Name', value: (m) => m.name },
+  { key: 'category', label: 'Category', value: (m) => HALL_CATEGORY_LABEL[m.category] },
+  { key: 'position', label: 'Pos', value: (m) => m.position ?? null },
+  { key: 'line', label: 'Career' },
+  { key: 'now', label: 'Today', value: (m) => m.nowWith ?? null },
+])
+
+function HallName(props: { playerId?: string | undefined; name: string }): JSX.Element {
+  return props.playerId !== undefined
+    ? <PlayerLink playerId={props.playerId} name={props.name} />
+    : <span style={{ fontWeight: 600 }}>{props.name}</span>
+}
+
+function HallBallotTable(props: { rows: HallBallotRow[]; eligibleLabel: (r: HallBallotRow) => string }): JSX.Element {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr><th>{col('Name')}</th><th>{col('Pos')}</th><th>Last season</th><th>Career</th><th className="num">{col('Status')}</th></tr></thead>
+        <tbody>
+          {props.rows.map((r) => (
+            <tr key={`${r.name}-${r.lastSeason}`}>
+              <td><HallName playerId={r.playerId} name={r.name} /></td>
+              <td className="small">{r.position}</td>
+              <td className="small">{r.lastSeason}</td>
+              <td className="small">{r.line}</td>
+              <td className="num small">{props.eligibleLabel(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function HallTab(props: { hall: HallView }): JSX.Element {
+  const { hall } = props
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<'all' | HallMemberView['category']>('all')
+  const q = query.trim().toLowerCase()
+  const members = useMemo(
+    () => hall.members.filter((m) => (category === 'all' || m.category === category) &&
+      (q === '' || m.name.toLowerCase().includes(q) || String(m.classYear) === q)),
+    [hall.members, category, q],
+  )
+  const { sorted, sortKey, dir, sortBy } = useTableSort(members, HALL_MEMBER_COLS, { key: 'year', dir: 'desc' })
+  const pending = hall.pendingClass
+  const counts = hall.members.reduce<Record<string, number>>((acc, m) => { acc[m.category] = (acc[m.category] ?? 0) + 1; return acc }, {})
+
+  return (
+    <div className="stack">
+      <Panel title="The Calendar">
+        <div className="small">
+          {pending
+            ? <>Class of {pending.year} elected on {hallDate(pending.voteISO)}. Induction on <strong>{hallDate(pending.inductionISO)}</strong>.</>
+            : <>The selection committee next meets on <strong>{hallDate(hall.nextVoteISO)}</strong>. Induction follows on {hallDate(hall.nextInductionISO)}.</>}
+        </div>
+        <div className="muted small" style={{ marginTop: 4 }}>
+          Three years out of the game before a player can be considered. Each class holds at most four players and two builders.
+        </div>
+      </Panel>
+
+      {pending && (
+        <Panel title={`Class of ${pending.year}`}>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>{col('Name')}</th><th>Category</th><th>Career</th><th className="num">Wait</th></tr></thead>
+              <tbody>
+                {pending.entries.map((e) => (
+                  <tr key={e.name}>
+                    <td><HallName playerId={e.playerId} name={e.name} /></td>
+                    <td className="small">{HALL_CATEGORY_LABEL[e.category]}</td>
+                    <td className="small">{e.line}</td>
+                    <td className="num small">{e.yearsOnBallot === 0 ? 'First year' : `${e.yearsOnBallot} yr`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      <div className="grid grid-2" style={{ gap: 'var(--sp-3)', alignItems: 'start' }}>
+        <Panel title="On the Ballot">
+          {hall.ballot.length === 0
+            ? <p className="muted small">Nobody on the ballot for the next vote.</p>
+            : <HallBallotTable rows={hall.ballot} eligibleLabel={(r) => (r.yearsOnBallot === 0 ? 'First year' : `Since ${r.eligibleYear}`)} />}
+        </Panel>
+        <Panel title="Serving the Wait">
+          {hall.waiting.length === 0
+            ? <p className="muted small">No recent retiree has a Hall case yet.</p>
+            : <HallBallotTable rows={hall.waiting} eligibleLabel={(r) => `Eligible ${r.eligibleYear}`} />}
+        </Panel>
+      </div>
+
+      <Panel title={`Members (${hall.members.length})`}>
+        <div className="row-between" style={{ gap: 'var(--sp-2)', marginBottom: 'var(--sp-2)' }}>
+          <div className="muted small">
+            {counts['player'] ?? 0} players · {counts['builder'] ?? 0} builders · {counts['official'] ?? 0} on-ice officials
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+            <select className="input" style={{ fontSize: 12 }} value={category} aria-label="Category"
+              onChange={(e) => setCategory(e.target.value as typeof category)}>
+              <option value="all">All categories</option>
+              <option value="player">Players</option>
+              <option value="builder">Builders</option>
+              <option value="official">On-ice officials</option>
+            </select>
+            <input className="input" style={{ width: 200, fontSize: 12 }} placeholder="Name or class year…"
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+        </div>
+        {hall.members.length === 0
+          ? <p className="muted small">Nobody in the Hall yet.</p>
+          : (
+            <div className="table-wrap" style={{ maxHeight: 460, overflowY: 'auto' }}>
+              <table className="table">
+                <thead><tr><SortHeaders columns={HALL_MEMBER_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
+                <tbody>
+                  {sorted.map((m) => (
+                    <tr key={m.id}>
+                      <td className="num">{m.classYear}</td>
+                      <td><HallName playerId={m.playerId} name={m.name} /></td>
+                      <td className="small">{HALL_CATEGORY_LABEL[m.category]}</td>
+                      <td className="small">{m.position ?? ''}</td>
+                      <td className="small">{m.line ?? ''}</td>
+                      <td className="small muted">{m.nowWith ?? ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Panel>
+    </div>
+  )
+}
+
 function LegendsTab(props: { legends: LegendRecord[] }): JSX.Element {
   const { legends } = props
 
@@ -669,11 +821,9 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
         }}
       >
         <div>
-          <PlayerLink
-            playerId={legend.playerId}
-            name={legend.name}
-            className="legend-name"
-          />
+          {/* A name off the record book has no profile to open: PlayerLink
+              renders it as plain text. */}
+          <PlayerLink playerId={legend.playerId} name={legend.name} className="legend-name" />
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
             Retired {legend.retiredYear}
           </div>
@@ -745,6 +895,106 @@ function LegendStat(props: { label: string; value: number; gold: boolean }): JSX
 }
 
 /** Banner rafters: every club's championship pedigree, most titles first. */
+/* ═══════════════════════════════════════════════════════════════
+   DRAFT GRADES TAB
+   ═══════════════════════════════════════════════════════════════ */
+
+const PIECE_LABEL: Record<string, string> = { card: 'League report card', own: 'Your class', regrade: 'Regrade', review: 'Front-office review' }
+
+function gradeColor(letter: string): string {
+  if (letter === 'INC') return 'var(--muted)'
+  if (letter.startsWith('A')) return 'var(--success)'
+  if (letter.startsWith('B')) return 'var(--text)'
+  if (letter.startsWith('C')) return 'var(--amber)'
+  return 'var(--danger)'
+}
+
+function DraftGradesTab(props: { classes: DraftClassHistoryView[] }): JSX.Element {
+  const { classes } = props
+  const [year, setYear] = useState<number | null>(null)
+  const [openPiece, setOpenPiece] = useState<number | null>(null)
+  const cls = classes.find((c) => c.year === year) ?? classes[0]
+  if (!cls) return <Notice kind="info">No draft has been graded yet. The first report card runs the morning after your first draft.</Notice>
+  const horizons = cls.clubs[0]?.regrades.map((r) => r.years) ?? []
+  const piece = openPiece !== null ? cls.pieces[openPiece] : undefined
+
+  return (
+    <div className="stack">
+      {classes.length > 1 && (
+        <div className="tabs">
+          {classes.map((c) => (
+            <button
+              key={c.year}
+              className={`tab${c.year === cls.year ? ' active' : ''}`}
+              onClick={() => { setYear(c.year); setOpenPiece(null) }}
+            >
+              {c.year}
+            </button>
+          ))}
+        </div>
+      )}
+      <Panel title={`${cls.year} draft report card`}>
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          Graded by {cls.writer} the morning after{cls.ownList ? ', off his own list: this league publishes no consensus board' : ', against the consensus board'}.
+        </div>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{col('Club')}</th>
+                <th className="num">Grade</th>
+                {horizons.map((y) => <th key={y} className="num">{y} yrs</th>)}
+                <th className="num">Picks</th>
+                <th>First pick</th>
+                <th>Steal</th>
+                <th>Reach</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cls.clubs.map((c) => (
+                <tr key={c.teamId} style={c.isUser ? { background: 'rgba(var(--accent-rgb),0.12)' } : undefined}>
+                  <td><TeamLink teamId={c.teamId} name={c.name} /></td>
+                  <td className="num" style={{ fontWeight: 700, color: gradeColor(c.letter) }}>{c.letter}</td>
+                  {c.regrades.map((r) => (
+                    <td key={r.years} className="num" style={{ fontWeight: 700, color: gradeColor(r.letter) }}>{r.letter}</td>
+                  ))}
+                  <td className="num">{c.picks}</td>
+                  <td>{c.firstPick ? <>#{c.firstPick.overall} <PlayerLink playerId={c.firstPick.playerId} name={c.firstPick.name} /></> : <span className="muted">None</span>}</td>
+                  <td>{c.steal ? <PlayerLink playerId={c.steal.playerId} name={c.steal.name} /> : <span className="muted">None</span>}</td>
+                  <td>{c.reach ? <PlayerLink playerId={c.reach.playerId} name={c.reach.name} /> : <span className="muted">None</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="The pieces">
+        <div className="stack" style={{ gap: 6 }}>
+          {cls.pieces.map((p, i) => (
+            <button
+              key={`${p.kind}-${p.years}`}
+              className={`btn${openPiece === i ? ' btn-primary' : ''}`}
+              style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+              onClick={() => setOpenPiece(openPiece === i ? null : i)}
+            >
+              {p.years > 0 ? `${p.years} years on · ` : ''}{PIECE_LABEL[p.kind] ?? p.kind}: {p.headline}
+            </button>
+          ))}
+        </div>
+        {piece && (
+          <div style={{ marginTop: 12, maxWidth: 760 }}>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{piece.headline}</div>
+            <div className="muted small" style={{ marginBottom: 10 }}>{piece.byline}</div>
+            {piece.body.split('\n').filter((l) => l.trim().length > 0).map((line, i) => (
+              <p key={i} style={{ margin: '0 0 8px', lineHeight: 1.5 }}>{line}</p>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  )
+}
+
 function FranchisesTab(props: { franchises: FranchiseHistoryView[] }): JSX.Element {
   const { franchises } = props
   if (franchises.length === 0) {

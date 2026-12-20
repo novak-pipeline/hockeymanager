@@ -1,16 +1,29 @@
+import { NET_TIE } from '@render3d/netFront'
+import { CLIPS } from '@render3d/animCatalog'
+import { AthleteRig } from '@render3d/athlete'
 import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
 import type { Player, PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
-import { agentSimGame } from '@engine/agent/agentSim'
+import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import { MatchTimeline } from '@render2d/timeline'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
+import { CUBIC_SAMPLING } from '@render3d/animLayer'
+import { INERTIA } from '@render3d/inertia'
+import { FOOT_LOCK } from '@render3d/footLock'
+import { ROLL } from '@render3d/pose'
+import { CELLY } from '@render3d/choreo'
+import { SHOT_SWEEP } from '@render3d/rink3dRenderer'
+import { planFor } from '@render2d/playbackDirector'
+import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
 const q = new URLSearchParams(location.search)
 const seed = Number(q.get('seed') ?? 3)
-const w = Number(q.get('w') ?? 1280)
-const h = Number(q.get('h') ?? 720)
+// (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
+const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
+const w = Number(q.get('w') ?? fitW)
+const h = Number(q.get('h') ?? Math.round((w * 9) / 16))
 const host = document.getElementById('host')!
 host.style.width = `${w}px`
 host.style.height = `${h}px`
@@ -22,13 +35,33 @@ const home = data.teams.get(data.league.teams[0]!)!
 const away = data.teams.get(data.league.teams[1]!)!
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
+// ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
+if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
 const out = sim(home, away, resolve, { seed: seed * 7 })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
-const labels: Record<string, { lastName: string }> = {}
-for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name }
+// ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
+const forceHand = q.get('hand') as 'L' | 'R' | null
+const labels: Record<string, { lastName: string; handedness: 'L' | 'R' }> = {}
+for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness }
 
 const colors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
+// gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
+if (q.get('arena') !== '0') {
+  const lab = q.get('lab') ?? 'K:/arena-lab'
+  const hw = window as unknown as { hockey?: Record<string, unknown> }
+  hw.hockey = {
+    ...(hw.hockey ?? {}),
+    arena: {
+      file: async (name: string) => {
+        if (!/^[a-z_]{1,24}\.(json|png|jpg)$/.test(name)) return null
+        const r = await fetch(`/@fs/${lab}/export/${name}`)
+        return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+      },
+    },
+  }
+}
 // ?old=1 mounts the pre-upgrade renderer (scripts/dev/render3d-harness/old-*.ts,
 // extracted from git, untracked) for A/B screenshots + perf.
 // The path is a variable so Vite's import analysis skips it: the old-*.ts files are
@@ -40,8 +73,32 @@ const Impl: typeof Rink3dRenderer =
 const r = await Impl.create(host, colors, {
   ...(q.has('model') ? { athletes: q.get('model') as 'auto' | 'owner' | 'blender' | 'procedural' } : {}),
   ...(q.has('loco') ? { locomotion: q.get('loco') as 'code' | 'clip' | 'hybrid' } : {}),
+  // ?mocap=1: the video-mocap pilot clips stand in for their slots (docs/MOCAP-PIPELINE.md)
+  ...(q.get('mocap') === '1' ? { mocap: true } : {}),
+  // ?style=current|cleanBroadcast|cartoony: the art-direction look test (src/render3d/artStyle.ts)
+  ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 r.setEventStream(out.stream)
+// ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
+if (q.get('logo') === '1') {
+  const standIn = (fill: number, ring: string, mark: string) => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 256
+    const g = c.getContext('2d')!
+    g.fillStyle = ring
+    g.beginPath(); g.arc(128, 128, 122, 0, Math.PI * 2); g.fill()
+    g.fillStyle = `#${fill.toString(16).padStart(6, '0')}`
+    g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill()
+    g.fillStyle = ring
+    g.font = '900 120px "Arial Black", Impact, sans-serif'
+    g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillText(mark, 128, 136)
+    return c.toDataURL('image/png')
+  }
+  void r.setTeamLogos({ home: standIn(Number(q.get('home') ?? 0x1f4fbf), '#ffffff', 'H'), away: standIn(Number(q.get('away') ?? 0xc8102e), '#f2c14e', 'A') })
+}
+// ?cam=director[&cuts=calm|normal|lively]: the Director camera; its cut log is __r3d.directorLog
+if (q.has('cuts')) r.setDirectorPace(q.get('cuts') as DirectorPace)
 r.setCamera((q.get('cam') ?? 'broadcast') as CameraPreset)
 let last = ''
 r.onUpdate((v) => {
@@ -52,6 +109,12 @@ r.load(tl, colors, labels)
 r.setSpeed(Number(q.get('speed') ?? 1))
 if (q.has('t')) r.seekFraction(Number(q.get('t')))
 let actorId: string | null = null
+// When each goal goes in, on the TIMELINE's own clock (it carries the stoppages; period * 1200 + t does not and cut to the wrong moment)
+const goalTimes: number[] = []
+{
+  let was = 0
+  for (let t = 0; t <= tl.duration; t += 0.25) { const sc = tl.scoreAt(t); const n = sc.home + sc.away; if (n > was) goalTimes.push(t); was = n }
+}
 // ?goal=N&lead=3 → start playing `lead` seconds before the Nth goal
 // (&ev=save|shot|hit picks another event type)
 if (q.has('goal')) {
@@ -62,7 +125,7 @@ if (q.has('goal')) {
       const g = e as unknown as { period: number; t: number }
       return (g.period - 1) * 1200 + g.t
     })
-  const at = goals[Number(q.get('goal'))] ?? 0
+  const at = (kind === 'goal' ? goalTimes[Number(q.get('goal'))] : undefined) ?? goals[Number(q.get('goal'))] ?? 0
   const evObj = out.stream.filter((e) => e.type === kind)[Number(q.get('goal'))] as unknown as Record<string, unknown> | undefined
   // the event's main actor (for ?closeup=actor,…)
   actorId = (evObj?.['by'] ?? evObj?.['shooter'] ?? evObj?.['scorer'] ?? evObj?.['goalie'] ?? evObj?.['from'] ?? evObj?.['winner'] ?? null) as string | null
@@ -92,7 +155,7 @@ if (q.has('closeup')) {
   }
   const all = () => [...R.homePoses, ...R.awayPoses, R.homeGoaliePose, R.awayGoaliePose] as unknown as Array<{ playerId: string | null; rig: { visible: boolean }; worldX: { pos: number }; worldZ: { pos: number }; angle: number }>
   const pick = () =>
-    who === 'actor' ? all().find((p) => p.playerId === actorId && p.rig.visible)! : idx === 'g' ? (team === 'home' ? R.homeGoaliePose : R.awayGoaliePose) : (team === 'home' ? R.homePoses : R.awayPoses).filter((p) => p.rig.visible)[Number(idx)]!
+    who === 'actor' ? all().find((p) => p.playerId === actorId && p.rig.visible)! : idx === 'g' ? (team === 'home' ? R.homeGoaliePose : R.awayGoaliePose) : (team === 'home' ? R.homePoses : R.awayPoses).filter((p) => p.rig.visible && (p as { mode?: string }).mode !== 'idle')[Number(idx)]!
   const solo = q.get('solo') === '1'
   const aim = () => {
     const p = pick()
@@ -120,7 +183,7 @@ if (q.has('clip')) {
     debugClip?: (t: 'home' | 'away', i: number, n: string, at: number, f: boolean) => boolean
   }
   const list = team === 'home' ? R.homePoses : R.awayPoses
-  const raw = idx === 'g' ? 99 : list.indexOf(list.filter((p) => p.rig.visible)[Number(idx)]!)
+  const raw = idx === 'g' ? 99 : list.indexOf(list.filter((p) => p.rig.visible && (p as { mode?: string }).mode !== 'idle')[Number(idx)]!)
   R.debugClip?.(team as 'home' | 'away', raw, q.get('clip')!, Number(q.get('at') ?? 0), q.get('freeze') === '1')
 }
 if (q.get('hud') === '0') hud.style.display = 'none'
@@ -150,7 +213,62 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
+if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
+// ?goalslow=1: the eased slow motion through scoring shots (off by default)
+if (q.get('goalslow') === '1') (r as unknown as { goalSlowMo: boolean }).goalSlowMo = true
+// ?hold=0: the baked neutral two-hand hold off (before/after)
+if (q.get('hold') === '0') (r as unknown as { neutralHold: boolean }).neutralHold = false
+// ?carryhold=1: the carrier takes the keyed hold_carry (default: he keeps the two-handed skating hold)
+if (q.get('carryhold') === '1') (r as unknown as { carryHold: boolean }).carryHold = true
+// ?ride=0: the stick locked to the hands the old way (before/after; rideGrip.ts)
+if (q.get('ride') === '0') AthleteRig.rideOff = true
+// ?dyn=0: body dynamics off (before/after clips)
+if (q.get('dyn') === '0') r.bodyDynamics = false
+// ?fightpose=0: fights on their solo clips, the two-body solver off (before/after)
+if (q.get('fightpose') === '0') r.fightPose = false
+// ?netfront=0: net-front tie-ups and rebounds as before (no brace, no hands on the man, no jabs)
+if (q.has('blur')) r.motionBlur = Number(q.get('blur'))
+if (q.get('ease') === '0') r.easeSwitches = false
+if (q.get('netfront') === '0') r.netFront = false
+// ?rlead=0: no release lead (the shooter's body is not moved onto the puck at his release); ?rlead=old: the old 1 ft lead + touch + quick spring; ?rleadft=<ft>
+if (q.get('rlead') === '0') r.leadOn = false
+if (q.get('scrumsurge') === '0') r.scrumSurge = false
+// the checks before 2026-12-14 (no load or directed recoil, trunks closer): hitBody.ts
+if (q.get('hits') === 'old') r.hitBody = false
+if (q.get('dekemove') === '0') r.dekeMove = false
+if (q.get('cellydelay')) CELLY.delay = Number(q.get('cellydelay'))
+if (q.get('rlead') === 'old') { r.leadMaxFt = 1; r.leadTouch = true; r.leadTouchFt = 3.5; r.leadQuick = true }
+if (q.get('rtouch')) r.leadTouchFt = Number(q.get('rtouch'))
+if (q.get('rleadft')) r.leadMaxFt = Number(q.get('rleadft'))
+// ?inertia=0: the old cross-fades between clips (no inertialization; docs/3D-ANIM-HANDOFF.md "Animation smoothness")
+if (q.get('inertia') === '0') r.inertia = false
+if (q.get('inertia') === '1') r.inertia = true
+// animation smoothness switches (docs/3D-ANIM-HANDOFF.md): ?cubic=0 linear key sampling, ?ihl=<s> inertia half-life,
+// ?feet=0 no skate contact at all, ?plant=0 / ?hips=0 one half of it, ?hiphl=<s> the hips spring's half-life
+if (q.get('cubic') === '0') CUBIC_SAMPLING.on = false
+if (q.get('ihl')) INERTIA.halflife = Number(q.get('ihl'))
+if (q.get('ilegs') === '1') INERTIA.skip.clear()
+if (q.get('feet') === '0') r.footLock = false
+if (q.get('plant') === '0') FOOT_LOCK.plant = false
+if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
+if (q.get('roll') === '0') ROLL.physics = false
+if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
+if (q.get('glovetap') === '0') r.gloveTap = false
+// ?shotsweep=0: the old shot facing (within 70 deg of the net) instead of the body set so the clip's sweep runs down the shot line
+if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
+// ?sweepk=0.5 scales every clip's sweep offset (tuning)
+if (q.has('sweepk')) for (const k of Object.keys(SHOT_SWEEP.deg)) SHOT_SWEEP.deg[k]! *= Number(q.get('sweepk'))
+if (q.get('dejected') === '0') r.dejectedGoalie = false
+if (q.get('marks') === '0') r.marks = false
+// ?nftie=dropF:0,tipFt:3: try net-front numbers (netFront.ts NET_TIE) without a rebuild
+if (q.get('nftie')) for (const kv of q.get('nftie')!.split(',')) { const [k, v] = kv.split(':'); if (k && v !== undefined && k in NET_TIE) (NET_TIE as unknown as Record<string, number>)[k] = Number(v) }
+// ?punchphys=0: a landed punch is the keyed rock, not a physical impact (before/after)
+if (q.get('punchphys') === '0') r.fightPhysics = false
+win.__stream = out.stream
 win.__duration = tl.duration
+// the full-game cut of the dead time, as the match screen plays it (director-meter.mjs, director-reel.mjs)
+win.__fullPlan = planFor(out.stream, 'full')
 win.__goals = out.stream
   .filter((e) => e.type === 'goal')
   .map((e) => {
@@ -191,3 +309,139 @@ win.__camTrace = (ms = 2000) =>
     requestAnimationFrame(step)
   })
 if (hud.textContent === 'loading…') hud.textContent = 'ready'
+
+// ?viewer=1: fly down to one skater. Drag = orbit, wheel = zoom, right-drag / W S = height.
+// Panel: slow motion, pause, pick the skater, and loop one authored clip on him (or watch live play).
+if (q.get('viewer') === '1') {
+  type P = { worldX: { pos: number }; worldZ: { pos: number }; angle: number; mode?: string; rig: { visible: boolean; mesh: { visible: boolean } }; labelSprite?: { visible: boolean } }
+  const R = r as unknown as { homePoses: P[]; awayPoses: P[]; setDebugCamera: (p: object | null) => void; debugClip: (t: 'home' | 'away', i: number, n: string, at: number, f: boolean) => boolean }
+  const cam = { az: Number(q.get('vaz') ?? 0.6), h: 4.5, dist: Number(q.get('vdist') ?? 14), look: 3 }
+  const st = { team: 'home' as 'home' | 'away', idx: 0, clip: '', len: 1.0, at: 0, speed: Number(q.get('vspeed') ?? 0.25), paused: false, solo: false, whole: true }
+  const maskWas: Record<string, string> = {}
+  hud.style.display = 'none'
+  const ui = document.createElement('div')
+  ui.style.cssText = 'position:absolute;left:8px;top:8px;z-index:5;background:rgba(0,0,0,.72);padding:8px 10px;font:13px sans-serif;color:#eee;line-height:1.9;border-radius:6px'
+  // every skater clip in the catalogue (the hand-picked list missed some, e.g. shot_onetimer_knee), plus the capture clips
+  const clips = [...Object.keys(CLIPS).filter((k) => !(CLIPS as Record<string, { goalie?: boolean }>)[k]!.goalie && !k.startsWith('g_') && !k.startsWith('bench_') && !k.startsWith('official_')), 'mocap_exmr_shot'].sort()
+  ui.innerHTML = `<b>Animation viewer</b><br>
+    Speed <input id="vs" type="range" min="0.05" max="1" step="0.05" value="0.25" style="vertical-align:middle;width:140px"> <span id="vsl">0.25x</span>
+    <button id="vp">Pause</button> <button id="vb">&lt; frame</button> <button id="vf">frame &gt;</button><br>
+    Skater <button id="vprev">&lt;</button> <span id="vwho">home 1</span> <button id="vnext">&gt;</button>
+    <label><input id="vsolo" type="checkbox"> alone</label> <label><input id="vwhole" type="checkbox" checked> whole body</label><br>
+    Rewind <button id="vr10">&lt;&lt; 10s</button> <button id="vr3">&lt; 3s</button> <button id="vf3">3s &gt;</button> <button id="vf10">10s &gt;&gt;</button><br>
+    <input id="vtl" type="range" min="0" max="1" step="0.0005" value="0" style="width:300px;vertical-align:middle"> <span id="vtt"></span><br>
+    Goals <button id="vgp">&lt; prev</button> <span id="vgn">-</span> <button id="vgx">next &gt;</button> <label><input id="vbc" type="checkbox"> broadcast camera</label> <label><input id="vpc" type="checkbox"> follow the puck carrier</label><br>
+    Clip <select id="vc"><option value="">(live play)</option>${clips.map((c) => `<option>${c}</option>`).join('')}</select>
+    length <input id="vl" type="number" value="1.0" step="0.1" min="0.2" style="width:52px"> s<br>
+    <span style="color:#aaa">drag: orbit &nbsp; wheel: zoom &nbsp; right-drag: height</span>`
+  host.appendChild(ui)
+  if (q.get('vclip')) { st.clip = q.get('vclip')!; (ui.querySelector('#vc') as HTMLSelectElement).value = st.clip; st.len = Number(q.get('vlen') ?? 1.6); (ui.querySelector('#vl') as HTMLInputElement).value = String(st.len) }
+  const $ = <T extends HTMLElement>(id: string): T => ui.querySelector('#' + id) as T
+  const list = (): P[] => (st.team === 'home' ? R.homePoses : R.awayPoses).filter((p) => p.rig.visible && p.mode !== 'idle')
+  const live = (): void => { r.setSpeed(st.speed); if (st.paused) r.pause(); else r.play() }
+  $<HTMLInputElement>('vs').oninput = (e) => { st.speed = Number((e.target as HTMLInputElement).value); $('vsl').textContent = st.speed.toFixed(2) + 'x'; live() }
+  $('vp').onclick = () => { st.paused = !st.paused; $('vp').textContent = st.paused ? 'Play' : 'Pause'; live() }
+  $('vb').onclick = () => { st.paused = true; $('vp').textContent = 'Play'; st.at = Math.max(0, st.at - 1 / 30); live() }
+  $('vf').onclick = () => { st.paused = true; $('vp').textContent = 'Play'; st.at += 1 / 30; live() }
+  const who = (d: number): void => {
+    st.idx += d
+    const n = list().length || 5
+    if (st.idx >= n) { st.idx = 0; st.team = st.team === 'home' ? 'away' : 'home' }
+    if (st.idx < 0) { st.team = st.team === 'home' ? 'away' : 'home'; st.idx = (list().length || 5) - 1 }
+    $('vwho').textContent = `${st.team} ${st.idx + 1}`
+  }
+  $('vprev').onclick = () => who(-1)
+  $('vnext').onclick = () => who(1)
+  // rewind / skip on the game's own timeline (live play; a looping clip has its own frame buttons)
+  const nowT = (): number => (r as unknown as { clockPos: number }).clockPos
+  const jump = (d: number): void => { st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; r.seekFraction(Math.max(0, Math.min(tl.duration - 0.1, nowT() + d)) / tl.duration); live() }
+  $('vr10').onclick = () => jump(-10)
+  $('vr3').onclick = () => jump(-3)
+  $('vf3').onclick = () => jump(3)
+  $('vf10').onclick = () => jump(10)
+  let scrubbing = false
+  const tlIn = $<HTMLInputElement>('vtl')
+  tlIn.onpointerdown = () => { scrubbing = true }
+  tlIn.onpointerup = () => { scrubbing = false }
+  tlIn.oninput = () => { st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; r.seekFraction(Number(tlIn.value)); live() }
+  setInterval(() => { if (!scrubbing) tlIn.value = String(nowT() / tl.duration); $('vtt').textContent = hud.textContent ?? '' }, 250)
+  let goalI = -1
+  const toGoal = (dI: number): void => {
+    if (!goalTimes.length) { $('vgn').textContent = 'none'; return }
+    goalI = (goalI + dI + goalTimes.length) % goalTimes.length
+    $('vgn').textContent = `${goalI + 1} of ${goalTimes.length}`
+    st.clip = ''; ($('vc') as HTMLSelectElement).value = ''; st.paused = false; $('vp').textContent = 'Pause'
+    r.seekFraction(Math.max(0, goalTimes[goalI]! - 6) / tl.duration)
+    live()
+  }
+  $('vgp').onclick = () => toGoal(-1)
+  $('vgx').onclick = () => toGoal(1)
+  let broadcast = false
+  let followPuck = q.get('vfollow') === '1'
+  ;($('vpc') as HTMLInputElement).checked = followPuck
+  $<HTMLInputElement>('vpc').onchange = (e) => { followPuck = (e.target as HTMLInputElement).checked }
+  let carrier: P | null = null
+  $<HTMLInputElement>('vbc').onchange = (e) => { broadcast = (e.target as HTMLInputElement).checked; if (broadcast) R.setDebugCamera(null) }
+  $<HTMLInputElement>('vwhole').onchange = (e) => { st.whole = (e.target as HTMLInputElement).checked }
+  $<HTMLInputElement>('vsolo').onchange = (e) => { st.solo = (e.target as HTMLInputElement).checked }
+  $<HTMLSelectElement>('vc').onchange = (e) => { st.clip = (e.target as HTMLSelectElement).value; st.at = 0 }
+  $<HTMLInputElement>('vl').oninput = (e) => { st.len = Math.max(0.2, Number((e.target as HTMLInputElement).value) || 1) }
+  let drag: { x: number; y: number; b: number } | null = null
+  host.addEventListener('contextmenu', (e) => e.preventDefault())
+  host.addEventListener('pointerdown', (e) => { if (!ui.contains(e.target as Node)) drag = { x: e.clientX, y: e.clientY, b: e.button } })
+  window.addEventListener('pointerup', () => { drag = null })
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+    drag.x = e.clientX; drag.y = e.clientY
+    if (drag.b === 2) { cam.look = Math.max(0.5, Math.min(7, cam.look + dy * 0.02)) } else { cam.az -= dx * 0.008; cam.h = Math.max(0.6, Math.min(40, cam.h + dy * 0.05)) }
+  })
+  host.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(3, Math.min(120, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: false })
+  let last = performance.now()
+  const loop = (now: number): void => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now
+    const all = [...R.homePoses, ...R.awayPoses]
+    let p = list()[st.idx] ?? list()[0]
+    if (followPuck && !st.clip) {
+      // the skater nearest the puck; he keeps the camera until another is clearly closer (no flicker in a scrum)
+      const pk = (r as unknown as { puck: { x: number; z: number } }).puck
+      const d = (o: P): number => Math.hypot(o.worldX.pos - pk.x, o.worldZ.pos - pk.z)
+      const near = all.filter((o) => o.rig.visible && o.mode !== 'idle').sort((a, b) => d(a) - d(b))[0]
+      if (near && (!carrier || !carrier.rig.visible || d(near) < d(carrier) - 2.5)) carrier = near
+      if (carrier) p = carrier
+    }
+    if (p) {
+      for (const o of all) { if (o !== p && !o.rig.mesh.visible && !st.solo) o.rig.mesh.visible = true; if (st.solo) o.rig.mesh.visible = o === p }
+      // ?reel=1: every clip the rig has, one after another, on a fixed clock (window.__reel = the schedule)
+      if (q.get('reel') === '1') {
+        const W = window as unknown as { __reel?: Array<{ name: string; start: number; end: number; span: number }>; __reelT0?: number }
+        const L = (p as unknown as { layer: { has: (n: string) => boolean; span: (n: string) => number | null } }).layer
+        if (!W.__reel) {
+          let t = 0
+          W.__reel = clips.filter((c) => L.has(c)).map((name) => { const span = L.span(name) ?? 1; const o = { name, start: t, end: t + span / st.speed + 0.5, span }; t = o.end; return o })
+          st.solo = true
+        }
+        if (W.__reelT0 !== undefined) {
+          const e = (now - W.__reelT0) / 1000
+          const c = W.__reel.find((x) => e >= x.start && e < x.end) ?? W.__reel[W.__reel.length - 1]!
+          st.clip = c.name; st.len = c.span + 1; st.paused = true
+          st.at = Math.max(0, Math.min(c.span - 0.001, (e - c.start) * st.speed))
+        }
+      }
+      if (st.clip) {
+        if (!st.paused) st.at = (st.at + dt * st.speed) % st.len
+        // The game holds still under the clip. 'whole body' plays the clip's own legs and hips too
+        // (most stick clips drive only the upper body in play, over the skating legs).
+        r.pause()
+        const meta = (CLIPS as Record<string, { mask: string } | undefined>)[st.clip]
+        if (meta) { if (!(st.clip in maskWas)) maskWas[st.clip] = meta.mask; meta.mask = st.whole ? 'full' : maskWas[st.clip]! }
+        R.debugClip(st.team, (st.team === 'home' ? R.homePoses : R.awayPoses).indexOf(p), st.clip, st.at % st.len, true)
+      }
+      const a = p.angle + cam.az
+      if (!broadcast) R.setDebugCamera({ px: p.worldX.pos + Math.sin(a) * cam.dist, py: cam.h, pz: p.worldZ.pos + Math.cos(a) * cam.dist, lx: p.worldX.pos, ly: cam.look, lz: p.worldZ.pos, fov: 32 })
+    }
+    requestAnimationFrame(loop)
+  }
+  live()
+  requestAnimationFrame(loop)
+}

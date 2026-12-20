@@ -124,7 +124,7 @@ def clear_pose(arm):
 POSE_SHOTS = {
     False: [('skate_stride', 0), ('skate_stride', 6), ('shot_wrist', 5), ('shot_wrist', 13), ('shot_slap', 9), ('check', 8),
             ('hit_fall', 30), ('getup', 24), ('celly_armsup', 16), ('celly_fistpump', 10), ('faceoff_crouch', 0), ('skate_crossover_L', 10),
-            ('skate_back', 6), ('hockey_stop', 12), ('pinned_boards', 15), ('bench_standup', 0), ('salute', 26), ('celly_hug', 16)],
+            ('skate_back', 6), ('hockey_stop', 12), ('pinned_boards', 15), ('bench_standup', 0), ('salute', 26), ('celly_hug', 16), ('celly_knee', 28), ('celly_pump', 19)],
     True: [('g_stance', 0), ('g_butterfly', 10), ('g_glove_save', 6), ('g_blocker_save', 6), ('g_pad_save', 8), ('g_scramble', 22), ('g_dejected', 24)],
 }
 

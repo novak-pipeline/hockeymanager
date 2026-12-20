@@ -102,6 +102,8 @@ describe.skipIf(!process.env.LOOP_RUN)('loop measure — one delegated year', ()
         screen = dec.screen
         if (dec.screen === 'draft') c.autoDraft()
         else if (dec.screen === 'squad') c.signEmergencyCover()
+        else if (dec.screen === 'faMarket') c.signEmergencyRoster()
+        else if (dec.screen === 'offseason') c.answerJulyFirstPrompt()
         else c.nameCaptainByCoach()
       } else if (dec.kind === 'route') {
         gate = dec.gate.key

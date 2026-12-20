@@ -14,6 +14,13 @@ export interface DraftPick {
   originalTeamId: TeamId
   /** Current owner (changes via trades). */
   ownerTeamId: TeamId
+  /** Set once this draft's order is known (after the lottery): the pick's
+   *  overall number. Absent before that and on every future-year pick. */
+  overall?: number
+  /** With the order known, what the pick is worth at that slot on the trade
+   *  currency: steep at the top (the Perri table), tilted by how good the men
+   *  expected to be there are. `pickValue` returns it as is. */
+  slotValue?: number
 }
 
 export interface DraftSelection {
@@ -29,6 +36,24 @@ export interface DraftState {
   order: DraftPick[]
   /** Selections made so far; parallel prefix of `order`. */
   selections: DraftSelection[]
+  /** The public board on draft morning, for grading: the class's men and their
+   *  ranks, men off the board left out. Filed before the first pick because a
+   *  drafted man leaves the board. Optional: absent on saves from before it. */
+  publicBoard?: Array<[string, number]>
+  /** 'analyst' = a published board; 'proxy' = built from public reads because
+   *  the league publishes none. */
+  publicBoardKind?: 'analyst' | 'proxy'
+  /** What the GM's own scouts had said by draft morning. Optional. */
+  scoutReads?: DraftScoutReadRef[]
+}
+
+/** The GM's scouts' read on a prospect, as it stood on draft morning. */
+export interface DraftScoutReadRef {
+  playerId: string
+  name: string
+  scoutName: string | null
+  role: string
+  high: boolean
 }
 
 /** Offseason proceeds through these stages in order. */
@@ -49,4 +74,39 @@ export interface OffseasonState {
   /** PHASE 0: which dated beat of the awards stage we are on (0/absent = not
    *  yet run; 1 lottery, 2 combine, 3 awards night). Optional for saves. */
   summerBeat?: number
+  /** Free agency has closed: the market week is over and only the roster stop
+   *  stands between the GM and camp. Optional for saves. */
+  marketClosed?: boolean
+  /** The emergency fill ran and even it could not reach the legal minimum, so
+   *  the roster stop stands down rather than trap him. Optional for saves. */
+  rosterStopWaived?: boolean
+  /** The June 1 rights deadline has been run this summer. Optional for saves. */
+  juneRightsRun?: boolean
+  /** Offseason 3.0: the free-agent class as it stood at the market's open,
+   *  richest ask first. A man's place in it sets his decision day (the top of
+   *  the class goes on July 1 — the frenzy), stable as the pool thins.
+   *  Optional: absent on older saves (the ask-based day is the fallback). */
+  faClassOrder?: string[]
+  /** Offseason 3.0: the July wire — every free-agent signing this summer, in
+   *  order, with how many clubs bid and the reason he gave. Optional. */
+  faWire?: FaWireEntry[]
+  /** What each free agent's camp has already done with his market this summer:
+   *  taken its one extra night, gone back to the runner-up for more
+   *  (faDecision.ts: each happens once a man). Optional: absent on older saves. */
+  faMemo?: Record<string, { extended?: true; leveraged?: true }>
+}
+
+export interface FaWireEntry {
+  day: number
+  playerId: string
+  name: string
+  position: string
+  teamId: string
+  teamAbbr: string
+  salary: number
+  years: number
+  suitors?: number
+  reason?: string
+  /** True when he signed with the GM's club. */
+  yours?: boolean
 }

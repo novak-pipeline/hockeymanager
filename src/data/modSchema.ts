@@ -13,6 +13,7 @@
  * See MODDING.md for the full documented schema with a worked example.
  */
 
+import { isSkinTone } from '../domain/skinTone'
 import {
   asLeagueId,
   asPlayerId,
@@ -32,7 +33,7 @@ import {
   type Team,
   type TeamId
 } from '@domain'
-import { computeComposites, overall } from '@engine/ratings/composites'
+import { alignGoalieToRating, computeComposites, overall } from '@engine/ratings/composites'
 import { deriveConsistency } from '@engine/league/consistency'
 import { Rng } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
@@ -47,6 +48,32 @@ import {
   type StaffMember,
   type TeamStaff,
 } from '@engine/league/staff'
+
+/** Fold case and accents so "Ambri" matches "Ambrì-Piotta". */
+function foldName(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+}
+
+/**
+ * The club's display name from its city and nickname. EHM's European clubs
+ * often carry the city (or part of it) AS the nickname, and joining them
+ * blindly printed "Omsk Omsk", "Nizhny Novgorod Novgorod", "Hradec Kralove
+ * Králové" and "Ambri Ambrì-Piotta" about 300 times a season (audit F12).
+ */
+export function clubDisplayName(city: string, nickname: string): string {
+  const c = (city ?? '').trim()
+  const n = (nickname ?? '').trim()
+  if (!n) return c
+  if (!c) return n
+  const fc = foldName(c)
+  const fn = foldName(n)
+  if (fc === fn) return n
+  // The nickname is the tail of the city: "Nizhny Novgorod" + "Novgorod".
+  if (fc.endsWith(' ' + fn)) return c
+  // The nickname already contains the city: "Ambri" + "Ambrì-Piotta".
+  if (fn.startsWith(fc + ' ') || fn.startsWith(fc + '-') || fn.endsWith(' ' + fc)) return n
+  return `${c} ${n}`
+}
 
 /* ─────────────────────────── Public schema types ─────────────────────────── */
 
@@ -107,6 +134,7 @@ export interface ModContract {
 }
 
 export interface ModPlayer {
+  skinTone?: number
   /**
    * Mod-stable external key used to cross-reference between databases, e.g.
    * "nhl-8478402". Must be unique within the mod.
@@ -167,7 +195,8 @@ export interface ModPlayer {
   heightCm?: number
   weightKg?: number
   /** Optional broadcast respelling ("MAR-tin NEH-chahs" or "NEH-chahs") — how
-   *  the commentary booth says the name. See docs/BROADCAST-PACKAGE.md. */
+   *  the commentary booth said the name. Still accepted so existing mods load.
+   *  @deprecated Unused since the voiced booth was removed (2026-12-13). */
   pronunciation?: string
 
   /**
@@ -405,6 +434,13 @@ export interface ModRules {
    * passive but forbidden. Defaults to DEFAULT_SALARY_CAP.
    */
   salaryCap?: number
+  /**
+   * Real trophy and award names for this league (The Office plaques read them). Keys:
+   * 'championship', 'bestRecord', 'playoffMvp', and the engine's award ids ('Most Valuable
+   * Player', 'Art Ross Trophy', 'Top Goal Scorer', 'Best Playmaker', 'Best Defenseman',
+   * 'Rookie of the Year', 'Best Goaltender'). Absent → the fictional DB's own names.
+   */
+  trophyNames?: Record<string, string>
 }
 
 export interface ModDatabase {
@@ -487,6 +523,7 @@ function validatePlayer(raw: unknown, path: string): ModPlayer {
   if (!VALID_HANDEDNESS.has(r['handedness'] as string))
     fail(`${path}.handedness must be L | R, got ${JSON.stringify(r['handedness'])}`)
 
+  if (r['skinTone'] !== undefined && !isSkinTone(r['skinTone'])) fail(path + '.skinTone must be an integer from 0 to 7')
   if (r['faceId'] !== undefined) assertString(r['faceId'], `${path}.faceId`)
 
   if (r['overall'] !== undefined) {
@@ -778,6 +815,15 @@ export function validateModDatabase(x: unknown): ModDatabase {
         fail(`ModDatabase.rules.salaryCap must be a positive number, got ${JSON.stringify(cap)}`)
       rules = { salaryCap: cap }
     }
+    if (raw['trophyNames'] !== undefined) {
+      const tn = raw['trophyNames']
+      assertObject(tn, 'ModDatabase.rules.trophyNames')
+      const names: Record<string, string> = {}
+      for (const [k, v] of Object.entries(tn as Record<string, unknown>)) {
+        if (typeof v === 'string' && v.trim() !== '') names[k] = v.trim()
+      }
+      rules = { ...(rules ?? {}), trophyNames: names }
+    }
     if (rules === undefined) rules = {}
   }
 
@@ -841,7 +887,19 @@ function validateHistory(raw: unknown): import('@engine/story/records').Imported
         }))
         .filter((x) => x.competition && x.year > 0)
     : []
-  return { clubRecords, competitionHistory }
+  const HALL_CATEGORIES = new Set(['player', 'builder', 'official'])
+  const hallOfFame = Array.isArray(r['hallOfFame'])
+    ? (r['hallOfFame'] as unknown[])
+        .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+        .filter((x) => HALL_CATEGORIES.has(str(x['category'])) && str(x['name']) !== '' && num(x['year']) > 0)
+        .map((x) => ({
+          name: str(x['name']),
+          year: num(x['year']),
+          category: str(x['category']) as import('@engine/story/hall').HallCategory,
+          ...(str(x['position']) !== '' ? { position: str(x['position']) } : {}),
+        }))
+    : []
+  return { clubRecords, competitionHistory, ...(hallOfFame.length > 0 ? { hallOfFame } : {}) }
 }
 
 /** Lenient team parse for wider-world competitions: validates players and
@@ -988,6 +1046,16 @@ export function synthesiseAttributes(
   }
 
   return raw
+}
+
+/**
+ * An imported goalie plays at the source DB's rating of him, not at the average of
+ * his attribute columns. Needs both: a real attribute line to align and a rating to
+ * align it to. A goalie with no attributes was synthesised flat at his caliber already.
+ */
+function alignImportedGoalie(raw: RawAttributes, mp: ModPlayer): void {
+  if (mp.position !== 'G' || mp.attributes === undefined || mp.overall === undefined) return
+  alignGoalieToRating(raw, clampAttr(mp.overall))
 }
 
 /**
@@ -1297,6 +1365,7 @@ function buildTeamStaffFromMod(
 function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, startYear: number): Player {
   const caliber = clampAttr(modPlayer.overall ?? 55)
   const raw = synthesiseAttributes(rng, caliber, modPlayer.position, modPlayer.attributes ?? {})
+  alignImportedGoalie(raw, modPlayer)
 
   const role: PlayerRole =
     modPlayer.role ??
@@ -1374,6 +1443,7 @@ function buildModPlayer(modPlayer: ModPlayer, playerId: PlayerId, rng: Rng, star
     injuryStatus: null,
     form: 0,
     externalId: modPlayer.externalId,
+    ...(modPlayer.skinTone !== undefined ? { skinTone: modPlayer.skinTone } : {}),
     ...(modPlayer.faceId !== undefined ? { faceId: modPlayer.faceId } : {}),
     ...(modPlayer.overall !== undefined ? { baseOverall: modPlayer.overall } : {}),
     ...(paOverall !== null ? { basePotential: paOverall }
@@ -1453,7 +1523,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
 
         const team: Team = {
           id: teamId,
-          name: `${modTeam.city} ${modTeam.nickname}`,
+          name: clubDisplayName(modTeam.city, modTeam.nickname),
           abbreviation: modTeam.abbreviation,
           city: modTeam.city,
           colors: { primary: primaryColor, secondary: secondaryColor },
@@ -1604,6 +1674,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         const playerId = asPlayerId(`ahl-mp${ahlPlayerNum++}`)
         const caliber = clampAttr(modPlayer.overall ?? 45)
         const raw = synthesiseAttributes(ahlRng, caliber, modPlayer.position, modPlayer.attributes ?? {})
+        alignImportedGoalie(raw, modPlayer)
         const role: PlayerRole =
           modPlayer.role ??
           (modPlayer.position === 'G'
@@ -1618,6 +1689,16 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           affPaOverall !== null
             ? synthesiseAttributes(ahlRng, affPaOverall, modPlayer.position, {})
             : synthesisePotential(ahlRng, raw, modPlayer.age)
+        // A farm man the database gives no contract: one term, and the expiry
+        // that term implies. (The two used to be drawn separately, so a deal
+        // could read "3 years left, expires next summer". The second draw is
+        // kept so every later roll for this league lands where it did.)
+        const synthAhlDeal = (): Contract => {
+          const salary = Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6)
+          const years = ahlRng.range(1, 3)
+          ahlRng.range(1, 3)
+          return { salary, yearsRemaining: years, expiryYear: startYear + years, noTradeClause: false, twoWay: true }
+        }
         const contract: Contract = modPlayer.contract
           ? {
               salary: modPlayer.contract.salary,
@@ -1626,13 +1707,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
               noTradeClause: false,
               twoWay: true
             }
-          : {
-              salary: Math.round((0.07 + Math.pow(Math.max(0, ovr - 40) / 50, 2) * 0.68) * 1e6),
-              yearsRemaining: ahlRng.range(1, 3),
-              expiryYear: startYear + ahlRng.range(1, 3),
-              noTradeClause: false,
-              twoWay: true
-            }
+          : synthAhlDeal()
         const player: Player = {
           id: playerId,
           name: modPlayer.name,
@@ -1651,6 +1726,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           injuryStatus: null,
           form: 0,
           externalId: modPlayer.externalId,
+          ...(modPlayer.skinTone !== undefined ? { skinTone: modPlayer.skinTone } : {}),
           ...(modPlayer.faceId !== undefined ? { faceId: modPlayer.faceId } : {}),
           ...bioFields(modPlayer)
         }
@@ -1686,7 +1762,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
       const ahlLines = buildLinesFromRoster(ahlRoster)
       const ahlTeam: Team = {
         id: ahlTeamId,
-        name: `${aff.city} ${aff.nickname}`,
+        name: clubDisplayName(aff.city, aff.nickname),
         abbreviation: aff.abbreviation,
         city: aff.city,
         colors: { primary: affPrimaryColor, secondary: affSecondaryColor },
@@ -1820,7 +1896,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         }
         const team: Team = {
           id: teamId,
-          name: `${mt.city} ${mt.nickname}`,
+          name: clubDisplayName(mt.city, mt.nickname),
           abbreviation: mt.abbreviation,
           city: mt.city,
           colors: { primary: parseColor(mt.primary)!, secondary: parseColor(mt.secondary)! },
@@ -1898,6 +1974,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   const league: League = {
     id: asLeagueId('lg0'),
     name: mod.meta.name,
+    ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
     conferences,
     divisions,
     teams: allTeamIds,

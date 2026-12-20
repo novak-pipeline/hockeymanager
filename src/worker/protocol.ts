@@ -16,6 +16,7 @@ export type { BoardMeetingScene, MeetingAgendaItem, MeetingLine, MeetingOption, 
 import type { BoardMeetingScene } from '@engine/career/boardMeeting'
 import type { WorldHistoryView } from '@engine/career/worldHistoryView'
 import type { ManagerView, TeamInfo, WatchedGame } from '@engine/career/career'
+import type { PinnedScenario } from '@engine/analysis/goldenScenarios'
 export type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 export type { PressJob, PressConferenceState, PressTone } from '@engine/story/factSheet'
@@ -57,6 +58,8 @@ export type {
   WaiverWireRowView,
   LeagueWireView,
   GMProfileView,
+  GMInterviewView,
+  GMJobTerms,
   GMJobMarketView,
   GMRelationshipsView,
   MentorshipView,
@@ -96,6 +99,7 @@ export type {
   TradeAssessmentView,
   TradeDraftView,
   TradeInterestView,
+  TradeTextThreadView,
   TradeEvaluation,
   TradeProposal,
   TradesView,
@@ -121,15 +125,21 @@ export type {
   WrappedYearbookView,
 } from '@engine/story/wrapped'
 import type { WrappedYear, WrappedYearbookView } from '@engine/story/wrapped'
+// The Office (docs/THE-OFFICE.md) — NEW view types, added alongside (additive).
+export type { OfficeView, OfficeItemView, OfficeChallengeView } from '@engine/career/views'
+import type { OfficeView } from '@engine/career/views'
+// Card packs (docs/CARD-PACKS.md) — additive.
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
+import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
 import type { TeamDynamicsView } from '@engine/career/views'
 export type { FeedView, FeedAuthor } from '@engine/career/views'
 import type { FeedView } from '@engine/career/views'
-export type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, TrainingCampState } from '@engine/career/views'
-import type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView } from '@engine/career/views'
-export type { NegotiationView, NegotiationRoundView, ContractOffer, ClauseLevel } from '@engine/career/views'
-import type { NegotiationView, ContractOffer } from '@engine/career/views'
+export type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, TrainingCampState, OffseasonNeedsView } from '@engine/career/views'
+import type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, OffseasonNeedsView, DevCampChoice } from '@engine/career/views'
+export type { NegotiationView, NegotiationRoundView, NegotiationOfferRead, ContractDetailView, ProspectRightsView, ContractOffer, ClauseLevel } from '@engine/career/views'
+import type { NegotiationView, NegotiationOfferRead, ContractOffer } from '@engine/career/views'
 // Renderer screens already import these from the protocol barrel, but they were
 // never re-exported here — so those imports silently failed to resolve and the
 // screens lost their view typing. Purely ADDITIVE re-exports (no existing shape
@@ -158,6 +168,8 @@ import type {
   GMJobMarketView,
   GMProfileView,
   GMRelationshipsView,
+  GMInterviewView,
+  GMJobTerms,
   LeagueWireView,
   MentorshipView,
   OwnerRequestView,
@@ -184,8 +196,10 @@ import type { StaffMeetingView } from '@engine/career/views'
 export type { ScoutMeetingView, ScoutBoardLineView } from '@engine/career/views'
 export type { PlayerSearchQuery, PlayerSearchRow, PlayerSearchView, PlayerSearchFacets, PlayerReadBand, WatchListRow, ScoutingBriefingView } from '@engine/career/views'
 import type { ScoutMeetingView } from '@engine/career/views'
-export type { CoachMarketView, CoachMarketCandidateView } from '@engine/career/views'
-import type { CoachMarketView } from '@engine/career/views'
+export type { PreDraftMeetingView, PreDraftBoardRowView } from '@engine/career/views'
+import type { PreDraftMeetingView } from '@engine/career/views'
+export type { CoachMarketView, CoachMarketCandidateView, RetireeMarketView, RetireeMarketRow, RetireeRoleId, HallView } from '@engine/career/views'
+import type { CoachMarketView, RetireeMarketView, RetireeRoleId } from '@engine/career/views'
 export type { PlayoffOddsView, PlayoffOddsRow } from '@engine/career/views'
 import type { PlayoffOddsView } from '@engine/career/views'
 export type { LeagueStatTableView, LeagueSkaterStatRow, LeagueGoalieStatRow } from '@engine/career/views'
@@ -241,6 +255,7 @@ import type {
   TradeAssessmentView,
   TradeDraftView,
   TradeInterestView,
+  TradeTextThreadView,
   TradeEvaluation,
   TradeProposal,
   TradesView,
@@ -264,15 +279,30 @@ export type WorkerRequestBody =
   | { type: 'newLeague'; seed: number; teamCount?: number }
   /** Load a real-roster mod database (parsed JSON from the mod bridge). */
   | { type: 'newLeagueFromMod'; mod: unknown; seed: number }
-  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason' }
+  | { type: 'startCareer'; teamId: string; startAt?: 'seasonStart' | 'offseason'
+      /** Career setting: the board may fire the GM (default true). Additive. */
+      boardCanFire?: boolean
+      /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
+      mentor?: boolean }
   /* ── calendar ── */
   | { type: 'advance'; days?: number }
   /** Advance through match days until the user's next fixture has been played. */
   | { type: 'advanceToNextGame' }
+  /** The GM's own choice once his club is out of the playoffs: skip to the end
+   *  of the round, to the Cup (the lottery is next), or to the entry draft. */
+  | { type: 'skipPlayoffs'; to: 'round' | 'cup' | 'draft' }
   /** Smart continue: next meaningful stop (game day, playoff game, offseason stage). */
   | { type: 'continue' }
   /** Play the user's next fixture with the full engine and return its stream. */
   | { type: 'watch' }
+  /**
+   * DEV ONLY (viewer-truth runner, W1): sim one pinned exhibition on the
+   * chosen engine WITHOUT applying it, and return it as a watched game; and
+   * search pinned seeds for the ten golden scenarios. The renderer only sends
+   * these when the main process enabled the dev probe (never when packaged).
+   */
+  | { type: 'devWatchFixture'; homeId: string; awayId: string; seed: number; engine: 'classic' | 'agent'; priorSeed?: number }
+  | { type: 'devFindScenarios'; engine: 'classic' | 'agent'; seeds: number[]; opponents?: string[] }
   /* ── screens ── */
   | { type: 'getDashboard' }
   | { type: 'getSquad' }
@@ -302,6 +332,20 @@ export type WorkerRequestBody =
   | { type: 'getYearbook' }
   /** The GM watched or skipped the pending sequence. */
   | { type: 'markWrappedSeen'; year: number }
+  /* ── The Office (additive; docs/THE-OFFICE.md) ── */
+  /** The GM's office: collectibles, slots, challenges, the room's state. */
+  | { type: 'getOffice' }
+  /** The GM looked at new arrivals (omit ids = all of them). Returns the office. */
+  | { type: 'markOfficeSeen'; itemIds?: string[] }
+  /* ── Card packs (additive; docs/CARD-PACKS.md) ── */
+  /** The binder: sealed packs, every card, missions. */
+  | { type: 'getCards' }
+  /** Break a seal. The five cards were printed when the pack was earned. */
+  | { type: 'openCardPack'; packId: string }
+  /** This career's cards as the All Careers binder files them. */
+  | { type: 'getCardReport' }
+  /** The GM looked at new cards (omit ids = all of them). */
+  | { type: 'markCardsSeen'; cardIds?: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }
@@ -310,19 +354,41 @@ export type WorkerRequestBody =
   | { type: 'toggleCampInvite'; playerId: string }
   | { type: 'submitDevCamp'; standoutId?: string }
   | { type: 'skipDevCamp' }
+  /** Dev camp 2.0 (additive): make (or, with null, undo) a call on one
+   *  prospect — sign his ELC, send him back, assign him to the AHL, sign or
+   *  release a tryout. Returns the camp. */
+  | { type: 'setDevCampChoice'; playerId: string; choice: DevCampChoice | null }
+  /** Dev camp 2.0 (additive): set or clear one prospect's summer development
+   *  programme (max three). Returns the camp. */
+  | { type: 'setDevCampFocus'; playerId: string; focus: string | null }
   | { type: 'getTrainingCamp' }
   | { type: 'submitTrainingCamp'; placements: Array<{ playerId: string; place: 'nhl' | 'ahl' }> }
+  /** Camp Battles (additive): give up to two battle contenders the look (top
+   *  six / the start in goal) in the next camp games. Returns the camp. */
+  | { type: 'setCampLook'; playerIds: string[] }
+  /** Camp Battles (additive): let the coach run the rest of camp — the
+   *  remaining games are played and his calls applied. Returns the cut notes. */
+  | { type: 'delegateTrainingCamp' }
+  /** Offseason 3.0 (additive): next season's needs, each with real answers. */
+  | { type: 'getOffseasonNeeds' }
   | { type: 'getFeed' }
   | { type: 'toggleFollowAuthor'; authorId: string }
   | { type: 'getNegotiation'; playerId: string }
   | { type: 'startNegotiation'; playerId: string }
   | { type: 'submitNegotiationOffer'; playerId: string; offer: ContractOffer }
   /** E1: tell his camp what role he'll have here — priced at the table. */
-  | { type: 'setNegotiationRole'; playerId: string; pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' }
+  | { type: 'setNegotiationRole'; playerId: string; pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path' }
+  /** The live read on an offer that hasn't been tabled. */
+  | { type: 'readNegotiationOffer'; playerId: string; offer: ContractOffer }
+  /** "Let the AGM handle it": he closes at the camp's current number. */
+  | { type: 'delegateNegotiation'; playerId: string }
+  /** The AGM route for one prospect. left=false is the deliberate call that has the AGM close him; left=true (the default) keeps him on the GM's desk. */
+  | { type: 'setProspectLeftUnsigned'; playerId: string; left: boolean }
   | { type: 'getFaHub' }
   | { type: 'toggleFaShortlist'; playerId: string }
   | { type: 'askFaAgent'; playerId: string }
   | { type: 'submitFaOffer'; playerId: string; salary: number; years: number }
+  | { type: 'withdrawFaOffer'; playerId: string }
   | { type: 'getRfaBoard' }
   | { type: 'submitOfferSheet'; playerId: string; salary: number; years: number }
   /** #188: GM sets a player's squad status / trade posture (null clears). */
@@ -356,18 +422,31 @@ export type WorkerRequestBody =
   | { type: 'delegateStaffMeeting' }
   /** PHASE 0: staff-meeting Responsibilities (weekly / on demand / delegate). */
   | { type: 'setStaffMeetingMode'; mode: 'weekly' | 'onDemand' | 'delegate' }
+  /** THE WEEK: set this week's practice load (null = back to the staff's call). Additive. */
+  | { type: 'setWeekLoad'; load: 'push' | 'standard' | 'light' | null }
   | { type: 'getScoutMeeting' }
   | { type: 'submitScoutMeeting'; choices: Record<string, string> }
   | { type: 'delegateScoutMeeting' }
+  | { type: 'getPreDraftMeeting' }
+  | { type: 'submitPreDraftMeeting'; choices: Record<string, string> }
+  | { type: 'delegatePreDraftMeeting' }
   | { type: 'getCoachMarket' }
   | { type: 'fireCoach' }
   | { type: 'hireCoach'; coachId: string }
+  | { type: 'getRetireeMarket' }
+  | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }
   | { type: 'discussAgendaItem'; itemId: string }
   | { type: 'getPlayoffs' }
   | { type: 'getOffseason' }
+  /** The draft lottery as drawn, for its event screen (null before the draw). */
+  | { type: 'getDraftLottery' }
+  /** The scouting combine, for its event screen (null before it is held). */
+  | { type: 'getCombine' }
+  /** Sit down with a prospect at the combine (rationed). */
+  | { type: 'combineInterview'; playerId: string }
   /** Box score of the most recently played user game, if any. */
   | { type: 'getLastBoxScore' }
   /** B6.1: the compact match-day frame when the next day to sim has a user game. */
@@ -387,6 +466,8 @@ export type WorkerRequestBody =
   /** Additive: which engine plays the user's games (app preference; applied to every career the worker holds). */
   | { type: 'setMatchEngine'; engine: 'classic' | 'agent' }
   | { type: 'markNewsRead'; ids: string[] }
+  /** QoL: file a mail away for N days; it returns unread at the top. */
+  | { type: 'remindNews'; id: string; days: number }
   | { type: 'respondToInteraction'; interactionId: string; optionId: string }
   | { type: 'requestInterview'; playerId: string }
   | { type: 'requestCoachReport'; playerId: string }
@@ -396,6 +477,11 @@ export type WorkerRequestBody =
   | { type: 'evaluateTradeDraft'; proposal: TradeProposal }
   | { type: 'gaugeTradeInterest'; proposal: TradeProposal }
   | { type: 'shopPlayer'; playerId: string }
+  /** Ask a rival GM about one of his men; he texts back. Additive (2026-12). */
+  | { type: 'askAboutPlayer'; playerId: string }
+  /** The assistant GM shops one of the GM's men round the league. Additive. */
+  | { type: 'shopAround'; playerId: string }
+  | { type: 'getTradeTexts'; teamId: string }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -416,6 +502,7 @@ export type WorkerRequestBody =
   /** §B2: tender / walk away from an expiring RFA's qualifying offer. */
   | { type: 'tenderQualifyingOffer'; playerId: string }
   | { type: 'declineQualifyingOffer'; playerId: string }
+  | { type: 'dismissFarmDepth' }
   /** Read the live in-season waiver wire (AI castoffs claimable by the user). */
   | { type: 'getWaiverWire' }
   /** Read the leaguewide ticker feed (recent transactions + notable streaks). */
@@ -432,6 +519,12 @@ export type WorkerRequestBody =
   | { type: 'assignMentor'; menteeId: string; mentorId: string }
   /** Dissolve a mentorship. */
   | { type: 'clearMentor'; menteeId: string }
+  /** First-season mentor switch (Settings). Returns the dashboard. */
+  | { type: 'setMentorEnabled'; on: boolean }
+  /** "Got it" on a mentor note. Returns the dashboard. */
+  | { type: 'dismissMentorTip'; tipId: string }
+  /** Every off-ice storyline this season and last (docs/STORYLINES.md). */
+  | { type: 'getStorylines' }
   /** Read the GM's competitive stance + whether a rebuild can be sanctioned. */
   | { type: 'getClubDirection' }
   /** Set the GM's competitive stance (compete / retool / rebuild). */
@@ -441,7 +534,13 @@ export type WorkerRequestBody =
   /** Read the club's sponsorship deals + revenue. */
   | { type: 'getSponsors' }
   /** Accept a GM vacancy and move clubs. */
-  | { type: 'acceptGMJob'; teamId: string }
+  | { type: 'acceptGMJob'; teamId: string; /** Consequences phase 2: the interview answers and the contract ask. Additive. */ terms?: GMJobTerms }
+  /** The owner's interview for a GM seat (an approach, or a vacancy while between jobs). */
+  | { type: 'getGMInterview'; teamId: string }
+  /** Resign as GM (offseason only); forfeits the rest of the contract. */
+  | { type: 'resignGM' }
+  /** Career setting: may the board dismiss the GM? */
+  | { type: 'setBoardCanFire'; on: boolean }
   /** Read the pending owner directive, if any. */
   | { type: 'getOwnerRequest' }
   /** Respond to the pending owner directive. */
@@ -489,6 +588,9 @@ export type WorkerRequestBody =
   /** Arbitration ultimatum: accept the award or walk away (M2). */
   | { type: 'acceptArbitration'; playerId: string }
   | { type: 'walkArbitration'; playerId: string }
+  /** Offseason 3.0 (additive): settle an arbitration case at the door, before
+   *  the hearing, at the midpoint of the filings. */
+  | { type: 'settleArbitration'; playerId: string; years: 1 | 2 }
   /** Box score of a specific played user game (calendar/schedule click-through). */
   | { type: 'getBoxScoreFor'; gameId: string }
   /* ── season rhythm: meetings (M1) ── */
@@ -500,6 +602,10 @@ export type WorkerRequestBody =
   | { type: 'getWarRoom' }
   /** The deadline-day hub — offers, block, live wire (only during the hold). */
   | { type: 'getDeadlineDay' }
+  /** Move the deadline clock: one block, the buzzer, or a clock minute. */
+  | { type: 'deadlineAdvance'; to: 'block' | 'buzzer' | number }
+  /** Flag a man on the board so he cannot go without a warning. */
+  | { type: 'deadlineWatch'; playerId: string; on: boolean }
   /** The staged End-of-Season Review scene (M4), or null. */
   | { type: 'getSeasonReview' }
   /** Answer for the season (single 'answer' agenda choice). */
@@ -557,7 +663,7 @@ export type WorkerRequestBody =
   /* ── franchise drama + League hub (Wave 4) ── */
   /** Owner/board mandate, confidence, patience, hot-seat status. */
   | { type: 'getBoard' }
-  | { type: 'getClubInfo' }
+  | { type: 'getClubInfo'; teamId?: string }
   /** All current rivalries sorted by intensity. */
   | { type: 'getRivalries' }
   /** Team special-teams table (PP% / PK%). */
@@ -578,6 +684,10 @@ export type WorkerRequestBody =
   /** Auto-apply the coach's recommended NHL roster (call-ups + send-downs). */
   | { type: 'setCoachRoster' }
   | { type: 'signEmergencyCover' }
+  /** The GM's own button at the free-agency roster stop. */
+  | { type: 'signEmergencyRoster' }
+  /** The GM has read the undecided-RFA list and is moving on to July 1. */
+  | { type: 'answerJulyFirstPrompt' }
   /** Revert the most recent coach roster auto-set. */
   | { type: 'undoCoachRoster' }
   /* ── Phase B: player profile view layer ── */
@@ -610,8 +720,11 @@ export type WorkerResponse = { id: number } & (
   /** Legacy v1 view — kept while the old hub still exists. */
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
+  /** DEV ONLY: golden scenarios found by devFindScenarios. */
+  | { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] }
   /* ── v2 screens ── */
   | { type: 'dashboard'; dashboard: DashboardView }
+  | { type: 'storylines'; storylines: import('@engine/story/storylines').StorylineView[] }
   | { type: 'squad'; squad: SquadView }
   | { type: 'leadership'; leadership: LeadershipView; ok?: boolean; message?: string }
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }
@@ -638,6 +751,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'leagueWire'; leagueWire: LeagueWireView }
   | { type: 'gmProfile'; gmProfile: GMProfileView }
   | { type: 'gmJobMarket'; gmJobMarket: GMJobMarketView }
+  | { type: 'gmInterview'; gmInterview: GMInterviewView | null }
   | { type: 'gmRelationships'; gmRelationships: GMRelationshipsView }
   | { type: 'mentorships'; mentorships: MentorshipView }
   | { type: 'clubDirection'; clubDirection: ClubDirectionView }
@@ -648,10 +762,15 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamLegends'; legends: TeamLegendsView }
   | { type: 'wrapped'; wrapped: WrappedYear | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
+  | { type: 'office'; office: OfficeView }
+  | { type: 'cards'; cards: CardBinderView }
+  | { type: 'cardReport'; report: CardReportView }
+  | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
   | { type: 'feed'; feed: FeedView }
   | { type: 'beat'; beat: BeatView }
   | { type: 'negotiation'; negotiation: NegotiationView | null; signed?: boolean; message?: string }
+  | { type: 'negotiationOfferRead'; read: NegotiationOfferRead }
   | { type: 'faHub'; faHub: FaHubView }
   | { type: 'devCamp'; devCamp: DevCampView | null }
   | { type: 'devCampInvites'; invites: DevCampInvitesView }
@@ -659,6 +778,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'campInvites'; invites: CampInvitesView }
   | { type: 'campInviteResult'; ok: boolean; invited: boolean; message?: string; invites: CampInvitesView }
   | { type: 'trainingCamp'; camp: TrainingCampView | null; notes?: string[] }
+  | { type: 'offseasonNeeds'; needs: OffseasonNeedsView }
   | { type: 'medical'; medical: MedicalView; ok?: boolean; message?: string }
   | { type: 'development'; development: DevelopmentCenterView }
   | { type: 'squadPlanner'; squadPlanner: SquadPlannerView }
@@ -669,14 +789,19 @@ export type WorkerResponse = { id: number } & (
   | { type: 'staffMeetingResult'; applied: string[]; summary: string }
   | { type: 'scoutMeeting'; scoutMeeting: ScoutMeetingView | null }
   | { type: 'scoutMeetingResult'; applied: string[]; summary: string }
+  | { type: 'preDraftMeeting'; preDraftMeeting: PreDraftMeetingView | null }
+  | { type: 'preDraftMeetingResult'; applied: string[]; summary: string }
   | { type: 'coachMarket'; market: CoachMarketView }
   | { type: 'coachHireResult'; ok: boolean; message: string }
+  | { type: 'retireeMarket'; market: RetireeMarketView }
   | { type: 'leagueStatTable'; table: LeagueStatTableView }
   | { type: 'coachResponse'; accepted: boolean; response: string }
   | { type: 'agenda'; items: AgendaItem[] }
   | { type: 'discussion'; result: DiscussionResult }
   | { type: 'playoffs'; playoffs: PlayoffBracketView | null }
   | { type: 'offseason'; offseason: OffseasonView | null }
+  | { type: 'draftLottery'; lottery: import('../engine/career/views').DraftLotteryView | null }
+  | { type: 'combine'; combine: import('../engine/career/views').CombineEventView | null; message?: string }
   | { type: 'boxScore'; boxScore: BoxScoreView | null }
   /** B6.1: null when the next day to sim has no user game. */
   | { type: 'matchDayPreview'; preview: MatchDayPreviewView | null }
@@ -694,6 +819,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'tradeInterestRead'; read: TradeInterestView }
   /** Result of shopping a player: how many offers came in + a summary line. */
   | { type: 'shopResult'; count: number; message: string }
+  | { type: 'tradeTexts'; thread: TradeTextThreadView }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }
   /** Result of tabling a standing offer to a free agent. */

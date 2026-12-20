@@ -59,6 +59,59 @@ export function springStep(
 }
 
 /**
+ * How far ahead of a moving target to aim a `springStep` follower so it sits ON
+ * the target instead of trailing it (seconds of the target's velocity). A
+ * critically damped spring chasing a target at constant speed v settles
+ * v × 2/ω behind it (2/ω = 2·halfLife/1.678 ≈ 0.095 s at the skaters' 0.08 s):
+ * aiming it that far ahead along the target's own velocity cancels the lag and
+ * keeps the spring's smoothing of jumps and jitter.
+ */
+export function springLeadS(halfLife: number, dt = 0): number {
+  // (stepped once a frame, the spring sees the target arrive a step at a time,
+  // which already takes half a frame of travel off its lag)
+  return Math.max(0, (2 * halfLife) / CRIT_HALF_LIFE_X - dt / 2)
+}
+
+/**
+ * The skaters' follower lead (rink3dRenderer updatePose): the target's velocity
+ * is read off its own frame-to-frame motion, capped at a skater's top speed
+ * (a jump in the stream is not a velocity) and eased over `velTau` s (the 4 Hz
+ * spline's knots are kinks, not pushes).
+ */
+export const FOLLOW_LEAD = { velTau: 0.1, jumpFt: 0.5 } as const
+
+/** The follower lead's state: the target last frame and its eased velocity (world ft, ft per wall s). */
+export interface FollowLead {
+  x: number
+  z: number
+  vx: number
+  vz: number
+}
+
+/**
+ * One frame of the follower lead: the target's eased velocity from its step
+ * since last frame. A step longer than a skater covers in the frame (`maxSpeed`
+ * ft per GAME s, + `jumpFt`) is a jump in the stream (a seek, a hand-over, a
+ * contact), not motion: the velocity resets and the spring alone smooths it.
+ * `dt` wall s, `gameDt` the game s it covers (gameStepDt).
+ */
+export function followLeadStep(prev: FollowLead | null | undefined, tx: number, tz: number, dt: number, gameDt: number, maxSpeed: number, velTau: number = FOLLOW_LEAD.velTau): FollowLead {
+  if (!prev || dt <= 0) return { x: tx, z: tz, vx: 0, vz: 0 }
+  const sx = tx - prev.x
+  const sz = tz - prev.z
+  const step = Math.hypot(sx, sz)
+  if (step > maxSpeed * gameDt + FOLLOW_LEAD.jumpFt) return { x: tx, z: tz, vx: 0, vz: 0 }
+  let vx = sx / dt
+  let vz = sz / dt
+  const cap = (maxSpeed * gameDt) / dt
+  if (step / dt > cap) {
+    vx *= (cap * dt) / step
+    vz *= (cap * dt) / step
+  }
+  return { x: tx, z: tz, vx: emaStep(prev.vx, vx, dt, velTau), vz: emaStep(prev.vz, vz, dt, velTau) }
+}
+
+/**
  * Snap a spring immediately to a value with zero velocity.
  * Use on seek or camera-mode switch to avoid rubber-band flight.
  */
@@ -127,7 +180,7 @@ export function jerseyNumber(playerId: string): number {
 
 import type { GameStream } from '@domain'
 import { isEvent } from '@domain'
-import { absTime } from '@render2d/timeline'
+import { playAbsT } from '@domain'
 
 export type CueKind = 'shot' | 'save' | 'goal' | 'hit'
 
@@ -149,7 +202,7 @@ export function extractCues(stream: GameStream): EventCue[] {
     if (isEvent(ev, 'shot')) {
       cues.push({
         kind: 'shot',
-        absT: absTime(ev.period, ev.t),
+        absT: playAbsT(ev),
         nx: ev.from.x,
         ny: ev.from.y,
         actorId: ev.shooter
@@ -157,7 +210,7 @@ export function extractCues(stream: GameStream): EventCue[] {
     } else if (isEvent(ev, 'save')) {
       cues.push({
         kind: 'save',
-        absT: absTime(ev.period, ev.t),
+        absT: playAbsT(ev),
         nx: ev.pos.x,
         ny: ev.pos.y,
         actorId: ev.goalie
@@ -165,7 +218,7 @@ export function extractCues(stream: GameStream): EventCue[] {
     } else if (isEvent(ev, 'goal')) {
       cues.push({
         kind: 'goal',
-        absT: absTime(ev.period, ev.t),
+        absT: playAbsT(ev),
         nx: ev.pos.x,
         ny: ev.pos.y,
         actorId: ev.scorer
@@ -173,7 +226,7 @@ export function extractCues(stream: GameStream): EventCue[] {
     } else if (isEvent(ev, 'hit')) {
       cues.push({
         kind: 'hit',
-        absT: absTime(ev.period, ev.t),
+        absT: playAbsT(ev),
         nx: ev.pos.x,
         ny: ev.pos.y,
         actorId: ev.by
@@ -185,7 +238,8 @@ export function extractCues(stream: GameStream): EventCue[] {
 
 // ── camera target helpers ────────────────────────────────────────────────────
 
-export type CameraPreset = 'broadcast' | 'overhead' | 'endzone' | 'follow'
+/** 'action' = the broadcast camera on a longer lens; 'helmet' = from a chosen player's eyes (camera/helmet.ts). */
+export type CameraPreset = 'director' | 'broadcast' | 'action' | 'overhead' | 'endzone' | 'follow' | 'helmet'
 
 export interface CameraTarget {
   px: number
@@ -244,7 +298,10 @@ export function cameraTargetFor(
   } = {}
 ): CameraTarget {
   switch (preset) {
-    case 'broadcast': {
+    case 'broadcast':
+    case 'director':
+    case 'action':
+    case 'helmet': {
       // Zone framing (audit D3, FILM-STUDY B1) — see broadcastFraming. The
       // lens is aspect-dependent; this returns the pose only.
       const { fov: _fov, ...pose } = broadcastFraming(puckWx, opts.puckWz ?? 0, 0, 16 / 9)
@@ -300,6 +357,9 @@ export function cameraTargetFor(
 /** Vertical field of view (degrees) per camera preset — broadcast is a long lens. */
 export function cameraFovFor(preset: CameraPreset): number {
   switch (preset) {
+    case 'helmet': return 72
+    case 'action':
+    case 'director':
     case 'broadcast': return 25 // nominal (16:9); the live lens comes from broadcastFraming
     case 'overhead': return 45
     case 'endzone': return 55
@@ -418,11 +478,12 @@ export function legSwingAngle(time: number, speed: number): number {
  *
  * Returns {dx, dz} in world feet; caller rotates by the carrier's Y angle.
  */
-export function puckCarriedOffset(angle: number): { dx: number; dz: number } {
+export function puckCarriedOffset(angle: number, side: 1 | -1 = 1): { dx: number; dz: number } {
   // Stick is on the player's right side (positive local X) and slightly ahead.
   // Local-space offset: right = +1 ft, forward = +3 ft along facing direction.
   // (athlete.ts CARRY_BLADE: the blade sits ~4 ft out front at a ~45° lie)
-  const localX = 1.0
+  // side −1: a right-handed shooter carries it on his right (athlete.ts mirrorPose)
+  const localX = 1.0 * side
   const localZ = 4.1
   const sin = Math.sin(angle)
   const cos = Math.cos(angle)
@@ -432,6 +493,38 @@ export function puckCarriedOffset(angle: number): { dx: number; dz: number } {
   }
 }
 
+/**
+ * Where a carried puck is DRAWN relative to the sim's (2026-10-31, the lance):
+ * the agent engine carries it ~2.3 ft dead ahead of the body, and a stick bent
+ * to it there pointed straight out in front of him. Drawn a little to his
+ * forehand side and out, rocking side to side (stickhandling, ~1.4 Hz), the
+ * stick crosses his body to it. Root frame, forehand side positive (ft); the
+ * whole offset stays inside VT17's 1 ft drawn-vs-sim bound.
+ */
+// (2026-11-04, rubric line 12: a little further out - ahead 0.3 -> 0.55, maxOff 0.75 -> 0.9 ft,
+// still inside VT17's 1 ft drawn-vs-sim bound - so the shaft from the hip reaches it at a real lie)
+// (2026-12-06: the engine now carries it 2.9 ft ahead and 0.9 ft to his forehand side itself
+// (physics.ts CARRY_AHEAD_FT / CARRY_FORE_FT), so the picture adds little: ahead 0.55 -> 0.15)
+// (... and sideMin 1.15 -> 1.5: where the two-handed hold's own blade lies, so the stick turns little to it)
+export const CARRY_DRAW = { sideMin: 1.5, ahead: 0.15, sway: 0.25, hz: 1.4, maxOff: 0.9 } as const
+/**
+ * The drawn carried puck in his root frame (authored left-handed: +x = his
+ * forehand side, +z = his front), from the sim's (same frame) at game time t.
+ */
+export function carryDraw(id: string, t: number, simX: number, simZ: number): { x: number; z: number } {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+  const ph = ((h >>> 0) % 628) / 100
+  const sway = CARRY_DRAW.sway * Math.sin(t * Math.PI * 2 * CARRY_DRAW.hz + ph)
+  let dx = Math.max(simX, CARRY_DRAW.sideMin) + sway - simX
+  let dz = CARRY_DRAW.ahead
+  const l = Math.hypot(dx, dz)
+  if (l > CARRY_DRAW.maxOff) {
+    dx *= CARRY_DRAW.maxOff / l
+    dz *= CARRY_DRAW.maxOff / l
+  }
+  return { x: simX + dx, z: simZ + dz }
+}
 // ── rendered puck tracking ───────────────────────────────────────────────────
 
 /**
@@ -446,6 +539,14 @@ export function puckCarriedOffset(angle: number): { dx: number; dz: number } {
  * correction decays with a short half-life, so a pass leaving the blade blends
  * over a few frames but never trails. A handoff bigger than `snapFt` (a
  * stoppage reset, a seek) just snaps.
+ *
+ * W3 S8 (reel S7, VT20): a FREE puck (key '') is never drawn faster than its
+ * target moves. A pass or a rim leaving a blade the swing drew a little behind
+ * the sim's puck bled that correction off on top of the puck's own travel, so
+ * the drawn puck sped up 12 ft/s in the frames after the release with nothing
+ * touching it. Now its step is capped at the target's step (plus a slow
+ * `PUCK_CATCHUP_FTS` creep, so a puck that has stopped still settles onto the
+ * sim's): the correction bleeds off as the puck slows, never as a burst.
  */
 export interface PuckTrack {
   x: number
@@ -459,6 +560,22 @@ export interface PuckTrack {
 
 export const PUCK_HANDOFF_HL = 0.05
 export const PUCK_HANDOFF_SNAP_FT = 12
+/** A free puck's drawn step may exceed its target's by at most this speed (ft/s) while a correction bleeds off. */
+export const PUCK_CATCHUP_FTS = 3
+/**
+ * ...and may bleed the correction off at up to this share of the target's own
+ * step (2026-10-31): a shot leaving the drawn blade merges onto the sim's
+ * flight within a few feet instead of flying the whole way parallel to it.
+ */
+export const PUCK_MERGE_FRAC = 0.25
+
+/** Preserve the last step of the incoming pass on possession change. Only
+ * the residual drawing error, never the pass velocity, needs easing. */
+export function pickupStep(s: PuckTrack, tx: number, tz: number, key: string, dt: number): PuckTrack {
+  const step = Math.hypot(tx - (s.x - s.cx), tz - (s.z - s.cz))
+  if (s.key !== '' || dt <= 0 || step > 140 * dt + 0.5) return puckTrackStep(s, tx, tz, key, dt)
+  return puckTrackStep({ ...s, key }, tx, tz, key, dt)
+}
 
 export function puckTrackStep(
   s: PuckTrack,
@@ -472,18 +589,104 @@ export function puckTrackStep(
   if (dt <= 0) return { x: tx, z: tz, cx: 0, cz: 0, key }
   let cx = s.cx
   let cz = s.cz
+  // where the target was last frame (the drawn puck minus its correction)
+  const ptx = s.x - s.cx
+  const ptz = s.z - s.cz
+  let snapped = false
   if (key !== s.key) {
     // re-base the correction so the drawn puck is continuous across the switch
     cx = s.x - tx
     cz = s.z - tz
-    if (Math.hypot(cx, cz) > snapFt) cx = cz = 0
+    if (Math.hypot(cx, cz) > snapFt) {
+      cx = cz = 0
+      snapped = true
+    }
   }
   const k = Math.pow(0.5, dt / hl)
   cx *= k
   cz *= k
   if (Math.abs(cx) < 1e-3) cx = 0
   if (Math.abs(cz) < 1e-3) cz = 0
-  return { x: tx + cx, z: tz + cz, cx, cz, key }
+  let x = tx + cx
+  let z = tz + cz
+  if (key === '' && !snapped && (cx !== 0 || cz !== 0)) {
+    // a free puck: no faster than the sim's (VT20)
+    const tStep = key === s.key ? Math.hypot(tx - ptx, tz - ptz) : Infinity
+    const dStep = Math.hypot(x - s.x, z - s.z)
+    const cap = tStep + PUCK_CATCHUP_FTS * dt
+    if (dStep > cap && Number.isFinite(cap)) {
+      // the correction bled this frame (old - new), split along / across the target's travel:
+      // along it only at the creep (never faster than the sim's puck), across it also at
+      // PUCK_MERGE_FRAC of the travel (a shot leaving the blade merges onto its flight)
+      const ux = tStep > 1e-9 ? (tx - ptx) / tStep : 0
+      const uz = tStep > 1e-9 ? (tz - ptz) / tStep : 0
+      const ox = key === s.key ? s.cx : s.x - tx
+      const oz = key === s.key ? s.cz : s.z - tz
+      const rx = ox - cx
+      const rz = oz - cz
+      let ra = rx * ux + rz * uz
+      let px = rx - ra * ux
+      let pz = rz - ra * uz
+      ra = Math.min(tStep, Math.max(ra, -PUCK_CATCHUP_FTS * dt))
+      const pAllow = PUCK_MERGE_FRAC * tStep + PUCK_CATCHUP_FTS * dt
+      const pl = Math.hypot(px, pz)
+      if (pl > pAllow) {
+        px *= pAllow / pl
+        pz *= pAllow / pl
+      }
+      // ... and the drawn step's length stays within the creep of the target's
+      const nx = ox - (ra * ux + px)
+      const nz = oz - (ra * uz + pz)
+      x = tx + nx
+      z = tz + nz
+      const d2 = Math.hypot(x - s.x, z - s.z)
+      const cap2 = Math.hypot(cap, PUCK_MERGE_FRAC * tStep)
+      if (d2 > cap2) {
+        x = s.x + ((x - s.x) / d2) * cap2
+        z = s.z + ((z - s.z) / d2) * cap2
+      }
+      cx = x - tx
+      cz = z - tz
+    }
+  }
+  return { x, z, cx, cz, key }
+}
+
+/**
+ * Keep a point (world ft) on the sheet: inside the boards' rounded rectangle
+ * (half-length 100, half-width 42.5, 28 ft corners), `inset` ft in from them
+ * (a puck's radius). W3 S8, VT20: the drawn puck never leaves the rink.
+ */
+export function clampToRink(x: number, z: number, inset = 0.2, halfL = 100, halfW = 42.5, r = 28): { x: number; z: number } {
+  const L = halfL - inset
+  const W = halfW - inset
+  const R = r - inset
+  let ax = Math.min(Math.abs(x), L)
+  let az = Math.min(Math.abs(z), W)
+  const cx = L - R
+  const cz = W - R
+  if (ax > cx && az > cz) {
+    const dx = ax - cx
+    const dz = az - cz
+    const d = Math.hypot(dx, dz)
+    if (d > R) {
+      ax = cx + (dx / d) * R
+      az = cz + (dz / d) * R
+    }
+  }
+  return { x: Math.sign(x) * ax || 0, z: Math.sign(z) * az || 0 }
+}
+
+/**
+ * The GAME time a rendered frame covers: wall dt × the playback rate while the
+ * clock runs. W3 S8 (reel S7, VT2): the skater speed cap ("nothing skates
+ * faster than a skater") was applied per WALL second, so in the dead time the
+ * viewer fast-forwards (the post-goal change) two men who came on at their
+ * door and skated to the faceoff in the sim were drawn crawling after them at
+ * 40 ft/s of wall time - 68 ft behind when live play resumed.
+ */
+export function gameStepDt(wallDt: number, speed: number, playing: boolean): number {
+  return playing ? wallDt * Math.max(1, speed) : wallDt
 }
 
 // ── camera angular-speed guard ───────────────────────────────────────────────

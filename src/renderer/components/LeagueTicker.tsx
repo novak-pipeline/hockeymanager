@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import type { ScoreboardView, LeagueWireView, InboxView } from '../../engine/career/views'
+import type { DashboardView } from '../../worker/protocol'
 import { Icons } from './icons'
 import { Icon } from './primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from './NavContext'
+import { fmtDate } from './format'
 
 /**
- * ESPN BottomLine-style crawl pinned to the top of the shell. Presentation-only:
+ * The LED ribbon under the top bar (Home only). Presentation-only:
  * it consumes views the engine already emits (scoreboard, transactions ledger,
  * news) and refreshes on the global version bus after every sim. Three modes —
- * around-the-league Scores, the transactions/streaks Wire, and headline News.
+ * around-the-league Scores (led by your own next game and who is out), the
+ * transactions/streaks Wire, and headline News.
  * Toggleable, pauses on hover, click-to-deep-link, honours prefers-reduced-motion.
  */
 
@@ -22,11 +25,11 @@ const LS_ON = 'hg.ticker.on'
 interface TickerItem {
   key: string
   text: string
-  accent?: boolean
+  accent?: boolean | undefined
   onClick: () => void
 }
 
-export function LeagueTicker(): JSX.Element {
+export function LeagueTicker(props: { dashboard: DashboardView | null }): JSX.Element {
   const client = useClient()
   const nav = useNav()
   const [on, setOn] = useState(() => localStorage.getItem(LS_ON) !== '0')
@@ -63,7 +66,23 @@ export function LeagueTicker(): JSX.Element {
 
   let items: TickerItem[]
   if (mode === 'scores') {
-    items = (scoreboard.data?.entries ?? [])
+    const next = props.dashboard?.nextGame
+    const own: TickerItem[] = [
+      ...(next
+        ? [{
+            key: 'next',
+            text: `Next: ${next.home ? 'vs' : '@'} ${next.opponentName}, ${fmtDate(next.date)}`,
+            accent: true,
+            onClick: () => nav.navigate('calendar'),
+          }]
+        : []),
+      ...(props.dashboard?.injuries ?? []).map((p) => ({
+        key: `inj-${p.playerId}`,
+        text: `${p.name}: ${p.injury.description}, ${p.injury.gamesRemaining} ${p.injury.gamesRemaining === 1 ? 'game' : 'games'}`,
+        onClick: () => nav.navigate('teamMedical'),
+      })),
+    ]
+    items = own.concat((scoreboard.data?.entries ?? [])
       .filter((e) => e.final)
       .map((e) => ({
         key: e.gameId,
@@ -71,7 +90,7 @@ export function LeagueTicker(): JSX.Element {
         text: `${e.awayAbbr} ${e.awayGoals} – ${e.homeGoals} ${e.homeAbbr}`,
         accent: Math.abs(e.homeGoals - e.awayGoals) >= 4,
         onClick: () => nav.navigate('leagueScoreboard'),
-      }))
+      })))
   } else if (mode === 'wire') {
     items = (wire.data?.items ?? []).map((it, i) => ({
       key: `${it.kind}-${i}`,

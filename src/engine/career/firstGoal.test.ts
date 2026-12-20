@@ -13,7 +13,7 @@ import type { CareerSeasonRecord } from '@domain/player'
 import { Career } from './career'
 import { DEBUT_PLAUSIBLE_MAX_AGE } from '@engine/story/careerLedger'
 
-const FIRST_GOAL = /first NHL goal/i
+const FIRST_GOAL = /first (career goal|goal in the league|big-league goal)/i
 
 /** Sim a regular season, returning every "first NHL goal" beat that fired. */
 function firstGoalNews(career: Career, days = 400): Array<{ headline: string; playerId?: string }> {

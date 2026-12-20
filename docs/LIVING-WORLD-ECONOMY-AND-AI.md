@@ -251,3 +251,69 @@ actual proposal. The `tradeTalk` and `tradeThread` dialogue is unchanged.
   broken down") is deliberately not built.
 - **Not in scope and not touched:** AI GM firings (on improve-loop), youth intake and other leagues
   (living-world-b), media, Season Wrapped.
+
+---
+
+## 6. AI trade volume, measured (2026-12-07)
+
+The owner asked why AI trades went down after the 2026-12 trades work. The numbers below are AI-to-AI
+trades per season on the imported 32-club league, two seasons per run, from
+`src/engine/career/autopilot/tradeVolume.harness.test.ts` (`TV_RUN=1`). It books every AI trade as it
+closes, by shape and calendar month, and counts why each empty market attempt came back empty.
+
+**They did not go down. One seed is not a measurement.** The reported fall (84.5 to 73) was read off
+seed 2029 alone. Seed to seed, the same code moves by about six trades either way:
+
+| code | seed 2029 | seed 2030 | seed 2031 | mean |
+|---|---|---|---|---|
+| trades branch, before its first commit | 83.0 | 78.0 | 78.0 | 79.7 |
+| trades branch, last commit | 75.5 | 84.0 | 89.5 | 83.0 |
+
+By kind, over the three seeds, before and after the trades work: rentals 28.7 to 30.3, veterans for a
+prospect-led return 14.3 to 18.5, hockey trades 20.2 to 18.0, goalies 2.5 to 2.2, cap dumps 3.3 to
+3.3, draft-floor pick swaps 10.7 to 10.7. By window: in season 35.5 to 32.8, deadline day 16.8 to
+21.2, summer 27.3 to 29.0. The only kind that fell is the hockey trade, by two a season.
+
+The explanations offered at the time do not hold up. The league block rework and "a pick is its slot
+once the order is known" (commits 5 and 6 of 7) changed nothing at all on seed 2029: 78.5 trades
+before and after each, the same deals. The AI market never read the league block. Pick swaps did not
+fall. What moved seed 2029 was the first four commits (quality adds up in a package is the one of them
+that touches the shared evaluation: 83.0 to 78.5) and the last two (used picks leave the ledger, and
+the follow-up: 78.5 to 75.5). On the other two seeds the same code moved the total up.
+
+**The level was the real problem.** About 80 trades a season sits in the low half of the 70 to 130 band.
+The cause was in who the market called about. A seller offered its three most valuable veterans,
+which are the men its own evaluation refuses to sell for picks, so most calls died on the seller's
+side ("one of the players they build around"). A club chasing a Cup never sold anybody, even a
+fourteenth forward. A retooling club never bought in season.
+
+**The fix is who acts, not what is accepted.** `evaluateProposal` and every rule in it are unchanged.
+
+1. One need model (`clubNeeds.ts`) is read by the trade evaluation, the AI market and the trade desk.
+   A man who answers a club's stated need is worth up to 12% more to it.
+2. A seller shops the men it has a reason to move first (`blockReasonOf`, the league block's test: a
+   pending free agent on a non-contender, a veteran with term, a body with no lineup job, money a
+   capped club must shed, a man who wants out).
+3. Any club moves a man it has no job for, cannot carry or who wants out, a contender included. A
+   logjam body goes for a late pick in any month.
+4. A retooling club buys in season when the man answers a real need of its own, and the first call
+   on any veteran goes to the club whose need he answers.
+5. The draft floor makes 40 calls (30 before) and each July market day 12 (10 before).
+
+| step | seed 2029 | seed 2030 | seed 2031 | mean | deadline day | points SD | median AI payroll | clubs under the floor |
+|---|---|---|---|---|---|---|---|---|
+| need model in the evaluation (1) | 84.5 | 77.5 | 81.5 | 81.2 | 19.0 | 17.2 | 92.6% | 0.5 |
+| plus needs and surpluses drive the market (2 to 4) | 92.0 | 94.5 | 99.5 | 95.3 | 21.5 | 16.2 | 92.5% | 0.0 |
+| plus the draft floor and July (5) | 97.0 | 98.0 | 104.0 | **99.7** | 22.0 | 16.0 | 92.3% | 0.2 |
+
+By kind at the end: rentals 40.0, veterans for a prospect-led return 21.8, hockey trades 20.7, pick
+swaps 10.3, cap dumps 4.3, goalies 2.5. By month: October 14.5, November 7.2, December 6.7, January
+12.5, February 27.8 (22.0 of them on deadline day), the draft 10.3, July 20.7.
+
+Realism is held by `src/engine/career/aiTradeProperties.test.ts`, which checks every AI deal as it
+closes over whole seasons and summers: a key or core man goes only for quality, the man has a lineup
+job where he lands, the money fits both books, neither side is robbed on the market's numbers, and no
+hard rule of the shared judge is broken. `src/engine/league/aiMarketNeeds.test.ts` pins the behaviour.
+
+Still open: talks are judged when they open and executed days later if both rosters still hold the
+men; the price is not re-argued at the close. Deadline day stays supply-limited as section 5 says.

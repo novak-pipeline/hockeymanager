@@ -48,12 +48,23 @@ export function LeadershipScreen(): JSX.Element {
   const client = useClient()
   const [lead, setLead] = useState<LeadershipView | null>(null)
   const [busy, setBusy] = useState(false)
+  // The engine's preseason gate (dashboard.captainsPending) reads the GM's own
+  // pick; getLeadership's captainId is the ROOM's captain — the man the locker
+  // room follows, official or not. Before the GM names anyone they differ, and
+  // showing the room's man as "C" made it look done (QA: the C showed, Continue
+  // still said "Name your captain", and clicking that C stripped it instead).
+  const [gatePending, setGatePending] = useState<boolean | null>(null)
   const { sorted, sortKey, dir, sortBy } = useTableSort(lead?.rows ?? NO_LEADERSHIP_ROWS, LEADERSHIP_COLS, { key: null })
 
+  const readGate = useCallback(async () => {
+    const d = await client.getDashboard()
+    if (d.type === 'dashboard') setGatePending(!!d.dashboard.captainsPending)
+  }, [client])
   const load = useCallback(async () => {
     const res = await client.getLeadership()
     if (res.type === 'leadership') setLead(res.leadership)
-  }, [client])
+    await readGate()
+  }, [client, readGate])
   useEffect(() => { void load() }, [load])
 
   const apply = useCallback((res: { type: string; leadership?: LeadershipView; ok?: boolean; message?: string }) => {
@@ -63,8 +74,8 @@ export function LeadershipScreen(): JSX.Element {
     // shell's dashboard (which drives `captainsPending` and the Continue routing)
     // re-fetches. Without this the "name a captain" nag and the block persist
     // even after the C is set, because the shell never re-reads the dashboard.
-    else if (res.type === 'leadership') bumpRefresh()
-  }, [])
+    else if (res.type === 'leadership') { bumpRefresh(); void readGate() }
+  }, [readGate])
 
   async function setCaptain(playerId: string | null): Promise<void> {
     if (busy) return; setBusy(true)
@@ -92,7 +103,12 @@ export function LeadershipScreen(): JSX.Element {
   }
 
   const altCount = lead?.alternateIds.length ?? 0
-  const noCaptain = lead !== null && (lead.captainId == null || !lead.rows.some((r) => r.playerId === lead.captainId))
+  const roomCap = lead && lead.captainId && lead.rows.some((r) => r.playerId === lead.captainId) ? lead.captainId : null
+  // While the gate is open the room's captain is only a suggestion: no C is official yet.
+  const officialCap = gatePending ? null : roomCap
+  const roomPick = gatePending ? roomCap : null
+  const roomPickName = roomPick ? lead?.rows.find((r) => r.playerId === roomPick)?.name ?? null : null
+  const noCaptain = lead !== null && (gatePending ?? roomCap === null)
 
   return (
     <section className="stack">
@@ -102,6 +118,7 @@ export function LeadershipScreen(): JSX.Element {
           <div>
             Name a captain before the season opens — the room needs a leader in the letter. Alternates
             and numbers are up to you; the C is the one call you have to make.
+            {roomPickName && <> The room already looks to <b>{roomPickName}</b>: press his C to make it official, or pick another man.</>}
           </div>
           <button className="btn btn-sm" style={{ marginTop: 8 }} disabled={busy}
             onClick={() => void letCoachDecide()}
@@ -128,7 +145,8 @@ export function LeadershipScreen(): JSX.Element {
               </thead>
               <tbody>
                 {sorted.map((r) => {
-                  const isCap = lead.captainId === r.playerId
+                  const isCap = officialCap === r.playerId
+                  const isRoomPick = roomPick === r.playerId
                   const isAlt = lead.alternateIds.includes(r.playerId)
                   const isGoalie = r.position === 'G'
                   return (
@@ -161,9 +179,10 @@ export function LeadershipScreen(): JSX.Element {
                         ) : (
                           <div className="row" style={{ gap: 4, justifyContent: 'center' }}>
                             <button
-                              className={`btn btn-xs ${isCap ? 'btn-primary' : 'btn-ghost'}`}
-                              disabled={busy || (!r.captainEligible && !isCap)}
-                              title={isCap ? 'Strip the C' : 'Name captain'}
+                              className={`btn btn-xs ${isCap ? 'btn-primary' : 'btn-ghost'}${isRoomPick ? ' lead-room-pick' : ''}`}
+                              disabled={busy || (!r.captainEligible && !isCap && !isRoomPick)}
+                              title={isCap ? 'Strip the C' : isRoomPick ? 'The room already follows him — name him captain' : 'Name captain'}
+                              aria-pressed={isCap}
                               onClick={() => void setCaptain(isCap ? null : r.playerId)}
                             >C</button>
                             <button
@@ -177,8 +196,8 @@ export function LeadershipScreen(): JSX.Element {
                       </td>
                       <td className="num">
                         <input
-                          className="input"
-                          style={{ width: 48, fontSize: 12, textAlign: 'center' }}
+                          className="input lead-number"
+                          style={{ width: 58, fontSize: 12, textAlign: 'center' }}
                           type="number" min={1} max={98}
                           defaultValue={r.jerseyNumber ?? ''}
                           disabled={busy}

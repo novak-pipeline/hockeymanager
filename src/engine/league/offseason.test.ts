@@ -135,6 +135,16 @@ function dev(
 /* ────────────────────────── development ────────────────────────── */
 
 describe('developPlayers', () => {
+  it('pays the in-season share in the summer when the season did not deliver it', () => {
+    const grow = (accrued: number): number => {
+      const p = testPlayer({ id: 'same', age: 21, current: 60, potential: 74 })
+      p.seasonDevAccrued = accrued
+      developPlayers({ players: new Map([[p.id, p]]), gamesPlayedById: () => 60, year: 2026, rng: new Rng(4), growthScale: 0.65 })
+      return sum(flatVals(p.ratings))
+    }
+    expect(grow(0)).toBeGreaterThan(grow(5))
+  })
+
   it('grows under-26 attributes monotonically and never past potential', () => {
     const skater = testPlayer({ id: 'a', age: 19, current: 50, potential: 70 })
     const goalie = testPlayer({ id: 'g', age: 18, current: 45, potential: 70, position: 'G' })

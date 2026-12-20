@@ -100,7 +100,10 @@ describe('detectBreakoutSkater', () => {
     const hits = detectBreakoutSkater(ctx)
     expect(hits).toHaveLength(1)
     expect(hits[0]!.playerId).toBe('p1')
-    expect(hits[0]!.facts.priorNote).toContain('71')
+    // Owner rule: the hidden rating never reaches the page, only its meaning.
+    expect(hits[0]!.facts.priorNote).toContain('role player')
+    expect(hits[0]!.facts.priorNote).not.toMatch(/\d/)
+    expect(hits[0]!.text).not.toMatch(/\b71\b/)
     expect(hits[0]!.text).toContain('Cinderella Story')
   })
 
@@ -131,11 +134,25 @@ describe('detectScoringRace (Art Ross)', () => {
       { playerId: 'p2', name: 'And Neck', teamId: 't2', gp: 20, points: 38, goals: 17, ratedOverall: 88, age: 25 },
       ...field,
     ] }))
-    expect(tight[0]!.text.toLowerCase()).toContain('art ross')
+    expect(tight[0]!.text.toLowerCase()).toContain('scoring title')
     // A tight race outscores a runaway (it's more of a story).
     expect(tight[0]!.score).toBeGreaterThan(runaway[0]!.score)
 
     expect(detectScoringRace(ctxWith({ day: 61, skaters: field }))).toHaveLength(0)
+  })
+})
+
+describe('race posts read the league trophy names', () => {
+  it('uses a mod-supplied name and never a hard-coded real one', () => {
+    const skaters = [
+      { playerId: 'p1', name: 'Neck', teamId: 't1', gp: 20, points: 40, goals: 18, ratedOverall: 90, age: 27 },
+      { playerId: 'p2', name: 'And Neck', teamId: 't2', gp: 20, points: 38, goals: 17, ratedOverall: 88, age: 25 },
+      ...Array.from({ length: 30 }, (_, i) => ({ playerId: `f${i}`, name: `Filler ${i}`, teamId: 't2', gp: 20, points: 10, goals: 4, ratedOverall: 78, age: 26 })),
+    ]
+    const named = detectScoringRace({ ...ctxWith({ day: 60, skaters }), awardName: (id) => (id === 'Art Ross Trophy' ? 'Founders Trophy' : id) })
+    expect(named[0]!.text).toContain('Founders Trophy')
+    const plain = detectScoringRace(ctxWith({ day: 60, skaters }))
+    expect(plain[0]!.text).not.toMatch(/Art Ross|Rocket Richard|Vezina/)
   })
 })
 

@@ -15,6 +15,14 @@ export type NewsCategory =
   | 'playoffs'
   | 'scouting'
 
+/** A prospect a mail is advising on: the inbox puts the way to his offer under it. */
+export interface ProspectOfferRef {
+  playerId: string
+  name: string
+  /** The call in a few words, with the date when there is one. */
+  note: string
+}
+
 export interface NewsItem {
   /** Unique within a career, e.g. "n42". */
   id: string
@@ -67,6 +75,10 @@ export interface NewsItem {
    * Additive/optional for save compat.
    */
   rare?: boolean
+  /** "Remind me" (QoL): the GM filed this mail away until this date
+   *  (YYYY-MM-DD). On that day it comes back unread at the top of the inbox.
+   *  Additive/optional for save compat. */
+  remindISO?: string
   /**
    * Present on the weekly scout-digest briefing (playtest #10): the flagged
    * prospects still awaiting the GM's call, as structured refs the inbox
@@ -74,6 +86,17 @@ export interface NewsItem {
    * prose. Additive/optional for save compat.
    */
   prospects?: DigestProspectRef[]
+  /**
+   * Present on staff advice about unsigned prospects (camp report, rights
+   * warnings): the men named, as structured refs the inbox renders with a link
+   * to each offer. Additive/optional for save compat.
+   */
+  offers?: ProspectOfferRef[]
+  /**
+   * A way to act on this mail: the inbox renders it as a button to that screen.
+   * Additive/optional for save compat.
+   */
+  action?: { label: string; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' }
   /**
    * A8 — how far this beat is allowed to travel.
    *
@@ -93,6 +116,13 @@ export interface NewsItem {
    * compat (older saves simply have nothing tagged).
    */
   reach?: 'ambient' | 'ownClub'
+  /**
+   * Routine league churn (another club's retirement, a development note on
+   * someone else's player): when two or more land on one day the inbox folds
+   * them into a single "Around the league" digest (engine/career/inboxHygiene).
+   * Tagged at the write site, never inferred from the prose. Optional/additive.
+   */
+  digest?: true
   /**
    * A beat writer's link post: the article in the News reader it points at
    * (docs/MEDIA-BEAT.md). Additive/optional for save compat.

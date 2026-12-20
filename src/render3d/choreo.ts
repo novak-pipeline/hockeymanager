@@ -20,7 +20,9 @@
 import type { GameStream } from '@domain'
 import { isEvent } from '@domain'
 import { absTime } from '@render2d/timeline'
+import { playAbsT } from '@domain'
 import { normXtoWorld, normYtoWorld, wrapAngle } from './math'
+import { FACEOFF_POSE, leaveAt, type FaceoffRole } from './faceoffPose'
 import { NET_X } from './arena'
 import type { ActionLayer } from './animLayer'
 import { blendClip } from './animLayer'
@@ -31,15 +33,18 @@ import {
   distToBoards,
   goalieLocoWeights,
   hitPlan,
+  hitPushDir,
+  hash01,
   locomotionWeights,
   saveClipFor,
+  beatenClipFor,
   shotClipFor,
   wantsHockeyStop,
 } from './animCatalog'
 import type { BoneName, PoseOverlay } from './athlete'
 import type * as THREE from 'three'
 
-export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff'
+export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff' | 'deke' | 'poke' | 'beaten'
 
 export interface ActionCue {
   kind: ActionKind
@@ -55,41 +60,247 @@ export interface ActionCue {
   shotFrom?: { x: number; y: number }
   shotTarget?: { x: number; y: number }
   rebound?: boolean
+  /** save (agent engine, 2026-12-07): where the puck met the goalie (his reach), normalized */
+  saveAt?: { x: number; y: number }
+  /** beaten (agent engine, 2026-12-07): the goalie on a goal - how he was beaten, and which way the puck went by him across the rink (+1 = +y) */
+  beatHow?: string
+  beatSide?: 1 | -1
   /** hit (agent engine): impact 0..1 and where it happened */
   force?: number
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
+  /** hit (agent engine, additive): the physics put him on the ice (true) / kept him up (false) */
+  knockdown?: boolean
+  /** hit (agent engine, additive): pinned against the boards for a beat (a board battle) */
+  pinned?: boolean
+  /** hit (agent engine, W3 S2): seconds the man hit is committed (stagger, fall + get-up, or pinned) */
+  receiverS?: number
+  /** hit (agent engine, 2026-12-14): which way the man hit was driven (unit, world) */
+  push?: { x: number; z: number }
+  /** faceoff (agent engine, additive): the centre who lost the draw */
+  loserId?: string
   /** shot (agent engine): the release type */
   shotType?: string
+  /** shot (agent engine, W2): seconds the sim's shooter wound up — the swing is timed to it */
+  windupS?: number
+  /** deke (agent engine): which move */
+  dekeKind?: string
+  /** Whether the move beat its target or the poke knocked the puck free. */
+  success?: boolean
+  /** poke (agent engine, 2026-12-13): from behind the carrier with nobody else goal-side - the back-checker's stick lift */
+  fromBehind?: boolean
+  /** save (agent engine, 2026-12-13): feet the goalie slid across to make it (3+ = a sliding pad save) */
+  across?: number
+  /** faceoff (agent engine, additive): when the players started setting up (absolute s) */
+  setT?: number
+  /** faceoff (agent engine, additive): the centres tied up sticks before the draw was won */
+  tieUp?: boolean
 }
+
+/** A hit at its contact moment, as the choreographer resolved it (world feet). */
+export interface HitLanded {
+  cue: ActionCue
+  hitter: ChoreoActor | null
+  target: ChoreoActor
+  /** The push over the ice (hitter → man hit), any length. */
+  dirX: number
+  dirZ: number
+  /** The sim's contact point. */
+  x: number
+  z: number
+  /** 0..1 impact (the sim's force, else the closing speed). */
+  hardness: number
+  /** The fall clip plays (the sim put him down). */
+  knockdown: boolean
+  /** Pinned on the boards. */
+  pinned: boolean
+  /** A board battle / shove (no drive-through). */
+  battle: boolean
+  /** Seconds the physics owns his body before it hands back to the clip. */
+  holdS: number
+  /** Knockdown: the physics says which way his head lies once he is down (the get-up is turned to it). */
+  face: (headYaw: number) => void
+}
+
+/** The deke clip for each move the engine names (additive 'deke' event). */
+export const DEKE_CLIP: Readonly<Record<string, string>> = {
+  forehandBackhand: 'deke_fb',
+  toeDrag: 'deke_toedrag',
+  shoulderFake: 'deke_fake',
+  wide: 'deke_wide',
+}
+
+/**
+ * A tipped shot, split into its two men. The stream fires ONE shot event at the POINT man's release and credits
+ * the man who tips it in front: drawn as it stood, the tipper swung his stick with the puck 25-65 ft away and
+ * the point man, who really shot it, showed no shot at all (the owner, 2026-12-05). The point man is whoever
+ * had the puck in the last frame before the event; the tip happens when the puck has covered the distance to
+ * the tipper. Returns, per tipped event: who shot it and from where (normalised), where the tipper stood, and
+ * the seconds from the release to the tip. Empty for an event with no carrier to name.
+ */
+export interface TipSplit { pointId: string; px: number; py: number; tx: number; ty: number; delay: number; shotType?: string; windupS?: number }
+export function tipSplits(stream: GameStream): Map<unknown, TipSplit> {
+  const out = new Map<unknown, TipSplit>()
+  let frame: { puck: { x: number; y: number }; puckCarrier: string | null; men: Array<{ player: string; pos: { x: number; y: number } }> } | null = null
+  for (const ev of stream) {
+    if (isEvent(ev, 'frame')) {
+      frame = { puck: ev.puck, puckCarrier: ev.puckCarrier as string | null, men: [...ev.home, ...ev.away] as unknown as Array<{ player: string; pos: { x: number; y: number } }> }
+      continue
+    }
+    if (!(isEvent(ev, 'shot') || isEvent(ev, 'missedShot')) || ev.shotType !== 'tip') continue
+    // the engine names the point man itself (events.ts TipSource): use that; the frame inference below is for older streams
+    if (ev.tippedFrom && ev.tipAfterS !== undefined) {
+      if ((ev.tippedFrom.by as string) !== (ev.shooter as string)) out.set(ev, { pointId: ev.tippedFrom.by as string, px: ev.tippedFrom.from.x, py: ev.tippedFrom.from.y, tx: ev.from.x, ty: ev.from.y, delay: ev.tipAfterS, ...(ev.tippedFrom.shotType ? { shotType: ev.tippedFrom.shotType } : {}), ...(ev.tippedFrom.windupS !== undefined ? { windupS: ev.tippedFrom.windupS } : {}) })
+      continue
+    }
+    if (!frame) continue
+    const point = frame.puckCarrier
+    if (!point || point === (ev.shooter as string)) continue
+    const tipper = frame.men.find((m) => m.player === (ev.shooter as string))
+    if (!tipper) continue
+    // rink feet: x normalised by 100, y by 42.5
+    const dFt = Math.hypot((tipper.pos.x - frame.puck.x) * 100, (tipper.pos.y - frame.puck.y) * 42.5)
+    if (dFt < TIP_MIN_FT) continue
+    const ftS = Math.max(40, (ev.speedMph ?? 70) * 1.4667)
+    out.set(ev, { pointId: point, px: frame.puck.x, py: frame.puck.y, tx: tipper.pos.x, ty: tipper.pos.y, delay: dFt / ftS })
+  }
+  return out
+}
+/** The scorer's celebration starts this long after the goal (s): after the broadcast's cut to him (rink3dRenderer GOAL_SEQ.celly 1.1 s) has landed. */
+export const CELLY_AFTER_GOAL_S = 1.3
+/** Harness switch (?cellydelay=0): the old celebration on the goal itself. */
+export const CELLY = { delay: CELLY_AFTER_GOAL_S }
+/** A blocked shot left the stick this long before the block (s): a stride's flight at a shot's pace. */
+const BLOCKED_RELEASE_S = 0.1
+/** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
+const BEATEN_REACT_S = 0.08
+/** A "tip" from closer than this is the tipper's own shot (ft). */
+const TIP_MIN_FT = 8
 
 /** Every cue the choreographer can act on (a superset of math.extractCues). */
 export function extractActionCues(stream: GameStream): ActionCue[] {
   const out: ActionCue[] = []
-  let lastShot: { x: number; y: number; tx: number; ty: number } | null = null
+  let pendingSet: number | null = null
+  let lastShot: { x: number; y: number; tx: number; ty: number; t: number } | null = null
+  const tips = tipSplits(stream)
   for (const ev of stream) {
     if (isEvent(ev, 'shot')) {
-      lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y }
-      out.push({ kind: 'shot', absT: absTime(ev.period, ev.t), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}) })
+      lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y, t: playAbsT(ev) }
+      const tip = tips.get(ev)
+      if (tip) {
+        // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
+        const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
+      } else {
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      }
+    } else if (isEvent(ev, 'missedShot')) {
+      // a miss is still a shot: the shooter swings (it used to just leave his stick)
+      const tip = tips.get(ev)
+      if (tip) {
+        // the point man shoots at the release (a slap shot from distance, a wrist shot from closer); the man in front tips it when it gets to him
+        const far = Math.hypot((Math.abs(tip.px) - 0.89) * 100, tip.py * 42.5) > 42
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
+      } else {
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+      }
+    } else if (isEvent(ev, 'blockedShot')) {
+      // a blocked shot is still a shot: the shooter swings (owner, 2026-12-14: "sometimes I still can't see a shot
+      // animation" - a quarter of every game's attempts are blocked and drew no swing). The event is stamped at the
+      // block, a stride out from the release: the swing's contact goes in BLOCKED_RELEASE_S before it, from the
+      // block spot (the release spot is not in the event; the block is between him and the net, near him)
+      out.push({ kind: 'shot', absT: playAbsT(ev) - BLOCKED_RELEASE_S, nx: ev.pos.x, ny: ev.pos.y, actorId: ev.shooter })
     } else if (isEvent(ev, 'save')) {
       out.push({
-        kind: 'save', absT: absTime(ev.period, ev.t), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
+        kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
         ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y }, shotTarget: { x: lastShot.tx, y: lastShot.ty } } : {}),
+        ...(ev.at ? { saveAt: { x: ev.at.x, y: ev.at.y } } : {}),
+        ...(ev.across !== undefined ? { across: ev.across } : {}),
       })
     } else if (isEvent(ev, 'goal')) {
-      out.push({ kind: 'goal', absT: absTime(ev.period, ev.t), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.scorer, assists: [...ev.assists] })
+      // the goalie's side of a goal: the reach that does not get there (the puck is by him at the goal's own time)
+      if (ev.beat && ev.beat.how !== 'emptyNet') {
+        out.push({ kind: 'beaten', absT: lastShot && playAbsT(ev) - lastShot.t < 1.5 ? Math.min(playAbsT(ev), lastShot.t + BEATEN_REACT_S) : playAbsT(ev), nx: lastShot ? Math.sign(lastShot.tx || ev.pos.x) * 0.89 : ev.pos.x, ny: ev.beat.y, actorId: '', beatHow: ev.beat.how, beatSide: ev.beat.side, ...(lastShot ? { shotFrom: { x: lastShot.x, y: lastShot.y } } : {}) })
+      }
+      out.push({ kind: 'goal', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.scorer, assists: [...ev.assists] })
     } else if (isEvent(ev, 'hit')) {
-      out.push({ kind: 'hit', absT: absTime(ev.period, ev.t), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.by, targetId: ev.on, ...(ev.force !== undefined ? { force: ev.force } : {}), ...(ev.kind ? { hitKind: ev.kind } : {}) })
+      const kd = (ev as unknown as { knockdown?: unknown }).knockdown
+      const pn = (ev as unknown as { pinned?: unknown }).pinned
+      out.push({
+        kind: 'hit', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.by, targetId: ev.on,
+        ...(ev.force !== undefined ? { force: ev.force } : {}), ...(ev.kind ? { hitKind: ev.kind } : {}), ...(typeof kd === 'boolean' ? { knockdown: kd } : ev.force !== undefined ? { knockdown: false } : {}),
+        // the agent engine says outright whether he was pinned (absent on its hits = not pinned)
+        ...(typeof pn === 'boolean' ? { pinned: pn } : ev.force !== undefined ? { pinned: false } : {}),
+        ...(ev.receiverS !== undefined ? { receiverS: ev.receiverS } : {}),
+        ...(ev.push ? { push: { x: ev.push.x, z: ev.push.y } } : {}),
+      })
+    } else if ((ev as { type: string }).type === 'knockdown') {
+      // additive agent-engine event (tolerant read): { player | on, by?, pos?, force? } — marks
+      // the hit that put him down (or stands alone when there is none)
+      const d = ev as unknown as { period: number; t: number; player?: string; on?: string; by?: string; pos?: { x: number; y: number }; force?: number }
+      const who = d.player ?? d.on
+      if (who) {
+        const at = playAbsT(d)
+        let hit: ActionCue | undefined
+        for (let j = out.length - 1; j >= 0 && out[j]!.absT > at - 1.2; j--) if (out[j]!.kind === 'hit' && out[j]!.targetId === who) { hit = out[j]; break }
+        if (hit) hit.knockdown = true
+        else out.push({ kind: 'hit', absT: at, nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by ?? '', targetId: who, force: d.force ?? 0.9, knockdown: true })
+      }
     } else if (isEvent(ev, 'pass') && ev.completed) {
-      out.push({ kind: 'pass', absT: absTime(ev.period, ev.t), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
+      out.push({ kind: 'pass', absT: playAbsT(ev), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
+    } else if ((ev as { type: string }).type === 'deke') {
+      // additive agent-engine event: { by, on?, kind, success, pos } (tolerant read)
+      const d = ev as unknown as { period: number; t: number; by: string; on?: string; success?: boolean; kind?: string; pos?: { x: number; y: number } }
+      out.push({ kind: 'deke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), success: !!d.success, dekeKind: d.kind ?? 'forehandBackhand' })
+    } else if ((ev as { type: string }).type === 'pokeCheck') {
+      // additive agent-engine event: { by, on, success, pos } (tolerant read)
+      const d = ev as unknown as { period: number; t: number; by?: string; on?: string; success?: boolean; pos?: { x: number; y: number }; fromBehind?: boolean }
+      if (d.by) out.push({ kind: 'poke', absT: playAbsT(d), nx: d.pos?.x ?? 0, ny: d.pos?.y ?? 0, actorId: d.by, ...(d.on ? { targetId: d.on } : {}), success: d.success !== false, ...(d.fromBehind ? { fromBehind: true } : {}) })
+    } else if (isEvent(ev, 'takeaway')) {
+      // the defender's stick knocked it off him: a poke (both engines emit takeaways)
+      out.push({ kind: 'poke', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.by, targetId: ev.from, success: true })
     } else if (isEvent(ev, 'faceoff')) {
-      out.push({ kind: 'faceoff', absT: absTime(ev.period, ev.t), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.winner })
+      // additive agent-engine pacing (tolerant): `setAt` (period seconds the set began) and `tieUp`
+      const f = ev as unknown as { setAt?: unknown; tieUp?: unknown; loser?: unknown }
+      out.push({
+        kind: 'faceoff', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.winner,
+        ...(typeof f.setAt === 'number' ? { setT: ev.setPlayT ?? absTime(ev.period, f.setAt) } : pendingSet !== null ? { setT: pendingSet } : {}),
+        // the agent engine sets tieUp only on a tie-up: with its setAt present, absent = a clean draw
+        ...(typeof f.tieUp === 'boolean' ? { tieUp: f.tieUp } : typeof f.setAt === 'number' ? { tieUp: false } : {}),
+        ...(typeof f.loser === 'string' ? { loserId: f.loser } : {}),
+      })
+      pendingSet = null
+    } else if ((ev as { type: string }).type === 'faceoffSet') {
+      // additive agent-engine event: the set begins for the next faceoff (tolerant read)
+      const d = ev as unknown as { period: number; t: number; pos?: { x: number; y: number } }
+      pendingSet = playAbsT(d)
     }
   }
-  return out.sort((a, b) => a.absT - b.absT)
+  out.sort((a, b) => a.absT - b.absT)
+  // a successful pokeCheck and the takeaway it produced are ONE poke
+  return out.filter((c, i) => {
+    if (c.kind !== 'poke') return true
+    for (let j = i - 1; j >= 0 && out[j]!.absT > c.absT - 0.6; j--) if (out[j]!.kind === 'poke' && out[j]!.actorId === c.actorId) return false
+    return true
+  })
 }
 
-/** Seconds the faceoff crouch starts before the drop. */
-export const FACEOFF_LEAD_S = 1.1
+/** Slowest a shot clip is stretched to cover a long wind-up (beyond this the swing reads as slow motion). */
+const SHOT_SWING_MIN_RATE = 0.55
+/** A shot the sim wound up (windupS present) is drawn swinging for at least this long, so the set reads at 1×. */
+const SHOT_SWING_MIN_S = 0.4
+
+/** A receiver squares his blade this long before the pass leaves (he sees it coming) … */
+const PASS_PRESENT_S = 0.25
+/** … and holds it at most this long after the release (until the puck is his). */
+const PASS_RECEIVE_S = 1.5
+
+/** Seconds the faceoff set (crouch, wingers down) starts before the drop, when the engine doesn't say. */
+export const FACEOFF_LEAD_S = 1.5
+
+/** A save the sim slid the goalie this far across for (ft, SaveEvent.across) is drawn as a sliding pad save. */
+export const SLIDE_SAVE_FT = 3
 
 export interface PlannedCue {
   cue: ActionCue
@@ -97,6 +308,14 @@ export interface PlannedCue {
   clip: string | null
   /** Seconds before absT the clip starts. */
   lead: number
+  /** Clip playback rate (a shot's swing stretched over the sim's wind-up; 1 otherwise). */
+  speed?: number
+  /**
+   * Seconds the shooter holds the set (puck on the blade, stick loaded) BEFORE
+   * the clip starts, when the sim's wind-up is longer than the clip can be
+   * stretched (W3 S2, VT12: the drawn wind-up is never shorter than the sim's).
+   */
+  hold?: number
 }
 
 /**
@@ -119,16 +338,33 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
       const wz = normYtoWorld(cue.ny)
       const dist = Math.hypot(wx - Math.sign(wx || 1) * NET_X, wz)
       const pt = lastPassTo.get(cue.actorId)
-      clip = shotClipFor(dist, pt === undefined ? null : cue.absT - pt, undefined, cue.shotType)
+      clip = shotClipFor(dist, pt === undefined ? null : cue.absT - pt, undefined, cue.shotType, `${cue.actorId}@${cue.absT.toFixed(2)}`)
     } else if (cue.kind === 'hit') {
-      clip = hitPlan(12, distToBoards(normXtoWorld(cue.nx), normYtoWorld(cue.ny)), cue.force, cue.hitKind).hitter
+      clip = cue.actorId ? hitPlan(12, distToBoards(normXtoWorld(cue.nx), normYtoWorld(cue.ny)), cue.force, cue.hitKind, 'back', cue.knockdown, cue.pinned).hitter : null
+    } else if (cue.kind === 'deke') {
+      clip = DEKE_CLIP[cue.dekeKind ?? ''] ?? 'deke_fb'
+    } else if (cue.kind === 'poke') {
+      clip = 'poke'
     } else if (cue.kind === 'faceoff') {
       clip = 'faceoff_crouch'
-      lead = FACEOFF_LEAD_S
+      // the engine's own set time when it has one (agent engine), within reason
+      lead = cue.setT !== undefined ? Math.min(4, Math.max(0.6, cue.absT - cue.setT)) : FACEOFF_LEAD_S
     } else if (cue.kind === 'save') {
       lead = contact('g_glove_save')
+    } else if (cue.kind === 'beaten') {
+      // (the reach starts a reaction after the release: he is still going as it crosses the line)
+      lead = 0.05
     }
     if (clip && cue.kind !== 'faceoff') lead = contact(clip)
+    // A shot's swing spans the sim's real wind-up (W2): the clip plays slower
+    // so its contact frame lands on the release, never faster than authored.
+    const swing = cue.windupS !== undefined ? Math.max(cue.windupS, SHOT_SWING_MIN_S) : 0
+    if (clip && cue.kind === 'shot' && swing > lead && lead > 0) {
+      const speed = Math.max(SHOT_SWING_MIN_RATE, lead / swing)
+      const hold = swing - lead / speed
+      out.push({ cue, clip, lead: lead / speed, speed, ...(hold > 1e-3 ? { hold } : {}) })
+      continue
+    }
     out.push({ cue, clip, lead })
   }
   return out
@@ -139,7 +375,7 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
 export interface ChoreoActor {
   playerId: string | null
   team: 'home' | 'away'
-  rig: { goalie: boolean; visible: boolean }
+  rig: { goalie: boolean; visible: boolean; restOff?: Record<BoneName, [number, number, number]> }
   worldX: { pos: number }
   worldZ: { pos: number }
   /** Smoothed velocity (ft/s). */
@@ -177,6 +413,9 @@ export interface ChoreoActor {
  */
 export interface LocoSmooth {
   t: number
+  /** Smoothed speed (ft/s) and deceleration (ft/s², >= 0) — coasting reads as a glide. */
+  sp?: number
+  decel?: number
   w: Record<string, number>
   vx: number
   vz: number
@@ -198,6 +437,12 @@ function locoState(a: ChoreoActor): { st: LocoSmooth; dt: number } {
   const kv = dt > 0 ? 1 - Math.exp(-dt / VEL_TAU) : 0
   st.vx += (a.vx - st.vx) * kv
   st.vz += (a.vz - st.vz) * kv
+  if (dt > 0) {
+    const sp = Math.hypot(st.vx, st.vz)
+    const d = st.sp === undefined ? 0 : Math.max(0, (st.sp - sp) / dt)
+    st.decel = (st.decel ?? 0) + (d - (st.decel ?? 0)) * (1 - Math.exp(-dt / 0.3))
+    st.sp = sp
+  }
   return { st, dt }
 }
 
@@ -217,6 +462,8 @@ export function smoothWeights(cur: Record<string, number>, target: Record<string
 
 export type LocoMode = 'code' | 'clip' | 'hybrid'
 
+const NO_GRIP = { L: 0, R: 0 }
+
 interface Pending {
   at: number
   run: () => void
@@ -226,10 +473,19 @@ export class Choreographer {
   private plans: PlannedCue[] = []
   private pending: Pending[] = []
   private faceoffCrouchers: ChoreoActor[] = []
+  private faceoffWingers: ChoreoActor[] = []
   /** Choreographer clock (sim seconds). */
   clock = 0
   /** Lateral offset (ft, + = goalie's left) of the last save planned. */
   private lastLateral = 0
+  /** The last sliding save drawn (probes): the goalie, the save's time, the feet slid and the clip. */
+  lastSlide: { id: string; at: number; ft: number; clip: string } | null = null
+  /** A man who stays on his feet is thrown along the push by the renderer (hitBody.ts): his reaction clip is played lighter. */
+  directedHits = false
+  onDeke?: (cue: ActionCue, goalie: boolean) => void
+  goalEnergy: (t: number) => number = () => 1
+  /** A hit landed (at contact): the renderer blends the physics reaction over the clip (hitPhysics.ts). */
+  onHit: ((h: HitLanded) => void) | null = null
 
   constructor(
     private readonly find: (id: string) => ChoreoActor | null,
@@ -253,12 +509,63 @@ export class Choreographer {
   reset(): void {
     this.pending = []
     this.faceoffCrouchers = []
+    this.faceoffWingers = []
     for (const a of this.all()) {
       a.layer?.clear()
       a.faceOverride = null
       a.followHL = this.baseFollowHL
       a.stopCooldown = 0
     }
+  }
+
+  /**
+   * Who is mid-swing at game time `t` — a shot or pass whose clip has started
+   * (`lead` before the event) but whose stick hasn't met the puck yet. The
+   * renderer keeps the puck on HIS blade until contact, so the wind-up visibly
+   * carries the puck and the release lands on the swing (it used to leave first).
+   */
+  windupActor(t: number): string | null {
+    return this.windupCue(t)?.actorId ?? null
+  }
+
+  /** The swing `windupActor` reports, with its contact time (absolute game s). */
+  windupCue(t: number): { actorId: string; absT: number; kind: 'shot' | 'pass'; nx: number; ny: number; shotType?: string } | null {
+    const ps = this.plans
+    let lo = 0
+    let hi = ps.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (ps[mid]!.cue.absT < t) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < ps.length; i++) {
+      const p = ps[i]!
+      if (p.cue.absT - 0.9 > t) break
+      if ((p.cue.kind === 'shot' || p.cue.kind === 'pass') && p.clip && p.cue.absT - p.lead - (p.hold ?? 0) <= t) return { actorId: p.cue.actorId, absT: p.cue.absT, kind: p.cue.kind, nx: p.cue.nx, ny: p.cue.ny, ...(p.cue.shotType ? { shotType: p.cue.shotType } : {}) }
+    }
+    return null
+  }
+
+  /**
+   * A completed pass in flight to `id` at game time `t` (from just before the
+   * release until ~1.5 s after it — the renderer ends it as soon as he has the
+   * puck): where it was passed from (world ft). Null when none.
+   */
+  incomingPass(id: string, t: number): { x: number; z: number } | null {
+    const ps = this.plans
+    let lo = 0
+    let hi = ps.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (ps[mid]!.cue.absT < t - PASS_RECEIVE_S) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < ps.length; i++) {
+      const c = ps[i]!.cue
+      if (c.absT - PASS_PRESENT_S > t) break
+      if (c.kind === 'pass' && c.targetId === id) return { x: normXtoWorld(c.nx), z: normYtoWorld(c.ny) }
+    }
+    return null
   }
 
   /** Advance from game clock `prev` to `now` (seconds of game time). */
@@ -280,33 +587,86 @@ export class Choreographer {
   private anticipate(p: PlannedCue, late: number): void {
     const c = p.cue
     if (c.kind === 'faceoff') {
+      // the centres crouch over the dot, squared up to each other; everyone
+      // else within ~30 ft sets in a lighter crouch (wingers on the hashes, D back)
+      const fx = normXtoWorld(c.nx)
+      const fz = normYtoWorld(c.ny)
       this.faceoffCrouchers = this.faceoffTakers(c)
-      for (const a of this.faceoffCrouchers) a.layer?.play('faceoff_crouch')
+      const until = c.absT + 0.3
+      for (const a of this.faceoffCrouchers) {
+        // (the trunk and legs: the stick stays in the two-handed hold, posed over the dot by faceoffPose.ts)
+        a.layer?.play('faceoff_crouch', { bodyOnly: true })
+        // square down the rink over the dot (at the other man himself, a foot off his mark turned them both)
+        a.faceOverride = { angle: Math.atan2(fx - a.worldX.pos >= 0 ? 1 : -1, 0), until }
+      }
+      this.faceoffWingers = []
+      for (const a of this.all()) {
+        if (a.rig.goalie || !a.rig.visible || !a.layer || this.faceoffCrouchers.includes(a)) continue
+        if (Math.hypot(a.worldX.pos - fx, a.worldZ.pos - fz) > 32) continue
+        a.layer.play('faceoff_wing', { bodyOnly: true })
+        this.faceoffWingers.push(a)
+      }
+      return
+    }
+    if (c.kind === 'beaten') {
+      const g = this.goalieDefending(c.nx < 0 ? 'left' : 'right')
+      if (!g?.layer) return
+      const clip = this.beatenClip(g, c)
+      const ct = this.locoClips.goalie?.get(clip)?.contact ?? CLIPS[clip]?.contact ?? 0
+      g.layer.play(clip, { at: Math.max(0, late) })
+      void ct
       return
     }
     if (c.kind === 'save') {
       const g = this.find(c.actorId) ?? this.goalieDefending(c.nx < 0 ? 'left' : 'right')
       if (!g?.layer) return
       let clip = this.saveClip(g, c)
+      // a sliding save (the sim slid him 3+ ft across to it): the pad goes out flat the way he slid, whatever the
+      // height - he gets there on the push, low, and the pad is what stops it
+      const slide = (c.across ?? 0) >= SLIDE_SAVE_FT
+      if (slide) clip = 'g_pad_save'
       if (clip === 'g_pad_save' && g.layer.has('g_pad_save_L')) clip = this.lastLateral > 0 ? 'g_pad_save_L' : 'g_pad_save_R'
+      if (slide) this.lastSlide = { id: c.actorId, at: c.absT, ft: c.across ?? 0, clip }
       const ct = this.locoClips.goalie?.get(clip)?.contact ?? CLIPS[clip]?.contact ?? 0
       g.layer.play(clip, { at: Math.max(0, ct - p.lead + late) })
       return
     }
     const a = this.find(c.actorId)
     if (!a?.layer || !p.clip) return
-    a.layer.play(p.clip, { at: late })
+    if (c.kind === 'deke') this.onDeke?.(c, !!c.targetId && !!this.find(c.targetId)?.rig.goalie)
+    const rate = p.speed ?? 1
+    // Keep the two-hand hold under the wide torso clip until the lower glove releases.
+    a.layer.play(p.clip, { at: late * rate, speed: rate, bodyOnly: p.clip === 'deke_wide' })
+    if (c.kind === 'poke' && c.fromBehind && c.targetId) {
+      // the back-checker's stick lift: he reaches past the carrier's hip for the stick, turned onto him (he is
+      // skating the same way: the turn is small and never breaks his stride)
+      const t = this.find(c.targetId)
+      if (t) a.faceOverride = { angle: Math.atan2(t.worldX.pos + t.vx * 0.15 - a.worldX.pos, t.worldZ.pos + t.vz * 0.15 - a.worldZ.pos), until: c.absT + 0.3 }
+    }
+    if (c.kind === 'hit' && c.targetId) {
+      // the hitter squares up to his man so the clip's turned-in shoulder meets him (through the facing spring)
+      const t = this.find(c.targetId)
+      if (t) a.faceOverride = { angle: Math.atan2(t.worldX.pos - a.worldX.pos, t.worldZ.pos - a.worldZ.pos), until: c.absT + 0.25 }
+    }
   }
 
   private contact(p: PlannedCue): void {
     const c = p.cue
     if (c.kind === 'faceoff') {
-      const w = this.find(c.actorId)
-      for (const a of this.faceoffCrouchers) {
-        if (a === w) a.layer?.play('faceoff_draw', { at: CLIPS.faceoff_draw!.contact ?? 0 })
-        else a.layer?.stop('faceoff_crouch')
-      }
+      // the draw is a battle: on a tie-up (the engine's, else ~40% of draws,
+      // stable per faceoff) both centres lock sticks and lean a shoulder in, and
+      // the winner pulls it back a beat later; otherwise he wins it clean
+      const tie = c.tieUp ?? hash01(`${c.actorId}@${c.absT.toFixed(2)}#tie`) < 0.4
+      // Both stay down over it while the sticks fight for the puck (faceoffPose.ts centreBlade draws the clash, the
+      // pull and the lock); the legs come up as the pose lets go. (The draw and tie-up clips swung the stick with
+      // the chest turned away from the dot, a body's width from where the puck was.)
+      const cue = { t: c.absT, set: c.absT, x: 0, z: 0, winner: c.actorId, loser: c.loserId, tieUp: tie }
+      const up = (a: ChoreoActor, clip: string, role: FaceoffRole) =>
+        this.pending.push({ at: c.absT + leaveAt(cue, role, a.playerId ?? '') + FACEOFF_POSE.outS * 0.4, run: () => a.layer?.stop(clip) })
+      for (const a of this.faceoffCrouchers) up(a, 'faceoff_crouch', 'centre')
+      for (const a of this.faceoffWingers) up(a, 'faceoff_wing', 'wing')
       this.faceoffCrouchers = []
+      this.faceoffWingers = []
       return
     }
     if (c.kind === 'hit') return this.resolveHit(c)
@@ -314,15 +674,34 @@ export class Choreographer {
   }
 
   private resolveHit(c: ActionCue): void {
-    const hitter = this.find(c.actorId)
+    const hitter = c.actorId ? this.find(c.actorId) : null
     const target = c.targetId ? this.find(c.targetId) : null
     if (!target?.layer) return
     const rel = hitter ? Math.hypot(hitter.vx - target.vx, hitter.vz - target.vz) : 12
     const wx = normXtoWorld(c.nx)
     const wz = normYtoWorld(c.ny)
-    // the engine's own impact + kind when it has them (agent engine), else read it from the closing speed
-    const plan = hitPlan(rel, distToBoards(wx, wz), c.force, c.hitKind)
-    target.layer.play(plan.target, { weight: plan.target === 'hit_stagger' ? 0.55 + 0.45 * plan.hardness : 1 })
+    // the impulse runs from the hitter into the target (else along the hitter's
+    // travel, else the target's own recoil): it picks the way he goes down
+    let dx = hitter ? target.worldX.pos - hitter.worldX.pos : 0
+    let dz = hitter ? target.worldZ.pos - hitter.worldZ.pos : 0
+    if (Math.hypot(dx, dz) < 0.5) {
+      dx = hitter ? hitter.vx : target.vx
+      dz = hitter ? hitter.vz : target.vz
+    }
+    // (the engine's own contact line when it says: the drawn men turn round each other fast at contact, so their
+    // places in this one frame were up to 90 degrees off it)
+    if (this.directedHits && c.push) {
+      dx = c.push.x
+      dz = c.push.z
+    }
+    const push = Math.hypot(dx, dz) > 1e-3 ? hitPushDir(dx, dz, target.angle) : 'back'
+    // the engine's own impact + kind + knockdown when it has them (agent engine), else read it from the closing speed
+    const plan = hitPlan(rel, distToBoards(wx, wz), c.force, c.hitKind, push, c.knockdown, c.pinned)
+    // reactions scale with the impact: a light hit only part-weights the stagger
+    // (directedHits: the renderer throws his trunk along the push, hitBody.ts; the clip rocks him one way whatever
+    // side he is hit from, so it only adds its arms and its feet)
+    const clipK = !this.directedHits ? 1 : plan.target === 'hit_stagger' ? 0.4 : plan.target.startsWith('hit_stumble') ? 0.5 : 1
+    target.layer.play(plan.target, { weight: (plan.target === 'hit_stagger' ? 0.45 + 0.55 * plan.hardness : 1) * clipK })
     const meta = CLIPS[plan.target]!
     const len = (meta.hold ?? 0) + 1.2 + (meta.next ? 1.4 : 0)
     if (plan.pinned) {
@@ -332,30 +711,68 @@ export class Choreographer {
       const face = Math.abs(wz) / 42.5 > Math.abs(wx) / 100 ? (wz > 0 ? 0 : Math.PI) : wx > 0 ? Math.PI / 2 : -Math.PI / 2
       target.faceOverride = { angle: wrapAngle(face), until: this.clock + len }
     }
-    if (plan.target !== 'hit_stagger') {
-      target.followHL = plan.target === 'hit_fall' ? 0.9 : 0.35
+    // Classic engine: the stream doesn't move the bodies at a hit, so a knocked
+    // down player's root trails the sim on a slower spring (he slides). The
+    // agent engine's physics already moves them — follow the stream as is.
+    if (c.force === undefined && plan.target !== 'hit_stagger') {
+      target.followHL = plan.target.startsWith('hit_fall') ? 0.9 : 0.35
       this.pending.push({ at: this.clock + len, run: () => (target.followHL = this.baseFollowHL) })
+    }
+    if (this.onHit) {
+      // how long the physics owns the body: a fall until the get-up takes over,
+      // a pin for the whole pin, a stagger for its clip (or the sim's commitment)
+      const span = target.layer.span(plan.target) ?? 0.8
+      const down = plan.target.startsWith('hit_fall')
+      const holdS = down ? Math.max(0.5, span - 0.15) : plan.pinned ? Math.max(0.6, span) : Math.max(0.35, Math.min(span, c.receiverS ?? span) * 0.8)
+      this.onHit({ cue: c, hitter, target, dirX: dx, dirZ: dz, x: wx, z: wz, hardness: plan.hardness, knockdown: down, pinned: plan.pinned, battle: c.hitKind === 'battle', holdS,
+        // the get-up plays the way the physics left him lying (on his back: head behind him; on his front: head ahead),
+        // through the facing spring; the sim's facing takes him back once he is up
+        face: (headYaw) => { target.faceOverride = { angle: wrapAngle(plan.target === 'hit_fall_fwd' ? headYaw : headYaw + Math.PI), until: this.clock + 2.6 } },
+      })
     }
   }
 
   private celebrate(c: ActionCue): void {
     const scorer = this.find(c.actorId)
-    if (scorer?.layer) scorer.layer.play(celebrationFor(c.actorId))
-    if (scorer) {
-      // linemates who are close join in for a hug a beat later
-      for (const a of this.all()) {
-        if (a === scorer || a.rig.goalie || !a.rig.visible || a.team !== scorer.team || !a.layer) continue
-        const d = Math.hypot(a.worldX.pos - scorer.worldX.pos, a.worldZ.pos - scorer.worldZ.pos)
-        if (d < 14) this.pending.push({ at: this.clock + 0.9 + d * 0.05, run: () => a.layer?.play('celly_hug') })
-      }
+    // (owner, 2026-12-14: "the celly close-up happened before the camera zoomed in on the player"): the broadcast
+    // holds on the play for GOAL_SEQ.celly (1.1 s) before it cuts to the scorer, so his celebration starts
+    // CELLY_AFTER_GOAL_S after the goal, once the close-up is on him; his shot's follow-through plays out until then
+    const run = () => {
+      if (!scorer?.layer) return
+      // the shot's follow-through ends here (its grip lock would hold the hands on the stick)
+      for (const n of scorer.layer.playing) if (n.startsWith('shot_') || n === 'pass') scorer.layer.stop(n)
+      // owner rigs play celebrations baked on their own skeleton (import_owner_assets.py)
+      const energy = this.goalEnergy(c.absT)
+      if (energy > 0) scorer.layer.play(celebrationFor(c.actorId))
     }
-    const g = this.goalieDefending(c.nx < 0 ? 'left' : 'right')
-    if (g?.layer) this.pending.push({ at: this.clock + 0.7, run: () => g.layer?.play('g_dejected') })
+    if (scorer?.layer) { if (CELLY.delay > 0) this.pending.push({ at: this.clock + CELLY.delay, run }); else run() }
+    // Shoulder contact is driven by actual arrival in the renderer.
+    // (the beaten goalie: his reach plays out, then the renderer slumps him over his stance - head down, a shake,
+    // then a look up at the clock - goalieDejected in rink3dRenderer; the old g_dejected clip stood him bolt upright)
+  }
+
+  /**
+   * The goalie on a goal (2026-12-07): the try that matches how he was beaten.
+   * Still travelling, down from the first save, or gone with a deke: the pad
+   * kicked out toward the side it went in (he is stretching back). Screened or
+   * tipped: he drops where he stands. Set and beaten clean: the glove or the
+   * blocker on that side, a beat late.
+   */
+  private beatenClip(g: ChoreoActor, c: ActionCue): string {
+    // the puck's side as the goalie sees it: his left is the catching glove
+    const dz = normYtoWorld(c.ny) - g.worldZ.pos
+    const dx = normXtoWorld(c.nx) - g.worldX.pos
+    const lateral = dx * Math.cos(g.angle) - dz * Math.sin(g.angle)
+    this.lastLateral = lateral
+    return beatenClipFor(c.beatHow ?? 'cleanBeat', lateral, (n) => !!g.layer?.has(n))
   }
 
   private saveClip(g: ChoreoActor, c: ActionCue): string {
-    const tx = c.shotTarget ? normXtoWorld(c.shotTarget.x) : normXtoWorld(c.nx)
-    const tz = c.shotTarget ? normYtoWorld(c.shotTarget.y) : normYtoWorld(c.ny)
+    // (the sim says where the puck met him since 2026-12-07: the reach is to that side;
+    // the shot's target used to be the middle of the goal line, 11 ft behind him)
+    const aim = c.saveAt ?? c.shotTarget
+    const tx = aim ? normXtoWorld(aim.x) : normXtoWorld(c.nx)
+    const tz = aim ? normYtoWorld(aim.y) : normYtoWorld(c.ny)
     const dx = tx - g.worldX.pos
     const dz = tz - g.worldZ.pos
     // the goalie's left (catching glove) in world space
@@ -366,6 +783,12 @@ export class Choreographer {
   }
 
   private faceoffTakers(c: ActionCue): ChoreoActor[] {
+    // the engine names both centres (winner + loser): take those when they are on the ice
+    if (c.loserId) {
+      const w = this.find(c.actorId)
+      const l = this.find(c.loserId)
+      if (w?.layer && l?.layer) return [w, l]
+    }
     const fx = normXtoWorld(c.nx)
     const fz = normYtoWorld(c.ny)
     const pick = (team: 'home' | 'away') => {
@@ -419,7 +842,10 @@ export class Choreographer {
       if (actor.stopAccum === 0) actor.stopFrom = sp + decel * dt
       actor.stopAccum += dt
     } else actor.stopAccum = 0
-    if (actor.stopCooldown === 0 && actor.stopAccum >= 0.12 && wantsHockeyStop(actor.stopFrom, decel) && actor.layer.bodyBusy() === 0) {
+    // (not over a swing: a shooter who digs in as he lets go lost his whole follow-through
+    // to the stop, and stood with the stick upright like a cane at the release)
+    const swinging = actor.layer.playing.some((n) => !CLIPS[n]?.loop && !CLIPS[n]?.bodyOnly)
+    if (!swinging && actor.stopCooldown === 0 && actor.stopAccum >= 0.12 && wantsHockeyStop(actor.stopFrom, decel) && actor.layer.bodyBusy() === 0) {
       // a touch slower than authored: the Blender stop swings the hips ~19°/frame
       actor.layer.play('hockey_stop', { speed: 0.8 })
       actor.stopCooldown = 3
@@ -433,13 +859,14 @@ export class Choreographer {
     const gclips = this.locoClips.goalie
     const loco = this.loco
     const owner = this.ownerLoco
-    // Owner imports: the authored skating / stance cycles carry their own arms
-    // and stick handling (retargeted together from the source), so they drive
-    // arms + stick too — the renderer's carry IK is only the fallback under
-    // them. An action clip that re-grips the stick by IK (a Blender shot or
-    // pass on an owner rig) takes the arms back in proportion to its weight.
+    // Owner imports: the authored skating / stance cycles drive the whole body
+    // (torso too), but NOT the skaters' stick and arms: their one-handed carry
+    // held the stick out in front like a lance on every skater (owner, reel S1).
+    // The stick and hands come from the grip the sim's situation calls for
+    // (gripState.ts → athlete.ts); action clips still swing the stick on top.
+    // Owner goalies keep their authored stance arms + stick.
     const skate = (B: Record<BoneName, THREE.Bone>, part: 'body' | 'stick' | 'arms', k = 1) => {
-      if (clips && !actor.rig.goalie && loco !== 'code') blendLocomotion(B, clips, actor, loco, owner, part, k)
+      if (clips && !actor.rig.goalie && loco !== 'code' && part === 'body') blendLocomotion(B, clips, actor, loco, owner, part, k)
       if (gclips && actor.rig.goalie && gclips.has('g_stance')) blendGoalieLocomotion(B, gclips, actor, part, k)
     }
     return {
@@ -452,9 +879,12 @@ export class Choreographer {
         actor.layer?.blendStick(B)
       },
       arms: (B) => {
-        if (owner) skate(B, 'arms', 1 - (actor.layer?.ikArmsWeight() ?? 0))
+        if (owner) skate(B, 'arms')
         actor.layer?.blendArms(B)
       },
+      grip: () => actor.layer?.gripWeights() ?? NO_GRIP,
+      // the stick as the playing clips hold it in the hands (rideGrip.ts; skaters with glove data use it)
+      ride: () => (actor.rig.goalie || !actor.layer || !actor.rig.restOff ? null : actor.layer.ride(actor.rig.restOff)),
     }
   }
 }
@@ -483,7 +913,7 @@ export function blendLocomotion(
   const back = sp > 1 ? Math.max(0, -Math.cos(wrapAngle(vAng - facing))) : 0
   // + = toward the player's left (his +X = (cos θ, −sin θ) in world X/Z)
   const lateral = owner && sp > 1 ? Math.sin(wrapAngle(vAng - facing)) : 0
-  const w = locomotionWeights({ speed: a.speedSm, turnRate: a.turnSm, backward: back, decel: 0, lateral }) as Record<string, number>
+  const w = locomotionWeights({ speed: a.speedSm, turnRate: a.turnSm, backward: back, decel: st.decel ?? 0, lateral }) as Record<string, number>
   if (owner && clips.has('skate_idle')) {
     // an owner rig idles in its own stance instead of the Blender glide
     w['skate_idle'] = w['skate_glide']!

@@ -21,6 +21,9 @@ import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
+import { extractHeader, type SaveHeader } from './saveHeader'
+
+export type { SaveHeader, SaveRecord } from './saveHeader'
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -30,15 +33,6 @@ const GZIP_MAGIC_0 = 0x1f
 const GZIP_MAGIC_1 = 0x8b
 
 const SLOT_PATTERN = /^[a-z0-9-]{1,40}$/i
-
-/** Optional header fields surfaced in the save list (pulled from the snapshot). */
-export interface SaveHeader {
-  saveName?: string
-  teamName?: string
-  year?: number
-  phase?: string
-  savedAt?: string
-}
 
 export interface SaveListEntry {
   slot: string
@@ -102,31 +96,39 @@ export async function readSave(slot: string): Promise<string> {
   }
 }
 
-/** Pull the display header out of a parsed snapshot, tolerating any shape. */
-function extractHeader(parsed: unknown): SaveHeader {
-  const header: SaveHeader = {}
-  if (typeof parsed !== 'object' || parsed === null) return header
-  const s = parsed as Record<string, unknown>
-  if (typeof s['saveName'] === 'string') header.saveName = s['saveName']
-  if (typeof s['savedAt'] === 'string') header.savedAt = s['savedAt']
-  if (typeof s['phase'] === 'string') header.phase = s['phase']
-  if (typeof s['year'] === 'number') header.year = s['year']
-  // Team name lives inside the serialized league data, keyed by userTeamId.
+/**
+ * Reads one save file's header. The app installs the worker-thread reader (index.ts): unpacking and parsing a
+ * career takes seconds, and on the main process it hung the window ("not responding") at every launch. Default:
+ * in process (tests).
+ */
+export type HeaderReader = (path: string) => Promise<SaveHeader>
+let readHeader: HeaderReader = async (path) => extractHeader(JSON.parse(await readSlotJson(path)))
+export function setHeaderReader(reader: HeaderReader): void {
+  readHeader = reader
+}
+
+/** Headers already read, kept by file time and size so an unchanged save is never parsed twice. Bump the version
+ *  when extractHeader gains a field. Outside saves/ so it can never be taken for a slot. */
+const HEADER_CACHE_VERSION = 1
+interface HeaderCache { version: number; entries: Record<string, { mtimeMs: number; sizeBytes: number; header: SaveHeader }> }
+const headerCachePath = (): string => join(app.getPath('userData'), 'save-headers.json')
+
+async function readHeaderCache(): Promise<HeaderCache['entries']> {
   try {
-    const leagueData = s['leagueData'] as { teams?: Array<[string, unknown]> } | undefined
-    const entry = leagueData?.teams?.find(([id]) => id === s['userTeamId'])
-    const name = (entry?.[1] as { name?: unknown } | undefined)?.name
-    if (typeof name === 'string') header.teamName = name
+    const c = JSON.parse(await fs.readFile(headerCachePath(), 'utf8')) as HeaderCache
+    return c.version === HEADER_CACHE_VERSION && c.entries && typeof c.entries === 'object' ? c.entries : {}
   } catch {
-    /* header stays partial — listing must never fail on one odd save */
+    return {} // none yet, or damaged: the saves are read again
   }
-  return header
 }
 
 /** All readable saves, newest first. Corrupt or unparseable files are skipped. */
 export async function listSaves(): Promise<SaveListEntry[]> {
   const dir = savesDir()
   const files = await fs.readdir(dir)
+  const cached = await readHeaderCache()
+  const next: HeaderCache['entries'] = {}
+  let changed = false
   const entries: SaveListEntry[] = []
   for (const file of files) {
     if (!file.endsWith('.json')) continue
@@ -135,11 +137,19 @@ export async function listSaves(): Promise<SaveListEntry[]> {
     try {
       const path = join(dir, file)
       const stat = await fs.stat(path)
-      const header = extractHeader(JSON.parse(await readSlotJson(path)))
+      const hit = cached[slot]
+      const fresh = hit !== undefined && hit.mtimeMs === stat.mtimeMs && hit.sizeBytes === stat.size
+      const header = fresh ? hit.header : await readHeader(path)
+      if (!fresh) changed = true
+      next[slot] = { mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header }
       entries.push({ slot, mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header })
     } catch {
       continue
     }
+  }
+  if (changed || Object.keys(cached).some((k) => !(k in next))) {
+    const tmp = `${headerCachePath()}.${process.pid}.tmp`
+    await fs.writeFile(tmp, JSON.stringify({ version: HEADER_CACHE_VERSION, entries: next })).then(() => fs.rename(tmp, headerCachePath())).catch(() => { /* only a cache */ })
   }
   entries.sort((a, b) => b.mtimeMs - a.mtimeMs)
   return entries

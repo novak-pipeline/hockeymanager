@@ -29,6 +29,20 @@ import type { XY } from '@domain'
 
 export type ShapeStrength = '5v5' | '5v4'
 
+/**
+ * The game SITUATION a template depicts. A template only scores frames in its
+ * own situation — the puck at the point during an entry is a rush, not point
+ * possession; the puck just outside the blue line on the way in is a rush,
+ * not a regroup. Classified by the analyzer from the stream alone:
+ *   breakout  — possession in the team's own zone, settled (≥ 1 s)
+ *   regroup   — puck in the neutral zone / own blue line, the carrier NOT
+ *               skating up ice (holding, circling back, D-to-D), with
+ *               possession ≥ 2 s (right after a turnover it is a transition)
+ *   rush      — the first 2 s after a zone entry off a transition
+ *   settledOz — in their zone ≥ 4 s after the entry (cycle, point, PP set-up)
+ */
+export type ShapeSituation = 'breakout' | 'regroup' | 'rush' | 'settledOz'
+
 export interface RolePoint {
   role: string
   x: number
@@ -45,6 +59,14 @@ export interface ShapeTemplate {
   puck: XY
   /** A frame matches when its puck is within this many feet of `puck`. */
   radiusFt: number
+  /** The situation it depicts (absent: any frame with the puck in radius). */
+  situation?: ShapeSituation
+  /**
+   * Who has the puck in the diagram (a D walking the line, a winger low on
+   * the wall). A frame whose carrier plays the other position is a different
+   * play and is not scored against this template.
+   */
+  carrier?: 'D' | 'F'
   /** The possessing team's skaters. */
   attack: RolePoint[]
   /** The defending team's skaters (same frame). */
@@ -54,6 +76,8 @@ export interface ShapeTemplate {
 export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   {
     id: 'breakoutWall',
+    situation: 'breakout',
+    carrier: 'D',
     label: 'Breakout up the wall vs 1-2-2 forecheck',
     system: 'D retrieval, wall-side winger on the half-wall, C swinging low; forecheck 1-2-2',
     strength: '5v5',
@@ -76,6 +100,8 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'ozLowCycle',
+    situation: 'settledOz',
+    carrier: 'F',
     label: 'Low cycle vs box+1 zone coverage',
     system: 'F1 on the wall low, F2 low support, F3 net-front, D at the points; box+1 D-zone',
     strength: '5v5',
@@ -98,6 +124,8 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'ozPointShot',
+    situation: 'settledOz',
+    carrier: 'D',
     label: 'Point possession vs collapsing box',
     system: 'D walks the line, net-front screen, wall and weak-side low support; wingers take point lanes',
     strength: '5v5',
@@ -120,6 +148,8 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'nzRegroup',
+    situation: 'regroup',
+    carrier: 'D',
     label: 'Neutral-zone regroup vs 1-2-2',
     system: 'D-to-D regroup, forwards swinging with speed across the lanes; 1-2-2 neutral-zone forecheck',
     strength: '5v5',
@@ -142,6 +172,8 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'rushEntry',
+    situation: 'rush',
+    carrier: 'F',
     label: 'Three-lane rush entering vs 2 D + backcheck',
     system: 'Wide-lane carrier, middle-lane drive to the net, far-lane driver, trailer; D gap up, F backcheck',
     strength: '5v5',
@@ -164,6 +196,7 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'pp131',
+    situation: 'settledOz',
     label: 'Power play 1-3-1 vs PK box',
     system: 'Half-wall flank, top (Q), weak-side one-timer flank, bumper, net-front; 4-man box shading strong side',
     strength: '5v4',
@@ -185,15 +218,19 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
   },
   {
     id: 'ppUmbrella',
+    situation: 'settledOz',
     label: 'Power play umbrella vs PK diamond',
     system: 'Three across the top (point + two flanks), net-front, low bumper; diamond PK',
     strength: '5v4',
     puck: { x: 32, y: 4 },
     radiusFt: 12,
+    // (W3 S8: the flanks at the tops of the circles, 51 ft, where the
+    // one-timer is a look - they were drawn at 40, between the circles and
+    // the blue line, closer to a second and third point man than a flank)
     attack: [
       { role: 'point (puck)', x: 32, y: 4 },
-      { role: 'flank strong', x: 40, y: 30 },
-      { role: 'flank weak', x: 40, y: -30 },
+      { role: 'flank strong', x: 51, y: 29 },
+      { role: 'flank weak', x: 51, y: -29 },
       { role: 'net-front', x: 84, y: 0 },
       { role: 'low bumper', x: 72, y: 18 }
     ],
@@ -202,6 +239,29 @@ export const SHAPE_TEMPLATES: readonly ShapeTemplate[] = [
       { role: 'side strong', x: 64, y: 18 },
       { role: 'side weak', x: 64, y: -18 },
       { role: 'bottom (net-front)', x: 82, y: 0 }
+    ]
+  },
+  {
+    // W3 S8: the overload power play (strong-side triangle), against the box
+    id: 'ppOverload',
+    situation: 'settledOz',
+    label: 'Power play overload vs PK box',
+    system: 'Strong-side triangle (point, half-wall, goal line), net-front, a weak-side man at the back door; 4-man box shifted to the puck',
+    strength: '5v4',
+    puck: { x: 57, y: 33 },
+    radiusFt: 14,
+    attack: [
+      { role: 'half-wall (puck)', x: 57, y: 33 },
+      { role: 'point (strong)', x: 36, y: 20 },
+      { role: 'goal line (strong)', x: 80, y: 25 },
+      { role: 'net-front', x: 83, y: -3 },
+      { role: 'weak-side back door', x: 76, y: -15 }
+    ],
+    defend: [
+      { role: 'F strong (pressure)', x: 50, y: 24 },
+      { role: 'F weak (slot / seam)', x: 50, y: -4 },
+      { role: 'D strong (low)', x: 76, y: 16 },
+      { role: 'D weak (net-front)', x: 80, y: -6 }
     ]
   }
 ]
@@ -287,7 +347,9 @@ export function scoreShapes(
   attack: readonly XY[],
   defend: readonly XY[],
   accums: Record<string, ShapeAccum>,
-  templates: readonly ShapeTemplate[] = SHAPE_TEMPLATES
+  templates: readonly ShapeTemplate[] = SHAPE_TEMPLATES,
+  situation: ShapeSituation | null = null,
+  carrier: 'D' | 'F' | null = null
 ): void {
   const flip = puck.y < 0 ? -1 : 1
   const pk = { x: puck.x, y: puck.y * flip }
@@ -296,6 +358,8 @@ export function scoreShapes(
   if (!strength) return
   for (const t of templates) {
     if (t.strength !== strength) continue
+    if (t.situation && situation !== null && t.situation !== situation) continue
+    if (t.carrier && carrier !== null && t.carrier !== carrier) continue
     if (Math.hypot(pk.x - t.puck.x, pk.y - t.puck.y) > t.radiusFt) continue
     const a = attack.map((p) => ({ x: p.x, y: p.y * flip }))
     const d = defend.map((p) => ({ x: p.x, y: p.y * flip }))

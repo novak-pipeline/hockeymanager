@@ -39,6 +39,35 @@ export interface DevelopmentRow {
   /** #174: the prospect's individual development focus (a GM directive that
    *  biases his growth). Absent = under the club/team default. */
   focus?: import('@engine/league/practice').PracticeFocus
+  /** Unsigned: when his rights run out, in words. */
+  rightsLine?: string
+  /** His rights run out at the coming deadline. */
+  rightsFinal?: boolean
+  /** The deadline year, for sorting. */
+  rightsYear?: number
+  /** A first contract can be offered to him today. */
+  signable?: boolean
+  /** Why it can't, when it can't. */
+  signReason?: string
+  /** Where he sits in the system, 1 = top of the list. */
+  orgRank?: number
+  /** The staff's call on an unsigned man: the key, a label and the sentence. */
+  advice?: import('@engine/league/entryLevel').ProspectAdvice
+  adviceLabel?: string
+  adviceLine?: string
+  /** The GM has told the AGM to close him. */
+  agmSigns?: boolean
+}
+
+/** A farm man worth a decision whose deal is running out. */
+export interface FarmDealRow {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  rights: 'RFA' | 'UFA'
+  /** Where the deal stands, as a short label. */
+  when: string
 }
 
 /** One recommended roster move from the "ask the coach to set the roster" advice. */
@@ -70,6 +99,8 @@ export interface DevelopmentCenterView {
    *  NHL/AHL (junior, college, Europe). Surfaces prospects you control but who
    *  aren't on a farm roster yet. */
   systemElsewhere: DevelopmentRow[]
+  /** Farm men worth keeping with a deal running out. Optional/additive. */
+  farmDeals?: FarmDealRow[]
 }
 
 /** Major-junior / development leagues a prospect "ages out" of by ~20. */
@@ -101,45 +132,54 @@ export function systemDevPlan(
   const path = prospectPathway(leagueAbbr, age)
   const league = leagueAbbr && leagueAbbr !== '—' ? leagueAbbr : path === 'college' ? 'college' : path === 'europe' ? 'Europe' : 'junior'
 
-  // Where he is on his pathway.
+  // Where he is on his pathway. Two plain sentences, no em-dash chain (the
+  // 2026-10 audit counted four in one line). A veteran is not "developing",
+  // and a 31-year-old in the KHL is not "raw for the AHL" (audit F11).
+  const veteran = age >= 25
   let where: string
   if (path === 'junior') {
     const yrsLeft = Math.max(0, 20 - age)
-    if (age <= 17) where = `${age}yo — years away; let him lead in ${league}`
-    else if (age >= 20) where = `${age}yo — ages out of junior after this season`
-    else where = `${age}yo — ~${yrsLeft} yr${yrsLeft === 1 ? '' : 's'} of ${league} left`
+    if (age <= 17) where = `${age}, years away. Let him lead in ${league}.`
+    else if (age >= 20) where = `${age}, and this is his last junior season.`
+    else where = `${age}, with about ${yrsLeft} ${yrsLeft === 1 ? 'year' : 'years'} of ${league} left.`
   } else if (path === 'college') {
     const yrsLeft = Math.max(0, 22 - age)
     where = yrsLeft > 0
-      ? `${age}yo — ~${yrsLeft} yr${yrsLeft === 1 ? '' : 's'} of ${league} eligibility left`
-      : `${age}yo — final ${league} season; turns pro after`
+      ? `${age}, with about ${yrsLeft} ${yrsLeft === 1 ? 'year' : 'years'} of ${league} eligibility left.`
+      : `${age}, in his final ${league} season. He turns pro after it.`
   } else {
-    where = `${age}yo, developing in ${league}`
+    where = veteran ? `${age}, playing in ${league}.` : `${age}, developing in ${league}.`
   }
 
   // Recommended next step, driven by CEILING (so quality is reflected) with a
   // current-ability read for "ready now". ECHL is reserved for genuine depth
   // ceilings or a raw player who's about to turn pro — not every young prospect.
   let step: string
-  if (ceiling >= 3) {
+  if (veteran) {
+    step = ceiling >= 3
+      ? 'Big-league calibre now.'
+      : ceiling >= 2.5
+        ? 'A farm regular who could fill in with the big club.'
+        : ceiling >= 2 ? 'A farm depth player.' : 'A lower-minors player.'
+  } else if (ceiling >= 3) {
     step = ovr >= 64
-      ? 'AHL-ready with real NHL upside — push him onto the farm and up the depth chart'
-      : 'a genuine NHL ceiling — keep developing him, then onto the farm'
+      ? 'Pro-ready with real big-league upside. Push him onto the farm and up the depth chart.'
+      : 'A genuine big-league ceiling. Keep developing him, then onto the farm.'
   } else if (ceiling >= 2.5) {
-    step = 'projects as an AHL regular with a shot at the NHL fringe'
+    step = 'Projects as a farm regular with a shot at the big-league fringe.'
   } else if (ceiling >= 2) {
-    step = 'an AHL depth projection — useful org body'
+    step = 'Projects as farm depth.'
   } else {
-    step = 'organisational depth — an ECHL ceiling for now'
+    step = 'Organisational depth with a lower-minors ceiling for now.'
   }
   // A raw player about to turn pro may need ECHL seasoning first (overrides above).
-  const turningProSoon = (path === 'junior' && age >= 20) || (path === 'college' && age >= 22) || path === 'europe'
-  if (turningProSoon && ovr < 58 && ceiling >= 2) {
-    step = 'raw for the AHL — an ECHL stint to find his feet, then a call-up'
+  const turningProSoon = (path === 'junior' && age >= 20) || (path === 'college' && age >= 22) || (path === 'europe' && age <= 23)
+  if (turningProSoon && !veteran && ovr < 58 && ceiling >= 2) {
+    step = 'Raw for the farm. A stint in the lower minors to find his feet, then a call-up.'
   }
 
   void currentStars
-  return `${where} — ${step}.`
+  return `${where} ${step}`
 }
 
 function devNote(p: Player, location: 'NHL' | 'AHL' | 'Junior', upside: number, tier: ProjectionTier): string {
@@ -154,12 +194,12 @@ function devNote(p: Player, location: 'NHL' | 'AHL' | 'Junior', upside: number, 
     // with a high ceiling isn't "dominating", he's a developmental bet. (Claiming he
     // dominates contradicts a ½-star current rating right next to it.)
     if (upside >= 2.5) return 'High-end upside — a priority prospect to develop.'
-    if (upside >= 1.5) return 'Developing well in the AHL; needs more seasoning.'
-    return 'Earning his minutes in the AHL; depth projection.'
+    if (upside >= 1.5) return 'Developing well on the farm; needs more seasoning.'
+    return 'Earning his minutes on the farm; depth projection.'
   }
   // NHL
-  if (p.age <= 21 && upside >= 2) return 'Ahead of schedule in the NHL — protect his ice time.'
-  if (upside >= 2) return 'Big upside remaining; trending up with NHL minutes.'
+  if (p.age <= 21 && upside >= 2) return 'Ahead of schedule in the big league — protect his ice time.'
+  if (upside >= 2) return 'Big upside remaining; trending up with big-league minutes.'
   if (upside >= 1) return 'Still rounding into form; room to grow.'
   if (tier === 'Star' || tier === 'Key') return 'Nearing his ceiling — a cornerstone piece.'
   // "Finished product" only fits a player old enough to have actually peaked — a
@@ -184,6 +224,8 @@ export interface BuildDevelopmentArgs {
   /** Players whose rights the club holds but who play outside the NHL/AHL, with
    *  the club they currently skate for. */
   systemElsewhere?: Array<{ player: Player; clubAbbrev: string; leagueAbbr?: string }>
+  /** Farm men worth a decision whose deal is running out. */
+  farmDeals?: FarmDealRow[]
 }
 
 export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentCenterView {
@@ -271,5 +313,6 @@ export function buildDevelopmentCenter(args: BuildDevelopmentArgs): DevelopmentC
     progress,
     rosterAdvice: args.rosterAdvice ?? { callUps: [], sendDowns: [] },
     systemElsewhere,
+    ...(args.farmDeals ? { farmDeals: args.farmDeals } : {}),
   }
 }

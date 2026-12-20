@@ -1,59 +1,63 @@
 /**
- * CLUB PICKER (playtest F6, step 2) — choosing the job, not scrolling a list.
+ * NEW CAREER, steps 2 and 3 — the club, then the contract (playtest F6;
+ * front-end redesign 2026-12).
  *
- * The old picker was a flat grid of 32 identical tiles sorted by rating, with
- * no way to search, no way to group by conference, and nothing that told you
- * what taking that job would actually be like. Picking your club is the single
- * most consequential decision in the game and it should read that way.
+ * Step 2: every club as a crest tile, ordered by preseason projection, with a
+ * standing brief on the one under the cursor: what the job is, the cap
+ * picture, the names you inherit. Arrow keys move through the grid and the
+ * brief follows; Enter on a club moves to the offer.
  *
- * So: search, sort and conference filter over the grid, and a standing panel
- * that briefs you on the club under the cursor — where the league has them,
- * what the board will therefore expect, and how hard the job is.
+ * Step 3: the offer itself, laid out like the contract it is, with one
+ * deliberate Sign button. Nothing commits until then (no double-click to start
+ * a career you were only inspecting).
  *
- * Everything shown comes from TeamInfo, which the worker already returns; no
- * new engine surface.
+ * Data: TeamInfo from the worker (projection rank is derived from the squad
+ * rating, which is never shown as a number).
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { TeamInfo } from '../../worker/protocol'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
-import { useSceneArt } from './TitleScreen'
-import { t, useT } from '../i18n'
+import { fmtMoney } from '../components/format'
+import { ClubCrest, KeyHints, MenuBackdrop, Steps, clubVars, useMenuNav } from '../components/MenuKit'
+import { getLanguage, localeOf, t, useT } from '../i18n'
 
-type Sort = 'rating' | 'name' | 'division'
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, '0')}`
+function ordinal(n: number): string {
+  if (getLanguage() !== 'en') return `${n}.`
+  const s = ['th', 'st', 'nd', 'rd']
+  const v = n % 100
+  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`
 }
 
-/** What the job is, read off where the league has this club. Rank is the
- *  honest input: the board's patience follows the same number. */
-function situation(rank: number, total: number): { label: string; tone: string; brief: string } {
+const POS: Record<string, string> = { C: 'C', LW: 'LW', RW: 'RW', D: 'D', LD: 'D', RD: 'D', G: 'G' }
+
+/** What the job is, read off where the preseason projection has the club. */
+function situation(rank: number, total: number): { key: string; label: string; brief: string } {
   const pct = rank / total
   if (pct <= 0.16) {
     return {
+      key: 'win',
       label: t('picker.sit.winNow'),
-      tone: 'var(--amber)',
       brief: t('picker.sit.winNowBrief'),
     }
   }
   if (pct <= 0.4) {
     return {
+      key: 'push',
       label: t('picker.sit.push'),
-      tone: 'var(--green)',
       brief: t('picker.sit.pushBrief'),
     }
   }
   if (pct <= 0.7) {
     return {
+      key: 'bubble',
       label: t('picker.sit.bubble'),
-      tone: 'var(--cyan)',
       brief: t('picker.sit.bubbleBrief'),
     }
   }
   return {
+    key: 'rebuild',
     label: t('picker.sit.rebuild'),
-    tone: 'var(--violet-h)',
     brief: t('picker.sit.rebuildBrief'),
   }
 }
@@ -61,18 +65,17 @@ function situation(rank: number, total: number): { label: string; tone: string; 
 export function ClubPickerScreen(props: {
   teams: TeamInfo[]
   busy: boolean
-  onPick: (team: TeamInfo) => void
+  onPick: (team: TeamInfo, opts?: { boardCanFire: boolean }) => void
   onBack: () => void
+  /** First-season mentor (docs/MENTOR.md): the assistant GM's notes through year one. */
+  mentor?: boolean
+  setMentor?: (on: boolean) => void
 }): JSX.Element {
-  const art = useSceneArt('arena-night')
-  useT()
+  const [stage, setStage] = useState<'browse' | 'contract'>('browse')
   const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<Sort>('rating')
   const [conf, setConf] = useState<string>('all')
-  const [selected, setSelected] = useState<string | null>(props.teams[0]?.teamId ?? null)
+  const [selected, setSelected] = useState<string | null>(null)
 
-  // League rank is fixed by squad rating regardless of how the grid is sorted —
-  // "3rd of 32" must not change when you sort the page alphabetically.
   const rankOf = useMemo(() => {
     const m = new Map<string, number>()
     ;[...props.teams].sort((a, b) => b.strength - a.strength).forEach((t, i) => m.set(t.teamId, i + 1))
@@ -86,155 +89,337 @@ export function ClubPickerScreen(props: {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const rows = props.teams.filter((t) => {
-      if (conf !== 'all' && t.conference !== conf) return false
-      if (!q) return true
-      return (
-        t.name.toLowerCase().includes(q) ||
-        t.city.toLowerCase().includes(q) ||
-        t.abbreviation.toLowerCase().includes(q) ||
-        t.division.toLowerCase().includes(q)
-      )
-    })
-    return rows.sort((a, b) => {
-      if (sort === 'name') return a.name.localeCompare(b.name)
-      if (sort === 'division') {
-        return a.conference.localeCompare(b.conference) ||
-          a.division.localeCompare(b.division) ||
-          b.strength - a.strength
-      }
-      return b.strength - a.strength
-    })
-  }, [props.teams, query, sort, conf])
+    return props.teams
+      .filter((t) => {
+        if (conf !== 'all' && t.conference !== conf) return false
+        if (!q) return true
+        return [t.name, t.city, t.abbreviation, t.division].some((s) => s.toLowerCase().includes(q))
+      })
+      .sort((a, b) => (rankOf.get(a.teamId) ?? 0) - (rankOf.get(b.teamId) ?? 0))
+  }, [props.teams, query, conf, rankOf])
 
   const club = props.teams.find((t) => t.teamId === selected) ?? shown[0] ?? null
-  const rank = club ? rankOf.get(club.teamId) ?? props.teams.length : 0
-  const sit = club ? situation(rank, props.teams.length) : null
+  const total = props.teams.length
+
+  if (stage === 'contract' && club) {
+    return (
+      <ContractStep
+        club={club}
+        rank={rankOf.get(club.teamId) ?? total}
+        total={total}
+        busy={props.busy}
+        mentor={props.mentor ?? true}
+        {...(props.setMentor ? { setMentor: props.setMentor } : {})}
+        onSign={(boardCanFire) => props.onPick(club, { boardCanFire })}
+        onBack={() => setStage('browse')}
+      />
+    )
+  }
 
   return (
-    <div className="picker2" style={art ? { backgroundImage: `url(${art})` } : undefined}>
-      <div className="title-scrim" />
-      <div className="picker2-inner">
-        <header className="picker2-head">
-          <button className="setup-back" onClick={props.onBack} disabled={props.busy}>
-            <Icon size={14}><Icons.Back /></Icon> {t('common.back')}
-          </button>
-          <div className="setup-step">{t('picker.step2')}</div>
-          <h1 className="setup-title">{t('picker.title')}</h1>
-        </header>
+    <BrowseStep
+      teams={props.teams}
+      shown={shown}
+      club={club}
+      rankOf={rankOf}
+      total={total}
+      conferences={conferences}
+      conf={conf}
+      setConf={setConf}
+      query={query}
+      setQuery={setQuery}
+      busy={props.busy}
+      onSelect={setSelected}
+      onChoose={(t) => { setSelected(t.teamId); setStage('contract') }}
+      onBack={props.onBack}
+    />
+  )
+}
 
-        <div className="picker2-tools">
-          <input
-            className="input picker2-search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('picker.search')}
-            aria-label={t('picker.searchAria')}
-          />
-          <select
-            className="input picker2-select"
-            value={conf}
-            onChange={(e) => setConf(e.target.value)}
-            aria-label={t('picker.confAria')}
-          >
-            <option value="all">{t('picker.allConf')}</option>
-            {conferences.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select
-            className="input picker2-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            aria-label={t('picker.sortAria')}
-          >
-            <option value="rating">{t('picker.sortRating')}</option>
-            <option value="name">{t('picker.sortName')}</option>
-            <option value="division">{t('picker.sortDivision')}</option>
-          </select>
-          <span className="picker2-count">{t('picker.count', { shown: shown.length, total: props.teams.length })}</span>
-        </div>
+function BrowseStep(props: {
+  teams: TeamInfo[]
+  shown: TeamInfo[]
+  club: TeamInfo | null
+  rankOf: Map<string, number>
+  total: number
+  conferences: string[]
+  conf: string
+  setConf: (c: string) => void
+  query: string
+  setQuery: (q: string) => void
+  busy: boolean
+  onSelect: (id: string) => void
+  onChoose: (t: TeamInfo) => void
+  onBack: () => void
+}): JSX.Element {
+  const rootRef = useRef<HTMLDivElement>(null)
+  useT()
+  useMenuNav(rootRef, { onBack: props.onBack, enabled: !props.busy })
+  const { club, total } = props
+  const rank = club ? props.rankOf.get(club.teamId) ?? total : 0
+  const sit = club ? situation(rank, total) : null
+  const dense = props.teams.length > 20
 
-        <div className="picker2-body">
-          <div className="picker2-grid">
-            {shown.map((t) => {
-              const r = rankOf.get(t.teamId) ?? 0
+  return (
+    <div className="menu-root menu-flow nc-pick" ref={rootRef}>
+      <MenuBackdrop scene="fe-gantry" tone="work" />
+
+      <header className="nc-top mk-enter">
+        <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
+          <Icon size={16}><Icons.Back /></Icon> {t('steps.world')}
+        </button>
+        <Steps current={2} />
+        <span className="nc-top-spacer" />
+      </header>
+
+      <main className="nc-body nc-pick-body">
+        <section className="nc-main mk-enter d1">
+          <div className="nc-pick-head">
+            <div>
+              <h1 className="nc-title">{t('picker.title')}</h1>
+              <p className="nc-sub">{t('picker.sub')}</p>
+            </div>
+            <div className="nc-filters">
+              <div className="mk-chips" role="tablist" aria-label={t('picker.confAria')}>
+                {['all', ...props.conferences].map((c) => (
+                  <button
+                    key={c}
+                    className={`mk-chip${props.conf === c ? ' on' : ''}`}
+                    onClick={() => props.setConf(c)}
+                    role="tab"
+                    aria-selected={props.conf === c}
+                  >
+                    {c === 'all' ? t('picker.all') : c}
+                  </button>
+                ))}
+              </div>
+              <label className="nc-search">
+                <Icon size={16}><Icons.Search /></Icon>
+                <input
+                  value={props.query}
+                  onChange={(e) => props.setQuery(e.target.value)}
+                  placeholder={t('picker.search')}
+                  aria-label={t('picker.searchAria')}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className={`nc-grid${dense ? ' dense' : ''}`}>
+            {props.shown.map((t, i) => {
+              const r = props.rankOf.get(t.teamId) ?? 0
+              const s = situation(r, total)
+              const on = club?.teamId === t.teamId
               return (
                 <button
                   key={t.teamId}
-                  className={`club-card${club?.teamId === t.teamId ? ' on' : ''}`}
-                  onClick={() => setSelected(t.teamId)}
+                  className={`nc-club club-card${on ? ' on' : ''}`}
+                  style={clubVars(t.colors)}
+                  onFocus={() => props.onSelect(t.teamId)}
+                  // Moving the mouse (not a cursor left resting where the grid
+                  // appears) picks the club, and takes focus so the keyboard
+                  // ring and the brief always agree.
+                  onMouseMove={(e) => { if (!on) { props.onSelect(t.teamId); e.currentTarget.focus({ preventScroll: true }) } }}
+                  onClick={() => props.onChoose(t)}
                   disabled={props.busy}
-                  // No double-click-to-commit here on purpose: a stray second
-                  // click on a club you were only inspecting would start a
-                  // career you did not choose, and there is no undo. Taking
-                  // the job is the brief panel's deliberate CTA.
+                  data-nav
+                  {...(i === 0 ? { 'data-nav-default': true } : {})}
                 >
-                  <span
-                    className="club-card-crest"
-                    style={{ background: hex(t.colors.primary), borderColor: hex(t.colors.secondary) }}
-                  >
-                    {t.abbreviation}
-                  </span>
-                  <span className="club-card-id">
-                    <span className="club-card-name">{t.name}</span>
-                    <span className="club-card-meta">{t.conference} · {t.division}</span>
-                  </span>
-                  <span className="club-card-rating">
-                    <span className="club-card-strength">{t.strength}</span>
-                    <span className="club-card-rank">#{r}</span>
-                  </span>
+                  <ClubCrest name={t.name} abbr={t.abbreviation} colors={t.colors} size={dense ? 34 : 48} />
+                  <span className="nc-club-name">{t.name}</span>
+                  <span className="nc-club-meta">{t.division || t.city}</span>
+                  <span className={`nc-club-proj s-${s.key}`}>{ordinal(r)}</span>
                 </button>
               )
             })}
-            {shown.length === 0 && (
-              <p className="savemgr-empty">{t('picker.noMatch', { query })}</p>
+            {props.shown.length === 0 && (
+              <div className="nc-empty">
+                <strong>{t('picker.noMatch', { query: props.query })}</strong>
+                <button className="mk-ghost" onClick={() => { props.setQuery(''); props.setConf('all') }}>
+                  {t('picker.showAll', { count: props.teams.length })}
+                </button>
+              </div>
             )}
           </div>
+        </section>
 
-          <aside className="picker2-brief">
-            {club && sit ? (
-              <>
-                <div
-                  className="brief-crest"
-                  style={{ background: hex(club.colors.primary), borderColor: hex(club.colors.secondary) }}
-                >
-                  {club.abbreviation}
+        <aside className="nc-brief mk-enter d2" style={clubVars(club?.colors)} aria-live="polite">
+          {club && sit ? (
+            <>
+              <div className="nc-brief-head">
+                <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} size={88} />
+                <div className="nc-brief-id">
+                  <h2 className="nc-brief-name">{club.name}</h2>
+                  <div className="nc-brief-place">
+                    {club.city}{club.division ? ` · ${t('picker.division', { division: club.division })}` : ''}
+                  </div>
+                  <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>
                 </div>
-                <h2 className="brief-name">{club.name}</h2>
-                <div className="brief-place">{club.city} · {club.conference}, {club.division}</div>
-
-                <div className="brief-stats">
-                  <span>
-                    <strong>{club.strength}</strong>
-                    <span className="brief-stat-label">{t('picker.squadRating')}</span>
-                  </span>
-                  <span>
-                    <strong>{rank}<span className="brief-of">/{props.teams.length}</span></strong>
-                    <span className="brief-stat-label">{t('picker.leagueRank')}</span>
-                  </span>
+              </div>
+              <p className="nc-brief-text">{sit.brief}</p>
+              <div className="nc-meter">
+                <div className="nc-meter-label"><span>{t('picker.projection')}</span><strong>{t('picker.rankOf', { rank: ordinal(rank), total })}</strong></div>
+                <div className="nc-proj-strip" aria-hidden>
+                  {Array.from({ length: total }, (_, i) => (
+                    <i key={i} className={`s-${situation(i + 1, total).key}${i + 1 === rank ? ' on' : ''}`} />
+                  ))}
                 </div>
-
-                <div className="brief-sit" style={{ color: sit.tone, borderColor: sit.tone }}>
-                  {sit.label}
+              </div>
+              {club.payroll !== undefined && club.salaryCap ? (
+                <div className="nc-meter">
+                  <div className="nc-meter-label">
+                    <span>{t('picker.capSpace')}</span>
+                    <strong className={club.salaryCap - club.payroll < 0 ? 'bad' : undefined}>{fmtMoney(club.salaryCap - club.payroll)}</strong>
+                  </div>
+                  <div className="nc-cap-bar" aria-hidden>
+                    <i style={{ width: `${Math.min(100, (club.payroll / club.salaryCap) * 100)}%` }} />
+                  </div>
+                  <div className="nc-cap-legend"><span>{t('picker.payroll', { amount: fmtMoney(club.payroll) })}</span><span>{t('picker.cap', { amount: fmtMoney(club.salaryCap) })}</span></div>
                 </div>
-                <p className="brief-text">{sit.brief}</p>
-
-                <button
-                  className="btn btn-hero btn-lg brief-cta"
-                  onClick={() => props.onPick(club)}
-                  disabled={props.busy}
-                >
-                  {props.busy ? t('picker.taking') : t('picker.take', { club: club.name })}
-                </button>
-                {props.busy && (
-                  <p className="setup-progress">{t('picker.progress')}</p>
+              ) : null}
+              <dl className="nc-facts">
+                {club.topSkater && <Fact label={t('picker.bestSkater')} value={`${club.topSkater.name}, ${POS[club.topSkater.position] ?? club.topSkater.position}`} />}
+                {club.starterGoalie && <Fact label={t('picker.startingGoalie')} value={club.starterGoalie.name} />}
+                {club.avgAge !== undefined && <Fact label={t('picker.avgAge')} value={club.avgAge.toLocaleString(localeOf(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} />}
+                {club.arena && (
+                  <Fact label={t('picker.homeRink')} value={club.arenaCapacity ? `${club.arena} (${club.arenaCapacity.toLocaleString(localeOf())})` : club.arena} />
                 )}
-              </>
-            ) : (
-              <p className="savemgr-empty">{t('picker.pickHint')}</p>
-            )}
-          </aside>
-        </div>
-      </div>
+              </dl>
+              <button className="mk-cta nc-cta" onClick={() => props.onChoose(club)} disabled={props.busy}>
+                {t('picker.readOffer')} <Icon size={18}><Icons.ChevronRight /></Icon>
+              </button>
+            </>
+          ) : (
+            <div className="nc-empty">{t('picker.noneSelected')}</div>
+          )}
+        </aside>
+      </main>
+
+      <footer className="nc-bar slim mk-enter d2">
+        <KeyHints hints={[['←↑↓→', t('keys.browse')], ['Enter', t('keys.readOffer')], ['Esc', t('keys.back')]]} />
+      </footer>
+    </div>
+  )
+}
+
+function Fact(props: { label: string; value: string; tone?: 'bad' | undefined }): JSX.Element {
+  return (
+    <div className="nc-fact">
+      <dt>{props.label}</dt>
+      <dd className={props.tone === 'bad' ? 'bad' : undefined}>{props.value}</dd>
+    </div>
+  )
+}
+
+function ContractStep(props: {
+  club: TeamInfo
+  rank: number
+  total: number
+  busy: boolean
+  mentor: boolean
+  setMentor?: (on: boolean) => void
+  onSign: (boardCanFire: boolean) => void
+  onBack: () => void
+}): JSX.Element {
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Career setting: may the board fire you? On by default; off is honest about
+  // it on the GM Career screen ("Job security: off").
+  const [canFire, setCanFire] = useState(true)
+  useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
+  useT()
+  const { club } = props
+  const sit = situation(props.rank, props.total)
+  const space = club.payroll !== undefined && club.salaryCap ? club.salaryCap - club.payroll : null
+
+  return (
+    <div className="menu-root menu-flow nc-contract" ref={rootRef}>
+      <MenuBackdrop scene="fe-board" tone="work" />
+
+      <header className="nc-top mk-enter">
+        <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
+          <Icon size={16}><Icons.Back /></Icon> {t('contract.back')}
+        </button>
+        <Steps current={3} />
+        <span className="nc-top-spacer" />
+      </header>
+
+      <main className="nc-offer-wrap">
+        <article className="nc-offer mk-enter d1" style={clubVars(club.colors)}>
+          <div className="nc-offer-band" aria-hidden />
+          <div className="nc-offer-mark" aria-hidden>
+            <ClubCrest abbr="" colors={club.colors} size={420} />
+          </div>
+          <header className="nc-offer-head">
+            <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} size={76} />
+            <div>
+              <div className="nc-offer-kicker">{t('contract.kicker')}</div>
+              <h1 className="nc-offer-club">{club.name}</h1>
+              <div className="nc-offer-place">
+                {club.city}{club.conference ? ` · ${t('contract.conference', { conference: club.conference })}` : ''}
+              </div>
+            </div>
+          </header>
+
+          <dl className="nc-terms">
+            <div><dt>{t('contract.position')}</dt><dd>{t('contract.gm')}</dd></div>
+            <div><dt>{t('contract.reportsTo')}</dt><dd>{t('contract.board')}</dd></div>
+            <div><dt>{t('contract.starts')}</dt><dd>{t('contract.startsWhen')}</dd></div>
+            <div><dt>{t('picker.projection')}</dt><dd>{t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>
+            <div>
+              <dt>{t('contract.canFire')}</dt>
+              <dd>
+                <button className={`mk-chip${canFire ? ' on' : ''}`} onClick={() => setCanFire(true)} disabled={props.busy} data-nav>{t('contract.on')}</button>{' '}
+                <button className={`mk-chip${!canFire ? ' on' : ''}`} onClick={() => setCanFire(false)} disabled={props.busy} data-nav>{t('contract.off')}</button>
+              </dd>
+            </div>
+            <div><dt>{t('picker.capSpace')}</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>
+            <div>
+              <dt>{t('contract.inherit')}</dt>
+              <dd>
+                {[club.topSkater?.name, club.starterGoalie?.name ? t('contract.inGoal', { name: club.starterGoalie.name }) : null]
+                  .filter(Boolean).join(', ') || t('contract.asItStands')}
+              </dd>
+            </div>
+          </dl>
+
+          <section className="nc-mandate">
+            <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>
+            <p>{sit.brief}</p>
+          </section>
+
+          {props.setMentor && (
+            <label className="nc-mentor">
+              <input
+                type="checkbox"
+                data-nav
+                checked={props.mentor}
+                onChange={(e) => props.setMentor?.(e.target.checked)}
+                disabled={props.busy}
+              />
+              <span className="nc-mentor-text">
+                <span className="nc-mentor-name">{t('contract.mentor', { state: props.mentor ? t('contract.on') : t('contract.off') })}</span>
+                <span className="nc-mentor-note">
+                  {t('contract.mentorNote')}
+                </span>
+              </span>
+            </label>
+          )}
+
+          <footer className="nc-sign-row">
+            <p className="nc-sign-note">
+              {t('contract.signNote')}
+            </p>
+            <button className="mk-cta nc-sign brief-cta" onClick={() => props.onSign(canFire)} disabled={props.busy} data-nav data-nav-default>
+              <Icon size={18}><Icons.Signing /></Icon>
+              {props.busy ? t('contract.signing') : t('contract.sign')}
+            </button>
+          </footer>
+        </article>
+      </main>
+
+      <footer className="nc-bar slim mk-enter d2">
+        <KeyHints hints={[['Enter', t('keys.sign')], ['Esc', t('keys.backClubs')]]} />
+      </footer>
     </div>
   )
 }

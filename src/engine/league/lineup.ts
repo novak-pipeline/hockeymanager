@@ -210,15 +210,50 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
     else holes.push(s)
   }
 
+  const isFwd = (p: Player): boolean =>
+    p.position !== 'G' && p.position !== 'D'
+  const isDef = (p: Player): boolean =>
+    p.position === 'D'
+
+  // A man left out of position by an earlier shortage goes home when his own
+  // group has a hole. Pass 1 keeps him (a GM may want a D on the wing), but
+  // otherwise his partner plays two slots while a healthy forward sits. A full
+  // lineup has no hole, so a deliberate miscast is never touched.
+  const wantsForward = (s: SlotRef): boolean => s.prefer === 'C' || s.prefer === 'W'
+  let fwdHoles = holes.filter(wantsForward).length
+  let defHoles = holes.length - fwdHoles
+  for (const s of slots) {
+    if (holes.includes(s)) continue
+    const p = get(s.row[s.col])
+    if (!p) continue
+    if (wantsForward(s) ? isDef(p) && defHoles > 0 : isFwd(p) && fwdHoles > 0) {
+      if (wantsForward(s)) defHoles--
+      else fwdHoles--
+      used.delete(p.id)
+      holes.push(s)
+    }
+  }
+
   // Pass 2: fill holes. A position-correct body ALWAYS beats a miscast one — we
   // would sooner double-shift a forward onto a wing than drop a defenceman there
   // (and vice versa), so a D never ends up at LW while any forward is available.
   // Tiers per hole: (1) unused, right position; (2) double-shift, right position;
   // (3) unused, wrong position; (4) double-shift, anyone; (5) emergency goalie.
-  const isFwd = (p: Player): boolean =>
-    p.position !== 'G' && p.position !== 'D'
-  const isDef = (p: Player): boolean =>
-    p.position === 'D'
+
+  //
+  // Who double-shifts matters. A skater in two slots gets two slots' shifts and
+  // two slots' shots, so handing the extra shift to the best man available put
+  // a short club's star on 42 minutes a night and 96 goals. The extra shift goes
+  // to whoever has the fewest slots so far, then to the depth end of the group.
+  const holeSet = new Set(holes)
+  const shiftsOf = new Map<PlayerId, number>()
+  for (const s of slots) {
+    if (holeSet.has(s)) continue
+    const id = s.row[s.col]
+    if (id) shiftsOf.set(id, (shiftsOf.get(id) ?? 0) + 1)
+  }
+  const doubleShift = (pool: Player[], pref: (a: Player, b: Player) => number): Player | undefined =>
+    [...pool].sort((a, b) => (shiftsOf.get(a.id) ?? 0) - (shiftsOf.get(b.id) ?? 0) || pref(b, a))[0]
 
   let unused = healthySkaters.filter((p) => !used.has(p.id))
   for (const s of holes) {
@@ -231,9 +266,9 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
 
     const replacement: Player | undefined =
       free(unused.filter(rightPos)).sort(pref)[0] ??
-      free(healthySkaters.filter(rightPos)).sort(pref)[0] ??
+      doubleShift(free(healthySkaters.filter(rightPos)), pref) ??
       free(unused.filter((p) => !rightPos(p))).sort(pref)[0] ??
-      free(healthySkaters).sort(pref)[0] ??
+      doubleShift(free(healthySkaters), pref) ??
       healthyGoalies[0]
 
     if (!replacement) continue // nobody healthy at all; leave the hole
@@ -241,6 +276,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
       s.row[s.col] = replacement.id
       changed = true
     }
+    shiftsOf.set(replacement.id, (shiftsOf.get(replacement.id) ?? 0) + 1)
     used.add(replacement.id)
     unused = unused.filter((p) => p.id !== replacement.id)
   }

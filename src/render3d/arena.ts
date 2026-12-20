@@ -6,16 +6,25 @@
  * Draw-call budget (static): ~31. The crowd is 3 instanced draws.
  */
 
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
-import { rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
-import { buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron } from './textures'
+import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
+import type { ArenaArt } from './arenaArt'
+import { ImpostorCrowd, type CrowdReact, type FanSeat } from './crowdImpostor'
+
+/** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
+export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
 
 export const BOARD_H = 3.5
 export const GLASS_H = 6
 export const NET_X = 89
+/** Width (ft) of the glass pane that flexes when a man is driven into the boards. */
+const FLEX_W = 10
 
 const OUTLINE = rinkOutline(RINK_HALF_L, RINK_HALF_W, RINK_CORNER_R, 14)
 
@@ -58,6 +67,49 @@ function reflective<T extends THREE.Object3D>(o: T): T {
   return o
 }
 
+/** The two team benches sit on the far boards (z > 0), 30 ft each, centred on x = -26 and +26: no glass in front of them (men hop the boards there). */
+const BENCH_OPEN = { x0: 11, x1: 41 } as const
+function atBench(x: number, z: number): boolean {
+  return z > 30 && Math.abs(x) > BENCH_OPEN.x0 && Math.abs(x) < BENCH_OPEN.x1
+}
+/**
+ * The boards' straights are one long panel each, so the opening is cut in the material: nothing
+ * of it is drawn in front of a bench.
+ */
+// The sliding gate cuts through both the dasher and the pane above it.
+const gateShader = `
+uniform vec2 boxDoors;
+void gate(vec3 p) {
+  float gap = p.x < 0.0 ? boxDoors.x : boxDoors.y;
+  if (p.z < -40.0 && abs(abs(p.x) - 9.0) < gap * 1.85) discard;
+}`
+function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.Vector2 }): T {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.boxDoors = doors
+    const NL = String.fromCharCode(10)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>' + NL + 'vBenchW = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>' + NL + 'varying vec3 vBenchW;' + gateShader)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + NL + `gate(vBenchW); if (vBenchW.z > 30.0 && abs(vBenchW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vBenchW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
+    if (mat.transparent) {
+      // More of the bowl reflects at grazing angles. Keep play legible
+      // through the near glass and leave the opaque top rail alone.
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float grazing = 1.0 - abs(dot(normalize(vViewPosition), normal));
+        diffuseColor.a += 0.16 * grazing * grazing;
+        // A cool band of reflected ice on the glass, following the viewing angle.
+        vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+        float strip = 1.0 - smoothstep(0.0, 0.065, abs(ray.y + 0.48));
+        outgoingLight += vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip;
+        #include <opaque_fragment>`)
+    }
+  }
+  mat.customProgramCacheKey = () => mat.transparent ? 'bench-glass' : 'open-at-benches'
+  return mat
+}
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -65,12 +117,83 @@ export class Arena {
   readonly reflectUniforms = {
     tReflect: { value: null as THREE.Texture | null },
     uReflectMatrix: { value: new THREE.Matrix4() },
-    uReflectStrength: { value: 0.45 },
+    /** Light panels and pools painted on the ice by its shader (1 = as built, 0 = the real lights only). */
+    uPanels: { value: 1 },
+    uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
   /** Goal-light housings behind each net: [-X end, +X end]. */
   readonly goalLamps: THREE.MeshStandardMaterial[] = []
+  /** The two nets' frames ([-X end, +X end]) and their ring after the puck rings the iron (ringNet). */
+  private readonly netFrames: THREE.Group[] = []
+  private readonly netRings: Array<{ t: number; amp: number; bar: boolean }> = [{ t: 9, amp: 0, bar: false }, { t: 9, amp: 0, bar: false }]
   private readonly crowdUniforms = { uTime: { value: 0 }, uExcite: { value: 0 } }
+  /** W3 S7: the near dasher softened around board play (x: centre, y: half-width ft, z: strength 0..1). */
+  private readonly boxDoors = { value: new THREE.Vector2() }
+  setBoxDoor(side: 'home' | 'away', open: number): void {
+    this.boxDoors.value[side === 'home' ? 'x' : 'y'] = open
+  }
+  private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
   private ribbonTex: THREE.CanvasTexture | null = null
+  private iceMap: THREE.Texture | null = null
+  private iceLogo: (CanvasImageSource & { width: number; height: number }) | null = null
+  /** Art style (artStyle.ts): a freshly flooded sheet, no skate scuffs. Off = the default look. */
+  private cleanIce = false
+
+  /** Repaint the ice with the home club's logo at centre ice (null = the league roundel). */
+  setCenterLogo(img: (CanvasImageSource & { width: number; height: number }) | null): void {
+    if (!this.iceMap) return
+    this.iceLogo = img
+    this.iceMap.image = buildIceCanvas({ centerLogo: img, clean: this.cleanIce })
+    this.iceMap.needsUpdate = true
+  }
+
+  /** Art-style look test: repaint the sheet clean (no scuffs). */
+  setCleanIce(on: boolean): void {
+    if (this.cleanIce === on) return
+    this.cleanIce = on
+    this.setCenterLogo(this.iceLogo)
+  }
+
+  private homeLogo: LogoImage | null = null
+  private awayLogo: LogoImage | null = null
+  private dasherTex: THREE.CanvasTexture | null = null
+  private readonly benchBanners: Array<{ tex: THREE.CanvasTexture; home: boolean }> = []
+  /** Home-colour accents: video-board rings, the bowl trim bands. */
+  private readonly accentMats: THREE.MeshStandardMaterial[] = []
+
+  /**
+   * Club branding around the building (mod logo-pack images; null = none):
+   * the home logo at centre ice, on every third dasher panel (the fictional
+   * sponsors stay in between), on the ribbon board and on the banners behind
+   * the benches; both logos on the video board's matchup.
+   */
+  setLogos(logos: { home?: LogoImage | null; away?: LogoImage | null }): void {
+    if (logos.home !== undefined) {
+      this.homeLogo = logos.home
+      this.setCenterLogo(logos.home)
+      if (this.dasherTex) {
+        this.dasherTex.image = buildDasherCanvas(logos.home)
+        this.dasherTex.needsUpdate = true
+      }
+    }
+    if (logos.away !== undefined) this.awayLogo = logos.away
+    this.repaintClubArt()
+  }
+
+  /** Ribbon, bench banners, accents and the video board — after a logo or colour change. */
+  private repaintClubArt(): void {
+    if (this.ribbonTex) {
+      this.ribbonTex.image = buildRibbonCanvas(this.homeColor, this.homeLogo)
+      this.ribbonTex.needsUpdate = true
+    }
+    for (const b of this.benchBanners) {
+      b.tex.image = buildBenchBannerCanvas(b.home ? this.homeColor : this.awayColor, b.home ? this.homeLogo : this.awayLogo ?? null)
+      b.tex.needsUpdate = true
+    }
+    for (const m of this.accentMats) m.emissive.setHex(this.homeColor)
+    this.jumboKey = ''
+    if (this.rafterBanners.length) this.paintRafters()
+  }
   private jumboCanvas: HTMLCanvasElement | null = null
   private jumboTex: THREE.CanvasTexture | null = null
   private jumboKey = ''
@@ -80,7 +203,21 @@ export class Arena {
   readonly blobTex: THREE.CanvasTexture
   private readonly envRT: THREE.WebGLRenderTarget
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, colors: { home: number; away: number }) {
+  /** The impostor crowd + seats (arena art present), else null: the procedural crowd. */
+  private impostors: ImpostorCrowd | null = null
+  private seats: { mesh: THREE.InstancedMesh; light: Float32Array } | null = null
+  private readonly rafters = new THREE.Group()
+  private rafterBanners: RafterBanner[] = []
+
+  /**
+   * @param art the arena art (npm run build:arena; arenaArt.ts) — the impostor crowd, seats,
+   *   CC0 bowl textures, rafter banners. null = today's procedural arena, unchanged.
+   */
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    colors: { home: number; away: number },
+    private readonly art: ArenaArt | null = null
+  ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.blobTex = srgb(new THREE.CanvasTexture(buildBlobCanvas())) as THREE.CanvasTexture
@@ -89,14 +226,35 @@ export class Arena {
     this.buildBoards()
     this.buildNets()
     this.buildBenches()
+    this.buildPenaltyBoxes()
     this.buildBowl()
     this.buildRig()
     this.buildJumbotron()
     this.group.add(this.ceiling)
+    this.group.add(this.rafters)
+  }
+
+  /** Is the arena art (impostor crowd, seats, banners) in use? */
+  get hasArt(): boolean {
+    return this.art !== null
   }
 
   setCeilingVisible(v: boolean): void {
     this.ceiling.visible = v
+  }
+
+  /** How much the sheet shines (1 = as built). */
+  setIceGloss(k: number): void {
+    const ice = this.group.getObjectByName('ice') as THREE.Mesh | undefined
+    const m = ice?.material
+    if (!(m instanceof THREE.MeshPhysicalMaterial)) return
+    m.clearcoat = k
+    m.specularIntensity = 0.6 * k
+  }
+
+  /** Crowd brightness and tint (artStyle.ts `crowd`). */
+  dimCrowd(bright: number, tint: number): void {
+    this.impostors?.setLight(bright, tint)
   }
 
   get environment(): THREE.Texture {
@@ -172,6 +330,7 @@ export class Arena {
     }
     const aniso = this.renderer.capabilities.getMaxAnisotropy()
     const map = srgb(new THREE.CanvasTexture(buildIceCanvas()))
+    this.iceMap = map
     map.anisotropy = aniso
     const rough = new THREE.CanvasTexture(buildIceRoughnessCanvas())
     rough.anisotropy = aniso
@@ -194,25 +353,46 @@ export class Arena {
       shader.uniforms.tReflect = u.tReflect
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
+      shader.uniforms.uPanels = u.uPanels
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nvarying vec4 vReflectUv;')
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;')
         .replace(
           '#include <opaque_fragment>',
           `{
-  vec2 ruv = vReflectUv.xy / vReflectUv.w;
-  vec2 px = vec2(0.0016, 0.0032);
-  vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
-    + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
-    + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
-  float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
-  float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-  float fres = 0.25 + 0.75 * pow(1.0 - ndv, 3.0);
-  outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+  // Project the reflected view ray onto the light grid. The outer banks
+  // sit above the stands so their highlights travel with a broadcast pan.
+  vec3 eye = inverseTransformDirection(vViewPosition, viewMatrix);
+  vec2 rig = cameraPosition.xz - eye.xz * ((cameraPosition.y + 85.0) / max(eye.y, 0.08));
+  vec2 bank = abs(mod(rig + vec2(11.0, 13.0), vec2(22.0, 26.0)) - vec2(11.0, 13.0));
+  vec2 ice = cameraPosition.xz - eye.xz * (cameraPosition.y / max(eye.y, 0.08));
+  // Broad overlapping cones of white light on a cool ambient sheet.
+  vec2 pools = cos(ice * vec2(0.116, 0.142));
+  float fill = 0.5 + 0.25 * (pools.x + pools.y);
+  // (owner 2026-12-14: the strong pools and hard light panels read as blocky; keep them faint and soft)
+  outgoingLight *= mix(vec3(1.0), mix(vec3(0.94, 0.97, 1.0), vec3(1.03, 1.03, 1.04), fill), uPanels);
+  float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
+  // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
+  float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
+  panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
+  float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
+  outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
+
+  if (uReflectStrength > 0.0) {
+    vec2 ruv = vReflectUv.xy / vReflectUv.w;
+    vec2 px = vec2(0.0016, 0.0032);
+    vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
+      + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
+      + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
+    float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
+    float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+    float fres = 0.30 + 0.70 * pow(1.0 - ndv, 3.0);
+    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+  }
 }
 #include <opaque_fragment>`
         )
@@ -235,21 +415,24 @@ export class Arena {
 
   // ── boards, glass, stanchions ──────────────────────────────────────────
   private buildBoards(): void {
-    const dasher = srgb(new THREE.CanvasTexture(buildDasherCanvas()))
+    const dasher = srgb(new THREE.CanvasTexture(buildDasherCanvas())) as THREE.CanvasTexture
+    this.dasherTex = dasher
     dasher.wrapS = THREE.RepeatWrapping
     dasher.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
-    const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.42, side: THREE.DoubleSide })
+    const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.32, side: THREE.DoubleSide })
     // inner face (ice side) — v 0 at ice, 1 at top of boards
     this.group.add(reflective(sweptMesh([{ o: 0, y: 0 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT)))
     // cap rail + outer skin
     const capMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.5, side: THREE.DoubleSide })
+    for (const m of [faceMat, capMat]) this.softenNearBoards(m)
     this.group.add(reflective(sweptMesh([{ o: 0, y: BOARD_H }, { o: 0, y: BOARD_H + 0.12 }, { o: 0.75, y: BOARD_H + 0.12 }, { o: 0.75, y: 0 }], capMat)))
 
     // glass: faint, reflective, with a bright top edge
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0xdfeaf2,
       transparent: true,
-      opacity: 0.1,
+      forceSinglePass: true,
+      opacity: 0.09,
       // ≥0.15: sharper GGX lobes overflow the half-float buffer under the
       // key light and bloom turns the Inf pixel into a giant white blob
       roughness: 0.16,
@@ -260,12 +443,14 @@ export class Arena {
     })
     const glass = sweptMesh([{ o: 0.35, y: BOARD_H + 0.12 }, { o: 0.35, y: BOARD_H + GLASS_H }], glassMat)
     glass.renderOrder = 2
+    openAtBenches(glassMat, this.boxDoors)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
-    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], edgeMat))
+    this.buildGlassFlex(glassMat, edgeMat)
+    this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat, this.boxDoors)))
 
     // stanchions every ~8 ft (skip the bench doors on the far side)
-    const st = stationsAlong(OUTLINE, 8, 2)
+    const st = stationsAlong(OUTLINE, 8, 2).filter((p) => !atBench(p.x, p.z) && !(p.z < -40 && Math.abs(Math.abs(p.x) - 9) < 2))
     const post = new THREE.BoxGeometry(0.16, GLASS_H, 0.16)
     post.translate(0, BOARD_H + GLASS_H / 2, 0)
     const posts = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.35, metalness: 0.6 }), st.length)
@@ -275,6 +460,154 @@ export class Arena {
       posts.setMatrixAt(i, m)
     })
     this.group.add(posts)
+  }
+
+  /**
+   * W3 S7: board play on the near boards (the camera's side) is hidden by the
+   * dasher - a pinned man's legs, the puck on the wall. While the broadcast
+   * camera's boom is up, the near dasher and cap thin out (a screen-door
+   * dither, no transparency sorting) in a window around the play, so the
+   * pin reads; the glass above (and its flex) is untouched.
+   */
+  private softenNearBoards(mat: THREE.MeshStandardMaterial): void {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.boxDoors = this.boxDoors
+      shader.uniforms.uNearCut = this.nearCutUniform
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vCutWorld;`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_INSTANCING
+  vCutWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+  vCutWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`)
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vCutWorld;
+uniform vec3 uNearCut;
+${gateShader}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  gate(vCutWorld);
+  if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
+    float fx = 1.0 - smoothstep(uNearCut.y * 0.6, uNearCut.y, abs(vCutWorld.x - uNearCut.x));
+    float keep = 1.0 - 0.7 * uNearCut.z * fx;
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (n > keep) discard;
+  }`)
+    }
+    mat.customProgramCacheKey = () => 'near-cut'
+  }
+
+  /** W3 S7: soften the near dasher around world x `x` by `strength` (0 = solid). */
+  setNearCut(strength: number, x: number): void {
+    this.nearCutUniform.value.set(x, 26, Math.max(0, Math.min(1, strength)))
+  }
+
+  // ── glass flex (a body driven into the boards) ─────────────────────────
+  // One 10 ft pane laid over the glass where the man hit the boards: it bows
+  // out and rings down (the glass is near-invisible, so its bright top rail
+  // carries the read). Hidden when still. Visual only; never shatters.
+  private flex: { pane: THREE.Mesh; rail: THREE.Mesh; base: Float32Array; baseRail: Float32Array; t: number; amp: number } | null = null
+
+  private buildGlassFlex(glassMat: THREE.MeshPhysicalMaterial, edgeMat: THREE.MeshStandardMaterial): void {
+    const H = GLASS_H - 0.12
+    const paneGeo = new THREE.PlaneGeometry(FLEX_W, H, 12, 4)
+    paneGeo.translate(0, H / 2, 0)
+    const railGeo = new THREE.BoxGeometry(FLEX_W, 0.1, 0.14, 12, 1, 1)
+    railGeo.translate(0, H, 0)
+    const paneMat = glassMat.clone()
+    paneMat.opacity = 0.16
+    const pane = new THREE.Mesh(paneGeo, paneMat)
+    pane.renderOrder = 2
+    const rail = new THREE.Mesh(railGeo, edgeMat)
+    const g = new THREE.Group()
+    g.add(pane, rail)
+    g.visible = false
+    this.group.add(g)
+    this.flex = {
+      pane, rail,
+      base: (paneGeo.getAttribute('position').array as Float32Array).slice(),
+      baseRail: (railGeo.getAttribute('position').array as Float32Array).slice(),
+      t: 0, amp: 0,
+    }
+  }
+
+  /** A man driven into the boards at (x, z) with impact 0..1: the glass there flexes. */
+  flexGlass(x: number, z: number, impact: number): void {
+    const f = this.flex
+    if (!f) return
+    const b = nearestBoards(x, z, RINK_HALF_L, RINK_HALF_W, RINK_CORNER_R)
+    const g = f.pane.parent!
+    g.position.set(b.x + b.nx * 0.33, BOARD_H + 0.12, b.z + b.nz * 0.33)
+    g.rotation.set(0, Math.atan2(b.nx, b.nz), 0)
+    f.t = 0
+    f.amp = 0.12 + 0.28 * Math.min(1, Math.max(0, impact))
+    g.visible = true
+  }
+
+  /** Advance the flex on game time (0 while paused). */
+  updateFlex(dt: number): void {
+    const f = this.flex
+    if (!f || !f.pane.parent!.visible || dt <= 0) return
+    f.t += dt
+    // a stiff pane: bows out at once, rings at ~6 Hz, settles in under a second
+    const k = Math.exp(-f.t / 0.22) * Math.cos(2 * Math.PI * 6 * f.t) * (1 - Math.exp(-f.t / 0.02))
+    if (Math.abs(k) * f.amp < 0.003 && f.t > 0.2) {
+      f.pane.parent!.visible = false
+      return
+    }
+    const H = GLASS_H - 0.12
+    const bend = (pos: THREE.BufferAttribute, base: Float32Array): void => {
+      const a = pos.array as Float32Array
+      for (let i = 0; i < a.length; i += 3) {
+        const u = (base[i]! + FLEX_W / 2) / FLEX_W
+        const v = Math.min(1, Math.max(0, base[i + 1]! / H))
+        a[i + 2] = base[i + 2]! + f.amp * k * Math.sin(Math.PI * u) * Math.pow(v, 0.8)
+      }
+      pos.needsUpdate = true
+    }
+    bend(f.pane.geometry.getAttribute('position') as THREE.BufferAttribute, f.base)
+    bend(f.rail.geometry.getAttribute('position') as THREE.BufferAttribute, f.baseRail)
+  }
+
+  /** Current flex displacement (ft) at the pane's middle top — for tests/probes. */
+  get flexNow(): number {
+    const f = this.flex
+    if (!f || !f.pane.parent!.visible) return 0
+    return f.amp * Math.exp(-f.t / 0.22) * Math.cos(2 * Math.PI * 6 * f.t) * (1 - Math.exp(-f.t / 0.02))
+  }
+
+  /**
+   * The puck rang the iron (MissedShotEvent.iron, 2026-12-13): the net shudders on its pegs - a post knocks the
+   * frame round on its own spot, the crossbar rocks it back - ringing at ~9 Hz and gone in under half a second.
+   * `amp` 0..1 (the shot's speed).
+   */
+  ringNet(sign: -1 | 1, bar: boolean, amp: number): void {
+    this.netRings[sign < 0 ? 0 : 1] = { t: 0, amp: Math.max(0, Math.min(1, amp)), bar }
+  }
+
+  /** The net's ring now (rad of shudder; probes): 0 at rest. */
+  netRing(sign: -1 | 1): number {
+    const r = this.netRings[sign < 0 ? 0 : 1]!
+    return r.amp * NET_RING.rad * Math.exp(-r.t / NET_RING.decayS) * Math.sin(2 * Math.PI * NET_RING.hz * r.t)
+  }
+
+  updateNets(dt: number): void {
+    for (const sign of [-1, 1] as const) {
+      const i = sign < 0 ? 0 : 1
+      const g = this.netFrames[i]
+      const r = this.netRings[i]!
+      if (!g) continue
+      if (r.t > 1.5) {
+        if (g.rotation.y !== 0 || g.rotation.z !== 0) g.rotation.set(0, 0, 0)
+        continue
+      }
+      r.t += Math.max(0, dt)
+      const a = this.netRing(sign)
+      // a post: round the vertical (the frame twists on its pegs); the bar: about the goal line (it rocks back)
+      g.rotation.set(0, r.bar ? 0 : a, r.bar ? a * sign : 0)
+    }
   }
 
   // ── nets ────────────────────────────────────────────────────────────────
@@ -402,6 +735,7 @@ export class Arena {
       )
       g.add(baseFrame)
       this.group.add(reflective(g))
+      this.netFrames[sign < 0 ? 0 : 1] = g
 
       // goal lamp behind the glass
       const lampMat = new THREE.MeshStandardMaterial({ color: 0x400808, emissive: 0xff1a1a, emissiveIntensity: 0, roughness: 0.3 })
@@ -435,6 +769,14 @@ export class Arena {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(31, 5, 0.6), back)
       wall.position.set(cx, 2.5, z0 + 6.3)
       this.group.add(wall)
+      // the club banner along the wall behind the bench (faces the ice)
+      const home = cx < 0
+      const tex = srgb(new THREE.CanvasTexture(buildBenchBannerCanvas(color))) as THREE.CanvasTexture
+      this.benchBanners.push({ tex, home })
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.95, 0.95, 0.95) }))
+      banner.position.set(cx, 2.7, z0 + 5.98)
+      banner.rotation.y = Math.PI
+      this.group.add(banner)
       const kit = kitFor(color, cx < 0 ? 'home' : 'away')
       for (let i = 0; i < 9; i++) {
         m.compose(new THREE.Vector3(cx - 12 + i * 3 + (i % 2) * 0.4, 1.6, z0 + 5), q, new THREE.Vector3(1.05, 1.05, 1.05))
@@ -449,6 +791,30 @@ export class Arena {
     // there); these block figures stay built for the colour API but are hidden
     fans.visible = false
     this.group.add(fans)
+  }
+
+  /** The penalty boxes: near side, either side of centre (W2: a penalised man
+   *  now has somewhere to go). Matches rink3dRenderer PENALTY_BOX. */
+  private buildPenaltyBoxes(): void {
+    const z0 = -(RINK_HALF_W + 0.75)
+    const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
+    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
+    const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
+    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
+    let n = 0
+    for (const cx of [-9, 9]) {
+      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, (BOARD_H + GLASS_H) / 2, z0 + 0.38))
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
+      floor.position.set(cx, 0.3, z0 - 2.5)
+      this.group.add(floor)
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 1.4), seat)
+      bench.position.set(cx, 1.4, z0 - 4.2)
+      this.group.add(bench)
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4, 0.5), back)
+      wall.position.set(cx, 2, z0 - 5.3)
+      this.group.add(wall)
+    }
+    this.group.add(jambs)
   }
 
   /** Seated figure: torso block + head (head baked slightly darker via vertex colors). */
@@ -486,10 +852,18 @@ export class Arena {
     const stepMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.92, side: THREE.DoubleSide })
     const tiers = [
       // Crowd sits in the spill of the rig, darker than the ice (broadcast look)
-      { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.5 },
-      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.34 },
+      { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.37 },
+      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.24 },
     ]
-    const fans: Array<{ x: number; y: number; z: number; ry: number; light: number }> = []
+    const fans: FanSeat[] = []
+    /** Every seat, filled or not: the art path puts a real seat at each. */
+    const seatRows: FanSeat[] = []
+    const art = this.art
+    if (art?.concrete) {
+      // CC0 concrete (ambientCG) on the risers and treads, 8 ft a tile along the bowl
+      stepMat.map = art.concrete
+      stepMat.color.setHex(0x3a3e47)
+    }
     for (const t of tiers) {
       const prof: ProfilePoint[] = [{ o: t.o0 - 3, y: t.y0 - 1.2 }, { o: t.o0, y: t.y0 }]
       for (let r = 0; r < t.rows; r++) {
@@ -500,24 +874,38 @@ export class Arena {
         const seats = stationsAlong(row, 2.15, rng() * 2)
         seats.forEach((s, i) => {
           if (i % 15 === 7) return // aisle
+          const seat = { x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) }
+          seatRows.push(seat)
           if (rng() < 0.06) return // empty seat
-          fans.push({ x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) })
+          fans.push(seat)
         })
       }
-      const stands = sweptMesh(prof, stepMat)
+      const stands = sweptMesh(prof, stepMat, 0, art?.concrete ? 8 : 1)
       this.group.add(stands)
     }
     // back wall of the lower bowl up to the ribbon
     const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0c0f14, roughness: 0.9, side: THREE.DoubleSide })
     this.group.add(sweptMesh([{ o: 65, y: 29.5 }, { o: 65, y: 33 }, { o: 71, y: 33 }, { o: 71, y: 38 }], fasciaMat))
+    // home-colour trim: a lit band along the front of the lower bowl and under the club-level fascia
+    const trim = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 2.3, side: THREE.DoubleSide })
+    this.accentMats.push(trim)
+    this.group.add(sweptMesh([{ o: 5.95, y: 2.9 }, { o: 5.95, y: 3.65 }], trim, 0, 64))
+    this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
 
     // LED ribbon on the club-level fascia (emissive, scrolls)
-    const ribbonTex = srgb(new THREE.CanvasTexture(buildRibbonCanvas(this.homeColor))) as THREE.CanvasTexture
+    const ribbonTex = srgb(new THREE.CanvasTexture(buildRibbonCanvas(this.homeColor, this.homeLogo))) as THREE.CanvasTexture
     ribbonTex.wrapS = THREE.RepeatWrapping
     this.ribbonTex = ribbonTex
     const ribbonMat = new THREE.MeshBasicMaterial({ map: ribbonTex, side: THREE.DoubleSide, toneMapped: true, color: new THREE.Color(1.6, 1.6, 1.6) })
     this.group.add(sweptMesh([{ o: 70.8, y: 34 }, { o: 70.8, y: 37.4 }], ribbonMat, 0, 64))
 
+    if (art) this.buildArtCrowd(fans, seatRows, art)
+    else this.buildProceduralCrowd(fans, rng)
+    this.buildBowlShell()
+  }
+
+  /** Today's crowd (no arena art): low-poly figures, 3 instanced draws. */
+  private buildProceduralCrowd(fans: FanSeat[], rng: () => number): void {
     // crowd: 3 instanced draws (bodies, faces, hair/caps) sharing one motion shader
     // Tapered 6-sided torso (shoulders narrower than a box, rounded silhouette)
     // + low-poly head: ~44 tris a fan, reads as people rather than blocks.
@@ -564,7 +952,7 @@ export class Arena {
     // winter-coat darks dominate a real crowd; a few whites / brights for texture
     const shirts = [0x1c1f26, 0x16181d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x8b1e2d, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xd8d8d2, 0x9aa0a8]
     const hair = [0x2a1d14, 0x121212, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x6d6d6d]
-    const skin = [0xe0b89a, 0xc99a78, 0xa87555, 0x8a5a3c, 0x5e3b27, 0xf0cdb4]
+    const skin = SKIN_TONES
     const homeKit = kitFor(this.homeColor, 'home')
     const awayKit = kitFor(this.awayColor, 'away')
     const m = new THREE.Matrix4()
@@ -595,7 +983,103 @@ export class Arena {
     heads.frustumCulled = false
     hairs.frustumCulled = false
     this.group.add(bodies, heads, hairs)
+  }
 
+  /**
+   * Arena art: a real seat under every place (filled or not; standing fans leave it showing) and
+   * the impostor crowd (crowdImpostor.ts) — one draw for ~10k fans.
+   */
+  private buildArtCrowd(fans: FanSeat[], seatRows: FanSeat[], art: ArenaArt): void {
+    // seat: pan + back, set back from the fan's anchor so the figure is drawn in front of it
+    const pan = new THREE.BoxGeometry(1.55, 0.22, 0.95)
+    pan.translate(0, 1.38, -0.55)
+    const back = new THREE.BoxGeometry(1.6, 1.35, 0.16)
+    back.rotateX(-0.12)
+    back.translate(0, 2.1, -1.05)
+    const post = new THREE.BoxGeometry(0.3, 1.27, 0.5)
+    post.translate(0, 0.64, -0.7)
+    const geo = mergeGeometries([pan, back, post])!
+    const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
+    const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    const light = new Float32Array(seatRows.length)
+    seatRows.forEach((s, i) => {
+      q.setFromAxisAngle(up, s.ry)
+      m.compose(new THREE.Vector3(s.x, s.y, s.z), q, new THREE.Vector3(1, 1, 1))
+      seats.setMatrixAt(i, m)
+      light[i] = s.light
+    })
+    this.seats = { mesh: seats, light }
+    this.paintSeats()
+    this.group.add(seats)
+    this.impostors = new ImpostorCrowd(fans, art, { home: this.homeColor, away: this.awayColor })
+    this.group.add(this.impostors.mesh)
+  }
+
+  /** Seats in a dark club-tinted plastic, darker up the bowl (they sit in the rig's spill like the fans). */
+  private paintSeats(): void {
+    if (!this.seats) return
+    const { mesh, light } = this.seats
+    const c = new THREE.Color()
+    const tint = new THREE.Color(this.homeColor)
+    for (let i = 0; i < mesh.count; i++) {
+      c.setHex(0x2a2e37).lerp(tint, 0.16).multiplyScalar(0.5 + light[i]! * 0.8)
+      mesh.setColorAt(i, c)
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  }
+
+  /**
+   * Rafter banners (arena art only): the home club's championships and retired numbers, hung
+   * above the far side's upper bowl, facing the gantry. An empty list takes them down.
+   */
+  setRafterBanners(banners: RafterBanner[]): void {
+    this.rafterBanners = banners
+    this.paintRafters()
+  }
+
+  private paintRafters(): void {
+    for (const c of [...this.rafters.children]) {
+      this.rafters.remove(c)
+      if (c instanceof THREE.Mesh) {
+        c.geometry.dispose()
+        const mt = c.material as THREE.MeshBasicMaterial
+        mt.map?.dispose()
+        mt.dispose()
+      }
+    }
+    if (!this.art || !this.rafterBanners.length) return
+    // two rows either side of the video board, over the far upper bowl, facing the gantry:
+    // the titles (newest first) to the left as the camera sees them, the numbers to the right
+    const kit = kitFor(this.homeColor, 'home')
+    const W = 11
+    const gap = 3
+    const geo = new THREE.PlaneGeometry(W, W * (416 / 256))
+    const titles = this.rafterBanners.filter((b) => b.kind === 'title').slice(0, 6)
+    const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 6)
+    const hang = (list: RafterBanner[], centreX: number): void => {
+      const span = list.length * W + (list.length - 1) * gap
+      list.forEach((b, i) => {
+        const tex = srgb(new THREE.CanvasTexture(buildRafterBannerCanvas(b, this.homeColor, kit.trim, this.homeLogo))) as THREE.CanvasTexture
+        tex.anisotropy = 4
+        const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.82, 0.82, 0.84), side: THREE.DoubleSide })
+        const mesh = new THREE.Mesh(geo.clone(), mat)
+        // the camera looks toward +z: screen-left is +x, so the list runs from +x to -x
+        mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), 76, RINK_HALF_W + 58)
+        mesh.rotation.set(0, Math.PI, 0)
+        this.rafters.add(mesh)
+      })
+    }
+    hang(titles, 46 + (titles.length * (W + gap)) / 2)
+    hang(numbers, -46 - (numbers.length * (W + gap)) / 2)
+    geo.dispose()
+    for (const c of this.rafters.children) c.updateMatrix()
+    this.rafters.updateMatrixWorld(true)
+  }
+
+  private buildBowlShell(): void {
     // roof
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(700, 500), new THREE.MeshBasicMaterial({ color: 0x030406 }))
     roof.rotation.x = Math.PI / 2
@@ -629,7 +1113,13 @@ export class Arena {
   private buildJumbotron(): void {
     const g = new THREE.Group()
     g.position.set(0, 62, 0)
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 }))
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 })
+    if (this.art?.metal) {
+      // CC0 metal plates (ambientCG) on the housing
+      shellMat.map = this.art.metal
+      shellMat.color.setHex(0x40444c)
+    }
+    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), shellMat)
     g.add(shell)
     const c = document.createElement('canvas')
     c.width = 512
@@ -652,6 +1142,7 @@ export class Arena {
     }
     // LED rings top/bottom in home color
     const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 1.6 })
+    this.accentMats.push(ringMat)
     for (const y of [-8.6, 8.6]) {
       const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
       ring.position.y = y
@@ -674,7 +1165,7 @@ export class Arena {
     const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${flashStep}`
     if (key === this.jumboKey) return
     this.jumboKey = key
-    paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor })
+    paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor, homeLogo: this.homeLogo, awayLogo: this.awayLogo })
     this.jumboTex.needsUpdate = true
   }
 
@@ -686,12 +1177,22 @@ export class Arena {
     this.updateJumbotron(s)
   }
 
+  /**
+   * Per-frame, the impostor crowd (arena art): the camera it turns to and how it reacts
+   * (which side scored, a big hit near the boards, the building's mood). No-op without the art.
+   */
+  updateCrowd(time: number, camera: THREE.Camera, react: CrowdReact): void {
+    this.impostors?.update(time, camera, react)
+  }
+
   /** Recolor team-dependent art when a new game loads. */
   setColors(colors: { home: number; away: number }): void {
     if (colors.home === this.homeColor && colors.away === this.awayColor) return
     this.homeColor = colors.home
     this.awayColor = colors.away
-    this.jumboKey = ''
+    this.repaintClubArt()
+    this.impostors?.setColors(colors)
+    this.paintSeats()
     if (this.benchFans) {
       const hk = kitFor(colors.home, 'home')
       const ak = kitFor(colors.away, 'away')
@@ -708,7 +1209,8 @@ export class Arena {
         o.geometry.dispose()
         const mats = Array.isArray(o.material) ? o.material : [o.material]
         for (const m of mats) {
-          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose()
+          // (the arena art's textures are shared by every game of the session: kept)
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.userData.shared) v.dispose()
           m.dispose()
         }
       }

@@ -182,12 +182,21 @@ export interface Ctx {
   /** Rivalry heat, 0 (ordinary game) → 1 (grudge match): scales the hit and
    *  penalty rates so a rivalry night is visibly chippier. Absent → 0. */
   intensity?: number
+  /** Heat the two clubs carry in from earlier meetings, 0..1 (shared/heat.ts;
+   *  league/heatLedger.ts). Additive. It already feeds the fight plan; an
+   *  engine may read it for post-whistle scrums and finishing checks. Absent → 0. */
+  heat?: number
   /** Tonight's fight plan (times + combatant rng), hash-derived per game so the
    *  main rng stream is untouched. Absent → no fights. */
   fights?: { times: number[]; next: number; rng: Rng }
   /** Tonight's in-game injury, if the hash roll produced one. `done` once the
    *  victim has gone down. */
   injury?: { plan: { atSecond: number; homeSide: boolean }; rng: Rng; done: boolean }
+  /** The rating level tonight's outcomes are read against: LEAGUE_AVG shifted
+   *  by how far the two dressed rosters sit from the calibration league, so an
+   *  imported NHL league (ratings ~9 points higher across the board) doesn't
+   *  shoot and score more just for its rating scale. Absent → LEAGUE_AVG. */
+  levelAvg?: number
 }
 
 export function clamp(v: number, lo: number, hi: number): number {

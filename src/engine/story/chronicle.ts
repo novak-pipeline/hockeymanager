@@ -47,6 +47,8 @@ export type ChronicleEventKind =
   | 'captaincy'
   /** A dressing-room feud broke into the open. */
   | 'feud'
+  /** An off-ice storyline began, was answered, or paid off (docs/STORYLINES.md). */
+  | 'storyline'
   /** The media put a coach on the hot seat (details.media = stage). */
   | 'hotSeat'
   /** The GM publicly backed — or declined to back — his coach. */

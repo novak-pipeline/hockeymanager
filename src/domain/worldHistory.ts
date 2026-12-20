@@ -41,7 +41,30 @@ export interface WorldRecordEntry {
   year: number
 }
 
-export type IntlEventKind = 'worldJuniors' | 'olympics' | 'nationsCup'
+/**
+ * The international calendar, at its real time of year:
+ *  - worldJuniors       U20, Dec 26 – Jan 5, every season
+ *  - olympics           best-on-best, February, every fourth season (NHL pauses)
+ *  - nationsCup         best-on-best between Olympics, February (NHL pauses)
+ *  - u18Worlds          U18, late April, every season (draft-year scouting stop)
+ *  - worldChampionship  senior, May, every season, from clubs out of the playoffs
+ *  - u18Summer          U18 summer cup, early August (next year's draft class)
+ */
+export type IntlEventKind = 'worldJuniors' | 'olympics' | 'nationsCup' | 'u18Worlds' | 'worldChampionship' | 'u18Summer'
+
+/** One named player on a national squad, frozen at selection: [playerId, name,
+ *  position, age, club abbreviation]. Names/clubs are denormalised so a past
+ *  squad still reads right after the player retires or moves. */
+export type IntlSquadEntry = [string, string, string, number, string]
+
+/** A player who turned down his invitation (World Championship). */
+export interface IntlDecline {
+  playerId: string
+  name: string
+  nation: string
+  club: string
+  reason: 'injury' | 'fatigue' | 'veteran' | 'contract' | 'personal'
+}
 
 export interface IntlPlayerLine {
   playerId: string
@@ -80,6 +103,11 @@ export interface IntlEventRecord {
   rosters: Array<[string, string[]]>
   /** Every player's tournament line (profiles + "your players" read these). */
   lines?: IntlPlayerLine[]
+  /** The named squads with age and club at selection. Absent on older saves
+   *  (the Teams view then falls back to `rosters` + the live player map). */
+  squads?: Array<[string, IntlSquadEntry[]]>
+  /** Invitations turned down (World Championship). */
+  declined?: IntlDecline[]
 }
 
 export interface WorldHistory {

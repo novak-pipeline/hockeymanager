@@ -5,8 +5,8 @@
  *
  * The sheet is a rounded rectangle (28-ft corner radius, NHL); nets sit on the
  * goal lines at x = ±89 (6 ft mouth, ~3.3 ft deep, extending toward the end
- * boards). Faceoff dots match the ones the renderers draw (the old engine's
- * normalized dots) so a whistle comes back to a dot the viewer can see.
+ * boards). Faceoff dots are the 3D sheet's painted ones (NHL geometry, W3 S3)
+ * so a whistle comes back to a dot the viewer can see.
  */
 import type { XY } from '@domain'
 
@@ -21,10 +21,17 @@ export const BLUE_X = 25
 /** Crease radius (semi-circle), feet. */
 export const CREASE_R = 6
 
-/** Faceoff dots (feet): center, four neutral-zone, four end-zone. */
-export const DOT_EZ_X = 60
+/**
+ * Faceoff dots (feet): center, four neutral-zone, four end-zone — the NHL
+ * sheet the 3D renderer draws (iceCanvas: end dots 20 ft out from the goal
+ * line, 44 ft apart; neutral dots 5 ft outside the blue line). They were the
+ * old 2D engine's normalized dots (0.6 / 0.55 → 60 ft, 23.4 ft), which put
+ * every end-zone faceoff 9 ft up the slot from the drawn dot (owner, reel S2:
+ * "they're not dropping on the faceoff dot"; W3 S3).
+ */
+export const DOT_EZ_X = 69
 export const DOT_NZ_X = 20
-export const DOT_Y = 23.4
+export const DOT_Y = 22
 export const CENTER: XY = { x: 0, y: 0 }
 export const ALL_DOTS_FT: XY[] = [
   CENTER,
@@ -77,6 +84,91 @@ export function boardsClamp(x: number, y: number, margin: number): BoardHit {
   if (ax > hx) return { hit: true, x: sx * hx, y, nx: sx, ny: 0 }
   if (ay > hy) return { hit: true, x, y: sy * hy, nx: 0, ny: sy }
   return { hit: false, x, y, nx: 0, ny: 0 }
+}
+
+/** Does the segment a-b pass through the box [x0,x1] x [-hy,hy]? (Liang-Barsky) */
+function segHitsBox(ax: number, ay: number, bx: number, by: number, x0: number, x1: number, hy: number): boolean {
+  let t0 = 0
+  let t1 = 1
+  const dx = bx - ax
+  const dy = by - ay
+  const edges: [number, number][] = [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay + hy], [dy, hy - ay]]
+  for (const [p, q] of edges) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false
+      continue
+    }
+    const r = q / p
+    if (p < 0) {
+      if (r > t1) return false
+      if (r > t0) t0 = r
+    } else {
+      if (r < t0) return false
+      if (r < t1) t1 = r
+    }
+  }
+  return t1 - t0 > 1e-6
+}
+
+/**
+ * The way round a net. A skater at (x, y) whose straight line to (tx, ty) runs
+ * through a cage (a man behind the net going to the slot, a checker in the
+ * crease going at a carrier behind it) is given the corner of the cage to skate
+ * to first; null when the line is clear. `pad` is his radius. Without it two
+ * men stood pushing on opposite sides of the cage (flow.measure: a carrier
+ * behind the net and his checker in front of it, up to 99 s of game clock).
+ */
+export function routeRoundNet(x: number, y: number, tx: number, ty: number, pad: number): { x: number; y: number } | null {
+  for (const sign of [1, -1]) {
+    const x0 = GOAL_X - pad + 0.1
+    const x1 = GOAL_X + NET_DEPTH + pad - 0.1
+    const hy = NET_HALF_W + 0.4 + pad - 0.1
+    const ax = x * sign
+    const bx = tx * sign
+    if (Math.min(ax, bx) > x1 || Math.max(ax, bx) < x0) continue
+    // a target inside the cage's box is not routed (the crease rule moves it)
+    if (bx > x0 && bx < x1 && Math.abs(ty) < hy) continue
+    if (!segHitsBox(ax, y, bx, ty, x0, x1, hy)) continue
+    const m = 1.6
+    const cs = [
+      { x: x0 - m, y: hy + m },
+      { x: x0 - m, y: -hy - m },
+      { x: x1 + m, y: hy + m },
+      { x: x1 + m, y: -hy - m },
+    ]
+    const clear = (p: { x: number; y: number }, q: { x: number; y: number }): boolean => !segHitsBox(p.x, p.y, q.x, q.y, x0, x1, hy)
+    const dist = (p: { x: number; y: number }, q: { x: number; y: number }): number => Math.hypot(p.x - q.x, p.y - q.y)
+    const from = { x: ax, y }
+    const to = { x: bx, y: ty }
+    let best: { x: number; y: number } | null = null
+    let bestCost = Infinity
+    for (const c1 of cs) {
+      if (!clear(from, c1)) continue
+      let rest = Infinity
+      if (clear(c1, to)) rest = dist(c1, to)
+      else for (const c2 of cs) if (c2 !== c1 && clear(c1, c2) && clear(c2, to)) rest = Math.min(rest, dist(c1, c2) + dist(c2, to))
+      const cost = dist(from, c1) + rest
+      if (cost < bestCost) {
+        bestCost = cost
+        best = c1
+      }
+    }
+    if (best) return { x: best.x * sign, y: best.y }
+  }
+  return null
+}
+
+/**
+ * THE SLOT (the danger area, the same shape in front of both nets): from just
+ * off the goal line out to the top of the circles, a stick outside the posts
+ * widening to the dots. `netSign` is the side of the net (+1 / -1). The same
+ * lines as the stream detector (analysis/danger.ts inSlot).
+ */
+export const SLOT = { minD: 3, maxD: 30, innerY: 5, widen: 0.85, maxY: 20 }
+export function inSlotFt(x: number, y: number, netSign: number): boolean {
+  const d = GOAL_X - x * netSign
+  if (d < SLOT.minD || d > SLOT.maxD) return false
+  return Math.abs(y) <= Math.min(SLOT.maxY, SLOT.innerY + d * SLOT.widen)
 }
 
 /** Distance (ft) from a point to the nearest boards (0 at the boards). */

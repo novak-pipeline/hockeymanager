@@ -161,6 +161,9 @@ describe('builders', () => {
     expect(g.get('a')!.startsWith('A') || g.get('a')!.startsWith('B')).toBe(true)
     expect(g.get('b')!.startsWith('A')).toBe(false)
     expect(a.headline).toContain('Two Goals')
+    // A loss prints the winner's total first (bug hunt 2026-12-13: "Loss 3-4 to …").
+    const lost = buildGrades(desk('gr'), { opp: { name: 'Boston Bruins', nick: 'Bruins' }, gf: 3, ga: 4, decidedBy: 'regulation', playoff: false, lines, next: 'the Bruins on Saturday' })!
+    expect(lost.dek).toMatch(/^Loss 4-3 to Boston Bruins/)
   })
 
   it('the letter scale is monotonic and a result leans on everyone', () => {
@@ -316,5 +319,15 @@ describe('pressers are choices', () => {
       expect(new Set(p.options.map((o) => o.tone)).size).toBeGreaterThanOrEqual(2)
       for (const o of p.options) expect(o.hint.length).toBeGreaterThan(10)
     }
+  })
+})
+
+describe('midseason grade article (bug hunt 2026-12-13)', () => {
+  it('"an A", "an F", "a B+" — never "a A"', async () => {
+    const { FT_HEAD, FT_LEDE } = await import('./beatPools') as unknown as Record<string, Array<{ text: string; conditions?: Record<string, unknown> }>>
+    const pools = [FT_HEAD, FT_LEDE].filter(Boolean).flat()
+    const mid = pools.filter((v) => v.conditions?.['feature'] === 'midseason')
+    expect(mid.length).toBeGreaterThan(0)
+    for (const v of mid) expect(v.text).not.toMatch(/\ba \{grade\}/)
   })
 })

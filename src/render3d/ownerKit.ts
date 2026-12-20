@@ -14,6 +14,7 @@
  * colour in the shader (gearMaterial).
  */
 
+import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import type { Kit } from './palette'
 import type { OwnerKitLayout, OwnerTextures } from './gltfAthlete'
@@ -47,6 +48,9 @@ const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`
 
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
+  /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
+  flatten = 0
+  numberScale = 1
 
   private constructor(private readonly src: Partial<Record<Role, Source>>) {}
 
@@ -66,7 +70,7 @@ export class OwnerKitPainter {
 
   /** The team's sweater (no number): kit colour per texel class × shade. Cached per kit. */
   team(role: Role, kit: Kit): HTMLCanvasElement {
-    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}`
+    const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}`
     const hit = this.teams.get(key)
     if (hit) return hit
     const s = this.src[role] ?? this.src.skater!
@@ -84,7 +88,8 @@ export class OwnerKitPainter {
         o[i + 1] = d[i + 1]!
         o[i + 2] = d[i + 2]!
       } else {
-        const sh = k[i + 1]! / 200
+        const sh0 = k[i + 1]! / 200
+        const sh = sh0 + (Math.min(1, 0.55 + sh0 * 0.45) - sh0) * this.flatten
         const p = pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
@@ -98,6 +103,106 @@ export class OwnerKitPainter {
     return c
   }
 
+  /**
+   * An official's sweater: the team() sweater in white / black, with vertical
+   * black stripes over the sweater texels (U columns of the owner's unwrap run
+   * up the body) — no number, name or crest.
+   */
+  paintOfficial(atlas: HTMLCanvasElement, slot: number, kit: Kit, stripes = 16): void {
+    const src = this.src.skater!
+    const base = this.team('skater', kit)
+    const c = document.createElement('canvas')
+    c.width = c.height = src.size
+    const ctx0 = c.getContext('2d', { willReadFrequently: true })!
+    ctx0.drawImage(base, 0, 0)
+    const img = ctx0.getImageData(0, 0, src.size, src.size)
+    const o = img.data
+    for (let i = 0; i < o.length; i += 4) {
+      if (Math.round(src.k[i]! / 40) !== 1) continue // sweater body only
+      const u = ((i / 4) % src.size) / src.size
+      if (Math.floor(u * stripes * 2) % 2 === 0) continue
+      const sh = src.k[i + 1]! / 200
+      o[i] = o[i + 1] = o[i + 2] = 18 * sh
+    }
+    ctx0.putImageData(img, 0, 0)
+    const ctx = atlas.getContext('2d')!
+    const S = atlas.width / ATLAS_GRID
+    ctx.drawImage(c, (slot % ATLAS_GRID) * S, Math.floor(slot / ATLAS_GRID) * S, S, S)
+  }
+
+  /**
+   * A coach's suit on the civilian body (gltfAthlete OwnerAssets.civilian): the sweater texels in
+   * the jacket colour, the breezers and socks as trousers, and a shirt front with a tie down the
+   * chest from the collar (the crest box marks the chest; the unwrap runs up the body).
+   */
+  paintSuit(atlas: HTMLCanvasElement, slot: number, jacket: number, trousers: number, tie: number, shirt = 0xe9e6df): void {
+    const kit: Kit = { jersey: jacket, trim: jacket, trim2: jacket, number: jacket, numberOutline: jacket, pants: trousers, helmet: jacket, gloves: jacket, socks: trousers }
+    const ctx = atlas.getContext('2d')!
+    const S = atlas.width / ATLAS_GRID
+    const ox = (slot % ATLAS_GRID) * S
+    const oy = Math.floor(slot / ATLAS_GRID) * S
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(ox, oy, S, S)
+    ctx.clip()
+    ctx.drawImage(this.team('skater', kit), ox, oy, S, S)
+    const b = this.src.skater!.layout.boxes.crestFront
+    if (b) {
+      // (the front panel hangs below the neck hole in the unwrap: the collar is ~0.155 of the
+      // sheet above the crest's centre, and the crest box itself is small)
+      const cx = ox + ((b[0] + b[2]) / 2) * S
+      const cy = oy + ((b[1] + b[3]) / 2) * S
+      const w = S * 0.125
+      const h = S * 0.145
+      const top = cy - S * 0.155
+      const bot = top + h
+      // the shirt: a V from the collar to the jacket's button
+      ctx.fillStyle = css(shirt)
+      ctx.beginPath()
+      ctx.moveTo(cx - w * 0.36, top)
+      ctx.lineTo(cx + w * 0.36, top)
+      ctx.lineTo(cx, bot)
+      ctx.closePath()
+      ctx.fill()
+      // lapels: the jacket's edge, a shade down
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'
+      ctx.lineWidth = Math.max(1, w * 0.035)
+      ctx.stroke()
+      // the tie
+      ctx.fillStyle = css(tie)
+      ctx.beginPath()
+      ctx.moveTo(cx - w * 0.055, top)
+      ctx.lineTo(cx + w * 0.055, top)
+      ctx.lineTo(cx + w * 0.085, bot - h * 0.42)
+      ctx.lineTo(cx, bot - h * 0.24)
+      ctx.lineTo(cx - w * 0.085, bot - h * 0.42)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  // Canvas defers the downsampling until the next upload. Scale once per
+  // kit so an entire line change only blits slot-sized images.
+  private readonly scaled = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>()
+
+  private slotBase(base: HTMLCanvasElement, size: number): HTMLCanvasElement {
+    if (base.width === size) return base
+    let sizes = this.scaled.get(base)
+    if (!sizes) {
+      sizes = new Map()
+      this.scaled.set(base, sizes)
+    }
+    let slot = sizes.get(size)
+    if (!slot) {
+      slot = document.createElement('canvas')
+      slot.width = slot.height = size
+      slot.getContext('2d', { willReadFrequently: true })!.drawImage(base, 0, 0, size, size)
+      sizes.set(size, slot)
+    }
+    return slot
+  }
+
   /** Paint one player's sweater into his slot of the kit atlas. */
   paint(atlas: HTMLCanvasElement, slot: number, role: Role, kit: Kit, num: number, name: string): void {
     const ctx = atlas.getContext('2d')!
@@ -109,7 +214,7 @@ export class OwnerKitPainter {
     ctx.beginPath()
     ctx.rect(ox, oy, S, S)
     ctx.clip()
-    ctx.drawImage(this.team(role, kit), ox, oy, S, S)
+    ctx.drawImage(this.slotBase(this.team(role, kit), S), ox, oy)
     const L = src.layout
     const box = (k: keyof OwnerKitLayout['boxes']) => {
       const b = L.boxes[k]
@@ -125,16 +230,17 @@ export class OwnerKitPainter {
       ctx.save()
       ctx.translate(b.x + b.w / 2, b.y + b.h / 2)
       ctx.rotate(rot)
-      const px = Math.max(6, Math.round(bh * 0.95))
+      const big = k.startsWith('number') ? this.numberScale : 1
+      const px = Math.max(6, Math.round(bh * 0.95 * big))
       ctx.font = `${weight} ${px}px "Arial Black", Impact, sans-serif`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.lineJoin = 'round'
       ctx.lineWidth = Math.max(1.5, px * 0.1)
       ctx.strokeStyle = css(outline)
-      ctx.strokeText(str, 0, px * 0.04, bw)
+      ctx.strokeText(str, 0, px * 0.04, bw * big)
       ctx.fillStyle = css(fill)
-      ctx.fillText(str, 0, px * 0.04, bw)
+      ctx.fillText(str, 0, px * 0.04, bw * big)
       ctx.restore()
     }
     const numStr = String(num)
@@ -188,16 +294,19 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
  * The gear material (helmet, gloves, skates, pads, face): the owner's texture,
  * with its accent colour (yellow / gold texels) swapped for `accent`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number): THREE.MeshStandardMaterial {
-  const n = normal.clone()
-  n.channel = 1
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: n, roughness: 0.62, metalness: 0 })
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false): THREE.MeshStandardMaterial {
+  normal.channel = 1
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
+  const uSkin = { value: new THREE.Color(SKIN_TONES[2]) }
+  m.userData.uSkin = uSkin
   m.userData.uAccent = uAccent
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
+    shader.uniforms.uSkin = uSkin
+    shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uSkin; uniform float uGoalieAtlas;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -209,20 +318,45 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
     // tint faces in the team colour).
     float k = smoothstep(0.18, 0.3, c.r) * smoothstep(0.3, 0.4, c.g / r) * (1.0 - smoothstep(0.8, 0.92, c.g / r)) * (1.0 - smoothstep(0.06, 0.14, c.b / r));
     vec3 tint = uAccent * clamp(c.r / 0.9, 0.0, 1.2);
-    diffuseColor.rgb = mix(c, tint, k);
+    // Translate the goalie face island to skater coordinates. Eyes have
+    // their own quadrant. Leave the mouth interior and all gear alone.
+    vec2 uv = vMapUv + uGoalieAtlas * vec2(0.5);
+    bool face = uv.x >= 0.5 && uv.x <= 1.0 && uv.y >= 0.5 && uv.y < 0.83;
+    // Scale linear albedo relative to the painted cheek, retaining local
+    // colour ratios, freckles, lip colour and the normal map's highlights.
+    if (face) {
+      diffuseColor.rgb = c * uSkin / vec3(0.745, 0.355, 0.215);
+      // Soft ice bounce under the visor. Scale by the painted detail so
+      // brows and stubble stay darker even in deep helmet shadow.
+      float bounce = 0.033 + 0.17 * (1.0 - smoothstep(0.02, 0.38, uSkin.g))
+        + 0.13 * (1.0 - smoothstep(0.02, 0.1, uSkin.g));
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(0.76, 1.28, 1.55) * bounce;
+    } else {
+      diffuseColor.rgb = mix(c, tint, k);
+    }
   }`
       )
   }
-  m.customProgramCacheKey = () => 'owner-gear-v2'
+  m.customProgramCacheKey = () => 'owner-gear-v3'
   return m
 }
 
 export function clothesMaterial(atlas: THREE.Texture, normal: THREE.Texture): THREE.MeshStandardMaterial {
   const n = normal.clone()
   n.channel = 1
-  return new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.82, metalness: 0 })
+  const cloth = new THREE.MeshStandardMaterial({ map: atlas, normalMap: n, roughness: 0.68, metalness: 0 })
+  cloth.normalScale.setScalar(1.65)
+  cloth.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float nap = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+      outgoingLight += nap * (diffuseColor.rgb + vec3(0.12, 0.16, 0.22)) * 0.65;
+      #include <opaque_fragment>`)
+  }
+  return cloth
 }
 
 export function visorMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: 0x9fb2c4, transparent: true, opacity: 0.3, roughness: 0.06, metalness: 0.3, depthWrite: false })
+  // clear polycarbonate (owner, 2026-11): a faint cool tint and a sharp glint, the face through it
+  // One thin shell. Separate front and back draws invalidate the shared material twice per player.
+  return new THREE.MeshStandardMaterial({ forceSinglePass: true, color: 0xcfe2ee, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.55, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide })
 }

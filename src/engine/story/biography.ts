@@ -472,13 +472,13 @@ const AWARD_POOL: ContentVariant[] = [
 
 const CUP_POOL: ContentVariant[] = [
   { id: 'bio.cup.dynasty', conditions: { minCups: 3 },
-    text: `He has won the Stanley Cup {cupsWord} times. Most men who play a full career never touch it once.` },
+    text: `He has won the Cup {cupsWord} times. Most men who play a full career never touch it once.` },
   { id: 'bio.cup.two', conditions: { cups: 2 },
-    text: `Two Stanley Cups.` },
+    text: `Two Cups.` },
   { id: 'bio.cup.one.vet', conditions: { cups: 1, minSeasonCount: 10 },
-    text: `He got his hands on the Stanley Cup once, which is once more than most of the men he came into the league with.` },
+    text: `He got his hands on the Cup once, which is once more than most of the men he came into the league with.` },
   { id: 'bio.cup.one',
-    text: `He has won a Stanley Cup.` },
+    text: `He has won the Cup.` },
 ]
 
 /* ── RECORDS HELD. Slots: {recordLabel} {recordValue} {recordYear} ── */
@@ -610,9 +610,9 @@ const NOW_POOL: ContentVariant[] = [
 
 const INJURY_NOW_POOL: ContentVariant[] = [
   { id: 'bio.hurt.long', conditions: { minInjuryGames: 20 },
-    text: `He is out at the moment with {injury}, and the estimate is another {injuryGames} games in a suit.` },
+    text: `He is out at the moment ({injury}), and the estimate is another {injuryGames} games in a suit.` },
   { id: 'bio.hurt.a',
-    text: `He is currently out with {injury}, roughly {injuryGames} games from returning.` },
+    text: `He is out right now ({injury}), roughly {injuryGames} games from returning.` },
   { id: 'bio.hurt.b',
     text: `Right now he is in the press box: {injury}.` },
 ]

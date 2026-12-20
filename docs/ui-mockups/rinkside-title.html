@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--bg:#0A0F18;--ice:#E9F2F8;--frost:#9FC4DD;--line:#2F6FB2;--red:#E5322D;--amber:#FFB648}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1600px;height:900px;overflow:hidden;position:relative;background:var(--bg);color:var(--ice);font-family:'Bahnschrift',sans-serif}
+.bg{position:absolute;inset:0;background:url(../../assets/scenes/title-alt.png) 65% center/cover;filter:saturate(.75) brightness(.7) contrast(1.1)}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,15,24,.97) 0%,rgba(10,15,24,.88) 36%,rgba(10,15,24,.35) 70%,rgba(10,15,24,.6) 100%)}
+svg.rink{position:absolute;inset:0}
+.ticker{position:absolute;left:0;right:0;top:0;height:42px;background:#06090f;border-bottom:1px solid rgba(255,182,72,.35);display:flex;align-items:center;overflow:hidden}
+.ticker .tag{height:100%;padding:0 18px;display:flex;align-items:center;background:var(--red);font:700 14px 'Bahnschrift';letter-spacing:.3em;color:#fff}
+.ticker .run{font:700 19px Consolas,monospace;letter-spacing:.12em;color:var(--amber);white-space:nowrap;padding-left:26px;text-shadow:0 0 6px rgba(255,182,72,.7);
+ -webkit-mask-image:radial-gradient(circle,#000 58%,transparent 62%);-webkit-mask-size:3px 3px}
+.ticker .run span{color:#fff;opacity:.85;margin:0 18px}
+.col{position:absolute;left:110px;top:118px;width:520px}
+.brand{display:flex;align-items:flex-end;gap:14px}
+.brand .puck{width:16px;height:16px;border-radius:50%;background:var(--red);box-shadow:0 0 18px var(--red);margin-bottom:22px}
+h1{font:800 132px/.85 'Bahnschrift';font-stretch:condensed;letter-spacing:-.01em;text-transform:uppercase;background:linear-gradient(180deg,#fff,#cfe2ef 60%,#8fb6d2);-webkit-background-clip:text;color:transparent}
+.sub{font:600 15px 'Bahnschrift';letter-spacing:.55em;color:var(--frost);margin:10px 0 34px 2px}
+.panel{background:linear-gradient(135deg,rgba(233,242,248,.16),rgba(159,196,221,.06));border:1px solid rgba(233,242,248,.22);backdrop-filter:blur(14px);border-radius:10px;padding:18px 20px;display:flex;gap:16px;align-items:center;position:relative;overflow:hidden;box-shadow:0 20px 40px rgba(0,0,0,.45)}
+.panel::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.05) 0 1px,transparent 1px 22px),repeating-linear-gradient(80deg,rgba(255,255,255,.035) 0 1px,transparent 1px 37px);pointer-events:none}
+.panel::after{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--red);box-shadow:0 0 14px var(--red)}
+.crest{width:52px;height:52px;border-radius:50%;border:2px solid var(--frost);display:grid;place-items:center;font:800 15px 'Bahnschrift';color:var(--ice);background:rgba(47,111,178,.35)}
+.panel small{font:700 11px 'Bahnschrift';letter-spacing:.35em;color:var(--red)}
+.panel b{display:block;font:700 28px 'Bahnschrift';letter-spacing:.01em}
+.panel span{font:13px 'Bahnschrift';color:var(--frost);letter-spacing:.06em}
+.go{margin-left:auto;background:var(--red);color:#fff;font:700 14px 'Bahnschrift';letter-spacing:.25em;padding:12px 16px;border-radius:6px;box-shadow:0 0 22px rgba(229,50,45,.55)}
+.menu{margin-top:26px}
+.menu div{position:relative;padding:12px 0 12px 22px;font:600 23px 'Bahnschrift';letter-spacing:.14em;text-transform:uppercase;color:rgba(233,242,248,.82)}
+.menu div::before{content:'';position:absolute;left:0;top:50%;width:8px;height:2px;background:rgba(159,196,221,.5)}
+.menu .on{color:#fff}.menu .on::before{width:14px;background:var(--red);box-shadow:0 0 8px var(--red)}
+.menu .on::after{content:'';position:absolute;left:22px;right:120px;bottom:6px;height:1px;background:linear-gradient(90deg,var(--red),transparent)}
+.menu i{font:500 12px 'Bahnschrift';letter-spacing:.2em;color:var(--frost);font-style:normal;margin-left:14px}
+.stat{position:absolute;right:80px;bottom:80px;width:330px;background:linear-gradient(135deg,rgba(233,242,248,.14),rgba(159,196,221,.05));border:1px solid rgba(233,242,248,.2);backdrop-filter:blur(12px);border-radius:10px;padding:16px 18px}
+.stat h3{font:700 12px 'Bahnschrift';letter-spacing:.35em;color:var(--frost)}
+.stat .row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font:600 15px 'Bahnschrift'}
+.score{font:700 34px Consolas,monospace;color:var(--amber);text-shadow:0 0 10px rgba(255,182,72,.6);letter-spacing:.06em}
+.bar{height:4px;background:rgba(233,242,248,.15);border-radius:2px;margin-top:6px}.bar i{display:block;height:100%;width:68%;background:linear-gradient(90deg,var(--line),var(--frost));border-radius:2px}
+.foot{position:absolute;left:110px;bottom:44px;font:12px 'Bahnschrift';letter-spacing:.22em;color:rgba(233,242,248,.4)}
+.keys{position:absolute;left:110px;bottom:70px;font:12px 'Bahnschrift';letter-spacing:.22em;color:rgba(233,242,248,.6)}
+.keys b{border:1px solid rgba(233,242,248,.4);border-radius:3px;padding:2px 6px;margin-right:6px}
+</style></head><body>
+<div class="bg"></div><div class="shade"></div>
+<svg class="rink" viewBox="0 0 1600 900"><g fill="none" stroke-width="2">
+<line x1="700" y1="42" x2="560" y2="900" stroke="rgba(47,111,178,.35)" stroke-width="6"/>
+<line x1="95" y1="42" x2="95" y2="900" stroke="rgba(229,50,45,.25)"/>
+<circle cx="420" cy="760" r="230" stroke="rgba(229,50,45,.14)"/>
+<circle cx="420" cy="760" r="5" fill="rgba(229,50,45,.3)"/>
+<path d="M 640 900 A 260 260 0 0 1 1120 900" stroke="rgba(159,196,221,.12)"/>
+</g></svg>
+<div class="ticker"><div class="tag">LIVE</div><div class="run">PHV 4 — 2 FRH  FINAL<span>|</span>TRADE DEADLINE IN 6 DAYS<span>|</span>ASHRIDGE: 11 PTS IN LAST 8<span>|</span>NEXT: @ CAPITOL CITY · FRI 7:00</div></div>
+<div class="col">
+ <div class="brand"><h1>The Show</h1></div>
+ <div class="sub">FRANCHISE HOCKEY MANAGER</div>
+ <div class="panel"><div class="crest">PHV</div><div><small>CONTINUE · SEASON 2</small><b>Port Haven Mariners</b><span>3rd Atlantic · 31-18-6 · Deadline in 6 days</span></div><div class="go">PLAY</div></div>
+ <div class="menu"><div class="on">New career</div><div>Load career<i>3 SAVES</i></div><div>Settings</div><div>Quit</div></div>
+</div>
+<div class="stat"><h3>LAST NIGHT</h3><div class="row"><span>PHV vs FRH</span><span class="score">4–2</span></div><div class="row" style="margin-top:8px"><span style="color:#9FC4DD;font-size:13px">PLAYOFF ODDS</span><span>68%</span></div><div class="bar"><i></i></div></div>
+<div class="keys"><b>↑↓</b>SELECT &nbsp; <b>ENTER</b>CONFIRM</div>
+<div class="foot">FICTIONAL CLUBS AND PLAYERS · ROSTERS LOAD AS MODS · v0.2</div>
+</body></html>

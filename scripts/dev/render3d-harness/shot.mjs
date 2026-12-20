@@ -11,7 +11,7 @@ const wait = waitFlag ? Number(waitFlag.slice(7)) : 2500
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: [
+  args: ['--mute-audio', 
     '--window-size=1960,1180',
     '--window-position=-4000,-4000', // off-screen: never pops over the desktop (real GPU still used)
     '--disable-backgrounding-occluded-windows',

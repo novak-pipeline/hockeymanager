@@ -40,7 +40,6 @@ const STANDINGS_COLS = sortColumns<RankedStanding>()([
 ])
 
 type TabId = 'overall' | 'conference' | 'division' | 'ahl'
-
 function tabLabel(id: TabId): string {
   return t(`standings.${id}`)
 }
@@ -170,12 +169,12 @@ function StandingsBody(props: {
       {tab === 'ahl' && (
         <div className="stack">
           {ahlError && <Notice kind="warn">{ahlError}</Notice>}
-          {ahlLoading && !ahlData && <Notice kind="info">Loading AHL standings…</Notice>}
+          {ahlLoading && !ahlData && <Notice kind="info">Loading farm standings…</Notice>}
           {ahlData && ahlData.rows.length === 0 && (
-            <Notice kind="info">No AHL affiliates have been generated for this league.</Notice>
+            <Notice kind="info">No farm affiliates have been generated for this league.</Notice>
           )}
           {ahlData && ahlData.rows.length > 0 && (
-            <Panel title="AHL Affiliate League">
+            <Panel title="Farm League">
               <StandingsTable rows={ahlData.rows} playoffLine={null} />
             </Panel>
           )}

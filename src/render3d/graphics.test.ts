@@ -11,6 +11,8 @@ import {
   strideRateHz,
   advanceStridePhase,
   skaterPose,
+  ROLL,
+  SPEED01_FT,
   goaliePose,
   solveTwoBone,
   celebrationWeight,
@@ -79,6 +81,15 @@ describe('skating stride', () => {
     expect(strideRateHz(0.5)).toBeLessThan(strideRateHz(1))
   })
 
+  it('cycles with the ground covered: ~2.5 pushes/s cruising (the owner found 3.3 heavy and choppy, 2026-12-05), slow strides when slow', () => {
+    const pushes = (ftS: number) => 2 * strideRateHz(ftS / 22)
+    expect(pushes(16)).toBeGreaterThan(2.2)
+    expect(pushes(16)).toBeLessThan(2.8)
+    expect(pushes(22)).toBeLessThanOrEqual(4)
+    // a slow skater no longer pedals: under 1.5 pushes/s at 6 ft/s
+    expect(pushes(6)).toBeLessThan(1.5)
+  })
+
   it('phase is integrated: a speed change never jumps the legs', () => {
     let p = 1
     const before = p
@@ -132,7 +143,12 @@ describe('skating stride', () => {
   it('banks into turns, bounded', () => {
     expect(skaterPose(0, 1, 2).bodyRoll).toBeGreaterThan(0)
     expect(skaterPose(0, 1, -2).bodyRoll).toBeLessThan(0)
-    expect(Math.abs(skaterPose(0, 1, 50).bodyRoll)).toBeLessThanOrEqual(0.4)
+    // bounded by the physics cap (rink-lab REPORT.md 2026-12-13: real tight turns bank 40-47 deg; the cap was 0.4 rad
+    // by feel before the measurement, raised to 45 deg on the coordinator's instruction)
+    expect(Math.abs(skaterPose(0, 1, 50).bodyRoll)).toBeLessThanOrEqual(ROLL.max + 1e-9)
+    expect(ROLL.max).toBeLessThanOrEqual((47 * Math.PI) / 180)
+    // and follows atan(v x yaw rate / g) in a moderate turn: 15 ft/s at 1 rad/s
+    expect(skaterPose(0, 15 / SPEED01_FT, 1).bodyRoll).toBeCloseTo(Math.atan(15 / 32.2), 5)
   })
 })
 

@@ -60,10 +60,10 @@ describe('t()', () => {
   })
 
   it('picks plural forms per language', () => {
-    expect(tIn('en', 'title.loadCount', { count: 1 })).toBe('1 saved career')
-    expect(tIn('en', 'title.loadCount', { count: 3 })).toBe('3 saved careers')
-    expect(tIn('de', 'title.loadCount', { count: 1 })).toBe('1 gespeicherte Karriere')
-    expect(tIn('de', 'title.loadCount', { count: 4 })).toBe('4 gespeicherte Karrieren')
+    expect(tIn('en', 'title.saveCount', { count: 1 })).toBe('1 save')
+    expect(tIn('en', 'title.saveCount', { count: 3 })).toBe('3 saves')
+    expect(tIn('de', 'title.saveCount', { count: 1 })).toBe('1 Spielstand')
+    expect(tIn('de', 'title.saveCount', { count: 4 })).toBe('4 Spielstände')
   })
 
   it('follows the active language and switches live', () => {
@@ -91,13 +91,15 @@ describe('chrome helpers', () => {
       ['Continue', 'Weiter'],
       ['Continue to Oct 14', 'Weiter zum 14. Okt.'],
       ['Continue — camp day 3', 'Weiter — Camp-Tag 3'],
-      ['Continue — free agency day 2', 'Weiter — Free Agency, Tag 2'],
-      ['Continue — re-signing window, day 1', 'Weiter — Verlängerungen, Tag 1'],
+      ['Continue — free agency day 2', 'Weiter — FA-Tag 2'],
+      ['Continue — re-signing window, day 1', 'Weiter — Vertragstag 1'],
       ['Go to the entry draft', 'Zum Entry Draft'],
-      ['Name your captain to start the season', 'Kapitän ernennen, dann startet die Saison'],
+      ['Name your captain to start the season', 'Erst Kapitän ernennen'],
     ]
     for (const [src, want] of cases) expect(localizeContinueLabel(src)).toBe(want)
     expect(localizeContinueLabel('Something new')).toBe('Something new')
+    expect(localizeContinueLabel('Continue to 1:30 PM')).toBe('Weiter bis 13:30')
+    expect(localizeContinueLabel('Continue — rights lapse on 2 unsigned prospects')).toBe('Weiter — 2 Rechte verfallen')
     setLanguage('en')
     expect(localizeContinueLabel('Continue to Oct 14')).toBe('Continue to Oct 14')
   })

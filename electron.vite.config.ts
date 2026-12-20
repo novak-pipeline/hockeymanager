@@ -9,12 +9,7 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        input: { index: resolve('src/main/index.ts') },
-        // node-llama-cpp is a native, optional dependency loaded lazily at
-        // runtime (#149). Keep it (and its per-platform binary subpackages)
-        // external so Rollup doesn't try to bundle a native .node / a platform
-        // package that isn't installed on this OS.
-        external: ['node-llama-cpp', /^@node-llama-cpp\//]
+        input: { index: resolve('src/main/index.ts') }
       }
     }
   },
@@ -23,8 +18,7 @@ export default defineConfig({
       rollupOptions: {
         input: { index: resolve('src/preload/index.ts') },
         // The renderer runs with the Chromium sandbox ENABLED (webPreferences.sandbox:
-        // true — required so onnxruntime-web's WASM voice runtime doesn't crash the
-        // renderer). A sandboxed preload is evaluated as a plain CommonJS script and
+        // true). A sandboxed preload is evaluated as a plain CommonJS script and
         // canNOT use ESM `import` (Electron throws "Cannot use import statement outside a
         // module" and the window.hockey bridge silently never loads). Force a CommonJS
         // build with a .cjs extension so it's unambiguously CJS regardless of the
@@ -61,11 +55,9 @@ export default defineConfig({
           : {})
       }
     },
-    // Workers are module workers (`new Worker(url, { type: 'module' })`) and the
-    // voice worker (voice.worker.ts) lazy-imports kokoro-js, which makes its build
-    // code-split. Vite's default worker format is 'iife', which cannot code-split,
-    // so `electron-vite build` failed outright ("Invalid value 'iife' for option
-    // 'worker.format'"). ES workers are what the runtime already asks for.
+    // Workers are module workers (`new Worker(url, { type: 'module' })`). Vite's
+    // default worker format is 'iife', which cannot code-split; ES workers are
+    // what the runtime already asks for.
     worker: { format: 'es' },
     plugins: [react()]
   }

@@ -24,7 +24,7 @@ const sampleSnapshot = (): string =>
     phase: 'regularSeason',
     year: 2031,
     userTeamId: 't1',
-    leagueData: { teams: [['t1', { name: 'Sample Club' }]] },
+    leagueData: { teams: [['t1', { name: 'Sample Club', abbreviation: 'SMP', colors: { primary: 0x123456, secondary: 0xabcdef } }]] },
     // Repetitive bulk that stands in for careerHistory — must survive intact.
     players: Array.from({ length: 50 }, (_, i) => ({
       id: `p${i}`,
@@ -80,5 +80,48 @@ describe('save compression', () => {
     expect(entry?.header.saveName).toBe('Test Save')
     expect(entry?.header.teamName).toBe('Sample Club')
     expect(entry?.header.year).toBe(2031)
+    // the title screen's Continue crest
+    expect(entry?.header.teamAbbr).toBe('SMP')
+    expect(entry?.header.teamColors).toEqual({ primary: 0x123456, secondary: 0xabcdef })
+    // nothing to show on an old save: no card, no ticker
+    expect(entry?.header.record).toBeUndefined()
+    expect(entry?.header.headlines).toBeUndefined()
+  })
+
+  it('lifts the record and the newest headlines for the title screen', async () => {
+    const snap = JSON.parse(sampleSnapshot()) as Record<string, unknown>
+    snap['standings'] = [
+      ['t2', { gamesPlayed: 9, wins: 1, losses: 8, overtimeLosses: 0, points: 2 }],
+      ['t1', { gamesPlayed: 10, wins: 6, losses: 3, overtimeLosses: 1, points: 13 }],
+    ]
+    // newest first, as the career keeps it
+    snap['news'] = [
+      { headline: 'Sample Club 4, Harbour 2' },
+      { headline: 'Feed chatter', channel: 'feed' },
+      { headline: 'Weekly digest', digest: true },
+      { headline: 'Sample Club 4, Harbour 2' },
+      { headline: 'Kowalski out two weeks' },
+    ]
+    await writeSave('slot-4', JSON.stringify(snap))
+    const entry = (await listSaves()).find((e) => e.slot === 'slot-4')
+    expect(entry?.header.record).toEqual({ gp: 10, w: 6, l: 3, otl: 1, pts: 13 })
+    expect(entry?.header.headlines).toEqual(['Sample Club 4, Harbour 2', 'Kowalski out two weeks'])
+  })
+})
+
+describe('save list header cache', () => {
+  it('reads an unchanged save once, and reads it again after it is written', async () => {
+    const { setHeaderReader } = await import('./saves')
+    const read: string[] = []
+    setHeaderReader(async (path) => { read.push(path); return { teamName: `Read ${read.length}` } })
+    const of = async () => (await listSaves()).find((s) => s.slot === 'cache-1')?.header.teamName
+    const mine = () => read.filter((p) => p.endsWith('cache-1.json')).length
+    await writeSave('cache-1', sampleSnapshot())
+    const first = await of()
+    expect(await of()).toBe(first)
+    expect(mine()).toBe(1)
+    await writeSave('cache-1', JSON.stringify({ saveName: 'a different, longer career entirely', pad: 'x'.repeat(5000) }))
+    expect(await of()).not.toBe(first)
+    expect(mine()).toBe(2)
   })
 })

@@ -98,6 +98,8 @@ export type OverlayKind =
   | 'periodSummary'   // end of period / intermission
   | 'momentCaption'   // caption for a MomentCue
   | 'powerPlay'       // PP strip under the scorebug
+  | 'fightCard'       // FIGHT lower-third: both fighters and the result
+  | 'injuryCard'      // INJURY lower-third: who, what happened, how he got off
 
 export interface GoalDetail {
   scorerId: string
@@ -131,6 +133,12 @@ export type OverlayData =
   | { kind: 'periodSummary'; summary: PeriodDetail }
   | { kind: 'momentCaption'; moment: MomentKind; caption: string; playerId?: string }
   | { kind: 'powerPlay'; side: 'home' | 'away'; offenderId: string; infraction: string }
+  /** The call (W2, owner: "there's a penalty and I don't know what it's for"): who, what, how long. */
+  | { kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number }
+  /** A man hurt (agent engine `injury`): who, and the line (engine/story/injuryWords.ts), up as he leaves the ice. */
+  | { kind: 'injuryCard'; playerId: string; line: string }
+  /** A fight (agent engine): both men, and the result line (fightCard.ts), up as the linesmen part them. */
+  | { kind: 'fightCard'; homeId: string; awayId: string; winnerId: string | null; result: string; /** Additive: the card at the drop says why they are going instead of the result (fightCard.ts fightReasonLine). */ reason?: string }
 
 export interface OverlayCue {
   channel: 'overlay'

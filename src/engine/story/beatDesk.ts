@@ -157,9 +157,14 @@ export function say(c: DeskCtx, pool: ContentVariant[], ctx: ContentCtx, slots: 
     const levels = [...new Set(eligible.map(spec))].sort((a, b) => b - a)
     const level = levels.find((l) => eligible.some((v) => spec(v) === l && !used.has(v.id))) ?? levels[0]!
     const best = eligible.filter((v) => spec(v) === level)
-    const v = selectVariant({ pool: best, ctx, rng: new Rng(stableSeed(key)), ledger: c.ledger, year: c.year })
+    // A headline is judged on what it reads as: the same line can come round
+    // again when a club loses to the same team by the same score.
+    const printed = (x: ContentVariant): string => `${x.id}#${stableSeed(tidy(fill(x.text, slots)))}`
+    const unprinted = salt === 'h' ? best.filter((x) => !used.has(printed(x))) : best
+    const v = selectVariant({ pool: unprinted.length > 0 ? unprinted : best, ctx, rng: new Rng(stableSeed(key)), ledger: c.ledger, year: c.year })
     if (!v) return ''
     markUsed(c.ledger, v.id, c.year, c.day)
+    if (salt === 'h') markUsed(c.ledger, printed(v), c.year, c.day)
     return tidy(fill(v.text, slots))
   }
   const v = pickStable(pool, ctx, key)
@@ -506,18 +511,24 @@ export function buildGameday(c: DeskCtx, f: GamedayFacts): BeatArticle | null {
   const headline = say(c, GD_HEAD, ctx, slots, 'h')
   const lede = say(c, GD_LEDE, ctx, slots, 'l')
   const body = [lede]
-  if (f.starter) body.push(`Expected in goal: ${f.starter.name} (${f.starter.line}).${f.backup ? ` ${f.backup} is the other option.` : ''}`)
+  if (f.starter) {
+    // The backup line ran 76 times a season as one sentence; vary it stably.
+    const bk = f.backup
+      ? [` ${f.backup} is the other option.`, ` ${f.backup} backs up.`, ` ${f.backup} is on the bench if needed.`, ` ${f.backup} would be next.`][stableSeed(`${c.key}|bk`) % 4]
+      : ''
+    body.push(`Expected in goal: ${f.starter.name} (${f.starter.line}).${bk}`)
+  }
   const watchLines = f.watch.slice(0, 3).map((w, i) =>
     sayStable(
       WATCH,
       { kind: w.kind },
-      { name: w.name ?? '', n: String(w.n ?? ''), other: w.other ?? '', opp: f.opp.nick, nick: c.nick },
+      { name: w.name ?? '', n: String(w.n ?? ''), ptWord: w.n === 1 ? 'point' : 'points', other: w.other ?? '', opp: f.opp.nick, nick: c.nick },
       `${c.key}|w${i}|${w.kind}|${w.name ?? ''}`,
     ),
   ).filter(Boolean)
   const sections = lineSections(f.lines, true)
   if (watchLines.length > 0) sections.unshift({ title: 'What to watch', lines: watchLines })
-  const dek = `${f.home ? 'vs.' : 'at'} ${f.opp.name}. ${f.starter ? `${lastName(f.starter.name)} ${f.playoff ? 'in goal' : 'expected in goal'}.` : ''} Projected lines inside.`
+  const dek = `${f.home ? 'vs.' : 'at'} ${f.opp.name}. ${f.starter ? `${lastName(f.starter.name)} ${f.playoff ? 'in goal' : 'expected in goal'} (${f.starter.line}).` : ''} Projected lines inside.`
   return article(c, 'gameday', headline, dek.replace(/\s+/g, ' ').trim(), body, {
     sections,
     playerIds: f.watch.map((w) => w.playerId).filter((x): x is string => !!x).slice(0, 3),
@@ -656,7 +667,8 @@ export function buildGrades(c: DeskCtx, f: GradesFacts): BeatArticle | null {
   }
   const close = say(c, GR_CLOSE, { won, tilt: c.tilt }, slots, 'c')
   if (close) body.push(close)
-  const dek = `${won ? 'Win' : 'Loss'} ${f.gf}-${f.ga}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${f.opp.name}. Best: ${star.name}.`
+  // Winner's total first, as every hockey paper prints it: "Loss 4-3", never "Loss 3-4".
+  const dek = `${won ? 'Win' : 'Loss'} ${scoreline}${f.decidedBy === 'overtime' ? ' (OT)' : f.decidedBy === 'shootout' ? ' (SO)' : ''} ${won ? 'over' : 'to'} ${f.opp.name}. Best: ${star.name}.`
   return article(c, 'grades', headline, dek, body, { grades, playerIds: [star.playerId, goat.playerId] })
 }
 

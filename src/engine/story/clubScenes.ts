@@ -46,7 +46,7 @@ export const DRAFT_CALL_EVENTS: DecisionEvent[] = [
         effects: { morale: 12, roomRespect: -2 },
         outcome:
           `You told an eighteen-year-old that July is an audition. He believed you, which means development ` +
-          `camp now has his name on it — and the staff will be asked, in front of him, what they saw.`,
+          `camp now has his name on it, and the staff will be asked, in front of him, what they saw.`,
       },
       {
         id: 'go-back',
@@ -62,7 +62,7 @@ export const DRAFT_CALL_EVENTS: DecisionEvent[] = [
         effects: { morale: -10, roomRespect: 8, residue: 'wasDismissed' },
         outcome:
           `A cold thing to say to a kid on the best day of his life, and a policy the whole room will hear about ` +
-          `by Tuesday. Nobody in your organisation will ever accuse you of selling something you can't deliver.`,
+          `by Tuesday.`,
       },
     ],
   },
@@ -82,7 +82,7 @@ export const DRAFT_CALL_EVENTS: DecisionEvent[] = [
         effects: { morale: -8, roomRespect: 7 },
         outcome:
           `You read him his own scouting file. It was not kind and it was not wrong, and he now knows precisely ` +
-          `what he has to disprove — to you, in writing, this season.`,
+          `what he has to prove wrong this season.`,
       },
       {
         id: 'chip',
@@ -90,7 +90,7 @@ export const DRAFT_CALL_EVENTS: DecisionEvent[] = [
         effects: { morale: 10, roomMorale: 2, roomRespect: -3, leakChance: 0.25 },
         outcome:
           `He will carry it. Your development staff would rather you had coached him than motivated him, and a ` +
-          `general manager telling a teenager to play angry is the kind of line that gets repeated.`,
+          `general manager telling a teenager to play angry will get repeated.`,
       },
       {
         id: 'brush-off',
@@ -144,7 +144,7 @@ export const ARRIVAL_EVENTS: DecisionEvent[] = [
         effects: { morale: 6, roomRespect: 4, roomMorale: -3, promise: 'iceTime' },
         outcome:
           `A defined role is worth more to some players than a bigger vague one. He left knowing exactly what ` +
-          `"a good night" means here — and so did the man who has been doing that job all season.`,
+          `"a good night" means here. So did the man who has been doing that job all season.`,
       },
     ],
   },
@@ -173,7 +173,7 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
         effects: { roomRespect: 3, promise: 'iceTime' },
         outcome:
           `You spent the week in a half-full building watching nineteen-year-olds play the biggest games of their ` +
-          `lives. You now have opinions about them that no report could have given you — and the ones who ` +
+          `lives. You now have your own opinions about them, and the ones who ` +
           `played well know you saw it.`,
       },
       {
@@ -185,11 +185,139 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
       },
       {
         id: 'stay',
-        label: `Stay at your desk. The NHL club is the job.`,
+        label: `Stay at your desk. The big club is the job.`,
         effects: { roomRespect: -4, residue: 'wasDismissed' },
         outcome:
           `Defensible, and the development staff have now learned exactly where the farm sits on your list. ` +
           `They will keep telling you about these players. You will keep hearing it secondhand.`,
+      },
+    ],
+  },
+]
+
+/* ────────────────────────── the race decided ────────────────────────── */
+
+/**
+ * THE WEEK: the night the standings stop being a question. Clinch or
+ * elimination, the captain is at your door, and what you tell the room sets
+ * the tone for every game left. Raised once a season, by name, the day the
+ * math is settled.
+ *
+ * Slots: {name} {last} {team}.
+ */
+export const RACE_EVENTS: DecisionEvent[] = [
+  {
+    id: 'ev.race.clinched',
+    speaker: 'player',
+    scene:
+      `The dressing room is loud behind him when {last} leans into your office. The spot is clinched and the ` +
+      `captain wants to know what the room hears from you before it hears it from the press. ` +
+      `"Guys want to enjoy this one. I want to know what we're doing with the rest of the month."`,
+    options: [
+      {
+        id: 'enjoy-it',
+        label: `"Enjoy tonight. Tomorrow we get back to work."`,
+        effects: { roomMorale: 6, roomRespect: -1 },
+        outcome:
+          `The room took the night and the room will remember you gave it to them. A couple of the veterans ` +
+          `wondered aloud whether a clinch is really the thing to celebrate. That is their job.`,
+      },
+      {
+        id: 'no-banners',
+        label: `"Nobody hangs a banner for making the playoffs."`,
+        effects: { roomRespect: 5, roomMorale: -3 },
+        outcome:
+          `{last} nodded like a man who had been hoping you would say it. The music got quieter. The standard ` +
+          `in that room is now higher than the standings.`,
+      },
+      {
+        id: 'promise-rest',
+        label: `"The top guys get their minutes managed down the stretch."`,
+        effects: { morale: 4, promise: 'iceTime', roomMorale: 2 },
+        outcome:
+          `A promise the lineup card has to keep: {last} will tell the others, and they will count their ` +
+          `minutes against it. Done right, the club arrives in the playoffs with legs.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.race.eliminated',
+    speaker: 'player',
+    scene:
+      `It went official tonight: the playoffs are gone for {team}. {last} stays behind after the others have ` +
+      `left and sits down without being asked. "There are games left. I need to know what they're for, ` +
+      `because I have to walk back in there and tell them."`,
+    options: [
+      {
+        id: 'pride',
+        label: `"We play every one of them like it matters. It does."`,
+        effects: { roomRespect: 5, morale: -2 },
+        outcome:
+          `The honest answer, and a demanding one. Nobody in that room gets to coast, including the men who ` +
+          `already know they are not coming back. {last} took it in without a word.`,
+      },
+      {
+        id: 'kids',
+        label: `"This is where we find out about the young players."`,
+        effects: { roomMorale: -3, promise: 'iceTime' },
+        outcome:
+          `The veterans heard the part you did not say. The kids will read every lineup card from here to the ` +
+          `end of the season, looking for the minutes you just promised them.`,
+      },
+      {
+        id: 'own-it',
+        label: `"That's on me. The roster wasn't good enough."`,
+        effects: { roomMorale: 4, roomRespect: 3, leakChance: 0.35 },
+        outcome:
+          `The captain did not expect the GM to take it. The room will like you more for it, and if it reaches ` +
+          `the press, the owner will read it too.`,
+      },
+    ],
+  },
+]
+
+/* ────────────────────────── the code ────────────────────────── */
+
+/**
+ * The night before the rematch with the club whose man hurt one of yours.
+ * The room's toughest player is at your door, and the room wants to know
+ * whether the GM wants it answered. Answering is real: the game is played at
+ * grudge-match heat (more penalties, a fight more likely). Raised once, by
+ * name, the day before the rematch.
+ *
+ * Slots: {name} {last} {team} {hitter} {victim} {opp}.
+ */
+export const CODE_EVENTS: DecisionEvent[] = [
+  {
+    id: 'ev.code.rematch',
+    speaker: 'player',
+    scene:
+      `{last} doesn't sit down. "The {opp} are in tomorrow. {hitter} is dressing, and {victim} is still in the ` +
+      `treatment room from that hit. The guys want to know where you stand before they decide where they stand."`,
+    options: [
+      {
+        id: 'answer-it',
+        label: `"Nobody does that to one of ours for free."`,
+        effects: { roomMorale: 5, roomRespect: 3, leakChance: 0.3 },
+        outcome:
+          `The room heard what it wanted to hear. Tomorrow is played hot: more whistles, a fight likely, and a ` +
+          `penalty kill that had better be ready. If it leaks, the league will be watching the tape too.`,
+      },
+      {
+        id: 'scoreboard',
+        label: `"We answer it on the scoreboard. Power play, not the penalty box."`,
+        effects: { roomRespect: 2, roomMorale: -2 },
+        outcome:
+          `The disciplined answer, and the coaches will love it. A few of the older players think the message ` +
+          `was the wrong one, and {last} will be watching to see whether you meant it when the first cheap shot comes.`,
+      },
+      {
+        id: 'league',
+        label: `"The league has the tape. Let Player Safety handle it."`,
+        effects: { roomMorale: -4, roomRespect: -2, residue: 'wasDismissed' },
+        outcome:
+          `The coaches agreed with you. {last} nodded and left. Nobody will do anything stupid ` +
+          `tomorrow, and nobody will forget that you asked them not to.`,
       },
     ],
   },
@@ -200,4 +328,6 @@ export const CLUB_SCENES: DecisionEvent[] = [
   ...DRAFT_CALL_EVENTS,
   ...ARRIVAL_EVENTS,
   ...FARM_TRIP_EVENTS,
+  ...RACE_EVENTS,
+  ...CODE_EVENTS,
 ]

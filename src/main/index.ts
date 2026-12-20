@@ -1,78 +1,116 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import electronUpdater from 'electron-updater'
-import { registerSaveIpc } from './saves'
+import { registerSaveIpc, setHeaderReader } from './saves'
+import { registerReplayIpc } from './replays'
+import { readHeaderInWorker } from './readHeaderInWorker'
+import { registerCollectionIpc } from './cardCollection'
 import { registerPressIpc } from './press'
 import { registerModIpc } from './mods'
-import { registerFeedModelIpc } from './feedModel'
+import { registerOfficeIpc } from './officeArt'
+import { registerArenaIpc } from './arenaArt'
+import { registerSfxIpc } from './sfxArt'
+import { registerMusicIpc } from './musicArt'
 
 const { autoUpdater } = electronUpdater
 
 const isDev = !app.isPackaged
 
-// Windows GPU drivers frequently crash Electron's GPU process, which cascades
-// into a renderer crash and a blank window ("npm run dev doesn't work"). This
-// app's UI is 2D (React + PixiJS); software compositing is plenty and rock
-// solid. Disable HW acceleration BEFORE app-ready so the GPU is never in the
-// loop. (The optional 3D match view is rarely used and degrades gracefully.)
-app.disableHardwareAcceleration()
-
 // Preserve existing careers across the productName rename to "The Show": Electron
 // derives userData from the app name, so renaming would silently point the app at
 // a fresh, empty saves folder. Pin userData to the original "hockey-manager" path
 // so every existing autosave/slot stays exactly where the app looks for it.
-app.setPath('userData', join(app.getPath('appData'), 'hockey-manager'))
+//
+// HOCKEY_USER_DATA (unpackaged builds only) points the app at a throwaway
+// folder, so an automated UI check can load a COPY of a save without its
+// autosave ever touching the real careers. (--user-data-dir is overridden by
+// the pin below, so it cannot do this.)
+const isolatedUserData = !app.isPackaged ? process.env.HOCKEY_USER_DATA : undefined
+app.setPath('userData', isolatedUserData ?? join(app.getPath('appData'), 'hockey-manager'))
 
-// Test runs (agents, harnesses) must never touch the owner's real saves, make a
-// sound, or put a window in front of him. --user-data-dir does NOT isolate (the
-// setPath above wins), so these env switches are the supported way:
-//   HOCKEY_USER_DATA=<dir>  scratch userData (saves, settings, localStorage)
-//   HOCKEY_MUTE=1           mute all renderer audio
-//   HOCKEY_OFFSCREEN=1      open the window off screen and never focus it
-if (process.env['HOCKEY_USER_DATA']) app.setPath('userData', process.env['HOCKEY_USER_DATA'])
-if (process.env['HOCKEY_MUTE'] === '1') app.commandLine.appendSwitch('mute-audio')
-const offscreen = process.env['HOCKEY_OFFSCREEN'] === '1'
+// GPU: the 3D match view needs hardware acceleration (software rendering made
+// it unwatchably laggy). Some Windows drivers crash Electron's GPU process,
+// which used to cascade into a blank window — so a GPU crash is remembered in
+// userData and the NEXT launch falls back to software rendering (the old,
+// rock-solid mode). Delete gpu-fallback.json, or set HOCKEY_GPU=1, to retry;
+// HOCKEY_GPU=0 forces software.
+const gpuFlag = join(app.getPath('userData'), 'gpu-fallback.json')
+const gpuForced = process.env.HOCKEY_GPU
+const gpuOff = gpuForced === '0' || (gpuForced !== '1' && existsSync(gpuFlag))
+if (gpuOff) app.disableHardwareAcceleration()
+app.on('child-process-gone', (_e, details) => {
+  if (gpuOff || details.type !== 'GPU' || details.reason === 'clean-exit') return
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true })
+    writeFileSync(gpuFlag, JSON.stringify({ at: new Date().toISOString(), reason: details.reason, exitCode: details.exitCode }))
+  } catch {
+    /* can't persist: the relaunch below still recovers this session */
+  }
+  // relaunch straight into software rendering rather than leave a dead window
+  app.relaunch()
+  app.exit(0)
+})
+
+/**
+ * DEV ONLY viewer-truth probe (docs/gameplan-2026-09-28 W1): never in a
+ * packaged build. HOCKEY_VIEWER_PROBE=1 lets the renderer expose
+ * window.__viewerProbe (what is DRAWN, per frame) to the Playwright runner;
+ * HOCKEY_OFFSCREEN=1 keeps the window off every display and unfocused.
+ */
+const viewerProbe = !app.isPackaged && process.env.HOCKEY_VIEWER_PROBE === '1'
+const offscreen = !app.isPackaged && process.env.HOCKEY_OFFSCREEN === '1'
+// A test run is silent (the owner, 2026-12-07: "dont play any audio from the game while testing"): off-screen,
+// probe and scratch-profile runs of an unpackaged build never open the sound device. HOCKEY_MUTE=1 forces it.
+if (!app.isPackaged && (offscreen || viewerProbe || !!process.env.HOCKEY_USER_DATA || process.env.HOCKEY_MUTE === '1')) app.commandLine.appendSwitch('mute-audio')
+ipcMain.on('dev:viewerProbe', (e) => { e.returnValue = viewerProbe })
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    title: 'The Show: Franchise Hockey Manager',
+    title: 'Dynasty Hockey Manager',
     width: 1440,
     height: 900,
     minWidth: 1024,
     minHeight: 720,
     backgroundColor: '#0b0e14',
     show: false,
-    ...(offscreen ? { x: -32000, y: -32000, focusable: false, skipTaskbar: true } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
-      // Chromium renderer sandbox MUST stay ON. The enhanced (Kokoro) neural voice
-      // runs onnxruntime-web's WASM runtime in the renderer; with the sandbox OFF,
-      // ORT access-violates the renderer on InferenceSession creation — an
-      // uncatchable native crash that killed the whole window on the first match /
-      // trade-call voice. With the sandbox ON it instantiates cleanly. The preload
-      // only uses contextBridge + ipcRenderer (both sandbox-safe) and the renderer
-      // has no Node usage (contextIsolation + nodeIntegration:false already enforce
-      // that), so nothing else depends on the sandbox being off.
+      // Chromium renderer sandbox stays ON (defence in depth). The preload only
+      // uses contextBridge + ipcRenderer (both sandbox-safe) and the renderer has
+      // no Node usage (contextIsolation + nodeIntegration:false already enforce
+      // that). The preload is therefore built as CommonJS (see electron.vite.config).
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false
     }
   })
 
-  const reveal = (): void => { if (offscreen) win.showInactive(); else win.show() }
-  win.once('ready-to-show', reveal)
+  // Dev viewer-truth runs (W1): park the window off the owner's screens and
+  // never take focus from whatever he is doing — set before the first show.
+  if (offscreen) {
+    const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width))
+    win.setBounds({ x: right + 80, y: 40, width: 1600, height: 900 })
+    // invisible and click-through even if a display change drags it on screen
+    win.setOpacity(0)
+    win.setIgnoreMouseEvents(true)
+    win.setSkipTaskbar(true)
+    win.once('ready-to-show', () => win.showInactive())
+  } else {
+    win.once('ready-to-show', () => win.show())
+  }
   // Fallback: never leave the window invisible. On some Windows GPU drivers a
   // GPU-process hiccup delays or drops first paint, so `ready-to-show` may not
   // fire and the app "runs" with no visible window. Show it anyway after a beat.
   const showGuard = setTimeout(() => {
-    if (!win.isDestroyed() && !win.isVisible()) reveal()
+    if (!win.isDestroyed() && !win.isVisible()) win.show()
   }, 3000)
   win.once('ready-to-show', () => clearTimeout(showGuard))
 
   // Surface renderer load failures instead of a silent blank window.
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     console.error(`[main] renderer failed to load (${code} ${desc}) at ${url}`)
-    if (!win.isDestroyed() && !win.isVisible()) reveal()
+    if (!win.isDestroyed() && !win.isVisible()) win.show()
   })
   // If the renderer process dies unexpectedly, reload it ONCE so the app can
   // recover — but never loop (a deterministic load crash would reload forever).
@@ -94,10 +132,16 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  setHeaderReader(readHeaderInWorker)
   registerSaveIpc(ipcMain)
+  registerCollectionIpc(ipcMain)
+  registerReplayIpc(ipcMain)
   registerPressIpc(ipcMain)
   registerModIpc(ipcMain)
-  registerFeedModelIpc(ipcMain)
+  registerOfficeIpc(ipcMain)
+  registerArenaIpc(ipcMain)
+  registerSfxIpc(ipcMain)
+  registerMusicIpc(ipcMain)
   createWindow()
 
   // Self-update: only in packaged builds (dev never talks to the release feed).

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { inkOn } from '../components/ThemeScope'
 import type {
   BoxScoreGoalieRow,
   BoxScoreSkaterRow,
@@ -13,6 +14,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 const BOX_SKATER_COLS = sortColumns<BoxScoreSkaterRow>()([
   { key: 'name', label: 'Player', value: (r) => r.name },
@@ -143,7 +145,7 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
           <table className="table">
             <thead>
               <tr>
-                <th>Team</th>
+                <th>{col('Team')}</th>
                 {Array.from({ length: periodCount }).map((_, i) => (
                   <th key={i} className="num">{periodLabel(i)}</th>
                 ))}
@@ -181,9 +183,9 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
                 <tr>
                   <th>Per</th>
                   <th>Time</th>
-                  <th>Team</th>
+                  <th>{col('Team')}</th>
                   <th>Goal</th>
-                  <th>Type</th>
+                  <th>{col('Type')}</th>
                   <th className="num">Score</th>
                 </tr>
               </thead>
@@ -206,8 +208,8 @@ export function MatchCenterScreen({ gameId }: { gameId?: string } = {}): JSX.Ele
                 <tr>
                   <th>Per</th>
                   <th>Time</th>
-                  <th>Team</th>
-                  <th>Player</th>
+                  <th>{col('Team')}</th>
+                  <th>{col('Player')}</th>
                   <th>Infraction</th>
                   <th className="num">Min</th>
                 </tr>
@@ -277,6 +279,7 @@ function TeamScore(props: {
             height: 36,
             borderRadius: '50%',
             background: color,
+            color: inkOn(parseInt(color.replace('#', ''), 16) || 0),
             fontSize: 11,
             fontWeight: 700,
             flexShrink: 0,
@@ -284,18 +287,12 @@ function TeamScore(props: {
         >
           {abbr}
         </span>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{name}</span>
+        <span className="box-team">{name}</span>
       </div>
 
       {/* Score */}
       <div
-        style={{
-          fontSize: 48,
-          fontWeight: 800,
-          lineHeight: 1,
-          fontVariantNumeric: 'tabular-nums',
-          color: won ? 'var(--text)' : 'var(--muted)',
-        }}
+        className={`box-score${won ? ' won' : ''}`}
       >
         {goals}
       </div>

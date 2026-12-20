@@ -1,9 +1,11 @@
 import { Component, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, MotionConfig } from 'framer-motion'
 import { SimClient } from '../worker/client'
-import type { DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
+import { withModSkinTones } from './lib/skinTones'
+import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
-import { routeContinue, sceneToOpen, type LastRoute } from '@engine/career/beatGates'
+import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
+import { syncCardCollection } from './lib/cardCollection'
 import { listCareerSaves, loadCareer, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
 import { listMods, readModDatabase, type ModListEntry } from '@renderer/lib/mods'
 import { MatchViewer } from './MatchViewer'
@@ -17,6 +19,8 @@ import { UserTeamContext } from './components/UserTeamContext'
 import { TopNav } from './components/TopNav'
 import { LeagueTicker } from './components/LeagueTicker'
 import { SideNav } from './components/SideNav'
+import { RinkLines } from './components/Rinkside'
+import { MentorCard } from './components/MentorCard'
 import { TeamColorsProvider } from './components/Crest'
 import { SubTabBar } from './components/SubTabBar'
 import { useGlobalTeamTheme } from './components/ThemeScope'
@@ -24,8 +28,6 @@ import { THEME_PRESETS } from './components/themes'
 import { ToastStack } from './components/Toast'
 import { bumpRefresh, toast, useUiStore } from './components/store'
 import { Notice } from './components/ui'
-import { Icon } from './components/primitives'
-import { Icons } from './components/icons'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
@@ -44,11 +46,15 @@ import { WaiverWireScreen } from './screens/WaiverWireScreen'
 import { BoardMeetingScreen } from './screens/BoardMeetingScreen'
 import { StaffBriefingScreen } from './screens/StaffBriefingScreen'
 import { ScoutMeetingScreen } from './screens/ScoutMeetingScreen'
+import { PreDraftMeetingScreen } from './screens/PreDraftMeetingScreen'
 import { CommandPalette } from './components/CommandPalette'
 import { PhoneCallOverlay, resetPhoneSeen } from './components/PhoneCallOverlay'
+import { PhoneTextOverlay } from './components/PhoneTextOverlay'
 import { PressConference } from './components/PressConference'
 import { WarRoomScreen } from './screens/WarRoomScreen'
 import { DeadlineDayScreen } from './screens/DeadlineDayScreen'
+import { DraftLotteryScreen } from './screens/DraftLotteryScreen'
+import { CombineScreen } from './screens/CombineScreen'
 import { GMCareerScreen } from './screens/GMCareerScreen'
 import { MediaCircuitScreen } from './screens/MediaCircuitScreen'
 import { MentorshipScreen } from './screens/MentorshipScreen'
@@ -63,17 +69,33 @@ import { JobMarketScreen } from './screens/JobMarketScreen'
 import { ScoutProfileScreen } from './screens/ScoutProfileScreen'
 import { DataHubScreen } from './screens/DataHubScreen'
 import { advanceProfiler } from './lib/advanceProfile'
+import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
 import { SaveManager } from './components/SaveManager'
+import { MyReplaysHost } from './components/playback/MyReplays'
+import { useMyReplays } from './lib/replays'
+import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
+import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { YearbookScreen } from './screens/YearbookScreen'
-import { getMatchEngine } from './lib/matchEngine'
+import { viewerProbeEnabled } from '@render3d/viewerProbe'
+import { OfficeHub } from './components/OfficeHub'
+import { PackOpeningHost } from './components/cards/PackOpening'
+import { CardsScreen } from './screens/CardsScreen'
+import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 import { t, useLanguage } from './i18n'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
 type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'shell'
+
+/** The front end's loading card stays up at least this long, so a fast hop
+ *  reads as a beat (the contract going through) rather than a flicker. */
+const LOADING_BEAT_MS = 700
+function beat(ms: number = LOADING_BEAT_MS): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
 
 /** Where an unnamed manual save goes when the GM presses Save without opening
  *  the manager. Named saves get their own slug (SaveManager.slugSlot). */
@@ -108,26 +130,41 @@ export function App(): JSX.Element {
   // Every save on disk. The newest powers Continue on the title screen; the
   // whole list is what the load manager browses.
   const [saves, setSaves] = useState<CareerSaveInfo[]>([])
+  // Until the first read is done the title must not claim there is no career.
+  const [savesRead, setSavesRead] = useState(false)
   const [loadOpen, setLoadOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // What the front end shows while a slow hop runs (world build, job, save).
+  const [loading, setLoading] = useState<{ title: string; detail: string; team?: { name: string; abbr: string; colors?: { primary: number; secondary: number } } } | null>(null)
   // Mod picker state
   const [availableMods, setAvailableMods] = useState<ModListEntry[]>([])
   const [selectedModId, setSelectedModId] = useState<string>('') // '' = fictional default
+  // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
+  const [mentor, setMentor] = useState(true)
 
   const resumeInfo: ResumeInfo | null = saves.length > 0
     ? {
         slot: saves[0]!.slot,
         teamName: saves[0]!.teamName,
+        ...(saves[0]!.teamAbbr ? { teamAbbr: saves[0]!.teamAbbr } : {}),
+        ...(saves[0]!.teamColors ? { teamColors: saves[0]!.teamColors } : {}),
         year: saves[0]!.year,
         phase: saves[0]!.phase,
         savedAt: saves[0]!.savedAt,
+        ...(saves[0]!.record ? { record: saves[0]!.record } : {}),
+        ...(saves[0]!.headlines ? { headlines: saves[0]!.headlines } : {}),
       }
     : null
+
+  // The title theme plays on every menu before a career opens, then makes way (lib/musicPlayer.ts).
+  useEffect(() => {
+    music.setTitle(phase !== 'shell')
+    void music.start()
+  }, [phase])
 
   useEffect(() => {
     const c = new SimClient()
     setClient(c)
-    void c.setMatchEngine(getMatchEngine())
     void c.version().then((res) => {
       if (res.type === 'version') setEngine(res.engine)
     })
@@ -139,10 +176,7 @@ export function App(): JSX.Element {
     void listCareerSaves()
       .then((slots) => setSaves([...slots].sort((a, b) => b.mtimeMs - a.mtimeMs)))
       .catch(() => { /* no bridge / no saves — just show the new-career flow */ })
-    // NOTE: the neural voices ARE warmed shortly after startup (see main.tsx) —
-    // they're the default, not a button to find — but off the critical boot path
-    // and retried with backoff, so a fresh launch stays light and a bad network
-    // moment doesn't cost the whole session's voices.
+      .finally(() => setSavesRead(true))
     return () => {
       c.dispose()
       setClient(null)
@@ -152,6 +186,9 @@ export function App(): JSX.Element {
   const createLeague = async (): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
+    setLoading(selectedModId
+      ? { title: t('loading.modTitle'), detail: t('loading.modDetail') }
+      : { title: t('loading.buildTitle'), detail: t('loading.buildDetail') })
     let res
     if (selectedModId) {
       // Load the real-roster mod database then send it to the worker.
@@ -159,13 +196,15 @@ export function App(): JSX.Element {
       if (!modData) {
         toast(`Failed to load mod "${selectedModId}"`, 'error')
         setBusy(false)
+        setLoading(null)
         return
       }
-      res = await client.newLeagueFromMod(modData, seed)
+      ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
     } else {
-      res = await client.newLeague(seed)
+      ;[res] = await Promise.all([client.newLeague(seed), beat()])
     }
     setBusy(false)
+    setLoading(null)
     if (res.type === 'teamList') {
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')
@@ -179,19 +218,18 @@ export function App(): JSX.Element {
   const openSave = async (slot: string, fallbackName: string): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
+    const info = saves.find((sv) => sv.slot === slot)
+    setLoading({
+      title: t('loading.backTo', { team: info?.teamName ?? fallbackName }),
+      detail: t('loading.openDetail'),
+      ...(info ? { team: { name: info.teamName, abbr: info.teamAbbr ?? '', ...(info.teamColors ? { colors: info.teamColors } : {}) } } : {}),
+    })
     try {
-      const snapshot = await loadCareer(slot)
+      const [snapshot] = await Promise.all([loadCareer(slot), beat(450)])
       const res = await client.importSave(snapshot)
       if (res.type === 'error') { toast(`Load failed: ${res.message}`, 'error'); return }
-      const dashRes = await client.getDashboard()
-      const ut = dashRes.type === 'dashboard' ? dashRes.dashboard.userTeam : null
-      setUserTeam({
-        teamId: ut?.teamId ?? '',
-        name: ut?.name ?? fallbackName,
-        abbreviation: ut?.abbreviation ?? '',
-        city: '', conference: '', division: '',
-        strength: 0, colors: { primary: 0, secondary: 0 },
-      })
+      void syncCardCollection(client)
+      setUserTeam(await clubInCareer(client, fallbackName))
       // Call ids are per-career counters that restart at zero, so a seen-set
       // left over from the last career would swallow this one's phone calls.
       resetPhoneSeen()
@@ -201,14 +239,21 @@ export function App(): JSX.Element {
       toast(`Load failed: ${err instanceof Error ? err.message : String(err)}`, 'error')
     } finally {
       setBusy(false)
+      setLoading(null)
     }
   }
 
-  const pickTeam = async (team: TeamInfo): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean }): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
-    const res = await client.startCareer(team.teamId, 'offseason')
+    setLoading({
+      title: t('loading.welcome', { team: team.name }),
+      detail: t('loading.welcomeDetail'),
+      team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
+    })
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}) }), beat()])
     setBusy(false)
+    setLoading(null)
     if (res.type === 'error') {
       toast(res.message, 'error')
       return
@@ -228,22 +273,21 @@ export function App(): JSX.Element {
             <TitleScreen
               resume={resumeInfo}
               saveCount={saves.length}
+              savesLoading={!savesRead}
               busy={busy}
               engineVersion={engine}
               onContinue={() => resumeInfo && void openSave(resumeInfo.slot, resumeInfo.teamName)}
               onNewCareer={() => setPhase('setup')}
               onLoad={() => setLoadOpen(true)}
+              onReplays={useMyReplays.getState().show}
               onSettings={() => setPhase('settings')}
               onQuit={() => window.close()}
             />
           )}
           {phase === 'settings' && (
-            <div className="prelude">
-              <button className="setup-back" onClick={() => setPhase('title')}>
-                <Icon size={14}><Icons.Back /></Icon> {t('common.mainMenu')}
-              </button>
-              <SettingsScreen />
-            </div>
+            <MenuSettingsFrame onBack={() => setPhase('title')}>
+              <SettingsScreen layout="tabs" />
+            </MenuSettingsFrame>
           )}
           {phase === 'setup' && (
             <NewCareerScreen
@@ -261,7 +305,9 @@ export function App(): JSX.Element {
             <ClubPickerScreen
               teams={teams}
               busy={busy}
-              onPick={(t) => void pickTeam(t)}
+              mentor={mentor}
+              setMentor={setMentor}
+              onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
           )}
@@ -273,9 +319,19 @@ export function App(): JSX.Element {
               onClose={() => setLoadOpen(false)}
             />
           )}
-          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} />}
+          {loading && phase !== 'shell' && (
+            <MenuLoading
+              title={loading.title}
+              detail={loading.detail}
+              {...(loading.team && loading.team.abbr
+                ? { crest: <ClubCrest name={loading.team.name} abbr={loading.team.abbr} {...(loading.team.colors ? { colors: loading.team.colors } : {})} size={84} /> }
+                : {})}
+            />
+          )}
+          {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} onClub={setUserTeam} />}
         </SimContext.Provider>
       )}
+      <MyReplaysHost />
       <ToastStack />
     </>
   )
@@ -283,7 +339,20 @@ export function App(): JSX.Element {
 
 /* ────────────────────────── shell ────────────────────────── */
 
-function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
+/** The club the loaded career is run from, as the shell needs it. */
+async function clubInCareer(client: SimClient, fallbackName: string): Promise<TeamInfo> {
+  const res = await client.getDashboard()
+  const ut = res.type === 'dashboard' ? res.dashboard.userTeam : null
+  return {
+    teamId: ut?.teamId ?? '',
+    name: ut?.name ?? fallbackName,
+    abbreviation: ut?.abbreviation ?? '',
+    city: '', conference: '', division: '',
+    strength: 0, colors: { primary: 0, secondary: 0 },
+  }
+}
+
+function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const client = useClient()
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
@@ -340,6 +409,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   )
 
   const [watched, setWatched] = useState<WatchedGame | null>(null)
+  // The soundtrack plays between games; a watched game has its own sound and holds it.
+  useEffect(() => { void music.start() }, [])
+  useEffect(() => {
+    music.hold('match', !!watched)
+    return () => music.hold('match', false)
+  }, [watched])
   // Which match-night surface the watched game opens on. Both read the same
   // GameEvent stream: 'rink' = the 2D/3D viewer, 'sim' = the live gamecast
   // (play-by-play + a box score filling in). The choice sticks between games.
@@ -352,8 +427,49 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   // FM-style processing overlay: non-null while a normal day-advance is showing
   // its "what just happened" card (incoming mail + trending story + calendar).
   const [processing, setProcessing] = useState<ProcessingData | null>(null)
+  /** Loop audit F4: one modal layer at a time. A phone call and a presser wait
+   *  behind an open scene room, the processing overlay, and each other. */
+  /** Who owns the one interrupt layer right now — first come, first served.
+   *  Two flags that held each other ("phone holds if presser live, presser holds
+   *  if phone live") let a call and a presser arriving on the same Continue both
+   *  open on top of each other, then flicker each other away (QA). The owner
+   *  keeps the layer until it closes; the other waits its turn. */
+  const [interruptOwner, setInterruptOwner] = useState<'phone' | 'presser' | null>(null)
+  const setPhoneLive = useCallback((live: boolean) => {
+    setInterruptOwner((o) => (live ? (o ?? 'phone') : o === 'phone' ? null : o))
+  }, [])
+  const setPresserLive = useCallback((live: boolean) => {
+    setInterruptOwner((o) => (live ? (o ?? 'presser') : o === 'presser' ? null : o))
+  }, [])
+  /** A text thread is open on the phone: nobody rings over it. */
+  const [textsLive, setTextsLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
+  /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
+   * away. `officeMounted` keeps the room warm for a minute after it is closed (no reload on a quick
+   * return); `officePhone` releases the call overlay when the GM picks up in the office. */
+  const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
+  const [officeOpen, setOfficeOpen] = useState(false)
+  const [officeMounted, setOfficeMounted] = useState(false)
+  const [officePhone, setOfficePhone] = useState(false)
+  const officeTimer = useRef<number | null>(null)
+  useEffect(() => { void officeArtStatus().then(setOfficeStatus) }, [])
+  const openOffice = useCallback((): void => {
+    void officeArtStatus().then((st) => {
+      setOfficeStatus(st)
+      const note = officeUnavailableNote(st)
+      if (note) { toast(note, 'info'); return }
+      if (officeTimer.current !== null) { clearTimeout(officeTimer.current); officeTimer.current = null }
+      setOfficeMounted(true)
+      setOfficeOpen(true)
+    })
+  }, [])
+  const closeOffice = useCallback((): void => {
+    setOfficeOpen(false)
+    setOfficePhone(false)
+    if (officeTimer.current !== null) clearTimeout(officeTimer.current)
+    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 60_000)
+  }, [])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -378,6 +494,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       try {
         const res = await client.exportSave('Autosave')
         if (res.type === 'save') await saveCareer('autosave', res.snapshot)
+        await syncCardCollection(client)
       } catch {
         /* autosave is best-effort; the manual Save button reports real errors */
       }
@@ -409,7 +526,14 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
 
   /** B6.1: which match day the pregame frame was already shown for — the next
    *  Continue on that day plays the game instead of re-showing the frame. */
-  const pregameShownRef = useRef<number | null>(null)
+  const pregameShownRef = useRef<string | null>(null)
+  /** Loop audit F3: the scene rooms the GM has been shown — a live gate he has
+   *  never seen opens itself instead of being delegated behind his back. */
+  const sceneLedgerRef = useRef(new SceneLedger())
+  /** One Continue at a time: the press re-reads the engine before it routes. */
+  const continuingRef = useRef(false)
+  const navScreenRef = useRef<ScreenId>(nav.screen)
+  navScreenRef.current = nav.screen
   /** The beat screen the previous Continue press routed to, and the label it
    *  routed for. If the GM is still not there on the next press, the screen
    *  bounced him and the gate is spent instead (see engine/career/beatGates.ts). */
@@ -424,8 +548,18 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
   /** PHASE 0: a routine result that did not hold its own stop — shown on the
    *  next match-day frame instead ("Last game: …"). */
   const lastReceiptRef = useRef<PostgameReceiptView | null>(null)
-  const advanceRef = useRef<(() => void) | null>(null)
-  const advanceWithOverlay = useCallback((): void => {
+  const advanceRef = useRef<((opts?: { inRoom?: boolean; before?: DashboardView | null }) => void) | null>(null)
+  /** The last calendar the overlay was given. The overlay used to open on a
+   *  BARE month grid while the day processed (the calendar was only fetched
+   *  after the sim) — the "empty calendar when it loads" the owner saw. */
+  const lastCalendarRef = useRef<CalendarView | null>(null)
+  /** `inRoom`: the press was made standing in a live scene's room — it spends
+   *  that beat in place (no processing overlay, the room IS the stop), but a
+   *  match day still gets its frame and its result (loop audit F1: ten games a
+   *  season used to be simmed blind from the Trade Centre). `before` is the
+   *  gate state the press was decided on. */
+  const advanceWithOverlay = useCallback((opts?: { inRoom?: boolean; before?: DashboardView | null }): void => {
+    const inRoom = opts?.inRoom === true
     void (async () => {
       // B5: "the postgame screen is slow to load". Where the time actually goes
       // is not obvious from the outside — the sim itself, the four view fetches
@@ -439,8 +573,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       try {
         const pv = await client.getMatchDayPreview()
         perf.mark('matchDayPreview')
-        if (pv.type === 'matchDayPreview' && pv.preview && pregameShownRef.current !== pv.preview.day) {
-          pregameShownRef.current = pv.preview.day
+        // Keyed on the game's own date, not a bare day number: day numbers
+        // repeat every season, and a frame shown for another date must never
+        // suppress this one.
+        const frameKey = pv.type === 'matchDayPreview' && pv.preview ? `${pv.preview.date}|${pv.preview.playoff ? 'po' : 'rs'}|${pv.preview.opponentTeamId}` : null
+        if (pv.type === 'matchDayPreview' && pv.preview && frameKey && pregameShownRef.current !== frameKey) {
+          pregameShownRef.current = frameKey
           const lastReceipt = lastReceiptRef.current
           lastReceiptRef.current = null
           setProcessing({
@@ -458,12 +596,20 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       // Snapshot the inbox so we can diff for what arrives on this advance.
       let beforeIds = new Set<string>()
       try {
-        const bi = await client.getInbox()
+        const [bi, bc] = await Promise.all([
+          client.getInbox(),
+          lastCalendarRef.current ? Promise.resolve(null) : client.getCalendar().catch(() => null),
+        ])
         if (bi.type === 'inbox') beforeIds = new Set(bi.inbox.items.map((i) => i.id))
+        if (bc && bc.type === 'calendar') lastCalendarRef.current = bc.calendar
       } catch { /* non-fatal — worst case every item reads as "new" */ }
       perf.mark('inboxBefore')
 
-      setProcessing({ phase: 'running', nextGame: dashboard?.nextGame ?? null, incoming: [], ...(dashboard?.date ? { dateISO: dashboard.date } : {}) })
+      if (!inRoom) setProcessing({
+        phase: 'running', nextGame: dashboard?.nextGame ?? null, incoming: [],
+        ...(lastCalendarRef.current ? { calendar: lastCalendarRef.current } : {}),
+        ...(dashboard?.date ? { dateISO: dashboard.date } : {}),
+      })
       const res = await run(() => client.continueGame())
       perf.mark('continueGame')
       if (res === null) { setProcessing(null); return } // errored (toasted) or busy
@@ -477,7 +623,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       perf.mark('views')
       const inbox = inboxR && inboxR.type === 'inbox' ? inboxR.inbox : null
       const dash = dashR && dashR.type === 'dashboard' ? dashR.dashboard : null
-      const cal = calR && calR.type === 'calendar' ? calR.calendar : null
+      const cal = calR && calR.type === 'calendar' ? calR.calendar : lastCalendarRef.current
+      if (cal) lastCalendarRef.current = cal
       // B6.2: receipts are only presented for the game THIS advance played.
       const receiptRaw = recR && recR.type === 'postgameReceipt' ? recR.receipt : null
       const receipt = receiptRaw && dash && receiptRaw.day === dash.day ? receiptRaw : null
@@ -486,8 +633,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       // PHASE 0: a real moment that ARRIVED on this advance (deadline day, a
       // convened meeting, the boardroom, a trade offer worth your time) opens
       // itself — the scene replaces the overlay. No signpost, no extra press.
-      const scene = sceneToOpen(dash, dashboard)
-      if (scene) {
+      // Loop audit F3: and a live room the GM has never been shown (the
+      // boardroom queued behind camp) opens once the room ahead of it closes.
+      const scene = sceneLedgerRef.current.afterPress(dash, opts?.before ?? dashboard)
+      if (scene && !(inRoom && scene.screen === navScreenRef.current)) {
         rollRef.current = 0
         setProcessing(null)
         navigate(scene.screen, scene.params ?? {})
@@ -516,6 +665,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       // PHASE 0: a routine result rides on the next match-day frame; only a
       // result that is a story (or the season's last) holds its own stop.
       const receiptStops = !!receipt && receiptWorthAStop(receipt, !dash?.nextGame)
+      // Spending a beat in its room: the room is the stop. Only a result that
+      // earns its own stop interrupts; a routine one rides on the next frame.
+      if (inRoom && !receiptStops) {
+        if (receipt) lastReceiptRef.current = receipt
+        rollRef.current = 0
+        setProcessing(null)
+        perf.done(false)
+        return
+      }
       if (!shouldHoldOverlay(incoming, receiptStops)) {
         if (receipt) lastReceiptRef.current = receipt
         perf.done(false)
@@ -526,7 +684,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
         const nextDec = dash ? routeContinue({ dashboard: dash, screen: 'dashboard', lastRoute: null }) : null
         if (dash && dash.phase === 'regularSeason' && dash.day > 0 && nextDec?.kind === 'advance' && rollRef.current < 6) {
           rollRef.current++
-          setTimeout(() => advanceRef.current?.(), 0)
+          setTimeout(() => advanceRef.current?.({ before: dash }), 0)
           return
         }
         rollRef.current = 0
@@ -548,94 +706,191 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       })
       perf.done(!!receipt)
     })()
-  }, [client, dashboard?.nextGame, dashboard?.date, run])
+  }, [client, dashboard, run, navigate])
   advanceRef.current = advanceWithOverlay
+
+  /** One press of Continue. */
+  const continueOnce = useCallback(async (): Promise<void> => {
+    // Loop audit F2: decide on the engine's state NOW, not on the shell's last
+    // refetch. A screen that mutated the world without bumping the refresh bus
+    // (the draft's "Sim entire draft") left a stale hard gate here, and the
+    // press did nothing at all. A gate that has cleared falls through.
+    let fresh: DashboardView | null = dashboard ?? null
+    try {
+      const r = await client.getDashboard()
+      if (r.type === 'dashboard') {
+        if (fresh && r.dashboard.continueLabel !== fresh.continueLabel) bumpRefresh()
+        fresh = r.dashboard
+      }
+    } catch { /* fall back to the last dashboard */ }
+
+    // ── THE BEAT-GATE LAW (Gap #1 / bar B2.2) ────────────────────────────
+    // One decision, taken by the pure `routeContinue` in engine/career/beatGates.ts:
+    // walk into a beat, or spend one, never neither. Deciding gate-by-gate
+    // here is what softlocked the game whenever two gates were live at once
+    // (each press bounced to the other's screen and the sim never ticked).
+    const decision = routeContinue({
+      dashboard: fresh,
+      screen: navScreenRef.current,
+      lastRoute: lastGateRouteRef.current,
+    })
+    if (decision.kind !== 'advance') setProcessing(null)
+    switch (decision.kind) {
+      // Hard gates: the engine cannot sim past them, so the escape lives on
+      // the screen (auto-pick the draft; "let the coach name him").
+      case 'hardGate':
+        lastGateRouteRef.current = null
+        // PHASE 0: a hard gate that has a one-click fix offers it INLINE,
+        // once — no detour through a signposted screen unless you want it.
+        if (!decision.alreadyThere && decision.screen === 'leadership') {
+          // Loop audit F13: the game's own dialog, both answers named, not an OS box.
+          void askChoice({
+            title: 'No captain named',
+            body: 'The season cannot open without a captain.\nThe coach can name the man the room already follows, or you can pick the C yourself.',
+            confirmLabel: 'Let the coach name him',
+            cancelLabel: 'Pick the C myself',
+          }).then((ok) => { if (ok) void run(() => client.nameCaptainByCoach()); else navigate('leadership') })
+          return
+        }
+        if (!decision.alreadyThere && decision.screen === 'squad') {
+          void askChoice({
+            title: 'No legal lineup',
+            body: decision.message ?? 'You cannot dress a legal lineup.',
+            confirmLabel: 'Let the AGM sign emergency cover',
+            cancelLabel: 'Fix it myself',
+          }).then((ok) => { if (ok) void run(() => client.signEmergencyCover()); else navigate('squad') })
+          return
+        }
+        // The roster stop: the emergency fill is the GM's own click, right here.
+        if (decision.screen === 'faMarket') {
+          void askChoice({
+            title: 'Roster still short',
+            body: `${decision.message ?? 'The organisation cannot ice a team.'}\nThe emergency option signs the cheapest bodies it takes, one year each.`,
+            confirmLabel: 'Sign the emergency bodies',
+            cancelLabel: 'Fill it myself',
+          }).then((ok) => { if (ok) void run(() => client.signEmergencyRoster()); else navigate('faMarket') })
+          return
+        }
+        // The last press before July 1, with RFAs still undecided.
+        if (decision.screen === 'offseason') {
+          const men = fresh?.julyFirstPrompt ?? []
+          const list = men.map((m) => `${m.name} (${m.position}, ${m.age}): qualify at $${(m.qualifyingOffer / 1e6).toFixed(2)}M`).join('\n')
+          void askChoice({
+            title: men.length === 1 ? 'One RFA with no decision' : `${men.length} RFAs with no decision`,
+            body: `${list}\nNo tender by tonight and ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
+            confirmLabel: 'Go to July 1',
+            cancelLabel: 'Back to the list',
+          }).then((ok) => {
+            if (!ok) { navigate('offseason'); return }
+            void client.answerJulyFirstPrompt().then(() => advanceWithOverlay({ before: fresh }))
+          })
+          return
+        }
+        // A rival's counter to your own offer: say who is waiting, and open
+        // the trade desk on it.
+        if (decision.screen === 'trades') {
+          toast(decision.message ?? 'A counter-offer is waiting on your answer.', 'error')
+          if (!decision.alreadyThere) navigate('trades')
+          return
+        }
+        if (!decision.alreadyThere) navigate(decision.screen)
+        else if (decision.screen === 'leadership')
+          toast('Name a captain to open the season — pick the C on this screen.')
+        else toast(decision.message ?? 'Settle this screen first, then Continue.', 'error')
+        return
+      case 'route':
+        lastGateRouteRef.current = { screen: decision.gate.screen, label: fresh?.continueLabel ?? '' }
+        sceneLedgerRef.current.markShown(decision.gate.key)
+        navigate(decision.gate.screen, decision.gate.params ?? {})
+        return
+      // Attending (or bounced off) a beat: the press ADVANCES the sub-flow in
+      // place — no processing overlay, no calendar detour. It still goes
+      // through the one advance path, so a game on the next day gets its
+      // match-day frame and its result (loop audit F1).
+      case 'spend':
+        lastGateRouteRef.current = null
+        sceneLedgerRef.current.markShown(decision.gate.key)
+        rollRef.current = 0
+        // Deadline day has an inside: Continue walks the clock one block, and
+        // only the press after the buzzer moves the calendar.
+        if (decision.gate.key === 'deadline' && fresh?.deadlineClock && !fresh.deadlineClock.closed) {
+          await run(() => client.deadlineAdvance('block'))
+          if (navScreenRef.current !== 'deadlineDay') navigate('deadlineDay')
+          return
+        }
+        advanceWithOverlay({ inRoom: true, before: fresh })
+        return
+      default:
+        lastGateRouteRef.current = null
+    }
+    // Loop audit F3: a live room the GM has never been shown (the takeover's
+    // development camp, a scene live on load) opens before time moves past it.
+    const unseen = sceneLedgerRef.current.unseen(fresh)
+    if (unseen) {
+      sceneLedgerRef.current.markShown(unseen.key)
+      navigate(unseen.screen, unseen.params ?? {})
+      return
+    }
+    // Normal day-advance: FM-style — pop the processing overlay that streams
+    // the day's incoming mail, a trending headline, and the month calendar
+    // WHILE the sim ticks, then leaves the GM where they were.
+    rollRef.current = 0
+    advanceWithOverlay({ before: fresh })
+  }, [client, dashboard, run, navigate, advanceWithOverlay])
+
+  /** The counter-offer gate for the sim buttons: toast who is waiting and open
+   *  the trade desk. True when the press was stopped. */
+  const counterGateStop = useCallback((): boolean => {
+    const msg = dashboard?.counterOfferGate
+    if (!msg) return false
+    toast(msg, 'error')
+    if (navScreenRef.current !== 'trades') navigate('trades')
+    return true
+  }, [dashboard, navigate])
 
   const actions = useMemo<ShellActions>(
     () => ({
       busy,
       continueGame: () => {
-        // ── THE BEAT-GATE LAW (Gap #1 / bar B2.2) ────────────────────────────
-        // One decision, taken by the pure `routeContinue` in engine/career/beatGates.ts:
-        // walk into a beat, or spend one, never neither. Deciding gate-by-gate
-        // here is what softlocked the game whenever two gates were live at once
-        // (each press bounced to the other's screen and the sim never ticked).
-        const decision = routeContinue({
-          dashboard,
-          screen: nav.screen,
-          lastRoute: lastGateRouteRef.current,
-        })
-        if (decision.kind !== 'advance') setProcessing(null)
-        switch (decision.kind) {
-          // Hard gates: the engine cannot sim past them, so the escape lives on
-          // the screen (auto-pick the draft; "let the coach name him").
-          case 'hardGate':
-            lastGateRouteRef.current = null
-            // PHASE 0: a hard gate that has a one-click fix offers it INLINE,
-            // once — no detour through a signposted screen unless you want it.
-            if (!decision.alreadyThere && decision.screen === 'leadership') {
-              if (window.confirm('No captain is named, and the season cannot open without one.\n\nOK — let the coach name him (the man the room follows).\nCancel — pick the C yourself.')) {
-                void run(() => client.nameCaptainByCoach())
-              } else navigate('leadership')
-              return
-            }
-            if (!decision.alreadyThere && decision.screen === 'squad') {
-              if (window.confirm(`${decision.message ?? 'You cannot dress a legal lineup.'}\n\nOK — let the AGM sign emergency cover.\nCancel — fix it yourself.`)) {
-                void run(() => client.signEmergencyCover())
-              } else navigate('squad')
-              return
-            }
-            if (!decision.alreadyThere) navigate(decision.screen)
-            else if (decision.screen === 'leadership')
-              toast('Name a captain to open the season — pick the C on this screen.')
-            else if (decision.message) toast(decision.message, 'error')
-            return
-          case 'route':
-            lastGateRouteRef.current = { screen: decision.gate.screen, label: dashboard?.continueLabel ?? '' }
-            navigate(decision.gate.screen, decision.gate.params ?? {})
-            return
-          // Attending (or bounced off) a beat: the press ADVANCES the sub-flow in
-          // place — no processing overlay, no calendar detour (that detour
-          // swallowed the advance and left camp stuck on Day 1).
-          case 'spend':
-            lastGateRouteRef.current = null
-            void (async () => {
-              const res = await run(() => client.continueGame())
-              if (res === null) return
-              // Spending one beat can bring the next (cut day → the boardroom):
-              // it opens itself too.
-              const after = await client.getDashboard().catch(() => null)
-              const scene = after && after.type === 'dashboard' ? sceneToOpen(after.dashboard, dashboard) : null
-              if (scene && scene.screen !== nav.screen) navigate(scene.screen, scene.params ?? {})
-            })()
-            return
-          default:
-            lastGateRouteRef.current = null
-        }
-        // Normal day-advance: FM-style — pop the processing overlay that streams
-        // the day's incoming mail, a trending headline, and the month calendar
-        // WHILE the sim ticks, then leaves the GM where they were.
-        rollRef.current = 0
-        advanceWithOverlay()
+        if (continuingRef.current || busyRef.current) return
+        continuingRef.current = true
+        void (async () => {
+          try {
+            await continueOnce()
+          } finally {
+            continuingRef.current = false
+          }
+        })()
       },
+      deadlineAdvance: (to) => {
+        void run(() => client.deadlineAdvance(to))
+      },
+      // Sim day / +7d / To game obey the counter-offer gate the same way
+      // Continue does: the pointer first, never a silent no-op. (The engine
+      // refuses the advance too; this just says it before the round trip.)
       advanceDays: (days: number) => {
+        if (counterGateStop()) return
         void run(() => client.advance(days))
       },
       toNextGame: () => {
+        if (counterGateStop()) return
         void run(() => client.advanceToNextGame())
+      },
+      skipPlayoffs: (to) => {
+        void run(() => client.skipPlayoffs(to))
       },
       watchNext: (mode?: WatchMode) => {
         void (async () => {
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }
           const res = await run(() => client.watch())
           if (res && res.type === 'watch') {
-            if (res.game) setWatched(res.game)
+            if (res.game) setWatched(await withModSkinTones(res.game))
             else toast('No user fixture next — simmed the day')
           }
         })()
       },
     }),
-    [busy, client, run, advanceWithOverlay, dashboard, nav.screen, navigate]
+    [busy, client, run, continueOnce, counterGateStop]
   )
 
   // Spacebar advances the game (FM-style) — unless a match is open, the user is
@@ -650,6 +905,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
       // (FM-style) even when a button/link happens to hold focus after a click.
       // preventDefault below stops the focused control from also activating.
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return
+      // In the office the desk is one click away; Continue lives at the desk.
+      if (officeOpen) return
       // Space sims the next day everywhere — EXCEPT on the inbox screen, where
       // it first steps through the unread mail (the inbox's own handler does
       // that and consumes the key). Once the inbox is all read, Space sims here.
@@ -660,7 +917,23 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [watched, actions, nav, dashboard?.unreadNews])
+  }, [watched, actions, nav, dashboard?.unreadNews, officeOpen])
+
+  // O opens (and closes) the office from any screen.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent): void {
+      if (e.key !== 'o' && e.key !== 'O') return
+      if (watched || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      const tag = t?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t?.isContentEditable) return
+      e.preventDefault()
+      if (officeOpen) closeOffice()
+      else openOffice()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [watched, officeOpen, openOffice, closeOffice])
 
   // Deadline day: when the engine holds the sim, walk the GM into the trade
   // office automatically — the draft-day pattern, once a season.
@@ -680,6 +953,30 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     setHistory([])
     bumpRefresh()
   }, [])
+
+  // DEV viewer-truth runner (W1, never packaged): open a PINNED exhibition in
+  // the real match screen, and search pinned seeds for the golden scenarios.
+  useEffect(() => {
+    if (!viewerProbeEnabled()) return
+    const api = {
+      watch: async (homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number): Promise<string> => {
+        setWatched(null)
+        const res = await client.devWatchFixture(homeId, awayId, seed, engine, priorSeed)
+        if (res.type !== 'watch' || !res.game) return res.type === 'error' ? `error: ${res.message}` : 'no game'
+        setWatchMode('rink')
+        setIceStart(null)
+        setWatched(await withModSkinTones(res.game))
+        return `${res.game.awayAbbr}@${res.game.homeAbbr} · ${res.game.stream.length} events`
+      },
+      find: async (engine: 'classic' | 'agent', seeds: number[], opponents?: string[]): Promise<unknown> => {
+        const res = await client.devFindScenarios(engine, seeds, opponents)
+        return res.type === 'devScenarios' ? res : { error: res.type === 'error' ? res.message : res.type }
+      },
+      close: (): void => closeViewer(),
+    }
+    ;(window as unknown as { __reel?: unknown }).__reel = api
+    return () => { delete (window as unknown as { __reel?: unknown }).__reel }
+  }, [client, closeViewer])
 
   /** Default name for a manual save — the club and the season you're in. */
   const suggestedSaveName = dashboard
@@ -728,8 +1025,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           toast(`Load failed: ${res.message}`, 'error')
           return
         }
+        void syncCardCollection(client)
+        // another save can be another club: the logo, the colours and every "is this mine" check follow it
+        props.onClub(await clubInCareer(client, props.team.name))
         resetNameIndex() // the loaded world may have different players
         resetPhoneSeen()
+        sceneLedgerRef.current.reset()
+        pregameShownRef.current = null
         setNav({ screen: 'dashboard', params: {} })
         setHistory([])
         setSavesOpen(false)
@@ -744,13 +1046,19 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     })()
   }
 
+  // Loop audit F4: something already owns the screen — the processing overlay
+  // or a live scene's room — so the phone and the presser wait their turn.
+  const overlayHold =
+    processing !== null ||
+    liveBeatGates(dashboard).some((g) => g.key !== 'scoutDigest' && g.screen === nav.screen)
+
   return (
     <UserTeamContext.Provider value={props.team.teamId}>
     <NavContext.Provider value={navApi}>
       <ActionsContext.Provider value={actions}>
         <TeamColorsProvider>
         {watched ? (
-          <div className="match-fullbleed">
+          <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
               <SimView
                 game={watched}
@@ -767,6 +1075,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
             <div className="app-body">
               <SideNav dashboard={dashboard} />
               <div className="app-right">
+                <RinkLines variant="flow" />
                 <TopNav
                   teamId={props.team.teamId}
                   clubName={props.team.name}
@@ -776,13 +1085,20 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
                   engineVersion={props.engineVersion}
                   onSave={onSave}
                   onLoad={() => setSavesOpen(true)}
+                  onOffice={openOffice}
+                  officeNote={officeUnavailableNote(officeStatus)}
                 />
-                {nav.screen === 'dashboard' && <LeagueTicker />}
+                {nav.screen === 'dashboard' && <LeagueTicker dashboard={dashboard} />}
                 <CommandPalette />
-                <PhoneCallOverlay />
+                <PhoneCallOverlay
+                  hold={overlayHold || interruptOwner === 'presser' || textsLive || (officeOpen && !officePhone)}
+                  onLive={setPhoneLive}
+                  onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
+                />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
                   * a named situation, and one click to send the PR director. */}
-                <PressConference />
+                <PhoneTextOverlay onLive={setTextsLive} />
+                <PressConference hold={overlayHold || interruptOwner === 'phone' || textsLive} onLive={setPresserLive} />
                 <SubTabBar dashboard={dashboard} />
                 <div className="shell-main">
                   <MotionConfig reducedMotion="user">
@@ -816,6 +1132,22 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
           </div>
         )}
         <PlayerActionMenu />
+        {/* First-season mentor (docs/MENTOR.md): a card beside the game, never a gate. */}
+        <MentorCard mentor={dashboard?.mentor} hidden={!!watched || !!processing || officeOpen} />
+        {officeMounted && !watched && (
+          <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
+            <OfficeHub
+              active={officeOpen}
+              dashboard={dashboard}
+              onClose={closeOffice}
+              onNavigate={navigate}
+              onTakeCall={() => setOfficePhone(true)}
+            />
+          </OfficeBoundary>
+        )}
+        <ChoiceDialogHost />
+        {/* Opening a card pack (docs/CARD-PACKS.md), from any screen or the office. */}
+        <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
@@ -849,6 +1181,26 @@ function Shell(props: { team: TeamInfo; engineVersion: string }): JSX.Element {
     </NavContext.Provider>
     </UserTeamContext.Provider>
   )
+}
+
+/** The office must never take the game down with it: any render error drops back to the desk. */
+class OfficeBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  constructor(props: { onError: () => void; children: ReactNode }) {
+    super(props)
+    this.state = { failed: false }
+  }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  override componentDidCatch(): void {
+    this.props.onError()
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? null : this.props.children
+  }
 }
 
 /**
@@ -937,6 +1289,7 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
     case 'leagueHistory':
     case 'scouting':
     case 'scoutingCentre':
+    case 'scoutingShortlist':
     case 'scoutingPlayers':
     case 'scoutingFocus':
     case 'scoutingCoverage':
@@ -993,12 +1346,20 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <StaffBriefingScreen />
     case 'scoutMeeting':
       return <ScoutMeetingScreen />
+    case 'preDraftMeeting':
+      return <PreDraftMeetingScreen />
     case 'warRoom':
       return <WarRoomScreen />
     case 'deadlineDay':
       return <DeadlineDayScreen />
+    case 'draftLottery':
+      return <DraftLotteryScreen />
+    case 'combine':
+      return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'cards':
+      return <CardsScreen />
     case 'mediaCircuit':
       return <MediaCircuitScreen />
     case 'mentorship':

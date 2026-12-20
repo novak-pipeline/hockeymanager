@@ -67,6 +67,7 @@ describe.skipIf(!process.env.BEAT_RUN)('beat sample — the daily beat on the re
         // The GM's summer gates, handed to the staff (as the autopilot does).
         if (career.draftPending()) career.autoDraft()
         if (career.captainsPending()) career.nameCaptainByCoach()
+        if (career.rosterStop()) career.signEmergencyRoster()
         if (!career.step()) {
           const c = career as unknown as { delegateStaffMeeting: () => unknown; delegateScoutMeeting: () => unknown; resolveScoutDigest: () => unknown }
           c.delegateStaffMeeting()

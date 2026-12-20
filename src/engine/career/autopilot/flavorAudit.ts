@@ -137,9 +137,12 @@ export function auditSeason(
   }
 }
 
+/** The plain nightly result headline: "Nov 23: Win 4-2 vs PHI" (older saves: "Day 54: …"). */
+export const RESULT_HEADLINE = /^(Day \d+|[A-Z][a-z]{2} \d{1,2}): (Win|Loss|OT loss) /
+
 /** The nightly result record with nothing written around it. */
 export function isBareScoreline(t: Pick<DayText, 'headline' | 'body'>): boolean {
-  return /^Day \d+: /.test(t.headline) && /^[^.]* \d+ @ [^.]* \d+( \((OT|SO)\))?\.$/.test(t.body.trim())
+  return RESULT_HEADLINE.test(t.headline) && /^[^.]* \d+ @ [^.]* \d+( \((OT|SO)\))?\.$/.test(t.body.trim())
 }
 
 function countBy(xs: string[]): Array<[string, number]> {

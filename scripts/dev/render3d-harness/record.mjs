@@ -14,7 +14,7 @@ const fps = Number(opt('fps', 60))
 const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   headless: false,
-  args: [
+  args: ['--mute-audio', 
     '--window-size=1300,780', '--window-position=-4000,-4000',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows',

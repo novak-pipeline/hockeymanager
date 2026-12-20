@@ -15,7 +15,7 @@ import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 
 /** The analyst board. "Move" only exists once there is a previous board. */
-function analystCols(showMove: boolean) {
+function analystCols(showMove: boolean, showOdds: boolean) {
   return sortColumns<DraftRankRowView>()([
     { key: 'rank', label: '#', value: (p) => p.rank, initialDir: 'asc' },
     ...(showMove
@@ -27,10 +27,15 @@ function analystCols(showMove: boolean) {
     { key: 'nation', label: 'Nation', value: (p) => p.nation, style: { textAlign: 'left' } },
     { key: 'league', label: 'League', value: (p) => p.leagueAbbr, style: { textAlign: 'left' } },
     { key: 'team', label: 'Team', value: (p) => p.teamName || p.teamAbbr, style: { textAlign: 'left' } },
-    { key: 'currentStars', label: 'Ability', value: (p) => p.currentStars, style: { textAlign: 'left' } },
-    { key: 'projection', label: 'Projection', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: "What the published board projects him as. A rank and a role is what a public service gives you — a ceiling GRADE is your own department's product, and lives on Your Scouts' Board." },
-    { key: 'pNHLer', label: 'NHLer', value: (p) => p.pNHLer ?? null, title: 'NHLe projection: chance of becoming a regular NHLer' },
-    { key: 'pStar', label: 'Star', value: (p) => p.pStar ?? null, title: 'NHLe projection: chance of becoming an impact/star player' },
+    { key: 'potentialStars', label: 'Potential', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: "The public book's read of his ceiling. Your own scouts' grade lives on Your Scouts' Board." },
+    { key: 'projection', label: 'Projection', value: (p) => p.potentialStars, style: { textAlign: 'left' }, title: 'The role the published board projects him into.' },
+    { key: 'comp', label: 'Shades of', value: (p) => p.comp?.name ?? null, style: { textAlign: 'left' }, title: 'The established player the book compares his game to.' },
+    ...(showOdds
+      ? [
+          { key: 'pNHLer', label: 'Regular', value: (p: DraftRankRowView) => p.pNHLer ?? null, title: 'League-equivalency projection: chance of becoming an everyday player in the league' } as const,
+          { key: 'pStar', label: 'Star', value: (p: DraftRankRowView) => p.pStar ?? null, title: 'League-equivalency projection: chance of becoming an impact/star player' } as const,
+        ]
+      : []),
   ])
 }
 
@@ -85,20 +90,22 @@ export function DraftRankingsScreen(): JSX.Element {
     : moveFilter === 'drops'
     ? allRows.filter((r) => (r.movement ?? 0) < 0).sort((a, b) => (a.movement ?? 0) - (b.movement ?? 0))
     : allRows), [allRows, moveFilter])
-  const analystColumns = useMemo(() => analystCols(data?.phase !== 'preliminary'), [data?.phase])
+  // The NHLe odds are the Data Analyst's product: no analyst on staff, no columns (never a column of dashes).
+  const showOdds = !!data?.rankings.some((r) => r.pNHLer !== undefined)
+  const analystColumns = useMemo(() => analystCols(data?.phase !== 'preliminary', showOdds), [data?.phase, showOdds])
   const analystSort = useTableSort(rows, analystColumns, { key: null })
   const radarSort = useTableSort(data?.radar ?? NO_RANK_ROWS, RADAR_COLS, { key: null })
 
   return (
     <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-      <ScreenHeader title={t('screen.draftRankings')}>
+      <ScreenHeader title={t('screen.recruitmentBoard')}>
         <span className="muted small">The public book on the draft-eligible class. Every club reads it — your edge is what your own scouts see that it doesn&apos;t.</span>
       </ScreenHeader>
       <ScreenStateNotices
         loading={loading}
         error={error}
         empty={!loading && allRows.length === 0}
-        emptyText="No draft-eligible prospects to rank. Load a multi-league database to scout the class across the NCAA, OHL, USHL, Liiga and beyond."
+        emptyText="No draft-eligible prospects to rank. Load a multi-league database to scout the class across junior, college, Europe and beyond."
       />
 
       {data && allRows.length > 0 && (
@@ -129,23 +136,48 @@ export function DraftRankingsScreen(): JSX.Element {
         return (
           <>
             {data.scoutBoards.length > 0 && (
-              <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-                <span className="muted small">Board:</span>
-                <select className="select select-sm" value={scoutId} onChange={(e) => setScoutId(e.target.value)}>
-                  <option value="">Staff consensus</option>
+              <Panel title="Whose board?">
+                <div className="muted small" style={{ marginBottom: 8 }}>
+                  The staff consensus is the board the war room drafts from. Each scout also keeps his own:
+                  only the kids <b>he</b> has watched, ranked on his read. When they disagree, that is information.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 'var(--sp-2)' }}>
+                  <button
+                    type="button"
+                    className={`panel${scoutId === '' ? ' panel-active' : ''}`}
+                    style={{ textAlign: 'left', cursor: 'pointer', padding: '8px 10px', border: scoutId === '' ? '1px solid var(--violet-h)' : undefined }}
+                    onClick={() => setScoutId('')}
+                  >
+                    <div style={{ fontWeight: 700 }}>Staff consensus</div>
+                    <div className="muted small">{data.classCoverage.filed} of {data.classCoverage.total} eligibles filed on</div>
+                  </button>
                   {data.scoutBoards.map((b) => (
-                    <option key={b.scoutId} value={b.scoutId}>{b.scoutName}</option>
+                    <button
+                      key={b.scoutId}
+                      type="button"
+                      className="panel"
+                      style={{ textAlign: 'left', cursor: 'pointer', padding: '8px 10px', border: scoutId === b.scoutId ? '1px solid var(--violet-h)' : undefined }}
+                      onClick={() => setScoutId(b.scoutId)}
+                    >
+                      <div style={{ fontWeight: 700 }}>{b.scoutName}</div>
+                      <div className="muted small">{b.seenCount ?? b.rows.length} prospect{(b.seenCount ?? b.rows.length) === 1 ? '' : 's'} seen in person</div>
+                      {b.trackRecord && (
+                        <div className="small" style={{ marginTop: 3, lineHeight: 1.35, color: b.trackRecord.classesJudged === 0 ? 'var(--muted)' : b.trackRecord.hits > b.trackRecord.publicHits ? 'var(--success)' : b.trackRecord.hits < b.trackRecord.publicHits ? 'var(--amber)' : 'var(--text)' }}>
+                          {b.trackRecord.line}
+                        </div>
+                      )}
+                    </button>
                   ))}
-                </select>
-              </div>
+                </div>
+              </Panel>
             )}
-            <ScoutBoardPanel rows={rows} draftYear={data.draftYear} who={who} coverage={data.classCoverage} />
+            <ScoutBoardPanel rows={rows} draftYear={data.draftYear} who={who} coverage={data.classCoverage} personal={!!picked} />
           </>
         )
       })()}
 
       {data && board === 'analyst' && allRows.length > 0 && (
-        <Panel title={`NHL Draft Prospect Rankings — ${data.draftYear} class`}>
+        <Panel title={`Draft Prospect Rankings — ${data.draftYear} class`}>
           <div className="muted small" style={{ marginBottom: 8 }}>
             <strong style={{ color: 'var(--accent2, #e0b341)' }}>{data.phaseLabel}</strong>
             {' · '}{PHASE_BLURB[data.phase]}
@@ -154,7 +186,7 @@ export function DraftRankingsScreen(): JSX.Element {
           {rows.length === 0 && (
             <div className="muted small">No {moveFilter} to show at this stage.</div>
           )}
-          <table className="data-table" style={{ width: '100%' }}>
+          <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
                 <SortHeaders columns={analystColumns} sortKey={analystSort.sortKey} dir={analystSort.dir} onSort={analystSort.sortBy} />
@@ -178,14 +210,15 @@ export function DraftRankingsScreen(): JSX.Element {
                   <td className="muted">{p.nation}</td>
                   <td className="muted">{p.leagueAbbr}</td>
                   <td className="muted" title={p.teamName || p.teamAbbr}><TeamLink teamId={p.teamId} name={p.teamName || p.teamAbbr} /></td>
-                  <td><Stars value={p.currentStars} /></td>
+                  <td><Stars value={p.potentialStars} potential /></td>
                   <td className="muted" style={{ fontSize: 11.5 }}>{p.analystRole ?? '—'}</td>
-                  <td style={{ textAlign: 'center' }}><Pct value={p.pNHLer} /></td>
-                  <td style={{ textAlign: 'center' }}><Pct value={p.pStar} accent /></td>
+                  <td style={{ fontSize: 12 }}>{p.comp ? <PlayerLink playerId={p.comp.id} name={p.comp.name} /> : <span className="muted">—</span>}</td>
+                  {showOdds && <td style={{ textAlign: 'center' }}><Pct value={p.pNHLer} /></td>}
+                  {showOdds && <td style={{ textAlign: 'center' }}><Pct value={p.pStar} accent /></td>}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
 
@@ -198,7 +231,7 @@ export function DraftRankingsScreen(): JSX.Element {
             ) : (
               <>Nobody. There are <b>{data.radarUnseen.toLocaleString()}</b> players aged 14–16 in the
               database and your department has not watched one of them closely enough to have an
-              opinion. Point a scout at a junior league or a nation under <b>Recruitment Focus</b> and
+              opinion. Point a scout at a junior league or a nation under <b>Recruitment → Scouts &amp; Coverage</b> and
               the names you find here will be names nobody else has.</>
             )}
           </div>
@@ -211,7 +244,7 @@ export function DraftRankingsScreen(): JSX.Element {
             The 14–16s <b>your own scouts</b> have filed on, best projected ceiling first. This list is
             yours, not the public book&apos;s — {data.radarUnseen.toLocaleString()} more are out there unwatched.
           </div>
-          <table className="data-table" style={{ width: '100%' }}>
+          <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
             <thead>
               <tr>
                 <SortHeaders columns={RADAR_COLS} sortKey={radarSort.sortKey} dir={radarSort.dir} onSort={radarSort.sortBy} />
@@ -231,7 +264,7 @@ export function DraftRankingsScreen(): JSX.Element {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
     </div>
@@ -258,14 +291,26 @@ function Movement({ value }: { value: number }): JSX.Element {
   )
 }
 
-function ScoutBoardPanel({ rows, draftYear, who, coverage }: {
+function ScoutBoardPanel({ rows, draftYear, who, coverage, personal = false }: {
   rows: ScoutBoardRowView[]; draftYear: number; who: string
   coverage: { filed: number; total: number; pct: number }
+  /** A single scout's own board: only players he watched, with the staff rank beside his. */
+  personal?: boolean
 }): JSX.Element {
   const [seenOnly, setSeenOnly] = useState(false)
   const shown = seenOnly ? rows.filter((r) => r.seen) : rows
   // Sort the filtered set — a header click re-orders what the toggle left visible.
   const { sorted, sortKey, dir, sortBy } = useTableSort(shown, SCOUT_BOARD_COLS, { key: null })
+  if (rows.length === 0 && personal) {
+    return (
+      <Panel title={`${who} — ${draftYear} class`}>
+        <div className="muted small">
+          {who} hasn’t watched anyone from this class yet, so he has no board. Put him on the draft class
+          (or a junior league) under Recruitment → Scouts &amp; Coverage and his own ranking fills as he sees players.
+        </div>
+      </Panel>
+    )
+  }
   if (rows.length === 0) {
     return (
       <Panel title="Your Scouts’ Board">
@@ -278,6 +323,12 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage }: {
   }
   return (
     <Panel title={`${who} — ${draftYear} class`}>
+      {personal ? (
+        <div className="muted small" style={{ marginBottom: 8, lineHeight: 1.6 }}>
+          {who}’s own ranking: only the {rows.length} prospect{rows.length === 1 ? '' : 's'} he has watched in person, on his read.
+          <b> Staff</b> is where the department consensus has the same player; a green row is a kid he likes more than the room, a red one less.
+        </div>
+      ) : (
       <div className="muted small" style={{ marginBottom: 8, lineHeight: 1.6 }}>
         {who === 'Staff consensus' ? 'Your staff’s' : `${who}’s`} own ranking, re-ordered from the consensus by what they’ve
         seen — intangibles, interviews, and the underlying game. <strong style={{ color: 'var(--success, #4caf72)' }}>▲</strong> means
@@ -290,13 +341,14 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage }: {
         </b>{' '}
         eligibles ({coverage.pct}%).
       </div>
-      <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', marginBottom: 8 }}>
+      )}
+      {!personal && <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', marginBottom: 8 }}>
         <button type="button" className={`btn btn-sm${seenOnly ? ' btn-primary' : ''}`} onClick={() => setSeenOnly((v) => !v)}>
           {seenOnly ? 'Showing only prospects we have seen' : 'Show only prospects we have seen'}
         </button>
         <span className="muted small">{shown.length} row{shown.length === 1 ? '' : 's'}</span>
-      </div>
-      <table className="data-table" style={{ width: '100%' }}>
+      </div>}
+      <div className="list-window"><table className="data-table" style={{ width: '100%' }}>
         <thead>
           <tr>
             <SortHeaders columns={SCOUT_BOARD_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
@@ -314,6 +366,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage }: {
                 <PlayerLink playerId={p.playerId} name={p.name} />
                 {!p.seen && <span className="muted small" title="Not yet scouted"> · unseen</span>}
                 {p.eligibility === 'reentry' && <span className="muted small" title="Re-entry eligible"> · RE</span>}
+                {personal && p.staffRank !== undefined && <span className="muted small" title="Where the staff consensus board has him"> · staff #{p.staffRank}</span>}
                 {/* E2: an arrow on its own reads as a contradiction next to a high
                     potential grade — the staff's position is stated in words. */}
                 {p.verdict !== 'inline' && (
@@ -332,7 +385,7 @@ function ScoutBoardPanel({ rows, draftYear, who, coverage }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </Panel>
   )
 }

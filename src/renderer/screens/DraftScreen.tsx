@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Icons } from '../components/icons'
 import type { DraftView, TentpoleView } from '../../worker/protocol'
-import type { CombineRowView, DraftAdviceView, DraftPickRowView, ProspectRowView } from '../../engine/career/views'
+import type { CalendarView, CombineRowView, DraftAdviceView, DraftPickRowView, ProspectRowView } from '../../engine/career/views'
+import { fmtDate } from '../components/format'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { OverallStars, PotentialStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { toast } from '../components/store'
+import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { col } from '../i18n/columns'
 
 // ─── draft board ──────────────────────────────────────────────────────────────
 
@@ -40,8 +42,8 @@ function DraftBoard(props: {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Team</th>
+                    <th>{col('#')}</th>
+                    <th>{col('Team')}</th>
                     <th>Selection</th>
                   </tr>
                 </thead>
@@ -183,6 +185,14 @@ function BestAvailable(props: {
                 </td>
                 <td>
                   <PlayerLink playerId={p.playerId} name={p.name} />
+                  {p.warRoom && (
+                    <span
+                      title={p.warRoom === 'locked' ? 'Locked at the top of our list in the war room' : p.warRoom === 'boosted' ? 'Moved up our list in the war room' : 'Taken off our board in the war room'}
+                      style={{ marginLeft: 6, fontSize: 9, fontWeight: 700, letterSpacing: 0.5, textTransform: 'uppercase', color: p.warRoom === 'dnd' ? 'var(--danger)' : 'var(--success)', border: '1px solid currentColor', borderRadius: 4, padding: '0 4px' }}
+                    >
+                      {p.warRoom === 'locked' ? 'Locked' : p.warRoom === 'boosted' ? 'Moved up' : 'Off board'}
+                    </span>
+                  )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
@@ -374,10 +384,10 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
             {movedUp.teamAbbr}
           </span>
           <span>
-            wins the lottery, jumps from{' '}
+            won the first lottery draw, up from{' '}
             <strong style={{ color: 'var(--amber)' }}>{movedUp.from}{getOrdinalSuffixD(movedUp.from)}</strong>
             {' '}to{' '}
-            <strong style={{ color: 'var(--green)' }}>1st overall</strong>!
+            <strong style={{ color: 'var(--green)' }}>{movedUp.to}{getOrdinalSuffixD(movedUp.to)} overall</strong>
           </span>
         </div>
       )}
@@ -391,7 +401,7 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
             style={{ fontSize: 11, fontWeight: i < 3 ? 700 : 500 }}
           >
             <span
-              className="muted"
+              className={i === 0 ? undefined : 'muted'}
               style={{ marginRight: 3, fontSize: 10 }}
             >
               {i + 1}.
@@ -553,6 +563,8 @@ const ANGLE_STYLE: Record<DraftAdviceView['kind'], { chip: string; tint: string 
   fit: { chip: 'chip chip-violet', tint: 'rgba(139,92,246,0.10)' },
   ceiling: { chip: 'chip chip-success', tint: 'rgba(95,208,104,0.08)' },
   safe: { chip: 'chip', tint: 'var(--bg1)' },
+  faller: { chip: 'chip chip-warn', tint: 'rgba(255,210,74,0.08)' },
+  conviction: { chip: 'chip chip-violet', tint: 'rgba(139,92,246,0.10)' },
 }
 
 function AdviceCard(props: {
@@ -674,12 +686,60 @@ function StaffAdvicePanel(props: {
 
 type DraftTab = 'board' | 'available' | 'combine'
 
+/** Before the lottery sets the order there is no draft board: say when the
+ *  draft is and what the GM can do about it now (QA: a raw "no draft in
+ *  progress" warning stood here). */
+function DraftNotOpen({ calendar }: { calendar: CalendarView | null }): JSX.Element {
+  const nav = useNav()
+  const today = calendar?.todayISO ?? ''
+  const draftDay = (calendar?.entries ?? [])
+    .filter((e) => e.kind === 'keydate' && /entry draft/i.test(e.label) && e.dateISO >= today)
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO))[0]
+  const lottery = (calendar?.entries ?? [])
+    .find((e) => e.kind === 'keydate' && /lottery/i.test(e.label) && e.dateISO >= today)
+  const year = draftDay ? draftDay.dateISO.slice(0, 4) : null
+  return (
+    <div className="panel draft-not-open" data-testid="draft-not-open">
+      <div className="draft-not-open-icon"><Icon size={24}><Icons.Draft /></Icon></div>
+      <div className="draft-not-open-body">
+        <div className="draft-not-open-kicker">The draft board opens with the lottery</div>
+        <h2 className="draft-not-open-title">
+          {draftDay ? <>The {year} Entry Draft is on {fmtDate(draftDay.dateISO)}</> : <>The next Entry Draft is in late June</>}
+        </h2>
+        <p className="draft-not-open-text">
+          {lottery ? <>The lottery draws the order on {fmtDate(lottery.dateISO)}, then the combine. </> : <>The lottery draws the order first, then the combine. </>}
+          Until then the job is knowing the class: put your scouts on it and read what they send back.
+        </p>
+        <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary btn-sm" onClick={() => nav.navigate('scoutingDraft')}>Draft rankings →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => nav.navigate('scoutingCoverage')}>Assign scouts →</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => nav.navigate('calendar')}>Calendar →</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DraftScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const { data, loading, error, refetch } = useScreenData<DraftView>(
-    () => client.getDraft(),
+  // The draft board exists from the lottery to the end of the summer. Outside
+  // that window (the season, a new career's first summer) don't ask the worker
+  // for it — it answers "no draft in progress" — and show when it comes instead.
+  const { data, loading, error: rawError, refetch } = useScreenData<DraftView>(
+    async () => {
+      const dash = await client.getDashboard()
+      if (dash.type === 'dashboard' && dash.dashboard.phase !== 'offseason') return dash
+      const tp = await client.getTentpoles()
+      if (tp.type === 'tentpoles' && !tp.tentpoles.lottery) return tp
+      return client.getDraft()
+    },
     (r) => (r.type === 'draft' ? r.draft : null)
+  )
+  const error = rawError && /no draft in progress/i.test(rawError) ? null : rawError
+  const { data: calendar } = useScreenData<CalendarView>(
+    () => client.getCalendar(),
+    (r) => (r.type === 'calendar' ? r.calendar : null)
   )
 
   const { data: tentpoles } = useScreenData<TentpoleView>(
@@ -701,6 +761,7 @@ export function DraftScreen(): JSX.Element {
     } else {
       toast('Pick submitted.', 'success')
       refetch()
+      bumpRefresh()
     }
   }
 
@@ -713,6 +774,7 @@ export function DraftScreen(): JSX.Element {
       setMutErr(r.message)
     } else {
       refetch()
+      bumpRefresh()
     }
   }
 
@@ -725,6 +787,7 @@ export function DraftScreen(): JSX.Element {
       setMutErr(r.message)
     } else {
       refetch()
+      bumpRefresh()
     }
   }
 
@@ -738,20 +801,19 @@ export function DraftScreen(): JSX.Element {
     } else {
       toast('Draft completed — best available auto-picked for your club.', 'success')
       refetch()
+      // Loop audit F2: the topbar's Continue reads the SHELL dashboard. Without
+      // this bump it kept saying "Go to the entry draft" over a finished draft.
+      bumpRefresh()
     }
   }
 
-  /** Draft done → resume the offseason (move to re-signings) and return. */
-  async function handleProceed() {
-    setBusy(true)
-    setMutErr(null)
-    const r = await client.advanceOffseason()
-    setBusy(false)
-    if (r.type === 'error') {
-      setMutErr(r.message)
-    } else {
-      nav.navigate('offseason')
-    }
+  /** Draft done → back to the summer desk. Navigation ONLY (loop audit F2):
+   *  this used to call advanceOffseason() on every click, so walking between
+   *  this screen and the desk silently spent the re-signing window, July 1
+   *  and dev camp. Time moves on the topbar's Continue, nowhere else. */
+  function handleProceed() {
+    bumpRefresh()
+    nav.navigate('offseason')
   }
 
   return (
@@ -765,9 +827,10 @@ export function DraftScreen(): JSX.Element {
       <ScreenStateNotices
         loading={loading && !data}
         error={error}
-        empty={!loading && !error && !data}
-        emptyText="No draft in progress."
+        empty={false}
+        emptyText=""
       />
+      {!loading && !error && !data && <DraftNotOpen calendar={calendar ?? null} />}
 
       {mutErr && <Notice kind="warn">{mutErr}</Notice>}
 
@@ -820,7 +883,7 @@ export function DraftScreen(): JSX.Element {
                 disabled={busy}
                 onClick={handleProceed}
               >
-                {busy ? '…' : 'Proceed to re-signings →'}
+                Back to the offseason desk →
               </button>
             )}
           </div>

@@ -26,14 +26,18 @@ handoff between slices.
 localStorage `hm.language` next to the theme (app settings in userData, never in a career save) and
 applied live: `App` subscribes with `useLanguage()`, so the whole tree re-renders.
 
-**Translated:** title screen, new-career world step and club picker, save manager, Settings (all
-panels), sidebar and page tabs, top bar (record, phase, next game, beat chips, utility buttons, sim
-controls, Continue in all its engine shapes), the processing overlay's buttons, every literal screen
-header (39 screen files), standings tabs, and column heads on Squad, Standings, Schedule, Stats,
-League stats table, Team stats, Dashboard and Finances plus every `SortHeaders` table.
+**Translated:** the Rinkside front end (title screen with hero card, LED ticker, menu, key hints and
+footer; the three new-career steps World / Club / Contract with the MenuKit step markers; the loading
+cards), save manager, Settings (both the title-screen tabs and the in-career page), sidebar and page
+tabs, top bar (record, phase, next game, beat chips, Office/Back/Save/Saves, sim controls, Continue in
+all its engine shapes, including the deadline clock time), the processing overlay's buttons, every
+literal screen header, standings tabs, and the column heads of every sortable table plus every plain
+`<th>` whose head is in the shared column vocabulary (Squad, Dashboard, Data Hub, World, Scouting,
+History, Match Center and others). Screen bodies (buttons, filters, empty states inside a screen) are
+slice 2 along with the prose.
 
-**Not translated, by design:** the brand wordmark; theme names; team, league, conference and
-division names (database content); the spoken voice-test lines.
+**Not translated, by design:** the brand wordmark; team, league, conference and division names
+(database content).
 
 **German conventions:** DEL/Eishockey-News stat abbreviations: Sp, T, V, P/Pkt, SM, S/N/NnV, ÜZ/UZ
 (Überzahl/Unterzahl), GTS, Fang%, Sch, Eiszeit. Hauptrunde, Sommerpause, Kader, Taktik & Reihen,
@@ -45,8 +49,10 @@ Runs the real app with scratch `HOCKEY_USER_DATA`, `HOCKEY_OFFSCREEN=1`, `HOCKEY
 below-normal priority; walks title, settings (and checks the live switch), new career, club picker,
 then every sidebar destination and its page tabs plus the save manager; screenshots each and
 reports text that is clipped (overflow hidden/ellipsis) or spills out of its control's content box or
-a clipping ancestor. Exit code 1 on any finding. `src/main/index.ts` now honours those three env
-switches (`--user-data-dir` does not isolate).
+a clipping ancestor. Exit code 1 on any CHROME finding (text that is one of the language's strings);
+English engine text and names are listed as CONTENT for information. Marquees (the LED ticker) are
+skipped. The top bar's Continue ellipsizes below 1450px by design (full text in its tooltip), so the
+German Continue labels are kept to about 23 characters: "Weiter — Camp-Testspiel".
 
 ## Where the engine prose lives (slice 2+)
 

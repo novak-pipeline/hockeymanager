@@ -80,6 +80,36 @@ function hashUnit(s: string): number {
   return ((h >>> 0) / 0xffffffff) * 2 - 1
 }
 
+/** A deterministic [0,1) from a string. */
+function hash01(s: string): number {
+  return (hashUnit(s) + 1) / 2
+}
+
+/**
+ * The prospect the whole market misreads: the late bloomer in a quiet league, the
+ * undersized kid no staff saw enough of. In the real drafts, 12.6% of the men now
+ * rated 70+ and 10% of the men rated 80+ went in rounds 4-7 (2016-21 classes, the
+ * imported database's real picks). Clubs here read a class close to its true
+ * ceilings, so nearly every future star went early and late rounds ran out of
+ * them.
+ *
+ * Some prospects of every class therefore read like a late-round kid to everyone,
+ * regardless of their true ceiling: the class order, the public boards and the
+ * clubs all drop him to about where a depth pick reads. Nothing about the man
+ * changes, so the talent in the league does not: a man who slides is replaced in
+ * the early rounds by the next name. The GM's own scouts read true ceilings and
+ * can find him. A loud junior season can't be missed, so production protects a kid.
+ *
+ * Returns the score he reads at, or null when he reads normally.
+ */
+export const OVERLOOKED_SHARE = 0.2
+const OVERLOOKED_LOUD_SEASON = 8
+export function overlookedRead(playerId: string, productionBonus: number): number | null {
+  if (productionBonus >= OVERLOOKED_LOUD_SEASON) return null
+  if (hash01(`${playerId}|overlooked`) >= OVERLOOKED_SHARE) return null
+  return 54 + hash01(`${playerId}|overlookedAt`) * 8
+}
+
 /** How much analysts weight ceiling vs current ability, and how much they
  *  disagree (noise), per phase. */
 function phaseWeights(phase: DraftRankPhase): { ceilingWeight: number; noise: number } {
@@ -104,6 +134,15 @@ export function productionWeight(phase: DraftRankPhase): number {
   }
 }
 
+/** The middle production bonus among a group of skaters. A man with no sample reads 0. */
+function productionMiddle(inputs: RankInput[], group: 'F' | 'D'): number {
+  const bonuses = inputs
+    .filter((x) => x.position !== 'G' && (x.position === 'D') === (group === 'D'))
+    .map((x) => x.production ?? 0)
+    .sort((a, b) => a - b)
+  return bonuses[Math.floor(bonuses.length / 2)] ?? 0
+}
+
 /**
  * Rank draft-eligible prospects best-first for the given phase. Returns ids in
  * ranked order (caller maps to display rows).
@@ -111,13 +150,19 @@ export function productionWeight(phase: DraftRankPhase): number {
 export function analystRank(inputs: RankInput[], phase: DraftRankPhase): string[] {
   const { ceilingWeight, noise } = phaseWeights(phase)
   const prodW = productionWeight(phase)
+  // Production counts against a man's own position. Read raw, a normal junior year
+  // is negative, so a goalie's neutral 0 lifted him over most skaters and goalies
+  // filled a third of the top 224.
+  const middle = { F: productionMiddle(inputs, 'F'), D: productionMiddle(inputs, 'D') }
+  const standing = (x: RankInput): number =>
+    x.position === 'G' || !x.production ? 0 : x.production - middle[x.position === 'D' ? 'D' : 'F']
   return [...inputs]
     .map((x) => {
       const base = x.ceiling * ceilingWeight + x.current * (1 - ceilingWeight)
       // Production is added AFTER the position fade, so a goalie (who has no
       // scoring line at all, and so sits at a neutral 0) isn't taxed twice.
       const tools = base * positionFactor(x.position) - reentryPenalty(x.eligibility)
-      return { id: x.id, score: tools + (x.production ?? 0) * prodW + hashUnit(`${x.id}|${phase}`) * noise }
+      return { id: x.id, score: tools + standing(x) * prodW + hashUnit(`${x.id}|${phase}`) * noise }
     })
     .sort((a, b) => b.score - a.score)
     .map((x) => x.id)
@@ -152,7 +197,12 @@ export function perceivedCeiling(trueCeiling: number, age: number, productionBon
  */
 export function productionRatio(ppg: number, isD: boolean, leagueStrength: number): number {
   if (ppg <= 0) return 0
-  const par = isD ? 0.13 : 0.22 // NHL-equivalent PPG a "notable" prospect clears
+  // NHL-equivalent PPG a "notable" prospect clears. A junior defenceman scores 0.72
+  // of a forward of the same rating in the world sim (79,000 junior seasons, see
+  // juniorParPoints); at 0.13 (0.59 of the forward par) every defenceman read about
+  // a fifth over par, worth ~4.5 points of perceived ceiling, and the public board's
+  // top 32 carried 19-23 defencemen against 8-10 in real first rounds (2021-25).
+  const par = isD ? 0.16 : 0.22
   return (ppg * Math.max(0.05, leagueStrength)) / par
 }
 
@@ -239,8 +289,8 @@ export function ceilingRole(ceiling: number, position: string): string {
     if (ceiling >= 84) return 'a franchise starting goaltender'
     if (ceiling >= 78) return 'a starting goaltender'
     if (ceiling >= 71) return 'a capable 1B / tandem netminder'
-    if (ceiling >= 63) return 'an NHL backup'
-    return 'an AHL / depth goaltender'
+    if (ceiling >= 63) return 'a big-league backup'
+    return 'a farm / depth goaltender'
   }
   if (isD) {
     if (ceiling >= 86) return 'a true #1 defenceman who drives play in all situations'
@@ -248,14 +298,14 @@ export function ceilingRole(ceiling: number, position: string): string {
     if (ceiling >= 74) return 'a second-pairing defenceman'
     if (ceiling >= 67) return 'a third-pairing defenceman'
     if (ceiling >= 60) return 'a depth / 7th defenceman'
-    return 'an AHL blueliner'
+    return 'a farm blueliner'
   }
   if (ceiling >= 88) return 'a franchise forward and perennial all-star'
   if (ceiling >= 82) return 'a genuine first-line forward'
   if (ceiling >= 76) return 'a top-six contributor'
   if (ceiling >= 70) return 'a reliable middle-six forward'
   if (ceiling >= 63) return 'a bottom-six / energy-line forward'
-  return 'an AHL / depth forward'
+  return 'a farm / depth forward'
 }
 
 /**
@@ -271,7 +321,7 @@ export function ceilingRoleShort(ceiling: number, position: string): string {
     if (ceiling >= 78) return 'Starter'
     if (ceiling >= 71) return '1B / Tandem'
     if (ceiling >= 63) return 'Backup'
-    return 'AHL G'
+    return 'Farm G'
   }
   if (isD) {
     if (ceiling >= 86) return '#1 D'
@@ -279,14 +329,14 @@ export function ceilingRoleShort(ceiling: number, position: string): string {
     if (ceiling >= 74) return '2nd-pair D'
     if (ceiling >= 67) return '3rd-pair D'
     if (ceiling >= 60) return 'Depth D'
-    return 'AHL D'
+    return 'Farm D'
   }
   if (ceiling >= 88) return 'Franchise F'
   if (ceiling >= 82) return 'First-line F'
   if (ceiling >= 76) return 'Top-six F'
   if (ceiling >= 70) return 'Middle-six F'
   if (ceiling >= 63) return 'Bottom-six F'
-  return 'AHL F'
+  return 'Farm F'
 }
 
 export interface AnalystProjectionInput {
