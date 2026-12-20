@@ -179,6 +179,8 @@ import {
   type WorldPlayerRef,
   type WorldRecordEntry,
   type WorldSeasonRecord,
+  type SkaterRole,
+  type Duty,
 } from '@domain'
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
@@ -808,7 +810,19 @@ import {
   type FarmPlayoffResult,
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
-import { lineSynergy, pairSynergy, playerStyleFit, styleMatch } from '@engine/league/archetypes'
+import { lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
+import { applyRoleLayer, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
+import {
+  resolveRoleTalk,
+  roleChangeReaction,
+  roleOutcomeLine,
+  rolePleasedLine,
+  roleRefusalLine,
+  roleTalkMessage,
+  ROLE_TALK,
+  type RoleReaction,
+  type RoleTalkAnswer,
+} from '@engine/league/roleTalk'
 import { evaluateCoachSuggestion, type SuggestionDirection } from '@engine/league/coachTactics'
 import {
   discussPlayerTopic,
@@ -1231,6 +1245,7 @@ import {
   buildTeamDataHubView,
   buildFinanceView,
   buildPlayerProfile,
+  lineRoleView,
   type MindsetBuildCtx,
   buildScoutingView,
   buildScheduleView,
@@ -4427,25 +4442,23 @@ export class Career {
       const hit = cache.get(id)
       if (hit) return hit
       const p = base(id)
+      const raw = this.data.players.get(id) ?? p
       const slot = unitOf.get(id as string)
       const lr = slot ? this.lockerRooms.get(slot.teamId) : undefined
       if (!slot || !lr) {
-        cache.set(id, p)
-        return p
+        // Outside an EV unit: no chemistry, but a GM-set role or duty still
+        // applies (docs/ROLES.md). Default players come back untouched.
+        const out = applyRoleLayer(p, raw, 1)
+        cache.set(id, out)
+        return out
       }
       const chemMult = chemistryModifier(lr, slot.unit)
       const synMult = synergyFor(slot.unit, slot.kind)
-      // Compose multiplicatively, clamp to [0.97, 1.03] to stay within calibration band.
-      const combined = clamp(chemMult * synMult, 0.97, 1.03)
-      if (combined === 1) {
-        cache.set(id, p)
-        return p
-      }
-      const composites = { ...p.composites } as unknown as Record<string, number>
-      for (const key of Object.keys(composites)) {
-        composites[key] = Math.max(1, Math.min(99, Math.round(composites[key] * combined)))
-      }
-      const copy: Player = { ...p, composites: composites as unknown as Player['composites'] }
+      // Compose multiplicatively, clamp to the unit band to stay within calibration.
+      const combined = clamp(chemMult * synMult, UNIT_MULT_RANGE.lo, UNIT_MULT_RANGE.hi)
+      // The unit multiplier on every composite; then (only for a GM-set role
+      // or duty) the role-fit cost and the duty's offence/defence trade.
+      const copy = applyRoleLayer(p, raw, combined)
       cache.set(id, copy)
       return copy
     }
@@ -6359,6 +6372,9 @@ export class Career {
 
     const player = this.data.players.get(asPlayerId(interaction.playerId))
     if (!player) return { ok: false, message: 'Player not found.' }
+
+    // docs/ROLES.md: a player talking over the role you asked him to play.
+    if (interaction.kind === 'roleChange') return { ok: true, message: this.answerRoleTalk(interaction, player, optionId) }
 
     // A feud scene: the coach's question, answered with a real act.
     const feudArc = this.feud.arcs.find((a) => a.interactionId === interactionId && a.status === 'raised')
@@ -34767,6 +34783,14 @@ export class Career {
     if (rightsClub && (rightsClub.tier ?? 'nhl') === 'nhl') {
       profile.rightsTeam = { id: rightsId as string, name: rightsClub.name, isYours: rightsId === this.userTeamId }
     }
+    // docs/ROLES.md: the role + duty picker, for the GM's own skaters.
+    if (isOwnOrg && playerForLeague) {
+      const lrv = lineRoleView(playerForLeague, {
+        year: this.year,
+        talkPending: this.interactions.some((i) => i.kind === 'roleChange' && i.playerId === (pid as string) && i.status === 'open'),
+      })
+      if (lrv) profile.lineRole = lrv
+    }
     // An unsigned pick has rights, not a deal, wherever he plays. The band and the
     // Contract tab read this; a stub contract on his record never reaches them.
     if (playerForLeague && this.isUnsignedPick(playerForLeague)) {
@@ -45958,6 +45982,105 @@ export class Career {
     }
     p.squadStatus = status
     return { ok: true }
+  }
+
+  /**
+   * docs/ROLES.md: set a skater's on-ice role and/or duty. `role` null (or his
+   * natural role) puts him back on his own game; `duty` null = support. A duty
+   * change always goes through. A new role may please him, go through, start a
+   * talk (an inbox interaction), or be refused outright (roleTalk.ts). Your own
+   * big-club and farm players only.
+   */
+  setLineRole(
+    playerId: string,
+    role: SkaterRole | null | undefined,
+    duty?: Duty | null,
+  ): { ok: boolean; result?: RoleReaction | 'applied'; message?: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || p.position === 'G') return { ok: false, message: 'Goalies have no line role.' }
+    if (!this.orgPlayersWithTier().some(({ p: q }) => q.id === p.id)) return { ok: false, message: 'Not one of your players.' }
+    if (duty !== undefined) {
+      if (duty === null || duty === 'support') delete p.duty
+      else p.duty = duty
+    }
+    if (role === undefined) return { ok: true, result: 'applied' }
+    const nat = naturalRole(p)
+    if (role === null || role === nat) {
+      // Back to his own game: nobody minds that.
+      delete p.lineRole
+      return { ok: true, result: 'applied' }
+    }
+    if (!isRoleFor(p, role)) return { ok: false, message: 'That role is not one his position can play.' }
+    if (p.lineRole === role) return { ok: true, result: 'applied' }
+    const r = roleChangeReaction(p, role, this.year)
+    const label = ROLE_LABEL[role].toLowerCase()
+    switch (r.reaction) {
+      case 'pleased': {
+        p.lineRole = role
+        // Once a season: re-assigning him to farm the bump does nothing.
+        if (p.roleMoodYear !== this.year) {
+          p.morale = Math.min(100, p.morale + ROLE_TALK.pleasedMorale)
+          p.roleMoodYear = this.year
+        }
+        return { ok: true, result: 'pleased', message: rolePleasedLine(p, role, this.year) }
+      }
+      case 'accepts':
+        p.lineRole = role
+        return { ok: true, result: 'accepts', message: `${p.name} will play ${label}.` }
+      case 'forced': {
+        p.lineRole = role
+        delete p.roleRefusal
+        p.morale = Math.max(0, p.morale + ROLE_TALK.forcedMorale)
+        this.rememberFor(p, 'roleForced', MEMORY_NOTES.roleForced(label))
+        return { ok: true, result: 'forced', message: `${p.name} plays ${label} because you ordered it. He is not happy about it.` }
+      }
+      case 'refuses': {
+        p.roleRefusal = { role, year: this.year }
+        const line = roleRefusalLine(p, role, this.year)
+        this.pushNews('league', `${p.name} says no to the ${label} job`, line, { teamId: this.userTeamId as string, playerId: p.id as string })
+        return { ok: true, result: 'refuses', message: line }
+      }
+      case 'talk': {
+        // One open role talk per man: a fresh ask replaces the old one.
+        this.interactions = this.interactions.filter((i) => !(i.kind === 'roleChange' && i.playerId === (p.id as string) && i.status === 'open'))
+        const nextDuty = p.duty
+        this.interactions.unshift({
+          id: `i${this.interactionCounter++}`,
+          playerId: p.id as string,
+          teamId: this.userTeamId as string,
+          year: this.year,
+          day: this.currentDay,
+          kind: 'roleChange',
+          severity: 'mild',
+          message: roleTalkMessage(p, role, r.reason ?? 'pride', this.year),
+          options: [
+            { id: 'explain', label: 'Explain what the line needs from him', tone: 'supportive' },
+            { id: 'insist', label: 'Make it an order', tone: 'firm' },
+            { id: 'backOff', label: 'Leave him in his role', tone: 'supportive' },
+          ],
+          status: 'open',
+          roleAsk: { to: role, ...(nextDuty ? { duty: nextDuty } : {}), pushback: r.pushback },
+        })
+        return { ok: true, result: 'talk', message: `${p.name} wants a word before he plays ${label}. He is waiting in your inbox.` }
+      }
+    }
+  }
+
+  /** The GM's answer in a role talk (respondToInteraction routes here). */
+  private answerRoleTalk(interaction: PlayerInteraction, player: Player, optionId: string): string {
+    const ask = interaction.roleAsk
+    const answer: RoleTalkAnswer = optionId === 'insist' ? 'insist' : optionId === 'backOff' ? 'backOff' : 'explain'
+    if (!ask) return 'Nothing to settle.'
+    const out = resolveRoleTalk(player, ask.to, this.year, answer, ask.pushback)
+    const line = roleOutcomeLine(player, ask.to, out, answer)
+    if (out.applied) player.lineRole = ask.to
+    if (out.refused) player.roleRefusal = { role: ask.to, year: this.year }
+    if (out.moraleDelta !== 0) player.morale = Math.max(0, Math.min(100, player.morale + out.moraleDelta))
+    interaction.status = 'resolved'
+    interaction.chosenOptionId = optionId
+    interaction.outcome = line
+    interaction.resolvedDay = this.currentDay
+    return line
   }
 
   /** #188: set a player's trade posture (untouchable / available / listed). */

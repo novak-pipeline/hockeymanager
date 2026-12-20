@@ -487,6 +487,11 @@ export class SimClient {
     return this.send({ type: 'submitOfferSheet', playerId, salary, years })
   }
 
+  /** docs/ROLES.md: role null = back to his natural role; duty null = support; omit either to leave it. */
+  setLineRole(playerId: string, change: { role?: import('@domain').SkaterRole | null; duty?: import('@domain').Duty | null }): Promise<WorkerResponse> {
+    return this.send({ type: 'setLineRole', playerId, ...change })
+  }
+
   setSquadStatus(playerId: string, status: SquadStatus | null): Promise<WorkerResponse> {
     return this.send({ type: 'setSquadStatus', playerId, status })
   }

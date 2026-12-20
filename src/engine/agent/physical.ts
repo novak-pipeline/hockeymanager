@@ -22,6 +22,7 @@ import type { HitKind } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import { speedOf, type Body, type Contact } from './physics'
 import { other, rDef, rLevel, type Side, type World } from './world'
+import { roleShape } from '@engine/league/roles'
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v)
 const r01 = rLevel
@@ -143,7 +144,9 @@ export function hitAppetite(b: Body, side: Side, intensity: number): number {
   const m = b.player.ratings.mental
   const base = 0.06 + Math.pow(h, 2.6) * 3.2 + r01(m.aggression) * 0.2
   const slider = 0.5 + (side.tactics.hitting ?? 0.5)
-  return base * roleBoost(b) * slider * (1 + intensity * 0.35) * (0.6 + 0.4 * b.energy)
+  // roleShape: the GM's role for him (docs/ROLES.md) on top of the one he was
+  // born with; 1 for an untouched player.
+  return base * roleBoost(b) * roleShape(b.player).hit * slider * (1 + intensity * 0.35) * (0.6 + 0.4 * b.energy)
 }
 
 /**

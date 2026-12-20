@@ -408,6 +408,8 @@ export type WorkerRequestBody =
   /** #188: GM sets a player's squad status / trade posture (null clears). */
   | { type: 'setSquadStatus'; playerId: string; status: import('@domain/player').SquadStatus | null }
   | { type: 'setTradeStatus'; playerId: string; status: import('@domain/player').TradeStatus | null }
+  /** docs/ROLES.md: set a skater's on-ice role (null = his natural role) and/or duty (null = support). Omitted = unchanged. */
+  | { type: 'setLineRole'; playerId: string; role?: import('@domain').SkaterRole | null; duty?: import('@domain').Duty | null }
   /** #188 roles tab: bulk role board + auto-assign. */
   | { type: 'getRoleBoard' }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
@@ -758,6 +760,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }
   | { type: 'roleBoard'; roleBoard: RoleBoardView; assigned?: number }
   | { type: 'player'; player: PlayerProfileView }
+  /** docs/ROLES.md: how he took it (applied / pleased / accepts / talk / refuses / forced), his words, and the refreshed profile. */
+  | { type: 'lineRole'; result: string; message?: string; player: PlayerProfileView }
   /** #186: result of a no-trade-clause waive negotiation + the refreshed player. */
   | { type: 'ntcNegotiation'; player: PlayerProfileView; ok: boolean; message: string
       verdict?: 'granted' | 'conditional' | 'refused'

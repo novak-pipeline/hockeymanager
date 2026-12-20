@@ -347,20 +347,20 @@ describe('lineSynergy', () => {
     expect(result.notes.some(n => n.toLowerCase().includes('grinder') || n.toLowerCase().includes('grit') || n.toLowerCase().includes('goals'))).toBe(true)
   })
 
-  it('multiplier is always in [0.97, 1.03]', () => {
+  it('multiplier is always in the SYNERGY_RANGE band (0.95–1.05, docs/ROLES.md)', () => {
     const lw = makePlayer('W', 'sniper', { technical: { wristShot: 95 } })
     const c = makePlayer('C', 'playmaker', { technical: { passing: 92 }, mental: { vision: 92 } })
     const rw = makePlayer('W', 'sniper', { technical: { wristShot: 92 } })
     const r1 = lineSynergy([lw, c, rw])
-    expect(r1.multiplier).toBeGreaterThanOrEqual(0.97)
-    expect(r1.multiplier).toBeLessThanOrEqual(1.03)
+    expect(r1.multiplier).toBeGreaterThanOrEqual(0.95)
+    expect(r1.multiplier).toBeLessThanOrEqual(1.05)
 
     const grinderA = makePlayer('W', 'enforcer', { physical: { strength: 90 }, mental: { aggression: 90 } }, 30)
     const grinderB = makePlayer('C', 'enforcer', { physical: { strength: 88 }, mental: { aggression: 88 } }, 30)
     const grinderC = makePlayer('W', 'enforcer', { physical: { strength: 85 }, mental: { aggression: 85 } }, 30)
     const r2 = lineSynergy([grinderA, grinderB, grinderC])
-    expect(r2.multiplier).toBeGreaterThanOrEqual(0.97)
-    expect(r2.multiplier).toBeLessThanOrEqual(1.03)
+    expect(r2.multiplier).toBeGreaterThanOrEqual(0.95)
+    expect(r2.multiplier).toBeLessThanOrEqual(1.05)
   })
 
   it('returns notes array even for well-matched lines', () => {
@@ -430,12 +430,12 @@ describe('pairSynergy', () => {
     expect(result.notes.some(n => n.toLowerCase().includes('shutdown') || n.toLowerCase().includes('offensive'))).toBe(true)
   })
 
-  it('multiplier is always in [0.97, 1.03]', () => {
+  it('multiplier is always in the SYNERGY_RANGE band (0.95–1.05, docs/ROLES.md)', () => {
     const dA = makePlayer('D', 'offensiveD', { technical: { wristShot: 80 } })
     const dB = makePlayer('D', 'shutdownD', { mental: { defensiveIQ: 85 } }, 38)
     const result = pairSynergy([dA, dB])
-    expect(result.multiplier).toBeGreaterThanOrEqual(0.97)
-    expect(result.multiplier).toBeLessThanOrEqual(1.03)
+    expect(result.multiplier).toBeGreaterThanOrEqual(0.95)
+    expect(result.multiplier).toBeLessThanOrEqual(1.05)
   })
 
   it('returns fallback for wrong number of defenders', () => {
@@ -664,7 +664,7 @@ describe('styleMatch', () => {
 /* ───────────────────────── multiplier bounds (global) ───────────────────────── */
 
 describe('multiplier bounds', () => {
-  it('lineSynergy multiplier never leaves [0.97, 1.03] across many combinations', () => {
+  it('lineSynergy multiplier never leaves the SYNERGY_RANGE band (0.95–1.05, docs/ROLES.md) across many combinations', () => {
     // Stress test: worst and best known combos
     const makeF = (wristShot: number, strength: number) =>
       makePlayer('W', 'sniper', {
@@ -680,12 +680,12 @@ describe('multiplier bounds', () => {
     ]
     for (const [lw, c, rw] of combos) {
       const { multiplier } = lineSynergy([lw, c, rw])
-      expect(multiplier).toBeGreaterThanOrEqual(0.97)
-      expect(multiplier).toBeLessThanOrEqual(1.03)
+      expect(multiplier).toBeGreaterThanOrEqual(0.95)
+      expect(multiplier).toBeLessThanOrEqual(1.05)
     }
   })
 
-  it('pairSynergy multiplier stays in [0.97, 1.03] for extreme builds', () => {
+  it('pairSynergy multiplier stays in the SYNERGY_RANGE band (0.95–1.05, docs/ROLES.md) for extreme builds', () => {
     const offD = makePlayer('D', 'offensiveD', { technical: { wristShot: 92 } })
     const shutD = makePlayer('D', 'shutdownD', { mental: { defensiveIQ: 92 } }, 30)
 
@@ -694,8 +694,8 @@ describe('multiplier bounds', () => {
     const { multiplier: m3 } = pairSynergy([offD, offD])
 
     for (const m of [m1, m2, m3]) {
-      expect(m).toBeGreaterThanOrEqual(0.97)
-      expect(m).toBeLessThanOrEqual(1.03)
+      expect(m).toBeGreaterThanOrEqual(0.95)
+      expect(m).toBeLessThanOrEqual(1.05)
     }
   })
 })

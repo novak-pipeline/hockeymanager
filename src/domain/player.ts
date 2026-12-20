@@ -1,6 +1,6 @@
 import type { PlayerId, TeamId } from './ids'
 import type { RawAttributes, CompositeRatings } from './ratings'
-import type { PlayerRole } from './tactics'
+import type { PlayerRole, SkaterRole, Duty } from './tactics'
 
 export type Position = 'C' | 'W' | 'D' | 'G'
 export type Handedness = 'L' | 'R'
@@ -330,6 +330,20 @@ export interface Player {
    */
   squadStatus?: SquadStatus
   /**
+   * The GM's on-ice role for him (docs/ROLES.md): sniper, playmaker, shutdown D…
+   * Absent = his natural role (his archetype), which is how every untouched
+   * player and every AI club plays. Persisted with the player; old saves load
+   * with none.
+   */
+  lineRole?: SkaterRole
+  /** His duty in that role. Absent = support (play it straight). */
+  duty?: Duty
+  /** A role change he turned down, and the season he did it. Asking again the
+   *  same season forces it (he plays it, sore); a new season wipes the slate. */
+  roleRefusal?: { role: SkaterRole; year: number }
+  /** Season he last got the mood lift of being moved up a role (once a season). */
+  roleMoodYear?: number
+  /**
    * #188: the GM's trade posture for this player — untouchable, available (open
    * to offers), or actively listed (shopped on the block). Feeds the trade block
    * and AI interest. Absent = default (not on the block).
@@ -394,6 +408,7 @@ export type MoraleMemoryKind =
   | 'tradeRequestIgnored'
   | 'backed'             // the GM took his side (feud)
   | 'grievance'          // the GM took the other man's side (feud)
+  | 'roleForced'         // ordered into a role he had refused (docs/ROLES.md)
 
 /** One remembered event. JSON-safe; lives in the save with the player. */
 export interface MoraleMemory {

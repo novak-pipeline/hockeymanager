@@ -402,6 +402,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().submitOfferSheet(req.playerId, req.salary, req.years)
       return { id: req.id, type: 'offerSheetResult', ok: r.ok, matched: r.matched, pending: r.pending, message: r.message, board: must().getRfaBoard() }
     }
+    case 'setLineRole': {
+      const r = must().setLineRole(req.playerId, req.role, req.duty)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message ?? 'Could not set that role.' }
+      return { id: req.id, type: 'lineRole', result: r.result ?? 'applied', ...(r.message ? { message: r.message } : {}), player: must().getPlayer(req.playerId) }
+    }
     case 'setSquadStatus': {
       const r = must().setSquadStatus(req.playerId, req.status)
       if (!r.ok) return { id: req.id, type: 'error', message: r.message ?? 'Could not set that role.' }

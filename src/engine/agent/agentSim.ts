@@ -25,6 +25,7 @@
  * by what is physically there (bodies in the lane block, traffic screens, a
  * goalie caught moving after a cross-ice pass is beaten more often).
  */
+import { actsAsEnforcer } from '@engine/league/roles'
 import type {
   FightWhy,
   GameEvent,
@@ -3944,7 +3945,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     let best = -1
     for (const b of vs.skaters) {
       if (b === r.victim && !dirty) continue
-      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (b.player.role === 'enforcer' ? 40 : 0) + (Math.hypot(b.x - r.hitter.x, b.y - r.hitter.y) < HEAT_PLAY.codeNearFt ? HEAT_PLAY.codePairK * pairHeat(b, r.hitter) : 0)
+      const tough = (b.player.fighting ?? b.player.composites.penaltyProne) + r01(b.player.ratings.mental.aggression) * 40 + (actsAsEnforcer(b.player) ? 40 : 0) + (Math.hypot(b.x - r.hitter.x, b.y - r.hitter.y) < HEAT_PLAY.codeNearFt ? HEAT_PLAY.codePairK * pairHeat(b, r.hitter) : 0)
       if (tough > best) {
         best = tough
         ans = b

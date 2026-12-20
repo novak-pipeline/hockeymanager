@@ -160,35 +160,29 @@ export function classifyArchetype(player: Player): ClassifyResult {
   return classifyForward(player)
 }
 
+/** Raw fit score for each defence role (same formulas the classifier ranks). */
+export function defenceRoleScores(player: Player): Record<'offensiveDefenseman' | 'shutdownDefenseman' | 'puckMover' | 'twoWayDefenseman', number> {
+  const { composites: c, ratings: raw } = player
+  const speed = raw.physical.speed
+  return {
+    offensiveDefenseman: c.scoring * 0.35 + c.playmaking * 0.35 + c.skating * 0.20 + raw.mental.vision * 0.10,
+    shutdownDefenseman: c.defensiveZone * 0.35 + c.takeaway * 0.25 + c.blocking * 0.20 + c.hitting * 0.20,
+    puckMover: c.skating * 0.35 + c.playmaking * 0.30 + c.puckControl * 0.20 + speed * 0.15,
+    twoWayDefenseman: c.defensiveZone * 0.30 + c.playmaking * 0.25 + c.skating * 0.25 + c.takeaway * 0.20,
+  }
+}
+
 function classifyDefenseman(player: Player): ClassifyResult {
   const { composites: c, ratings: raw } = player
   const speed = raw.physical.speed
   const strength = raw.physical.strength
 
   // Score each D archetype
-  const offScore =
-    c.scoring * 0.35 +
-    c.playmaking * 0.35 +
-    c.skating * 0.20 +
-    raw.mental.vision * 0.10
-
-  const shutdownScore =
-    c.defensiveZone * 0.35 +
-    c.takeaway * 0.25 +
-    c.blocking * 0.20 +
-    c.hitting * 0.20
-
-  const puckMoverScore =
-    c.skating * 0.35 +
-    c.playmaking * 0.30 +
-    c.puckControl * 0.20 +
-    speed * 0.15
-
-  const twoWayScore =
-    c.defensiveZone * 0.30 +
-    c.playmaking * 0.25 +
-    c.skating * 0.25 +
-    c.takeaway * 0.20
+  const sc = defenceRoleScores(player)
+  const offScore = sc.offensiveDefenseman
+  const shutdownScore = sc.shutdownDefenseman
+  const puckMoverScore = sc.puckMover
+  const twoWayScore = sc.twoWayDefenseman
 
   const best = Math.max(offScore, shutdownScore, puckMoverScore, twoWayScore)
   let archetype: Archetype
@@ -220,12 +214,15 @@ function classifyDefenseman(player: Player): ClassifyResult {
   return { archetype, confidence, descriptors }
 }
 
-function classifyForward(player: Player): ClassifyResult {
+/**
+ * Fit score for each forward role, as the classifier ranks them: the weighted
+ * attribute blend, the small nudge toward the role he was generated with, and
+ * the enforcer / power-forward gates. The highest entry is his natural role.
+ */
+export function forwardRoleScores(player: Player): Record<'sniper' | 'playmaker' | 'powerForward' | 'twoWayForward' | 'grinder' | 'enforcer', number> {
   const { composites: c, ratings: raw, role } = player
-  const speed = raw.physical.speed
   const strength = raw.physical.strength
 
-  // Score each forward archetype
   const sniperScore =
     c.scoring * 0.50 +
     raw.technical.wristShot * 0.20 +
@@ -275,26 +272,35 @@ function classifyForward(player: Player): ClassifyResult {
   const hintArchetype = roleNudge[role]
   const nudge = 4 // minor; composites still dominate
 
-  const scored: Array<{ archetype: Archetype; score: number }> = [
-    { archetype: 'sniper', score: sniperScore + (hintArchetype === 'sniper' ? nudge : 0) },
-    { archetype: 'playmaker', score: playmakerScore + (hintArchetype === 'playmaker' ? nudge : 0) },
-    { archetype: 'powerForward', score: powerForwardScore + (hintArchetype === 'powerForward' ? nudge : 0) },
-    { archetype: 'twoWayForward', score: twoWayScore + (hintArchetype === 'twoWayForward' ? nudge : 0) },
-    { archetype: 'grinder', score: grinderScore },
-    { archetype: 'enforcer', score: enforcerScore + (hintArchetype === 'enforcer' ? nudge : 0) }
-  ]
-
+  const out = {
+    sniper: sniperScore + (hintArchetype === 'sniper' ? nudge : 0),
+    playmaker: playmakerScore + (hintArchetype === 'playmaker' ? nudge : 0),
+    powerForward: powerForwardScore + (hintArchetype === 'powerForward' ? nudge : 0),
+    twoWayForward: twoWayScore + (hintArchetype === 'twoWayForward' ? nudge : 0),
+    grinder: grinderScore,
+    enforcer: enforcerScore + (hintArchetype === 'enforcer' ? nudge : 0),
+  }
   // Enforcer gate: must have very low scoring to not be classified as powerForward
-  if (c.scoring >= 50) {
-    const enfEntry = scored.find(s => s.archetype === 'enforcer')
-    if (enfEntry) enfEntry.score -= 15
-  }
-
+  if (c.scoring >= 50) out.enforcer -= 15
   // Grinder vs powerForward: powerForward needs some scoring; grinder does not
-  if (c.scoring < 42) {
-    const pfEntry = scored.find(s => s.archetype === 'powerForward')
-    if (pfEntry) pfEntry.score -= 10
-  }
+  if (c.scoring < 42) out.powerForward -= 10
+  return out
+}
+
+function classifyForward(player: Player): ClassifyResult {
+  const { composites: c, ratings: raw } = player
+  const speed = raw.physical.speed
+  const strength = raw.physical.strength
+
+  const sc = forwardRoleScores(player)
+  const scored: Array<{ archetype: Archetype; score: number }> = [
+    { archetype: 'sniper', score: sc.sniper },
+    { archetype: 'playmaker', score: sc.playmaker },
+    { archetype: 'powerForward', score: sc.powerForward },
+    { archetype: 'twoWayForward', score: sc.twoWayForward },
+    { archetype: 'grinder', score: sc.grinder },
+    { archetype: 'enforcer', score: sc.enforcer }
+  ]
 
   scored.sort((a, b) => b.score - a.score)
   const winner = scored[0]
@@ -319,49 +325,102 @@ function classifyForward(player: Player): ClassifyResult {
 
 /* ─────────────────────── line synergy ─────────────────────── */
 
+/** One reason a line or pair reads the way it does: a score swing, a key the
+ *  renderer translates (`chem.<key>`), its slots, and the English note. */
+export interface SynergyReason {
+  key: string
+  delta: number
+  vars?: Record<string, string>
+}
+
 export interface LineSynergyResult {
   /** 0–100 complementarity score. */
   score: number
-  /** 0.97–1.03 multiplier composing into the same scale as chemistryModifier. */
+  /** SYNERGY_RANGE multiplier composing into the same scale as chemistryModifier. */
   multiplier: number
   /** Human-readable reasons for the score (educational, UI-facing). */
   notes: string[]
+  /** The same reasons, structured (parallel to `notes`). */
+  reasons: SynergyReason[]
+  /** The one that explains the line best: its worst hole, or its best asset when it has none. */
+  why: SynergyReason
 }
+
+/**
+ * The multiplier band a unit's complementarity maps onto (score 0 → lo,
+ * 100 → lo + span). Was 0.97–1.03; widened to 0.95–1.05 (docs/ROLES.md):
+ * at ±3% the best role build beat a club's natural lines by ~1 point a season,
+ * too little to feel; at ±5% it is ~2.5 and best vs worst build ~16, with
+ * league goals/shots/hits/PIM unchanged.
+ */
+export const SYNERGY_RANGE = { lo: 0.95, span: 0.1 }
+/** Clamp on chemistry × synergy together (career.ts storyResolve). */
+export const UNIT_MULT_RANGE = { lo: 0.95, hi: 1.05 }
 
 const clamp = (v: number, lo: number, hi: number): number =>
   v < lo ? lo : v > hi ? hi : v
+
+const synergyMult = (score: number): number =>
+  clamp(SYNERGY_RANGE.lo + (score / 100) * SYNERGY_RANGE.span, SYNERGY_RANGE.lo, SYNERGY_RANGE.lo + SYNERGY_RANGE.span)
+
+const SKATER_ROLES = new Set<string>(['sniper', 'playmaker', 'twoWayForward', 'powerForward', 'grinder', 'enforcer',
+  'offensiveDefenseman', 'puckMover', 'twoWayDefenseman', 'shutdownDefenseman'])
+const D_ROLES = new Set<string>(['offensiveDefenseman', 'puckMover', 'twoWayDefenseman', 'shutdownDefenseman'])
+
+/** The role he plays on the line: the GM's (docs/ROLES.md), else his archetype. */
+export function lineRoleOf(p: Player): Archetype {
+  const r = p.lineRole
+  if (r && SKATER_ROLES.has(r) && (p.position === 'D') === D_ROLES.has(r) && p.position !== 'G') return r
+  return classifyArchetype(p).archetype
+}
+
+const dutyOf = (p: Player): 'attack' | 'support' | 'defend' =>
+  p.duty === 'attack' || p.duty === 'defend' ? p.duty : 'support'
+
+function pickWhy(reasons: SynergyReason[], fallback: SynergyReason): SynergyReason {
+  let worst: SynergyReason | null = null
+  let best: SynergyReason | null = null
+  for (const r of reasons) {
+    if (r.delta < 0 && (!worst || r.delta < worst.delta)) worst = r
+    if (r.delta > 0 && (!best || r.delta > best.delta)) best = r
+  }
+  return worst ?? best ?? fallback
+}
 
 /**
  * Rate a forward line (LW, C, RW) on complementarity.
  * Complementary mixes (playmaker sets up sniper; power forward opens ice)
  * score high. Redundant mixes (three snipers; three grinders) score low.
+ * Reads the roles the GM set (else each man's archetype) and their duties.
  */
 export function lineSynergy(forwards: Player[]): LineSynergyResult {
   if (forwards.length !== 3) {
-    return { score: 50, multiplier: 1.0, notes: ['Line must have exactly 3 forwards'] }
+    const r = { key: 'incomplete', delta: 0 }
+    return { score: 50, multiplier: 1.0, notes: ['Line must have exactly 3 forwards'], reasons: [r], why: r }
   }
 
-  const archetypes = forwards.map(p => classifyArchetype(p).archetype)
+  const archetypes = forwards.map(lineRoleOf)
+  const duties = forwards.map(dutyOf)
   const composites = forwards.map(p => p.composites)
 
   let score = 50
   const notes: string[] = []
+  const reasons: SynergyReason[] = []
+  const add = (delta: number, key: string, note: string, vars?: Record<string, string>): void => {
+    score += delta
+    notes.push(note)
+    reasons.push(vars ? { key, delta, vars } : { key, delta })
+  }
 
   // ── finishing presence ──
   // A line needs at least one reliable scorer
   const hasScorer = archetypes.some(a => a === 'sniper' || a === 'powerForward')
-  if (!hasScorer) {
-    score -= 12
-    notes.push('No dedicated scorer — goals will be hard to come by')
-  }
+  if (!hasScorer) add(-12, 'noScorer', 'No dedicated scorer — goals will be hard to come by')
 
   // ── puck distribution / playmaking ──
   const hasPlaymaker = archetypes.some(a => a === 'playmaker' || a === 'twoWayForward')
   const highPlaymaking = composites.some(c => c.playmaking >= 60)
-  if (!hasPlaymaker && !highPlaymaking) {
-    score -= 8
-    notes.push('No puck-distributor — line will struggle to generate quality chances')
-  }
+  if (!hasPlaymaker && !highPlaymaking) add(-8, 'noFeeder', 'No puck-distributor — line will struggle to generate quality chances')
 
   // ── puck retrieval / battles ──
   // A pure sniper line starves for pucks if nobody wins battles
@@ -369,111 +428,108 @@ export function lineSynergy(forwards: Player[]): LineSynergyResult {
     a => a === 'powerForward' || a === 'grinder' || a === 'enforcer'
   )
   const allOffensive = archetypes.every(a => a === 'sniper' || a === 'playmaker')
-  if (allOffensive && !hasBattleWinner) {
-    score -= 10
-    notes.push('Three skill players with nobody to retrieve pucks in the corners')
-  }
+  if (allOffensive && !hasBattleWinner) add(-10, 'noRetriever', 'Three skill players with nobody to retrieve pucks in the corners')
 
   // ── classic complementary combos ──
   // Playmaker centre + sniper wing is the golden pairing
-  const hasPlaymakerC =
-    forwards[1] !== undefined && classifyArchetype(forwards[1]).archetype === 'playmaker'
-  const hasSniperWing =
-    (forwards[0] !== undefined && classifyArchetype(forwards[0]).archetype === 'sniper') ||
-    (forwards[2] !== undefined && classifyArchetype(forwards[2]).archetype === 'sniper')
-
-  if (hasPlaymakerC && hasSniperWing) {
-    score += 15
+  const hasPlaymakerC = archetypes[1] === 'playmaker'
+  const sniperWing = archetypes[0] === 'sniper' ? forwards[0] : archetypes[2] === 'sniper' ? forwards[2] : undefined
+  if (hasPlaymakerC && sniperWing) {
     const cName = forwards[1]?.name ?? 'Centre'
-    const wName =
-      (forwards[0] !== undefined && classifyArchetype(forwards[0]).archetype === 'sniper'
-        ? forwards[0].name
-        : forwards[2]?.name) ?? 'Wing'
-    notes.push(`${cName} feeds ${wName}'s shot — a dangerous combination`)
+    const wName = sniperWing.name ?? 'Wing'
+    add(15, 'feederShooter', `${cName} feeds ${wName}'s shot — a dangerous combination`, { c: cName, w: wName })
   }
 
   // Power forward next to a playmaker frees up ice
-  if (hasBattleWinner && hasPlaymaker) {
-    score += 8
-    notes.push('Physical presence creates space for the skill players')
-  }
+  if (hasBattleWinner && hasPlaymaker) add(8, 'spaceMaker', 'Physical presence creates space for the skill players')
 
   // Two-way forward brings responsible structure to an offensive pair
   const twoWayCount = archetypes.filter(a => a === 'twoWayForward').length
-  if (twoWayCount >= 1 && hasScorer) {
-    score += 5
-    notes.push('Defensive structure + finishing ability — a balanced mix')
-  }
+  if (twoWayCount >= 1 && hasScorer) add(5, 'twoWayBalance', 'Defensive structure + finishing ability — a balanced mix')
 
   // ── redundancy penalties ──
   const sniperCount = archetypes.filter(a => a === 'sniper').length
   if (sniperCount === 3) {
-    score -= 18
-    notes.push('Three snipers — nobody to win battles or protect the puck')
+    add(-18, 'threeSnipers', 'Three snipers — nobody to win battles or protect the puck')
   } else if (sniperCount === 2 && !hasBattleWinner) {
-    score -= 8
-    notes.push('Two snipers with no physical presence — cycle game will suffer')
+    add(-8, 'twoSnipersSoft', 'Two snipers with no physical presence — cycle game will suffer')
   }
 
   const grinderCount = archetypes.filter(
     a => a === 'grinder' || a === 'enforcer'
   ).length
   if (grinderCount === 3) {
-    score -= 20
-    notes.push('Three grinders — grit without finish; goals will be very scarce')
+    add(-20, 'threeGrinders', 'Three grinders — grit without finish; goals will be very scarce')
   } else if (grinderCount === 2) {
-    score -= 8
-    notes.push('Two grinders with limited scoring — depends heavily on one scorer')
+    add(-8, 'twoGrinders', 'Two grinders with limited scoring — depends heavily on one scorer')
   }
 
   const playmakerCount = archetypes.filter(a => a === 'playmaker').length
-  if (playmakerCount === 3) {
-    score -= 12
-    notes.push('Three playmakers — overabundance of setup with nobody to shoot')
+  if (playmakerCount === 3) add(-12, 'threePlaymakers', 'Three playmakers — overabundance of setup with nobody to shoot')
+
+  // ── duties (only when the GM set them: a default line has none of these) ──
+  const attackN = duties.filter(d => d === 'attack').length
+  const defendN = duties.filter(d => d === 'defend').length
+  if (attackN === 3) {
+    add(-12, 'allAttack', 'All three told to jump — nobody is coming back')
+  } else if (attackN === 2 && defendN === 0 && twoWayCount === 0) {
+    add(-5, 'thinCover', 'Two men told to jump and no two-way forward behind them')
+  }
+  if (defendN === 3) {
+    add(-12, 'allDefend', 'All three told to stay back — nobody goes to the net')
+  } else if (defendN >= 2 && attackN === 0 && !hasBattleWinner) {
+    add(-5, 'noNet', 'Nobody goes to the net — every look comes from the outside')
+  }
+  if (attackN >= 1 && defendN >= 1 && attackN + defendN <= 2) {
+    const goer = forwards[duties.indexOf('attack')]!
+    const goesWell = ['sniper', 'powerForward'].includes(archetypes[duties.indexOf('attack')]!)
+    const staysWell = ['twoWayForward', 'grinder', 'playmaker'].includes(archetypes[duties.indexOf('defend')]!)
+    if (goesWell && staysWell) add(5, 'dutyShape', `${goer.name} goes, the third man stays high — the line has a shape`, { name: goer.name })
   }
 
   // ── average skating: mobile lines can pressure better ──
   const avgSkating = composites.reduce((s, c) => s + c.skating, 0) / composites.length
   if (avgSkating >= 68) {
-    score += 5
-    notes.push('Excellent team speed — can forecheck relentlessly')
+    add(5, 'fast', 'Excellent team speed — can forecheck relentlessly')
   } else if (avgSkating < 48) {
-    score -= 5
-    notes.push('Slow line — will be hemmed in by mobile opponents')
+    add(-5, 'slow', 'Slow line — will be hemmed in by mobile opponents')
   }
 
   score = clamp(score, 0, 100)
-  // Map score 0–100 to multiplier 0.97–1.03 (linear)
-  const multiplier = 0.97 + (score / 100) * 0.06
-  const clampedMultiplier = clamp(multiplier, 0.97, 1.03)
+  const multiplier = synergyMult(score)
 
+  const fallback: SynergyReason = { key: 'balanced', delta: 0 }
   if (notes.length === 0) notes.push('Balanced line with no glaring strengths or weaknesses')
+  if (reasons.length === 0) reasons.push(fallback)
 
-  return { score, multiplier: clampedMultiplier, notes }
+  return { score, multiplier, notes, reasons, why: pickWhy(reasons, fallback) }
 }
 
 /**
  * Rate a defensive pair (LD, RD) on complementarity.
  */
-export interface PairSynergyResult {
-  score: number
-  multiplier: number
-  notes: string[]
-}
+export type PairSynergyResult = LineSynergyResult
 
 export function pairSynergy(defenders: Player[]): PairSynergyResult {
-  if (defenders.length !== 2) {
-    return { score: 50, multiplier: 1.0, notes: ['Pair must have exactly 2 defensemen'] }
+  const bad = (): PairSynergyResult => {
+    const r = { key: 'incomplete', delta: 0 }
+    return { score: 50, multiplier: 1.0, notes: ['Pair must have exactly 2 defensemen'], reasons: [r], why: r }
   }
+  if (defenders.length !== 2) return bad()
 
   const [ld, rd] = defenders
-  if (ld === undefined || rd === undefined) {
-    return { score: 50, multiplier: 1.0, notes: ['Pair must have exactly 2 defensemen'] }
-  }
+  if (ld === undefined || rd === undefined) return bad()
 
-  const archetypes = [classifyArchetype(ld).archetype, classifyArchetype(rd).archetype]
+  const archetypes = [lineRoleOf(ld), lineRoleOf(rd)]
+  const duties = [dutyOf(ld), dutyOf(rd)]
   let score = 50
   const notes: string[] = []
+  const reasons: SynergyReason[] = []
+  const add = (delta: number, key: string, note: string, vars?: Record<string, string>): void => {
+    score += delta
+    notes.push(note)
+    reasons.push(vars ? { key, delta, vars } : { key, delta })
+  }
 
   const offTypes: Archetype[] = ['offensiveDefenseman', 'puckMover']
   const defTypes: Archetype[] = ['shutdownDefenseman', 'twoWayDefenseman']
@@ -483,57 +539,54 @@ export function pairSynergy(defenders: Player[]): PairSynergyResult {
 
   // Classic pairing: one offensive/rushing D anchored by a defensive partner
   if (hasOffensive && hasDefensive) {
-    score += 18
     const offD = offTypes.includes(archetypes[0]!) ? ld : rd
     const defD = defTypes.includes(archetypes[0]!) ? ld : rd
-    notes.push(`${offD.name} can jump into the play while ${defD.name} holds position`)
+    add(18, 'goStayPair', `${offD.name} can jump into the play while ${defD.name} holds position`, { off: offD.name, def: defD.name })
   }
 
   // Two shutdown D — safe but limits offensive production
   const shutdownCount = archetypes.filter(a => a === 'shutdownDefenseman').length
-  if (shutdownCount === 2) {
-    score -= 12
-    notes.push('Two shutdown D — very safe defensively but little offensive production')
-  }
+  if (shutdownCount === 2) add(-12, 'twoShutdown', 'Two shutdown D — very safe defensively but little offensive production')
 
   // Two offensive D — exciting but leaves gaps defensively
   const offCount = archetypes.filter(a => offTypes.includes(a)).length
-  if (offCount === 2) {
-    score -= 10
-    notes.push('Two offensive-minded D — dangerous in attack but vulnerable defensively')
-  }
+  if (offCount === 2) add(-10, 'twoOffensive', 'Two offensive-minded D — dangerous in attack but vulnerable defensively')
 
   // Two-way D pairing — solid floor, ceiling depends on offensive composites
   const twoWayCount = archetypes.filter(a => a === 'twoWayDefenseman').length
-  if (twoWayCount === 2) {
-    score += 6
-    notes.push('Two reliable two-way D — balanced and dependable')
-  }
+  if (twoWayCount === 2) add(6, 'twoTwoWay', 'Two reliable two-way D — balanced and dependable')
 
   // Complementary mobility: one fast puck-mover with a stay-at-home partner
   const hasPuckMover = archetypes.includes('puckMover')
   const hasShutdown = archetypes.includes('shutdownDefenseman')
-  if (hasPuckMover && hasShutdown) {
-    score += 8
-    notes.push('Puck-mover supplies transition speed; shutdown partner covers the gap')
+  if (hasPuckMover && hasShutdown) add(8, 'moverStopper', 'Puck-mover supplies transition speed; shutdown partner covers the gap')
+
+  // ── duties (GM-set only) ──
+  if (duties[0] === 'attack' && duties[1] === 'attack') {
+    add(-14, 'bothJump', 'Both D told to jump — odd-man rushes the other way')
+  } else if (duties[0] === 'defend' && duties[1] === 'defend' && !hasPuckMover) {
+    add(-6, 'bothStay', 'Both D sitting back and nobody to move it — the puck never comes out clean')
+  } else if (duties.includes('attack') && duties.includes('defend')) {
+    const goer = duties[0] === 'attack' ? ld : rd
+    add(5, 'goStayDuty', `${goer.name} jumps up, his partner stays home`, { name: goer.name })
   }
 
   // Average skating check
   const avgSkating = (ld.composites.skating + rd.composites.skating) / 2
   if (avgSkating >= 68) {
-    score += 4
-    notes.push('Mobile pairing — good transition play')
+    add(4, 'mobile', 'Mobile pairing — good transition play')
   } else if (avgSkating < 45) {
-    score -= 6
-    notes.push('Both D are slow — forwards will be isolated in the offensive zone')
+    add(-6, 'slowPair', 'Both D are slow — forwards will be isolated in the offensive zone')
   }
 
   score = clamp(score, 0, 100)
-  const multiplier = clamp(0.97 + (score / 100) * 0.06, 0.97, 1.03)
+  const multiplier = synergyMult(score)
 
+  const fallback: SynergyReason = { key: 'serviceable', delta: 0 }
   if (notes.length === 0) notes.push('Serviceable pairing with no obvious synergy')
+  if (reasons.length === 0) reasons.push(fallback)
 
-  return { score, multiplier, notes }
+  return { score, multiplier, notes, reasons, why: pickWhy(reasons, fallback) }
 }
 
 /* ─────────────────────── team style suggestions ─────────────────────── */
