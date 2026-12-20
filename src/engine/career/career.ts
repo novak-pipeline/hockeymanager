@@ -13519,6 +13519,7 @@ export class Career {
       ...this.resignPersonaCtx(),
     })
     this.shapeAiDeals(ai.signings)
+    this.noteMarketTesters(ai.testing)
     this.aiResignFarms()
     if (ai.signings.length > 0) {
       this.pushNews(
@@ -15619,6 +15620,7 @@ export class Career {
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length
         this.shapeAiDeals(ai.signings)
+        this.noteMarketTesters(ai.testing)
             this.aiResignFarms()
         if (ai.signings.length > 0) {
           this.pushNews(
@@ -25187,6 +25189,27 @@ export class Career {
    * hit and term, with the shape, bonus and clause detail the price and the man
    * call for (aiDealTerms). Never touches the GM's club: his deals are his.
    */
+  /** The men who turned down June talks to hear July 1 offers (testsMarket):
+   *  one wire item naming the best of them, so the class is known before it opens. */
+  private noteMarketTesters(testing: ReadonlyArray<{ playerId: PlayerId; teamId: TeamId }>): void {
+    const men = testing
+      .map((t) => ({ p: this.data.players.get(t.playerId), team: this.data.teams.get(t.teamId) }))
+      .filter((x): x is { p: Player; team: Team } => !!x.p && !!x.team)
+      .sort((a, b) => b.p.contract.salary - a.p.contract.salary)
+    if (men.length === 0) return
+    const named = men.slice(0, 4).map((x) => `${x.p.name} (${x.team.abbreviation})`)
+    const list = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`
+    const rest = men.length - named.length
+    const more = rest > 0 ? ` ${rest} more ${rest === 1 ? 'is' : 'are'} doing the same.` : ''
+    this.pushNews(
+      'contract',
+      men.length === 1 ? `${men[0]!.p.name} will test the market` : `${men.length} free agents will test the market`,
+      `${list} ${men.length === 1 ? 'has' : 'have'} turned down June talks and will hear offers on July 1.${more} ` +
+        `Their old clubs can still bid once the market opens, same as everyone else.`,
+      { playerId: men[0]!.p.id as string, salience: 55 },
+    )
+  }
+
   private shapeAiDeals(signings: ReadonlyArray<{ playerId: PlayerId; teamId: TeamId }>): void {
     for (const s of signings) {
       if (s.teamId === this.userTeamId) continue

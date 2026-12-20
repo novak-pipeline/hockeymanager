@@ -23,7 +23,8 @@ import {
   offerAcceptable,
   processExpiries,
   releasePlayer,
-  signPlayer
+  signPlayer,
+  testsMarket
 } from './contracts'
 
 /** Raw attributes with every field set to the same value, for control. */
@@ -724,5 +725,31 @@ describe('initialPicks', () => {
     expect(picks).toHaveLength(3)
     expect(picks.map((p) => p.round)).toEqual([1, 2, 3])
     expect(picks.every((p) => p.year === 2027)).toBe(true)
+  })
+})
+
+describe('some unrestricted men test the market (CONTRACTS-AUDIT F6)', () => {
+  const men = (n: number, pers: Record<string, number>) =>
+    Array.from({ length: n }, (_, i) => mkSkater(`tm-${JSON.stringify(pers)}-${i}`, 80, 29, pers))
+
+  it('is the same answer every time for the same man and summer', () => {
+    for (const p of men(40, {})) expect(testsMarket(p, 2027)).toBe(testsMarket(p, 2027))
+  })
+
+  it('the ambitious go to market more often than the loyal, and most still stay', () => {
+    const share = (ps: Player[]) => ps.filter((p) => testsMarket(p, 2027)).length / ps.length
+    const ambitious = share(men(300, { ambition: 18, loyalty: 4 }))
+    const loyal = share(men(300, { ambition: 4, loyalty: 18 }))
+    expect(ambitious).toBeGreaterThan(loyal)
+    expect(ambitious).toBeLessThan(0.5)
+    expect(loyal).toBeGreaterThan(0)
+  })
+
+  it('never a restricted man, a fringe player or an old veteran', () => {
+    for (let i = 0; i < 60; i++) {
+      expect(testsMarket(mkSkater(`rfa-${i}`, 85, 23, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+      expect(testsMarket(mkSkater(`old-${i}`, 85, 35, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+      expect(testsMarket(mkSkater(`low-${i}`, 50, 29, { ambition: 20, loyalty: 1 }), 2027)).toBe(false)
+    }
   })
 })

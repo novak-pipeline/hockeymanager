@@ -593,6 +593,28 @@ function personaWantsBack(
   return ovr >= bar - 4 * gm.loyalty - (posture === 'contend' ? 1 : 0)
 }
 
+/** An unrestricted man has to be worth a market to want one. */
+const TEST_MARKET_OVERALL = 72
+const TEST_MARKET_MAX_AGE = 33
+
+/**
+ * Does he want to see July 1 before he signs anything? Some unrestricted men
+ * do, whatever their club offers in June: the ambitious more, the loyal less.
+ * Before 2026-12-20 every UFA a club wanted and could fit re-signed at his ask
+ * in June, so July held only the men nobody kept: 7-13 unrestricted men rated
+ * 70+ a summer once clubs priced re-signings on next season's books
+ * (docs/CONTRACTS-AUDIT.md). Deterministic per man and summer; his old club
+ * can still bid for him on the open market like anyone else.
+ */
+export function testsMarket(player: Player, year: number): boolean {
+  if (contractStatus(player) !== 'UFA') return false
+  if (playerOverall(player) < TEST_MARKET_OVERALL || player.age > TEST_MARKET_MAX_AGE) return false
+  const pers = player.personality
+  const p = 0.25 + ((pers.ambition - 10.5) / 19) * 0.3 - ((pers.loyalty - 10.5) / 19) * 0.3
+  const roll = new Rng(deriveSeed(hashId(player.id as string), year, 7717)).float(0, 1)
+  return roll < Math.max(0.05, Math.min(0.45, p))
+}
+
 /**
  * Resign stage: each AI club offers its expiring keepers their full ask, best
  * players first, while the new deal fits under the cap (the expiring player's
@@ -620,9 +642,14 @@ export function aiResignDay(args: {
    *  clubs with real room let their best young RFAs walk for nothing
    *  (docs/CONTRACTS-AUDIT.md). */
   summerOf?: number
-}): { signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> } {
+}): {
+  signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }>
+  /** Wanted unrestricted men who chose to hear July 1 offers instead. */
+  testing: Array<{ playerId: PlayerId; teamId: TeamId }>
+} {
   const { teams, players, userTeamId, year, rng, summerOf } = args
   const signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number }> = []
+  const testing: Array<{ playerId: PlayerId; teamId: TeamId }> = []
 
   // The farm side is aiResignFarmDay.
   const aiTeams = [...teams.values()]
@@ -653,6 +680,11 @@ export function aiResignDay(args: {
           ? personaWantsBack(team, player, players, args.personaOf(team.id), args.postureOf?.(team.id) ?? 'retool')
           : isKeeper(team, player, players)
         if (!wanted) continue
+        // His camp may want July 1 more than June's number (testsMarket).
+        if (summerOf !== undefined && testsMarket(player, year)) {
+          testing.push({ playerId: player.id, teamId: team.id })
+          continue
+        }
         const ask = askTerms(player, year)
         if (!offerAcceptable(player, ask, ask, rng)) continue
       }
@@ -677,7 +709,7 @@ export function aiResignDay(args: {
       signings.push({ playerId: player.id, teamId: team.id, salary: ask.salary, years: ask.years })
     }
   }
-  return { signings }
+  return { signings, testing }
 }
 
 /** The farm's term: a prospect's camp doesn't get long money for a minor-league year. */
