@@ -1032,6 +1032,7 @@ export class AthleteRig {
   skatingLoad = 0
   readonly brakeSpring: [number, number] = [0, 0]
   crossBeat = 0
+  brakeEntrySpeed = 0
   brake = 0
   coast = 0
 
@@ -1548,11 +1549,13 @@ export class AthleteRig {
       if (this.brake > 0) {
         // Turn across travel first, then bank back against the loaded steel.
         const w = this.brake
-        B.hips.position.y -= 0.14 * w
-        B.hips.position.z -= 0.36 * w
-        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(0, 1, 0), 0.94 * w))
-        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(1, 0, 0), -0.92 * w))
+        B.hips.position.y -= 0.52 * w
+        B.hips.position.z -= 0.69 * w
+        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(0, 1, 0), 1.14 * w))
+        B.hips.quaternion.premultiply(_q0.setFromAxisAngle(_u.set(1, 0, 0), -0.46 * w))
         B.hips.updateMatrixWorld(true)
+        this.pitchBone(B.spine, -0.71 * w)
+        this.pitchBone(B.neck, 0.68 * w)
       }
     }
     if (free <= 0.001) return
@@ -2098,14 +2101,16 @@ export class AthleteRig {
       // elbow solve. Keep some of the clip's lateral puck handling.
       const load = this.skatingLoad
       if (load > 0) {
-        seat.x += (-1.02 + 0.72 * this.brake - seat.x) * load * 0.96
+        // Reach wide for balance, but let the puck steer the blade during a carry.
+        const reach = this.brake * (1 - pkW)
+        seat.x += (-1.02 + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
         seat.y += (B.hips.position.y - 0.19 - seat.y) * load
-        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.7 * this.brake - seat.z) * load * 0.97
-        const bearing = _rA.set(0.43 + 0.23 * pkW + 1.3 * this.brake, 0, 0.9 - 0.15 * pkW)
+        seat.z += (0.36 + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.84 * this.brake - 0.42 * reach - seat.z) * load * 0.97
+        const bearing = _rA.set(0.43 + 0.23 * pkW + 0.45 * this.brake + 1.75 * reach, 0, 0.9 - 0.15 * pkW - 0.48 * reach)
         bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load, 0, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
-        heel.lerp(bearing, load * (0.94 - 0.46 * pkW))
+        heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
       }
       const turn = _rQ0.setFromUnitVectors(dir, _rA.copy(seat).sub(heel).normalize())
       sq.premultiply(turn)

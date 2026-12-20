@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Euler, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
 import { AthleteRig } from './athlete'
+import { oneHot } from './gripState'
 import { skaterPose } from './pose'
 import { FootLock, followSpring, skateContact } from './footLock'
 
@@ -58,6 +59,24 @@ it('gathers both runners under a glide and turns them together for a stop', () =
       expect(brake ? toe.x : toe.z).toBeGreaterThan(0.9)
     }
   }
+})
+
+it('loads the hips behind staggered blades during a two-handed stop', () => {
+  const rig = new AthleteRig(false, 3, new MeshBasicMaterial())
+  const lock = new FootLock()
+  rig.brake = rig.coast = 1
+  const grip = { w: oneHot('carry') }
+  for (let i = 0; i < 30; i++) {
+    rig.apply(0, i / 3, 0, skaterPose(i / 30, 0.6, 0), { mode: 'carry' }, null, grip, 1)
+    lock.step(rig, 'stop', 1 / 30, false)
+  }
+  const left = rig.bones.foot_L.getWorldPosition(new Vector3())
+  const right = rig.bones.foot_R.getWorldPosition(new Vector3())
+  const hips = rig.bones.hips.getWorldPosition(new Vector3())
+  expect(right.z - left.z).toBeGreaterThan(1.35)
+  expect(right.x - left.x).toBeGreaterThan(0.15)
+  expect(hips.y).toBeLessThan(2.1)
+  expect((left.z + right.z) / 2 - hips.z).toBeGreaterThan(1)
 })
 
 it('steps across in front of the support foot on either bank', () => {

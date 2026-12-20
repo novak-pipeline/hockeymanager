@@ -139,7 +139,7 @@ export class FootLock {
     if (FOOT_LOCK.hipSmooth && !free) {
       // a critically damped spring chasing the clip's height (goal velocity 0: the V's corner is filtered out)
       const y = B.hips.position.y
-      followSpring(st.hs, y + (2.61 - y) * rig.skatingLoad - 0.025 * rig.coast - 0.32 * rig.brake, FOOT_LOCK.hipHalflife, dt)
+      followSpring(st.hs, y + (2.61 - y) * rig.skatingLoad - 0.025 * rig.coast - 0.74 * rig.brake, FOOT_LOCK.hipHalflife, dt)
       if (Math.abs(st.hs[0]! - y) > 0.6) { st.hs[0] = y + Math.sign(st.hs[0]! - y) * 0.6; st.hs[1] = 0 }
       if (Math.abs(st.hs[0]! - y) > 1e-4) {
         B.hips.position.y = st.hs[0]!
@@ -206,8 +206,8 @@ export class FootLock {
         const recovery = rig.skatingLoad / (1 + 1.25 * _off.z * _off.z)
         _off.x *= 1 - 0.09 * rig.skatingLoad - 0.12 * recovery
         _off.z *= 1 - 0.53 * recovery
-        _off.x += (side * 0.49 * (1 - 0.65 * rig.brake) + 0.16 * rig.brake - _off.x) * settle * 0.86
-        _off.z += (0.24 + rig.brake * (0.35 - side * 0.55) - _off.z) * settle * 0.94
+        _off.x += (side * 0.49 * (1 - 1.48 * rig.brake) + 0.46 * rig.brake - _off.x) * settle * 0.86
+        _off.z += (0.24 + rig.brake * (0.64 - side * 0.8) - _off.z) * settle * 0.94
         // Place the outside skate ahead of the support skate through
         // the bank. Keep its path continuous through a change of edge.
         const curve = st.curve[0] * rig.skatingLoad
@@ -253,7 +253,7 @@ export class FootLock {
       f.w += ((f.planted ? still : 0) - f.w) * k
       if (f.w < 0.005 && !moved) continue
       _ank.set(f.x, f.y, f.z).lerp(c, 1 - Math.min(1, f.w))
-      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.1)
+      this.solveLeg(rig, h, _ank, clipKnee[h], footQ[h], yaw + rig.brake * 1.32)
     }
   }
 

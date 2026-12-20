@@ -5142,14 +5142,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const e = foot.matrixWorld.elements
         m.makeScale(1.45, 1, 1.45).setPosition(e[12], 0.042, e[14])
         this.blobs.setMatrixAt(count++, m)
-        if (p.rig.brake <= 0.3) continue
+        if (foot !== p.rig.bones.foot_R || p.rig.brake <= 0.3) continue
         // Emit along the runner, out across its edge. Reconstruct the
         // short ballistic arcs from the game clock so paused views hold.
-        const force = (p.rig.brake - 0.3) / 0.7
-        for (let j = 0; j < 36 * force; j++) {
+        const force = (p.rig.brake - 0.3) / 0.7 * Math.min(1, p.rig.brakeEntrySpeed / 18)
+        for (let j = 0; j < 72 * force; j++) {
           const t = (this.clockPos * 5 + j * 0.618) % 1
           const along = ((j * 0.347) % 1 - 0.5) * (1 + t)
-          const out = t * force * (0.5 + (j * 0.73) % 1)
+          const out = t * force * (1.2 + 2 * ((j * 0.73) % 1))
           snow.setXYZ(flakes++, e[12] - e[4] * 0.74 + e[8] * along - e[0] * out,
             0.04 + out * (1 - t) * 2.4, e[14] - e[6] * 0.74 + e[10] * along - e[2] * out)
         }
@@ -5665,15 +5665,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.captureEnabled) {
       if (this.poseCaptured(pose, dt, simDt)) return
     }
+    const speed = Math.hypot(pose.vx, pose.vz)
+    const braking = pose.layer?.stopWeight() ?? 0
+    // Keep both edges planted through the low-speed part of the slide.
     const load = !this.captureEnabled && pose.mode === 'play' && hold && !hold.seat && !pose.netTie && !pose.rig.goalie
-      ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, Math.hypot(pose.vx, pose.vz) / 8)
+      ? (pose.layer?.skatingHold() ?? 0) * Math.min(1, speed / (8 - 3 * braking))
       : 0
     pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78)
     const stop = pose.rig.brakeSpring
+    if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
-    else followSpring(stop, load * (pose.layer?.stopWeight() ?? 0), 0.065, dt)
+    else followSpring(stop, load * braking, 0.065, dt)
     pose.rig.brake = stop[0] < 0.001 ? 0 : stop[0]
-    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - Math.hypot(pose.vx, pose.vz)) / 6))
+    pose.rig.coast = load * Math.max(0, Math.min(1, (18 - speed) / 6))
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, pose.angle, body, stick, pose.overlay, hold, load)
     pose.rig.preStick = null
     this.fightSolver?.pose(pose.rig) // FIGHT-POSE hook: a fighter's root, legs and trunk (before the physics: a fall starts from this pose)
