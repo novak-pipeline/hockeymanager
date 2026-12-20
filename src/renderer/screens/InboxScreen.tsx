@@ -295,6 +295,16 @@ export function InboxScreen(): JSX.Element {
     }
   }
 
+  // QoL "Remind me": file the open mail away; it returns unread on top.
+  async function handleRemind(item: NewsItem, days: number) {
+    const res = await client.remindNews(item.id, days)
+    if (res.type === 'error') { toast(res.message ?? 'Could not set the reminder.', 'error'); return }
+    toast(days === 7 ? 'Back in your inbox in a week.' : `Back in your inbox in ${days} days.`, 'info')
+    setSelected(null)
+    refetch()
+    bumpRefresh()
+  }
+
   async function handleMarkAllRead() {
     const unreadIds = items.filter((it) => !it.read).map((it) => it.id)
     if (unreadIds.length === 0) return
@@ -511,6 +521,13 @@ export function InboxScreen(): JSX.Element {
                 {shown.read
                   ? 'Nothing unread. This is the latest message.'
                   : 'First in the pile. It stays unread until you open it from the list.'}
+              </div>
+            )}
+            {!shown.id.startsWith('dg-') && (
+              <div className="row" style={{ gap: 'var(--sp-2)', justifyContent: 'flex-end', paddingBottom: 'var(--sp-2)', flexShrink: 0 }}>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>Remind me</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleRemind(shown, 3)}>in 3 days</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleRemind(shown, 7)}>in a week</button>
               </div>
             )}
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>

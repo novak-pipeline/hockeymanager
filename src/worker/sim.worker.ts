@@ -248,6 +248,9 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markNewsRead':
       must().markNewsRead(req.ids)
       return { id: req.id, type: 'ok' }
+    case 'remindNews':
+      must().remindNews(req.id, req.days)
+      return { id: req.id, type: 'ok' }
     case 'getTeamLegends':
       return { id: req.id, type: 'teamLegends', legends: must().getTeamLegends(req.teamId) }
     case 'getWrapped': {

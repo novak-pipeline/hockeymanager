@@ -75,6 +75,10 @@ export interface NewsItem {
    * Additive/optional for save compat.
    */
   rare?: boolean
+  /** "Remind me" (QoL): the GM filed this mail away until this date
+   *  (YYYY-MM-DD). On that day it comes back unread at the top of the inbox.
+   *  Additive/optional for save compat. */
+  remindISO?: string
   /**
    * Present on the weekly scout-digest briefing (playtest #10): the flagged
    * prospects still awaiting the GM's call, as structured refs the inbox

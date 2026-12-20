@@ -56,6 +56,12 @@ import {
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
+/** YYYY-MM-DD plus whole days (UTC, no DST drift). */
+function addDaysISO(iso: string, days: number): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
 import {
   CAUSE_CHANCE, CAUSE_SHELF_DAYS, ESCALATION_SHELF_DAYS, FEUD_COOL_GAMES, FEUD_SETTLE_GAMES,
   aScore, detectRoleTaken, feudDate, feudHeadline, feudOptions, feudOutcome, feudSceneText, freshFeudState,
@@ -18530,6 +18536,37 @@ export class Career {
       for (const d of digests) for (const id of digestMembers(d, raw, involvesUser)) set.add(id)
     }
     for (const n of this.news) if (set.has(n.id)) n.read = true
+  }
+
+  /** QoL "Remind me": file a mail away until `days` from today. It reads as
+   *  read until then; {@link wakeReminders} brings it back unread on top. */
+  remindNews(id: string, days: number): void {
+    const n = this.news.find((x) => x.id === id)
+    if (!n) return
+    const d = Math.max(1, Math.min(60, Math.round(days)))
+    n.remindISO = addDaysISO(this.todayISO(), d)
+    n.read = true
+  }
+
+  /** Mail whose reminder date has come round: unread again, re-dated to today
+   *  (so the shelf-life filer doesn't file it straight back), moved to the top. */
+  private wakeReminders(): void {
+    const today = this.todayISO()
+    const woke: NewsItem[] = []
+    for (const n of this.news) {
+      if (n.remindISO !== undefined && n.remindISO <= today) {
+        delete n.remindISO
+        n.read = false
+        n.dateISO = today
+        n.day = this.currentDay
+        n.year = this.year
+        woke.push(n)
+      }
+    }
+    if (woke.length > 0) {
+      const set = new Set(woke)
+      this.news = [...woke, ...this.news.filter((n) => !set.has(n))]
+    }
   }
 
   /** Recompute `userDeadCap` as the buyout tail slice for a given season, and
@@ -41616,6 +41653,7 @@ export class Career {
    * routine news folded into one "Around the league" digest (inboxHygiene.ts).
    */
   private curatedInboxNews(): NewsItem[] {
+    this.wakeReminders()
     const raw = this.curatedInboxRaw()
     const involvesUser = this.newsInvolvesUser()
     fileStaleMail(raw, this.todayISO(), involvesUser)

@@ -289,6 +289,11 @@ export class SimClient {
     return this.send({ type: 'markNewsRead', ids })
   }
 
+  /** QoL: file a mail away for `days`; it comes back unread at the top. */
+  remindNews(id: string, days: number): Promise<WorkerResponse> {
+    return this.send({ type: 'remindNews', id, days })
+  }
+
   respondToInteraction(interactionId: string, optionId: string): Promise<WorkerResponse> {
     return this.send({ type: 'respondToInteraction', interactionId, optionId })
   }

@@ -466,6 +466,8 @@ export type WorkerRequestBody =
   /** Additive: which engine plays the user's games (app preference; applied to every career the worker holds). */
   | { type: 'setMatchEngine'; engine: 'classic' | 'agent' }
   | { type: 'markNewsRead'; ids: string[] }
+  /** QoL: file a mail away for N days; it returns unread at the top. */
+  | { type: 'remindNews'; id: string; days: number }
   | { type: 'respondToInteraction'; interactionId: string; optionId: string }
   | { type: 'requestInterview'; playerId: string }
   | { type: 'requestCoachReport'; playerId: string }
