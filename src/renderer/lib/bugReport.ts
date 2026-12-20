@@ -16,13 +16,12 @@ export function setReportSource(fn: Source | null): void {
 
 export interface MadeReport { dir: string; files: string[]; withCareer: boolean }
 
-export async function makeReport(note: string, screen?: string): Promise<MadeReport> {
+export async function makeReport(note: string): Promise<MadeReport> {
   const bridge = window.hockey?.reports
   if (!bridge) throw new Error('Problem reports need the desktop app.')
   let career: Awaited<ReturnType<Source>> = null
   try { career = source ? await source() : null } catch { career = null }
   const context: Record<string, unknown> = {
-    screen: screen ?? null,
     language: getLanguage(),
     accessibility: readA11y(),
     window: { width: window.innerWidth, height: window.innerHeight, pixelRatio: window.devicePixelRatio },

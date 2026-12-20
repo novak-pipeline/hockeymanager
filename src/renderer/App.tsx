@@ -1068,7 +1068,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
 
   // Settings → Report a problem adds this career to the report folder (lib/bugReport.ts).
   const reportCtxRef = useRef<Record<string, unknown>>({})
-  reportCtxRef.current = { club: props.team.name, engineVersion: props.engineVersion, date: dashboard?.date ?? null, phase: dashboard?.phase ?? null }
+  const lastScreenRef = useRef<string>(nav.screen)
+  if (nav.screen !== 'settings') lastScreenRef.current = nav.screen
+  reportCtxRef.current = { club: props.team.name, engineVersion: props.engineVersion, date: dashboard?.date ?? null, phase: dashboard?.phase ?? null, screenBefore: lastScreenRef.current }
   useEffect(() => {
     setReportSource(async () => {
       const res = await client.exportSave('Problem report')
