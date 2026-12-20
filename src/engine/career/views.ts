@@ -1712,6 +1712,23 @@ export interface ScoutSplitView {
   lean?: number
 }
 
+/** One draft's calls on file (the scout track record and the reveal). */
+export interface DraftCallsEntryView {
+  year: number
+  /** The public top 20 on draft morning. */
+  publicTop: string[]
+  /** Each scout's own top 20 on draft morning. */
+  scouts: Array<[string, string[]]>
+  /** Each scout's whole-board rank on every kid he saw (scoutReveal.ts). Additive. */
+  boards?: Array<[string, Array<[string, number]>]>
+  /** The public book's rank on those kids and the top of the class. Additive. */
+  publicRanks?: Array<[string, number]>
+  /** Our picks from this class: [playerId, overall]. Additive. */
+  ourPicks?: Array<[string, number]>
+  /** The "Two years on" mail has gone out. Additive. */
+  revealed?: boolean
+}
+
 /** How a scout's past draft boards have aged (the scout track record). */
 export interface ScoutTrackRecordView {
   /** Plain verdict, e.g. "Sharp: 7 of his top 20 from 2026 are pros (public board: 5)". */
@@ -1724,6 +1741,15 @@ export interface ScoutTrackRecordView {
   publicHits: number
   /** Classes on file still too young to judge. */
   pending: number
+  /** The reveal: his whole-board order against the truth two seasons on,
+   *  next to the book's. Absent until a class is judged. Additive. */
+  trust?: 'trust' | 'book' | 'check'
+  /** "Trust his eye" / "About the book" / "Check his work". Additive. */
+  trustLabel?: string
+  /** Places a kid better (+) or worse (−) than the book. Additive. */
+  edge?: number
+  /** His best and worst named calls, one line each. Additive. */
+  calls?: string[]
 }
 
 export interface DraftRankingsView {
@@ -3771,7 +3797,7 @@ export interface CareerSnapshot {
    *  facts of the season just finished (captured before the summer's moves). Additive. */
   seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
-  draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
+  draftCallsLog?: DraftCallsEntryView[]
   /** The scout the GM leans on for the staff board. Optional/additive. */
   boardLeanScoutId?: string
   /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */

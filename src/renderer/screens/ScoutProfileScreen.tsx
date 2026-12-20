@@ -68,7 +68,11 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
                 </div>
                 <div className="muted small" style={{ marginTop: 4 }}>{data.assignmentLabel} · <span className="chip" style={{ fontSize: 10 }}>{data.focusLabel}</span> · covering {data.coverage}</div>
                 {data.eye && <div className="small" data-testid="scout-eye-line" style={{ marginTop: 6, maxWidth: 520 }}>{data.eye.line}</div>}
-                {data.trackRecord && <div className="small" data-testid="scout-track-line" style={{ marginTop: 3, maxWidth: 560, color: data.trackRecord.classesJudged === 0 ? 'var(--muted)' : data.trackRecord.hits >= data.trackRecord.publicHits ? 'var(--success)' : 'var(--amber)' }}>{data.trackRecord.line}</div>}
+                {data.trackRecord && <div className="small" data-testid="scout-track-line" style={{ marginTop: 3, maxWidth: 560, color: trackColor(data.trackRecord) }}>
+                  {data.trackRecord.trustLabel && <span className="chip" style={{ fontSize: 10, marginRight: 6, color: trackColor(data.trackRecord) }}>{data.trackRecord.trustLabel}</span>}
+                  {data.trackRecord.line}
+                </div>}
+                {data.trackRecord?.calls?.map((c) => <div key={c} className="muted small" data-testid="scout-track-call" style={{ marginTop: 2, maxWidth: 560 }}>{c}</div>)}
               </div>
               <div className="row" style={{ gap: 'var(--sp-4)' }}>
                 <div style={{ textAlign: 'center' }}><div style={{ fontSize: 20, fontWeight: 800, color: ratingColor(data.rating) }}>{data.rating}</div><div className="muted small">Ability</div></div>
@@ -201,4 +205,11 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
       )}
     </section>
   )
+}
+
+/** Green when his calls aged better than the book, amber when worse, grey before any verdict. */
+function trackColor(tr: { classesJudged: number; hits: number; publicHits: number; trust?: 'trust' | 'book' | 'check' }): string {
+  if (tr.trust) return tr.trust === 'trust' ? 'var(--success)' : tr.trust === 'check' ? 'var(--amber)' : 'var(--text)'
+  if (tr.classesJudged === 0) return 'var(--muted)'
+  return tr.hits >= tr.publicHits ? 'var(--success)' : 'var(--amber)'
 }

@@ -231,54 +231,58 @@ const GENERIC: Record<'love+' | 'love-' | 'doubt+' | 'doubt-', string[]> = {
     '{Tool} {is} the strength, and that\'s what I pay for.',
     'I keep coming back to {tool}. That part of his game plays at our level now.',
     'Start with {tool}. The rest of {last} I can live with.',
+    '{Tool} {is} why I\'d take him. The rest is a bonus.',
   ],
   'love-': [
     '{Tool} {isnt} there yet, and that\'s the first thing I look at.',
     'I can\'t get past {tool}. That\'s the weak spot in his game.',
     'Everything good he does, {tool} {gives} some of it back.',
+    'I need more from {tool} before I put him any higher.',
   ],
   'doubt+': [
     'Everybody\'s selling {tool}. I want to see what else he brings.',
     '{Tool} {gets} {last} noticed. I don\'t draft on that.',
     'Take away {tool} and I\'m not sure what\'s left.',
+    '{Tool} {is} the selling point. I\'m not buying it on its own.',
   ],
   'doubt-': [
     'People knock him for {tool}. I don\'t.',
     '{Tool} {is} the knock on {last}, and that\'s the one I care least about.',
     'Fine, {tool} {is} behind. The rest of his game isn\'t.',
+    'The book docks him for {tool}. I won\'t.',
   ],
 }
 
 /** Skater-only lines, two per trait and mode. */
 const SKATER_SPECIFIC: Record<EyeLens, Record<'love+' | 'love-' | 'doubt+' | 'doubt-', string[]>> = {
   skating: {
-    'love+': ['First three strides win him the race to most loose pucks.', 'Beats people wide, and he does it at full speed with the puck.'],
-    'love-': ['Heavy feet. He\'s a step late at this level, and the pros are faster.', 'Short, choppy stride. That gets fixed before anything else does.'],
-    'doubt+': ['Fast, sure. I want to know what he does when he gets there.', 'He skates around the play as often as into it.'],
+    'love+': ['First three strides win him the race to most loose pucks.', 'Beats people wide, and he does it at full speed with the puck.', 'Edges like a pro. He turns up ice without losing a step.', 'He gets back on the backcheck faster than anybody on his team.'],
+    'love-': ['Heavy feet. He\'s a step late at this level, and the pros are faster.', 'Short, choppy stride. That gets fixed before anything else does.', 'He loses races he should win. That doesn\'t get easier up a level.', 'Slow out of his turns. Good players will pass him by.', 'He gets caught flat-footed on the rush too often.'],
+    'doubt+': ['Fast, sure. I want to know what he does when he gets there.', 'He skates around the play as often as into it.', 'Lots of speed, not much arriving with it.', 'He flies through the neutral zone and dumps it in.'],
     'doubt-': ['The stride can be coached. The reads he makes can\'t.', 'He isn\'t quick, and he still ends up where the puck goes.'],
   },
   compete: {
-    'love+': ['Wins his battles on the wall, shift after shift.', 'Finishes his checks and he\'s first back on the backcheck.'],
-    'love-': ['He drifts when the game gets heavy.', 'Too many shifts watching the battle instead of joining it.'],
-    'doubt+': ['He works hard. Every fourth line in the league works hard.', 'Effort is nice. I want some hands to go with it.'],
+    'love+': ['Wins his battles on the wall, shift after shift.', 'Finishes his checks and he\'s first back on the backcheck.', 'Down a goal late, he\'s the one dragging his line into it.', 'He blocks shots in a junior game. Coaches notice that.'],
+    'love-': ['He drifts when the game gets heavy.', 'Too many shifts watching the battle instead of joining it.', 'He loses the puck on the wall and doesn\'t go get it back.', 'When his team is down two, he disappears.', 'He takes shifts off. I counted.'],
+    'doubt+': ['He works hard. Every fourth line in the league works hard.', 'Effort is nice. I want some hands to go with it.', 'Coaches love him. Coaches love a lot of kids who top out in the minors.', 'A grinder at eighteen is usually a grinder at twenty-five.'],
     'doubt-': ['He won\'t run anybody over. He doesn\'t need to.', 'Not a banger, and I\'m not drafting a banger.'],
   },
   sense: {
-    'love+': ['A step ahead of the play. He sees the second pass before it opens.', 'Finds the right spot without the puck, every shift I watched.'],
-    'love-': ['He chases the puck instead of reading it.', 'Wrong decision with it at the blue line too often.'],
-    'doubt+': ['Smart player. Smart doesn\'t carry you if the tools don\'t.', 'He reads junior hockey fine. Junior reads don\'t always travel.'],
+    'love+': ['A step ahead of the play. He sees the second pass before it opens.', 'Finds the right spot without the puck, every shift I watched.', 'He slows the game down when everyone else speeds it up.', 'Never forces it. The right play, over and over.'],
+    'love-': ['He chases the puck instead of reading it.', 'Wrong decision with it at the blue line too often.', 'He turns it over in the middle of the ice. That gets you scored on.', 'Puck on his stick, he panics under pressure.', 'He\'s late to see the open man.'],
+    'doubt+': ['Smart player. Smart doesn\'t carry you if the tools don\'t.', 'He reads junior hockey fine. Junior reads don\'t always travel.', 'He knows where to go. He can\'t always get there.', 'High hockey IQ, low ceiling. I\'ve seen that kid before.'],
     'doubt-': ['The decisions are a work in progress. The tools are there to learn them.', 'He makes mistakes. I\'ll take the mistakes with these tools.'],
   },
   size: {
-    'love+': ['{Frame}, and still filling out. You can\'t teach that.', 'He\'s going to get bigger, and he\'s already hard to move off the puck.'],
-    'love-': ['Undersized, and I\'ve watched him get pushed off pucks.', 'Small, and he plays smaller. The pros find that out fast.'],
-    'doubt+': ['Big kid. Big alone doesn\'t make this league anymore.', 'The frame gets him on lists. The rest of it doesn\'t convince me.'],
+    'love+': ['{Frame}, and still filling out. You can\'t teach that.', 'He\'s going to get bigger, and he\'s already hard to move off the puck.', 'Long reach. He takes pucks off people without moving his feet.', 'Grown men will have trouble with him in front of the net.'],
+    'love-': ['Undersized, and I\'ve watched him get pushed off pucks.', 'Small, and he plays smaller. The pros find that out fast.', 'Light. He gets knocked off the puck along the boards.', 'He won\'t win many net-front battles against men.', 'Not much frame to fill out. What you see is about it.'],
+    'doubt+': ['Big kid. Big alone doesn\'t make this league anymore.', 'The frame gets him on lists. The rest of it doesn\'t convince me.', 'Size is the first thing on his file. It shouldn\'t be.', 'He\'s big in junior. Everyone\'s big up a level.'],
     'doubt-': ['Undersized. I stopped caring about that years ago.', 'He\'s small, and it hasn\'t mattered in a game I\'ve seen.'],
   },
   skill: {
-    'love+': ['Pro hands already. He makes plays in a phone booth.', 'He can beat a goalie from the top of the circles. Not many his age can.'],
-    'love-': ['The hands don\'t keep up with his feet.', 'Too many passes off his stick. The skill lags the rest of him.'],
-    'doubt+': ['Pretty hands. I\'ve watched a lot of pretty hands wash out.', 'A highlight reel in junior. Show me it against men.'],
+    'love+': ['Pro hands already. He makes plays in a phone booth.', 'He can beat a goalie from the top of the circles. Not many his age can.', 'He catches anything you put near his stick and it\'s already gone.', 'Soft hands in tight. He finishes the chances other kids miss.', 'The release is quick. Goalies in his league don\'t see it.'],
+    'love-': ['The hands don\'t keep up with his feet.', 'Too many passes off his stick. The skill lags the rest of him.', 'He gets to good spots and can\'t finish.', 'Fumbles passes at speed. That costs you chances.', 'Not much touch in tight.'],
+    'doubt+': ['Pretty hands. I\'ve watched a lot of pretty hands wash out.', 'A highlight reel in junior. Show me it against men.', 'Skilled, sure. Skill gets coached out of kids who won\'t compete.', 'He\'ll make the highlight. He won\'t always make the play.'],
     'doubt-': ['He won\'t dangle anybody. He\'ll still get on the scoresheet.', 'Not much flash. I don\'t need flash.'],
   },
 }
@@ -288,6 +292,9 @@ const HOME_LINES = [
   '{Region} is my patch, and I\'ve seen kids like {last} turn into pros.',
   'I trust what I see in {region}. I\'m higher on him than most of you.',
   'My patch. The book doesn\'t watch {region} the way I do.',
+  'I\'ve watched him in {region} since he was fifteen. He\'s better than the list says.',
+  'Ask anyone who covers {region}. He\'s the one they talk about.',
+  'I go to more {region} games than anyone in this building. He\'s a player.',
 ]
 const FLAT_LINES = [
   'About where the room has him. No argument from me.',
@@ -321,11 +328,19 @@ function frameWords(p: Player): string {
 }
 
 /** The scout's one-line reason for where he has the kid. Stable per scout + player. */
-export function eyeReason(eye: ScoutEye, read: EyeRead, p: Player, region: ScoutRegion | null): string {
+export function eyeReason(eye: ScoutEye, read: EyeRead, p: Player, region: ScoutRegion | null, used?: Map<string, number>): string {
   const goalie = p.position === 'G'
   const pool = goalie ? EYE_POOL_GOALIE : EYE_POOL_SKATER
   const ctx: Record<string, string> = read.lens ? { mode: read.mode, lens: read.lens } : { mode: read.mode }
-  const v = pickStable(pool, ctx, `${eye.scoutId}:${p.id as string}:reason`)
+  // One man's list (a board, a trip report) spreads his lines: the least-used
+  // eligible line wins, the stable pick breaking ties.
+  let v = pickStable(pool, ctx, `${eye.scoutId}:${p.id as string}:reason`)
+  if (v && used) {
+    const eligible = pool.filter((x) => Object.entries(x.conditions ?? {}).every(([k, val]) => ctx[k] === val) && Object.keys(x.conditions ?? {}).length === Object.keys(ctx).length)
+    const least = Math.min(...eligible.map((x) => used.get(x.id) ?? 0))
+    if ((used.get(v.id) ?? 0) > least) v = pickStable(eligible.filter((x) => (used.get(x.id) ?? 0) === least), ctx, `${eye.scoutId}:${p.id as string}:reason`) ?? v
+    used.set(v.id, (used.get(v.id) ?? 0) + 1)
+  }
   if (!v) return ''
   const tool = read.lens ? (goalie ? TOOL_GOALIE : TOOL_SKATER)[read.lens] : ''
   const last = p.name.split(' ').slice(-1)[0] ?? p.name
