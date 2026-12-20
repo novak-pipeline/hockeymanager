@@ -76,6 +76,7 @@ import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
 import { SaveManager } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
+import { HighlightsHost } from './components/playback/HighlightPlayer'
 import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
@@ -330,6 +331,7 @@ export function App(): JSX.Element {
             />
           )}
           {phase === 'shell' && userTeam && <Shell team={userTeam} engineVersion={engine} onClub={setUserTeam} />}
+          {phase === 'shell' && <HighlightsHost />}
         </SimContext.Provider>
       )}
       <MyReplaysHost />

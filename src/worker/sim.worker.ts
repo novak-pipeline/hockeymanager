@@ -739,6 +739,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'scouting', scouting: must().getScouting() }
     case 'getBoxScoreFor':
       return { id: req.id, type: 'boxScore', boxScore: must().getBoxScoreFor(req.gameId) }
+    case 'getHighlightClip':
+      return { id: req.id, type: 'highlightClip', clip: must().getHighlightClip(req.momentId) }
     case 'acceptArbitration': {
       const res = must().acceptArbitration(req.playerId)
       if (!res.ok) return { id: req.id, type: 'error', message: res.message }

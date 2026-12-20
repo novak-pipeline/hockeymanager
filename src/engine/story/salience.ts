@@ -87,6 +87,12 @@ export const FEED_AUTHORS: Record<string, FeedAuthor> = {
     outlet: 'league sources',
     bio: 'Official transactions, rulings and releases. No takes, ever.',
   },
+  reel: {
+    // The highlights account (src/engine/highlights): every post carries a clip.
+    id: 'reel', name: 'League Highlights', handle: 'LeagueReels', kind: 'wire',
+    outlet: 'league media',
+    bio: 'The goals, the saves and the nights worth watching again. A Top 5 every week, and the draft class on tape in the spring.',
+  },
 }
 
 /* ────────────────────────── facts & priors ────────────────────────── */

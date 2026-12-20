@@ -54,6 +54,8 @@ import {
   type MoraleMemoryKind,
   type InjuryEvent,
   type ClubIdentity,
+  playAbsT,
+  streamPeriodBases,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
@@ -87,6 +89,15 @@ import {
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
+import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
+import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
+import { reenact, type ReenactWant } from '@engine/highlights/reenact'
+import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
+import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
+import {
+  DESK_LIMITS, PROSPECT_LIMITS, TOP5_EVERY_DAYS, deskAddGame, deskAddMoments, deskAddProspect, deskAddTape, deskDayKey, emptyDesk, momentsSince, normalizeDesk,
+  type DeskGame, type DeskTape, type HighlightDeskState,
+} from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
 import type { GameOutcome, GamePlayerStat } from '@engine/shared/outcome'
 import {
@@ -1892,6 +1903,10 @@ export class Career {
    *  GM's mailbox (curation lands in Phase B). Bounded, newest first. */
   private feedPosts: NewsItem[] = []
   private feedCounter = 0
+  /** Highlights in the Feed (src/engine/highlights/desk.ts): the season's moments, the night's lineups, real tape. */
+  private highlightDesk: HighlightDeskState = emptyDesk()
+  /** Clips already built this session. Not saved: the same moment re-creates the same clip. */
+  private highlightClips = new Map<string, HighlightClip | null>()
   /** Phase B curation: accounts the GM follows — their posts reach the inbox
    *  (as do any posts above the importance floor, follows or not). */
   private followedFeedAuthors: string[] = []
@@ -6808,6 +6823,314 @@ export class Career {
     return { following: true }
   }
 
+  /* ────────────────────────── highlights in the Feed ────────────────────────── */
+
+  private highlightNames(): CaptionNames {
+    return {
+      player: (id) => this.data.players.get(id as PlayerId)?.name ?? 'Unknown',
+      abbr: (tid) => this.data.teams.get(tid as TeamId)?.abbreviation ?? '',
+      club: (tid) => this.data.teams.get(tid as TeamId)?.name ?? '',
+    }
+  }
+
+  /** Who was in net for each side: the man who faced the most shots. */
+  private goaliesInNet(res: GameOutcome, home: Team, away: Team): { home?: string; away?: string } {
+    const best = (t: Team): string | undefined => {
+      let id: string | undefined
+      let most = -1
+      for (const g of t.lines.goalies) {
+        const sa = res.playerStats.get(g)?.shotsAgainst ?? -1
+        if (g && sa > most) { most = sa; id = g as string }
+      }
+      return id
+    }
+    const h = best(home)
+    const a = best(away)
+    return { ...(h ? { home: h } : {}), ...(a ? { away: a } : {}) }
+  }
+
+  /**
+   * Tonight's moments (moments.ts) onto the desk, the day's best as posts by @LeagueReels, and every seven days the
+   * week's Top 5. Nothing is simulated here: a watched game's tape is cut from its own stream; a quick-simmed game
+   * only leaves its lineups, and its clip is re-created when somebody opens it (getHighlightClip).
+   */
+  private highlightsDay(day: number, outcomes: GameOutcome[], playoff: boolean): void {
+    const desk = this.highlightDesk
+    const today: HighlightMoment[] = []
+    for (const res of outcomes) {
+      const home = this.data.teams.get(res.homeTeamId)
+      const away = this.data.teams.get(res.awayTeamId)
+      if (!home || !away) continue
+      const homeIds = new Set<string>([...home.roster, ...home.lines.goalies, ...home.lines.forwards.flat(), ...home.lines.defensePairs.flat()].map((x) => x as string))
+      const gameKey = `${this.year}-${day}-${res.homeTeamId as string}-${res.awayTeamId as string}${playoff ? '-po' : ''}`
+      const tonight = (id: string): number => res.playerStats.get(id as PlayerId)?.goals ?? 0
+      const ms = findMoments(res.stream, {
+        gameKey, year: this.year, day, playoff,
+        homeTeamId: res.homeTeamId as string, awayTeamId: res.awayTeamId as string,
+        homeGoals: res.homeGoals, awayGoals: res.awayGoals, decidedBy: res.decidedBy,
+        isHomePlayer: (id) => homeIds.has(id),
+        userTeamId: this.userTeamId as string,
+        // (regular season: the totals already hold tonight; the playoff line is kept apart and never claims a count)
+        seasonGoalsBefore: (id) => (playoff ? 0 : Math.max(0, (this.totals.get(id as PlayerId)?.goals ?? 0) - tonight(id))),
+        careerGoalsBefore: (id) => {
+          if (playoff) return null
+          const p = this.data.players.get(id as PlayerId)
+          if (!p || !this.importedCareerOf(p)) return null
+          return Math.max(0, this.careerTotalsOf(id as PlayerId).goals - tonight(id))
+        },
+        canClaimFirst: (id) => {
+          if (playoff) return false
+          const p = this.data.players.get(id as PlayerId)
+          if (!p) return false
+          return canClaimFirstGoal({ age: p.age, knownGoalsBefore: Math.max(0, this.careerTotalsOf(id as PlayerId).goals - tonight(id)), imported: this.importedCareerOf(p) })
+        },
+      }).filter((m) => m.score >= DESK_LIMITS.keepScore)
+      if (ms.length === 0) continue
+      if (ms[0]!.tape === 'real') {
+        for (const m of ms) {
+          const at = this.momentPlayT(res.stream, m)
+          if (at !== null) deskAddTape(desk, m.id, cutTape(res.stream, at, m.kind))
+        }
+      } else {
+        deskAddGame(desk, gameKey, {
+          home: structuredClone(home.lines), away: structuredClone(away.lines),
+          goalies: this.goaliesInNet(res, home, away), playoff,
+        })
+      }
+      deskAddMoments(desk, ms)
+      today.push(...ms)
+    }
+    const names = this.highlightNames()
+    for (const m of pickDaily(today, this.userTeamId as string)) this.postHighlight({ kind: 'moment', moments: [m], body: captionFor(m, names), day })
+    // The weekly Top 5: every seven days, from the moments since the last one.
+    const key = deskDayKey(this.year, day)
+    if (Math.floor(desk.lastTop5 / 1000) !== this.year) desk.lastTop5 = key - 1
+    if (key - desk.lastTop5 >= TOP5_EVERY_DAYS) {
+      const top = pickTop5(momentsSince(desk, desk.lastTop5, key))
+      if (top.length >= 3) this.postHighlight({ kind: 'top5', moments: top, body: top5Body(top, names), day })
+      desk.lastTop5 = key
+    }
+  }
+
+  /** Where a moment sits on its game's playback timeline (the event at its period and clock). */
+  private momentPlayT(stream: GameStream, m: HighlightMoment): number | null {
+    const bases = streamPeriodBases(stream)
+    const want = m.kind === 'lateSave' || m.kind === 'shutoutSave' ? 'save' : m.kind === 'bigHit' ? 'hit' : m.kind === 'fight' ? 'fight' : 'goal'
+    for (const e of stream) {
+      if (e.type !== want || e.period !== m.period || Math.abs(e.t - m.t) > 0.01) continue
+      return playAbsT(e, bases)
+    }
+    return null
+  }
+
+  /** How far through the regular season (the draft board's clock, as draftRankPhase reads it); 1 once the playoffs start. */
+  private boardClock(): number {
+    if (this.phase === 'playoffs') return 1
+    if (this.phase !== 'regularSeason') return -1
+    const last = this.matchDays[this.matchDays.length - 1] ?? 1
+    return this.currentDay / Math.max(1, last)
+  }
+
+  /**
+   * The public board's top ranks for the draft class on tape (prospects.ts), read once a week and kept on the desk
+   * so a reload mid-week reads the same board. Null outside the window (before the mid-season board).
+   */
+  private highlightProspectBoard(day: number): { ranks: Map<string, number>; draftYear: number } | null {
+    if (this.phase !== 'regularSeason' || this.boardClock() < 0.35) return null
+    const desk = this.highlightDesk
+    const week = deskDayKey(this.year, Math.floor(day / 7))
+    if (desk.prospectBoard?.week !== week) {
+      // the public board's order, as getDraftRankings ranks it, without the comps and the scout boards around it
+      let ordered: string[] = []
+      try {
+        const { board } = this.buildDraftBoard()
+        ordered = analystRank([...board.values()].map((c) => c.input), this.draftRankPhase()).map((id) => id as string)
+      } catch { ordered = [] }
+      desk.prospectBoard = { week, ranks: ordered.slice(0, PROSPECT_BOARD_SIZE).map((id, i) => [id, i + 1]) }
+    }
+    return { ranks: new Map(desk.prospectBoard.ranks), draftYear: this.year + 1 }
+  }
+
+  /** A world-league game just played: any goal by a ranked prospect goes on the desk with the night's lineups. */
+  private logProspectGoals(
+    day: number,
+    board: { ranks: Map<string, number>; draftYear: number },
+    g: { competition: { abbrev: string }; home: Team; away: Team; result: GameOutcome },
+  ): void {
+    const res = g.result
+    let any = false
+    for (const e of res.stream) if (e.type === 'goal' && board.ranks.has(e.scorer as string)) { any = true; break }
+    if (!any) return
+    const homeIds = new Set<string>([...g.home.roster, ...g.home.lines.goalies, ...g.home.lines.forwards.flat(), ...g.home.lines.defensePairs.flat()].map((x) => x as string))
+    const gameKey = `${this.year}-${day}-${g.home.id as string}-${g.away.id as string}-w`
+    const ms = prospectGoals(res.stream, {
+      gameKey, year: this.year, day,
+      homeTeamId: g.home.id as string, awayTeamId: g.away.id as string,
+      homeGoals: res.homeGoals, awayGoals: res.awayGoals, decidedBy: res.decidedBy,
+      league: g.competition.abbrev, draftYear: board.draftYear,
+      isHomePlayer: (id) => homeIds.has(id),
+      rankOf: (id) => board.ranks.get(id),
+    })
+    if (ms.length === 0) return
+    const lines: DeskGame = { home: structuredClone(g.home.lines), away: structuredClone(g.away.lines), goalies: this.goaliesInNet(res, g.home, g.away), playoff: false }
+    for (const m of ms) deskAddProspect(this.highlightDesk, m, gameKey, lines)
+  }
+
+  /** In the spring, every few days: one prospect's goal as a Feed post, best-ranked first, each kid once. */
+  private postProspectClip(day: number): void {
+    const desk = this.highlightDesk
+    if (this.boardClock() < PROSPECT_POST_FROM || !desk.prospectBoard) return
+    const key = deskDayKey(this.year, day)
+    if (key - desk.lastProspectPost < PROSPECT_POST_EVERY) return
+    if (desk.prospectPosted.filter((x) => x.startsWith(`${this.year}:`)).length >= PROSPECT_POSTS_PER_SPRING) return
+    const ranks = new Map(desk.prospectBoard.ranks)
+    const m = nextProspectPost(desk.prospects, this.year, desk.prospectPosted, (id) => ranks.get(id))
+    if (!m) return
+    const rankNow = ranks.get(m.playerId)
+    if (rankNow !== undefined) m.rank = rankNow
+    desk.prospectPosted.push(`${this.year}:${m.playerId}`)
+    if (desk.prospectPosted.length > PROSPECT_LIMITS.posted) desk.prospectPosted.splice(0, desk.prospectPosted.length - PROSPECT_LIMITS.posted)
+    desk.lastProspectPost = key
+    this.postHighlight({ kind: 'prospect', moments: [m], body: captionFor(m, this.highlightNames()), day })
+  }
+
+  /** Prospect id → his moments on the desk, newest first (the Tape button on the draft rankings). */
+  private prospectTapeIds(): Map<string, string[]> {
+    const out = new Map<string, string[]>()
+    for (let i = this.highlightDesk.prospects.length - 1; i >= 0; i--) {
+      const m = this.highlightDesk.prospects[i]!
+      const xs = out.get(m.playerId) ?? []
+      if (xs.length < 3) xs.push(m.id)
+      out.set(m.playerId, xs)
+    }
+    return out
+  }
+
+  private postHighlight(p: { kind: 'moment' | 'top5' | 'prospect'; moments: HighlightMoment[]; body: string; day: number }): void {
+    const lead = p.moments[0]!
+    const seed = stableSeed(lead.id + p.kind)
+    this.feedPosts.unshift({
+      id: `fp${this.feedCounter++}`,
+      day: p.day,
+      year: this.year,
+      category: 'result',
+      headline: `@${FEED_AUTHORS.reel!.handle}`,
+      body: p.body,
+      read: true,
+      // (a prospect's junior club is not an NHL club page; the post links the player only)
+      ...(p.kind === 'prospect' ? {} : { teamId: lead.homeSide ? lead.homeTeamId : lead.awayTeamId }),
+      ...(p.kind !== 'top5' ? { playerId: lead.playerId } : {}),
+      channel: 'feed',
+      authorId: 'reel',
+      // under the inbox bar (feedStoryReachesInbox): a highlight is something to watch, never mail
+      salience: p.kind === 'prospect' ? 50 : Math.min(70, lead.score),
+      engagement: { likes: 300 + lead.score * 25 + (seed % 2400), reposts: 30 + (seed % 420) },
+      highlight: { kind: p.kind, momentIds: p.moments.map((m) => m.id) },
+    })
+    if (this.feedPosts.length > 400) this.feedPosts.length = 400
+  }
+
+  /** A side of a clip, as the picture paints it. */
+  private tapeTeam(teamId: string): TapeTeam {
+    const t = this.data.teams.get(teamId as TeamId)
+    return {
+      teamId,
+      name: t?.name ?? '',
+      abbr: t?.abbreviation ?? '',
+      colors: t ? { ...t.colors } : { primary: 0x334155, secondary: 0xffffff },
+      ...(t?.identity ? { identity: t.identity } : {}),
+    }
+  }
+
+  /** The tape, names and kits a clip needs, from a cut. `homeIds` decides the sides when frames do not. */
+  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape): HighlightClip {
+    const home = new Set<string>()
+    for (const e of cut.stream) {
+      if (e.type !== 'frame') continue
+      for (const s of e.home) home.add(s.player as string)
+      home.add(e.homeGoalie.player as string)
+    }
+    const men = menOnTape(cut.stream)
+    const names: Record<string, string> = {}
+    const numbers: Record<string, number> = {}
+    const hands: Record<string, 'L' | 'R'> = {}
+    const skinTones: Record<string, number> = {}
+    for (const pid of men) {
+      const p = this.data.players.get(pid as PlayerId)
+      if (!p) continue
+      names[pid] = p.name
+      hands[pid] = p.handedness
+      skinTones[pid] = resolveSkinTone(pid as PlayerId, p)
+      if (p.jerseyNumber !== undefined) numbers[pid] = p.jerseyNumber
+    }
+    return {
+      momentId: id, caption, reenacted,
+      home: this.tapeTeam(homeTeamId), away: this.tapeTeam(awayTeamId),
+      from: cut.from, to: cut.to, at: cut.at,
+      homePlayerIds: men.filter((m) => home.has(m)),
+      names, numbers, hands, skinTones,
+      stream: cut.stream,
+    }
+  }
+
+  /**
+   * A highlight's clip: real tape when the game was watched, otherwise re-created on the agent engine from the game
+   * sheet (src/engine/highlights/reenact.ts; a second or two of CPU, once per session). Null when there is no
+   * honest tape: a man on the sheet has left the world, or no re-enactment matched the sheet.
+   */
+  getHighlightClip(momentId: string): HighlightClip | null {
+    const cached = this.highlightClips.get(momentId)
+    if (cached !== undefined) return cached
+    const clip = this.buildHighlightClip(momentId)
+    // a miss is remembered too, so asking again does not search again
+    this.highlightClips.set(momentId, clip)
+    if (this.highlightClips.size > 24) this.highlightClips.delete(this.highlightClips.keys().next().value!)
+    return clip
+  }
+
+  private buildHighlightClip(momentId: string): HighlightClip | null {
+    const desk = this.highlightDesk
+    const m = desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
+    if (!m) return null
+    // a prospect's caption reads his place on today's board, not the one when the goal went in
+    let said = m
+    if (m.kind === 'prospectGoal') {
+      let now: number | undefined
+      try { now = this.getDraftRankings().fullRankById[m.playerId] } catch { now = undefined }
+      if (now !== undefined) said = { ...m, rank: now }
+    }
+    const caption = captionFor(said, this.highlightNames())
+    let clip: HighlightClip | null = null
+    const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1]
+    if (real) {
+      clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real)
+    } else if (m.tape === 'reenact') {
+      const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey))?.[1]
+      const home = this.data.teams.get(m.homeTeamId as TeamId)
+      const away = this.data.teams.get(m.awayTeamId as TeamId)
+      if (!g || !home || !away) return null
+      const ids = [g.home, g.away].flatMap((l) => [...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies, ...l.powerPlayUnits.flat(), ...l.penaltyKillUnits.flat()])
+      if (ids.some((id) => id && !this.data.players.has(id))) return null
+      const goalKinds: HighlightMoment['kind'][] = ['otWinner', 'lateWinner', 'lateEqualizer', 'hatTrick', 'firstGoal', 'fiftieth', 'careerHundred', 'shorthanded', 'prospectGoal']
+      let want: ReenactWant | null = null
+      if (goalKinds.includes(m.kind)) {
+        want = { kind: 'goal', homeSide: m.homeSide, scorer: m.playerId, period: m.period, strength: m.strength ?? 'ev', assists: m.assists ?? [] }
+      } else if (m.kind === 'lateSave' || m.kind === 'shutoutSave') {
+        want = { kind: 'save', homeSide: m.homeSide, goalie: m.playerId, period: m.period }
+      }
+      if (!want) return null
+      this.ensureCoachSystem(home)
+      this.ensureCoachSystem(away)
+      const goalies = { ...g.goalies, ...(want.kind === 'save' ? (m.homeSide ? { home: m.playerId } : { away: m.playerId }) : {}) }
+      const r = reenact({ ...home, lines: g.home }, { ...away, lines: g.away }, this.resolve, want, {
+        seed: deriveSeed(this.seed, stableSeed(m.id)), goalies, playoff: g.playoff,
+      })
+      if (!r) return null
+      clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind))
+    }
+    return clip
+  }
+
   /** The social feed, newest first, plus the author directory. The directory
    *  covers the 4 pundits, every NHL club's official account, and every
    *  player/GM voice present in the stream (FEED-V2-1) — all resolved live so
@@ -7309,6 +7632,8 @@ export class Career {
     // The Office: box scores into the ledgers (streaks, firsts, challenges), then the chronicle.
     this.officeDay(day, outcomes, false)
     this.cardsDay(day, outcomes, false)
+    // Highlights in the Feed: tonight's moments, the day's clips, the weekly Top 5.
+    this.highlightsDay(day, outcomes, false)
   }
 
   /** Dashboard ticker line for an arc: actor name + latest beat. */
@@ -13614,6 +13939,7 @@ export class Career {
   private tickWorld(day: number): void {
     const comps = this.data.league.competitions
     if (!comps || comps.length === 0) return
+    const board = this.highlightProspectBoard(day)
     simWorldDay({
       competitions: comps,
       day,
@@ -13623,7 +13949,9 @@ export class Career {
       seedBase: this.seed ^ 0x5eed0001,
       year: this.year,
       rng: this.rngFor(7401, day), // prospects in other leagues can be injured too
+      ...(board ? { onGame: (g) => this.logProspectGoals(day, board, g) } : {}),
     })
+    this.postProspectClip(day)
     // The World Juniors (Dec 26) and the February best-on-best fire on the
     // first match day past their date.
     this.tickInternational(day)
@@ -14545,6 +14873,7 @@ export class Career {
     // The Office: playoff box scores (homegrown, deadline pickups' points), then the chronicle.
     this.officeDay(day, beatOutcomes, true)
     this.cardsDay(day, beatOutcomes, true)
+    this.highlightsDay(day, beatOutcomes, true)
     // The beat covers every playoff game of yours: grades, injuries, gameday.
     if (beatOutcomes.some((o) => o.homeTeamId === this.userTeamId || o.awayTeamId === this.userTeamId)) {
       this.runBeatDay(day, beatOutcomes, true)
@@ -42469,13 +42798,15 @@ export class Career {
     // pool is pre-filtered to established players once (buildPlayerComp's own
     // gate) so 64 comps stay cheap.
     const compPool = [...this.data.players.values()].filter((c) => c.age >= 24 && c.age <= 34 && ratedOverall(c) >= 70)
+    const tapes = this.prospectTapeIds()
     const rankings: DraftRankRowView[] = ordered.slice(0, 64).map((id, i) => {
       const rank = i + 1
       const wasRanked = prev.get(id)
       const movement = wasRanked !== undefined ? wasRanked - rank : 0
       const cand = board.get(id)!
       const comp = buildPlayerComp({ prospect: cand.player, pool: compPool, knowledge: 100 })
-      return { rank, movement, ...cand.row, ...(comp && comp.names[0] && comp.ids[0] ? { comp: { name: comp.names[0], id: comp.ids[0] } } : {}) }
+      const tape = tapes.get(id as string)
+      return { rank, movement, ...cand.row, ...(comp && comp.names[0] && comp.ids[0] ? { comp: { name: comp.names[0], id: comp.ids[0] } } : {}), ...(tape ? { tape } : {}) }
     })
     // Radar: the U17s YOUR STAFF has actually watched (C5). This list used to be
     // every 14–16-year-old in the world sorted by projected ceiling — i.e. the
@@ -45439,6 +45770,7 @@ export class Career {
       pendingVoiceEvents: structuredClone(this.pendingVoiceEvents),
       voiceLedger: this.voiceLedger.map((u) => ({ ...u })),
       feedCounter: this.feedCounter,
+      highlightDesk: structuredClone(this.highlightDesk),
       followedFeedAuthors: [...this.followedFeedAuthors],
       negotiations: [...this.negotiations.entries()].map(
         ([k, v]) => [k, structuredClone(v)] as [string, NegotiationState]
@@ -45742,6 +46074,7 @@ export class Career {
     if (snapshot.pendingVoiceEvents) career.pendingVoiceEvents = structuredClone(snapshot.pendingVoiceEvents)
     if (snapshot.voiceLedger) career.voiceLedger = snapshot.voiceLedger.map((u) => ({ ...u }))
     career.feedCounter = snapshot.feedCounter ?? 0
+    career.highlightDesk = normalizeDesk(snapshot.highlightDesk)
     if (snapshot.followedFeedAuthors) career.followedFeedAuthors = [...snapshot.followedFeedAuthors]
     if (snapshot.negotiations) {
       career.negotiations = new Map(

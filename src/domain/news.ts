@@ -128,6 +128,11 @@ export interface NewsItem {
    * (docs/MEDIA-BEAT.md). Additive/optional for save compat.
    */
   articleId?: string
+  /**
+   * A highlights post (src/engine/highlights): the moments it shows, played from the Feed. `moment` is one clip,
+   * `top5` the week's five (best first), `prospect` a draft prospect's tape. Additive/optional for save compat.
+   */
+  highlight?: { kind: 'moment' | 'top5' | 'prospect'; momentIds: string[] }
 }
 
 /** A prospect card embedded in the weekly scout digest (playtest #10). */

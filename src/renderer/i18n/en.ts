@@ -561,6 +561,23 @@ export const en = {
   'history.trades.league': 'Around the league',
   'history.trades.noneMine': 'You have not made a trade yet.',
   'history.trades.nothing': 'Nothing came back.',
+  /* ── highlights in the Feed ── */
+  'highlights.title': 'Highlights',
+  'highlights.watch': 'Watch',
+  'highlights.watchTop5': 'Watch the Top 5',
+  'highlights.top5': 'Top 5 of the week',
+  'highlights.prospects': 'The draft class on tape',
+  'highlights.close': 'Close',
+  'highlights.loading': 'Cutting the tape…',
+  'highlights.reenacted': 'Re-created from the game sheet: the men and the moment are right, the play is the engine\'s.',
+  'highlights.realTape': 'From the game you watched.',
+  'highlights.noTape': 'No tape of this one. A man on the sheet has left the league, or no re-creation matched the sheet.',
+  'highlights.play': 'Play',
+  'highlights.pause': 'Pause',
+  'highlights.prev': 'Previous',
+  'highlights.next': 'Next',
+  'highlights.tape': 'Tape',
+  'highlights.pick': 'Play number {n}',
 } as const
 
 export type MessageKey = keyof typeof en

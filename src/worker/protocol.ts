@@ -136,6 +136,8 @@ export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialG
 import type { TeamDynamicsView } from '@engine/career/views'
 export type { FeedView, FeedAuthor } from '@engine/career/views'
 import type { FeedView } from '@engine/career/views'
+export type { HighlightClip } from '@engine/career/views'
+import type { HighlightClip } from '@engine/career/views'
 export type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, TrainingCampState, OffseasonNeedsView } from '@engine/career/views'
 import type { DevCampView, DevCampInvitesView, CampInvitesView, TrainingCampView, OffseasonNeedsView, DevCampChoice } from '@engine/career/views'
 export type { NegotiationView, NegotiationRoundView, NegotiationOfferRead, ContractDetailView, ProspectRightsView, ContractOffer, ClauseLevel } from '@engine/career/views'
@@ -596,6 +598,8 @@ export type WorkerRequestBody =
   | { type: 'settleArbitration'; playerId: string; years: 1 | 2 }
   /** Box score of a specific played user game (calendar/schedule click-through). */
   | { type: 'getBoxScoreFor'; gameId: string }
+  /** Highlights in the Feed (additive): a moment's clip, real tape or re-created from the game sheet. */
+  | { type: 'getHighlightClip'; momentId: string }
   /* ── season rhythm: meetings (M1) ── */
   /** The pending preseason board-meeting scene (null once attended). */
   | { type: 'getBoardMeeting' }
@@ -771,6 +775,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'cardPack'; pack: CardPackView; opened: CardView[]; cards: CardBinderView }
   | { type: 'teamDynamics'; dynamics: TeamDynamicsView }
   | { type: 'feed'; feed: FeedView }
+  | { type: 'highlightClip'; clip: HighlightClip | null }
   | { type: 'beat'; beat: BeatView }
   | { type: 'negotiation'; negotiation: NegotiationView | null; signed?: boolean; message?: string }
   | { type: 'negotiationOfferRead'; read: NegotiationOfferRead }

@@ -1,0 +1,269 @@
+/**
+ * Highlights in the Feed (src/engine/highlights): the moments a game sheet yields and their scores, the daily and
+ * weekly picks, the captions (no unfilled slot, no AI tell, true to the sheet), the re-enactment (deterministic, the
+ * right scorer at the sheet's strength), and the career: posts appear, the same save gives the same posts and clips,
+ * and the desk survives a save.
+ */
+import { describe, expect, it } from 'vitest'
+import type { GameEvent, GameStream, Player, PlayerId } from '@domain'
+import { generateLeague } from '@data/generate'
+import { quickSimGame } from '@engine/quick/quickSim'
+import { Career } from '@engine/career/career'
+import { findMoments, pickDaily, pickTop5, MOMENT_BASE, type HighlightMoment, type MomentContext } from './moments'
+import { captionFor, clockPhrase, top5Body, type CaptionNames } from './captions'
+import { reenact } from './reenact'
+import { cutTape, tapeHasPicture } from './tape'
+import { nextProspectPost, prospectGoals } from './prospects'
+
+const P = (id: string): PlayerId => id as PlayerId
+const goal = (period: number, t: number, scorer: string, strength: 'ev' | 'pp' | 'sh' | 'en' = 'ev', assists: string[] = []): GameEvent =>
+  ({ type: 'goal', period, t, scorer: P(scorer), assists: assists.map(P), strength, pos: { x: 0.9, y: 0 } })
+const shot = (period: number, t: number, shooter: string, danger: number): GameEvent =>
+  ({ type: 'shot', period, t, shooter: P(shooter), from: { x: 0.8, y: 0 }, target: { x: 1, y: 0 }, danger })
+const save = (period: number, t: number, goalie: string): GameEvent => ({ type: 'save', period, t, goalie: P(goalie), rebound: false, pos: { x: 0.95, y: 0 } })
+
+function ctx(over: Partial<MomentContext> = {}): MomentContext {
+  return {
+    gameKey: 'g1', year: 2026, day: 10, playoff: false, homeTeamId: 'H', awayTeamId: 'A',
+    homeGoals: 0, awayGoals: 0, decidedBy: 'regulation',
+    isHomePlayer: (id) => id.startsWith('h'), userTeamId: 'U',
+    seasonGoalsBefore: () => 10, careerGoalsBefore: () => null, canClaimFirst: () => false,
+    ...over,
+  }
+}
+
+const names: CaptionNames = {
+  player: (id) => ({ h1: 'Ryan Kowal', h2: 'Teemu Laine', h3: 'Ben Ostrowski', a1: 'Marc Dube', aG: 'Lars Holm', hG: 'Pete Varga' } as Record<string, string>)[id] ?? `Player ${id}`,
+  abbr: (t) => (t === 'H' ? 'HAL' : 'ATL'),
+  club: (t) => (t === 'H' ? 'Halifax' : 'Atlanta'),
+}
+
+describe('moments', () => {
+  it('finds the overtime winner, a hat trick and a late equalizer, one moment per goal', () => {
+    const s: GameStream = [
+      goal(1, 300, 'h1'), goal(2, 400, 'h1'), goal(2, 900, 'a1'), goal(3, 100, 'a1'), goal(3, 200, 'a1'),
+      goal(3, 1150, 'h1', 'ev', ['h2']), goal(4, 61, 'h2', 'ev', ['h1', 'h3']),
+    ]
+    const ms = findMoments(s, ctx({ homeGoals: 4, awayGoals: 3, decidedBy: 'overtime' }))
+    const kinds = ms.map((m) => m.kind)
+    expect(kinds).toContain('otWinner')
+    expect(kinds.filter((k) => k === 'hatTrick')).toHaveLength(2) // both men had three
+    const ot = ms.find((m) => m.kind === 'otWinner')!
+    expect(ot.playerId).toBe('h2')
+    expect(ot.assists).toEqual(['h1', 'h3'])
+    expect(ot.scoreAfter).toEqual({ home: 4, away: 3 })
+    expect(ot.tape).toBe('reenact')
+    // h1's third goal is both a hat trick and a late equalizer: one moment, the bigger reason
+    expect(ms.filter((m) => m.t === 1150 && m.period === 3)).toHaveLength(1)
+    expect(ms.find((m) => m.t === 1150)!.kind).toBe('hatTrick')
+  })
+
+  it('scores by the table: base, user club, playoffs, late and close', () => {
+    const s: GameStream = [goal(4, 30, 'h1')]
+    const plain = findMoments(s, ctx({ homeGoals: 1, decidedBy: 'overtime' }))[0]!
+    expect(plain.score).toBe(MOMENT_BASE.otWinner)
+    const mine = findMoments(s, ctx({ homeGoals: 1, decidedBy: 'overtime', userTeamId: 'H' }))[0]!
+    expect(mine.score).toBe(MOMENT_BASE.otWinner + 12)
+    const spring = findMoments(s, ctx({ homeGoals: 1, decidedBy: 'overtime', playoff: true }))[0]!
+    expect(spring.score).toBe(MOMENT_BASE.otWinner + 10)
+  })
+
+  it('claims a first goal or a career hundred only when the career is known', () => {
+    const s: GameStream = [goal(1, 100, 'h1')]
+    expect(findMoments(s, ctx({ homeGoals: 1 }))).toHaveLength(0)
+    expect(findMoments(s, ctx({ homeGoals: 1, canClaimFirst: () => true }))[0]!.kind).toBe('firstGoal')
+    expect(findMoments(s, ctx({ homeGoals: 1, careerGoalsBefore: () => 199 }))[0]).toMatchObject({ kind: 'careerHundred', number: 200 })
+    expect(findMoments(s, ctx({ homeGoals: 1, seasonGoalsBefore: () => 49 }))[0]).toMatchObject({ kind: 'fiftieth', number: 50 })
+  })
+
+  it('never offers an empty-netter from a quick-simmed game (no honest tape)', () => {
+    const s: GameStream = [goal(1, 100, 'h1'), goal(1, 200, 'h1'), goal(3, 1190, 'h1', 'en')]
+    expect(findMoments(s, ctx({ homeGoals: 3 })).some((m) => m.strength === 'en')).toBe(false)
+  })
+
+  it('a late save in a one-goal win, and the save that kept a shutout', () => {
+    const s: GameStream = [goal(1, 100, 'h1'), shot(3, 1150, 'a1', 0.9), save(3, 1150.4, 'hG')]
+    const ms = findMoments(s, ctx({ homeGoals: 1, awayGoals: 0 }))
+    expect(ms.map((m) => m.kind).sort()).toEqual(['lateSave', 'shutoutSave'])
+    expect(ms.find((m) => m.kind === 'lateSave')!.playerId).toBe('hG')
+  })
+})
+
+describe('picks', () => {
+  const m = (id: string, score: number, day = 1, player = id, home = 'H', away = 'A', kind: HighlightMoment['kind'] = 'otWinner'): HighlightMoment => ({
+    id, gameKey: `g-${id}`, year: 2026, day, playoff: false, kind, score, period: 4, t: 10, homeTeamId: home, awayTeamId: away,
+    homeSide: true, playerId: player, scoreAfter: { home: 1, away: 0 }, final: { home: 1, away: 0, overtime: true, shootout: false }, tape: 'reenact',
+  })
+  it('a day posts the league best over the floor, plus the user club best', () => {
+    expect(pickDaily([m('a', 60), m('b', 50)], 'U')).toHaveLength(0)
+    expect(pickDaily([m('a', 70), m('b', 66)], 'U').map((x) => x.id)).toEqual(['a'])
+    expect(pickDaily([m('a', 70), m('b', 58, 1, 'b', 'U')], 'U').map((x) => x.id)).toEqual(['a', 'b'])
+  })
+  it('the Top 5 ranks by score, no game, man or kind piled up, stable on ties', () => {
+    const week = [
+      m('a', 80, 1, 'x', 'H', 'A', 'hatTrick'), m('b', 79, 2, 'x', 'H', 'A', 'fiftieth'), m('c', 70, 1, 'c', 'H', 'A', 'firstGoal'),
+      m('d', 70, 3, 'd', 'H', 'A', 'firstGoal'), m('e', 66, 1, 'e', 'H', 'A', 'firstGoal'), m('f', 60), m('g', 55, 1, 'g', 'H', 'A', 'lateSave'), m('h', 50),
+    ]
+    const top = pickTop5(week)
+    expect(top.map((x) => x.id)).toEqual(['a', 'd', 'c', 'f', 'g'])
+    expect(pickTop5([...week].reverse()).map((x) => x.id)).toEqual(top.map((x) => x.id))
+  })
+})
+
+describe('captions', () => {
+  const BANNED = /\b(delve|testament|tapestry|showcase|pivotal|crucial|underscor|highlighting|vibrant|game-changer|elevate)\b/i
+  it('fills every slot for every kind and variant, and stays clear of the banned words', () => {
+    const kinds = Object.keys(MOMENT_BASE) as HighlightMoment['kind'][]
+    for (const kind of kinds) {
+      for (let i = 0; i < 40; i++) {
+        const goalie = kind === 'lateSave' || kind === 'shutoutSave'
+        const mo: HighlightMoment = {
+          id: `x${kind}${i}`, gameKey: 'g', year: 2026, day: 5, playoff: false, kind, score: 60,
+          period: kind === 'otWinner' ? 4 + (i % 2) : 3, t: kind === 'otWinner' ? 75 : 1110, homeTeamId: 'H', awayTeamId: 'A', homeSide: i % 2 === 0,
+          playerId: goalie ? 'hG' : 'h1', ...(i % 3 === 0 ? {} : { assists: i % 3 === 1 ? ['h2'] : ['h2', 'h3'] }), otherId: 'a1', strength: 'ev',
+          scoreAfter: { home: 3, away: 2 }, final: { home: 3, away: 2, overtime: kind === 'otWinner', shootout: false }, number: kind === 'careerHundred' ? 300 : 50, rank: 4, league: 'OHL', draftYear: 2027, tape: 'reenact',
+        }
+        const c = captionFor(mo, names)
+        expect(c, c).not.toMatch(/\{|\}|undefined|NaN|  /)
+        expect(c, c).not.toMatch(BANNED)
+        expect(c.length).toBeGreaterThan(20)
+      }
+    }
+  })
+  it('reads the clock the way a game sheet does', () => {
+    expect(clockPhrase(2, 751)).toBe('at 12:31 of the second')
+    expect(clockPhrase(4, 134)).toBe('2:14 into overtime')
+    expect(clockPhrase(5, 363)).toBe('6:03 into the second overtime')
+  })
+  it('counts the Top 5 down from five', () => {
+    const mk = (i: number): HighlightMoment => ({
+      id: `t${i}`, gameKey: `g${i}`, year: 2026, day: 5, playoff: false, kind: 'hatTrick', score: 70 - i, period: 3, t: 500, homeTeamId: 'H', awayTeamId: 'A',
+      homeSide: true, playerId: 'h1', scoreAfter: { home: 3, away: 0 }, final: { home: 3, away: 0, overtime: false, shootout: false }, tape: 'reenact',
+    })
+    const body = top5Body([0, 1, 2, 3, 4].map(mk), names).split('\n')
+    expect(body[0]).toBe('Top 5 plays of the week.')
+    expect(body[1]).toMatch(/^5\. Ryan Kowal \(HAL\), hat trick vs ATL$/)
+    expect(body[5]).toMatch(/^1\. /)
+  })
+})
+
+describe('the draft class on tape', () => {
+  const base = {
+    gameKey: 'w1', year: 2026, day: 120, homeTeamId: 'J1', awayTeamId: 'J2', homeGoals: 3, awayGoals: 2, decidedBy: 'regulation' as const,
+    league: 'OHL', draftYear: 2027, isHomePlayer: (id: string) => id.startsWith('h'),
+  }
+  it('logs a ranked prospect once a game, his first goal, never an empty-netter, ranked best first', () => {
+    const s: GameStream = [goal(1, 100, 'h1', 'en'), goal(1, 300, 'h1', 'pp', ['h2']), goal(2, 50, 'a1'), goal(3, 400, 'h1'), goal(3, 900, 'h3')]
+    const ms = prospectGoals(s, { ...base, rankOf: (id) => ({ h1: 3, a1: 12 } as Record<string, number>)[id] })
+    expect(ms.map((m) => [m.playerId, m.t, m.strength, m.rank])).toEqual([['h1', 300, 'pp', 3], ['a1', 50, 'ev', 12]])
+    expect(ms[0]!.scoreAfter).toEqual({ home: 2, away: 0 })
+    expect(ms[0]!.assists).toEqual(['h2'])
+    expect(ms[0]!.score).toBeGreaterThan(ms[1]!.score)
+    const c = captionFor({ ...ms[0]!, id: 'x' }, names)
+    expect(c).toMatch(/Ryan Kowal/)
+    expect(c).not.toMatch(/\{|undefined/)
+  })
+  it('posts the best-ranked kid not yet shown this spring, his latest goal', () => {
+    const s: GameStream = [goal(1, 300, 'h1'), goal(2, 50, 'a1')]
+    const rankOf = (id: string): number | undefined => ({ h1: 3, a1: 12 } as Record<string, number>)[id]
+    const day1 = prospectGoals(s, { ...base, rankOf })
+    const day2 = prospectGoals(s, { ...base, gameKey: 'w2', day: 125, rankOf })
+    const all = [...day1, ...day2]
+    expect(nextProspectPost(all, 2026, [], rankOf)!.id).toBe(day2[0]!.id)
+    expect(nextProspectPost(all, 2026, ['2026:h1'], rankOf)!.playerId).toBe('a1')
+    expect(nextProspectPost(all, 2026, ['2026:h1', '2026:a1'], rankOf)).toBeNull()
+    expect(nextProspectPost(all, 2027, [], rankOf)).toBeNull()
+  })
+})
+
+describe('re-enactment', () => {
+  const data = generateLeague({ seed: 99 })
+  const resolve = (id: PlayerId): Player => data.players.get(id)!
+  const teams = data.league.teams
+  const home = data.teams.get(teams[0]!)!
+  const away = data.teams.get(teams[1]!)!
+  const homeIds = new Set(home.roster.map((x) => x as string))
+  const res = quickSimGame(home, away, resolve, { seed: 1001 })
+  const goals = res.stream.filter((e): e is Extract<GameEvent, { type: 'goal' }> => e.type === 'goal' && e.strength !== 'en')
+
+  it('plays the credited scorer scoring at the sheet strength, the same way every time', () => {
+    const g = goals[0]!
+    const want = { kind: 'goal' as const, homeSide: homeIds.has(g.scorer as string), scorer: g.scorer as string, period: g.period, strength: g.strength, assists: g.assists as string[] }
+    const a = reenact(home, away, resolve, want, { seed: 4242 })
+    const b = reenact(home, away, resolve, want, { seed: 4242 })
+    expect(a).not.toBeNull()
+    expect(b!.at).toBe(a!.at)
+    expect(b!.stream.length).toBe(a!.stream.length)
+    const hit = a!.stream.find((e) => e.type === 'goal' && e.playT === a!.at) as Extract<GameEvent, { type: 'goal' }>
+    expect(hit.scorer).toBe(g.scorer)
+    expect(hit.strength).toBe(g.strength)
+    const cut = cutTape(a!.stream, a!.at, 'otWinner')
+    expect(tapeHasPicture({ stream: cut.stream, from: cut.from, to: cut.to })).toBe(true)
+    expect(cut.at).toBeGreaterThan(cut.from)
+    expect(cut.to - cut.from).toBeLessThanOrEqual(13)
+  }, 60000)
+
+  it('a power-play goal is re-created on a power play: five on four at the goal', () => {
+    const pp = goals.find((g) => g.strength === 'pp')
+    const scorer = pp ? (pp.scorer as string) : (home.lines.powerPlayUnits[0]![0]! as string)
+    const homeSide = pp ? homeIds.has(scorer) : true
+    const r = reenact(home, away, resolve, { kind: 'goal', homeSide, scorer, period: 2, strength: 'pp', assists: [] }, { seed: 77 })
+    expect(r).not.toBeNull()
+    const frame = [...r!.stream].reverse().find((e) => e.type === 'frame' && (e.playT ?? 0) <= r!.at) as Extract<GameEvent, { type: 'frame' }>
+    const [mine, theirs] = homeSide ? [frame.home.length, frame.away.length] : [frame.away.length, frame.home.length]
+    expect(mine).toBeGreaterThan(theirs)
+  }, 60000)
+})
+
+describe('career', () => {
+  function run(days: number): Career {
+    const data = generateLeague({ seed: 2029 })
+    const career = new Career(data, 2029, data.league.teams[3]!)
+    let g = 0
+    let played = 0
+    while (played < days && g++ < 6000) {
+      const dash = career.getDashboard()
+      if (career.rosterStop()) career.signEmergencyRoster()
+      if (dash.captainsPending) { const c = career.getSquad().rows.filter((p) => p.position !== 'G')[0]; if (c) career.setCaptain(c.playerId); continue }
+      if (dash.staffMeetingDue) career.delegateStaffMeeting()
+      if (dash.scoutMeetingDue) career.delegateScoutMeeting()
+      const wasSeason = career.seasonPhase === 'regularSeason'
+      career.step()
+      if (wasSeason) played++
+    }
+    return career
+  }
+  const posts = (c: Career) => c.getFeed().posts.filter((p) => p.highlight)
+
+  it('posts one or two clips a day, a Top 5 a week, the same on every run, and the clips play', () => {
+    const a = run(22)
+    const b = run(22)
+    const pa = posts(a)
+    expect(pa.length).toBeGreaterThan(5)
+    expect(pa.length).toBeLessThanOrEqual(22 * 2 + 4)
+    expect(pa.some((p) => p.highlight!.kind === 'top5')).toBe(true)
+    expect(posts(b).map((p) => p.body)).toEqual(pa.map((p) => p.body))
+    // the Top 5: a week apart, three to five plays, counted down, each one a moment on the desk
+    const tops = pa.filter((p) => p.highlight!.kind === 'top5')
+    for (let i = 1; i < tops.length; i++) expect(Math.abs(tops[i]!.day - tops[i - 1]!.day)).toBeGreaterThanOrEqual(7)
+    for (const t of tops) {
+      const ids = t.highlight!.momentIds
+      expect(ids.length).toBeGreaterThanOrEqual(3)
+      expect(ids.length).toBeLessThanOrEqual(5)
+      expect(t.body.split('\n')[1]).toMatch(new RegExp(`^${ids.length}\\. `))
+    }
+    expect(pa.every((p) => p.authorId === 'reel' && (p.salience ?? 0) < 80)).toBe(true)
+    const id = pa.find((p) => p.highlight!.kind === 'moment')!.highlight!.momentIds[0]!
+    const c1 = a.getHighlightClip(id)
+    const c2 = b.getHighlightClip(id)
+    expect(c1).not.toBeNull()
+    expect(c1!.stream.length).toBe(c2!.stream.length)
+    expect(c1!.at).toBe(c2!.at)
+    expect(Object.keys(c1!.names).length).toBeGreaterThan(6)
+    // the desk rides the save
+    const back = Career.fromSnapshot(a.exportSnapshot('t', '2026-01-01'))
+    expect(posts(back).length).toBe(pa.length)
+    const c3 = back.getHighlightClip(id)
+    expect(c3!.at).toBe(c1!.at)
+  }, 240000)
+})

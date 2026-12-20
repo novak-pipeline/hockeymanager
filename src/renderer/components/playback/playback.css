@@ -94,6 +94,14 @@
 .rp-bar input[type='range'] { flex: 1; min-width: 80px; }
 .rp-empty { color: var(--muted); font-size: 14px; padding: 30px 8px; }
 @media (max-width: 1100px) { .rp-body { grid-template-columns: 260px 1fr; } }
+/* Highlights in the Feed (HighlightPlayer.tsx) */
+.hl { z-index: 72; }
+.hl .rp-view.r2d { aspect-ratio: 2.3 / 1; }
+.hl-one { display: grid; justify-items: center; min-height: 0; }
+.hl-one .rp-stage { width: min(100%, 1280px); }
+.hl-wait { display: grid; place-items: center; color: var(--muted); font-size: 15px; padding: 24px; text-align: center; }
+.hl-caption p { margin: 0 0 2px; font-size: 16px; line-height: 1.4; }
+.hl-caption small { font-size: 12px; }
 
 .pb.zoom .pb-line { background: rgba(251, 191, 36, 0.22); }
 .pb-pick { position: absolute; z-index: 18; transform: translate(-50%, calc(-100% - 10px)); }

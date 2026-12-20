@@ -392,6 +392,9 @@ export interface CampInvitesView {
 }
 
 /** The social feed (docs/THE-FEED.md): posts newest-first + author directory. */
+/** A playable highlight (src/engine/highlights/tape.ts). */
+export type { HighlightClip, TapeTeam } from '@engine/highlights/tape'
+
 export interface FeedView {
   posts: NewsItem[]
   authors: Record<string, FeedAuthor>
@@ -1661,6 +1664,8 @@ export interface DraftRankRowView {
    *  not hand you a ceiling grade. Star potential is your own department's product
    *  and is only shown where your staff has actually filed (C5). */
   analystRole?: string
+  /** Highlights desk moment ids of his goals in his own league this season, newest first (Tape button). Additive. */
+  tape?: string[]
   /** The public book's "Shades of …" comparable: the closest established player
    *  in the database by style (real names under a real-roster mod). Ranked rows only. */
   comp?: { name: string; id: string }
@@ -3826,6 +3831,8 @@ export interface CareerSnapshot {
   /** Social-feed posts (separate from inbox news). Optional/additive. */
   feedPosts?: NewsItem[]
   feedCounter?: number
+  /** Highlights in the Feed: the season's moments, lineups for re-enactment, real tape (src/engine/highlights/desk.ts). Optional/additive. */
+  highlightDesk?: import('@engine/highlights/desk').HighlightDeskState
   /** FEED-V2-1: real events awaiting their player/GM voice post on the next
    *  story tick. Optional/additive. */
   pendingVoiceEvents?: import('@engine/story/voices').VoiceEvent[]

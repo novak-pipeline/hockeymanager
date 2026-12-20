@@ -33,6 +33,7 @@ import { ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { BeatReader } from '../components/BeatReader'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { t } from '../i18n'
+import { useHighlights } from '../components/playback/HighlightPlayer'
 
 type Tab = 'foryou' | 'following' | 'media' | 'wire' | 'beat'
 
@@ -352,9 +353,10 @@ function PostCard(props: {
           )}
         </div>
 
-        <div className="feed-body">
+        <div className={`feed-body${post.highlight?.kind === 'top5' ? ' pre' : ''}`}>
           <Linkify text={props.body} />
         </div>
+        {post.highlight && <ClipTile post={post} body={props.body} />}
 
         <div className="feed-actions">
           <button
@@ -392,6 +394,26 @@ function PostCard(props: {
         </div>
       </div>
     </article>
+  )
+}
+
+/** A highlights post's clip: a dark tile with a play button that opens the player (HighlightPlayer.tsx). */
+function ClipTile({ post, body }: { post: FeedView['posts'][number]; body: string }): JSX.Element {
+  const h = post.highlight!
+  const top5 = h.kind === 'top5'
+  // the Top 5's lines, best first ("1. Name (ABC), overtime winner vs DEF" → the text after the number)
+  const lines = top5 ? body.split('\n').slice(1).map((l) => l.replace(/^\d+\.\s*/, '')).reverse() : undefined
+  const open = (): void => useHighlights.getState().show({
+    title: top5 ? t('highlights.top5') : h.kind === 'prospect' ? t('highlights.prospects') : t('highlights.title'),
+    momentIds: h.momentIds,
+    ...(lines ? { labels: lines } : {}),
+  })
+  return (
+    <button className="feed-clip" onClick={open} title={top5 ? t('highlights.watchTop5') : t('highlights.watch')}>
+      <span className="feed-clip-play"><Icon size={20}><Icons.Play /></Icon></span>
+      <span className="feed-clip-label">{top5 ? t('highlights.watchTop5') : t('highlights.watch')}</span>
+      {top5 && <span className="feed-clip-count">5</span>}
+    </button>
   )
 }
 
