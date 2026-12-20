@@ -647,6 +647,8 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'gmJobMarket', gmJobMarket: must().getGMJobMarket() }
     case 'getGMRelationships':
       return { id: req.id, type: 'gmRelationships', gmRelationships: must().getGMRelationships() }
+    case 'getGMLegacy':
+      return { id: req.id, type: 'gmLegacy', gmLegacy: must().getGMLegacy() }
     case 'setMentorEnabled':
       must().setMentorEnabled(req.on)
       return dashboard(req.id)

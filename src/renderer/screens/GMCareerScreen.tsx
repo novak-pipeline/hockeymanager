@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import type { GMProfileView, GMJobMarketView, GMRelationshipsView } from '../../worker/protocol'
+import type { GMProfileView, GMJobMarketView, GMLegacyView, GMRelationshipsView } from '../../worker/protocol'
 import { Notice, Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
-import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
+import { ApproachesPanel, ContractPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, LegacyPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 
@@ -135,9 +135,13 @@ export function GMCareerScreen(): JSX.Element {
     () => client.getGMRelationships(),
     (r) => (r.type === 'gmRelationships' ? r.gmRelationships : null)
   )
+  const legacy = useScreenData<GMLegacyView>(
+    () => client.getGMLegacy(),
+    (r) => (r.type === 'gmLegacy' ? r.gmLegacy : null)
+  )
   const relSort = useTableSort(rel.data?.rows ?? NO_RELATIONSHIPS, RELATIONSHIP_COLS, { key: null })
   const [interview, setInterview] = useState<string | null>(null)
-  const refetchAll = (): void => { profile.refetch(); market.refetch(); rel.refetch() }
+  const refetchAll = (): void => { profile.refetch(); market.refetch(); rel.refetch(); legacy.refetch() }
 
   return (
     <section className="stack gm-career">
@@ -252,18 +256,22 @@ export function GMCareerScreen(): JSX.Element {
                   <th>{col('Years')}</th>
                   <th className="num">Seasons</th>
                   <th className="num">Record</th>
+                  <th className="num">{t('gm.legacy.bestFinish')}</th>
+                  <th className="num">{t('gm.legacy.playoffs')}</th>
                   <th className="num">Cups</th>
                   <th className="num">Earned</th>
                   <th>End</th>
                 </tr>
               </thead>
               <tbody>
-                {[...profile.data.stints].reverse().map((s, i) => (
+                {[...profile.data.stints].map((s, i) => ({ s, l: legacy.data?.clubs[i] })).reverse().map(({ s, l }, i) => (
                   <tr key={i}>
                     <td><strong>{s.teamAbbr}</strong> <span className="muted small">{s.teamName}</span></td>
                     <td>{s.fromYear}{s.toYear ? `–${s.toYear}` : '–present'}</td>
                     <td className="num">{s.seasons}</td>
                     <td className="num">{s.record}</td>
+                    <td className="num">{l?.bestFinish ? `#${l.bestFinish}` : '—'}</td>
+                    <td className="num">{l ? l.playoffApps : '—'}</td>
                     <td className="num">{s.cupWins}</td>
                     <td className="num">{s.earnings ? fmtM(s.earnings.salary + s.earnings.bonus + s.earnings.payout) : '—'}</td>
                     <td className="muted small">{s.endReason === 'fired' ? 'Fired' : s.endReason === 'moved' ? 'Moved on' : s.endReason === 'resigned' ? 'Resigned' : '—'}</td>
@@ -274,6 +282,7 @@ export function GMCareerScreen(): JSX.Element {
           </div>
         </Panel>
       )}
+      {legacy.data && <LegacyPanel legacy={legacy.data} />}
     </section>
   )
 }

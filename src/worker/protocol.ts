@@ -62,6 +62,7 @@ export type {
   GMJobTerms,
   GMJobMarketView,
   GMRelationshipsView,
+  GMLegacyView,
   MentorshipView,
   ClubDirectionView,
   FanbaseView,
@@ -173,6 +174,7 @@ import type {
   GMJobMarketView,
   GMProfileView,
   GMRelationshipsView,
+  GMLegacyView,
   GMInterviewView,
   GMJobTerms,
   LeagueWireView,
@@ -526,6 +528,7 @@ export type WorkerRequestBody =
   | { type: 'getGMJobMarket' }
   /** Read the user GM's standing with rival clubs. */
   | { type: 'getGMRelationships' }
+  | { type: 'getGMLegacy' }
   /** Read veteran/rookie mentorships + eligible players. */
   | { type: 'getMentorships' }
   /** Pair a veteran mentor with a young mentee. */
@@ -771,6 +774,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'gmJobMarket'; gmJobMarket: GMJobMarketView }
   | { type: 'gmInterview'; gmInterview: GMInterviewView | null }
   | { type: 'gmRelationships'; gmRelationships: GMRelationshipsView }
+  | { type: 'gmLegacy'; gmLegacy: GMLegacyView }
   | { type: 'mentorships'; mentorships: MentorshipView }
   | { type: 'clubDirection'; clubDirection: ClubDirectionView }
   | { type: 'fanbase'; fanbase: FanbaseView }

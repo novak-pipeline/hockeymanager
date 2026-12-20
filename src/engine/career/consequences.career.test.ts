@@ -150,6 +150,27 @@ describe('consequences in a career', () => {
     expect(career.acceptGMJob(sure.teamId).ok).toBe(true)
   }, 240_000)
 
+  it('the Hall calls the user GM by his whole career, and the legacy page knows it', () => {
+    const { career, internals } = toSeasonEnd(91)
+    career.getGMProfile()
+    const gm = internals.gmStateInternal as unknown as { seasons: number; cupWins: number; name: string; stints: Array<{ teamName: string; seasons: number; toYear: number | null; endReason?: string }> }
+    // A long career across two clubs: well past the builders' bar.
+    gm.seasons = 16
+    gm.cupWins = 1
+    gm.stints.unshift({ ...gm.stints[0]!, teamName: 'Old Club', seasons: 7, toYear: 2010, endReason: 'moved' })
+    const before = career.getGMLegacy()
+    expect(before.hall.score).toBe(16 * 3 + 12)
+    expect(before.hall.classYear).toBeNull()
+    expect(before.clubs).toHaveLength(2)
+    const hallVote = (career as unknown as { hallVoteIfDue(): void }).hallVoteIfDue.bind(career)
+    hallVote()
+    const after = career.getGMLegacy()
+    expect(after.hall.classYear).not.toBeNull()
+    expect(after.hall.line).toContain('the Old Club and the ')
+    const mail = internals.news.find((n) => n.headline.startsWith("You're in"))
+    expect(mail?.body).toContain('16 seasons')
+  })
+
   it('a rival GM remembers a fleecing: one costs trust, a pattern costs a premium', () => {
     const gen = generateLeague({ seed: 72 })
     const career = new Career(gen, 72, gen.league.teams[0]!)

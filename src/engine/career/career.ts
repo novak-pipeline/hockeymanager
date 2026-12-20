@@ -384,6 +384,7 @@ import {
   type SeasonReviewFacts,
 } from './boardMeeting'
 import type { FiringFacts } from './gmFiring'
+import { gmHallStanding, gmHallVoteMail, gmHallNightMail, gmPlaqueLine, type GMHallFacts } from './gmLegacy'
 import {
   recordQuestions, recordFit, replyLine, internalCandidate, formerGmCandidate, decideInterview, preparedAnswers,
   type GMRecord, type ClubSituation, type Rival, type SeatKind,
@@ -483,6 +484,7 @@ import {
 } from '@engine/story/records'
 import {
   ensureHall,
+  hallDateWords,
   hallBallot,
   hallCandidateOf,
   hallEligibleYear,
@@ -1323,6 +1325,7 @@ import {
   type GMJobTerms,
   type GMJobMarketView,
   type GMRelationshipsView,
+  type GMLegacyView,
   type HallBallotRow,
   type HallMemberView,
   type HallView,
@@ -38143,7 +38146,11 @@ export class Career {
     const me = this.gmStateInternal
     const stint = me?.stints[me.stints.length - 1]
     if (me && stint && me.seasons >= Career.BUILDER_MIN_SEASONS) {
-      pool.push({ id: 'builder-gm-user', name: me.name, kind: 'gm', club: stint.teamName, seasons: me.seasons, cups: me.cupWins })
+      // His whole career, every club named (the club on file is where he did
+      // the most seasons).
+      const clubs = this.gmClubNames()
+      const main = [...me.stints].sort((a, b) => b.seasons - a.seasons)[0]?.teamName ?? stint.teamName
+      pool.push({ id: 'builder-gm-user', name: me.name, kind: 'gm', club: main, seasons: me.seasons, cups: me.cupWins, ...(clubs.length > 1 ? { clubs } : {}) })
     }
     return pool
   }
@@ -38164,6 +38171,10 @@ export class Career {
         ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
         salience: cls.entries.length > 0 ? 62 : 40,
       }).dateISO = voteISO
+    }
+    if (cls.entries.some((e) => e.id === 'builder-gm-user')) {
+      const m = gmHallVoteMail(this.gmHallFacts(cls.year, cls.inductionISO))
+      this.pushNews('award', m.headline, m.body, { teamId: this.userTeamId as string, reach: 'ownClub', salience: 88 }).dateISO = voteISO
     }
     for (const t of this.hallTies(cls)) {
       const m = hallTieMail(t, 'vote', cls.year, voteISO)
@@ -38218,6 +38229,15 @@ export class Career {
         ...(s.playerId !== undefined ? { playerId: s.playerId } : {}),
         salience: 66,
       }).dateISO = cls.inductionISO
+    }
+    if (cls.entries.some((e) => e.id === 'builder-gm-user')) {
+      const m = gmHallNightMail(this.gmHallFacts(cls.year, cls.inductionISO))
+      this.pushNews('award', m.headline, m.body, { teamId: this.userTeamId as string, reach: 'ownClub', salience: 90 }).dateISO = cls.inductionISO
+      chronicleEvent(this.chronicle, {
+        year: this.year, day: this.currentDay, kind: 'award', teamIds: [this.userTeamId as string],
+        headline: `${this.ensureGM().name} inducted into the Hall as a builder, class of ${cls.year}`,
+        userInvolved: true,
+      })
     }
     for (const t of ties) {
       const m = hallTieMail(t, 'induction', cls.year, cls.inductionISO)
@@ -40700,6 +40720,84 @@ export class Career {
     const recent = this.cq.habits.filter((h) => h.teamId === (this.userTeamId as string) && h.finalRank > 0).slice(-1)[0]
     const winning = recent && recent.finalRank <= Math.ceil(recent.teams / 2) ? 1.5 : 0
     return Math.round(Math.min(5, rep + winning))
+  }
+
+  /* ── the legacy page and the Hall (gmLegacy.ts) ── */
+
+  /** Clubs the user GM has run, in order, each once. */
+  private gmClubNames(): string[] {
+    const out: string[] = []
+    for (const s of this.ensureGM().stints) if (!out.includes(s.teamName)) out.push(s.teamName)
+    return out
+  }
+
+  /** The facts his Hall letters are written from. */
+  private gmHallFacts(classYear: number, inductionISO: string): GMHallFacts {
+    const gm = this.ensureGM()
+    const best = this.gmDraftees().sort((a, b) => b.gp - a.gp)[0]
+    return {
+      name: gm.name, seasons: gm.seasons, clubs: this.gmClubNames(), cups: gm.cupWins,
+      wins: gm.wins, losses: gm.losses, playoffApps: gm.playoffApps,
+      draftee: best && best.gp > 0 ? { name: best.player.name, gp: best.gp } : null,
+      classYear, dateWords: hallDateWords(inductionISO),
+    }
+  }
+
+  /** The GM's legacy page: clubs, draft picks who played, trades that aged,
+   *  and the Hall. */
+  getGMLegacy(): GMLegacyView {
+    const gm = this.ensureGM()
+    const abbr = (tid: string): string => this.data.teams.get(asTeamId(tid))?.abbreviation ?? tid
+    const clubs = gm.stints.map((s) => {
+      const fromHabits = this.cq.habits
+        .filter((h) => h.teamId === s.teamId && h.finalRank > 0 && h.year >= s.fromYear && (s.toYear === null || h.year <= s.toYear))
+        .reduce((m, h) => Math.min(m, h.finalRank), Infinity)
+      const best = s.bestFinish ?? (Number.isFinite(fromHabits) ? fromHabits : null)
+      return {
+        teamId: s.teamId, teamAbbr: s.teamAbbr, teamName: s.teamName, fromYear: s.fromYear, toYear: s.toYear,
+        seasons: s.seasons, record: `${s.wins}-${s.losses}`, playoffApps: s.playoffApps, cupWins: s.cupWins,
+        bestFinish: best, endReason: s.endReason ?? null,
+      }
+    })
+    const draftees = this.gmDraftees()
+      .filter((d) => d.gp > 0)
+      .sort((a, b) => b.gp - a.gp || b.pts - a.pts)
+      .slice(0, 8)
+      .map((d) => ({ playerId: d.player.id as string, name: d.player.name, teamAbbr: abbr(d.teamId), year: d.year, pick: d.pick, gp: d.gp, pts: d.pts }))
+    const graded = this.cq.trades.filter((t) => t.regrades.length > 0)
+    const last = (t: (typeof graded)[number]): (typeof t.regrades)[number] => t.regrades[t.regrades.length - 1]!
+    const margin = (t: (typeof graded)[number]): number => last(t).userScore - last(t).partnerScore
+    const won = graded.filter((t) => last(t).verdict === 'won' || last(t).verdict === 'wonBig')
+    const lost = graded.filter((t) => last(t).verdict === 'lost' || last(t).verdict === 'lostBig')
+    const line = (t: (typeof graded)[number] | undefined): GMLegacyView['trades']['best'] =>
+      t ? { name: t.name ?? `the ${t.partnerAbbr} trade`, year: t.year, partnerAbbr: t.partnerAbbr, verdict: last(t).verdict } : null
+    const hall = ensureHall(this.recordsState)
+    const cls = hall.classes.find((c) => c.entries.some((e) => e.id === 'builder-gm-user'))
+    const legacy = this.legacyNow()
+    return {
+      name: gm.name,
+      seasons: gm.seasons,
+      record: `${gm.wins}-${gm.losses}`,
+      playoffApps: gm.playoffApps,
+      cupWins: gm.cupWins,
+      presidentsTrophies: gm.presidentsTrophies,
+      legacy: { score: legacy, label: legacyLabel(legacy), turnarounds: this.cq.money.turnarounds.length },
+      clubs,
+      draftees,
+      trades: {
+        judged: graded.length,
+        won: won.length,
+        lost: lost.length,
+        best: line([...won].sort((a, b) => margin(b) - margin(a))[0]),
+        worst: line([...lost].sort((a, b) => margin(a) - margin(b))[0]),
+      },
+      hall: {
+        ...gmHallStanding(gm.seasons, gm.cupWins),
+        classYear: cls?.year ?? null,
+        inducted: !!cls?.inducted,
+        line: gmPlaqueLine({ seasons: gm.seasons, clubs: this.gmClubNames(), cups: gm.cupWins }),
+      },
+    }
   }
 
   /* ── the firing, told from the record (gmFiring.ts) ── */

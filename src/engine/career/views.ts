@@ -3071,6 +3071,45 @@ export interface GMProfileView {
   resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
 }
 
+/** The user GM's legacy: every club, the players he drafted, the trades that
+ *  aged, and where he stands with the Hall (docs/GM-CAREER-AUDIT.md). Response
+ *  to 'getGMLegacy'. Additive. */
+export interface GMLegacyView {
+  name: string
+  seasons: number
+  record: string
+  playoffApps: number
+  cupWins: number
+  presidentsTrophies: number
+  legacy: { score: number; label: string; turnarounds: number }
+  clubs: Array<{
+    teamId: string
+    teamAbbr: string
+    teamName: string
+    fromYear: number
+    toYear: number | null
+    seasons: number
+    record: string
+    playoffApps: number
+    cupWins: number
+    /** Best league finish there (1 = first); null before a season is done. */
+    bestFinish: number | null
+    endReason: 'fired' | 'moved' | 'resigned' | null
+  }>
+  /** His draft picks who have played NHL games, most games first. */
+  draftees: Array<{ playerId: string; name: string; teamAbbr: string; year: number; pick: number; gp: number; pts: number }>
+  /** Trades re-graded with hindsight. */
+  trades: {
+    judged: number
+    won: number
+    lost: number
+    best: { name: string; year: number; partnerAbbr: string; verdict: string } | null
+    worst: { name: string; year: number; partnerAbbr: string; verdict: string } | null
+  }
+  /** The builders' bar: seasons and Cups against it, and his class once named. */
+  hall: { score: number; bar: number; perSeason: number; perCup: number; seasonsToBar: number; classYear: number | null; inducted: boolean; line: string }
+}
+
 /** The owner's job interview for a GM seat (consequences phase 2, F/G). */
 export interface GMInterviewView {
   teamId: string

@@ -20,6 +20,8 @@ export interface GMJobStint {
   playoffApps: number
   cupWins: number
   endReason?: 'fired' | 'moved' | 'resigned'
+  /** Best league finish in the stint (1 = first). Additive: absent on older saves. */
+  bestFinish?: number
 }
 
 export interface GMState {
@@ -98,6 +100,7 @@ export function recordSeasonResult(gm: GMState, r: SeasonResultInput): void {
     stint.losses += r.losses
     if (r.madePlayoffs) stint.playoffApps += 1
     if (r.wonCup) stint.cupWins += 1
+    if (r.finalRank > 0) stint.bestFinish = Math.min(stint.bestFinish ?? r.finalRank, r.finalRank)
   }
 
   // Reputation delta from the season's outcome.

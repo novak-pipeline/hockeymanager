@@ -5,12 +5,14 @@
  * other clubs, and the owner's interview + contract talk when taking a job.
  */
 import { useEffect, useState } from 'react'
-import type { GMInterviewView, GMProfileView, GMJobTerms } from '../../worker/protocol'
+import type { GMInterviewView, GMLegacyView, GMProfileView, GMJobTerms } from '../../worker/protocol'
 import { Notice, Panel } from './ui'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast } from './store'
 import { askChoice } from './ChoiceDialog'
 import { t } from '../i18n'
+import { col } from '../i18n/columns'
+import { PlayerLink } from './NavContext'
 
 /** "$2.4M", "$850K". */
 export function fmtM(v: number): string {
@@ -60,6 +62,59 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
           ))}
         </div>
       </div>
+    </Panel>
+  )
+}
+
+/** The GM's legacy: the Hall, his picks who made it, his trades with hindsight. */
+export function LegacyPanel(props: { legacy: GMLegacyView }): JSX.Element {
+  const l = props.legacy
+  const h = l.hall
+  const hallText = h.inducted && h.classYear !== null
+    ? t('gm.legacy.hallIn', { year: h.classYear, line: h.line })
+    : h.classYear !== null
+      ? t('gm.legacy.hallElected', { year: h.classYear, line: h.line })
+      : h.score >= h.bar
+        ? t('gm.legacy.hallReached', { score: h.score, bar: h.bar })
+        : t('gm.legacy.hallBar', { count: h.seasonsToBar, score: h.score, bar: h.bar, perSeason: h.perSeason, perCup: h.perCup })
+  return (
+    <Panel title={t('gm.legacy.title')}>
+      <div className="small" style={{ marginBottom: 10, lineHeight: 1.5 }}>
+        <span className={`chip ${h.classYear !== null ? 'chip-success' : 'chip-accent'}`} style={{ marginRight: 6 }}>{l.legacy.label}</span>
+        {hallText}
+      </div>
+      <div className="muted small" style={{ marginBottom: 4 }}>{t('gm.legacy.drafted')}</div>
+      {l.draftees.length === 0 ? (
+        <div className="muted small" style={{ marginBottom: 10 }}>{t('gm.legacy.noDraftees')}</div>
+      ) : (
+        <table className="table" style={{ width: '100%', marginBottom: 10 }}>
+          <thead>
+            <tr><th>{col('Player')}</th><th>{col('Club')}</th><th className="num">{col('Year')}</th><th className="num">{t('gm.legacy.pick')}</th><th className="num">{col('GP')}</th><th className="num">{col('PTS')}</th></tr>
+          </thead>
+          <tbody>
+            {l.draftees.map((d) => (
+              <tr key={d.playerId}>
+                <td><PlayerLink playerId={d.playerId} name={d.name} /></td>
+                <td>{d.teamAbbr}</td>
+                <td className="num">{d.year}</td>
+                <td className="num">#{d.pick}</td>
+                <td className="num">{d.gp}</td>
+                <td className="num">{d.pts}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="muted small" style={{ marginBottom: 4 }}>{t('gm.legacy.trades')}</div>
+      {l.trades.judged === 0 ? (
+        <div className="muted small">{t('gm.legacy.noTrades')}</div>
+      ) : (
+        <div className="small" style={{ lineHeight: 1.6 }}>
+          <div>{t('gm.legacy.tradeCount', { judged: l.trades.judged, won: l.trades.won, lost: l.trades.lost })}</div>
+          {l.trades.best && <div>{t('gm.legacy.best', { name: l.trades.best.name, year: l.trades.best.year, abbr: l.trades.best.partnerAbbr })}</div>}
+          {l.trades.worst && <div>{t('gm.legacy.worst', { name: l.trades.worst.name, year: l.trades.worst.year, abbr: l.trades.worst.partnerAbbr })}</div>}
+        </div>
+      )}
     </Panel>
   )
 }

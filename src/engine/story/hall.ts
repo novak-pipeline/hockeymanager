@@ -42,8 +42,8 @@ const WAIT_CREDIT_CAP = 11
 const MOOD_SWING = 2.5
 /** Builders: seasons in the chair and Cups won there. */
 export const BUILDER_BAR = 55
-const BUILDER_PER_SEASON = 3
-const BUILDER_PER_CUP = 12
+export const BUILDER_PER_SEASON = 3
+export const BUILDER_PER_CUP = 12
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -103,6 +103,8 @@ export interface HallBuilder {
   cups: number
   /** Last season in the job; absent while he is still in it. */
   lastYear?: number
+  /** Every club he ran, in order, when more than one (the plaque names them all). */
+  clubs?: string[]
 }
 
 export interface HallState {
@@ -280,7 +282,8 @@ export function hallLine(c: Pick<HallCandidate, 'position' | 'careerGames' | 'ca
 function builderLine(b: HallBuilder): string {
   const job = b.kind === 'coach' ? 'head coach' : 'general manager'
   const cups = b.cups === 0 ? '' : b.cups === 1 ? ', one Cup' : `, ${b.cups} Cups`
-  return `${b.seasons} seasons as ${job} of the ${b.club}${cups}`
+  const where = b.clubs && b.clubs.length > 1 ? prosaicList(b.clubs.map((c) => `the ${c}`)) : `the ${b.club}`
+  return `${b.seasons} seasons as ${job} of ${where}${cups}`
 }
 
 function honoursSentence(state: RecordsState, id: string): string {

@@ -774,6 +774,10 @@ export class SimClient {
     return this.send({ type: 'getGMRelationships' })
   }
 
+  getGMLegacy(): Promise<WorkerResponse> {
+    return this.send({ type: 'getGMLegacy' })
+  }
+
   setMentorEnabled(on: boolean): Promise<WorkerResponse> {
     return this.send({ type: 'setMentorEnabled', on })
   }
