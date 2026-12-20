@@ -40,6 +40,7 @@ import {
   HEADLINE_MIN_VALUE,
   LATE_PICK_GAP,
   MIN_SHOP_VALUE,
+  isRental,
   onIceValue,
   perriPickValue,
   pickValue,
@@ -562,9 +563,13 @@ function closeVeteranDeal(
   if (!chosen) { args.why?.(`sellVeteran:reject`); return null }
   const parts = [...chosen.map(pickLabel), ...(kid ? [`${kid.position} ${kid.name}`] : []), ...(youngster ? [`${youngster.position} ${youngster.name}`] : []), ...(filler ? [`${filler.position} ${filler.name} (salary)`] : [])]
   const isGoalie = vet.position === 'G'
+  // "Rental" and "for the run" only for a man whose deal ends this season and
+  // who can walk in July (isRental): the rental market also moves men with a
+  // year left, and they go "with term".
+  const expiring = vet.contract.yearsRemaining <= 1 && isRental(vet)
   const retainNote = retained > 0 ? ` ${seller.team.abbreviation} retain ${money(retained)}.` : ''
   return {
-    shape: isGoalie ? 'goalie' : kid || youngster ? 'prospectFor' : 'rental',
+    shape: isGoalie ? 'goalie' : kid || youngster || !expiring ? 'prospectFor' : 'rental',
     sellerTeamId: seller.team.id,
     buyerTeamId: buyer.team.id,
     playerIds: [vet.id],
@@ -575,9 +580,9 @@ function closeVeteranDeal(
     summary: `${seller.team.abbreviation} send ${vet.position} ${vet.name} to ${buyer.team.abbreviation} for ${parts.join(' and ')}.${retainNote}`,
     rationale: {
       seller: seller.posture === 'rebuild'
-        ? `${seller.persona.name} keeps selling — ${rental ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
+        ? `${seller.persona.name} keeps selling — ${expiring ? 'an expiring veteran is a pick wearing skates' : 'term on a veteran is years the rebuild does not need'}${kid ? `, and he wanted a kid back` : seller.persona.pickHoarding >= 0.6 ? ', and he wanted picks, as ever' : ''}`
         : `${seller.persona.name} is retooling on the fly`,
-      buyer: `${buyer.persona.name}${buyer.persona.aggression >= 0.65 ? ', all in,' : ''} adds a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${rental ? 'for the run' : 'with term'} — ${vet.name} beats what he had`,
+      buyer: `${buyer.persona.name}${buyer.persona.aggression >= 0.65 ? ', all in,' : ''} adds a ${isGoalie ? 'goalie' : g === 'D' ? 'defenceman' : 'forward'} ${expiring ? 'for the run' : 'with term'} — ${vet.name} beats what he had`,
     },
   }
 }
