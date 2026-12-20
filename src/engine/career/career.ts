@@ -1779,6 +1779,10 @@ const NEAR_MISS_FLOOR = 6
 /** The desk says "they rate him above the market" when their keep price on
  *  their man is at least this much over his market value. */
 const WHY_KEEP_OVER = 1.08
+/** A no-trade player asked to waive for us starts here and says yes at
+ *  NTC_APPROACH_YES once his reasons are added (askClubApproachNtc). */
+const NTC_APPROACH_BASE = 0.35
+const NTC_APPROACH_YES = 0.5
 /** ...and "two pieces don't add up to one" when they count our side at less
  *  than this share of its pieces' market values added up. */
 const WHY_TWO_FOR_ONE_SHARE = 0.8
@@ -27047,9 +27051,7 @@ export class Career {
       players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))),
       picks: this.pickByIds(proposal.receivePickIds),
     }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     const nonRosterIds = this.farmIdsIn(give.players, receive.players, partnerId)
     const charSum = (s: string): number => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h }
     const stableKey = [...proposal.givePlayerIds, ...proposal.givePickIds, ...proposal.receivePlayerIds, ...proposal.receivePickIds]
@@ -27121,9 +27123,7 @@ export class Career {
     if (give.players.length + give.picks.length === 0 || receive.players.length + receive.picks.length === 0) {
       return { gmName, lean: 'cool', line: 'There’s nothing here for me to react to yet — put something on both sides.' }
     }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     const nonRosterIds = this.farmIdsIn(give.players, receive.players, partnerId)
     // Stable gauge RNG: derived from the package so repeated gauges match and it
     // never touches the live proposal counter.
@@ -27212,7 +27212,7 @@ export class Career {
     return evaluateProposal({
       give, receive, partnerTeam: partner, partnerPlayers: this.data.players,
       rng: this.rngFor(7021, this.currentDay),
-      waivedNtcIds: new Set(give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string)),
+      waivedNtcIds: this.ntcClearedIds(give.players, receive.players),
       nonRosterIds: this.farmIdsIn(give.players, receive.players, partnerId),
       year: this.year,
       relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
@@ -27856,9 +27856,7 @@ export class Career {
       give.players.map((p) => p.id),
     )
     if (capBlocked) return { verdict: 'reject', message: capBlocked, counter: null }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     // The conversation this proposal belongs to. If he walked away from this
     // exact pursuit, he isn't picking up yet — and he says so in his own voice.
     const tKey = threadKey(partnerId as string, proposal.receivePlayerIds, proposal.receivePickIds)
@@ -28530,7 +28528,8 @@ export class Career {
     if (p.ntcWaived) return true
     // A limited list: only the clubs he named can he refuse.
     if (p.contract.clause === 'modified' && p.contract.noTradeList) {
-      return !p.contract.noTradeList.includes(destTeamId as string)
+      return !p.contract.noTradeList.includes(destTeamId as string) ||
+        (p.tradeAcceptTeams ?? []).some((id) => (id as string) === (destTeamId as string))
     }
     return (p.tradeAcceptTeams ?? []).some((id) => (id as string) === (destTeamId as string))
   }
@@ -28624,6 +28623,74 @@ export class Career {
       `${p.name} would accept a trade to: ${teams.map((t) => t.name).join(', ')}. A deal to any of them clears his no-trade clause.`,
       { playerId, teamId: this.userTeamId as string })
     return { ok: true, teams, message: `${p.name} would waive his clause for ${teams.length} clubs.` }
+  }
+
+  /** No-trade clauses already cleared for this deal: ours (checked against the
+   *  destination before we get here) and theirs when he has agreed to come to
+   *  us ({@link askClubApproachNtc}, or a list that leaves us off). */
+  private ntcClearedIds(give: Player[], receive: Player[]): Set<string> {
+    return new Set([
+      ...give.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
+      ...receive.filter((p) => p.contract.noTradeClause && this.playerWaivesTo(p, this.userTeamId)).map((p) => p.id as string),
+    ])
+  }
+
+  /**
+   * The GM asks the club that holds a no-trade player to take it to his agent:
+   * would he waive to come here? The player decides from real state: where
+   * each club is headed (a Cup run or a rebuild), his age, his role where he
+   * is, his loyalty to the club that drafted him, and his mood. A yes adds us
+   * to the clubs he would accept, so a deal with us clears his clause. The
+   * small personal swing is drawn once a season, so asking again only gets a
+   * different answer when something real has changed.
+   */
+  askClubApproachNtc(playerId: string): { ok: boolean; verdict: 'granted' | 'refused'; message: string } {
+    const pid = asPlayerId(playerId)
+    const p = this.data.players.get(pid)
+    const holderId = p ? this.holderOrgOf(pid) : null
+    if (!p || !holderId || holderId === this.userTeamId) return { ok: false, verdict: 'refused', message: 'He is not on another club.' }
+    const holder = this.data.teams.get(holderId)!
+    if (!p.contract.noTradeClause || this.playerWaivesTo(p, this.userTeamId)) {
+      return { ok: true, verdict: 'granted', message: `${p.name} can be traded to the ${this.userTeam.name}. His clause does not stand in the way.` }
+    }
+    if (!this.tradingOpen()) return { ok: false, verdict: 'refused', message: 'The trade market is closed.' }
+    const ranks = this.strengthRanks()
+    const ours = this.clubPostureFor(this.userTeamId, ranks).posture
+    const theirs = this.clubPostureFor(holderId, ranks).posture
+    const role = clubRoleOf(p, holder, this.data.players)
+    const vet = p.age >= 31
+    const drafted = p.nhlDrafted === true && p.draftClub === holder.name
+    // Each reason pulls one way; the strongest one in the direction of the
+    // answer is the one his agent gives.
+    const reasons: Array<{ w: number; yes: string; no: string }> = [
+      { w: ours === 'contend' ? (vet ? 0.4 : 0.25) : ours === 'rebuild' ? (vet ? -0.4 : -0.25) : 0,
+        yes: vet ? `He is ${p.age} and wants a real run at a Cup, and the ${this.userTeam.name} can give him one.` : `He likes where the ${this.userTeam.name} are headed this spring.`,
+        no: vet ? `He is ${p.age} and is not going to spend what he has left on a rebuild.` : `He does not want to join a club that is rebuilding.` },
+      { w: theirs === 'rebuild' ? 0.15 : theirs === 'contend' ? -0.15 : 0,
+        yes: `The ${holder.name} are rebuilding and he does not want to sit through it.`,
+        no: `The ${holder.name} are chasing a Cup and he wants to be there for it.` },
+      { w: role === 'key' ? -0.15 : role === 'regular' || role === 'depth' || role === 'fringe' ? 0.1 : 0,
+        yes: `He is further down the depth chart in ${holder.name} colours than he wants to be.`,
+        no: `He is one of the men the ${holder.name} build around, and he wants to stay.` },
+      { w: p.personality.loyalty >= 15 ? (drafted ? -0.3 : -0.2) : p.personality.loyalty <= 8 ? 0.1 : 0,
+        yes: `He has no strong ties keeping him with the ${holder.name}.`,
+        no: drafted ? `The ${holder.name} drafted him, and he means to finish what he started there.` : `He is loyal to the ${holder.name} and means to stay.` },
+      { w: p.morale < 40 ? 0.2 : p.morale > 70 ? -0.1 : 0,
+        yes: `He has not been happy with the ${holder.name} for a while.`,
+        no: `He is happy with the ${holder.name}.` },
+    ]
+    const swing = this.rngFor(7033, this.year, Career.pidNum(playerId)).float(-0.1, 0.1)
+    const score = NTC_APPROACH_BASE + reasons.reduce((acc, r) => acc + r.w, 0) + swing
+    const yes = score >= NTC_APPROACH_YES
+    const lead = [...reasons].sort((a, b) => (yes ? b.w - a.w : a.w - b.w))[0]!
+    const why = yes ? (lead.w > 0 ? lead.yes : '') : (lead.w < 0 ? lead.no : '')
+    if (yes) {
+      p.tradeAcceptTeams = [...(p.tradeAcceptTeams ?? []).filter((t) => t !== this.userTeamId), this.userTeamId]
+      return { ok: true, verdict: 'granted',
+        message: `The ${holder.name} took it to his agent. ${p.name} will waive his clause for a trade to the ${this.userTeam.name}.${why ? ` ${why}` : ''} The price is still theirs to set.` }
+    }
+    return { ok: true, verdict: 'refused',
+      message: `The ${holder.name} took it to his agent. ${p.name} will not waive for the ${this.userTeam.name}.${why ? ` ${why}` : ''}` }
   }
 
   /**
@@ -42211,7 +42278,11 @@ export class Career {
           ...b,
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
-          noTradeClause: p.contract.noTradeClause,
+          // Locked only while the clause still blocks this move: ours until he
+          // waives or names clubs, theirs until he agrees to come to us.
+          noTradeClause: p.contract.noTradeClause && (isUserTeam
+            ? !p.ntcWaived && !(p.tradeAcceptTeams ?? []).length
+            : !this.playerWaivesTo(p, this.userTeamId)),
           tradeValue: Math.round(value * 10) / 10,
           valueEstimated: estimated,
           valueDrivers: drivers,

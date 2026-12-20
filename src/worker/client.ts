@@ -515,6 +515,10 @@ export class SimClient {
     return this.send({ type: 'setJerseyNumber', playerId, number })
   }
 
+  askClubApproachNtc(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'askClubApproachNtc', playerId })
+  }
+
   askAgentWaiveNtc(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'askAgentWaiveNtc', playerId })
   }
