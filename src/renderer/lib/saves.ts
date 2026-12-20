@@ -8,6 +8,7 @@
  */
 import { validateSnapshot } from '@engine/career/serialize'
 import type { CareerSnapshot, SaveSlotInfo } from '@engine/career/views'
+import { careerMods } from './mods'
 
 /** Header fields the main process lifts out of each save for listing. */
 export interface SaveHeader {
@@ -77,7 +78,9 @@ function bridge(): HockeyBridge['saves'] {
 }
 
 export async function saveCareer(slot: string, snapshot: CareerSnapshot): Promise<void> {
-  await bridge().write(slot, JSON.stringify(snapshot))
+  // The worker knows nothing of mods; the renderer stamps the career's mod list (docs/WORKSHOP.md).
+  const mods = careerMods()
+  await bridge().write(slot, JSON.stringify(mods ? { ...snapshot, mods } : snapshot))
 }
 
 export async function loadCareer(slot: string): Promise<CareerSnapshot> {

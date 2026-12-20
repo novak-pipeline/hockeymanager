@@ -11,21 +11,40 @@ owned by their respective rights holders and cannot be included in the base game
 ## Folder layout
 
 A mod lives inside the `mods/` folder next to the game executable. Each mod
-gets its own named sub-folder:
+gets its own named sub-folder with a `mod.json` manifest:
 
 ```
 mods/
   my-roster-pack/
-    database.json          ← the structured league database (required)
+    mod.json               ← the manifest: id, title, author, version, kind… (see docs/WORKSHOP.md)
+    preview.png            ← Workshop preview (optional, 1 MB at most)
+    database.json          ← the structured league database (database and era mods)
     faces/
       <faceId>.png         ← player face images (optional)
     logos/
       <logoId>.png         ← team logo images (optional)
+    kits.json              ← club colour overrides (kits mods, optional)
 ```
 
-The game scans `mods/` on startup and lists available mods on the New Career
-screen. Selecting a mod loads its `database.json` and resolves face/logo images
-from the same sub-folder.
+A minimal `mod.json`:
+
+```json
+{ "manifestVersion": 1, "id": "my-roster-pack", "title": "My Roster Pack", "author": "Community User",
+  "version": "1.0.0", "gameVersion": "*", "kind": "database" }
+```
+
+`kind` is one of `database`, `facepack`, `kits` or `era`. The full format (dependencies, conflicts, load order,
+preview, game-version ranges), the safety rules and the upload steps are in **docs/WORKSHOP.md**; two fictional
+example mods are in `examples/mod-examples/`. Folders made before `mod.json` still load.
+
+The game scans `mods/` on startup. The **Mods** screen (title menu) lists every mod, switches them on and off,
+sets the load order (lower in the list wins) and says plainly when one is missing a dependency or clashes with
+another. Running database and era mods show up on the New Career screen. Selecting one loads its `database.json`
+and resolves face/logo images from the running mods.
+
+Mods are data only: JSON, PNG/JPEG, OGG and text. The game never runs a file from a mod, and **Prepare for
+upload** (Mods screen, or `node scripts/modding/prepare-upload.mjs <folder>`) strips anything else before you share
+a mod.
 
 **Save-game persistence:** the `database.json` contents are embedded in the
 career save file when a new career is started. Deleting the mod folder after

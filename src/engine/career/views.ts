@@ -3588,6 +3588,8 @@ export interface CareerSnapshot {
   storylines?: import('@engine/story/storylines').StorylineState
   /** The first-season mentor (docs/MENTOR.md). Optional/additive: absent = mentor off (old save). */
   mentor?: import('./mentor').MentorState
+  /** The mods the career runs with (docs/WORKSHOP.md): its database mod plus the facepacks/kits running when it was saved. Stamped by the renderer at save time, compared on load. Optional/additive: absent = saved before mods were tracked. */
+  mods?: import('@domain/modManifest').SaveModRef[]
   /** Rivalry heat carried between meetings (league/heatLedger.ts). Optional/additive — absent = no history. */
   heatLedger?: import('@engine/league/heatLedger').HeatLedgerState
   /** An international tournament in progress (loop audit F18). Optional/additive. */

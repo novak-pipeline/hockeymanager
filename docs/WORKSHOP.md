@@ -1,0 +1,189 @@
+# Steam Workshop: mods as packages
+
+Owner-approved item: "Steam Workshop for mods (databases, face packs, jerseys, era databases)." This note is the
+design, what is built, and the steps only the owner can take. Built 2026-12-20 on branch `improve-loop` work.
+
+**State:** the game side is built and tested behind a `ModSource` interface. The local mods folder is the only
+source today; the Workshop source is a stub that returns nothing until the Steamworks SDK is approved. No
+Steamworks account, app ID, key or SDK was touched, and nothing was installed.
+
+---
+
+## 1. The package format
+
+A mod is one folder with a `mod.json` manifest beside its data:
+
+```
+lakeland-league/
+  mod.json          the manifest (required for new mods)
+  preview.png       Workshop preview, PNG or JPEG, 1 MB at most
+  database.json     database / era mods: the league (MODDING.md schema)
+  faces/<faceId>.png   face packs (any mod may carry faces)
+  logos/<logoId>.png   club logos
+  kits.json         kits mods: club colours (below)
+  skin-tones.json   faceId -> 0..7 (MODDING.md)
+  readme.txt        optional notes
+```
+
+### mod.json
+
+```jsonc
+{
+  "manifestVersion": 1,                 // must be 1
+  "id": "lakeland-league",              // 3-64 chars: a-z 0-9 and dashes; stable forever (NOT the folder name:
+                                        // Workshop folders are item numbers)
+  "title": "Lakeland Hockey League",    // 1-128 chars (Steam's title limit)
+  "author": "Your name",                // 1-64 chars
+  "version": "1.0.0",                   // x.y.z
+  "gameVersion": ">=1.0.0 <2.0.0",      // range of game versions: "*", "1.2.3", or comparators >= <= > < =
+  "kind": "database",                   // database | facepack | kits | era
+  "description": "…",                   // optional, up to 8000 chars (Steam's limit)
+  "season": "1987-88",                  // optional label for database/era mods
+  "dependencies": ["lakeland-league@>=1.0.0", { "id": "other-mod", "version": "*" }],
+  "conflicts": ["some-other-kits"],     // mods that must not run alongside
+  "loadOrder": "normal",                // first | normal | last: where a NEW mod lands in the order
+  "preview": "preview.png",             // inside the folder
+  "tags": ["fictional"]
+}
+```
+
+Validation (`src/domain/modManifest.ts validateManifest`) lists every problem with its field named
+("title: required", "kind: one of database, facepack, kits, era"), not just the first.
+
+Folders from before `mod.json` (the owner's `mods/nhl-ehm` until today) still load: the game makes a manifest up
+from what is inside (database.json meta → title/author/season; faces/ → facepack; logos/ or kits.json → kits) and
+the Mods screen says so. `mods/nhl-ehm/mod.json` was written 2026-12-20 (git-ignored like the rest of `mods/`).
+
+### kits.json
+
+```json
+{ "teams": { "lhl-team-1": { "primary": "#111111", "secondary": "#FCAF17" }, "WPT": { "primary": "#007A78", "logoId": "Westpoint_Thunder" } } }
+```
+
+Keys are a club's `externalId` or abbreviation (affiliates by `externalId`). Running kits mods are applied, in
+load order, to a database mod when a career is built from it. Full kit specs (stripes, yokes, crests) are not in
+this format yet: see §6.
+
+### Load order and what runs
+
+The Mods screen keeps the player's order (`<userData>/mods-state.json`: switched-off ids + order). New mods land by
+their `loadOrder` hint, each after any new mod it depends on. **Later mods win** when two change the same thing
+(faces, logos, skin tones and kit colours are looked up from the last running mod first).
+
+A mod is **held back** (listed, not loaded) when: its manifest is broken; its `gameVersion` range excludes this
+game; a dependency is missing, switched off, too old or itself held back; it conflicts with a mod that loads before
+it; or its id duplicates one already found (local wins over Workshop). A dependency loading *after* its dependant
+is a warning only. All of it is in `resolveMods`, pure and tested.
+
+### Saves
+
+Every save now carries `mods` (CareerSnapshot, additive): the database mod the career was built from plus the face
+packs and kits running. On load the game compares that with what runs now and asks before loading ("Different
+mods": not running / other version / running now but not then). Rosters live inside the save, so a missing
+database mod never breaks a career; only faces, logos and colours change.
+
+---
+
+## 2. Where the code is
+
+| File | What |
+|---|---|
+| `src/domain/modManifest.ts` | Manifest type + validation, version ranges, load order, dependency/conflict resolution, save diff, safe paths, defensive JSON |
+| `src/main/modFiles.ts` | File types allowed, size caps, PNG/JPEG/OGG/UTF-8 sniffing, confined path resolution, bounded walk |
+| `src/main/modCatalog.ts` | `ModSource` (`LocalFolderSource`, `WorkshopSource` stub), reading a folder, player state, the catalog, kits.json |
+| `src/main/modPackage.ts` | Prepare for upload: checks, strip, manifest + preview, `content/` + checklist |
+| `src/main/mods.ts` | IPC: `mods:catalog`, `mods:setState`, `mods:preview`, `mods:prepare`, `mods:openFolder`; faces/logos/skin tones from running mods |
+| `src/renderer/screens/ModsScreen.tsx` | The Mods screen (title menu → Mods; New Career → Manage mods) |
+| `scripts/modding/prepare-upload.mjs` | Prepare for upload from the command line |
+| `scripts/dev/mods-snap.mjs` | Photographs the screen on fictional fixture mods in a scratch profile |
+| `examples/mod-examples/` | Two fictional example mods (a league and a kits mod that depends on it) |
+
+---
+
+## 3. Safety: mods are data only
+
+- **No code runs from a mod.** The game reads JSON, PNG/JPEG and OGG; nothing is imported, evaluated or launched.
+  A test greps the mod code for `require(`, `import(`, `eval(`, `new Function`, `child_process`, `vm`, `spawn(`.
+  Programs and scripts found in an installed mod are listed on the Mods screen ("Carries 2 files the game never
+  runs") and never packaged.
+- **Paths stay inside the mod folder.** Every path a mod names (preview, faces, logos, database) goes through
+  `isSafeRelativePath` (no `..`, absolute or drive paths, device names like `con`, alternate data streams, more than
+  8 levels) and `resolveInside`, which also follows symlinks/junctions and refuses any whose real target leaves the
+  folder. The folder walk never follows links. faceId/logoId keep their strict character allowlist.
+- **Size caps:** mod.json 64 KB, database.json 160 MB, other JSON 8 MB, images 4 MB and 4096 px a side, preview
+  1 MB, audio 8 MB, text 1 MB, 60,000 files and 2 GB a mod. Checked before reading.
+- **JSON parsed defensively:** `parseJsonSafe` caps size before parsing, tolerates a BOM, drops `__proto__` /
+  `constructor` / `prototype` keys and caps nesting depth with an iterative walk (no stack overflow). Never throws.
+  Cost on the 37 MB real-roster database: ~15 ms over a plain parse.
+- **Content, not names:** an image must be a real PNG/JPEG matching its extension; `.ogg` must start `OggS`; text
+  must be clean UTF-8 with no NUL bytes.
+
+Tests: `src/main/modSafety.test.ts` (each rule above), plus `src/domain/modManifest.test.ts`, `src/main/modCatalog.test.ts` and `src/main/modPackage.test.ts` (what packaging strips).
+
+---
+
+## 4. Creators: Prepare for upload
+
+On the Mods screen select a local mod and press **Prepare for upload**, or run:
+
+```
+node scripts/modding/prepare-upload.mjs <modFolder> [--out <dir>] [--init] [--title ..] [--author ..] [--version x.y.z] [--kind ..]
+```
+
+It reads the mod folder (never changes it, except `--init` saving a newly written mod.json into it) and writes:
+
+```
+<out>/content/      the mod as players will get it: mod.json + kept files + preview
+<out>/preview.png   the Workshop preview
+<out>/checklist.txt every check, every file left out and why, the pre-upload checklist
+<out>/report.json
+```
+
+In the game `<out>` is `<userData>/workshop-staging/<id>`. It strips executables/scripts, links, backups and hidden
+files (`*.bak*`, dotfiles, Thumbs.db), file types a mod does not carry, oversize files and files whose contents do
+not match their type; checks every JSON parses; runs database.json through the game's own loader
+(`validateModDatabase`); flags non-square faces; writes mod.json when missing and a plain preview when there is
+none. It only ever clears an output folder it made itself (marker file `.dhm-upload`).
+
+---
+
+## 5. Owner steps for the Workshop (only you can do these)
+
+None of this has been done. In order:
+
+1. **Steamworks partner account and the app.** The app ID comes with the Steam Direct fee (docs/RELEASE-PLAN.md).
+2. **Turn on Workshop** for the app: Steamworks → App Admin → Workshop → enable "Steam Workshop"; choose
+   "Single item per file, user-uploaded" (ISteamUGC); publish the change.
+3. **Workshop tags** (App Admin → Workshop → tags): `database`, `era`, `facepack`, `kits` (the manifest `kind`),
+   so players can filter.
+4. **Legal agreement:** set the Workshop legal agreement and make sure the store page says real-roster mods are
+   community-made (MODDING.md legal note).
+5. **Approve the SDK route.** The game needs a Steamworks binding in the main process. The options are native
+   modules (steamworks.js, greenworks), which run install scripts and ship binaries: that is a supply-chain
+   decision for you (feedback: pin exact versions, `--ignore-scripts`, no native postinstall). Nothing is
+   installed until you say which.
+6. **Then, in code (one session):**
+   - `WorkshopSource` (`src/main/modCatalog.ts`): `available()` = Steam running and the SDK loaded;
+     `folders()` = `ugc.getSubscribedItems()` → for each item `getItemInstallInfo(id).folder`. Everything else
+     (validation, safety, load order, the Mods screen, saves) already treats those folders like local ones.
+   - An **Upload** button beside Prepare for upload: `createItem()` once (store the returned item id in the mod
+     folder's `workshop.json`), then `submitItemUpdate` with `content/` as the content folder,
+     `preview.png` as the preview, title/description from mod.json, tags from `kind`.
+   - Subscribe/unsubscribe events → `getCatalog(true)`.
+7. **Steam Cloud:** `mods-state.json` lives beside the saves but outside `saves/`; leave it out of Auto-Cloud
+   (a Workshop subscription list is per machine).
+
+---
+
+## 6. Not done yet
+
+- The Workshop itself (§5).
+- Full kit specs in kits.json (stripes, yoke, collar, crest shapes from `src/domain/clubIdentity.ts`); kits mods
+  change primary/secondary colours and logo ids today.
+- Kits for the fictional world (kits.json applies to mod databases; the fictional league's identities come from the
+  generator).
+- An era database is treated like a database (own label and tag). Its season's cap goes in the database's own
+  `rules.salaryCap` (ModRules); other era rules (no cap at all, old playoff formats) are not modelled.
+- The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
+  `rules.salaryCap` in its database.json would settle that.
+- Changing mods mid-career: the Mods screen is on the title and New Career screens only.

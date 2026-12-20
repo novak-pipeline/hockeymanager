@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "lakeland-league",
+  "title": "Lakeland Hockey League",
+  "author": "Dynasty Hockey Manager",
+  "version": "1.0.0",
+  "gameVersion": ">=0.0.1 <2.0.0",
+  "kind": "database",
+  "season": "2026-27",
+  "description": "A four-club fictional league: Northport, Southgate, Eastville and Westpoint. The example roster mod from MODDING.md, packaged the way the Workshop takes it.",
+  "loadOrder": "normal",
+  "tags": [
+    "fictional",
+    "example"
+  ],
+  "preview": "preview.png"
+}

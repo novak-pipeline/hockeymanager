@@ -1,0 +1,12 @@
+{
+  "teams": {
+    "lhl-team-1": {
+      "primary": "#111111",
+      "secondary": "#FCAF17"
+    },
+    "WPT": {
+      "primary": "#007A78",
+      "secondary": "#F2F2F2"
+    }
+  }
+}
