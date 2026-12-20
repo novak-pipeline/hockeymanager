@@ -57,7 +57,7 @@ German Continue labels are kept to about 23 characters: "Weiter — Camp-Testspi
 ## Slice 2 (done 2026-12-20): five more languages, prose per variant, the slot gate
 
 **UI languages:** `fr` (Québec/RDS vocabulary), `sv` (SHL/C More), `fi` (Liiga/MTV), `cs` (ČT sport/iSport),
-`ru` (KHL TV/sports.ru) join `en` and `de`: all 826 keys each (`src/renderer/i18n/<lang>.ts`, typed
+`ru` (KHL TV/sports.ru) join `en` and `de`: all 993 keys each (826 at the slice, plus the QoL branch's 166 translated 2026-12-20: save recovery, accessibility, shortcuts, problem report, rating help, the GM Encyclopedia) (`src/renderer/i18n/<lang>.ts`, typed
 `PartialMessages`). German must stay complete; the slice-2 languages may trail English by at most 3% of the
 keys (a key added on another branch merges cleanly and shows English until translated, never raw). The
 picker in Settings lists all seven by their own names; the choice persists in localStorage `hm.language`.
@@ -335,3 +335,22 @@ speaker confirms or rewrites, then deletes the mark. Regenerate the prose half w
 | ru | prose `gs.cb.d` | 'От минус {deficit}' keeps the deficit a bare number; check it reads as a headline |
 | ru | prose `gs.cb.ot.b` | 'второе очко' for 'the extra point' (the point for the OT win) |
 | ru | prose `pn.bn.e` | 'дирижировал игрой' for 'runs the show': check the idiom |
+| fr | UI `keys.matchClip` | "clip" wording for saving a moment may read oddly |
+| fr | UI `help.attr.stickChecking` | poke check has no settled Québec term; rendered as "coups de bâton pour déposséder" |
+| fr | UI `ency.rfaUfa.title` | JAAC/JASC acronyms; RDS often spells out "joueur autonome avec/sans compensation" |
+| fr | UI `ency.elc.body` | the ELC slide rendered as "glissement"; RDS usage uncertain |
+| sv | UI `keys.reportShortlist` | nav.shortlist is "Bevakningslista", which also reads as watch list; shortlist and watch list may need two words |
+| sv | UI `help.attr.blocker` | stöthandskesidan; broadcasters also say "brädsidan" |
+| sv | UI `ency.offerSheets.title` | kept English "offer sheet" as Swedish NHL coverage does; no Swedish term |
+| sv | UI `ency.elc.body` | the ELC slide kept as "sliden" |
+| fi | UI `help.attr.slapShot` | "lämäri" is broadcast slang; written style may prefer "lyöntilaukaus" |
+| fi | UI `ency.offerSheets.title` | offer sheet kept English as Finnish NHL coverage does |
+| fi | UI `ency.elc.body` | the ELC slide rendered as "liukuminen" |
+| cs | UI `help.attr.slapShot` | "golfák" is colloquial; ČT also writes "střela golfovým úderem" |
+| cs | UI `help.attr.stickChecking` | poke check rendered as "vypíchnutí puku" |
+| cs | UI `ency.offerSheets.title` | offer sheet kept English as Czech NHL coverage does |
+| cs | UI `ency.elc.body` | the ELC slide rendered as "posun smlouvy (slide)" |
+| ru | UI `help.attr.deflections` | "подставки" vs "переправления" for deflections |
+| ru | UI `help.attr.stickChecking` | poke check rendered descriptively |
+| ru | UI `ency.offerSheets.title` | spelling varies: "офер-шит" / "оффер-шит" |
+| ru | UI `ency.elc.body` | the ELC slide rendered as "сдвиг контракта" |
