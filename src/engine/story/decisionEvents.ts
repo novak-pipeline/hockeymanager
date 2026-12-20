@@ -199,7 +199,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `Your captain, {last}, asks for five minutes`,
     scene:
-      `{last} asked for five minutes and used all of them. "The room's fine. But the guys see how the young ones are getting ` +
+      `{name} asked for five minutes and used all of them. "The room's fine. But the guys see how the young ones are getting ` +
       `treated, and they're waiting to see if anyone says anything. So I'm saying something."`,
     options: [
       {
@@ -230,7 +230,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 3,
     headline: `{last} says he can play hurt`,
     scene:
-      `The physio's report is careful. {last} is not. "It's manageable. I want to play." The medical staff won't ` +
+      `The physio's report is careful. {name} is not. "It's manageable. I want to play." The medical staff won't ` +
       `say no outright. They've written "GM's call" at the bottom of the report.`,
     options: [
       {
@@ -253,7 +253,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `A column singles out {last}`,
     scene:
-      `A columnist wrote that your club has "no identity and no urgency," named {last} as the example, and asked ` +
+      `A columnist wrote that your club has "no identity and no urgency," named {name} as the example, and asked ` +
       `whether the GM has a plan. You have three messages about it. So does he.`,
     options: [
       {
@@ -285,7 +285,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     speaker: 'agent',
     headline: `{last}'s agent offers an early extension`,
     scene:
-      `{last}'s agent floated something unusual: sign the extension now, a year early, below what he'll be worth ` +
+      `{name}'s agent floated something unusual: sign the extension now, a year early, below what he'll be worth ` +
       `if the season keeps going like this. "He likes it here. That discount has an expiry date, and it's June."`,
     options: [
       {
@@ -318,7 +318,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `{last} wants to talk about getting pulled`,
     scene:
-      `{last} caught you in the hallway, still in his gear. "Third time this month you've pulled me. ` +
+      `{name} caught you in the hallway, still in his gear. "Third time this month you've pulled me. ` +
       `I can wear that. But I need to know if you're pulling the goalie or pulling me."`,
     options: [
       {
@@ -377,7 +377,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 3,
     headline: `{last} wants to play through the injury`,
     scene:
-      `The physio's report says {last} sits two weeks. {last} says he's playing. "Two weeks is a guess. ` +
+      `The physio's report says {name} sits two weeks. {last} says he's playing. "Two weeks is a guess. ` +
       `I've played through worse and you know it."`,
     options: [
       {
@@ -530,7 +530,7 @@ DECISION_EVENTS.push(
     weight: 4,
     headline: `Two clubs call about {last}`,
     scene:
-      `Two clubs have called about {last} in two days, and the second offer was serious. He's {age}, on an expiring ` +
+      `Two clubs have called about {name} in two days, and the second offer was serious. He's {age}, on an expiring ` +
       `deal, and one of the three best players in your room. The deadline is Friday.`,
     options: [
       {
@@ -562,7 +562,7 @@ DECISION_EVENTS.push(
     scene:
       `The owner's office called before the ticket report reached you. Attendance is down, season-ticket renewals ` +
       `open in three weeks, and he wants "something to announce." Not a plan. An announcement. He brought up ` +
-      `{last} without being asked. Twenty minutes later {last} is at your door. Somebody in the building talks.`,
+      `{name} without being asked. Twenty minutes later {last} is at your door. Somebody in the building talks.`,
     options: [
       {
         id: 'make-a-move',
@@ -590,7 +590,7 @@ DECISION_EVENTS.push(
     weight: 3,
     headline: `The crease question reaches your office`,
     scene:
-      `{last} is under .900 for the season, and your backup has been the better goalie for a month. ` +
+      `{name} is under .900 for the season, and your backup has been the better goalie for a month. ` +
       `{last} hasn't asked for a night off. The goalie coach says he's "stopped sleeping."`,
     options: [
       {
@@ -619,7 +619,7 @@ DECISION_EVENTS.push(
     weight: 3,
     headline: `Your staff are split on {last}`,
     scene:
-      `{last} is {age} and has nothing left to prove where he is. Your development staff want another half-season of ` +
+      `{name} is {age} and has nothing left to prove where he is. Your development staff want another half-season of ` +
       `big minutes in the minors. Your coach wants him tomorrow. His agent has started saying "clear runway."`,
     options: [
       {
@@ -642,7 +642,7 @@ DECISION_EVENTS.push(
     weight: 5,
     headline: `{last} wants to talk about next year`,
     scene:
-      `{last} asked for the meeting himself this time. He's played well since you shopped him, said nothing publicly, ` +
+      `{name} asked for the meeting himself this time. He's played well since you shopped him, said nothing publicly, ` +
       `and wants to talk about next year while he still has leverage. "I'd like to stay. I'd like to know you want that too."`,
     options: [
       {
@@ -676,7 +676,7 @@ DECISION_EVENTS.push(
     weight: 5,
     headline: `{last} brings you a problem, again`,
     scene:
-      `{last} hasn't brought you a room problem since the last time you waved him off. He's bringing you one now, and he ` +
+      `{name} hasn't brought you a room problem since the last time you waved him off. He's bringing you one now, and he ` +
       `opened with it: "I know how this went before. I'm telling you anyway, because somebody has to."`,
     options: [
       {
@@ -705,7 +705,7 @@ DECISION_EVENTS.push(
     weight: 4,
     headline: `{last}, {age}, asks about his future`,
     scene:
-      `{last} is {age}, in the last year of his deal, and asked you directly: "Do I finish here, or do I start ` +
+      `{name} is {age}, in the last year of his deal, and asked you directly: "Do I finish here, or do I start ` +
       `making other plans? I'm not asking for a number today. I'm asking whether there's a conversation to have."`,
     options: [
       {
@@ -734,7 +734,7 @@ DECISION_EVENTS.push(
     weight: 4,
     headline: `Your coach wants {last} on PP1`,
     scene:
-      `Your coach wants {last} on the top power-play unit. Those minutes belong to a veteran who's been ` +
+      `Your coach wants {name} on the top power-play unit. Those minutes belong to a veteran who's been ` +
       `here longer than you have, is playing fine, and will notice within one game.`,
     options: [
       {
@@ -763,7 +763,7 @@ DECISION_EVENTS.push(
     weight: 3,
     headline: `{last} wants a chance to start somewhere`,
     scene:
-      `{last} asked for ten minutes and used three. "I'm {age}. I've been a good soldier here. Somewhere out ` +
+      `{name} asked for ten minutes and used three. "I'm {age}. I've been a good soldier here. Somewhere out ` +
       `there is a team that needs a starter, and I'd like your blessing to go find it before I'm too old to be one."`,
     options: [
       {
@@ -787,7 +787,7 @@ DECISION_EVENTS.push(
     headline: `"Are you trying to win?" {last} wants an answer`,
     scene:
       `The question came on the record, from a reporter who has covered this club for twenty years: "Are you trying to win ` +
-      `these games?" You gave an answer. {last} read it on the bus, and now he's in your office holding his phone. ` +
+      `these games?" You gave an answer. {name} read it on the bus, and now he's in your office holding his phone. ` +
       `"The guys want to know what that means. I told them I'd ask you instead of guessing."`,
     options: [
       {
