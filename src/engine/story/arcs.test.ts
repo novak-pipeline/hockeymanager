@@ -530,6 +530,23 @@ describe('milestoneWatch detector', () => {
     expect(newsSeeds.some(s => s.category === 'milestone')).toBe(true)
   })
 
+  it('an approach states the count and the gap truthfully, singular at one', () => {
+    for (const [goals, want] of [[199, /one more goal\b|one goal from|Next goal is number 200/], [191, /nine more goals/]] as const) {
+      const { newsSeeds } = tickArcs({
+        state: createInitialArcsState(),
+        inputs: quietInputs({
+          playerLines: [playerLine('p1', 't1', { points: 1 })],
+          careerTotals: (id) => (id === 'p1' ? { goals, points: 10, gamesPlayed: 10 } : { goals: 0, points: 0, gamesPlayed: 0 }),
+        }),
+        rng: makeRng(),
+      })
+      const ms = newsSeeds.find((s) => s.category === 'milestone')!
+      const text = `${ms.headline} ${ms.body}`
+      expect(text).toMatch(want)
+      expect(text).not.toMatch(/1 more goals|next few games|\{[a-zA-Z]/)
+    }
+  })
+
   it('fires milestone news when career stat crosses round number', () => {
     const state = createInitialArcsState()
     const rng = makeRng()
