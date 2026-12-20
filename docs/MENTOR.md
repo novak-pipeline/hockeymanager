@@ -46,7 +46,7 @@ first season, then the farewell the next summer.
 | resign | re-signing window | Offseason desk |
 | freeAgency | July 1 stage | Free-agent market |
 | camp | training camp open | Squad |
-| lines | regular season, before game 1 | Tactics |
+| lines | camp has broken, before game 1 (was camp day one until 2026-12-20, docs/FIRST-HOUR.md) | Tactics |
 | firstGame | after game 1 | Match Center |
 | waivers | first time a claimable player is on the wire | Waiver wire |
 | staffMeeting | first staff meeting due | Staff meeting |
@@ -71,7 +71,9 @@ are in docs/STORYLINES.md.
 ## Not done
 
 - No coach-mark spotlight on the sidebar item itself; "Show me" navigates and
-  the card stays up beside the screen.
+  the card stays up beside the screen. The screen-level half is the
+  first-encounter hint line (`src/renderer/lib/hints.ts`, docs/FIRST-HOUR.md),
+  which points at the control itself.
 - Measured 2026-12-14 (4 fictional + 2 NHL-DB careers): every career read all
   16 of its notes (17 distinct across careers: playoffs or missed playoffs) in
   calendar order, 0 writing-gate hits. Real-app screenshots: new-career switch,

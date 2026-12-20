@@ -465,6 +465,7 @@ export function InboxScreen(): JSX.Element {
           className={`chip${needsMeOnly ? ' chip-accent' : ''}`}
           style={{ cursor: 'pointer', border: 'none', fontSize: 11 }}
           title="Only mail that asks you to do something"
+          data-hint="needsMe"
           disabled={(data.needsMe?.length ?? 0) === 0 && !needsMeOnly}
           onClick={() => { setNeedsMeOnly(!needsMeOnly); setCategoryFilter(null) }}
         >

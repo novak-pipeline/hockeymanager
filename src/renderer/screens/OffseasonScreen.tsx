@@ -803,7 +803,7 @@ function ResignPanel(props: { view: OffseasonView; onRefetch: () => void }): JSX
           {onFarm > 0 ? ` ${onFarm} of these ${onFarm > 1 ? 'are' : 'is'} on ${farmName}: a deal keeps a man there until you call him up, and a two-way stays off your cap while he's down.` : ''}
         </div>
       ) : null}
-      <div className="table-wrap">
+      <div className="table-wrap" data-hint="resign">
         <table className="table">
           <thead>
             <tr>
