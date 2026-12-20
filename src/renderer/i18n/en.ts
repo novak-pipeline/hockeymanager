@@ -529,6 +529,9 @@ export const en = {
   'continue.rosterShort': 'Continue — your roster is short',
   'continue.marketOpens': 'Continue — noon, July 1: the market opens',
   'continue.arbitration': { one: 'Continue — arbitration hearing, July {day}', other: 'Continue — arbitration hearings, July {day}' },
+  'opening.aria': 'Opening night',
+  'opening.kicker': 'Opening night',
+  'opening.lines': 'Set the lines',
 } as const
 
 export type MessageKey = keyof typeof en

@@ -21,6 +21,7 @@ import { PlayerLink, useNav } from '../components/NavContext'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { Notice } from '../components/ui'
+import { OpeningNightLive } from '../components/OpeningNightCard'
 import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
@@ -167,7 +168,8 @@ export function TrainingCampScreen(): JSX.Element {
         <Backdrop scene="camp-rink">
           <div style={{ fontSize: 11, letterSpacing: 2, textTransform: 'uppercase', color: 'var(--muted)' }}>Cut day</div>
           <h2 style={{ margin: '2px 0 var(--sp-3)', fontSize: 22, fontWeight: 800 }}>Camp breaks — this is your team</h2>
-          <div className="stack" style={{ gap: 6, maxWidth: 760, marginBottom: 'var(--sp-4)' }}>
+          <OpeningNightLive />
+          <div className="stack" style={{ gap: 6, maxWidth: 760, marginBottom: 'var(--sp-4)', maxHeight: 'calc(100vh - 480px)', minHeight: 160, overflowY: 'auto' }}>
             {notes.map((n, i) => {
               const bad = /claimed|could not|stays with the farm|without a deal/.test(n)
               const good = /won “|makes the team|earns a contract|stays with the big club|opening-night roster/.test(n)

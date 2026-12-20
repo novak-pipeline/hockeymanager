@@ -530,4 +530,7 @@ export const de: Messages = {
   'continue.rosterShort': 'Weiter — Kader zu klein',
   'continue.marketOpens': 'Weiter — Markt öffnet',
   'continue.arbitration': { one: 'Weiter — Schiedstag, {day}.7.', other: 'Weiter — Schiedstag, {day}.7.' },
+  'opening.aria': 'Saisonauftakt',
+  'opening.kicker': 'Saisonauftakt',
+  'opening.lines': 'Reihen festlegen',
 }

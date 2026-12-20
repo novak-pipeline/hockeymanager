@@ -205,7 +205,8 @@ export const MENTOR_TIPS: readonly MentorTipDef[] = [
   },
   {
     id: 'lines',
-    when: (f, st) => firstSeason(f, st) && f.phase === 'regularSeason' && f.gamesPlayed === 0,
+    // After cut day, not on camp day one: the lines are only his once the 23 are set.
+    when: (f, st) => firstSeason(f, st) && f.phase === 'regularSeason' && f.gamesPlayed === 0 && !f.campPending,
     stillTrue: (f) => f.phase === 'regularSeason' && f.gamesPlayed <= 1,
     title: () => `Lines before opening night`,
     body: (f) =>

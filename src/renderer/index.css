@@ -3404,3 +3404,42 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
 /* Long lists scroll inside their card with the header in view, not the whole page. */
 .gm-career .table-wrap { max-height: 372px; }
 .list-window { max-height: max(360px, calc(100vh - 300px)); overflow: auto; }
+
+/* ── Opening night (EXCELLENCE B1.2, components/OpeningNightCard.tsx) ── */
+.opening-night {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px var(--sp-4) 8px;
+  border: 1px solid rgba(var(--rs-amber-rgb), 0.45);
+  border-left: 4px solid var(--rs-amber);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, rgba(var(--rs-amber-rgb), 0.14), rgba(var(--rs-amber-rgb), 0.03)), var(--bg1);
+}
+.opening-night-kicker {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted);
+}
+.opening-night-tag { color: var(--rs-amber); font-weight: 700; }
+.opening-night-body { display: flex; gap: 8px; align-items: flex-start; }
+.opening-night-icon { color: var(--rs-amber); margin-top: 2px; flex-shrink: 0; }
+.opening-night-icon.k-crisis { color: var(--rs-red, var(--danger)); }
+.opening-night-headline {
+  margin: 0; font-family: var(--display); font-weight: 700; font-size: 15px; line-height: 1.35; color: var(--text);
+  text-align: left; background: none; border: none; padding: 0;
+}
+.opening-night-headline.is-link { cursor: pointer; }
+.opening-night-headline.is-link:hover { text-decoration: underline; }
+.opening-night-threads {
+  list-style: none; margin: 0; padding: 0 0 0 26px; display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 12.5px; color: var(--muted);
+}
+.opening-night-threads li { display: inline-flex; gap: 5px; align-items: center; }
+.opening-night-threads li.k-crisis { color: var(--text); }
+.opening-night-thread-link { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.opening-night-thread-link:hover { color: var(--text); text-decoration: underline; }
+.opening-night-actions { display: flex; gap: 8px; padding-left: 26px; margin-top: 2px; }
+.opening-night:not(.is-full) .opening-night-actions { display: none; }
+.opening-night.is-full { padding: var(--sp-3) var(--sp-4); gap: 8px; max-width: 760px; margin-bottom: var(--sp-4); }
+.opening-night.is-full .opening-night-headline { font-size: 17px; }
+.opening-night.is-full .opening-night-threads { flex-direction: column; font-size: 13px; }
