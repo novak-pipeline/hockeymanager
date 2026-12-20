@@ -1744,8 +1744,11 @@ function svPctText(l: { sv?: number; sa?: number }): string {
 /** Headlines of the ceiling re-read mail (CEILING_POOL), to find the last one sent about a man. */
 const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|outgrowing|Good news on|revise .* upward|Scouts cool on|has stalled|Staff temper expectations|Concern over/i
 
-/** Days after a trade before the league market will move the same man again. */
-const TRADE_COOLDOWN_DAYS = 30
+/** Days after a trade before the league market will move the same man again.
+ *  A club does not buy a man to sell him: at 30 days the 2026-12-20 trading
+ *  audit found one moved player in six traded again the same season, some
+ *  three times. 120 keeps a summer arrival available at the deadline. */
+const TRADE_COOLDOWN_DAYS = 120
 /** Market temperature bands: how many clubs would bid for a man today. */
 function heatOf(clubs: number): MarketHeatView['heat'] {
   return clubs >= 6 ? 'hot' : clubs >= 3 ? 'warm' : clubs >= 1 ? 'quiet' : 'cold'

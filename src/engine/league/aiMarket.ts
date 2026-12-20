@@ -252,6 +252,13 @@ export function marketLens(c: MarketClub, players: Map<PlayerId, Player>, deadli
 /** The reasons a club that is NOT selling still moves a man: a body it has no
  *  job for, money it cannot carry, a man who wants out. */
 export const SURPLUS_REASONS: ReadonlySet<BlockReason> = new Set<BlockReason>(['logjam', 'capSqueeze', 'unhappy'])
+/** Until the deadline is this close (0 = a month or more out, 1 = deadline
+ *  day), a seller holds his real rentals for the deadline market... */
+export const RENTAL_HOLD_PROXIMITY = 0.5
+/** ...a pending free agent worth at least this (about a 2nd-round pick). */
+export const RENTAL_HOLD_MIN_VALUE = 12
+/** Extra packages a deadline-week buyer puts to both books before hanging up. */
+export const DEADLINE_EXTRA_CALLS = 6
 
 /* ───────────────────────── the generator ───────────────────────── */
 
@@ -352,6 +359,20 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
     // so does a logjam: the odd man out is a late pick's worth in any month.
     .filter((p) => p.age >= 26 && playerValue(p) >= (args.window === 'deadline' || reasonOf(seller, p) === 'logjam' ? floor : MIN_SHOP_VALUE))
     .filter((p) => (rental ? p.contract.yearsRemaining <= 2 : p.contract.yearsRemaining >= 2 && p.contract.yearsRemaining <= 4))
+    // A seller holds his best rental for the deadline, when contenders pay for
+    // the run: nobody sells a top-six pending free agent in November. (The
+    // 2026-12-20 trading audit found the headline rentals all going October to
+    // January and about one a season at the deadline.) A man he has to move
+    // still goes: no job for him, or money a club that is actually OVER the cap
+    // cannot carry. "Tight to the cap" is most of the league, and a sulking
+    // pending free agent is still worth more in March; both let the good
+    // rentals go in November.
+    .filter((p) => {
+      if (!(args.window === 'inSeason' && args.deadlineProximity < RENTAL_HOLD_PROXIMITY &&
+        p.contract.yearsRemaining <= 1 && playerValue(p) >= RENTAL_HOLD_MIN_VALUE)) return true
+      const r = reasonOf(seller, p)
+      return r === 'logjam' || (r === 'capSqueeze' && lensOf(seller).capSpace < 0)
+    })
     // A goalie sells only if the club keeps two.
     .filter((p) => p.position !== 'G' || groupCount(seller.team, players, 'G') >= 3)
     .filter((p) => !(seller.persona.loyalty >= 0.65 && isOwnDraftee(p, seller.team)))
@@ -407,7 +428,9 @@ function sellVeteran(args: LeagueDealArgs, ranks: Map<string, number>, year: num
   for (let t = 0; t < tries && tried.size < cands.length; t++) {
     const idx = weightedPick(rng, cands.map((_, i) => i).filter((i) => !tried.has(i)), (i) =>
       (cands[i]!.seller.posture === 'rebuild' ? 1.4 : 0.7) * (0.5 + cands[i]!.seller.persona.aggression) *
-      Math.min(1, playerValue(cands[i]!.vet) / MIN_SHOP_VALUE) ** 2)
+      Math.min(1, playerValue(cands[i]!.vet) / MIN_SHOP_VALUE) ** 2 *
+      // Deadline week: the names draw the calls, not only the depth.
+      (args.window === 'deadline' ? 1 + Math.min(2, Math.max(0, playerValue(cands[i]!.vet) - MIN_SHOP_VALUE) / 16) : 1))
     if (idx === undefined) break
     tried.add(idx)
     const { seller, vet, buyers } = cands[idx]!
@@ -503,7 +526,9 @@ function closeVeteranDeal(
   const headed = (pk: { picks: DraftPick[]; total: number }): number =>
     vetValue < HEADLINE_MIN_VALUE || (headlineOf(pk) >= vetValue * 0.62 && pk.total <= target * 1.3) ? 0 : 1
   packages.sort((x, y) => headed(x) - headed(y) || Math.abs(x.total - target) - Math.abs(y.total - target) || x.picks.length - y.picks.length)
-  const calls = 2 + Math.round(3 * buyer.persona.aggression)
+  // Deadline week the phones stay on: more packages get put to both books
+  // (both still have to sign off, so it finds a price, never a gift).
+  const calls = 2 + Math.round(3 * buyer.persona.aggression) + (args.window === 'deadline' ? DEADLINE_EXTRA_CALLS : 0)
   const farmIds = new Set<string>(kid ? [kid.id as string] : [])
   let chosen: DraftPick[] | null = null
   for (const pk of packages.slice(0, calls)) {
