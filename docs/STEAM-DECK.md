@@ -131,6 +131,12 @@ The save folder is ready for Auto-Cloud:
   damaged, and recovery lands on the newest good copy and plays on; and real saves exported by the game's own code at
   four past commits (2026-06-19, 07-20, 10-04, 12-13; fictional league) in `src/main/__fixtures__/old-saves` list,
   load, play a week and save again.
+- **Report a problem** (Settings → Accessibility tab, and the Settings page): writes
+  `<userData>/reports/report-<date>-<time>/` with `career.json` (the open career, gzipped like any save, so it loads
+  from the saves folder), `log.txt` (the last 400 lines of the session: the main process's console and every page
+  console message, kept in memory only), `info.json` (game and runtime versions, OS, CPU model and threads, memory,
+  the screen, language, accessibility settings and window size; no names, paths or accounts), `note.txt` and a
+  README. Nothing is sent; "Open this report" opens the folder (`src/main/bugReport.ts`; tests in `bugReport.test.ts`).
 
 ## 4. Achievements
 

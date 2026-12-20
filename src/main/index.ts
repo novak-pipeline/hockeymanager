@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { registerSaveIpc, setHeaderReader } from './saves'
 import { registerReplayIpc } from './replays'
@@ -13,6 +13,8 @@ import { registerOfficeIpc } from './officeArt'
 import { registerArenaIpc } from './arenaArt'
 import { registerSfxIpc } from './sfxArt'
 import { registerMusicIpc } from './musicArt'
+import { captureMainConsole, captureRenderer, registerBugReportIpc } from './bugReport'
+import { version as GAME_VERSION } from '../../package.json'
 
 const { autoUpdater } = electronUpdater
 
@@ -126,6 +128,9 @@ function createWindow(): void {
   }, 3000)
   win.once('ready-to-show', () => clearTimeout(showGuard))
 
+  // The page's console feeds the problem-report log (Settings → Report a problem; src/main/bugReport.ts).
+  captureRenderer(win.webContents)
+
   // Surface renderer load failures instead of a silent blank window.
   win.webContents.on('did-fail-load', (_e, code, desc, url) => {
     console.error(`[main] renderer failed to load (${code} ${desc}) at ${url}`)
@@ -162,6 +167,8 @@ app.whenReady().then(() => {
   registerArenaIpc(ipcMain)
   registerSfxIpc(ipcMain)
   registerMusicIpc(ipcMain)
+  captureMainConsole()
+  registerBugReportIpc(ipcMain, { reportsDir: () => join(app.getPath('userData'), 'reports'), appVersion: GAME_VERSION, openPath: (p) => shell.openPath(p) })
   createWindow()
 
   // Self-update: only in packaged builds (dev never talks to the release feed).

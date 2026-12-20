@@ -42,6 +42,13 @@ const api = {
   },
   /** Text scaling (Settings → Accessibility, src/renderer/lib/accessibility.ts): the window's zoom, 0.9–1.4. */
   setZoom: (f: number): void => { if (typeof f === 'number' && f >= 0.9 && f <= 1.4) webFrame.setZoomFactor(f) },
+  /** Local problem reports (src/main/bugReport.ts): a folder under userData/reports; nothing is sent anywhere. */
+  reports: {
+    create: (input: { note?: string | undefined; saveJson?: string | undefined; context?: Record<string, unknown> | undefined }): Promise<{ dir: string; files: string[] }> =>
+      ipcRenderer.invoke('reports:create', input),
+    open: (dir?: string): Promise<string | null> => ipcRenderer.invoke('reports:open', dir),
+    list: (): Promise<string[]> => ipcRenderer.invoke('reports:list'),
+  },
   /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
   deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,
   /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */

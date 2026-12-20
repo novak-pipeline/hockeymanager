@@ -6,7 +6,7 @@ import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, Watche
 import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
-import { listCareerSaves, loadCareerOrRecover, saveCareer, type CareerSaveInfo } from '@renderer/lib/saves'
+import { listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { MatchViewer } from './MatchViewer'
@@ -89,6 +89,7 @@ import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
 import { useA11y } from './lib/accessibility'
 import { useShortcuts } from './hooks/useShortcuts'
 import { ShortcutOverlay } from './components/ShortcutOverlay'
+import { setReportSource } from './lib/bugReport'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
@@ -1064,6 +1065,17 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   onSaveRef.current = onSave
   const saveByKey = useCallback(() => onSaveRef.current(), [])
   useShortcuts({ nav: navApi, watched: watched !== null, officeOpen, overlayOpen: keysOpen, setOverlay: setKeysOpen, onSave: saveByKey })
+
+  // Settings → Report a problem adds this career to the report folder (lib/bugReport.ts).
+  const reportCtxRef = useRef<Record<string, unknown>>({})
+  reportCtxRef.current = { club: props.team.name, engineVersion: props.engineVersion, date: dashboard?.date ?? null, phase: dashboard?.phase ?? null }
+  useEffect(() => {
+    setReportSource(async () => {
+      const res = await client.exportSave('Problem report')
+      return res.type === 'save' ? { json: saveText(res.snapshot), context: reportCtxRef.current } : null
+    })
+    return () => setReportSource(null)
+  }, [client])
 
   /** Load a chosen slot into the running career (F6: the GM picks the save;
    *  it no longer silently opens whichever file was newest). */

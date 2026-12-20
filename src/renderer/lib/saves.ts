@@ -101,10 +101,14 @@ function bridge(): HockeyBridge['saves'] {
   return hockey.saves as HockeyBridge['saves']
 }
 
-export async function saveCareer(slot: string, snapshot: CareerSnapshot): Promise<void> {
-  // The worker knows nothing of mods; the renderer stamps the career's mod list (docs/WORKSHOP.md).
+/** The text a save file holds: the snapshot plus the career's mod list (the worker knows nothing of mods; docs/WORKSHOP.md). */
+export function saveText(snapshot: CareerSnapshot): string {
   const mods = careerMods()
-  const json = JSON.stringify(mods ? { ...snapshot, mods } : snapshot)
+  return JSON.stringify(mods ? { ...snapshot, mods } : snapshot)
+}
+
+export async function saveCareer(slot: string, snapshot: CareerSnapshot): Promise<void> {
+  const json = saveText(snapshot)
   // The autosave rotates (keep the last N, Settings → Saves); a named save is one file.
   if (slot === 'autosave') await bridge().write(slot, json, readAutosaveKeep())
   else await bridge().write(slot, json)
