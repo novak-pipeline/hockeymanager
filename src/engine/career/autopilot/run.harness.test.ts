@@ -22,6 +22,7 @@ import { Career } from '../career'
 import { runAutopilot } from './autopilot'
 import { renderWorldSummary } from './worldHealth'
 import { SummerCensus } from './summerCensus'
+import { WorldCensus } from './worldCensus'
 
 const SEED = Number(process.env.AP_SEED ?? 2029)
 const SEASONS = Number(process.env.AP_SEASONS ?? 3)
@@ -57,12 +58,14 @@ describe.skipIf(!process.env.AP_RUN)('autopilot — Cup campaign', () => {
     writeFileSync(liveFile, '') // reset the live stream
 
     const summerCensus = new SummerCensus()
+    const worldCensus = new WorldCensus()
     const trace = runAutopilot(career, {
       seasons: SEASONS,
       source,
       onEvent: (ev) => appendFileSync(liveFile, JSON.stringify(ev) + '\n'),
       onStep: (c) => {
         summerCensus.observe(c)
+        worldCensus.observe(c)
         // AP_SNAP=<path>: a save at the first draft, to test a summer without replaying a season.
         if (process.env.AP_SNAP && !existsSync(process.env.AP_SNAP) && c.seasonPhase === 'offseason' && c.getOffseason()?.stage === 'draft') {
           writeFileSync(process.env.AP_SNAP, JSON.stringify(c.exportSnapshot('snap', new Date(0).toISOString())))
@@ -71,6 +74,8 @@ describe.skipIf(!process.env.AP_RUN)('autopilot — Cup campaign', () => {
     })
 
     writeFileSync(join(OUT_DIR, `summer-census${OUT_TAG}.txt`), summerCensus.render())
+    worldCensus.finish(career)
+    writeFileSync(join(OUT_DIR, `world-census${OUT_TAG}.txt`), worldCensus.render(career))
     writeFileSync(join(OUT_DIR, `trace-latest${OUT_TAG}.json`), JSON.stringify(trace, null, 2))
     writeFileSync(join(OUT_DIR, `summary-latest${OUT_TAG}.md`), renderSummary(trace))
     if (trace.world && trace.worldSummary) {
