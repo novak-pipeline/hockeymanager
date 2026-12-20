@@ -225,7 +225,7 @@ function BrowseStep(props: {
                   data-nav
                   {...(i === 0 ? { 'data-nav-default': true } : {})}
                 >
-                  <ClubCrest name={t.name} abbr={t.abbreviation} colors={t.colors} size={dense ? 34 : 48} />
+                  <ClubCrest name={t.name} abbr={t.abbreviation} colors={t.colors} identity={t.identity} size={dense ? 34 : 48} />
                   <span className="nc-club-name">{t.name}</span>
                   <span className="nc-club-meta">{t.division || t.city}</span>
                   <span className={`nc-club-proj s-${s.key}`}>{ordinal(r)}</span>
@@ -247,7 +247,7 @@ function BrowseStep(props: {
           {club && sit ? (
             <>
               <div className="nc-brief-head">
-                <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} size={88} />
+                <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} identity={club.identity} size={88} />
                 <div className="nc-brief-id">
                   <h2 className="nc-brief-name">{club.name}</h2>
                   <div className="nc-brief-place">
@@ -347,10 +347,10 @@ function ContractStep(props: {
         <article className="nc-offer mk-enter d1" style={clubVars(club.colors)}>
           <div className="nc-offer-band" aria-hidden />
           <div className="nc-offer-mark" aria-hidden>
-            <ClubCrest abbr="" colors={club.colors} size={420} />
+            <ClubCrest abbr="" colors={club.colors} identity={club.identity} size={420} />
           </div>
           <header className="nc-offer-head">
-            <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} size={76} />
+            <ClubCrest name={club.name} abbr={club.abbreviation} colors={club.colors} identity={club.identity} size={76} />
             <div>
               <div className="nc-offer-kicker">{t('contract.kicker')}</div>
               <h1 className="nc-offer-club">{club.name}</h1>

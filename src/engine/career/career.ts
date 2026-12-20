@@ -53,6 +53,7 @@ import {
   type TeamTactics,
   type MoraleMemoryKind,
   type InjuryEvent,
+  type ClubIdentity,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
@@ -1359,7 +1360,9 @@ export interface TeamInfo {
   division: string
   /** Mean overall of the projected top skaters, for the picker. */
   strength: number
-  colors: { primary: number; secondary: number }
+  colors: { primary: number; secondary: number; tertiary?: number }
+  /** The club's identity spec (crest + kits), when it has one. Additive. */
+  identity?: ClubIdentity
   /* Optional, display-only extras for the new-career club cards (additive). */
   /** Total cap hits on the roster today. */
   payroll?: number
@@ -1428,8 +1431,11 @@ export interface WatchedGame {
   awayAbbr: string
   userIsHome: boolean
   homePlayerIds: string[]
-  homeColors: { primary: number; secondary: number }
-  awayColors: { primary: number; secondary: number }
+  homeColors: { primary: number; secondary: number; tertiary?: number }
+  awayColors: { primary: number; secondary: number; tertiary?: number }
+  /** Each club's identity spec (crest + kits): the 3D sweaters are painted from it. Additive; absent for clubs without one. */
+  homeIdentity?: ClubIdentity
+  awayIdentity?: ClubIdentity
   playerNames: Record<string, string>
   playerSkinTones?: Record<string, number>
   /** Face-pack ids of players whose data holds no tone: a mod's skin-tones.json can still give them one (renderer/lib/skinTones.ts). */
@@ -1536,6 +1542,7 @@ export function buildTeamList(data: LeagueData): TeamInfo[] {
       division: divName.get(team.divisionId) ?? '',
       strength,
       colors: { ...team.colors },
+      ...(team.identity ? { identity: team.identity } : {}),
       payroll,
       salaryCap: team.finances.salaryCap,
       ...(team.arena ? { arena: team.arena } : {}),
@@ -13681,6 +13688,8 @@ export class Career {
       homePlayerIds: h.roster.map((id) => id as string),
       homeColors: { ...h.colors },
       awayColors: { ...a.colors },
+      ...(h.identity ? { homeIdentity: h.identity } : {}),
+      ...(a.identity ? { awayIdentity: a.identity } : {}),
       playerNames,
       playerHands,
       playerSkinTones,
@@ -40916,6 +40925,7 @@ export class Career {
         tier: ('nhl' as const),
         points: s.points,
         colors: t.colors,
+        ...(t.identity ? { identity: t.identity } : {}),
         ...(t.affiliateId ? { affiliateId: t.affiliateId as string } : {}),
       }
     })
@@ -40930,6 +40940,7 @@ export class Career {
       tier: ('ahl' as const),
       points: 0,
       colors: t.colors,
+      ...(t.identity ? { identity: t.identity } : {}),
       ...(t.parentTeamId ? { affiliateId: t.parentTeamId as string } : {}),
     }))
     return { nhl: nhlRows, ahl: ahlRows }

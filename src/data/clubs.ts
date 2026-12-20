@@ -419,7 +419,7 @@ export const FRANCHISES: readonly CityName[] = [
     affiliate: { city: 'Slate Hollow', nickname: 'Pitmen', abbreviation: 'SHP' },
     character: 'industrial', founded: 1967,
     note: 'Three-rivers mill city; the forgemen worked the furnaces that lit the valley at night. A club of stars and hard men in equal measure.',
-    crest: ['triangle', 'blast furnace where three rivers meet', 'A black triangle with a gold blast furnace where three white river lines meet.', ['primary', 'secondary', 'tertiary']],
+    crest: ['banner', 'blast furnace where three rivers meet', 'A black swallowtail banner with a gold blast furnace where three white river lines meet.', ['primary', 'secondary', 'tertiary']],
     look: { hem: 't1 s3 t1 s3 t1', sleeve: 't1 s3 t1', socks: 's3 t1 s3', shoulders: 'yoke', shoulderColour: 'secondary', collar: 'vNeck', font: 'block', numberFill: 'secondary', outline: 'tertiary', alt: 'colourSwap' }
   }),
   club({

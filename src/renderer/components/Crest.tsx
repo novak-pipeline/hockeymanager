@@ -1,6 +1,7 @@
 /**
- * Crest — a team's placeholder logo (coloured tile with its abbreviation),
- * painted in the team's real { primary, secondary } colours.
+ * Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's
+ * generated crest (ClubArt, from its identity spec), else the placeholder tile (coloured tile with
+ * its abbreviation) painted in the team's { primary, secondary } colours.
  *
  * - <CrestView> is pure: pass `colors` directly. Use it on list screens where
  *   rows already carry colours, so there's no per-crest fetch.
@@ -13,6 +14,8 @@ import { crestColor } from './format'
 import { crestStyle, useTeamColors } from './ThemeScope'
 import { getLogo, logoIdFor } from '../lib/mods'
 import { useClient, useScreenData } from '../hooks/useSim'
+import type { ClubIdentity } from '@domain/clubIdentity'
+import { IdentityCrest } from './ClubArt'
 
 /* ── real logo resolution (mod logo packs) ──
  * Team names come from the shared provider; the logo PNG (if the user has
@@ -55,17 +58,22 @@ function useLogo(name: string | undefined): string | null {
 interface CrestViewProps {
   teamId: string
   abbr: string
-  colors?: { primary: number; secondary: number }
+  colors?: { primary: number; secondary: number; tertiary?: number | undefined }
   className?: string
   style?: CSSProperties
   /** The club's name, when `teamId` is not one of the loaded career's (a card from another career). */
   name?: string
+  /** The club's identity spec; looked up from the shared provider when omitted. */
+  identity?: ClubIdentity
 }
 
 /** Crest — the team's real logo when a mod logo pack supplies one, else the
  *  coloured placeholder tile. Pass `colors` to paint the fallback tile. */
-export function CrestView({ teamId, abbr, colors, className, style, name: given }: CrestViewProps): JSX.Element {
+export function CrestView({ teamId, abbr, colors, className, style, name: given, identity: givenIdentity }: CrestViewProps): JSX.Element {
   const known = useContext(TeamNamesContext).get(teamId)
+  const shared = useContext(TeamIdentityContext).get(teamId)
+  const identity = givenIdentity ?? shared?.identity
+  const palette = colors ?? shared?.colors
   const name = given ?? known
   const logo = useLogo(name)
   if (logo) {
@@ -80,6 +88,17 @@ export function CrestView({ teamId, abbr, colors, className, style, name: given 
           alt={name ?? abbr}
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
         />
+      </div>
+    )
+  }
+  if (identity && palette) {
+    return (
+      <div
+        className={className}
+        style={{ ...style, background: 'transparent', border: 'none', boxShadow: 'none', padding: 0, borderRadius: 0, overflow: 'visible' }}
+        title={name ?? abbr}
+      >
+        <IdentityCrest identity={identity} palette={palette} abbr={abbr} {...(name ? { title: name } : {})} />
       </div>
     )
   }
@@ -109,8 +128,11 @@ export function Crest({ teamId, abbr, className, style }: Omit<CrestViewProps, '
 
 /* ── shared league-colour map (one fetch for the whole subtree) ── */
 
-type ColorMap = Map<string, { primary: number; secondary: number }>
+type ColorMap = Map<string, { primary: number; secondary: number; tertiary?: number | undefined }>
 const TeamColorsContext = createContext<ColorMap>(new Map())
+/** teamId AND abbreviation -> identity spec + colours, for the generated crests. */
+type IdentityMap = Map<string, { identity: ClubIdentity; colors: { primary: number; secondary: number; tertiary?: number | undefined } }>
+const TeamIdentityContext = createContext<IdentityMap>(new Map())
 /** teamId AND abbreviation -> full team name, for logo-pack resolution. */
 const TeamNamesContext = createContext<Map<string, string>>(new Map())
 
@@ -140,9 +162,22 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
     }
     return m
   }, [data])
+  const identities = useMemo<IdentityMap>(() => {
+    const m: IdentityMap = new Map()
+    if (data) for (const t of [...data.nhl, ...data.ahl]) {
+      if (t.identity && t.colors) {
+        const v = { identity: t.identity, colors: t.colors }
+        m.set(t.teamId, v)
+        m.set(t.abbreviation, v)
+      }
+    }
+    return m
+  }, [data])
   return (
     <TeamColorsContext.Provider value={map}>
-      <TeamNamesContext.Provider value={names}>{children}</TeamNamesContext.Provider>
+      <TeamNamesContext.Provider value={names}>
+        <TeamIdentityContext.Provider value={identities}>{children}</TeamIdentityContext.Provider>
+      </TeamNamesContext.Provider>
     </TeamColorsContext.Provider>
   )
 }
@@ -159,6 +194,12 @@ export function TeamCrest({ teamId, abbr, className, style }: Omit<CrestViewProp
 export function useTeamCrestColor(key: string): string {
   const colors = useContext(TeamColorsContext).get(key)
   return colors ? crestStyle(colors.primary, colors.secondary).background : crestColor(key)
+}
+
+/** A club's identity spec + colours from the shared provider (id or abbreviation), or undefined. */
+export function useClubIdentity(key: string | undefined): { identity: ClubIdentity; colors: { primary: number; secondary: number; tertiary?: number | undefined } } | undefined {
+  const m = useContext(TeamIdentityContext)
+  return key ? m.get(key) : undefined
 }
 
 /** The shared colour map (call at the top of a component, before any early
