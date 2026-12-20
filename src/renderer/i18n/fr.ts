@@ -168,6 +168,7 @@ export const fr: PartialMessages = {
   'saves.reading': 'Lecture de vos sauvegardes…',
   'saves.empty': 'Aucune carrière sauvegardée. Lancez-en une et le jeu garde une sauvegarde auto pour vous.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Commencée sous les règles {rules} (v{version})',
   'saves.overwrite': 'Écraser',
   'saves.overwriteTitle': 'Écraser cet emplacement avec la carrière en cours',
   'saves.deleteConfirm': 'Supprimer pour de bon?',

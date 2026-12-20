@@ -168,6 +168,7 @@ export const sv: PartialMessages = {
   'saves.reading': 'Läser dina sparfiler…',
   'saves.empty': 'Inga sparade karriärer ännu. Starta en så håller spelet en autosparning åt dig.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Startad med {rules}-regler (v{version})',
   'saves.overwrite': 'Skriv över',
   'saves.overwriteTitle': 'Skriv över den här platsen med nuvarande karriär',
   'saves.deleteConfirm': 'Radera för gott?',

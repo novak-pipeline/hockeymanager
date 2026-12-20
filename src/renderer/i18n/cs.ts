@@ -169,6 +169,7 @@ export const cs: PartialMessages = {
   'saves.reading': 'Načítám uložené hry…',
   'saves.empty': 'Zatím žádné uložené kariéry. Začněte jednu a hra vám bude ukládat automaticky.',
   'saves.auto': 'AUTO',
+  'saves.startedOn': 'Začato podle pravidel {rules} (v{version})',
   'saves.overwrite': 'Přepsat',
   'saves.overwriteTitle': 'Přepsat tuto pozici aktuální kariérou',
   'saves.deleteConfirm': 'Smazat natrvalo?',

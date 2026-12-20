@@ -3712,6 +3712,11 @@ export interface CareerSnapshot {
   mods?: import('@domain/modManifest').SaveModRef[]
   /** Rivalry heat carried between meetings (league/heatLedger.ts). Optional/additive — absent = no history. */
   heatLedger?: import('@engine/league/heatLedger').HeatLedgerState
+  /** The game version and rules edition the career was STARTED on (docs/YEARLY-UPDATES.md §4, item 4).
+   *  Optional/additive: absent = started before stamps (unknown); never rewritten once set. */
+  startedOn?: import('@data/buildStamp').BuildStamp
+  /** The game version and rules edition this file was SAVED with. Optional/additive: absent = an older build. */
+  savedWith?: import('@data/buildStamp').BuildStamp
   /** An international tournament in progress (loop audit F18). Optional/additive. */
   intlPending?: {
     kind: import('@domain').IntlEventKind

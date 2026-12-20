@@ -250,6 +250,7 @@ import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staff
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { rolloverCap } from '@data/leagueRules'
+import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -2327,6 +2328,9 @@ export class Career {
   private slTeamOf: Map<string, string> | null = null
   /** Rivalry heat carried from one meeting to the next (heatLedger.ts). */
   private heatLedger: HeatLedgerState = createHeatLedger()
+  /** The build and rules edition this career was started on (a new career: this build; a loaded one: whatever its
+   *  save says, null for a save from before stamps). Written into every save, never changed. */
+  private startedOn: BuildStamp | null = currentBuildStamp()
 
   /** The user GM's standing with each rival club (teamId → 0–100, 50 = neutral).
    *  Warms on completed trades, cools when you poach their RFA. Nudges how willing
@@ -47116,6 +47120,8 @@ export class Career {
       storylines: structuredClone(this.storylines),
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
+      ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
+      savedWith: currentBuildStamp(),
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
       gmRelationships: [...this.gmRelationships.entries()],
@@ -47385,6 +47391,8 @@ export class Career {
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
+    // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
+    career.startedOn = readBuildStamp(snapshot.startedOn)
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
