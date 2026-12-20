@@ -10883,9 +10883,25 @@ export class Career {
 
       for (const grp of ['G', 'D', 'F'] as const) {
         while (healthyIn(nhl.roster, grp).length < NEED[grp]) {
-          const used = isUser ? this.userCapUsed() + this.userDeadCap : capUsedFor(nhl, this.data.players)
+          const usedNow = (): number => isUser ? this.userCapUsed() + this.userDeadCap : capUsedFor(nhl, this.data.players) - this.ltirReliefFor(nhl)
+          let used = usedNow()
+          const pool = ahl ? healthyIn(ahl.roster, grp) : []
+          // LONG-TERM INJURED RESERVE. A club short of bodies because a man is
+          // out ten games or more, and with no room for the cheapest call-up,
+          // puts him on LTIR first: his cap hit comes off while he is out (the
+          // real relief), so the man who replaces him is paid out of it and the
+          // books stay honest. He comes off when he is fit (condition.ts).
+          const cheapest = pool.length > 0 ? Math.min(...pool.map((p) => nhlCapHit(p))) : indexed(EMERGENCY_MIN_SALARY)
+          if (cheapest > nhl.finances.salaryCap - used) {
+            const hurt = this.manCoveredFor(nhl, grp)
+            if (hurt && this.ltirEligible(hurt)) {
+              hurt.ltir = true
+              if (isUser) this.noteLtirForCallup(hurt)
+              used = usedNow()
+            }
+          }
           const cand = pickCallup({
-            pool: ahl ? healthyIn(ahl.roster, grp) : [],
+            pool,
             want: grp === 'F' ? wantedForward(healthyIn(nhl.roster, 'F')) : null,
             capRoom: nhl.finances.salaryCap - used,
             needsWaivers: (p) => this.requiresWaivers(p),
@@ -10896,12 +10912,14 @@ export class Career {
             continue
           }
           const forMan = this.manCoveredFor(nhl, grp)
+          const exempt = nhlCapHit(cand) > nhl.finances.salaryCap - used
           ahl.roster = ahl.roster.filter((id) => id !== cand.id)
           nhl.roster.push(cand.id)
           this.emergencyCallups.set(cand.id as string, {
             teamId: nhlId as string,
             day: this.currentDay,
             ...(forMan ? { forId: forMan.id as string } : {}),
+            ...(exempt ? { exempt: true } : {}),
           })
           moved = true
           if (isUser) this.noteCallUp(cand, forMan, nhl, ahl)
@@ -10947,6 +10965,8 @@ export class Career {
     const cand = this.emergencyBodies(grp)[0]
     if (!cand) return false
     const forMan = this.manCoveredFor(nhl, grp)
+    const room = nhl.finances.salaryCap - (capUsedFor(nhl, this.data.players) - this.ltirReliefFor(nhl))
+    const exempt = indexed(EMERGENCY_MIN_SALARY) > room
     cand.contract = {
       salary: indexed(EMERGENCY_MIN_SALARY),
       yearsRemaining: 1,
@@ -10961,6 +10981,7 @@ export class Career {
       teamId: nhl.id as string,
       day: this.currentDay,
       ...(forMan ? { forId: forMan.id as string } : {}),
+      ...(exempt ? { exempt: true } : {}),
     })
     this.transactionLedger = recordTransaction(this.transactionLedger, {
       day: this.currentDay,
@@ -11017,10 +11038,15 @@ export class Career {
         .sort(weakestFirst)
       for (const p of extras) {
         if (!canLeave(p) || holdsNoMove(p)) continue
-        if (this.currentDay - (this.emergencyCallups.get(p.id as string)?.day ?? 0) < CALLUP_MIN_STAY) continue
+        // The emergency is over (the hole is filled): an AI club his recall left
+        // over the ceiling gets compliant now, not after the usual stay, and a
+        // man who needs waivers to go down goes on the wire.
+        const overNow = !isUser && this.capComplianceUsed(nhl) > nhl.finances.salaryCap
+        if (!overNow && this.currentDay - (this.emergencyCallups.get(p.id as string)?.day ?? 0) < CALLUP_MIN_STAY) continue
         if (gmBoard && dressed.has(p.id as string)) continue
         if (this.requiresWaivers(p)) {
           if (isUser) this.noteWaiverStay(p)
+          else if (overNow && !this.waiverWire.some((w) => w.playerId === (p.id as string))) this.exposeOnWaivers(nhl, p, this.currentDay)
           continue
         }
         send(p)
@@ -39809,12 +39835,58 @@ export class Career {
   /** #157: total cap relief the user's club is getting from players on LTIR —
    *  the sum of the cap hits of rostered players who are on LTIR AND still hurt. */
   private userLtirRelief(): number {
+    return this.ltirReliefFor(this.userTeam)
+  }
+
+  /** Any club's LTIR relief: the cap hits of its rostered men on LTIR and still hurt. */
+  ltirReliefFor(team: Team): number {
     let relief = 0
-    for (const id of this.userTeam.roster) {
+    for (const id of team.roster) {
       const p = this.data.players.get(id)
       if (p?.ltir && p.injuryStatus) relief += p.contract.salary
     }
     return relief
+  }
+
+  /** Emergency recalls made with no cap room: the CBA lets a club that can't
+   *  dress a legal lineup (12 forwards, 6 defencemen, 2 goalies healthy) go over
+   *  the ceiling by exactly those men's hits, for as long as it would be short
+   *  without them. Per position group, only as many exempt men as the group
+   *  needs to reach its minimum count, the cheapest first. */
+  emergencyExemptFor(team: Team): number {
+    const byGroup = new Map<PosGroup, Player[]>()
+    for (const [id, tag] of this.emergencyCallups) {
+      if (!tag.exempt || tag.teamId !== (team.id as string)) continue
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || p.injuryStatus !== null || !team.roster.includes(p.id)) continue
+      const g = groupOf(p)
+      byGroup.set(g, [...(byGroup.get(g) ?? []), p])
+    }
+    let sum = 0
+    for (const [g, ups] of byGroup) {
+      const upIds = new Set(ups.map((p) => p.id as string))
+      const others = team.roster.filter((id) => {
+        const q = this.data.players.get(id)
+        return !!q && q.injuryStatus === null && groupOf(q) === g && !upIds.has(id as string)
+      }).length
+      const short = Math.max(0, LEGAL_ORG_MINIMUM[g] - others)
+      for (const p of ups.sort((a, b) => nhlCapHit(a) - nhlCapHit(b)).slice(0, short)) sum += nhlCapHit(p)
+    }
+    return sum
+  }
+
+  /** A club's books as the league polices them: cap hits less LTIR relief and
+   *  less live emergency-recall exemptions. Clubs still decide on the gross
+   *  figure (capUsedFor): neither lets them add salary. */
+  capComplianceUsed(team: Team): number {
+    return capUsedFor(team, this.data.players) - this.ltirReliefFor(team) - this.emergencyExemptFor(team)
+  }
+
+  /** The AGM put a man on LTIR to pay for his call-up: one sentence in the note. */
+  private noteLtirForCallup(p: Player): void {
+    this.pendingCallups.lines.push(
+      `${p.name} goes on long-term injured reserve. His $${(p.contract.salary / 1e6).toFixed(2)}M comes off the cap until he is fit, and that pays for the call-up.`,
+    )
   }
 
   /** The user's cap hit AFTER LTIR relief — the number every user-facing cap

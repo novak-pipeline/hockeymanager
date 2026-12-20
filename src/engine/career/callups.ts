@@ -15,6 +15,10 @@ export interface EmergencyCallup {
   day: number
   /** The GM has been told this one needs waivers to go back down. */
   waiverNoted?: boolean
+  /** Recalled with no cap room for him: the CBA's emergency-recall exemption.
+   *  His hit doesn't count against compliance while the man he covers is still
+   *  hurt (Career.capComplianceUsed); the club still can't add salary on it. */
+  exempt?: boolean
 }
 
 /** The AGM's open note: an unread mail still taking lines, so a run of injuries

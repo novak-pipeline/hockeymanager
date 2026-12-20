@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
 import type { Player, PlayerId, Team, TeamId } from '@domain'
-import { MAX_ROSTER_SIZE, leagueMinSalary } from '@engine/league/contracts'
+import { MAX_ROSTER_SIZE, capUsedFor, leagueMinSalary } from '@engine/league/contracts'
 import { repairLines } from '@engine/league/lineup'
 import { renderTemplate, type ContentVariant } from '@engine/story/contentEngine'
 import {
@@ -359,7 +359,9 @@ describe('the user\'s club', () => {
   it('says when a call-up takes the club over the cap', () => {
     const r = rig()
     r.user.finances.salaryCap = r.c.userCapUsed() + r.c.userDeadCap
-    hurtDownTo(r, r.user, 'D', 5)
+    // Short injuries: a man out ten games or more goes on LTIR and pays for his
+    // call-up (see the LTIR block below), so only a short one takes the club over.
+    for (const p of hurtDownTo(r, r.user, 'D', 5)) hurt(p, 4)
     r.c.prepareTeamsForDay()
     expect(mail(r)[0]!.body).toMatch(/\$\d+\.\d\d million/)
   })
@@ -507,5 +509,59 @@ describe('the writing', () => {
     for (const n of depth(CALLUP_DOWN_POOL, 'back').values()) expect(n).toBeGreaterThanOrEqual(3)
     for (const n of depth(CALLUP_HEAD_POOL, 'shape').values()) expect(n).toBeGreaterThanOrEqual(3)
     for (const n of depth(OUT_OF_BODIES_POOL, 'grp').values()) expect(n).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('LTIR pays for an injury call-up (CONTRACTS-AUDIT What is left #4)', () => {
+  it('an AI club at the cap puts its long-term injured man on LTIR, and the call-up is paid out of his hit', () => {
+    const r = rig()
+    const out = hurtDownTo(r, r.ai, 'D', 5)
+    expect(out.length).toBeGreaterThan(0)
+    // Pinned at the ceiling: no room for even the cheapest farm man.
+    r.ai.finances.salaryCap = capUsedFor(r.ai, r.data.players)
+    r.c.prepareTeamsForDay()
+    expect(inGroup(healthy(r, r.ai), 'D').length).toBe(6)
+    const onLtir = out.filter((p) => p.ltir)
+    expect(onLtir.length).toBeGreaterThan(0)
+    // Compliant once the relief is counted.
+    expect(capUsedFor(r.ai, r.data.players) - r.c.ltirReliefFor(r.ai)).toBeLessThanOrEqual(r.ai.finances.salaryCap)
+  })
+
+  it('a short injury earns no relief: under ten games he stays on the books', () => {
+    const r = rig()
+    for (const p of hurtDownTo(r, r.ai, 'D', 5)) hurt(p, 4)
+    r.ai.finances.salaryCap = capUsedFor(r.ai, r.data.players)
+    r.c.prepareTeamsForDay()
+    expect(men(r, r.ai).some((p) => p.ltir)).toBe(false)
+  })
+
+  it("the GM's club: the AGM's note says who went on LTIR and why", () => {
+    const r = rig()
+    padFarm(r)
+    const out = hurtDownTo(r, r.user, 'D', 5)
+    r.user.finances.salaryCap = capUsedFor(r.user, r.data.players)
+    r.c.prepareTeamsForDay()
+    r.c.flushCallupNote()
+    expect(out.some((p) => p.ltir)).toBe(true)
+    const name = out.find((p) => p.ltir)!.name
+    expect(r.c.news.some((n: { body: string }) => n.body.includes(`${name} goes on long-term injured reserve`))).toBe(true)
+  })
+})
+
+describe('the emergency-recall exemption (CBA): over the cap only while the club cannot dress a legal lineup', () => {
+  it('a short injury at a capped-out AI club: the call-up is exempt while the hole lasts, and counts again once it is filled', () => {
+    const r = rig()
+    const out = hurtDownTo(r, r.ai, 'D', 5)
+    for (const p of out) hurt(p, 4)
+    r.ai.finances.salaryCap = capUsedFor(r.ai, r.data.players)
+    r.c.prepareTeamsForDay()
+    expect(inGroup(healthy(r, r.ai), 'D').length).toBe(6)
+    // Over on the gross books, compliant with the exemption.
+    expect(capUsedFor(r.ai, r.data.players)).toBeGreaterThan(r.ai.finances.salaryCap)
+    expect(r.c.emergencyExemptFor(r.ai)).toBeGreaterThan(0)
+    expect(r.c.capComplianceUsed(r.ai)).toBeLessThanOrEqual(r.ai.finances.salaryCap)
+    // The injured man is back: the exemption ends with the emergency.
+    for (const p of out) p.injuryStatus = null
+    expect(r.c.emergencyExemptFor(r.ai)).toBe(0)
   })
 })
