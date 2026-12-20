@@ -127,11 +127,75 @@ user data, off-screen, muted).
 
 ## 6. Left open
 
-- Gap 6, the endless rebuild. A fix would cap how many sanctioned rebuild
-  seasons an owner gives (real owners give 3–4) and then ask for progress
-  (a target some places above last season). It changes board calibration
-  (docs/PRESSURE-AND-FIRINGS.md), so it needs its own measured pass and the
-  owner's yes, given the fun-over-realism rule.
+- Gap 6, the endless rebuild. *Owner's yes 2026-12-20 ("no endless
+  rebuilds"); designed and built in §7.*
 - Gap 8, a season away from the game.
 - Retirement: there is no "retire" action, so the Hall can only come while the
   GM is active (real builders can go in while active).
+
+## 7. The rebuild plan: a promise with a clock (gap 6)
+
+Owner decision 2026-12-20: "no endless rebuilds". Real owners sign off on a
+rebuild for a few years and then want to see the climb (Buffalo, Chicago,
+Columbus, Ottawa: three to five years, then a change if the club is still at
+the bottom). Run A shows the game today: six bottom-six finishes, mandates
+lowered every September, no warning, three budget raises.
+
+### Design
+
+**Agreeing a plan.** A rebuild becomes a plan the moment the owner signs off
+on one: a rebuild or develop-the-youth mandate in September (drawn by the
+owner, or pitched by the GM at his interview), the board meeting's
+"ask for patience" or "put the rebuild on the table", or Rebuild on the Club
+direction panel. The owner writes a letter naming the length, the four marks
+and the climb.
+
+- **Length.** Three seasons for a roster the GM inherited (his first season
+  with the club) or a club in the bottom five; two otherwise, and two for a
+  second plan by the same GM at the same club.
+- **The climb.** Six places above where the plan started (the worse of the
+  roster read and last season's finish), and at least out of the bottom
+  quarter; never better than the playoff line is asked. The playoffs always
+  count as the climb. From 27th the climb is 21st; from 32nd, 24th.
+- **The four marks**, judged at each season review and shown live:
+  1. the young core plays: three or more men 23 and under play 40+ games;
+  2. the picks stay ours: four or more first- and second-round picks in the
+     next two drafts (a club's own is four, so selling the future misses it);
+  3. cap room for later: next season's committed payroll at or under 80% of
+     the cap;
+  4. points rising: five or more points up on last season.
+  No mark counts draft position, so a lucky lottery pick buys nothing on its
+  own.
+
+**The clock.**
+
+| When | What happens |
+|---|---|
+| Any season review with a climb | The plan ends as a success. The owner's letter says so, confidence +10, and the budget raise is paid. |
+| Inside the agreed length | On plan. The season letter carries one line: season k of n, marks met. The sanctioned-rebuild shield applies as before. A budget raise needs two marks met. |
+| End of the last agreed season, no climb | Points rising plus two more marks buy one more season (once). Otherwise the warning: an owner's letter ("We agreed three seasons in 2026..."), a warning on the board's record, patience down to 25. |
+| September after the warning | The mandate can no longer be a rebuild: Compete respectably, target = the climb, the text names the plan. No rebuild can be sanctioned (direction panel, board meeting). Budget raises stop. |
+| That season, past halfway and more than two places off the climb | The hot seat: an owner's letter, patience to 15, and the job-security line on the board screen says it. |
+| Its review, no climb | Real progress (four places or ten points up on last season) holds the clock once. Otherwise: from the hot seat, the firing (the boardroom scene, reason "We agreed three seasons for the rebuild in 2026..."); if the club was on pace at halfway and faded, it starts the next season on the hot seat, in writing, and that review decides. |
+
+**Forgiving.** Never a firing in a GM's first season with a club (the existing
+tenure rule). A climb is always rewarded, even from the hot seat. The marks
+only ever buy time; missing one never costs anything on its own. Job security
+off: the board spares him, says so, and the plan stays. The autopilot is a GM
+trying to win: nothing in the plan reads how a season was played, only the
+record (finish, points, who played, picks held, cap), so if it is fired the
+record earned it, and the harness already takes the next job (interview,
+offer).
+
+**Shown plainly.** Club Vision gains a "The rebuild plan" panel: the clock
+(one block per season, red past the length), the stage (On plan, Extended,
+Overdue, Hot seat) with one line on what it means, the climb against today's
+rank, the four marks with today's numbers, the seasons judged under the plan
+and earlier plans at the club. The long-term plan card uses the plan's own
+years. The owner's letters are variant pools in the game's voice
+(rebuildPlan.ts), checked for unfilled slots and banned words.
+
+Code: `src/engine/league/rebuildPlan.ts` (pure), `board.ts` (BoardState.plan,
+the review's plan say), `career.ts` (agree, September, hot seat, review,
+budget, view), `boardMeeting.ts` (no softer bar once overdue), `gmFiring.ts`
+(the plan reason), `BoardScreen.tsx` (the panel).

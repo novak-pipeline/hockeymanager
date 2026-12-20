@@ -36,6 +36,9 @@ export interface FiringFacts {
   tradeWin: string | null
   /** Chairs on the market he can actually take. */
   openings: number
+  /** The rebuild plan that ran out, when that is what ended it (rebuildPlan.ts).
+   *  `length` counts any season the marks bought. Absent → no plan. Additive. */
+  plan?: { startYear: number; length: number; baseRank: number }
 }
 
 export interface FiringLine {
@@ -56,7 +59,8 @@ export function ordinal(n: number): string {
 }
 
 /** Which reason the record supports, most damning first. */
-export function firingCase(f: Pick<FiringFacts, 'missStreak' | 'warnings'>): 'streak' | 'warned' | 'single' {
+export function firingCase(f: Pick<FiringFacts, 'missStreak' | 'warnings'> & { plan?: FiringFacts['plan'] }): 'plan' | 'streak' | 'warned' | 'single' {
+  if (f.plan) return 'plan'
   if (f.missStreak >= 2) return 'streak'
   if (f.warnings >= 1) return 'warned'
   return 'single'
@@ -73,6 +77,13 @@ const REASON_POOL: ContentVariant[] = [
   { id: 'fire.single.b', conditions: { why: 'single' }, text: `{seasonsCap} seasons in, and we finished {rankNow} against a bar of {target}. I can't sell another summer of patience to this market.` },
   { id: 'fire.single.c', conditions: { why: 'single' }, text: `The plan was "{mandate}" We finished {rankNow}. {seasonsCap} seasons is long enough to judge a plan.` },
 ]
+
+// The rebuild that ran out of time: the plan's own years read back.
+REASON_POOL.push(
+  { id: 'fire.plan.a', conditions: { why: 'plan' }, text: `We agreed {planLength} seasons for the rebuild in {planYear}. {rankRun}. The plan ran out and the club never climbed.` },
+  { id: 'fire.plan.b', conditions: { why: 'plan' }, text: `You sat in that chair in {planYear} and asked for {planLength} years. You got them, and a warning after. {rankRun}. That's the record.` },
+  { id: 'fire.plan.c', conditions: { why: 'plan' }, text: `{planLengthCap} seasons to rebuild, starting {planYear}, from {planBase}. {rankRun}. I gave the plan its time. It didn't take us anywhere.` },
+)
 
 const PROMISE_POOL: ContentVariant[] = [
   { id: 'fire.prom.a', conditions: { many: false }, text: `And the promise you made in this room in September didn't hold. That counted.` },
@@ -124,6 +135,10 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
     warnLetters: f.warnings === 1 ? 'a letter' : `${word(f.warnings)} letters`,
     seasons: word(f.seasons),
     seasonsCap: cap(word(f.seasons)),
+    planLength: word(f.plan?.length ?? 0),
+    planLengthCap: cap(word(f.plan?.length ?? 0)),
+    planYear: String(f.plan?.startYear ?? ''),
+    planBase: f.plan ? ordinal(f.plan.baseRank) : '',
   }
   const reason = pickStable(REASON_POOL, { why }, `${key}|why`)
   if (reason) out.push({ speakerId: 'owner', part: 'reason', text: renderTemplate(reason.text, slots) })

@@ -18,6 +18,7 @@
 import { seasonLabel } from '@engine/shared/seasonLabel'
 import type { Rng } from '@engine/shared/rng'
 import type { NewsCategory } from '@domain/news'
+import type { RebuildPlan, PlanLogEntry } from './rebuildPlan'
 
 /* ─────────────────────────────────────────────────────────── types ── */
 
@@ -69,6 +70,13 @@ export interface BoardState {
    *  see seasonReview. Carried across seasons by setSeasonMandate; absent on
    *  older saves and read as 0. (Playtest 2026-08-26 §E3.) */
   missStreak?: number
+  /** The rebuild plan the owner agreed: its length, marks and clock (rebuildPlan.ts). Carried
+   *  across Septembers by the career layer; absent = no plan. */
+  plan?: RebuildPlan
+  /** Plans that ended (climbed, fired, or left behind), oldest first. */
+  planLog?: PlanLogEntry[]
+  /** The club's points last season, for the plan's "points rising" mark. */
+  lastSeasonPoints?: number
 }
 
 export interface NewsSeed {
@@ -456,6 +464,9 @@ export interface SeasonReviewArgs {
    *  playoffs ("a deep playoff run") is judged on them, not on the
    *  regular-season rank. Absent → the rank rule alone (older callers). */
   playoffRoundsWon?: number
+  /** The rebuild plan's say (rebuildPlan.ts): past its length the sanctioned-rebuild shield is
+   *  gone, and a hot seat with no climb is a firing. Absent → no plan. */
+  plan?: { overdue: boolean; fire: boolean }
 }
 
 export interface SeasonReviewResult {
@@ -619,7 +630,7 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   // A board-sanctioned rebuild can't get the GM fired for losing — ownership knew
   // and approved the plan. Soften a failing/missed verdict, then consume the
   // sanction (it must be re-declared each season).
-  if (state.rebuildSanctioned && (verdict === 'failed' || verdict === 'missed')) {
+  if (state.rebuildSanctioned && !args.plan?.overdue && (verdict === 'failed' || verdict === 'missed')) {
     verdict = 'met'
   }
   state.rebuildSanctioned = false
@@ -644,7 +655,9 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   const wouldFire =
     tenureOk &&
     ((verdict === 'failed' && sustained && (state.patience <= 20 || state.warnings >= 1)) ||
-      (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2))
+      (verdict === 'missed' && priorMisses >= 2 && state.patience <= 5 && state.warnings >= 2) ||
+      // The rebuild ran past its length, the hot seat came, and the club never climbed.
+      args.plan?.fire === true)
 
   // Job security off: the board would have made a change and cannot. It says
   // so, and the patience it spent is spent.

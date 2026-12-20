@@ -308,6 +308,9 @@ export interface VisionInputs {
   cups: number
   lastCupYear: number | null
   currentGreats: number
+  /** The agreed rebuild plan's last season and climb target (rebuildPlan.ts). */
+  planEnd?: number
+  climbTarget?: number
 }
 
 function ordinal(n: number): string {
@@ -442,6 +445,14 @@ export function visionPlan(v: VisionInputs): Array<{ year: number; label: string
   const y = v.year
   const rebuilding = v.mandate === 'rebuild' || v.mandate === 'developYouth' || v.direction === 'rebuild'
   const winNow = v.mandate === 'cupOrBust' || v.mandate === 'contend'
+  if (v.planEnd !== undefined && v.climbTarget !== undefined) {
+    const end = Math.max(y, v.planEnd)
+    return [
+      { year: y, label: end > y ? 'Play the kids' : 'The last plan season', detail: `${v.prospects} prospect${v.prospects === 1 ? '' : 's'} under 23 in the organisation. The board watches the four marks of the plan.` },
+      { year: end, label: 'The climb', detail: `${ordinal(v.climbTarget)} or better when the plan is up, ${end === y ? 'this season' : `in ${end}`}. Past that, the standings count.` },
+      { year: end + 2, label: 'Contend with our own', detail: `A core the club drafted and developed, ready to win.` },
+    ]
+  }
   if (rebuilding) {
     return [
       { year: y, label: 'Play the kids', detail: `${v.prospects} prospect${v.prospects === 1 ? '' : 's'} under 23 in the organisation. The board wants them on the ice, not the standings.` },

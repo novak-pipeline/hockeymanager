@@ -23,6 +23,7 @@ import { clubVerb, possessive, stableSeed } from '@engine/story/prose'
 import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
 import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
+import { planOverdue } from '@engine/league/rebuildPlan'
 
 /* ────────────────────────── scene model ────────────────────────── */
 
@@ -276,7 +277,9 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
   }
 
   /* ── item 1: the season objective (the negotiation) ── */
-  const softer = softerMandate(facts.board.mandate)
+  // A rebuild plan past its length leaves no softer bar to ask for.
+  const spent = planOverdue(facts.board.plan)
+  const softer = spent ? null : softerMandate(facts.board.mandate)
   const objectiveOptions: MeetingOption[] = [
     {
       id: 'accept',
@@ -391,7 +394,7 @@ function buildWildcard(facts: BoardMeetingFacts, rng: Rng): MeetingAgendaItem | 
       ],
     }
   }
-  if (facts.posture === 'retool' && facts.coreAge >= 30) {
+  if (facts.posture === 'retool' && facts.coreAge >= 30 && !planOverdue(facts.board.plan)) {
     return {
       id: 'wc-rebuild',
       title: 'The question nobody wants to ask',
@@ -473,7 +476,7 @@ export function resolveBoardMeeting(
       break
     }
     case 'askPatience': {
-      const softer = softerMandate(facts.board.mandate)
+      const softer = planOverdue(facts.board.plan) ? null : softerMandate(facts.board.mandate)
       if (softer) {
         // The board only truly grants it when they aren't already impatient.
         if (facts.board.patience >= 40 || facts.posture === 'rebuild') {
