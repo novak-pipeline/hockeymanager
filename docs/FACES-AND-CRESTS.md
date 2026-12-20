@@ -1,0 +1,261 @@
+# Faces and crests: study (2026-12-20)
+
+Max asked for face images for the fictional database's players and staff and for every newgen, made either with an
+image generator he connects through an MCP or locally, plus better logos for the 32 fictional clubs. This is a study
+with a sample, not a build. Nothing was downloaded, installed, bought or generated with a paid tool.
+
+**Recommendation in short.** Faces: a hybrid. Pre-generate one pool of about 2,400 fictional men, each drawn at four
+ages, with a hosted image model Max connects (an approval step, budget below), ship it as the game's built-in face pack,
+and give every generated player and staff member a pool identity matched to his skin tone. A procedural SVG face, like
+the sample here, is the free fallback for overflow, for mod newgens and for offline play, and it can ship first.
+Crests: we draw all 32 by hand as clean SVG from the identity specs, as the sample does for three clubs; AI images may
+be used as mood boards only, never traced. Before launch, Max should decide whether the fictional clubs keep the real
+NHL clubs' exact brand colours (section 2.3).
+
+Sample sheets (git-ignored, regenerate from the scratch scripts described in section 3):
+
+- `build/faces-study/crests-sheet.png`: three clubs, today's crest vs the hand-drawn one, at 128/48/24/16 px on light
+  and dark, at centre ice, and in one colour.
+- `build/faces-study/faces-sheet.png`: 12 procedural faces of different ages and tones, two identities aged from 18
+  into a coaching job, and today's card silhouettes and list avatars for comparison.
+- The hand-drawn crest SVGs are committed in `docs/faces-study/` (`pit-*`, `min-*`, `fla-*`; full, small, mono).
+
+---
+
+## 1. Faces
+
+### 1.1 What the game shows today
+
+| Surface | File | With a face image | Without |
+|---|---|---|---|
+| Lists, profiles, inbox | `src/renderer/components/PlayerFace.tsx` | `<img>` from `getFace(faceId)` | coloured circle with initials |
+| Cards | `src/renderer/components/cards/CardPortrait.tsx` | the mod face | `DrawnPlayer.tsx`: a helmeted silhouette in club colours, picked from the player id |
+| Broadcast | `BroadcastOverlays.tsx` (`FaceCutout`) | the mod face | none |
+
+Face images come only from mods: `faces/<faceId>.png` in any running mod, last in the load order first
+(`src/main/mods.ts` `readFace`, faceId allowlist `[A-Za-z0-9._'-]`). Generated players have **no faceId**. The 3D game
+already gives every player a skin tone 0 to 7 (`src/domain/skinTone.ts`); real players' tones come from the mod's
+hand-corrected `skin-tones.json`.
+
+**A trap for whoever builds this:** `resolveSkinTone()` returns tone 2 for any player that has a faceId and no stored
+`skinTone`. If we hand a fictional player a pool faceId, we must also write his `skinTone` (the pool identity's tone),
+or every pool face turns the 3D player into swatch 2.
+
+### 1.2 How many faces
+
+Counted from a generated career (seed 7, `generateLeague` + `new Career`):
+
+| Who | Count | Source |
+|---|---|---|
+| Players at start | 1,376 | 32 NHL clubs × 23 + 32 AHL affiliates × 20 (`src/data/generate.ts`); ages 18 to 39 |
+| Club staff at start | 305 | head coach, 3 assistants, AGM, 2 scouts, 2 physios, owner per club (`engine/league/staff.ts`) |
+| Rival GMs, coach market, the user | about 50 to 80 | `gmPersona.ts`, `coachCarousel.ts` |
+| **Fictional start total** | **about 1,750** | |
+| Newgens per season, fictional league | **254** | the synthesised draft class: 32 clubs × 7 rounds + 30 (`career.ts`, `classCount`) |
+| Newgens per season, real-roster mod | **about 1,100** | youth intake into every junior club (`world/youthIntake.ts`, docs/LIVING-WORLD-RENEWAL.md); the world holds 12k to 16k players |
+
+A 20-season fictional save meets about 1,750 + 20 × 254 ≈ 6,800 people, but only about 1,700 to 2,000 are alive in
+the league or recently retired at any time. Retired players move into staff jobs (`retireeJobs.ts`), so a face must
+survive the move: same identity, older.
+
+### 1.3 Routes compared
+
+| | a) Pre-generated pool | b) Model inside the game | c) Procedural faces | d) Hybrid: pool + ageing + procedural fallback |
+|---|---|---|---|---|
+| Look | Best: painted or photo-style portraits | Variable; small models make weak faces | Clean vector illustration (see sample); clearly drawn, not a photo | Pool look for everyone the GM sees; vector for overflow |
+| One man from 17 to 40 | Good if each identity is generated at several ages from one master with an edit model ("same man, ten years older") | Poor without an identity adapter (see licences) | Exact: the seed fixes the face, age only adds hairline, grey, lines, jowls | Pool stages + procedural for staff ages if needed |
+| Skin tone matches the record | Yes: the pool is tagged with tone 0 to 7, the pick is by tone | Prompted, unreliable | Exact: uses the game's own swatches | Yes |
+| Licence for a commercial game | Depends on the generator (below); outputs from the hosted models are usable commercially | Model licence passes to every buyer; use-restriction clauses (OpenRAIL) must be passed on | Ours | Generator's terms + ours |
+| Cost | $0 locally, or about $250 to $850 hosted (1.4) | $0 per image, large engineering cost | $0 | Pool cost + about 2 sessions for the fallback |
+| Disk | About 100 to 250 MB for 9,600 small WebP images (estimate; measure in the pilot) | 2 to 7 GB of weights | 0 (a seed per player) | Pool size |
+| Time to make | 1 to 3 days of unattended batch, plus review | Seconds to minutes per face on the buyer's PC, GPU needed | Instant | Pool batch + instant fallback |
+| New faces offline on a buyer's PC | No new pool faces; recycle | Yes, but heavy, slow on CPU, and it is **live-generated AI** on Steam | Yes, unlimited | Yes, through the fallback |
+| Verdict | Good core | **No**: breaks RELEASE-PLAN M2 ("no live AI in 1.0"), adds GBs, a GPU need and Steam's live-AI guardrail and player-report duties | Good floor, ships first | **Recommended** |
+
+### 1.4 Candidate generators (licences checked 2026-12-20 on the pages cited)
+
+| Candidate | What it is | Licence / terms (verified) | Cost | Fit |
+|---|---|---|---|---|
+| **Gemini 3.1 Flash Image ("Nano Banana 2")**, Gemini API | Hosted, strong edits with reference images (the ageing step) | Google "won't claim ownership" of generated content; you are responsible for its use ([AI Studio terms](https://aistudio.google.com/docs/terms)). Every image carries an invisible SynthID watermark ([image docs](https://ai.google.dev/gemini-api/docs/image-generation)) | $0.045 per 512 px image, $0.067 per 1K, standard tier, no batch price listed ([pricing](https://aistudio.google.com/docs/pricing)) | **Best fit** for masters + ageing edits. Needs Max's own personal Google account and key; never the KS work accounts or Vertex projects (work and life stay separate) |
+| Gemini 3 Pro Image ("Nano Banana Pro") | Same family, higher quality | as above | $0.134 per 1K/2K image ([pricing](https://aistudio.google.com/docs/pricing)) | Only for the pilot's hero test |
+| **Magnific (Freepik) MCP**, already connected in Max's Claude | Hosted catalogue: Nano Banana 3, GPT 2.6, MAI Image 2.7, Magnific One, Ideogram Vector | Paid plans include a commercial licence for AI output; copyright ownership "may not be guaranteed"; AI content is excluded from the merchandise licence; plan pages disagree on attribution for the Essential tier ([AI content and copyright](https://www.freepik.com/ai/docs/ai-content-and-copyright), [legal FAQ](https://www.freepik.com/ai/faq/legal-aspects-and-usage-rights)) | Credits; read the price with the connector's cost simulation before any run | Easiest route (no new account) **if** Max's plan is a paid one and he accepts the Freepik AI terms. Read the current Terms of Use for AI Products first |
+| **FLUX.1 [schnell]**, local | 12B open-weights model | Apache-2.0: "personal, scientific, and commercial purposes" ([model page](https://huggingface.co/black-forest-labs/FLUX.1-schnell)); download needs a Hugging Face account and sharing contact info | $0 per image; download about 24 GB (fp16), less quantised; needs a big GPU | Free masters on Max's PC. Ageing is weaker: plain img2img from the master, no identity adapter (next row) |
+| Face-identity adapters (PuLID, InstantID, IP-Adapter FaceID) | Lock one face across images | The InsightFace models they rely on are "non-commercial research purposes only"; commercial use needs a licence ([InsightFace README](https://github.com/deepinsight/insightface)) | n/a | **Avoid** for shipping art |
+| SDXL base 1.0, local | 3B model | CreativeML Open RAIL++-M ([model page](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)); the card says "intended for research purposes only"; the licence text itself must be read before relying on commercial use | $0 | Older look; not needed |
+| Stable Diffusion 3.5, local | Stability Core Model | Community License: free commercial use under $1M annual revenue, Enterprise licence above ([Stability licences](https://stability.ai/license)); output terms not confirmed on the page | $0 | Possible, but the revenue clause is one more thing to track |
+| FLUX.1 [dev] | Open weights | Non-commercial weights licence (not re-checked today) | | Avoid |
+| facesjs | Procedural SVG cartoon faces | Apache-2.0 ([repo](https://github.com/zengm-games/facesjs)) | $0 | Licence is fine, but it is the ZenGM author's library and the Basketball GM look. CLAUDE.md principle 3 keeps ZenGM out; we draw our own (the sample) |
+
+Budget for the recommended pool (Nano Banana 2 prices above, 30% rejects assumed):
+
+| Tier | Identities × ages | Images | Estimate |
+|---|---|---|---|
+| Pilot | 24 × 4 | 96 | under $10 |
+| Lean | 1,600 × 3 (21, 30, 55) | 4,800 | about $250 to $300 |
+| Full (recommended) | 2,400 × 4 (20, 28, 36, 55) | 9,600 | about $550 at 512 px, $850 at 1K |
+
+The masters (one per identity) can be made free on a local FLUX.1 [schnell] if Max has the GPU, which cuts the hosted
+part to the ageing edits only, about 7,200 images. Prices change; re-read the pricing page before spending.
+
+**Style.** My lean is a painted, semi-realistic studio portrait (head and shoulders, plain charcoal training top, no
+logos, neutral grey backdrop, cut out to transparency). It reads as "a person", sits next to the drawn cards and the
+vector fallback, and lowers the chance that a face passes for a real athlete. Photo-style is possible too; it matches
+real-roster facepacks better but makes any chance lookalike more serious. This is Max's call (decision D2).
+
+**Likeness.** No prompt names a real person, team or league. Prompts describe a fictional man by build, hair and
+features only. Every batch goes through a contact-sheet review (the `ks-quality-gate` way of judging, done in this
+repo's own scripts; KS skills are not copied in), and any face someone flags is replaced by faceId in a patch. We do
+not run face recognition against real players: it would mean collecting real people's biometrics and the usual models
+are non-commercial anyway.
+
+### 1.5 The recommended design
+
+**Identity and storage.**
+
+- A pool identity is `dhm-0001` … `dhm-2400`. Its files live in a built-in face pack that is just a mod folder bundled
+  with the game (read-only, first in the load order, so any Workshop or local pack overrides it):
+
+  ```
+  resources/mods/dhm-faces/
+    mod.json                 kind: "facepack"
+    faces/dhm-0423.a20.webp  # one file per age stage
+    faces/dhm-0423.a28.webp
+    faces/dhm-0423.a36.webp
+    faces/dhm-0423.a55.webp
+    faces.json               # dhm-0423: { tone: 3, hair: "dark-brown", stages: [20, 28, 36, 55] }
+  ```
+
+- The player keeps one `faceId` for life (`dhm-0423`). `readFace(faceId, age)` picks the stage at or below his age
+  (with a two-year lead), then falls back to `faces/<faceId>.png` (today's single-file layout), so every existing
+  facepack keeps working unchanged. The faceId allowlist already permits the dot.
+- `skinTone` is written on the player from `faces.json` at the moment the face is assigned (see the trap in 1.1).
+- WebP 256 × 256 with alpha; lists draw it down to 40 px, cards and profiles at full size. `PlayerFace` and
+  `CardPortrait` already take a faceId; they gain an `age` prop.
+
+**Assignment.**
+
+- League generation and every newgen (draft class, youth intake, staff hire from outside) call
+  `pickFace({ tone, age, seed, taken })`: filter the pool by tone, drop identities in use, pick deterministically from
+  the player id hash (same as `DrawnPlayer`'s picker, so a seed gives the same league). Nation only nudges hair colour
+  odds; we never store or guess race.
+- The pool is stratified by tone with a floor per tone, not only by `FICTIONAL_SWATCH_PERCENT` (17/28/27/21/3/2/1/1),
+  so the darker swatches still have at least about 60 distinct men each.
+- **Recycling.** An identity returns to the pool when its last holder has been retired 8+ seasons and is not notable
+  (no Hall, no retired number, no legend card, under 400 games, not on any staff). 254 newgens a year against ~250
+  departures keeps a 2,400 pool comfortable for a fictional save of any length.
+- **Fallback.** If no identity fits (a thin tone in a long save, or the ~1,100 yearly mod newgens), the player gets a
+  procedural face: `faceId = "gen-<seed>"`, drawn in code by the sample's drawer. It works offline, costs no disk and
+  ages the same way. Real players in a mod keep their photo facepack; only their newgens use pool or procedural faces.
+
+**Staff and retirees.** Staff generated at start get a pool identity at their age (the a36 and a55 stages cover
+40 to 70; the procedural pass can add extra grey above 60). A player who retires into a coaching or scouting job keeps
+his faceId, so the fans' old captain walks behind the bench older, not as a stranger. The user's own GM avatar can be
+picked from the pool on the new-career screen.
+
+**Workshop.** A face pack still means `faces/<faceId>.png`. A pack may now also ship age stages
+(`<faceId>.a28.png`). A "fictional faces" pack can restyle the whole league by shipping the same `dhm-*` names.
+MODDING.md and WORKSHOP.md get one paragraph each when this is built.
+
+**Steam.** Pre-generated faces are disclosed in the content survey's pre-generated AI section (docs/STEAM-PAGE.md
+already has the paragraph to extend). Nothing is live-generated, so RELEASE-PLAN M2 holds.
+
+---
+
+## 2. Crests for the 32 fictional clubs
+
+### 2.1 What exists
+
+`src/render2d/clubArt/crest.ts` builds every crest from the club's `CrestSpec` (`src/data/clubs.ts`): one of nine
+outline shapes, a rim, the field, a glyph from `emblems.ts` (one small glyph per motif keyword), and the abbreviation
+in a system font. One pipeline feeds the UI (`ClubArt.tsx`), the 3D jersey painter (`kitPaint.ts`, via Path2D) and the
+2D rink. It is consistent and safe, and it has two LODs, but the glyphs are simple and the abbreviation does most of
+the work. A crest reads as "PIT in a box", not as a club. The descriptions in `clubs.ts` are already good art briefs;
+the emblems do not reach them (the Tarpons' "gold-scaled tarpon leaping clear of a navy wave" is a feather-like curve
+over two wave lines).
+
+### 2.2 Options
+
+| Option | Quality | Consistency across 32 | Licence | Cost | Notes |
+|---|---|---|---|---|---|
+| **Hand-drawn SVG by us** (the sample) | Good to very good; improves with an art pass | High: one hand, one rule set | Ours, original | Agent sessions only | Fits the existing `CrestArt` layer format, so 3D and centre ice keep working |
+| AI concept art, then redrawn as vector | Concepts can be strong | Low without heavy art direction | Generator terms (1.4); the redraw is ours | Credits | Use only as mood boards. Never trace: image models have seen every NHL logo and drift toward them |
+| AI vector tool (Ideogram Vector through the Magnific MCP) | Fast drafts | Low; messy paths, many nodes | Freepik AI terms; AI content excluded from merchandise | Credits | Output needs a full redraw to be usable at 16 px and on a jersey |
+| Commissioned artist | Best | High | Work-for-hire with full assignment of rights | Needs quotes (not researched) | Worth it for a few hero marks or a final polish pass after launch, not for all 32 now |
+
+### 2.3 Trademark caution
+
+- No crest may resemble a real NHL, AHL or junior mark: no penguins, Steelmark-style hypocycloids, spoked wheels,
+  leaves, flaming C's, lightning bolts, bear-head forests and so on. The sample avoids them (a blast furnace on a
+  swallowtail banner, a pine with a double-bit axe in an oval, a leaping tarpon over a wave).
+- **Bigger finding:** the fictional clubs use **the real NHL clubs' exact brand colours in the same cities**, to the
+  hex code: Florida `#C8102E / #041E42 / #B9975B`, Minnesota `#154734 / #A6192E / #DDCBA4`, Pittsburgh `#FCB514`,
+  Buffalo `#003087 / #FFB81C`, Boston `#FFB81C`, Detroit `#CE1126`, and others (`src/data/clubs.ts`). City name +
+  identical colour scheme + hockey is the trade-dress territory a league could object to, whatever the crest looks
+  like. Decision D6: keep (and accept the risk), shift each palette to a nearby but distinct set, or get an IP lawyer's
+  opinion before launch. The sample crests keep today's colours so they can be compared with today's crests.
+
+### 2.4 What a crest must do
+
+- Read at 16 px (standings, schedule, scorebug): bold outline, one big charge, no lettering. That is the `small` LOD.
+- Work on the 3D sweater chest (`kitPaint.ts` paints the layers with Path2D) and on centre ice under a translucent
+  wash: flat colours, no gradients, no filters.
+- Exist in one colour for embossing, the centre-ice line art and the press-room backdrop: every crest needs a mono
+  version where the field becomes white and charges black, with knock-out lines in the field colour (the sample has it).
+- Lettering is converted to paths in the shipped art; the study uses live `<text>` for speed.
+
+### 2.5 Recommendation
+
+Draw all 32 by hand as SVG layer data, in a new `src/render2d/clubArt/crests/<abbr>.ts` per club with `full`, `small`
+and `mono` layer lists in the existing `CrestArt` shape. `crestArt()` returns the hand crest when one exists and today's
+procedural crest otherwise, so mod clubs and the AHL affiliates keep working. Check each with the existing
+`scripts/dev/kit-sheet.mjs` (crests + kits) and `kit-closeups.mjs` (3D chest), then Max scores the 32 on one sheet.
+Mod logo packs still override everything (`Crest.tsx` already prefers a mod's logo).
+
+---
+
+## 3. The sample
+
+Made with no downloads, no paid tools and no AI images. Scripts live in the session scratchpad (not committed): a
+crest module, a face drawer, a sheet builder bundled with the repo's esbuild, and an offscreen, muted Electron capture.
+
+- **Crests** (`build/faces-study/crests-sheet.png`): Pittsburgh Forgemen, Minnesota Woodsmen, Florida Tarpons, each
+  drawn by hand from its `clubs.ts` description, next to today's crest at 128, 48, 24 and 16 px on light and dark,
+  at centre ice, plus one colour. My read: all three read as real club marks at 128 and 48; at 16 px the Woodsmen and
+  Tarpons hold, the Forgemen furnace turns into a gold block (its small LOD needs a simpler stack). The Forgemen rivers
+  could read as crossed blades; a final pass would widen them into water. SVGs: `docs/faces-study/*.svg`.
+- **Faces** (`build/faces-study/faces-sheet.png`): 12 procedural portraits across tones 0 to 7 and ages 18 to 61, two
+  identities aged from 18 to 58/64, and today's `DrawnPlayer` busts and initials avatars. My read: a clear step up from
+  a helmeted silhouette and initials, tone-true, and the ageing reads (lines, grey, receding hair, a bald head at 58).
+  It is a clean vector look, not FM's photo faces; heads are a little samey in silhouette (one head template), and
+  partly greyed short hair looks thin at 40. As a fallback and a first ship it is good enough; as the main look the
+  pool is better.
+
+---
+
+## 4. Plan
+
+| Step | What | Sessions | Needs from Max |
+|---|---|---|---|
+| F1 | Procedural faces in the game: port the sample drawer into `src/render2d/faces/`, `gen-<seed>` faceIds, `PlayerFace` / `CardPortrait` age prop, `skinTone` written with the face, sheet harness | 2 | nothing (no spend) |
+| F2 | Pool plumbing: built-in face pack folder, age-stage lookup in `readFace`, `faces.json` index, `pickFace` with tone filter and recycling, staff and retiree reuse, save field, tests | 2 | nothing |
+| F3 | Pilot: 24 identities × 4 ages with the chosen generator, contact sheet, Max scores look and ageing | 1 | D1, D2, D3, D4 (pilot budget under $10) |
+| F4 | Full pool batch in chunks, quality gate per chunk, rejects regenerated, contact sheets kept outside the repo | 2 to 3 (mostly unattended) | D4 (full budget) |
+| F5 | Docs: MODDING.md and WORKSHOP.md face pack stages; Steam survey wording | 0.5 | approve the survey line |
+| C1 | 32 hand crests (full, small, mono), `crestArt` override, kit sheet and 3D chest checks | 3 to 4 | D6 first, then score the sheet |
+| C2 | Centre-ice and press-backdrop uses of the mono crest | 0.5 | |
+
+About 11 to 13 sessions in all. F1 and C1 need no approvals beyond D6 and can start now.
+
+### Decisions and approvals for Max
+
+- **D1 Generator.** (a) Gemini API with Nano Banana 2 on a new personal Google account and key (cheapest per image,
+  best edits; never the KS work accounts), (b) the Magnific (Freepik) MCP already connected (no new account; check your
+  plan is paid and accept Freepik's AI terms), or (c) local FLUX.1 [schnell] masters (free per image; needs your OK to
+  download about 24 GB from Hugging Face, an HF account, and a GPU check) plus one of (a)/(b) for the ageing edits.
+- **D2 Style.** Painted semi-realistic (my lean) or photo-style studio headshots.
+- **D3 Licence acceptance.** Read and accept the chosen service's output terms (links in 1.4) and the Steam
+  pre-generated AI disclosure for faces.
+- **D4 Budget.** Pilot under $10; full pool about $550 (512 px) to $850 (1K), or the lean pool about $250 to $300.
+- **D5 Pool size.** 2,400 identities × 4 ages (recommended) or 1,600 × 3 (lean).
+- **D6 Club colours.** Keep the real clubs' exact colours, shift them, or ask an IP lawyer first.
+- **D7 Crests.** Hand-drawn SVG for all 32 (recommended), and whether any hero marks later go to a paid artist.
