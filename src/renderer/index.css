@@ -3500,3 +3500,18 @@ button.chip.chip-accent:not(.topnav-beat) { border-color: rgba(var(--accent-rgb)
   background: rgba(124, 92, 255, 0.16); color: var(--text, #e6e8ee); border: 1px solid rgba(124, 92, 255, 0.45); cursor: pointer;
 }
 .prospect-tape:hover { background: rgba(124, 92, 255, 0.3); }
+
+/* ── Steam Deck and other 1280x800 screens (docs/STEAM-DECK.md) ──
+   Measured with scripts/dev/deck-1280.mjs. Text size is held at 12px+ by Chromium's minimum font size in Deck mode
+   (src/main/index.ts); these rules make room for it. */
+@media (max-width: 1366px) {
+  /* Continue says where it goes: two short lines instead of an ellipsis. */
+  .topnav-actions .btn-hero { max-width: 240px; padding-top: 4px; padding-bottom: 4px; }
+  .topnav-actions .btn-hero-label {
+    white-space: normal; text-overflow: clip; font-size: 13px; line-height: 1.12; letter-spacing: 0.02em;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: left;
+  }
+  /* Tactics: the line board takes the full width, the depth chart goes under it. */
+  .tactics-split { grid-template-columns: minmax(0, 1fr) !important; --slot-name-max: 136px; }
+}
+

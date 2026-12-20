@@ -443,7 +443,7 @@ function RinkToken({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%' }}>
           <PlayerFace faceId={p.faceId} name={p.name} size={24} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, maxWidth: 'clamp(84px, 6.9vw, 110px)' }}>
+            <div style={{ fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, maxWidth: 'var(--slot-name-max, clamp(84px, 6.9vw, 110px))' }}>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 <PlayerLink playerId={p.playerId} name={p.name} />
               </span>
@@ -1256,7 +1256,7 @@ export function TacticsScreen(): JSX.Element {
             </Notice>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) fit-content(min(51%, 700px))', gap: 'var(--sp-3)', alignItems: 'start' }}>
+          <div className="tactics-split" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) fit-content(min(51%, 700px))', gap: 'var(--sp-3)', alignItems: 'start' }}>
             {/* ── LEFT: rink line board ── */}
             <div className="stack">
               <div className="stack" style={{ gap: 'var(--sp-2)', marginBottom: -4 }}>

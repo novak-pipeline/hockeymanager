@@ -64,14 +64,31 @@ const offscreen = !app.isPackaged && process.env.HOCKEY_OFFSCREEN === '1'
 // probe and scratch-profile runs of an unpackaged build never open the sound device. HOCKEY_MUTE=1 forces it.
 if (!app.isPackaged && (offscreen || viewerProbe || !!process.env.HOCKEY_USER_DATA || process.env.HOCKEY_MUTE === '1')) app.commandLine.appendSwitch('mute-audio')
 ipcMain.on('dev:viewerProbe', (e) => { e.returnValue = viewerProbe })
+ipcMain.on('app:deck', (e) => { e.returnValue = app.isReady() ? deckMode().small : false })
+
+/**
+ * Steam Deck (docs/STEAM-DECK.md). Steam sets SteamDeck=1 on the device; HOCKEY_DECK=1 forces the mode for tests
+ * (scripts/dev/deck-1280.mjs). A small screen (a work area of 1280x800 or less, the Deck's own panel in desktop
+ * mode) gets the same treatment: the window opens to fit it, and Chromium's minimum font size holds every label at
+ * 12px or more so nothing is unreadable on a 7-inch screen.
+ */
+function deckMode(): { deck: boolean; small: boolean } {
+  const deck = process.env.SteamDeck === '1' || process.env.HOCKEY_DECK === '1'
+  const wa = screen.getPrimaryDisplay().workAreaSize
+  return { deck, small: deck || (wa.width <= 1280 && wa.height <= 800) }
+}
 
 function createWindow(): void {
+  const { deck, small } = deckMode()
+  const wa = screen.getPrimaryDisplay().workAreaSize
   const win = new BrowserWindow({
     title: 'Dynasty Hockey Manager',
-    width: 1440,
-    height: 900,
-    minWidth: 1024,
-    minHeight: 720,
+    width: Math.min(1440, wa.width),
+    height: Math.min(900, wa.height),
+    minWidth: Math.min(1024, wa.width),
+    minHeight: Math.min(720, wa.height),
+    // On the Deck the game owns the screen (Gamescope runs it fullscreen anyway; this keeps desktop mode the same).
+    fullscreen: deck && !offscreen,
     backgroundColor: '#0b0e14',
     show: false,
     webPreferences: {
@@ -82,7 +99,8 @@ function createWindow(): void {
       // that). The preload is therefore built as CommonJS (see electron.vite.config).
       sandbox: true,
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      ...(small ? { minimumFontSize: 12 } : {})
     }
   })
 
