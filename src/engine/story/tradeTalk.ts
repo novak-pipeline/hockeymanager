@@ -813,7 +813,7 @@ const SHORTFALL: ContentVariant[] = [
   {
     id: 'tt.sf.stone2',
     conditions: { persona: 'stone' },
-    text: "I'll pass, quietly. You'd need to find {short} more, and I'm not in a hurry.",
+    text: "I'll pass for now. You'd need to find {short} more, and I'm in no hurry to meet you halfway.",
   },
   {
     id: 'tt.sf.straight',

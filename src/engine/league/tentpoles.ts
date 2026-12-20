@@ -15,7 +15,7 @@
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { overall } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
-import { executeTrade, pickValue, playerValue } from './trades'
+import { executeTrade, isRental, pickValue, playerValue } from './trades'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { renderTemplate } from '@engine/story/contentEngine'
 import { pickStable, possessive } from '@engine/story/prose'
@@ -500,7 +500,9 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
         const hotSlots = rumorSlotsFor(p, team)
         // Why he is on the block today, so the line says it.
         const rank = strengths.get(rumor.teamId) ?? totalTeams
-        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 ? 'expiring' : rank <= sellerThreshold ? 'seller' : 'any'
+        // "Expiring" (the rental lines) only for a man who can walk in July: a
+        // young player at the end of his deal stays his club's restricted FA.
+        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) ? 'expiring' : rank <= sellerThreshold ? 'seller' : 'any'
         const hotCtx = {
           why, pos: p.position, rich: p.contract.salary >= 5_000_000,
           vet: p.age >= 31, young: p.age <= 24,

@@ -411,6 +411,9 @@ export type WorkerRequestBody =
   /** #186: no-trade-clause waive negotiation. */
   | { type: 'askAgentWaiveNtc'; playerId: string }
   | { type: 'askPlayerTradeList'; playerId: string }
+  /** Additive (2026-12-20): ask the club holding a no-trade player to take it
+   *  to his agent (would he waive to come to us?). Answers with ntcNegotiation. */
+  | { type: 'askClubApproachNtc'; playerId: string }
   | { type: 'getMedical' }
   | { type: 'getDevelopment' }
   | { type: 'getSquadPlanner' }

@@ -349,7 +349,7 @@ import {
   type LivePosture,
   type TableRead,
 } from '@engine/league/gmPersona'
-import { dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
+import { contenderKeepsCore, dealBreachesFloor, generateLeagueDeal, generatePickSwap, type LeagueDeal, type MarketClub, type MarketWindow } from '@engine/league/aiMarket'
 import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry'
 import { indexed, maxContract, setAskModifier, setCeiling, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
@@ -708,7 +708,7 @@ import {
   type NoTakersReason, type TextKind, type TextSlots,
 } from '@engine/story/tradeTexts'
 import {
-  buildAsk, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
+  buildAsk, cheapestAddition, joinClassWords, pickClassLong, pickClassWords, playerClassWords, prospectClassWords,
   type AskCandidate, type AskOption,
 } from '@engine/league/tradeAsk'
 import { needMetBy, pickNeed, urgencyWord, type ClubNeed } from '@engine/league/clubNeeds'
@@ -1005,7 +1005,7 @@ import {
   type ValueDriver,
   type AiAiTradeResult,
 } from '@engine/league/trades'
-import { agmNeedsLine, agmTradeRead, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
+import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, lensLineFor, marketLineFor, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -1310,6 +1310,7 @@ import {
   type TradeAssetClass,
   type TradeAssessmentView,
   type TradeDraftView,
+  type MarketHeatView,
   type ClubNeedsView,
   type TradeDraftAsset,
   type TradeInterestView,
@@ -1744,8 +1745,47 @@ function svPctText(l: { sv?: number; sa?: number }): string {
 /** Headlines of the ceiling re-read mail (CEILING_POOL), to find the last one sent about a man. */
 const CEILING_HEADS = /ceiling|projection|better than we thought|Stock rising|outgrowing|Good news on|revise .* upward|Scouts cool on|has stalled|Staff temper expectations|Concern over/i
 
-/** Days after a trade before the league market will move the same man again. */
-const TRADE_COOLDOWN_DAYS = 30
+/** Days after a trade before the league market will move the same man again.
+ *  A club does not buy a man to sell him: at 30 days the 2026-12-20 trading
+ *  audit found one moved player in six traded again the same season, some
+ *  three times. 120 keeps a summer arrival available at the deadline. */
+const TRADE_COOLDOWN_DAYS = 120
+/** Market temperature bands: how many clubs would bid for a man today. */
+function heatOf(clubs: number): MarketHeatView['heat'] {
+  return clubs >= 6 ? 'hot' : clubs >= 3 ? 'warm' : clubs >= 1 ? 'quiet' : 'cold'
+}
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+function heatLine(side: 'yours' | 'theirs', clubs: number, names: string[]): string {
+  const n = COUNT_WORDS[clubs] ?? String(clubs)
+  const club = clubs === 1 ? 'club' : 'clubs'
+  const list = names.length <= 1 ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  if (side === 'yours') {
+    if (clubs === 0) return 'Shop him today and nobody bids.'
+    if (clubs <= 4) return `Shop him today and ${n} ${club} bid: ${list}.`
+    return `Shop him today and ${n} clubs bid. ${names[0]} and ${names[1]} have the best packages.`
+  }
+  if (clubs === 0) return 'No other club would bid for him today.'
+  const lead = n.charAt(0).toUpperCase() + n.slice(1)
+  if (clubs <= 4) return `${lead} other ${club} would bid for him today: ${list}.`
+  return `${lead} other clubs would bid for him today, ${names[0]} and ${names[1]} the keenest.`
+}
+
+/** A refusal on value becomes a counter when the cheapest addition the club
+ *  would accept is at most this share of what the GM is chasing... */
+const NEAR_MISS_SHARE = 0.6
+/** ...or at most about a mid-round pick on the trade currency. */
+const NEAR_MISS_FLOOR = 6
+/** The desk says "they rate him above the market" when their keep price on
+ *  their man is at least this much over his market value. */
+const WHY_KEEP_OVER = 1.08
+/** A no-trade player asked to waive for us starts here and says yes at
+ *  NTC_APPROACH_YES once his reasons are added (askClubApproachNtc). */
+const NTC_APPROACH_BASE = 0.35
+const NTC_APPROACH_YES = 0.5
+/** ...and "two pieces don't add up to one" when they count our side at less
+ *  than this share of its pieces' market values added up. */
+const WHY_TWO_FOR_ONE_SHARE = 0.8
 
 
 /** The most a club will walk away from when it cuts depth to stock the market:
@@ -26772,6 +26812,7 @@ export class Career {
     let partnerGiveTotal: number | undefined
     let partnerReceiveTotal: number | undefined
     let lensLine: string | undefined
+    let whyLine: string | undefined
     if (lens && partnerClub && give.length > 0 && receive.length > 0) {
       const gp = proposal.givePlayerIds.map((id) => this.resolve(asPlayerId(id)))
       const farm = this.farmIdsIn(gp, leavingPartner, partnerId)
@@ -26792,6 +26833,24 @@ export class Career {
       const stance = POSTURE_WORD[this.clubPostureFor(partnerId).posture]
       const marketGive = marketPackageValue(give)
       if (marketGive > 0) lensLine = lensLineFor(partnerClub.name, stance, (j.gain - marketGive) / marketGive)
+      // WHY they want more than the market says, in the partner book's own
+      // terms (judgePackages): only when that book is short.
+      if (j.gain < j.loss) {
+        const facts: WhyMoreFacts = { team: partnerClub.name }
+        const out = j.bestOutPlayer
+        if (out && (j.bestOutRole === 'key' || j.bestOutRole === 'core' || j.bestOutRole === 'regular') &&
+          j.bestOut > Math.max(0, playerValue(out)) * WHY_KEEP_OVER) {
+          facts.keep = { name: out.name, role: j.bestOutRole }
+        }
+        const pieces = give.filter((a) => a.value > 0)
+        const sum = pieces.reduce((acc, a) => acc + a.value, 0)
+        if (pieces.length >= 2 && j.gain < sum * WHY_TWO_FOR_ONE_SHARE) {
+          facts.twoForOne = { best: [...pieces].sort((a, b) => b.value - a.value)[0]!.name }
+        }
+        if (j.noRoleArrivals.length > 0) facts.noJob = j.noRoleArrivals.map((p) => p.name)
+        const line = agmWhyMoreLine(facts, draftKey)
+        if (line) whyLine = line
+      }
     }
 
     // Reuse the assistant-GM read verbatim so the two panels never disagree.
@@ -26861,6 +26920,7 @@ export class Career {
       ...(partnerGiveTotal !== undefined ? { partnerGiveTotal } : {}),
       ...(partnerReceiveTotal !== undefined ? { partnerReceiveTotal } : {}),
       ...(lensLine !== undefined ? { lensLine } : {}),
+      ...(whyLine !== undefined ? { whyLine } : {}),
       agmName: agm.agmName,
       agmLine: agm.line,
       agmTone: agm.tone,
@@ -26870,7 +26930,57 @@ export class Career {
         const c = this.callsLine(asTeamId(proposal.partnerTeamId))
         return c ? { callsLine: c.line, callsNear: c.near } : {}
       })(),
+      ...((): { marketHeat?: MarketHeatView[] } => {
+        const heat = [
+          ...proposal.givePlayerIds.map((id) => this.tradeHeatFor(asPlayerId(id), 'yours')),
+          ...proposal.receivePlayerIds.map((id) => this.tradeHeatFor(asPlayerId(id), 'theirs')),
+        ].filter((h): h is MarketHeatView => h !== null)
+        return heat.length > 0 ? { marketHeat: heat } : {}
+      })(),
     }
+  }
+
+  /**
+   * MARKET TEMPERATURE (EXCELLENCE gap 8): how many clubs would put a package
+   * on the table for a man today. It is the real bid engine, not a mood meter:
+   * for one of yours it is exactly the call a shopping round makes (same
+   * clubs, same lenses, same seed), so "five clubs bid" means five offers are
+   * there if you shop him (the best four phone in). For one of theirs it is
+   * the same engine run for the club that holds him, without you: the clubs
+   * you are bidding against. Cached for the day.
+   */
+  private heatCache: { stamp: string; byPlayer: Map<string, MarketHeatView | null> } | null = null
+  private tradeHeatFor(pid: PlayerId, side: 'yours' | 'theirs'): MarketHeatView | null {
+    const stamp = `${this.year}|${this.phase}|${this.currentDay}|${this.transactionLedger.counter}`
+    if (!this.heatCache || this.heatCache.stamp !== stamp) this.heatCache = { stamp, byPlayer: new Map() }
+    const key = `${side}|${pid as string}`
+    if (this.heatCache.byPlayer.has(key)) return this.heatCache.byPlayer.get(key)!
+    const player = this.data.players.get(pid)
+    const owner = side === 'yours' ? this.userTeamId : this.holderOrgOf(pid)
+    let out: MarketHeatView | null = null
+    if (player && owner && this.tradingOpen()) {
+      const bids = solicitOffersForPlayer({
+        target: player,
+        userTeamId: owner,
+        teams: leagueTeamsOnly(this.data),
+        players: this.data.players,
+        picks: this.picks,
+        // The shopping round's own seed, so the read and the round agree.
+        rng: this.rngFor(7009, this.currentDay, Career.pidNum(pid as string)),
+        nextOfferId: () => 'heat',
+        expiresOnDay: this.currentDay,
+        aggressionOf: (tid) => this.gmPersonaFor(tid).aggression,
+        ...(side === 'yours' ? { userDeadCap: this.userDeadCap } : {}),
+        postureOf: (tid) => this.clubPostureFor(tid).posture,
+        deadlineProximity: Math.max(0, Math.min(1, 1 - Math.max(0, this.deadlineDay - this.currentDay) / 45)),
+        maxOffers: 64,
+        ...(side === 'theirs' ? { allow: (tid: TeamId) => tid !== this.userTeamId } : {}),
+      })
+      const names = bids.slice(0, 4).map((o) => this.data.teams.get(o.partnerTeamId)?.abbreviation ?? '?')
+      out = { playerId: pid as string, side, clubs: bids.length, heat: heatOf(bids.length), names, line: heatLine(side, bids.length, names) }
+    }
+    this.heatCache.byPlayer.set(key, out)
+    return out
   }
 
   /**
@@ -26941,9 +27051,7 @@ export class Career {
       players: proposal.receivePlayerIds.map((id) => this.resolve(asPlayerId(id))),
       picks: this.pickByIds(proposal.receivePickIds),
     }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     const nonRosterIds = this.farmIdsIn(give.players, receive.players, partnerId)
     const charSum = (s: string): number => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h }
     const stableKey = [...proposal.givePlayerIds, ...proposal.givePickIds, ...proposal.receivePlayerIds, ...proposal.receivePickIds]
@@ -27015,9 +27123,7 @@ export class Career {
     if (give.players.length + give.picks.length === 0 || receive.players.length + receive.picks.length === 0) {
       return { gmName, lean: 'cool', line: 'There’s nothing here for me to react to yet — put something on both sides.' }
     }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     const nonRosterIds = this.farmIdsIn(give.players, receive.players, partnerId)
     // Stable gauge RNG: derived from the package so repeated gauges match and it
     // never touches the live proposal counter.
@@ -27106,7 +27212,7 @@ export class Career {
     return evaluateProposal({
       give, receive, partnerTeam: partner, partnerPlayers: this.data.players,
       rng: this.rngFor(7021, this.currentDay),
-      waivedNtcIds: new Set(give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string)),
+      waivedNtcIds: this.ntcClearedIds(give.players, receive.players),
       nonRosterIds: this.farmIdsIn(give.players, receive.players, partnerId),
       year: this.year,
       relationship: this.tableRelationship(partnerId as string), grudge: this.grudgeFor(partnerId as string),
@@ -27677,6 +27783,32 @@ export class Career {
     return r
   }
 
+  /** The first piece of a proposal that is not where it claims to be, in
+   *  words, or null when every player and pick is still held by its side. */
+  private stalePieceIn(proposal: TradeProposal, partnerId: TeamId): string | null {
+    const partner = this.data.teams.get(partnerId)
+    for (const id of proposal.givePlayerIds) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) return 'One of the players in that deal no longer exists.'
+      if (!this.orgHolds(p.id, this.userTeamId)) return `${p.name} is not yours to trade any more.`
+    }
+    for (const id of proposal.receivePlayerIds) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) return 'One of the players in that deal no longer exists.'
+      if (!this.orgHolds(p.id, partnerId)) return `${p.name} is no longer with the ${partner?.name ?? 'other club'}.`
+    }
+    const owned = (ids: string[], owner: TeamId): boolean => {
+      try {
+        return this.pickByIds(ids).every((pk) => pk.ownerTeamId === owner)
+      } catch {
+        return false // a pick id that no longer exists
+      }
+    }
+    if (!owned(proposal.givePickIds, this.userTeamId)) return 'One of the picks you offered is no longer yours.'
+    if (!owned(proposal.receivePickIds, partnerId)) return `One of the picks you asked for is no longer the ${partner?.name ?? 'other club'}'s.`
+    return null
+  }
+
   /** The partner club's answer to a GM package, on the same inputs every
    *  user-proposal path uses (also read by the market-balance harness). Pure
    *  of side effects: no thread, no contact, no telemetry. */
@@ -27719,6 +27851,11 @@ export class Career {
     const partnerId = asTeamId(proposal.partnerTeamId)
     const partner = this.data.teams.get(partnerId)
     if (!partner) throw new Error('unknown partner team')
+    // Every piece must still be where the proposal says it is: ours on our
+    // side, theirs on theirs. A stale desk (a man moved since it was drawn up)
+    // is answered now, not days later when the deal lands.
+    const stale = this.stalePieceIn(proposal, partnerId)
+    if (stale) return { verdict: 'reject', message: stale, counter: null }
     // A new offer to a club is the GM's answer to that club's standing counter.
     this.tradeOffers = this.tradeOffers.filter((o) => !(o.counter === true && o.partnerTeamId === partnerId))
     const give = {
@@ -27750,9 +27887,7 @@ export class Career {
       give.players.map((p) => p.id),
     )
     if (capBlocked) return { verdict: 'reject', message: capBlocked, counter: null }
-    const waivedNtcIds = new Set(
-      give.players.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
-    )
+    const waivedNtcIds = this.ntcClearedIds(give.players, receive.players)
     // The conversation this proposal belongs to. If he walked away from this
     // exact pursuit, he isn't picking up yet — and he says so in his own voice.
     const tKey = threadKey(partnerId as string, proposal.receivePlayerIds, proposal.receivePickIds)
@@ -27780,7 +27915,8 @@ export class Career {
     // still answers, but each one costs a little goodwill with his club.
     this.noteContact(partnerId, 'offer')
     const rng = this.rngFor(7006, this.currentDay, this.offerCounter)
-    const evaln = this.evaluateUserProposal(partner, give, receive, rng, waivedNtcIds, nonRosterIds)
+    const evaln = this.nearMissCounter(partnerId, give, receive, targetValue,
+      this.evaluateUserProposal(partner, give, receive, rng, waivedNtcIds, nonRosterIds))
     // The package has landed on his desk: fold this round into the conversation
     // now, while the numbers are live. What he SAYS — today or days later —
     // reads off this. A hard blocker (NTC / cap / nothing of substance) carries
@@ -27836,7 +27972,7 @@ export class Career {
             beat: 'shortfall', partnerId, thread: advanced.thread,
             moved: advanced.moved, gap: advanced.gap, chasingCore: core,
           }),
-          slots: this.talkSlots(partnerId, { target: chasedName, short: shortfallWords(evaln.counterAskValue) }),
+          slots: this.talkSlots(partnerId, { target: chasedName, short: this.honestShortWords(partnerId, give, receive, evaln.counterAskValue) }),
           seedKey: tKey,
         }),
       }
@@ -27847,7 +27983,7 @@ export class Career {
     // (which left a whole pursuit stuck on "he's weighing it" forever), he tells
     // you now that you're short — and the pursuit ages toward a walk on repeats,
     // exactly as a lowball does. Answered inline in his own voice.
-    if (evaln.verdict === 'counter' && !this.canBuildCounterOffer(give, receive, evaln.counterAskValue)) {
+    if (evaln.verdict === 'counter' && !this.canBuildCounterOffer(partnerId, give, receive, evaln.counterAskValue)) {
       if (threadStage(advanced.thread) === 'walk') {
         this.storeThread(walkThread(advanced.thread, this.currentDay, this.deadlineSoon()))
         this.adjustRelationship(partnerId as string, -3)
@@ -28168,58 +28304,92 @@ export class Career {
   }
 
   /** DEPTH 3: turn the partner's residual "wants this much more" into a concrete
-   *  counter — the smallest user asset that covers the gap (or the two biggest
-   *  if none does), tabled as a real, acceptable {@link StoredTradeOffer}. */
-  /** The user-side sweetener a counter would ask for, or null if none exists:
-   *  the least-overpaying single asset that covers the gap, else the two best
-   *  pieces if together they get there. A counter has to be one you could
-   *  actually SAY YES to, so sweeteners that break your cap are excluded. */
+   *  counter, tabled as a real, acceptable {@link StoredTradeOffer}. */
+  /** The user-side sweetener a counter would ask for, or null if none exists.
+   *
+   *  The gap `evaluateProposal` names is in the partner's own currency (its
+   *  lens, and a quality ladder that counts a second piece for less than the
+   *  first), so "the smallest asset worth the gap" used to come back short:
+   *  the audit (docs/TRADING-AUDIT.md) found the partner turning down 6 of 6
+   *  of its own counters when they were put back to it. The sweetener is now
+   *  SEARCHED with the partner's real evaluation in the loop, at his firmest
+   *  mood (`cheapestAddition`): the cheapest addition he then says yes to on
+   *  any day, out of what the GM could send him and still be under the cap.
+   *  `_gap` is kept for the call sites; the search reads the gap itself. */
   private selectCounterAssets(
+    partnerId: TeamId,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
-    gap: number,
+    _gap: number,
   ): Array<{ value: number; player?: Player; pick?: DraftPick }> | null {
     const inGivePlayers = new Set(give.players.map((p) => p.id as string))
     const inGivePicks = new Set(give.picks.map((pk) => this.pickId(pk)))
-    const assets: Array<{ value: number; player?: Player; pick?: DraftPick }> = []
-    for (const id of this.userTeam.roster) {
-      const p = this.data.players.get(id)
-      if (!p || inGivePlayers.has(p.id as string) || p.contract.noTradeClause) continue
-      assets.push({ value: playerValue(p), player: p })
-    }
-    for (const pk of this.picks) {
-      if (pk.ownerTeamId !== this.userTeamId || inGivePicks.has(this.pickId(pk))) continue
-      assets.push({ value: pickValue(pk, { year: this.year }), pick: pk })
-    }
-    if (assets.length === 0) return null
+    const inReceive = new Set(receive.players.map((p) => p.id as string))
+    const candidates = this.askCandidates(partnerId).filter((c) =>
+      c.kind === 'pick' ? !inGivePicks.has(this.pickId(c.pick)) : !inGivePlayers.has(c.player.id as string) && !inReceive.has(c.player.id as string))
+    if (candidates.length === 0) return null
+    const receiveIds = receive.players.map((p) => p.id)
+    const add = cheapestAddition({
+      candidates,
+      evaluate: (extra) => this.firmEvaluation(partnerId,
+        { players: [...give.players, ...extra.players], picks: [...give.picks, ...extra.picks] }, receive),
+      fits: (extra) => this.userTradeOverage(receiveIds, [...give.players, ...extra.players].map((p) => p.id), partnerId) <= 0,
+    })
+    if (!add || add.length === 0) return null
+    return add.map((c) => (c.kind === 'pick' ? { value: c.value, pick: c.pick } : { value: c.value, player: c.player }))
+  }
 
-    const salOf = (p: Player): number => p.contract.salary - (p.contract.retainedByOthers ?? 0)
-    const capAfterBase =
-      rosterCapUsed(this.userTeam, this.data.players) +
-      receive.players.reduce((s, p) => s + salOf(p), 0) -
-      give.players.reduce((s, p) => s + salOf(p), 0)
-    const ceiling = this.userTeam.finances.salaryCap
-    const fits = (picked: Array<{ player?: Player }>): boolean =>
-      capAfterBase - picked.reduce((s, a) => s + (a.player ? salOf(a.player) : 0), 0) <= ceiling
+  /**
+   * A near miss is a counter, not a fast no. `evaluateProposal` calls a deal
+   * "not close" by RATIO, so a 15% gap on a mid-sized deal came back as a flat
+   * refusal that still named the missing piece ("not close... a mid-round pick
+   * more"), and the GM was left to guess what would do it. A real GM with a
+   * small, coverable gap says what he wants added. When the cheapest addition
+   * he would accept (the same search the counter uses) costs no more than
+   * {@link NEAR_MISS_SHARE} of what the GM is chasing (or a mid-round pick),
+   * the answer is a counter; he still has to be paid that full price. Rule
+   * refusals (cap, clause, cornerstone, not for sale) are never softened.
+   */
+  private nearMissCounter(
+    partnerId: TeamId,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+    chasing: number,
+    ev: ReturnType<typeof evaluateProposal>,
+  ): ReturnType<typeof evaluateProposal> {
+    if (ev.verdict !== 'reject' || ev.counterAskValue <= 0 || (ev.code !== 'value' && ev.code !== 'class')) return ev
+    const add = this.selectCounterAssets(partnerId, give, receive, ev.counterAskValue)
+    if (!add) return ev
+    const cost = add.reduce((s, a) => s + a.value, 0)
+    if (cost > Math.max(NEAR_MISS_FLOOR, chasing * NEAR_MISS_SHARE)) return ev
+    return { ...ev, verdict: 'counter' }
+  }
 
-    const covering = assets.filter((a) => a.value >= gap).sort((a, b) => a.value - b.value)
-    const affordableSingle = covering.find((a) => fits([a]))
-    if (affordableSingle) return [affordableSingle]
-    const top = [...assets].sort((a, b) => b.value - a.value).slice(0, 2)
-    if (top.reduce((s, a) => s + a.value, 0) < gap * 0.9) return null
-    if (!fits(top)) return null
-    return top
+  /** How far short a package is, in pick words, measured by what it would
+   *  actually take: the market value of the cheapest addition the partner then
+   *  accepts. The partner's own gap figure is in his currency and undersold the
+   *  price ("add a mid-round pick", then the pick did not do it). With nothing
+   *  in the GM's organisation that closes it, the partner's figure stands. */
+  private honestShortWords(
+    partnerId: TeamId,
+    give: { players: Player[]; picks: DraftPick[] },
+    receive: { players: Player[]; picks: DraftPick[] },
+    gap: number,
+  ): string {
+    const add = this.selectCounterAssets(partnerId, give, receive, gap)
+    return shortfallWords(add ? add.reduce((s, a) => s + a.value, 0) : gap)
   }
 
   /** Whether the partner's counter is one the user could actually cover. When
    *  false, a 'counter' verdict is really a shortfall — he wants more than your
    *  remaining, cap-legal assets can add — and should be answered as one. */
   private canBuildCounterOffer(
+    partnerId: TeamId,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
     gap: number,
   ): boolean {
-    return this.selectCounterAssets(give, receive, gap) !== null
+    return this.selectCounterAssets(partnerId, give, receive, gap) !== null
   }
 
   private buildCounterOffer(
@@ -28236,7 +28406,7 @@ export class Career {
       final?: boolean | undefined
     }
   ): StoredTradeOffer | null {
-    const chosen = this.selectCounterAssets(give, receive, gap)
+    const chosen = this.selectCounterAssets(partnerId, give, receive, gap)
     if (!chosen) return null
 
     const addPlayers = chosen.filter((a) => a.player).map((a) => a.player!)
@@ -28389,7 +28559,8 @@ export class Career {
     if (p.ntcWaived) return true
     // A limited list: only the clubs he named can he refuse.
     if (p.contract.clause === 'modified' && p.contract.noTradeList) {
-      return !p.contract.noTradeList.includes(destTeamId as string)
+      return !p.contract.noTradeList.includes(destTeamId as string) ||
+        (p.tradeAcceptTeams ?? []).some((id) => (id as string) === (destTeamId as string))
     }
     return (p.tradeAcceptTeams ?? []).some((id) => (id as string) === (destTeamId as string))
   }
@@ -28483,6 +28654,74 @@ export class Career {
       `${p.name} would accept a trade to: ${teams.map((t) => t.name).join(', ')}. A deal to any of them clears his no-trade clause.`,
       { playerId, teamId: this.userTeamId as string })
     return { ok: true, teams, message: `${p.name} would waive his clause for ${teams.length} clubs.` }
+  }
+
+  /** No-trade clauses already cleared for this deal: ours (checked against the
+   *  destination before we get here) and theirs when he has agreed to come to
+   *  us ({@link askClubApproachNtc}, or a list that leaves us off). */
+  private ntcClearedIds(give: Player[], receive: Player[]): Set<string> {
+    return new Set([
+      ...give.filter((p) => p.contract.noTradeClause).map((p) => p.id as string),
+      ...receive.filter((p) => p.contract.noTradeClause && this.playerWaivesTo(p, this.userTeamId)).map((p) => p.id as string),
+    ])
+  }
+
+  /**
+   * The GM asks the club that holds a no-trade player to take it to his agent:
+   * would he waive to come here? The player decides from real state: where
+   * each club is headed (a Cup run or a rebuild), his age, his role where he
+   * is, his loyalty to the club that drafted him, and his mood. A yes adds us
+   * to the clubs he would accept, so a deal with us clears his clause. The
+   * small personal swing is drawn once a season, so asking again only gets a
+   * different answer when something real has changed.
+   */
+  askClubApproachNtc(playerId: string): { ok: boolean; verdict: 'granted' | 'refused'; message: string } {
+    const pid = asPlayerId(playerId)
+    const p = this.data.players.get(pid)
+    const holderId = p ? this.holderOrgOf(pid) : null
+    if (!p || !holderId || holderId === this.userTeamId) return { ok: false, verdict: 'refused', message: 'He is not on another club.' }
+    const holder = this.data.teams.get(holderId)!
+    if (!p.contract.noTradeClause || this.playerWaivesTo(p, this.userTeamId)) {
+      return { ok: true, verdict: 'granted', message: `${p.name} can be traded to the ${this.userTeam.name}. His clause does not stand in the way.` }
+    }
+    if (!this.tradingOpen()) return { ok: false, verdict: 'refused', message: 'The trade market is closed.' }
+    const ranks = this.strengthRanks()
+    const ours = this.clubPostureFor(this.userTeamId, ranks).posture
+    const theirs = this.clubPostureFor(holderId, ranks).posture
+    const role = clubRoleOf(p, holder, this.data.players)
+    const vet = p.age >= 31
+    const drafted = p.nhlDrafted === true && p.draftClub === holder.name
+    // Each reason pulls one way; the strongest one in the direction of the
+    // answer is the one his agent gives.
+    const reasons: Array<{ w: number; yes: string; no: string }> = [
+      { w: ours === 'contend' ? (vet ? 0.4 : 0.25) : ours === 'rebuild' ? (vet ? -0.4 : -0.25) : 0,
+        yes: vet ? `He is ${p.age} and wants a real run at a Cup, and the ${this.userTeam.name} can give him one.` : `He likes where the ${this.userTeam.name} are headed this spring.`,
+        no: vet ? `He is ${p.age} and is not going to spend what he has left on a rebuild.` : `He does not want to join a club that is rebuilding.` },
+      { w: theirs === 'rebuild' ? 0.15 : theirs === 'contend' ? -0.15 : 0,
+        yes: `The ${holder.name} are rebuilding and he does not want to sit through it.`,
+        no: `The ${holder.name} are chasing a Cup and he wants to be there for it.` },
+      { w: role === 'key' ? -0.15 : role === 'regular' || role === 'depth' || role === 'fringe' ? 0.1 : 0,
+        yes: `He is further down the depth chart in ${holder.name} colours than he wants to be.`,
+        no: `He is one of the men the ${holder.name} build around, and he wants to stay.` },
+      { w: p.personality.loyalty >= 15 ? (drafted ? -0.3 : -0.2) : p.personality.loyalty <= 8 ? 0.1 : 0,
+        yes: `He has no strong ties keeping him with the ${holder.name}.`,
+        no: drafted ? `The ${holder.name} drafted him, and he means to finish what he started there.` : `He is loyal to the ${holder.name} and means to stay.` },
+      { w: p.morale < 40 ? 0.2 : p.morale > 70 ? -0.1 : 0,
+        yes: `He has not been happy with the ${holder.name} for a while.`,
+        no: `He is happy with the ${holder.name}.` },
+    ]
+    const swing = this.rngFor(7033, this.year, Career.pidNum(playerId)).float(-0.1, 0.1)
+    const score = NTC_APPROACH_BASE + reasons.reduce((acc, r) => acc + r.w, 0) + swing
+    const yes = score >= NTC_APPROACH_YES
+    const lead = [...reasons].sort((a, b) => (yes ? b.w - a.w : a.w - b.w))[0]!
+    const why = yes ? (lead.w > 0 ? lead.yes : '') : (lead.w < 0 ? lead.no : '')
+    if (yes) {
+      p.tradeAcceptTeams = [...(p.tradeAcceptTeams ?? []).filter((t) => t !== this.userTeamId), this.userTeamId]
+      return { ok: true, verdict: 'granted',
+        message: `The ${holder.name} took it to his agent. ${p.name} will waive his clause for a trade to the ${this.userTeam.name}.${why ? ` ${why}` : ''} The price is still theirs to set.` }
+    }
+    return { ok: true, verdict: 'refused',
+      message: `The ${holder.name} took it to his agent. ${p.name} will not waive for the ${this.userTeam.name}.${why ? ` ${why}` : ''}` }
   }
 
   /**
@@ -28628,6 +28867,11 @@ export class Career {
         .filter((id) => { const p = this.data.players.get(id); return p !== undefined && this.isFarmAsset(p, offer.partnerTeamId) })
         .map((id) => id as string),
     ])
+    // The same follow-up as a deal the GM proposes (cqTradeDone): the letters
+    // are read before the trade clears them, the packages before they move.
+    this.cqLettersBefore = [this.userTeam.captainId, ...(this.userTeam.alternateCaptainIds ?? [])].filter((x): x is PlayerId => !!x).map((x) => x as string)
+    const cqGive = { players: offer.userGivesPlayerIds.map((id) => this.resolve(id)), picks: [...offer.userGivesPicks] }
+    const cqReceive = { players: offer.userReceivesPlayerIds.map((id) => this.resolve(id)), picks: [...offer.userReceivesPicks] }
     executeTrade({
       teams: this.data.teams,
       players: this.data.players,
@@ -28693,6 +28937,9 @@ export class Career {
       incoming: offer.userReceivesPlayerIds,
       incomingPicks: offer.userReceivesPicks,
     })
+    // Consequences, as for any deal: the partner's memory and trust, the
+    // standing, the books for re-grades, the fans and the room.
+    this.cqTradeDone(offer.partnerTeamId as string, partner, cqGive, cqReceive, { theirOffer: true })
     return { ok: true }
   }
 
@@ -29621,6 +29868,15 @@ export class Career {
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
       x.year === pk.year && x.round === pk.round && x.originalTeamId === pk.originalTeamId && x.ownerTeamId === owner)
     if (!d.picks.every((pk) => owns(buyer.id, pk)) || !(d.sellerPicks ?? []).every((pk) => owns(seller.id, pk))) return false
+    // Talks open days before they close: a club that has climbed into the race
+    // since does not go through with selling a core man (contenderKeepsCore).
+    if (d.shape !== 'hockey' && d.shape !== 'pickSwap' && this.phase === 'regularSeason') {
+      const posture = this.livePostureFor(seller.id, this.strengthRanks()).posture
+      if (d.playerIds.some((id) => {
+        const p = this.data.players.get(id)
+        return p ? contenderKeepsCore(posture, seller, p, 'inSeason', this.data.players) : false
+      })) return false
+    }
     const sal = (ids: PlayerId[]): number => ids.reduce((s, id) => s + (this.data.players.get(id)?.contract.salary ?? 0), 0)
     const toBuyer = sal(d.playerIds) - (d.retainedAmount ?? 0)
     const toSeller = sal(d.buyerPlayerIds ?? [])
@@ -37714,10 +37970,14 @@ export class Career {
     partner: Team,
     give: { players: Player[]; picks: DraftPick[] },
     receive: { players: Player[]; picks: DraftPick[] },
+    opts: { theirOffer?: boolean } = {},
   ): void {
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
     const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
-    const margin = dealMargin(gave, got)
+    // A deal the other club priced itself (its offer, or its counter) is no
+    // fleecing however it reads on our numbers: nobody holds a grudge over
+    // their own price.
+    const margin = opts.theirOffer ? Math.min(0, dealMargin(gave, got)) : dealMargin(gave, got)
     const mem = (this.cq.deals[partnerId] ??= [])
     const before = fleecesRemembered(mem, this.year).length
     const lead = [...receive.players, ...give.players].sort((a, b) => playerValue(b) - playerValue(a))[0]
@@ -42061,7 +42321,11 @@ export class Career {
           ...b,
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
-          noTradeClause: p.contract.noTradeClause,
+          // Locked only while the clause still blocks this move: ours until he
+          // waives or names clubs, theirs until he agrees to come to us.
+          noTradeClause: p.contract.noTradeClause && (isUserTeam
+            ? !p.ntcWaived && !(p.tradeAcceptTeams ?? []).length
+            : !this.playerWaivesTo(p, this.userTeamId)),
           tradeValue: Math.round(value * 10) / 10,
           valueEstimated: estimated,
           valueDrivers: drivers,

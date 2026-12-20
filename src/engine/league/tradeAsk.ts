@@ -71,19 +71,23 @@ function solve(
   lead: AskCandidate | null,
   evaluate: (give: AskPackage) => ProposalEvaluation,
   fits: (give: AskPackage) => boolean,
+  /** The package is an ADDITION to one already on the table: an empty
+   *  addition is a real question (what is still missing?), not "nothing". */
+  fromBase = false,
+  maxPieces = MAX_PIECES,
 ): AskCandidate[] | null {
   const accepts = (pieces: AskCandidate[]): boolean =>
     pieces.length > 0 && fits(toPackage(pieces)) && evaluate(toPackage(pieces)).verdict === 'accept'
   const chosen: AskCandidate[] = lead ? [lead] : []
   const used = new Set(chosen.map(key))
-  for (let step = 0; step < MAX_PIECES + 1; step++) {
-    if (chosen.length > 0) {
+  for (let step = 0; step < maxPieces + 1; step++) {
+    if (chosen.length > 0 || fromBase) {
       if (!fits(toPackage(chosen))) return null
       const ev = evaluate(toPackage(chosen))
       if (ev.verdict === 'accept') break
       // A rule no added piece changes (cap, clause, a gutted position).
       if (ev.counterAskValue <= 0) return null
-      if (chosen.length >= MAX_PIECES) return null
+      if (chosen.length >= maxPieces) return null
       const gap = ev.counterAskValue
       const rest = pool.filter((c) => !used.has(key(c)))
       if (rest.length === 0) return null
@@ -182,6 +186,31 @@ export function buildAsk(args: {
   // nobody offers "a 7th, or your second-line winger".
   if (out.length === 2 && (out[0]!.total < ALT_MIN_VALUE || out[1]!.total > out[0]!.total * ALT_MAX_RATIO + 2)) out.pop()
   return out
+}
+
+/**
+ * A COUNTER: the cheapest ADDITION to a package already on the table that the
+ * club then accepts, out of the proposer's own assets. `evaluate` judges the
+ * whole deal (the package on the table plus the addition), mood pinned at the
+ * club's firmest, so the counter it names is one it takes on any day.
+ * Empty array: it already accepts. Null: no addition of up to `maxPieces`
+ * pieces gets there (or a rule no piece changes stands in the way).
+ *
+ * The gap a club states is in ITS currency (its lens, a quality ladder that
+ * counts a second piece for less than the first), so "add X worth the gap"
+ * used to fall short of a yes. This searches with the evaluator in the loop.
+ */
+export function cheapestAddition(args: {
+  candidates: AskCandidate[]
+  evaluate: (add: AskPackage) => ProposalEvaluation
+  fits?: (add: AskPackage) => boolean
+  maxPieces?: number
+}): AskCandidate[] | null {
+  const fits = args.fits ?? (() => true)
+  const base = args.evaluate({ players: [], picks: [] })
+  if (base.verdict === 'accept') return []
+  if (base.counterAskValue <= 0) return null
+  return solve(args.candidates.filter((c) => c.value > 0), null, args.evaluate, fits, true, args.maxPieces ?? 3)
 }
 
 /** The dearer of two asks is named only within this multiple of the cheaper. */
