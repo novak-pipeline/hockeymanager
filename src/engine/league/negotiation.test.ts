@@ -431,3 +431,22 @@ describe('the camp gives ground for ground (CONTRACTS-AUDIT F2)', () => {
     }
   })
 })
+
+describe('a clause he never asked for buys little (CONTRACTS-AUDIT F4)', () => {
+  it('a no-move clause is worth under 2% of salary to a young depth man', () => {
+    const p = mkSkater('f4-a', 66, 24)
+    const s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+    expect(s.ask.clause).toBe('none')
+    const bare = offerValue(p, { ...s.ask }, s.ask)
+    const nmc = offerValue(p, { ...s.ask, clause: 'full' }, s.ask)
+    expect(nmc - bare).toBeGreaterThanOrEqual(0)
+    expect(nmc - bare).toBeLessThan(0.02)
+  })
+
+  it('a veteran who asked for one still counts its absence', () => {
+    const p = mkSkater('f4-b', 88, 30, { loyalty: 16 })
+    const s = openNegotiation({ player: p, year: 2026, kind: 'resign' })
+    expect(s.ask.clause).toBe('full')
+    expect(offerValue(p, { ...s.ask, clause: 'none' }, s.ask)).toBeLessThan(offerValue(p, s.ask, s.ask) - 0.05)
+  })
+})

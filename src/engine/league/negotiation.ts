@@ -386,9 +386,15 @@ export function offerValue(player: Player, offer: ContractOffer, ask: ContractOf
     (termShare / norm) * termSecurityScore(player, ask.years, offer.years)
 
   // Clause protection, measured against what he asked for: short of the ask
-  // costs a clause-hungry veteran real points; exceeding it adds goodwill.
+  // costs a clause-hungry veteran real points; exceeding it adds goodwill, but
+  // only as much as he values roots. Before 2026-12-20 an unasked-for no-move
+  // clause was worth ~4-5% of salary even to a depth man who never wanted one,
+  // so handing them out was the cheapest way to shave a deal
+  // (docs/CONTRACTS-AUDIT.md).
   const clauseGap = clauseStrength(offer) - clauseStrength(ask)
-  value += Math.max(-2, Math.min(1, clauseGap)) * (0.03 + w.clauses * 0.12)
+  value += clauseGap < 0
+    ? Math.max(-2, clauseGap) * (0.03 + w.clauses * 0.12)
+    : Math.min(1, clauseGap) * w.clauses * 0.12
 
   // Signing bonus above/below the asked structure (guaranteed money = respect).
   const bonusGap = Math.min(offer.signingBonusPct, 30) - Math.min(ask.signingBonusPct, 30)
