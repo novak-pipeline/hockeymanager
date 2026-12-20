@@ -10,6 +10,9 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] No endless rebuilds (agent, Max yes 2026-12-20): a rebuild is a plan with a clock and milestones; warning, hot seat, firing past it; forgiving
 
 ## Next, in order
+0a. (Max 2026-12-20, next free slot) Faces + logos study: AI-generated faces for fictional-DB players and staff and for newgens (local model vs an MCP generator Max connects), consistency, licence, cost, size, how they ship and how newgens get faces in a running career; better crests/logos for the 32 fictional clubs. Study first, sample sheet to Max, no paid generation or downloads without his yes.
+0b. (Max 2026-12-20) Feature gaps: GM retire action (Hall after retiring); World Juniors pulls junior stars from their clubs + GM loans his NHL teenagers; college seniors by years of eligibility; defencemen's goals re-creatable as clips (point-shot option in re-creations).
+0c. 84-game season from 2026-27 after the rules-file agent (re-calibrate, season tests).
 0. Decided 2026-12-20: price $19.99 one-time, no paid expansion in year one; 84-game season from 2026-27 (check the agreement; re-calibrate the engine and season tests); skating reference downloads yes (list each file, source, size first). Yearly-update details later (Max).
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
 2. Development audit vs real NHL careers, then fixes (aging curves, minutes not games, injury wear, dev/skills/goalie coaches, rushed/buried prospects, sheltered minutes).
