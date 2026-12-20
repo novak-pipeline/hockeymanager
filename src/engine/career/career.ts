@@ -680,6 +680,7 @@ import {
   SCOUT_DIGEST_POOL,
   SCOUT_NOTE_POOL,
   SCOUT_REPORT_POOL,
+  SCOUT_FILED_OPENERS,
   OFFER_TABLED_POOL,
   INCOMING_OFFER_POOL,
   AGM_PASS_POOL,
@@ -3138,7 +3139,11 @@ export class Career {
       this.pushNews(
         'scouting',
         head?.headline ?? `Scout report: ${f.p.name}`,
-        `Our scouts have filed a full report on ${f.p.name} (${f.p.position}, age ${f.p.age}). ${f.reason}`,
+        `${renderStable(SCOUT_FILED_OPENERS, {}, `sfo|${f.id}|${this.year}`, {
+          name: f.p.name, age: String(f.p.age),
+          pos: ({ C: 'centre', LW: 'left wing', RW: 'right wing', W: 'winger', D: 'defenceman', G: 'goalie' } as Record<string, string>)[f.p.position] ?? f.p.position,
+          club: club ? `with ${club.abbreviation}` : 'unsigned',
+        })} ${f.reason}`,
         { playerId: f.id },
       )
     }
