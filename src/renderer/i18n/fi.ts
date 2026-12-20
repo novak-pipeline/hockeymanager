@@ -183,7 +183,7 @@ export const fi: PartialMessages = {
   'nav.roster': 'Pelaajisto',
   'nav.statistics': 'Tilastot',
   'nav.report': 'Raportti',
-  'nav.rosterPlanner': 'Joukkuesuunnitelma', // REVIEW: shortened from Pelaajistosuunnitelma to fit the 1280px sidebar
+  'nav.rosterPlanner': 'Kokoonpanot', // REVIEW: short sidebar form of Pelaajistosuunnitelma (roster planner), fits 1280px
   'nav.dynamics': 'Ryhmähenki',
   'nav.tactics': 'Taktiikka',
   'nav.dataHub': 'Datakeskus',

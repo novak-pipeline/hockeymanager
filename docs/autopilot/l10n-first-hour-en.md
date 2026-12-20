@@ -1,157 +1,172 @@
 # First-hour prose traffic — lang en, seed 2029
 
-- pool selections: **239** (121 distinct variants), translated: **0** (0%)
+- pool selections: **260** (134 distinct variants), translated: **0** (0%)
 - inbox items received: **38**; news items written (all clubs, the Feed included): **40**
 
 | pool | selections | translated | distinct ids |
 |---|---:|---:|---:|
-| (unexported pool) | 135 | 0 | 51 |
-| ../beatPools.ts#GRADE_NOTE | 57 | 0 | 24 |
-| ../beatPools.ts#DY_WHY | 5 | 0 | 4 |
-| ../beatPools.ts#NB_HEAD | 4 | 0 | 4 |
-| ../beatPools.ts#NB_LEDE | 4 | 0 | 4 |
-| ../beatPools.ts#COACH_QUOTE | 4 | 0 | 4 |
-| ../beatPools.ts#FT_HEAD | 3 | 0 | 3 |
-| ../beatPools.ts#FT_LEDE | 3 | 0 | 3 |
-| ../beatPools.ts#GR_HEAD | 3 | 0 | 3 |
-| ../beatPools.ts#GR_LEDE | 3 | 0 | 3 |
-| ../beatPools.ts#GR_CLOSE | 3 | 0 | 3 |
-| ../beatPools.ts#AI_EXTENSION_NEWS | 2 | 0 | 2 |
-| ../beatPools.ts#GD_HEAD | 2 | 0 | 2 |
-| ../beatPools.ts#GD_LEDE | 2 | 0 | 2 |
+| (unexported pool) | 103 | 0 | 47 |
+| story/beatPools.ts#GRADE_NOTE | 57 | 0 | 24 |
+| league/tentpoles.ts#RUMOR_SPAWN_POOL | 32 | 0 | 4 |
+| career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL | 21 | 0 | 13 |
+| story/beatPools.ts#DY_WHY | 5 | 0 | 4 |
+| story/beatPools.ts#NB_HEAD | 4 | 0 | 4 |
+| story/beatPools.ts#NB_LEDE | 4 | 0 | 4 |
+| story/beatPools.ts#COACH_QUOTE | 4 | 0 | 4 |
+| story/beatPools.ts#FT_HEAD | 3 | 0 | 3 |
+| story/beatPools.ts#FT_LEDE | 3 | 0 | 3 |
+| story/beatPools.ts#GR_HEAD | 3 | 0 | 3 |
+| story/beatPools.ts#GR_LEDE | 3 | 0 | 3 |
+| story/beatPools.ts#GR_CLOSE | 3 | 0 | 3 |
+| story/beatPools.ts#AI_EXTENSION_NEWS | 2 | 0 | 2 |
+| story/beatPools.ts#GD_HEAD | 2 | 0 | 2 |
+| story/beatPools.ts#GD_LEDE | 2 | 0 | 2 |
 | career/boardMail.ts#BOARD_DELEGATED_POOL | 1 | 0 | 1 |
-| ../inboxBeats.ts#GAME_STORY_POOL | 1 | 0 | 1 |
-| ../inboxBeats.ts#FIGHT_LINE_POOL | 1 | 0 | 1 |
-| ../beatPools.ts#MV_HEAD | 1 | 0 | 1 |
-| ../beatPools.ts#MV_LEDE | 1 | 0 | 1 |
-| ../beatPools.ts#DY_HEAD | 1 | 0 | 1 |
-| ../beatPools.ts#DY_LEDE | 1 | 0 | 1 |
-| ../inboxBeats.ts#INJURY_POOL | 1 | 0 | 1 |
-| ../inboxBeats.ts#SCOUT_NOTE_POOL | 1 | 0 | 1 |
+| story/inboxBeats.ts#GAME_STORY_POOL | 1 | 0 | 1 |
+| story/inboxBeats.ts#FIGHT_LINE_POOL | 1 | 0 | 1 |
+| story/beatPools.ts#MV_HEAD | 1 | 0 | 1 |
+| story/beatPools.ts#MV_LEDE | 1 | 0 | 1 |
+| story/beatPools.ts#DY_HEAD | 1 | 0 | 1 |
+| story/beatPools.ts#DY_LEDE | 1 | 0 | 1 |
+| story/inboxBeats.ts#INJURY_POOL | 1 | 0 | 1 |
+| story/inboxBeats.ts#SCOUT_NOTE_POOL | 1 | 0 | 1 |
 
 ## Variants by use
 
 | n | id | pool |
 |---:|---|---|
-| 12 | rum.expiring.c | ? |
-| 10 | rum.expiring.b | ? |
-| 9 | rum.expiring.a | ? |
+| 12 | rum.expiring.c | league/tentpoles.ts#RUMOR_SPAWN_POOL |
+| 10 | rum.expiring.b | league/tentpoles.ts#RUMOR_SPAWN_POOL |
+| 9 | rum.expiring.a | league/tentpoles.ts#RUMOR_SPAWN_POOL |
 | 8 | dk.s1 | ? |
-| 8 | gn.quiet.c | ../beatPools.ts#GRADE_NOTE |
+| 8 | gn.quiet.c | story/beatPools.ts#GRADE_NOTE |
 | 7 | agm.need.open1 | ? |
 | 7 | mk.opw2 | ? |
-| 7 | gn.quiet.a | ../beatPools.ts#GRADE_NOTE |
+| 7 | gn.quiet.a | story/beatPools.ts#GRADE_NOTE |
 | 6 | agm.p.8 | ? |
 | 6 | agm.b.win1 | ? |
-| 5 | gn.quiet.d | ../beatPools.ts#GRADE_NOTE |
+| 5 | fo.frenzy.item | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 5 | gn.quiet.d | story/beatPools.ts#GRADE_NOTE |
 | 4 | mk.op2 | ? |
 | 4 | agm.why.key1 | ? |
 | 4 | agm.p.7 | ? |
-| 4 | gn.quiet.b | ../beatPools.ts#GRADE_NOTE |
+| 4 | gn.quiet.b | story/beatPools.ts#GRADE_NOTE |
 | 3 | agm.b.win3 | ? |
 | 3 | dk.o1 | ? |
+| 3 | fo.trade.weighing | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 3 | agm.need.open3 | ? |
 | 3 | dk.s2 | ? |
-| 3 | gn.goal.b | ../beatPools.ts#GRADE_NOTE |
-| 3 | gn.pt.a | ../beatPools.ts#GRADE_NOTE |
-| 3 | gn.minutes.b | ../beatPools.ts#GRADE_NOTE |
-| 3 | gn.minutes.c | ../beatPools.ts#GRADE_NOTE |
+| 3 | gn.goal.b | story/beatPools.ts#GRADE_NOTE |
+| 3 | gn.pt.a | story/beatPools.ts#GRADE_NOTE |
+| 3 | gn.minutes.b | story/beatPools.ts#GRADE_NOTE |
+| 3 | gn.minutes.c | story/beatPools.ts#GRADE_NOTE |
+| 2 | fo.ext.head | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 2 | agm.why.two2 | ? |
 | 2 | agm.y.lop2 | ? |
+| 2 | fo.assign | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 2 | agm.b.win2 | ? |
 | 2 | mk.opw1 | ? |
 | 2 | agm.need.open2 | ? |
 | 2 | mr.rare.opener | ? |
-| 2 | gn.goal.c | ../beatPools.ts#GRADE_NOTE |
-| 2 | gn.pt.b | ../beatPools.ts#GRADE_NOTE |
-| 2 | gn.goal.d | ../beatPools.ts#GRADE_NOTE |
-| 2 | gn.shots.a | ../beatPools.ts#GRADE_NOTE |
-| 2 | why.lg.a | ../beatPools.ts#DY_WHY |
+| 2 | gn.goal.c | story/beatPools.ts#GRADE_NOTE |
+| 2 | gn.pt.b | story/beatPools.ts#GRADE_NOTE |
+| 2 | gn.goal.d | story/beatPools.ts#GRADE_NOTE |
+| 2 | gn.shots.a | story/beatPools.ts#GRADE_NOTE |
+| 2 | why.lg.a | story/beatPools.ts#DY_WHY |
 | 2 | v.first.humble | ? |
 | 2 | c.first.plain | ? |
 | 2 | c.first.plain3 | ? |
 | 2 | v.first.fiery | ? |
-| 2 | gn.goal.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | ft.j1.quiet.a | ../beatPools.ts#FT_HEAD |
-| 1 | ft.j1.l.c | ../beatPools.ts#FT_LEDE |
-| 1 | ax.r.a | ../beatPools.ts#AI_EXTENSION_NEWS |
-| 1 | ax.u.c | ../beatPools.ts#AI_EXTENSION_NEWS |
-| 1 | ft.sum.b | ../beatPools.ts#FT_HEAD |
-| 1 | ft.sum.l.c | ../beatPools.ts#FT_LEDE |
+| 2 | gn.goal.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | fo.welcome.summer | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 1 | fo.fa.open.more | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 1 | fo.frenzy.gm | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 1 | ft.j1.quiet.a | story/beatPools.ts#FT_HEAD |
+| 1 | ft.j1.l.c | story/beatPools.ts#FT_LEDE |
+| 1 | fo.frenzy.day2 | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 1 | ax.r.a | story/beatPools.ts#AI_EXTENSION_NEWS |
+| 1 | ax.u.c | story/beatPools.ts#AI_EXTENSION_NEWS |
+| 1 | ft.sum.b | story/beatPools.ts#FT_HEAD |
+| 1 | ft.sum.l.c | story/beatPools.ts#FT_LEDE |
+| 1 | fo.captain | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 1 | agm.y.lop4 | ? |
-| 1 | nb.h.i | ../beatPools.ts#NB_HEAD |
-| 1 | nb.l.b | ../beatPools.ts#NB_LEDE |
-| 1 | cq.c.c | ../beatPools.ts#COACH_QUOTE |
+| 1 | nb.h.i | story/beatPools.ts#NB_HEAD |
+| 1 | nb.l.b | story/beatPools.ts#NB_LEDE |
+| 1 | cq.c.c | story/beatPools.ts#COACH_QUOTE |
 | 1 | agm.need.fut1 | ? |
+| 1 | fo.recall | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 1 | mk.op1 | ? |
 | 1 | agm.need.open4 | ? |
 | 1 | agm.p.9 | ? |
 | 1 | bd.dl.w.2 | career/boardMail.ts#BOARD_DELEGATED_POOL |
-| 1 | gs.bl.ot.c | ../inboxBeats.ts#GAME_STORY_POOL |
+| 1 | fo.res.otl.home | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
+| 1 | gs.bl.ot.c | story/inboxBeats.ts#GAME_STORY_POOL |
 | 1 | fg.l.a | ? |
 | 1 | mr.blown | ? |
 | 1 | mr.star.a | ? |
-| 1 | fl.e | ../inboxBeats.ts#FIGHT_LINE_POOL |
+| 1 | fl.e | story/inboxBeats.ts#FIGHT_LINE_POOL |
 | 1 | v.call.rookie | ? |
 | 1 | c.call.young | ? |
-| 1 | rum.seller.b | ? |
+| 1 | rum.seller.b | league/tentpoles.ts#RUMOR_SPAWN_POOL |
 | 1 | mood.flat.c | ? |
 | 1 | pr.n.c | ? |
-| 1 | ft.cc.c | ../beatPools.ts#FT_HEAD |
-| 1 | ft.cc.l.c | ../beatPools.ts#FT_LEDE |
-| 1 | gr.h.l.a | ../beatPools.ts#GR_HEAD |
-| 1 | gr.l.l.c | ../beatPools.ts#GR_LEDE |
-| 1 | gn.multi.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.pt.c | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.minus.c | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.minus.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.gb.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | gr.c.l.d | ../beatPools.ts#GR_CLOSE |
-| 1 | mv.h.camp.c | ../beatPools.ts#MV_HEAD |
-| 1 | mv.l.camp.c | ../beatPools.ts#MV_LEDE |
-| 1 | dy.h.e | ../beatPools.ts#DY_HEAD |
-| 1 | dy.l.l.c | ../beatPools.ts#DY_LEDE |
-| 1 | why.race.c | ../beatPools.ts#DY_WHY |
-| 1 | why.race.b | ../beatPools.ts#DY_WHY |
-| 1 | why.lg.b | ../beatPools.ts#DY_WHY |
+| 1 | ft.cc.c | story/beatPools.ts#FT_HEAD |
+| 1 | ft.cc.l.c | story/beatPools.ts#FT_LEDE |
+| 1 | gr.h.l.a | story/beatPools.ts#GR_HEAD |
+| 1 | gr.l.l.c | story/beatPools.ts#GR_LEDE |
+| 1 | gn.multi.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.pt.c | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.minus.c | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.minus.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.gb.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | gr.c.l.d | story/beatPools.ts#GR_CLOSE |
+| 1 | mv.h.camp.c | story/beatPools.ts#MV_HEAD |
+| 1 | mv.l.camp.c | story/beatPools.ts#MV_LEDE |
+| 1 | dy.h.e | story/beatPools.ts#DY_HEAD |
+| 1 | dy.l.l.c | story/beatPools.ts#DY_LEDE |
+| 1 | why.race.c | story/beatPools.ts#DY_WHY |
+| 1 | why.race.b | story/beatPools.ts#DY_WHY |
+| 1 | why.lg.b | story/beatPools.ts#DY_WHY |
 | 1 | v.first.plain | ? |
 | 1 | v.trade.cocky | ? |
 | 1 | c.trade.plain4 | ? |
-| 1 | nb.h.up.b | ../beatPools.ts#NB_HEAD |
-| 1 | nb.l.ch.c | ../beatPools.ts#NB_LEDE |
-| 1 | cq.uv.b | ../beatPools.ts#COACH_QUOTE |
+| 1 | nb.h.up.b | story/beatPools.ts#NB_HEAD |
+| 1 | nb.l.ch.c | story/beatPools.ts#NB_LEDE |
+| 1 | cq.uv.b | story/beatPools.ts#COACH_QUOTE |
 | 1 | v.hat.cocky2 | ? |
 | 1 | c.hat.plain | ? |
-| 1 | nb.h.up.a | ../beatPools.ts#NB_HEAD |
-| 1 | nb.l.ch.b | ../beatPools.ts#NB_LEDE |
-| 1 | cq.uv.c | ../beatPools.ts#COACH_QUOTE |
-| 1 | gd.h.g | ../beatPools.ts#GD_HEAD |
-| 1 | gd.l.b | ../beatPools.ts#GD_LEDE |
+| 1 | nb.h.up.a | story/beatPools.ts#NB_HEAD |
+| 1 | nb.l.ch.b | story/beatPools.ts#NB_LEDE |
+| 1 | cq.uv.c | story/beatPools.ts#COACH_QUOTE |
+| 1 | gd.h.g | story/beatPools.ts#GD_HEAD |
+| 1 | gd.l.b | story/beatPools.ts#GD_LEDE |
+| 1 | fo.res.win.home | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 1 | fg.w.d | ? |
 | 1 | mr.ot.win | ? |
 | 1 | mr.dec.ot | ? |
-| 1 | inj.ig.b | ../inboxBeats.ts#INJURY_POOL |
-| 1 | gr.h.ot.b | ../beatPools.ts#GR_HEAD |
-| 1 | gr.l.w.c | ../beatPools.ts#GR_LEDE |
-| 1 | gn.play.c | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.play.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.plus.c | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.minutes.a | ../beatPools.ts#GRADE_NOTE |
-| 1 | gn.gm.b | ../beatPools.ts#GRADE_NOTE |
-| 1 | gr.c.w.b | ../beatPools.ts#GR_CLOSE |
+| 1 | inj.ig.b | story/inboxBeats.ts#INJURY_POOL |
+| 1 | gr.h.ot.b | story/beatPools.ts#GR_HEAD |
+| 1 | gr.l.w.c | story/beatPools.ts#GR_LEDE |
+| 1 | gn.play.c | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.play.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.plus.c | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.minutes.a | story/beatPools.ts#GRADE_NOTE |
+| 1 | gn.gm.b | story/beatPools.ts#GRADE_NOTE |
+| 1 | gr.c.w.b | story/beatPools.ts#GR_CLOSE |
 | 1 | c.first.plain2 | ? |
-| 1 | nb.h.up.c | ../beatPools.ts#NB_HEAD |
-| 1 | nb.l.ch.a | ../beatPools.ts#NB_LEDE |
-| 1 | cq.u.c | ../beatPools.ts#COACH_QUOTE |
-| 1 | gd.h.h | ../beatPools.ts#GD_HEAD |
-| 1 | gd.l.d | ../beatPools.ts#GD_LEDE |
+| 1 | nb.h.up.c | story/beatPools.ts#NB_HEAD |
+| 1 | nb.l.ch.a | story/beatPools.ts#NB_LEDE |
+| 1 | cq.u.c | story/beatPools.ts#COACH_QUOTE |
+| 1 | gd.h.h | story/beatPools.ts#GD_HEAD |
+| 1 | gd.l.d | story/beatPools.ts#GD_LEDE |
+| 1 | fo.res.loss.home | career/frontOfficeMail.ts#FRONT_OFFICE_MAIL_POOL |
 | 1 | mr.robbed | ? |
 | 1 | mr.dec.third.b | ? |
-| 1 | sn.h.b | ../inboxBeats.ts#SCOUT_NOTE_POOL |
-| 1 | gr.h.l.c | ../beatPools.ts#GR_HEAD |
-| 1 | gr.l.l.b | ../beatPools.ts#GR_LEDE |
-| 1 | gn.gb.b | ../beatPools.ts#GRADE_NOTE |
-| 1 | gr.c.l.c | ../beatPools.ts#GR_CLOSE |
+| 1 | sn.h.b | story/inboxBeats.ts#SCOUT_NOTE_POOL |
+| 1 | gr.h.l.c | story/beatPools.ts#GR_HEAD |
+| 1 | gr.l.l.b | story/beatPools.ts#GR_LEDE |
+| 1 | gn.gb.b | story/beatPools.ts#GRADE_NOTE |
+| 1 | gr.c.l.c | story/beatPools.ts#GR_CLOSE |
 | 1 | pq.sc.b | ? |
 | 1 | pc.sc.a | ? |
 

@@ -183,7 +183,7 @@ export const cs: PartialMessages = {
   'nav.roster': 'Soupiska',
   'nav.statistics': 'Statistiky',
   'nav.report': 'Zpráva',
-  'nav.rosterPlanner': 'Plánovač soupisky',
+  'nav.rosterPlanner': 'Plán soupisky',
   'nav.dynamics': 'Dynamika',
   'nav.tactics': 'Taktika',
   'nav.dataHub': 'Datové centrum',
