@@ -332,6 +332,15 @@ export class SimClient {
     return this.send(itemIds ? { type: 'markOfficeSeen', itemIds } : { type: 'markOfficeSeen' })
   }
 
+  /** Achievements (docs/STEAM-DECK.md). */
+  getAchievements(): Promise<WorkerResponse> {
+    return this.send({ type: 'getAchievements' })
+  }
+
+  markAchievementsSeen(ids?: string[]): Promise<WorkerResponse> {
+    return this.send(ids ? { type: 'markAchievementsSeen', ids } : { type: 'markAchievementsSeen' })
+  }
+
   /** Card packs (docs/CARD-PACKS.md). */
   getCards(): Promise<WorkerResponse> {
     return this.send({ type: 'getCards' })

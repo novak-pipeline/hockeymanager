@@ -125,3 +125,33 @@ describe('save list header cache', () => {
     expect(mine()).toBe(2)
   })
 })
+
+describe('Steam Cloud friendly save folder', () => {
+  it('a write leaves exactly one .json per slot and no temp file behind', async () => {
+    const { readdirSync } = await import('node:fs')
+    await Promise.all([writeSave('cloud-a', sampleSnapshot()), writeSave('cloud-a', sampleSnapshot()), writeSave('cloud-b', sampleSnapshot())])
+    const files = readdirSync(savesDir()).filter((f) => f.startsWith('cloud-'))
+    expect(files.sort()).toEqual(['cloud-a.json', 'cloud-b.json'])
+    expect(await readSave('cloud-a')).toBe(sampleSnapshot())
+  })
+
+  it('only *.json files in the folder are saves: temp and other files are never listed', async () => {
+    writeFileSync(join(savesDir(), 'cloud-c.json.1234-1.tmp'), 'half a save')
+    writeFileSync(join(savesDir(), 'notes.txt'), 'x')
+    const slots = (await listSaves()).map((s) => s.slot)
+    expect(slots.some((s) => s.includes('tmp') || s.includes('notes'))).toBe(false)
+  })
+
+  it('a stale temp file from a killed write is cleared, a fresh one is left alone', async () => {
+    const { existsSync, utimesSync } = await import('node:fs')
+    const stale = join(savesDir(), 'cloud-d.json.99-1.tmp')
+    const fresh = join(savesDir(), 'cloud-d.json.99-2.tmp')
+    writeFileSync(stale, 'x')
+    writeFileSync(fresh, 'x')
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    utimesSync(stale, old, old)
+    await listSaves()
+    expect(existsSync(stale)).toBe(false)
+    expect(existsSync(fresh)).toBe(true)
+  })
+})

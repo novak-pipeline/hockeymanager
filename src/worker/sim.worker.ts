@@ -269,6 +269,13 @@ function handle(req: WorkerRequest): WorkerResponse {
       c.markOfficeSeen(req.itemIds)
       return { id: req.id, type: 'office', office: c.getOfficeView() }
     }
+    case 'getAchievements':
+      return { id: req.id, type: 'achievements', achievements: must().getAchievementsView() }
+    case 'markAchievementsSeen': {
+      const c = must()
+      c.markAchievementsSeen(req.ids)
+      return { id: req.id, type: 'achievements', achievements: c.getAchievementsView() }
+    }
     case 'getCards':
       return { id: req.id, type: 'cards', cards: must().getCardsView() }
     case 'getCardReport':

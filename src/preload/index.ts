@@ -34,6 +34,13 @@ const api = {
     > => ipcRenderer.invoke('saves:list'),
     delete: (slot: string): Promise<void> => ipcRenderer.invoke('saves:delete', slot)
   },
+  /** The per-install achievement record (src/main/achievements.ts): beside the saves, never in them. */
+  achievements: {
+    read: (): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:read'),
+    unlock: (ids: string[]): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:unlock', ids),
+  },
+  /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
+  deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,
   /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */
   cards: {
     read: (): Promise<unknown> => ipcRenderer.invoke('cards:read'),

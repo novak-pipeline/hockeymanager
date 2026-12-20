@@ -115,8 +115,8 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'clubInfo', label: t('nav.clubInfo'), icon: 'clubInfo', section: 'club', screen: 'teamInfo', match: ['teamInfo', 'teamHistory'],
       subTabs: [{ id: 'teamInfo', label: t('nav.profile') }, { id: 'teamHistory', label: t('nav.history') }] },
     { id: 'clubVision', label: t('nav.clubVision'), icon: 'clubVision', section: 'club', screen: 'board', match: ['board'] },
-    { id: 'gmCareer', label: t('nav.gmCareer'), icon: 'gmCareer', section: 'club', screen: 'gmCareer', match: ['gmCareer', 'mediaCircuit'],
-      subTabs: [{ id: 'gmCareer', label: t('nav.career') }, { id: 'mediaCircuit', label: t('nav.media') }] },
+    { id: 'gmCareer', label: t('nav.gmCareer'), icon: 'gmCareer', section: 'club', screen: 'gmCareer', match: ['gmCareer', 'mediaCircuit', 'achievements'],
+      subTabs: [{ id: 'gmCareer', label: t('nav.career') }, { id: 'mediaCircuit', label: t('nav.media') }, { id: 'achievements', label: t('nav.achievements') }] },
     { id: 'cards', label: t('nav.cardBinder'), icon: 'cards', section: 'club', screen: 'cards', match: ['cards'], badge: 'cards' },
     { id: 'finances', label: t('nav.finances'), icon: 'finances', section: 'club', screen: 'finances', match: ['finances'] },
   ]

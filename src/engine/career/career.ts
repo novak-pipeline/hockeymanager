@@ -86,6 +86,10 @@ import {
   binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, collectionReport, packView, settleMissions,
   type BinderSource, type CardDay, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
 } from './cardDesk'
+import {
+  achievementsView, emptyAchievements, evaluateAchievements, normalizeAchievements, tallyChronicle, tallySeries,
+  type AchievementFacts, type AchievementsState,
+} from './achievements'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
@@ -1367,6 +1371,7 @@ import {
   type DeadlineWarningView,
   type ShoppedPlayerView,
   type OfficeView,
+  type AchievementsView,
   type CardBinderView,
   type CardPackView,
   type CardView,
@@ -14091,6 +14096,8 @@ export class Career {
   /** One phase-aware step: a match day, a playoff day, or an offseason stage. */
   step(): boolean {
     const moved = this.stepInner()
+    // Achievements: what today unlocked (reads only).
+    this.achievementsCheck()
     // Club status: departures, homecomings, the confidence trail.
     this.clubStatusScan()
     // Storylines: who joined the GM's roster today, and from where.
@@ -17722,6 +17729,7 @@ export class Career {
     const last = series.games[series.games.length - 1]
     const clinch = last ? ((last.homeTeamId as string) === uid ? `${last.homeGoals}–${last.awayGoals}` : `${last.awayGoals}–${last.homeGoals}`) : ''
     const conf = this.data.league.conferences.find((c) => c.id === this.userTeam.conferenceId)
+    tallySeries(this.achievements, games)
     officeSeriesWon(this.office, this.officeWorld(), {
       day, round, rounds: po.rounds.length, oppId, homeIce, games, clinchScore: clinch,
       ...(conf ? { conferenceName: conf.name } : {}),
@@ -17871,6 +17879,56 @@ export class Career {
   markOfficeSeen(itemIds?: string[]): void {
     const s = this.office
     s.fresh = itemIds ? s.fresh.filter((id) => !itemIds.includes(id)) : []
+  }
+
+  /* ─────────────────────── Achievements (docs/STEAM-DECK.md) ─────────────────────── */
+
+  /** Unlocks, read from the Office ledgers, the chronicle and the board. Zero sim impact: only reads. */
+  private achievementsState: AchievementsState | null = null
+  /** The first look at a career that predates achievements records what it earned without announcing it. */
+  private achievementsQuiet = false
+  private get achievements(): AchievementsState {
+    if (!this.achievementsState) {
+      this.achievementsState = emptyAchievements()
+      this.achievementsQuiet = this.office.gamesManaged > 0 || this.office.history.length > 0
+    }
+    return this.achievementsState
+  }
+
+  private achievementFacts(): AchievementFacts {
+    const st = this.phase === 'offseason' ? undefined : this.standings.get(this.userTeamId)
+    return {
+      year: this.year,
+      userTeamId: this.userTeamId as string,
+      office: this.office,
+      seasonWins: st?.wins ?? 0,
+      seasonPoints: st?.points ?? 0,
+      captainId: (this.userTeam.captainId as string | undefined) ?? null,
+      boardConfidence: this.boardState.confidence,
+      firedAtYear: this.boardState.firedAtYear,
+    }
+  }
+
+  /** Fold the day into the tally and unlock what now holds. Idempotent; cheap (chronicle read past a cursor). */
+  private achievementsCheck(): void {
+    this.officeScan()
+    const s = this.achievements
+    tallyChronicle(s, this.chronicle.events, this.userTeamId as string)
+    const day = this.phase === 'offseason' ? 0 : this.currentDay
+    evaluateAchievements(s, this.achievementFacts(), day, !this.achievementsQuiet)
+    this.achievementsQuiet = false
+  }
+
+  /** Every achievement, locked or not, plus the ones not yet announced. */
+  getAchievementsView(): AchievementsView {
+    this.achievementsCheck()
+    return achievementsView(this.achievements)
+  }
+
+  /** The renderer announced these (omit ids = all). */
+  markAchievementsSeen(ids?: string[]): void {
+    const s = this.achievements
+    s.fresh = ids ? s.fresh.filter((id) => !ids.includes(id)) : []
   }
 
   /* ─────────────────────── Card packs (docs/CARD-PACKS.md) ─────────────────────── */
@@ -45950,6 +46008,7 @@ export class Career {
       chronicle: structuredClone(this.chronicle),
       wrapped: structuredClone(this.wrapped),
       ...(this.officeState ? { office: structuredClone(this.officeState) } : {}),
+      ...(this.achievementsState ? { achievements: structuredClone(this.achievementsState) } : {}),
       ...(this.cardState ? { cards: structuredClone(this.cardState) } : {}),
       gmPersonas: structuredClone(this.gmPersonas),
       leagueMarket: {
@@ -46240,6 +46299,7 @@ export class Career {
     // folds the chronicle's user history (titles, picks, big trades) onto the wall.
     career.officeState = snapshot.office ? structuredClone(snapshot.office) : null
     if (career.officeState) normalizeOffice(career.officeState)
+    career.achievementsState = snapshot.achievements ? normalizeAchievements(structuredClone(snapshot.achievements)) : null
     career.cardState = snapshot.cards ? normalizeCards(structuredClone(snapshot.cards), career.year) : null
     // Older saves predate Season Wrapped: an empty yearbook, cursor at the
     // chronicle's current end so the first wrap covers only what follows.

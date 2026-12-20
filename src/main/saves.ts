@@ -14,6 +14,11 @@
  * The renderer reaches this module only through the 'saves:*' IPC channels —
  * registerSaveIpc() is the single hook main/index.ts calls. Slot names are
  * validated here because they originate in the renderer and become file names.
+ *
+ * Steam Cloud (docs/STEAM-DECK.md §Cloud saves): every save is one file, <slot>.json, in this one folder, and
+ * nothing else in the folder ends in .json — the temp file of a write in flight is <slot>.json.<pid>-<n>.tmp and the
+ * header cache sits outside — so Auto-Cloud's pattern "*.json" carries exactly the saves. A save holds no absolute
+ * path (saves.test.ts checks a real career's snapshot), so a save made on a desktop opens on a Deck.
  */
 import { mkdirSync, promises as fs } from 'node:fs'
 import { join } from 'node:path'
@@ -64,14 +69,40 @@ const slotPath = (slot: string): string => join(savesDir(), `${slot}.json`)
  * the main thread; the file keeps its .json name (contents are gzip, sniffed on
  * read) so slot handling and the renderer bridge are untouched.
  */
+let tmpCounter = 0
+
 export async function writeSave(slot: string, json: string): Promise<void> {
   assertValidSlot(slot)
   if (typeof json !== 'string') throw new Error('save payload must be a string')
   const dest = slotPath(slot)
-  const tmp = `${dest}.tmp`
+  // A temp name of its own per write: two writes of one slot (autosave racing a manual save) never share a file.
+  const tmp = `${dest}.${process.pid}-${++tmpCounter}.tmp`
   const compressed = await gzipAsync(json)
-  await fs.writeFile(tmp, compressed)
-  await fs.rename(tmp, dest)
+  const fh = await fs.open(tmp, 'w')
+  try {
+    await fh.writeFile(compressed)
+    // On disk before the rename: a Deck put to sleep or a power cut mid-save leaves the old save, never half a new one.
+    await fh.sync()
+  } finally {
+    await fh.close()
+  }
+  try {
+    await fs.rename(tmp, dest)
+  } catch (err) {
+    await fs.unlink(tmp).catch(() => undefined)
+    throw err
+  }
+}
+
+/** Temp files left by a write that never finished (the app was killed): older than an hour, they are junk. */
+async function sweepStaleTemps(dir: string, files: string[], nowMs = Date.now()): Promise<void> {
+  for (const f of files) {
+    if (!f.endsWith('.tmp')) continue
+    try {
+      const st = await fs.stat(join(dir, f))
+      if (nowMs - st.mtimeMs > 60 * 60 * 1000) await fs.unlink(join(dir, f))
+    } catch { /* gone already */ }
+  }
 }
 
 /** Read a slot file and return its JSON text, gunzipping if it is compressed. */
@@ -126,6 +157,7 @@ async function readHeaderCache(): Promise<HeaderCache['entries']> {
 export async function listSaves(): Promise<SaveListEntry[]> {
   const dir = savesDir()
   const files = await fs.readdir(dir)
+  await sweepStaleTemps(dir, files)
   const cached = await readHeaderCache()
   const next: HeaderCache['entries'] = {}
   let changed = false

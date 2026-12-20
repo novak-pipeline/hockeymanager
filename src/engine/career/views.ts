@@ -4075,6 +4075,9 @@ export interface CareerSnapshot {
   /** Card packs (docs/CARD-PACKS.md): sealed packs, the binder, missions. Optional/additive: an older
    *  save opens with an empty collection. */
   cards?: import('./cardPacks').CardState
+  /** Achievements (docs/STEAM-DECK.md): what this career has unlocked. Optional/additive: an older save is read
+   *  once on load and records what it had already earned, quietly. */
+  achievements?: import('./achievements').AchievementsState
 }
 
 /* ────────────────────────── card packs (docs/CARD-PACKS.md), additive ────────────────────────── */
@@ -6044,3 +6047,7 @@ export interface MediaCircuitView {
   /** Chief critic's display name, when any pundit is a critic or worse. */
   criticName?: string
 }
+
+/* ────────────────────────── achievements (docs/STEAM-DECK.md), additive ────────────────────────── */
+
+export type { AchievementsViewData as AchievementsView, AchievementViewRow, AchievementCategory } from './achievements'

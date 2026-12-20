@@ -728,6 +728,7 @@ function StaffTableRow({ m, open, onToggle }: { m: DeptStaffRow; open: boolean; 
   return (
     <>
       <tr
+        {...(hasDetail ? { 'data-reach': true, 'aria-expanded': open } : {})}
         onClick={hasDetail ? onToggle : undefined}
         style={{ cursor: hasDetail ? 'pointer' : undefined }}
         title={hasDetail ? 'Open his full attribute sheet' : undefined}
