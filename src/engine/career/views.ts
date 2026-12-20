@@ -3749,6 +3749,8 @@ export interface CareerSnapshot {
   seasonChronicle?: { stories: import('@engine/story/seasonChronicle').SeasonStory[]; pending?: import('@engine/story/seasonChronicle').SeasonFacts }
   /** Scout track record: each draft's calls on file. Optional/additive. */
   draftCallsLog?: Array<{ year: number; publicTop: string[]; scouts: Array<[string, string[]]> }>
+  /** Draft-year junior playoff stock (scoutTrips.playoffStock). Optional/additive. */
+  juniorPlayoffStock?: { year: number; bumps: Array<[string, number]> }
   /** Pending preseason board-meeting year (Season Rhythm M1). Optional/additive. */
   boardMeetingYear?: number | null
   /** M3 dev camp soft gate. Optional/additive. */
@@ -4714,6 +4716,41 @@ export interface ScoutingView {
   scoutMarket: ScoutMarketRow[]
   /** Cap on active scouts. */
   maxScouts: number
+  /** Scouting trips: what can be booked, what is booked, and the season's
+   *  travel money. Additive (scoutTrips.ts). */
+  trips?: ScoutTripsView
+}
+
+/** A tournament a scout can be sent to. */
+export interface ScoutTripOptionView {
+  event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs'
+  competitionId?: string
+  label: string
+  /** "Dec 26 – Jan 5" or "When the NHL playoffs start". */
+  when: string
+  cost: number
+  /** Roughly how many players he would see there. */
+  field: number
+}
+
+/** A booked, running or finished trip. */
+export interface ScoutTripView {
+  scoutId: string
+  scoutName: string
+  event: ScoutTripOptionView['event']
+  competitionId?: string
+  label: string
+  cost: number
+  status: 'booked' | 'away' | 'done'
+  seen: number
+  backDate?: string
+}
+
+export interface ScoutTripsView {
+  budget: number
+  spent: number
+  options: ScoutTripOptionView[]
+  trips: ScoutTripView[]
 }
 
 /* ────────────────────────── story layer: history / locker room / tentpoles ────────────────────────── */
@@ -5270,6 +5307,9 @@ export interface CombineEventView {
   interviewSlots: number
   interviewsLeft: number
   gains: { players: number; avgGain: number; movedUpABand: number; firstRealRead: number }
+  /** Our scouts who were in the room (a booked combine trip). Empty = we had
+   *  the published numbers only. Additive. */
+  attendedBy?: string[]
 }
 
 /** Season tentpole events: rumor mill, deadline recap, lottery, combine, worlds. */

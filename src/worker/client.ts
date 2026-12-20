@@ -966,6 +966,14 @@ export class SimClient {
     return this.send({ type: 'hireScout', candidateId })
   }
 
+  bookScoutTrip(scoutId: string, event: 'worldJuniors' | 'u18Worlds' | 'u18Summer' | 'combine' | 'playoffs', competitionId?: string): Promise<WorkerResponse> {
+    return this.send({ type: 'bookScoutTrip', scoutId, event, ...(competitionId ? { competitionId } : {}) })
+  }
+
+  cancelScoutTrip(scoutId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'cancelScoutTrip', scoutId })
+  }
+
   fireScout(scoutId: string): Promise<WorkerResponse> {
     return this.send({ type: 'fireScout', scoutId })
   }

@@ -34,6 +34,8 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
 import { bumpRefresh, useUiStore } from '../components/store'
 import { col } from '../i18n/columns'
+import { t } from '../i18n'
+import { ScoutTripsPanel } from '../components/ScoutTripsPanel'
 
 /** Clickable scout name → his profile page. */
 function ScoutLink({ scoutId, name }: { scoutId: string; name: string }): JSX.Element {
@@ -1977,6 +1979,23 @@ export function ScoutingScreen({ tab }: { tab: FmTab }): JSX.Element {
             onAssign: (id, target, focus, pos, minPot) => { void handleAssign(id, target, focus, pos, minPot) },
             onFire: (id) => { void handleFire(id) },
           }}
+        />
+      )}
+
+      {data && tab === 'focus' && (
+        <ScoutTripsPanel
+          data={data}
+          onBook={(scoutId, opt) => { void (async () => {
+            const res = await client.bookScoutTrip(scoutId, opt.event, opt.competitionId)
+            if (res.type === 'error') { toast(res.message, 'error'); return }
+            const who = data.scouts.find((s) => s.scoutId === scoutId)?.name ?? ''
+            toast(t('scoutTrips.bookedToast', { scout: who, event: opt.label }), 'success')
+            bumpRefresh(); refetch()
+          })() }}
+          onCancel={(scoutId) => { void (async () => {
+            const res = await client.cancelScoutTrip(scoutId)
+            if (res.type === 'error') toast(res.message, 'error'); else { bumpRefresh(); refetch() }
+          })() }}
         />
       )}
 
