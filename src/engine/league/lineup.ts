@@ -23,6 +23,8 @@ import type { StaffMember } from '@engine/league/staff'
 import { Rng } from '@engine/shared/rng'
 
 const FORWARD_LINE_COUNT = 4
+/** Overall points a lower-line man must beat the best healthy scratch by to move up into a hole (repairLines). */
+const MOVE_UP_MARGIN = 3
 const DEFENSE_PAIR_COUNT = 3
 const PP_UNIT_SIZE = 5
 const PK_UNIT_SIZE = 4
@@ -232,6 +234,43 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
       used.delete(p.id)
       holes.push(s)
     }
+  }
+
+  // Pass 1b: the lineup moves UP to cover a hole, as a coach does. A first-line
+  // winger hurt is replaced by the best winger from a lower line (centre by a
+  // centre, D by a D), and the hole drops down the lineup, so the scratch who
+  // comes in plays on the fourth line, not beside the stars. A move-up needs the
+  // lower-line man to be clearly better than the best healthy scratch for that
+  // slot (MOVE_UP_MARGIN), so near-equals don't churn the lines. A full lineup
+  // has no hole, so the GM's own lines are never reshuffled.
+  const slotIndex = new Map(slots.map((s, i) => [s, i] as const))
+  const bySlot = (a: SlotRef, b: SlotRef): number => (slotIndex.get(a) ?? 0) - (slotIndex.get(b) ?? 0)
+  holes.sort(bySlot)
+  for (let i = 0, guard = 0; i < holes.length && guard < 64; guard++) {
+    const s = holes[i]!
+    const sIdx = slotIndex.get(s) ?? 0
+    const fwdSlot = s.prefer === 'C' || s.prefer === 'W'
+    const rightPos = (p: Player): boolean => (fwdSlot ? isFwd(p) : isDef(p))
+    const pref = bySlotPreference(s.prefer)
+    const mates = new Set(s.row.filter((id, c) => c !== s.col && id))
+    const bestScratch = healthySkaters
+      .filter((p) => !used.has(p.id) && rightPos(p) && !mates.has(p.id))
+      .sort(pref)[0]
+    let up: { slot: SlotRef; p: Player } | undefined
+    for (const t of slots) {
+      if ((slotIndex.get(t) ?? 0) <= sIdx || t.prefer !== s.prefer || t.row === s.row || holes.includes(t)) continue
+      const p = get(t.row[t.col]!)
+      if (!p || !isHealthy(p.id) || !rightPos(p) || mates.has(p.id)) continue
+      if (!up || pref(p, up.p) < 0) up = { slot: t, p }
+    }
+    const margin = up ? (bestScratch ? ratedOverall(up.p) - ratedOverall(bestScratch) : Infinity) : -Infinity
+    if (!up || margin < MOVE_UP_MARGIN) { i++; continue }
+    s.row[s.col] = up.p.id
+    up.slot.row[up.slot.col] = EMPTY
+    holes.splice(i, 1)
+    holes.push(up.slot)
+    holes.sort(bySlot)
+    changed = true
   }
 
   // Pass 2: fill holes. A position-correct body ALWAYS beats a miscast one — we

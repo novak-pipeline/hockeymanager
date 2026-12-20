@@ -801,8 +801,20 @@ function EvalPanel(props: {
     )
   }
 
-  // counter-offer
-  const counter = evaluation.counter!
+  // counter-offer. On deadline day the answer comes back at once and lands in
+  // the trade offers list instead of riding on this reply (counter is null), so
+  // say so rather than reading a counter that isn't here.
+  if (!evaluation.counter) {
+    return (
+      <Panel title="Their answer">
+        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 12px' }}>{evaluation.message}</p>
+        <button className="btn btn-ghost" onClick={props.onDismiss}>
+          Back
+        </button>
+      </Panel>
+    )
+  }
+  const counter = evaluation.counter
   const daysLeft = counter.expiresOnDay - props.currentDay
 
   async function acceptCounter() {

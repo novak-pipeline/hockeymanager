@@ -1143,12 +1143,31 @@ import {
 import {
   boardSummary,
   boardMoodLine,
+  MANDATE_LABEL,
   seasonReview,
   setSeasonMandate,
   updateConfidence,
   type BoardState,
   type Mandate,
 } from '@engine/league/board'
+import {
+  agreePlan,
+  hotSeatNow,
+  judgeMarks,
+  judgePlanSeason,
+  overdueMandateText,
+  planAllowed,
+  planBlocksRaise,
+  planLetter,
+  planOverdue,
+  planYearOf,
+  PLAN_HEADLINES,
+  PLAN_YOUNG_GP,
+  type PlanFacts,
+  type PlanLetterKind,
+  type PlanOutcome,
+  type RebuildPlan,
+} from '@engine/league/rebuildPlan'
 import {
   bandOf,
   freshPressure,
@@ -2507,6 +2526,8 @@ export class Career {
       })
       this.specialTeams = []
       this.transactionLedger = emptyLedger()
+      // A roster he inherited at the bottom: the owner's first plan, three seasons.
+      if (this.boardState.mandate === 'rebuild' || this.boardState.mandate === 'developYouth') this.agreeRebuildPlan(this.year)
     }
     // AI auto-assignment: ensure every NHL roster is legal and AHL affiliates hold the rest.
     // Only called for fresh careers (not restored saves, where the user controls their roster).
@@ -7555,6 +7576,8 @@ export class Career {
         return true
       })
       this.pushSeeds(confSeeds.map((s) => ({ ...s, teamId: this.userTeamId as string })))
+      // The rebuild plan's hot seat: an overdue club off the climb pace at halfway.
+      this.tickRebuildHotSeat(currentRank, gamesPlayed, totalGames)
 
       /* ── E3: the building has an opinion, and the owner can hear it ── */
       this.tickPressure(currentRank, gamesPlayed, sorted)
@@ -12095,6 +12118,20 @@ export class Career {
       .filter((h) => h.short > 0)
   }
 
+  /** The new league year's ceiling for every league club, once. The rollover skips clubs already raised. */
+  private raiseCapForNewLeagueYear(season: number): void {
+    let raised = false
+    for (const teamId of this.data.league.teams) {
+      const t = this.data.teams.get(teamId)
+      if (!t || t.finances.capSeason === season) continue
+      t.finances.salaryCap = rolloverCap(t.finances.salaryCap, season)
+      t.finances.budget = budgetForCap(t.finances.salaryCap)
+      t.finances.capSeason = season
+      raised = true
+    }
+    if (raised) this.installEconomy()
+  }
+
   /** July 1: if the GM is short of a legal roster, he hears it while the market
    *  is open and the choice of who to sign is still his. */
   private warnShortRoster(): void {
@@ -15839,6 +15876,10 @@ export class Career {
           // here. recordSeasonResult has not run yet, so the current stint's
           // season count is the number of PRIOR seasons — add the one just done.
           const seasonsWithClub = (currentStint(this.ensureGM())?.seasons ?? 0) + 1
+          // The rebuild plan's clock is read first: past its length the board
+          // has no rebuild left to shield, and a hot seat with no climb ends it.
+          const planSay = this.reviewRebuildPlan(userFinalRank, madePlayoffs, seasonsWithClub)
+          this.boardState.lastSeasonPoints = this.standings.get(this.userTeamId)?.points ?? 0
           const reviewResult = seasonReview({
             state: this.boardState,
             finalRank: userFinalRank,
@@ -15851,7 +15892,14 @@ export class Career {
             teamsInLeague: this.data.league.teams.length,
             canFire: this.cq.boardCanFire,
             playoffRoundsWon: (this.playoffs?.rounds ?? []).flatMap((r) => r.series).filter((x) => (x.winnerTeamId as string | null) === (this.userTeamId as string)).length,
+            ...(planSay ? { plan: planSay } : {}),
           })
+          // Fired with a plan still open (the ordinary rule got there first): the plan ends with him.
+          const openPlan = this.userPlan()
+          if (reviewResult.fired && openPlan) {
+            this.boardState.planLog = [...(this.boardState.planLog ?? []), { teamId: openPlan.teamId, startYear: openPlan.startYear, endYear: this.year, length: planAllowed(openPlan), outcome: 'fired' }]
+            delete this.boardState.plan
+          }
           this.pushSeeds(reviewResult.newsSeeds.map((s) => ({ ...s, teamId: this.userTeamId as string })))
           if (reviewResult.spared) {
             // Job security off: no dismissal, but the owner tightens the purse.
@@ -16532,6 +16580,10 @@ export class Career {
             { playerId: o.playerId })
         }
         this.resignOffers = []
+        // July 1 is the new league year: the cap rises today, as in the NHL, so the
+        // summer market spends against next season's ceiling (it used to wait for the
+        // rollover at the end of preseason, leaving payrolls near 79% of the new cap).
+        this.raiseCapForNewLeagueYear(this.year + 1)
         // Any offer sheet the GM ignored resolves as a walk — the RFA signs with
         // the suitor and the compensation comes back. (Decline mutates the list.)
         for (const sheet of [...this.offerSheets]) this.declineOfferSheet(sheet.playerId)
@@ -19176,8 +19228,11 @@ export class Career {
         const t = this.data.teams.get(teamId)
         if (!t) continue
         // On the edition's track the ceiling follows the real one (leagueRules.realCaps); off it, capGrowth.
+        // Already raised on July 1 (the new league year): leave it.
+        if (t.finances.capSeason === newYear) continue
         t.finances.salaryCap = rolloverCap(t.finances.salaryCap, newYear)
         t.finances.budget = budgetForCap(t.finances.salaryCap)
+        t.finances.capSeason = newYear
       }
     }
     // The economy moves with the ceiling: every ask, the fair-salary curve, the
@@ -19344,6 +19399,12 @@ export class Career {
       }
       // E3: a run of disappointing seasons is not wiped clean every September.
       const carryMissStreak = this.boardState.missStreak ?? 0
+      // The rebuild plan outlives the September reset (rebuildPlan.ts).
+      const carriedPlan = {
+        ...(this.boardState.plan ? { plan: this.boardState.plan } : {}),
+        ...(this.boardState.planLog ? { planLog: this.boardState.planLog } : {}),
+        ...(this.boardState.lastSeasonPoints !== undefined ? { lastSeasonPoints: this.boardState.lastSeasonPoints } : {}),
+      }
       const boardResult = setSeasonMandate({
         teamStrengthRank: this.userStrengthRank(),
         teamsInLeague: this.data.league.teams.length,
@@ -19363,6 +19424,15 @@ export class Career {
       if (this.cq.pitch && this.cq.pitch.forYear === newYear) {
         if (this.cq.pitch.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
         this.cq.pitch = null
+      }
+      {
+        const drawnText = this.boardState.mandateText
+        this.septemberRebuildPlan(carriedPlan, newYear)
+        if (this.boardState.mandateText !== drawnText) {
+          // The announcement reads the bar the owner actually set.
+          boardResult.newsSeed.headline = `Owner sets the ${managedSeasonLabel(newYear, 'regularSeason')} mandate for ${this.userTeam.name}: ${MANDATE_LABEL[this.boardState.mandate]}`
+          boardResult.newsSeed.body = `The owner has delivered the marching orders for ${this.userTeam.name}. "${this.boardState.mandateText}" The board will monitor progress at regular intervals throughout the season.`
+        }
       }
       // Approaches lapse at the latest when the new season begins.
       this.lapseApproaches()
@@ -31640,6 +31710,7 @@ export class Career {
     if (fx.mandateOverride) {
       this.boardState.mandate = fx.mandateOverride.mandate
       this.boardState.mandateText = fx.mandateOverride.text
+      if (fx.mandateOverride.mandate === 'rebuild' || fx.mandateOverride.mandate === 'developYouth') this.agreeRebuildPlan(this.year)
     }
     if (fx.targetRankOverride !== undefined) this.boardState.targetRank = fx.targetRankOverride
     if (fx.sanctionRebuild) {
@@ -36040,6 +36111,10 @@ export class Career {
       cups: honours.cups.length,
       lastCupYear: honours.cups[0] ?? null,
       currentGreats: greats.filter((r) => !r.departed).length,
+      ...(() => {
+        const plan = this.userPlan()
+        return plan ? { planEnd: plan.startYear + planAllowed(plan) - 1, climbTarget: plan.climbTarget } : {}
+      })(),
     }
     const ts = this.getTeamStaff(userId)
     const trail = this.clubStatus.confidenceTrail ?? []
@@ -39342,6 +39417,10 @@ export class Career {
     // Rebuild the board mandate for the new club; clears firedAtYear via fresh state.
     // F: the pitch from the interview becomes the plan the board holds him to.
     const pitched = this.pitchToMandate(terms?.answers?.plan)
+    // A plan stays with the club that agreed it; his record of plans goes with him.
+    const leftPlan = this.boardState.plan
+    const planLog = [...(this.boardState.planLog ?? []),
+      ...(leftPlan ? [{ teamId: leftPlan.teamId, startYear: leftPlan.startYear, endYear: this.year, length: planAllowed(leftPlan), outcome: 'left' as const }] : [])]
     const boardResult = setSeasonMandate({
       teamStrengthRank: this.userStrengthRank(),
       teamsInLeague: this.data.league.teams.length,
@@ -39352,6 +39431,7 @@ export class Career {
       ...(pitched ? { pitched } : {}),
     })
     this.boardState = boardResult.state
+    if (planLog.length > 0) this.boardState.planLog = planLog
     this.nameOnTheBoard()
     this.cqAfterHire(newTeam, deal, terms, pitched, oldTeamId, oldTeamName)
     // (Every NHL club already has a locker room from initLockerRooms — no rebuild needed.)
@@ -41366,6 +41446,7 @@ export class Career {
     if (worst && worst !== best && worst.margin <= -0.2) lines.push(`The one I'd take back: ${worst.label} with ${club(worst.tid)}.`)
     if (mine.length === 0) lines.push('You stood pat all year.')
     if (args.coach) lines.push(`${args.coach.name} behind the bench: ${args.coach.letter}. The roster projected ${ordinalShortOf(args.coach.inherited)} and we finished ${ordinalShortOf(args.finalRank)}.`)
+    if (this.planReview?.line) lines.push(this.planReview.line)
     const drafted = this.chronicle.provenance
       .filter(([, pv]) => pv.draftedBy === uid && pv.draftYear === this.year && pv.overallPick !== undefined)
       .sort((a, b) => (a[1].overallPick ?? 999) - (b[1].overallPick ?? 999))[0]
@@ -41384,6 +41465,213 @@ export class Career {
     countFire(this.cq, 'ownerLetter', this.year)
   }
 
+  /* ── the rebuild plan: a promise with a clock (rebuildPlan.ts) ── */
+
+  /** What the plan said at this season's review (not saved: the review and the
+   *  owner's letter run in the same tick). */
+  private planReview: { outcome: PlanOutcome; met: number; line: string | null } | null = null
+  /** The plan that ended in a firing at this review, for the owner's case. */
+  private planFired: { startYear: number; length: number; baseRank: number } | null = null
+
+  /** The user's plan, when it belongs to the club he runs now. */
+  private userPlan(): RebuildPlan | null {
+    const p = this.boardState.plan
+    return p && p.teamId === (this.userTeamId as string) ? p : null
+  }
+
+  /** The facts the plan's marks are judged on, read off the club today. */
+  private planFacts(finalRank: number, madePlayoffs: boolean): PlanFacts {
+    const uid = this.userTeamId as string
+    const team = this.userTeam
+    let youngCore = 0
+    for (const id of team.roster) {
+      const pl = this.data.players.get(id)
+      if (pl && pl.age <= 23 && (this.gp.get(id) ?? 0) >= PLAN_YOUNG_GP) youngCore++
+    }
+    const years = [...new Set(this.picks.map((pk) => pk.year))].sort((a, b) => a - b).slice(0, 2)
+    const picks = this.picks.filter((pk) => (pk.ownerTeamId as string) === uid && pk.round <= 2 && years.includes(pk.year)).length
+    let committed = 0
+    for (const id of this.ownOrgIds()) {
+      const pl = this.data.players.get(asPlayerId(id))
+      if (pl && pl.contract.yearsRemaining >= 2) committed += pl.contract.salary
+    }
+    const capShare = team.finances.salaryCap > 0 ? committed / team.finances.salaryCap : 0
+    return {
+      year: this.year, rank: finalRank, points: this.standings.get(this.userTeamId)?.points ?? 0, madePlayoffs,
+      youngCore, picks, capShare, teamsInLeague: this.data.league.teams.length,
+    }
+  }
+
+  private planOwnerName(): string {
+    return this.getTeamStaff(this.userTeamId as string).owner?.name ?? 'The owner'
+  }
+
+  /** The owner's letter for a plan moment, in the inbox. */
+  private postPlanLetter(kind: PlanLetterKind, plan: RebuildPlan, f: { rank: number; points?: number; metCount?: number; lastRank?: number; lastPoints?: number }, year = this.year): void {
+    const body = planLetter(kind, plan, { year, ...f }, ordinalShortOf, `plan|${this.seed}`)
+    if (!body) return
+    const owner = this.planOwnerName()
+    this.pushNews('league', PLAN_HEADLINES[kind](this.userTeam.name), `${body}
+
+${owner}`, {
+      teamId: this.userTeamId as string, speaker: owner, salience: kind === 'hotSeat' || kind === 'overdue' || kind === 'hotSeatSept' ? 72 : 60,
+    })
+    countFire(this.cq, `plan.${kind}`, this.year)
+  }
+
+  /** A rebuild the owner signed off on becomes a plan with a clock, once.
+   *  `startYear` is the first season it covers. */
+  private agreeRebuildPlan(startYear: number): void {
+    if (this.userPlan()) return
+    const uid = this.userTeamId as string
+    const n = this.data.league.teams.length
+    const lastHere = [...this.cq.habits].reverse().find((h) => h.teamId === uid && h.finalRank > 0 && h.year < startYear)
+    const firstSeasonHere = (currentStint(this.ensureGM())?.seasons ?? 0) === 0
+    const plan = agreePlan({
+      teamId: uid,
+      startYear,
+      teamsInLeague: n,
+      strengthRank: this.userStrengthRank(),
+      ...(lastHere ? { lastRank: lastHere.finalRank } : {}),
+      ...(lastHere && this.boardState.lastSeasonPoints !== undefined ? { lastPoints: this.boardState.lastSeasonPoints } : {}),
+      firstSeasonHere,
+      priorPlansHere: (this.boardState.planLog ?? []).filter((l) => l.teamId === uid).length,
+    })
+    // A club that already finished where the climb would take it is not at the bottom: a
+    // youth mandate there is the owner's patience with a young roster, not a teardown with a
+    // clock (autopilot: a 15th-place club was handed a plan and "climbed" out of it a year on).
+    if (lastHere && lastHere.finalRank <= plan.climbTarget) return
+    this.boardState.plan = plan
+    this.postPlanLetter('agreed', plan, { rank: plan.baseRank }, startYear)
+  }
+
+  /** The season review's half of the plan: judge it, write the letter, and
+   *  tell the board's review what the plan says. */
+  private reviewRebuildPlan(finalRank: number, madePlayoffs: boolean, seasonsWithClub: number): { overdue: boolean; fire: boolean } | undefined {
+    this.planReview = null
+    this.planFired = null
+    const plan = this.userPlan()
+    if (!plan || plan.startYear > this.year) return undefined
+    const f = this.planFacts(finalRank, madePlayoffs)
+    const res = judgePlanSeason({ plan, facts: f, tenureOk: seasonsWithClub >= 2, canFire: this.cq.boardCanFire !== false })
+    const lastRank = plan.lastRank
+    const lastPoints = plan.lastPoints
+    const letterFacts = { rank: f.rank, points: f.points, metCount: res.met.length, ...(lastRank !== undefined ? { lastRank } : {}), ...(lastPoints !== undefined ? { lastPoints } : {}) }
+    const overdue = planOverdue(plan) || res.outcome === 'fire' || res.outcome === 'spared'
+    if (res.plan) this.boardState.plan = res.plan
+    else delete this.boardState.plan
+    if (res.log) this.boardState.planLog = [...(this.boardState.planLog ?? []), res.log]
+    let line: string | null = null
+    switch (res.outcome) {
+      case 'climbed':
+        this.postPlanLetter('climbed', plan, letterFacts)
+        this.boardState.confidence = Math.min(100, this.boardState.confidence + 10)
+        break
+      case 'extended': this.postPlanLetter('extended', res.plan!, letterFacts); break
+      case 'overdue':
+        this.postPlanLetter('overdue', res.plan!, letterFacts)
+        // The warning is on the record, and it costs what a warning costs.
+        this.boardState.warnings = Math.min(3, this.boardState.warnings + 1)
+        this.boardState.patience = Math.min(this.boardState.patience, 25)
+        break
+      case 'held': this.postPlanLetter('held', res.plan!, letterFacts); break
+      case 'fire': this.planFired = { startYear: plan.startYear, length: planAllowed(plan), baseRank: plan.baseRank }; break
+      case 'onPlan':
+        line = planLetter('onPlan', res.plan!, { year: this.year, ...letterFacts }, ordinalShortOf, `plan|${this.seed}`) || null
+        break
+      default: break
+    }
+    this.planReview = { outcome: res.outcome, met: res.met.length, line }
+    return { overdue, fire: res.outcome === 'fire' || res.outcome === 'spared' }
+  }
+
+  /** September: carry the plan over the mandate reset; an overdue plan sets
+   *  the bar itself, and a rebuild mandate with no plan gets one. */
+  private septemberRebuildPlan(carried: { plan?: RebuildPlan; planLog?: BoardState['planLog']; lastSeasonPoints?: number }, newYear: number): void {
+    const uid = this.userTeamId as string
+    if (carried.planLog) this.boardState.planLog = carried.planLog
+    if (carried.lastSeasonPoints !== undefined) this.boardState.lastSeasonPoints = carried.lastSeasonPoints
+    if (carried.plan && carried.plan.teamId === uid) this.boardState.plan = carried.plan
+    const plan = this.userPlan()
+    if (plan && planOverdue(plan)) {
+      const n = this.data.league.teams.length
+      const b = this.boardState
+      // Never a softer bar than the climb: the rebuild years are spent.
+      if (['rebuild', 'developYouth', 'cutCosts'].includes(b.mandate) || b.targetRank > plan.climbTarget) {
+        b.mandate = 'competeRespectably'
+        b.targetRank = Math.min(n, plan.climbTarget)
+        b.mandateText = overdueMandateText(plan, ordinalShortOf)
+      } else {
+        // The roster earned a higher bar than the climb: the owner asks for that, and says
+        // the rebuild years are over.
+        b.mandateText = `${b.mandateText} The rebuild seasons are spent.`
+      }
+      b.rebuildSanctioned = false
+      if (this.clubDirection === 'rebuild') this.clubDirection = 'retool'
+      b.patience = Math.min(b.patience, plan.stage === 'hotSeat' ? 15 : 35)
+      if (plan.stage === 'hotSeat' && plan.hotSeatYear !== newYear) {
+        plan.hotSeatYear = newYear
+        b.warnings = Math.max(b.warnings, 2)
+        this.postPlanLetter('hotSeatSept', plan, { rank: plan.lastRank ?? plan.baseRank }, newYear)
+      }
+      return
+    }
+    if (plan) {
+      if (this.boardState.mandate === 'rebuild' || this.boardState.mandate === 'developYouth') {
+        const yearIn = planYearOf(plan, newYear)
+        this.boardState.mandateText = `${this.boardState.mandateText} Season ${yearIn} of the ${planAllowed(plan)}-year plan.`
+        if (this.boardState.mandate === 'rebuild') this.boardState.rebuildSanctioned = true
+      }
+      return
+    }
+    if (this.boardState.mandate === 'rebuild' || this.boardState.mandate === 'developYouth') this.agreeRebuildPlan(newYear)
+  }
+
+  /** In season: an overdue club off the climb pace at the halfway mark goes on
+   *  the hot seat, in writing, once. */
+  private tickRebuildHotSeat(currentRank: number, gamesPlayed: number, totalGames: number): void {
+    const plan = this.userPlan()
+    if (!plan || totalGames <= 0) return
+    if (!hotSeatNow(plan, this.year, gamesPlayed / totalGames, currentRank)) return
+    plan.stage = 'hotSeat'
+    plan.hotSeatYear = this.year
+    this.boardState.warnings = Math.min(3, Math.max(this.boardState.warnings + 1, 2))
+    this.boardState.patience = Math.min(this.boardState.patience, 15)
+    this.postPlanLetter('hotSeat', plan, { rank: currentRank })
+  }
+
+  /** The plan for the Club Vision screen: clock, stage, marks with today's numbers. */
+  private rebuildPlanView(currentRank: number): BoardView['plan'] {
+    const plan = this.userPlan()
+    if (!plan) return undefined
+    const st = this.standings.get(this.userTeamId)
+    const f = this.planFacts(currentRank, false)
+    const played = (st?.gamesPlayed ?? 0) > 0
+    const seasonDone = this.phase !== 'regularSeason'
+    const marks = judgeMarks(plan, f, seasonDone)
+    const yearIn = Math.max(1, planYearOf(plan, this.year))
+    return {
+      startYear: plan.startYear,
+      length: plan.length,
+      extensions: plan.extensions,
+      seasonIn: Math.min(yearIn, planAllowed(plan) + 2),
+      seasonsLeft: Math.max(0, planAllowed(plan) - yearIn),
+      stage: plan.stage,
+      baseRank: plan.baseRank,
+      climbTarget: plan.climbTarget,
+      currentRank: played ? currentRank : null,
+      marks: marks.map((m) => ({
+        mark: m.mark,
+        met: m.met,
+        pending: m.pending,
+        value: m.mark === 'youngCore' ? f.youngCore : m.mark === 'picks' ? f.picks : m.mark === 'capRoom' ? Math.round(f.capShare * 100) : f.points,
+        ...(m.mark === 'points' && plan.lastPoints !== undefined ? { last: plan.lastPoints } : {}),
+      })),
+      seasons: plan.seasons.map((x) => ({ year: x.year, rank: x.rank, points: x.points, met: x.met.length, outcome: x.outcome })),
+      past: (this.boardState.planLog ?? []).filter((l) => l.teamId === (this.userTeamId as string)).map((l) => ({ startYear: l.startYear, endYear: l.endYear, outcome: l.outcome })),
+    }
+  }
+
   /** 11: a board that got more than it asked for opens the chequebook (a
    *  little, three times a stint at most). */
   private rewardSuccess(verdict: string): boolean {
@@ -41391,6 +41679,9 @@ export class Career {
     const key = `budgetBoost|${uid}`
     const boosts = this.cq.fires[key] ?? 0
     if (boosts >= 3 || this.baseBudget <= 0) return false
+    // No raise for a club stuck past its plan, or a plan year with little to show.
+    if (this.planReview && planBlocksRaise(this.planReview.outcome, this.planReview.met)) return false
+    if (planOverdue(this.userPlan())) return false
     const mult = verdict === 'exceeded' ? 1.05 : verdict === 'met' ? 1.02 : 1
     if (mult === 1) return false
     this.baseBudget = Math.round(this.baseBudget * mult)
@@ -41560,6 +41851,7 @@ export class Career {
       draftee: draftee ? { name: draftee.player.name, pick: draftee.pick, year: draftee.year } : null,
       tradeWin: win ? (win.name ?? null) : null,
       openings: (this.gmJobMarket ?? []).filter((o) => o.interest !== 'longshot').length,
+      ...(this.planFired ? { plan: this.planFired } : {}),
     }
   }
 
@@ -41679,8 +41971,9 @@ export class Career {
     return {
       direction: this.clubDirection,
       rebuildSanctioned: this.boardState.rebuildSanctioned === true,
-      // Ownership only signs off on a rebuild when they aren't expecting a contender.
-      canRebuild: !winNow,
+      // Ownership only signs off on a rebuild when they aren't expecting a
+      // contender, and never twice once the agreed plan has run out.
+      canRebuild: !winNow && !planOverdue(this.userPlan()),
       mandateText: this.boardState.mandateText,
     }
   }
@@ -41694,6 +41987,13 @@ export class Career {
    */
   setClubDirection(direction: 'compete' | 'retool' | 'rebuild'): { ok: boolean; message: string } {
     if (direction === 'rebuild') {
+      const spent = this.userPlan()
+      if (spent && planOverdue(spent)) {
+        return {
+          ok: false,
+          message: `The board gave the rebuild ${planAllowed(spent)} seasons from ${spent.startYear}. They will not sanction another one. Finish ${ordinalShortOf(spent.climbTarget)} or better.`,
+        }
+      }
       if (Career.WIN_NOW_MANDATES.has(this.boardState.mandate)) {
         return {
           ok: false,
@@ -41703,6 +42003,8 @@ export class Career {
       this.clubDirection = 'rebuild'
       this.boardState.rebuildSanctioned = true
       this.boardState.patience = Math.min(100, this.boardState.patience + 15)
+      // The sign-off comes with a clock. Agreed in the summer, it starts next season.
+      this.agreeRebuildPlan(this.phase === 'regularSeason' ? this.year : this.year + 1)
       this.pushNews(
         'league',
         'Ownership signs off on a rebuild',
@@ -46969,6 +47271,13 @@ export class Career {
       ? this.pressureState.mood
       : freshPressure(this.year, this.fanInterest).mood
     const fired = this.boardState.firedAtYear !== null
+    // The plan's clock is the sharper sentence once it has run out.
+    const spentPlan = this.userPlan()
+    if (!fired && spentPlan && planOverdue(spentPlan)) {
+      summary.jeopardyLabel = spentPlan.stage === 'hotSeat'
+        ? `The rebuild plan ran out and you are on the hot seat. No climb to ${ordinalShortOf(spentPlan.climbTarget)} this season and the board makes a change.`
+        : `The rebuild plan ran out. The board wants ${ordinalShortOf(spentPlan.climbTarget)} or better this season.`
+    }
     return {
       ...summary,
       currentRank,
@@ -46977,6 +47286,7 @@ export class Career {
       fanMoodLabel: pressureLabel(bandOf(mood)),
       benchChanges: this.midSeasonCoachFirings,
       ...(fired ? {} : { vision: this.buildClubVision(sorted, currentRank, mood) }),
+      ...(fired ? {} : (() => { const plan = this.rebuildPlanView(currentRank); return plan ? { plan } : {} })()),
     }
   }
 

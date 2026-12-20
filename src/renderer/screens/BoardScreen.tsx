@@ -7,7 +7,7 @@
  */
 import { useState } from 'react'
 import type { BoardView, OwnerRequestView, ClubDirectionView } from '../../worker/protocol'
-import type { ClubVisionView, VisionObjectiveView } from '../../engine/career/views'
+import type { ClubVisionView, RebuildPlanView, VisionObjectiveView } from '../../engine/career/views'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon, Sparkline } from '../components/primitives'
 import '../components/clubPages.css'
@@ -15,7 +15,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
-import { t } from '../i18n'
+import { getLanguage, t } from '../i18n'
 
 /* ── helpers ── */
 
@@ -135,6 +135,7 @@ export function BoardScreen(): JSX.Element {
 
       {owner.data && <OwnerDeskPanel request={owner.data} onDone={owner.refetch} />}
       {data?.vision && !data.fired && <VisionHero board={data} vision={data.vision} />}
+      {data?.plan && !data.fired && <RebuildPlanPanel plan={data.plan} />}
       {data?.vision && !data.fired && <VisionPlanPanel vision={data.vision} />}
       {dir.data && <ClubDirectionPanel dir={dir.data} onDone={dir.refetch} />}
       {data && <BoardBody board={data} />}
@@ -441,6 +442,121 @@ function ObjectiveRow({ o }: { o: VisionObjectiveView }): JSX.Element {
         <div className="cv-bar"><div style={{ width: `${Math.round(Math.max(0.02, Math.min(1, o.progress)) * 100)}%`, background: ui.color }} /></div>
       )}
     </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════════════
+   The rebuild plan: the clock, the stage, the four marks
+   (src/engine/league/rebuildPlan.ts)
+   ════════════════════════════════════════════════════════════════ */
+
+const PLAN_STAGE_COLOR: Record<RebuildPlanView['stage'], string> = {
+  onPlan: 'var(--green)', extended: 'var(--cyan)', overdue: 'var(--amber)', hotSeat: 'var(--red)',
+}
+/** The marks' bars, kept in step with rebuildPlan.ts (PLAN_YOUNG_CORE, PLAN_PICKS, PLAN_CAP_SHARE, PLAN_POINTS_RISE). */
+const PLAN_NEED = { youngCore: 3, picks: 4, capRoom: 80, points: 5, gp: 40 } as const
+
+/** A place in the table in the reader's language ("23rd", "23.", "23e", "23:e", "23-е"). */
+function rankWord(n: number): string {
+  switch (getLanguage()) {
+    case 'en': return ordinal(n)
+    case 'fr': return n === 1 ? '1er' : `${n}e`
+    case 'sv': return `${n}:${n % 10 === 1 || n % 10 === 2 ? (n % 100 === 11 || n % 100 === 12 ? 'e' : 'a') : 'e'}`
+    case 'ru': return `${n}-е`
+    default: return `${n}.`
+  }
+}
+
+function planMarkDetail(m: RebuildPlanView['marks'][number]): string {
+  switch (m.mark) {
+    case 'youngCore': return t('plan.mark.youngCoreDetail', { value: m.value, need: PLAN_NEED.youngCore, gp: PLAN_NEED.gp })
+    case 'picks': return t('plan.mark.picksDetail', { value: m.value, need: PLAN_NEED.picks })
+    case 'capRoom': return t('plan.mark.capRoomDetail', { value: m.value, need: PLAN_NEED.capRoom })
+    case 'points': return m.last === undefined
+      ? t('plan.mark.pointsFirst', { value: m.value })
+      : t('plan.mark.pointsDetail', { value: m.value, last: m.last, need: PLAN_NEED.points })
+  }
+}
+
+function RebuildPlanPanel({ plan }: { plan: RebuildPlanView }): JSX.Element {
+  const allowed = plan.length + plan.extensions
+  const over = plan.stage === 'overdue' || plan.stage === 'hotSeat'
+  const color = PLAN_STAGE_COLOR[plan.stage]
+  const met = plan.marks.filter((m) => m.met).length
+  return (
+    <Panel title={t('plan.title')}>
+      <div className="row-between" style={{ alignItems: 'baseline', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontFamily: 'var(--display)', fontSize: 20, fontWeight: 800 }}>
+            {over ? t('plan.clockOverdue', { season: plan.seasonIn, length: allowed }) : t('plan.clock', { season: plan.seasonIn, length: allowed })}
+          </div>
+          <div className="muted small">
+            {over ? t(('plan.stageBlurb.' + plan.stage) as 'plan.stageBlurb.overdue')
+              : plan.seasonsLeft > 0 ? t('plan.left', { count: plan.seasonsLeft }) : t('plan.lastSeason')}
+            {plan.extensions > 0 && !over ? ` · ${t('plan.extendedNote')}` : ''}
+          </div>
+        </div>
+        <span className="cv-status" style={{ color, borderColor: color }}>{t(('plan.stage.' + plan.stage) as 'plan.stage.onPlan')}</span>
+      </div>
+      {/* The clock: one block per season the plan allows, past seasons filled. */}
+      <div className="row" style={{ gap: 4, margin: '10px 0 6px' }}>
+        {Array.from({ length: Math.max(allowed, plan.seasonIn) }, (_, i) => {
+          const n = i + 1
+          const past = n < plan.seasonIn
+          const now = n === plan.seasonIn
+          const beyond = n > allowed
+          return (
+            <div key={n} title={`${plan.startYear + i}`} style={{
+              flex: 1, height: 8, borderRadius: 3,
+              background: beyond ? 'var(--red)' : past ? 'var(--cyan)' : now ? color : 'rgba(255,255,255,0.08)',
+              opacity: now ? 1 : past || beyond ? 0.75 : 1,
+            }} />
+          )
+        })}
+      </div>
+      <div className="cv-obj-line" style={{ marginBottom: 6 }}>
+        <span className="muted">{t('plan.climb', { target: rankWord(plan.climbTarget), base: rankWord(plan.baseRank) })}</span>
+        <span className="cv-obj-now">{plan.currentRank !== null ? t('plan.today', { rank: rankWord(plan.currentRank) }) : t('plan.notStarted')}</span>
+      </div>
+      {!over && <div className="muted small" style={{ marginBottom: 4 }}>{t(('plan.stageBlurb.' + plan.stage) as 'plan.stageBlurb.onPlan')}</div>}
+      <div className="cv-obj-group">{t('plan.marksSummary', { met })}</div>
+      {plan.marks.map((m) => {
+        const c = m.met ? 'var(--green)' : m.pending ? 'var(--muted)' : 'var(--amber)'
+        return (
+          <div key={m.mark} className="cv-obj">
+            <div className="cv-obj-head">
+              <span className="cv-obj-label">{t(('plan.mark.' + m.mark) as 'plan.mark.youngCore')}</span>
+              <span className="cv-status" style={{ color: c, borderColor: c }}>
+                {m.met ? t('plan.markMet') : m.pending ? t('plan.markPending') : t('plan.markShort')}
+              </span>
+            </div>
+            <div className="cv-obj-line"><span className="muted">{planMarkDetail(m)}</span></div>
+          </div>
+        )
+      })}
+      <div className="muted small" style={{ marginTop: 6 }}>{t('plan.marksNote')}</div>
+      {plan.seasons.length > 0 && (
+        <>
+          <div className="cv-obj-group">{t('plan.history')}</div>
+          {plan.seasons.map((x) => (
+            <div key={x.year} className="row-between small" style={{ padding: '3px 0' }}>
+              <span><strong>{x.year}</strong> <span className="muted">· {t('plan.historyRow', { rank: rankWord(x.rank), points: x.points, met: x.met })}</span></span>
+              <span className="muted">{t(('plan.outcome.' + x.outcome) as 'plan.outcome.onPlan')}</span>
+            </div>
+          ))}
+        </>
+      )}
+      {plan.past.length > 0 && (
+        <>
+          <div className="cv-obj-group">{t('plan.past')}</div>
+          {plan.past.map((x) => (
+            <div key={x.startYear} className="small muted" style={{ padding: '2px 0' }}>
+              {t('plan.pastRow', { from: x.startYear, to: x.endYear, outcome: t(('plan.pastOutcome.' + x.outcome) as 'plan.pastOutcome.climbed') })}
+            </div>
+          ))}
+        </>
+      )}
+    </Panel>
   )
 }
 

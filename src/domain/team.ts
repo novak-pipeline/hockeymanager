@@ -45,6 +45,9 @@ export interface RetainedSlot {
 export interface Finances {
   budget: number
   salaryCap: number
+  /** Season whose ceiling salaryCap already is (raised on July 1, the new league year). Optional/additive:
+   *  absent on older saves, which then take the raise at the rollover as before. */
+  capSeason?: number
   capUsed: number
   revenue: number
   /** Salaries this club retained on players it traded away (#157). Optional/

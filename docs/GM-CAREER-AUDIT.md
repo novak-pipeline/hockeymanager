@@ -127,11 +127,123 @@ user data, off-screen, muted).
 
 ## 6. Left open
 
-- Gap 6, the endless rebuild. A fix would cap how many sanctioned rebuild
-  seasons an owner gives (real owners give 3–4) and then ask for progress
-  (a target some places above last season). It changes board calibration
-  (docs/PRESSURE-AND-FIRINGS.md), so it needs its own measured pass and the
-  owner's yes, given the fun-over-realism rule.
+- Gap 6, the endless rebuild. *Owner's yes 2026-12-20 ("no endless
+  rebuilds"); designed and built in §7.*
 - Gap 8, a season away from the game.
 - Retirement: there is no "retire" action, so the Hall can only come while the
   GM is active (real builders can go in while active).
+
+## 7. The rebuild plan: a promise with a clock (gap 6)
+
+Owner decision 2026-12-20: "no endless rebuilds". Real owners sign off on a
+rebuild for a few years and then want to see the climb (Buffalo, Chicago,
+Columbus, Ottawa: three to five years, then a change if the club is still at
+the bottom). Run A shows the game today: six bottom-six finishes, mandates
+lowered every September, no warning, three budget raises.
+
+### Design
+
+**Agreeing a plan.** A rebuild becomes a plan the moment the owner signs off
+on one: a rebuild or develop-the-youth mandate in September (drawn by the
+owner, or pitched by the GM at his interview), the board meeting's
+"ask for patience" or "put the rebuild on the table", or Rebuild on the Club
+direction panel. The owner writes a letter naming the length, the four marks
+and the climb. A club that finished last season at or above where the climb
+would take it gets no plan: a youth mandate there is patience with a young
+roster, not a teardown.
+
+- **Length.** Three seasons for a roster the GM inherited (his first season
+  with the club) or a club in the bottom five; two otherwise, and two for a
+  second plan by the same GM at the same club.
+- **The climb.** Six places above where the plan started (the worse of the
+  roster read and last season's finish), and at least out of the bottom
+  quarter; never better than the playoff line is asked. The playoffs always
+  count as the climb. From 27th the climb is 21st; from 32nd, 24th.
+- **The four marks**, judged at each season review and shown live:
+  1. the young core plays: three or more men 23 and under play 40+ games;
+  2. the picks stay ours: four or more first- and second-round picks in the
+     next two drafts (a club's own is four, so selling the future misses it);
+  3. cap room for later: next season's committed payroll at or under 80% of
+     the cap;
+  4. points rising: five or more points up on last season.
+  No mark counts draft position, so a lucky lottery pick buys nothing on its
+  own.
+
+**The clock.**
+
+| When | What happens |
+|---|---|
+| Any season review with a climb | The plan ends as a success. The owner's letter says so, confidence +10, and the budget raise is paid. |
+| Inside the agreed length | On plan. The season letter carries one line: season k of n, marks met. The sanctioned-rebuild shield applies as before. A budget raise needs two marks met. |
+| End of the last agreed season, no climb | Points rising plus two more marks buy one more season (once), for a club within four places of the climb: last place never buys time (a first autopilot pass extended a 32nd-place club whose points went from 54 to 59). Otherwise the warning: an owner's letter ("We agreed three seasons in 2026..."), a warning on the board's record, patience down to 25. |
+| September after the warning | The mandate can no longer be a rebuild: Compete respectably, target = the climb, the text names the plan. No rebuild can be sanctioned (direction panel, board meeting). Budget raises stop. |
+| That season, past halfway and more than two places off the climb | The hot seat: an owner's letter, patience to 15, and the job-security line on the board screen says it. |
+| Its review, no climb | Real progress (four places or ten points up on last season) holds the clock once. Otherwise: from the hot seat, the firing (the boardroom scene, reason "We agreed three seasons for the rebuild in 2026..."); if the club was on pace at halfway and faded, it starts the next season on the hot seat, in writing, and that review decides. |
+
+**Forgiving.** Never a firing in a GM's first season with a club (the existing
+tenure rule). A climb is always rewarded, even from the hot seat. The marks
+only ever buy time; missing one never costs anything on its own. Job security
+off: the board spares him, says so, and the plan stays. The autopilot is a GM
+trying to win: nothing in the plan reads how a season was played, only the
+record (finish, points, who played, picks held, cap), so if it is fired the
+record earned it, and the harness already takes the next job (interview,
+offer).
+
+**Shown plainly.** Club Vision gains a "The rebuild plan" panel: the clock
+(one block per season, red past the length), the stage (On plan, Extended,
+Overdue, Hot seat) with one line on what it means, the climb against today's
+rank, the four marks with today's numbers, the seasons judged under the plan
+and earlier plans at the club. The long-term plan card uses the plan's own
+years. The owner's letters are variant pools in the game's voice
+(rebuildPlan.ts), checked for unfilled slots and banned words.
+
+Code: `src/engine/league/rebuildPlan.ts` (pure), `board.ts` (BoardState.plan,
+the review's plan say), `career.ts` (agree, September, hot seat, review,
+budget, view), `boardMeeting.ts` (no softer bar once overdue), `gmFiring.ts`
+(the plan reason), `BoardScreen.tsx` (the panel).
+
+If September's drawn mandate after the warning is already more ambitious than
+the climb (say "finish 8th"), the owner keeps it and adds "The rebuild seasons
+are spent." instead of lowering the bar to the climb.
+
+### Measured (autopilot, imported league, six seasons each)
+
+Same seeds before (9e69c9b5) and after. Ranks are final standings out of 32;
+"bottom six" is 27th or worse.
+
+| Run | Before | After |
+|---|---|---|
+| Florida s2029 (run A) | 27, 26, 32, 31, 31, 30. No warning, no firing. | Plan 2026 (3 seasons, climb 22nd). On plan 2026-27; overdue letter after 2028 (31st); hot seat in 2029; fired after 2029 (31st, fourth bottom-six finish in five). Took the open Anaheim job: 12th, playoffs. |
+| Florida s2031 | 30, 28, 31, 32, 32, 26. One warning, no firing. | Plan 2026 (3, climb 24th). Overdue after 2028 (32nd), hot seat 2029, fired after 2029 (32nd, fifth bottom-six in a row). Took Tampa Bay, agreed a new plan there. |
+| Florida s2033 | 22, 26, 32, 17, 32, 21. No warnings. | Plan 2026 (2, climb 20th). Overdue after 2027 (32nd); 17th in 2028, "the rebuild is over". No firing. |
+| Florida s2035 (climber) | 21, 22, 27, 10, 15, 19. | Plan 2026 (2, climb 19th). Overdue after 2027; 10th and the playoffs in 2028 end it. No firing. |
+| Florida s2037 | 21, 13, 32, 19, 29, 32. One warning. | Plan 2025 climbed in 2026 (13th); plan 2028 climbed the same year (19th); third plan agreed for 2031. No firing. |
+| San Jose s777 (climber) | 27, 15, 10, 8, 5 (Cup), 5. | Plan 2025 climbed in 2026 (15th, conference final). No warning. |
+| Anaheim s2029 | 25, 28: fired 2026 by the ordinary rule; Calgary 28, 30, 32, 27. | Same firing; Calgary plan 2027 (3, climb 24th), overdue after 2029 (32nd), 2030 27th with 16 more points: the owner holds the clock. |
+| Minnesota s2029 (middling contender) | 1, 8, 7, 11, 9, 10. Two warnings. | Identical: no plan, no effect. |
+| Buffalo s2029 (contender) | 5, 3, 15, 2, 8, 11. Two warnings. | Identical. |
+
+Across the nine runs: **bottom-six GM-seasons 22 before / 21 after; firings 1
+before (4.5%) / 3 after (14%).** The two new firings both came after four or
+five bottom-six finishes and a plan that had run out, warned a season ahead
+and put on the hot seat mid-season. No firing after one bad year; no climber,
+contender or middling club touched. The longest unpunished run before was five
+bottom-six seasons in a row (s2031); after, nobody passes a plan's length plus
+two seasons at the bottom. Real NHL GMs at the bottom are let go at roughly
+that pace (a rebuild of three to five years, then a change). Both fired
+autopilot GMs found an open job in the same offseason; no softlock.
+
+One quirk in s2033's later seasons ran on code before the "no plan above the
+climb" rule (a second plan after a 17th-place finish); the current code would
+not have agreed it.
+
+### Left open
+
+- The prose-audit harness was not run on the eight letter pools; they pass the
+  unit check (no unfilled slots, no banned words, at least three siblings).
+- News is capped at 600 items, so the first plan letters drop out of a
+  six-season save's inbox; the plan panel keeps the history.
+- The cap-room mark can read over 100% for a capped-out roster; it is honest,
+  but a bar would read better.
+- No screenshot yet of the in-season hot-seat state (the overdue state is
+  checked).
