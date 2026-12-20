@@ -182,6 +182,9 @@ import {
 } from '@domain'
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
+import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
+import { collegeLost, collegeOpen, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords } from '@engine/world/worldMoveProse'
+import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, collegeFreeAgents, collegeSuitor, type CollegeOrg } from '@engine/world/collegeFreeAgency'
 import {
   CHL_KEYS,
   MEMORIAL_CUP_ID,
@@ -2217,6 +2220,9 @@ export class Career {
   private aiPendingExtensions: PendingExtension[] = []
   /** Deals agreed in the spring that start next season (see applySpringDeals). */
   private springDeals: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: ContractOffer; age: number; rolePitch?: NegotiationState['rolePitch'] }> = []
+  /** This spring's college free-agent market (collegeFreeAgency.ts): who came
+   *  out of school, and the day the AI clubs sign. Null outside the spring. */
+  private collegeMarket: { year: number; ids: string[]; aiDay: number } | null = null
   /** The season whose undecided-RFA prompt the GM has answered. Not saved: a
    *  reload simply asks again. */
   private julyFirstAnswered: number | null = null
@@ -12776,7 +12782,7 @@ export class Career {
     for (const s of notable) {
       const p = this.data.players.get(s.playerId)
       if (!p) continue
-      const domestic = s.competitionNation === 'canada' || s.competitionNation === 'usa'
+      const domestic = s.competitionNation === 'canada' || s.competitionNation === 'usa' || s.competitionNation === 'united states'
       this.pushNews(
         'contract',
         domestic
@@ -12973,6 +12979,7 @@ export class Career {
   /** Crown up to `n` world champions (one a day through the NHL playoffs;
    *  everything left on the offseason flush), then the Memorial Cup. */
   private tickWorldPostseason(n: number): void {
+    this.tickCollegeMarket()
     const pending = this.pendingWorldPostseasons()
     for (const c of pending.slice(0, n)) this.resolveWorldCompetition(c)
     this.maybeRunMemorialCup()
@@ -13071,6 +13078,7 @@ export class Career {
     // Archive every player's season in this league into his career history —
     // AFTER the rookie award read the old history.
     this.archiveWorldLines(comp, teamOfPid)
+    if (canonicalLeagueKey(comp.abbrev, comp.name) === 'NCAA') this.openCollegeMarket(comp, champ?.name)
 
     if (champ) {
       const yours = champ.roster
@@ -16490,6 +16498,11 @@ export class Career {
           }
           if (!this.faPool.some((f) => (f as string) === id)) this.faPool.push(e.playerId)
         }
+        // The college market's AI day, if the spring ran out before it.
+        this.tickCollegeMarket(true)
+        // Europeans whose deals ran out and who'd rather sign at home than shop
+        // July: they go now, before the market opens (homeLeagues.ts).
+        this.sendFreeAgentsHome(expired.filter((e) => !tookTender.has(e.playerId as string) && !arbFiled.has(e.playerId as string)))
         for (const id of worldMarket) if (!this.faPool.includes(id)) this.faPool.push(id)
         for (const id of this.buyoutFas) if (!this.faPool.some((f) => (f as string) === (id as string))) this.faPool.push(id)
         this.buyoutFas = []
@@ -23256,6 +23269,7 @@ export class Career {
     const expiring = new Set(this.orgExpiring())
     for (const id of [...this.resignStatus.keys()]) if (!expiring.has(id)) this.resignStatus.delete(id)
     for (const id of expiring) if (!this.resignStatus.has(id)) this.resignStatus.set(id, 'pending')
+    this.warnHomeOffers()
   }
 
   /** A farm veteran or fringe body: on the list, but not a decision anyone needs nagging about. */
@@ -23322,6 +23336,186 @@ export class Career {
       p.contract = { ...p.contract, yearsRemaining: 0 }
     }
     return market
+  }
+
+  /* ───────────── college free agency (collegeFreeAgency.ts) ───────────── */
+
+  /** The national title is decided: the undrafted seniors (and early leavers)
+   *  come off their programs and onto the market, and the GM hears who they are. */
+  private openCollegeMarket(comp: Competition, champName: string | undefined): void {
+    if (this.collegeMarket?.year === this.year) return
+    const programs = comp.teamIds.map((t) => this.data.teams.get(t)).filter((t): t is Team => !!t)
+    const fas = collegeFreeAgents({ programs, players: this.data.players })
+    if (fas.length === 0) return
+    const schoolOf = new Map<string, Team>()
+    for (const t of programs) for (const id of t.roster) schoolOf.set(id as string, t)
+    const lines: string[] = []
+    for (const p of fas) {
+      const school = schoolOf.get(p.id as string)
+      if (school) { school.roster = school.roster.filter((x) => x !== p.id) }
+      p.contract = { ...p.contract, salary: 0, yearsRemaining: 0, expiryYear: this.year, twoWay: false }
+      if (!this.faPool.includes(p.id)) this.faPool.push(p.id)
+      if (lines.length < 6) {
+        const row = (p.careerHistory ?? []).find((h) => h.year === this.year && /collegiate|\bNCAA\b/i.test(h.league))
+        const line = row && p.position !== 'G' && row.gamesPlayed > 0 ? `, ${row.goals}G ${row.assists}A in ${row.gamesPlayed} games` : ''
+        lines.push(`${p.name} (${p.position}, ${p.age}, ${school?.name ?? 'college'}${line})`)
+      }
+    }
+    for (const t of programs) repairLines(t, this.data.players)
+    const today = this.intlClockDay()
+    this.collegeMarket = { year: this.year, ids: fas.map((p) => p.id as string), aiDay: today + COLLEGE_AI_DELAY }
+    const more = fas.length > lines.length ? `, and ${fas.length - lines.length} more on the Free Agents desk` : ''
+    const mail = collegeOpen(`${this.year}`, {
+      count: String(fas.length), names: `${prosaicList(lines)}${more}`,
+      date: longDate(dayToDateISO(this.year, today + COLLEGE_AI_DELAY)), agm: this.agmFirstName(), champ: champName ?? 'The national champion',
+    })
+    this.pushNews('contract', mail.headline, mail.body, { teamId: this.userTeamId as string, action: { label: 'Open the Free Agents desk', screen: 'faMarket' } })
+  }
+
+  /** The AI clubs' signing day: each signs the college free agents it needs
+   *  most, best first. Whoever's left waits for July 1. `force` runs it now. */
+  private tickCollegeMarket(force = false): void {
+    const m = this.collegeMarket
+    if (!m) return
+    if (m.year !== this.year) { this.collegeMarket = null; return }
+    if (!force && this.intlClockDay() < m.aiDay) return
+    this.collegeMarket = null
+    const agreed = new Set(this.springDeals.map((d) => d.playerId))
+    const orgs: CollegeOrg[] = []
+    for (const tid of this.data.league.teams) {
+      if (tid === this.userTeamId) continue
+      const org = this.data.teams.get(tid)
+      const farm = org?.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+      if (!org || !farm) continue
+      orgs.push({ org, farm, room: Math.min(ORG_CONTRACT_LIMIT - this.orgContractCount(org.id), 32 - farm.roster.length) })
+    }
+    const signedBy = new Map<TeamId, number>()
+    const signed: Array<{ p: Player; org: Team; school: string }> = []
+    const pending = !this.contractsRolledOver()
+    for (const id of m.ids) {
+      if (signed.length >= COLLEGE_AI_MAX) break
+      if (agreed.has(id) || !this.faPool.some((f) => (f as string) === id)) continue
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p || p.retiredYear !== undefined) continue
+      const pick = collegeSuitor({ player: p, orgs, players: this.data.players, year: this.year, signedBy })
+      if (!pick) continue
+      const c = standardEntryLevel(p, this.year + 1)
+      // Signed before the summer's countdown: the deal's first year is next season.
+      if (pending) c.yearsRemaining += 1
+      p.contract = c
+      pick.farm.roster.push(p.id)
+      pick.room--
+      signedBy.set(pick.org.id, (signedBy.get(pick.org.id) ?? 0) + 1)
+      this.faPool = this.faPool.filter((f) => (f as string) !== id)
+      const school = [...(p.careerHistory ?? [])].sort((a, b) => b.year - a.year).find((h) => /collegiate|\bNCAA\b/i.test(h.league))?.club ?? 'college'
+      signed.push({ p, org: pick.org, school })
+      if (this.negotiations.has(id)) {
+        const mail = collegeLost(`${id}-${this.year}`, { name: p.name, club: pick.org.name, agent: agentFor(p).name, farm: pick.farm.name })
+        this.pushNews('contract', mail.headline, mail.body, { playerId: id, teamId: this.userTeamId as string })
+        this.negotiations.delete(id)
+      }
+    }
+    for (const o of orgs) repairLines(o.farm, this.data.players)
+    if (signed.length === 0) return
+    const list = signed.slice(0, 6).map((s) => `${s.p.name} (${s.school}) to ${s.org.abbreviation}`)
+    const left = m.ids.filter((id) => this.faPool.some((f) => (f as string) === id) && !agreed.has(id)).length
+    const item = collegeSigned(`${this.year}`, {
+      count: String(signed.length), list: prosaicList(list),
+      rest: [signed.length > 6 ? `${signed.length - 6} more signed as well.` : '', left > 0 ? `${left} ${left === 1 ? 'is' : 'are'} still unsigned and will reach July 1.` : ''].filter(Boolean).join(' '),
+    })
+    this.pushNews('contract', item.headline, item.body, { channel: 'wire', salience: 35, digest: true })
+  }
+
+  /** NHL games he played in the season just finished (live tally or archived line). */
+  private nhlGamesThisSeason(p: Player): number {
+    const live = this.gp.get(p.id) ?? 0
+    const archived = p.stats.filter((s) => s.season === this.year && (s.league ?? 'nhl') === 'nhl').reduce((a, s) => a + s.gamesPlayed, 0)
+    return Math.max(live, archived)
+  }
+
+  /** Is he an unrestricted free agent-to-be whom a club back home will sign
+   *  instead of letting him test July? Stable per (player, year): the June
+   *  warning and the July 1 move read the same roll. */
+  private homeBoundOffer(p: Player): { team: Team; competition: Competition } | null {
+    const comps = this.data.league.competitions
+    if (!comps || comps.length === 0 || p.retiredYear !== undefined) return null
+    if (contractStatus(p) !== 'UFA' || p.rightsTeamId) return null
+    if (!goesHome(p, this.year, this.nhlGamesThisSeason(p))) return null
+    return homeClubFor({ player: p, competitions: comps, teams: this.data.teams, players: this.data.players })
+  }
+
+  /** When the re-sign list opens (May): the GM's own expiring Europeans with an offer from home.
+   *  The warning is the decision: sign him by June 30 and he stays. */
+  private warnHomeOffers(): void {
+    const farmId = this.userTeam.affiliateId
+    const ids = [...this.userTeam.roster, ...(farmId ? this.data.teams.get(farmId)?.roster ?? [] : [])]
+    for (const id of ids) {
+      if (this.resignStatus.get(id) !== 'pending') continue
+      const p = this.data.players.get(id)
+      if (!p || p.contract.yearsRemaining > 0) continue
+      const stamp = `home:${id as string}:${this.year}`
+      if (this.elcWarned.has(stamp)) continue
+      const offer = this.homeBoundOffer(p)
+      if (!offer) continue
+      this.elcWarned.add(stamp)
+      const deal = homeDeal(p, offer.competition)
+      const key = `${p.id as string}-${this.year}`
+      const mail = homeWarning(key, {
+        name: p.name, last: p.name.split(' ').slice(-1)[0] ?? p.name,
+        club: offer.team.name, league: offer.competition.abbrev,
+        agent: agentFor(p).name, years: termWords(deal.years),
+      })
+      this.pushNews('contract', mail.headline, mail.body, {
+        playerId: p.id as string, teamId: this.userTeamId as string,
+        action: { label: 'Open the offseason desk', screen: 'offseason' },
+      })
+    }
+  }
+
+  /** July 1, before the market: the Europeans who take the offer from home. */
+  private sendFreeAgentsHome(expired: Array<{ playerId: PlayerId; teamId: TeamId }>): void {
+    const comps = this.data.league.competitions
+    if (!comps || comps.length === 0) return
+    const farmId = this.userTeam.affiliateId as string | undefined
+    const gone = new Set<string>()
+    const wire: Array<{ p: Player; from: string }> = []
+    for (const { playerId: id, teamId: fromTeam } of expired) {
+      const p = this.data.players.get(id)
+      if (!p) continue
+      const offer = this.homeBoundOffer(p)
+      if (!offer) continue
+      for (const t of this.data.teams.values()) if (t.tier !== 'world' && t.roster.includes(id)) { t.roster = t.roster.filter((x) => x !== id); repairLines(t, this.data.players) }
+      const deal = homeDeal(p, offer.competition)
+      offer.team.roster.push(id)
+      p.contract = { salary: deal.salary, yearsRemaining: deal.years, expiryYear: this.year + 1 + deal.years - 1, noTradeClause: false, twoWay: false }
+      gone.add(id as string)
+      const gp = this.nhlGamesThisSeason(p)
+      const fromUser = fromTeam as string
+      if (fromUser === (this.userTeamId as string) || (farmId && fromUser === farmId)) {
+        const mail = homeSignedYours(`${id as string}-${this.year}`, {
+          name: p.name, club: offer.team.name, league: offer.competition.abbrev,
+          years: termWords(deal.years), agent: agentFor(p).name,
+          gpLine: gp > 0 ? `${gp} ${gp === 1 ? 'game' : 'games'}` : 'the year in the minors',
+        })
+        this.pushNews('contract', mail.headline, mail.body, { playerId: id as string, teamId: this.userTeamId as string })
+      } else if (gp >= 20) wire.push({ p, from: fromUser })
+    }
+    if (gone.size === 0) return
+    this.faPool = this.faPool.filter((x) => !gone.has(x as string))
+    for (const { p, from } of wire.sort((a, b) => this.nhlGamesThisSeason(b.p) - this.nhlGamesThisSeason(a.p)).slice(0, 4)) {
+      const comp = comps.find((c) => c.teamIds.some((t) => this.data.teams.get(t)?.roster.includes(p.id)))
+      const team = comp ? comp.teamIds.map((t) => this.data.teams.get(t)).find((t) => t?.roster.includes(p.id)) : undefined
+      if (!team || !comp) continue
+      const gp = this.nhlGamesThisSeason(p)
+      const prevTeam = this.data.teams.get(from as TeamId)
+      const prevName = prevTeam && prevTeam.tier !== 'ahl' ? prevTeam.name : undefined
+      const item = homeSigned(`${p.id as string}-${this.year}`, {
+        name: p.name, age: String(p.age), club: team.name, league: comp.abbrev,
+        years: termWords(p.contract.yearsRemaining), term: termWords(p.contract.yearsRemaining, true),
+        lastLine: prevName ? `He played ${gp} games for ${prevName} last season.` : `He played ${gp} NHL games last season.`,
+      })
+      this.pushNews('contract', item.headline, item.body, { playerId: p.id as string, teamId: team.id as string, channel: 'wire', salience: 35 })
+    }
   }
 
   /** Has he a line in the NHL or the AHL? */
@@ -23629,6 +23823,7 @@ export class Career {
     // Only a man the GM has qualified can draw a sheet, so the first wave lands
     // the morning after he has had the chance to tender.
     if (day === 1) this.generateOfferSheets()
+    this.tickCollegeMarket()
     if (day === 2) this.generateOfferSheets(true)
   }
 
@@ -46058,6 +46253,7 @@ export class Career {
       pendingExtensions: this.pendingExtensions.map((e) => ({ ...e })),
       aiPendingExtensions: this.aiPendingExtensions.map((e) => ({ ...e })),
       ...(this.springDeals.length > 0 ? { springDeals: structuredClone(this.springDeals) } : {}),
+      ...(this.collegeMarket ? { collegeMarket: structuredClone(this.collegeMarket) } : {}),
       faPool: this.faPool.map((id) => id as string),
       extensionDiscounts: this.extensionDiscounts.map((d) => ({ ...d })),
       clubBeats: {
@@ -46458,6 +46654,7 @@ export class Career {
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
     career.aiPendingExtensions = (snapshot.aiPendingExtensions ?? []).map((e) => ({ ...e }))
     career.springDeals = structuredClone(snapshot.springDeals ?? [])
+    career.collegeMarket = snapshot.collegeMarket ? structuredClone(snapshot.collegeMarket) : null
     career.extensionDiscounts = (snapshot.extensionDiscounts ?? []).map((d) => ({ ...d }))
     // E1: which farm stories have already been told, so a reload never repeats one.
     career.clubBeatsTold = [...(snapshot.clubBeats?.told ?? [])]
