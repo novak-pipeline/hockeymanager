@@ -101,6 +101,11 @@ Four commits on `chronicle-record-chases`, each measured with `chronicleAudit.ha
   Cup, the debut line, the finish, the summer's top-two-round picks and real-money signings.
 - History → Chronicle tab, and a "Season chronicle" button on Club Info.
 
+### Prose audit (4 seasons, `proseAudit.harness.test.ts`)
+
+Repetition index 5.44 before, 5.41 after (5,826 → 5,744 beats; 3,901 → 3,886 distinct skeletons); the new chase,
+tree and chronicle lines did not add repetition. Reports: `docs/autopilot/prose-audit-chronicle-{before,after}.md`.
+
 ### Not done
 
 - Record holder in the building / a player facing his old club as copy facts (revenge games already exist).
