@@ -23,6 +23,8 @@ import type { ArtStyle } from '../../render3d/artStyle'
 import type { DashboardView } from '../../worker/protocol'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh } from '../components/store'
+import { resetHints, setHintsEnabled, useHints } from '../lib/hints'
+import { toast } from '../components/store'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
 type SettingsTab = 'display' | 'sound'
@@ -127,7 +129,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><MatchGraphicsPanel /></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
       </section>
@@ -140,6 +142,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
 
       <LanguagePanel />
       <CareerHelpPanel />
+      <HintsPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
       <MatchAudioPanel />
@@ -302,6 +305,27 @@ function ToggleRow(props: {
         <div className="muted small">{props.note}</div>
       </div>
     </label>
+  )
+}
+
+/** App setting: the one-line first-encounter hints (lib/hints.ts, EXCELLENCE B1.3). */
+function HintsPanel(): JSX.Element {
+  const st = useHints()
+  return (
+    <Panel title={t('hints.settingTitle')}>
+      <label className="row" style={{ gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+        <input type="checkbox" checked={st.enabled} onChange={(e) => setHintsEnabled(e.target.checked)} style={{ marginTop: 3 }} data-hints-switch />
+        <span className="stack" style={{ gap: 2 }}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>{t('hints.settingTitle')}</span>
+          <span className="muted small">{t('hints.settingNote')}</span>
+        </span>
+      </label>
+      {st.seen.size > 0 && (
+        <button className="btn btn-sm" style={{ marginTop: 'var(--sp-2)' }} onClick={() => { resetHints(); toast(t('hints.resetDone')) }}>
+          {t('hints.reset')}
+        </button>
+      )}
+    </Panel>
   )
 }
 

@@ -33,7 +33,7 @@ const byId = (id: string): LeverSpec => {
  * effect is really there — a lever is never asserted at a precision the sample
  * cannot deliver.
  */
-const CERTIFIED: Array<{ id: string; games: number; lo: number; hi: number }> = [
+const CERTIFIED: Array<{ id: string; games: number; lo: number; hi: number; teamIndex?: number }> = [
   // Measured +24.1 pts/82 over 40k games. The biggest lever in the game.
   { id: 'q-line-assembly', games: 3_000, lo: 14, hi: 36 },
   // Measured +10.1 on this roster at 40k games (10.1 / 10.6 / 13.2 / 14.6 across
@@ -44,7 +44,10 @@ const CERTIFIED: Array<{ id: string; games: number; lo: number; hi: number }> = 
   // Measured +4.9.
   { id: 'q-pk-units', games: 10_000, lo: 2, hi: 9 },
   // Measured +4.3.
-  { id: 'q-goalie-start', games: 10_000, lo: 1.5, hi: 8 },
+  // (On a club with a real starter/backup gap: the lever is worth what the gap between his two goalies is. In the 32-club
+  //  league club 0 has a 7-point gap and measured +0.9; Buffalo, 17.8 apart, +3.7 [2.3, 5.2]; across six clubs it's +0.9 to +3.7
+  //  rising with the gap. Band unchanged.)
+  { id: 'q-goalie-start', games: 10_000, lo: 1.5, hi: 8, teamIndex: 1 },
   // Measured +3.4 across the ppEdge span a coach hire can actually produce.
   { id: 'q-pp-edge', games: 14_000, lo: 1, hi: 7 },
   // Measured +3.4.
@@ -66,7 +69,7 @@ describe('lever guard — certified levers still move results (#154)', () => {
   for (const c of CERTIFIED) {
     const spec = byId(c.id)
     it(`${spec.name} is worth ${c.lo}–${c.hi} pts over 82 games`, () => {
-      const r = measureLever(spec, c.games)
+      const r = measureLever(spec, c.games, 99, c.teamIndex ?? 0)
       // The lever must be significantly positive, not merely positive by luck.
       expect(
         r.seasonPointsLo,

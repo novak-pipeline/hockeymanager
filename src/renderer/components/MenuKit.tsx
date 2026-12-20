@@ -4,6 +4,8 @@
  * focus navigation, key hints and the loading card. Styles in menus.css on the
  * Rinkside tokens (rinkside.css; shared pieces in Rinkside.tsx).
  */
+import type { ClubIdentity } from '@domain/clubIdentity'
+import { IdentityCrest } from './ClubArt'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { getScene } from '../lib/mods'
 import { teamLogoUrl } from './Crest'
@@ -69,9 +71,11 @@ function lum(c: number): number {
 export function ClubCrest(props: {
   name?: string | undefined
   abbr: string
-  colors?: { primary: number; secondary: number } | undefined
+  colors?: { primary: number; secondary: number; tertiary?: number | undefined } | undefined
   size: number
   className?: string
+  /** The club's identity spec: draws its generated crest instead of the stock shield. */
+  identity?: ClubIdentity | undefined
 }): JSX.Element {
   const [logo, setLogo] = useState<string | null>(null)
   useEffect(() => {
@@ -85,6 +89,13 @@ export function ClubCrest(props: {
     return (
       <span className={cls} style={{ width: props.size, height: props.size }}>
         <img src={logo} alt="" />
+      </span>
+    )
+  }
+  if (props.identity && props.colors) {
+    return (
+      <span className={cls} style={{ width: props.size, height: props.size }}>
+        <IdentityCrest identity={props.identity} palette={props.colors} abbr={props.abbr || ''} size={props.size} />
       </span>
     )
   }

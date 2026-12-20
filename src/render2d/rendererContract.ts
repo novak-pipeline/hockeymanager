@@ -1,4 +1,6 @@
 import type { MatchTimeline } from './timeline'
+import type { ResolvedKit } from './clubArt/kit'
+import type { CrestArt } from './clubArt/crest'
 
 /**
  * The renderer contract both match views implement. The 2D PixiJS renderer and
@@ -21,6 +23,19 @@ import type { MatchTimeline } from './timeline'
 export interface RinkColors {
   home: number
   away: number
+  /**
+   * Optional full kits (additive): a club identity's sweater spec + crest. When present the 3D
+   * renderer paints that sweater (stripes, yoke, collar, number font, crest) instead of deriving
+   * one from `home` / `away`; the 2D renderer ignores it.
+   */
+  homeKit?: TeamKitArt
+  awayKit?: TeamKitArt
+}
+
+/** A side's sweater as the renderers draw it: resolved kit colours + the club crest. */
+export interface TeamKitArt {
+  kit: ResolvedKit
+  crest: CrestArt
 }
 
 /**

@@ -23,6 +23,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SPAN_RGB, spanDayOf, spanRange } from '../lib/calendarSpans'
 import { bumpRefresh, toast } from '../components/store'
 import { StorylineList } from '../components/Storylines'
+import { OpeningNightCard } from '../components/OpeningNightCard'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 
@@ -158,6 +159,7 @@ export function DashboardScreen(): JSX.Element {
       {/* Banners share one wrapping row (QA 1366x768: stacked full-width
           banners pushed the Week Ahead and its "Full calendar" off the screen). */}
       <div className="dash-banners">
+      {d.openingNight && <OpeningNightCard view={d.openingNight} />}
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>

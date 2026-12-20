@@ -6,6 +6,8 @@
  * wear WHITE with team-color trim. That is also the single biggest readability
  * win in a 3D view — two teams never read as two similar hues.
  */
+import type { TeamKitArt } from '@render2d/rendererContract'
+import { trimColours } from '@render2d/clubArt/kit'
 
 export interface Kit {
   /** Sweater body color. */
@@ -26,6 +28,31 @@ export interface Kit {
   gloves: number
   /** Sock base color. */
   socks: number
+  /** The club's full sweater spec + crest (club identity): painters draw it when present. */
+  art?: TeamKitArt
+}
+
+/**
+ * The kit for a side wearing a club identity's sweater: the summary colours every painter and
+ * shader reads (trim = the most prominent stripe colour), with the full spec attached as `art`.
+ */
+export function kitFromArt(art: TeamKitArt): Kit {
+  const k = art.kit
+  const trims = trimColours(k)
+  const trim = trims[0] ?? k.collar.hex
+  const trim2 = trims[1] ?? (luminance(trim) > 0.5 ? shade(trim, 0.45) : k.numbers.fill)
+  return {
+    jersey: k.body,
+    trim,
+    trim2,
+    number: k.numbers.fill,
+    numberOutline: k.numbers.outline ?? (luminance(k.numbers.fill) > 0.5 ? shade(k.body, 0.5) : WHITE),
+    pants: k.pants,
+    helmet: k.helmet,
+    gloves: k.pants === 0xffffff ? k.helmet : k.pants,
+    socks: k.socks.base,
+    art,
+  }
 }
 
 const WHITE = 0xf4f4f2

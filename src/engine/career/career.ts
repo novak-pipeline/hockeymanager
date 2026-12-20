@@ -53,6 +53,7 @@ import {
   type TeamTactics,
   type MoraleMemoryKind,
   type InjuryEvent,
+  type ClubIdentity,
 } from '@domain'
 import { rememberMorale, easeMoraleMemory, MEMORY_NOTES, shortDate } from '@engine/league/moraleMemory'
 import { DIGEST_PREFIX, digestMembers, fileStaleMail, foldDigests, inboxPriority } from './inboxHygiene'
@@ -734,6 +735,7 @@ import {
   dismissMentorTip as dismissMentorTipIn, freshMentorState, hydrateMentorState, longDate, mentorView, setMentorEnabled as setMentorEnabledIn, tickMentor,
   type MentorFacts, type MentorState, type MentorView,
 } from './mentor'
+import { buildOpeningNight, type OpeningNightFacts, type OpeningNightView } from './openingNight'
 import {
   ARRIVAL_EVENTS,
   CLUB_SCENES,
@@ -1363,7 +1365,9 @@ export interface TeamInfo {
   division: string
   /** Mean overall of the projected top skaters, for the picker. */
   strength: number
-  colors: { primary: number; secondary: number }
+  colors: { primary: number; secondary: number; tertiary?: number }
+  /** The club's identity spec (crest + kits), when it has one. Additive. */
+  identity?: ClubIdentity
   /* Optional, display-only extras for the new-career club cards (additive). */
   /** Total cap hits on the roster today. */
   payroll?: number
@@ -1432,8 +1436,11 @@ export interface WatchedGame {
   awayAbbr: string
   userIsHome: boolean
   homePlayerIds: string[]
-  homeColors: { primary: number; secondary: number }
-  awayColors: { primary: number; secondary: number }
+  homeColors: { primary: number; secondary: number; tertiary?: number }
+  awayColors: { primary: number; secondary: number; tertiary?: number }
+  /** Each club's identity spec (crest + kits): the 3D sweaters are painted from it. Additive; absent for clubs without one. */
+  homeIdentity?: ClubIdentity
+  awayIdentity?: ClubIdentity
   playerNames: Record<string, string>
   playerSkinTones?: Record<string, number>
   /** Face-pack ids of players whose data holds no tone: a mod's skin-tones.json can still give them one (renderer/lib/skinTones.ts). */
@@ -1540,6 +1547,7 @@ export function buildTeamList(data: LeagueData): TeamInfo[] {
       division: divName.get(team.divisionId) ?? '',
       strength,
       colors: { ...team.colors },
+      ...(team.identity ? { identity: team.identity } : {}),
       payroll,
       salaryCap: team.finances.salaryCap,
       ...(team.arena ? { arena: team.arena } : {}),
@@ -5472,6 +5480,99 @@ export class Career {
   setMentorEnabled(on: boolean): void {
     if (!this.mentorState) this.startMentor(on)
     else setMentorEnabledIn(this.mentorState, on)
+  }
+
+  /**
+   * Opening night (EXCELLENCE B1.2, openingNight.ts): camp has broken and the
+   * opener is next. The hook the first session ends on, built from the save:
+   * the GM's own promises, a hurt or unhappy man, the debut, the old club.
+   * Null outside that window (camp still running, a game already played).
+   */
+  getOpeningNight(): OpeningNightView | null {
+    if (this.phase !== 'regularSeason') return null
+    if (this.trainingCamp && !this.trainingCamp.resolved) return null
+    const uid = this.userTeamId
+    if ((this.standings.get(uid)?.gamesPlayed ?? 0) > 0) return null
+    const g = [...this.data.league.schedule]
+      .filter((x) => (x.homeTeamId === uid || x.awayTeamId === uid) && (x.result === undefined || x.result === null) && x.day > this.currentDay)
+      .sort((a, b) => a.day - b.day)[0]
+    if (!g) return null
+    const home = g.homeTeamId === uid
+    const oppId = home ? g.awayTeamId : g.homeTeamId
+    const opp = this.data.teams.get(oppId)
+    if (!opp) return null
+    const user = this.userTeam
+    const roster = user.roster.map((id) => this.data.players.get(id)).filter((p): p is NonNullable<typeof p> => !!p)
+    const best = new Set(
+      [...roster].sort((a, b) => overall(b.composites, b.position) - overall(a.composites, a.position)).slice(0, 6).map((p) => p.id as string),
+    )
+    const promises: OpeningNightFacts['promises'] = []
+    for (const ev of this.chronicle.events) {
+      if (ev.kind !== 'promise' || !ev.userInvolved || ev.details?.dueYear !== this.year || ev.details.resolved) continue
+      promises.push({ to: 'board', text: ev.headline.replace(/^Board-room promise:\s*/, '') })
+    }
+    for (const pr of this.playerPromises) {
+      if (pr.status !== 'open') continue
+      const p = this.data.players.get(asPlayerId(pr.playerId))
+      if (!p || !user.roster.includes(p.id)) continue
+      promises.push({
+        to: 'player', text: pr.text, playerId: pr.playerId, playerName: p.name,
+        ...(pr.dueDay !== undefined ? { dueDate: longDate(dayToDateISO(this.year, pr.dueDay)) } : {}),
+      })
+    }
+    const injured: OpeningNightFacts['injured'] = roster
+      .filter((p) => p.injuryStatus && p.injuryStatus.gamesRemaining > 0)
+      .map((p) => ({
+        playerId: p.id as string, name: p.name, description: p.injuryStatus!.description,
+        gamesRemaining: p.injuryStatus!.gamesRemaining, key: best.has(p.id as string),
+      }))
+    const unsettled: OpeningNightFacts['unsettled'] = []
+    for (const it of this.interactions) {
+      if (it.status !== 'open' || it.teamId !== (uid as string)) continue
+      if (it.kind !== 'tradeRequest' && it.kind !== 'unhappy' && it.kind !== 'feud' && it.kind !== 'iceTime') continue
+      const p = this.data.players.get(asPlayerId(it.playerId))
+      if (p && user.roster.includes(p.id)) unsettled.push({ playerId: it.playerId, name: p.name, kind: it.kind })
+    }
+    const dressed = this.dressedIds(user)
+    const debuts: OpeningNightFacts['debuts'] = []
+    const oldClub: OpeningNightFacts['oldClub'] = []
+    for (const id of dressed) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) continue
+      if (p.position === 'G' && user.lines.goalies[0] !== p.id) continue
+      if (this.careerKnownFor(p) && this.careerTotalsOf(p.id).gamesPlayed === 0) {
+        debuts.push({ playerId: id, name: p.name, age: p.age, position: p.position })
+      }
+      const fc = this.formerClubFacts(p, uid, oppId, g.homeTeamId)
+      if (fc && !fc.inexact) oldClub.push({ playerId: id, name: p.name, via: fc.via })
+    }
+    const revenge: OpeningNightFacts['revenge'] = []
+    for (const pid of opp.roster) {
+      const prov = this.chronicle.provenance.find(([id]) => id === (pid as string))?.[1]
+      if (!prov) continue
+      for (let i = prov.acquisitions.length - 1; i >= 0; i--) {
+        const a = prov.acquisitions[i]!
+        if (this.year - a.year > 3) break
+        const tradedByUs = a.via === 'trade' && a.fromTeamId === (uid as string)
+        const walked = a.via === 'signing' && i > 0 && prov.acquisitions[i - 1]!.teamId === (uid as string)
+        if (tradedByUs || walked) {
+          const p = this.data.players.get(pid)
+          if (p) revenge.push({ playerId: pid as string, name: p.name, via: tradedByUs ? 'trade' : 'signing', year: a.year })
+          break
+        }
+      }
+    }
+    const board = boardSummary(this.boardState)
+    return buildOpeningNight({
+      date: dayToDateISO(this.year, g.day),
+      opponentTeamId: oppId as string,
+      opponentName: opp.name,
+      home,
+      seasonGames: this.data.league.schedule.filter((x) => x.homeTeamId === uid || x.awayTeamId === uid).length,
+      rivalryLabel: gameIntensity(this.rivalriesState, uid as string, oppId as string).label,
+      ...(board?.mandateText ? { mandateText: board.mandateText } : {}),
+      promises, injured, unsettled, debuts, oldClub, revenge,
+    })
   }
 
   /** "Got it" on a mentor note. */
@@ -13694,6 +13795,8 @@ export class Career {
       homePlayerIds: h.roster.map((id) => id as string),
       homeColors: { ...h.colors },
       awayColors: { ...a.colors },
+      ...(h.identity ? { homeIdentity: h.identity } : {}),
+      ...(a.identity ? { awayIdentity: a.identity } : {}),
       playerNames,
       playerHands,
       playerSkinTones,
@@ -33372,6 +33475,8 @@ export class Career {
     if (live.length > 0) dash.storylines = live
     const mentor = this.mentorFor(dash)
     if (mentor) dash.mentor = mentor
+    const opening = this.getOpeningNight()
+    if (opening) dash.openingNight = opening
     return dash
   }
 
@@ -41128,6 +41233,7 @@ export class Career {
         tier: ('nhl' as const),
         points: s.points,
         colors: t.colors,
+        ...(t.identity ? { identity: t.identity } : {}),
         ...(t.affiliateId ? { affiliateId: t.affiliateId as string } : {}),
       }
     })
@@ -41142,6 +41248,7 @@ export class Career {
       tier: ('ahl' as const),
       points: 0,
       colors: t.colors,
+      ...(t.identity ? { identity: t.identity } : {}),
       ...(t.parentTeamId ? { affiliateId: t.parentTeamId as string } : {}),
     }))
     return { nhl: nhlRows, ahl: ahlRows }

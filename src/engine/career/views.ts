@@ -9,6 +9,7 @@
  * whole app agrees. This is presentation only — the engine still runs on
  * integer match days.
  */
+import type { ClubIdentity } from '@domain/clubIdentity'
 import type { CallupNote, EmergencyCallup } from './callups'
 import type { DeadlineClockState, DeadlineWireKind } from './deadlineClock'
 import type { StoredTradeOffer } from '@engine/league/trades'
@@ -424,7 +425,9 @@ export interface LeagueTeamRow {
   /** NHL parent for AHL rows; AHL affiliate for NHL rows. */
   affiliateId?: string
   /** Jersey colors as 0xRRGGBB ints — used by the UI to tint team screens. */
-  colors?: { primary: number; secondary: number }
+  colors?: { primary: number; secondary: number; tertiary?: number }
+  /** The club's identity spec (crest + kits) when it has one — the generated crest and sweaters. Additive. */
+  identity?: ClubIdentity
 }
 
 export interface LeagueTeamsView {
@@ -742,6 +745,8 @@ export interface DashboardView {
   storylines?: import('@engine/story/storylines').StorylineView[]
   /** The first-season mentor's unread notes (docs/MENTOR.md). Absent = mentor never set (old save). */
   mentor?: import('./mentor').MentorView
+  /** Camp has broken and the opener is next: what rides on night one (openingNight.ts, EXCELLENCE B1.2). Absent outside that window. */
+  openingNight?: import('./openingNight').OpeningNightView
   /** Sealed card packs waiting to be opened (docs/CARD-PACKS.md). Absent = none. */
   cardPacks?: number
   /** True when the owner has a pending directive awaiting the GM's response. */

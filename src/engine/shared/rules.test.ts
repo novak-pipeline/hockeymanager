@@ -26,9 +26,9 @@ describe('playoff games score less than the regular season', () => {
     return p
   }
   const teams = data.league.teams
-  const totalGoals = (sim: typeof fullSimGame, rules?: 'playoff'): number => {
+  const totalGoals = (sim: typeof fullSimGame, rules?: 'playoff', n = 60): number => {
     let g = 0
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < n; i++) {
       const home = data.teams.get(teams[i % teams.length])!
       const away = data.teams.get(teams[(i + 1) % teams.length])!
       const out = sim(home, away, resolve, { seed: 5000 + i, rules })
@@ -46,8 +46,10 @@ describe('playoff games score less than the regular season', () => {
   }, 60000)
 
   it('quick sim: postseason is tighter', () => {
-    const reg = totalGoals(quickSimGame)
-    const po = totalGoals(quickSimGame, 'playoff')
+    // (400 games, the bound unchanged: the quick sim's playoff ratio is ~0.94 on three leagues over 400, and 60 games
+    //  swing it 0.87-1.01, so a 60-game sample failed on luck in the 32-club league)
+    const reg = totalGoals(quickSimGame, undefined, 400)
+    const po = totalGoals(quickSimGame, 'playoff', 400)
     expect(po).toBeLessThan(reg * 0.97)
   }, 30000)
 })

@@ -21,6 +21,7 @@ import { LeagueTicker } from './components/LeagueTicker'
 import { SideNav } from './components/SideNav'
 import { RinkLines } from './components/Rinkside'
 import { MentorCard } from './components/MentorCard'
+import { HintLine } from './components/HintLine'
 import { TeamColorsProvider } from './components/Crest'
 import { SubTabBar } from './components/SubTabBar'
 import { useGlobalTeamTheme } from './components/ThemeScope'
@@ -1134,6 +1135,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         <PlayerActionMenu />
         {/* First-season mentor (docs/MENTOR.md): a card beside the game, never a gate. */}
         <MentorCard mentor={dashboard?.mentor} hidden={!!watched || !!processing || officeOpen} />
+        {/* First-encounter hints (EXCELLENCE B1.3): one line under the real control, silent if the GM just acts. */}
+        <HintLine hidden={!dashboard || !!watched || !!processing || officeOpen} />
         {officeMounted && !watched && (
           <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
             <OfficeHub

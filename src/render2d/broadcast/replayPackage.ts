@@ -197,6 +197,9 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
     // a fight at this stoppage is the show
     const fo = tl.find((x) => x.at > wAt! && x.ev.type === 'faceoff')
     if (tl.some((x) => x.at >= wAt! && (!fo || x.at <= fo.at) && x.ev.type === 'fight')) continue
+    // the replay has to be over before the puck drops: a short stoppage gets none (a 1.5 s one after a penalty call
+    // had its replay start after the faceoff, over live play)
+    if (fo && fo.at < wAt + STOPPAGE_REPLAY_DELAY_S + (c.clip.to - c.clip.from) / c.clip.speed) continue
     const prev = byWhistle.get(wAt)
     if (!prev || c.score > prev.score) byWhistle.set(wAt, { startAt: wAt + STOPPAGE_REPLAY_DELAY_S, whistleAt: wAt, clip: c.clip, score: c.score })
   }

@@ -131,6 +131,7 @@ export function DevCampScreen(): JSX.Element {
               <button className="btn btn-primary" disabled={actions.busy || (day === 1 && editingInvites)} onClick={actions.continueGame}>{nextLabel}</button>
               <button
                 className="btn btn-ghost btn-sm"
+                data-hint="devCampRun"
                 title="The staff play the rest of camp and mail you their report. Nobody signs: contracts stay with you."
                 onClick={() => void (async () => { await client.skipDevCamp(); nav.navigate('dashboard') })()}
               >

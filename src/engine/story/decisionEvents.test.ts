@@ -140,6 +140,8 @@ describe('decisionEvents — trigger selection', () => {
     // Force the worked example: a long-serving vet, scratched, off cooldown.
     const vet = c.data.players.get(c.userTeam.roster[0])!
     vet.age = 34
+    // Two years left, so the final-contract-year scene cannot outrank the scratch one.
+    vet.contract.yearsRemaining = 2
     vet.stats = [{ season: 2024, gamesPlayed: 800, ev: { timeOnIce: 0 }, pp: { timeOnIce: 0 }, pk: { timeOnIce: 0 } }]
     c.practiceState = { ...c.practiceState, scratched: [vet.id as string] }
     c.lastDecisionDay = -999

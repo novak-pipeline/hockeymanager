@@ -184,7 +184,7 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
             </h2>
           </div>
           {!closing && !isReview && (
-            <button className="btn btn-ghost btn-sm" disabled={submitting} onClick={sendAgm}
+            <button className="btn btn-ghost btn-sm" data-hint="sendAgm" disabled={submitting} onClick={sendAgm}
               title="Skip the meeting — your assistant GM attends and plays every question safe">
               Send the AGM instead →
             </button>

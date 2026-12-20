@@ -959,7 +959,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   // lane check and a 0.02 icing charge outbid every other option from any
   // range: the leader fired at the empty net ~3.8 times a pulled minute
   // (NHL ~0.8), half of it into bodies, ~1 empty-net goal a pull (NHL ~0.36).
-  if (opp.pulled && adv > -60 && adv < GOAL_X - 1) {
+  if (opp.pulled && adv > -60 && adv < GOAL_X - 1 && w.puck.x * a < GOAL_X - 1) {
     const nx0 = a * GOAL_X
     const dist = Math.hypot(nx0 - c.x, c.y)
     const lane = laneOpen(opps, c.x, c.y, a, 0, EN_SHOT_SPEED)
@@ -985,7 +985,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
 
   // --- Shoot ---
-  if (adv > BLUE_X && adv < GOAL_X - 1 && !opp.pulled) {
+  // (the puck on his blade, not his body, has to be in front of the line: the sim takes no shot from behind it, and a man
+  // reaching past the post with it chose a shot that never left, every half second, stood in the crease - VT16 camping)
+  if (adv > BLUE_X && adv < GOAL_X - 1 && w.puck.x * a < GOAL_X - 1 && !opp.pulled) {
     // (the power play's patience: the weight follows the quality of the chance)
     const patience = me.powerPlay && S5_DEV.tilt ? clamp(xgAt(c.x, c.y, a) / PP_PATIENCE.xgRef, PP_PATIENCE.lo, PP_PATIENCE.hi) : 1
     const ppLead = me.powerPlay && S8_DEV.pp ? windupFloor(Math.hypot(a * GOAL_X - c.x, c.y)) : 0

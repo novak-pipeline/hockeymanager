@@ -6,10 +6,11 @@ import { generateLeague } from './generate'
 // Re-pinned 2026-12-20 when the default league became 32 clubs / 82 games with
 // club identities and NHL-calibrated talent spread; it still guards that skin
 // tones are resolved at read time and never written into the generated league.
+// Re-pinned again 2026-12-20: Pittsburgh's crest became a banner (the triangle echoed a real mark).
 it('keeps the pre-palette seeded league byte identical, including map entries', () => {
   const data = generateLeague({ seed: 137 })
   const json = JSON.stringify(data, (_, v) => v instanceof Map || v instanceof Set ? [...v] : v)
-  expect(createHash('sha256').update(json).digest('hex')).toBe('f46fd9bc8bc55daccd0662a693ed4b018b739adac284cf1b3c430acd71e2353d')
+  expect(createHash('sha256').update(json).digest('hex')).toBe('91972484fdb8367e39beaa6fe53a21462fbe94017bea16a056bebafe0a34c472')
 })
 
 it('keeps explicit swatches and uses a neutral fallback for imports', () => {
