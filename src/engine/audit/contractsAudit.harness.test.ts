@@ -27,7 +27,7 @@ import { generateLeague } from '@data/generate'
 import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase } from '@data'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
-import { askTerms, capFloorFor, capUsedFor, contractStatus } from '@engine/league/contracts'
+import { askTerms, capFloorFor, capUsedFor, contractStatus, ownClubAsk } from '@engine/league/contracts'
 import { Career } from '../career/career'
 import { runAutopilot } from '../career/autopilot/autopilot'
 
@@ -103,14 +103,18 @@ function snapshot(c: any): Map<string, Snap> {
 
 function books(c: any): any {
   const rows: Array<{ ovr: number; age: number; pos: string; capPct: number; yrs: number; term: number; status: string; name: string; team: string; salary: number; elc: boolean; clause: string }> = []
-  const payroll: Array<{ team: string; pct: number; over: boolean; underFloor: boolean; roster: number; user: boolean }> = []
+  const payroll: Array<{ team: string; pct: number; over: boolean; ltir: number; underFloor: boolean; roster: number; user: boolean }> = []
   let cap = 0
   for (const tid of c.data.league.teams) {
     const t = c.data.teams.get(tid)
     if (!t) continue
     cap = t.finances.salaryCap
-    const used = capUsedFor(t, c.data.players)
-    payroll.push({ team: t.abbreviation, pct: r1((used / cap) * 100), over: used > cap, underFloor: used < capFloorFor(cap), roster: t.roster.length, user: tid === c.userTeamId })
+    // Compliance: LTIR relief and live emergency-recall exemptions off (`ltir`
+    // carries both, so the gross figure is never hidden).
+    const gross = capUsedFor(t, c.data.players)
+    const used = c.capComplianceUsed ? c.capComplianceUsed(t) : gross
+    const relief = gross - used
+    payroll.push({ team: t.abbreviation, pct: r1((used / cap) * 100), over: used > cap, ltir: r2(relief / 1e6), underFloor: used < capFloorFor(cap), roster: t.roster.length, user: tid === c.userTeamId })
     for (const id of t.roster) {
       const p = c.data.players.get(id)
       if (!p) continue
@@ -134,6 +138,40 @@ function books(c: any): any {
     const xs = rows.filter((r) => r.pos === pos && r.ovr >= 78)
     if (xs.length) byPos80[pos] = { n: xs.length, medianCapPct: r2(median(xs.map((r) => r.capPct))) }
   }
+  // Goalies by role (the club's starter = first goalie on the depth chart, or
+  // its best-rated) and rating band, against skaters of the same band.
+  const gRows: Array<{ role: string; ovr: number; capPct: number; line: string }> = []
+  for (const tid of c.data.league.teams) {
+    const t = c.data.teams.get(tid)
+    if (!t) continue
+    const gs = t.roster.map((id: any) => c.data.players.get(id)).filter((p: any) => p && p.position === 'G')
+      .sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a))
+    const starterId = (t.lines?.goalies?.[0] && gs.some((g: any) => g.id === t.lines.goalies[0])) ? t.lines.goalies[0] : gs[0]?.id
+    for (const g of gs) {
+      const capPct = (g.contract.salary / cap) * 100
+      const role = g.id === starterId ? 'starter' : 'backup'
+      gRows.push({ role, ovr: ratedOverall(g), capPct, line: `${g.name} ${t.abbreviation} ${role} ${ratedOverall(g)} a${g.age} ${r1(capPct)}% ${g.contract.yearsRemaining}y` })
+    }
+  }
+  const goalies: Record<string, any> = {}
+  for (const role of ['starter', 'backup']) {
+    const band: Record<string, any> = {}
+    for (const b of OVR_ORDER) {
+      const xs = gRows.filter((r) => r.role === role && ovrBucket(r.ovr) === b)
+      if (xs.length) band[b] = { n: xs.length, medianCapPct: r2(median(xs.map((r) => r.capPct))), max: r2(Math.max(...xs.map((r) => r.capPct))) }
+    }
+    const all = gRows.filter((r) => r.role === role)
+    goalies[role] = { n: all.length, medianCapPct: r2(median(all.map((r) => r.capPct))), byOvr: band }
+  }
+  const skaterBand: Record<string, number> = {}
+  for (const b of OVR_ORDER) {
+    const xs = rows.filter((r) => r.pos !== 'G' && ovrBucket(r.ovr) === b)
+    if (xs.length) skaterBand[b] = r2(median(xs.map((r) => r.capPct)))
+  }
+  goalies.skatersByOvr = skaterBand
+  goalies.goalieShareOfCap = r2(gRows.reduce((a, r) => a + r.capPct, 0) / Math.max(1, c.data.league.teams.length))
+  goalies.top = [...gRows].sort((a, b) => b.capPct - a.capPct).slice(0, 10).map((r) => r.line)
+  goalies.pricyBackups = gRows.filter((r) => r.role === 'backup' && r.capPct > 3).map((r) => r.line).slice(0, 10)
   // Value outliers: cheap stars and expensive depth.
   const sorted = [...rows].sort((a, b) => b.capPct - a.capPct)
   const top = sorted.slice(0, 12).map((r) => `${r.name} ${r.team} ${r.pos} ${r.ovr} a${r.age} ${r1(r.capPct)}% ${r.yrs}y`)
@@ -144,13 +182,13 @@ function books(c: any): any {
   return {
     cap, players: rows.length,
     leagueAvgSalaryPctCap: r2(mean(rows.map((r) => r.capPct))),
-    byOvr, byAge75, byPos80,
+    byOvr, byAge75, byPos80, goalies,
     over10pct: rows.filter((r) => r.capPct >= 10).length, over13pct: rows.filter((r) => r.capPct >= 13).length,
     top, cheapStars: cheapStars.slice(0, 12), cheapStarsN: cheapStars.length, pricyDepth: pricyDepth.slice(0, 12), pricyDepthN: pricyDepth.length,
     yearsLeftHist: tally(rows, (r) => String(Math.min(8, r.yrs))),
     age35plus: rows.filter((r) => r.age >= 35).length,
     clauses: tally(rows, (r) => r.clause),
-    payroll: { medianPct: median(ap.map((p) => p.pct)), min: Math.min(...ap.map((p) => p.pct)), max: Math.max(...ap.map((p) => p.pct)), over: ap.filter((p) => p.over).map((p) => `${p.team} ${p.pct}%`), underFloor: ap.filter((p) => p.underFloor).map((p) => `${p.team} ${p.pct}%`), user: payroll.find((p) => p.user)?.pct },
+    payroll: { medianPct: median(ap.map((p) => p.pct)), min: Math.min(...ap.map((p) => p.pct)), max: Math.max(...ap.map((p) => p.pct)), over: ap.filter((p) => p.over).map((p) => `${p.team} ${p.pct}%`), ltirClubs: ap.filter((p) => p.ltir > 0).map((p) => `${p.team} $${p.ltir}M`), underFloor: ap.filter((p) => p.underFloor).map((p) => `${p.team} ${p.pct}%`), user: payroll.find((p) => p.user)?.pct },
     unsignedAtOpening: { n70: unsigned.filter((p: any) => ratedOverall(p) >= 70).length, n65: unsigned.filter((p: any) => ratedOverall(p) >= 65).length, top: unsigned.sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a)).slice(0, 10).map((p: any) => `${p.name} ${p.position} ${ratedOverall(p)} a${p.age} ask $${r2(askTerms(p, c.year).salary / 1e6)}M`) },
   }
 }
@@ -349,9 +387,14 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
     let prevFa = new Set<string>((c.faPool as any[]).map(String))
     const overState = new Map<string, boolean>()
     const overEvents: any[] = []
+    // In-season AI club-days over the ceiling: on the gross books, and on the
+    // books as the league polices them (LTIR relief, emergency-recall exemption).
+    const capDays = { clubDays: 0, gross: 0, compliance: 0, maxCompliancePct: 0 }
     const openings: any[] = []
     const batteries: any[] = []
     const classes: any[] = []
+    const arbReads: any[] = []
+    let arbYear = -1
     let openedYear = -1
     let windowYear = -1
     let julyYear = -1
@@ -367,15 +410,26 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
           if (tid === c.userTeamId) continue
           const t = c.data.teams.get(tid)
           if (!t) continue
-          const used = capUsedFor(t, c.data.players)
+          const used = c.capComplianceUsed ? c.capComplianceUsed(t) : capUsedFor(t, c.data.players)
           const isOver = used > t.finances.salaryCap
+          if (c.phase === 'regularSeason' || c.phase === 'playoffs') {
+            capDays.clubDays++
+            if (capUsedFor(t, c.data.players) > t.finances.salaryCap) capDays.gross++
+            if (isOver) { capDays.compliance++; capDays.maxCompliancePct = Math.max(capDays.maxCompliancePct, r1((used / t.finances.salaryCap) * 100)) }
+          }
           const key = t.abbreviation
           const was = overState.get(key)
           if (isOver && !was) {
             const ids: string[] = t.roster.map(String)
             const arrivals = ids.filter((id) => { const a = prev.get(id); return !a || a.team !== key || a.farm || a.salary !== now.get(id)?.salary })
               .map((id) => { const p = c.data.players.get(id); const a = prev.get(id); const b = now.get(id); return `${p?.name} ${a ? (a.team !== key ? 'from ' + a.team : a.farm ? 'up from farm' : 'new deal') : 'new'} $${r2((b?.salary ?? 0) / 1e6)}M${a && a.team === key && !a.farm ? ' (was $' + r2(a.salary / 1e6) + 'M)' : ''}` })
-            overEvents.push({ year: c.year, phase: c.phase, stage: c.offseason?.stage ?? '', faDay: c.offseason?.faDay ?? null, day: c.currentDay, team: key, pct: r1((used / t.finances.salaryCap) * 100), arrivals: arrivals.slice(0, 8) })
+            overEvents.push({ year: c.year, phase: c.phase, stage: c.offseason?.stage ?? '', faDay: c.offseason?.faDay ?? null, day: c.currentDay, team: key, pct: r1((used / t.finances.salaryCap) * 100), arrivals: arrivals.slice(0, 8),
+              // What was up on an emergency basis, and who was hurt, on that step.
+              callups: [...(c.emergencyCallups ?? new Map()).entries()].filter(([, tag]: any) => tag.teamId === (tid as string)).map(([id, tag]: any) => { const p = c.data.players.get(id); const f = tag.forId ? c.data.players.get(tag.forId) : undefined; return `${p?.name} $${r2((p?.contract.salary ?? 0) / 1e6)}M d${tag.day}${tag.exempt ? ' exempt' : ''} for ${f ? `${f.name} ${f.injuryStatus ? `out ${f.injuryStatus.gamesRemaining}` : 'healthy'}${f.ltir ? ' LTIR' : ''}` : '-'}` }),
+              hurt: t.roster.map((id: any) => c.data.players.get(id)).filter((p: any) => p?.injuryStatus).map((p: any) => `${p.name} ${p.position} out ${p.injuryStatus.gamesRemaining}${p.ltir ? ' LTIR' : ''}`),
+              roster: t.roster.length, healthy: t.roster.filter((id: any) => !c.data.players.get(id)?.injuryStatus).length,
+              grossPct: r1((capUsedFor(t, c.data.players) / t.finances.salaryCap) * 100),
+              exemptM: c.emergencyExemptFor ? r2(c.emergencyExemptFor(t) / 1e6) : 0, ltirM: c.ltirReliefFor ? r2(c.ltirReliefFor(t) / 1e6) : 0 })
           }
           overState.set(key, isOver)
         }
@@ -416,6 +470,20 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
             return `${p.name} ${ratedOverall(p)} a${p.age} from ${s0?.team ?? '?'}${s0?.farm ? '(farm)' : ''}${tid === c.userTeamId ? '(USER)' : ''} ask $${r2(askTerms(p, c.year).salary / 1e6)}M; club books now $${t ? r1(capUsedFor(t, c.data.players) / 1e6) : '?'}M next-season $${t ? r1(capUsedFor(t, c.data.players, c.year) / 1e6) : '?'}M of $${t ? r1(t.finances.salaryCap / 1e6) : '?'}M`
           })
           classes.push({ year: c.year, leakedRfas: leaked, faDay: c.offseason.faDay, size: (c.faPool as any[]).length, n60: men.length, n70: men.filter((p: any) => ratedOverall(p) >= 70).length, n75: men.filter((p: any) => ratedOverall(p) >= 75).length, statusOf70: tally(men.filter((p: any) => ratedOverall(p) >= 70), (p: any) => `${contractStatus(p)} a${ageBucket(p.age)}`), top: men.sort((a: any, b: any) => ratedOverall(b) - ratedOverall(a)).slice(0, 12).map((p: any) => `${p.name} ${p.position} ${ratedOverall(p)} a${p.age} ${contractStatus(p)} ask $${r2(askTerms(p, c.year).salary / 1e6)}Mx${askTerms(p, c.year).years}`) })
+        }
+        // Arbitration ceiling: every expiring arbitration-eligible RFA in the
+        // league at the top of the June window, his own-club price against
+        // what the room now opens at and the comparables award.
+        if (c.phase === 'offseason' && c.offseason?.stage === 'resign' && arbYear !== c.year) {
+          arbYear = c.year
+          const men: any[] = []
+          for (const tid of c.data.league.teams) for (const id of c.data.teams.get(tid)?.roster ?? []) {
+            const p = c.data.players.get(id)
+            if (p && p.contract.yearsRemaining <= 0 && contractStatus(p) === 'RFA' && p.age >= 23 && ratedOverall(p) >= 65) men.push(p)
+          }
+          const rows = men.map((p) => { const own = ownClubAsk(p, c.year); const capped = c.ownAsk(p); return { name: p.name, ovr: ratedOverall(p), age: p.age, own: own.salary, capped: capped.salary, years: own.years, award: c.arbitrationAward(p), bound: !!capped.capped } })
+          const bound = rows.filter((r) => r.bound)
+          arbReads.push({ year: c.year, n: rows.length, bound: bound.length, medianCut: r2(median(bound.map((r) => 1 - r.capped / r.own))), medianAwardPct: r2(median(rows.map((r) => r.award / r.own))), sample: bound.sort((a, b) => (1 - b.capped / b.own) - (1 - a.capped / a.own)).slice(0, 8).map((r) => `${r.name} ${r.ovr} a${r.age} own $${r2(r.own / 1e6)}M -> $${r2(r.capped / 1e6)}M x${r.years} (award $${r2(r.award / 1e6)}M)`) })
         }
         if (process.env.CA_BATTERY !== '0') {
           if (c.phase === 'offseason' && c.offseason?.stage === 'resign' && windowYear !== c.year && [...c.resignStatus.values()].some((s: any) => s === 'pending')) {
@@ -460,12 +528,14 @@ describe.skipIf(!process.env.CA_RUN)('contracts audit: the market over autopilot
         offerSheetsOrOdd: signings.filter((s) => s.kind.startsWith('offerSheet') || s.kind === 'other-new').map((s) => `${s.year} ${s.phase}/${s.stage} ${s.kind} ${s.prevTeam}->${s.team} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years}`).slice(0, 30),
         biggest: [...signings].filter((s) => s.kind !== 'elc').sort((a, b) => b.capPct - a.capPct).slice(0, 20).map((s) => `${s.year} ${s.kind}${s.user ? '(U)' : ''} ${s.team} ${s.name} ${s.pos} ${s.ovr} a${s.age} ${s.status} ${s.capPct}% x${s.years} (ask ${s.askPct})`),
         age35multi: signings.filter((s) => s.age >= 35 && s.years >= 2).map((s) => `${s.year} ${s.kind} ${s.team} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years}`),
+        goalies: summarise(signings.filter((s) => s.pos === 'G' && s.kind !== 'elc')),
+        goalieDeals: signings.filter((s) => s.pos === 'G' && s.kind !== 'elc' && s.capPct >= 4).map((s) => `${s.year} ${s.kind}${s.user ? '(U)' : ''} ${s.team} ${s.name} ${s.ovr} a${s.age} ${s.capPct}% x${s.years}`).slice(0, 30),
         longYoung: signings.filter((s) => s.age <= 22 && s.years >= 6 && s.kind !== 'elc').length,
         user: signings.filter((s) => s.user).map((s) => `${s.year} ${s.kind} ${s.name} ${s.ovr} a${s.age} $${s.salary}M x${s.years} ask ${s.askPct}`),
       },
-      classes, openings, batteries,
+      classes, openings, batteries, arbReads,
       telemetry: c.telemetry?.seasons ? [...c.telemetry.seasons.values()].map((s: any) => ({ year: s.year, offerSheets: s.offerSheets, faSignings: s.faSignings, resigns: s.resigns, aiExtensions: s.aiExtensions, floorSignings: s.floorSignings })) : null,
-      overEvents,
+      overEvents, capDays,
       contractNews: (c.news ?? []).filter((n: any) => / extend | match .*offer sheet|test the market/.test(n.headline)).slice(-40).map((n: any) => `${n.headline} | ${n.body}`),
     }
     if (OUT) writeFileSync(OUT, JSON.stringify({ ...report, rows: signings }, null, 2))

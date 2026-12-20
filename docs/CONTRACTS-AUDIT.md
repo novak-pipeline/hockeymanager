@@ -50,8 +50,10 @@ vitest config; read the `CA_OUT` JSON.
 | 8 | **AI clubs never extend in-season.** Every AI re-signing happens in one June batch. | ~250-300 AI re-signings a summer, 1 AI "extension" in four seasons. No star extension news in the winter. | **Fixed** e0eb8f36: 43, 34, 30, 19 early AI extensions a season (summer 60, fall 43, pre-deadline 23 over four), each a news line |
 | 9 | **35+ multi-year deals.** | First read was inflated: the harness reported summer terms one year long (fixed 11070155). Corrected: 61 multi-year deals for men 35+ in four summers, 22 of them for men 38+ (Ovechkin at 42, Giroux at 39, Crosby at 40). | **Fixed** ebe322ef: two years at most from 35, one from 38, a year more for the elite; 38+ multi-year 22 to 1, 35+ 61 to 37 |
 | 10 | **A few AI clubs open the season over the cap.** | 1-3 clubs a year at 100.2-106.1% (MIN 106.1% in 2028). Cause after #1: the AI opening chart promoted farm men with no cap check (every day-0 case). | **Fixed** 6cab6d9f: 2026 none, 2027 DET 100.4% (a day-one emergency recall, LTIR-style), 2028 STL 100.0% (every farm option already at the minimum). TOR 2025 is the imported real roster |
-| 11 | **Offer sheets: one a year, never matched.** | AI-AI offer sheets 1 a year, all walked (Wallstedt G 89 MIN to PIT at 16.3% x8). The owner checked this season's books, with every expiring deal still on them. | **Fixed** ebe322ef: next-season books, and an owner short of room for a good young man sends a depth contract down to match; the one AI-AI sheet in the re-run was matched |
-| 12 | **Top goalies are priced like scoring stars.** | Goalie asks follow the skater curve: Logan Thompson extended one year at $17.7M, Scott Wedgewood re-signed at $11.75M; goalies 78+ went from 4.8% to 7.0% of the cap over four seasons. | Open |
+| 11 | **Offer sheets: one a year, never matched.** | AI-AI offer sheets 1 a year, all walked (Wallstedt G 89 MIN to PIT at 16.3% x8). The owner checked this season's books, with every expiring deal still on them. | **Fixed** ebe322ef: next-season books, and an owner short of room for a good young man sends a depth contract down to match; the one AI-AI sheet in the re-run was matched. The GM's own sheets now get the same owner: a good young man (24 or under, 76+) on a sheet no more than 35% over his ask is matched at the odds of a club that can fit him, and the room is made once the owner decides to match (offerSheetClearRoom.test.ts: 0 of the cap-tight cases matched before, most now) |
+| 13 | **Arbitration rights did nothing in the room.** An RFA with arbitration rights asked his club the same price as one without, and only the player could ever take a case to a hearing. Filings were read off his market ask. | Every arbitration-eligible RFA opened at his full own-club price; the club had no way to file. | **Fixed** (arbitration ceiling): his ask of the club is capped at 5% over the comparables award (the median cap hit of men at his position within 2 points and 3 years of him) for the years the club controls; the June row shows that figure and lets the GM take him to a one- or two-year hearing; both sides' filings centre on the comparables. Bound for 21 of 31 eligible RFAs over four Junes, median 4-8% off, never above his own-club price |
+| 14 | **Injury call-ups put AI clubs over the cap with nothing behind it.** Emergency recalls ignored the cap (icing a lineup comes first) and no AI club ever used LTIR, so a capped-out club with a man out long-term simply sat over the ceiling. | 558 of 26,257 in-season AI club-days over the ceiling in four seasons (2.1%), 82 crossings, almost all an injury call-up at $0.75M; worst 102.8%. | **Fixed** (LTIR bookkeeping): a club with no room for the cheapest call-up puts the man he covers on LTIR first when he is out 10+ games (his hit is the relief; the GM's AGM says so in the call-up note); a recall made with no room carries the CBA emergency exemption only while the club would be short of 12F/6D/2G without him; once the hole is filled an over-the-cap AI club sends him down at once or puts him on waivers. Compliance club-days over: 388 (-30%), worst 102.6%; the rest are mostly the two-day waiver window. Clubs still decide on the gross figure, so neither relief buys new salary |
+| 12 | **Top goalies are priced like scoring stars.** | Goalie asks follow the skater curve: Logan Thompson extended one year at $17.7M, Scott Wedgewood re-signed at $11.75M; goalies 78+ went from 4.8% to 7.0% of the cap over four seasons. Re-run on the merged tree: backups' median 2.9-4.2% of the cap, backups rated 75-84 at 4.6-6.7%, ten backups a year over 3%. | **Fixed** (goalie curve): goalies are paid for starting. Backups' median 1.6% (75-79 backups 1.8-2.8%), starters' median 4.9-5.6%, 90+ starters 7.8-8.1%, top goalie deal 8.9% (was 14.0%); Wedgewood's one-year extension at 35 8.5% (was 11.3%) |
 
 Checked and **healthy**:
 
@@ -100,6 +102,21 @@ signs.
   window now has the same floor.
 
 ## What's left, ranked
+
+Third pass (2026-12-20): goalie pricing (#12), the arbitration ceiling and
+club-elected hearings (#13), AI owners clearing room for the GM's offer
+sheets (#11), and LTIR plus the emergency exemption for call-ups (#14) are
+done. Still open:
+
+- A capped-out AI club that waives a call-up stays over the ceiling for the
+  two days he sits on the wire; real clubs send someone waiver-exempt down
+  instead (#14 residual, ~388 club-days in four seasons).
+- AI clubs never use club-elected arbitration themselves, and AI re-signings
+  don't read the arbitration ceiling (only the GM's room and June window do).
+- Goalie standing reads games played; a hot backup who took the net late in
+  a season is priced by his share, not by how he played.
+
+Second pass list, kept for the record:
 
 1. Goalie pricing (#12): a goalie curve of its own, so a starter is paid like
    a starter and not like a 90-point winger.

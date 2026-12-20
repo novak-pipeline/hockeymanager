@@ -270,10 +270,16 @@ export function openNegotiation(args: {
   /** Persistent GM↔agent rapport, −1…+1 (0 = neutral/none). A trusted agent
    *  opens a touch lower and more patiently; a burned one opens harder. */
   rapportTilt?: number
+  /** His price as the caller has already worked it out (the Career caps an
+   *  arbitration-eligible man's ask at what a hearing would award). */
+  baseAsk?: { salary: number; years: number }
+  /** The most his camp can ask, whatever the heat: what an arbitrator would
+   *  give him, which is all a restricted man can threaten the club with. */
+  salaryCeiling?: number
 }): NegotiationState {
   const { player, year, kind, marketHeat = 1, rapportTilt = 0 } = args
   // His own club gets the restricted price for the years it controls (ownClubAsk).
-  const base = kind === 'resign' || kind === 'extension' ? ownClubAsk(player, year) : askTerms(player, year)
+  const base = args.baseAsk ?? (kind === 'resign' || kind === 'extension' ? ownClubAsk(player, year) : askTerms(player, year))
   const w = priorityWeights(player)
   const agent = agentFor(player)
 
@@ -282,7 +288,8 @@ export function openNegotiation(args: {
   // adds) up to 5% on the open — 0 at neutral, so this is inert without history.
   const kindMult = kind === 'resign' || kind === 'extension' ? 0.97 : 1.0
   // Never below the league minimum: the ask has to be a deal he can legally sign.
-  const salary = Math.max(leagueMinSalary(), Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000)
+  const priced = Math.round((base.salary * kindMult * marketHeat * (1 - rapportTilt * 0.05)) / 25_000) * 25_000
+  const salary = Math.max(leagueMinSalary(), args.salaryCeiling !== undefined ? Math.min(priced, args.salaryCeiling) : priced)
 
   const ask: ContractOffer = {
     salary,

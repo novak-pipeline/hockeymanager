@@ -84,6 +84,35 @@ export function askModifierFor(p: Player): number {
   return Number.isFinite(m) ? Math.max(0.8, Math.min(1.35, m)) : 1
 }
 
+/**
+ * THE GOALIE MARKET. A goalie is not paid by his rating the way a skater is:
+ * clubs pay for the man who starts. Two numbers, both 0-1, installed by the
+ * Career (the only layer that sees the league and the season):
+ *  - `tier`: where he stands among the league's goalies (1 = the best of them,
+ *    0 = past the 64th in a 32-club league);
+ *  - `standing`: how much of a starter he has been (his share of his club's
+ *    starts, this season or last). Undefined when he has no record to read.
+ * With no Career installed, askTerms reads both off his rating.
+ */
+export interface GoalieMarketRead { tier: number; standing?: number }
+let goalieMarket: ((p: Player) => GoalieMarketRead | undefined) | null = null
+
+export function setGoalieMarket(fn: ((p: Player) => GoalieMarketRead | undefined) | null): void {
+  goalieMarket = fn
+}
+
+export function goalieMarketFor(p: Player): GoalieMarketRead | undefined {
+  const r = goalieMarket?.(p)
+  if (!r || !Number.isFinite(r.tier)) return undefined
+  const clamp = (x: number): number => Math.max(0, Math.min(1, x))
+  return { tier: clamp(r.tier), ...(r.standing !== undefined && Number.isFinite(r.standing) ? { standing: clamp(r.standing) } : {}) }
+}
+
+/** Today's ceiling, or 0 when none is installed (pure-function tests). */
+export function ceilingNow(): number {
+  return currentCeiling
+}
+
 /** A base-year dollar amount in today's money, rounded to $25k. */
 export function indexed(baseDollars: number): number {
   return Math.round((baseDollars * currentIndex) / 25_000) * 25_000

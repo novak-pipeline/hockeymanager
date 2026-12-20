@@ -635,6 +635,21 @@ function ResignRow(props: {
                 </>
               )}
             </div>
+            {row.arbitrationAward !== undefined && (row.canElectArbitration || row.arbitrationElected) ? (
+              <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13.5, marginTop: 6 }}>
+                <span className="muted">Arbitration: comparable men earn about {fmtMoney(row.arbitrationAward)}.</span>
+                {row.arbitrationElected ? (
+                  <span className="chip chip-info">Hearing filed</span>
+                ) : (
+                  <>
+                    <button className="btn" style={{ padding: '4px 12px', fontSize: 13 }} disabled={busy}
+                      onClick={() => void act(() => client.electArbitration(row.playerId, 1), 'info')}>Take him to a hearing, 1 year</button>
+                    <button className="btn" style={{ padding: '4px 12px', fontSize: 13 }} disabled={busy}
+                      onClick={() => void act(() => client.electArbitration(row.playerId, 2), 'info')}>2 years</button>
+                  </>
+                )}
+              </div>
+            ) : null}
           </td>
         </tr>
       ) : null}

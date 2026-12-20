@@ -2435,6 +2435,14 @@ export interface ResignRowView extends PlayerBadge {
   qoStatus?: 'tendered' | 'declined' | 'open'
   /** What the AGM would do. Advice only: the tender is the GM's. */
   qoAdvice?: 'tender' | 'walk'
+  /** Arbitration-eligible RFAs: what a hearing would award him (the median of
+   *  comparable men's cap hits). His ask of the club never runs past it by
+   *  more than 5% for the years the club controls. */
+  arbitrationAward?: number
+  /** The club may take him to a one- or two-year hearing now. */
+  canElectArbitration?: boolean
+  /** The club has already filed for his hearing. */
+  arbitrationElected?: boolean
   /** §B4: what his camp says this term costs — the ask AAV repriced for the
    *  years YOU want. Keyed by term so the offer builder can show the bill. */
   priceByYears?: Array<{ years: number; salary: number }>
@@ -3124,6 +3132,8 @@ export interface OffseasonView {
     settleAt?: number
     /** Market day of the hearing (July N). */
     hearingDay?: number
+    /** The club took him to the hearing (club-elected arbitration). */
+    elected?: boolean
   }>
   /** NEXT season's books (expired deals off them): the figure the re-sign and
    *  free-agent gates check against. */
@@ -3777,7 +3787,7 @@ export interface CareerSnapshot {
   /** Per-game box scores for the user's played games this season. Optional/additive. */
   boxScoreHistory?: Array<[string, BoxScoreView]>
   /** Pending arbitration awards for the user's RFAs (M2). Optional/additive. */
-  arbitrationCases?: Array<{ playerId: string; salary: number; years: number; clubFiling?: number; playerFiling?: number; hearingDay?: number; heard?: boolean }>
+  arbitrationCases?: Array<{ playerId: string; salary: number; years: number; clubFiling?: number; playerFiling?: number; hearingDay?: number; heard?: boolean; farm?: boolean; elected?: boolean }>
   /** Deadline-day hold state. Optional/additive. */
   deadlineHold?: boolean
   deadlineHoldDone?: boolean

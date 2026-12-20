@@ -897,6 +897,10 @@ export class SimClient {
     return this.send({ type: 'settleArbitration', playerId, years })
   }
 
+  electArbitration(playerId: string, years: 1 | 2): Promise<WorkerResponse> {
+    return this.send({ type: 'electArbitration', playerId, years })
+  }
+
   walkArbitration(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'walkArbitration', playerId })
   }
