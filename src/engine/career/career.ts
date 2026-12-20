@@ -41706,6 +41706,12 @@ export class Career {
     const important = items
       .filter((n) => !n.read && !n.id.startsWith(DIGEST_PREFIX) && inboxPriority(n, involvesUser(n)) === 'high')
       .map((n) => n.id)
+    // "Needs me": mail that asks the GM to act, not just to read.
+    const needsMe = items
+      .filter((n) => !n.read && !n.id.startsWith(DIGEST_PREFIX) && n.channel !== 'feed' && n.press === undefined && (
+        n.action !== undefined || (n.offers?.length ?? 0) > 0 || (n.prospects?.length ?? 0) > 0 ||
+        (involvesUser(n) && (n.category === 'contract' || n.category === 'trade' || n.category === 'injury'))))
+      .map((n) => n.id)
 
     // Collect unique player/team ids referenced by news items.
     const playerIds = new Set<string>()
@@ -41779,6 +41785,7 @@ export class Career {
       items,
       unread,
       ...(important.length > 0 ? { important } : {}),
+      ...(needsMe.length > 0 ? { needsMe } : {}),
       playerInfo,
       teamInfo,
       ...(interactions.length > 0 ? { interactions } : {}),

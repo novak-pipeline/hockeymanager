@@ -3451,6 +3451,10 @@ export interface InboxView {
   /** Ids of unread HIGH-priority mail (a decision on your club, a big story),
    *  listed first by the inbox. Optional/additive. */
   important?: string[]
+  /** QoL "Needs me": ids of unread mail asking the GM to DO something — a
+   *  button to act, prospects or offers to answer, or contract/trade/injury
+   *  news on his own club. Optional/additive. */
+  needsMe?: string[]
   /**
    * Open player→GM concerns awaiting a response. Optional/additive for save
    * compat (absent = no interactions surfaced).

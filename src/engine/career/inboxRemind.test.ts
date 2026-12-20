@@ -25,3 +25,20 @@ describe('inbox remind me', () => {
     expect(after.findIndex((n) => n.id === id)).toBeLessThan(3)
   })
 })
+
+describe('inbox needs me', () => {
+  it('lists unread mail that asks the GM to act, not league colour', () => {
+    const data = generateLeague({ seed: 31 })
+    const c = new Career(data, 31, data.league.teams[1]!)
+    const me = data.league.teams[1]! as unknown as string
+    const other = data.league.teams[4]! as unknown as string
+    const inner = c as unknown as { pushNews(cat: string, h: string, b: string, o: { teamId: string; salience: number }): { id: string } }
+    const mine = inner.pushNews('contract', 'Your centre wants to talk extension', 'Call his agent.', { teamId: me, salience: 60 }).id
+    const theirs = inner.pushNews('contract', 'Rival club signs a depth winger', 'Two years.', { teamId: other, salience: 20 }).id
+    const ids = c.getInbox().needsMe ?? []
+    expect(ids).toContain(mine)
+    expect(ids).not.toContain(theirs)
+    c.markNewsRead([mine])
+    expect(c.getInbox().needsMe ?? []).not.toContain(mine)
+  })
+})

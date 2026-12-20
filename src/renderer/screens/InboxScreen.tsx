@@ -207,6 +207,8 @@ export function InboxScreen(): JSX.Element {
 
   const [selected, setSelected] = useState<NewsItem | null>(null)
   const [categoryFilter, setCategoryFilter] = useState<NewsCategory | null>(null)
+  // QoL: show only mail that asks the GM to act.
+  const [needsMeOnly, setNeedsMeOnly] = useState(false)
 
   // Spacebar advances to the next message. These hooks must run on every render
   // (before any early return) to keep React's hook order stable; the ref is
@@ -259,9 +261,12 @@ export function InboxScreen(): JSX.Element {
   const unread = data.unread
 
   // Apply category filter
-  const visible = categoryFilter
-    ? items.filter((it) => it.category === categoryFilter)
-    : items
+  const needsMeIds = new Set(data.needsMe ?? [])
+  const visible = needsMeOnly
+    ? items.filter((it) => needsMeIds.has(it.id))
+    : categoryFilter
+      ? items.filter((it) => it.category === categoryFilter)
+      : items
 
   // Unread first, then newest first. Read messages fall to the bottom (greyed
   // out) — the same order drives Space-to-advance through the feed.
@@ -449,11 +454,20 @@ export function InboxScreen(): JSX.Element {
         style={{ flexWrap: 'wrap', gap: 'var(--sp-1)', paddingBottom: 2 }}
       >
         <button
-          className={`chip${categoryFilter === null ? ' chip-accent' : ''}`}
+          className={`chip${categoryFilter === null && !needsMeOnly ? ' chip-accent' : ''}`}
           style={{ cursor: 'pointer', border: 'none', fontSize: 11 }}
-          onClick={() => setCategoryFilter(null)}
+          onClick={() => { setCategoryFilter(null); setNeedsMeOnly(false) }}
         >
           All
+        </button>
+        <button
+          className={`chip${needsMeOnly ? ' chip-accent' : ''}`}
+          style={{ cursor: 'pointer', border: 'none', fontSize: 11 }}
+          title="Only mail that asks you to do something"
+          disabled={(data.needsMe?.length ?? 0) === 0 && !needsMeOnly}
+          onClick={() => { setNeedsMeOnly(!needsMeOnly); setCategoryFilter(null) }}
+        >
+          Needs me ({data.needsMe?.length ?? 0})
         </button>
         {ALL_CATEGORIES.filter((cat) => items.some((it) => it.category === cat)).map((cat) => {
           const meta = CATEGORY_META[cat]
