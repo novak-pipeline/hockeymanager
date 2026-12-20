@@ -5,8 +5,9 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Skating posture from real footage (Astra): mocap9 committed on codex/mocap1 (81bc1bd3); mocap10 (the hockey stop only) running since 08:30 2026-12-20; merge to improve-loop after it passes
-- [ ] Steam Workshop for mods, game side (agent): manifest, Mods screen, packaging, data-only safety
+- [ ] 3D jank + clip-through pass (Astra, jank1): pass docs/3D-JANK-RUBRIC.md; started 09:50 2026-12-20
+- [ ] Hockey world beyond the NHL (agent): audit docs/WORLD-AUDIT.md, then fixes
+- [ ] GM career weight (agent): audit docs/GM-CAREER-AUDIT.md, then fixes
 
 ## Next, in order
 1. Story implementation (design doc approved 2026-12-20, "no need for my ok"): rumour mill + streaks done; next the other top repeaters, then ~50 decision events, then the world remembers (trade trees, history facts).
@@ -30,6 +31,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 Not now: online leagues. Not needed for Steam: code signing.
 
 ## Done
+- [x] 2026-12-20 Skating from real footage merged (mocap7-10): stop leans 45 deg at the broadcast camera, pops 344 -> 22
+- [x] 2026-12-20 Mods as packages: mod.json, Mods screen, Prepare for upload, data-only safety (owner's Workshop steps in docs/WORKSHOP.md)
 - [x] 2026-12-20 Season chronicle, record chases, trade trees, history facts (597db785); past-tense pass (5c4c49b5)
 - [x] 2026-12-20 Feed highlights: League Highlights clips re-created from the game sheet, weekly Top 5, draft class on tape (76d095c7). Export not built: 3D fails the jank rubric
 - [x] 2026-12-20 Contracts pass 3: goalie price curve, arbitration ceiling + GM-filed hearings, AI owners clear room for the GM's offer sheets, LTIR for call-ups
