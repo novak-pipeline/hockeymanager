@@ -13719,6 +13719,10 @@ export class Career {
   /* ────────────────────────── playoffs ────────────────────────── */
 
   private enterPlayoffs(): void {
+    // A man back from injury on the last night is cleared after that day's
+    // roster moves; every club still closes the regular season at the active
+    // limit, not one healthy body over it into the spring.
+    this.conformActiveRosters()
     const order = sortStandings([...this.standings.values()]).map((s) => s.teamId)
     const conferences = this.data.league.conferences.map((c) => ({
       name: c.name,
@@ -29901,6 +29905,12 @@ export class Career {
     if (!seller || !buyer) return false
     const onRoster = (t: Team, ids: PlayerId[]): boolean => ids.every((id) => t.roster.includes(id))
     if (!onRoster(seller, d.playerIds) || !onRoster(buyer, d.buyerPlayerIds ?? [])) return false
+    // A man who picked up a no-trade clause (a new deal) or got hurt since the
+    // talks opened can no longer be moved: the deal dies, it is not forced through.
+    if ([...d.playerIds, ...(d.buyerPlayerIds ?? [])].some((id) => {
+      const p = this.data.players.get(id)
+      return !p || p.contract.noTradeClause || p.injuryStatus !== null
+    })) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))
     if (!d.prospectIds.every((id) => org.has(id as string))) return false
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>

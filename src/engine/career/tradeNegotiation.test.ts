@@ -90,7 +90,10 @@ describe('a negotiation remembers the last call', () => {
       if (first.message) said.push(first.message)
 
       // Keep pushing the SAME pursuit back at him. Each answer must be new.
-      for (let r = 0; r < 4; r++) {
+      // Once he has said yes and the deal has gone through, there is no
+      // conversation left (re-sending it only reads back "not yours to trade").
+      const done = (): boolean => !data.teams.get(userId as never)!.roster.some((id) => (id as string) === deal.give)
+      for (let r = 0; r < 4 && !done(); r++) {
         const ev = c.proposeTrade({
           partnerTeamId: deal.pid,
           givePlayerIds: [deal.give],
