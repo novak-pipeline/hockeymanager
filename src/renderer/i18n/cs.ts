@@ -1103,6 +1103,8 @@ export const cs: PartialMessages = {
   'chem.workable': 'Použitelná chemie',
   'chem.poor': 'Slabá chemie',
   'chem.noScorer': 'Nikdo, kdo dává góly',
+  'chem.checkingLine': 'Bránící lajna: nepříjemná pro soupeře, málo gólů',
+  'chem.thinFinish': '{name} střílí první, ale zakončení je slabé',
   'chem.noFeeder': 'Nikdo, kdo nahrává střelcům',
   'chem.noRetriever': 'Samá technika, nikdo nevyhrabe puk z rohu',
   'chem.feederShooter': '{c} nahrává {w}',

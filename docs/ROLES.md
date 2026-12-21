@@ -117,3 +117,47 @@ A player gets better at a role he plays, but only as far as his skills let him.
   a sniper for a career, tidies up at most a star and never reaches a sniper's fit (score 66+).
 - Fit always starts from his current ratings, so a shot that develops raises the ceiling.
 - The role picker shows games played in each role. Tests: `src/engine/league/roleLearning.test.ts`.
+
+## Coach-built lines (2026-12-21, overnight item 3)
+
+Max saw coach-built lines read "Poor chemistry: Nobody to finish". Measured over six generated leagues (192 clubs) and the real-roster mod (32 clubs): **both** the read and the builder were wrong. Harness: `src/engine/audit/lineChemAudit.harness.test.ts` (`LC_RUN=1`, `LC_SEASON=1` for a season, `AP_MOD_DB=` for the mod).
+
+**Who can finish.** Both sims score off the scoring composite read against the league (quick sim: finish = scoring / league average, shooter pick weighted on scoring; watched engine: the sniper persona past a league-relative bar). The old read only counted a sniper or power-forward *label*, so a playmaker with a 30-goal shot was "nobody to finish". A finisher is now a forward whose scoring sits in the top 37% of his league's dressed forwards (`finishBarOf`, `isFinisher`; a sniper or power forward, GM-set or natural, counts 5 points lower). 37% is the real NHL's: 2015-25, a club's top nine hold 3.7-4.7 forwards on a 20-goal pace (median third-best pace 24-28 goals), 92% of clubs have three or more. The bar is 60-61 in generated leagues and 78 in the mod.
+
+**Before** (old read and old builder; "no finisher" uses the rule above):
+
+| | generated, coach lines | mod, coach lines |
+|---|---|---|
+| top-9 lines reading "Nobody to finish" | 21.0% | 18.8% |
+| ...of those, a finisher was on the line | **57.9%** | **61.1%** |
+| top-9 lines with no finisher | 13.2% | 19.8% |
+| ...avoidable (same 12 held 3+ finishers) | **11.6%** | **15.6%** |
+| poor chemistry L1 / L2 / L3 / L4 | 33 / 40 / 48 / 54% | 41 / 44 / 44 / 47% |
+| clubs whose 12 hold <3 finishers | 6/192 | 2/32 |
+
+Other poor-chemistry reasons on coach lines, L1/L2/L3/L4: generated `noRetriever` 27/14/13/8%, `twoSnipersSoft` 16/11/9/6%, `slow` 0/0/3/34%, `noFeeder` 0/4/12/18%, `twoGrinders` 0/1/3/13%; mod `noRetriever` 66/44/13/3%, `twoSnipersSoft` 28/28/13/3%. The old builder filled lines by overall alone (best centre with the two best wings), so it stacked like with like.
+
+**Fix.**
+- The read (`lineSynergy(forwards, { finishBar })`): "Nobody to finish" only when no man on the line can finish and none shoots for a living. A sniper or power forward whose finish is short of the league's reads "{name} shoots first, but the finish is thin" (−9). A line of two or more grinders, enforcers or two-way men with no finisher reads "Checking line: hard to play against, short of goals" (−6, not −12). "Three passers, nobody shoots", "All grit, no finish" and "Two grinders lean on one scorer" only fire when they are true. The career passes the league bar (`Career.leagueFinishBar`, read fresh from the lines so a loaded save sims the same) to the Tactics read, the staff-meeting chemistry finding and the sim resolver (`storyResolve`), so what the screen says is what both sims feel.
+- The builder (`arrangeForwardLines`, inside `coachSetLineup`): starts from the depth order and swaps centre for centre and wing for wing between lines while the lineup gets better: each line's skill weighted by its ice (1 / 0.82 / 0.66 / 0.45) times its chemistry multiplier and the coach's system fit, minus a large cost for a top-nine line without a finisher, plus a small pull of checkers to the fourth line. It reads the roles and duties the GM set (`lineRoleOf`). Dressing, injuries, rest and repair (`repairLines`, its move-up) are unchanged and run after.
+- One builder for the whole league: AI clubs were rebuilt weekly by their coach while the GM's club kept its opening lines. Now the GM's club is rebuilt weekly too while its lines are the coach's (`coachOwnsLines`: 'coach' mode and the GM took the coach's lines as they came, or never set any); the rebuild keeps a feud pair the GM split apart. A board the GM drew himself is never touched. Saved additively; an old save with a GM board keeps it.
+- Opening lines: every head coach (the GM's included) sets his club's lines when a career starts and when a new season begins, instead of the generator's overall-order lines.
+- Found on the way (`aiTradeProperties.test.ts` went red on the changed trajectories): an AI deal agreed days earlier could still close after injuries or other moves had thinned the seller to four D, breaking the rosterShort floor the GM is held to. `leagueDealStillValid` now lets such talks fizzle (F 8 / D 4).
+- Also found (`deadlineClock.test.ts` save/reload went red): four day-keyed caches (production reads, skater-core ranks, pick-slot ranks, and the asks built on them) did not notice deadline-day trades made by the clock, so a GM who saved after a trade saw different asks and pick slots than one who played on. They are now keyed on the transaction count as well.
+
+**After** (new read, new builder; a new career now opens with these lines too):
+
+| | generated, coach lines | mod, coach lines |
+|---|---|---|
+| top-9 lines reading "Nobody to finish" | **0.3%** | **0%** |
+| ...of those, a finisher was on the line | 0% | - |
+| top-9 lines with no finisher | 1.6% | 1.0% |
+| ...avoidable | **0%** | **0%** |
+| poor chemistry L1 / L2 / L3 / L4 | 5 / 5 / 15 / 48% | 9 / 9 / 13 / 44% |
+| checkers per 4th line | 1.64 (was 1.26) | 1.63 (was 1.59) |
+
+Fourth lines: checkingLine 47% (generated) / 56% (mod), thinFinish 16% / 19%, noScorer 2% / 0%. They read "poor" by score, which is what a fourth line is, and say why. The remaining finisher-less top-nine lines belong to clubs whose twelve hold fewer than three finishers (7 of 192 generated, 1 of 32 mod).
+
+**Calibration and fairness** (one regular season each, real Career, quick sim; before → after): goals per game 6.227 → 6.229 and 6.213 → 6.152 (generated), 6.774 → 6.768 (mod; target 6.13, the mod ran high before). League average top-nine chemistry (each column on its own read): AI 51.5 → 59.4, 52.6 → 60.3, 50.1 → 61.3. The GM's club left to its coach: 40.1 → 59.5, 59.3 → 64.3, 49.5 → 54.7 (the AI clubs' 59.4 / 60.3 / 61.3: same builder; the mod gap is that one roster). Tests: `src/engine/league/coachLines.test.ts`. Screenshot walk: `scripts/dev/lines-snap.mjs`.
+
+**Open.** A GM in 'coach' mode who once edits a line owns the whole board from then on (pressing "Ask the coach to set lines" hands it back). The importer's and generator's `buildLines` still fill lines by overall; the coach replaces them at career start, so only farm and junior clubs keep them.

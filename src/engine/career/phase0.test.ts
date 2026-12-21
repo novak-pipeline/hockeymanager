@@ -349,7 +349,7 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
       for (const line of team.lines.forwards) {
         const ids = line.map((x: unknown) => x as string)
         const players = ids.map((id: string) => c.data.players.get(id)).filter(Boolean)
-        const syn = lineSynergy(players).multiplier
+        const syn = lineSynergy(players, { finishBar: c.leagueFinishBar() }).multiplier
         if (syn === 1) continue
         const combined = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids) * syn))
         const chemOnly = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids)))

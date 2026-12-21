@@ -831,7 +831,7 @@ import {
   type FarmPlayoffResult,
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
-import { lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
+import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
 import { applySystemFit, systemFitRead } from '@engine/league/systemFit'
 import { counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
 import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
@@ -1957,6 +1957,11 @@ const WHY_TWO_FOR_ONE_SHARE = 0.8
  *  3% of the cap (about $2.8M on a $92M cap), a depth deal. */
 const RELEASE_MAX_CAP_SHARE = 0.03
 
+/** Lines compared for 'the GM took the coach's lines as they came' (setLines). */
+function linesSignature(l: Lines): string {
+  return JSON.stringify([l.forwards, l.defensePairs, l.goalies, l.powerPlayUnits, l.penaltyKillUnits])
+}
+
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -2533,6 +2538,8 @@ export class Career {
       // The coach owns the system: derive each NHL team's tactics from its head
       // coach's tactical profile, adapted to that roster.
       this.applyCoachSystems()
+      // Every head coach sets his opening lines (the GM's too, until he draws his own).
+      this.reoptimizeAiLines(0)
 
       const odds = buildPreseasonOdds({
         teams: this.teamDescriptors(),
@@ -3246,7 +3253,28 @@ export class Career {
       historyLeagueLabel: this.historyLeagueLabel(),
       salaryCap: this.userTeam.finances.salaryCap,
       dealYear: this.dealYear,
+      finishBar: this.leagueFinishBar(),
     }
+  }
+
+  /**
+   * The league's finishing bar (archetypes.finishBarOf over every NHL club's
+   * dressed forwards): who the chemistry read and the coach's line building
+   * count as a man who can finish. One bar for the whole league. Read fresh
+   * from the lines every time (a few hundred players), so a loaded save sims
+   * exactly like the career it came from.
+   */
+  leagueFinishBar(): number {
+    const fwds: Player[] = []
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      for (const line of t.lines.forwards) for (const id of line) {
+        const p = this.data.players.get(id)
+        if (p) fwds.push(p)
+      }
+    }
+    return finishBarOf(fwds)
   }
 
   /**
@@ -4493,6 +4521,7 @@ export class Career {
     // well was an edge the AI could never have — or answer. The world plays
     // by one set of rules now; pinned seed expectations were re-measured.
     const synergyCache = new Map<string, number>()
+    const chem = { finishBar: this.leagueFinishBar() }
     const synergyFor = (ids: string[], kind: UnitKind): number => {
       const key = [...ids].sort().join('|')
       const hit = synergyCache.get(key)
@@ -4500,7 +4529,7 @@ export class Career {
       const players = ids.map((id) => this.data.players.get(id as PlayerId)).filter((p): p is Player => p !== undefined)
       let mult: number
       if (kind === 'forward') {
-        mult = lineSynergy(players).multiplier
+        mult = lineSynergy(players, chem).multiplier
       } else {
         mult = pairSynergy(players).multiplier
       }
@@ -11663,20 +11692,28 @@ export class Career {
   }
 
   /**
-   * Re-optimise every AI club's lines from its head coach's read (skill + form +
-   * morale + condition), so combinations evolve through the season. Runs weekly;
-   * never touches the user's lineup (the GM owns that). Deterministic per (seed, day).
+   * Re-optimise every club's lines from its head coach's read (skill + form +
+   * morale + condition), so combinations evolve through the season. Runs weekly.
+   * The user's club is included only while its lines are the coach's to run
+   * ('coach' mode and the GM has not drawn his own board, coachOwnsLines): one
+   * builder for the whole league, so an AI club's coach never has an edge on a
+   * GM who leaves the lines to his. A board the GM set is never touched.
+   * Deterministic per (seed, day).
    */
   private reoptimizeAiLines(day: number): void {
     this.data.league.teams.forEach((teamId, idx) => {
-      if ((teamId as string) === (this.userTeamId as string)) return
+      if ((teamId as string) === (this.userTeamId as string) && !(this.lineManagementMode === 'coach' && this.coachOwnsLines)) return
       const team = this.data.teams.get(teamId)
       if (!team) return
       const coach = this.getTeamStaff(teamId as string).headCoach
       const roster = team.roster.map((id) => this.resolve(id))
       if (roster.length < 18) return // too thin to bother; repairLines will cope
-      const res = coachSetLineup({ roster, coach, rng: new Rng(deriveSeed(this.seed, 9271, day * 100 + idx)) })
+      const res = coachSetLineup({ roster, coach, rng: new Rng(deriveSeed(this.seed, 9271, day * 100 + idx)), finishBar: this.leagueFinishBar(), system: team.coachSystem ?? null })
       team.lines = res.lines
+      // The GM's coach keeps a pair the GM split apart (feudArc).
+      if ((teamId as string) === (this.userTeamId as string)) {
+        for (const arc of this.feud.arcs) if (arc.status === 'cooling' && arc.choice === 'split') this.keepFeudApart(arc)
+      }
     })
   }
 
@@ -12976,7 +13013,7 @@ export class Career {
     // ── wider world: sim other leagues' games on this match day ──────────
     this.tickWorld(nextDay)
     // ── AI coaches re-jig their lines weekly so combinations evolve with form,
-    //    morale and health (the user's own lines are never touched). ───────────
+    //    morale and health (the user's only while his coach runs them). ───────────
     if (Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
       this.reviewAiFarmPromotions(nextDay)
       this.returnJuniorBoundTeens()
@@ -20188,6 +20225,8 @@ export class Career {
     // the map retires (announced) or is listed as a free agent. Runs last, after
     // every roster op for the new season has settled.
     this.reconcileOrphans()
+    // Every head coach sets his lines for the new season (the GM's while he leaves them to him).
+    this.reoptimizeAiLines(0)
 
     this.pushNews(
       'league',
@@ -20236,7 +20275,15 @@ export class Career {
     }
     // The board as the GM drew it: what 'fillGaps' restores to as men come back.
     this.gmBoard = structuredClone(team.lines)
+    // Taking the coach's lines as they came keeps them his to run; any change is the GM's board.
+    this.coachOwnsLines = this.lastCoachLines !== null && linesSignature(team.lines) === this.lastCoachLines
   }
+
+  /** The user's lines are the coach's to run (see reoptimizeAiLines). True
+   *  until the GM sets a board of his own; saved additively. */
+  private coachOwnsLines = true
+  /** Signature of the lines the coach last built for the GM (coachSetLines). */
+  private lastCoachLines: string | null = null
 
   /** The user's line board as he last set it himself (setLines). In 'fillGaps'
    *  mode a man the injuries moved goes back to the slot the GM gave him as
@@ -20308,6 +20355,7 @@ export class Career {
     this.userTeam.lines = structuredClone(setup.lines)
     repairLines(this.userTeam, this.data.players)
     this.gmBoard = structuredClone(setup.lines)
+    this.coachOwnsLines = false
     return { ok: true }
   }
 
@@ -29498,7 +29546,9 @@ export class Career {
   private pickSlotOf(pk: DraftPick): number {
     if (pk.overall !== undefined) return pk.overall
     // One strength table per read: a trade screen lists hundreds of picks.
-    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}`
+    // Keyed on the transaction count too: deadline day trades by the clock, and a
+    // table from 8 am is stale by the buzzer (and differs from a reloaded save's).
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.transactionLedger.counter}`
     if (this.slotRanks?.key !== key) this.slotRanks = { key, ranks: this.strengthRanks() }
     return Math.round(expectedOverallPick(pk.round, this.slotRanks.ranks.get(pk.originalTeamId as string)))
   }
@@ -32110,14 +32160,17 @@ export class Career {
 
   /* ───────────── production value (docs/VALUE.md §2) ───────────── */
 
-  private productionCache: { year: number; day: number; phase: string; stage: string; reads: Map<string, ProductionRead> } | null = null
+  private productionCache: { year: number; day: number; phase: string; stage: string; tx: number; reads: Map<string, ProductionRead> } | null = null
 
   /** Every NHL-roster player's stat-sheet read, rebuilt once a day. */
   private productionReads(): Map<string, ProductionRead> {
     const c = this.productionCache
     const stage = this.offseason?.stage ?? ''
-    if (c && c.year === this.year && c.day === this.currentDay && c.phase === this.phase && c.stage === stage) return c.reads
-    const key = { year: this.year, day: this.currentDay, phase: this.phase as string, stage: stage as string }
+    // The transaction count too: a man traded on deadline day reads his new
+    // club's minutes, the same as a save reloaded after the trade would.
+    const tx = this.transactionLedger.counter
+    if (c && c.year === this.year && c.day === this.currentDay && c.phase === this.phase && c.stage === stage && c.tx === tx) return c.reads
+    const key = { year: this.year, day: this.currentDay, phase: this.phase as string, stage: stage as string, tx }
     // Install the (empty) cache first: the inputs read ratings only, but a
     // re-entrant value read during the build must not recurse.
     this.productionCache = { ...key, reads: new Map() }
@@ -32303,7 +32356,8 @@ export class Career {
 
   /** Every NHL club ranked by its top nine skaters alone (1 = best). */
   private skaterCoreRanks(): Map<string, number> {
-    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.offseason?.faDay ?? 0}`
+    // Keyed on the transaction count too (see pickSlotOf).
+    const key = `${this.year}|${this.phase}|${this.currentDay}|${this.offseason?.stage ?? ''}|${this.offseason?.faDay ?? 0}|${this.transactionLedger.counter}`
     if (this.skaterCoreCache?.key === key) return this.skaterCoreCache.ranks
     const rows = this.data.league.teams.map((tid) => {
       const t = this.data.teams.get(tid)!
@@ -32664,6 +32718,19 @@ export class Career {
     const owns = (owner: TeamId, pk: DraftPick): boolean => this.picks.some((x) =>
       x.year === pk.year && x.round === pk.round && x.originalTeamId === pk.originalTeamId && x.ownerTeamId === owner)
     if (!d.picks.every((pk) => owns(buyer.id, pk)) || !(d.sellerPicks ?? []).every((pk) => owns(seller.id, pk))) return false
+    // Talks open days before they close, and rosters move meanwhile: neither club
+    // goes through with a deal that now leaves it short up front or on the blue
+    // line (evaluateProposal's rosterShort floor, F 8 / D 4 on the NHL roster).
+    const grp = (id: PlayerId): 'F' | 'D' | 'G' => {
+      const pos = this.data.players.get(id)?.position
+      return pos === 'D' ? 'D' : pos === 'G' ? 'G' : 'F'
+    }
+    const shortAfter = (t: Team, gone: PlayerId[], come: PlayerId[]): boolean => (['F', 'D'] as const).some((g) => {
+      const net = gone.filter((id) => grp(id) === g).length - come.filter((id) => grp(id) === g).length
+      const left = t.roster.filter((id) => !gone.includes(id) && grp(id) === g).length + come.filter((id) => grp(id) === g).length
+      return net > 0 && left < (g === 'F' ? 8 : 4)
+    })
+    if (shortAfter(seller, d.playerIds, d.buyerPlayerIds ?? []) || shortAfter(buyer, d.buyerPlayerIds ?? [], d.playerIds)) return false
     // Talks open days before they close: a club that has climbed into the race
     // since does not go through with selling a core man (contenderKeepsCore).
     if (d.shape !== 'hockey' && d.shape !== 'pickSwap' && this.phase === 'regularSeason') {
@@ -38586,7 +38653,7 @@ export class Career {
       .map((line, idx) => {
         const players = line.map((id) => this.data.players.get(id as PlayerId)).filter((p): p is Player => !!p)
         if (players.length !== 3) return null
-        const syn = lineSynergy(players)
+        const syn = lineSynergy(players, { finishBar: this.leagueFinishBar() })
         return { idx, score: Math.round(syn.score), reason: syn.notes[0] ?? 'balanced group' }
       })
       .filter((r): r is { idx: number; score: number; reason: string } => r !== null)
@@ -45128,7 +45195,8 @@ ${owner}`, {
     // result is stable within a save but changes when the coach changes.
     const coachSeed = deriveSeed(this.seed, 7700, this.year)
     const rng = new Rng(coachSeed)
-    const result = coachSetLineup({ roster, coach, rng })
+    const result = coachSetLineup({ roster, coach, rng, finishBar: this.leagueFinishBar(), system: this.userTeam.coachSystem ?? null })
+    this.lastCoachLines = linesSignature(result.lines)
 
     // Snapshot the temp lines into the view via buildTacticsView on a temporary
     // Team shell — reuse the existing view builder (handles slot labels, badges,
@@ -49234,6 +49302,7 @@ ${owner}`, {
       ...(this.outOfBodies ? { outOfBodies: this.outOfBodies } : {}),
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
+      coachOwnsLines: this.coachOwnsLines,
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       boardState: structuredClone(this.boardState),
       rivalriesState: structuredClone(this.rivalriesState),
@@ -49628,6 +49697,8 @@ ${owner}`, {
       career.lineSetups = structuredClone(snapshot.lineSetups) as typeof career.lineSetups
     }
     if (snapshot.gmBoard) career.gmBoard = structuredClone(snapshot.gmBoard)
+    // An old save: a GM who set a board of his own keeps it.
+    career.coachOwnsLines = snapshot.coachOwnsLines ?? !snapshot.gmBoard
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
     career.outOfBodies = snapshot.outOfBodies ?? ''
