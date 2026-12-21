@@ -22,7 +22,7 @@ store page: *buy it once; every season is a free update, and your save carries o
 
 | Part | What it is in the code today | What the update does |
 |---|---|---|
-| **The fictional league, rolled forward** | There is no shipped database file. `generateLeague` (`src/data/generate.ts`) builds the fictional league from a seed when a career starts. It opens in `LEAGUE_RULES.startYear` (2025, so the 2025-26 season) at `LEAGUE_RULES.salaryCap` ($88M). Draft classes are generated each summer in-career (`src/engine/league/offseason.ts`), so a running career always gets a new class. | Move the opening season forward one year (`startYear`, `edition`). If Max agrees (§6), let the fictional cap follow the real one; that needs the generator's salary curve tied to the cap first (§4, item 3). Check that the generated draft class still looks like the last real draft (age, position and nation mix), measurement only. |
+| **The fictional league, rolled forward** | There is no shipped database file. `generateLeague` (`src/data/generate.ts`) builds the fictional league from a seed when a career starts. It opens in `LEAGUE_RULES.startYear` (2025, so the 2025-26 season) at `LEAGUE_RULES.salaryCap` ($95.5M). Draft classes are generated each summer in-career (`src/engine/league/offseason.ts`), so a running career always gets a new class. | Move the opening season forward one year (`startYear`, `edition`). If Max agrees (§6), let the fictional cap follow the real one; that needs the generator's salary curve tied to the cap first (§4, item 3). Check that the generated draft class still looks like the last real draft (age, position and nation mix), measurement only. |
 | **Rules and CBA changes, as data** | **Built today:** `src/data/leagueRules.ts` holds the rules edition: the opening season, the fictional cap, cap growth (4.5%), the floor ratio (73.9%), the league minimum, entry-level and two-way figures, the hard roster limit (26) and the trade AI's soft limit (23). The engine reads these values. Each rule is marked with when a change reaches a running career (see §3). Still constants in code: contract terms (`MAX_TERM_RESIGN` 8 / `MAX_TERM_UFA` 7 in `career.ts`), the max contract (20% of the cap, `economy.ts`), the ELC bonus limit, and the 82-game schedule shape in the generator. | Edit the edition. Move the remaining CBA numbers into it first (§4, item 1). The 2025 CBA extension changes several of them; as reported, it brings an 84-game season and shorter maximum terms from 2026-27, and fixed caps of $104.0M (2026-27) and $113.5M (2027-28). Check those against the published CBA text before encoding them. |
 | **Engine calibration, refreshed** | `src/calibrate/targets.json` comes from 60 games of 2023-24 play-by-play (`importNhl.ts`, raw cache git-ignored). `matchTargets.json` and the realism scorecard (`npm run scorecard`) hold the match bands; `NHL_STANDINGS_TARGETS` (`src/calibrate/index.ts`) holds the standings bands. The aging curves in `K:\nhl-data` cover 2005-06 to 2024-25, outside the repo, used for measurement only. | Add the season that just ended: re-derive targets, extend the aging table one season, append the standings season, re-run the scorecard and the 10-season autopilot, and tune only where a band is missed. Ship the maths, never the data (DATA-SOURCES.md). MoneyPuck stays off limits. |
 | **New writing** | Player-facing prose lives in variant pools (`*Pools.ts`, `*Words.ts`, `inboxBeats.ts`, `beatPools.ts` and others). It is measured by the prose audit (`src/engine/story/proseAudit.harness.test.ts`) and written to the `game-writing` skill. Localization (`docs/LOCALIZATION.md`) is running now. | Deepen the pools the prose audit shows as most repeated. Add new decision events toward the 50 target (RELEASE-PLAN 2b #3). Every new line goes through the localization flow, so a translated build never shows English holes. |
@@ -130,8 +130,8 @@ writing 2-3, release and notes 1-2, hotfix 1). The first one is about **12-15**,
 | May change (with a patch note) | May not change |
 |---|---|
 | Engine tuning: games simmed after the update play by the new numbers | Rosters, players, ratings, contracts or caps already in the save |
-| Rules marked `onLoad` in `RULE_TIMING` (floor ratio, minimum, entry-level, two-way, roster limits), from the next day | Rules marked `newCareers` (opening season, opening cap): those are new careers only |
-| Rules marked `nextRollover` (cap growth, the real-cap track `realCaps`), from next summer | Past stats, history, awards, the chronicle |
+| Rules marked `onLoad` in `RULE_TIMING` (floor ratio, entry-level, two-way, roster limits), from the next day | Rules marked `newCareers` (opening season, opening cap): those are new careers only |
+| Rules marked `nextRollover` (cap growth, the real-cap track `realCaps`, the minimum and terms by season), from next summer | Past stats, history, awards, the chronicle |
 | New writing; UI; fixes | Ids (player, team, pick) or the meaning of a stored field |
 | New optional systems that start empty or off in an old save | Dropping or renaming a snapshot field; changing the envelope to `version: 2` without a migration chain in `validateSnapshot` |
 | A rule-flag migration with one inbox note saying what changed | A migration that runs silently and changes a GM decision |
@@ -365,3 +365,50 @@ to a paid yearly edition.
   3.07, best points % .716 vs .693, worst .410 vs .408, spread .070 vs .070; the top scorer 89 vs 94 points, top
   goals 51 vs 51. Per-game rates unchanged, season totals scale with the games.
 
+### Built 2026-12-21: the real rules, season by season
+
+The edition said 2025-26 but opened at $88M, the 2024-25 ceiling, so July 1 2026 jumped $16M. Now, in `leagueRules.ts`:
+
+| Rule | Figure | Certainty and source (read 2026-12-21) |
+|---|---|---|
+| 2025-26 cap, floor | $95.5M, $70.6M | Confirmed: nhl.com, "NHL, NHLPA announce team payroll ranges for next 3 seasons" |
+| 2026-27 cap, floor | $104.0M, $76.9M | Confirmed: nhl.com |
+| 2027-28 cap, floor | $113.5M, $83.9M | **Projected** in the same January 2025 note ("subject to potential minor adjustments"). Check in spring 2027 |
+| Minimum salary | $775k 2025-26, $850k, $900k, $950k, $1.0M 2029-30 | Confirmed: nhl.com, "new collective bargaining agreement details" |
+| Longest terms | 8/7, then 7/6 | Confirmed: same page |
+| The day 7/6 starts | September 16, 2026 | Reported (AP, September 15 2026: clubs signing eight-year deals before the deadline). One search result said July 1. The agreement's own text was not read |
+| 84 games, at most four preseason games | from 2026-27 | Confirmed: same page |
+| After 2027-28 (cap), after 2029-30 (minimum) | +4.5% a year; the minimum moves with the cap | Our own assumption |
+
+- **Which signings fall under which.** The minimum goes with the season a deal **starts** in: every deal of the summer of
+  2026, and an extension signed during 2025-26, pays at least $850k. The terms go with the day a deal is **signed**: the
+  whole summer of 2026 still signs at 8 and 7; 7 and 6 begin when 2026-27 opens at camp (September 15 here, a day early).
+  Not modelled: a club's own man must have been on its roster at the trade deadline to get the seventh year.
+- **Deals already signed stay as signed.** `Contract.signedMinimum` marks a deal the new minimum has passed, so it is
+  neither raised nor taken for farm pay. A man on farm pay who is called up gets the new minimum.
+- **The GM is told** by one mail in June, only in a summer when something changes (`FO_RULES_*`).
+- **Mods.** `rules.minSalary`, `rules.maxTermOwnClub`, `rules.maxTermFreeAgent` win for the whole career. A mod with a cap of
+  its own keeps the old behaviour (a minimum that moves with its cap, 8/7). A mod at the real cap of its season follows
+  the real rules. A mod with no `salaryCap` now opens at $95.5M. A database opened the summer before its season no
+  longer has its own cap raised again on July 1.
+- **Running careers.** The cap in the save never moves on load. An $88M 2025-26 career is still on the track (`pastCaps`)
+  and takes $104M on July 1 2026 as before, so nobody ends up over a lower cap. The season a save is in keeps its $750k
+  minimum and 8/7; a save made in June takes the new minimum for that summer's deals.
+- **Next yearly update:** when `startYear` moves on, add the old opening cap to `pastCaps` and check the 2027-28 figure.
+
+Measured with `src/engine/audit/leagueRules.harness.test.ts` (autopilot, seeds 2029, 7 and 41, and the real-roster
+mod; three opening nights each; 0 critical issues in every run). Generated figures are the mean of the three seeds;
+"under floor" and "over cap" are clubs, summed over the three seeds (96 clubs).
+
+| | Before | After |
+|---|---|---|
+| Payroll on opening night, 2025-26 / 26-27 / 27-28 | 90.0 / 81.0 / 80.4% | 90.0 / 85.4 / 82.4% |
+| Clubs under the floor | 0 / 15 / 34 | 0 / 1 / 24 |
+| Clubs over the cap | 0 / 2 / 0 | 0 / 4 / 0 |
+| Mean room on July 1, 2026 / 2027 | $31.0M / $30.3M | $24.8M / $25.0M |
+| Average term, summers 2026 / 2027 | 2.53 / 2.30 years | 2.77 / 2.48 years |
+| UFAs signed, summers 2026 / 2027 | 100 / 100% | 98.7 / 97.7% |
+| Mod: payroll, 2026-27 / 27-28 / 28-29 | 92.0 / 86.1 / 86.7% | 92.0 / 86.3 / 86.9% |
+| Mod: UFAs signed, 2027 / 2028 | 88.1 / 94.3% | 86.3 / 89.9% |
+
+Still open: two dozen generated clubs (of 96) open 2027-28 under the floor, and the lowest club in one seed was at 56%.

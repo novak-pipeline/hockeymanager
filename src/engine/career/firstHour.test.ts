@@ -187,7 +187,7 @@ describe('the June window', () => {
     pressUntil(c, at('2026-07-01'))
     expect(cap()).toBeGreaterThan(june)
     const mail = c.getInbox().items.find((n) => n.headline.startsWith('The cap goes up to'))
-    expect(mail?.body).toContain('up from $88 million')
+    expect(mail?.body).toContain('up from $95.5 million')
     expect(mail?.body).not.toMatch(/[{}]|undefined|NaN/)
   })
 })

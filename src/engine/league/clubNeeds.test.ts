@@ -3,11 +3,14 @@
  * stated need TRUE: the club pays more for the man who answers it, the AI
  * market reads the same list, and the list is what the trade evaluation uses.
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { generateLeague, type LeagueData } from '@data/generate'
 import type { DraftPick, Player, PlayerId, Team } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
+import { DEFAULT_SALARY_CAP } from '@data/generate'
+import { SALARY_SCALE_BASE_CAP } from '@data/leagueRules'
+import { setCeiling, setWageIndex } from './economy'
 import { clubNeeds, needFitMultiplier, needMetBy, MAX_NEEDS, NEED_FIT_BONUS, urgencyWord, type ClubNeed, type NeedPosture } from './clubNeeds'
 import {
   arrivalValue, clubDepthOf, clubPickValue, evaluateProposal, judgePackages, lensNeeds, pickValue, playerValue, rosterCapUsed,
@@ -16,6 +19,10 @@ import {
 import { marketNeeds, type MarketClub } from './aiMarket'
 import { buildGmPersona, personaPhilosophy } from './gmPersona'
 import { agmNeedsLine, agmNeedsPool } from './tradeRead'
+
+// The league's contracts are priced at its opening ceiling; a Career installs the matching wage index, so do the same.
+beforeAll(() => { setWageIndex(DEFAULT_SALARY_CAP / SALARY_SCALE_BASE_CAP); setCeiling(DEFAULT_SALARY_CAP) })
+afterAll(() => { setWageIndex(1); setCeiling(0) })
 
 const POSTURES: NeedPosture[] = ['contend', 'retool', 'rebuild']
 const PHIL: Record<NeedPosture, TeamPhilosophy[]> = {

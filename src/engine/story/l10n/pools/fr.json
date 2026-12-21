@@ -148,6 +148,21 @@
       "text2": "La nouvelle année de la ligue a commencé ce matin, et le plafond avec elle : {cap}, contre {old} jusqu'ici. Nous avons {used} d'engagés. C'est encore {over} de trop, à régler avant le match d'ouverture.",
       "src": "717cf986"
     },
+    "fo.rules.both": {
+      "text": "Nouvelles règles de contrat pour {season}",
+      "text2": "Deux choses changent. Un contrat qui commence en {season} doit valoir au moins {min}, contre {was} jusqu'ici. Et à l'ouverture du camp, la durée maximale passe à {own} ans pour votre propre joueur et à {fa} pour tout autre joueur. Avant le camp, les anciennes limites tiennent encore : {ownWas} et {faWas}. Les contrats déjà signés ne bougent pas.",
+      "src": "92b9401f"
+    },
+    "fo.rules.terms": {
+      "text": "Nouvelles règles de contrat pour {season}",
+      "text2": "À l'ouverture du camp, la durée maximale passe à {own} ans pour votre propre joueur et à {fa} pour tout autre joueur. Avant le camp, les limites actuelles tiennent encore : {ownWas} et {faWas}. Les contrats déjà signés ne bougent pas.",
+      "src": "654926f1"
+    },
+    "fo.rules.min": {
+      "text": "Le salaire minimum passe à {min}",
+      "text2": "Un contrat qui commence en {season} doit valoir au moins {min}, contre {was} jusqu'ici. Les contrats déjà signés ne bougent pas.",
+      "src": "dbec30cd"
+    },
     "fo.welcome.summer": {
       "text": "Bienvenue à la direction de {team}",
       "text2": "Le repêchage est passé et l'été vous appartient : dirigez le camp de développement, prolongez ceux que vous voulez garder, travaillez le marché du 1er juillet et choisissez vos 23 au sortir du camp d'entraînement. La saison jugera tout ça.",

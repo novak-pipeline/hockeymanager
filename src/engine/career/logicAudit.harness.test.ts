@@ -130,7 +130,7 @@ describe.skipIf(!process.env.LA_RUN)('logic audit', () => {
           if (healthy((p) => p.position === 'G') < 1) flag('books: no healthy goalie', who)
           for (const p of roster) {
             if (p.contract.yearsRemaining < 1) flag('books: rostered in season with no years left', `${who} ${p.name}`)
-            if (p.contract.salary < leagueMinSalary() * 0.99) flag('books: NHL man under the league minimum', `${who} ${p.name} (${p.age}) ${M(p.contract.salary)}${(p.contract as any).entryLevel ? ' ELC' : ''}${p.contract.twoWay ? ' two-way' : ''}`)
+            if (p.contract.salary < Math.min(leagueMinSalary(), p.contract.signedMinimum ?? Infinity) * 0.99) flag('books: NHL man under the league minimum', `${who} ${p.name} (${p.age}) ${M(p.contract.salary)}${(p.contract as any).entryLevel ? ' ELC' : ''}${p.contract.twoWay ? ' two-way' : ''}`)
           }
         }
         for (const p of roster) {

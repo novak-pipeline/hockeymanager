@@ -38,6 +38,23 @@ export const FO_CAP_UP_OVER: ContentVariant = {
   text2: `The new league year started this morning, and the cap with it: {cap}, up from {old}. We have {used} committed. That's still {over} over, and it has to be fixed by opening night.`,
 }
 
+/* ── next season's contract rules, in June ── slots: {season} {min} {was} {own} {fa} {ownWas} {faWas} */
+export const FO_RULES_BOTH: ContentVariant = {
+  id: 'fo.rules.both',
+  text: `New contract rules for {season}`,
+  text2: `Two things change. A deal that starts in {season} has to pay at least {min}, up from {was}. And once camp opens, the longest contract drops to {own} years for your own player and {fa} for anyone else's. Sign before camp and the old limits still hold: {ownWas} and {faWas}. Contracts already signed stay as they are.`,
+}
+export const FO_RULES_TERMS: ContentVariant = {
+  id: 'fo.rules.terms',
+  text: `New contract rules for {season}`,
+  text2: `Once camp opens, the longest contract is {own} years for your own player and {fa} for anyone else's. Sign before camp and today's limits still hold: {ownWas} and {faWas}. Contracts already signed stay as they are.`,
+}
+export const FO_RULES_MIN: ContentVariant = {
+  id: 'fo.rules.min',
+  text: `League minimum goes to {min}`,
+  text2: `A deal that starts in {season} has to pay at least {min}, up from {was}. Contracts already signed stay as they are.`,
+}
+
 /* ── July 1 ── slots: {total} {signings} {top} {spender} {spend} {gm} {gmStyle} */
 export const FO_FRENZY: ContentVariant = {
   id: 'fo.frenzy',
@@ -124,7 +141,7 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 
 /** Every variant above, as one pool — for the translation check and the coverage table. */
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
-  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),
 ]

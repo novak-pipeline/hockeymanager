@@ -31,15 +31,13 @@
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
-import { askModifierFor, ceilingNow, goalieMarketFor, indexed, maxContract, talentShift, wageIndex } from './economy'
+import {
+  askModifierFor, ceilingNow, goalieMarketFor, indexed, leagueMinSalary, maxContract, maxTermFreeAgent, maxTermOwnClub, talentShift, wageIndex,
+} from './economy'
 import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
-import { LEAGUE_RULES } from '@data/leagueRules'
+import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP } from '@data/leagueRules'
 
-/** Cheapest legal contract in BASE-YEAR dollars; asks never fall below the
- *  indexed value ({@link leagueMinSalary}). */
-const LEAGUE_MIN_SALARY = LEAGUE_RULES.leagueMinSalary
-/** Today's league minimum — the base minimum moved with the cap. */
-export const leagueMinSalary = (): number => indexed(LEAGUE_MIN_SALARY)
+export { leagueMinSalary, maxTermFreeAgent, maxTermOwnClub }
 /** Today's entry-level AAV (base $900k) — moved with the cap. */
 export const entryLevelSalary = (): number => indexed(LEAGUE_RULES.entryLevelSalary)
 /** Contracts below this are two-way deals (minor-league assignable). */
@@ -52,10 +50,6 @@ const NTC_MIN_SALARY = 4_500_000
 const NTC_MIN_YEARS = 3
 /** Hard roster ceiling enforced by signPlayer. */
 export const MAX_ROSTER_SIZE = LEAGUE_RULES.maxRosterSize
-/** CBA contract-length ceilings (rules edition): a club can offer its OWN player
- *  one more year than an outside team can offer a UFA (8 vs 7). */
-export const MAX_TERM_OWN_CLUB = LEAGUE_RULES.maxTermOwnClub
-export const MAX_TERM_FREE_AGENT = LEAGUE_RULES.maxTermFreeAgent
 /**
  * Year-over-year growth of the ceiling. The NHL's long-run rate is ~4–5%; the
  * current 9%/yr jump ($95.5M → $104.0M → $113.5M) is a one-off escrow catch-up,
@@ -73,18 +67,18 @@ export const grownCap = (salaryCap: number): number =>
 
 /**
  * The NHL's lower limit tracks its upper limit — 2025-26 was $95.5M/$70.6M and
- * 2026-27 is $104.0M/$77.1M, both ~73.9%. So the floor is a RATIO of a club's
+ * 2026-27 is $104.0M/$76.9M, both ~73.9%. So the floor is a RATIO of a club's
  * own ceiling, never a constant: a mod that declares a $104M cap must get a
  * $77M floor, not the $65M one the fictional league happens to use.
  */
 export const CAP_FLOOR_RATIO = LEAGUE_RULES.capFloorRatio
 
 /** The floor for a given ceiling, rounded to the nearest $100k.
- *  `capFloorFor(88e6) === 65_000_000` — the vanilla league does not move. */
+ *  `capFloorFor(95.5e6) === 70_600_000`, the real 2025-26 lower limit. */
 export const capFloorFor = (salaryCap: number): number =>
   Math.round((salaryCap * CAP_FLOOR_RATIO) / 100_000) * 100_000
 
-/** Salary floor for the fictional league's $88M ceiling. Prefer
+/** Salary floor under the ceiling the fictional league opens at. Prefer
  *  {@link capFloorFor} anywhere a club's own ceiling is in hand. */
 export const CAP_FLOOR = capFloorFor(LEAGUE_RULES.salaryCap)
 
@@ -240,7 +234,7 @@ export function capHitFor(p: Player, summerOf?: number): number {
 export function onNhlSideOfDeal(player: Player): boolean {
   const c = player.contract
   const min = leagueMinSalary()
-  if (c.salary >= min) return false
+  if (onNhlPay(player)) return false
   if (c.minorSalary === undefined) c.minorSalary = c.salary
   c.salary = min
   c.twoWay = true
@@ -248,7 +242,25 @@ export function onNhlSideOfDeal(player: Player): boolean {
 }
 
 /** What a man would count against the cap on the big club today (see {@link onNhlSideOfDeal}). */
-export const nhlCapHit = (player: Player): number => Math.max(player.contract.salary, leagueMinSalary())
+export const nhlCapHit = (player: Player): number =>
+  onNhlPay(player) ? player.contract.salary : leagueMinSalary()
+
+/** Is his deal an NHL one: at least today's minimum, or the minimum of the day he signed? */
+export function onNhlPay(player: Player): boolean {
+  const c = player.contract
+  return c.salary >= Math.min(leagueMinSalary(), c.signedMinimum ?? Infinity)
+}
+
+/**
+ * The league minimum goes up: a deal already signed at the old one stays as signed. Marks every NHL deal the new
+ * minimum would otherwise lift ({@link onNhlSideOfDeal}). `was` is the minimum those deals were signed under.
+ */
+export function keepSignedMinimums(players: Iterable<Player>, was: number, now: number): void {
+  for (const p of players) {
+    const c = p.contract
+    if (c.salary < now && c.signedMinimum === undefined && c.salary >= was) c.signedMinimum = was
+  }
+}
 
 /** Remaining cap room, computed from the live roster (not the cached value). */
 export function capSpace(team: Team, players: Map<PlayerId, Player>): number {
@@ -264,10 +276,10 @@ function askYears(age: number, ovr: number, rng: Rng): number {
   else base = ovr >= 85 ? 2 : 1
   const years = base + rng.range(-1, 1)
   // Old men sign short: two years at most from 35 and one from 38, a year more
-  // for an elite player. (The ceiling is the open-market maximum, MAX_TERM_FREE_AGENT.)
+  // for an elite player. (The ceiling is the open-market maximum of the day.)
   const elite = ovr >= 85
-  const oldCap = age >= 38 ? (elite ? 2 : 1) : age >= 35 ? (elite ? 3 : 2) : MAX_TERM_FREE_AGENT
-  return Math.min(MAX_TERM_FREE_AGENT, oldCap, Math.max(1, years))
+  const oldCap = age >= 38 ? (elite ? 2 : 1) : age >= 35 ? (elite ? 3 : 2) : maxTermFreeAgent()
+  return Math.min(maxTermFreeAgent(), oldCap, Math.max(1, years))
 }
 
 /** A goalie's price as a share of the cap: a starter's by league tier, and the
@@ -306,12 +318,10 @@ function goalieAsk(player: Player, ovr: number, rng: Rng): number {
   share *= rng.float(0.96, 1.04)
   // In base-year dollars against the ceiling the league opened with, then the
   // wage index and the season he just had, like every other ask.
-  const baseCap = ceilingNow() > 0 ? ceilingNow() / wageIndex() : GOALIE_BASE_CAP
+  const baseCap = ceilingNow() > 0 ? ceilingNow() / wageIndex() : SALARY_SCALE_BASE_CAP
   const m = share * baseCap * wageIndex() * askModifierFor(player)
   return Math.max(leagueMinSalary(), Math.min(maxContract(), roundTo25k(m)))
 }
-/** The ceiling a goalie's share is read against when no Career is installed. */
-const GOALIE_BASE_CAP = 88_000_000
 
 /**
  * Market asking terms. Deterministic per (player, year): the same player asks
@@ -747,7 +757,7 @@ export function aiExtensionOffer(args: {
   const ask = ownClubAsk(player, year)
   const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
   if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return null
-  return { salary: ask.salary, years: Math.min(MAX_TERM_OWN_CLUB, ask.years) }
+  return { salary: ask.salary, years: Math.min(maxTermOwnClub(), ask.years) }
 }
 
 /**
@@ -1212,7 +1222,7 @@ export function marketBidsFor(args: {
   const group = groupOf(player)
   const ovr = playerOverall(player)
   const bids: FaMarketBid[] = []
-  const big = ask.salary >= BIG_FA_SHARE * (clubs[0]?.team.finances.salaryCap ?? 88e6)
+  const big = ask.salary >= BIG_FA_SHARE * (clubs[0]?.team.finances.salaryCap ?? SALARY_SCALE_BASE_CAP)
   for (const c of clubs) {
     if (c.team.roster.length >= MAX_ROSTER_SIZE) continue
     const { gm, posture, room, underFloor } = c
@@ -1405,7 +1415,7 @@ function marketFreeAgencyDay(args: {
   const landedToday = new Map<string, number>()
 
   for (const player of pool) {
-    const decisionDay = args.decisionDayOf ? args.decisionDayOf(player) : faDecisionDay(player, year, userTeam?.finances.salaryCap ?? 88e6)
+    const decisionDay = args.decisionDayOf ? args.decisionDayOf(player) : faDecisionDay(player, year, userTeam?.finances.salaryCap ?? SALARY_SCALE_BASE_CAP)
     if (decisionDay > faDay) continue
     const bids = marketBidsFor({ player, clubs, year, faDay, decisionDay, rng })
     const ub = args.userBids?.get(player.id as string)
@@ -1442,7 +1452,7 @@ function marketFreeAgencyDay(args: {
           }
         }
       }
-      const cap = userTeam?.finances.salaryCap ?? 88e6
+      const cap = userTeam?.finances.salaryCap ?? SALARY_SCALE_BASE_CAP
       if (
         !m.extended && faDay <= OPENING_MARKET_DAYS && faStature(askSalary, cap) === 'top' &&
         ranked[0]!.utility - ranked[1]!.utility <= COIN_FLIP_MARGIN

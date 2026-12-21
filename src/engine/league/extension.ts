@@ -13,7 +13,7 @@
  *   - The extension does not touch the running contract. It takes effect the
  *     following season, and until then it is a commitment against NEXT year's
  *     cap, not this one.
- *   - A club may extend its own player up to eight years.
+ *   - The longest extension is the club's own-player maximum of the day (`maxTermOwnClub`).
  *
  * The DISCOUNT is the part that made the scene interesting, so it is modelled
  * literally: an agent's early-extension overture stamps a time-limited
@@ -27,11 +27,6 @@
 import type { ContractPayYear } from '@domain'
 import type { Player } from '@domain'
 import { TALKS_CALENDAR } from './contractStructure'
-
-/* ────────────────────────── constants ────────────────────────── */
-
-/** A club may extend its own player up to this many years. */
-export const MAX_EXTENSION_YEARS = 8
 
 /* ────────────────────────── types ────────────────────────── */
 

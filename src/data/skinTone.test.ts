@@ -9,10 +9,11 @@ import { generateLeague } from './generate'
 // Re-pinned again 2026-12-20: Pittsburgh's crest became a banner (the triangle echoed a real mark).
 // Re-pinned 2026-12-21: twelve clubs and eleven affiliates renamed (docs/CLUB-NAMES.md), Calgary and LA colours exact.
 // Re-pinned 2026-12-21 again: sweater patterns per club, farm clubs with their own identity (all else in the league identical).
+// Re-pinned 2026-12-21: the ceiling is the real $95.5M. Generated at the old $88M the league still gives the previous hash.
 it('keeps the pre-palette seeded league byte identical, including map entries', () => {
   const data = generateLeague({ seed: 137 })
   const json = JSON.stringify(data, (_, v) => v instanceof Map || v instanceof Set ? [...v] : v)
-  expect(createHash('sha256').update(json).digest('hex')).toBe('39669624e42e814a8aae4967e57793d5ad5e56ec28a4717eefb03e4b87fca013')
+  expect(createHash('sha256').update(json).digest('hex')).toBe('3e0bb32b53662a0a7773efecb918250c69d5305ea1f75ca6e9a2ee85ceaf1aae')
 })
 
 it('keeps explicit swatches and uses a neutral fallback for imports', () => {
