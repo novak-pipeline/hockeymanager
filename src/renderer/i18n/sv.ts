@@ -1294,4 +1294,5 @@ export const sv: PartialMessages = {
   'intl.medal.gold': 'Guld',
   'intl.medal.silver': 'Silver',
   'intl.medal.bronze': 'Brons',
+  'highlights.pointShot': 'Återskapat som ett skott från blå linjen.',
 }

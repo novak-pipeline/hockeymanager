@@ -7252,7 +7252,9 @@ export class Career {
       const goalKinds: HighlightMoment['kind'][] = ['otWinner', 'lateWinner', 'lateEqualizer', 'hatTrick', 'firstGoal', 'fiftieth', 'careerHundred', 'shorthanded', 'prospectGoal']
       let want: ReenactWant | null = null
       if (goalKinds.includes(m.kind)) {
-        want = { kind: 'goal', homeSide: m.homeSide, scorer: m.playerId, period: m.period, strength: m.strength ?? 'ev', assists: m.assists ?? [] }
+        // A defenceman's goal is re-created as a point shot (the engine's D rarely score otherwise).
+        const pointShot = this.data.players.get(asPlayerId(m.playerId))?.position === 'D'
+        want = { kind: 'goal', homeSide: m.homeSide, scorer: m.playerId, period: m.period, strength: m.strength ?? 'ev', assists: m.assists ?? [], ...(pointShot ? { pointShot: true } : {}) }
       } else if (m.kind === 'lateSave' || m.kind === 'shutoutSave') {
         want = { kind: 'save', homeSide: m.homeSide, goalie: m.playerId, period: m.period }
       }
@@ -7265,6 +7267,7 @@ export class Career {
       })
       if (!r) return null
       clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind))
+      if (r.fromPoint && clip) clip.pointShot = true
     }
     return clip
   }

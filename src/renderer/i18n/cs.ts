@@ -1295,4 +1295,5 @@ export const cs: PartialMessages = {
   'intl.medal.gold': 'Zlato',
   'intl.medal.silver': 'Stříbro',
   'intl.medal.bronze': 'Bronz',
+  'highlights.pointShot': 'Zrekonstruováno jako střela od modré čáry.',
 }

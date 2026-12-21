@@ -1295,4 +1295,5 @@ export const ru: PartialMessages = {
   'intl.medal.gold': 'Золото',
   'intl.medal.silver': 'Серебро',
   'intl.medal.bronze': 'Бронза',
+  'highlights.pointShot': 'Воссоздано как бросок от синей линии.',
 }

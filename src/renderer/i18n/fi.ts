@@ -1295,4 +1295,5 @@ export const fi: PartialMessages = {
   'intl.medal.gold': 'Kulta',
   'intl.medal.silver': 'Hopea',
   'intl.medal.bronze': 'Pronssi',
+  'highlights.pointShot': 'Luotu uudelleen siniviivalaukauksena.',
 }

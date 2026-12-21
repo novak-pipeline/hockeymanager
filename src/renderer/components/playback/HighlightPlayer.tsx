@@ -109,6 +109,7 @@ function Highlights({ ask, onClose }: { ask: HighlightAsk; onClose(): void }): J
             <div className="hl-caption">
               <p>{slot.clip.caption}</p>
               <small className="muted">{slot.clip.reenacted ? t('highlights.reenacted') : t('highlights.realTape')}</small>
+              {slot.clip.pointShot && <small className="muted" style={{ display: 'block' }}>{t('highlights.pointShot')}</small>}
             </div>
           )}
           {many && (

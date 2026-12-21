@@ -25,14 +25,16 @@ import { gameLevelAvg } from '@engine/shared/ratingLevel'
 import { agentPeriod } from '@engine/agent/agentSim'
 import { TeamSim, budgetTactics } from '@engine/full/fullSim'
 import type { Ctx } from '@engine/full/types'
+import { GOAL_X, HALF_X, HALF_Y } from '@engine/agent/rink'
 
 /** Finish-chance multiplier while searching (the play is untouched; only the dice on the finish are loaded). */
 export const RE_SCORING = 2
 /**
  * A defenceman's goal: the engine's D shoot from the point and rarely (about 1 shot in 20 in a stretch), so his
- * finish is loaded harder. Even so about half of D goals find no match inside RE_MAX_TRIES (~3 s); the clip then
- * says there is no tape rather than show another man scoring. More tries cost seconds for little (measured: 160 tries
- * found 2 of 4 more at up to 8 s).
+ * finish is loaded harder, and the career asks for a point shot (`pointShot`: TeamSim.pointShooter makes him shoot
+ * whenever he has it out at the point, and a goal released 40 ft out or more is preferred). Measured on ten quick-sim
+ * D goals (seed 99): 6 of 10 matched without it, 9 of 10 with it (8 from the point), most of them faster. A miss
+ * still says there is no tape rather than show another man scoring.
  */
 export const RE_SCORING_D = 8
 /**
@@ -44,9 +46,16 @@ export const RE_MAX_TRIES = 60
 export const RE_STRETCH_S = 90
 /** The beaten goalie's night in the re-enactment (TeamSim.goalieNight: >1 leaks), so the search mostly finds the scoring side. */
 export const RE_LEAKY_GOALIE = 1.5
+/** A release this far from the net (feet) is a point shot. */
+export const RE_POINT_FT = 40
 
 export type ReenactWant =
-  | { kind: 'goal'; homeSide: boolean; scorer: string; period: number; strength: 'ev' | 'pp' | 'sh' | 'en'; assists?: readonly string[] }
+  | {
+      kind: 'goal'; homeSide: boolean; scorer: string; period: number; strength: 'ev' | 'pp' | 'sh' | 'en'; assists?: readonly string[]
+      /** A defenceman's goal re-created as a point shot: he shoots whenever he has it out at the point, and a goal
+       *  released from there is the one kept (RE_POINT_FT). */
+      pointShot?: boolean
+    }
   | { kind: 'save'; homeSide: boolean; goalie: string; period: number }
 
 export interface Reenacted {
@@ -58,6 +67,8 @@ export interface Reenacted {
   tries: number
   /** For a goal: how many of the sheet's assists the re-enactment also credited. */
   assistsMatched?: number
+  /** The goal was released from the point (RE_POINT_FT or more from the net). */
+  fromPoint?: boolean
 }
 
 const REG_PERIOD_S = 1200
@@ -154,6 +165,7 @@ export function reenact(
   const levelAvg = gameLevelAvg(h, a, resolve)
   const scorerIsD = want.kind === 'goal' && resolve(want.scorer as PlayerId)?.position === 'D'
   const tries = opts.maxTries ?? RE_MAX_TRIES
+  let fallback: { stream: GameStream; hit: NonNullable<ReturnType<typeof findMatch>>; k: number } | null = null
   for (let k = 0; k < tries; k++) {
     const ctx: Ctx = {
       rng: new Rng(deriveSeed(opts.seed, 0x7e5, k)),
@@ -167,6 +179,7 @@ export function reenact(
     const as = new TeamSim(a, resolve)
     hs.isHome = true
     if (want.kind === 'goal') (want.homeSide ? as : hs).goalieNight = RE_LEAKY_GOALIE
+    if (want.kind === 'goal' && want.pointShot) (want.homeSide ? hs : as).pointShooter = want.scorer
     // A power-play goal starts a man down for the other side; a shorthanded one a man down for the scorer's.
     if (want.kind === 'goal' && (want.strength === 'pp' || want.strength === 'sh')) {
       const boxedHome = want.strength === 'pp' ? !want.homeSide : want.homeSide
@@ -188,6 +201,11 @@ export function reenact(
       continue // a lineup the engine cannot dress: try the next seed, then give up
     }
     const hit = findMatch(ctx.stream, want, new Set(h.roster.map((id) => id as string)), new Set(h.lines.forwards.flat().concat(h.lines.defensePairs.flat()).map((id) => id as string)))
+    if (hit && want.kind === 'goal' && want.pointShot && !hit.fromPoint) {
+      // his goal, but from in close: kept in case no try finds one from the point
+      fallback ??= { stream: ctx.stream, hit, k }
+      continue
+    }
     if (hit) {
       const bases = streamPeriodBases(ctx.stream)
       return {
@@ -195,10 +213,25 @@ export function reenact(
         at: playAbsT(hit.ev, bases),
         tries: k,
         ...(hit.assistsMatched !== undefined ? { assistsMatched: hit.assistsMatched } : {}),
+        ...(hit.fromPoint ? { fromPoint: true } : {}),
       }
     }
   }
+  if (fallback) {
+    const bases = streamPeriodBases(fallback.stream)
+    return {
+      stream: fallback.stream,
+      at: playAbsT(fallback.hit.ev, bases),
+      tries: fallback.k,
+      ...(fallback.hit.assistsMatched !== undefined ? { assistsMatched: fallback.hit.assistsMatched } : {}),
+    }
+  }
   return null
+}
+
+/** Feet from the release (a stream position, normalised to the half rink) to the net it was shot at. */
+function feetFromNet(p: { x: number; y: number }): number {
+  return Math.hypot(GOAL_X - Math.abs(p.x * HALF_X), p.y * HALF_Y)
 }
 
 function findMatch(
@@ -206,17 +239,24 @@ function findMatch(
   want: ReenactWant,
   homeRoster: ReadonlySet<string>,
   homeDressed: ReadonlySet<string>,
-): { ev: GameEvent; assistsMatched?: number } | null {
+): { ev: GameEvent; assistsMatched?: number; fromPoint?: boolean } | null {
   const isHome = (id: string): boolean => homeDressed.has(id) || homeRoster.has(id)
   if (want.kind === 'goal') {
-    let best: { ev: GameEvent; assistsMatched: number } | null = null
+    let best: { ev: GameEvent; assistsMatched: number; fromPoint: boolean } | null = null
+    // the release of the scorer's last shot: a point-shot re-creation keeps only a goal from out there
+    let release: number | null = null
     for (const e of stream) {
+      if (e.type === 'shot' && (e.shooter as string) === want.scorer) { release = feetFromNet(e.from); continue }
       if (e.type !== 'goal' || (e.scorer as string) !== want.scorer) continue
+      const fromPoint = release !== null && release >= RE_POINT_FT
+      release = null
       if (isHome(e.scorer as string) !== want.homeSide) continue
       // The sheet's strength: a power-play goal is one (the try starts with a man in the box), an even one is even.
       if (e.strength !== want.strength) continue
       const m = (want.assists ?? []).filter((x) => e.assists.some((y) => (y as string) === x)).length
-      if (!best || m > best.assistsMatched) best = { ev: e, assistsMatched: m }
+      // (a point-shot re-creation prefers a goal from the point to any assist match)
+      const better = !best || (want.pointShot && fromPoint !== best.fromPoint ? fromPoint : m > best.assistsMatched)
+      if (better) best = { ev: e, assistsMatched: m, fromPoint }
     }
     return best
   }

@@ -1294,4 +1294,5 @@ export const fr: PartialMessages = {
   'intl.medal.gold': 'Or',
   'intl.medal.silver': 'Argent',
   'intl.medal.bronze': 'Bronze',
+  'highlights.pointShot': 'Recréé comme un tir de la pointe.',
 }

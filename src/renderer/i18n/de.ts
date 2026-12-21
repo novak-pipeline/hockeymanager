@@ -1297,4 +1297,5 @@ export const de: Messages = {
   'intl.medal.gold': 'Gold',
   'intl.medal.silver': 'Silber',
   'intl.medal.bronze': 'Bronze',
+  'highlights.pointShot': 'Nachgestellt als Schuss von der blauen Linie.',
 }

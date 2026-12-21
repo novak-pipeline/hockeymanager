@@ -492,6 +492,8 @@ export function xgAt(x: number, y: number, a: number): number {
  * `screenFt` of the net - shoots: worth `add` more, x`screenK` with the screen. (Estimate, no source in our docs: D take about a quarter to
  * a third of a team's shots on goal.)
  */
+/** Shot worth added for the re-creation's point shooter (TeamSim.pointShooter): enough to beat any pass from out there. */
+export const RE_POINT_SHOT_EV = 5
 export const POINT_SHOT = { on: true, fromFt: 40, halfW: 34, lane: 0.6, screenLane: 0.4, screenFt: 16, add: 0.3, screenK: 1.5 }
 /** SAFE_BACK (Match logic 6): passes toward their blue line - `k` the price of a miss that runs out of the zone, `notReadyK` to a man not set for it. */
 export const SAFE_BACK = { on: true, runFt: 40, highAdv: 55, faceRad: 1.3, marginFt: 5, outV: 6, openFt: 9, reachFt: 5, k: 0.06, notReadyK: 0.3 }
@@ -1527,6 +1529,13 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     if (dN > POINT_SHOT.fromFt && Math.abs(c.y) < POINT_SHOT.halfW && lane >= (screen ? POINT_SHOT.screenLane : POINT_SHOT.lane)) {
       const q = 0.6 + 0.8 * r01(c.player.ratings.technical.slapShot ?? c.player.ratings.technical.wristShot)
       for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + POINT_SHOT.add * q * lane * (screen ? POINT_SHOT.screenK : 1)
+    }
+  }
+  // RE-CREATION point shot (highlights/reenact.ts): a defenceman's goal re-created from the game sheet. The sheet's D,
+  // in the zone and out at the point, puts it on net whenever he has it there. Only reenact sets pointShooter.
+  if (me.sim.pointShooter !== undefined && (c.player.id as string) === me.sim.pointShooter && adv > BLUE_X && !opp.pulled) {
+    if (Math.hypot(a * GOAL_X - c.x, c.y) > POINT_SHOT.fromFt) {
+      for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, 0) + RE_POINT_SHOT_EV
     }
   }
   // FACE_PLAY hard rule (owner: "blind backwards passes should nearly be 0"): no pass to a man more than `blindRad` off his

@@ -1296,6 +1296,7 @@ export const en = {
   'intl.medal.gold': 'Gold',
   'intl.medal.silver': 'Silver',
   'intl.medal.bronze': 'Bronze',
+  'highlights.pointShot': 'Re-created as a shot from the point.',
 } as const
 
 export type MessageKey = keyof typeof en
