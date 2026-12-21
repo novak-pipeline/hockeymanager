@@ -211,7 +211,9 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
       ...(f.tradingOpen ? {} : { disabledReason: f.tradeClosedReason ?? 'Trading is closed' }),
     })
   }
-  if (f?.onNhlRoster) {
+  // Any man in the organisation can be shopped: NHL, farm or held rights
+  // (docs/VALUE.md §6). The clubs that want young players answer for a prospect.
+  if (f && inOrg) {
     out.push({
       id: 'shopAround', label: 'Shop him around', group: 'trade',
       hint: 'Your assistant GM calls round the league and texts you the offers',

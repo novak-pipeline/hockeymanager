@@ -3,6 +3,7 @@ import type { TentpoleView, TradeEvaluation, TradesView } from '../../worker/pro
 import type {
   ClubNeedView,
   ClubNeedsView,
+  MyBlockRowView,
   PickAssetView,
   PlayerBadge,
   TradeAssessmentView,
@@ -13,7 +14,7 @@ import type {
   TradePartnerView,
   TradeRumorView,
 } from '../../engine/career/views'
-import { assetValueTier, marketPackageValue } from '../../engine/league/trades'
+import { assetValueTier, marketPackageValue, type TierHint } from '../../engine/league/trades'
 import { openPhoneTexts } from '../lib/phoneTexts'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { NeedsBoard } from '../components/NeedsBoard'
@@ -88,20 +89,39 @@ const TIER_BLURB: Record<number, string> = {
   0: 'a throw-in',
 }
 
+/** The same tiers for a man priced on what he becomes. */
+const PROSPECT_BLURB: Record<number, string> = {
+  6: 'a once-a-decade talent; nobody moves him',
+  5: 'projects as a star; it would take a haul',
+  4: 'projects to the top of a lineup',
+  3: 'projects as an everyday NHL player, maybe more',
+  2: 'a real chance to make it',
+  1: 'a long way from the NHL',
+  0: 'a long way from the NHL',
+}
+
+const pickHint = (round: number | undefined, slot: number | undefined): TierHint | undefined =>
+  round === undefined ? undefined : { pick: { round, ...(slot !== undefined ? { slot } : {}) } }
+
 function ValueMeter(props: {
   value?: number | undefined
   estimated?: boolean | undefined
   title?: string | undefined
   /** Hide the tier word — for tight rows where the bar alone carries it. */
   compact?: boolean | undefined
+  /** What the number belongs to: a pick says its slot, a prospect what he
+   *  projects to (docs/VALUE.md §4). */
+  hint?: TierHint | undefined
 }): JSX.Element | null {
   if (props.value === undefined) return null
-  const { tier, label, fill } = assetValueTier(props.value)
+  const { tier, label, fill } = assetValueTier(props.value, props.hint)
   const color = TIER_COLOR(tier)
   const lit = Math.max(1, Math.round(fill * METER_SEGMENTS))
   const hover = [
     props.title,
-    `${label} — ${TIER_BLURB[tier] ?? 'a throw-in'}${props.estimated ? '. Your scouts are still guessing at him.' : ''}`,
+    props.hint?.pick
+      ? label
+      : `${label} — ${(props.hint?.prospect ? PROSPECT_BLURB[tier] : TIER_BLURB[tier]) ?? 'a throw-in'}${props.estimated ? '. Your scouts are still guessing at him.' : ''}`,
   ].filter(Boolean).join('\n')
   return (
     <span
@@ -191,7 +211,7 @@ function PickChip(props: { pick: PickAssetView }): JSX.Element {
       {pick.viaAbbr && (
         <span style={{ color: 'var(--muted)', fontSize: 10 }}>(via {pick.viaAbbr})</span>
       )}
-      <ValueMeter value={pick.value} compact />
+      <ValueMeter value={pick.value} compact hint={pickHint(pick.round, pick.pickSlot)} />
     </span>
   )
 }
@@ -380,7 +400,7 @@ function TradeAssetBrowser(props: {
                     {pk.label}
                     {pk.viaAbbr && <span style={{ opacity: 0.7, fontSize: 10 }}> (via {pk.viaAbbr})</span>}
                     <span style={{ marginLeft: 5, display: 'inline-flex', verticalAlign: 'middle' }}>
-                      <ValueMeter value={pk.value} compact />
+                      <ValueMeter value={pk.value} compact hint={pickHint(pk.round, pk.pickSlot)} />
                     </span>
                     {props.needTags?.[pk.id] && <NeedTag label={props.needTags[pk.id]!} title={`${props.needTagTitle ?? ''}: ${props.needTags[pk.id]}`} />}
                   </span>
@@ -514,6 +534,7 @@ function AssetRowButton(props: { p: AssetRow; selected: boolean; compact: boolea
           value={p.tradeValue}
           estimated={p.valueEstimated}
           compact={compact}
+          hint={p.prospect ? { prospect: true } : undefined}
           title={p.valueEstimated ? 'Your scouts’ estimate' : undefined}
         />
         {ntc && <span className="chip chip-danger" style={{ fontSize: 10 }}>NTC</span>}
@@ -1232,8 +1253,8 @@ function ProposeTab(props: {
                 const shopId = [...myPlayerIds][0]!
                 const shopRow = data.myPlayers.find((p) => p.playerId === shopId)
                 const shopName = shopRow?.name ?? 'him'
-                // Shopping is a big-league exercise — nobody canvasses 31 GMs about a junior.
-                if ((shopRow?.assetClass ?? 'nhl') !== 'nhl') return null
+                // A farm man or held rights can be shopped too (docs/VALUE.md §6):
+                // the clubs that want young players answer.
                 return (
                   <button
                     type="button"
@@ -1376,6 +1397,47 @@ const DESK_TONE: Record<Exclude<NonNullable<TradeDraftView['deskVerdict']>, 'emp
   close: { color: 'var(--amber, #f59e0b)', chip: 'CLOSE', title: 'Near their price: expect a counter' },
   fair: { color: 'var(--success)', chip: 'FAIR', title: 'About their price' },
   overpay: { color: 'var(--amber, #f59e0b)', chip: 'OVERPAYING', title: 'More than they would ask' },
+  blocked: { color: 'var(--danger)', chip: t('trade.desk.blocked'), title: t('trade.desk.blockedTitle') },
+}
+
+/** The bar for a deal a rule stops: not a price gap, a wall. */
+function BlockedBar(): JSX.Element {
+  return (
+    <div style={{ marginTop: 8 }} title={t('trade.desk.blockedTitle')}>
+      <div style={{
+        height: 6, borderRadius: 999,
+        background: 'repeating-linear-gradient(135deg, var(--danger) 0 6px, transparent 6px 11px)',
+        opacity: 0.85,
+      }} />
+    </div>
+  )
+}
+
+const fmtCapM = (v: number): string => `${v < 0 ? '−' : ''}$${(Math.abs(v) / 1e6).toFixed(1)}M`
+
+/** Both clubs' cap room now and after the deal, one line each. */
+function CapSheet({ lines }: { lines: NonNullable<TradeDraftView['capSheet']> }): JSX.Element {
+  return (
+    <div data-testid="deal-cap" style={{ display: 'grid', gap: 2, marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid var(--line)', fontSize: 11 }}>
+      {lines.map((l) => {
+        const overCap = l.capSpaceAfter < 0 && l.capSpaceAfter < l.capSpaceNow
+        const overRoster = l.rosterMax !== undefined && l.rosterAfter > l.rosterMax
+        const color = overCap || overRoster ? 'var(--danger)' : 'var(--muted)'
+        return (
+          <div key={l.side} className="row-between" style={{ color }}>
+            <span style={{ fontWeight: 700, letterSpacing: '0.4px' }}>{l.abbr} {l.side === 'you' ? t('trade.cap.you') : ''}</span>
+            <span>
+              {t('trade.cap.line', { now: fmtCapM(l.capSpaceNow), after: fmtCapM(l.capSpaceAfter) })}
+              {overCap && <b> · {t('trade.cap.over', { money: fmtCapM(-l.capSpaceAfter) })}</b>}
+              {l.rosterMax !== undefined && (overRoster
+                ? <b> · {t('trade.cap.rosterOver', { n: l.rosterAfter, max: l.rosterMax })}</b>
+                : <span> · {t('trade.cap.roster', { n: l.rosterAfter, max: l.rosterMax })}</span>)}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 const MARKET_TONE: Record<TradeDraftView['marketVerdict'], string> = {
@@ -1422,7 +1484,7 @@ function DealColumn(props: {
               </span>
             </span>
             <span className="row" style={{ gap: 6, alignItems: 'center', flexShrink: 0 }}>
-              <ValueMeter value={a.value} estimated={a.estimated} />
+              <ValueMeter value={a.value} estimated={a.estimated} hint={a.kind === 'pick' ? pickHint(a.pickRound, a.pickSlot) : a.prospect ? { prospect: true } : undefined} />
               {/* A2: the partner's own read, shown only where it actually
                   differs — a silent agreement needs no annotation. */}
               {a.partnerValue !== undefined && Math.abs(a.partnerValue - a.value) / Math.max(a.value, 1) >= 0.08 && (
@@ -1475,6 +1537,7 @@ function DealDeskPanel(props: {
     <Panel title="Deal balance">
       {draft && (
         <>
+          {draft.capSheet && draft.capSheet.length > 0 && <CapSheet lines={draft.capSheet} />}
           <div style={{ display: 'flex', gap: 14 }}>
             <DealColumn label="You give" color="var(--danger)" assets={draft.give} total={draft.giveTotal} needTitle="They need this" />
             <div style={{ width: 1, background: 'var(--line)', alignSelf: 'stretch' }} />
@@ -1530,7 +1593,12 @@ function DealDeskPanel(props: {
             )
           })()}
           {draft.marketNote && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>{draft.marketNote}</div>}
-          {draft.partnerGiveTotal !== undefined && draft.partnerReceiveTotal !== undefined && draft.deskVerdict && draft.deskVerdict !== 'empty'
+          {draft.block
+            ? <>
+                <BlockedBar />
+                {draft.priceAside && <div data-testid="deal-price-aside" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>{draft.priceAside}</div>}
+              </>
+            : draft.partnerGiveTotal !== undefined && draft.partnerReceiveTotal !== undefined && draft.deskVerdict && draft.deskVerdict !== 'empty'
             ? (() => {
                 const g = Math.max(0, draft.partnerGiveTotal)
                 const r = Math.max(0, draft.partnerReceiveTotal)
@@ -1623,6 +1691,60 @@ function DealDeskPanel(props: {
           {props.gauging ? 'Calling around…' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon size={14}><Icons.Phone /></Icon> Gauge their interest</span>}
         </button>
       )}
+    </Panel>
+  )
+}
+
+// ─── your own block ───────────────────────────────────────────────────────────
+
+/**
+ * THE GM'S BLOCK (docs/VALUE.md §6; owner 2026-12-20: "i have players in the
+ * farm i want to shop at trade deadline but i have no way of shopping them or
+ * showing i want to sell"). Every man he has listed, wherever he plays, with
+ * the clubs that called and the best offer on the desk, and a button that
+ * sends the assistant GM round the league.
+ */
+function MyBlockPanel(props: {
+  rows: MyBlockRowView[]
+  tradingOpen: boolean
+  busy: boolean
+  onShop: (playerId: string) => void
+  onSeeOffers: () => void
+}): JSX.Element {
+  return (
+    <Panel title={t('trade.block.mine')}>
+      {props.rows.length === 0
+        ? <div className="muted small">{t('trade.block.mineEmpty')}</div>
+        : (
+          <div className="stack" style={{ gap: 8 }} data-testid="my-block">
+            {props.rows.map((r) => (
+              <div key={r.playerId} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.3fr) auto minmax(0,1.6fr) auto', gap: 10, alignItems: 'center', fontSize: 12 }}>
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <b>{r.name}</b> <span className="muted">{r.position} · {r.age}</span>
+                  <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>{t(`trade.block.where.${r.where}`)}</span>
+                </span>
+                <ValueMeter value={r.tradeValue} hint={r.prospect ? { prospect: true } : undefined} />
+                <span style={{ minWidth: 0 }}>
+                  <span className="muted">
+                    {r.calls > 0 ? `${t('trade.block.calls', { count: r.calls })}: ${r.clubs.join(', ')}` : t('trade.block.noCalls')}
+                  </span>
+                  {r.best && (
+                    <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${r.best.club}: ${r.best.pieces}`}>
+                      {t('trade.block.best')}: <b>{r.best.club}</b> · {r.best.pieces}
+                    </div>
+                  )}
+                </span>
+                <span className="row" style={{ gap: 6 }}>
+                  {r.best && <button type="button" className="btn btn-sm btn-ghost" onClick={props.onSeeOffers}>{t('trade.block.seeOffer')}</button>}
+                  <button type="button" className="btn btn-sm" disabled={!props.tradingOpen || props.busy} onClick={() => props.onShop(r.playerId)}
+                    title={t('trade.block.shopTitle')}>
+                    {t('trade.block.shop')}
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
     </Panel>
   )
 }
@@ -2088,6 +2210,16 @@ export function TradesScreen(): JSX.Element {
     setTab('build')
   }, [nav.params.playerId, nav.params.teamId, nav.params.give, nav.params.givePicks, nav.params.receivePicks, data?.tradingOpen])
 
+  // The block's "Shop him": the assistant GM calls round and texts back.
+  const [shopping, setShopping] = useState(false)
+  async function shopFromBlock(playerId: string): Promise<void> {
+    setShopping(true)
+    const r = await client.shopAround(playerId)
+    setShopping(false)
+    if (r.type === 'tradeTexts') openPhoneTexts(r.thread)
+    refetch()
+  }
+
   /** Counter an incoming offer: preload the builder with its players + partner,
    *  switch to the build tab, and clear the original offer off the desk. */
   function counterOffer(offer: TradeOfferView): void {
@@ -2223,6 +2355,15 @@ export function TradesScreen(): JSX.Element {
               : <Notice kind="warn">The trade deadline has passed — no new deals until the offseason.</Notice>
           )}
 
+          {tab === 'block' && (
+            <MyBlockPanel
+              rows={data.myBlock ?? []}
+              tradingOpen={data.tradingOpen}
+              busy={shopping}
+              onShop={(id) => { void shopFromBlock(id) }}
+              onSeeOffers={() => setTab('offers')}
+            />
+          )}
           {tab === 'block' && (
             tentpoles
               ? <RumorMillPanel
