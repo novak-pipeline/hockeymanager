@@ -26,7 +26,8 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] Celebrations celly5 (cb0ac175): 8 scorer reactions, staggered teammates · Story depth (5b54efab, ee1cf0f4): 50 decision events, AGM escape, 10-day spacing, where-are-they-now, captain callback; breakout once per season
 - [x] 84-game season from 2026-27 (rules-file data; old saves finish at 82; calibration per-game unchanged). Left: verify 84 against the published CBA text; no preseason modelled
 - [x] Arms and skates jank5 (f0e81fd9): bent bottom elbow, glove near the knob, true-size skates, inside-edge push · trap/shell balance halved (f6ab143e; still out-shot 9-14 a game: their attack)
-- [x] Photoreal ageing works in steps (build/faces-study/qwen-ageing-photo.png); left: the chained 55 edit speckles the background (paste the original background back by mask), wire JerseyPortrait into PlayerFace/CardPortrait + mask lookup, farm-club crests, Vaqueros crest weakest, Utah hex unverified, MyReplays still draws the procedural logo
+- [x] Photoreal ageing works in steps (build/faces-study/qwen-ageing-photo.png); left: the chained 55 edit speckles the background (paste the original background back by mask), the face pack itself + pickFace, Vaqueros crest weakest, Utah hex unverified (no source in the repo), goalies' 3D sweater pattern, MyReplays still draws the procedural logo
+- [x] A distinct sweater pattern per club in 2D, 3D and portraits; portraits wear the player's current club's sweater (mask lookup, follows a trade); 32 farm-club crests and sweaters
 - [x] Faces + crests pilot on the local GPU: sheets sent to Max; D2 style, D6 colours, D7 crests await him
 
 ## Next, in order

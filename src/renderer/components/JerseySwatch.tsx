@@ -7,7 +7,8 @@
 import { useId, type CSSProperties } from 'react'
 import type { ClubIdentity, KitSpec } from '@domain/clubIdentity'
 import { crestArt, type CrestArt } from '@render2d/clubArt/crest'
-import { NUMBER_FONTS, resolveKit, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
+import { crestKeyline, NUMBER_FONTS, resolveKit, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
+import { bodyShapes, sleeveCloth, CHECK_CM } from '@render2d/clubArt/pattern'
 import { cssHex, type ClubPalette } from '@render2d/clubArt/colour'
 
 /* ── sweaters ─────────────────────────────────────────────────────────────── */
@@ -27,14 +28,8 @@ const AXIS = ((): [number, number] => {
 })()
 const SLEEVE_OFFSET = 7
 
-function hemBands(bands: ResolvedBand[]): Array<{ y: number; h: number; hex: number }> {
-  let y = 104
-  return bands.map((b) => {
-    const h = b.width * CM
-    y -= h
-    return { y, h, hex: b.hex }
-  })
-}
+/** Swatch body: side seams at x 31 / 89, hem at y 104, collar at y 14. */
+const bodyPath = (pts: Array<[number, number]>): string => `M${pts.map(([x, y]) => `${(60 + x * 29).toFixed(2)} ${(104 - y * 90).toFixed(2)}`).join(' L')} Z`
 
 function sleeveBandPolys(bands: ResolvedBand[]): Array<{ d: string; hex: number }> {
   let t = SLEEVE_OFFSET
@@ -58,6 +53,9 @@ function shoulderPath(style: ResolvedKit['shoulders']['style']): string | null {
     default: return null
   }
 }
+
+/** A hard edge all round the crest, in swatch-crest units (four offset shadows, no blur). */
+const KEYLINE_FILTER = 'drop-shadow(2px 0 0 #k) drop-shadow(-2px 0 0 #k) drop-shadow(0 2px 0 #k) drop-shadow(0 -2px 0 #k)'
 
 const NECK_DARK = '#1d2027'
 
@@ -121,11 +119,19 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
   const clipSl = `js${uid}`
   const shoulders = shoulderPath(kit.shoulders.style)
   const font = NUMBER_FONTS[kit.numbers.font]
+  const cloth = sleeveCloth(kit)
+  const keyline = crestKeyline(kit)
   const H = gear ? 140 : 110
   return (
     <svg viewBox={`0 0 120 ${H}`} width={size} height={(size * H) / 120} role="img" aria-label={title ?? 'sweater'} style={{ display: 'block', ...style }}>
       {title && <title>{title}</title>}
       <defs>
+        {cloth.check !== undefined && (
+          <pattern id={`jcheck${uid}`} width={CHECK_CM * CM * 2} height={CHECK_CM * CM * 2} patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
+            <rect width={CHECK_CM * CM} height={CHECK_CM * CM * 2} fill={cssHex(cloth.check)} fillOpacity={0.55} />
+            <rect width={CHECK_CM * CM * 2} height={CHECK_CM * CM} fill={cssHex(cloth.check)} fillOpacity={0.55} />
+          </pattern>
+        )}
         <clipPath id={clipAll}><path d={`${BODY} ${SLEEVE_L} ${SLEEVE_R}`} /></clipPath>
         <clipPath id={clipBody}><path d={BODY} /></clipPath>
         <clipPath id={clipSl}><path d={`${SLEEVE_L} ${SLEEVE_R}`} /></clipPath>
@@ -133,9 +139,11 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
       <g clipPath={`url(#${clipAll})`}>
         <rect x={0} y={0} width={120} height={110} fill={cssHex(kit.body)} />
         <g clipPath={`url(#${clipBody})`}>
-          {hemBands(kit.hem).map((b, i) => <rect key={i} x={0} y={b.y} width={120} height={b.h + 0.05} fill={cssHex(b.hex)} />)}
+          {bodyShapes(kit, view, 90 / CM).map((b, i) => <path key={i} d={bodyPath(b.pts)} fill={cssHex(b.hex)} />)}
         </g>
         <g clipPath={`url(#${clipSl})`}>
+          {cloth.hex !== kit.body && <rect x={0} y={0} width={120} height={110} fill={cssHex(cloth.hex)} />}
+          {cloth.check !== undefined && <rect x={0} y={0} width={120} height={110} fill={`url(#jcheck${uid})`} />}
           {sleeveBandPolys(kit.sleeve).map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
           <g transform="translate(120 0) scale(-1 1)">
             {sleeveBandPolys(kit.sleeve).map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
@@ -157,7 +165,8 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
       <Collar kit={kit} back={view === 'back'} />
       <path d={`${BODY} ${SLEEVE_L} ${SLEEVE_R}`} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={0.9} strokeLinejoin="round" />
       {view === 'front' && crest && (
-        <g transform="translate(46 37) scale(0.28)">
+        // 20 cm of crest, with a stitched edge where the art would sink into a dark sweater
+        <g transform="translate(43.5 36) scale(0.33)" style={keyline !== null ? { filter: KEYLINE_FILTER.replace(/#k/g, cssHex(keyline)) } : undefined}>
           {crest.image ? <image href={crest.image} x={0} y={0} width={100} height={100} preserveAspectRatio="xMidYMid meet" /> : crest.layers.map((l, i) => (
             <path key={i} d={l.d} fill={l.fill ?? 'none'} {...(l.evenodd ? { fillRule: 'evenodd' as const } : {})} {...(l.stroke ? { stroke: l.stroke, strokeWidth: l.sw ?? 1, strokeLinejoin: 'round' as const } : {})} />
           ))}

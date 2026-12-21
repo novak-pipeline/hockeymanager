@@ -6,6 +6,7 @@
  * identities) get a plain heraldic fallback chosen by the abbreviation.
  */
 import { bar, circle, ellipse, leaf, line, poly, rect, ring, star, wave } from './geom'
+import { FARM_GLYPHS, FARM_KEYWORDS } from './farmEmblems'
 
 export type Ink = 'c' | 'a' | 'f'
 
@@ -364,6 +365,7 @@ const FALLBACKS = ['fbStar', 'fbChevron', 'fbPeak', 'fbWaves']
 /** Glyph key for a motif ('' motif → a fallback picked by `seed`). Exported for tests. */
 export function emblemKey(motif: string, seed: string): string {
   const m = motif.toLowerCase()
+  for (const [re, key] of FARM_KEYWORDS) if (re.test(m)) return key
   for (const [re, key] of KEYWORDS) if (re.test(m)) return key
   let h = 0
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0
@@ -371,7 +373,8 @@ export function emblemKey(motif: string, seed: string): string {
 }
 
 export function emblemFor(motif: string, seed: string): Emblem {
-  return GLYPHS[emblemKey(motif, seed)]!
+  const key = emblemKey(motif, seed)
+  return GLYPHS[key] ?? FARM_GLYPHS[key]!
 }
 
 export const EMBLEM_KEYS = Object.keys(GLYPHS)

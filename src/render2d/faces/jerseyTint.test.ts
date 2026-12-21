@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shirtKey, tintShirt } from './jerseyTint'
+import { neckline, shirtKey, tintShirt } from './jerseyTint'
 
 // four pixels: backdrop (no mask), shirt in a fold, shirt in the light, collar rib, shoulder band
 const portrait = (): Uint8ClampedArray => new Uint8ClampedArray([
@@ -45,5 +45,24 @@ describe('portrait jersey tint', () => {
     tintShirt(b, mask, { body: 0x00205b, collar: 0xffffff, shoulders: null })
     expect([...a]).toEqual([...b])
     expect(shirtKey(portrait(), mask)).toBeGreaterThan(20)
+  })
+
+  it('a painted design replaces the body where it is opaque, still shaded, and never leaves the shirt', () => {
+    const px = portrait()
+    const design = new Uint8ClampedArray(px.length)
+    for (const i of [0, 1, 2]) design.set([255, 255, 255, 255], i * 4) // white over the backdrop and both shirt pixels
+    tintShirt(px, mask, { body: RED, collar: GOLD, shoulders: null }, undefined, design)
+    expect([...px.slice(0, 4)]).toEqual([60, 70, 72, 255])
+    expect(Math.min(px[8]!, px[9]!, px[10]!)).toBeGreaterThan(120) // white in the light
+    expect(px[4]!).toBeLessThan(px[8]!) // the fold still shows
+    expect(px[13]!).toBeGreaterThan(px[12]! * 0.5) // collar unchanged
+  })
+
+  it('finds the collar in a mask, and says so when there is none', () => {
+    const n = 8
+    const m = new Uint8ClampedArray(n * n * 4)
+    for (const x of [3, 4]) m[(5 * n + x) * 4 + 1] = 255
+    expect(neckline(m, n)).toEqual({ x: 0.5, y: 0.75 })
+    expect(neckline(new Uint8ClampedArray(n * n * 4), n)).toBeNull()
   })
 })

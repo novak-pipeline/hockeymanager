@@ -48,10 +48,44 @@ export type NumberFont =
   /** Condensed, tall and narrow. */
   | 'condensed'
 
+/**
+ * What a sweater carries besides stripes: the one thing that names the club from the far side of the rink.
+ * Chest patterns (band, sash, cross belts, rays) sit on the front only, so the number on the back stays clear.
+ */
+export type SweaterPattern =
+  /** A broad band across the chest, edged in the trim colour. */
+  | 'chestBand'
+  /** A diagonal sash from one shoulder to the other hip. */
+  | 'sash'
+  /** A broad V from the shoulders to under the crest. */
+  | 'chevron'
+  /** A soldier's crossed belts. */
+  | 'crossBelts'
+  /** Contrast panels down both flanks. */
+  | 'sidePanels'
+  /** Fine vertical lines all round. */
+  | 'pinstripes'
+  /** Even bands from hem to collar (a point blanket). */
+  | 'blanket'
+  /** Thin beams of light fanning out from behind the crest. */
+  | 'rays'
+  /** Contrast sleeves cut to the collar. */
+  | 'raglan'
+  /** Checked flannel sleeves. */
+  | 'checkSleeves'
+
+/** The line the hem stripes follow round the sweater. */
+export type HemShape =
+  | 'straight' | 'wave' | 'peaks' | 'zigzag' | 'arch' | 'vee' | 'slant' | 'steps' | 'scallops'
+
 export interface KitSpec {
   /** Body colour of the sweater. */
   base: KitColour
   hem: StripeBand[]
+  /** Line the hem stripes follow; absent = straight. */
+  hemShape?: HemShape
+  /** The club's sweater pattern, `trim` its edging; absent = stripes only. */
+  pattern?: { style: SweaterPattern; colour: KitColour; trim?: KitColour }
   sleeve: StripeBand[]
   shoulders: { style: ShoulderStyle; colour?: KitColour }
   collar: { style: CollarStyle; colour: KitColour }
@@ -83,6 +117,8 @@ export interface CrestSpec {
   colours: KitColour[]
   /** One-sentence description for an artist or a procedural crest. */
   description: string
+  /** The name lettered on the crest (else the abbreviation). */
+  name?: string
 }
 
 export type ClubCharacter =

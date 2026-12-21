@@ -1253,6 +1253,11 @@ export class SimClient {
     return this.send({ type: 'getLeagueTeams' })
   }
 
+  /** faceId -> the club its player is on today. */
+  getFaceClubs(): Promise<WorkerResponse> {
+    return this.send({ type: 'getFaceClubs' })
+  }
+
   /** Squad for any team (read-only). */
   getTeamSquad(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTeamSquad', teamId })

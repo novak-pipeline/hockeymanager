@@ -6,8 +6,9 @@
  * wraps the body: 0/1 = chest, 0.5 = back, 0.25/0.75 = shoulders).
  */
 import type { TeamKitArt } from '@render2d/rendererContract'
-import { drawCrest } from '@render2d/clubArt/crest'
-import { numberFontCss, NUMBER_FONTS, type ResolvedBand } from '@render2d/clubArt/kit'
+import { drawSewnCrest } from '@render2d/clubArt/crest'
+import { crestKeyline, numberFontCss, NUMBER_FONTS, shoulderNumber, type ResolvedBand } from '@render2d/clubArt/kit'
+import { CHECK_CM, paintBody, sleeveCloth } from '@render2d/clubArt/pattern'
 import { ATLAS_REGIONS, ATLAS_GRID, ATLAS_SLOT_PX } from './textures'
 
 const css = (c: number): string => `#${(c & 0xffffff).toString(16).padStart(6, '0')}`
@@ -49,8 +50,17 @@ export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKi
     }
   }
 
-  // ── torso: hem bands, then the shoulder treatment ──
-  bandsUp(k.hem, tv(HEM_BASE), tH / TORSO_CM)
+  // ── torso: pattern and hem bands (the chest wraps the seam at u 0/1, the back is centred on 0.5), then the shoulders ──
+  const bodyH = 1 - HEM_BASE
+  const cmH = TORSO_CM * bodyH
+  for (const [view, cu] of [['front', 0], ['front', 1], ['back', 0.5]] as const) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(ox + (cu - 0.25) * S, y(t1), S * 0.5, tH)
+    ctx.clip()
+    paintBody(ctx, k, view, cmH, (bx, by) => [ox + (cu + bx * 0.25) * S, y(tv(HEM_BASE + by * bodyH))])
+    ctx.restore()
+  }
   const sh = k.shoulders
   if (sh.style !== 'none') {
     ctx.fillStyle = css(sh.hex)
@@ -113,7 +123,7 @@ export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKi
   // ── number: big on the back, small on both shoulders ──
   const font = NUMBER_FONTS[k.numbers.font]
   const numStr = String(num)
-  const drawNum = (x: number, yy: number, px: number, maxW: number): void => {
+  const drawNum = (x: number, yy: number, px: number, maxW: number, ink: { fill: number; outline?: number } = k.numbers): void => {
     ctx.save()
     ctx.translate(x, yy)
     ctx.scale(font.squeeze, 1)
@@ -121,27 +131,37 @@ export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKi
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.lineJoin = 'round'
-    if (k.numbers.outline !== undefined) {
+    if (ink.outline !== undefined) {
       ctx.lineWidth = Math.max(2, px * 0.12)
-      ctx.strokeStyle = css(k.numbers.outline)
+      ctx.strokeStyle = css(ink.outline)
       ctx.strokeText(numStr, 0, 0, maxW / font.squeeze)
     }
-    ctx.fillStyle = css(k.numbers.fill)
+    ctx.fillStyle = css(ink.fill)
     ctx.fillText(numStr, 0, 0, maxW / font.squeeze)
     ctx.restore()
   }
   const big = Math.round(tH * (goalie ? 0.36 : 0.42) * numberScale)
   drawNum(ox + S * 0.5, y(tv(0.6)), big, S * 0.3 * numberScale)
-  for (const u of [0.25, 0.75]) drawNum(ox + S * u, y(tv(0.7)), tH * 0.12, S * 0.12)
+  for (const u of [0.25, 0.75]) drawNum(ox + S * u, y(tv(0.7)), tH * 0.12, S * 0.12, shoulderNumber(k, k.shoulders.style === 'capeYoke'))
 
   // ── crest on the chest (u = 0 / 1 wraps the seam: draw it at both edges) ──
-  const cs = tH * 0.32
-  for (const cx of [ox, ox + S]) drawCrest(ctx, art.crest, cx - cs / 2, y(tv(0.6)) - cs / 2, cs)
+  const cs = tH * 0.36
+  for (const cx of [ox, ox + S]) drawSewnCrest(ctx, art.crest, cx - cs / 2, y(tv(0.6)) - cs / 2, cs, crestKeyline(k))
 
   // ── sleeves ──
   const [f0, f1] = ATLAS_REGIONS.sleeve
-  ctx.fillStyle = css(k.body)
+  const cloth = sleeveCloth(k)
+  ctx.fillStyle = css(cloth.hex)
   ctx.fillRect(ox, y(f1), S, (f1 - f0) * S)
+  if (cloth.check !== undefined) {
+    const q = (CHECK_CM * ((f1 - f0) * S)) / SLEEVE_CM
+    ctx.fillStyle = css(cloth.check)
+    ctx.globalAlpha = 0.55
+    for (let yy = y(f1); yy < y(f0); yy += q * 2) ctx.fillRect(ox, yy, S, q)
+    const across = S / 8
+    for (let i = 0; i < 4; i++) ctx.fillRect(ox + i * across * 2, y(f1), across, (f1 - f0) * S)
+    ctx.globalAlpha = 1
+  }
   bandsUp(k.sleeve, f0 + SLEEVE_BASE * (f1 - f0), ((f1 - f0) * S) / SLEEVE_CM)
   if (sh.style === 'yoke' || sh.style === 'contrastShoulders') {
     ctx.fillStyle = css(sh.hex)

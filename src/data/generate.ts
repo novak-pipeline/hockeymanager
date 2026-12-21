@@ -873,6 +873,7 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
     const nhlTeamId = teamIds[t]
     const nhlTeam = teams.get(nhlTeamId)!
     // Each franchise carries its own minor-league affiliate (fictional city near the parent).
+    const farmArt = franchiseOrder[t]!.affiliate?.identity
     const ahlFranchise = franchiseOrder[t]!.affiliate ?? {
       city: `${nhlTeam.city} Farm`, nickname: franchiseOrder[t]!.nickname, abbreviation: `${nhlTeam.abbreviation.slice(0, 2)}F`
     }
@@ -925,7 +926,8 @@ export function generateLeague(opts: GenerateOptions): LeagueData {
       name: `${ahlFranchise.city} ${ahlFranchise.nickname}`,
       abbreviation: ahlFranchise.abbreviation,
       city: ahlFranchise.city,
-      colors: { primary: ahlPrimary, secondary: ahlSecondary },
+      colors: { primary: ahlPrimary, secondary: ahlSecondary, ...(nhlTeam.colors.tertiary !== undefined ? { tertiary: nhlTeam.colors.tertiary } : {}) },
+      ...(farmArt ? { identity: farmArt } : {}),
       // AHL teams get a single shared AHL division/conference that does NOT
       // collide with NHL conference/division ids (which are conf0/conf1, div0-div3).
       conferenceId: 'ahl-conf',

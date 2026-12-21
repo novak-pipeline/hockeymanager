@@ -317,4 +317,28 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 | Layout | `resources/mods/dhm-faces/faces/<id>.a<age>.webp` + `<id>.a<age>.mask.png` + `faces.json` (tone, hair, stages), section 1.5. |
 | Runtime | `readFace(faceId, age)` also returns the mask URL when one sits beside the face; `PlayerFace` and `CardPortrait` take the player's current club (palette + home kit) and draw `JerseyPortrait` when a mask exists, the plain image otherwise (mod facepacks of real players have no mask and keep their photo as is). |
 | Newgens | Draft classes, youth intake and outside staff hires take a pool identity by skin tone (`pickFace`, section 1.5); a player with no club (free agent, retired) wears the base shirt untinted; staff wear the same shirt tinted in their club's colours. Overflow uses the procedural fallback face. |
-| Not yet built | The face pack folder, `readFace` mask lookup, `pickFace`, and wiring `JerseyPortrait` into `PlayerFace`/`CardPortrait` (steps F2/F4 of the plan above). |
+| Not yet built | The face pack folder itself, `pickFace` (which pool face a man gets) and the age stages. The mask lookup and the wiring are done, see below. |
+
+## Built 2026-12-21 (second pass): a sweater per club, portraits wired in, farm crests
+
+- **A sweater per club.** `KitSpec` gained an optional `pattern` (chest band, sash, chevron, crossed belts, side panels,
+  pinstripes, blanket stripes, rays, raglan and check sleeves) and `hemShape` (wave, ridge, zigzag, arch, vee, slant,
+  skyline, scallops), chosen per club in `src/data/clubs.ts` to suit it: Toronto's crossed belts, New York's skyline,
+  Minnesota's buffalo check, Vancouver's ridge, Vegas's rays. `src/render2d/clubArt/pattern.ts` turns them into flat
+  shapes once, and the 2D swatch, the procedural 3D sweater, the owner skater's sweater and the portraits all paint
+  those. No two home layouts match with the colours left out, and back numbers sit on plain cloth
+  (`pattern.test.ts`). Crests are bigger and carry a stitched edge on dark cloth.
+- **Portraits follow the player.** A face with `faces/<id>.mask.png` beside it is drawn in the home sweater of the club
+  he plays for today: `mods:faceMask` finds the mask, `getFaceClubs` on the worker says who is where, and
+  `FaceClubs.tsx` joins them, so all `PlayerFace` call sites, the match graphics and the cards follow with no change of
+  their own. The list is asked for only once a masked portrait is on screen, and again whenever the career moves on. A
+  card keeps the club printed on it. No mask (every real-photo pack): the photo as it is. No club, or a club without
+  colours here: the plain base shirt. No face: the old initials circle or drawn player.
+- **Farm crests.** All 32 affiliates have their own emblem (`farmEmblems.ts`, drawn in code), a ribbon with the name at
+  full size, a note, and home and away sweaters on the parent's colours (`src/data/affiliates.ts`). Careers already
+  under way get them by club name, and today's sweaters too (`liveIdentity.ts`); renamed and mod clubs keep their own.
+- **Sheets.** `node scripts/dev/kit-sheet.mjs --views=sheet,farm`; portraits as above; the trade in the real app with
+  `faceSnapSaves.harness.test.ts` + `scripts/dev/face-snap.mjs`; 3D with `scripts/dev/kit-closeups.mjs`.
+- **Left.** Goalies in 3D still wear the sheet's baked sweater design in club colours, and all owner skaters wear white
+  helmets. Staff portraits stay in the base shirt. **Utah's colours are unverified**: nothing in the repo gives a source for `#6CACE4` or the near-black
+  (the paragraph on D6 above should be read as 31 of 32). Check them against the club's published palette.
