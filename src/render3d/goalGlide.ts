@@ -93,8 +93,9 @@ export class GoalGlide {
     return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, heading: a.heading + (b.heading - a.heading) * k, speed: a.speed + (b.speed - a.speed) * k }
   }
 
-  /** How much of the drawn man is the path's, not the stream's. */
-  share(t: number): number {
-    return smooth((t - GLIDE.from) / 0.35) * (1 - smooth((t - 4.92) / (GLIDE.end - 4.92)))
+  /** How much of the drawn man is the path's, not the stream's. `back`: when he starts back to the stream (earlier when he
+   *  takes it to the bench); the hand-back always ends by GLIDE.end. */
+  share(t: number, back = 4.92): number {
+    return smooth((t - GLIDE.from) / 0.35) * (1 - smooth((t - back) / (GLIDE.end - back)))
   }
 }

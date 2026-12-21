@@ -1544,3 +1544,34 @@ repeating a reaction on consecutive goals.
 Open: a second-row man who starts far away can arrive too late to touch (he keeps his glove down); knob ends still brush
 bodies in a few frames; after 5.36 s the broadcast camera sits on the net with the huddle out of frame.
 Meters and reel: K:/codex-lab/celly6/.
+
+## 2026-12-21 | celly7: the leftovers
+
+Meter: `scripts/dev/render3d-harness/celly-meter.mjs` (owner models, Arena Lights, broadcast camera, 60 Hz fixed clock,
+eight runs over seeds 3 and 5, one forced reaction each; `--ending=huddle` for like-for-like). Before -> after:
+
+| | before | after |
+|---|---|---|
+| group (scorer + the men who came in) fully in the wide picture, 5.36-9 s | 11% of frames, 0/8 goals | 100%, 8/8 |
+| slotted team-mates within 3.6 ft of the scorer by 3.6 s / by 4.6 s / ever (huddle, 32 men) | 17 / 27 / 28 | 23 / 27 / 31 |
+| frames a team-mate is drawn over the 40 ft/s skate rule; top drawn speed | 346; 1,409 ft/s (a 47 ft jump at 6.6 s) | 6; 48 ft/s |
+| shaft or blade through a team-mate's body, frame-pairs 1.1-7.4 s (huddle) | 432 | 288 |
+| endings | 8/8 the same huddle | huddle 56%, pair 24%, bench 20% over all goals; by reaction in `endingFor` |
+
+- Camera: `goalGroupInput` feeds the broadcast camera the group (heads and skates as `keep` points, their middle as
+  focus and puck) from `GOAL_SEQ.bench` until the faceoff is set. `goalSeq.group` is filled while the gather runs.
+- Far men: `GoalGather.run` skates a man who started over 30 ft away along his own line from the speed he had
+  (`JOIN`: 20 ft/s^2, 29 cruise, 33 top), setting off at ~0.35 s instead of on his turn. Near men keep the clock lerp.
+  The hand-back is 2.3 s (was 1.47) and the gather lives to `GATHER_END` (8.2 s) so the followers in `goalRoom` let go
+  at a skater's pace (the 6.6 s jump was the follower state being dropped). `goalRoom`'s follower is capped at 38 ft/s.
+- Sticks: `clearShafts` tests the full body (trunk, helmet, arms, thighs, shins, blade), keeps a 0.6 ft margin before
+  moving and 0.8 ft before coming back, picks the clear hold nearest to the current one, and can lift the stick
+  blade-up over the group (`raise`) when no turn clears it. The scorer's own stick joins once his reaction is over (3.92 s).
+- Endings: `endingFor(scorer, reaction, energy)` (seeded, a getter so a forced reaction re-reads it). 'pair': only slots
+  +-1 join; the rest pull up ~10.5 ft off (`outer`). 'bench': nobody joins, the rest stand ~13 ft off and the scorer is
+  handed back from 3.7 s so he goes to the bench for the glove taps (wide shot, no bench close-up). OT winners and hat
+  tricks always get the huddle.
+Open: about two-thirds of the remaining stick hits come while a stick is mid-move (onset is sudden as two men close);
+a fully lifted stick can still touch a hugging man's helmet; a lifted stick at the near side of the close-up reads as a
+long diagonal across the frame; team-mates catching the stream after the huddle still run at the 40 ft/s cap for a
+second (the stream sends the line to the bench at 3.6 s).

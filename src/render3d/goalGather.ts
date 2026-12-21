@@ -57,6 +57,42 @@ function choose(id: string, energy: number, previous?: Reaction) {
   return first === 'double' ? 'raise' : 'double'
 }
 
+/**
+ * How the moment ends: the whole line in on him ('huddle'), the two nearest only while the others pull up a few
+ * strides off ('pair'), or he takes it to the bench for the glove taps with the line around him ('bench').
+ * Follows the reaction: the loud ones mostly end in the huddle, the quiet ones more often at the bench.
+ */
+export type Ending = 'huddle' | 'pair' | 'bench'
+const ENDINGS: Record<Reaction, [huddle: number, pair: number]> = {
+  knee: [.75, 1], double: [.7, 1], raise: [.7, 1], wide: [.65, .95],
+  punch: [.5, .85], point: [.4, .8], salute: [.3, .7], tap: [.1, .45],
+}
+export function endingFor(id: string, reaction: Reaction, energy: number): Ending {
+  // (an overtime winner or a hat trick always gets the whole line)
+  if (energy > 1.1) return 'huddle'
+  const [huddle, pair] = ENDINGS[reaction]
+  const u = hash01(id + '#ending#' + reaction)
+  return u < huddle ? 'huddle' : u < pair ? 'pair' : 'bench'
+}
+
+/** Team-mates skate in at a skater's pace: ft/s^2 to get going and to ease off, and the cruise. */
+export const JOIN = { accel: 20, cruise: 29, top: 33 } as const
+/** Share of `d` ft covered `tau` s after setting off, accelerating, cruising and easing off at skating rates. */
+export function skateShare(tau: number, d: number): number {
+  if (tau <= 0 || d <= 0) return d <= 0 ? 1 : 0
+  const A = JOIN.accel
+  const up = Math.min(JOIN.cruise / A, Math.sqrt(d / A))
+  const top = A * up, ramp = .5 * A * up * up
+  const cruise = Math.max(0, (d - 2 * ramp) / top)
+  const T = 2 * up + cruise
+  if (tau >= T) return 1
+  const s = tau < up ? .5 * A * tau * tau : tau < up + cruise ? ramp + top * (tau - up) : d - .5 * A * (T - tau) ** 2
+  return s / d
+}
+/** Seconds after the goal the renderer keeps the gather when the scorer has a glide: the team-mates are handed back
+ *  to the stream at a skater's pace, not in one frame as the scorer's path ends. */
+export const GATHER_END = GLIDE.end + 1.6
+
 // Fan out around the back of the scorer. The first arrival wraps both shoulders.
 export function lane(k: number) {
   return Math.sign(k) * (Math.abs(k) === 1 ? 1.26 : 2.54)
@@ -70,12 +106,22 @@ export class GoalGather {
   }
 
   readonly arrivals = new Map<string, Arrival>()
-  /** Extra stick yaw (rad) that keeps each greeting shaft out of a teammate's body. */
-  readonly stickYaw = new Map<string, number>()
+  /** How the moment ends (endingFor, unless given). */
+  get ending(): Ending { return this.endingSet ?? endingFor(this.scorer, this.reaction, this.energy) }
+  endingSet?: Ending | undefined
+  /** How far each joining man was from the scorer when he set off (ft): far men set off at once. */
+  private readonly reach = new Map<string, number>()
+  /** The far man's own skating (position, velocity, last aim point), and where each man was last step. */
+  private readonly run = new Map<string, { x: number; z: number; vx: number; vz: number; t: number; aim?: { x: number; z: number } }>()
+  private readonly seen = new Map<string, { x: number; z: number; t: number }>()
+  /** The men who pull up short of the group ('pair', 'bench'): the bearing they came in on and how far they were. */
+  readonly outer = new Map<string, { bearing: number; d: number }>()
+  /** Extra stick yaw (rad) and lift (0..1, blade up over the group) that keep each greeting shaft out of a teammate's body. */
+  readonly stickYaw = new Map<string, { yaw: number; raise: number }>()
   readonly slots = new Map<string, number>()
   /** Which side of his line each man gives him room on: picked once, or a man crossing it would jump back and forth. */
   private aside = new Map<string, number>()
-  readonly offsets = new Map<string, { dx: number; dz: number; face?: number }>()
+  readonly offsets = new Map<string, { dx: number; dz: number; face?: number | undefined }>()
   readonly gesture: number
   finish: 'nod' | 'point' | 'pump' | 'salute' | 'slide' | 'ride' | 'glass'
   pane?: ReturnType<typeof nearestBoards>
@@ -108,8 +154,9 @@ export class GoalGather {
     }
     return a + (this.viewOffset ?? 0)
   }
-  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string, previous?: Reaction) {
+  constructor(readonly scorer: string, readonly energy: number, readonly passer?: string, previous?: Reaction, ending?: Ending) {
     this.reaction = choose(scorer, energy, previous)
+    this.endingSet = ending
     this.gesture = Math.floor(hash01(scorer + '#finish') * 4)
     this.finish = !energy ? 'nod' : energy > 1.1 ? (['slide','ride','glass'] as const)[Math.floor(hash01(scorer + '#big')*3)]!
       : this.gesture === 1 && passer ? 'point' : this.gesture === 3 ? 'salute' : 'pump'
@@ -119,7 +166,7 @@ export class GoalGather {
     this.offsets.clear()
     const s = men.find(p => p.id === this.scorer)
     const G = this.glide
-    if (!s || t <= 0 || t >= (G ? GLIDE.end : 5.2)) return
+    if (!s || t <= 0 || t >= (G ? GATHER_END : 5.2)) return
     const on = G?.at(t)
     const a = on ? on.heading : goalAngle(s.x, s.z)
     const fx = Math.sin(a), fz = Math.cos(a)
@@ -143,32 +190,86 @@ export class GoalGather {
     const targets = men.slice().sort((p, q) => distance(p) - distance(q)).map(p => {
       const d = distance(p)
       let k = this.slots.get(p.id)
-      if (p !== s && k === undefined && (on || d < 19) && t < 3.5) {
+      if (p !== s && k === undefined && !this.outer.has(p.id) && (on || d < 19) && t < 3.5) {
         const sign = (p.x - s.x) * fz - (p.z - s.z) * fx > 0 ? 1 : -1
         const taken = [...this.slots.values()]
-        k = (on ? [1, -1, 2 * sign, -2 * sign] : [sign, -sign, 2 * sign, -2 * sign, 0]).find(v => !taken.includes(v))
-        if (k !== undefined) this.slots.set(p.id, k)
+        const lanes = on ? [1, -1, 2 * sign, -2 * sign] : [sign, -sign, 2 * sign, -2 * sign, 0]
+        k = lanes.slice(0, this.ending === 'huddle' ? 5 : this.ending === 'pair' ? 2 : 0).find(v => !taken.includes(v))
+        if (k !== undefined) {
+          this.slots.set(p.id, k)
+          this.reach.set(p.id, d)
+          const seen = this.seen.get(p.id), h = seen ? t - seen.t : 0
+          this.run.set(p.id, { x: p.x, z: p.z, vx: h > 0 && h < .25 ? (p.x - seen!.x) / h : 0, vz: h > 0 && h < .25 ? (p.z - seen!.z) / h : 0, t })
+        }
+        else if (on) this.outer.set(p.id, { bearing: Math.atan2(p.x - centre.x, p.z - centre.z), d })
+      }
+      const o = on && p !== s ? this.outer.get(p.id) : undefined
+      if (o) {
+        // a few strides off him, stick up, then away with the line: nobody skates into a moment that is not his
+        const stand = this.ending === 'bench' ? 13 : 10.5
+        const u = skateShare(t - .4, Math.max(0, o.d - stand))
+        const v = rise((t - (this.ending === 'bench' ? 3.4 : 4.1)) / 2.2)
+        const mix = u * (1 - v)
+        const x = p.x + mix * (centre.x + stand * Math.sin(o.bearing) - p.x)
+        const z = p.z + mix * (centre.z + stand * Math.cos(o.bearing) - p.z)
+        return { p, x, z, face: o.bearing + Math.PI }
       }
       if (on && k) {
         const delay = .16 * (k === 1 ? 0 : k === -1 ? 1 : k === 2 ? 2 : 3)
-        const u = rise((t - .88 - delay) / 2.74)
-        const v = rise((t - 4.93 - delay * .42) / 1.47)
-        const mix = u * (1 - v)
+        // A man close by comes in on his turn; a defenceman or the far winger sets off at once and skates the
+        // distance at a skater's pace instead of easing over it in the same time as the man beside him.
+        const d0 = this.reach.get(p.id) ?? d
+        const run = d0 > 30 ? this.run.get(p.id) : undefined
+        const start = .88 + delay - (.53 + delay) * rise((d0 - 22) / 24)
+        // (how far in he is: from where he set off for the far man, by the clock for the man close by)
+        const u = run ? rise(1 - (Math.hypot(run.x - centre.x, run.z - centre.z) - 3.25) / Math.max(1, d0 - 3.25)) : rise((t - start) / 2.74)
+        // (and he goes back to the stream at a skater's pace when it ends)
+        const v = rise((t - 4.93 - delay * .42) / 2.3)
         const theta = a + lane(k) + Math.sign(k) * (.55 * (1 - u) - .38 * v)
         const radius = 3.25 + (1 - u) * 7 + v * 4
-        const x = p.x + mix * (centre.x + radius * Math.sin(theta) - p.x)
-        const z = p.z + mix * (centre.z + radius * Math.cos(theta) - p.z) + 24 * v * (1 - v)
+        const sx = centre.x + radius * Math.sin(theta), sz = centre.z + radius * Math.cos(theta)
+        const bump = 24 * v * (1 - v)
+        if (run) {
+          // He skates his own line to his spot: from the speed he had, no faster than a skater, easing in as he gets
+          // there (not the stream's man, who is skating somewhere else, dragged across the ice).
+          const h = t - run.t
+          const aim = t < start ? { x: p.x, z: p.z } : { x: sx, z: sz }
+          if (h > 0 && h < .25) {
+            const last = run.aim ?? aim
+            let ax = (aim.x - last.x) / h, az = (aim.z - last.z) / h
+            const am = Math.hypot(ax, az)
+            if (am > JOIN.cruise) { ax *= JOIN.cruise / am; az *= JOIN.cruise / am }
+            const ex = aim.x - run.x, ez = aim.z - run.z, e = Math.hypot(ex, ez)
+            const want = Math.min(JOIN.cruise, Math.sqrt(2 * JOIN.accel * e))
+            let dvx = ax + (e > 1e-6 ? ex / e * want : 0) - run.vx, dvz = az + (e > 1e-6 ? ez / e * want : 0) - run.vz
+            const dm = Math.hypot(dvx, dvz), most = JOIN.accel * 1.6 * h
+            if (dm > most) { dvx *= most / dm; dvz *= most / dm }
+            run.vx += dvx; run.vz += dvz
+            const sp = Math.hypot(run.vx, run.vz)
+            if (sp > JOIN.top) { run.vx *= JOIN.top / sp; run.vz *= JOIN.top / sp }
+            run.x += run.vx * h; run.z += run.vz * h
+          }
+          run.t = t
+          run.aim = aim
+          const x = p.x + (1 - v) * (run.x - p.x)
+          const z = p.z + (1 - v) * (run.z - p.z) + bump
+          return { p, x, z, face: theta - Math.sign(k) * Math.PI }
+        }
+        const mix = u * (1 - v)
+        const x = p.x + mix * (sx - p.x)
+        const z = p.z + mix * (sz - p.z) + bump
         return { p, x, z, face: theta - Math.sign(k) * Math.PI }
       }
       const lateral = k ? Math.sign(k) * (Math.abs(k) === 1 ? 2.85 : 3.5) : 0
       const back = p === s ? 0 : Math.abs(k ?? 0) === 1 ? 0.55 : 3.75
       const arrival = w
-      const mix = p === s ? (G ? G.share(t) : w) : k === undefined ? 0 : arrival * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
+      const mix = p === s ? (G ? G.share(t, this.ending === 'bench' ? 3.7 : 4.92) : w) : k === undefined ? 0 : arrival * (on ? rise((46 - d) / 16) : rise((19 - d) / 9))
       const x = p.x + mix * (centre.x + lateral * fz - back * fx - p.x)
       const z = p.z + mix * (centre.z - lateral * fx - back * fz - p.z) + (on && p === s ? 24 * mix * (1 - mix) * rise(t - 4) : 0)
-      return { p, x, z, face: on && p === s ? on.heading : on ? a - Math.atan2(lateral, back) * .88 : p === s && this.finish === 'glass' && this.pane && t < 2.37
+      return { p, x, z, face: on && p === s ? (this.ending === 'bench' && t > 4.1 ? undefined : on.heading) : on ? a - Math.atan2(lateral, back) * .88 : p === s && this.finish === 'glass' && this.pane && t < 2.37
         ? Math.atan2(this.pane.nx,this.pane.nz) + .8 : a - Math.sign(lateral) * .65 }
     })
+    for (const p of men) this.seen.set(p.id, { x: p.x, z: p.z, t })
     // Hold a little room even on the way in and out, before the renderer's follow spring.
     for (let pass = 0; pass < 3; pass++) for (const [i, p] of targets.entries()) {
       for (let j = 0; j < i; j++) {
@@ -192,6 +293,8 @@ export class GoalGather {
       return { x: p.x + go * fz, z: p.z - go * fx }
     }
     for (const { p, x: px, z: pz, face } of targets) {
+      // (handed back: no entry, so the line's own spacing along the bench takes over)
+      if (G && t >= GLIDE.end && Math.hypot(px - p.x, pz - p.z) < .01) continue
       const { x, z } = on && p !== s && t < 3.85 ? room({ id: p.id, x: px, z: pz }, 4.2, rise((t - 0.6) / 0.7) * rise((3.85 - t) / .9)) : { x: px, z: pz }
       const q = clampToRink(x, z, 1.45)
       this.offsets.set(p.id, { dx: q.x - p.x, dz: q.z - p.z, face })
