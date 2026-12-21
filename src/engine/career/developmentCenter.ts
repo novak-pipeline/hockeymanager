@@ -24,6 +24,8 @@ export interface DevelopmentRow {
   location: 'NHL' | 'AHL' | 'Junior'
   /** Club he currently skates for, when it's not the NHL/AHL pair (junior etc.). */
   clubAbbrev?: string
+  /** NCAA class year (1 freshman … 4 senior) for a college player. Additive. */
+  collegeClass?: number
   currentStars: number
   potentialStars: number
   tier: ProjectionTier

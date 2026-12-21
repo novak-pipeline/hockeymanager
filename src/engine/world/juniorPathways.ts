@@ -7,7 +7,8 @@
  * routes out of junior:
  *
  *  - AGE-OUT. CHL/USHL/NAHL/BCHL/European U20 loops keep 20-year-olds and lose
- *    them at 21; the NTDP is an U17/U18 program; NCAA players are out by 24.
+ *    them at 21; the NTDP is an U17/U18 program; NCAA players leave after four
+ *    seasons of eligibility (their class year), and by 24 at the latest.
  *  - THE COLLEGE ROUTE. North Americans aged 18–21 commit to NCAA programs to
  *    refill them. Since the NCAA's Nov-2024 rule change (effective 2025–26),
  *    CHL players keep their college eligibility, so major-junior kids now take
@@ -30,6 +31,7 @@ import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { canonicalLeagueKey } from '@engine/league/leagueStrength'
 import type { Rng } from '@engine/shared/rng'
 import { youthProfileOf } from './youthIntake'
+import { COLLEGE_SEASONS, collegeClassYear } from './collegeFreeAgency'
 
 /** Most players a senior world club carries. */
 const SENIOR_ROSTER_MAX = 27
@@ -84,7 +86,11 @@ export function runJuniorPathways(args: {
       const keep: PlayerId[] = []
       for (const pid of team.roster) {
         const p = players.get(pid)
-        if (p && p.age > prof.ageLimit && p.retiredYear === undefined) {
+        // College: four years of eligibility, so a senior is gone after his fourth
+        // season (last season's class year), whatever his age; the age line stays
+        // as the backstop.
+        const spent = prof.kind === 'college' && !!p && collegeClassYear(p, year - 1) >= COLLEGE_SEASONS
+        if (p && (p.age > prof.ageLimit || spent) && p.retiredYear === undefined) {
           leavers.push({ p, fromLeague: key, wasCollege: prof.kind === 'college', wasChl: key === 'OHL' || key === 'WHL' || key === 'QMJHL' })
         } else keep.push(pid)
       }
@@ -149,6 +155,9 @@ export function runJuniorPathways(args: {
         }
         t.roster.push(e.p.id)
         e.p.contract = { salary: 0, yearsRemaining: 4, expiryYear: year + 4, noTradeClause: false, twoWay: false }
+        // a freshman: four years of eligibility from this season
+        e.p.collegeYear = 1
+        e.p.collegeYearSeason = year
         recruited.add(e.p.id as string)
         moves.push({ kind: 'college', playerId: e.p.id, toTeamId: t.id, fromLeague: e.from })
         placed = true

@@ -1022,6 +1022,8 @@ export interface ProspectRightsView {
   signable?: boolean
   reason?: string
   agmLine?: string
+  /** A senior out of college: the day his club's rights run out ("May 12"). Additive. */
+  collegeExitDate?: string
 }
 
 /** The live read on an offer that hasn't been tabled. */
@@ -1045,6 +1047,12 @@ export interface PositionProficiencyView {
 }
 
 export interface PlayerProfileView extends PlayerBadge {
+  /** NCAA class year while he plays college hockey (1 freshman … 4 senior). Additive. */
+  collegeClass?: number
+  /** Away at an international tournament (World Juniors): where, until when, and whether his NHL club loaned him. Additive. */
+  intlDuty?: { event: string; nation: string; untilISO: string; loaned: boolean }
+  /** World Juniors release for the GM's own NHL teenager (under 20): the action on his profile. Additive. */
+  wjRelease?: { eligible: boolean; decision: 'loan' | 'keep' | null; named: boolean; reason?: string; eventLabel: string; dates: string }
   /** docs/ROLES.md: role + duty picker data. Own skaters only. Optional/additive. */
   lineRole?: LineRoleView
   /** Consequences: "Acquired from X for Y — how it's aged" lines (newest last). Additive. */

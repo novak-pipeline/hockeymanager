@@ -194,8 +194,8 @@ import {
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
 import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
-import { collegeLost, collegeOpen, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords } from '@engine/world/worldMoveProse'
-import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, collegeFreeAgents, collegeSuitor, type CollegeOrg } from '@engine/world/collegeFreeAgency'
+import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords } from '@engine/world/worldMoveProse'
+import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
 import {
   CHL_KEYS,
   MEMORIAL_CUP_ID,
@@ -1129,7 +1129,7 @@ import {
   baselineInjuryChance,
   fatigueRiskMult,
 } from '@engine/league/condition'
-import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
+import { repairLines, coachSetLineup, coachAdjustedScore, canDress } from '@engine/league/lineup'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS, SYSTEM_META, type CoachSystemId } from '@engine/league/coachProfile'
 import {
@@ -2584,6 +2584,8 @@ export class Career {
     // Every real hockey player wears a number — generated players start without one,
     // so back-fill unique numbers per club (imported DBs keep whatever they shipped).
     this.ensureJerseyNumbers()
+    // College players' class years (four years of eligibility), fixed the first time the save sees them.
+    this.stampCollegeClasses()
     // Club status: a real-roster DB starts with history (imported careers and
     // the franchise record book). Silent — nothing "happened" today.
     if (!restored) {
@@ -5252,6 +5254,7 @@ export class Career {
     switch (act) {
       case 'dress': {
         if (player.injuryStatus !== null) return { ok: false, message: `${player.name} is injured — he cannot dress until the medical staff clear him.` }
+        if (player.intlDuty) return { ok: false, message: `${player.name} is away with ${player.intlDuty.nation} at the World Juniors until ${longDate(dayToDateISO(player.intlDuty.year, player.intlDuty.untilDay))}.` }
         if (this.isScratchedFor(pid)) this.practiceState = toggleScratch(this.practiceState, pid)
         return { ok: true, message: '' }
       }
@@ -5323,7 +5326,7 @@ export class Career {
         if (player.position !== 'G' || !onNhl) return { ok: false, message: `${player.name} is not a goaltender on your roster.` }
         const other = team.roster
           .map((id) => this.data.players.get(id))
-          .filter((p): p is Player => !!p && p.position === 'G' && (p.id as string) !== pid && p.injuryStatus === null)
+          .filter((p): p is Player => !!p && p.position === 'G' && (p.id as string) !== pid && canDress(p))
           .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
         if (!other) return { ok: false, message: `There is no healthy backup to hand the net to — ${player.name} starts by default.` }
         team.lines.goalies = [other.id, player.id] as Team['lines']['goalies']
@@ -6041,7 +6044,7 @@ export class Career {
     if (!lines) return tiers
     const healthy = (id: string): boolean => {
       const p = this.data.players.get(asPlayerId(id))
-      return !!p && p.injuryStatus === null && p.resting !== true && !(p.rustGames ?? 0)
+      return !!p && canDress(p) && p.resting !== true && !(p.rustGames ?? 0)
     }
     lines.forwards.forEach((line, i) => line.forEach((id) => { if (healthy(id as string)) tiers.set(id as string, i + 1) }))
     lines.defensePairs.forEach((pair, i) => pair.forEach((id) => { if (healthy(id as string)) tiers.set(id as string, i + 1) }))
@@ -11612,14 +11615,14 @@ export class Career {
       // Healthy, on-roster, group-matching players currently NOT dressed.
       const bench = team.roster
         .map((id) => this.data.players.get(id))
-        .filter((p): p is Player => !!p && p.injuryStatus === null && pred(p) && !dressed.has(p.id as string))
+        .filter((p): p is Player => !!p && canDress(p) && pred(p) && !dressed.has(p.id as string))
         .sort((a, b) => ratedOverall(b) - ratedOverall(a))
       if (bench.length === 0) return
       // Dressed slots of this group, weakest occupant first.
       const cells: Array<[number, number]> = []
       slots.forEach((row, r) => row.forEach((id, c) => {
         const p = id ? this.data.players.get(id) : undefined
-        if (p && p.injuryStatus === null && pred(p)) cells.push([r, c])
+        if (p && canDress(p) && pred(p)) cells.push([r, c])
       }))
       cells.sort((a, b) => ovrOf(slots[a[0]]![a[1]]!) - ovrOf(slots[b[0]]![b[1]]!))
       let bi = 0
@@ -12323,7 +12326,7 @@ export class Career {
     const healthy = (roster: PlayerId[], grp: 'F' | 'D' | 'G'): number =>
       roster.reduce((n, id) => {
         const p = this.data.players.get(id)
-        return p && p.injuryStatus === null && grpOf(p) === grp ? n + 1 : n
+        return p && canDress(p) && grpOf(p) === grp ? n + 1 : n
       }, 0)
     const avail = (grp: 'F' | 'D' | 'G'): number => healthy(nhl.roster, grp) + (ahl ? healthy(ahl.roster, grp) : 0)
     const need: Record<'F' | 'D' | 'G', number> = { F: 12, D: 6, G: 2 }
@@ -12388,7 +12391,7 @@ export class Career {
       const count = (roster: PlayerId[]): number =>
         roster.reduce((n, id) => {
           const p = this.data.players.get(id)
-          return p && p.injuryStatus === null && grpOf(p) === grp ? n + 1 : n
+          return p && canDress(p) && grpOf(p) === grp ? n + 1 : n
         }, 0)
       return count(nhl.roster) + (ahl ? count(ahl.roster) : 0)
     }
@@ -12399,7 +12402,7 @@ export class Career {
       [...this.faPool.map((id) => this.data.players.get(id)), ...this.data.players.values()]
         .filter((p): p is Player => !!p)
         .filter((p) => !rostered.has(p.id as string) && p.retiredYear === undefined && !this.pickOnPaper(p))
-        .filter((p) => p.injuryStatus === null && grpOf(p) === grp)
+        .filter((p) => canDress(p) && grpOf(p) === grp)
         .sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
 
     const signed: Player[] = []
@@ -13346,6 +13349,7 @@ export class Career {
    *  everything left on the offseason flush), then the Memorial Cup. */
   private tickWorldPostseason(n: number): void {
     this.tickCollegeMarket()
+    this.tickCollegeExits()
     const pending = this.pendingWorldPostseasons()
     for (const c of pending.slice(0, n)) this.resolveWorldCompetition(c)
     this.maybeRunMemorialCup()
@@ -13447,7 +13451,10 @@ export class Career {
     // Archive every player's season in this league into his career history —
     // AFTER the rookie award read the old history.
     this.archiveWorldLines(comp, teamOfPid)
-    if (canonicalLeagueKey(comp.abbrev, comp.name) === 'NCAA') this.openCollegeMarket(comp, champ?.name)
+    if (canonicalLeagueKey(comp.abbrev, comp.name) === 'NCAA') {
+      this.markCollegeExits(comp)
+      this.openCollegeMarket(comp, champ?.name)
+    }
 
     if (champ) {
       const yours = champ.roster
@@ -13648,6 +13655,7 @@ export class Career {
       ...(wh.intakeStarted ? {} : { bootstrap: true }),
     })
     wh.intakeStarted = true
+    this.stampCollegeClasses()
     this.repairWorldRosters(comps)
     for (const aid of this.data.league.ahlTeams ?? []) {
       const t = this.data.teams.get(aid)
@@ -17129,6 +17137,8 @@ export class Career {
         }
         // The college market's AI day, if the spring ran out before it.
         this.tickCollegeMarket(true)
+        // Every senior's thirty days are up by July 1.
+        this.tickCollegeExits(true)
         // Europeans whose deals ran out and who'd rather sign at home than shop
         // July: they go now, before the market opens (homeLeagues.ts).
         this.sendFreeAgentsHome(expired.filter((e) => !tookTender.has(e.playerId as string) && !arbFiled.has(e.playerId as string)))
@@ -20025,7 +20035,7 @@ export class Career {
     const healthy = (id: PlayerId | undefined): boolean => {
       if (!id || !onRoster.has(id as string)) return false
       const p = this.data.players.get(id)
-      return !!p && p.injuryStatus === null && !this.practiceState.scratched.includes(id as string)
+      return !!p && canDress(p) && !this.practiceState.scratched.includes(id as string)
     }
     type Slot = { get: () => PlayerId | undefined; set: (id: PlayerId) => void }
     const lines = team.lines
@@ -24026,7 +24036,7 @@ export class Career {
   private openCollegeMarket(comp: Competition, champName: string | undefined): void {
     if (this.collegeMarket?.year === this.year) return
     const programs = comp.teamIds.map((t) => this.data.teams.get(t)).filter((t): t is Team => !!t)
-    const fas = collegeFreeAgents({ programs, players: this.data.players })
+    const fas = collegeFreeAgents({ programs, players: this.data.players, year: this.year })
     if (fas.length === 0) return
     const schoolOf = new Map<string, Team>()
     for (const t of programs) for (const id of t.roster) schoolOf.set(id as string, t)
@@ -24105,6 +24115,102 @@ export class Career {
       rest: [signed.length > 6 ? `${signed.length - 6} more signed as well.` : '', left > 0 ? `${left} ${left === 1 ? 'is' : 'are'} still unsigned and will reach July 1.` : ''].filter(Boolean).join(' '),
     })
     this.pushNews('contract', item.headline, item.body, { channel: 'wire', salience: 35, digest: true })
+  }
+
+  /** Every man on an NCAA program gets his class year fixed (idempotent). */
+  private stampCollegeClasses(): void {
+    for (const c of this.data.league.competitions ?? []) {
+      if (canonicalLeagueKey(c.abbrev, c.name) !== 'NCAA') continue
+      for (const tid of c.teamIds) {
+        for (const pid of this.data.teams.get(tid)?.roster ?? []) {
+          const p = this.data.players.get(pid)
+          if (p) stampCollegeClass(p, this.year)
+        }
+      }
+    }
+  }
+
+  /** His class year (1-4) when he plays college hockey now, else undefined. */
+  private collegeClassOf(p: Player): number | undefined {
+    const home = this.amateurHomeOf(p)
+    if (!home || home.leagueKey !== 'NCAA') return undefined
+    return Math.min(COLLEGE_SEASONS, collegeClassYear(p, this.year))
+  }
+
+  /**
+   * The national final: every drafted senior has played his last college game
+   * (four years of eligibility are spent). The club holding his rights has
+   * COLLEGE_EXIT_DAYS to sign him; after that he is a free agent. The GM hears
+   * about his own.
+   */
+  private markCollegeExits(comp: Competition): void {
+    const today = this.intlClockDay()
+    for (const tid of comp.teamIds) {
+      const school = this.data.teams.get(tid)
+      if (!school) continue
+      for (const pid of school.roster) {
+        const p = this.data.players.get(pid)
+        if (!p?.rightsTeamId || p.retiredYear !== undefined || p.collegeExit || this.signedEntryLevel(p)) continue
+        if (collegeClassYear(p, this.year) < COLLEGE_SEASONS) continue
+        p.collegeExit = { year: this.year, lapseDay: today + COLLEGE_EXIT_DAYS }
+        if ((p.rightsTeamId as string) !== (this.userTeamId as string)) continue
+        const date = longDate(dayToDateISO(this.year, p.collegeExit.lapseDay))
+        const m = collegeSeniorDone(`${p.id as string}-${this.year}`, { name: p.name, pos: p.position, age: String(p.age), school: school.name, date, agm: this.agmFirstName() })
+        this.pushNews('contract', m.headline, m.body, { playerId: p.id as string, teamId: this.userTeamId as string, salience: 70 })
+      }
+    }
+  }
+
+  /**
+   * A drafted senior's thirty days. The GM signs his own any day of it (the
+   * AGM closes him, or a deal at the table); an AI club decides on the last
+   * day, the same way it decides every unsigned pick. Signed, he leaves college
+   * for the organisation's farm. Unsigned on the last day, the rights lapse and
+   * he is a free agent. `force` ends every window now (July 1).
+   */
+  private tickCollegeExits(force = false): void {
+    const today = this.intlClockDay()
+    for (const p of this.data.players.values()) {
+      const x = p.collegeExit
+      if (!x) continue
+      const org = p.rightsTeamId ? this.data.teams.get(p.rightsTeamId) : undefined
+      if (!org || p.retiredYear !== undefined) { delete p.collegeExit; continue }
+      const due = force || x.year !== this.year || today >= x.lapseDay
+      const home = this.amateurHomeOf(p) ?? UNATTACHED_HOME
+      const ours = (org.id as string) === (this.userTeamId as string)
+      let signed = this.signedEntryLevel(p)
+      if (!signed) {
+        const stance = this.prospectStanceFor(p, home)
+        const signs = ours ? this.elcAgmSigns.has(p.id as string) && this.agmWillClose(p, stance) : due && this.clubWillSign(p, org, stance)
+        if (signs) {
+          this.signProspectForClub(org, p, this.reportLine(p, org, home), stance)
+          // Signed before the summer's countdown: the deal's first year is next season.
+          if (!this.contractsRolledOver()) p.contract.yearsRemaining += 1
+          signed = true
+        }
+      }
+      if (signed) {
+        // He has finished college: he reports to the organisation now.
+        if (this.amateurHomeOf(p)) {
+          this.pullFromAmateurClub(p)
+          const dest = (org.affiliateId ? this.data.teams.get(org.affiliateId) : undefined) ?? org
+          if (!dest.roster.includes(p.id)) dest.roster.push(p.id)
+          repairLines(dest, this.data.players)
+        }
+        delete p.collegeExit
+        continue
+      }
+      if (!due) continue
+      if (!this.amateurHomeOf(p) && this.teamOf(p.id) !== null) {
+        // Already playing somewhere else: the rights just end.
+        delete p.rightsTeamId
+        delete p.rightsDeadlineYear
+        delete p.collegeExit
+        continue
+      }
+      this.lapseRights(p, org, home, this.year + 1, { leftCollege: true })
+      delete p.collegeExit
+    }
   }
 
   /** NHL games he played in the season just finished (live tally or archived line). */
@@ -26602,6 +26708,11 @@ export class Career {
       if (!p?.rightsTeamId || p.retiredYear !== undefined || this.signedEntryLevel(p)) continue
       if ((home.path === 'college') !== (clock === 'college')) continue
       if ((p.rightsDeadlineYear ?? Number.MAX_SAFE_INTEGER) > draftYear) continue
+      // Still in college (eligibility left): his club holds the rights until he leaves.
+      if (home.leagueKey === 'NCAA' && collegeClassYear(p, this.year) < COLLEGE_SEASONS) {
+        p.rightsDeadlineYear = draftYear + 1
+        continue
+      }
       const org = this.data.teams.get(p.rightsTeamId)
       if (!org) { delete p.rightsTeamId; continue }
       if (!elcEligibleAge(p.age)) { this.lapseRights(p, org, home, draftYear); continue }
@@ -26643,7 +26754,7 @@ export class Career {
     return true
   }
 
-  private lapseRights(p: Player, org: Team, home: ProspectHome, draftYear: number): void {
+  private lapseRights(p: Player, org: Team, home: ProspectHome, draftYear: number, opts: { leftCollege?: boolean } = {}): void {
     const tele = this.telemetry.season(this.year).prospects
     this.elcAgmSigns.delete(p.id as string)
     // A veteran abroad whose rights were never going to be used. He just comes
@@ -26667,7 +26778,7 @@ export class Career {
     delete p.rightsTeamId
     delete p.rightsDeadlineYear
     let after: string
-    if (p.age <= 20 && !home.unattached) {
+    if (p.age <= 20 && !home.unattached && !opts.leftCollege) {
       // Back in the pool: the old selection is off his record until he's taken again.
       delete p.draftYear
       delete p.draftRound
@@ -26679,13 +26790,14 @@ export class Career {
       tele.lapsedToDraft++
       const inTime = this.addToOpenDraftClass(p)
       after = `At ${p.age} he goes back into ${inTime ? "this year's" : "next year's"} draft.`
-    } else if (home.unattached || ratedOverall(p) >= LAPSED_MARKET_BAR) {
-      // With no club to stay at, the market is the only place he can go.
+    } else if (home.unattached || opts.leftCollege || ratedOverall(p) >= LAPSED_MARKET_BAR) {
+      // With no club to stay at, the market is the only place he can go (a
+      // senior has used his four years: college is over for him).
       this.pullFromAmateurClub(p)
       p.contract.yearsRemaining = 0
-      this.faPool.push(p.id)
+      if (!this.faPool.includes(p.id)) this.faPool.push(p.id)
       tele.lapsedToMarket++
-      after = `He's a free agent, and any club can sign him.`
+      after = opts.leftCollege ? `He's finished college, so he's a free agent and any club can sign him.` : `He's a free agent, and any club can sign him.`
     } else {
       after = `He stays at ${home.team.name}, free to sign with anyone who calls.`
     }
@@ -27581,6 +27693,19 @@ export class Career {
     const gate = ours ? this.entryLevelGate(p.id as string) : null
     const stance = ours ? this.prospectStanceFor(p, home) : null
     const agm = this.agmFirstName()
+    const exit = p.collegeExit
+    if (exit) {
+      // A senior out of college: the thirty days, not the August clock.
+      const date = longDate(dayToDateISO(exit.year, exit.lapseDay))
+      return {
+        where, club: home.team.name, finalYear: true,
+        collegeExitDate: date,
+        line: `He has finished college. Rights held to ${date}; unsigned then, he's a free agent.`,
+        ...(gate ? { signable: gate.open } : {}),
+        ...(gate?.reason ? { reason: gate.reason } : {}),
+        ...(ours && stance ? { agmLine: this.elcAgmSigns.has(p.id as string) ? `You told ${agm} to close him before ${date}.` : `Nobody signs him unless you do, and the window shuts on ${date}.` } : {}),
+      }
+    }
     return {
       where,
       club: home.team.name,
@@ -35718,6 +35843,10 @@ export class Career {
       profile.avgRating = Math.round((seasonRating.sum / seasonRating.n) * 100) / 100
     }
 
+    if (playerForLeague) {
+      const cls = this.collegeClassOf(playerForLeague)
+      if (cls !== undefined) profile.collegeClass = cls
+    }
     if (profile.profileContract && playerForLeague) {
       const detail = profile.unsignedPick ? null : this.contractDetailFor(playerForLeague)
       if (detail) profile.profileContract.detail = detail
@@ -43388,11 +43517,13 @@ ${owner}`, {
     const ranks = this.orgProspectRanks()
     for (const r of view.systemElsewhere) {
       const p = this.data.players.get(asPlayerId(r.playerId))
+      const cls = p ? this.collegeClassOf(p) : undefined
+      if (cls !== undefined) r.collegeClass = cls
       const rights = p ? this.prospectRightsFor(p) : null
       const rank = ranks.get(r.playerId)
       if (rank !== undefined) r.orgRank = rank
       if (!p || !rights) continue
-      r.rightsLine = rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear, rights.where) : 'Held'
+      r.rightsLine = rights.collegeExitDate ?? (rights.deadlineYear !== undefined ? rightsDeadlineDate(rights.deadlineYear, rights.where) : 'Held')
       if (rights.deadlineYear !== undefined) r.rightsYear = rights.deadlineYear
       r.rightsFinal = rights.finalYear
       if (rights.signable !== undefined) r.signable = rights.signable

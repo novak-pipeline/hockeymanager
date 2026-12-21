@@ -1321,6 +1321,16 @@ export const en = {
   'gm.retire.hallScore': 'Builders\' score {score} against a bar of {bar}',
   'gm.retire.over': 'Your career is over. This save keeps your farewell and your record; the calendar no longer moves.',
   'gm.retire.toMenu': 'Save and go to the main menu',
+  'college.class.1': 'Freshman',
+  'college.class.2': 'Sophomore',
+  'college.class.3': 'Junior',
+  'college.class.4': 'Senior',
+  'college.short.1': 'Fr',
+  'college.short.2': 'So',
+  'college.short.3': 'Jr',
+  'college.short.4': 'Sr',
+  'college.yearOf': 'year {n} of 4 in college',
+  'college.exitRights': 'Finished college: rights to {date}, then a free agent',
 } as const
 
 export type MessageKey = keyof typeof en

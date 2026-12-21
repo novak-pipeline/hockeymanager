@@ -43,6 +43,35 @@ export function collegeSeasons(p: Pick<Player, 'careerHistory'>): number {
   return years.size
 }
 
+/** Days a drafted senior's rights last after his last college game (then he is a free agent). */
+export const COLLEGE_EXIT_DAYS = 30
+
+/**
+ * His NCAA class year in season `year` (1 freshman, 2 sophomore, 3 junior,
+ * 4 senior; above 4 only for a man the save never moved on). Read from the stamp
+ * when there is one; otherwise from his college seasons on record, or, with none,
+ * from his age (19 and under a freshman, 22 and up a senior). Pure.
+ */
+export function collegeClassYear(p: Pick<Player, 'age' | 'careerHistory' | 'collegeYear' | 'collegeYearSeason'>, year: number): number {
+  if (p.collegeYear !== undefined && p.collegeYearSeason !== undefined) return Math.max(1, p.collegeYear + (year - p.collegeYearSeason))
+  const before = new Set<number>()
+  for (const h of p.careerHistory ?? []) if (COLLEGE_LABEL.test(h.league) && h.year < year) before.add(h.year)
+  const prior = before.size > 0 ? before.size : Math.max(0, Math.min(COLLEGE_SEASONS - 1, p.age - 19))
+  return Math.min(COLLEGE_SEASONS, prior + 1)
+}
+
+/** Fix his class year for season `year` (idempotent: a stamped man keeps his). */
+export function stampCollegeClass(p: Player, year: number): void {
+  if (p.collegeYear !== undefined && p.collegeYearSeason !== undefined) return
+  p.collegeYear = collegeClassYear(p, year)
+  p.collegeYearSeason = year
+}
+
+/** "Freshman" … "Senior". */
+export function collegeClassName(classYear: number): 'Freshman' | 'Sophomore' | 'Junior' | 'Senior' {
+  return classYear <= 1 ? 'Freshman' : classYear === 2 ? 'Sophomore' : classYear === 3 ? 'Junior' : 'Senior'
+}
+
 /** Undrafted, unattached by any NHL club's rights, and still able to sign. */
 function free(p: Player): boolean {
   return p.retiredYear === undefined && !p.rightsTeamId && !p.nhlDrafted && !p.contract.entryLevel
@@ -53,15 +82,17 @@ function free(p: Player): boolean {
  * whose eligibility is spent and who is worth a pro deal, plus the juniors good
  * enough to leave school early.
  */
-export function collegeFreeAgents(args: { programs: Team[]; players: Map<PlayerId, Player> }): Player[] {
+export function collegeFreeAgents(args: { programs: Team[]; players: Map<PlayerId, Player>; year?: number }): Player[] {
   const out: Player[] = []
   for (const t of args.programs) {
     for (const id of t.roster) {
       const p = args.players.get(id)
       if (!p || !free(p)) continue
-      const seasons = collegeSeasons(p)
+      // His class year when the season is known (four years of eligibility); the
+      // seasons on record otherwise.
+      const seasons = args.year !== undefined ? collegeClassYear(p, args.year) : collegeSeasons(p)
       const ovr = ratedOverall(p)
-      const done = (seasons >= COLLEGE_SEASONS || p.age >= 23) && ovr >= COLLEGE_FA_BAR
+      const done = (seasons >= COLLEGE_SEASONS || p.age >= (args.year !== undefined ? 24 : 23)) && ovr >= COLLEGE_FA_BAR
       const early = seasons >= 3 && p.age >= 21 && (ovr >= COLLEGE_EARLY_BAR || (ovr >= COLLEGE_FA_BAR && ratedPotential(p) >= COLLEGE_EARLY_POTENTIAL))
       if (done || early) out.push(p)
     }

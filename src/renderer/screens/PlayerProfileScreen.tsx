@@ -1194,6 +1194,12 @@ function TabProfile({
                 {d.teamName
                   ? <div className="pp-band-row">Plays for <strong>{d.teamName}</strong></div>
                   : d.unsignedPick && <div className="pp-band-row"><strong>Unattached</strong></div>}
+                {d.collegeClass !== undefined && (
+                  <div className="pp-band-row small" data-testid="college-class">
+                    <span className="chip chip-accent" style={{ fontSize: 10 }}>{t(`college.class.${Math.min(4, Math.max(1, d.collegeClass))}` as 'college.class.1')}</span>
+                    <span className="muted"> {t('college.yearOf', { n: Math.min(4, d.collegeClass) })}</span>
+                  </div>
+                )}
                 <div className="pp-band-row">
                   <span className="chip" style={{ fontSize: 10 }}>{d.profileContract?.detail ? 'Signed' : d.unsignedPick ? 'Unsigned draft pick' : 'Amateur'}</span>
                   {d.profileContract?.prospectRights?.finalYear && d.profileContract.prospectRights.deadlineYear !== undefined && <span className="chip chip-warn" style={{ fontSize: 10, marginLeft: 6 }}>Final year</span>}
@@ -1201,9 +1207,11 @@ function TabProfile({
                 {d.rightsTeam
                   ? <div className="pp-band-row small">Rights: <TeamLink teamId={d.rightsTeam.id} name={d.rightsTeam.name} />{d.rightsTeam.isYours && <span className="chip" style={{ fontSize: 9, marginLeft: 6 }}>Yours</span>}</div>
                   : <div className="pp-band-row muted small">No club holds his rights</div>}
-                {d.profileContract?.prospectRights?.deadlineYear !== undefined && (
-                  <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
-                )}
+                {d.profileContract?.prospectRights?.collegeExitDate !== undefined
+                  ? <div className="pp-band-row muted small">{t('college.exitRights', { date: d.profileContract.prospectRights.collegeExitDate })}</div>
+                  : d.profileContract?.prospectRights?.deadlineYear !== undefined && (
+                    <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
+                  )}
               </>
             )
             : (

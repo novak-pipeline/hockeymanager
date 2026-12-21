@@ -130,3 +130,19 @@ export function collegeLost(key: string, s: { name: string; club: string; agent:
     body: renderStable(COLLEGE_LOST, {}, `cl-${key}`, s),
   }
 }
+
+/* ───────────── April: a drafted senior's college career is over ───────────── */
+
+const SENIOR_DONE = pool('sd', [
+  `{name} ({pos}, {age}) played his last game for {school}: four years, and his eligibility is spent. You hold his rights until {date}. Sign him by then or he's a free agent. {agm} can close him from his profile, or you can do the deal yourself.`,
+  `That's four years done for {name} at {school}. He's out of college, and your rights to him run out on {date}. Get a first contract done before then or anyone can sign him. {agm} will close it if you tell him to.`,
+  `{school}'s season is over and so is {name}'s college career. The {pos}, {age}, is yours to sign until {date}. After that he goes to market. Talk to his camp, or have {agm} close him.`,
+])
+
+/** Mail to the GM: his drafted senior has left college and the thirty days are running. */
+export function collegeSeniorDone(key: string, s: { name: string; pos: string; age: string; school: string; date: string; agm: string }): { headline: string; body: string } {
+  return {
+    headline: `${s.name} is done at ${s.school}`,
+    body: renderStable(SENIOR_DONE, {}, `sd-${key}`, s),
+  }
+}
