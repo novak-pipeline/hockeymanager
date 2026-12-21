@@ -23,6 +23,11 @@ export interface SeriesGameResult {
   /** Career match-day it was played on (docs/PLAYOFFS.md). Optional/additive:
    *  absent on saves from before it was recorded. */
   day?: number
+  /** The game-winning goal's scorer. Optional/additive. */
+  gwgScorerId?: string
+  /** The period the game ended in (3 = regulation, 4 = first overtime).
+   *  Optional/additive: absent on games from before it was recorded. */
+  finalPeriod?: number
 }
 
 export interface PlayoffSeries {
