@@ -97,6 +97,8 @@ describe('chrome helpers', () => {
       ['Continue — camp day 3', 'Weiter — Camp-Tag 3'],
       ['Continue — free agency day 2', 'Weiter — FA-Tag 2'],
       ['Continue — re-signing window, day 1', 'Weiter — Vertragstag 1'],
+      ['Continue — re-signing window, last day', 'Weiter — letzter Vertragstag'],
+      ['Continue — July 1, market day', 'Weiter — 1. Juli, Markttag'],
       ['Go to the entry draft', 'Zum Entry Draft'],
       ['Name your captain to start the season', 'Erst Kapitän ernennen'],
     ]

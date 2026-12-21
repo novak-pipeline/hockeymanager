@@ -6,6 +6,7 @@ import { PlayerLink, useNav } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate } from '../components/format'
+import { newestFirst } from '../../engine/career/inboxHygiene'
 import { dayToDateISO } from '../../engine/career/views'
 import { Notice, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
@@ -277,8 +278,7 @@ export function InboxScreen(): JSX.Element {
   const ordered = [...visible].sort((a, b) => {
     if (a.read !== b.read) return a.read ? 1 : -1
     if (!a.read && important.has(a.id) !== important.has(b.id)) return important.has(a.id) ? -1 : 1
-    if (b.day !== a.day) return b.day - a.day
-    return b.id.localeCompare(a.id)
+    return newestFirst(a, b)
   })
   const unreadItems = ordered.filter((i) => !i.read)
   const readItems = ordered.filter((i) => i.read)

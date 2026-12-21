@@ -36,6 +36,16 @@ describe('opening night hook', () => {
     expect(v.threads[0]!.playerId).toBe('p1')
   })
 
+  it('quotes the owner one promise, not two', () => {
+    const v = buildOpeningNight({
+      ...base,
+      promises: [{ to: 'board', text: 'Finish first overall' }, { to: 'board', text: 'A playoff berth' }],
+      debuts: [{ playerId: 'p1', name: 'Carl Quist', age: 20, position: 'C' }],
+    })
+    expect(v.headline).toContain('first overall')
+    expect(JSON.stringify(v.threads)).not.toContain('playoff berth')
+  })
+
   it('makes a hurt key man the crisis, ahead of the stories', () => {
     const v = buildOpeningNight({
       ...base,

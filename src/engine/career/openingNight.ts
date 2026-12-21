@@ -233,7 +233,9 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
     }
   }
   // Threads: one of each other kind first, then whatever is left, three at most.
-  const rest = cands.slice(1)
+  // One word to the owner is enough: a second ("A playoff berth" under "first overall") reads as filler.
+  const boardHead = head.kind === 'promise' && head.rank === 0
+  const rest = cands.slice(1).filter((c) => !(boardHead && c.kind === 'promise' && c.rank === 0))
   const threads: OpeningThread[] = []
   const used = new Set<Cand>()
   const kinds: OpeningThreadKind[] = ['promise', 'crisis', 'story', 'stakes']

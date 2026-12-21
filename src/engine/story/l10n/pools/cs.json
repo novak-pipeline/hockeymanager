@@ -138,10 +138,20 @@
       "text": "Zasedání představenstva: na čem jste se dohodli pro sezonu {season}",
       "src": "02f723a9"
     },
+    "fo.cap.up": {
+      "text": "Platový strop roste na {cap}",
+      "text2": "Dnes ráno začal nový ligový rok a s ním i nový strop: {cap}, dosud {old}. Ve smlouvách máme {used}, zbývá tedy {room}.",
+      "src": "08117422"
+    },
+    "fo.cap.up.over": {
+      "text": "Platový strop roste na {cap}",
+      "text2": "Dnes ráno začal nový ligový rok a s ním i nový strop: {cap}, dosud {old}. Ve smlouvách máme {used}. To je pořád o {over} víc, a do prvního zápasu se to musí vyřešit.",
+      "src": "717cf986"
+    },
     "fo.welcome.summer": {
       "text": "Vítejte ve vedení klubu {team}",
-      "text2": "Draft je za ligou a léto patří vám: vyřešte končící smlouvy, zvládněte 1. červenec, uspořádejte rozvojový kemp a z tréninkového kempu vyberte svých 23. Sezona to všechno posoudí.",
-      "src": "4fedd4aa"
+      "text2": "Draft je za ligou a léto patří vám: uspořádejte rozvojový kemp, prodlužte smlouvy s těmi, které si chcete nechat, zvládněte 1. červenec a z tréninkového kempu vyberte svých 23. Sezona to všechno posoudí.",
+      "src": "f0f4f386"
     },
     "fo.fa.open": {
       "text": "Trh volných hráčů je otevřen: k mání {count, plural, one {# hráč} few {# hráči} many {# hráče} other {# hráčů}}",

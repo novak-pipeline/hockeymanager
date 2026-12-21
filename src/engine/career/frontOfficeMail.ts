@@ -10,7 +10,7 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 export const FO_WELCOME_SUMMER: ContentVariant = {
   id: 'fo.welcome.summer',
   text: `Welcome to the {team} front office`,
-  text2: `The draft is behind the league and the summer is yours: settle your expiring contracts, work July 1, run development camp, and pick your 23 out of training camp. The season will judge all of it.`,
+  text2: `The draft is behind the league and the summer is yours: run development camp, re-sign the men you want to keep, work July 1, and pick your 23 out of training camp. The season will judge all of it.`,
 }
 
 /* ── free agency ── slots: {count} {names} {more} */
@@ -23,6 +23,19 @@ export const FO_FA_OPEN_MORE: ContentVariant = {
   id: 'fo.fa.open.more',
   text: `Free agency is open: {count} on the market`,
   text2: `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. Names to know: {names}, and {more} more. The Free Agents desk has the whole market.`,
+}
+
+/** July 1 raises the cap; the space on the dashboard jumps with it. slots: {cap} {old} {used} {room} */
+export const FO_CAP_UP: ContentVariant = {
+  id: 'fo.cap.up',
+  text: `The cap goes up to {cap}`,
+  text2: `The new league year started this morning, and the cap with it: {cap}, up from {old}. We have {used} committed, so there's {room} to spend.`,
+}
+/** The same morning, still over. slots: {cap} {old} {used} {over} */
+export const FO_CAP_UP_OVER: ContentVariant = {
+  id: 'fo.cap.up.over',
+  text: `The cap goes up to {cap}`,
+  text2: `The new league year started this morning, and the cap with it: {cap}, up from {old}. We have {used} committed. That's still {over} over, and it has to be fixed by opening night.`,
 }
 
 /* ── July 1 ── slots: {total} {signings} {top} {spender} {spend} {gm} {gmStyle} */
@@ -111,7 +124,7 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 
 /** Every variant above, as one pool — for the translation check and the coverage table. */
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
-  FO_WELCOME_SUMMER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
+  FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),
 ]
