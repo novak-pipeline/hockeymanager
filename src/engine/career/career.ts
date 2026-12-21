@@ -820,6 +820,9 @@ import {
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
 import { lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE } from '@engine/league/archetypes'
+import { applySystemFit, systemFitRead } from '@engine/league/systemFit'
+import { counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
+import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
 import { applyRoleLayer, creditRoleGame, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
 import {
   resolveRoleTalk,
@@ -1109,7 +1112,7 @@ import {
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore } from '@engine/league/lineup'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
-import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS } from '@engine/league/coachProfile'
+import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS, SYSTEM_META, type CoachSystemId } from '@engine/league/coachProfile'
 import {
   addKnowledge,
   assignScout,
@@ -1300,6 +1303,8 @@ import {
   type MatchDayPreviewView,
   type MatchLineupSideView,
   type PostgameReceiptView,
+  type PostgameWhyView,
+  type MatchupScoutView,
   type CalendarView,
   type ClubInfoView,
   type CareerPhase,
@@ -4470,6 +4475,15 @@ export class Career {
 
     const clamp = (v: number, lo: number, hi: number): number => v < lo ? lo : v > hi ? hi : v
 
+    // docs/COUNTERS.md (system fit): each dressed skater plays to his coach's
+    // system — a specialist in what it rewards gets more out of his skills.
+    const systemOf = new Map<string, string>()
+    for (const team of this.data.teams.values()) {
+      if (!team.coachSystem) continue
+      for (const line of team.lines.forwards) for (const x of line) systemOf.set(x as string, team.coachSystem)
+      for (const pair of team.lines.defensePairs) for (const x of pair) systemOf.set(x as string, team.coachSystem)
+    }
+
     const cache = new Map<PlayerId, Player>()
     return (id: PlayerId): Player => {
       const hit = cache.get(id)
@@ -4481,7 +4495,7 @@ export class Career {
       if (!slot || !lr) {
         // Outside an EV unit: no chemistry, but a GM-set role or duty still
         // applies (docs/ROLES.md). Default players come back untouched.
-        const out = applyRoleLayer(p, raw, 1)
+        const out = applySystemFit(applyRoleLayer(p, raw, 1), raw, systemOf.get(id as string))
         cache.set(id, out)
         return out
       }
@@ -4491,7 +4505,7 @@ export class Career {
       const combined = clamp(chemMult * synMult, UNIT_MULT_RANGE.lo, UNIT_MULT_RANGE.hi)
       // The unit multiplier on every composite; then (only for a GM-set role
       // or duty) the role-fit cost and the duty's offence/defence trade.
-      const copy = applyRoleLayer(p, raw, combined)
+      const copy = applySystemFit(applyRoleLayer(p, raw, combined), raw, systemOf.get(id as string))
       cache.set(id, copy)
       return copy
     }
@@ -10058,11 +10072,20 @@ export class Career {
           const p = this.data.players.get(pid)
           if (p?.position === 'G' && team.roster.includes(pid) && s.goalsAgainst >= 4 && s.shotsAgainst > 0 && s.saves / s.shotsAgainst < 0.87) goalie = p
         }
+        // The measured cause, for an answer that names it (gameWhy.ts).
+        let cause = ''
+        const homeT = this.data.teams.get(userGame.homeTeamId)
+        const awayT = this.data.teams.get(userGame.awayTeamId)
+        if (homeT && awayT && opp) {
+          const rosterSet = new Set(team.roster.map((id) => id as string))
+          const why = this.measureGameWhy(userGame, homeT, awayT, rosterSet, us, them)
+          if (why?.decisive && why.decisive.favours === 'them') cause = coachWhyLine(why, `presser|${this.year}|${day}`, team.name, opp.name)
+        }
         this.queuePresserV2(
           'blowout',
           { score: `${them}-${us}`, opp: opp?.name ?? 'the opposition' },
           day,
-          goalie ? { goalieName: goalie.name } : {},
+          { ...(goalie ? { goalieName: goalie.name } : {}), ...(cause ? { cause } : {}) },
           goalie ? { id: goalie.id as string, name: goalie.name } : undefined,
         )
         return
@@ -10080,7 +10103,7 @@ export class Career {
     topic: PresserTopic,
     slots: Record<string, string>,
     day: number,
-    extra: { why?: string; goalieName?: string } = {},
+    extra: { why?: string; goalieName?: string; cause?: string } = {},
     subject?: { id: string; name: string },
   ): void {
     // The beat writer asks about his players; the rest rotate.
@@ -10175,7 +10198,9 @@ export class Career {
         }
         return
       case 'blowout':
-        if (optionId === 'goalie' && subject) {
+        if (optionId === 'why') {
+          room(1)
+        } else if (optionId === 'goalie' && subject) {
           subject.morale = Math.max(0, subject.morale - 6)
           room(1)
         } else if (optionId === 'credit' && this.userMarket().tier === 3) {
@@ -10965,9 +10990,13 @@ export class Career {
      *    night's quote lives on the postgame receipts only — no nightly spam. ── */
     const diff = us - them
     const quoteSeed = this.seed ^ (day * 31)
+    // Postgame truth: what actually decided it, from the stream and the box score.
+    const why = this.measureGameWhy(res, home, away, userRoster, us, them)
+    const whyLine = why ? coachWhyLine(why, beatKey, this.userTeam.name, opp.name) : ''
     // Round 2: tonight's facts for the quote's second sentence — our best
     // skater (2+ points) and our goalie's night.
     const nightFacts: Partial<CoachQuoteFacts> = playoff ? { playoff: true } : {}
+    if (whyLine) nightFacts.why = whyLine
     {
       let best: { id: PlayerId; g: number; p: number } | null = null
       let goalie: { id: PlayerId; sv: number; sa: number } | null = null
@@ -11068,6 +11097,7 @@ export class Career {
     this.lastReceipt = this.buildPostgameReceipt({
       day, res, gameId, playoff, home, away, userIsHome, userRoster, quote,
       storyline: moment?.storyline ?? null,
+      why, whyKey: beatKey,
     })
 
     /* ── The result mail's body: the scoreline, and — on a night worth talking
@@ -11088,6 +11118,8 @@ export class Career {
     resultItem.body = parts.filter(Boolean).join(' ')
     // Spring: every result carries the series (docs/PLAYOFFS.md §1).
     if (playoff && gameId) this.decoratePlayoffResult(resultItem, gameId)
+    // A one-game plan is spent once that game is played.
+    if (this.userTeam.gamePlan?.vs === (opp.id as string)) delete this.userTeam.gamePlan
   }
 
   /** Build the B6.2 postgame receipts for a finished user game: period
@@ -11104,6 +11136,8 @@ export class Career {
     userRoster: Set<string>
     quote: { speaker: string; text: string } | null
     storyline: string | null
+    why?: GameWhy | null
+    whyKey?: string
   }): PostgameReceiptView {
     const { day, res, home, away, userIsHome, userRoster } = args
     const us = userIsHome ? res.homeGoals : res.awayGoals
@@ -11205,6 +11239,9 @@ export class Career {
     const userGoalie = rated.find((r) => r.isGoalie && userRoster.has(r.playerId))
     const oppGoalieLine = rated.find((r) => r.isGoalie && !userRoster.has(r.playerId))
     const firstStar = stars[0]
+    const whyReport = args.why
+      ? reportWhyLine(args.why, args.whyKey ?? args.gameId, (userIsHome ? home : away).name, (userIsHome ? away : home).name)
+      : ''
     const matchReport = buildMatchReport({
       gameId: args.gameId,
       // The write-up says "the {us} dug out of it": that wants a club's name,
@@ -11248,9 +11285,56 @@ export class Career {
       stars,
       grades,
       turningPoint: findTurningPoint(tpGoals, us > them, res.decidedBy),
-      matchReport,
+      matchReport: whyReport ? `${matchReport} ${whyReport}`.trim() : matchReport,
       quote: args.quote,
       storyline: args.storyline,
+      ...(args.why ? { why: this.whyView(args.why, home, away, userIsHome) } : {}),
+    }
+  }
+
+  /**
+   * Postgame truth for a finished user game (docs/COUNTERS.md): the system
+   * matchup is read again at the final horn (same lineups, same plan as at puck
+   * drop), and the stream + box score do the rest. Null if anything is missing.
+   */
+  private measureGameWhy(res: GameOutcome, home: Team, away: Team, userRoster: Set<string>, us: number, them: number): GameWhy | null {
+    try {
+      const userIsHome = home.id === this.userTeamId
+      const edges = matchupEdges(home, away, this.storyResolve())
+      return buildGameWhy({
+        stream: res.stream,
+        playerStats: res.playerStats,
+        userIds: userRoster,
+        userGoals: us,
+        oppGoals: them,
+        name: (id) => this.resolve(id).name,
+        isGoalie: (id) => this.resolve(id).position === 'G',
+        userSystem: userIsHome ? edges.homeSystem : edges.awaySystem,
+        oppSystem: userIsHome ? edges.awaySystem : edges.homeSystem,
+        userHits: userIsHome ? edges.homeHits : edges.awayHits,
+        oppHits: userIsHome ? edges.awayHits : edges.homeHits,
+      })
+    } catch {
+      return null
+    }
+  }
+
+  private whyView(why: GameWhy, home: Team, away: Team, userIsHome: boolean): PostgameWhyView {
+    const sys = (t: Team): string | null => {
+      const id = systemTonight(t, (t === home ? away : home).id as string)
+      return id ? SYSTEM_META[id].label : null
+    }
+    const side = (s: GameWhy['us']): PostgameWhyView['us'] => ({
+      shots: s.shots, xg: Math.round(s.xg * 10) / 10, goodChances: s.goodChances, ppGoals: s.ppGoals, ppChances: s.ppChances,
+    })
+    return {
+      read: assistantRead(why),
+      decisive: why.decisive ? (why.decisive.kind === 'system' && why.decisive.counter ? `system.${why.decisive.counter}` : why.decisive.kind) : null,
+      favours: why.decisive?.favours ?? null,
+      userSystem: sys(userIsHome ? home : away),
+      oppSystem: sys(userIsHome ? away : home),
+      us: side(why.us),
+      them: side(why.them),
     }
   }
 
@@ -33734,6 +33818,40 @@ export class Career {
       }),
       user: this.matchLineupSide(user),
       opponent: this.matchLineupSide(opp),
+      ...this.matchupScoutField(user, opp, home),
+    }
+  }
+
+  /** The pregame system matchup (docs/COUNTERS.md): their system, what fires tonight, and the coach's one-game reply. */
+  private matchupScoutField(user: Team, opp: Team, home: boolean): { matchup?: MatchupScoutView } {
+    try {
+      const sc = scoutMatchup(user, opp, home, this.storyResolve())
+      if (!sc.oppSystem || !sc.userSystem) return {}
+      const meta = (id: CoachSystemId) => SYSTEM_META[id]
+      const plan = user.gamePlan && user.gamePlan.vs === (opp.id as string) ? user.gamePlan.system : null
+      const lean = sc.current >= 0.012 ? 'edge' : sc.current <= -0.012 ? 'against' : 'even'
+      const counter = sc.best && !plan
+        ? {
+            system: meta(sc.best.system).label,
+            forecheck: meta(sc.best.system).forecheckName,
+            direction: `counter:${sc.best.system}`,
+            why: counterWhy(sc.best.system, sc.oppSystem),
+          }
+        : null
+      return {
+        matchup: {
+          oppSystem: meta(sc.oppSystem).label,
+          oppForecheck: meta(sc.oppSystem).forecheckName,
+          userSystem: meta(sc.userSystem).label,
+          notes: sc.notes.map((n) => ({ text: n.text, forUs: n.forUs })),
+          lean,
+          counter,
+          planSet: plan && plan in SYSTEM_META ? meta(plan as CoachSystemId).label : null,
+          cancelDirection: 'counter:off',
+        },
+      }
+    } catch {
+      return {}
     }
   }
 
@@ -35066,7 +35184,25 @@ export class Career {
       const team = playerTeamId ? this.data.teams.get(playerTeamId) : undefined
       if (team?.tactics) {
         const fit = playerStyleFit(player, team.tactics)
-        if (fit) profile.systemFit = fit
+        if (fit) {
+          // The individual system fit the sims play (systemFit.ts): the one skill
+          // set his coach's system rewards, against his all-round level.
+          // Ours: measured against his own coach. Anyone else's: against OUR coach's
+          // system, so a shopping GM sees what he would bring here.
+          const forUs = playerTeamId !== this.userTeamId
+          const sysId = forUs ? this.userTeam.coachSystem : team.coachSystem
+          const read = sysId ? systemFitRead(player, sysId) : null
+          profile.systemFit = read && sysId
+            ? {
+                ...fit,
+                ...(read.label ? { specialty: read.label } : {}),
+                ...(read.does ? { does: read.does } : {}),
+                systemName: SYSTEM_META[sysId as keyof typeof SYSTEM_META]?.label ?? sysId,
+                edge: read.index >= 0.5 ? 'specialist' : read.index <= -0.5 ? 'miscast' : 'fits',
+                ...(forUs ? { forUs: true } : {}),
+              }
+            : fit
+        }
       }
 
       // Composite prospect grade — weighs talent + OUR team's need, system fit,
@@ -36208,6 +36344,7 @@ export class Career {
     const team = this.data.teams.get(this.userTeamId)
     if (!team) return { accepted: false, response: 'No team.' }
     const coach = this.getTeamStaff(this.userTeamId as string).headCoach
+    if (direction.startsWith('counter:')) return this.agreeGamePlan(team, direction.slice('counter:'.length))
     const roster = team.roster.map((id) => this.resolve(id))
     const evalResult = evaluateCoachSuggestion({
       coach,
@@ -36226,6 +36363,30 @@ export class Career {
       team.coachFit = styleMatch(roster, team.tactics).fit
     }
     return { accepted: evalResult.accepted, response: evalResult.response }
+  }
+
+  /**
+   * A one-game plan against the next opponent (docs/COUNTERS.md): the GM asks,
+   * the coach plays a different system for that game only, and both sims read
+   * it (systemTonight). 'off' drops it. Cleared after the game.
+   */
+  private agreeGamePlan(team: Team, system: string): { accepted: boolean; response: string } {
+    const preview = this.getMatchDayPreview()
+    const coach = this.getTeamStaff(this.userTeamId as string).headCoach
+    if (system === 'off') {
+      delete team.gamePlan
+      return { accepted: true, response: `${coach.name}: "Fine. We play our game."` }
+    }
+    if (!preview || !(system in SYSTEM_META)) return { accepted: false, response: `${coach.name}: "There's no game on the board to plan for."` }
+    const opp = this.data.teams.get(preview.opponentTeamId as unknown as TeamId)
+    if (!opp) return { accepted: false, response: `${coach.name}: "There's no game on the board to plan for."` }
+    team.gamePlan = { vs: opp.id as string, system }
+    const m = SYSTEM_META[system as CoachSystemId]
+    const oppSys = systemTonight(opp, team.id as string)
+    return {
+      accepted: true,
+      response: `${coach.name}: "We'll go ${m.forecheckName} against ${opp.name}. ${oppSys ? counterWhy(system as CoachSystemId, oppSys) : ''} One night only."`.replace(/\s+"/, '"'),
+    }
   }
 
   /**

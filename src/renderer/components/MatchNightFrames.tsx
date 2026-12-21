@@ -7,9 +7,11 @@
  * its own presentation (MatchViewer); these frames give the common simmed path
  * its ritual — opponent + storyline + keys before, receipts after.
  */
-import type { CSSProperties } from 'react'
-import type { MatchDayPreviewView, PostgameReceiptView } from '@engine/career/views'
+import { useState, type CSSProperties } from 'react'
+import type { MatchDayPreviewView, MatchupScoutView, PostgameReceiptView } from '@engine/career/views'
 import { col } from '../i18n/columns'
+import { t } from '../i18n'
+import { useClient } from '../hooks/useSim'
 
 const label: CSSProperties = {
   fontSize: 10.5,
@@ -133,6 +135,9 @@ export function PregameFrame({
         </div>
       </div>
 
+      {/* the system matchup: what they play, what it means for us, and the coach's one-game reply */}
+      {p.matchup && <MatchupCard m={p.matchup} />}
+
       {/* projected lines, yours vs theirs */}
       <div>
         <div style={{ ...label, marginBottom: 6 }}>Projected lines</div>
@@ -159,6 +164,68 @@ export function PregameFrame({
         <button className="btn btn-primary" aria-label="Play the game" onClick={onPlay} disabled={busy}>
           {busy ? 'Processing…' : 'Continue — play the game'}
         </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Their system and how it meets ours (docs/COUNTERS.md). The one lever is a
+ * word with the coach: he plays a different system for this game only.
+ */
+function MatchupCard({ m }: { m: MatchupScoutView }): JSX.Element {
+  const client = useClient()
+  const [reply, setReply] = useState<string | null>(null)
+  const [plan, setPlan] = useState<string | null>(m.planSet)
+  const [busy, setBusy] = useState(false)
+  const ask = async (direction: string, system: string | null): Promise<void> => {
+    setBusy(true)
+    try {
+      const res = await client.suggestToCoach(direction)
+      if (res.type === 'coachResponse') {
+        setReply(res.response)
+        if (res.accepted) setPlan(system)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  const leanColor = m.lean === 'edge' ? 'var(--green, #4ade80)' : m.lean === 'against' ? 'var(--red, #f87171)' : 'var(--muted, #9aa)'
+  return (
+    <div>
+      <div style={{ ...label, marginBottom: 6 }}>{t('matchup.title')}</div>
+      <div className="card" style={{ padding: '9px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ fontSize: 12.5 }}>
+          <span className="muted">{t('matchup.theyPlay')} </span>
+          <span style={{ fontWeight: 800 }}>{m.oppSystem}</span>
+          <span className="muted"> · {m.oppForecheck}</span>
+        </div>
+        <div style={{ fontSize: 12 }}>
+          <span className="muted">{t('matchup.wePlay')} </span>
+          <span style={{ fontWeight: 700 }}>{plan ?? m.userSystem}</span>
+          {plan && <span className="muted"> {t('matchup.oneNight')}</span>}
+          <span style={{ marginLeft: 8, fontWeight: 800, color: leanColor }}>{t(`matchup.lean.${m.lean}`)}</span>
+        </div>
+        {m.notes.map((n) => (
+          <div key={n.text} style={{ fontSize: 12, lineHeight: 1.45, display: 'flex', gap: 6 }}>
+            <span style={{ color: n.forUs ? 'var(--green, #4ade80)' : 'var(--red, #f87171)', fontWeight: 800 }}>{n.forUs ? '+' : '−'}</span>
+            <span>{n.text}</span>
+          </div>
+        ))}
+        {!plan && m.counter && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+            <span className="muted" style={{ fontSize: 12, flex: '1 1 220px' }}>{t('matchup.coachSays', { system: m.counter.forecheck })} {m.counter.why}</span>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void ask(m.counter!.direction, m.counter!.system)}>
+              {t('matchup.ask')}
+            </button>
+          </div>
+        )}
+        {plan && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void ask(m.cancelDirection, null)}>{t('matchup.cancel')}</button>
+          </div>
+        )}
+        {reply && <div style={{ fontSize: 12, fontStyle: 'italic', lineHeight: 1.45 }}>{reply}</div>}
       </div>
     </div>
   )
@@ -274,6 +341,21 @@ export function PostgameFrame({
       {r.matchReport && (
         <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--text)' }}>
           {r.matchReport}
+        </div>
+      )}
+
+      {/* what decided it: the assistant coach's read, numbers first */}
+      {r.why && r.why.read.length > 0 && (
+        <div>
+          <div style={label}>{t('postgame.why')}</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 3 }}>
+            {r.why.read.map((line) => (
+              <div key={line} style={{ fontSize: 12, lineHeight: 1.45 }}>{line}</div>
+            ))}
+          </div>
+          {r.why.userSystem && r.why.oppSystem && (
+            <div className="muted small" style={{ marginTop: 3 }}>{t('postgame.systems', { us: r.why.userSystem, them: r.why.oppSystem })}</div>
+          )}
         </div>
       )}
 

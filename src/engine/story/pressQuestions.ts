@@ -81,7 +81,7 @@ export function presserPrompt(
   topic: PresserTopic,
   slots: Record<string, string>,
   key: string,
-  extra: { why?: string; goalieName?: string } = {},
+  extra: { why?: string; goalieName?: string; cause?: string } = {},
 ): PresserPrompt {
   const ctx = extra.why ? { topic, why: extra.why } : { topic }
   const question = renderStable(Q, ctx, `${key}|q`, slots)
@@ -89,7 +89,7 @@ export function presserPrompt(
   return { topic, question, context, options: optionsFor(topic, slots, extra) }
 }
 
-function optionsFor(topic: PresserTopic, s: Record<string, string>, extra: { goalieName?: string }): PresserOption[] {
+function optionsFor(topic: PresserTopic, s: Record<string, string>, extra: { goalieName?: string; cause?: string }): PresserOption[] {
   switch (topic) {
     case 'playerPlans':
       return [
@@ -120,6 +120,15 @@ function optionsFor(topic: PresserTopic, s: Record<string, string>, extra: { goa
           label: `"We need a save now and then."`,
           tone: 'fiery',
           hint: `${extra.goalieName} will know exactly who you mean.`,
+        })
+      }
+      // Postgame truth (docs/COUNTERS.md): the measured reason it went wrong, in his words.
+      if (extra.cause) {
+        opts.splice(1, 0, {
+          id: 'why',
+          label: `"${extra.cause}"`,
+          tone: 'measured',
+          hint: `Names what actually went wrong. The room hears that you watched the tape.`,
         })
       }
       opts.push({ id: 'noComment', label: `"No comment."`, tone: 'deflecting', hint: `Ends it. The press hates it.` })

@@ -710,8 +710,13 @@ function DepthChart({ squad, onRosterDragStart }: {
                           <PlayerFace faceId={r.faceId} name={r.name} size={20} />
                           <div style={{ minWidth: 0 }}>
                             <PlayerLink playerId={r.playerId} name={r.name} />
-                            {r.archetype && (
+                            {r.archetype && !r.systemSpecialty && (
                               <div className="muted" style={{ fontSize: 10, lineHeight: 1.1 }}>{r.archetype.label}</div>
+                            )}
+                            {r.systemSpecialty && (
+                              <div style={{ fontSize: 10, lineHeight: 1.1, color: 'var(--success)' }} title={`${r.systemSpecialty.label}: ${r.systemSpecialty.does}`}>
+                                {r.systemSpecialty.label}
+                              </div>
                             )}
                           </div>
                           {r.injury && <span title="Injured" style={{ color: 'var(--danger)', fontSize: 11 }}>＋</span>}

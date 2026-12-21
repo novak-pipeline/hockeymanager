@@ -48,6 +48,7 @@ import {
 import { deploymentProfile } from '@engine/league/deployment'
 import { bestRoleFix, effectiveDuty, effectiveRole, isDefaultRole, naturalRole, roleFit, roleFits, ROLE_LABEL } from '@engine/league/roles'
 import { leverReceipts } from '@engine/league/leverReceipts'
+import { systemFitRead } from '@engine/league/systemFit'
 import type {
   ArchetypeInfo,
   AttributeGroupView,
@@ -408,6 +409,12 @@ function eligiblePositions(p: Player): string {
   return natWing
 }
 
+/** His system specialty for the squad row, when he is a real specialist. */
+function specialtyOf(p: Player, system: string | undefined): { systemSpecialty?: { label: string; does: string } } {
+  const read = systemFitRead(p, system)
+  return read?.label && read.does ? { systemSpecialty: { label: read.label, does: read.does } } : {}
+}
+
 export function buildSquadView(
   ctx: ViewCtx,
   opts?: {
@@ -447,6 +454,7 @@ export function buildSquadView(
         avgRating: seasonAvgRating(ratings),
         ...(p.squadStatus ? { squadStatus: p.squadStatus } : {}),
         ...(p.tradeStatus ? { tradeStatus: p.tradeStatus } : {}),
+        ...specialtyOf(p, team.coachSystem),
       }
     })
     .sort(
@@ -1616,6 +1624,7 @@ export function buildScoutingView(ctx: ScoutingViewCtx): ScoutingView {
       potentialStars: potStars,
       userRoster: userRosterPlayers,
       ...(userTeam ? { tactics: userTeam.tactics } : {}),
+      ...(userTeam?.coachSystem ? { coachSystem: userTeam.coachSystem } : {}),
       currentYear: ctx.year,
     })
     recommendations.push({

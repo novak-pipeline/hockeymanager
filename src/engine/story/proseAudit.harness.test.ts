@@ -151,6 +151,77 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — live story layer', () => {
 })
 
 /**
+ * Postgame truth (gameWhy.ts, docs/COUNTERS.md): the coach's quote, the match
+ * report and the assistant coach's read on every user game of a season, as the
+ * postgame receipt shows them. Receipts are view text, so the inbox audit only
+ * sees the nights that also made the mail; this block reads all of them.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts \
+ *     --no-file-parallelism -t "postgame truth"      (PA_TRUTH_DAYS, default 260)
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — postgame truth', () => {
+  it('measures the postgame read across a season', () => {
+    const { data, source } = loadLeague()
+    const team = data.league.teams[Math.min(3, data.league.teams.length - 1)]!
+    const career = new Career(data, SEED, team)
+    const days = Number(process.env.PA_TRUTH_DAYS ?? 260)
+    const lines: Array<{ kind: string; text: string }> = []
+    const examples: string[] = []
+    let last = ''
+    let games = 0
+    for (let i = 0; i < days && career.seasonPhase !== 'offseason'; i++) {
+      career.step()
+      const r = career.getPostgameReceipt()
+      if (!r || `${r.gameId}|${r.day}` === last) continue
+      last = `${r.gameId}|${r.day}`
+      games++
+      if (r.matchReport) lines.push({ kind: 'report', text: r.matchReport })
+      if (r.quote) lines.push({ kind: 'quote', text: r.quote.text })
+      for (const x of r.why?.read ?? []) lines.push({ kind: 'read', text: x })
+      if (examples.length < 12 && r.why) {
+        examples.push(`### ${r.awayAbbr} ${r.awayGoals} @ ${r.homeAbbr} ${r.homeGoals} (${r.decidedBy})`, '',
+          `- facts: shots ${r.why.us.shots}-${r.why.them.shots}, xG ${r.why.us.xg}-${r.why.them.xg}, good chances ${r.why.us.goodChances}-${r.why.them.goodChances}, PP ${r.why.us.ppGoals}/${r.why.us.ppChances} vs ${r.why.them.ppGoals}/${r.why.them.ppChances}; systems ${r.why.userSystem ?? '?'} vs ${r.why.oppSystem ?? '?'}; decisive ${r.why.decisive ?? 'none'} (${r.why.favours ?? '-'})`,
+          `- read: ${r.why.read.join(' / ')}`,
+          `- quote: "${r.quote?.text ?? ''}"`,
+          `- report: ${r.matchReport}`, '')
+      }
+    }
+    const texts = lines.map((l) => l.text)
+    const words = texts.reduce((n, t) => n + (t.match(/\S+/g)?.length ?? 0), 0)
+    const dashes = texts.reduce((n, t) => n + (t.match(/—/g)?.length ?? 0), 0)
+    const countRe = (re: RegExp): number => texts.reduce((n, t) => n + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const gates: Array<[string, number]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(/\{[a-zA-Z.]+\}/)],
+      ['bug: undefined / NaN', countRe(/\bundefined\b|\bNaN\b|\[object/)],
+      ['bug: "1 goals"-style plural', countRe(/(?<![\d.,])\b1 (?:points|goals|games|assists|shots|saves|chances|penalties|minors|takeaways)\b/)],
+    ]
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const t of texts) for (const x of sentences(t)) {
+      const k = skeleton(x)
+      const prev = sent.get(k)
+      if (prev) prev.n++
+      else sent.set(k, { n: 1, sample: x })
+    }
+    const total = [...sent.values()].reduce((n, v) => n + v.n, 0)
+    const L: string[] = []
+    L.push(`# Prose audit (postgame truth) — ${source} · seed ${SEED} · ${games} user games`, '')
+    L.push(`- lines: **${lines.length}**, sentences **${total}**, distinct skeletons **${sent.size}**`)
+    L.push(`- repetition index: **${(total / Math.max(1, sent.size)).toFixed(2)}**`)
+    L.push(`- em-dashes: **${dashes}** in ${words} words`, '')
+    L.push('| gate | hits |', '|---|---:|')
+    for (const [g, n] of gates) L.push(`| ${g} | ${n} |`)
+    L.push('', '## Most repeated sentences (names/numbers masked)', '', '| n | sentence |', '|---:|---|')
+    for (const [, v] of [...sent].sort((a, b) => b[1].n - a[1].n).slice(0, 25)) L.push(`| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`)
+    L.push('', '## Examples (facts next to the words)', '', ...examples)
+    mkdirSync(join(process.cwd(), 'docs', 'autopilot'), { recursive: true })
+    writeFileSync(join(process.cwd(), 'docs', 'autopilot', `prose-audit-postgame-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.slice(0, 30).join('\n'))
+    for (const [g, n] of gates) expect(n, g).toBe(0)
+  }, 3_600_000)
+})
+
+/**
  * The draft war room (career.draftAdvice): what the head scout, the AGM, the
  * coach and the regional scouts say while the GM is on the clock. It is view
  * text, so it never reaches the inbox audit above; this block walks whole

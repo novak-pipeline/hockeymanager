@@ -16,6 +16,7 @@ import type { Player, TeamTactics } from '@domain'
 import { ratedOverall, overallToStars } from '@engine/ratings/composites'
 import { playerStyleFit } from '@engine/league/archetypes'
 import { posGroupOf, type PosGroup } from './squadPlanner'
+import { systemFitRead } from '@engine/league/systemFit'
 
 export interface SquadFitNote {
   /** 'plus' = he'd help here, 'minus' = friction/blocked, 'note' = neutral read. */
@@ -52,6 +53,8 @@ export interface BuildSquadFitArgs {
   tactics?: TeamTactics
   /** Current sim year, to phrase "signed through YYYY". */
   currentYear: number
+  /** The coach's system id (docs/COUNTERS.md §System fit), for the specialist read. */
+  coachSystem?: string
 }
 
 /**
@@ -119,6 +122,13 @@ export function buildSquadFitNotes(args: BuildSquadFitArgs): SquadFitNote[] {
               .map((i) => i.name)
               .join(' and ')} project ahead of him — ${role} minutes here when he arrives.`,
     })
+  }
+
+  // A specialist for the coach's system plays above his rating here: say what he brings.
+  const spec = systemFitRead(prospect, args.coachSystem)
+  if (spec?.label && spec.does) {
+    notes.push({ tone: 'plus', text: `${spec.label} for our system: he ${spec.does}. He'd play above his rating here.` })
+    return notes
   }
 
   // Coach-system fit — only when it's notable either way (keeps cards tight).

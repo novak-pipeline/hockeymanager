@@ -1214,6 +1214,22 @@ export const en = {
   'col.shg': 'SHG',
   'col.gwg': 'GWG',
   'col.otg': 'OTG',
+  /* ── system matchup + postgame truth (docs/COUNTERS.md) ── */
+  'matchup.title': 'The matchup',
+  'matchup.theyPlay': 'They play',
+  'matchup.wePlay': 'We play',
+  'matchup.oneNight': '(tonight only)',
+  'matchup.lean.edge': 'Edge us',
+  'matchup.lean.even': 'Even',
+  'matchup.lean.against': 'Edge them',
+  'matchup.coachSays': 'Coach would go {system}.',
+  'matchup.ask': 'Ask the coach',
+  'matchup.cancel': 'Play our own game',
+  'postgame.why': 'What decided it',
+  'postgame.systems': '{us} against {them}',
+  'fit.specialist': 'Plays above his rating in the {system}',
+  'fit.specialistForUs': 'Would play above his rating in our {system}',
+  'fit.miscast': 'Plays below his rating in the {system}',
 } as const
 
 export type MessageKey = keyof typeof en

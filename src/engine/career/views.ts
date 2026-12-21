@@ -824,6 +824,8 @@ export interface SquadRowView extends PlayerBadge {
   tradeStatus?: import('@domain/player').TradeStatus
   /** His earned (or live Key Player) standing at THIS club, when he has one. */
   clubStatus?: ClubTierView
+  /** The one thing he brings to his coach's system ("Forechecking engine: wins pucks back in their end"), when it is a real edge (docs/COUNTERS.md §System fit). */
+  systemSpecialty?: { label: string; does: string }
 }
 
 export interface SquadView {
@@ -1222,7 +1224,19 @@ export interface PlayerProfileView extends PlayerBadge {
    * How well the player fits his team's current tactical system. Skaters only
    * (absent for goalies and players without team tactics).
    */
-  systemFit?: { score: number; label: string; reason: string; styleLabel: string }
+  systemFit?: {
+    score: number; label: string; reason: string; styleLabel: string
+    /** The one thing he brings to his coach's system ("Forechecking engine"), when it is a real edge. */
+    specialty?: string
+    /** What that looks like on the ice ("wins pucks back in their end"). */
+    does?: string
+    /** The system it is measured against ("Heavy Forecheck"). */
+    systemName?: string
+    /** How much the system's skills stand out from his all-round level: 'specialist' (plays above his rating in this system), 'fits', 'miscast' (plays below it). */
+    edge?: 'specialist' | 'fits' | 'miscast'
+    /** True when he is another club's player and the specialty is read against OUR coach's system. */
+    forUs?: boolean
+  }
   /**
    * EHM-style roster projection: where he slots on his NHL club now (Suggested
    * status) + his ceiling in roster terms (Projected status). Present for own
@@ -3586,6 +3600,26 @@ export interface MatchDayPreviewView {
   keys: MatchKeyView[]
   user: MatchLineupSideView
   opponent: MatchLineupSideView
+  /** The system matchup (docs/COUNTERS.md). Optional (absent on older builds / no coach systems). */
+  matchup?: MatchupScoutView
+}
+
+/** Tonight's system matchup, as the coaching staff reads it before puck drop. */
+export interface MatchupScoutView {
+  /** Their system ("Low-Event Trap") and its forecheck ("1-3-1 Neutral-Zone Trap"). */
+  oppSystem: string
+  oppForecheck: string
+  /** Ours tonight (a one-game plan when one is set). */
+  userSystem: string
+  /** What each rule that fires means for us: true = it helps us. */
+  notes: Array<{ text: string; forUs: boolean }>
+  /** 'edge' | 'even' | 'against': how the matchup leans for us with tonight's systems. */
+  lean: 'edge' | 'even' | 'against'
+  /** The coach's best one-game reply, when there is a real one: pass `direction` to suggestToCoach. */
+  counter: { system: string; forecheck: string; direction: string; why: string } | null
+  /** The one-game plan already agreed for tonight (its system name), if any; pass `cancelDirection` to drop it. */
+  planSet: string | null
+  cancelDirection: string
 }
 
 export interface ThreeStarView {
@@ -3645,6 +3679,27 @@ export interface PostgameReceiptView {
   quote: { speaker: string; text: string } | null
   /** B6.3: the persistent storyline written to the chronicle tonight, if any. */
   storyline: string | null
+  /**
+   * Postgame truth (docs/COUNTERS.md): what actually decided the game, measured
+   * from the event stream and the box score. Optional (absent on older receipts).
+   */
+  why?: PostgameWhyView
+}
+
+/** The night's measured causes, biggest first, for the receipt and the assistant's read. */
+export interface PostgameWhyView {
+  /** The assistant coach's read: one clipped line per factor, biggest first (max 3). */
+  read: string[]
+  /** The decisive factor's kind ('specialTeams', 'oppGoalie', 'system', …), null on a night with nothing to say. */
+  decisive: string | null
+  /** Who it went for. */
+  favours: 'us' | 'them' | null
+  /** Both systems tonight, as the coaches call them ("Heavy Forecheck"). */
+  userSystem: string | null
+  oppSystem: string | null
+  /** Shots, expected goals and good chances for each club. */
+  us: { shots: number; xg: number; goodChances: number; ppGoals: number; ppChances: number }
+  them: { shots: number; xg: number; goodChances: number; ppGoals: number; ppChances: number }
 }
 
 /* ────────────────────────── AHL farm system views ────────────────────────── */
