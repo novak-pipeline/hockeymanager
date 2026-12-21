@@ -187,6 +187,16 @@ export class SimClient {
     return this.send({ type: 'getWorldHistory' })
   }
 
+  /** Watch one game of the live tournament (the watch engine plays it). */
+  watchIntlGame(fixtureId: number): Promise<WorkerResponse> {
+    return this.send({ type: 'watchIntlGame', fixtureId })
+  }
+
+  /** Quick-sim the live tournament's next day. */
+  simIntlDay(): Promise<WorkerResponse> {
+    return this.send({ type: 'simIntlDay' })
+  }
+
   getDraftRankings(): Promise<WorkerResponse> {
     return this.send({ type: 'getDraftRankings' })
   }

@@ -27,6 +27,7 @@ import { StorylineList } from '../components/Storylines'
 import { OpeningNightCard } from '../components/OpeningNightCard'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { intlStageLabel } from './IntlLivePanel'
 
 /* ── category metadata ── */
 const CAT_COLOR: Record<NewsCategory, string> = {
@@ -161,6 +162,7 @@ export function DashboardScreen(): JSX.Element {
           banners pushed the Week Ahead and its "Full calendar" off the screen). */}
       <div className="dash-banners">
       {d.openingNight && <OpeningNightCard view={d.openingNight} />}
+      {d.intlWatch && <IntlWatchBanner view={d.intlWatch} />}
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>
@@ -1432,3 +1434,29 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
   )
 }
 
+/** The international tournament on: the next medal games and games with the
+ *  GM's players, each with Watch; the banner opens the tournament page. */
+function IntlWatchBanner({ view }: { view: NonNullable<DashboardView['intlWatch']> }): JSX.Element {
+  const nav = useNav()
+  const actions = useShellActions()
+  return (
+    <div className="dash-banner" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <Icon size={18}><Icons.Globe /></Icon>
+      <button className="btn btn-ghost btn-sm" onClick={() => nav.navigate('worldInternational')} style={{ fontWeight: 700 }}>
+        {view.eventLabel}
+      </button>
+      {view.games.map((g) => (
+        <span key={g.fixtureId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span>
+            {fmtDate(g.dateISO)}: {g.home} {t('intl.vs')} {g.away}
+            {g.medal ? ` · ${intlStageLabel(g)}` : ''}
+            {g.yours.length > 0 ? ` · ${t('intl.yoursIn', { names: g.yours.slice(0, 3).join(', ') + (g.yours.length > 3 ? '…' : '') })}` : ''}
+          </span>
+          {g.watchable && (
+            <button className="btn btn-primary btn-sm" disabled={actions.busy} onClick={() => actions.watchIntl?.(g.fixtureId)}>{t('intl.watch')}</button>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+}

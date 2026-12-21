@@ -26,6 +26,8 @@ export interface ShellActions {
    * Omitted, it reopens whichever the GM used last.
    */
   watchNext: (mode?: WatchMode) => void
+  /** Watch one game of the international tournament being played (additive). */
+  watchIntl?: (fixtureId: number) => void
 }
 
 /** Which match-night surface to open a watched game on. */

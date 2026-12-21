@@ -326,6 +326,10 @@ export type WorkerRequestBody =
   | { type: 'getInternational' }
   /** World Renewal (additive): world champions/awards + international tournaments. */
   | { type: 'getWorldHistory' }
+  /** Watch one game of the tournament being played (additive). Answers 'watch'. */
+  | { type: 'watchIntlGame'; fixtureId: number }
+  /** Quick-sim the tournament's next day (additive). Answers 'worldHistory'. */
+  | { type: 'simIntlDay' }
   | { type: 'getDraftRankings' }
   | { type: 'getDataAnalyst' }
   | { type: 'hireDataAnalyst'; candidateId: string }

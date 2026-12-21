@@ -186,6 +186,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'international', international: must().getInternational() }
     case 'getWorldHistory':
       return { id: req.id, type: 'worldHistory', worldHistory: must().getWorldHistory() }
+    case 'watchIntlGame': {
+      const c = must()
+      const game = c.watchIntlGame(req.fixtureId)
+      return { id: req.id, type: 'watch', view: c.view(), game }
+    }
+    case 'simIntlDay': {
+      const c = must()
+      c.simIntlDay()
+      return { id: req.id, type: 'worldHistory', worldHistory: c.getWorldHistory() }
+    }
     case 'getDraftRankings':
       return { id: req.id, type: 'draftRankings', draftRankings: must().getDraftRankings() }
     case 'getDataAnalyst':

@@ -784,6 +784,22 @@ export interface DashboardView {
   cardPacks?: number
   /** True when the owner has a pending directive awaiting the GM's response. */
   ownerRequestPending?: boolean
+  /** An international tournament is on: its next games that matter to the GM
+   *  (medal games, games with his players). Absent = none coming. Additive. */
+  intlWatch?: {
+    eventLabel: string
+    games: Array<{
+      fixtureId: number
+      dateISO: string
+      stage: 'group' | 'qual' | 'qf' | 'sf' | 'bronze' | 'final'
+      group?: string
+      home: string
+      away: string
+      medal: boolean
+      yours: string[]
+      watchable: boolean
+    }>
+  }
 }
 
 /* ────────────────────────── squad / player ────────────────────────── */
@@ -924,6 +940,21 @@ export interface PlayerHonoursView {
   intlApps: number
   intlGoals: number
   intlAssists: number
+  /** Each tournament he played in this career, newest first (a tournament in
+   *  progress carries live: true and his line so far). Additive. */
+  intlTournaments?: Array<{
+    label: string
+    nation: string
+    gp: number
+    g: number
+    a: number
+    sv?: number
+    sa?: number
+    /** Final placing of his nation (1 = gold); absent while live. */
+    place?: number
+    medal?: 'gold' | 'silver' | 'bronze'
+    live?: boolean
+  }>
   stanleyCups: number
   /** 0–200 reputation values (absent = 0 for fictional players). */
   homeReputation: number
@@ -3942,6 +3973,13 @@ export interface CareerSnapshot {
     squads: Array<[string, import('@domain').IntlSquadEntry[]]>
     declined: import('@domain').IntlDecline[]
   }>
+  /** A tournament being played game by game (fixtures, results, lines). Optional/additive. */
+  intlLive?: import('@engine/world/international').IntlLive & {
+    eventLabel: string
+    squadEntries: Array<[string, import('@domain').IntlSquadEntry[]]>
+    declined: import('@domain').IntlDecline[]
+    reportedDays: number[]
+  }
   /** User GM's standing with each rival club (teamId → 0–100). Additive; absent → neutral. */
   gmRelationships?: Array<[string, number]>
   /** The consequences layer (trade trust, revenge, re-grades, coach grades, GM identity,

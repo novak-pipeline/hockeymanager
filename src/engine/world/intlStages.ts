@@ -51,9 +51,91 @@ function yoursIn(nations: readonly string[], yours: readonly IntlPlayerLine[]): 
   return alive.map((l) => `${l.name} (${l.nation})`).join(', ')
 }
 
+/* ── one beat per round (the live tournament publishes each as its round ends) ── */
+
+type Yours = readonly IntlPlayerLine[]
+
+export function intlOpenBeat(kind: IntlEventKind, eventLabel: string, nations: number, yours: Yours): Omit<IntlBeat, 'day'> {
+  const len = INTL_LENGTH_DAYS[kind]
+  const yourLine = yours.length > 0
+    ? ` Your players there: ${yours.map((l) => `${l.name} (${l.nation})`).join(', ')}.`
+    : ''
+  return {
+    headline: `The ${eventLabel} ${kind === 'worldJuniors' || kind === 'olympics' || kind === 'u18Worlds' ? 'open' : 'opens'}`,
+    body: `${nations} nations, ${len + 1} days, one gold medal.${yourLine}`,
+  }
+}
+
+/** The quarter-final field is set. `outAfter`: where the rest went out. */
+export function intlQuartersBeat(eventLabel: string, qf: readonly string[], out: readonly string[], yours: Yours, outAfter: 'group' | 'qualification' = 'group'): Omit<IntlBeat, 'day'> {
+  const alive = yoursIn(qf, yours)
+  const gone = yoursIn(out, yours)
+  const where = outAfter === 'group' ? 'after the group stage' : 'after the qualification round'
+  return {
+    headline: `${eventLabel}: the quarter-finals are set`,
+    body: `Eight nations go on: ${list(qf)}.` +
+      (out.length > 0 ? ` ${list(out)} ${out.length === 1 ? 'is' : 'are'} out ${where}.` : '') +
+      (alive ? ` Still playing for you: ${alive}.` : '') +
+      (gone ? ` Heading home: ${gone}.` : ''),
+  }
+}
+
+/** The semi-final four after the quarter-finals. */
+export function intlSemisBeat(eventLabel: string, sf: readonly string[], qfOut: readonly string[], yours: Yours): Omit<IntlBeat, 'day'> {
+  const alive = yoursIn(sf, yours)
+  const gone = yoursIn(qfOut, yours)
+  return {
+    headline: `${eventLabel}: ${list(sf)} reach the semi-finals`,
+    body: `The quarter-finals sent ${list(qfOut)} home.` +
+      (alive ? ` Still playing for you: ${alive}.` : '') +
+      (gone ? ` Out in the quarters: ${gone}.` : ''),
+  }
+}
+
+/** The semi-final four straight from the groups (no quarter-finals). */
+export function intlSemisFromGroupsBeat(eventLabel: string, sf: readonly string[], out: readonly string[], yours: Yours): Omit<IntlBeat, 'day'> {
+  const alive = yoursIn(sf, yours)
+  const gone = yoursIn(out, yours)
+  return {
+    headline: `${eventLabel}: ${list(sf)} reach the semi-finals`,
+    body: `The group stage is over.${out.length > 0 ? ` ${list(out)} ${out.length === 1 ? 'goes' : 'go'} home.` : ''}` +
+      (alive ? ` Still playing for you: ${alive}.` : '') +
+      (gone ? ` Heading home: ${gone}.` : ''),
+  }
+}
+
+/** The final pairing (and the bronze game, when there is one). */
+export function intlFinalBeat(kind: IntlEventKind, finalists: readonly [string, string], bronze: readonly [string, string] | null, yours: Yours, after: 'roundRobin' | 'semis', out: readonly string[] = []): Omit<IntlBeat, 'day'> {
+  const [a, b] = finalists
+  const inFinal = yoursIn([a, b], yours)
+  if (after === 'roundRobin') {
+    if (kind === 'nationsCup') {
+      return {
+        headline: `${a} and ${b} meet for the Nations Cup`,
+        body: `The round robin is done. ${a} and ${b} play the final tomorrow; ` +
+          `${list(out)} ${out.length === 1 ? 'is' : 'are'} out.`,
+      }
+    }
+    return {
+      headline: `${a} and ${b} play for gold`,
+      body: `The round robin is done. ${a} and ${b} meet in the final tomorrow` +
+        (bronze ? `; ${bronze[0]} and ${bronze[1]} play for bronze.` : '.') +
+        (inFinal ? ` In the final for you: ${inFinal}.` : ''),
+    }
+  }
+  return {
+    headline: `${a} and ${b} play for ${kind === 'olympics' ? 'Olympic gold' : 'gold'}`,
+    body: `${a} and ${b} won their semi-finals and meet in the final tomorrow.` +
+      (bronze ? ` ${bronze[0]} and ${bronze[1]} play for bronze.` : '') +
+      (inFinal ? ` In the final for you: ${inFinal}.` : ''),
+  }
+}
+
 /**
  * The beats between the opening and the final (the final itself is the
  * existing result story, published by the career when it applies the event).
+ * Read from a finished record: a save from before tournaments were played day
+ * by day still carries its result and is told this way.
  */
 export function intlStageBeats(args: {
   kind: IntlEventKind
@@ -68,97 +150,31 @@ export function intlStageBeats(args: {
   const len = INTL_LENGTH_DAYS[kind]
   const beats: IntlBeat[] = []
   const nations = s.length
-
-  const yourLine = yours.length > 0
-    ? ` Your players there: ${yours.map((l) => `${l.name} (${l.nation})`).join(', ')}.`
-    : ''
-  beats.push({
-    day: startDay,
-    headline: `The ${eventLabel} ${kind === 'worldJuniors' || kind === 'olympics' || kind === 'u18Worlds' ? 'open' : 'opens'}`,
-    body: `${nations} nations, ${len + 1} days, one gold medal.${yourLine}`,
-  })
+  beats.push({ day: startDay, ...intlOpenBeat(kind, eventLabel, nations, yours) })
 
   const format = intlFormat(kind, nations)
   if (format === 'roundRobinFinal') {
-    // Round robin, then the top two meet in the final (and, outside the
-    // Nations Cup, the next two play for bronze).
     if (s.length >= 2) {
-      if (kind === 'nationsCup') {
-        beats.push({
-          day: startDay + len - 1,
-          headline: `${s[0]} and ${s[1]} meet for the Nations Cup`,
-          body: `The round robin is done. ${s[0]} and ${s[1]} play the final tomorrow; ` +
-            `${list(s.slice(2))} ${s.length - 2 === 1 ? 'is' : 'are'} out.`,
-        })
-      } else {
-        const inFinal = yoursIn([s[0]!, s[1]!], yours)
-        beats.push({
-          day: startDay + len - 1,
-          headline: `${s[0]} and ${s[1]} play for gold`,
-          body: `The round robin is done. ${s[0]} and ${s[1]} meet in the final tomorrow` +
-            (s.length >= 4 ? `; ${s[2]} and ${s[3]} play for bronze.` : '.') +
-            (inFinal ? ` In the final for you: ${inFinal}.` : ''),
-        })
-      }
+      beats.push({
+        day: startDay + len - 1,
+        ...intlFinalBeat(kind, [s[0]!, s[1]!], kind !== 'nationsCup' && s.length >= 4 ? [s[2]!, s[3]!] : null, yours, 'roundRobin', s.slice(2)),
+      })
     }
     return beats
   }
 
   if (format === 'groupsToSemis') {
-    const sf = s.slice(0, 4)
-    const out = s.slice(4)
-    const alive = yoursIn(sf, yours)
-    const gone = yoursIn(out, yours)
-    beats.push({
-      day: startDay + Math.round(len * 0.6),
-      headline: `${eventLabel}: ${list(sf)} reach the semi-finals`,
-      body: `The group stage is over.${out.length > 0 ? ` ${list(out)} ${out.length === 1 ? 'goes' : 'go'} home.` : ''}` +
-        (alive ? ` Still playing for you: ${alive}.` : '') +
-        (gone ? ` Heading home: ${gone}.` : ''),
-    })
-    const inFinal = yoursIn([s[0]!, s[1]!], yours)
-    beats.push({
-      day: startDay + len - 1,
-      headline: `${s[0]} and ${s[1]} play for gold`,
-      body: `${s[0]} and ${s[1]} won their semi-finals and meet in the final tomorrow. ${s[2]} and ${s[3]} play for bronze.` +
-        (inFinal ? ` In the final for you: ${inFinal}.` : ''),
-    })
+    beats.push({ day: startDay + Math.round(len * 0.6), ...intlSemisFromGroupsBeat(eventLabel, s.slice(0, 4), s.slice(4), yours) })
+    beats.push({ day: startDay + len - 1, ...intlFinalBeat(kind, [s[0]!, s[1]!], [s[2]!, s[3]!], yours, 'semis') })
     return beats
   }
 
   const qf = s.slice(0, 8)
-  const groupOut = s.slice(8)
-  if (qf.length === 8) {
-    const alive = yoursIn(qf, yours)
-    const gone = yoursIn(groupOut, yours)
-    beats.push({
-      day: startDay + Math.round(len * 0.5),
-      headline: `${eventLabel}: the quarter-finals are set`,
-      body: `Eight nations go on: ${list(qf)}.` +
-        (groupOut.length > 0 ? ` ${list(groupOut)} ${groupOut.length === 1 ? 'is' : 'are'} out after the group stage.` : '') +
-        (alive ? ` Still playing for you: ${alive}.` : '') +
-        (gone ? ` Heading home: ${gone}.` : ''),
-    })
-  }
+  if (qf.length === 8) beats.push({ day: startDay + Math.round(len * 0.5), ...intlQuartersBeat(eventLabel, qf, s.slice(8), yours) })
   const sf = s.slice(0, 4)
-  const qfOut = s.slice(4, 8)
   if (sf.length === 4) {
-    const alive = yoursIn(sf, yours)
-    const gone = yoursIn(qfOut, yours)
-    beats.push({
-      day: startDay + Math.round(len * 0.7),
-      headline: `${eventLabel}: ${list(sf)} reach the semi-finals`,
-      body: `The quarter-finals sent ${list(qfOut)} home.` +
-        (alive ? ` Still playing for you: ${alive}.` : '') +
-        (gone ? ` Out in the quarters: ${gone}.` : ''),
-    })
-    beats.push({
-      day: startDay + len - 1,
-      headline: `${s[0]} and ${s[1]} play for ${kind === 'olympics' ? 'Olympic gold' : 'gold'}`,
-      body: `${s[0]} and ${s[1]} won their semi-finals and meet in the final tomorrow. ` +
-        `${s[2]} and ${s[3]} play for bronze.` +
-        (yoursIn([s[0]!, s[1]!], yours) ? ` In the final for you: ${yoursIn([s[0]!, s[1]!], yours)}.` : ''),
-    })
+    beats.push({ day: startDay + Math.round(len * 0.7), ...intlSemisBeat(eventLabel, sf, s.slice(4, 8), yours) })
+    beats.push({ day: startDay + len - 1, ...intlFinalBeat(kind, [s[0]!, s[1]!], [s[2]!, s[3]!], yours, 'semis') })
   }
   return beats
 }
