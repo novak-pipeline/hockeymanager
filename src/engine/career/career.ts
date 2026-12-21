@@ -211,12 +211,20 @@ import {
   SENIOR_EVENT_DAY,
   WJC_DAY,
   nationCode,
-  runNationsCup,
-  runOlympics,
-  runWorldJuniors as runWorldJuniorsTournament,
-  runWorldChampionship as runWorldChampionshipTournament,
-  runU18Worlds,
-  runSummerU18,
+  createIntlLive,
+  finishIntlLive,
+  intlFixtureRules,
+  intlFixtureSeed,
+  intlFixturesDue,
+  intlLiveComplete,
+  intlNextDay,
+  intlScoreText,
+  intlStageDone,
+  intlTeam,
+  recordIntlFixture,
+  type IntlFixture,
+  type IntlLive,
+  type IntlStage,
   selectSquads,
   squadsFromRosters,
   worldChampionshipAnswer,
@@ -225,13 +233,14 @@ import {
   type DeclineReason,
   type Squad as IntlSquad,
 } from '@engine/world/international'
-import { intlStageBeats, type IntlBeat } from '@engine/world/intlStages'
+import { colorsClash } from '@engine/world/nationColors'
+import { intlFinalBeat, intlOpenBeat, intlQuartersBeat, intlSemisBeat, intlSemisFromGroupsBeat, type IntlBeat } from '@engine/world/intlStages'
 import { dayIndexOfISO, intlCalendar, isU18Event, isYouthEvent, type IntlCalendarEntry } from '@engine/world/intlCalendar'
 import { selectionNews, type DeclineFact, type NationSquadFact, type SnubFact } from '@engine/world/intlNews'
 import { combineU18Stock, u18StockFromRecord } from '@engine/world/showcase'
 import { managedSeasonLabel, seasonLabel } from '@engine/shared/seasonLabel'
 import type { WorldStatLine } from '@engine/league/worldSim'
-import { buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
+import { buildIntlLiveView, buildIntlTeams, buildWorldHistoryView, type IntlCalendarRowView, type IntlLiveView, type IntlUpcomingView, type WorldHistoryView } from '@engine/career/worldHistoryView'
 import { applyConsistency } from '@engine/league/consistency'
 import { streakMilestone } from '@engine/league/ambientNews'
 import { generateOwnerRequest, judgeOwnerCommitment, type OwnerRequest } from '@engine/league/ownerMeddling'
@@ -1331,6 +1340,7 @@ import {
   type ScoutSplitView,
   type DraftCallsEntryView,
   type DashboardView,
+  type PlayerHonoursView,
   type WeekPlanView,
   type ScoutTrackRecordView,
   type DraftView,
@@ -13066,6 +13076,18 @@ export class Career {
     injured: Array<{ playerId: string; nation: string; games: number }>
     beats: IntlBeat[]
   } | null = null
+  /**
+   * A tournament being played day by day: its fixtures, tables and lines. Each
+   * game is played on its own day by an engine (watched by the GM, or quick-
+   * simmed); the result is applied on the day of the final.
+   */
+  private intlLive: (IntlLive & {
+    eventLabel: string
+    squadEntries: Array<[string, IntlSquadEntry[]]>
+    declined: IntlDecline[]
+    /** Tournament days whose roundup has been written. */
+    reportedDays: number[]
+  }) | null = null
 
   private worldHist(): WorldHistory {
     const lg = this.data.league
@@ -13091,7 +13113,8 @@ export class Career {
       for (const y of [this.year, this.year + 1]) {
         for (const e of intlCalendar(y)) {
           const done = history.international.find((r) => r.kind === e.kind && r.year === y)
-          const live = this.intlPending?.kind === e.kind && this.intlPending.year === y
+          const live = (this.intlPending?.kind === e.kind && this.intlPending.year === y) ||
+            (this.intlLive?.kind === e.kind && this.intlLive.year === y)
           const named = this.intlNamed.some((n) => n.kind === e.kind && n.year === y)
           calendar.push({
             kind: e.kind, label: e.label,
@@ -13117,6 +13140,14 @@ export class Career {
         declined: p.record.declined ?? [],
       })
     }
+    const L = this.intlLive
+    if (L) {
+      upcoming.push({
+        kind: L.kind, label: L.eventLabel, ...dates(L.kind, L.year), status: 'live',
+        teams: buildIntlTeams({ squads: L.squadEntries, rosters: L.squads.map((s) => [s.nation, s.roster]), order: L.squads.map((s) => s.nation), lines: L.lines, yourPlayerIds: mine, info, withPlace: false }),
+        declined: L.declined,
+      })
+    }
     for (const n of this.intlNamed) {
       upcoming.push({
         kind: n.kind, label: n.eventLabel, ...dates(n.kind, n.year), status: 'named',
@@ -13131,6 +13162,87 @@ export class Career {
       yourPlayerIds: mine,
       info,
       ...(hasWorld ? { calendar, upcoming } : {}),
+      ...(L ? { live: this.intlLiveView(L, mine) } : {}),
+    })
+  }
+
+  /** One player's international tournaments: the one in progress first, then
+   *  every finished one on file, newest first. */
+  private intlTournamentLines(id: string): NonNullable<PlayerHonoursView['intlTournaments']> {
+    const out: NonNullable<PlayerHonoursView['intlTournaments']> = []
+    const L = this.intlLive
+    if (L) {
+      const sq = L.squads.find((s) => s.roster.includes(id))
+      if (sq) {
+        const l = L.lines.find((x) => x.playerId === id)
+        out.push({
+          label: L.eventLabel, nation: sq.nation, gp: l?.gp ?? 0, g: l?.g ?? 0, a: l?.a ?? 0,
+          ...(l && l.sa !== undefined ? { sv: l.sv ?? 0, sa: l.sa } : {}), live: true,
+        })
+      }
+    }
+    const order: IntlEventKind[] = ['worldJuniors', 'olympics', 'nationsCup', 'u18Worlds', 'worldChampionship', 'u18Summer']
+    const recs = [...(this.data.league.worldHistory?.international ?? [])]
+      .sort((a, b) => b.year - a.year || order.indexOf(b.kind) - order.indexOf(a.kind))
+    for (const r of recs) {
+      const l = r.lines?.find((x) => x.playerId === id)
+      const nation = l?.nation ?? r.rosters.find(([, ids]) => ids.includes(id))?.[0]
+      if (!nation) continue
+      const place = r.standings.indexOf(nation) + 1
+      const medal = nation === r.gold ? 'gold' as const : nation === r.silver ? 'silver' as const : nation === r.bronze ? 'bronze' as const : undefined
+      out.push({
+        label: `${r.year + 1} ${r.name}`, nation, gp: l?.gp ?? 0, g: l?.g ?? 0, a: l?.a ?? 0,
+        ...(l && l.sa !== undefined ? { sv: l.sv ?? 0, sa: l.sa } : {}),
+        ...(place > 0 ? { place } : {}), ...(medal ? { medal } : {}),
+      })
+    }
+    return out
+  }
+
+  /** Calendar marks for the live tournament: every medal game and every game
+   *  with the GM's players, labelled with the event, the round and the score
+   *  once played. */
+  private intlCalendarMarks(): Array<{ dateISO: string; label: string }> {
+    const L = this.intlLive
+    if (!L) return []
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const v = this.intlLiveView(L, mine)
+    const round: Record<IntlStage, string> = { group: '', qual: ' qualification', qf: ' quarter-final', sf: ' semi-final', bronze: ' bronze game', final: ' final' }
+    const short = L.eventLabel.replace(/^\d{4} /, '')
+    return v.fixtures.filter((f) => f.medal || f.yours.length > 0).map((f) => ({
+      dateISO: f.dateISO,
+      label: `${short}${round[f.stage]}: ${f.homeCode} ${f.result ? `${f.result.homeGoals}–${f.result.awayGoals}` : 'v'} ${f.awayCode}`,
+    }))
+  }
+
+  /** The dashboard's flag for the tournament on: the next day's medal games
+   *  and games with the GM's players in them. */
+  private intlDashboardWatch(): NonNullable<DashboardView['intlWatch']> | null {
+    const L = this.intlLive
+    if (!L) return null
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const v = this.intlLiveView(L, mine)
+    const games = v.fixtures
+      .filter((f) => !f.result && f.dateISO === v.nextDayISO && (f.medal || f.yours.length > 0))
+      .slice(0, 4)
+      .map((f) => ({
+        fixtureId: f.id, dateISO: f.dateISO, stage: f.stage, ...(f.group ? { group: f.group } : {}),
+        home: f.home, away: f.away, medal: f.medal, yours: f.yours, watchable: f.watchable,
+      }))
+    return games.length > 0 ? { eventLabel: L.eventLabel, games } : null
+  }
+
+  /** The tournament being played, for the International page and the dashboard. */
+  private intlLiveView(L: NonNullable<Career['intlLive']>, mine: Set<string>): IntlLiveView {
+    return buildIntlLiveView({
+      live: L, label: L.eventLabel,
+      dateOf: (d) => dayToDateISO(L.year, d),
+      yourPlayerIds: mine,
+      nameOf: (id) => this.data.players.get(asPlayerId(id))?.name ?? id,
+      positionOf: (id) => this.data.players.get(asPlayerId(id))?.position ?? '',
+      playable: (d) => this.intlDayPlayable(d),
     })
   }
 
@@ -13654,11 +13766,13 @@ export class Career {
   private intlDone(kind: IntlEventKind): boolean {
     const hist = this.data.league.worldHistory
     return (hist?.international ?? []).some((e) => e.kind === kind && e.year === this.year) ||
-      (this.intlPending?.kind === kind && this.intlPending.year === this.year)
+      (this.intlPending?.kind === kind && this.intlPending.year === this.year) ||
+      (this.intlLive?.kind === kind && this.intlLive.year === this.year)
   }
 
   private tickInternational(day: number): void {
     this.tickIntlPending(day)
+    this.tickIntlLive(day)
     const comps = this.data.league.competitions
     if (!comps || comps.length === 0) return
     for (const e of intlCalendar(this.year)) {
@@ -13671,14 +13785,24 @@ export class Career {
         this.intlAttempted.add(`name-${e.kind}-${this.year}`)
         this.nameIntlSquads(e, day)
       }
-      if (day >= e.startDay && !this.intlAttempted.has(`${e.kind}-${this.year}`)) {
+      // Opened the last step before its first day, so the opening games can
+      // be watched before the calendar passes them (they play on their day).
+      if ((day >= e.startDay || this.intlNextStep(day) >= e.startDay) && !this.intlAttempted.has(`${e.kind}-${this.year}`)) {
         this.intlAttempted.add(`${e.kind}-${this.year}`)
         // The summer clock can jump past one tournament into the next: finish
         // the one in hand first (its final was days before this opening).
         if (this.intlPending) this.tickIntlPending(this.intlPending.finalDay)
+        if (this.intlLive) this.tickIntlLive(this.intlLive.finalDay)
         this.runIntlEvent(e, day)
       }
     }
+  }
+
+  /** The calendar's next step after `day`: the next NHL match day in the
+   *  regular season (the clock jumps over breaks), the next day otherwise. */
+  private intlNextStep(day: number): number {
+    if (this.phase === 'regularSeason') return this.matchDays.find((d) => d > day) ?? day + 1
+    return day + 1
   }
 
   /** International news, dated on its real day when the summer clock has
@@ -13931,7 +14055,9 @@ export class Career {
     return out
   }
 
-  /** Opening day: the named squads (hurt men replaced) play the tournament. */
+  /** Opening day: the named squads (hurt men replaced) open the tournament.
+   *  The group stage is drawn; every game is then played on its own day
+   *  (tickIntlLive), by the quick sim unless the GM watches it. */
   private runIntlEvent(e: IntlCalendarEntry, day: number): void {
     const kind = e.kind
     let named = this.intlNamed.find((n) => n.kind === kind && n.year === this.year)
@@ -13946,24 +14072,17 @@ export class Career {
       rosters: named.rosters, pool, players: this.data.players, tactics: DEFAULT_TACTICS, tag: `${kind}${this.year}`,
     })
     const seed = deriveSeed(this.seed, Career.WR_NS, 0x1e7, this.year, kind.length)
-    const args = { squads, players: this.data.players, year: this.year, seed }
-    const res = kind === 'worldJuniors' ? runWorldJuniorsTournament(args)
-      : kind === 'olympics' ? runOlympics(args)
-        : kind === 'nationsCup' ? runNationsCup(args)
-          : kind === 'worldChampionship' ? runWorldChampionshipTournament(args)
-            : kind === 'u18Worlds' ? runU18Worlds(args)
-              : runSummerU18(args)
-    if (!res) return
+    const live = createIntlLive({ kind, year: this.year, seed, tag: `${kind}${this.year}`, squads, startDay: e.startDay, finalDay: e.finalDay })
+    if (!live) return
     // The record keeps the squads as named, with the late replacements in.
     const clubs = this.intlClubIndex()
-    res.record.squads = squads.map((s) => [s.nation, s.team.roster.map((id) => {
-      const p = this.data.players.get(id)!
-      const frozen = named!.squads.find(([n]) => n === s.nation)?.[1].find((x) => x[0] === (id as string))
-      return frozen ?? ([id as string, p.name, p.position, p.age, clubs.get(id as string)?.club ?? ''] as IntlSquadEntry)
+    const squadEntries: Array<[string, IntlSquadEntry[]]> = live.squads.map((s) => [s.nation, s.roster.map((id) => {
+      const p = this.data.players.get(asPlayerId(id))!
+      const frozen = named!.squads.find(([n]) => n === s.nation)?.[1].find((x) => x[0] === id)
+      return frozen ?? ([id, p.name, p.position, p.age, clubs.get(id)?.club ?? ''] as IntlSquadEntry)
     })])
-    if (named.declined.length > 0) res.record.declined = named.declined
     const eventLabel = e.label
-    // The world learns it round by round; the GM's own men are named in each.
+    this.intlLive = { ...live, eventLabel, squadEntries, declined: named.declined, reportedDays: [] }
     const mine = this.yourProspectIds()
     for (const pid of this.userTeam.roster) mine.add(pid as string)
     // Late changes: a man hurt between selection day and the opening is replaced.
@@ -13980,15 +14099,205 @@ export class Career {
       this.pushIntlNews(e.startDay, 'league', `${r.in.name} added to ${possessive(r.nation)} ${eventLabel} roster`,
         `${r.nation} called up ${r.in.name} to replace the injured ${r.out.name}.`, { playerId: r.in.id as string, salience: 55 })
     }
-    const yours = res.lines.filter((l) => mine.has(l.playerId))
     // Scouts booked for this event are in the building from the opening day.
     for (const t of this.scouting.trips ?? []) if (t.event === kind && t.year === this.year && t.status === 'booked') t.status = 'away'
-    this.intlPending = {
-      kind, year: this.year, finalDay: e.finalDay, eventLabel,
-      record: res.record, lines: [...res.lines], injured: [...res.injured],
-      beats: intlStageBeats({ kind, record: res.record, eventLabel, startDay: e.startDay, yours }),
+    this.tickIntlLive(day)
+  }
+
+  /** The GM's own men on the tournament's rosters (name + nation, for the round stories). */
+  private intlYoursOnRosters(L: IntlLive): IntlPlayerLine[] {
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const out: IntlPlayerLine[] = []
+    for (const s of L.squads) for (const id of s.roster) {
+      if (!mine.has(id)) continue
+      const p = this.data.players.get(asPlayerId(id))
+      if (p) out.push({ playerId: id, name: p.name, nation: s.nation, position: p.position, gp: 0, g: 0, a: 0 })
     }
-    this.tickIntlPending(day)
+    return out
+  }
+
+  /** Play every tournament game whose day has come (the quick sim), then close
+   *  the tournament once its final is played. A season that has rolled over
+   *  finishes the whole thing. */
+  private tickIntlLive(day: number): void {
+    const L = this.intlLive
+    if (!L) return
+    const upto = L.year !== this.year ? Number.MAX_SAFE_INTEGER : day
+    for (let guard = 0; guard < 400; guard++) {
+      const fx = intlFixturesDue(L, upto)[0]
+      if (!fx) break
+      this.playIntlFixture(fx.id, false)
+    }
+    if (intlLiveComplete(L)) this.closeIntlLive()
+  }
+
+  /** Play one tournament game: the watch engine when the GM watches it, the
+   *  quick sim otherwise. Records it, tells its round, and writes the news. */
+  private playIntlFixture(fxId: number, watch: boolean): { fx: IntlFixture; outcome: GameOutcome; home: Team; away: Team } | null {
+    const L = this.intlLive
+    const fx0 = L?.fixtures[fxId]
+    if (!L || !fx0 || fx0.result) return null
+    const home = intlTeam(L, fx0.home, this.data.players, DEFAULT_TACTICS)
+    const away = intlTeam(L, fx0.away, this.data.players, DEFAULT_TACTICS)
+    const opts = { seed: intlFixtureSeed(L, fx0), rules: intlFixtureRules(fx0) }
+    const outcome = watch ? this.watchSim()(home, away, this.resolve, opts) : quickSimGame(home, away, this.resolve, opts)
+    const doneBefore = (['group', 'qual', 'qf', 'sf'] as const).filter((s) => intlStageDone(L, s))
+    const injuredBefore = L.injured.length
+    // The first game played opens the tournament in the news.
+    if (L.fixtures.every((f) => !f.result)) {
+      const open = intlOpenBeat(L.kind, L.eventLabel, L.squads.length, this.intlYoursOnRosters(L))
+      this.pushIntlNews(L.startDay, 'league', open.headline, open.body, { salience: 45 })
+    }
+    const fx = recordIntlFixture(L, fxId, outcome, this.data.players, watch)
+    // A round just finished: the world hears who goes on.
+    for (const s of ['group', 'qual', 'qf', 'sf'] as const) {
+      if (!doneBefore.includes(s) && intlStageDone(L, s)) this.intlRoundStory(L, s, fx.day)
+    }
+    // Injuries land on the club as they happen.
+    const mine = this.yourProspectIds()
+    for (const inj of L.injured.slice(injuredBefore)) {
+      if (!mine.has(inj.playerId)) continue
+      const p = this.data.players.get(asPlayerId(inj.playerId))
+      if (!p) continue
+      this.pushIntlNews(fx.day, 'injury', `${p.name} injured at the ${L.eventLabel}`,
+        `${p.name} got hurt playing for ${inj.nation} against ${inj.nation === fx.home ? fx.away : fx.home} and is expected to miss ${inj.games === 1 ? 'a game' : `about ${inj.games} games`}.`,
+        { playerId: p.id as string, salience: 60 })
+    }
+    this.intlDayRoundup(L, fx.day)
+    return { fx, outcome, home, away }
+  }
+
+  /** Once a round is over: the next round's field, from the existing story beats. */
+  private intlRoundStory(L: NonNullable<Career['intlLive']>, stage: 'group' | 'qual' | 'qf' | 'sf', day: number): void {
+    const yours = this.intlYoursOnRosters(L)
+    const teamsIn = (s: IntlStage): string[] => L.fixtures.filter((f) => f.stage === s).flatMap((f) => [f.home, f.away])
+    const losers = (s: IntlStage): string[] => L.fixtures.filter((f) => f.stage === s && f.result)
+      .map((f) => (f.result!.homeGoals > f.result!.awayGoals ? f.away : f.home))
+    const all = L.squads.map((s) => s.nation)
+    const final = L.fixtures.find((f) => f.stage === 'final')
+    const bronze = L.fixtures.find((f) => f.stage === 'bronze')
+    let beat: { headline: string; body: string } | null = null
+    if (stage === 'group') {
+      if (L.format === 'groupsToQuarters') {
+        const qf = teamsIn('qf')
+        beat = intlQuartersBeat(L.eventLabel, qf, all.filter((n) => !qf.includes(n)), yours)
+      } else if (L.format === 'groupsToSemis') {
+        const sf = teamsIn('sf')
+        beat = intlSemisFromGroupsBeat(L.eventLabel, sf, all.filter((n) => !sf.includes(n)), yours)
+      } else if (L.format === 'roundRobinFinal' && final) {
+        const fin: [string, string] = [final.home, final.away]
+        beat = intlFinalBeat(L.kind, fin, bronze ? [bronze.home, bronze.away] : null, yours, 'roundRobin', all.filter((n) => !fin.includes(n)))
+      }
+    } else if (stage === 'qual') {
+      const qf = teamsIn('qf')
+      beat = intlQuartersBeat(L.eventLabel, qf, losers('qual'), yours, 'qualification')
+    } else if (stage === 'qf') {
+      beat = intlSemisBeat(L.eventLabel, teamsIn('sf'), losers('qf'), yours)
+    } else if (stage === 'sf' && final) {
+      beat = intlFinalBeat(L.kind, [final.home, final.away], bronze ? [bronze.home, bronze.away] : null, yours, 'semis')
+    }
+    if (beat) this.pushIntlNews(day, 'league', beat.headline, beat.body, { salience: 45 })
+  }
+
+  /** One roundup per tournament day with the GM's players in it, once the
+   *  day's games are all played: each score, the goals, and his men's lines. */
+  private intlDayRoundup(L: NonNullable<Career['intlLive']>, day: number): void {
+    if (L.reportedDays.includes(day)) return
+    const games = L.fixtures.filter((f) => f.day === day)
+    if (games.some((f) => !f.result)) return
+    L.reportedDays.push(day)
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const nameOf = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? id
+    const stageWord: Record<IntlStage, string> = { group: '', qual: ' in the qualification round', qf: ' in the quarter-finals', sf: ' in the semi-finals', bronze: ' in the bronze-medal game', final: ' in the final' }
+    const parts: string[] = []
+    let lead: IntlFixture | null = null
+    let star: string | undefined
+    for (const f of games) {
+      const r = f.result!
+      const ours = (r.box ?? []).filter(([id]) => mine.has(id))
+      if (ours.length === 0) continue
+      lead ??= f
+      const [w, l] = r.homeGoals > r.awayGoals ? [f.home, f.away] : [f.away, f.home]
+      const goals = r.scorers.map(([, n, , g]) => (g > 1 ? `${n} ${g}` : n))
+      const lines = ours.map(([id, g, a, sv, sa]) => {
+        const p = this.data.players.get(asPlayerId(id))
+        const nation = L.squads.find((s) => s.roster.includes(id))?.nation ?? ''
+        const stat = p?.position === 'G' ? (sa > 0 ? `${sv} saves on ${sa}` : 'did not face a shot') : g + a === 0 ? 'no points' : `${g}G ${g + a > g ? `${a}A` : ''}`.trim()
+        return `${nameOf(id)} (${nationCode(nation)}) ${stat}`
+      })
+      const best = [...ours].sort((x, y) => (y[1] + y[2]) - (x[1] + x[2]))[0]
+      if (best && best[1] + best[2] > 0 && !star) star = best[0]
+      parts.push(`${w} ${intlScoreText(r)} ${l}${stageWord[f.stage]}${r.watched ? ' (you watched it)' : ''}. ` +
+        (goals.length > 0 ? `Goals: ${goals.join(', ')}. ` : '') + `Yours: ${lines.join('; ')}.`)
+    }
+    if (!lead) return
+    const lr = lead.result!
+    const [w, l] = lr.homeGoals > lr.awayGoals ? [lead.home, lead.away] : [lead.away, lead.home]
+    const headline = parts.length === 1
+      ? `${L.eventLabel}: ${w} beat ${l} ${intlScoreText(lr)}`
+      : `${L.eventLabel}: your players in ${parts.length} games`
+    this.pushIntlNews(day, 'league', headline, parts.join('\n'), { ...(star ? { playerId: star } : {}), salience: 40 })
+  }
+
+  /** The final is played: the record is written and the result applied. */
+  private closeIntlLive(): void {
+    const L = this.intlLive
+    if (!L) return
+    this.intlLive = null
+    const res = finishIntlLive(L)
+    res.record.squads = L.squadEntries
+    if (L.declined.length > 0) res.record.declined = L.declined
+    // Injuries were reported the day they happened.
+    this.applyIntlResult(L.kind, res.record, res.lines, [], L.eventLabel, L.finalDay)
+  }
+
+  /**
+   * Watch one tournament game live (a game on the tournament's next day).
+   * The watch engine plays it; the result counts like any other game. Null
+   * when the game is not playable yet (a later day, or already played).
+   */
+  watchIntlGame(fixtureId: number): WatchedGame | null {
+    const L = this.intlLive
+    const fx = L?.fixtures[fixtureId]
+    if (!L || !fx || fx.result || !this.intlDayPlayable(fx.day)) return null
+    const played = this.playIntlFixture(fixtureId, true)
+    if (!played) return null
+    this.lastBroadcast = null
+    this.noteLiveStoryShown(played.outcome.stream)
+    const mine = this.yourProspectIds()
+    for (const pid of this.userTeam.roster) mine.add(pid as string)
+    const count = (t: Team): number => t.roster.filter((id) => mine.has(id as string)).length
+    const watched = this.buildWatchedTeams(played.home, played.away, played.outcome.stream, count(played.home) >= count(played.away))
+    // Two red sweaters: the away nation wears its second set.
+    if (colorsClash(watched.homeColors.primary, watched.awayColors.primary)) {
+      const a = watched.awayColors
+      watched.awayColors = { primary: a.secondary, secondary: a.primary, ...(a.tertiary !== undefined ? { tertiary: a.tertiary } : {}) }
+    }
+    if (intlLiveComplete(L)) this.closeIntlLive()
+    return watched
+  }
+
+  /** Can the GM play the tournament day `day` now? Only its next day, and
+   *  only when it falls before the calendar's next step (the next NHL match
+   *  day in season, tomorrow otherwise): nothing is played ahead of its time. */
+  intlDayPlayable(day: number): boolean {
+    const L = this.intlLive
+    if (!L || intlNextDay(L) !== day) return false
+    return day <= this.intlNextStep(this.intlClockDay())
+  }
+
+  /** Quick-sim the tournament's next day (the GM following it day by day
+   *  while the NHL is on its break). Returns false when nothing is left. */
+  simIntlDay(): boolean {
+    const L = this.intlLive
+    if (!L) return false
+    const day = intlNextDay(L)
+    if (day === null || !this.intlDayPlayable(day)) return false
+    for (const f of intlFixturesDue(L, day)) this.playIntlFixture(f.id, false)
+    if (intlLiveComplete(L)) this.closeIntlLive()
+    return true
   }
 
   /** The final is played: medals, awards, lines, scouting, injuries, the story. */
@@ -14678,8 +14987,12 @@ export class Career {
   }
 
   private buildWatched(home: TeamId, away: TeamId, stream: GameStream): WatchedGame {
-    const h = this.data.teams.get(home)!
-    const a = this.data.teams.get(away)!
+    return this.buildWatchedTeams(this.data.teams.get(home)!, this.data.teams.get(away)!, stream, home === this.userTeamId)
+  }
+
+  /** The watched-game payload for any two teams (national teams included). */
+  private buildWatchedTeams(h: Team, a: Team, stream: GameStream, userIsHome: boolean): WatchedGame {
+    const home = h.id
     const playerNames: Record<string, string> = {}
     const playerSkinTones: Record<string, number> = {}
     const playerFaceIds: Record<string, string> = {}
@@ -14698,7 +15011,7 @@ export class Career {
       awayName: a.name,
       homeAbbr: h.abbreviation,
       awayAbbr: a.abbreviation,
-      userIsHome: home === this.userTeamId,
+      userIsHome,
       homePlayerIds: h.roster.map((id) => id as string),
       homeColors: { ...h.colors },
       awayColors: { ...a.colors },
@@ -35255,6 +35568,7 @@ export class Career {
       gmFired: this.boardState.firedAtYear !== null,
       ...(this.waiverWire.length > 0 ? { waiverClaimsAvailable: this.waiverWire.length } : {}),
       ...(this.ownerRequest && !this.ownerRequest.commitment ? { ownerRequestPending: true } : {}),
+      ...((w) => (w ? { intlWatch: w } : {}))(this.intlDashboardWatch()),
     }
     // Off-ice storylines (live ones) and the first-season mentor's notes ride the
     // dashboard so the shell refreshes them for free (docs/STORYLINES.md, MENTOR.md).
@@ -35375,6 +35689,8 @@ export class Career {
     const origin = this.tradeOriginLine(playerId, hindsight.length > 0)
     if (origin) profile.tradeOrigin = origin
     if (playerAwards.length > 0) profile.awards = playerAwards
+    const intl = this.intlTournamentLines(playerId)
+    if (intl.length > 0) profile.honours = { ...profile.honours, intlTournaments: intl }
 
     // A1: the career as prose, over recorded facts only. Sits at the top of the
     // History tab so every sentence is auditable against the table beneath it.
@@ -44500,6 +44816,9 @@ ${owner}`, {
           }),
     }
     const view = buildCalendarView({ ...ctx, spans: this.calendarSpans() })
+    // The tournament on: its medal games and the games with our players in them.
+    for (const k of this.intlCalendarMarks()) view.entries.push({ kind: 'keydate', ...k })
+    view.entries.sort((a, b) => (a.dateISO < b.dateISO ? -1 : a.dateISO > b.dateISO ? 1 : 0))
     // Spring (docs/PLAYOFFS.md §4): our playoff games on the calendar too, the
     // ones played and the next one, so the week ahead is not "no fixture".
     const po = this.playoffs
@@ -48206,6 +48525,7 @@ ${owner}`, {
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       savedWith: currentBuildStamp(),
       ...(this.intlPending ? { intlPending: structuredClone(this.intlPending) } : {}),
+      ...(this.intlLive ? { intlLive: structuredClone(this.intlLive) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
       gmRelationships: [...this.gmRelationships.entries()],
       consequences: structuredClone(this.cq),
@@ -48479,6 +48799,7 @@ ${owner}`, {
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)
     if (snapshot.intlPending) career.intlPending = structuredClone(snapshot.intlPending)
+    if (snapshot.intlLive) career.intlLive = structuredClone(snapshot.intlLive)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
     career.cq = restoreConsequences(snapshot.consequences as Partial<ConsequencesState> | undefined)

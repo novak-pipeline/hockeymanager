@@ -66,7 +66,7 @@ describe('the international calendar in a career', () => {
       c.tickInternational(e.startDay - 1)
       expect(c.worldHist().international.some((r: IntlEventRecord) => r.kind === e.kind)).toBe(false)
       c.tickInternational(e.startDay)
-      expect(c.intlPending?.kind).toBe(e.kind)
+      expect(c.intlLive?.kind).toBe(e.kind)
       expect(c.intlNamed.some((n: any) => n.kind === e.kind)).toBe(false)
       c.tickInternational(e.finalDay)
       const rec: IntlEventRecord = c.worldHist().international.find((r: IntlEventRecord) => r.kind === e.kind)
