@@ -52,6 +52,43 @@ describe('decision scenes — delivery in a career', () => {
     expect(c.decisionMemory.filter((m: any) => m.year === year).every((m: any) => m.tags.includes('sentToAgm'))).toBe(true)
   }, 300_000)
 
+  it('a one-moment scene (rematch, arrival, elimination) still owes a week to the last one', () => {
+    const c = freshCareer(66)
+    c.phase = 'regularSeason'
+    c.interactions = []
+    c.lastDecisionDay = 100
+    const scenes = (): number => c.interactions.filter((i: any) => i.scene).length
+    for (const day of [100, 103, 106]) {
+      c.currentDay = day
+      c.raiseRaceScene('ev.race.eliminated', 'x')
+      expect(scenes(), `day ${day}`).toBe(0)
+    }
+    c.currentDay = 107
+    c.raiseRaceScene('ev.race.eliminated', 'x')
+    expect(scenes()).toBe(1)
+    expect(c.lastDecisionDay).toBe(107)
+  })
+
+  it('a feud or a storyline scene starts the same week, and waits for it', () => {
+    const c = freshCareer(66)
+    c.phase = 'regularSeason'
+    c.interactions = []
+    c.currentDay = 100
+    c.lastDecisionDay = -999
+    const [a, b] = c.userTeam.roster as string[]
+    c.raiseFeud({ kind: 'roleTaken', aId: a, bId: b, year: c.year, day: 99, date: '2026-12-01', slot: 'first line' }, 100)
+    expect(c.lastDecisionDay).toBe(100)
+    c.interactions = []
+    c.currentDay = 106
+    expect(c.storylineWorld().deskFree).toBe(false)
+    c.raiseRaceScene('ev.race.eliminated', 'x')
+    expect(c.interactions).toHaveLength(0)
+    c.currentDay = 107
+    expect(c.storylineWorld().deskFree).toBe(true)
+    c.storylineHost().raiseScene({ subjectId: a, speaker: 'player', headline: 'h', text: 't', options: [] })
+    expect(c.lastDecisionDay).toBe(107)
+  })
+
   it('stays silent while a beat gate holds the desk', () => {
     const c = freshCareer(62)
     const vet = c.data.players.get(c.userTeam.roster[0])!

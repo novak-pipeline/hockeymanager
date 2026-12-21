@@ -6,14 +6,15 @@
  * file, built only from the facts the career hands in (the named roster, clubs,
  * ages, this season's line, last year's roster, who turned an invitation down):
  *
- *  - one story per major nation (the strongest five in the field), naming the
+ *  - one story per major nation (the strongest two in the field; it was five,
+ *    and five tournaments a year made 47 near-identical roster stories), naming the
  *    roster's size and shape, the players it is built around and one telling
  *    fact (returning players, first call-ups, how many play in the NHL);
- *  - a single roundup for every other nation, one name each;
+ *  - a single roundup for every other nation, two names each;
  *  - one story for the league-wide close calls left at home;
  *  - World Championship: one story on the invitations turned down;
  *  - the GM's own men: one story naming those picked, one per man cut or who
- *    declined (capped), and any nation outside the top five that carries one of
+ *    declined (capped), and any nation outside the top two that carries one of
  *    his players gets its own story too.
  *
  * Volume is capped ({@link SELECTION_CAPS}) so a selection day is a handful of
@@ -31,9 +32,9 @@ import { renderTemplate } from '@engine/story/contentEngine'
 
 export const SELECTION_CAPS = {
   /** Individual stories for the strongest nations in the field. */
-  majorNations: 5,
-  /** Extra nation stories for a nation outside the top five carrying your men. */
-  yourNations: 3,
+  majorNations: 2,
+  /** Extra nation stories for a nation outside the top two carrying your men. */
+  yourNations: 4,
   /** League-wide close calls named in the snubs story. */
   snubsNamed: 3,
   /** Your own men cut, one story each. */
@@ -308,7 +309,13 @@ export function selectionNews(args: {
   const major = args.squads.slice(0, SELECTION_CAPS.majorNations)
   const yourExtra = args.squads.slice(SELECTION_CAPS.majorNations).filter((s) => s.players.some((p) => p.isYours)).slice(0, SELECTION_CAPS.yourNations)
   const storied = new Set([...major, ...yourExtra].map((s) => s.nation))
-  for (const sq of [...major, ...yourExtra]) {
+  // Unconditional lines rotate from a stable start, so stories filed the same
+  // day never share a headline, a lede or a second sentence.
+  const turn = (pool: ContentVariant[], part: string, i: number, slots: Record<string, string>, three: boolean): string => {
+    const open = pool.filter((x) => three || !x.conditions)
+    return renderTemplate(open[(stableSeed(key(part)) + i) % open.length]!.text, slots)
+  }
+  for (const [at, sq] of [...major, ...yourExtra].entries()) {
     const ps = sq.players
     if (ps.length === 0) continue
     const stars = ps.slice(0, 3)
@@ -344,8 +351,8 @@ export function selectionNews(args: {
     }
     const k = (part: string): string => key(`${sq.nation}:${part}`)
     const sentences = [
-      pick(NATION_LEDE, ctx, k('lede'), slots),
-      pick(NATION_STARS, ctx, k('stars'), slots),
+      turn(NATION_LEDE, 'lede', at, slots, true),
+      turn(NATION_STARS, 'stars', at, slots, stars.length >= 3),
     ]
     if (youth) sentences.push(pick(YOUTH_FACT, ctx, k('fact'), slots))
     else if (wc) sentences.push(pick(WC_FACT, ctx, k('fact'), slots))
@@ -359,7 +366,7 @@ export function selectionNews(args: {
     // men's own stories below are the mail).
     out.push({
       kind: 'nation',
-      headline: pick(NATION_HEADLINE, ctx, k('head'), slots),
+      headline: turn(NATION_HEADLINE, 'head', at, slots, true),
       body: sentences.filter(Boolean).join(' '),
       salience: yours.length > 0 ? 40 : 35,
       digest: true,
@@ -369,12 +376,12 @@ export function selectionNews(args: {
   /* ── the rest of the field, one name each ── */
   const rest = args.squads.filter((s) => !storied.has(s.nation) && s.players.length > 0)
   if (rest.length > 0) {
-    const parts = rest.map((s, i) => `${s.nation}${i === 0 ? ' will lean on' : ' on'} ${withClub(s.players[0]!)}`)
+    const parts = rest.map((s) => `${s.nation}: ${prosaicList(s.players.slice(0, 2).map(withClub))}.`)
     const slots = { event, n: String(rest.length) }
     out.push({
       kind: 'roundup',
       headline: pick(ROUNDUP_HEADLINE, {}, key('roundup'), slots),
-      body: `Also named for the ${event}: ${prosaicList(rest.map((s) => s.nation))}. ${prosaicList(parts)}.`,
+      body: parts.join('\n'),
       salience: 30,
       digest: true,
     })

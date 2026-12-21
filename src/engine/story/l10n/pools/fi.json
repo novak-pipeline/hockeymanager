@@ -320,11 +320,6 @@
       "text2": "Puhelut lisääntyvät: {name} kiinnostaa. {team} on käynyt useamman vakavan keskustelun {age}-vuotiaasta.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "Kolme seuraa kiinnostunut – kohteena {name}",
-      "text2": "{team} saa todellisia tarjouksia, ja kohteena on {name}. Häneltä kysytään asiasta kahdesti viikossa, eikä hän enää esitä tietämätöntä.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "Siirtyykö {name} kilpailijalle? {team} käy jo vakavia puheluita",
       "text2": "{team} on siirtynyt kuuntelemisesta neuvottelemiseen, ja pöydällä on {name}. Kukaan osapuolista ei sano julkisesti paljoa.",
@@ -335,25 +330,10 @@
       "text2": "Kukaan ei vielä nimeä toista seuraa. Pelaaja on {name}, ja hänen kohdallaan puhutaan jo käytännön järjestelyistä eikä spekulaatiosta.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "{name}: kisa on täysin auki",
-      "text2": "{team} on saanut puhelun puolelta kärkijoukkueista: kaikki kysyvät, mitä {name} maksaa. Hintapyyntö on noussut tällä viikolla kahdesti.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "{team} asetti hinnan: {name}",
       "text2": "{age}-vuotias {pos}, palkka {cap}. {team} on kertonut soittajille, mitä se vaatii, eikä ainakaan yksi seura lyönyt luuria korvaan.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} väisti median kauppapuheiden kasvaessa",
-      "text2": "{name} ei ollut tavattavissa harjoitusten jälkeen. {team} neuvottelee hänestä useamman seuran kanssa.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Tarkkailijat paikalla – kohteena {name}",
-      "text2": "{team} pelasi tällä viikolla usean seuran ammattilaistarkkailijoiden edessä. Useimmat heistä olivat paikalla yhden pelaajan takia: {name}.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} kuuntelee: {name} – ja linja on varattu",

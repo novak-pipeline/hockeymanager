@@ -220,6 +220,11 @@ describe('detectPlayoffRace', () => {
     expect(hits[0]!.facts.numbers['gap']).toBe(2)
     expect(hits[0]!.text).toContain('6 to play')
 
+    // The real field decides who is on the line, and January is not the stretch.
+    const real = { ...raceCtx(108), playoffField: new Set(['a1', 'a2', 'a3', 'a4', 'a5', 'b1', 'b2', 'b3', 'b4', 'b5']) }
+    expect(detectPlayoffRace(real)).toHaveLength(0)
+    expect(detectPlayoffRace({ ...raceCtx(108), seasonLate: false })).toHaveLength(0)
+
     // Off a stretch checkpoint → silent.
     expect(detectPlayoffRace(raceCtx(50))).toHaveLength(0)
   })

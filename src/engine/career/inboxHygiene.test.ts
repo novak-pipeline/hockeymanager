@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NewsItem } from '@domain/news'
 import { generateLeague } from '@data/generate'
+import { ratedOverall } from '@engine/ratings/composites'
 import { Career } from './career'
 import {
   INBOX_SHELF_DAYS,
@@ -93,12 +94,21 @@ describe('inbox in the career', () => {
   it("another club's sub-replacement waiver placement never reaches the inbox (F11)", () => {
     const data = generateLeague({ seed: 2030 })
     const career = new Career(data, 2030, data.league.teams[0]!)
-    for (let d = 0; d < 50; d++) career.advance(1)
     /* eslint-disable @typescript-eslint/no-explicit-any */
     const c = career as any
-    const raw = c.news.filter((n: NewsItem) => /waiv|on the wire/i.test(n.headline) && / on waivers|waived|on the wire|waivers for/i.test(n.body))
-    expect(raw.length, 'the AI wire did place players').toBeGreaterThan(0)
-    for (const n of raw) expect(n.reach === 'ambient' || (n.salience ?? 0) >= 55).toBe(true)
+    // Sub-replacement men are not posted at all now (they are on the Waiver Wire
+    // screen), so prove the wire ran by the placements themselves.
+    const placed: string[] = []
+    const belowBar = new Set<string>()
+    const expose = c.exposeOnWaivers.bind(c)
+    c.exposeOnWaivers = (team: unknown, cand: { id: string }, day: number) => { { placed.push(cand.id); if (ratedOverall(cand as never) < c.orgNhlBar(c.userTeam, c.posGroup((cand as unknown as { position: string }).position))) belowBar.add(cand.id) } expose(team, cand, day) }
+    for (let d = 0; d < 50; d++) career.advance(1)
+    expect(placed.length, 'the AI wire did place players').toBeGreaterThan(0)
+    const isWaiver = (n: NewsItem): boolean => n.salience === 56 && !!n.playerId && placed.includes(n.playerId as string)
+    const raw = c.news.filter(isWaiver)
+    // Whoever is posted would make the GM's lineup; a sub-replacement man never is.
+    expect(belowBar.size, 'some of them were sub-replacement').toBeGreaterThan(0)
+    for (const n of raw) expect(belowBar.has(n.playerId as string)).toBe(false)
     const inInbox = career.getInbox().items.filter((n) => /waiv|on the wire/i.test(n.headline) && / on waivers|waived|on the wire|waivers for/i.test(n.body))
     for (const n of inInbox) expect((n.salience ?? 0) >= 55 || n.id.startsWith('dg-')).toBe(true)
   }, 120_000)

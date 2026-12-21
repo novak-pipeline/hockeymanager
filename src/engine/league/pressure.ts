@@ -244,7 +244,9 @@ function bandStory(
       `${ord(currentRank)} in the league on ${pace}, with the board's target set at ${ord(targetRank)}. ` +
       (gap >= 8
         ? `That is not a slow start any more — it is the season. `
-        : `The margin is small; the mood is not. `) +
+        : gap > 0
+          ? `The margin is small; the mood is not. `
+          : `The board expected about this. The building expected more. `) +
       `Talk radio has moved on from the coach and started saying the general manager's name.`
   } else {
     headline = BACKING[rng.int(BACKING.length)]!(teamName)

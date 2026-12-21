@@ -319,11 +319,6 @@
       "text2": "Telefonátů kvůli {age}letému hráči {name} přibylo. Tým {team} už vedl víc než jeden vážný rozhovor.",
       "src": "786475ce"
     },
-    "rum.hot.b": {
-      "text": "O hráče {name} se prý zajímají tři kluby",
-      "text2": "Tým {team} dostává za hráče {name} skutečné nabídky. Ptají se ho na to dvakrát týdně a on už přestal předstírat, že o ničem neví.",
-      "src": "0bee93bb"
-    },
     "rum.hot.c": {
       "text": "{name} ke konkurentovi týmu {team}? Telefonáty začínají být vážné",
       "text2": "Tým {team} přešel u hráče {name} od poslouchání k vyjednávání. Nikdo ze zúčastněných veřejně moc neříká.",
@@ -334,25 +329,10 @@
       "text2": "Druhý klub zatím nikdo nejmenuje. U hráče {name} se přešlo od spekulací k logistice.",
       "src": "fc94ef2e"
     },
-    "rum.hot.e": {
-      "text": "Trh s hráčem {name} je dokořán",
-      "text2": "Polovina favoritů volala do týmu {team} kvůli hráči {name} a požadovaná cena tento týden dvakrát stoupla.",
-      "src": "45c81c95"
-    },
     "rum.hot.f": {
       "text": "Tým {team} stanovil cenu za hráče {name}",
       "text2": "{age}letý {pos} s platem {cap}. Tým {team} volajícím řekl, co za něj chce, a aspoň jeden klub nezavěsil.",
       "src": "aaad1458"
-    },
-    "rum.hot.g": {
-      "text": "{name} vynechal rozhovory s novináři, spekulace sílí",
-      "text2": "{name} po tréninku nebyl k zastižení. Tým {team} o něm jedná s více než jedním klubem.",
-      "src": "8ac8b947"
-    },
-    "rum.hot.h": {
-      "text": "Skauti v hale kvůli hráči {name}",
-      "text2": "Profesionální skauti z několika klubů se tento týden přišli podívat na tým {team}. Většina z nich kvůli hráči {name}.",
-      "src": "e1952a15"
     },
     "rum.hot.i": {
       "text": "{abbr} poslouchá nabídky na hráče {name} a linka je obsazená",

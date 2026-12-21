@@ -146,21 +146,44 @@ function expectationBlurb(sheet: PressFactSheet): string | null {
     if (overPerforming(sheet)) return `They're ahead of a preseason projection of ${ordinal(t.expectedRank)}, on ${gp} ${gp === 1 ? 'game' : 'games'}.`
     return `They're behind a preseason projection of ${ordinal(t.expectedRank)}, though ${gp} ${gp === 1 ? 'game is' : 'games is'} a small sample.`
   }
+  const was = ordinal(t.expectedRank)
+  const is = ordinal(t.rank)
+  const spots = `${diff} ${diff === 1 ? 'spot' : 'spots'}`
   if (overPerforming(sheet)) {
     if (diff >= 5) return alt(sheet, 'expO', [
-      `They were projected ${ordinal(t.expectedRank)} before the season. They're ${diff} places better than that.`,
-      `${diff} places better than the ${ordinal(t.expectedRank)}-place preseason projection.`,
-      `The preseason models had them ${ordinal(t.expectedRank)}. They're ${ordinal(t.rank)}.`,
+      `They were projected ${was} before the season and sit ${diff} places better than that.`,
+      `That's ${diff} places better than the ${was}-place preseason projection.`,
+      `The preseason models had them ${was}, and those models are having a bad year.`,
+      `For a team picked ${was}, that's a lot of ground gained.`,
+      `Nobody's preseason list had this team ${is}. The consensus was ${was}.`,
+      `The forecast said ${was}. ${gp} games say otherwise.`,
+      `Back in September this was a ${was}-place roster on paper.`,
+      `${diff} clubs picked to finish ahead of them are behind them.`,
     ])
-    return `The preseason numbers had them ${ordinal(t.expectedRank)}; they've beaten that projection by ${diff} spots.`
+    return alt(sheet, 'expo', [
+      `The preseason numbers had them ${was}; they've beaten that projection by ${spots}.`,
+      `That's ${spots} better than the forecast.`,
+      `Picked ${was}, they're a little ahead of it.`,
+      `It's close to what was forecast, which was ${was}, and on the right side of it.`,
+    ])
   }
   if (underPerforming(sheet)) {
     if (diff >= 5) return alt(sheet, 'expU', [
-      `They were projected ${ordinal(t.expectedRank)}. They're ${diff} places worse than that.`,
-      `${diff} places below the ${ordinal(t.expectedRank)}-place preseason projection.`,
-      `The preseason models had them ${ordinal(t.expectedRank)}. They're ${ordinal(t.rank)}.`,
+      `They were projected ${was}, and they're ${diff} places worse than that.`,
+      `That's ${diff} places below the ${was}-place preseason projection.`,
+      `The preseason models had them ${was}, which looks generous now.`,
+      `This was supposed to be a ${was}-place team.`,
+      `September's forecast was ${was}. ${gp} games have taken care of that.`,
+      `Picked ${was}, sitting ${is}: somebody will have to answer for the difference.`,
+      `${diff} clubs picked to finish behind them are ahead of them.`,
+      `On paper they were ${was}. The paper isn't playing.`,
     ])
-    return `The club sits ${diff} ${diff === 1 ? 'spot' : 'spots'} below their preseason projection of ${ordinal(t.expectedRank)}.`
+    return alt(sheet, 'expu', [
+      `The club sits ${spots} below its preseason projection of ${was}.`,
+      `Picked ${was}, they're a little short of it.`,
+      `That's ${spots} worse than the forecast.`,
+      `The forecast was ${was}, so they aren't far off, just on the wrong side.`,
+    ])
   }
   return `They're running exactly to projection, sitting ${ordinal(t.rank)} as expected.`
 }
@@ -175,6 +198,8 @@ function topArcBlurb(sheet: PressFactSheet): string | null {
   const arc = sheet.topArcs[0]
   if (!arc) return null
   const s = arc.summary.trim().replace(/[.!]+$/, '')
+  // Career.arcSentence already writes a sentence; anything else is a label and gets a lead-in.
+  if (!s.includes(': ')) return `${s}.`
   const lead = alt(sheet, 'arc', ['Worth watching: ', 'One to keep an eye on: ', 'Elsewhere, ', 'Also on the radar: '])
   return `${lead}${s}.`
 }
@@ -189,18 +214,26 @@ const MOOD_POOL: ContentVariant[] = [
   { id: 'mood.hot.a', conditions: { band: 'hot', cap: true }, text: `The room is running hot, spirits sky-high under the steady hand of captain {cap}.` },
   { id: 'mood.hot.b', conditions: { band: 'hot', cap: true }, text: `Spirits are high, and {cap} has had a lot to do with that.` },
   { id: 'mood.hot.c', conditions: { band: 'hot', cap: true }, text: `It is a loose, confident group right now, and {cap} is setting the tone.` },
+  { id: 'mood.hot.g', conditions: { band: 'hot', cap: true }, text: `{cap} has a happy team behind him.` },
+  { id: 'mood.hot.h', conditions: { band: 'hot', cap: true }, text: `Everybody in the room wants to be there, {cap} first.` },
   { id: 'mood.hot.d', conditions: { band: 'hot' }, text: `The dressing room is as loose and confident as it has been all season.` },
   { id: 'mood.hot.e', conditions: { band: 'hot' }, text: `This is a happy team. It shows in the way they play.` },
   { id: 'mood.hot.f', conditions: { band: 'hot' }, text: `Confidence is not the problem around here.` },
   { id: 'mood.good.a', conditions: { band: 'good', cap: true }, text: `{cap} has the group in a good place. Spirits are up.` },
   { id: 'mood.good.b', conditions: { band: 'good', cap: true }, text: `By all accounts {cap} has them together. The mood is good.` },
   { id: 'mood.good.c', conditions: { band: 'good', cap: true }, text: `The players say the right things, and {cap} is the one saying most of them.` },
+  { id: 'mood.good.g', conditions: { band: 'good', cap: true }, text: `It's a settled group, and {cap} is a big part of why.` },
+  { id: 'mood.good.h', conditions: { band: 'good', cap: true }, text: `Nobody is complaining, which is how {cap} likes it.` },
+  { id: 'mood.good.i', conditions: { band: 'good', cap: true }, text: `{capPoss} room is a good one to walk into right now.` },
   { id: 'mood.good.d', conditions: { band: 'good' }, text: `The mood is upbeat, if not euphoric.` },
   { id: 'mood.good.e', conditions: { band: 'good' }, text: `Spirits are decent. Nobody is panicking about anything.` },
   { id: 'mood.good.f', conditions: { band: 'good' }, text: `It's a settled dressing room.` },
   { id: 'mood.flat.a', conditions: { band: 'flat', cap: true }, text: `{cap} has some work to do: the group feels a little flat right now.` },
   { id: 'mood.flat.b', conditions: { band: 'flat', cap: true }, text: `The energy is not quite there, and {cap} knows it.` },
   { id: 'mood.flat.c', conditions: { band: 'flat', cap: true }, text: `Things are a bit quiet in the dressing room. {cap} will be expected to change that.` },
+  { id: 'mood.flat.g', conditions: { band: 'flat', cap: true }, text: `It's a quiet room, and not the good kind. {cap} has noticed.` },
+  { id: 'mood.flat.h', conditions: { band: 'flat', cap: true }, text: `Spirits could be better. That one lands on {cap}.` },
+  { id: 'mood.flat.i', conditions: { band: 'flat', cap: true }, text: `{capPoss} group isn't unhappy so much as flat.` },
   { id: 'mood.flat.d', conditions: { band: 'flat' }, text: `The room reads flat. The energy isn't there.` },
   { id: 'mood.flat.e', conditions: { band: 'flat' }, text: `Nobody is unhappy, exactly. Nobody is much of anything.` },
   { id: 'mood.flat.f', conditions: { band: 'flat' }, text: `The mood is flat, and it has been for a while.` },
@@ -226,7 +259,24 @@ function moraleBlurb(sheet: PressFactSheet): string {
 function leaderBlurb(sheet: PressFactSheet): string | null {
   const l = sheet.leagueLeaders[0]
   if (!l) return null
-  return `${l.name} (${l.teamAbbr}) leads the league with ${l.value} ${l.stat}.`
+  const next = sheet.leagueLeaders[1]
+  const gap = next && next.stat === l.stat ? Number(l.value) - Number(next.value) : NaN
+  if (next && gap === 0) return alt(sheet, 'lead0', [
+    `${l.name} (${l.teamAbbr}) and ${next.name} (${next.teamAbbr}) are tied for the league lead with ${l.value} ${l.stat}.`,
+    `The scoring race has two leaders: ${l.name} and ${next.name}, on ${l.value} ${l.stat} each.`,
+    `At the top of the scoring list, ${l.name} and ${next.name} are level on ${l.value}.`,
+  ])
+  return alt(sheet, 'lead', [
+    `${l.name} (${l.teamAbbr}) leads the league with ${l.value} ${l.stat}.`,
+    `The scoring lead belongs to ${l.name} (${l.teamAbbr}), ${l.value} ${l.stat} in.`,
+    `${l.name} of ${l.teamAbbr} is on top of the scoring list with ${l.value} ${l.stat}.`,
+    ...(next && gap > 0 ? [
+      `${l.name} (${l.teamAbbr}) has ${l.value} ${l.stat}, ${gap} more than ${next.name}.`,
+      `${next.name} (${next.teamAbbr}) is ${gap} back of ${l.name} for the scoring lead.`,
+      `In the scoring race it's ${l.name}, ${l.value} ${l.stat}, then ${next.name} with ${next.value}.`,
+      `${l.name} is ${gap} clear of ${next.name} in the scoring race.`,
+    ] : []),
+  ])
 }
 
 function feudBlurb(sheet: PressFactSheet): string | null {
@@ -677,7 +727,7 @@ const WEEKLY_HOMER: WeeklyTemplateFn[] = [
       ? `We've lost ${nWord(losses)} straight. I watched every one of them. We're ${recordStr(sheet)}, and I'm not ready to write this team off.`
       : `We're ${recordStr(sheet)} after going ${wins}–${losses} over ${stretch(sheet)}.`
     const silver = ga <= gf
-      ? `The goal line is on our side: ${gf} for, ${ga} against.`
+      ? `${gf} goals for, ${ga} against. I can live with that.`
       : ga - gf <= 3
         ? `We've been outscored ${ga} to ${gf}, which is a few bounces, not a collapse.`
         : goalsVerdict(sheet, 'homer')
@@ -756,7 +806,7 @@ const DEADLINE_HOMER: TentpoleTemplateFn[] = [
     const headline = `Deadline day is done, and I like where we sit`
     const lede = `Whew. What a 48 hours. The deals are done, and we're ${recordStr(sheet)} heading into the stretch.`
     const movesLine = trades.length > 0 ? `Here's what moved around us: ${trades.join('. ')}.` : 'We didn\'t blow up the roster. Good. This group has earned the chance to finish what they started.'
-    const closePara = `The room is energised. I can hear it. ${moraleBlurb(sheet)}`
+    const closePara = moraleBlurb(sheet)
     return {
       headline,
       body: [lede, movesLine, closePara].filter(Boolean).join('\n\n'),
@@ -1127,6 +1177,7 @@ function asScheduled(sheet: PressFactSheet): ScheduledReportFactSheet {
     seasonChampion: s.seasonChampion ?? '',
     topProspects: s.topProspects ?? [],
     monthLabel: s.monthLabel ?? '',
+    monthDone: s.monthDone ?? true,
     playoffRound: s.playoffRound ?? '',
   }
 }
@@ -1149,13 +1200,24 @@ function rankingsSection(s: ScheduledReportFactSheet, max = 5): string {
 
 function userRankingBlurb(s: ScheduledReportFactSheet): string {
   const entry = s.powerRankings.find((r) => r.teamAbbr === s.team.abbr)
-  if (!entry) return `The ${s.team.name} are ranked ${ordinal(s.team.rank)} in the standings.`
+  if (!entry) return alt(s, 'urb', [
+    `The ${s.team.name} aren't on it. They're ${ordinal(s.team.rank)} in the standings.`,
+    `You won't find the ${s.team.name} up there; they sit ${ordinal(s.team.rank)}.`,
+    `The ${s.team.name}, ${ordinal(s.team.rank)} overall, are further down than this list goes.`,
+    `As for the ${s.team.name}: ${ordinal(s.team.rank)} in the standings, and not in this conversation yet.`,
+    `The ${s.team.name} miss the cut at ${ordinal(s.team.rank)}.`,
+  ])
   const deltaStr = entry.delta !== undefined && entry.delta !== 0
     ? entry.delta > 0
       ? `, up ${entry.delta} ${entry.delta === 1 ? 'spot' : 'spots'}`
       : `, down ${Math.abs(entry.delta)} ${Math.abs(entry.delta) === 1 ? 'spot' : 'spots'}`
     : ''
-  return `The ${s.team.name} check in at ${ordinal(entry.rank)} in the power rankings${deltaStr}.`
+  return alt(s, 'urb2', [
+    `The ${s.team.name} check in at ${ordinal(entry.rank)}${deltaStr}.`,
+    `I have the ${s.team.name} ${ordinal(entry.rank)}${deltaStr}.`,
+    `The ${s.team.name} are ${ordinal(entry.rank)} on this list${deltaStr}.`,
+    `${ordinal(entry.rank)} for the ${s.team.name}${deltaStr}.`,
+  ])
 }
 
 /* ────────────────────────── POWER RANKINGS templates ────────────────────────── */
@@ -1210,6 +1272,9 @@ const HOMER_RANKINGS_POOL: ContentVariant[] = [
   { id: 'prh.low.a', conditions: { band: 'low' }, text: `The {team} are {rank} in the rankings. I'm not panicking. (I'm panicking a little.)`, text2: `{rank}. I'm not going to pretend that's good.|Better days are coming. They have to be.` },
   { id: 'prh.low.b', conditions: { band: 'low' }, text: `Power rankings: the {team} at {rank}, and that hurts`, text2: `I've watched every game. {rank} is fair, and I hate that it's fair.|Chin up. Somebody has to say it.` },
   { id: 'prh.low.c', conditions: { band: 'low' }, text: `{rank}? Ugh. Here's where YOUR {team} stand`, text2: `The rankings are out and the {team} are {rank}. Not a fun read.|We've been here before. We got out of it before.` },
+  { id: 'prh.low.d', conditions: { band: 'low' }, text: `Somebody ranked the {team} {rank}, and I read it so you don't have to`, text2: `{rank}. I looked for the typo. There isn't one.|I'll be in my seat for the next one anyway.` },
+  { id: 'prh.low.e', conditions: { band: 'low' }, text: `The {team} at {rank}: my mailbag is not friendly`, text2: `You've been writing in, and most of it I can't print. {rank} will do that.|Keep the letters coming. I read them all.` },
+  { id: 'prh.low.f', conditions: { band: 'low' }, text: `{rank}. Fine. Let's talk about the {team}`, text2: `The list is the list, and the {team} are {rank} on it.|I've sat through worse, and I had a worse seat.` },
 ]
 
 function inSeasonRankingsFrame(s: ScheduledReportFactSheet, voice: 'beat' | 'national'): { headline: string; lede: string } {
@@ -1297,11 +1362,13 @@ const POWER_RANKINGS_HOMER: TentpoleTemplateFn[] = [
     const rank = entry?.rank ?? t.rank
     const band = rank <= 5 ? 'top' : rank <= Math.max(8, Math.ceil(s.powerRankings.length / 2)) ? 'mid' : 'low'
     const gp = gamesPlayed(sheet)
-    const v = pickStable(
-      HOMER_RANKINGS_POOL,
-      { band, late: gp >= 55 },
-      `prh|${t.abbr}|${sheet.year}|${sheet.day}`
-    )
+    // The rankings run about every second week: step through the band's lines by
+    // edition, so two running never read the same.
+    const late = gp >= 55
+    const inBand = HOMER_RANKINGS_POOL.filter((x) => x.conditions?.['band'] === band)
+    const lateOnly = inBand.filter((x) => x.conditions?.['late'] === true)
+    const lines = late && lateOnly.length > 0 ? lateOnly : inBand.filter((x) => x.conditions?.['late'] === undefined)
+    const v = lines.length > 0 ? pick(lines, stableHash(`prh|${t.abbr}|${sheet.year}`) % lines.length + Math.floor(sheet.day / 14)) : undefined
     const slots = { team: t.name, rank: rankStr }
     const headline = v ? fillSlots(v.text, slots) : `Power rankings: here's where YOUR ${t.name} stand`
     const [lede, closer] = (v?.text2 ?? '|').split('|').map((x) => fillSlots(x, slots))
@@ -1367,7 +1434,7 @@ const SEASON_PREVIEW_HOMER: TentpoleTemplateFn[] = [
       : `Season's here, and I believe in this ${t.name} group`
     const lede = expFav
       ? `I don't want to hear any talk about managing expectations. The ${t.name} are preseason ${ordinal(t.expectedRank ?? 4)} and I am BUYING. IN.`
-      : `They said we'd be average. They always say that. And every year, this group finds a way to prove somebody wrong. I believe in this team. I believe in this building.`
+      : `${t.expectedRank !== undefined ? `They have us down for ${ordinal(t.expectedRank)}. ` : ''}I've read the previews. I believe in this team. I believe in this building.`
     const favoritesLine = s.preseasonFavorites.length > 0
       ? `Sure, some people are talking about ${s.preseasonFavorites.slice(0, 2).join(' and ')}. That's fine. Let them talk.`
       : ''
@@ -1397,7 +1464,7 @@ const MONTHLY_REPORT_BEAT: TentpoleTemplateFn[] = [
     const t = sheet.team
     const monthStr = s.monthLabel || `the latest month`
     const headline = `${monthStr} report card: ${t.abbr} graded`
-    const lede = `HARBOR CITY — ${monthStr} is in the books. The ${t.name} are ${recordStr(sheet)}.`
+    const lede = `HARBOR CITY — ${s.monthDone ? `${monthStr} is in the books.` : `${monthStr} so far, then.`} The ${t.name} are ${recordStr(sheet)}.`
     const expLine = expectationBlurb(sheet) ?? ''
     const highlightsStr = s.monthlyHighlights.length > 0
       ? `Month in brief: ${highlightSentences(s.monthlyHighlights)}`
@@ -1433,13 +1500,13 @@ const MONTHLY_REPORT_NATIONAL: TentpoleTemplateFn[] = [
     const t = sheet.team
     const monthStr = s.monthLabel || 'the latest stretch'
     const headline = `${monthStr} power report: who has separated, and who has fallen off`
-    const lede = `${monthStr} is done. Here's how the league looks.`
+    const lede = s.monthDone ? `${monthStr} is done. Here's how the league looks.` : `${monthStr} isn't over, but the league has a shape.`
     const highlightsStr = s.monthlyHighlights.length > 0
       ? highlightSentences(s.monthlyHighlights)
       : ''
     const expLine = expectationBlurb(sheet) ?? ''
     const leaderLine = leaderBlurb(sheet) ?? ''
-    const contextLine = `The ${t.name} sit at ${recordStr(sheet)} through ${monthStr}.${expLine ? ` ${expLine}` : ''}`
+    const contextLine = `The ${t.name} sit at ${recordStr(sheet)}.${expLine ? ` ${expLine}` : ''}`
     return {
       headline,
       body: [lede, highlightsStr, contextLine, leaderLine].filter(Boolean).join('\n\n'),
@@ -1455,11 +1522,11 @@ const MONTHLY_REPORT_HOMER: TentpoleTemplateFn[] = [
     const { wins, losses } = recentRecord(sheet)
     const good = wins >= losses
     const headline = good
-      ? `${monthStr} was exactly what we needed`
-      : `${monthStr} was tough. I'm still not worried.`
+      ? `${monthStr} ${s.monthDone ? 'was' : 'has been'} exactly what we needed`
+      : `${monthStr} ${s.monthDone ? 'was' : 'has been'} tough. I'm still not worried.`
     const lede = good
-      ? `${monthStr} is done, and I couldn't be happier with where this team is. We're ${recordStr(sheet)}.`
-      : `${monthStr} didn't go the way we wanted. We're ${recordStr(sheet)}, and this group doesn't quit.`
+      ? `${monthStr} ${s.monthDone ? 'is done' : 'is going by fast'}, and I couldn't be happier with where this team is. We're ${recordStr(sheet)}.`
+      : `${monthStr} ${s.monthDone ? "didn't go" : "isn't going"} the way we wanted. We're ${recordStr(sheet)}, and this group doesn't quit.`
     const highlightsStr = s.monthlyHighlights.length > 0 ? highlightSentences(s.monthlyHighlights) : ''
     const moraleBlurbLine = moraleBlurb(sheet)
     return {

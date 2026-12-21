@@ -12,7 +12,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [ ] First hour, Max's calls (docs/FIRST-HOUR.md third pass): a stop between Jul 8 and Sep 14 (Summer U18 Cup Aug 4-9 is natural)? Sep 23 -> Oct 1 in one press? free agency as eight single days? 'Promise more' when the target is already first? camp's 'VEG would claim him'
 - [ ] Trade/contract leftovers (both audits merged 2026-12-20): rental price gap, cap-dump giveaways, AI clubs never file arbitration, capped-out AI club over the ceiling while a call-up sits on waivers, hot backup priced by share
 - [ ] Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
-- [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations · AGENT RUNNING
+- [ ] Story leftovers: 21 prose shapes still above 8 a season (mostly receipts for the autopilot's own FA offers; trade-watch lines ~9); 'Stock rising: now a farm forward' reads oddly
 
 ## Overnight 2026-12-21 (Max: "continue on that work and the 10 from the list overnight"), in this order as slots free
 STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for talent level; what is left of each is under Running.
@@ -20,6 +20,7 @@ STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for tale
 2. 84-game season (0c). 3. Coach-built lines reading "Poor chemistry: Nobody to finish". 4. Story: the other top repeaters, ~50 decision events, the world remembers. 5. Development audit vs real NHL careers, then fixes (dev too predictable from the hidden ceiling). 6. Jerseys and crests from each club's identity (palette file; D6 swap later). 7. Trading audit, then contracts audit. 8. First hour: hook ending, contextual hints. 9. Steam polish: chronicle and record chases, highlights in the Feed, Steam Deck, cloud saves, achievements, Workshop. 10. Later epics (world beyond the NHL, detective scouting, GM career weight, localization, QoL) as specs first.
 
 ## Done 2026-12-20
+- [x] Story repeaters (09f1b0ab): repetition index 5.01 -> 3.34 (target 3.5), prose shapes above 8 a season 227 -> 21 by the stricter rule, posts written 5,958 -> 3,396, false lines fixed, scenes at least 7 days apart
 - [x] Goalie masks, pads and blockers in club colours with a steel cage; road gloves keep the club colour instead of turning white
 - [x] Max: "an imprint of a number on the back of the jerseys": the bought model's embossed 23 / 82, name bar, arm numbers, crest and patches are smoothed out of the relief; 3D goalies wear the club sweater; old stripe stitching and leg marks gone
 - [x] 3D helmets in club colours (white on the road, decals gone); no patch behind the back number; kept replays store the club look, so new clips wear the real sweater and logo (older clips keep plain colours)

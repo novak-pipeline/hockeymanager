@@ -22,7 +22,7 @@
  *     stops one phrasing ("the board", "the board", "the board") from being
  *     the only phrasing the player ever sees.
  */
-import { isEligible, renderTemplate, type ContentCtx, type ContentVariant } from './contentEngine'
+import { isEligible, markUsed, renderTemplate, type ContentCtx, type ContentUse, type ContentVariant } from './contentEngine'
 import { localizeVariant } from './l10n/localize'
 
 /** Regular-season talk that is false in a playoff game (points, the table, three-on-three). */
@@ -100,7 +100,8 @@ export function clubVerb(team: string, singular: string, pluralForm: string): st
  * told the GM nothing about the story (audit F9).
  */
 export function feedPostHeadline(author: string, text: string, max = 72): string {
-  const first = (text.split(/(?<=[.!?])\s+|\n+/)[0] ?? text).trim().replace(/[.]+$/, '')
+  // "St. Louis" is not the end of a sentence.
+  const first = (text.split(/(?<=[.!?])(?<!\bSt\.)\s+|\n+/)[0] ?? text).trim().replace(/[.]+$/, '')
   let body = first
   if (body.length > max) {
     const cut = body.slice(0, max)
@@ -136,6 +137,37 @@ export function pickStable(pool: ContentVariant[], ctx: ContentCtx, key: string)
   const top = Math.max(...eligible.map((v) => Object.keys(v.conditions ?? {}).length))
   const best = eligible.filter((v) => Object.keys(v.conditions ?? {}).length === top)
   return localizeVariant(best[stableSeed(key) % best.length]!)
+}
+
+/** True when every {slot} a variant uses has a value: a line whose fact is missing is not eligible. */
+export function fillable(v: ContentVariant, slots: Record<string, string>): boolean {
+  for (const m of `${v.text} ${v.text2 ?? ''}`.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) if (slots[m[1]!] === undefined) return false
+  return true
+}
+
+/**
+ * For one-time beats: {@link pickStable} plus the shared no-repeat ledger. Among
+ * the most specific eligible variants whose slots are all filled, the ones not
+ * used this season come first (tie broken by the stable key); once every one has
+ * been used, the least recently used repeats. Marks the use. No Rng, so adding a
+ * line to a pool never moves a sim roll. Returns null when nothing is eligible.
+ */
+export function pickFresh(
+  pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>,
+  use: { ledger: ContentUse[]; year: number; day: number },
+): ContentVariant | null {
+  const eligible = pool.filter((v) => isEligible(v, ctx) && fillable(v, slots))
+  if (eligible.length === 0) return null
+  const top = Math.max(...eligible.map((v) => Object.keys(v.conditions ?? {}).length))
+  const best = eligible.filter((v) => Object.keys(v.conditions ?? {}).length === top)
+  const last = new Map<string, number>()
+  use.ledger.forEach((u, i) => { if (u.year === use.year) last.set(u.variantId, i) })
+  const fresh = best.filter((v) => !last.has(v.id))
+  const v = fresh.length > 0
+    ? fresh[stableSeed(key) % fresh.length]!
+    : [...best].sort((a, b) => (last.get(a.id) ?? -1) - (last.get(b.id) ?? -1))[0]!
+  markUsed(use.ledger, v.id, use.year, use.day)
+  return localizeVariant(v)
 }
 
 /** {@link pickStable}, rendered. Returns '' when nothing is eligible. */
