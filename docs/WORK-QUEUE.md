@@ -5,7 +5,8 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] 3D jank pass 3 (Astra, started 2026-12-20 evening): still-skate slide, foot roughness, remaining jolts, close-camera pops
+- [ ] Arms and skates (Astra jank5, Max 2026-12-21: "the arms still look screwed up ... fix the skates"): pass 4 stopped and saved as K:/codex-lab/jank4-wip.patch
+- [ ] NEXT for Astra: celebrations pass (Max 2026-12-21: "like 2 celebrations and they look robotic and bad"): brief K:/codex-lab/task-celly5.md. Bench close-ups removed (e37e4605).
 - [ ] Watched-engine trap/shell balance 0b2 (agent)
 - [ ] Feature gaps 0b (agent): GM retire action, World Juniors call-ups + loaning NHL teenagers, college seniors, point-shot clips
 
@@ -14,6 +15,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 - [x] Playoff bracket + playoff stats (2db09b1a) · value overhaul + shopping players (fe0c4911) · counters, system fit, truthful postgame (ffab44d4)
 - [x] Watch international tournaments (70a8b677). Left: the GM in the stands improving his scouts' read; IIHF 10-min group OT (engine has 5)
 - [x] Harder gem-hunting (ad91e7a9): ceiling reads are ranges, AI clubs scout; late regulars 70% -> ~30% (NHL 10-20%). Left: dev nearly predictable from hidden ceiling; profile shows a CHL-import 'Drafted 2024' line
+- [x] Jank pass 3 (a0a30372)
 - [x] Faces + crests pilot on the local GPU: sheets sent to Max; D2 style, D6 colours, D7 crests await him
 
 ## Next, in order
