@@ -5,7 +5,8 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## Running
-- [ ] Development audit vs real NHL careers (agent, overnight item 5)
+- [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
+- [ ] Jerseys from club identity, portraits in the current club's sweater, farm crests (agent, overnight items 1 and 6)
 - [ ] Celebration leftovers: wide camera after 5.4 s sits on the net with the huddle out of frame; far teammates arrive late; sticks brush teammates; all eight end in the same huddle
 - [ ] Story leftovers: repetition index 5.13 vs 3.5 target (slump/breakout lines for own+division clubs, FA bid lines, scoring-race/pace lines); re-measure club-scene 7-day gap; teammates reach short in celebrations
 
