@@ -1331,6 +1331,15 @@ export const en = {
   'college.short.4': 'Sr',
   'college.yearOf': 'year {n} of 4 in college',
   'college.exitRights': 'Finished college: rights to {date}, then a free agent',
+  'wj.chip': 'World Juniors',
+  'wj.away': 'Away with {nation} at the World Juniors. Back with his club after {date}.',
+  'wj.awayLoaned': 'On loan to {nation} at the World Juniors. He misses your games until {date}.',
+  'wj.eligible': 'Young enough for the World Juniors ({dates}). Decide now whether his country can take him.',
+  'wj.named': 'Named to his country\'s World Juniors team ({dates}). Release him or keep him. No answer means he stays.',
+  'wj.released': 'Released for the World Juniors ({dates}) if his country picks him.',
+  'wj.kept': 'Staying with the club through the World Juniors ({dates}).',
+  'wj.loan': 'Release him',
+  'wj.keep': 'Keep him',
 } as const
 
 export type MessageKey = keyof typeof en

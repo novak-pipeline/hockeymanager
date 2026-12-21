@@ -1332,4 +1332,13 @@ export const de: Messages = {
   'college.short.4': 'J4',
   'college.yearOf': 'Jahr {n} von 4 am College',
   'college.exitRights': 'College beendet: Rechte bis {date}, danach Free Agent',
+  'wj.chip': 'U20-WM',
+  'wj.away': 'Mit {nation} bei der U20-WM. Ab dem {date} wieder bei seinem Klub.',
+  'wj.awayLoaned': 'An {nation} für die U20-WM abgestellt. Er fehlt dir bis zum {date}.',
+  'wj.eligible': 'Jung genug für die U20-WM ({dates}). Entscheide jetzt, ob sein Land ihn holen darf.',
+  'wj.named': 'Für die U20-WM nominiert ({dates}). Abstellen oder behalten? Ohne Antwort bleibt er.',
+  'wj.released': 'Für die U20-WM ({dates}) freigegeben, falls sein Land ihn nominiert.',
+  'wj.kept': 'Bleibt während der U20-WM ({dates}) beim Klub.',
+  'wj.loan': 'Abstellen',
+  'wj.keep': 'Behalten',
 }

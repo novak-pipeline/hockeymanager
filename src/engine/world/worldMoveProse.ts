@@ -146,3 +146,62 @@ export function collegeSeniorDone(key: string, s: { name: string; pos: string; a
     body: renderStable(SENIOR_DONE, {}, `sd-${key}`, s),
   }
 }
+
+/* ───────────── December: the World Juniors and the GM's NHL teenagers ───────────── */
+
+const WJ_ASK = pool('wja', [
+  `{nation} have named {name} to their World Juniors roster and want him released. The tournament runs {dates}, which is {games}. He has played {gp} for you this season. Release him from his profile and he goes; if you don't, he stays with you and they call up somebody else.`,
+  `The {nation} federation called about {last}. He made their World Juniors team, {dates}, and they need your say-so to take him. That's {games} he'd miss, and he has {gp} with you this season. Loan him or keep him from his profile. No answer means he stays.`,
+  `{last} is on the {nation} World Juniors roster, if you let him go. He'd be away {dates}, {games}. He has {gp} in the NHL this season. The call is yours: release him from his profile, or keep him and they'll name a replacement.`,
+], { already: 'false' })
+const WJ_ASK_DONE = pool('wjad', [
+  `{nation} have named {name} to their World Juniors roster. You had already agreed to release him, so he joins them for the tournament, {dates}. That's {games}.`,
+  `{last} made the {nation} World Juniors team. You cleared him to go before they asked, so he'll be away {dates}, which is {games}.`,
+], { already: 'true' })
+
+/** The federation's call on one of the GM's NHL teenagers. */
+export function wjFederationAsk(key: string, s: { name: string; last: string; nation: string; dates: string; games: string; gp: string; already: boolean }): { headline: string; body: string } {
+  const slots = { ...s, already: String(s.already), gp: s.gp === '1' ? 'one game' : s.gp === '0' ? 'no games' : `${s.gp} games` }
+  return {
+    headline: s.already ? `${s.name} named to ${s.nation}'s World Juniors team` : `${s.nation} want ${s.name} for the World Juniors`,
+    body: renderStable(s.already ? WJ_ASK_DONE : WJ_ASK, { already: String(s.already) }, `wja-${key}`, slots),
+  }
+}
+
+const WJ_LEAVES = pool('wjl', [
+  `{name} has left to join {nation} at the World Juniors. He misses your games until the tournament is over and is back on {back}.`,
+  `{last} is with {nation} for the World Juniors now. The coach dresses the lineup without him until {back}.`,
+])
+
+/** Opening day: a loaned teenager leaves. */
+export function wjLeaves(key: string, s: { name: string; last: string; nation: string; back: string }): { headline: string; body: string } {
+  return { headline: `${s.name} leaves for the World Juniors`, body: renderStable(WJ_LEAVES, {}, `wjl-${key}`, s) }
+}
+
+const WJ_KEPT = pool('wjk', [
+  `You didn't release {name}, so {nation} went to the World Juniors without him. {sub} took his place on their roster. {last} stays in your lineup.`,
+  `{nation} named {sub} in place of {last}, who stays with you. You never cleared him for the World Juniors.`,
+])
+
+/** Opening day: a named teenager the GM never released stays home. */
+export function wjKept(key: string, s: { name: string; last: string; nation: string; sub: string }): { headline: string; body: string } {
+  return { headline: `${s.name} stays with the club`, body: renderStable(WJ_KEPT, {}, `wjk-${key}`, s) }
+}
+
+const WJ_BACK_MEDAL = pool('wjbm', [
+  `{name} is back from the World Juniors with {medal} for {nation}. {line} He's available again for your next game.`,
+  `{last} rejoined the club with a {medal} medal from the World Juniors. {line} The coach has him back for the next game.`,
+], { medal: 'yes' })
+const WJ_BACK = pool('wjb', [
+  `{name} is back from the World Juniors. {nation} finished off the podium. {line} He's available again for your next game.`,
+  `{last} rejoined the club after the World Juniors, with no medal for {nation}. {line} The coach has him back for the next game.`,
+], { medal: 'no' })
+
+/** The final is played: the loaned teenager comes back. */
+export function wjBack(key: string, s: { name: string; last: string; nation: string; line: string; medal: string }): { headline: string; body: string } {
+  const won = s.medal !== ''
+  return {
+    headline: won ? `${s.name} brings home World Juniors ${s.medal}` : `${s.name} back from the World Juniors`,
+    body: renderStable(won ? WJ_BACK_MEDAL : WJ_BACK, { medal: won ? 'yes' : 'no' }, `wjb-${key}`, s),
+  }
+}

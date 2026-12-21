@@ -194,7 +194,7 @@ import {
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
 import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
-import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords } from '@engine/world/worldMoveProse'
+import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords, wjBack, wjFederationAsk, wjKept, wjLeaves } from '@engine/world/worldMoveProse'
 import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
 import {
   CHL_KEYS,
@@ -2394,6 +2394,9 @@ export class Career {
   private gmStateInternal: GMState | null = null
   /** The GM retired (retireGM): his farewell. The career is over once set. */
   private gmRetiredState: GMFarewellView | null = null
+  /** World Juniors: the GM's answer on each of his NHL teenagers this season
+   *  ('loan' releases him to his national team, 'keep' holds him). */
+  private wjRelease: { year: number; decisions: Map<string, 'loan' | 'keep'> } = { year: 0, decisions: new Map() }
   /** Open GM vacancies the user can take (set when fired / courted). Null = none. */
   private gmJobMarket: GMJobOpening[] | null = null
 
@@ -13876,13 +13879,15 @@ export class Career {
     for (const tid of busy) for (const pid of this.data.teams.get(asTeamId(tid))?.roster ?? []) busyPlayers.add(pid as string)
     const rostered = new Set<string>()
     for (const t of this.data.teams.values()) for (const pid of t.roster) rostered.add(pid as string)
+    // The World Juniors take NHL teenagers their clubs release (wjNhlReleases).
+    const wjFree = kind === 'worldJuniors' ? this.wjNhlReleases() : new Set<string>()
     const pool: Player[] = []
     for (const p of this.data.players.values()) {
       if (p.retiredYear !== undefined || !rostered.has(p.id as string)) continue
       // The World Championship ASKS its injured (they decline); others skip them.
       if (p.injuryStatus !== null && kind !== 'worldChampionship') continue
       const id = p.id as string
-      if (kind === 'worldJuniors') { if (p.age > 19 || nhl.has(id)) continue }
+      if (kind === 'worldJuniors') { if (p.age > 19 || (nhl.has(id) && !wjFree.has(id))) continue }
       // The U18s are the draft's scouting stops: this draft class and the next
       // one (the board's 'eligible' first-timers and its 'radar'), undrafted.
       else if (isU18Event(kind)) {
@@ -13960,6 +13965,7 @@ export class Career {
       .map((d) => ({ playerId: d.player.id as string, name: d.player.name, nation: d.nation, club: clubOf(d.player.id as string).club, reason: d.reason }))
     this.intlNamed = this.intlNamed.filter((n) => !(n.kind === kind && n.year === this.year))
     this.intlNamed.push({ kind, year: this.year, selectionDay: e.selectionDay, eventLabel: e.label, rosters, squads: squadEntries, declined })
+    if (kind === 'worldJuniors') this.wjFederationCalls(rosters, e, this.phase === 'offseason' ? e.selectionDay : day)
 
     // ── the news ──
     const mine = this.yourProspectIds()
@@ -14083,9 +14089,11 @@ export class Career {
     }
     if (!named) return
     this.intlNamed = this.intlNamed.filter((n) => n !== named)
-    const pool = this.intlPool(kind).filter((p) => p.injuryStatus === null)
+    // The GM's NHL teenagers go only if he released them; the rest stay home.
+    const withheld = kind === 'worldJuniors' ? this.wjWithheld(named.rosters) : new Set<string>()
+    const pool = this.intlPool(kind).filter((p) => p.injuryStatus === null && !withheld.has(p.id as string))
     const { squads, replaced } = squadsFromRosters({
-      rosters: named.rosters, pool, players: this.data.players, tactics: DEFAULT_TACTICS, tag: `${kind}${this.year}`,
+      rosters: named.rosters, pool, players: this.data.players, tactics: DEFAULT_TACTICS, tag: `${kind}${this.year}`, withheld,
     })
     const seed = deriveSeed(this.seed, Career.WR_NS, 0x1e7, this.year, kind.length)
     const live = createIntlLive({ kind, year: this.year, seed, tag: `${kind}${this.year}`, squads, startDay: e.startDay, finalDay: e.finalDay })
@@ -14115,6 +14123,7 @@ export class Career {
       this.pushIntlNews(e.startDay, 'league', `${r.in.name} added to ${possessive(r.nation)} ${eventLabel} roster`,
         `${r.nation} called up ${r.in.name} to replace the injured ${r.out.name}.`, { playerId: r.in.id as string, salience: 55 })
     }
+    if (kind === 'worldJuniors') this.wjSendAway(e, replaced.filter((r) => withheld.has(r.out.id as string)))
     // Scouts booked for this event are in the building from the opening day.
     for (const t of this.scouting.trips ?? []) if (t.event === kind && t.year === this.year && t.status === 'booked') t.status = 'away'
     this.tickIntlLive(day)
@@ -14267,6 +14276,178 @@ export class Career {
     if (L.declined.length > 0) res.record.declined = L.declined
     // Injuries were reported the day they happened.
     this.applyIntlResult(L.kind, res.record, res.lines, [], L.eventLabel, L.finalDay)
+    if (L.kind === 'worldJuniors') this.wjBringBack(res.record, res.lines, L.finalDay)
+  }
+
+  /* ───────────── World Juniors: the club's side of a call-up ───────────── */
+
+  private wjDecision(id: string): 'loan' | 'keep' | null {
+    return this.wjRelease.year === this.year ? (this.wjRelease.decisions.get(id) ?? null) : null
+  }
+
+  /** An AI club's rule: a teenager goes to the World Juniors unless he is one
+   *  of its top six forwards, top four defencemen or its starting goalie. */
+  private wjAiReleases(team: Team): Set<string> {
+    const ps = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const keep = new Set<string>()
+    const top = (pred: (p: Player) => boolean, n: number): void => {
+      ps.filter(pred).sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1)).slice(0, n).forEach((p) => keep.add(p.id as string))
+    }
+    top((p) => p.position === 'C' || p.position === 'W', 6)
+    top((p) => p.position === 'D', 4)
+    top((p) => p.position === 'G', 1)
+    const out = new Set<string>()
+    for (const p of ps) if (p.age <= 19 && !keep.has(p.id as string)) out.add(p.id as string)
+    return out
+  }
+
+  /** NHL teenagers a federation may name: every AI club's by its rule, and the
+   *  GM's unless he has said keep. */
+  private wjNhlReleases(): Set<string> {
+    const out = new Set<string>()
+    for (const tid of this.data.league.teams) {
+      const team = this.data.teams.get(tid)
+      if (!team) continue
+      if (tid === this.userTeamId) {
+        for (const id of team.roster) {
+          const p = this.data.players.get(id)
+          if (p && p.age <= 19 && this.wjDecision(id as string) !== 'keep') out.add(id as string)
+        }
+      } else for (const id of this.wjAiReleases(team)) out.add(id)
+    }
+    return out
+  }
+
+  /** Named men the GM has not released by the opening day: they stay with him. */
+  private wjWithheld(rosters: Array<[string, string[]]>): Set<string> {
+    const mine = new Set(this.userTeam.roster.map((id) => id as string))
+    const out = new Set<string>()
+    for (const [, ids] of rosters) for (const id of ids) if (mine.has(id) && this.wjDecision(id) !== 'loan') out.add(id)
+    return out
+  }
+
+  /** NHL games the GM's club plays between two days of this season, inclusive. */
+  private userGamesBetween(from: number, to: number): number {
+    const uid = this.userTeamId
+    return this.data.league.schedule.filter((g) => g.day >= from && g.day <= to && (g.homeTeamId === uid || g.awayTeamId === uid)).length
+  }
+
+  /** Selection day: his federation asks the GM for each NHL teenager it named. */
+  private wjFederationCalls(rosters: Array<[string, string[]]>, e: IntlCalendarEntry, newsDay: number): void {
+    const mine = new Set(this.userTeam.roster.map((id) => id as string))
+    const dates = `${longDate(dayToDateISO(this.year, e.startDay))} to ${longDate(dayToDateISO(this.year, e.finalDay))}`
+    const games = this.userGamesBetween(e.startDay, e.finalDay)
+    for (const [nation, ids] of rosters) for (const id of ids) {
+      if (!mine.has(id)) continue
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) continue
+      const m = wjFederationAsk(`${id}-${this.year}`, {
+        name: p.name, last: p.name.split(' ').pop() ?? p.name, nation, dates,
+        games: games === 0 ? 'none of your games' : games === 1 ? 'one of your games' : `${games} of your games`,
+        gp: String(this.gp.get(p.id) ?? 0),
+        already: this.wjDecision(id) === 'loan',
+      })
+      this.pushIntlNews(newsDay, 'contract', m.headline, m.body, {
+        playerId: id, teamId: this.userTeamId as string, salience: 72,
+      })
+    }
+  }
+
+  /** Opening day: every man on a World Juniors roster leaves his club until
+   *  the final. Clubs dress around them. */
+  private wjSendAway(e: IntlCalendarEntry, keptHome: Array<{ out: Player; in: Player; nation: string }>): void {
+    const L = this.intlLive
+    if (!L) return
+    const nhl = new Set<string>()
+    for (const tid of this.data.league.teams) for (const pid of this.data.teams.get(tid)?.roster ?? []) nhl.add(pid as string)
+    const clubs = new Set<TeamId>()
+    const mine = new Set(this.userTeam.roster.map((id) => id as string))
+    for (const s of L.squads) for (const id of s.roster) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) continue
+      p.intlDuty = { kind: 'worldJuniors', year: this.year, nation: s.nation, untilDay: e.finalDay, ...(nhl.has(id) ? { loaned: true } : {}) }
+      const tid = this.teamOf(p.id)
+      if (tid) clubs.add(tid)
+      if (mine.has(id)) {
+        const m = wjLeaves(`${id}-${this.year}`, { name: p.name, last: p.name.split(' ').pop() ?? p.name, nation: s.nation, back: longDate(dayToDateISO(this.year, e.finalDay + 1)) })
+        this.pushIntlNews(e.startDay, 'contract', m.headline, m.body, { playerId: id, teamId: this.userTeamId as string, salience: 55 })
+      }
+    }
+    for (const r of keptHome) {
+      const m = wjKept(`${r.out.id as string}-${this.year}`, { name: r.out.name, last: r.out.name.split(' ').pop() ?? r.out.name, nation: r.nation, sub: r.in.name })
+      this.pushIntlNews(e.startDay, 'contract', m.headline, m.body, { playerId: r.out.id as string, teamId: this.userTeamId as string, salience: 45 })
+    }
+    for (const tid of clubs) { const t = this.data.teams.get(tid); if (t) repairLines(t, this.data.players) }
+  }
+
+  /** Clear tournament duty (`year` null: every stale duty). Returns the clubs touched. */
+  private wjClearDuty(year: number | null): Set<TeamId> {
+    const clubs = new Set<TeamId>()
+    for (const p of this.data.players.values()) {
+      if (!p.intlDuty || (year !== null && p.intlDuty.year !== year)) continue
+      delete p.intlDuty
+      const tid = this.teamOf(p.id)
+      if (tid) clubs.add(tid)
+    }
+    return clubs
+  }
+
+  /** The final is played: everyone goes back to his club. The GM hears how his
+   *  own men did; amateur clubs put their kids straight back in the lineup. */
+  private wjBringBack(rec: IntlEventRecord, lines: IntlPlayerLine[], finalDay: number): void {
+    const loaned = new Map<string, string>()
+    for (const id of this.userTeam.roster) {
+      const p = this.data.players.get(id)
+      if (p?.intlDuty?.kind === 'worldJuniors' && p.intlDuty.loaned) loaned.set(id as string, p.intlDuty.nation)
+    }
+    const clubs = this.wjClearDuty(rec.year)
+    const nhl = new Set(this.data.league.teams.map((t) => t as string))
+    for (const tid of clubs) {
+      const t = this.data.teams.get(tid)
+      if (!t) continue
+      // A junior or college coach has his best kids back for the next game.
+      if (!nhl.has(tid as string) && t.tier === 'world') {
+        const none = asPlayerId('')
+        t.lines = { forwards: [], defensePairs: [], goalies: [none, none], powerPlayUnits: [], penaltyKillUnits: [] }
+      }
+      repairLines(t, this.data.players)
+    }
+    for (const [id, nation] of loaned) {
+      const p = this.data.players.get(asPlayerId(id))
+      if (!p) continue
+      const l = lines.find((x) => x.playerId === id)
+      const medal = rec.gold === nation ? 'gold' : rec.silver === nation ? 'silver' : rec.bronze === nation ? 'bronze' : null
+      const line = !l ? 'He never got into a game.' : l.position === 'G' && l.sa ? `${l.gp} ${l.gp === 1 ? 'game' : 'games'} in net, ${svPctText(l)}.` : `${l.g} ${l.g === 1 ? 'goal' : 'goals'} and ${l.a} ${l.a === 1 ? 'assist' : 'assists'} in ${l.gp} ${l.gp === 1 ? 'game' : 'games'}.`
+      const m = wjBack(`${id}-${rec.year}`, { name: p.name, last: p.name.split(' ').pop() ?? p.name, nation, line, medal: medal ?? '' })
+      this.pushIntlNews(finalDay, 'contract', m.headline, m.body, { playerId: id, teamId: this.userTeamId as string, salience: medal === 'gold' ? 62 : 50 })
+    }
+  }
+
+  /** World Juniors games he played this season (they count toward development). */
+  private wjDevGames(id: string): number {
+    const memo = this.wjDevMemo
+    const recs = this.data.league.worldHistory?.international ?? []
+    if (!memo || memo.year !== this.year || memo.n !== recs.length) {
+      const m = new Map<string, number>()
+      for (const r of recs) {
+        if (r.kind !== 'worldJuniors' || r.year !== this.year) continue
+        for (const l of r.lines ?? []) m.set(l.playerId, (m.get(l.playerId) ?? 0) + l.gp)
+      }
+      this.wjDevMemo = { year: this.year, n: recs.length, gp: m }
+    }
+    return this.wjDevMemo!.gp.get(id) ?? 0
+  }
+  private wjDevMemo: { year: number; n: number; gp: Map<string, number> } | null = null
+
+  /** The GM's answer to a World Juniors call on one of his NHL teenagers. */
+  setWjRelease(playerId: string, decision: 'loan' | 'keep'): { ok: boolean; message: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'Only a player on your NHL roster can be released to the World Juniors.' }
+    if (p.age > 19) return { ok: false, message: `${p.name} is too old for the World Juniors.` }
+    if (this.intlDone('worldJuniors')) return { ok: false, message: `This season's World Juniors are already under way or over.` }
+    if (this.wjRelease.year !== this.year) this.wjRelease = { year: this.year, decisions: new Map() }
+    this.wjRelease.decisions.set(playerId, decision)
+    return { ok: true, message: decision === 'loan' ? `${p.name} is free to go if his country picks him.` : `${p.name} stays with the club through the World Juniors.` }
   }
 
   /**
@@ -14662,7 +14843,7 @@ export class Career {
 
   /** Combined games played across NHL + AHL + wider world (ice-time for dev). */
   private combinedDevGames(id: PlayerId, unattached?: ReadonlySet<string>): number {
-    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0)
+    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) + this.wjDevGames(id as string)
     return games === 0 && unattached?.has(id as string) ? UNATTACHED_DEV_GAMES : games
   }
 
@@ -19730,6 +19911,8 @@ export class Career {
       resetWorldSim(this.worldSim, this.data.league.competitions)
       // World Renewal: junior age-outs, college commits, the new youth cohort.
       this.renewWorld()
+      // Nobody is still away at last season's tournaments.
+      this.wjClearDuty(null)
     }
 
     this.totals.clear()
@@ -35846,6 +36029,17 @@ export class Career {
     if (playerForLeague) {
       const cls = this.collegeClassOf(playerForLeague)
       if (cls !== undefined) profile.collegeClass = cls
+      const duty = playerForLeague.intlDuty
+      if (duty) profile.intlDuty = { event: 'World Juniors', nation: duty.nation, untilISO: dayToDateISO(duty.year, duty.untilDay), loaned: !!duty.loaned }
+      // His own NHL teenager: the World Juniors call is the GM's to make.
+      const wj = intlCalendar(this.year).find((x) => x.kind === 'worldJuniors')
+      if (isOwnPlayer && !duty && wj && playerForLeague.age <= 19 && nationKey(playerForLeague) && this.phase !== 'offseason' && !this.intlDone('worldJuniors')) {
+        const named = (this.intlNamed.find((n) => n.kind === 'worldJuniors' && n.year === this.year)?.rosters ?? []).some(([, ids]) => ids.includes(playerId))
+        profile.wjRelease = {
+          eligible: true, decision: this.wjDecision(playerId), named, eventLabel: wj.label,
+          dates: `${shortDate(dayToDateISO(this.year, wj.startDay))} – ${shortDate(dayToDateISO(this.year, wj.finalDay))}`,
+        }
+      }
     }
     if (profile.profileContract && playerForLeague) {
       const detail = profile.unsignedPick ? null : this.contractDetailFor(playerForLeague)
@@ -48754,6 +48948,7 @@ ${owner}`, {
       ...(this.intlLive ? { intlLive: structuredClone(this.intlLive) } : {}),
       ...(this.intlNamed.length > 0 ? { intlNamed: structuredClone(this.intlNamed) } : {}),
       ...(this.gmRetiredState ? { gmRetired: structuredClone(this.gmRetiredState) } : {}),
+      ...(this.wjRelease.decisions.size > 0 ? { wjRelease: { year: this.wjRelease.year, decisions: [...this.wjRelease.decisions] } } : {}),
       gmRelationships: [...this.gmRelationships.entries()],
       consequences: structuredClone(this.cq),
       gmReputation: structuredClone(this.gmRep),
@@ -49029,6 +49224,9 @@ ${owner}`, {
     if (snapshot.intlLive) career.intlLive = structuredClone(snapshot.intlLive)
     career.intlNamed = snapshot.intlNamed ? structuredClone(snapshot.intlNamed) : []
     career.gmRetiredState = snapshot.gmRetired ? structuredClone(snapshot.gmRetired) : null
+    if (snapshot.wjRelease) career.wjRelease = { year: snapshot.wjRelease.year, decisions: new Map(snapshot.wjRelease.decisions) }
+    // A tournament duty with no tournament on (an interrupted save): he's home.
+    if (!career.intlLive) career.wjClearDuty(null)
     career.gmRelationships = new Map(snapshot.gmRelationships ?? [])
     career.cq = restoreConsequences(snapshot.consequences as Partial<ConsequencesState> | undefined)
     career.gmRep = snapshot.gmReputation ? structuredClone(snapshot.gmReputation) : createGmReputation()

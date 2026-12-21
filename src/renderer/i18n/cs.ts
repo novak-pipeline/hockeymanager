@@ -1330,4 +1330,13 @@ export const cs: PartialMessages = {
   'college.short.4': 'R4',
   'college.yearOf': 'rok {n} ze 4 na univerzitě',
   'college.exitRights': 'Univerzita skončila: práva do {date}, potom volný hráč',
+  'wj.chip': 'MS juniorů',
+  'wj.away': 'S týmem {nation} na MS juniorů. Do klubu se vrátí po {date}.',
+  'wj.awayLoaned': 'Uvolněn pro tým {nation} na MS juniorů. Vaše zápasy vynechá do {date}.',
+  'wj.eligible': 'Dost mladý na MS juniorů ({dates}). Rozhodni, jestli ho jeho země může povolat.',
+  'wj.named': 'Nominován na MS juniorů ({dates}). Uvolni ho, nebo si ho nech. Bez odpovědi zůstane.',
+  'wj.released': 'Uvolněn na MS juniorů ({dates}), pokud ho jeho země povolá.',
+  'wj.kept': 'Během MS juniorů ({dates}) zůstává v klubu.',
+  'wj.loan': 'Uvolnit',
+  'wj.keep': 'Ponechat',
 }

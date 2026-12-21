@@ -90,7 +90,8 @@ function nationalTeam(nation: string, roster: Player[], players: Map<PlayerId, P
     finances: { budget: 0, salaryCap: 0, capUsed: 0, revenue: 0 },
     staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },
   }
-  repairLines(team, players)
+  // His national team: the tournament duty that keeps him from his club is this.
+  repairLines(team, players, (p) => p.injuryStatus === null)
   return team
 }
 
@@ -188,7 +189,7 @@ export function selectSquads(args: {
 
 /**
  * Rebuild the field from squads named days earlier. A named player hurt (or
- * gone) in the meantime is replaced from `pool` — the best healthy man at his
+ * gone, or kept by his club) in the meantime is replaced from `pool` — the best healthy man at his
  * position who was not named; squads are re-ranked by strength.
  */
 export function squadsFromRosters(args: {
@@ -197,6 +198,8 @@ export function squadsFromRosters(args: {
   players: Map<PlayerId, Player>
   tactics: TeamTactics
   tag: string
+  /** Named men their clubs would not release (the World Juniors): replaced like the hurt. */
+  withheld?: ReadonlySet<string>
 }): { squads: Squad[]; replaced: Array<{ out: Player; in: Player; nation: string }> } {
   const grp = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
   const named = new Set(args.rosters.flatMap(([, ids]) => ids))
@@ -215,7 +218,7 @@ export function squadsFromRosters(args: {
     const roster: Player[] = []
     for (const id of ids) {
       const p = args.players.get(id as PlayerId)
-      if (p && p.injuryStatus === null && p.retiredYear === undefined) { roster.push(p); continue }
+      if (p && p.injuryStatus === null && p.retiredYear === undefined && !args.withheld?.has(id)) { roster.push(p); continue }
       if (!p) continue
       const bench = spare.get(nation) ?? []
       const i = bench.findIndex((x) => grp(x) === grp(p))

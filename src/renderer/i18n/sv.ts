@@ -1329,4 +1329,13 @@ export const sv: PartialMessages = {
   'college.short.4': 'År 4',
   'college.yearOf': 'år {n} av 4 på college',
   'college.exitRights': 'Klar med college: rättigheter till {date}, sedan free agent',
+  'wj.chip': 'JVM',
+  'wj.away': 'Med {nation} i JVM. Tillbaka i klubben efter {date}.',
+  'wj.awayLoaned': 'Utlånad till {nation} i JVM. Han missar era matcher till {date}.',
+  'wj.eligible': 'Ung nog för JVM ({dates}). Bestäm nu om hans land får ta ut honom.',
+  'wj.named': 'Uttagen till JVM ({dates}). Släpp honom eller behåll honom. Inget svar betyder att han stannar.',
+  'wj.released': 'Släppt till JVM ({dates}) om hans land tar ut honom.',
+  'wj.kept': 'Stannar i klubben under JVM ({dates}).',
+  'wj.loan': 'Släpp honom',
+  'wj.keep': 'Behåll honom',
 }

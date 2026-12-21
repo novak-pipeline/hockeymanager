@@ -735,6 +735,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!r.ok) throw new Error(r.message)
       return { id: req.id, type: 'ok', note: r.message }
     }
+    case 'setWjRelease': {
+      const r = must().setWjRelease(req.playerId, req.decision)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
+    }
     case 'setBoardCanFire': {
       const r = must().setBoardCanFire(req.on)
       return { id: req.id, type: 'ok', note: r.message }

@@ -1330,4 +1330,13 @@ export const fi: PartialMessages = {
   'college.short.4': 'V4',
   'college.yearOf': 'vuosi {n}/4 collegessa',
   'college.exitRights': 'College päättynyt: oikeudet {date} asti, sitten vapaa agentti',
+  'wj.chip': 'Nuorten MM',
+  'wj.away': 'Nuorten MM-kisoissa, {nation}. Palaa seuraansa {date} jälkeen.',
+  'wj.awayLoaned': 'Lainalla, {nation}, nuorten MM-kisoissa. Poissa otteluistanne {date} asti.',
+  'wj.eligible': 'Tarpeeksi nuori nuorten MM-kisoihin ({dates}). Päätä, saako maajoukkue valita hänet.',
+  'wj.named': 'Valittu nuorten MM-joukkueeseen ({dates}). Päästä tai pidä. Ilman vastausta hän jää.',
+  'wj.released': 'Vapautettu nuorten MM-kisoihin ({dates}), jos hänet valitaan.',
+  'wj.kept': 'Pysyy seurassa nuorten MM-kisojen ajan ({dates}).',
+  'wj.loan': 'Päästä',
+  'wj.keep': 'Pidä',
 }

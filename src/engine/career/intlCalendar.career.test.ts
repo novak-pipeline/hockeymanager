@@ -76,13 +76,16 @@ describe('the international calendar in a career', () => {
       // The squads as named are the squads that played (nobody was hurt between).
       expect(rec.rosters.map(([n]) => n).sort()).toEqual(named.rosters.map(([n]: [string]) => n).sort())
     }
-    // Youth events never take an NHL regular; the U18s take undrafted kids of this
-    // draft class and the next (the board's 'eligible' and 'radar' ages).
+    // Youth events never take an NHL regular (the World Juniors may take a depth
+    // teenager his club released); the U18s take undrafted kids of this draft
+    // class and the next (the board's 'eligible' and 'radar' ages).
     const nhl = new Set<string>(c.data.league.teams.flatMap((t: any) => c.data.teams.get(t).roster))
+    const released = c.wjNhlReleases()
     for (const r of c.worldHist().international as IntlEventRecord[]) {
       if (r.kind === 'worldJuniors' || r.kind === 'u18Worlds' || r.kind === 'u18Summer') {
         for (const [, ids] of r.rosters) for (const id of ids) {
-          expect(nhl.has(id)).toBe(false)
+          if (r.kind === 'worldJuniors') expect(!nhl.has(id) || released.has(id)).toBe(true)
+          else expect(nhl.has(id)).toBe(false)
           if (r.kind !== 'worldJuniors') { expect(c.data.players.get(id).age).toBeLessThanOrEqual(18); expect(c.data.players.get(id).nhlDrafted).toBeFalsy() }
         }
       }

@@ -1329,4 +1329,13 @@ export const fr: PartialMessages = {
   'college.short.4': 'A4',
   'college.yearOf': 'année {n} sur 4 à l\'université',
   'college.exitRights': 'Université terminée : droits jusqu\'au {date}, puis joueur autonome',
+  'wj.chip': 'Mondial junior',
+  'wj.away': 'Avec {nation} au Mondial junior. De retour dans son club après le {date}.',
+  'wj.awayLoaned': 'Prêté à {nation} pour le Mondial junior. Il manque vos matchs jusqu\'au {date}.',
+  'wj.eligible': 'Assez jeune pour le Mondial junior ({dates}). Décidez si son pays peut le prendre.',
+  'wj.named': 'Retenu pour le Mondial junior ({dates}). Libérez-le ou gardez-le. Sans réponse, il reste.',
+  'wj.released': 'Libéré pour le Mondial junior ({dates}) si son pays le retient.',
+  'wj.kept': 'Reste au club pendant le Mondial junior ({dates}).',
+  'wj.loan': 'Le libérer',
+  'wj.keep': 'Le garder',
 }

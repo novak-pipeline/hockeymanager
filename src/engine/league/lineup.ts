@@ -159,7 +159,9 @@ export function canDress(p: Pick<Player, 'injuryStatus' | 'intlDuty'>): boolean 
 
 /* ────────────────────────── repairLines ────────────────────────── */
 
-export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean {
+/** `fit` decides who can dress (default {@link canDress}); a national team
+ *  passes its own, since its whole roster is away with it. */
+export function repairLines(team: Team, players: Map<PlayerId, Player>, fit: (p: Player) => boolean = canDress): boolean {
   // Imported / malformed data may reach here with no (or a broken) lines object.
   // Synthesise an empty legal structure so the fill passes below can rebuild it
   // from the roster instead of dereferencing undefined and aborting the caller
@@ -184,7 +186,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
   }
   const isHealthy = (id: PlayerId): boolean => {
     const p = get(id)
-    return !!p && canDress(p)
+    return !!p && fit(p)
   }
 
   // Normalize structure so a malformed save still repairs to a legal shape.
@@ -199,10 +201,10 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
 
   const healthySkaters = team.roster
     .map((id) => players.get(id))
-    .filter((p): p is Player => !!p && p.position !== 'G' && canDress(p))
+    .filter((p): p is Player => !!p && p.position !== 'G' && fit(p))
   const healthyGoalies = team.roster
     .map((id) => players.get(id))
-    .filter((p): p is Player => !!p && p.position === 'G' && canDress(p))
+    .filter((p): p is Player => !!p && p.position === 'G' && fit(p))
     .sort(
       (a, b) => b.composites.goaltending - a.composites.goaltending || cmpId(a, b)
     )
@@ -371,7 +373,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>): boolean
   // tops up from the best remaining when the healthy roster runs short.
   const isHealthySkaterId = (id: PlayerId): boolean => {
     const p = get(id)
-    return !!p && p.position !== 'G' && canDress(p)
+    return !!p && p.position !== 'G' && fit(p)
   }
   const unitInvalid = (unit: PlayerId[] | undefined, size: number): boolean =>
     !unit ||
