@@ -14,6 +14,7 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
 import { emptyCollection, mergeReport, parseCollection, parseReport, type CardCollection } from '../domain/cardCollection'
+import { swapIn } from './swapIn'
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -54,7 +55,7 @@ async function store(col: CardCollection, keepOld: boolean): Promise<void> {
   await fs.writeFile(tmp, await gzipAsync(JSON.stringify(col)))
   // what is on disk now read back clean a moment ago: it becomes the backup
   if (keepOld) await fs.copyFile(dest, collectionBackupPath()).catch(() => { /* the new copy still lands */ })
-  await fs.rename(tmp, dest)
+  await swapIn(tmp, dest)
 }
 
 /** One at a time: two reports never read the same file and write over each other. */

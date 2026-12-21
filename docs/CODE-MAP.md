@@ -60,8 +60,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `autopilot-dashboard.mjs` (208) —
-- `autopilot-watch.mjs` (58) —
+- `autopilot-dashboard.mjs` (208) Builds a self-contained "war room" dashboard from docs/autopilot/trace-latest.json.
+- `autopilot-watch.mjs` (58) Live "war room" for the autopilot — pretty-prints the decision/issue/season stream as it plays.
 - `broadcast-snaps.mjs` (64) —
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
 - `card-sheet.mjs` (51) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
@@ -78,6 +78,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `deck-pad.mjs` (218) Steam Deck controls check (docs/STEAM-DECK.md §Controls): launch the REAL built app in Deck mode at 1280x800, plug a scripted gamepad into the page…
 - `draft-grades-snap.mjs` (84) One-off: load an autopilot career into the REAL app (isolated user data, off-screen) and photograph the draft grades: the History tab, each piece…
 - `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
+- `face-snap.mjs` (73) Photo walk for portraits in the club sweater: the same player's profile and his club's squad before and after a trade, and the farm club's crest.
 - `first-hour-snap.mjs` (279) FIRST HOUR (docs/FIRST-HOUR.md, EXCELLENCE B1.2/B1.3): plays a brand-new career in the BUILT app from the title screen to the first regular-season…
 - `gap-snap.mjs` (137) Photo walk for four small gaps: the retired GM's farewell, a loaned NHL teenager at the World Juniors (profile and inbox), a college player's class…
 - `gm-career-snap.mjs` (126) GM career UI check (docs/GM-CAREER-AUDIT.md): load a save into the REAL app (isolated user data, off-screen, muted) and photograph the fired review,…
@@ -296,6 +297,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/data
 
+- `affiliates.ts` (83) The 32 farm clubs' own identities: a crest motif (drawn in code, render2d/clubArt/farmEmblems.ts), a founding year and a note, keyed by the… · AffiliateArt, AFFILIATE_ART
 - `buildStamp.ts` (31) The build a save was started on and last saved with (docs/YEARLY-UPDATES.md §4, item 4): the game version (package.json) and the rules edition… · GAME_VERSION, BuildStamp, currentBuildStamp, readBuildStamp
 - `clubs.ts` (579) The 32 fictional clubs of the default league (Continental Hockey League). · AffiliateName, CityName, colourDistance, FRANCHISES, CONFERENCE_NAMES, DIVISION_NAMES
 - `generate.ts` (1075) League generation (build step #2). · LeagueData, GenerateOptions, TEAM_CALIBER_MEAN, TEAM_CALIBER_SD, PLAYER_CALIBER_SD, DEFAULT_TACTICS +9
@@ -614,7 +616,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clubStatus.ts` (813) CLUB STATUS — the standing a player earns at a club, and keeps. · ClubTier, EarnedTier, CLUB_TIER_RANK, CLUB_TIER_LABEL, MIN_SEASON_GP, LEGACY +32
 - `coachQuotes.ts` (1112) Coach quote library — deterministic press-conference lines. · CoachSituation, CoachQuoteFacts, coachQuote, COACH_TAIL_POOLS, coachHeadline
 - `contentEngine.ts` (165) The Content Engine — Narrative Engine layer 1 (docs/NARRATIVE-ENGINE.md §4). · ContentCtx, ContentVariant, ContentUse, isEligible, selectVariant, markUsed +2
-- `decisionEvents.ts` (1927) The decision-event library — Narrative Engine layer 2 (docs/NARRATIVE-ENGINE.md §"Decision events", EXCELLENCE.md B5.5). · DecisionEffects, DecisionMemoryTag, DECISION_MEMORY_TAGS, DecisionMemory, DECISION_EFFECT_BOUNDS, memoryTagsFor +15
+- `decisionEvents.ts` (1931) The decision-event library — Narrative Engine layer 2 (docs/NARRATIVE-ENGINE.md §"Decision events", EXCELLENCE.md B5.5). · DecisionEffects, DecisionMemoryTag, DECISION_MEMORY_TAGS, DecisionMemory, DECISION_EFFECT_BOUNDS, memoryTagsFor +15
 - `draftGradeWriter.ts` (1016) The words on the draft grades: the league report card, the piece on the GM's own class, the re-grades, and the front-office review that names the… · DraftDesk, DRAFT_GRADE_POOLS, WrittenPiece, CardInput, writeReportCard, writeCardTeaser +9
 - `expectations.ts` (499) Media Expectations — preseason power rankings, mid-season checkpoints, and season-end verdict. · ExpectationsState, TeamDescriptor, NewsSeed, buildPreseasonOdds, checkExpectations, seasonVerdict +1
 - `factSheet.ts` (355) Press fact sheets — the STRICT, verifiable fact bundles handed to the AI press corps (and to the deterministic fallback writer). · PressSheetKind, PressPersonaId, PRESS_PERSONA_NAMES, PressTone, PressTeamFacts, PressResultFact +19
@@ -680,10 +682,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/main
 
-- `achievements.ts` (68) The per-install achievement record (docs/STEAM-DECK.md): every achievement unlocked in any career on this machine, with the first time it was… · AchievementRecord, achievementRecordPath, readAchievementRecord, unlockAchievements, registerAchievementIpc
+- `achievements.ts` (69) The per-install achievement record (docs/STEAM-DECK.md): every achievement unlocked in any career on this machine, with the first time it was… · AchievementRecord, achievementRecordPath, readAchievementRecord, unlockAchievements, registerAchievementIpc
 - `arenaArt.ts` (51) The arena art for watched games (main process, read-only). · arenaArtDirs, resolveArenaDir, registerArenaIpc
 - `bugReport.ts` (157) Local bug reports (Settings → Report a problem): one folder per report under userData/reports, holding the current career as a loadable save, the… · LOG_LINES, logLine, recentLog, captureMainConsole, captureRenderer, ReportInput +6
-- `cardCollection.ts` (86) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
+- `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
 - `index.ts` (195) —
 - `modCatalog.ts` (326) The mod catalog: every mod folder from every ModSource (the local mods folder now, Steam Workshop subscriptions later), read through mod.json (or a… · ModOrigin, ModFolder, ModSource, LocalFolderSource, WorkshopSource, ModContents +15
 - `modFiles.ts` (208) File-level safety for mod folders (docs/WORKSHOP.md §Safety): which file types a mod may carry, size caps, content sniffing (PNG/JPEG/OGG magic,… · FileClass, ALLOWED_EXT, EXECUTABLE_EXT, SIZE_CAPS, fileClass, isExecutableName +12
@@ -694,10 +696,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `press.ts` (179) Press corps IPC handlers — main process only. · registerPressIpc
 - `pressPrompts.ts` (194) Pure prompt builders for the AI press corps — no Electron, no SDK imports. · buildSystemPrompt, buildUserPrompt, ParsedArticle, parseArticle, buildPresserGradePrompt, PressToneResult +3
 - `readHeaderInWorker.ts` (13) The app's save-header reader: one worker thread per file (saveHeaderWorker.ts). · readHeaderInWorker
-- `replays.ts` (90) Saved replays (My Replays). · NAME_MAX, replaysDir, writeReplay, readReplay, listReplays, renameReplay +2
+- `replays.ts` (91) Saved replays (My Replays). · NAME_MAX, replaysDir, writeReplay, readReplay, listReplays, renameReplay +2
 - `saveHeader.ts` (102) The display header of a save (club, season, record, newest headlines) lifted out of its snapshot. · SaveHeader, SaveRecord, extractHeader
 - `saveHeaderWorker.ts` (13) Worker thread: unpack and parse one save file and post back its display header (saveHeader.ts), so the main process, and with it the window, never…
-- `saves.ts` (298) Save-file persistence (Electron main process). · SaveListEntry, AUTOSAVE_SLOT, AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_MAX, AUTOSAVE_ROTATE_GAP_MS, isAutosaveSlot +10
+- `saves.ts` (313) Save-file persistence (Electron main process). · SaveListEntry, AUTOSAVE_SLOT, AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_MAX, AUTOSAVE_ROTATE_GAP_MS, isAutosaveSlot +10
 - `sfxArt.ts` (53) The recorded match soundscape (main process, read-only). · SFX_FILE, sfxDirs, resolveSfxDir, registerSfxIpc
 
 ## src/preload
@@ -718,8 +720,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `crest.ts` (225) Procedural club crests from a club's identity spec (domain/clubIdentity CrestSpec): an outline shape (shield, roundel, pennant...), a rim, the… · CrestLod, CrestLayer, CrestText, CrestArt, CrestInput, CREST_FONT +4
 - `crestImages.ts` (80) The shipped crest art for the default league's clubs (src/render2d/clubArt/crests/, see its README): one emblem with the club name per club,… · crestArtKey, crestImageUrl, allCrestImageUrls, crestImage, crestImageReady, preloadCrestImages
 - `emblems.ts` (381) The crest emblem library: one simple, original glyph per club motif, drawn here in a 100×100 box (centre 50,50) from basic shapes. · Ink, EmblemPart, Emblem, emblemKey, emblemFor, EMBLEM_KEYS
+- `farmEmblems.ts` (246) The farm clubs' emblems: one original glyph per affiliate motif (src/data/affiliates.ts), in the same box and inks as emblems.ts (100×100, `c`… · FARM_GLYPHS, FARM_KEYWORDS
 - `geom.ts` (108) Tiny path kit for the club art (crests, emblems, jersey swatches): SVG path strings made only of absolute M / L / Q / C / T / Z commands, so one… · poly, line, rect, ellipse, circle, ring +5
 - `kit.ts` (117) Kit resolution: a club's KitSpec (domain/clubIdentity, colours by role) turned into concrete 0xRRGGBB colours, plus the number-font stacks. · ResolvedBand, ResolvedKit, resolveKit, shoulderNumber, crestKeyline, NUMBER_FONTS +3
+- `liveIdentity.ts` (24) The identity a club is drawn from today. · liveIdentity
+- `pattern.ts` (163) Sweater patterns as shapes: a resolved kit's pattern and hem stripes turned into flat polygons on one half of the sweater body (front or back), so… · SweaterView, SweaterShape, CREST_Y, hemOffset, bodyShapes, sleeveCloth +2
+- `testContrast.ts` (10) WCAG contrast ratio between two colours (for the kit legibility tests). · contrast
 
 ## src/render2d
 
@@ -807,7 +813,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `officialHands.ts` (112) Bare hands for the four striped officials. · Fingers, handShape, bareHands, fingers
 - `officialSignals.ts` (59) Whistle choreography in playback seconds. · Call, officialCalls, gesture
 - `officials.ts` (134) The four officials (owner, 2026-12-07: "refs need to be fixed in general lots of bugs with them"): two linesmen and two referees, where a real crew… · OfficialRole, Spot, OFFICIALS, officialSpots, clearSpot, simFacingOf
-- `ownerKit.ts` (472) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, OwnerKitPainter, buildOwnerAtlasCanvas, loadTexture, gearMaterial, clothesMaterial +1
+- `ownerKit.ts` (474) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, OwnerKitPainter, buildOwnerAtlasCanvas, loadTexture, gearMaterial, clothesMaterial +1
 - `palette.ts` (134) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, kitFromArt, rgb, fromRgb, luminance, shade +3
 - `penaltyBox.ts` (67) Schedule box occupancy once, on playback time, from the stopped game clock. · Stay, boxSchedule, crossing, boxPose
 - `pose.ts` (286) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, ROLL +10
@@ -867,6 +873,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `CommandPalette.tsx` (222) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
 - `Crest.tsx` (228) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, CrestView, Crest, TeamColorsProvider, TeamCrest +4
 - `Dropdown.tsx` (232) — · Dropdown
+- `FaceClubs.tsx` (81) FaceClubs — which club each portrait belongs to today, so any portrait on any screen wears the player's current club's sweater without the screen… · FaceClubsProvider, Sweater, sweaterOf, useSweater, useFaceSweater, PortraitImage
 - `FlagIcon.tsx` (129) — · FlagIcon
 - `GMCareerPanels.tsx` (462) GM Career, the consequences layer (docs/CONSEQUENCES.md): the GM's contract and earnings, the labels his habits have earned, his legacy and the… · fmtM, ContractPanel, LegacyPanel, NamePanel, IdentityPanel, JobSecurityPanel +3
 - `HelpLink.tsx` (28) HelpLink: the small "?" pill beside a screen title or a panel that opens the GM encyclopedia on the rule that screen runs on… · HelpLink

@@ -9,6 +9,7 @@ import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { app, BrowserWindow, dialog } from 'electron'
 import type { IpcMain } from 'electron'
+import { swapIn } from './swapIn'
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -34,7 +35,7 @@ export async function writeReplay(id: string, json: string): Promise<void> {
   if (o === null || typeof o !== 'object' || o.id !== id) throw new Error('replay does not carry its own id')
   const tmp = `${dest}.${process.pid}.tmp`
   await fs.writeFile(tmp, await gzipAsync(json))
-  await fs.rename(tmp, dest)
+  await swapIn(tmp, dest)
 }
 
 export async function readReplay(id: string): Promise<string> {

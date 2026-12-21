@@ -27,6 +27,7 @@ import { promisify } from 'node:util'
 import { app } from 'electron'
 import type { IpcMain } from 'electron'
 import { extractHeader, type SaveHeader } from './saveHeader'
+import { swapIn } from './swapIn'
 
 export type { SaveHeader, SaveRecord } from './saveHeader'
 
@@ -82,12 +83,26 @@ const slotPath = (slot: string): string => join(savesDir(), `${slot}.json`)
  */
 let tmpCounter = 0
 
+/** The write under way for each slot. Two writes of one slot go in the order they were asked for, so the later save is
+ *  the one left on disk, and they never fight over the file. */
+const writing = new Map<string, Promise<void>>()
+
 export async function writeSave(slot: string, json: string, opts: { keep?: number; gapMs?: number } = {}): Promise<void> {
   assertValidSlot(slot)
   if (typeof json !== 'string') throw new Error('save payload must be a string')
+  const mine = (writing.get(slot) ?? Promise.resolve()).catch(() => undefined).then(() => writeSlot(slot, json, opts))
+  writing.set(slot, mine)
+  try {
+    await mine
+  } finally {
+    if (writing.get(slot) === mine) writing.delete(slot)
+  }
+}
+
+async function writeSlot(slot: string, json: string, opts: { keep?: number; gapMs?: number }): Promise<void> {
   if (slot === AUTOSAVE_SLOT) await rotateAutosaves(opts.keep ?? AUTOSAVE_KEEP_DEFAULT, opts.gapMs)
   const dest = slotPath(slot)
-  // A temp name of its own per write: two writes of one slot (autosave racing a manual save) never share a file.
+  // A temp name of its own per write, so a leftover from a killed run is never written into.
   const tmp = `${dest}.${process.pid}-${++tmpCounter}.tmp`
   const compressed = await gzipAsync(json)
   const fh = await fs.open(tmp, 'w')
@@ -99,7 +114,7 @@ export async function writeSave(slot: string, json: string, opts: { keep?: numbe
     await fh.close()
   }
   try {
-    await fs.rename(tmp, dest)
+    await swapIn(tmp, dest)
   } catch (err) {
     await fs.unlink(tmp).catch(() => undefined)
     throw err
@@ -140,7 +155,7 @@ export async function rotateAutosaves(keep: number, gapMs = AUTOSAVE_ROTATE_GAP_
   const tmp = `${slotPath(`${AUTOSAVE_SLOT}-1`)}.${process.pid}-${++tmpCounter}.tmp`
   await fs.copyFile(current, tmp)
   await fs.utimes(tmp, curMtime / 1000, curMtime / 1000).catch(() => undefined)
-  await fs.rename(tmp, slotPath(`${AUTOSAVE_SLOT}-1`))
+  await swapIn(tmp, slotPath(`${AUTOSAVE_SLOT}-1`))
 }
 
 /** True when the file unpacks and parses as a JSON object: the cheap half of "is this a save" (the snapshot check
