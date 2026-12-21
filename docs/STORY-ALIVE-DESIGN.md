@@ -69,6 +69,36 @@ Built on records the save already keeps (transactions ledger, Living Ledger, hea
 - The decision-event list: I write all ~50 as a one-line list first for you to strike or add to, before any
   is built.
 
+## Status 2026-12-21, volume pass (reports `docs/autopilot/prose-audit-story3-*.md`)
+
+Same league, seed and four seasons as the pass below. The rule was volume before words: a post the GM doesn't
+need is dropped or folded, and only what is left gets more to say.
+
+| | before | b1 | b2 | b3 | b5 | final |
+|---|---:|---:|---:|---:|---:|---:|
+| repetition index | 5.01 | 4.14 | 3.60 | 3.38 | 3.33 | 3.34 |
+| prose only | 4.69 | 3.75 | 3.22 | 2.99 | 2.96 | 2.96 |
+| data only | 10.77 | 10.63 | 9.68 | 9.81 | 9.69 | 9.73 |
+| beats written | 5,958 | 4,130 | 3,630 | 3,412 | 3,400 | 3,396 |
+| inbox items | 3,356 | 2,749 | 2,693 | 2,689 | 2,676 | 2,675 |
+| prose shapes above 8 a season (old rule) | 179 | 97 | 42 | 15 | 15 | 16 |
+| same, stricter rule | 227 | 130 | 58 | 21 | 20 | 21 |
+| worst prose shape, per season | 38 | 30 | 33 | 18 | 24 | 24 |
+
+The index gate (under 3.5) is met. "Nothing above 8 a season" is **not**. Data is now named by explicit layouts in
+the harness (`DATA_LAYOUTS`: score lines, standings and roster rows, ledger lines) instead of "under three words";
+the stricter rule counts more prose, and both numbers are printed. Two layouts (national-team roster rows, draft
+rows) were added during the pass; without them the final reads 24 shapes, worst 25, instead of 21 and 24. The table
+scores every column with the final rule (the early report files used the one before). What still repeats is mostly receipts for the
+GM's own free-agent offers ("You lose X to PIT"), and the autopilot bids on far more men than a person would.
+
+Scene gap: feuds and storyline knocks did not share the scene clock, so a rematch could land the day after one.
+They do now (`sceneWeekOwed`). Shortest gap between raised scenes over three seasons: 3, 1 and 1 days before, 8, 7
+and 7 after. Fewer scenes are raised in a run (69 to 61).
+
+Arcs keep their own no-repeat ledger (`state.used`): their volume would push everything else out of the shared one.
+New English lines from this pass are not translated; these pools never were.
+
 ## Status 2026-12-21 (branch worktree-agent-a78afa545f01e763b)
 
 Prose audit, 4 seasons, seed 2029, real-roster league (`docs/autopilot/prose-audit-story2-{before,b1,b2,b3}.md`):
