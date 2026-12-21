@@ -54,6 +54,7 @@ import { FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { fragilityWeight } from '@engine/shared/inGameInjury'
 import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
 import { coachFitMultiplier, playbookFor } from '@engine/league/coachProfile'
+import { isNeutral, matchupEdges, systemTonight } from '@engine/league/counters'
 import { S4_DEV, systemLabel } from './systems'
 import { changedFields, changesAt, type MatchChange, type StopPoint } from '@engine/shared/matchChanges'
 import {
@@ -614,6 +615,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
 
   const gateOf = (s: Side): XY => ({ x: (s.sim === home ? -1 : 1) * BENCH_GATE.x, y: BENCH_GATE.y })
+  // docs/COUNTERS.md: tonight's system matchup (a one-game plan the coach agreed to overrides his system).
+  const edges = matchupEdges(home.team, away.team, home.resolve)
+  const otherId = (sim: TeamSim): string => (sim === home ? away : home).team.id as string
   const mkSide = (sim: TeamSim): Side => ({
     sim,
     a: sim.attackSign(),
@@ -621,7 +625,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     slots: [],
     goalie: null as unknown as Body,
     tactics: sim.team.tactics,
-    playbook: playbookFor(sim.team.coachSystem, sim.team.tactics),
+    playbook: playbookFor(systemTonight(sim.team, otherId(sim)), sim.team.tactics),
+    counter: (() => { const m = sim === home ? edges.home : edges.away; return isNeutral(m) ? null : m })(),
     roles: new Map(),
     presser: null,
     plans: new Map(),
@@ -833,7 +838,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (fields.length === 0) continue
         sim.team = budgetTactics({ ...sim.team, tactics: { ...sim.team.tactics, ...c.tactics } })
         s.tactics = sim.team.tactics
-        s.playbook = playbookFor(sim.team.coachSystem, sim.team.tactics)
+        s.playbook = playbookFor(systemTonight(sim.team, (s === H ? A : H).sim.team.id as string), sim.team.tactics)
         ev({ t: T(), period, type: 'tacticChange', team: sim.team.id, what: 'tactics', fields, at })
       } else {
         sim.team = { ...sim.team, lines: c.lines }
@@ -1910,7 +1915,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     }
     const netX = a * GOAL_X
     const dist = Math.hypot(netX - from.x, from.y)
-    const xg = xgAt(from.x, from.y, a)
+    const xg0 = xgAt(from.x, from.y, a)
     const tech = c.player.ratings.technical
     const pressure = pressureOn(c, opp.skaters)
     // a slapper needs its wind-up (constraints.ts): a short set is a snap or a wrister
@@ -1940,6 +1945,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (now - gotAt < 0.6 && gotHow !== 'pass') return 'scramble'
       return 'cycle'
     }
+    // docs/COUNTERS.md: the system matchup bends this kind of chance at even strength (xG and the finish together).
+    const xg = s.counter && !s.powerPlay && !s.shorthanded && !s.ot && !opp.pulled ? xg0 * s.counter[shotOrigin()] : xg0
     const oddManNow = (): { attackers: number; defenders: number } => {
       const adv0 = c.x * a
       let atk = 0

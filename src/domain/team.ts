@@ -133,6 +133,13 @@ export interface Team {
    */
   ppEdge?: number
   pkEdge?: number
+  /**
+   * docs/COUNTERS.md: a one-game plan the head coach agreed to for the next
+   * meeting with one opponent (the GM asked him in a staff meeting). Both sims
+   * play this system instead of `coachSystem` for that game only; the career
+   * layer clears it once the game is played. Absent = the coach's own system.
+   */
+  gamePlan?: { vs: string; system: string }
   /** Home arena name from the source DB (display-only). */
   arena?: string
   /** Home arena capacity from the source DB (display-only). */

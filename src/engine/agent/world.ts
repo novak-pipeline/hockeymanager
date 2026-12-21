@@ -9,6 +9,7 @@ import type { TeamSim } from '@engine/full/fullSim'
 import type { Body, MoveCmd, Puck } from './physics'
 import type { Plan, TeamPlan } from './plans'
 import type { Playbook } from '@engine/league/coachProfile'
+import type { OriginMult } from '@engine/league/counters'
 
 export interface Side {
   sim: TeamSim
@@ -41,6 +42,8 @@ export interface Side {
   ot: boolean
   /** Momentum: this side is surging (agentSim MOMENTUM_PUSH) - it presses harder and pinches deeper. */
   surge?: boolean
+  /** docs/COUNTERS.md: the system matchup's multiplier on this side's even-strength chance quality per shot origin (null: no rule fires). */
+  counter?: OriginMult | null
 }
 
 export interface World {
