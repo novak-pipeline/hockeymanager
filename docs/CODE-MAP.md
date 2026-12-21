@@ -89,7 +89,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `import_logos.py` (103) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
 - `intl-live-snap.mjs` (122) Photograph a live international tournament in the built app: the World → International page (groups, bracket, next games with Watch), a tournament…
 - `intl-teams-snap.mjs` (94) Photograph the World → International tab: the international calendar, a named squad for an upcoming tournament, and the Teams view of a played one.
-- `kit-closeups.mjs` (48) 3D kit close-ups for the owner: four contrasting clubs at the default broadcast camera plus a front and a back close-up of one skater per side, in…
+- `kit-closeups.mjs` (49) 3D kit close-ups for the owner: four contrasting clubs at the default broadcast camera plus a front and a back close-up of one skater per side, in…
 - `kit-sheet.mjs` (45) Photograph the club kit sheet (scripts/dev/kit-sheet/): every default-league club's crest and kits.
 - `l10n-check.mjs` (17) l10n check — runs the prose translation gate (src/engine/story/l10n/l10nCheck.test.ts) and writes the coverage report to…
 - `lines-snap.mjs` (70) Photo of the Tactics board after the head coach sets the lines (docs/ROLES.md "Coach-built lines"): loads the save written by the LC_SNAP step of…
@@ -814,7 +814,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `officialHands.ts` (112) Bare hands for the four striped officials. · Fingers, handShape, bareHands, fingers
 - `officialSignals.ts` (59) Whistle choreography in playback seconds. · Call, officialCalls, gesture
 - `officials.ts` (134) The four officials (owner, 2026-12-07: "refs need to be fixed in general lots of bugs with them"): two linesmen and two referees, where a real crew… · OfficialRole, Spot, OFFICIALS, officialSpots, clearSpot, simFacingOf
-- `ownerKit.ts` (505) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, mendBack, OwnerKitPainter, buildOwnerAtlasCanvas, loadTexture, gearMaterial +2
+- `ownerKit.ts` (585) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, mendBack, mendNormals, loadClothesNormal, garmentAt, OwnerKitPainter +5
 - `palette.ts` (139) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, kitFromArt, rgb, fromRgb, luminance, shade +4
 - `penaltyBox.ts` (67) Schedule box occupancy once, on playback time, from the stopped game clock. · Stay, boxSchedule, crossing, boxPose
 - `pose.ts` (286) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, ROLL +10

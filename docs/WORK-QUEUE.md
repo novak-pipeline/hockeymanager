@@ -6,7 +6,7 @@ Taste calls (design docs, look of jerseys/crests, prose) go to Max before code s
 
 ## Running
 - [ ] Development audit (built on worktree-agent-a6f3bb1c03d7a257a 7d502033, NOT merged): ceiling vs peak 0.75 to ~0.66, F/D peaking at 28+ 0% to ~30%. Held: average rating runs up to 1.2 high mid-career; agent levelling it on fresh seeds, checking goalies and non-NHL games
-- [ ] Kit leftovers: 3D goalies still in the old baked sweater; the bought model's own small marks on the breezers' legs; stitched rows show dark on white sweaters; Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
+- [ ] Kit leftovers: 3D goalie masks are all the same black and gold, and the pads carry gold lines; Utah hex unsourced; no portrait pack ships yet (faces for database + newgens)
 - [ ] Development leftover: mod gives most teenagers work ethic 1 (unrated?) and the older growth formula reads it as lazy; own calibration pass
 - [ ] Rules leftovers: 2026-27 opening night has more AI clubs over the cap (2 -> 4 of 96, worst 102.8%; 1.5% of club-days), 24 of 96 clubs open 2027-28 under the floor; 7/6 start date (Sep 16, 2026) is reported, not read in the agreement; 2027-28 cap is a projection
 - [ ] First hour, Max's calls (docs/FIRST-HOUR.md third pass): a stop between Jul 8 and Sep 14 (Summer U18 Cup Aug 4-9 is natural)? Sep 23 -> Oct 1 in one press? free agency as eight single days? 'Promise more' when the target is already first? camp's 'VEG would claim him'
@@ -20,6 +20,7 @@ STATUS 2026-12-21 midday: 1-4, 6, 7 and most of 9 are merged; 5 is held for tale
 2. 84-game season (0c). 3. Coach-built lines reading "Poor chemistry: Nobody to finish". 4. Story: the other top repeaters, ~50 decision events, the world remembers. 5. Development audit vs real NHL careers, then fixes (dev too predictable from the hidden ceiling). 6. Jerseys and crests from each club's identity (palette file; D6 swap later). 7. Trading audit, then contracts audit. 8. First hour: hook ending, contextual hints. 9. Steam polish: chronicle and record chases, highlights in the Feed, Steam Deck, cloud saves, achievements, Workshop. 10. Later epics (world beyond the NHL, detective scouting, GM career weight, localization, QoL) as specs first.
 
 ## Done 2026-12-20
+- [x] Max: "an imprint of a number on the back of the jerseys": the bought model's embossed 23 / 82, name bar, arm numbers, crest and patches are smoothed out of the relief; 3D goalies wear the club sweater; old stripe stitching and leg marks gone
 - [x] 3D helmets in club colours (white on the road, decals gone); no patch behind the back number; kept replays store the club look, so new clips wear the real sweater and logo (older clips keep plain colours)
 - [x] Jank pass 2 (a0ee605f) · yearly-update tooling and cap · no endless rebuilds (f1718245) · roles and duties (613f9a4b) + role learning (6677fd17)
 - [x] Playoff bracket + playoff stats (2db09b1a) · value overhaul + shopping players (fe0c4911) · counters, system fit, truthful postgame (ffab44d4)

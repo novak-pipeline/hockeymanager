@@ -153,6 +153,83 @@ export function mendBack(k: Uint8ClampedArray, size: number): void {
   }
 }
 
+/** Where the owner's own number, name bar, arm numbers, crest, shoulder patches and leg marks are embossed in the
+ *  sweater's normal map (u0, v0, u1, v1, v down; one set covers the skater's sheet and the goalie's). */
+const EMBOSSED: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0.443, 0.275, 0.558, 0.396],
+  [0.300, 0.474, 0.352, 0.538], [0.648, 0.474, 0.700, 0.538],
+  [0.379, 0.476, 0.432, 0.528], [0.568, 0.476, 0.621, 0.528],
+  [0.452, 0.626, 0.546, 0.721],
+  [0.834, 0.893, 0.895, 0.955], [0.110, 0.905, 0.160, 0.945],
+]
+
+/**
+ * Takes the embossed lettering out of a clothes normal map (owner, 2026-12-21: "an imprint of a number on the back
+ * ... sculpted into the model"). Each box is refilled from the cloth round it: the folds carry across from its four
+ * edges, and the knit's own grain is laid back on top.
+ */
+export function mendNormals(n: Uint8ClampedArray, size: number): void {
+  const at = (x: number, y: number, c: number): number => n[(y * size + x) * 4 + c]!
+  // the grain: a clean patch of the lower back, less its own average
+  const G = 24
+  const gx = Math.round(0.47 * size)
+  const gy = Math.round(0.248 * size)
+  const mean = [0, 0, 0]
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) for (let c = 0; c < 3; c++) mean[c]! += at(gx + x, gy + y, c) / (G * G)
+  const grain = new Float32Array(G * G * 3)
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) for (let c = 0; c < 3; c++) grain[(y * G + x) * 3 + c] = at(gx + x, gy + y, c) - mean[c]!
+  for (const [u0, v0, u1, v1] of EMBOSSED) {
+    const x0 = Math.round(u0 * size), x1 = Math.round(u1 * size), y0 = Math.round(v0 * size), y1 = Math.round(v1 * size)
+    const w = x1 - x0, h = y1 - y0
+    // one edge of the box, averaged along itself so the knit does not streak across
+    const edge = (len: number, px: (i: number) => [number, number]): Float32Array => {
+      const out = new Float32Array(len * 3)
+      for (let i = 0; i < len; i++) for (let c = 0; c < 3; c++) {
+        let s = 0, k = 0
+        for (let j = Math.max(0, i - 6); j <= Math.min(len - 1, i + 6); j++) { const [x, y] = px(j); s += at(x, y, c); k++ }
+        out[i * 3 + c] = s / k
+      }
+      return out
+    }
+    const top = edge(w, (i) => [x0 + i, y0 - 1]), bottom = edge(w, (i) => [x0 + i, y1])
+    const left = edge(h, (i) => [x0 - 1, y0 + i]), right = edge(h, (i) => [x1, y0 + i])
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const a = 1 / (y + 1), b = 1 / (h - y), l = 1 / (x + 1), r = 1 / (w - x)
+      const sum = a + b + l + r
+      for (let c = 0; c < 3; c++) {
+        const fold = (top[x * 3 + c]! * a + bottom[x * 3 + c]! * b + left[y * 3 + c]! * l + right[y * 3 + c]! * r) / sum
+        n[((y0 + y) * size + x0 + x) * 4 + c] = fold + grain[((y % G) * G + (x % G)) * 3 + c]!
+      }
+    }
+  }
+}
+
+/** The clothes normal map with the owner's embossed lettering taken out. */
+export async function loadClothesNormal(url: string): Promise<THREE.Texture> {
+  const { data, size } = await imageData(url)
+  mendNormals(data, size)
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const ctx = c.getContext('2d')!
+  const out = ctx.createImageData(size, size)
+  out.data.set(data)
+  ctx.putImageData(out, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.NoColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Kit-map class of a texel by where it sits: sock 5, breezers 4, sweater 1, 0 = inside the neck hole. The owner's own
+ *  stripes, stitching and maker's marks cut across his classes, so a club kit goes by place. */
+export function garmentAt(u: number, v: number): 0 | 1 | 4 | 5 {
+  const du = Math.abs(u - 0.5)
+  if (v < 0.3 && du > 0.18) return 5
+  if (v > 0.85 || (v > 0.72 && du > 0.13)) return 4
+  if ((du / 0.024) ** 2 + ((v - 0.52) / 0.034) ** 2 < 1) return 0
+  return 1
+}
+
 export class OwnerKitPainter {
   private readonly teams = new Map<string, HTMLCanvasElement>()
   /** Art style (artStyle.ts): baked fold shading pulled toward one tone (0 = as authored), number size. */
@@ -178,7 +255,7 @@ export class OwnerKitPainter {
 
   /** The team's sweater (no number): kit colour per texel class × shade. Cached per kit. */
   team(role: Role, kit: Kit): HTMLCanvasElement {
-    const kitSpec = kit.art && role === 'skater' ? kit.art.kit : null
+    const kitSpec = kit.art ? kit.art.kit : null
     const key = `${role}:${kit.jersey}:${kit.trim}:${kit.trim2}:${kit.pants}:${kit.socks}:${this.flatten}${kitSpec ? ':' + JSON.stringify(kitSpec) : ''}`
     const hit = this.teams.get(key)
     if (hit) return hit
@@ -192,16 +269,19 @@ export class OwnerKitPainter {
     const pal: number[][] = [[0, 0, 0], ...[kit.jersey, kit.trim, kit.trim2, kit.pants, kit.socks].map((h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255])]
     const { d, k } = s
     for (let i = 0; i < o.length; i += 4) {
-      const cls = Math.round(k[i]! / 40)
+      const px = (i / 4) % s.size
+      const py = (i / 4 - px) / s.size
+      const cls = spec ? garmentAt(px / s.size, py / s.size) : Math.round(k[i]! / 40)
       if (cls <= 0 || cls > 5) {
         o[i] = d[i]!
         o[i + 1] = d[i + 1]!
         o[i + 2] = d[i + 2]!
       } else {
-        const sh0 = k[i + 1]! / 200
+        // (a club kit: plain cloth, or the sweater's weave, without the stitching of the owner's stripes)
+        const weave = (BACK_MEND.cloth + (py % BACK_MEND.period)) * s.size + BACK_MEND.x0 + (px % BACK_MEND.period)
+        const sh0 = !spec ? k[i + 1]! / 200 : cls === 1 && s.size === BACK_MEND.size ? k[weave * 4 + 1]! / 200 : 1
         const sh = sh0 + (Math.min(1, 0.55 + sh0 * 0.45) - sh0) * this.flatten
-        const px = (i / 4) % s.size
-        const p = spec ? specTexel(spec, cls, px / s.size, (i / 4 - px) / s.size / s.size) : pal[cls]!
+        const p = spec ? specTexel(spec, cls, px / s.size, py / s.size) : pal[cls]!
         o[i] = p[0]! * sh
         o[i + 1] = p[1]! * sh
         o[i + 2] = p[2]! * sh
@@ -358,7 +438,7 @@ export class OwnerKitPainter {
     const numStr = String(num)
     text('numberBack', numStr, kit.number, kit.numberOutline)
     // on this unwrap the arm numbers sit on the sleeve, below any yoke
-    const arm = kit.art && role === 'skater' ? shoulderNumber(kit.art.kit, false) : null
+    const arm = kit.art ? shoulderNumber(kit.art.kit, false) : null
     const armFill = arm?.fill ?? kit.number
     const armLine = arm ? arm.outline ?? arm.fill : kit.numberOutline
     text('numberLeft', numStr, armFill, armLine)
@@ -371,7 +451,7 @@ export class OwnerKitPainter {
       if (kit.art) {
         // the club's own crest, upright in its box
         // the skater's chest crest is a full-size one (28 cm) at crest height, not the small roundel the sheet was made for
-        const chest = role === 'skater' && k === 'crestFront'
+        const chest = k === 'crestFront'
         const side = chest ? S * OWN.torsoCm * 28 : Math.min(b.w, b.h) * 0.98
         const cy = chest ? oy + S * (OWN.frontHem - CREST_Y * (OWN.frontHem - 0.5)) : b.y + b.h / 2
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180

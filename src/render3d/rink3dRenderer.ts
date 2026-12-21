@@ -80,7 +80,7 @@ import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
 import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
-import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadTexture, visorMaterial } from './ownerKit'
+import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
 function slotRect(atlas: HTMLCanvasElement, slot: number): Rect {
@@ -1504,7 +1504,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!own) return
     try {
       const role = async (t: OwnerTextures): Promise<OwnerRoleTex> => {
-        const [clothesN, gearD, gearN] = await Promise.all([loadTexture(t.clothesN, false), loadTexture(t.gearD, true), loadTexture(t.gearN, false)])
+        const [clothesN, gearD, gearN] = await Promise.all([loadClothesNormal(t.clothesN), loadTexture(t.gearD, true), loadTexture(t.gearN, false)])
         return { clothesN, gearD, gearN }
       }
       const [painter, sk, gk] = await Promise.all([

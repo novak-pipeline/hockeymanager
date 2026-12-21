@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { MeshStandardMaterial, Texture } from 'three'
 import { SKIN_TONES } from '../domain/skinTone'
 import { AthleteRig } from './athlete'
-import { gearMaterial, mendBack } from './ownerKit'
+import { garmentAt, gearMaterial, mendBack, mendNormals } from './ownerKit'
 import { helmetFor, kitFor } from './palette'
 import { renderFromHelmet } from './rigSections'
 import { bareHands } from './officialHands'
@@ -48,4 +48,23 @@ it('lays the weave over the old number on the back, and leaves everything else a
   for (let y = 290; y < 363; y++) for (let x = 463; x < 562; x++) k[(y * S + x) * 4 + 1] = 90
   mendBack(k, S)
   expect(k.findIndex((v, i) => v !== clean[i])).toBe(-1)
+})
+
+it('takes the embossed number out of the back and keeps the cloth round it', () => {
+  const S = 1024
+  const n = new Uint8ClampedArray(S * S * 4)
+  for (let i = 0; i < S * S; i++) n.set([128, 128, 255, 255], i * 4)
+  n[(700 * S + 300) * 4] = 40 // a fold elsewhere on the sweater
+  for (let y = 290; y < 363; y++) for (let x = 463; x < 562; x++) n[(y * S + x) * 4] = 230
+  mendNormals(n, S)
+  let worst = 0
+  for (let y = 285; y < 400; y++) for (let x = 458; x < 568; x++) worst = Math.max(worst, Math.abs(n[(y * S + x) * 4]! - 128))
+  expect(worst).toBeLessThanOrEqual(1)
+  expect(n[(700 * S + 300) * 4]).toBe(40)
+})
+
+it('knows sock, breezers and sweater by place', () => {
+  expect(garmentAt(0.15, 0.2)).toBe(5)
+  expect(garmentAt(0.88, 0.92)).toBe(4)
+  for (const [u, v] of [[0.5, 0.2], [0.5, 0.32], [0.2, 0.5], [0.8, 0.5], [0.5, 0.82]] as const) expect(garmentAt(u, v)).toBe(1)
 })

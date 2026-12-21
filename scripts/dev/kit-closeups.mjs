@@ -39,6 +39,7 @@ try {
     for (const [side, club] of [['home', h], ['away', a]]) {
       await shot(`3d-${club}-front${tag}.png`, `${clubs}&closeup=${side}:0,9,0,4.2,3.4&solo=1`)
       await shot(`3d-${club}-back${tag}.png`, `${clubs}&closeup=${side}:0,9,180,4.2,3.4&solo=1`)
+      for (const [view, az] of [['front', 0], ['back', 180]]) await shot(`3d-${club}-goalie-${view}${tag}.png`, `${clubs}&closeup=${side}:g,9,${az},4.2,3.4&solo=1`)
     }
   }
 } finally {
